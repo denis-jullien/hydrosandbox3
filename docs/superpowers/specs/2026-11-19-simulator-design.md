@@ -1,0 +1,581 @@
+# hydrosandbox3: simulator design
+
+Status: second draft, for approval. Date: 2026-11-19.
+
+The first draft was checked against the corpus and the earlier repos (reports L, M and N in
+`~/claude-scratch/2026-11-19/hydrosandbox3-recon/`). The check found errors that changed the
+design. This draft has two tiers in place of "thick panels on all parts from the start", and it
+carries the corrections. Section 4 says what changed and why.
+
+This document covers the simulator package. Two shorter designs follow it: CFD validation, and
+the user interface. Section 5 gives the limits between the three.
+
+A paper key such as `walree1999` is a cite key in the marine-alexandria corpus. A citation
+marked (snippet) was seen only as a search extract; read it in full before its equation is
+coded. Other evidence: reports A to N in the folder above, and
+`~/claude-scratch/2026-11-19/stack-spike/SPIKE-REPORT.md`.
+
+## 1. Intent
+
+Build a real-time simulator for hydrofoil craft that replaces `fcs-sim` in `fcs-sandbox2`. It
+must be cleaner and easier to use, and its physics must go beyond the lifting line: a free
+vortex-particle wake, unsteady loads by construction, added mass from the same solution, a free
+surface that acts on the foils and on the wake, and, in a second tier, thick panels for
+surface pressure, pods and junctions.
+
+What the lifting line of `fcs-sandbox2` lacks today (report D): it flies quasi-steady; its wake
+is a frozen flat sheet; lift slope is +10 to +30 % too high on parts of low aspect ratio; added
+mass comes from 2-D strips with factors; it has no surface pressure. Its lift on a plain foil
+is good (within 1 to 3 % of RANS on unswept foils, `kramer2018`).
+
+## 2. Goals, non-goals, anti-goals
+
+Goals:
+
+1. One package that defines a vessel, builds a simulator, and advances it in real time or near
+   it on one RTX 5060 Ti, for a craft of the size of the MiniPOC.
+2. A complete simulator at each stage.
+3. **Real-time tier:** thin lifting surfaces (unsteady vortex lattice) with section tables, a
+   vortex-particle wake, a free surface, full rigid-body dynamics.
+4. **Thick tier, second:** constant source/doublet panels on all parts, for surface pressure
+   (ventilation, cavitation), pods and junctions. It shares all other parts with the real-time
+   tier. It is not real time on a small craft on this GPU.
+5. Trim, linearisation and captive runs as core functions.
+6. Each physics equation has a source in the corpus. A gap is written down, not filled.
+7. Accuracy and flow-step time are always measured on the same mesh.
+
+Non-goals (not in this package): controllers, reduced-order models, identification tools,
+firmware export; the ROS node, the user interface, the CFD runner (separate packages on the
+public interface); a hull model and batched runs (later); differentiation through time.
+
+Anti-goals: a solver without a simulator around it; equality with a different code as a
+target; bitwise pins, digests and ledgers; a second way to build a simulator; global state; a
+system that mixes thin and thick elements (no source validates that junction).
+
+## 3. Constraints
+
+- **Machine:** one RTX 5060 Ti (16 GB, shared with the desktop). A faster GPU is not available.
+- **Real time:** the wall time of one flow step is not longer than its time step, or near it.
+- **Stack:** Python with NVIDIA Warp (1.19.0 tested), fp32 on the GPU, the flow step as one
+  captured CUDA graph. The spike measured 1.04 to 1.3 times the raw CUDA time on particle
+  kernels. A C++/CUDA core is the fallback.
+- **Environment:** pixi only, one lock file. The core has PyPI-only dependencies. Heavy parts are
+  separate pixi environments (`studio`, `ros`, `cfd`).
+- **Conventions:** body axes forward-starboard-down, world north-east-down, SI units, radians.
+  `F_body[0] < 0` for a boat that moves forward at zero incidence.
+- **Physics rule:** no equation without a corpus source (`CLAUDE.md`).
+- **Tests:** a fast tier of about one minute; tolerances, never bit equality.
+
+## 4. Approaches considered, and what the check changed
+
+**What the check corrected (reports L, M, N).**
+
+- The first draft said that `hydrosandbox` reached −1.81 % lift against RANS with thick
+  constant panels. That result used the nodal-linear element with hybrid rows, a pod block and
+  a static wake ribbon (`hydrosandbox/docs/2026-08-10-faithful-wake-campaign.md:1280-1296`).
+- The constant thick panel is poor per panel. `hydrosandbox2` measured: 4.4 % lift error at 12
+  panels per side (the linear element 0.5 to 0.9 %); flap effectiveness converges at an order
+  near 0.75; derivatives within about 5 % cost 5 to 10 times its 984-panel mesh.
+- The MiniPOC has chords of 0.106 m (front foil), 0.085 m (strut), 0.070 m (rudder) and 0.050 m
+  (elevator), at 6 m/s. At 24 panels per side it needs about 3,650 to 6,240 thick panels. The
+  spike gives 4.8 ms for 4,056 panels and 10,000 particles with no free surface. Thick panels
+  on this craft are estimated at 10 to 20 ms per 5 ms step: a quarter to a half of real time.
+- At a Reynolds number near 5·10⁵ the viscous loss of lift slope is 25 to 50 %
+  (`walree1999` §2.6). It is larger than the panel error, and it must come from section data.
+- Drag from the pressure integral on constant panels failed in three earlier codes (a thrust
+  on the kitefoil up to 7,872 panels, `hydrosandbox2/validation/2026-08-13-p4-convergence.md`).
+
+**Physics model**
+
+| Approach | Decision |
+|---|---|
+| A. Two tiers in one package: a thin real-time tier first, a thick tier second, each with one element type | **Chosen** (Denis, 2026-11-19: real time or near it is needed; no faster GPU) |
+| B. Thick panels only; real time only for craft with long chords; MiniPOC loop stays on `fcs-sandbox2` | Rejected: `fcs-sandbox2` is not replaced |
+| C. Thick panels on a coarse mesh (about 13 per side) | Rejected: 4 to 9 % inviscid error and a pressure field too coarse for ventilation or cavitation |
+| D. A faithful port of DUST | Rejected: tried in `hydrosandbox2`, 50 ms per step |
+
+**The thin element**
+
+| Approach | Decision |
+|---|---|
+| Lifting line (one horseshoe per strip) with a prescribed chordwise spread of bound vorticity: the actuator surface model of `alvarez2024a` §II.D | Not taken as the solver: flap deflection is "an equivalent twist of the elements" there, and the chordwise loading is prescribed, not solved |
+| Vortex lattice with several rings per chord (`walree1999` ch. 4–5), with the bound vorticity shown to the wake as regularised particles (the immersed-vorticity idea of `alvarez2024a` §II.B) | **Chosen** (Denis, 2026-11-19). The lattice solves flap effectiveness, low aspect ratio and moments. The combination is not validated in any source; section 9.9 gives its test. |
+
+**Interface**
+
+| Approach | Decision |
+|---|---|
+| Parts as typed fields with handles (pycontrol model), a frame tree, a CAD binding file (`hydrosandbox` design of 2026-07-02) | **Chosen** |
+| Case and result records shared by the simulator and CFD; a project document with identities; a surface made for agents | **Chosen**, kept small: sections 6.1 to 6.3 |
+| Experiments with a pluggable solver (`exp.run(on=...)`) | Rejected for now: one real solver at the start, CFD behaves as a task |
+| One vessel description for the simulator and the controller | Not now; section 6.4 keeps the door open |
+| Study objects, a registry of sourced physics terms, a scoreboard; an fp64 build of the kernels | Rejected as too complex or not worth the cost |
+
+## 5. System map
+
+```
+hydrosandbox (core, this document)
+  definition   vessel parts, frame tree, airfoils, CAD binding
+  mesh         lattice mesh (real-time tier), panel mesh (thick tier), surface loft, gates, report
+  solver       lattice or panels, particle wake, free surface, loads     (Warp kernels)
+  dynamics     rigid body, added mass, actuators, propulsor, sea
+  sim          build, state, advance, trim, captive, linearize
+  case         the case records and the Result record
+  project      the project folder, documents, identities, cache
+  export       ParaView files, MCAP stream, document / compare
+  validation   reference cases and their loaders
+  cli          `hs` command with JSON output
+
+separate packages, public interface only
+  hydrosandbox-ros     ROS 2 node, same messages and topics as fcs_simulator_node
+  hydrosandbox-studio  Python server + web application (reuses fcs-webgui components)
+  hydrosandbox-cfd     OpenFOAM case generator, scorer, local and cloud runner
+```
+
+A test enforces the direction of the imports. The tier is one field of the configuration:
+`hs.Config(model=hs.Lattice(...))` or `hs.Config(model=hs.Panels(...))`.
+
+## 6. Public interface
+
+```python
+import hydrosandbox as hs
+
+elevon_port = hs.Servo("elevon_port", time_constant_s=0.05, limits_rad=(-0.26, 0.26))
+elevon_stbd = hs.Servo("elevon_stbd", time_constant_s=0.05, limits_rad=(-0.26, 0.26))
+motor       = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 120.0))
+main        = hs.Foil("main", sections=..., flaps=[hs.Flap(elevon_port.angle, hinge_x_over_c=0.62),
+                                                    hs.Flap(elevon_stbd.angle, hinge_x_over_c=0.62)])
+prop        = hs.Propeller("prop", shaft_speed=motor.speed, diameter_m=0.1)
+
+class Boat(NamedTuple):
+    body: hs.RigidBody; main: hs.Foil; elevator: hs.Foil; mast: hs.Strut
+    elevon_port: hs.Servo; elevon_stbd: hs.Servo; motor: hs.Shaft; prop: hs.Propeller
+    radar: hs.HeightRadar
+
+vessel = hs.Vessel(Boat(...))
+p = vessel.parts
+
+plan = hs.MeshPlan(vessel)                       # prints its choices; each one can be changed by name
+mesh = hs.mesh(vessel, plan)                     # CPU only; gates pass or it raises
+sim  = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice()))
+
+problem = sim.trim_problem(motion=hs.STRAIGHT, ties={p.elevon_stbd.command: p.elevon_port.command})
+trim = problem.solve(pins={hs.flight.surge: 8.0, hs.flight.height: 0.3},
+                     guess={p.elevon_port.command: 0.0, p.motor.command: 60.0})
+
+state = sim.state(trim)
+cmd   = sim.command(trim).with_(p.elevon_port.command, 0.03)
+sea   = hs.Sea.jonswap(significant_height_m=0.5, peak_period_s=4.0, toward_rad=0.0)
+out   = sim.advance(state, cmd, sea)             # writes `state`
+out.loads.of(p.elevator).wrench_body; out.mass_rigid; out.mass_added; out.health
+
+loads = sim.captive(hs.Captive({hs.flight.surge: 8.0, hs.flight.height: 0.3, hs.flight.pitch: 0.02}))
+jac   = sim.linearize(trim)
+sim.sensor(state, p.radar); sim.truth(state, p.radar)
+hs.export.paraview(sim, state, "run/")
+```
+
+Rules:
+
+1. **One build path.** Vessel users and validation cases use `hs.build`.
+2. **Keys come from parts.** A command, a load, a state value is addressed by a handle
+   (`p.elevon_port.command`). No string and no array position is a key.
+3. **Handle identity.** A handle is the pair (part name, quantity name). A vessel refuses two
+   parts with the same name. Two handles are equal when the pair is equal. A simulator accepts a
+   handle only if its vessel has that part and that quantity.
+4. **Wiring by handle.** A flap takes `servo.angle`. The build checks the unit.
+5. **One motion namespace.** `hs.flight.*` has the names, units and signs of `fpc.flight` in
+   pycontrol where pycontrol has the quantity (it has `height`, `down`, `surge`, `speed`,
+   `heave` as the downward velocity). One test holds this contract. Quantities that pycontrol
+   lacks are added in `hs.flight` under the same naming rule. `height` is positive up, of the body
+   origin above calm water; it is the only height word.
+6. **Trim in two calls,** as in pycontrol: a problem (motion, ties), then a solve (pins, guess).
+   The motion is always given.
+7. **One explicit state.** Pose, velocities, actuator and sensor states, wake particles and the
+   solver carry are in `state`. `advance` writes it. `state.copy()` makes a snapshot.
+8. **Fixed return type.** `advance` always returns the same `Outputs`. Element fields come from
+   `sim.fields(state)`.
+9. **Commands are complete and checked once.** `sim.command(...)` packs a device array.
+10. **Errors teach, at build.** One error lists each unknown key, the nearest name, and the file
+    and line of the declaration.
+11. **Units in names.** A field name carries its unit. `_deg` exists only on authoring
+    parameters. An angle parameter above about 1.6 raises with the text "looks like degrees".
+12. **Nothing global.** Sea and device are arguments. There is no precision option.
+13. **The simulator does not crash in a run.** A not-a-number or a broken limit sets a fault in
+    `out.health` and holds the last valid state.
+14. **Self-description.** `hs.describe(vessel, plan)` needs no GPU. `sim.id`, `sim.document()` and
+    `hs.compare()` say what changed between two builds, with units.
+15. **A type gate.** The README example and the examples folder pass strict pyright; tests hold
+    lines that pyright must refuse.
+
+Not taken from pycontrol: its CasADi contributor protocol, flat public state and input arrays.
+
+### 6.1 Cases and results
+
+A case is a small frozen record that says what is held and what moves. It converts to a
+document. The simulator and the CFD package take the same case and return the same result type.
+
+```python
+case = hs.Captive({hs.flight.surge: 8.0, hs.flight.height: 0.3, hs.flight.pitch: 0.02})
+a = sim.captive(case)                                   # in the same call
+task = hs.cfd.submit(vessel, case, on=hs.cfd.cloud())   # hydrosandbox-cfd: a task with status and cost
+b = task.result()                                       # the same Result type
+hs.compare(a, b)
+```
+
+- Two records, no solver protocol. A mapping of flight quantities is accepted in place of
+  `hs.Captive` for short scripts.
+- One `Result` type: values per part by handle (settled or as time series), flow-step time or
+  core-hours, and `made_by`.
+- Stage 2 adds a `Prescribed` case (a motion or a command in time) for the unsteady checks.
+- Later: a `Flight` scenario record; a common `run` only if a third solver appears.
+
+### 6.2 Project document
+
+- A project is a folder of plain text documents: vessel, mesh plan, configuration, cases.
+- Each definition object converts to a document and back. The document is the canonical form;
+  the user interface edits the same document.
+- `hs project types` writes a typed class from a vessel document, so that `p.elevon_port` is
+  checked by pyright also for a vessel that was made in the user interface.
+- Each object has an identity: a hash of what was declared, with numbers rounded to 9
+  significant digits. Meshes, operators and CFD results are cached under the identities of
+  their inputs. Each result carries `made_by`.
+
+### 6.3 A surface for agents
+
+A command `hs` with JSON output (`describe`, `check`, `mesh`, `run`, `compare`); errors that
+carry data and text; `py.typed`; README code that runs as a test; an interface summary file
+made from the code at each release.
+
+### 6.4 The path to one vessel description for simulator and controller
+
+Not in scope now. The core keeps four things so that a later bridge needs no change: the vessel
+document; the motion namespace contract; steady queries (`captive`, `trim`, `linearize`) with
+added mass as a separate output; field queries (`sim.velocity_at(state, points)` and a summary
+of each part). The core imports no pycontrol type.
+
+## 7. Vessel definition
+
+- **Parts:** `RigidBody`, `Foil`, `Strut`, `Pod`, `Flap`, `Servo`, `Shaft`, `Propeller`,
+  `PointMass`, sensors. Each is a frozen record, checked at construction.
+- **Frame tree:** the placement and motion model. A joint is a degree of freedom with an
+  actuator; a part attaches to a frame. The MiniPOC needs it from the start: its aft legs rake
+  and yaw as complete parts. The tree of `hydrosandbox2` (`dynamics/tree.py`) is keyed by
+  strings and was not used in a flight; it is re-keyed by handles and tested here. Linkages
+  (a wand that drives a flap) are later.
+- **Geometry sources:** authored sections, or a CAD session (`hs.CadPack`) that writes a binding
+  file. A CAD import produces the same parts and reports its deviation.
+- **Airfoil:** NACA, database, `.dat`, raw points, through one clean-up pipeline. The same
+  object feeds the mesh and the section tables.
+- **Conventions:** a frozen `hs.CONVENTIONS` object, asserted by tests.
+
+## 8. Meshing
+
+One surface loft per part, from the vessel definition. Two meshes come from it.
+
+- **Lattice mesh (real-time tier):** vortex rings on the mean surface of each foil, strut and
+  rudder. Chordwise spacing is uniform; `walree1999` §5.2 ties the time step to the chordwise
+  panel, Δt = c/(N·U), and rejects cosine spacing for that reason. Spanwise spacing is refined
+  at tips, at flap ends and at the waterline. The span is given its panels before the chord
+  (lesson of `hydrosandbox2`).
+- **Panel mesh (thick tier):** closed parts, raw overlap at junctions with a burial mask. Closed
+  trailing edges. The chordwise law is chosen in the thick-tier study (section 9.11): full
+  cosine spacing with an implicit Kutta row failed at 48 per side in DUST and in its port.
+- **Gates at build:** for panels, closed volume with positive signed volume, outward normals,
+  panel to surface distance, no zero-thickness part. For the lattice, ring aspect ratio, normal
+  direction, and U·Δt against the trailing ring length over the speed range. A failed gate raises.
+- **Outputs:** a report table, a VTK file, a picture. The rule is to look at each mesh.
+
+## 9. Hydrodynamics
+
+"Gap" means that the corpus has no source; section 15 lists the gaps.
+
+### 9.1 Real-time tier: the lattice
+
+- **Element.** Vortex rings on the mean surface, with collocation points where the normal
+  velocity is zero. Source: `walree1999` ch. 4 (the only complete time-domain hydrofoil-craft
+  simulator in the corpus uses it); `katz1991` §13.12.
+- **Boundary condition.** At each collocation point the normal velocity from the lattice
+  cancels that of the body motion, the wake, the other parts and the sea (`alvarez2024a` eq. 12
+  gives this form with the wake velocity taken before the bound vorticity is added).
+- **Kutta condition and first wake ring.** The newest wake ring is in the system; its far edge
+  is 0.2 to 0.3 of U·Δt behind the trailing edge (`katz1991` §13.12, the wake shedding of vortex
+  rings). Its direction is the trailing-edge bisector (`katz1991` §13.3). The Kinnas and Hsin linear wake panel is the
+  alternative, kept for the thick tier (section 9.11).
+- **Time step.** Chosen so that U·Δt is near the chordwise ring length (`walree1999` §5.2). For
+  the MiniPOC at 6 m/s and 5 ms this gives 4 rings on the front foil, 3 on a strut, 2 on an
+  elevator. A test measures the error over the speed range of 4 to 10 m/s.
+- **Flaps.** A rotation of the normals of the rings behind the hinge (`walree1999`, "Impulsive
+  flap deflections", snippet). Only the right-hand side changes. The valid angle range has no
+  source. **Gap**; CFD is the check.
+- **Parts that move as a whole** (the aft legs of the MiniPOC in rake and yaw): their rings
+  move, and the blocks between that part and the others are assembled again each step. The
+  block of a rigid part on itself is constant in its own frame.
+- **Solve.** About 500 to 1,200 unknowns for the MiniPOC. The stored inverse of each part's own
+  block is the preconditioner of a short iteration with a warm start. No factorisation in the
+  step. The spike measured this kind of refinement only on a sphere; a test with the wake and
+  the moving legs is in stage 2.
+
+### 9.2 Loads on the lattice
+
+- **Force of each bound segment:** F = ρ u_local × Γ ℓ, with the local velocity from the motion,
+  the wake and the other parts (`alvarez2024a` eq. 14–15). This form includes the induced drag,
+  so the step has a drag that does not come from a pressure integral.
+- **Unsteady part:** ρ (dΓ/dt) A n per ring (`alvarez2024a` §II.D.3; the lattice form is
+  `walree1999` eq. 4.63–4.70).
+- **Section tables:** section 9.6.
+
+### 9.3 The wake
+
+- **Particles.** The reformulated vortex particle method: `alvarez2024` eq. 52–53, with the core
+  size as a state of each particle. Transposed stretching and the Pedrizzetti relaxation, as in
+  `alvarez2024a` §II.A. The source needed its subfilter-scale model as well for lasting
+  stability; the real-time tier runs without it (the low-fidelity setting of FLOWUnsteady), so
+  wake stability over a long flight is a test, not a given.
+- **Conversion.** The wake leaves the trailing edge as rings and becomes particles after a set
+  number of rows. The conversion must keep the circulation (Kelvin's condition). The row count
+  comes from a length, not from a fixed number: `hydrosandbox` measured that the operator wake
+  must be about 0.8 chord long, with at least 3 rows on thick panels. The lattice law is
+  measured in stage 2 (Wagner at three row counts must agree).
+- **Core size and overlap.** `alvarez2022` uses an overlap of 2.125. The FLOWUnsteady
+  convergence page (`references/FLOWUnsteady-master/docs/src/theory/convergence.md`) recommends
+  that value and reports that the result diverges as the overlap goes to 1. Near a downstream foil the core rule comes
+  from the wake spacing (`walree1999` §5.2, `godo2023` eq. 8).
+- **Time integration.** Euler in the real-time tier; the low-storage third-order scheme of
+  `alvarez2022` §4.9 as the reference setting.
+- **Extent.** A resolved wake of 1.5 to 2 spans behind the last surface is enough for the wing
+  loads (`alvarez2024a` §IV.A: lift converged after about two span-distances). Behind it the
+  particles are removed; the circulation at the cut end needs a rule. **Gap.**
+- **Summation.** Direct, on the GPU (crossover with a fast multipole method at 65,536 particles,
+  `hu2013`), with the sums split over several threads (spike).
+- **Wake edges at junctions** (foil to pod, strut to foil): `willis2006` §4.1 and `ortega2010`
+  §6.2 are the sources to read before stage 2.
+
+### 9.4 How the wake sees the surfaces
+
+The bound vorticity of each ring is given to the wake as regularised particles
+(`alvarez2024a` §II.B, eq. for the bound and free velocity fields), so that a wake particle
+that passes close to a surface meets a smooth field and not a thin filament. In
+`alvarez2024a` this is done on one horseshoe per strip with a prescribed chordwise shape; here
+it is done on the solved rings. This combination has no validation in a source. Its test is in
+section 9.9.
+
+`alvarez2024a` §II.D.1 adds a relaxation of the circulation (factor 0.3) for stability when a
+wake hits the wing. A relaxation is a lag, and it would change the unsteady response. The
+design does not use it at the start; if the tests need it, its effect on the Wagner case is
+measured.
+
+### 9.5 Free surface
+
+- **Stage A: negative image.** The image of the rings and of the particles is summed each step.
+  `young2003` eq. 19–21 is the source for an image summed into the coefficients each step,
+  including panels that are dry or partly wet, with no re-panelling. The image limit is a depth
+  Froude number near 10 for 2-D lift (`faltinsen2005` §6.8.1), near 5 for one 3-D foil, and it
+  fails for a stabiliser behind a foil at a chord Froude number of 9 (`preprint2024` §5.2). It
+  is a first stage only.
+- **Stage B: steady wave part.** Tables of the gravity-wave part in speed and depth, as
+  `godo2023` §2.8 does for lifting-line elements with small roll and pitch; `walree1999` uses
+  the Kelvin kernel in a lattice. An attitude axis for the tables has no source. The earlier
+  kernel `fs_green.py` is the start. The corpus has no number for the error of a steady wave
+  part in unsteady motion; `walree1999` table 5.3 compares the unsteady wave term with no wave
+  term (12 % lift and 24 % drag amplitude at a chord Froude number of 3.2).
+- **Struts that pierce the surface.** The lattice of a strut ends at the instantaneous
+  waterline; the rows that are cut change, and only their blocks. A load scaled by the wetted
+  part fails for circulation (`hydrosandbox` record). The sources for the cut are `young2003`
+  (partly wet panels) and `walree1999` §4.5. Stages 2 and 3 run in unbounded water with struts
+  cut at the calm plane of the trim, so that the loads are those of the flying craft.
+- **Waves.** Orbital velocity at the collocation points and at the particles; the foil is placed
+  relative to the local wave surface (`walree1999` §4.5). The incident-wave pressure term is
+  neglected for a foil (`faltinsen2005` §6.12) and kept for pods (`brennen1982` eq. 24).
+
+### 9.6 Viscous effects
+
+- **Why:** skin friction is 62 % of the drag at zero incidence in a turbulent RANS at a Reynolds
+  number of 10⁶ (`ocanablanco2017` §8). The lift slope loss is 17 % at 10⁷ and 25 to 50 % at
+  5·10⁵ (`walree1999` §2.6).
+- **Lift:** each strip takes its effective incidence from the lattice, reads the section table,
+  and the difference goes back into the solve through the right-hand side, iterated
+  (`savinoa_unknown` eq. 1.32–1.35; `kontogiannis2021` eq. 9). This corrects lift slope,
+  zero-lift angle and flap effectiveness, because the tables have a flap axis. A one-pass rule
+  does not: in attached flow it returns the inviscid lift.
+- **Drag:** profile drag from the table, read by the local lift coefficient
+  (`alvarez2024a` §II.D.3).
+- **Tables:** incidence, Reynolds number, flap angle. NeuralFoil first; tables from 2-D RANS are
+  better (`godo2023` §3.1). The transition setting is stated with each result.
+- **Other drag terms:** spray, junction and strut wave drag (`walree1999` eq. 2.111–2.115); pod
+  drag 0.075 on frontal area (`walree1999` eq. 2.117).
+- **Not used:** a 3-D boundary-layer coupling. **Not in scope:** dynamic stall.
+- **Limits:** no validity past stall. The 12 to 40 % drag deficit of `patterson2022` is for the
+  total drag of one T-foil at a Reynolds number of 5.5·10⁵.
+
+### 9.7 Pods
+
+In the real-time tier a pod is not a lifting element: drag as above, added mass and side force
+from slender-body results (`brennen1982`; `ocanablanco2017` fig. 18 for the size of the side
+force). The thick tier has panels on pods.
+
+### 9.8 What is unsteady and what is quasi-steady
+
+| Effect | How | Kind |
+|---|---|---|
+| Lift lag after a change of incidence, flap angle or speed; gusts; the delay from the front foil to the elevator | Shed circulation in the wake | Unsteady, by construction |
+| Added-mass force | ρ (dΓ/dt) A n, with the scheme of section 10 | Unsteady |
+| Viscous lift and drag | Tables at the instantaneous effective incidence | Quasi-steady |
+| Wave part of the free surface | Steady tables | Quasi-steady, a stated limit |
+| Ventilation, cavitation | Thick tier, later | Later |
+
+The loads of a flow step are held during the rigid-body integration inside it.
+
+### 9.9 The test of the foil-in-a-wake model
+
+Two lifting surfaces in line, the second in the wake of the first, with and without the
+regularised bound vorticity, against: the tandem data of `walree1999` §3.3 (compared at equal
+front-foil lift, as the source does), the propeller-wing cases of `alvarez2024a` as a check of
+method, and our own CFD case of the same tandem. The elevator load must be smooth in time
+while particles pass.
+
+### 9.10 Expected cost of the real-time tier (estimate, not measured)
+
+From the spike rates: 1,000 unknowns, 5,000 to 10,000 particles and their images give about 2
+to 4 ms per flow step. A second short spike at the start of stage 2 measures it with the
+lattice, the image and the moving legs.
+
+### 9.11 Thick tier (second; summary, with the corrections of the check)
+
+Its purpose is surface pressure, pods and junctions, and a cross-check of the real-time tier.
+It starts with an element study on a flapped wing, then on the craft, with a stated pass value.
+
+- Constant source and doublet, interior Dirichlet condition (`morino1974a`, `katz1991` §13,
+  `maskew1987` §2.3); operators in body axes with a stored inverse (supported by earlier data).
+- First wake panel: one of two sourced forms, not a mix: a constant panel shortened to 0.2–0.3
+  of U·Δt (`katz1991` §13.13), or a linear panel of full length (`navalhydro1990`, Kinnas and
+  Hsin §2.2, §2.5.1). The second is the plan.
+- A pressure Kutta condition is needed in unsteady flow and with cross flow at the trailing
+  edge; the base-problem method keeps the operator constant (`navalhydro1990`).
+- Pressure near a wake: the wake-potential term and its correction, `willis2006` eq. 2.65–2.68.
+  Unsteady Bernoulli as `katz1991` eq. 13.23.
+- Drag from circulation, not from the pressure integral.
+- The operator of a real foil has a condition number of 3.5·10⁴ to 6.5·10⁵ (`hydrosandbox2`);
+  fp32 needs a residual in fp64 with the fp32 inverse from the start.
+- Free surface: the image as in `young2003`; no waterline lid is needed with it; a waterline
+  integral is needed if a Kelvin kernel enters the equation of a thick strut (`walree1999`
+  eq. 4.40).
+- Cavities: `kinnas1993` covers steady partial vapour cavities; ventilated cavities are
+  `kinnas2003` and `young2003`, and they need a panelled wake under the cavity.
+
+## 10. Dynamics
+
+- State: position, unit quaternion, body velocities, joint states, actuator and sensor states.
+  The rigid-body state is fp64.
+- Equations of motion in Fossen's form.
+- **Added mass.** `hydrosandbox2` built a joined solve, (M_rigid + M_A) q̈ = τ, with an M_A from
+  unit-acceleration solves and a flow march that carried no acceleration. It measured that the
+  inertia the marched pressure gives is 16 to 109 % above that M_A. The growth of 1.78 per step
+  of the explicit loop was for a 3.18 kg foil assembly; the 71.1 kg MiniPOC has a heave ratio
+  below 1. The design keeps the added-mass estimate on the two sides of the equation, the
+  practice of `akcabay2014` eq. 18. That source is for a 2-DOF flexible foil and uses a fuller
+  estimate; the two terms cancel only as the time step goes to zero. No source gives the
+  stability condition for a craft. **Gap**; the test is a free release with the wake active.
+- Actuators own their dynamics. Propeller from a thrust curve. Gravity. Buoyancy of the wetted
+  parts.
+
+## 11. Flow step, precision, steady mode
+
+- A **flow step** is one flow solve with one wake update. A **tick** is the period of the
+  consumer (10 ms at 100 Hz) and holds one or more flow steps. One captured graph per flow step.
+  Each `Outputs` carries the wall time of its flow step.
+- **Precision.** The flow kernels are fp32. fp64 stays for the stored inverses at build, the
+  rigid-body state, and an fp64 NumPy reference of each kernel. Earlier fp32 failures to guard
+  against: the sum of free stream and induced velocity, positions in world axes, and trim steps
+  of 60 to 85 N in `fcs-sandbox2`. The design computes in body axes and adds the free stream
+  last. The build reports the fp32 against fp64 difference of a test solve.
+- **Kernel rules from the spike:** sums split over several threads, coalesced matrix access, no
+  kernel factories, no closure constants, no tile functions.
+- **Steady mode.** `captive` holds pose, speed and commands and marches until the loads settle;
+  a start runs until the starting vortex has passed the last surface. `trim` is a Newton
+  iteration with central finite differences and stated steps, on a prescribed straight wake
+  first, then on the settled wake. `linearize(trim)` returns the Jacobian of the effective
+  wrench over the motion quantities and the commands, the added-mass matrix apart, and A and B
+  matrices named by handle. A settled-wake trim by finite differences was never tested before;
+  its cost and its noise are measured in stage 2.
+
+## 12. Tests and validation
+
+- **Fast tier:** kernels against the fp64 reference, conventions, gates, typing, README code.
+- **Steady:** elliptic and rectangular wings; the swept wing of Weber and Brebner as in
+  `alvarez2024a` §III.A.
+- **Unsteady:** Wagner and Theodorsen against analytic references (`bisplinghoff1955`,
+  `walree1999` eq. 4.1–4.3, Kinnas and Hsin eq. 36), with a time-step study and three wake row
+  counts; a sinusoidal gust; a flap step; a free release with the wake active.
+- **Papers:** `walree1999` table 5.2 and the tandem ratios, `godo2023`, `kramer2018`, the
+  Martínez-Barberá tank data on the kitefoil. Wadlin and Mørch loaders are to be written;
+  Wilson 1983 has no corpus entry.
+- **CFD:** our own OpenFOAM cases on our own geometry (separate design). The 66 StarCCM cases of
+  the POC are a sanity check with a wide tolerance.
+- **Bands:** each stage plan gives the pass band of each check with its source, before the code
+  of the stage is written. Denis approves the bands with the plan.
+- **A closed-loop flight is a demonstration, not an acceptance check.**
+- **Records:** values may move when declared, scores ratchet, bands are hard. No digests.
+
+## 13. Stages
+
+| Stage | Content | Exit check |
+|---|---|---|
+| 0 | Stack spike | Done: Warp chosen |
+| 1 | Interface, vessel definition with the frame tree, project document, surface loft and lattice mesh, gates, ParaView export, the `hs` command. No solver. | The reference boat, the kitefoil from its STEP file and the MiniPOC mesh, pass the gates and show in ParaView. Typing tests pass. |
+| 2 | Real-time tier in unbounded water: lattice, particle wake, loads, added mass, actuators, moving legs, steady mode, case and result records | Steady and unsteady tiers of section 12 pass their bands. The test of section 9.9 without CFD. Flow-step time of the MiniPOC recorded. A free flight with a simple controller runs with no fault (demonstration). |
+| 3 | Section tables with lift feedback; drag terms; pods | `kramer2018` lift; kitefoil lift and drag against the deep end of the tank data. |
+| 4 | Free surface: image, then wave tables; struts cut at the waterline | `walree1999` table 5.2 and tandem ratios; first CFD cases of the tandem, deep and near the surface. |
+| 5 | Waves | Wave cases of `walree1999`. |
+| 6 | ROS adapter; MiniPOC flown by the same controller on the old plant and the new one | A stated list of expected differences (the old plant is quasi-steady, has a Green-function free surface and a wet hull). |
+| 7 | Thick tier (section 9.11), from its element study | Pass value of the study; pressure against CFD. |
+| 8 | Ventilation and cavitation on the thick tier | Each step against its source data. |
+
+In parallel from stage 2: the CFD validation design and build, and the studio design. The
+viscous stage is before the tandem comparison, because the front-foil lift sets the downwash
+on the elevator.
+
+## 14. What to carry from earlier work
+
+| Item | State | Note |
+|---|---|---|
+| STEP files, section `.dat` files, digitised anchors and their scripts, tank data loaders | Data | Usable as is |
+| Per-component RANS anchors with tolerance rules | In a memory file, not in a repo | Copy into this repo's validation data |
+| MiniPOC geometry (`fcs-vessels/minipoc/`: `.foil` files, `physical.py`) | Data | Convert to the new vessel definition |
+| `fs_green.py`, `fs_tabulator.py` | Code | Start of the wave tables |
+| CAD package of `hydrosandbox` (`cad/`), airfoil pipeline | Code | Usable with work |
+| `hydrosandbox2/dynamics/` (`tree.py`, `eom.py`, `added_mass.py`), `mesh_plan.py` | Code tied to DUST data structures | Take the algebra and the tests, write the code again |
+| Viscous files of `hydrosandbox` (`coupled_closure.py`, `polar.py`) | Code for one global onset flow, tables with no flap axis | Take the method, write again per strip with a flap axis |
+| The spike kernels | Code | Start of the particle kernels |
+| FLOWUnsteady and FLOWVPM (`references/`, MIT), DUST | Reference codes | Offline cross-checks at a stated tolerance |
+
+`hydrosandbox2` has 1,044 commits that exist only on a local branch (`linear-element`). Back
+that repo up before any of this is taken.
+
+Not carried: the junction meshers, the nodal-linear element, the static wake ribbon, the march
+and plant modules of `hydrosandbox2`, DUST's hinge model, all ledgers and pins.
+
+## 15. Risks and gaps
+
+| Item | Kind | Plan |
+|---|---|---|
+| The lattice with regularised bound vorticity and a particle wake is not validated in a source | Risk | Section 9.9, with CFD |
+| Real-time cost of the lattice tier is an estimate | Risk | Second spike at the start of stage 2 |
+| Wake stability without the subfilter-scale model; circulation at the cut end of the wake | Risk, gap | Long-flight test in stage 2 |
+| Flap by rotation of normals: valid angle range | Gap | CFD flap cases |
+| Parts that move as a whole: convergence of the iteration | Risk | Stage 2 test on the MiniPOC legs |
+| Stability of the rigid-body and flow coupling | Gap | Free release with the wake active |
+| Settled-wake trim by finite differences: cost and noise | Risk | Stage 2 |
+| Steady wave part in unsteady motion; attitude axis of the wave tables | Gap | Stage 4, CFD |
+| Strut cut at the moving waterline | Risk | Stage 4; sources `young2003`, `walree1999` §4.5 |
+| Viscous tables: quality at low Reynolds number, no validity past stall | Risk | Stage 3; 2-D RANS tables if needed |
+| Thick tier: element convergence, drag, conditioning, Kutta form | Risk | Its element study in stage 7 |
+| Ventilation from strut to foil (about 50 % lift loss, `faltinsen2005` fig. 6.60) and its scale effect; broach and re-entry | Gap | Stage 8 |
+| The cause of the aft-elevator error of `fcs-sandbox2` on the POC (+21 to +34 %) is not known | Open | `walree1999` §3.3 gives 8 % and 12.5 % as the total error of a flat-wake model with a Kelvin term and says roll-up is not important; `morch1992` §4 disagrees for low aspect ratio. The tandem CFD cases are the test. |
+| Results are not bit-reproducible | Limit | Tolerances; fixed-order sums in the steady functions |
+
+## 16. Left to the builder
+
+Module and file names; the exact record types of `Outputs`; the VTK and MCAP field lists; the
+gate limits; the particle count and the wake extent from the stage 2 study; the iteration used
+for the solve; the test file layout.
