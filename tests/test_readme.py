@@ -1,0 +1,58 @@
+"""The code of `README.md` runs, and `docs/interface.md` is current."""
+
+import re
+import tempfile
+from pathlib import Path
+
+import hydrosandbox as hs
+
+ROOT = Path(__file__).parents[1]
+BLOCK = re.compile(r"^```python\n(.*?)^```", re.DOTALL | re.MULTILINE)
+
+
+def python_blocks(text: str) -> list[str]:
+    """The code of each fenced `python` block of a Markdown text, in order."""
+    return BLOCK.findall(text)
+
+
+def test_readme_python_blocks_run(tmp_path, monkeypatch, capsys):
+    blocks = python_blocks((ROOT / "README.md").read_text())
+    assert blocks, "README.md has no python block"
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))  # the folder of TemporaryDirectory
+    monkeypatch.chdir(tmp_path)
+    for block in blocks:
+        exec(compile(block, str(ROOT / "README.md"), "exec"), {"__name__": "__readme__"})  # noqa: S102
+    out = capsys.readouterr().out
+    assert out.startswith("gate ") and "step_ratio" in out  # the gate report table
+    assert "files written" in out
+    assert list(tmp_path.iterdir()) == [temporary]  # the code writes no file but a temporary one
+    assert list(temporary.iterdir()) == []  # and cleans up after itself
+
+
+def test_python_blocks_finds_only_python_blocks():
+    text = "# T\n\n```bash\npixi run test\n```\n\n```python\nx = 1\ny = 2\n```\n\n```\nz\n```\n"
+    assert python_blocks(text) == ["x = 1\ny = 2\n"]
+    assert python_blocks("# T\n\n```bash\npixi run test\n```\n") == []
+
+
+def test_interface_summary_is_current():
+    from scripts.interface_summary import summary
+    assert (ROOT / "docs/interface.md").read_text() == summary()
+
+
+def test_interface_summary_is_one_stable_line_per_public_name():
+    from scripts.interface_summary import summary
+    text = summary()
+    assert text == summary()
+    lines = [line for line in text.splitlines() if line.startswith("- ")]
+    assert len(lines) == len(hs.__all__)
+    for line, name in zip(lines, hs.__all__, strict=True):
+        assert re.match(rf"- `(class |def )?{re.escape(name)}\b", line), (line, name)
+    assert re.search(r"0x[0-9a-fA-F]{4,}", text) is None  # no memory address
+    assert str(ROOT) not in text and "/home/" not in text  # no absolute path
+    assert "- `class MeshPlan(dt_s: float, " in text
+    assert "- `def mesh(vessel: Vessel[Any], plan: MeshPlan) -> Mesh`" in text
+    assert "- `BODY`: Frame, `Frame(name='body')`" in text
+    assert "- `export`: module, `hydrosandbox.export`" in text

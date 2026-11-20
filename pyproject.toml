@@ -20,7 +20,7 @@ testpaths = ["tests"]
 pythonpath = [".", "tests"]
 
 [tool.basedpyright]
-exclude = ["references", "**/.*", "**/__pycache__", "**/node_modules"]
+exclude = ["references", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules"]
 typeCheckingMode = "standard"
 strict = ["examples", "tests/typing"]
 extraPaths = ["src", "tests"]

@@ -1,0 +1,79 @@
+# hydrosandbox
+
+`hydrosandbox` (import as `hs`) is the definition and mesh side of a simulator for hydrofoil
+craft. You define a vessel as typed parts: rigid bodies, point masses, foils with flaps,
+struts, pods, servos, shafts, propellers and height radars. A frame tree with fixed and
+revolute joints places the parts. A mesh plan sets the vortex-lattice size of each lifting
+part. `hs.mesh` makes the lattices and the lofts and runs eight build gates. A gate reports a
+fault; it does not repair the mesh. The mesh goes to ParaView files.
+
+This stage has no flow solver. It computes no forces and runs no simulation.
+
+## Install and test
+
+pixi is the only package manager. Python is 3.14.
+
+```bash
+pixi install
+pixi run test       # pytest, under one minute
+pixi run typecheck  # basedpyright
+pixi run lint       # ruff
+```
+
+The tests that read back the files and write the PNG pictures need `pvpython` (ParaView) on the
+path. If it is not there, these tests are skipped.
+
+## Use from Python
+
+```python
+import tempfile
+from pathlib import Path
+
+import hydrosandbox as hs
+
+vessel = hs.reference_boat()
+plan = hs.MeshPlan.for_vessel(
+    vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
+)
+mesh = hs.mesh(vessel, plan)  # raises hs.GateFailed if a gate fails
+print(mesh.report.table())
+
+with tempfile.TemporaryDirectory() as folder:
+    files = hs.export.paraview(mesh, Path(folder) / "vtk")
+    print(f"{len(files)} files written")
+```
+
+A part is a key: `plan.of(vessel.parts.front_foil)` and `mesh.of(vessel.parts.front_foil)`
+take the part object, not its name. `pixi run python examples/reference_boat.py` prints the
+description of the reference boat.
+
+## The `hs` command
+
+A project is a folder with `vessel.json` and `mesh_plan.json`. Add `--json` to a command to get
+one JSON document. The exit code is 0 on success, 1 when a gate fails, and 2 on another error (a
+definition error, a usage error, or a file or folder that cannot be read or written).
+
+- `hs new-reference <folder>`: write the reference boat project into `<folder>`.
+- `hs describe <folder>`: print the parts, the frames, the controls, the signals and the mesh plan.
+- `hs check <folder>`: make the mesh and print one line for each gate and part.
+- `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
+  When a gate fails, it prints the gate report and writes no file.
+- `hs mesh <folder> --out <out> --pictures`: also write four PNG pictures (needs `pvpython`).
+- `hs project types <folder>`: print a Python module with a typed class for the parts.
+
+Run them with `pixi run`, for example `pixi run hs check boat`.
+
+## Conventions
+
+- Body axes: x forward, y starboard, z down. World axes: north, east, down.
+- SI units. A field name carries its unit: `mass_kg`, `chord_m`, `limits_rad`.
+- Angles in radians.
+- A joint angle is positive by the right-hand rule about its declared axis.
+
+The ParaView files use display axes, z up. `index.json` names this frame.
+
+## Documents
+
+- Design: `docs/superpowers/specs/2026-11-19-simulator-design.md`.
+- Interface summary, one line for each public name: `docs/interface.md`. Make it again with
+  `pixi run python scripts/interface_summary.py`.
