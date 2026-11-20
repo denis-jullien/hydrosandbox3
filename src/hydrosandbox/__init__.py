@@ -1,5 +1,6 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
+from hydrosandbox import export
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree, Pose
@@ -75,6 +76,7 @@ __all__ = [
     "UnknownKeys",
     "Vessel",
     "__version__",
+    "export",
     "flight",
     "mesh",
     "mesh_unchecked",
