@@ -14,17 +14,27 @@ of a section is `c x s`. List a foil from port to starboard to have its upper si
 
 from __future__ import annotations
 
-import math
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from hydrosandbox._site import caller_site
+from hydrosandbox.definition._checks import (
+    _angle,  # pyright: ignore[reportPrivateUsage]
+    _direction,  # pyright: ignore[reportPrivateUsage]
+    _items,  # pyright: ignore[reportPrivateUsage]
+    _name,  # pyright: ignore[reportPrivateUsage]
+    _of_type,  # pyright: ignore[reportPrivateUsage]
+    _owner,  # pyright: ignore[reportPrivateUsage]
+    _positive,  # pyright: ignore[reportPrivateUsage]
+    _range,  # pyright: ignore[reportPrivateUsage]
+    _real,  # pyright: ignore[reportPrivateUsage]
+    _refused,  # pyright: ignore[reportPrivateUsage]
+    _vec3,  # pyright: ignore[reportPrivateUsage]
+    _wired,  # pyright: ignore[reportPrivateUsage]
+)
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, UnitMismatch
 from hydrosandbox.handles import BODY, Control, Frame, Signal
-from hydrosandbox.units import angle_rad
 
 Vec3 = tuple[float, float, float]
 """A vector of 3 components in the axes of a frame."""
@@ -34,120 +44,6 @@ Mat3 = tuple[Vec3, Vec3, Vec3]
 
 _SYMMETRY_TOL = 1e-9
 """Largest asymmetry of an inertia matrix, as a fraction of its largest term."""
-
-
-# Checks. Each one raises with the part, the field, the value and the declaration site.
-
-
-def _refused(owner: str, problem: str, site: str, **data: object) -> InvalidDefinition:
-    return InvalidDefinition(
-        f"{owner}: {problem}, declared at {site}", data={"owner": owner, **data, "site": site}
-    )
-
-
-def _owner(kind: str, name: str) -> str:
-    return f"{kind} {name!r}"
-
-
-def _name(kind: str, name: object, site: str) -> None:
-    if not isinstance(name, str) or not name or "." in name:
-        raise _refused(
-            kind, f"name {name!r} must not be empty and must not contain '.'", site, name=name
-        )
-
-
-def _real(owner: str, label: str, value: object, site: str) -> float:
-    try:
-        number = float(value)  # pyright: ignore[reportArgumentType]
-    except TypeError, ValueError:
-        number = math.nan
-    if not math.isfinite(number):
-        raise _refused(owner, f"{label}={value!r} is not a finite number", site, field=label)
-    return number
-
-
-def _positive(owner: str, label: str, value: object, site: str) -> float:
-    number = _real(owner, label, value, site)
-    if not number > 0.0:
-        raise _refused(owner, f"{label}={number:g} must be > 0", site, field=label, value=number)
-    return number
-
-
-def _angle(owner: str, label: str, value: object, site: str) -> float:
-    number = _real(owner, label, value, site)
-    try:
-        return angle_rad(number, label)
-    except LooksLikeDegrees as error:
-        raise LooksLikeDegrees(
-            f"{owner}: {error.message}, declared at {site}",
-            data={"owner": owner, **error.data, "site": site},
-        ) from None
-
-
-def _vec3(owner: str, label: str, value: object, site: str) -> Vec3:
-    items = _items(owner, label, value, 3, site)
-    return (
-        _real(owner, label, items[0], site),
-        _real(owner, label, items[1], site),
-        _real(owner, label, items[2], site),
-    )
-
-
-def _direction(owner: str, label: str, value: object, site: str) -> Vec3:
-    vector = _vec3(owner, label, value, site)
-    if math.hypot(*vector) == 0.0:
-        raise _refused(owner, f"{label} is the zero vector", site, field=label)
-    return vector
-
-
-def _items(
-    owner: str, label: str, value: object, size: int | None, site: str
-) -> tuple[object, ...]:
-    if isinstance(value, str) or not isinstance(value, Sequence | np.ndarray):
-        raise _refused(owner, f"{label}={value!r} is not a sequence", site, field=label)
-    items = tuple(value)  # pyright: ignore[reportUnknownArgumentType]
-    if size is not None and len(items) != size:
-        raise _refused(
-            owner, f"{label} has {len(items)} items, give {size}", site, field=label, size=size
-        )
-    return items
-
-
-def _range(owner: str, label: str, values: tuple[float, float], site: str) -> None:
-    low, high = values
-    if not low < high:
-        raise _refused(
-            owner, f"{label}=({low:g}, {high:g}) must have low < high", site, field=label
-        )
-
-
-def _of_type(owner: str, label: str, value: object, kind: type, site: str) -> None:
-    if not isinstance(value, kind):
-        raise _refused(
-            owner,
-            f"{label} is {type(value).__name__}, give {kind.__name__}",
-            site,
-            field=label,
-        )
-
-
-def _wired(reader: str, signal: object, expected: str, site: str) -> None:
-    if not isinstance(signal, Signal):
-        raise _refused(
-            reader, f"the input is {type(signal).__name__}, give a Signal", site, field="input"
-        )
-    if signal.unit != expected:
-        given = signal.unit if signal.unit is not None else "no unit"
-        raise UnitMismatch(
-            f"{reader} reads {signal} in {given}, and expects {expected}, declared at {site}",
-            data={
-                "reader": reader,
-                "signal": str(signal),
-                "given": signal.unit,
-                "expected": expected,
-                "site": site,
-            },
-        )
 
 
 def _set(record: object, name: str, value: object) -> None:

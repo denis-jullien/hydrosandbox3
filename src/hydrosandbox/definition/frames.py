@@ -24,9 +24,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import (
-    Mat3,
-    Vec3,
+from hydrosandbox.definition._checks import (
     _direction,  # pyright: ignore[reportPrivateUsage]
     _items,  # pyright: ignore[reportPrivateUsage]
     _name,  # pyright: ignore[reportPrivateUsage]
@@ -34,6 +32,7 @@ from hydrosandbox.definition.parts import (
     _vec3,  # pyright: ignore[reportPrivateUsage]
     _wired,  # pyright: ignore[reportPrivateUsage]
 )
+from hydrosandbox.definition.parts import Mat3, Vec3
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.units import angle_rad
@@ -219,6 +218,18 @@ class FrameTree:
         """The angle signals of the revolute joints, in frame order, each one time."""
         signals = (joint.angle for joint in self._joints.values() if joint.angle is not None)
         return tuple(dict.fromkeys(signals))
+
+    def joint_signal(self, frame: Frame) -> Signal | None:
+        """The angle signal of the joint of `frame`; None for `BODY` and for a fixed joint."""
+        if frame == BODY:
+            return None
+        return self._joint(frame).angle
+
+    def declared_at(self, frame: Frame) -> str | None:
+        """The declaration site of the joint of `frame`; None for `BODY`."""
+        if frame == BODY:
+            return None
+        return self._joint(frame).declared_at
 
     def pose(self, frame: Frame, angles: Mapping[Signal, float] | None = None) -> Pose:
         """The pose of `frame` in the body: it maps frame coordinates to body coordinates.

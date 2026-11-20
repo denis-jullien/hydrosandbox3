@@ -16,6 +16,7 @@ from hydrosandbox.definition.parts import (
     Shaft,
     Strut,
 )
+from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import (
     DuplicateName,
     GateFailed,
@@ -65,6 +66,7 @@ __all__ = [
     "Strut",
     "UnitMismatch",
     "UnknownKeys",
+    "Vessel",
     "__version__",
     "flight",
 ]

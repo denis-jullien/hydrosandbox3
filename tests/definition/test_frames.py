@@ -117,3 +117,17 @@ def test_missing_angles_are_listed_one_time():
     with pytest.raises(MissingKeys) as caught:
         tree.pose(second, {})
     assert caught.value.data["missing"] == ["rake.angle"]
+
+
+def test_joint_signal_and_declaration_site_of_a_frame():
+    tree = hs.FrameTree()
+    mast = tree.fixed("mast", at_m=(0.0, 0.0, -0.5))
+    rake = tree.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=RAKE.angle)
+    assert tree.joint_signal(rake) == RAKE.angle
+    assert tree.joint_signal(mast) is None and tree.joint_signal(hs.BODY) is None
+    assert tree.declared_at(hs.BODY) is None
+    assert "test_frames.py:" in str(tree.declared_at(rake)) and tree.declared_at(rake) != tree.declared_at(mast)
+    with pytest.raises(UnknownKeys, match="nowhere"):
+        tree.joint_signal(hs.Frame("nowhere"))
+    with pytest.raises(UnknownKeys, match="nowhere"):
+        tree.declared_at(hs.Frame("nowhere"))
