@@ -28,13 +28,25 @@ A part has sections k = 0 .. n-1: leading edge `E_k`, chord `ch_k`, twist `tw_k`
   leading edges (`hydrosandbox.mesh.plan.station_eta`).
 - A bend is refused when `l_{k-1} . l_k < cos(BEND_LIMIT_RAD)`.
 
-When the rule is exact: each side of a bend is the prism of its own section (the airfoil, cut
-normal to the lateral direction of that side, at its twist) when the two sides mirror each
-other in the section plane of the station. This holds at the root of a V foil, with sweep and
-with twist. When the two sides do not mirror (a swept wing that goes on into a swept winglet),
-one flat station curve cannot serve both sides: the mean shear is used, and the error is up to
-about 1 % of the chord at a 90 degree corner (4 % with very different sweeps). The position gate
-measures it on an imported part.
+When the rule is exact. Take a side of a bend with the same chord, twist and airfoil at its two
+stations. The rule makes that side the prism of its own section (the airfoil cut normal to the
+lateral direction of that side, at its twist) when the two sides of the bend mirror each other
+in the section plane of the station: the root of a V foil, with sweep and twist, and any bend of
+an unswept part. When the two sides are swept the same way along the span (a swept wing that
+goes on into a swept winglet, a swept wing with a dihedral kink), one flat station curve cannot
+serve both sides. The mean shear is used. Then each point of a side is moved along x from the
+prism of its section by up to `0.5 tan(bend / 2) |tan(sweep_in) + tan(sweep_out)| |b|max` of
+the chord, with the sweeps signed along the span; its distance from the prism, normal to the
+side, is this value times the cosine of the sweep of the side. It is 0 for mirrored sweeps.
+Distance from the prism, NACA 4412: 4.3e-3 chord for a 10 degree kink of a wing swept 30
+degrees; 4.9e-2 chord for a 90 degree corner with both sides swept 30 degrees. With taper the
+side is a ruled surface, not a prism, and the same comparison gives 4e-3 chord for a taper of 2
+to 1 on a 30 degree V.
+
+An imported part has no such error at its stations: the importer stores each cut with the
+inverse of this rule (the height divided by `sigma`, the shear taken out), so the loft gives the
+cut back at every station, whatever the sweep. The error above is about a part that a person
+writes with nominal airfoils.
 
 The design records the rule in its section 18 ("Sections and bends").
 """
@@ -104,13 +116,17 @@ class StationFrames:
             object.__setattr__(self, name, _read_only(getattr(self, name)))
 
     def c(self) -> NDArray[np.float64]:
-        """The unit chord direction of the twisted section at each station (n, 3):
-        `-X cos(tw) + (m x -X) sin(tw)`."""
+        """The unit chord direction of the section before the mitre, at each station (n, 3):
+        `-X cos(tw) + (m x -X) sin(tw)`. With no bend this is the chord of the station curve. At
+        a bend with twist the chord of the station curve is `cos(tw) (-X) - sin(tw) (sigma u0 -
+        kappa X)`, which is not this vector."""
         cos, sin = np.cos(self.twist_rad)[:, None], np.sin(self.twist_rad)[:, None]
         return -_X * cos + np.cross(self.m, -_X) * sin
 
     def u(self) -> NDArray[np.float64]:
-        """The unit upper direction of the twisted section at each station (n, 3): `c x m`."""
+        """The unit upper direction of the section before the mitre, at each station (n, 3):
+        `c x m`, with `c` of `c()`. With no bend this is the upper direction of the station
+        curve; at a bend the station curve has `sigma u0 - kappa X` in place of `u0`."""
         return np.cross(self.c(), self.m)
 
 

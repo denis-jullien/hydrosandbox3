@@ -266,7 +266,11 @@ def test_a_straight_twisted_part_is_e_plus_ch_x_c_plus_y_u():
 def test_a_swept_winglet_corner_is_off_a_prism_by_the_stated_limit():
     # Wing and winglet both swept aft (tan 0.125): the two sides do not mirror in the section
     # plane of the corner, so one flat station curve cannot be the section of both sides. The
-    # rule states an error of about 1 % of the chord at a 90 degree corner.
+    # rule states the limit: each point moves along x by up to
+    # 0.5 tan(bend / 2) |tan(sweep_in) + tan(sweep_out)| |b|max chord, and its distance from the
+    # prism, normal to the side, is that times cos(sweep). Here 0.5 x 1 x 0.25 x 0.0988 x 0.992
+    # = 1.225e-2 chord. Mirrored sweeps give 0. An imported part has no such error at its
+    # stations: the importer stores each cut with the inverse of the rule.
     winglet = hs.Foil("winglet", sections=(hs.Section((0.05, 0.0, 0.0), 0.12, N4412),
                                            hs.Section((0.0, 0.4, 0.0), 0.12, N4412),
                                            hs.Section((-0.05, 0.4, -0.4), 0.12, N4412)))
@@ -286,3 +290,43 @@ def test_no_module_of_the_package_holds_a_writable_array():
         writable += [f"{info.name}.{name}" for name, value in vars(module).items()
                      if isinstance(value, np.ndarray) and value.flags.writeable]
     assert writable == []
+
+
+
+def x_shift(part):
+    """The largest move along x, over the chord, that puts a point of the upper or the lower
+    surface (41 chordwise stations) of the tip curve of a segment on the line from the point of
+    the root curve along the segment."""
+    upper, lower = surface_loops(part, station_eta(part), np.linspace(0.0, 1.0, 41))
+    edges = np.array([section.le_m for section in part.sections])
+    worst = 0.0
+    for k in range(len(edges) - 1):
+        d = edges[k + 1] - edges[k]
+        across = d * np.array([0.0, 1.0, 1.0])
+        for surface in (upper, lower):
+            v = surface[k + 1] - surface[k]
+            ratio = (v @ across) / (across @ across)
+            assert np.allclose(np.cross(v * np.array([0.0, 1.0, 1.0]), across), 0.0, atol=1e-15)
+            shift = v[:, 0] - ratio * d[0]
+            worst = max(worst, float(np.abs(shift).max()) / part.sections[k].chord_m)
+    return worst
+
+
+def test_the_limit_of_the_rule_at_a_swept_corner_is_the_stated_formula():
+    # A 90 degree winglet, wing and winglet both swept 30 degrees aft, NACA 4412, same chord, no
+    # twist. |b|max is the largest |y| of the upper and the lower surface at the 41 chordwise
+    # stations of the check (with no twist b = y).
+    tan30 = np.tan(np.radians(30.0))
+    winglet = hs.Foil("winglet", sections=(
+        hs.Section((0.0, 0.0, 0.0), 0.12, N4412),
+        hs.Section((-0.4 * tan30, 0.4, 0.0), 0.12, N4412),
+        hs.Section((-0.8 * tan30, 0.4, -0.4), 0.12, N4412),
+    ))
+    s = np.linspace(0.0, 1.0, 41)
+    x = s + N4412.upper[0][0] * (1.0 - s)
+    b_max = max(np.abs(N4412.surface(x, "upper")).max(), np.abs(N4412.surface(x, "lower")).max())
+    formula = 0.5 * np.tan(np.radians(45.0)) * (tan30 + tan30) * b_max
+    assert abs(x_shift(winglet) / formula - 1.0) < 0.05
+    departure = prism_departure(winglet)
+    assert abs(departure / (formula * np.cos(np.radians(30.0))) - 1.0) < 0.05
+    assert 4.5e-2 < departure < 5.3e-2
