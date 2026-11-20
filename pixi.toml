@@ -1,0 +1,18 @@
+[workspace]
+name = "hydrosandbox3"
+channels = ["https://prefix.dev/conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.14.*"
+
+[pypi-dependencies]
+hydrosandbox = { path = ".", editable = true }
+pytest = ">=9"
+basedpyright = ">=1.40.2"
+ruff = ">=0.14"
+
+[tasks]
+test = "pytest -q"
+typecheck = "basedpyright"
+lint = "ruff check src tests examples"
