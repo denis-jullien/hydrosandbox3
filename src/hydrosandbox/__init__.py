@@ -2,6 +2,7 @@
 
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.frames import FrameTree, Pose
 from hydrosandbox.definition.parts import (
     Flap,
     Foil,
@@ -42,6 +43,7 @@ __all__ = [
     "FlightQuantities",
     "Foil",
     "Frame",
+    "FrameTree",
     "GateFailed",
     "Handle",
     "HeightRadar",
@@ -52,6 +54,7 @@ __all__ = [
     "MissingKeys",
     "Pod",
     "PointMass",
+    "Pose",
     "Propeller",
     "Quantity",
     "RigidBody",

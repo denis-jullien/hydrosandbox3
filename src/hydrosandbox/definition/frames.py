@@ -1,0 +1,323 @@
+"""Frame tree: where each frame is, relative to the body, as a function of the joint angles.
+
+A frame has one parent. The root is `BODY`. A joint places a frame in its parent:
+
+- a fixed joint: a point `at_m` in the parent and a constant rotation;
+- a revolute joint: a point `at_m` in the parent and a rotation by the angle of a signal about
+  a unit axis, by the right-hand rule. At zero angle the frame axes are the parent axes.
+
+A pose maps coordinates of a frame to coordinates of its parent: `x_parent = R x + p`.
+`FrameTree.pose(frame)` composes the joints from the body down to the frame, so it maps frame
+coordinates to body coordinates.
+
+The tree is a builder. The vessel freezes it; after that it refuses new frames.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Self
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox._site import caller_site
+from hydrosandbox.definition.parts import (
+    Mat3,
+    Vec3,
+    _direction,  # pyright: ignore[reportPrivateUsage]
+    _items,  # pyright: ignore[reportPrivateUsage]
+    _name,  # pyright: ignore[reportPrivateUsage]
+    _refused,  # pyright: ignore[reportPrivateUsage]
+    _vec3,  # pyright: ignore[reportPrivateUsage]
+    _wired,  # pyright: ignore[reportPrivateUsage]
+)
+from hydrosandbox.errors import DuplicateName, InvalidDefinition, MissingKeys, UnknownKeys, nearest
+from hydrosandbox.handles import BODY, Frame, Signal
+from hydrosandbox.units import angle_rad
+
+_ROTATION_TOL = 1e-9
+"""Largest term of `R^T R - I` that a rotation matrix can have."""
+
+
+def _rotation_error(matrix: NDArray[np.float64]) -> str | None:
+    """Why `matrix` is not a proper rotation, or None if it is one."""
+    if matrix.shape != (3, 3):
+        return f"has the shape {matrix.shape}, give (3, 3)"
+    if not np.all(np.isfinite(matrix)):
+        return "has a term that is not finite"
+    deviation = float(np.max(np.abs(matrix.T @ matrix - np.eye(3))))
+    if deviation > _ROTATION_TOL:
+        return f"is not orthonormal (largest term of R^T R - I is {deviation:g})"
+    if np.linalg.det(matrix) < 0.0:
+        return "has determinant -1: it is a reflection"
+    return None
+
+
+def _read_only(values: ArrayLike) -> NDArray[np.float64]:
+    array = np.array(values, dtype=np.float64)
+    array.setflags(write=False)
+    return array
+
+
+@dataclass(frozen=True, eq=False)
+class Pose:
+    """A rigid placement: it maps coordinates of a frame to coordinates of its parent.
+
+    `x_parent = rotation @ x + position_m`. The arrays are read-only copies. A pose is a
+    computed value: it compares and hashes by identity.
+    """
+
+    rotation: NDArray[np.float64]
+    position_m: NDArray[np.float64]
+
+    def __post_init__(self) -> None:
+        rotation = _read_only(self.rotation)
+        problem = _rotation_error(rotation)
+        if problem is not None:
+            raise InvalidDefinition(f"pose: rotation {problem}", data={"field": "rotation"})
+        position = _read_only(self.position_m)
+        if position.shape != (3,) or not np.all(np.isfinite(position)):
+            raise InvalidDefinition(
+                f"pose: position_m has the shape {position.shape}, give 3 finite numbers",
+                data={"field": "position_m"},
+            )
+        object.__setattr__(self, "rotation", rotation)
+        object.__setattr__(self, "position_m", position)
+
+    @classmethod
+    def identity(cls) -> Self:
+        """The pose that changes nothing."""
+        return cls(np.eye(3), np.zeros(3))
+
+    def compose(self, other: Pose) -> Pose:
+        """`other` (child to this frame) then this pose (this frame to its parent)."""
+        return Pose(
+            self.rotation @ other.rotation, self.rotation @ other.position_m + self.position_m
+        )
+
+    def apply(self, points: ArrayLike) -> NDArray[np.float64]:
+        """The points, given in this frame, in the parent frame. Shape `(3,)` or `(n, 3)`."""
+        array = np.asarray(points, dtype=np.float64)
+        if array.ndim == 0 or array.shape[-1] != 3:
+            raise InvalidDefinition(
+                f"pose: points have the shape {array.shape}, give (3,) or (n, 3)",
+                data={"shape": array.shape},
+            )
+        return array @ self.rotation.T + self.position_m
+
+    def inverse(self) -> Pose:
+        """The pose that maps parent coordinates back to this frame."""
+        return Pose(self.rotation.T, -(self.rotation.T @ self.position_m))
+
+
+def _rodrigues(axis: NDArray[np.float64], angle: float) -> NDArray[np.float64]:
+    """Rotation by `angle` about the unit `axis`, right-hand rule: I + sin K + (1 - cos) K^2."""
+    x, y, z = axis
+    k = np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
+    return np.eye(3) + math.sin(angle) * k + (1.0 - math.cos(angle)) * (k @ k)
+
+
+@dataclass(frozen=True)
+class _Joint:
+    """How a frame sits in its parent. `angle` is None for a fixed joint."""
+
+    frame: Frame
+    parent: Frame
+    at_m: Vec3
+    rotation: Mat3
+    axis: Vec3 | None
+    angle: Signal | None
+    declared_at: str = field(compare=False, repr=False)
+
+    def pose(self, angle: float) -> Pose:
+        if self.axis is None:
+            return Pose(np.array(self.rotation), np.array(self.at_m))
+        return Pose(_rodrigues(np.array(self.axis), angle), np.array(self.at_m))
+
+    def text(self) -> str:
+        at = _show(self.at_m)
+        if self.axis is None:
+            if self.rotation == _IDENTITY:
+                return f"{self.frame}: fixed at {at} m"
+            rows = ", ".join(_show(row) for row in self.rotation)
+            return f"{self.frame}: fixed at {at} m, rotation ({rows})"
+        return f"{self.frame}: revolute at {at} m, axis {_show(self.axis)}, angle {self.angle}"
+
+
+_IDENTITY: Mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+
+def _show(vector: Vec3) -> str:
+    return "(" + ", ".join(f"{value:g}" for value in vector) + ")"
+
+
+class FrameTree:
+    """The frames of a craft and their joints. `BODY` is the root.
+
+    Add a frame with `fixed` or `revolute`; the parent must already be in the tree. The tree
+    keeps the order of declaration, so a parent comes before its children.
+    """
+
+    def __init__(self) -> None:
+        self._joints: dict[Frame, _Joint] = {}
+        self._frozen: bool = False
+
+    # Building
+
+    def fixed(
+        self, name: str, *, parent: Frame = BODY, at_m: Vec3, rotation: Mat3 | None = None
+    ) -> Frame:
+        """Add a frame at `at_m` in `parent`, turned by a constant `rotation` (frame to parent)."""
+        site = caller_site()
+        owner = self._check_new(name, parent, site)
+        at = _vec3(owner, "at_m", at_m, site)
+        matrix = _IDENTITY if rotation is None else self._rotation(owner, rotation, site)
+        return self._add(_Joint(Frame(name), parent, at, matrix, None, None, site))
+
+    def revolute(
+        self, name: str, *, parent: Frame = BODY, at_m: Vec3, axis: Vec3, angle: Signal
+    ) -> Frame:
+        """Add a frame at `at_m` in `parent` that turns by `angle` about `axis` (right-hand rule).
+
+        `axis` is in the parent axes; the tree keeps it as a unit vector. `angle` must be a
+        signal in rad.
+        """
+        site = caller_site()
+        owner = self._check_new(name, parent, site)
+        at = _vec3(owner, "at_m", at_m, site)
+        direction = _direction(owner, "axis", axis, site)
+        length = math.hypot(*direction)
+        unit: Vec3 = (direction[0] / length, direction[1] / length, direction[2] / length)
+        _wired(owner, angle, "rad", site)
+        return self._add(_Joint(Frame(name), parent, at, _IDENTITY, unit, angle, site))
+
+    def freeze(self) -> None:
+        """Refuse new frames from now on."""
+        self._frozen = True
+
+    @property
+    def frozen(self) -> bool:
+        """True after `freeze`."""
+        return self._frozen
+
+    # Reading
+
+    def frames(self) -> tuple[Frame, ...]:
+        """All frames: `BODY` first, then in the order of declaration (parents before children)."""
+        return (BODY, *self._joints)
+
+    def parent(self, frame: Frame) -> Frame | None:
+        """The parent of `frame`; None for `BODY`."""
+        if frame == BODY:
+            return None
+        return self._joint(frame).parent
+
+    def joint_signals(self) -> tuple[Signal, ...]:
+        """The angle signals of the revolute joints, in frame order, each one time."""
+        signals = (joint.angle for joint in self._joints.values() if joint.angle is not None)
+        return tuple(dict.fromkeys(signals))
+
+    def pose(self, frame: Frame, angles: Mapping[Signal, float] | None = None) -> Pose:
+        """The pose of `frame` in the body: it maps frame coordinates to body coordinates.
+
+        With `angles` None, each joint angle is 0. With a mapping, it must give the angle of
+        each revolute joint between the body and `frame`; other keys are not read.
+        """
+        chain: list[_Joint] = []
+        current = frame
+        while current != BODY:
+            joint = self._joint(current)
+            chain.append(joint)
+            current = joint.parent
+        chain.reverse()
+        if angles is not None:
+            missing = [
+                joint.angle
+                for joint in chain
+                if joint.angle is not None and joint.angle not in angles
+            ]
+            if missing:
+                names = ", ".join(str(signal) for signal in dict.fromkeys(missing))
+                raise MissingKeys(
+                    f"the pose of frame {frame} needs the angle of {names}",
+                    data={"frame": str(frame), "missing": [str(signal) for signal in missing]},
+                )
+        result = Pose.identity()
+        for joint in chain:
+            value = 0.0
+            if joint.angle is not None and angles is not None:
+                value = angle_rad(float(angles[joint.angle]), str(joint.angle))
+            result = result.compose(joint.pose(value))
+        return result
+
+    def __str__(self) -> str:
+        lines = [str(BODY)]
+
+        def children(parent: Frame, depth: int) -> None:
+            for joint in self._joints.values():
+                if joint.parent == parent:
+                    lines.append("  " * depth + joint.text())
+                    children(joint.frame, depth + 1)
+
+        children(BODY, 1)
+        return "\n".join(lines)
+
+    # Checks
+
+    def _joint(self, frame: Frame) -> _Joint:
+        joint = self._joints.get(frame)
+        if joint is None:
+            raise self._unknown(frame, None)
+        return joint
+
+    def _unknown(self, frame: Frame, site: str | None) -> UnknownKeys:
+        known = [str(known) for known in self.frames()]
+        near = nearest(str(frame), known)
+        hint = f"; did you mean {near}?" if near is not None else ""
+        where = f", declared at {site}" if site is not None else ""
+        data: dict[str, object] = {"unknown": [str(frame)], "known": known}
+        if site is not None:
+            data["site"] = site
+        return UnknownKeys(f"frame {frame} is not in the tree{where}{hint}", data=data)
+
+    def _check_new(self, name: str, parent: object, site: str) -> str:
+        if self._frozen:
+            raise InvalidDefinition(
+                f"the frame tree is frozen: frame {name!r} is refused, declared at {site}",
+                data={"name": name, "site": site},
+            )
+        _name("frame", name, site)
+        owner = f"frame {name!r}"
+        if not isinstance(parent, Frame):
+            raise _refused(
+                owner, f"parent is {type(parent).__name__}, give a Frame", site, field="parent"
+            )
+        frame = Frame(name)
+        if frame == BODY or frame in self._joints:
+            first = "the root" if frame == BODY else self._joints[frame].declared_at
+            raise DuplicateName(
+                f"frame {name!r} is already in the tree ({first}), declared again at {site}",
+                data={"name": name, "first": first, "site": site},
+            )
+        if parent != BODY and parent not in self._joints:
+            raise self._unknown(parent, site)
+        return owner
+
+    def _rotation(self, owner: str, rotation: object, site: str) -> Mat3:
+        rows = _items(owner, "rotation", rotation, 3, site)
+        matrix: Mat3 = (
+            _vec3(owner, "rotation", rows[0], site),
+            _vec3(owner, "rotation", rows[1], site),
+            _vec3(owner, "rotation", rows[2], site),
+        )
+        problem = _rotation_error(np.array(matrix))
+        if problem is not None:
+            raise _refused(owner, f"rotation {problem}", site, field="rotation", rotation=matrix)
+        return matrix
+
+    def _add(self, joint: _Joint) -> Frame:
+        self._joints[joint.frame] = joint
+        return joint.frame
