@@ -142,3 +142,31 @@ def test_a_part_on_a_moving_frame_keeps_body_coordinates_at_zero_angle_and_array
     for array in (lat.nodes, lat.ring_nodes, lat.collocation, lat.normals, lat.flap, lat.eta, lat.x_over_c):
         with pytest.raises(ValueError, match="read-only"):
             array[...] = 0
+
+
+# Added in the fix wave: the ring winding and the hinge index are part of the record (review issue 2).
+
+def winding_dots(lat):
+    """The dot of `normals` with the right-hand normal of the stated corner order, and of the
+    katz1991 §12.3 order, for each ring."""
+    r = lat.ring_nodes
+    a, b, c, d = r[:-1, :-1], r[:-1, 1:], r[1:, 1:], r[1:, :-1]       # [i,j], [i,j+1], [i+1,j+1], [i+1,j]
+    stated = np.cross(c - a, d - b)                                   # the normal of the polygon a b c d
+    katz = np.cross(c - a, b - d)                                     # the polygon a d c b
+    unit = lambda v: v / np.linalg.norm(v, axis=-1, keepdims=True)
+    return np.sum(unit(stated) * lat.normals, -1), np.sum(unit(katz) * lat.normals, -1)
+
+
+def test_the_ring_winding_of_the_four_reference_parts_is_the_stated_one():
+    assert hs.LatticeMesh is lattice(P.rudder, hs.PartPlan(chordwise=2)).__class__
+    for part in V.lifting_parts():
+        stated, katz = winding_dots(lattice(part, hs.PartPlan(chordwise=4)))
+        assert (stated > 0.99).all() and (katz < -0.99).all(), part.name
+
+
+def test_the_hinge_index_names_the_hinge_node():
+    for n in range(2, 9):
+        lat = lattice(P.front_foil, hs.PartPlan(chordwise=n))
+        assert lat.x_over_c[lat.hinge_index] == 0.75 and 0 < lat.hinge_index < n
+        assert (lat.flap[:, lat.hinge_index:] >= 0).all() and (lat.flap[:, :lat.hinge_index] == -1).all()
+    assert lattice(P.rudder, hs.PartPlan(chordwise=3)).hinge_index == -1

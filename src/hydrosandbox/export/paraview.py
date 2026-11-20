@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition._checks import _refused  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.export.vtk import to_display, write_vtp
-from hydrosandbox.mesh.lattice import Lattice
+from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh
 
@@ -70,7 +70,7 @@ def paraview(mesh: Mesh, folder: str | Path) -> list[Path]:
     return [*written, index]
 
 
-def _grid_quads(lat: Lattice) -> list[list[int]]:
+def _grid_quads(lat: LatticeMesh) -> list[list[int]]:
     """One quad for each panel, strip by strip. The quad turns so that its normal by the
     right-hand rule is on the side of `lat.normals`."""
     n_span, n_chord = lat.flap.shape
@@ -88,26 +88,26 @@ def _grid_quads(lat: Lattice) -> list[list[int]]:
     return quads
 
 
-def _indices(lat: Lattice) -> dict[str, NDArray[np.int64]]:
+def _indices(lat: LatticeMesh) -> dict[str, NDArray[np.int64]]:
     strip, chord_index = np.indices(lat.flap.shape, dtype=np.int64)
     return {"flap": lat.flap.ravel(), "strip": strip.ravel(), "chord_index": chord_index.ravel()}
 
 
-def _lattice(out: Path, lat: Lattice) -> Path:
+def _lattice(out: Path, lat: LatticeMesh) -> Path:
     path = out / f"lattice_{lat.part}.vtp"
     data = {**_indices(lat), "normal": to_display(lat.normals).reshape(-1, 3)}
     write_vtp(path, to_display(lat.nodes).reshape(-1, 3), _grid_quads(lat), cell_data=data)
     return path
 
 
-def _rings(out: Path, lat: Lattice) -> Path:
+def _rings(out: Path, lat: LatticeMesh) -> Path:
     path = out / f"rings_{lat.part}.vtp"
     points = to_display(lat.ring_nodes).reshape(-1, 3)
     write_vtp(path, points, _grid_quads(lat), cell_data=_indices(lat))
     return path
 
 
-def _collocation(out: Path, lat: Lattice) -> Path:
+def _collocation(out: Path, lat: LatticeMesh) -> Path:
     path = out / f"collocation_{lat.part}.vtp"
     data = {"normal": to_display(lat.normals).reshape(-1, 3), **_indices(lat)}
     write_vtp(path, to_display(lat.collocation).reshape(-1, 3), [], point_data=data, verts=True)

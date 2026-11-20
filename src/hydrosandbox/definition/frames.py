@@ -10,6 +10,11 @@ A pose maps coordinates of a frame to coordinates of its parent: `x_parent = R x
 `FrameTree.pose(frame)` composes the joints from the body down to the frame, so it maps frame
 coordinates to body coordinates.
 
+The tree MOVES the parts; it does not place them. The coordinates of a part are in body axes at
+zero joint angles (`hydrosandbox.definition.parts`, "Part coordinates"). `FrameTree.motion`
+gives the pose that moves such a point to its place at given joint angles:
+`motion(frame, q) = pose(frame, q) o pose(frame, 0)^-1`. A fixed joint gives no motion.
+
 The tree is a builder. The vessel freezes it; after that it refuses new frames.
 """
 
@@ -171,6 +176,9 @@ class FrameTree:
 
     Add a frame with `fixed` or `revolute`; the parent must already be in the tree. The tree
     keeps the order of declaration, so a parent comes before its children.
+
+    The tree moves the parts and does not place them: part coordinates are in body axes at zero
+    joint angles. `motion(frame, angles)` moves a point of a part on `frame`.
     """
 
     def __init__(self) -> None:
@@ -301,6 +309,19 @@ class FrameTree:
                 value = angle_rad(float(angles[joint.angle]), str(joint.angle))
             result = result.compose(joint.pose(value))
         return result
+
+    def motion(self, frame: Frame, angles: Mapping[Signal, float] | None = None) -> Pose:
+        """The pose that moves a point of a part on `frame` from its place at zero joint angles
+        (body axes) to its place at `angles` (body axes).
+
+        `motion(frame, angles) = pose(frame, angles) o pose(frame, None)^-1`. With `angles` None
+        the result is the identity. A chain of fixed joints gives the identity too. `angles`
+        follows the rules of `pose`.
+        """
+        moved = self.pose(frame, angles)
+        if angles is None:
+            return Pose.identity()
+        return moved.compose(self.pose(frame).inverse())
 
     def __str__(self) -> str:
         lines = [str(BODY)]

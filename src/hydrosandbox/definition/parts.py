@@ -7,9 +7,24 @@ gives `angle`, `rate` and `command`; a shaft gives `speed` and `command`.
 A part keeps each sequence as a tuple, so it is hashable and compares by value. A list given
 by the caller becomes a tuple.
 
+Part coordinates (the one rule for each located part): each point and each direction of a part
+is in body axes at zero joint angles. This applies to the sections of a `Foil` and a `Strut`,
+`Pod.nose_m` and the pod axis, `PointMass.position_m`, `Propeller.position_m` and `axis`, and
+`HeightRadar.position_m` and `boresight`. The `frame` of a part does not place the part: it
+names the chain of joints that MOVES the part. `FrameTree.motion(frame, angles)` gives the pose
+that moves a point from its place at zero joint angles to its place at `angles`. A `fixed`
+frame gives no motion; it is a step in a chain of joints.
+
 Section order (the mesh uses it): the span direction `s` goes from the first section to the
 last. The chord direction `c` goes from the leading edge to the trailing edge. The upper side
 of a section is `c x s`. List a foil from port to starboard to have its upper side up.
+
+Twist: `Section.twist_rad` turns the chord about `s` through the leading edge, by the
+right-hand rule. A positive twist moves the trailing edge toward the lower side (`-(c x s)`).
+For a foil listed from port to starboard, a positive twist is nose up.
+
+Flap sign: a positive flap angle is right-hand about `s`. It moves the trailing edge toward the
+lower side, as a positive twist does. No code of this stage uses the sign.
 """
 
 from __future__ import annotations
@@ -37,7 +52,8 @@ from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.handles import BODY, Control, Frame, Signal
 
 Vec3 = tuple[float, float, float]
-"""A vector of 3 components in the axes of a frame."""
+"""A vector of 3 components. In a located part: body axes at zero joint angles (see the
+module docstring, "Part coordinates")."""
 
 Mat3 = tuple[Vec3, Vec3, Vec3]
 """A 3 x 3 matrix, by rows."""
@@ -78,7 +94,10 @@ class Servo:
 
     @property
     def angle(self) -> Signal:
-        """The servo angle, positive by the right-hand rule about the axis it turns."""
+        """The servo angle, positive by the right-hand rule about the axis it turns: the axis of
+        a revolute joint, or for a flap the span direction `s` of its part (a positive flap
+        angle moves the trailing edge toward the lower side). No code of this stage uses the
+        flap sign."""
         return Signal(self.name, "angle", "rad")
 
     @property
@@ -131,7 +150,22 @@ class Shaft:
 
 @dataclass(frozen=True)
 class Section:
-    """A foil or strut section: leading-edge point, chord, airfoil and twist."""
+    """A foil or strut section: leading-edge point, chord, airfoil and twist.
+
+    `le_m` is in body axes at zero joint angles (module docstring, "Part coordinates").
+    `twist_rad` turns the chord about the span direction `s` of the part, through the leading
+    edge, by the right-hand rule: a positive twist moves the trailing edge toward the lower
+    side. At zero twist the chord direction is -x of the body.
+
+    Two limits of this stage (the first task of plan 1b removes them):
+
+    - One span direction `s` per part (from the first section to the last). The camber height
+      and the twist axis use this one direction. On a part with dihedral or a bend the camber
+      height is measured along the wrong direction: at 30 degrees of anhedral a NACA 4412 gets
+      a camber height 17 % too low normal to the panel.
+    - No blend of airfoils. A station takes the airfoil of the nearer section. A part with two
+      different airfoils gets a step of camber and thickness in the middle of the segment.
+    """
 
     le_m: Vec3
     chord_m: float
@@ -152,7 +186,9 @@ class Section:
 class Flap:
     """A trailing-edge flap, turned by a servo angle.
 
-    `eta_from` and `eta_to` are fractions of the span length along the sections.
+    `eta_from` and `eta_to` are fractions of the span length along the sections. A positive
+    flap angle is right-hand about the span direction `s` of the part: it moves the trailing
+    edge toward the lower side. No code of this stage uses the sign.
     """
 
     angle: Signal
@@ -194,7 +230,12 @@ def _sections(owner: str, sections: object, site: str) -> tuple[Section, ...]:
 
 @dataclass(frozen=True)
 class Foil:
-    """A lifting foil: sections from port to starboard, and its flaps."""
+    """A lifting foil: sections from port to starboard, and its flaps.
+
+    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    The flaps share one `hinge_x_over_c` and do not overlap in `eta`. The two limits of this
+    stage in `Section` (one span direction, no blend of airfoils) apply.
+    """
 
     name: str
     sections: tuple[Section, ...]
@@ -216,7 +257,10 @@ class Foil:
 
 @dataclass(frozen=True)
 class Strut:
-    """A strut: a lifting surface with no flap, sections from root to tip."""
+    """A strut: a lifting surface with no flap, sections from root to tip.
+
+    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    """
 
     name: str
     sections: tuple[Section, ...]
@@ -236,9 +280,12 @@ class Strut:
 
 @dataclass(frozen=True)
 class Pod:
-    """A body of revolution. Its axis goes from the nose along -x of the frame.
+    """A body of revolution. Its axis goes from the nose along -x of the body.
 
-    A station is `(x_from_nose_m, radius_m)`.
+    A station is `(x_from_nose_m, radius_m)`. Only the first and the last station can have
+    radius 0.
+
+    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
     """
 
     name: str
@@ -273,7 +320,10 @@ class Pod:
 
 @dataclass(frozen=True)
 class Propeller:
-    """A propeller driven by a shaft speed. `axis` is the thrust direction."""
+    """A propeller driven by a shaft speed. `axis` is the thrust direction.
+
+    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    """
 
     name: str
     shaft_speed: Signal
@@ -341,7 +391,10 @@ class RigidBody:
 
 @dataclass(frozen=True)
 class PointMass:
-    """A point mass: a payload or a ballast, attached to a frame."""
+    """A point mass: a payload or a ballast, moved by a frame.
+
+    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    """
 
     name: str
     mass_kg: float
@@ -363,7 +416,10 @@ class PointMass:
 
 @dataclass(frozen=True)
 class HeightRadar:
-    """A height radar. `boresight` is the beam direction; the default is down."""
+    """A height radar. `boresight` is the beam direction; the default is down.
+
+    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    """
 
     name: str
     position_m: Vec3

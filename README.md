@@ -2,8 +2,9 @@
 
 `hydrosandbox` (import as `hs`) is the definition and mesh side of a simulator for hydrofoil
 craft. You define a vessel as typed parts: rigid bodies, point masses, foils with flaps,
-struts, pods, servos, shafts, propellers and height radars. A frame tree with fixed and
-revolute joints places the parts. A mesh plan sets the vortex-lattice size of each lifting
+struts, pods, servos, shafts, propellers and height radars. The coordinates of each part are
+in body axes at zero joint angles. A frame tree with fixed and revolute joints moves the parts;
+it does not place them. A mesh plan sets the vortex-lattice size of each lifting
 part. `hs.mesh` makes the lattices and the lofts and runs eight build gates. A gate reports a
 fault; it does not repair the mesh. The mesh goes to ParaView files.
 
@@ -69,6 +70,13 @@ Run them with `pixi run`, for example `pixi run hs check boat`.
 - SI units. A field name carries its unit: `mass_kg`, `chord_m`, `limits_rad`.
 - Angles in radians.
 - A joint angle is positive by the right-hand rule about its declared axis.
+- Part coordinates are in body axes at zero joint angles. The frame of a part moves it:
+  `vessel.frames.motion(frame, angles)` gives the pose that moves a point of the part.
+- Sections go along the span direction `s`, from the first section to the last. The upper side
+  is the chord direction x `s`: list a foil from port to starboard to have its upper side up.
+- Twist and flap angle: right-hand about `s`. A positive value moves the trailing edge toward
+  the lower side.
+- `hs.CONVENTIONS` holds these rules as text, with the ring winding of `hs.LatticeMesh`.
 
 The ParaView files use display axes, z up. `index.json` names this frame.
 

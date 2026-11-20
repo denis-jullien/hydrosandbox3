@@ -24,6 +24,25 @@ class Conventions:
     """Sign of the wave elevation."""
     quaternion: str = "scalar first"
     """Order of quaternion components: (w, x, y, z)."""
+    part_coordinates: str = (
+        "body axes at zero joint angles; the frame of a part moves it and does not place it"
+    )
+    """Coordinates of each located part. `FrameTree.motion(frame, angles)` moves a point."""
+    section_order: str = (
+        "span direction s from the first section to the last; upper side = chord direction x s"
+    )
+    """Section order and upper side. A foil listed from port to starboard has its upper side
+    up (-z)."""
+    twist: str = (
+        "right-hand about s through the leading edge; positive moves the trailing edge to the "
+        "lower side"
+    )
+    """Axis and sign of `Section.twist_rad`."""
+    flap_sign: str = "right-hand about s; positive moves the trailing edge to the lower side"
+    """Sign of a flap angle. No code of this stage uses it."""
+    ring_winding: str = "[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals"
+    """Corner order of a vortex ring of `LatticeMesh` (i along the span, j along the chord) whose
+    right-hand normal is `normals`. The katz1991 §12.3 order is the reverse."""
 
 
 CONVENTIONS: Conventions = Conventions()

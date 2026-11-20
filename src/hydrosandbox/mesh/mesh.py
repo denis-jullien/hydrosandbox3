@@ -28,7 +28,7 @@ from hydrosandbox.mesh.gates import (
     ring_min_width,
     step_ratio,
 )
-from hydrosandbox.mesh.lattice import Lattice, lattice
+from hydrosandbox.mesh.lattice import LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.plan import MeshPlan
 
@@ -47,7 +47,7 @@ class Mesh:
 
     vessel_id: str
     plan: MeshPlan
-    lattices: Mapping[str, Lattice]
+    lattices: Mapping[str, LatticeMesh]
     lofts: Mapping[str, Loft]
     report: GateReport
 
@@ -60,7 +60,7 @@ class Mesh:
         """What made the mesh: the vessel id, the plan id and the hydrosandbox version."""
         return {"vessel": self.vessel_id, "plan": self.plan.id, "code": __version__}
 
-    def of(self, part: LiftingPart) -> Lattice:
+    def of(self, part: LiftingPart) -> LatticeMesh:
         """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
         return _lookup("lattice", self.lattices, part.name)
 

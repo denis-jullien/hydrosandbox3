@@ -17,3 +17,17 @@ def test_conventions_are_declared_and_frozen():
     assert c.quaternion == "scalar first"
     with pytest.raises(dataclasses.FrozenInstanceError):
         c.angle_unit = "deg"  # type: ignore[misc]
+
+
+def test_the_geometry_conventions_are_declared():
+    c = hs.CONVENTIONS
+    assert c.part_coordinates == (
+        "body axes at zero joint angles; the frame of a part moves it and does not place it")
+    assert c.section_order == (
+        "span direction s from the first section to the last; upper side = chord direction x s")
+    assert c.twist == ("right-hand about s through the leading edge; positive moves the trailing "
+                       "edge to the lower side")
+    assert c.flap_sign == "right-hand about s; positive moves the trailing edge to the lower side"
+    assert c.ring_winding == "[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals"
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        c.ring_winding = "other"  # type: ignore[misc]

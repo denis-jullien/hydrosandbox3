@@ -1,7 +1,9 @@
 """Vortex lattice of a lifting part: panels on the mean surface and their vortex rings.
 
 The panel corners (`nodes`) are on the mean surface, in body axes at zero joint angles: the
-section coordinates as the part gives them. No frame pose is applied here.
+section coordinates as the part gives them (`hydrosandbox.definition.parts`, "Part
+coordinates"). The frame of the part moves the lattice (`FrameTree.motion`); this module
+applies no motion.
 
 Ring and collocation placement (`katz1991` §12.3): the leading segment of the vortex ring of a
 panel is on the quarter-chord line of the panel; the collocation point is the centre of the
@@ -52,8 +54,9 @@ def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
 
 
 @dataclass(frozen=True, eq=False)
-class Lattice:
-    """The vortex lattice of one lifting part. The arrays are read-only copies.
+class LatticeMesh:
+    """The vortex lattice of one lifting part: the arrays of its panels and rings. The arrays
+    are read-only copies. (The design keeps the name `hs.Lattice` for the flow model.)
 
     With `n_span` panels along the span and `n_chord` panels along the chord:
 
@@ -67,6 +70,17 @@ class Lattice:
     - `flap` (n_span, n_chord): -1, or the index of the flap in `part.flaps`.
     - `eta` (n_span + 1,): span stations, fractions of the span length.
     - `x_over_c` (n_chord + 1,): chordwise stations, fractions of the chord.
+    - `hinge_index`: the chordwise node index of the hinge line (`x_over_c[hinge_index]` is the
+      hinge), or -1 for a part with no flap.
+
+    Index `i` is along the span, index `j` along the chord. Ring winding: the corner order
+    `[i, j] -> [i, j + 1] -> [i + 1, j + 1] -> [i + 1, j]` (aft along the chord, then along the
+    span) has its right-hand normal on the side of `normals`. The segment order of `katz1991`
+    §12.3, Eq. (12.16), has its index i along the chord and j along the span; in the indices of
+    this record it is `[i, j] -> [i + 1, j] -> [i + 1, j + 1] -> [i, j + 1]`: the leading
+    segment first, along the span direction `s`. Its right-hand normal is `-normals`. `katz1991`
+    defines a positive circulation by the right-hand rule for the leading segment, in that
+    order.
 
     A lattice is a computed value: it compares and hashes by identity.
     """
@@ -79,19 +93,21 @@ class Lattice:
     flap: NDArray[np.int64]
     eta: NDArray[np.float64]
     x_over_c: NDArray[np.float64]
+    hinge_index: int
 
     def __post_init__(self) -> None:
         for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "x_over_c"):
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
         object.__setattr__(self, "flap", _read_only(self.flap, np.int64))
+        object.__setattr__(self, "hinge_index", int(self.hinge_index))
 
 
-def lattice(part: LiftingPart, plan: PartPlan) -> Lattice:
+def lattice(part: LiftingPart, plan: PartPlan) -> LatticeMesh:
     """Make the vortex lattice of `part` with the counts of `plan`."""
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
     if isinstance(part, Foil):
         _flaps(part)
-    x_over_c = _chordwise(part, plan, flaps)
+    x_over_c, hinge_index = _chordwise(part, plan, flaps)
     eta = _spanwise(part, plan, flaps)
     nodes, upper = _mean_surface(part, eta, x_over_c)
 
@@ -110,13 +126,12 @@ def lattice(part: LiftingPart, plan: PartPlan) -> Lattice:
     normals *= np.where(np.sum(normals * panel_upper, axis=-1, keepdims=True) < 0.0, -1.0, 1.0)
 
     mid_eta = 0.5 * (eta[:-1] + eta[1:])
-    mid_x = 0.5 * (x_over_c[:-1] + x_over_c[1:])
     flap = np.full((eta.size - 1, x_over_c.size - 1), -1, dtype=np.int64)
     for index, item in enumerate(flaps):
-        strips = (mid_eta > item.eta_from) & (mid_eta < item.eta_to)
-        flap[np.ix_(strips, mid_x > item.hinge_x_over_c)] = index
+        strips = np.flatnonzero((mid_eta > item.eta_from) & (mid_eta < item.eta_to))
+        flap[strips, hinge_index:] = index
 
-    return Lattice(
+    return LatticeMesh(
         part=part.name,
         nodes=nodes,
         ring_nodes=ring_nodes,
@@ -125,15 +140,17 @@ def lattice(part: LiftingPart, plan: PartPlan) -> Lattice:
         flap=flap,
         eta=eta,
         x_over_c=x_over_c,
+        hinge_index=hinge_index,
     )
 
 
 def _chordwise(
     part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]
-) -> NDArray[np.float64]:
+) -> tuple[NDArray[np.float64], int]:
+    """The chordwise stations and the node index of the hinge (-1 with no flap)."""
     count = plan.chordwise
     if not flaps:
-        return np.linspace(0.0, 1.0, count + 1)
+        return np.linspace(0.0, 1.0, count + 1), -1
     if count < 2:
         raise _refused(
             part_owner(part),
@@ -144,9 +161,10 @@ def _chordwise(
         )
     hinge = flaps[0].hinge_x_over_c
     fore = max(1, min(count - 1, round(count * hinge)))
-    return np.concatenate(
+    stations = np.concatenate(
         (np.linspace(0.0, hinge, fore + 1), np.linspace(hinge, 1.0, count - fore + 1)[1:])
     )
+    return stations, fore
 
 
 def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDArray[np.float64]:

@@ -10,7 +10,7 @@ a function its signature, another object its type and its value.
 - `CONVENTIONS`: Conventions, `Conventions(body_axes='forward-starboard-down', world_axes='north-east-down',...`
 - `class Airfoil(name: str, upper: Points, lower: Points)`
 - `class Control(name: str, unit: str | None = None)`
-- `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first')`
+- `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'span direction s from the first section to the last; upper side = chord direction x s', twist: str = 'right-hand about s through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about s; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals')`
 - `class DuplicateName(message: str, *, data: dict[str, object] | None = None)`
 - `class Flap(angle: Signal, hinge_x_over_c: float, eta_from: float = 0.0, eta_to: float = 1.0, declared_at: str = <factory>)`
 - `class FlightQuantities()`
@@ -23,8 +23,9 @@ a function its signature, another object its type and its value.
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
 - `class InvalidDefinition(message: str, *, data: dict[str, object] | None = None)`
 - `class InvalidGeometry(message: str, *, data: dict[str, object] | None = None)`
+- `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
 - `class LooksLikeDegrees(message: str, *, data: dict[str, object] | None = None)`
-- `class Mesh(vessel_id: str, plan: MeshPlan, lattices: Mapping[str, Lattice], lofts: Mapping[str, Loft], report: GateReport)`
+- `class Mesh(vessel_id: str, plan: MeshPlan, lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport)`
 - `class MeshPlan(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], plans: tuple[tuple[str, PartPlan], ...], step_ratio_limits: tuple[float, float] = (0.5, 2.0), declared_at: str = <factory>)`
 - `class MissingKeys(message: str, *, data: dict[str, object] | None = None)`
 - `class PartPlan(chordwise: int, max_ring_aspect: float = 4.0, tip_cosine: bool = True, declared_at: str = <factory>)`

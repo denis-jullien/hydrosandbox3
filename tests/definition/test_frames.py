@@ -164,3 +164,35 @@ def test_a_unit_axis_is_kept_as_it_is():
     again = tree.joint(tree.revolute("b", at_m=(0.0, 0.0, 0.0), axis=first.axis, angle=RAKE.angle))
     assert again is not None and again.axis == first.axis
     assert np.isclose(np.linalg.norm(first.axis), 1.0, rtol=0.0, atol=1e-15)
+
+
+# Added in the fix wave: the tree moves a part; it does not place it (review issue 1).
+
+def test_motion_moves_a_body_point_given_at_zero_joint_angles():
+    v = hs.reference_boat()
+    rake, yaw = v.parts.rake.angle, v.parts.yaw.angle
+    frame = v.parts.elevator.frame
+    moved = v.frames.motion(frame, {rake: 0.1, yaw: 0.0}).apply([-0.85, 0.0, 0.45])
+    assert np.allclose(moved, [-0.8049751, 0.0, 0.4497486], atol=1e-7)
+    still = v.frames.motion(frame, {rake: 0.0, yaw: 0.0})
+    assert np.allclose(still.rotation, np.eye(3)) and np.allclose(still.position_m, 0.0)
+    unmoved = v.frames.motion(frame)
+    assert np.array_equal(unmoved.rotation, np.eye(3)) and np.array_equal(unmoved.position_m, np.zeros(3))
+    with pytest.raises(MissingKeys, match="yaw"):
+        v.frames.motion(frame, {rake: 0.1})
+
+
+def test_a_fixed_frame_and_the_body_give_no_motion():
+    tree = hs.FrameTree()
+    turn = ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    pylon = tree.fixed("pylon", at_m=(-2.0, 0.0, 0.0), rotation=turn)
+    arm = tree.revolute("arm", parent=pylon, at_m=(0.5, 0.0, 0.0), axis=(0.0, 0.0, 1.0), angle=RAKE.angle)
+    for frame in (hs.BODY, pylon):
+        motion = tree.motion(frame, {RAKE.angle: 0.2})
+        assert np.allclose(motion.rotation, np.eye(3), atol=1e-15) and np.allclose(motion.position_m, 0.0, atol=1e-15)
+    # The arm turns about +z of the pylon (body +z) through its joint point, body (-2, 0.5, 0).
+    point = np.array([-2.0, 1.5, 0.0])                         # 1 m to starboard of the joint
+    moved = tree.motion(arm, {RAKE.angle: 0.2}).apply(point)
+    assert np.allclose(moved, [-2.0 - np.sin(0.2), 0.5 + np.cos(0.2), 0.0], atol=1e-12)
+    with pytest.raises(UnknownKeys, match="nowhere"):
+        tree.motion(hs.Frame("nowhere"))

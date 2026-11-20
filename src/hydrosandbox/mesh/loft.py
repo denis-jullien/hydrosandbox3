@@ -1,6 +1,7 @@
 """Surface loft: a closed surface of a foil, a strut or a pod.
 
-The loft is in body axes at zero joint angles, as the lattice. No frame pose is applied here.
+The loft is in body axes at zero joint angles, as the lattice (`hydrosandbox.definition.parts`,
+"Part coordinates"). The frame of the part moves the loft; this module applies no motion.
 
 Lifting part: one closed loop at each span station `eta`. A loop goes from the trailing edge
 over the upper surface to the leading edge, then over the lower surface back to the trailing
@@ -16,7 +17,8 @@ upper and the lower point of two successive x stations. A face next to a shared 
 triangle. So the loft holds each surface point one time and has no face of zero area.
 
 Pod: one ring of `around` points at each station, a point on the axis at the nose and at the
-tail. Triangles join the end points to the end rings. The axis goes from the nose along -x.
+tail. Triangles join the end points to the end rings. The axis goes from the nose along -x of
+the body.
 
 The faces are oriented so that their normals point out of a part of positive thickness. Then
 the volume by the divergence theorem is positive. Nothing flips a face to make it positive.

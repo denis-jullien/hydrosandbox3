@@ -15,8 +15,8 @@
 
 Ring chord: the length of a panel along the chord, the mean of its two chordwise sides. Ring
 width: the length of a panel along the span, the mean of its two spanwise sides. Both come from
-the panel corners (`Lattice.nodes`). `ring_aspect` uses the measure of the lattice sizing rule
-instead: see its docstring.
+the panel corners (`LatticeMesh.nodes`). `ring_aspect` uses the measure of the lattice sizing
+rule instead: see its docstring.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Foil, LiftingPart
-from hydrosandbox.mesh.lattice import _SAME_ETA, Lattice  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox.mesh.lattice import _SAME_ETA, LatticeMesh  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
 
@@ -109,25 +109,25 @@ class GateReport:
 # Ring sizes
 
 
-def ring_chords_m(lat: Lattice) -> NDArray[np.float64]:
+def ring_chords_m(lat: LatticeMesh) -> NDArray[np.float64]:
     """(n_span, n_chord): the chord of each ring, the mean of its two chordwise sides."""
     sides = np.linalg.norm(np.diff(lat.nodes, axis=1), axis=-1)
     return 0.5 * (sides[:-1] + sides[1:])
 
 
-def ring_widths_m(lat: Lattice) -> NDArray[np.float64]:
+def ring_widths_m(lat: LatticeMesh) -> NDArray[np.float64]:
     """(n_span, n_chord): the width of each ring, the mean of its two spanwise sides."""
     sides = np.linalg.norm(np.diff(lat.nodes, axis=0), axis=-1)
     return 0.5 * (sides[:, :-1] + sides[:, 1:])
 
 
-def mean_trailing_ring_chord_m(lat: Lattice) -> float:
+def mean_trailing_ring_chord_m(lat: LatticeMesh) -> float:
     """The chord of the last chordwise ring, its mean over the span length."""
     widths = ring_widths_m(lat)[:, -1]
     return float(np.sum(ring_chords_m(lat)[:, -1] * widths) / np.sum(widths))
 
 
-def step_ratios(lat: Lattice, plan: MeshPlan) -> tuple[float, float]:
+def step_ratios(lat: LatticeMesh, plan: MeshPlan) -> tuple[float, float]:
     """`U dt / mean trailing ring chord` at the low and the high end of `speed_range_ms`."""
     chord = mean_trailing_ring_chord_m(lat)
     low, high = plan.speed_range_ms
@@ -166,7 +166,7 @@ def loft_min_thickness(part: LiftingPart, loft: Loft) -> GateResult:
     )
 
 
-def chordwise_min(lat: Lattice) -> GateResult:
+def chordwise_min(lat: LatticeMesh) -> GateResult:
     """The chordwise ring count is 2 or more."""
     count = lat.x_over_c.size - 1
     passed = count >= 2
@@ -180,7 +180,7 @@ def chordwise_min(lat: Lattice) -> GateResult:
     )
 
 
-def ring_aspect(part: LiftingPart, lat: Lattice, plan: PartPlan) -> GateResult:
+def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResult:
     """The widest ring of the part over the mean ring chord of the part is not above
     `max_ring_aspect` x 1.01.
 
@@ -208,7 +208,7 @@ def ring_aspect(part: LiftingPart, lat: Lattice, plan: PartPlan) -> GateResult:
     )
 
 
-def ring_min_width(part: LiftingPart, lat: Lattice, plan: PartPlan) -> GateResult:
+def ring_min_width(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResult:
     """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part.
 
     The message names the cause of a narrow strip: two break points of the definition (section
@@ -254,7 +254,7 @@ def ring_min_width(part: LiftingPart, lat: Lattice, plan: PartPlan) -> GateResul
     )
 
 
-def junction_clearance(lat: Lattice, others: Sequence[Lattice]) -> GateResult | None:
+def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateResult | None:
     """No collocation point of `lat` is nearer than 0.05 x its ring chord to a ring edge of a
     different part. The value is the smallest distance over ring chord. None if there is no
     other part.
@@ -294,7 +294,7 @@ def junction_clearance(lat: Lattice, others: Sequence[Lattice]) -> GateResult | 
     )
 
 
-def normals(lat: Lattice) -> GateResult:
+def normals(lat: LatticeMesh) -> GateResult:
     """Each normal is unit within 1e-9 and has a positive dot product with its neighbours along
     the span and along the chord. The value is the smallest dot product with a neighbour.
     """
@@ -314,7 +314,7 @@ def normals(lat: Lattice) -> GateResult:
     )
 
 
-def step_ratio(lat: Lattice, plan: MeshPlan) -> GateResult:
+def step_ratio(lat: LatticeMesh, plan: MeshPlan) -> GateResult:
     """`U dt / mean trailing ring chord` is inside `step_ratio_limits`, ends included within a
     relative round-off of 1e-9, at the two ends of `speed_range_ms`. The value is the ratio at the end that is nearer to a limit, or
     farther outside one: the end with the larger `max(low / ratio, ratio / high)`.
@@ -357,7 +357,7 @@ def _break_points(part: LiftingPart) -> NDArray[np.float64]:
     return np.unique(np.concatenate((station_eta(part), np.array(ends, dtype=np.float64))))
 
 
-def _ring_edges(lat: Lattice) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+def _ring_edges(lat: LatticeMesh) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The start and end points of each ring side (spanwise and chordwise), each side once."""
     r = lat.ring_nodes
     span_start, span_end = r[:-1].reshape(-1, 3), r[1:].reshape(-1, 3)

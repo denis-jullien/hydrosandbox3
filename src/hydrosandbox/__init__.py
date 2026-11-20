@@ -34,6 +34,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import BODY, Control, Frame, Handle, Quantity, Signal
+from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import compare
@@ -57,6 +58,7 @@ __all__ = [
     "HsError",
     "InvalidDefinition",
     "InvalidGeometry",
+    "LatticeMesh",
     "LooksLikeDegrees",
     "Mesh",
     "MeshPlan",
