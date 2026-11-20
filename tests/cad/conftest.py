@@ -43,6 +43,26 @@ TWISTED = (
 TORUS_CENTRE = (-0.05, 0.0, 0.0)  # body axes, m; the axis of the torus is body z
 TORUS_RADII = (0.05, 0.01)        # m
 
+# The V foils (Task 7): both halves DIHEDRAL down, chord V_CHORD, half span V_HALF along y, the
+# tips V_SWEEPS[name] m aft and the same twist V_TWISTS[name] on the three sections. "v" is the
+# V foil of the brief (no sweep, no twist); "v_swept" and "v_twisted" test the inverse of the
+# station rule with a normalised NACA 4412 (its leading edge is the point farthest from the
+# trailing edge, as in a cut).
+DIHEDRAL = math.radians(20.0)
+V_CHORD = 0.12
+V_HALF = 0.3
+V_SWEEPS = {"v": 0.0, "v_swept": 0.1, "v_twisted": 0.0}
+V_TWISTS = {"v": 0.0, "v_swept": 0.03, "v_twisted": 0.03}
+V_POINTS = 400       # chordwise intervals of each side of a section wire
+NACA_4412 = hs.Airfoil.from_points(
+    "NACA 4412", np.vstack([np.array(hs.Airfoil.naca4("4412", n=401).upper)[::-1],
+                            np.array(hs.Airfoil.naca4("4412", n=401).lower)[1:]]))
+REAR_LE = (-0.5, 0.2, 0.0)  # body axes, m: the leading edge of the extruded foil of the pair
+POD_NOSE = (0.1, 0.01, 0.02)  # body axes, m: the centre of the front face of the cone
+POD_LENGTH = 0.3              # m, along -x
+POD_RADII = (0.01, 0.03)      # m, at the front and at the back
+SCALE = 1.01                  # the scaled copy of the pair
+
 
 def pytest_collection_modifyitems(config, items):
     """Skip each test of this folder when gmsh cannot be imported."""
@@ -74,6 +94,61 @@ def to_cad_mm(points_body_m):
     """Body axes, m -> CAD axes of the files, mm (the inverse of AXES)."""
     p = np.asarray(points_body_m, dtype=float) * 1000.0
     return np.column_stack([p[..., 0], 200.0 - p[..., 1], -p[..., 2]])
+
+
+def v_foil(name):
+    """The nominal V foil `name` (a key of V_SWEEPS): three sections from port to starboard."""
+    drop = V_HALF * math.tan(DIHEDRAL)
+    sweep, twist = V_SWEEPS[name], V_TWISTS[name]
+    edges = ((-sweep, -V_HALF, drop), (0.0, 0.0, 0.0), (-sweep, V_HALF, drop))
+    return hs.Foil(name, tuple(hs.Section(edge, V_CHORD, NACA_4412, twist) for edge in edges))
+
+
+def _foil_wires(foil):
+    """One closed wire per section of `foil`: its station curves by the station rule
+    (`surface_loops`), V_POINTS intervals per side, as two B-splines of degree 2 that meet at
+    the leading edge and at the trailing edge. The points are the control points.
+
+    A B-spline is in the convex hull of its control points, and it starts and ends at its
+    first and last control point. So the leading edge of the airfoil (the point farthest from
+    the trailing edge) stays the farthest point of the wire, and the chord and the twist are
+    those of the station curve. An interpolating spline moves the farthest point by 2.5e-5 m
+    along the nose (chord 0.12). A polyline (degree 1) keeps it too, but the kernel does not
+    project a point on its faces, which have a kink at each point (0.35 mm wrong). The knots
+    are uniform, so the same parameter is the same `s` on each wire, and the ruled loft joins
+    the points of the same `s`, as the station rule does. The wire is within 4e-6 of the chord
+    of the station curve."""
+    from hydrosandbox.mesh.plan import station_eta
+    from hydrosandbox.mesh.stations import surface_loops
+
+    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(V_POINTS + 1) / V_POINTS))
+    s[-1] = 1.0
+    upper, lower = surface_loops(foil, station_eta(foil), s)
+    occ = gmsh.model.occ
+    wires = []
+    for k in range(len(foil.sections)):
+        assert np.linalg.norm(upper[k, -1] - lower[k, -1]) < 1e-12  # a closed trailing edge
+        on_upper = [occ.addPoint(*(float(v) for v in p)) for p in to_cad_mm(upper[k])]
+        on_lower = [on_upper[0]] + [occ.addPoint(*(float(v) for v in p))
+                                    for p in to_cad_mm(lower[k][1:-1])] + [on_upper[-1]]
+        wires.append(occ.addWire([occ.addBSpline(on_upper, degree=2),
+                                  occ.addBSpline(on_lower[::-1], degree=2)]))
+    return wires
+
+
+def _v_solid(name):
+    """The ruled loft through the wires of the nominal V foil `name`: its volume tag."""
+    out = gmsh.model.occ.addThruSections(_foil_wires(v_foil(name)), makeSolid=True,
+                                         makeRuled=True)
+    return next(tag for dim, tag in out if dim == 3)
+
+
+def _rear_solid():
+    """A straight NACA 0012 foil, chord 0.1, extruded 0.4 m from REAR_LE toward -y: its tag."""
+    wire = _section_wire(to_cad_mm(section_points(REAR_LE, CHORD, 0.0)))
+    surface = gmsh.model.occ.addPlaneSurface([wire])
+    out = gmsh.model.occ.extrude([(2, surface)], 0.0, SPAN * 1000.0, 0.0)
+    return next(tag for dim, tag in out if dim == 3)
 
 
 def _start():
@@ -148,7 +223,8 @@ def _write(path):
 @pytest.fixture(scope="session")
 def step_files(tmp_path_factory):
     """The STEP files of the tests (paths): extruded, blunt, rounded, cambered, twisted, torus,
-    inch, mixed, no_unit."""
+    inch, mixed, no_unit; and for the binding: v, v_swept, v_twisted, pair, pair_swapped,
+    pair_scaled, pod."""
     try:
         return _step_files(tmp_path_factory.mktemp("cad"))
     finally:
@@ -218,4 +294,36 @@ def _step_files(folder):
     # No length unit: the statements are emptied.
     files["no_unit"] = folder / "extruded_no_unit.step"
     files["no_unit"].write_text(millimetre.sub("( NAMED_UNIT(*) )", text))
+
+    # The V foils of Task 7.
+    for name in V_SWEEPS:
+        _start()
+        _v_solid(name)
+        files[name] = folder / f"{name}.step"
+        _write(files[name])
+
+    # Two solids, the V foil and a straight foil behind it, in the two orders; and the same
+    # with the V foil scaled by SCALE about the origin.
+    for name, rear_first in (("pair", False), ("pair_swapped", True)):
+        _start()
+        if rear_first:
+            _rear_solid()
+        _v_solid("v")
+        if not rear_first:
+            _rear_solid()
+        files[name] = folder / f"{name}.step"
+        _write(files[name])
+    _start()
+    gmsh.model.occ.dilate([(3, _v_solid("v"))], 0.0, 0.0, 0.0, SCALE, SCALE, SCALE)
+    _rear_solid()
+    files["pair_scaled"] = folder / "pair_scaled.step"
+    _write(files["pair_scaled"])
+
+    # A cone about body x: radius POD_RADII[0] at POD_NOSE, POD_RADII[1] POD_LENGTH aft.
+    _start()
+    nose = to_cad_mm(np.array([POD_NOSE]))[0]
+    gmsh.model.occ.addCone(*(float(v) for v in nose), -POD_LENGTH * 1000.0, 0.0, 0.0,
+                           POD_RADII[0] * 1000.0, POD_RADII[1] * 1000.0)
+    files["pod"] = folder / "pod.step"
+    _write(files["pod"])
     return files

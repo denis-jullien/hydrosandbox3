@@ -18,8 +18,18 @@ This module keeps no state of its own. The settings come from the CAD spike of 2
 - `Geometry.OCCTargetUnit = "M"`: the kernel reads the unit of the file and gives metres.
 - A cut is the boolean intersection of the volume with a plane face. The new entities are removed
   after each cut.
-- A distance is `occ.getDistance` to each face. `model.getClosestPoint` projects on the
-  untrimmed surface and was wrong by up to 7.5 mm on the kitefoil wing.
+- A distance to a face is the smallest of these candidates: the distance to the projection of
+  the point on the face (`model.getClosestPoint`) when the projection is in the trimmed face
+  (`model.isInside`); when it is not, or when it is on the border of the parameter range of the
+  surface, the distance to the projection on each edge of the face (on a curve the projection
+  stays in the range of the edge, so it is on the edge or at its end). With no candidate, it is
+  `occ.getDistance`. Why: `getClosestPoint` alone projects on the untrimmed surface and was
+  wrong by up to 7.5 mm on the kitefoil wing. `getDistance` alone failed for a point on an edge
+  of a face: it gave the distance to a vertex of the face (0.81 mm for a point 4e-6 m from the
+  tip wire of the twisted test foil, Task 7); it takes 1.7 ms, a projection 0.3 ms. A
+  projection on a face that stops on the border of the surface was wrong too (0.36 mm for a
+  point 2.6e-6 m from the root wire of the V test foil, where two ruled faces meet); the
+  projection on the edge there was right.
 """
 
 from __future__ import annotations
@@ -43,6 +53,10 @@ start to the end (CAD axes, metres). A closed curve has the same tag at its two 
 _PLANE_MARGIN = 1.1
 """The half side of the cutting square over the diagonal of the box of the solid: the square
 covers the solid in each position of the plane."""
+
+_BORDER = 1e-6
+"""A projection on a face is on the border of the parameter range of its surface when it is
+within this fraction of the range from an end. Round-off only."""
 
 _MIN_CURVE_POINTS = 3
 """The fewest points along one curve of a cut (its two ends and one point between)."""
@@ -182,9 +196,12 @@ def section(
 
 
 def distances(volume: int, points: NDArray[np.float64], site: str) -> NDArray[np.float64]:
-    """The exact distance of each point to the faces of a volume (OpenCASCADE BRepExtrema, on
-    the trimmed faces). A point inside the volume gets its distance to the surface, not 0. A
-    failed computation (gmsh gives a negative distance) raises `InvalidGeometry`.
+    """The exact distance of each point to the faces of a volume, on the trimmed faces. A point
+    inside the volume gets its distance to the surface, not 0.
+
+    For each face: the projections on the face and on its edges, else the distance of
+    OpenCASCADE (BRepExtrema, `occ.getDistance`); see the module docstring. A failed
+    `getDistance` (gmsh gives a negative distance) raises `InvalidGeometry`.
 
     The faces are tried nearest box first; a face whose box is farther than the best distance
     found is skipped (the box holds the face, so its distance is a lower bound)."""
@@ -192,30 +209,81 @@ def distances(volume: int, points: NDArray[np.float64], site: str) -> NDArray[np
     occ = gmsh.model.occ
     faces = _faces(gmsh, volume)
     boxes = np.array([gmsh.model.getBoundingBox(2, face) for face in faces], dtype=float)
+    ranges = [gmsh.model.getParametrizationBounds(2, face) for face in faces]
+    edges = [sorted({abs(tag) for _, tag in gmsh.model.getBoundary(
+        [(2, face)], combined=False, oriented=False)}) for face in faces]
     out = np.empty(len(points))
     for k, p in enumerate(points):
         gap = np.maximum(0.0, np.maximum(boxes[:, :3] - p, p - boxes[:, 3:]))
         bound = np.linalg.norm(gap, axis=1)
-        vertex = occ.addPoint(float(p[0]), float(p[1]), float(p[2]))
+        coord = [float(p[0]), float(p[1]), float(p[2])]
+        vertex: int | None = None
+        on_edge: dict[int, float | None] = {}
         best = math.inf
-        for j in np.argsort(bound):
-            if bound[j] >= best:
-                break
-            found = float(occ.getDistance(0, vertex, 2, faces[j])[0])
-            if found < 0.0:  # gmsh: a negative distance means that the computation failed
+        try:
+            for j in np.argsort(bound):
+                if bound[j] >= best:
+                    break
+                found, border = _projected(gmsh, faces[j], ranges[j], coord)
+                if found is None or border:
+                    for edge in edges[j]:
+                        if edge not in on_edge:
+                            on_edge[edge] = _on_edge(gmsh, edge, coord)
+                        value = on_edge[edge]
+                        if value is not None and (found is None or value < found):
+                            found = value
+                if found is None:
+                    if vertex is None:
+                        vertex = occ.addPoint(*coord)
+                    found = float(occ.getDistance(0, vertex, 2, faces[j])[0])
+                if found < 0.0:  # gmsh: a negative distance means that the computation failed
+                    where = tuple(coord)
+                    raise InvalidGeometry(
+                        f"CAD kernel: the distance of point {where} (CAD axes, m) to face "
+                        f"{faces[j]} of volume {volume} failed (getDistance gave {found:g}), "
+                        f"called at {site}",
+                        data={"volume": volume, "face": faces[j], "point_cad_m": where,
+                              "point": k, "site": site},
+                    )
+                best = min(best, found)
+        finally:
+            if vertex is not None:
                 occ.remove([(0, vertex)])
-                where = tuple(float(v) for v in p)
-                raise InvalidGeometry(
-                    f"CAD kernel: the distance of point {where} (CAD axes, m) to face "
-                    f"{faces[j]} of volume {volume} failed (getDistance gave {found:g}), called "
-                    f"at {site}",
-                    data={"volume": volume, "face": faces[j], "point_cad_m": where,
-                          "point": k, "site": site},
-                )
-            best = min(best, found)
-        occ.remove([(0, vertex)])
         out[k] = best
     return out
+
+
+def _projected(
+    gmsh: ModuleType, face: int, bounds: tuple[object, object], coord: list[float]
+) -> tuple[float | None, bool]:
+    """The distance from a point to its projection on a face (None when the projection fails
+    or is not in the trimmed face), and True when the projection is on the border of the
+    parameter range of the surface (within `_BORDER` of the range)."""
+    try:
+        closest, parameters = gmsh.model.getClosestPoint(2, face, coord)
+        if len(closest) != 3 or len(parameters) != 2:
+            return None, True
+        low = np.asarray(bounds[0], dtype=float)
+        high = np.asarray(bounds[1], dtype=float)
+        margin = _BORDER * (high - low)
+        uv = np.asarray(parameters, dtype=float)
+        border = bool(np.any((uv <= low + margin) | (uv >= high - margin)))
+        if not gmsh.model.isInside(2, face, list(parameters), parametric=True):
+            return None, border
+    except Exception:  # noqa: BLE001 (gmsh raises a bare Exception with its log text)
+        return None, True
+    return math.dist(closest, coord), border
+
+
+def _on_edge(gmsh: ModuleType, edge: int, coord: list[float]) -> float | None:
+    """The distance from a point to its projection on an edge, or None when it fails."""
+    try:
+        closest, _ = gmsh.model.getClosestPoint(1, edge, coord)
+        if len(closest) != 3 or not gmsh.model.isInside(1, edge, list(closest)):
+            return None
+    except Exception:  # noqa: BLE001 (gmsh raises a bare Exception with its log text)
+        return None
+    return math.dist(closest, coord)
 
 
 def surface_nodes(volume: int, spacing: float, site: str) -> NDArray[np.float64]:

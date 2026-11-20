@@ -12,7 +12,9 @@ is the body origin (in the unit of the file). Everything that the session gives 
 in body axes: the solid table, the cuts, the distances, the surface points. A plane and a point
 that the caller gives are in body axes and metres.
 
-A cut (`CadSession.cut`) is one closed loop. Its trailing-edge point is the middle of the
+A loop (`CadSession.section_loop`) is the one closed loop of the section of a solid by a plane,
+as the kernel gives it. A cut (`CadSession.cut`, or `section_of` of a loop) is that loop read as
+the section of a lifting part. The trailing-edge point of a cut is the middle of the
 trailing-edge base (a blunt section) or the aft one of the two points of the loop farthest apart
 (a sharp section); the leading edge is the point of the loop farthest from it (`SectionCut`).
 The twist and the shape follow the station rule of `hydrosandbox.mesh.stations`: the twist
@@ -193,6 +195,12 @@ class SolidInfo:
         low, high = self.bbox_min_m, self.bbox_max_m
         return (high[0] - low[0], high[1] - low[1], high[2] - low[2])
 
+    def as_row(self) -> dict[str, object]:
+        """The row as plain values (JSON): index, box, extent, volume and face count."""
+        return {"index": self.index, "bbox_min_m": list(self.bbox_min_m),
+                "bbox_max_m": list(self.bbox_max_m), "extent_m": list(self.extent_m),
+                "volume_m3": self.volume_m3, "faces": self.faces}
+
     def matches(self, other: SolidInfo, rel: float = 1e-3) -> bool:
         """True when `other` is the same solid: each corner of the box within `rel` times the
         largest extent, and the volume within `rel` of the larger volume. The index and the
@@ -259,6 +267,56 @@ class SectionCut:
     def __post_init__(self) -> None:
         object.__setattr__(self, "loop_m", _read_only(self.loop_m))
         object.__setattr__(self, "xy", _read_only(self.xy))
+
+
+@dataclass(frozen=True, eq=False)
+class SectionLoop:
+    """The one closed loop of the section of a solid by a plane, as the kernel gives it (body
+    axes, metres). `section_of` reads it as the section of a lifting part.
+
+    - `plane_point_m`, `plane_normal`: the plane as the caller gave it (the normal made unit).
+    - `loop_m` (n, 3): the points of the kernel along the loop, about `DENSE_POINTS` for each
+      point of a cut; each point one time (no point repeated at the end).
+    - `joints`: the indices in `loop_m` of the vertices of the CAD (the ends of its curves).
+
+    The array is a read-only copy.
+    """
+
+    plane_point_m: Vec3
+    plane_normal: Vec3
+    loop_m: NDArray[np.float64]
+    joints: tuple[int, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "loop_m", _read_only(self.loop_m))
+        object.__setattr__(self, "joints", tuple(int(j) for j in self.joints))
+
+
+def section_of(loop: SectionLoop, *, upper: Vec3, samples: int = 200) -> SectionCut:
+    """The section of a lifting part in a loop: the chord line, the twist and the shape, by the
+    rules of `SectionCut`. `upper` is a direction toward the upper side; the result has about
+    `samples` points. Numpy only: no kernel. `CadSession.cut` is `section_of` of
+    `CadSession.section_loop`.
+
+    Refused: a chord line more than 45 degrees from body x, an `upper` that chooses no side."""
+    site = caller_site()
+    owner = "section"
+    if not isinstance(loop, SectionLoop):
+        raise refused(owner, f"loop is {type(loop).__name__}, give a SectionLoop", site,
+                      field="loop")
+    up = np.array(check_direction(owner, "upper", upper, site))
+    _check_samples(owner, samples, site)
+    plane = (loop.plane_point_m, loop.plane_normal)
+    data: dict[str, object] = {"owner": owner, "plane_point_m": plane[0],
+                               "plane_normal": plane[1], "site": site}
+    return _section(loop.loop_m, list(loop.joints), plane, up, samples, owner, _where(plane),
+                    data)
+
+
+def _check_samples(owner: str, samples: object, site: str) -> None:
+    if isinstance(samples, bool) or not isinstance(samples, int) or samples < MIN_SAMPLES:
+        raise refused(owner, f"samples={samples!r} must be an integer >= {MIN_SAMPLES}",
+                      site, field="samples")
 
 
 def _vec3(values: NDArray[np.float64]) -> Vec3:
@@ -459,6 +517,22 @@ class CadSession:
                           "shape (3,) or (n, 3)", site, field="points_m")
         return points
 
+    def section_loop(
+        self, solid: int, point_m: Vec3, normal: Vec3, *, samples: int = 200
+    ) -> SectionLoop:
+        """The one closed loop of the section of the solid by the plane through `point_m`
+        normal to `normal` (body axes): about `DENSE_POINTS * samples` points of the kernel.
+
+        Refused: a plane that gives no loop or more than one."""
+        site = caller_site()
+        self._tag(solid, site)
+        owner = self._owner
+        point = check_vec3(owner, "point_m", point_m, site)
+        given = np.array(check_direction(owner, "normal", normal, site))
+        _check_samples(owner, samples, site)
+        return self._loop(int(solid), point, _vec3(given / np.linalg.norm(given)), samples,
+                          site)
+
     def cut(
         self,
         solid: int,
@@ -475,27 +549,37 @@ class CadSession:
         Refused: a plane that gives no loop or more than one, a chord line more than 45 degrees
         from body x, an `upper` that chooses no side."""
         site = caller_site()
-        tag = self._tag(solid, site)
+        self._tag(solid, site)
         owner = self._owner
-        point = np.array(check_vec3(owner, "point_m", point_m, site))
+        point = check_vec3(owner, "point_m", point_m, site)
         given = np.array(check_direction(owner, "normal", normal, site))
-        unit_normal = given / np.linalg.norm(given)
         up = np.array(check_direction(owner, "upper", upper, site))
-        if isinstance(samples, bool) or not isinstance(samples, int) or samples < MIN_SAMPLES:
-            raise refused(owner, f"samples={samples!r} must be an integer >= {MIN_SAMPLES}",
-                          site, field="samples")
-        plane = (_vec3(point), _vec3(unit_normal))
-        where = f"the plane through {plane[0]} normal to {plane[1]}"
-        data = {"owner": owner, "solid": int(solid), "plane_point_m": plane[0],
+        _check_samples(owner, samples, site)
+        loop = self._loop(int(solid), point, _vec3(given / np.linalg.norm(given)), samples,
+                          site)
+        plane = (loop.plane_point_m, loop.plane_normal)
+        return _section(loop.loop_m, list(loop.joints), plane, up, samples, owner,
+                        _where(plane), self._data(int(solid), plane, site))
+
+    def _data(self, solid: int, plane: tuple[Vec3, Vec3], site: str) -> dict[str, object]:
+        return {"owner": self._owner, "solid": solid, "plane_point_m": plane[0],
                 "plane_normal": plane[1], "site": site}
 
-        box, _, _ = self._box(int(solid), site)
-        side = (box - point) @ unit_normal
+    def _loop(self, solid: int, point: Vec3, unit_normal: Vec3, samples: int,
+              site: str) -> SectionLoop:
+        """The loop of a plane (a unit normal) whose values are checked."""
+        tag = self._tag(solid, site)
+        owner = self._owner
+        plane = (point, unit_normal)
+        where = _where(plane)
+        data = self._data(solid, plane, site)
+        box, _, _ = self._box(solid, site)
+        side = (box - np.array(point)) @ np.array(unit_normal)
         loops: list[tuple[NDArray[np.float64], list[int]]] = []
         if side.min() < 0.0 < side.max():
             rotation = self.axes.rotation
             curves = kernel.section(
-                tag, self.axes.to_cad(point, unit=self.unit), unit_normal @ rotation,
+                tag, self.axes.to_cad(point, unit=self.unit), np.array(unit_normal) @ rotation,
                 DENSE_POINTS * samples, site)
             body = [(a, b, self.axes.to_body(xyz, unit=self.unit)) for a, b, xyz in curves]
             loops = _chain(body, owner, where, data)
@@ -507,7 +591,7 @@ class CadSession:
                 data={**data, "loops": len(loops)},
             )
         loop, joints = loops[0]
-        return _section(loop, joints, plane, up, samples, owner, where, data)
+        return SectionLoop(point, unit_normal, loop, tuple(joints))
 
     def _box(self, solid: int, site: str) -> tuple[NDArray[np.float64], float, int]:
         """The 8 corners of the box of a solid in body axes, its volume and its face count."""
@@ -515,6 +599,10 @@ class CadSession:
         corners = np.array([[box[3 * i], box[3 * j + 1], box[3 * k + 2]]
                             for i in (0, 1) for j in (0, 1) for k in (0, 1)])
         return self.axes.to_body(corners, unit=self.unit), volume, faces
+
+
+def _where(plane: tuple[Vec3, Vec3]) -> str:
+    return f"the plane through {plane[0]} normal to {plane[1]}"
 
 
 def _chain(
@@ -565,17 +653,18 @@ def _chain(
 def _hull(points: NDArray[np.float64]) -> NDArray[np.intp]:
     """The indices of the convex hull of 2-D points, counterclockwise (monotone chain)."""
     order = np.lexsort((points[:, 1], points[:, 0]))
+    xy = [(float(x), float(y)) for x, y in points]
 
     def half(indices: NDArray[np.intp]) -> list[int]:
         chain: list[int] = []
-        for i in indices:
+        for i in indices.tolist():
+            bx, by = xy[i]
             while len(chain) >= 2:
-                o, a = points[chain[-2]], points[chain[-1]]
-                b = points[i]
-                if (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]) > 0.0:
+                (ox, oy), (ax, ay) = xy[chain[-2]], xy[chain[-1]]
+                if (ax - ox) * (by - oy) - (ay - oy) * (bx - ox) > 0.0:
                     break
                 chain.pop()
-            chain.append(int(i))
+            chain.append(i)
         return chain
 
     lower, upper = half(order), half(order[::-1])
@@ -583,16 +672,17 @@ def _hull(points: NDArray[np.float64]) -> NDArray[np.intp]:
 
 
 def _farthest_pair(points: NDArray[np.float64]) -> tuple[int, int]:
-    """The two points farthest apart: rotating calipers over the convex hull (exact)."""
+    """The two points farthest apart: rotating calipers over the convex hull (exact). Plain
+    floats in the loop: numpy calls on two values cost more than the arithmetic."""
     hull = _hull(points)
-    h = points[hull]
+    h = [(float(x), float(y)) for x, y in points[hull]]
     m = len(h)
     if m < 3:
         return int(hull[0]), int(hull[-1])
 
     def area(i: int, j: int, k: int) -> float:
-        a, b, c = h[i], h[j], h[k]
-        return abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+        (ax, ay), (bx, by), (cx, cy) = h[i], h[j], h[k]
+        return abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
 
     best, pair = -1.0, (0, 0)
     j = 1
@@ -601,7 +691,7 @@ def _farthest_pair(points: NDArray[np.float64]) -> tuple[int, int]:
         while area(i, i2, (j + 1) % m) > area(i, i2, j):
             j = (j + 1) % m
         for a in (i, i2):
-            d = float(np.sum((h[a] - h[j]) ** 2))
+            d = (h[a][0] - h[j][0]) ** 2 + (h[a][1] - h[j][1]) ** 2
             if d > best:
                 best, pair = d, (a, j)
     return int(hull[pair[0]]), int(hull[pair[1]])

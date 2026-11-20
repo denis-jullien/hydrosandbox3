@@ -75,12 +75,12 @@ LAYERS = {
     "handles": 0, "units": 0,
     "definition": 1,
     "mesh": 2,
-    "export": 3, "project": 3,          # one layer, and neither imports the other
-    "importers": 3,                     # reads source files; may import definition and mesh
-    "cad": 3,                           # the CAD session; may import definition and mesh
-    "describe": 4,
-    "cli": 5,
-    "": 6,                              # hydrosandbox/__init__.py: the public surface
+    "cad": 3,                           # the CAD session and binding; may import definition and mesh
+    "export": 4, "project": 4,          # one layer, and neither imports the other
+    "importers": 4,                     # reads source files; may import definition, mesh and cad
+    "describe": 5,
+    "cli": 6,
+    "": 7,                              # hydrosandbox/__init__.py: the public surface
 }
 
 EXCEPTIONS = {
@@ -89,6 +89,8 @@ EXCEPTIONS = {
     ("hydrosandbox.mesh.plan", "hydrosandbox.project.document"),
     # The `source_position` gate compares the identity of the part with the import report.
     ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
+    # The deviation of a CAD binding records the identity of the part it measured.
+    ("hydrosandbox.cad.binding", "hydrosandbox.project.document"),
 }
 
 

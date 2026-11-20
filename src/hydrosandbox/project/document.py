@@ -5,10 +5,11 @@ dictionaries. `json.dumps` writes it with no custom encoder. Each record has the
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 - A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `MeshPlan`, a `PartPlan`, an
-  `ImportReport`, a `PartDeviation` and a `SourceFile` give one key per dataclass field. A handle
-  is its kind and its fields: `{"type": "Signal", "part": ..., "name": ..., "unit": ...}`. A
-  `MeshPlan` and an `ImportReport` also give `"format"`; `from_document` requires it in a
-  top-level document only.
+  `ImportReport`, a `PartDeviation`, a `SourceFile`, a CAD `Binding`, a `LiftingBinding`, a
+  `PodBinding`, a `SolidInfo` and an `AxesMap` give one key per dataclass field. A handle is its
+  kind and its fields: `{"type": "Signal", "part": ..., "name": ..., "unit": ...}`. A
+  `MeshPlan`, an `ImportReport` and a `Binding` also give `"format"`; `from_document` requires
+  it in a top-level document only.
 - A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
 - A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
   `"parts"` and `"frames"`.
@@ -38,6 +39,8 @@ from collections import namedtuple
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast, get_args
 
+from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
+from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree, Joint
 from hydrosandbox.definition.parts import Flap, Part, Section
@@ -48,10 +51,10 @@ from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceF
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 
 FORMAT_VERSION = 1
-"""The format of a vessel document, a mesh plan document and an import report document that
-this version writes and reads. A change of the default value of a record field needs a new
-format: a document without the field, and the identity of each document with the field at its
-default, then mean another value."""
+"""The format of a vessel document, a mesh plan document, an import report document and a CAD
+binding document that this version writes and reads. A change of the default value of a record
+field needs a new format: a document without the field, and the identity of each document with
+the field at its default, then mean another value."""
 
 _SITE = "declared_at"
 _NO_SITE = "document"
@@ -73,13 +76,20 @@ _RECORDS: dict[str, type] = {
         ImportReport,
         PartDeviation,
         SourceFile,
+        Binding,
+        LiftingBinding,
+        PodBinding,
+        SolidInfo,
+        AxesMap,
     )
 }
 """The records that convert field by field: type name to class."""
 
 _TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
 
-_FORMATTED: dict[type, str] = {MeshPlan: "mesh plan", ImportReport: "import report"}
+_FORMATTED: dict[type, str] = {
+    MeshPlan: "mesh plan", ImportReport: "import report", Binding: "CAD binding"
+}
 """The records that give `"format"`, with the text of their document in an error."""
 
 
@@ -98,7 +108,8 @@ _KINDS = ("fixed", "revolute")
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Section`, a `Flap`, an `Airfoil`, a
     handle, a `FrameTree`, a `Vessel`, a `MeshPlan`, a `PartPlan`, an `ImportReport`, a
-    `PartDeviation` or a `SourceFile`."""
+    `PartDeviation`, a `SourceFile`, or a record of a CAD binding (`Binding`, `LiftingBinding`,
+    `PodBinding`, `SolidInfo`, `AxesMap`)."""
     if isinstance(obj, Vessel):
         vessel = cast(Vessel[Any], obj)
         return {
@@ -170,8 +181,8 @@ def from_document(doc: Mapping[str, Any]) -> Any:
     A vessel comes back as `Vessel[Any]`; its parts are a NamedTuple made from `"fields"`.
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
     nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel, mesh
-    plan or import report format that is not `FORMAT_VERSION`. A check of a record keeps its own
-    error kind.
+    plan, import report or CAD binding format that is not `FORMAT_VERSION`. A check of a record
+    keeps its own error kind.
     """
     return _decode(doc, "")
 

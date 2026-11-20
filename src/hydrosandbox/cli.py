@@ -13,6 +13,10 @@ Commands:
   ParaView files (and with `--pictures` the PNG files) and print the list of files. When a gate
   fails, print the report and write no file.
 - `hs project types <folder>`: print the module of the typed parts class.
+- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
+  table of a STEP file in body axes and metres: index, box, extent, volume and face count.
+  `--axes` names the CAD axes that are body x, y and z; `--origin` is the CAD point of the body
+  origin, in the unit of the file. The default map is the identity, origin 0.
 
 `--json` is accepted before and after the command. With `--json`, stdout holds one JSON
 document and nothing else; an error is `{"error": HsError.document()}`. Without `--json`, an
@@ -31,6 +35,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
+from hydrosandbox.cad.session import AxesMap, open_step
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.describe import describe
 from hydrosandbox.errors import GateFailed, HsError, InvalidDefinition
@@ -52,6 +57,10 @@ REFERENCE_SITE = "hs new-reference"
 SUCCESS, GATE_FAILED, ERROR = 0, 1, 2
 """The exit codes."""
 
+_VALUE_OPTIONS = ("--axes", "--origin")
+"""Options whose value can start with "-" ("-x,+y,-z"): `main` joins them to their value
+("--axes=-x,+y,-z"), so that argparse does not read the value as an option."""
+
 
 class _UsageError(Exception):
     """A usage error of the command line. `message` is the argparse text, `usage` the usage."""
@@ -71,7 +80,7 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the `hs` command with `argv` (default: `sys.argv[1:]`). Return the exit code."""
-    args_in = list(sys.argv[1:] if argv is None else argv)
+    args_in = _joined(list(sys.argv[1:] if argv is None else argv))
     as_json = "--json" in args_in
     try:
         args = _parser().parse_args(args_in)
@@ -96,6 +105,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             "data": {"file": None if error.filename is None else str(error.filename)},
         }
         return _fail(document, as_json=args.json)
+
+
+def _joined(args: list[str]) -> list[str]:
+    """`args` with each option of `_VALUE_OPTIONS` joined to the value that follows it."""
+    out: list[str] = []
+    k = 0
+    while k < len(args):
+        if args[k] in _VALUE_OPTIONS and k + 1 < len(args):
+            out.append(f"{args[k]}={args[k + 1]}")
+            k += 2
+        else:
+            out.append(args[k])
+            k += 1
+    return out
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -133,6 +156,21 @@ def _parser() -> argparse.ArgumentParser:
     types = tools.add_parser("types", parents=[common], help="print the typed parts module")
     types.add_argument("folder", type=Path)
     types.set_defaults(run=_types)
+
+    cad = commands.add_parser("cad", parents=[common], help="CAD tools")
+    cad_tools = cad.add_subparsers(dest="tool", required=True, metavar="tool")
+    solids = cad_tools.add_parser(
+        "solids", parents=[common], help="print the solid table of a STEP file"
+    )
+    solids.add_argument("file", type=Path)
+    solids.add_argument("--unit", required=True, help="the unit of the file: mm, m or inch")
+    solids.add_argument(
+        "--axes", default="+x,+y,+z", help='the CAD axes of body x, y and z, as "-x,+y,-z"'
+    )
+    solids.add_argument(
+        "--origin", default="0,0,0", help="the CAD point of the body origin, unit of the file"
+    )
+    solids.set_defaults(run=_cad_solids)
     return parser
 
 
@@ -240,6 +278,46 @@ def _types(args: argparse.Namespace) -> int:
     else:
         print(source, end="")
     return SUCCESS
+
+
+def _cad_solids(args: argparse.Namespace) -> int:
+    names = [name.strip() for name in str(args.axes).split(",")]
+    if len(names) != 3:
+        raise InvalidDefinition(
+            f"--axes {args.axes!r}: give three CAD axes separated by commas, as \"-x,+y,-z\"",
+            data={"axes": args.axes},
+        )
+    try:
+        origin = tuple(float(value) for value in str(args.origin).split(","))
+    except ValueError:
+        origin = ()
+    if len(origin) != 3:
+        raise InvalidDefinition(
+            f"--origin {args.origin!r}: give three numbers separated by commas, as \"0,88,0\"",
+            data={"origin": args.origin},
+        )
+    axes = AxesMap(names[0], names[1], names[2], (origin[0], origin[1], origin[2]))
+    with open_step(args.file, unit=args.unit, axes=axes) as session:
+        table = session.solids()
+    if args.json:
+        _emit({
+            "file": str(args.file),
+            "unit": args.unit,
+            "axes": {"forward": axes.forward, "starboard": axes.starboard, "down": axes.down,
+                     "origin": list(axes.origin)},
+            "solids": [row.as_row() for row in table],
+        })
+    else:
+        print(f"{'solid':>5}  {'box min (m)':<28}  {'box max (m)':<28}  {'extent (m)':<28}  "
+              f"{'volume (m3)':>11}  {'faces':>5}")
+        for row in table:
+            print(f"{row.index:>5}  {_vec(row.bbox_min_m):<28}  {_vec(row.bbox_max_m):<28}  "
+                  f"{_vec(row.extent_m):<28}  {row.volume_m3:>11.4e}  {row.faces:>5}")
+    return SUCCESS
+
+
+def _vec(values: tuple[float, float, float]) -> str:
+    return "(" + ", ".join(f"{value:.4f}" for value in values) + ")"
 
 
 # Output

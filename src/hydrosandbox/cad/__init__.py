@@ -1,10 +1,44 @@
-"""CAD: read a STEP file, cut a solid with a plane, measure a distance.
+"""CAD: read a STEP file, cut a solid with a plane, measure a distance, bind solids to parts.
 
 `open_step` opens a file in the CAD kernel (gmsh with OpenCASCADE, an optional dependency) and
-gives a `CadSession`. Only `hydrosandbox.cad.kernel` imports gmsh, inside its functions: this
-package imports without it.
+gives a `CadSession`. A `Binding` says which solid makes which part; `apply` makes the parts and
+`deviation` measures the distance of a part to the CAD surface (`hydrosandbox.cad.binding`).
+Only `hydrosandbox.cad.kernel` imports gmsh, inside its functions: this package imports without
+it.
 """
 
-from hydrosandbox.cad.session import AxesMap, CadSession, SectionCut, SolidInfo, open_step
+from hydrosandbox.cad.binding import (
+    Binding,
+    BoundParts,
+    LiftingBinding,
+    PodBinding,
+    apply,
+    deviation,
+    find_solid,
+)
+from hydrosandbox.cad.session import (
+    AxesMap,
+    CadSession,
+    SectionCut,
+    SectionLoop,
+    SolidInfo,
+    open_step,
+    section_of,
+)
 
-__all__ = ["AxesMap", "CadSession", "SectionCut", "SolidInfo", "open_step"]
+__all__ = [
+    "AxesMap",
+    "Binding",
+    "BoundParts",
+    "CadSession",
+    "LiftingBinding",
+    "PodBinding",
+    "SectionCut",
+    "SectionLoop",
+    "SolidInfo",
+    "apply",
+    "deviation",
+    "find_solid",
+    "open_step",
+    "section_of",
+]

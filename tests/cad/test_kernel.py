@@ -229,8 +229,10 @@ def test_distance(step_files):
 
 
 def test_a_failed_distance_raises(step_files, monkeypatch):
-    # gmsh: a negative distance from getDistance means that the computation failed
+    # gmsh: a negative distance from getDistance means that the computation failed. The kernel
+    # calls getDistance when the projection on a face is not in the face: make it so.
     with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+        monkeypatch.setattr(gmsh.model, "isInside", lambda *args, **kwargs: 0)
         monkeypatch.setattr(gmsh.model.occ, "getDistance", lambda *args: [-1.0] + [0.0] * 6)
         with pytest.raises(InvalidGeometry) as error:
             session.distance_m(0, [(0.0, 0.0, 0.0), (-0.05, 0.01, 0.0)])
@@ -238,6 +240,18 @@ def test_a_failed_distance_raises(step_files, monkeypatch):
     assert error.value.data["point_m"] == (0.0, 0.0, 0.0)
     assert isinstance(error.value.data["face"], int)
     assert "face" in error.value.message and "solid 0" in error.value.message
+
+
+def test_a_point_on_an_edge_of_the_faces_is_on_the_surface(step_files):
+    # The tip of the twisted foil is a flat cap: its outline is an edge of the cap and of the
+    # side faces. The middle of each segment of the outline is within 1e-5 m of it. The
+    # distance of OpenCASCADE alone (getDistance) gave the distance to the leading-edge vertex
+    # for some of them: up to 0.8 mm (Task 7).
+    with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
+        cut = session.cut(0, (0.0, 0.3, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        middle = 0.5 * (cut.loop_m + np.roll(cut.loop_m, -1, axis=0))
+        found = session.distance_m(0, middle)
+    assert found.max() < 1e-5
 
 
 def test_surface_points_are_on_the_surface(step_files):

@@ -101,7 +101,7 @@ hydrosandbox defines, in the order of the source.
   - `def compose(self, other: Pose) -> Pose`
   - `def apply(self, points: ArrayLike) -> NDArray[np.float64]`
   - `def inverse(self) -> Pose`
-- `class Project(vessel: Vessel[Any], plan: MeshPlan, report: ImportReport | None = None)`
+- `class Project(vessel: Vessel[Any], plan: MeshPlan, report: ImportReport | None = None, binding: Binding | None = None)`
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
