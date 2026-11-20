@@ -43,10 +43,15 @@ Goals:
 5. Trim, linearisation and captive runs as core functions.
 6. Each physics equation has a source in the corpus. A gap is written down, not filled.
 7. Accuracy and flow-step time are always measured on the same mesh.
+8. Flexible foils and struts (beam model with two-way coupling), the behaviour of the craft
+   after a loss of control, and contact with solid objects, as later stages (section 11). The
+   first version keeps the places where they attach.
 
 Non-goals (not in this package): controllers, reduced-order models, identification tools,
 firmware export; the ROS node, the user interface, the CFD runner (separate packages on the
-public interface); a hull model and batched runs (later); differentiation through time.
+public interface); batched runs (later); differentiation through time; a 3-D structural
+analysis with shell or solid elements, a composite layup or fracture (the simulator exports
+the loads for an external tool).
 
 Anti-goals: a solver without a simulator around it; equality with a different code as a
 target; bitwise pins, digests and ledgers; a second way to build a simulator; global state; a
@@ -168,6 +173,7 @@ cmd   = sim.command(trim).with_(p.elevon_port.command, 0.03)
 sea   = hs.Sea.jonswap(significant_height_m=0.5, peak_period_s=4.0, toward_rad=0.0)
 out   = sim.advance(state, cmd, sea)             # writes `state`
 out.loads.of(p.elevator).wrench_body; out.mass_rigid; out.mass_added; out.health
+out.structure.of(p.main).root_moment_nm          # only for a part that has a beam (section 11.1)
 
 loads = sim.captive(hs.Captive({hs.flight.surge: 8.0, hs.flight.height: 0.3, hs.flight.pitch: 0.02}))
 jac   = sim.linearize(trim)
@@ -201,8 +207,11 @@ Rules:
 11. **Units in names.** A field name carries its unit. `_deg` exists only on authoring
     parameters. An angle parameter above about 1.6 raises with the text "looks like degrees".
 12. **Nothing global.** Sea and device are arguments. There is no precision option.
-13. **The simulator does not crash in a run.** A not-a-number or a broken limit sets a fault in
-    `out.health` and holds the last valid state.
+13. **The simulator does not crash in a run, and it does not stop at the edge of its valid
+    range.** Each model reports in `out.health` when it is outside the range of its source
+    (incidence past stall, a foil out of the water, a Froude number outside a ventilation map).
+    The run goes on, because a loss of control is a case to simulate. Only a numerical failure
+    (a not-a-number) sets a fault and holds the last valid state.
 14. **Self-description.** `hs.describe(vessel, plan)` needs no GPU. `sim.id`, `sim.document()` and
     `hs.compare()` say what changed between two builds, with units.
 15. **A type gate.** The README example and the examples folder pass strict pyright; tests hold
@@ -268,6 +277,9 @@ of each part). The core imports no pycontrol type.
 - **Airfoil:** NACA, database, `.dat`, raw points, through one clean-up pipeline. The same
   object feeds the mesh and the section tables.
 - **Conventions:** a frozen `hs.CONVENTIONS` object, asserted by tests.
+- **Optional data on a part, for the later stages of section 11:** a beam (`beam=hs.Beam(...)`),
+  a collision shape, a contact curve, a strength limit. A part without them is rigid and has no
+  contact.
 
 ## 8. Meshing
 
@@ -285,10 +297,22 @@ One surface loft per part, from the vessel definition. Two meshes come from it.
   panel to surface distance, no zero-thickness part. For the lattice, ring aspect ratio, normal
   direction, and U·Δt against the trailing ring length over the speed range. A failed gate raises.
 - **Outputs:** a report table, a VTK file, a picture. The rule is to look at each mesh.
+- **Existing software, by step.** The lattice and the lofts are our own code. A STEP file is
+  read with OpenCascade (through gmsh), by plane cuts of the solid. The union of overlapping
+  lofts to one watertight surface for CFD uses a triangle-mesh boolean library (`manifold3d`,
+  after a trial). The CFD volume mesh is snappyHexMesh or cfMesh. The output of an external
+  tool passes the same gates and gets the same pictures. The core depends on none of them.
+- **OpenVSP is the model, not a dependency.** It is mature and it derives several outputs
+  (surface, camber plate, stick) from one parametric geometry, declares control surfaces as
+  regions of a surface, and unites overlapping parts on triangles. The design takes these
+  ideas. It does not take its user interface, its Python interface or its file format
+  (Denis, 2026-11-20). `hydrosandbox` measured that quad-meshing a raw CAD file fails (61 times
+  the expected panel count, inverted elements) and that one boolean union of all parts did not
+  end in 30 minutes; only the pair-by-pair sequence worked.
 
 ## 9. Hydrodynamics
 
-"Gap" means that the corpus has no source; section 15 lists the gaps.
+"Gap" means that the corpus has no source; section 16 lists the gaps.
 
 ### 9.1 Real-time tier: the lattice
 
@@ -422,7 +446,7 @@ force). The thick tier has panels on pods.
 | Added-mass force | ρ (dΓ/dt) A n, with the scheme of section 10 | Unsteady |
 | Viscous lift and drag | Tables at the instantaneous effective incidence | Quasi-steady |
 | Wave part of the free surface | Steady tables | Quasi-steady, a stated limit |
-| Ventilation, cavitation | Thick tier, later | Later |
+| Ventilation, cavitation | A strut ventilation state in stage 8 (section 11.2); cavities on the thick tier | Later |
 
 The loads of a flow step are held during the rigid-body integration inside it.
 
@@ -478,8 +502,104 @@ It starts with an element study on a flapped wing, then on the craft, with a sta
   stability condition for a craft. **Gap**; the test is a free release with the wake active.
 - Actuators own their dynamics. Propeller from a thrust curve. Gravity. Buoyancy of the wetted
   parts.
+- **Places kept open from the first version:** a force from outside the flow solver (a hull, a
+  contact, a tow line) is a normal input to the rigid body, addressed by a handle; the loads per
+  spanwise strip are a standard output; the rigid-body integration can take sub-steps inside
+  one flow step.
 
-## 11. Flow step, precision, steady mode
+## 11. Structure, loss of control, contact
+
+These three are later stages (section 14). None is in the flow solver. "Gap" has the same
+meaning as in section 9.
+
+### 11.1 Flexible foils and struts: the beam
+
+- **Why.** Thin foils bend and twist under load, and this changes the forces and the balance
+  of the craft. `knudsen2024` (NACRA 17, RANS with a finite-element solid) finds that the
+  deflection reduces the side force and increases the vertical lift, that it increases the heave
+  motion in waves, and that the coupling must be two-way. Its own model over-predicts lift and
+  deflection by 17 % and drag by 27 % against the tunnel test.
+- **Model.** An Euler beam along each foil and strut that has a `hs.Beam`: bending in two
+  planes, torsion, and a bend-twist coupling term. `knudsen2024` §1.2 notes that models go from
+  beam elements to shell and solid elements, and that some studies found the bend-twist coupling
+  important. About 10 to 20 elements per part, clamped where the part attaches to its frame.
+  The section properties along the span are inputs. The beam equations themselves have no
+  source in the corpus. **Gap**: add a structural reference before the code.
+- **Static first.** Each flow step the beam is solved for its static shape under the strip
+  loads. The first bending modes of a small stiff foil are at tens to hundreds of hertz, which a
+  5 ms flow step cannot follow.
+- **Coupling settings.**
+  - *Staggered:* the loads of a step go to the beam, and the next step uses the deflection. One
+    step of lag.
+  - *Iterated:* flow and beam are solved to agreement inside the step; each added iteration is
+    one flow solve with no wake update. `knudsen2024` §1.2 states that unsteady deformation in
+    waves needs a strong coupling, with information exchanged several times in a time step.
+  - In a steady solve (trim, captive), an under-relaxation of the deflection delays convergence
+    and loses no accuracy (`knudsen2024` §2.3 uses a factor of 0.1).
+- **Dynamic beam (option, for vibration and impact).** The fluid added mass must be in the
+  structural equation, or the coupling is not stable: `knudsen2024` §2.3 needs an added mass of
+  about the mass of the foil, and finds that larger values do not change the results;
+  `akcabay2014` eq. 18 keeps an estimate of the fluid mass, damping and stiffness on the two
+  sides of the equation for a 2-DOF flexible foil.
+- **How the flow sees the deflection.** Fast form: twist as a rotation of the ring normals, and
+  the bending velocity in the boundary condition; only the right-hand side changes. Full form:
+  the rings move to the deflected shape and the blocks of that part are assembled again. The
+  fast form is checked against the full form. The twist changes the incidence, and it can bring
+  stall and ventilation forward (`young2017` §6, snippet).
+- **Outputs per part:** deflection and twist along the span, bending moment and torque along
+  the span, the reactions at the root, a stress estimate from section data, and the margin
+  against a strength limit that the user gives.
+- **Limits.** No chordwise bending, no layup, no fracture. Above the divergence speed the static
+  solution grows without limit; that limit is physical and the run shows it.
+- **Checks:** analytic beam cases; the strut data of `young2020`, `young2023a` and `young2023b`
+  (snippet); the NACRA 17 foil of `knudsen2024`.
+
+### 11.2 Loss of control
+
+The purpose is the motion of the craft and the behaviour of a controller after a failure. Peak
+loads are rough.
+
+- **Failures as events:** a servo that sticks, a loss of thrust, a sensor that fails. They are
+  in a `Flight` scenario record, which comes with this stage.
+- **Large incidence.** Section tables past stall, to large angles. The method to extend a table
+  has no source in the corpus. **Gap.**
+- **A foil that leaves the water and comes back.** Rings above the surface carry no load; the
+  cut is the same as for a strut (section 9.5). The loads at re-entry have no source. **Gap.**
+- **Ventilation of struts as a state** (wetted, ventilated, with a delay and a return), from the
+  published strut data: inception and rewetting in `damleystrnad2019` eq. 16–17, the change of
+  force in eq. 7, 9 and 11, the regime map of Harwood for a depth Froude number of about 1 to 4
+  (report G). All of it is for vertical struts at model scale; the state reports when it is
+  outside that range.
+- **The hull.** Buoyancy, and the slamming force when the hull meets the water, from 2-D strips
+  with a momentum method (`garme2005`; known errors at water exit, `tavakoli2020`; both from
+  report G, to read in full). Structural loads of interest are named in `faltinsen2005` §6.1
+  (snippet): slamming, and the bending of the forward foil and strut in the recovery from a
+  broach.
+
+### 11.3 Contact with a solid object
+
+- **What it is.** A contact force between a collision shape of a part and an obstacle: a plane
+  (seabed, ramp) or a body with a mass (a log, a buoy), fixed or free. The force is one more
+  input to the rigid body, and to the beam if the part has one.
+- **Contact curve.** Force against indentation, per part. Default: the closed formula for two
+  elastic curved bodies. Better: a table from a local finite-element model of the section, or
+  from an indentation test. A beam cannot give this curve, because it treats each section as
+  rigid.
+- **During the contact** the structure and the rigid body take small sub-steps with the flow
+  held and the added-mass matrix kept, because a contact lasts tens of milliseconds.
+- **Outputs:** the force history and its impulse, the motion of the craft after the hit, the
+  bending moment at the root against the strength limit, the energy taken by the structure.
+- **What the result is worth.** The impulse and the motion after the hit depend on masses and
+  speed, which are known. The peak force depends on the contact curve only where the structure
+  is not much softer than the contact (a hit near the root, a short stiff part, and the first
+  instant of any hit). Past the strength limit the result is "it fails here"; the beam has no
+  model of fracture.
+- **Sources.** The corpus has no source for the loads of a strike on a foil or a strut, and none
+  for impact mechanics. **Gap**: add sources (the ship-collision literature on rigid-body motion
+  with added mass, and an impact-mechanics text) before the code. There is no validation data;
+  a drop test or a pendulum test on a strut would give it.
+
+## 12. Flow step, precision, steady mode
 
 - A **flow step** is one flow solve with one wake update. A **tick** is the period of the
   consumer (10 ms at 100 Hz) and holds one or more flow steps. One captured graph per flow step.
@@ -499,7 +619,7 @@ It starts with an element study on a flapped wing, then on the craft, with a sta
   matrices named by handle. A settled-wake trim by finite differences was never tested before;
   its cost and its noise are measured in stage 2.
 
-## 12. Tests and validation
+## 13. Tests and validation
 
 - **Fast tier:** kernels against the fp64 reference, conventions, gates, typing, README code.
 - **Steady:** elliptic and rectangular wings; the swept wing of Weber and Brebner as in
@@ -517,25 +637,28 @@ It starts with an element study on a flapped wing, then on the craft, with a sta
 - **A closed-loop flight is a demonstration, not an acceptance check.**
 - **Records:** values may move when declared, scores ratchet, bands are hard. No digests.
 
-## 13. Stages
+## 14. Stages
 
 | Stage | Content | Exit check |
 |---|---|---|
 | 0 | Stack spike | Done: Warp chosen |
 | 1 | Interface, vessel definition with the frame tree, project document, surface loft and lattice mesh, gates, ParaView export, the `hs` command. No solver. | The reference boat, the kitefoil from its STEP file and the MiniPOC mesh, pass the gates and show in ParaView. Typing tests pass. |
-| 2 | Real-time tier in unbounded water: lattice, particle wake, loads, added mass, actuators, moving legs, steady mode, case and result records | Steady and unsteady tiers of section 12 pass their bands. The test of section 9.9 without CFD. Flow-step time of the MiniPOC recorded. A free flight with a simple controller runs with no fault (demonstration). |
+| 2 | Real-time tier in unbounded water: lattice, particle wake, loads, added mass, actuators, moving legs, steady mode, case and result records | Steady and unsteady tiers of section 13 pass their bands. The test of section 9.9 without CFD. Flow-step time of the MiniPOC recorded. A free flight with a simple controller runs with no fault (demonstration). |
 | 3 | Section tables with lift feedback; drag terms; pods | `kramer2018` lift; kitefoil lift and drag against the deep end of the tank data. |
-| 4 | Free surface: image, then wave tables; struts cut at the waterline | `walree1999` table 5.2 and tandem ratios; first CFD cases of the tandem, deep and near the surface. |
-| 5 | Waves | Wave cases of `walree1999`. |
-| 6 | ROS adapter; MiniPOC flown by the same controller on the old plant and the new one | A stated list of expected differences (the old plant is quasi-steady, has a Green-function free surface and a wet hull). |
-| 7 | Thick tier (section 9.11), from its element study | Pass value of the study; pressure against CFD. |
-| 8 | Ventilation and cavitation on the thick tier | Each step against its source data. |
+| 4 | Beams on foils and struts: static, staggered and iterated coupling, the fast and the full form of the deflection (section 11.1) | Analytic beam cases; the fast form against the full form; the strut data of `young2020`. |
+| 5 | Free surface: image, then wave tables; struts cut at the waterline | `walree1999` table 5.2 and tandem ratios; first CFD cases of the tandem, deep and near the surface. |
+| 6 | Waves | Wave cases of `walree1999`. |
+| 7 | ROS adapter; MiniPOC flown by the same controller on the old plant and the new one | A stated list of expected differences (the old plant is quasi-steady, has a Green-function free surface and a wet hull). |
+| 8 | Loss of control (section 11.2): hull with slamming, foils that leave the water, strut ventilation state, tables at large incidence, the `Flight` scenario with failure events | Each model against its source data; a set of failure cases runs to the end with the range flags set. |
+| 9 | Contact with solid objects (section 11.3): contact curves, dynamic beam, sub-steps | After sources are added to the corpus; a strike test if one exists. |
+| 10 | Thick tier (section 9.11), from its element study | Pass value of the study; pressure against CFD. |
+| 11 | Ventilation and cavitation on the thick tier | Each step against its source data. |
 
 In parallel from stage 2: the CFD validation design and build, and the studio design. The
 viscous stage is before the tandem comparison, because the front-foil lift sets the downwash
 on the elevator.
 
-## 14. What to carry from earlier work
+## 15. What to carry from earlier work
 
 | Item | State | Note |
 |---|---|---|
@@ -555,7 +678,7 @@ that repo up before any of this is taken.
 Not carried: the junction meshers, the nodal-linear element, the static wake ribbon, the march
 and plant modules of `hydrosandbox2`, DUST's hinge model, all ledgers and pins.
 
-## 15. Risks and gaps
+## 16. Risks and gaps
 
 | Item | Kind | Plan |
 |---|---|---|
@@ -572,9 +695,12 @@ and plant modules of `hydrosandbox2`, DUST's hinge model, all ledgers and pins.
 | Thick tier: element convergence, drag, conditioning, Kutta form | Risk | Its element study in stage 7 |
 | Ventilation from strut to foil (about 50 % lift loss, `faltinsen2005` fig. 6.60) and its scale effect; broach and re-entry | Gap | Stage 8 |
 | The cause of the aft-elevator error of `fcs-sandbox2` on the POC (+21 to +34 %) is not known | Open | `walree1999` §3.3 gives 8 % and 12.5 % as the total error of a flat-wake model with a Kelvin term and says roll-up is not important; `morch1992` §4 disagrees for low aspect ratio. The tandem CFD cases are the test. |
+| Beam: no corpus source for the beam equations; section properties of a composite foil are uncertain (`knudsen2024` names internal structure and stiffness as its main uncertainty) | Gap, risk | Add a structural reference; tune to a static load test of the real foil where one exists |
+| Loss of control: tables at large incidence, loads at re-entry of a foil | Gap | Stage 8; named when reached |
+| Contact: no source for strike loads or impact mechanics; contact curve; no validation data | Gap | Stage 9; sources first |
 | Results are not bit-reproducible | Limit | Tolerances; fixed-order sums in the steady functions |
 
-## 16. Left to the builder
+## 17. Left to the builder
 
 Module and file names; the exact record types of `Outputs`; the VTK and MCAP field lists; the
 gate limits; the particle count and the wake extent from the stage 2 study; the iteration used
