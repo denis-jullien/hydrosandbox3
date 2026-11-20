@@ -1,0 +1,528 @@
+"""Documents: each definition object as plain data, and back; identity and compare.
+
+A document is a dictionary of plain values: `str`, `int`, `float`, `bool`, `None`, lists and
+dictionaries. `json.dumps` writes it with no custom encoder. Each record has the key `"type"`,
+the name of its class. A tuple becomes a list; it comes back as a tuple.
+
+- A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `MeshPlan` and a `PartPlan` give one
+  key per dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
+  "name": ..., "unit": ...}`. A `MeshPlan` also gives `"format"`; `from_document` requires it
+  in a top-level plan document only.
+- A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
+- A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
+  `"parts"` and `"frames"`.
+
+`declared_at` is written. `from_document` gives it back to each record; a record with no
+`declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
+
+Paths name a place in a document: `parts[body].mass_kg`. A list of records that each have a
+different `name` is indexed by the name; a list of joints by the frame name; the plans of a
+mesh plan by the part name; any other list by the position.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+from collections import namedtuple
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, cast, get_args
+
+from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.frames import FrameTree, Joint
+from hydrosandbox.definition.parts import Flap, Part, Section
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
+from hydrosandbox.handles import Control, Frame, Quantity, Signal
+from hydrosandbox.mesh.plan import MeshPlan, PartPlan
+
+FORMAT_VERSION = 1
+"""The format of a vessel document and of a mesh plan document that this version writes and
+reads."""
+
+_SITE = "declared_at"
+_NO_SITE = "document"
+"""The declaration site of a record whose document has no `declared_at`."""
+
+_RECORDS: dict[str, type] = {
+    kind.__name__: kind
+    for kind in (
+        *get_args(Part),
+        Section,
+        Flap,
+        Airfoil,
+        Signal,
+        Control,
+        Quantity,
+        Frame,
+        MeshPlan,
+        PartPlan,
+    )
+}
+"""The records that convert field by field: type name to class."""
+
+_TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
+_KINDS = ("fixed", "revolute")
+
+
+# To a document
+
+
+def to_document(obj: object) -> dict[str, Any]:
+    """The document of a definition object: a part, a `Section`, a `Flap`, an `Airfoil`, a
+    handle, a `FrameTree`, a `Vessel`, a `MeshPlan` or a `PartPlan`."""
+    if isinstance(obj, Vessel):
+        vessel = cast(Vessel[Any], obj)
+        return {
+            "type": "Vessel",
+            "format": FORMAT_VERSION,
+            "name": vessel.name,
+            "fields": list(vessel.fields()),
+            "parts": [to_document(part) for part in vessel.parts],
+            "frames": to_document(vessel.frames),
+        }
+    if isinstance(obj, FrameTree):
+        joints = (obj.joint(frame) for frame in obj.frames())
+        return {
+            "type": "FrameTree",
+            "joints": [_joint_document(joint) for joint in joints if joint is not None],
+        }
+    kind = type(obj)
+    if _RECORDS.get(kind.__name__) is not kind:
+        raise InvalidDefinition(
+            f"{kind.__name__} has no document form; give one of {', '.join(_TYPES[:-1])}",
+            data={"type": kind.__name__, "known": list(_TYPES[:-1])},
+        )
+    doc: dict[str, Any] = {"type": kind.__name__}
+    if kind is MeshPlan:
+        doc["format"] = FORMAT_VERSION
+    for item in dataclasses.fields(cast(Any, obj)):
+        doc[item.name] = _value(getattr(obj, item.name))
+    return doc
+
+
+def _joint_document(joint: Joint) -> dict[str, Any]:
+    doc: dict[str, Any] = {
+        "type": "Joint",
+        "kind": joint.kind,
+        "frame": to_document(joint.frame),
+        "parent": to_document(joint.parent),
+        "at_m": _value(joint.at_m),
+    }
+    if joint.axis is None or joint.angle is None:
+        doc["rotation"] = _value(joint.rotation)
+    else:
+        doc["axis"] = _value(joint.axis)
+        doc["angle"] = to_document(joint.angle)
+    doc[_SITE] = joint.declared_at
+    return doc
+
+
+def _value(value: object) -> Any:
+    """A field value as plain data. A NumPy scalar becomes a Python `int` or `float`."""
+    if value is None or isinstance(value, bool | str):
+        return value
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        return float(value)
+    if hasattr(value, "dtype") and hasattr(value, "item"):  # a NumPy scalar
+        return _value(cast(Any, value).item())
+    if isinstance(value, tuple | list):
+        return [_value(item) for item in cast(Sequence[object], value)]
+    return to_document(value)
+
+
+# From a document
+
+
+def from_document(doc: Mapping[str, Any]) -> Any:
+    """The object of a document: the inverse of `to_document`.
+
+    A vessel comes back as `Vessel[Any]`; its parts are a NamedTuple made from `"fields"`.
+    Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
+    nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel format
+    that is not `FORMAT_VERSION`. A check of a record keeps its own error kind.
+    """
+    return _decode(doc, "")
+
+
+def _decode(doc: object, path: str) -> Any:
+    record = _record(doc, path)
+    kind = _type_of(record, path)
+    if kind == "Vessel":
+        return _vessel(record, path)
+    if kind == "FrameTree":
+        return _tree(record, path)
+    if kind == "Joint":
+        raise InvalidDefinition(
+            f"{_where(path)}: a Joint document is read only in the joints of a FrameTree",
+            data={"path": path, "type": kind},
+        )
+    cls = _RECORDS[kind]
+    names = [item.name for item in dataclasses.fields(cls)]
+    required = [name for name in names if name != _SITE]
+    optional = [_SITE] if _SITE in names else []
+    if cls is MeshPlan:  # the format is required at the top level only
+        if not path or "format" in record:
+            _format(record, path, "mesh plan")
+        optional.append("format")
+    _keys(record, path, required, optional)
+    values = {name: _plain(record[name], _child(path, name)) for name in required}
+    if _SITE in names:
+        values[_SITE] = _site(record, path)
+    return _built(path, lambda: cls(**values))
+
+
+def _plain(value: object, path: str) -> Any:
+    """A field value from a document: a record, a tuple of values, or the value itself."""
+    if isinstance(value, Mapping):
+        return _decode(value, path)
+    if isinstance(value, list | tuple):
+        items = cast(Sequence[object], value)
+        keys, by_name = _list_keys(items)
+        if by_name and not isinstance(items[0], Mapping):  # (part name, plan) pairs
+            pairs = cast(Sequence[Sequence[object]], items)
+            return tuple(
+                (pair[0], _plain(pair[1], f"{path}[{key}]"))
+                for key, pair in zip(keys, pairs, strict=True)
+            )
+        return tuple(_plain(item, f"{path}[{key}]") for key, item in zip(keys, items, strict=True))
+    return value
+
+
+def _format(record: Mapping[str, Any], path: str, what: str) -> None:
+    """Refuse a document with no `format`, or with a format that is not `FORMAT_VERSION`."""
+    if "format" not in record:
+        raise _missing(path, ["format"])
+    version = record["format"]
+    if isinstance(version, bool) or version != FORMAT_VERSION:
+        raise InvalidDefinition(
+            f"{_where(path)}: {what} document format {version!r}; this version of hydrosandbox "
+            f"reads format {FORMAT_VERSION}",
+            data={"path": path, "format": version, "expected": FORMAT_VERSION},
+        )
+
+
+def _vessel(record: Mapping[str, Any], path: str) -> Vessel[Any]:
+    _format(record, path, "vessel")
+    _keys(record, path, ["format", "name", "fields", "parts", "frames"], [])
+    fields_path, parts_path = _child(path, "fields"), _child(path, "parts")
+    fields = _list(record["fields"], fields_path)
+    if not all(isinstance(name, str) for name in fields):
+        raise InvalidDefinition(
+            f"{fields_path}: give a list of field names (text)", data={"path": fields_path}
+        )
+    items = _list(record["parts"], parts_path)
+    if len(items) != len(fields):
+        raise InvalidDefinition(
+            f"{parts_path}: {len(items)} parts for {len(fields)} fields; give one part per field",
+            data={"path": parts_path, "parts": len(items), "fields": len(fields)},
+        )
+    keys, _ = _list_keys(items)
+    parts = [_decode(item, f"{parts_path}[{key}]") for key, item in zip(keys, items, strict=True)]
+    frames_path = _child(path, "frames")
+    tree = _decode(record["frames"], frames_path)
+    if not isinstance(tree, FrameTree):
+        raise InvalidDefinition(
+            f"{frames_path}: a {type(tree).__name__} document, give a FrameTree",
+            data={"path": frames_path, "type": type(tree).__name__},
+        )
+    names = cast(list[str], fields)
+    shape = _built(fields_path, lambda: namedtuple("Parts", names))
+    return _built(path, lambda: Vessel(record["name"], shape(*parts), frames=tree))
+
+
+def _tree(record: Mapping[str, Any], path: str) -> FrameTree:
+    _keys(record, path, ["joints"], [])
+    joints_path = _child(path, "joints")
+    items = _list(record["joints"], joints_path)
+    tree = FrameTree()
+    keys, _ = _list_keys(items)
+    for key, item in zip(keys, items, strict=True):
+        _joint(tree, item, f"{joints_path}[{key}]")
+    return tree
+
+
+def _joint(tree: FrameTree, doc: object, path: str) -> None:
+    record = _record(doc, path)
+    kind = _type_of(record, path)
+    if kind != "Joint":
+        raise InvalidDefinition(
+            f"{path}: a {kind} document in the joints of a FrameTree; give a Joint",
+            data={"path": path, "type": kind},
+        )
+    if "kind" not in record:
+        raise _missing(path, ["kind"])
+    joint_kind = record["kind"]
+    if joint_kind not in _KINDS:
+        raise _unknown(path, "joint kind", [str(joint_kind)], _KINDS)
+    shape = ["rotation"] if joint_kind == "fixed" else ["axis", "angle"]
+    _keys(record, path, ["kind", "frame", "parent", "at_m", *shape], [_SITE])
+    frame = _handle(record, "frame", path)
+    parent = _handle(record, "parent", path)
+    at_m = _plain(record["at_m"], _child(path, "at_m"))
+    site = _site(record, path)
+    if joint_kind == "fixed":
+        rotation = _plain(record["rotation"], _child(path, "rotation"))
+        _built(
+            path,
+            lambda: tree.fixed(
+                frame.name, parent=parent, at_m=at_m, rotation=rotation, declared_at=site
+            ),
+        )
+        return
+    axis = _plain(record["axis"], _child(path, "axis"))
+    angle = _plain(record["angle"], _child(path, "angle"))
+    _built(
+        path,
+        lambda: tree.revolute(
+            frame.name, parent=parent, at_m=at_m, axis=axis, angle=angle, declared_at=site
+        ),
+    )
+
+
+def _handle(record: Mapping[str, Any], key: str, path: str) -> Frame:
+    where = _child(path, key)
+    frame = _plain(record[key], where)
+    if not isinstance(frame, Frame):
+        raise InvalidDefinition(
+            f"{where}: a {type(frame).__name__}, give a Frame document",
+            data={"path": where, "type": type(frame).__name__},
+        )
+    return frame
+
+
+# Checks of a document
+
+
+def _where(path: str) -> str:
+    return path if path else "document"
+
+
+def _child(path: str, key: str) -> str:
+    return f"{path}.{key}" if path else key
+
+
+def _record(doc: object, path: str) -> Mapping[str, Any]:
+    if not isinstance(doc, Mapping):
+        raise InvalidDefinition(
+            f"{_where(path)}: a {type(doc).__name__}, give a record (a mapping with a type)",
+            data={"path": path, "given": type(doc).__name__},
+        )
+    return cast(Mapping[str, Any], doc)
+
+
+def _list(value: object, path: str) -> list[object]:
+    if not isinstance(value, list | tuple):
+        raise InvalidDefinition(
+            f"{path}: a {type(value).__name__}, give a list",
+            data={"path": path, "given": type(value).__name__},
+        )
+    return list(cast(Sequence[object], value))
+
+
+def _type_of(record: Mapping[str, Any], path: str) -> str:
+    if "type" not in record:
+        raise _missing(path, ["type"])
+    kind = record["type"]
+    if not isinstance(kind, str) or kind not in _TYPES:
+        raise _unknown(path, "type", [str(kind)], _TYPES)
+    return kind
+
+
+def _keys(
+    record: Mapping[str, Any], path: str, required: Sequence[str], optional: Sequence[str]
+) -> None:
+    known = (*required, *optional)
+    unknown = [str(key) for key in record if key != "type" and key not in known]
+    if unknown:
+        raise _unknown(path, "field", unknown, known)
+    missing = [key for key in required if key not in record]
+    if missing:
+        raise _missing(path, missing)
+
+
+def _unknown(path: str, what: str, unknown: list[str], known: Sequence[str]) -> UnknownKeys:
+    near = [nearest(key, known) for key in unknown]
+    shown = ", ".join(
+        f"{key}; did you mean {hint}?" if hint is not None else key
+        for key, hint in zip(unknown, near, strict=True)
+    )
+    return UnknownKeys(
+        f"{_where(path)}: unknown {what} {shown}",
+        data={"path": path, "unknown": unknown, "nearest": near, "known": list(known)},
+    )
+
+
+def _missing(path: str, missing: list[str]) -> MissingKeys:
+    return MissingKeys(
+        f"{_where(path)}: missing field(s) {', '.join(missing)}",
+        data={"path": path, "missing": missing},
+    )
+
+
+def _site(record: Mapping[str, Any], path: str) -> str:
+    site = record.get(_SITE, _NO_SITE)
+    if not isinstance(site, str):
+        where = _child(path, _SITE)
+        raise InvalidDefinition(
+            f"{where}: a {type(site).__name__}, give a text", data={"path": where}
+        )
+    return site
+
+
+def _built[T](path: str, make: Callable[[], T]) -> T:
+    """`make()`. An error gets the path: a hydrosandbox error keeps its kind; a `ValueError`
+    (for example a handle name with a '.') becomes `InvalidDefinition`."""
+    try:
+        return make()
+    except HsError as error:
+        if "path" in error.data:
+            raise
+        message = f"{path}: {error.message}" if path else error.message
+        raise type(error)(message, data={**error.data, "path": path}) from error
+    except ValueError as error:
+        raise InvalidDefinition(
+            f"{_where(path)}: {error}", data={"path": path, "reason": str(error)}
+        ) from error
+
+
+# Paths
+
+
+def _item_key(item: object) -> str | None:
+    """The name that indexes `item` in a list, or None."""
+    if isinstance(item, Mapping):
+        record = cast(Mapping[str, Any], item)
+        if record.get("type") == "Joint":
+            frame = record.get("frame")
+            if isinstance(frame, Mapping):
+                name = cast(Mapping[str, Any], frame).get("name")
+                return name if isinstance(name, str) else None
+            return None
+        name = record.get("name")
+        return name if isinstance(name, str) else None
+    if isinstance(item, list | tuple):
+        pair = cast(Sequence[object], item)
+        if len(pair) == 2 and isinstance(pair[0], str) and isinstance(pair[1], Mapping):
+            return pair[0]
+    return None
+
+
+def _list_keys(items: Sequence[object]) -> tuple[list[str], bool]:
+    """The key of each item, and True if the keys are names (each item has a different name)."""
+    names = [_item_key(item) for item in items]
+    if items and None not in names and len(set(names)) == len(names):
+        return [name for name in names if name is not None], True
+    return [str(index) for index in range(len(items))], False
+
+
+# Identity and compare
+
+
+def _number(value: float) -> str:
+    """An integer as it is; a float with 9 significant digits, an integer value as the integer."""
+    if isinstance(value, int):
+        return str(value)
+    text = format(value, ".9g")
+    rounded = float(text)
+    return str(int(rounded)) if rounded.is_integer() else text
+
+
+def _canonical(value: object) -> str:
+    """Canonical text: keys sorted, numbers by `_number`, `declared_at` removed at all depths."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return _number(value)
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, Mapping):
+        record = cast(Mapping[str, object], value)
+        keys = sorted(str(key) for key in record if key != _SITE)
+        return "{" + ",".join(f"{json.dumps(key)}:{_canonical(record[key])}" for key in keys) + "}"
+    if isinstance(value, list | tuple):
+        items = cast(Sequence[object], value)
+        return "[" + ",".join(_canonical(item) for item in items) + "]"
+    if hasattr(value, "dtype") and hasattr(value, "item"):  # a NumPy scalar
+        return _canonical(cast(Any, value).item())
+    raise InvalidDefinition(
+        f"a document holds a {type(value).__name__}, which is not plain data",
+        data={"type": type(value).__name__},
+    )
+
+
+def identity(doc: Mapping[str, Any]) -> str:
+    """16 hex digits of the SHA-256 of the canonical text of `doc`.
+
+    The canonical text has the keys sorted and each float with 9 significant digits; a float
+    with an integer value is the integer. `declared_at` (at all depths) and the top-level
+    `format` are not part of it.
+    """
+    body = {key: value for key, value in doc.items() if key != "format"}
+    return hashlib.sha256(_canonical(body).encode()).hexdigest()[:16]
+
+
+def compare(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
+    """One line per difference between two documents: `path: old -> new`.
+
+    Numbers compare and print as in `identity` (`parts[body].mass_kg: 70 -> 73`). A key or a
+    named list item on one side only gives `path: added` or `path: removed`. `declared_at` is
+    not compared. Mapping keys come in sorted order; named list items in the order of `old`,
+    then the new names.
+    """
+    lines: list[str] = []
+    _diff(old, new, "", lines)
+    return lines
+
+
+def _diff(old: object, new: object, path: str, lines: list[str]) -> None:
+    if isinstance(old, Mapping) and isinstance(new, Mapping):
+        before = cast(Mapping[str, object], old)
+        after = cast(Mapping[str, object], new)
+        for key in sorted({str(key) for key in (*before, *after)} - {_SITE}):
+            where = _child(path, key)
+            if key not in after:
+                lines.append(f"{where}: removed")
+            elif key not in before:
+                lines.append(f"{where}: added")
+            else:
+                _diff(before[key], after[key], where, lines)
+        return
+    if isinstance(old, list | tuple) and isinstance(new, list | tuple):
+        _diff_list(cast(Sequence[object], old), cast(Sequence[object], new), path, lines)
+        return
+    if _canonical(old) != _canonical(new):
+        lines.append(f"{_where(path)}: {_canonical(old)} -> {_canonical(new)}")
+
+
+def _diff_list(old: Sequence[object], new: Sequence[object], path: str, lines: list[str]) -> None:
+    old_keys, old_named = _list_keys(old)
+    new_keys, new_named = _list_keys(new)
+    named = old_named and new_named
+    if not named:
+        old_keys = [str(index) for index in range(len(old))]
+        new_keys = [str(index) for index in range(len(new))]
+    before = dict(zip(old_keys, old, strict=True))
+    after = dict(zip(new_keys, new, strict=True))
+    for key in [*old_keys, *(key for key in new_keys if key not in before)]:
+        where = f"{path}[{key}]"
+        if key not in after:
+            lines.append(f"{where}: removed")
+        elif key not in before:
+            lines.append(f"{where}: added")
+        elif named:
+            _diff(_named_value(before[key]), _named_value(after[key]), where, lines)
+        else:
+            _diff(before[key], after[key], where, lines)
+
+
+def _named_value(item: object) -> object:
+    """The plan of a (part name, plan) pair; a record as it is."""
+    if isinstance(item, list | tuple):
+        return cast(Sequence[object], item)[1]
+    return item

@@ -112,6 +112,14 @@ class Vessel[P: tuple[Any, ...]]:
         """The line of user code that made the vessel."""
         return self._declared_at
 
+    @property
+    def id(self) -> str:
+        """The identity of the vessel document: 16 hex digits (`hydrosandbox.project.document`)."""
+        # Imported here: the document module imports this module.
+        from hydrosandbox.project.document import identity, to_document
+
+        return identity(to_document(self))
+
     def part_names(self) -> tuple[str, ...]:
         """The part names, in field order."""
         return tuple(part.name for part in self._items)

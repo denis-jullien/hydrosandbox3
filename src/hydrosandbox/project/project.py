@@ -1,0 +1,125 @@
+"""Project: a vessel and its mesh plan, kept as a folder of two JSON documents.
+
+The folder holds `vessel.json` and `mesh_plan.json`. Each file is the document of its object
+(see `hydrosandbox.project.document`), written with indent 1, sorted keys and a newline at the
+end.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from hydrosandbox._site import caller_site
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys
+from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.project.document import from_document, identity, to_document
+
+VESSEL_FILE = "vessel.json"
+PLAN_FILE = "mesh_plan.json"
+
+
+@dataclass(frozen=True)
+class Project:
+    """A vessel and its mesh plan. The plan has one part plan per lifting part of the vessel."""
+
+    vessel: Vessel[Any]
+    plan: MeshPlan
+
+    def __post_init__(self) -> None:
+        site = caller_site()
+        _matched(self.vessel, self.plan, f"declared at {site}", {"site": site})
+
+    @classmethod
+    def load(cls, folder: str | Path) -> Project:
+        """Read `vessel.json` and `mesh_plan.json` from `folder`."""
+        root = Path(folder)
+        missing = [name for name in (VESSEL_FILE, PLAN_FILE) if not (root / name).is_file()]
+        if missing:
+            raise MissingKeys(
+                f"project folder {root}: {', '.join(missing)} is missing",
+                data={"folder": str(root), "missing": missing},
+            )
+        vessel = _read(root / VESSEL_FILE, Vessel)
+        plan = _read(root / PLAN_FILE, MeshPlan)
+        _matched(vessel, plan, f"in the project folder {root}", {"folder": str(root)})
+        return cls(vessel, plan)
+
+    def save(self, folder: str | Path) -> None:
+        """Write `vessel.json` and `mesh_plan.json` in `folder`. Make the folder if needed."""
+        root = Path(folder)
+        if root.exists() and not root.is_dir():
+            raise InvalidDefinition(
+                f"project folder {root} is not a folder", data={"folder": str(root)}
+            )
+        root.mkdir(parents=True, exist_ok=True)
+        for name, obj in ((VESSEL_FILE, self.vessel), (PLAN_FILE, self.plan)):
+            text = json.dumps(to_document(obj), indent=1, sort_keys=True)
+            (root / name).write_text(text + "\n")
+
+    @property
+    def id(self) -> str:
+        """The identity of the pair: `identity({"vessel": vessel.id, "plan": plan.id})`."""
+        return identity({"vessel": self.vessel.id, "plan": self.plan.id})
+
+
+def _read[T](path: Path, kind: type[T]) -> T:
+    """The object of the JSON document in `path`. An error names the file."""
+    try:
+        doc = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise InvalidDefinition(
+            f"{path}:{error.lineno}: not JSON ({error.msg})",
+            data={"file": str(path), "line": error.lineno},
+        ) from error
+    if not isinstance(doc, dict):
+        raise InvalidDefinition(
+            f"{path}: a JSON {type(doc).__name__}, give a {kind.__name__} document",
+            data={"file": str(path)},
+        )
+    try:
+        obj = from_document(doc)  # pyright: ignore[reportUnknownArgumentType]
+    except HsError as error:
+        raise type(error)(f"{path}: {error.message}", data={**error.data, "file": str(path)}) from (
+            error
+        )
+    if not isinstance(obj, kind):
+        raise InvalidDefinition(
+            f"{path}: a {type(obj).__name__} document, give a {kind.__name__} document",
+            data={"file": str(path), "type": type(obj).__name__},
+        )
+    return obj
+
+
+def _matched(vessel: object, plan: object, where: str, data: dict[str, object]) -> None:
+    """Refuse a plan that names a part that is not a lifting part of the vessel, or that has no
+    plan for a lifting part."""
+    if not isinstance(vessel, Vessel):
+        raise InvalidDefinition(
+            f"project: vessel is {type(vessel).__name__}, give a Vessel, {where}",
+            data={"field": "vessel", **data},
+        )
+    if not isinstance(plan, MeshPlan):
+        raise InvalidDefinition(
+            f"project: plan is {type(plan).__name__}, give a MeshPlan, {where}",
+            data={"field": "plan", **data},
+        )
+    lifting = [part.name for part in vessel.lifting_parts()]
+    planned = [name for name, _ in plan.plans]
+    extra = [name for name in planned if name not in lifting]
+    missing = [name for name in lifting if name not in planned]
+    if not extra and not missing:
+        return
+    faults: list[str] = []
+    if extra:
+        faults.append(f"plans for {', '.join(extra)}, not a lifting part of the vessel")
+    if missing:
+        faults.append(f"no plan for the lifting part(s) {', '.join(missing)}")
+    raise InvalidDefinition(
+        f"project: the mesh plan does not match vessel {vessel.name!r}: {'; '.join(faults)}, "
+        f"{where}",
+        data={"vessel": vessel.name, "extra": extra, "missing": missing, **data},
+    )

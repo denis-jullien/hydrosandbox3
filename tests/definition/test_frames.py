@@ -131,3 +131,36 @@ def test_joint_signal_and_declaration_site_of_a_frame():
         tree.joint_signal(hs.Frame("nowhere"))
     with pytest.raises(UnknownKeys, match="nowhere"):
         tree.declared_at(hs.Frame("nowhere"))
+
+
+def test_joint_gives_the_public_record_of_a_frame():
+    import dataclasses
+
+    from hydrosandbox.definition.frames import Joint
+
+    tree = hs.FrameTree()
+    turn = ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    mast = tree.fixed("mast", at_m=(0.0, 0.0, -0.5), rotation=turn)
+    rake = tree.revolute("aft_rake", parent=mast, at_m=(-0.83, 0.0, 0.0), axis=(0.0, 2.0, 0.0),
+                         angle=RAKE.angle, declared_at="boat.json:7")
+    assert tree.joint(hs.BODY) is None
+    fixed, revolute = tree.joint(mast), tree.joint(rake)
+    assert isinstance(fixed, Joint) and isinstance(revolute, Joint)
+    assert fixed.kind == "fixed" and fixed.parent == hs.BODY and fixed.rotation == turn
+    assert fixed.axis is None and fixed.angle is None and "test_frames.py:" in fixed.declared_at
+    assert revolute.kind == "revolute" and revolute.parent == mast and revolute.at_m == (-0.83, 0.0, 0.0)
+    assert revolute.axis == (0.0, 1.0, 0.0) and revolute.angle == RAKE.angle
+    assert revolute.declared_at == "boat.json:7" == tree.declared_at(rake)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        revolute.at_m = (0.0, 0.0, 0.0)  # type: ignore[misc]
+    with pytest.raises(UnknownKeys, match="nowhere"):
+        tree.joint(hs.Frame("nowhere"))
+
+
+def test_a_unit_axis_is_kept_as_it_is():
+    tree = hs.FrameTree()
+    first = tree.joint(tree.revolute("a", at_m=(0.0, 0.0, 0.0), axis=(0.1, 0.1, 0.1), angle=RAKE.angle))
+    assert first is not None and first.axis is not None
+    again = tree.joint(tree.revolute("b", at_m=(0.0, 0.0, 0.0), axis=first.axis, angle=RAKE.angle))
+    assert again is not None and again.axis == first.axis
+    assert np.isclose(np.linalg.norm(first.axis), 1.0, rtol=0.0, atol=1e-15)

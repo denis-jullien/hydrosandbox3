@@ -40,6 +40,10 @@ from hydrosandbox.units import angle_rad
 _ROTATION_TOL = 1e-9
 """Largest term of `R^T R - I` that a rotation matrix can have."""
 
+_UNIT_TOL = 4.0 * float(np.finfo(np.float64).eps)
+"""An axis with a length this near to 1 is a unit vector already: the tree keeps it as it is,
+so that an axis read back from a document does not change in its last bit."""
+
 
 def _rotation_error(matrix: NDArray[np.float64]) -> str | None:
     """Why `matrix` is not a proper rotation, or None if it is one."""
@@ -120,8 +124,12 @@ def _rodrigues(axis: NDArray[np.float64], angle: float) -> NDArray[np.float64]:
 
 
 @dataclass(frozen=True)
-class _Joint:
-    """How a frame sits in its parent. `angle` is None for a fixed joint."""
+class Joint:
+    """How a frame sits in its parent: the record that `FrameTree.joint` gives.
+
+    A fixed joint has `axis` and `angle` None and a constant `rotation`. A revolute joint has a
+    unit `axis` and an `angle` signal; its `rotation` is the identity (the pose at zero angle).
+    """
 
     frame: Frame
     parent: Frame
@@ -130,6 +138,11 @@ class _Joint:
     axis: Vec3 | None
     angle: Signal | None
     declared_at: str = field(compare=False, repr=False)
+
+    @property
+    def kind(self) -> str:
+        """`"fixed"` or `"revolute"`."""
+        return "fixed" if self.axis is None else "revolute"
 
     def pose(self, angle: float) -> Pose:
         if self.axis is None:
@@ -161,37 +174,55 @@ class FrameTree:
     """
 
     def __init__(self) -> None:
-        self._joints: dict[Frame, _Joint] = {}
+        self._joints: dict[Frame, Joint] = {}
         self._frozen: bool = False
 
     # Building
 
     def fixed(
-        self, name: str, *, parent: Frame = BODY, at_m: Vec3, rotation: Mat3 | None = None
+        self,
+        name: str,
+        *,
+        parent: Frame = BODY,
+        at_m: Vec3,
+        rotation: Mat3 | None = None,
+        declared_at: str | None = None,
     ) -> Frame:
-        """Add a frame at `at_m` in `parent`, turned by a constant `rotation` (frame to parent)."""
-        site = caller_site()
+        """Add a frame at `at_m` in `parent`, turned by a constant `rotation` (frame to parent).
+
+        `declared_at` is the declaration site; None gives the line of the caller.
+        """
+        site = caller_site() if declared_at is None else declared_at
         owner = self._check_new(name, parent, site)
         at = _vec3(owner, "at_m", at_m, site)
         matrix = _IDENTITY if rotation is None else self._rotation(owner, rotation, site)
-        return self._add(_Joint(Frame(name), parent, at, matrix, None, None, site))
+        return self._add(Joint(Frame(name), parent, at, matrix, None, None, site))
 
     def revolute(
-        self, name: str, *, parent: Frame = BODY, at_m: Vec3, axis: Vec3, angle: Signal
+        self,
+        name: str,
+        *,
+        parent: Frame = BODY,
+        at_m: Vec3,
+        axis: Vec3,
+        angle: Signal,
+        declared_at: str | None = None,
     ) -> Frame:
         """Add a frame at `at_m` in `parent` that turns by `angle` about `axis` (right-hand rule).
 
         `axis` is in the parent axes; the tree keeps it as a unit vector. `angle` must be a
-        signal in rad.
+        signal in rad. `declared_at` is the declaration site; None gives the line of the caller.
         """
-        site = caller_site()
+        site = caller_site() if declared_at is None else declared_at
         owner = self._check_new(name, parent, site)
         at = _vec3(owner, "at_m", at_m, site)
         direction = _direction(owner, "axis", axis, site)
         length = math.hypot(*direction)
-        unit: Vec3 = (direction[0] / length, direction[1] / length, direction[2] / length)
+        unit: Vec3 = direction
+        if abs(length - 1.0) > _UNIT_TOL:
+            unit = (direction[0] / length, direction[1] / length, direction[2] / length)
         _wired(owner, angle, "rad", site)
-        return self._add(_Joint(Frame(name), parent, at, _IDENTITY, unit, angle, site))
+        return self._add(Joint(Frame(name), parent, at, _IDENTITY, unit, angle, site))
 
     def freeze(self) -> None:
         """Refuse new frames from now on."""
@@ -225,6 +256,12 @@ class FrameTree:
             return None
         return self._joint(frame).angle
 
+    def joint(self, frame: Frame) -> Joint | None:
+        """The joint record of `frame`; None for `BODY`."""
+        if frame == BODY:
+            return None
+        return self._joint(frame)
+
     def declared_at(self, frame: Frame) -> str | None:
         """The declaration site of the joint of `frame`; None for `BODY`."""
         if frame == BODY:
@@ -237,7 +274,7 @@ class FrameTree:
         With `angles` None, each joint angle is 0. With a mapping, it must give the angle of
         each revolute joint between the body and `frame`; other keys are not read.
         """
-        chain: list[_Joint] = []
+        chain: list[Joint] = []
         current = frame
         while current != BODY:
             joint = self._joint(current)
@@ -279,7 +316,7 @@ class FrameTree:
 
     # Checks
 
-    def _joint(self, frame: Frame) -> _Joint:
+    def _joint(self, frame: Frame) -> Joint:
         joint = self._joints.get(frame)
         if joint is None:
             raise self._unknown(frame, None)
@@ -330,6 +367,6 @@ class FrameTree:
             raise _refused(owner, f"rotation {problem}", site, field="rotation", rotation=matrix)
         return matrix
 
-    def _add(self, joint: _Joint) -> Frame:
+    def _add(self, joint: Joint) -> Frame:
         self._joints[joint.frame] = joint
         return joint.frame

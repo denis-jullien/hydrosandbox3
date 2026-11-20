@@ -193,6 +193,14 @@ class MeshPlan:
             declared_at=site,
         )
 
+    @property
+    def id(self) -> str:
+        """The identity of the plan document: 16 hex digits (`hydrosandbox.project.document`)."""
+        # Imported here: the document module imports this module.
+        from hydrosandbox.project.document import identity, to_document
+
+        return identity(to_document(self))
+
     def part_plans(self) -> Mapping[str, PartPlan]:
         """The plans by part name, read-only."""
         return MappingProxyType(dict(self.plans))

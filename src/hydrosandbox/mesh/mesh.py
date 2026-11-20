@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from hydrosandbox._version import __version__
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import GateFailed, UnknownKeys, nearest
@@ -39,10 +40,12 @@ _AROUND = 40
 class Mesh:
     """The mesh of a vessel. `lattices` and `lofts` are read-only mappings by part name.
 
-    `of(part)` and `loft_of(part)` take the part object. A mesh is a computed value: it compares
-    and hashes by identity.
+    `vessel_id` is the `id` of the vessel that the mesh was made from. `of(part)` and
+    `loft_of(part)` take the part object. A mesh is a computed value: it compares and hashes by
+    identity.
     """
 
+    vessel_id: str
     plan: MeshPlan
     lattices: Mapping[str, Lattice]
     lofts: Mapping[str, Loft]
@@ -51,6 +54,11 @@ class Mesh:
     def __post_init__(self) -> None:
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
         object.__setattr__(self, "lofts", MappingProxyType(dict(self.lofts)))
+
+    @property
+    def made_by(self) -> dict[str, str]:
+        """What made the mesh: the vessel id, the plan id and the hydrosandbox version."""
+        return {"vessel": self.vessel_id, "plan": self.plan.id, "code": __version__}
 
     def of(self, part: LiftingPart) -> Lattice:
         """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
@@ -109,7 +117,13 @@ def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan) -> Mesh:
         if clearance is not None:
             results.append(clearance)
         results += [normals(lat), step_ratio(lat, plan)]
-    return Mesh(plan=plan, lattices=lattices, lofts=lofts, report=GateReport(tuple(results)))
+    return Mesh(
+        vessel_id=vessel.id,
+        plan=plan,
+        lattices=lattices,
+        lofts=lofts,
+        report=GateReport(tuple(results)),
+    )
 
 
 def _lookup[T](kind: str, items: Mapping[str, T], name: str) -> T:

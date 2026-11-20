@@ -1,6 +1,7 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
 from hydrosandbox import export
+from hydrosandbox._version import __version__
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree, Pose
@@ -34,8 +35,8 @@ from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import BODY, Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
-
-__version__ = "0.1.0"
+from hydrosandbox.project.document import compare
+from hydrosandbox.project.project import Project
 
 __all__ = [
     "BODY",
@@ -63,6 +64,7 @@ __all__ = [
     "Pod",
     "PointMass",
     "Pose",
+    "Project",
     "Propeller",
     "Quantity",
     "ReferenceParts",
@@ -76,6 +78,7 @@ __all__ = [
     "UnknownKeys",
     "Vessel",
     "__version__",
+    "compare",
     "export",
     "flight",
     "mesh",
