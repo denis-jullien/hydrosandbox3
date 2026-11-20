@@ -42,3 +42,13 @@ def test_wiring_checks_the_unit():
 def test_invalid_parts_are_refused(build):
     with pytest.raises((InvalidDefinition, ValueError)):
         build()
+
+
+# Added in the fix wave: a pod station of radius 0 inside the pod is refused (deferred line 49).
+
+def test_a_pod_refuses_a_radius_of_zero_inside_and_accepts_it_at_the_ends():
+    ends = hs.Pod("pod", nose_m=(0.1, 0.0, 0.45), stations=((0.0, 0.0), (0.05, 0.02), (0.4, 0.0)))
+    assert ends.stations[0][1] == 0.0 and ends.stations[-1][1] == 0.0
+    with pytest.raises(InvalidDefinition, match=r"stations\[2\]: radius 0 at x 0.2 inside the pod.*test_parts.py"):
+        hs.Pod("pod", nose_m=(0.1, 0.0, 0.45),
+               stations=((0.0, 0.0), (0.05, 0.02), (0.2, 0.0), (0.3, 0.02), (0.4, 0.0)))

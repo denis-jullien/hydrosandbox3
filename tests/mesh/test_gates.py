@@ -280,3 +280,81 @@ def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two
             "no break point where elevator meets it, or one part passes through the mean surface of the other") in bad[0].message
     good = [g for g in M.report.results if g.name == "junction_clearance"]
     assert all("either" not in g.message for g in good)
+
+
+# Added in the fix wave: defects that passed the gates (review issues 3 and 6), memory (issue 4).
+
+CAMBERED = hs.Airfoil.naca4("4412")
+
+
+class Two(NamedTuple):
+    body: hs.RigidBody
+    first: Any
+    second: Any
+
+
+def flat_foil(name="f", airfoil=AF, y=(-0.4, 0.0, 0.4), chord=0.12):
+    return hs.Foil(name, sections=tuple(hs.Section((0.0, y_m, 0.45), chord, airfoil) for y_m in y))
+
+
+def test_two_lattices_on_top_of_each_other_fail_the_junction_gate():
+    f, g = flat_foil("f", CAMBERED), flat_foil("g", CAMBERED)
+    v = hs.Vessel("copy", Two(BODY_PART, f, g))
+    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    bad = {g_.part: g_ for g_ in report.failed() if g_.name == "junction_clearance"}
+    assert set(bad) == {"f", "g"} and bad["f"].value == 0.0
+    assert "from a collocation point of g" in bad["f"].message
+    assert "the two parts lie on top of each other" in bad["f"].message
+
+
+def test_a_strut_that_passes_through_a_foil_fails_and_a_foot_on_the_foil_passes():
+    def report(foot_z):
+        strut = hs.Strut("s", sections=(hs.Section((0.0, 0.0, 0.0), 0.12, AF), hs.Section((0.0, 0.0, foot_z), 0.12, AF)))
+        v = hs.Vessel("through", Two(BODY_PART, flat_foil(), strut))
+        return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    through = [g for g in report(0.50).failed() if g.name == "junction_clearance"]
+    assert [g.part for g in through] == ["s"] and through[0].value == 0.0
+    assert "a ring edge of s passes through a panel of f at (" in through[0].message
+    assert report(0.45).passed                                  # the foot stands on the foil
+    assert report(0.40).passed                                  # a gap: no junction, no crossing
+
+
+def test_the_reference_boat_and_the_tee_keep_their_junction_results():
+    assert all(g.passed and "passes through" not in g.message
+               for g in M.report.results if g.name == "junction_clearance")
+
+
+def test_the_junction_distances_work_in_blocks_with_small_memory():
+    import tracemalloc
+    rng = np.random.default_rng(1)
+    points, start, end = rng.random((7, 3)), rng.random((300, 3)), rng.random((300, 3))
+    dense = gates._point_segment_distance(points, start, end).min(axis=1)
+    assert np.allclose(gates.nearest_distance_m(points, start, end), dense, rtol=0, atol=1e-15)
+    points, start = rng.random((1000, 3)), rng.random((26_000, 3))   # dense: 624 MB for one array
+    tracemalloc.start()
+    try:
+        gates.nearest_distance_m(points, start, start + 0.01)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 50e6
+
+
+def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
+    foil = hs.Foil("f", sections=(hs.Section((0.0, -0.5, 0.45), 0.04, AF), hs.Section((0.0, 0.0, 0.45), 0.16, AF),
+                                  hs.Section((0.0, 0.5, 0.45), 0.04, AF)))
+    v = hs.Vessel("tapered", Small(BODY_PART, foil, SERVO))
+    plan = hs.MeshPlan.for_vessel(v, **PLAN)
+    rows = {g.name: g for g in hs.mesh_unchecked(v, plan).report.results}
+    assert rows["step_ratio"].passed and np.isclose(rows["step_ratio"].value, 0.6, atol=0.005)
+    lat = hs.mesh_unchecked(v, plan).of(foil)
+    low, high = gates.local_step_ratios(lat, plan)
+    assert np.isclose(low, 0.42, atol=0.005) and np.isclose(high, 3.57, atol=0.005)
+    assert f"local value of each strip from {low:.4g} to {high:.4g}" in rows["step_ratio"].message
+    uniform = plan.with_(foil, tip_cosine=False)
+    aspect = next(g for g in hs.mesh_unchecked(v, uniform).report.results if g.name == "ring_aspect")
+    assert aspect.passed and np.isclose(aspect.value, 3.75, atol=0.005)
+    assert aspect.message.endswith(" to 6.96")
+    row = hs.describe(v, plan).document()["plan"][0]
+    assert row["step_ratio_local"] == pytest.approx([low, high])
+    assert f"{low:.4g} to {high:.4g}" in hs.describe(v, plan).text()

@@ -170,3 +170,34 @@ def test_the_hinge_index_names_the_hinge_node():
         assert lat.x_over_c[lat.hinge_index] == 0.75 and 0 < lat.hinge_index < n
         assert (lat.flap[:, lat.hinge_index:] >= 0).all() and (lat.flap[:, :lat.hinge_index] == -1).all()
     assert lattice(P.rudder, hs.PartPlan(chordwise=3)).hinge_index == -1
+
+
+# Added in the fix wave: a folded section order and a units error give an error by name.
+
+def test_sections_out_of_order_along_the_span_are_refused():
+    folded = flat(y=(-0.4, 0.4))
+    folded = hs.Foil("f", sections=(*folded.sections, hs.Section((0.0, 0.0, 0.45), 0.10, AF)))
+    with pytest.raises(InvalidDefinition, match=r"sections 1 and 2: .* folds back on itself.*test_lattice.py"):
+        lattice(folded, hs.PartPlan(chordwise=4))
+    from hydrosandbox.mesh.loft import loft
+    with pytest.raises(InvalidDefinition, match="folds back"):
+        loft(folded)
+
+
+@pytest.mark.parametrize("half_span_m", [400.0, 1e7])
+def test_a_span_in_the_wrong_unit_gives_an_error_at_once(half_span_m):
+    import time
+    foil = flat(y=(-half_span_m, half_span_m))
+    begin = time.perf_counter()
+    with pytest.raises(InvalidDefinition, match="check the units") as caught:
+        lattice(foil, hs.PartPlan(chordwise=4))
+    assert time.perf_counter() - begin < 0.5
+    assert f"span {2 * half_span_m:.4g} m, mean chord 0.1 m" in caught.value.message
+    assert caught.value.data["limit"] == 2000
+
+
+def test_a_very_small_ring_aspect_gives_the_strip_limit_error():
+    with pytest.raises(InvalidDefinition, match="the limit is 2000 strips"):
+        lattice(flat(), hs.PartPlan(chordwise=4, max_ring_aspect=0.001))
+    lat = lattice(flat(), hs.PartPlan(chordwise=4, max_ring_aspect=0.02, tip_cosine=False))
+    assert 1600 <= lat.eta.size - 1 <= 1601                     # 0.8 m / (0.02 x 0.1 / 4 m), round-off

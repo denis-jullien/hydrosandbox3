@@ -17,7 +17,7 @@ from typing import Any
 
 from hydrosandbox.definition.parts import Servo, Shaft
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.mesh.gates import mean_trailing_ring_chord_m, step_ratios
+from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.plan import MeshPlan, mean_chord_m
 
@@ -79,8 +79,10 @@ def describe(vessel: Vessel[Any], plan: MeshPlan | None = None) -> Description:
     """The description of `vessel` and, if given, of `plan`.
 
     With a plan, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `mean_chord_m`,
-    `mean_trailing_ring_chord_m` and `step_ratio` (the ratio at the low and the high end of
-    `speed_range_ms`). A part whose lattice cannot be made raises the error of the lattice.
+    `mean_trailing_ring_chord_m`, `step_ratio` (the ratio at the low and the high end of
+    `speed_range_ms`) and `step_ratio_local` (the smallest and the largest local value: each
+    strip with its own trailing ring chord, at the two ends of the speed range). A part whose
+    lattice cannot be made raises the error of the lattice.
     """
     tree = vessel.frames
     frames: list[dict[str, Any]] = []
@@ -152,6 +154,7 @@ def _plan_rows(vessel: Vessel[Any], plan: MeshPlan) -> list[dict[str, Any]]:
                 "mean_chord_m": mean_chord_m(part),
                 "mean_trailing_ring_chord_m": mean_trailing_ring_chord_m(lat),
                 "step_ratio": list(step_ratios(lat, plan)),
+                "step_ratio_local": list(local_step_ratios(lat, plan)),
             }
         )
     return rows
@@ -210,6 +213,7 @@ def _plan_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | Non
             "mean_chord_m",
             "trailing_ring_chord_m",
             f"step_ratio at {low:g} and {high:g} m/s",
+            "local step_ratio",
         ),
         [
             (
@@ -219,6 +223,7 @@ def _plan_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | Non
                 f"{r['mean_chord_m']:.4g}",
                 f"{r['mean_trailing_ring_chord_m']:.4g}",
                 f"{r['step_ratio'][0]:.4g} and {r['step_ratio'][1]:.4g}",
+                f"{r['step_ratio_local'][0]:.4g} to {r['step_ratio_local'][1]:.4g}",
             )
             for r in rows
         ],

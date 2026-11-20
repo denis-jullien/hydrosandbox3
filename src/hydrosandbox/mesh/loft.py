@@ -37,6 +37,7 @@ from hydrosandbox.definition._checks import (
     _refused,  # pyright: ignore[reportPrivateUsage]
 )
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
+from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.mesh.lattice import _station_axes  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.mesh.plan import part_owner, station_eta
 
@@ -179,7 +180,7 @@ def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> L
     first, end = slots[0], slots[-1]
     faces.append(np.stack((first[upper_a], first[lower_a], first[lower_b], first[upper_b]), 1))
     faces.append(np.stack((end[upper_a], end[upper_b], end[lower_b], end[lower_a]), 1))
-    quads, tris = _without_repeats(np.concatenate(faces))
+    quads, tris = _without_repeats(part_owner(part), np.concatenate(faces))
     return Loft(
         part=part.name,
         points=np.concatenate(loops),
@@ -200,19 +201,30 @@ def _slot_index(m: int, te_open: bool) -> NDArray[np.int64]:
     return np.concatenate((upper, lower)).astype(np.int64)
 
 
-def _without_repeats(faces: NDArray[np.int64]) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+def _without_repeats(
+    owner: str, faces: NDArray[np.int64]
+) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
     """Quads with no repeated index, and triangles from quads with one repeated index.
 
-    A face with fewer than three different indices has no area: it is dropped. The cyclic order
-    of the remaining indices is kept, so the orientation is kept.
+    A repeat of two adjacent corners is removed. A face with fewer than three different indices
+    then has no area: it is dropped. A face that keeps a repeat of two corners that are not
+    adjacent (`a, b, a, c`) folds on itself: it raises `InvalidGeometry`. The cyclic order of
+    the remaining indices is kept, so the orientation is kept.
     """
     quads: list[list[int]] = []
     tris: list[list[int]] = []
     for face in faces.tolist():
         kept = [v for n, v in enumerate(face) if v != face[n - 1]]
-        if len(kept) == 4 and len(set(kept)) == 4:
+        different = len(set(kept))
+        if different >= 3 and different != len(kept):
+            raise InvalidGeometry(
+                f"{owner}: the loft face {face} repeats a point at two corners that are not "
+                "adjacent; the surface folds on itself",
+                data={"owner": owner, "face": face},
+            )
+        if len(kept) == 4 and different == 4:
             quads.append(kept)
-        elif len(kept) == 3 and len(set(kept)) == 3:
+        elif len(kept) == 3 and different == 3:
             tris.append(kept)
     return (
         np.array(quads, dtype=np.int64).reshape(-1, 4),

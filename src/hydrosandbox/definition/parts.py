@@ -314,6 +314,15 @@ class Pod:
             raise _refused(
                 owner, f"{len(stations)} station(s), give 2 or more", site, count=len(stations)
             )
+        for k, (x, radius) in enumerate(stations[1:-1], start=1):
+            if radius == 0.0:
+                raise _refused(
+                    owner,
+                    f"stations[{k}]: radius 0 at x {x:g} inside the pod; only the first and the "
+                    "last station can have radius 0",
+                    site,
+                    index=k,
+                )
         _set(self, "stations", tuple(stations))
         _of_type(owner, "frame", self.frame, Frame, site)
 

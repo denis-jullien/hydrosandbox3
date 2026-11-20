@@ -8,10 +8,15 @@
 | `ring_aspect` | the widest ring over the mean ring chord is <= max_ring_aspect x 1.01 |
 | `ring_min_width` | the narrowest ring is not narrower than 0.1 x the mean ring chord |
 | `junction_clearance` | no collocation point is nearer than 0.05 x its ring chord to a ring
-  edge of a different part |
+  edge or to a collocation point of a different part, and no ring edge passes through a panel
+  of a different part |
 | `normals` | each normal is unit within 1e-9 and has a positive dot product with its neighbours |
 | `step_ratio` | U dt / mean trailing ring chord is inside `step_ratio_limits` at the two ends of
   `speed_range_ms` |
+
+`ring_aspect` and `step_ratio` judge the mean of the part. Their messages also give the
+smallest and the largest local value (each ring, each strip), so that a tapered part shows its
+local values.
 
 Ring chord: the length of a panel along the chord, the mean of its two chordwise sides. Ring
 width: the length of a panel along the span, the mean of its two spanwise sides. Both come from
@@ -43,6 +48,17 @@ _MIN_WIDTH_FRACTION = 0.1
 """`ring_min_width`: the narrowest ring width, as a fraction of the mean ring chord."""
 _CLEARANCE_FRACTION = 0.05
 """`junction_clearance`: the smallest distance, as a fraction of the ring chord."""
+_TOUCH_FRACTION = 0.01
+"""`junction_clearance`: a ring edge end nearer than this fraction of the panel chord to the
+plane of a panel of another part touches that panel (a foot that stands on it): no crossing.
+No source in the corpus."""
+
+PAIR_BLOCK = 1 << 18
+"""The largest number of (point, segment) pairs in one block of a distance computation: each
+(pairs, 3) float array is then about 6.3 MB. A memory bound only."""
+_BORDER = 1e-9
+"""Round-off on the barycentric coordinates of a crossing point: a point on the border of a
+panel is inside. Round-off only."""
 
 _UNIT_TOL = 1e-9
 """`normals`: the largest difference between the length of a normal and 1."""
@@ -134,6 +150,20 @@ def step_ratios(lat: LatticeMesh, plan: MeshPlan) -> tuple[float, float]:
     return (low * plan.dt_s / chord, high * plan.dt_s / chord)
 
 
+def local_step_ratios(lat: LatticeMesh, plan: MeshPlan) -> tuple[float, float]:
+    """The smallest and the largest local `U dt / trailing ring chord`: each strip has its own
+    trailing ring chord, at the low and the high end of `speed_range_ms`."""
+    chords = ring_chords_m(lat)[:, -1]
+    low, high = plan.speed_range_ms
+    return (low * plan.dt_s / float(np.max(chords)), high * plan.dt_s / float(np.min(chords)))
+
+
+def local_ring_aspects(lat: LatticeMesh) -> tuple[float, float]:
+    """The smallest and the largest ring width over its own ring chord, over all rings."""
+    aspect = ring_widths_m(lat) / ring_chords_m(lat)
+    return (float(np.min(aspect)), float(np.max(aspect)))
+
+
 # Gates
 
 
@@ -188,7 +218,8 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResu
     along the leading edge, and the mean ring chord is the mean chord of the part over the
     chordwise count. A lattice made with `plan` passes; the margin covers round-off only. The aft
     ring behind a hinge split can be shorter than the mean ring chord, so its own aspect can be
-    higher. Stage 2 measures whether this needs a tighter rule.
+    higher. Stage 2 measures whether this needs a tighter rule. The message also gives the
+    smallest and the largest local value: the width of each ring over its own ring chord.
     """
     widths = np.linalg.norm(np.diff(lat.nodes[:, 0], axis=0), axis=-1)
     strip = int(np.argmax(widths))
@@ -196,6 +227,7 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResu
     largest = float(widths[strip]) / mean_ring_chord
     limit = plan.max_ring_aspect * _ASPECT_MARGIN
     passed = largest <= limit
+    smallest_local, largest_local = local_ring_aspects(lat)
     return GateResult(
         "ring_aspect",
         lat.part,
@@ -204,7 +236,8 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResu
         f"<= {limit:.4g} (max_ring_aspect x {_ASPECT_MARGIN:g})",
         f"widest ring {float(widths[strip]):.3g} m over mean ring chord {mean_ring_chord:.3g} m = "
         f"{largest:.4g}, in the strip from eta {_eta_text(lat.eta[strip])} to "
-        f"{_eta_text(lat.eta[strip + 1])}",
+        f"{_eta_text(lat.eta[strip + 1])}; local ring width over its own ring chord from "
+        f"{smallest_local:.3g} to {largest_local:.3g}",
     )
 
 
@@ -255,41 +288,72 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateR
 
 
 def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateResult | None:
-    """No collocation point of `lat` is nearer than 0.05 x its ring chord to a ring edge of a
-    different part. The value is the smallest distance over ring chord. None if there is no
-    other part.
+    """The junction of `lat` with the other parts. None if there is no other part.
+
+    It fails when a collocation point of `lat` is nearer than 0.05 x its ring chord to a ring
+    edge of a different part, or to a collocation point of a different part (two lattices on
+    top of each other), or when a ring edge of `lat` passes through a panel of a different part.
+    A ring edge passes through a panel when its two ends are on opposite sides of the panel
+    plane, each farther than 0.01 x the panel chord from it, and the crossing point is inside or
+    on the border of the panel (each panel is two triangles). An end that touches the panel (a
+    foot that stands on it) is not a crossing.
+
+    The value is the smallest distance over ring chord, of the two distances; it is 0 when a
+    ring edge passes through a panel.
     """
     if not others:
         return None
     points = lat.collocation.reshape(-1, 3)
     chords = ring_chords_m(lat).reshape(-1)
-    worst_ratio, worst_m, worst_chord, worst_part = np.inf, np.inf, np.inf, ""
+    start, end = _ring_edges(lat)
+    worst = (np.inf, np.inf, np.inf, "", "")  # ratio, distance, chord, part, what
+    crossing: tuple[str, NDArray[np.float64]] | None = None
     for other in others:
-        start, end = _ring_edges(other)
-        distance = _point_segment_distance(points, start, end).min(axis=1)
-        ratio = distance / chords
-        k = int(np.argmin(ratio))
-        if ratio[k] < worst_ratio:
-            worst_ratio, worst_m, worst_part = float(ratio[k]), float(distance[k]), other.part
-            worst_chord = float(chords[k])
-    passed = worst_ratio >= _CLEARANCE_FRACTION
+        other_points = other.collocation.reshape(-1, 3)
+        measures = (
+            ("ring edge", *_ring_edges(other)),
+            ("collocation point", other_points, other_points),
+        )
+        for what, first, last in measures:
+            distance = nearest_distance_m(points, first, last)
+            ratio = distance / chords
+            k = int(np.argmin(ratio))
+            if ratio[k] < worst[0]:
+                worst = (float(ratio[k]), float(distance[k]), float(chords[k]), other.part, what)
+        if crossing is None:
+            found = _crossing_point(start, end, other)
+            if found is not None:
+                crossing = (other.part, found)
+    ratio, distance, chord, part, what = worst
+    passed = ratio >= _CLEARANCE_FRACTION and crossing is None
     message = (
-        f"a collocation point of {lat.part} is {worst_m:.3g} m ({worst_ratio:.3g} x its ring "
-        f"chord) from a ring edge of {worst_part}, limit "
-        f"{_CLEARANCE_FRACTION * worst_chord:.3g} m"
+        f"a collocation point of {lat.part} is {distance:.3g} m ({ratio:.3g} x its ring "
+        f"chord) from a {what} of {part}, limit {_CLEARANCE_FRACTION * chord:.3g} m"
     )
-    if not passed:
+    if ratio < _CLEARANCE_FRACTION and what == "ring edge":
         message += (
             f"; the collocation point of {lat.part} is on or next to a ring edge of "
-            f"{worst_part}: either {worst_part} has no break point where {lat.part} meets it, "
+            f"{part}: either {part} has no break point where {lat.part} meets it, "
             "or one part passes through the mean surface of the other"
+        )
+    elif ratio < _CLEARANCE_FRACTION:
+        message += (
+            f"; the collocation points of {lat.part} and {part} are on or next to each other: "
+            "the two parts lie on top of each other (a copied part?)"
+        )
+    if crossing is not None:
+        other_part, point = crossing
+        where = ", ".join(f"{value:.4g}" for value in point)
+        message += (
+            f"; a ring edge of {lat.part} passes through a panel of {other_part} at ({where}) m: "
+            "one part passes through the other; end the part on the surface of the other"
         )
     return GateResult(
         "junction_clearance",
         lat.part,
         passed,
-        worst_ratio,
-        f">= {_CLEARANCE_FRACTION:g} x ring chord",
+        0.0 if crossing is not None else ratio,
+        f">= {_CLEARANCE_FRACTION:g} x ring chord; no ring edge through a panel",
         message,
     )
 
@@ -317,7 +381,8 @@ def normals(lat: LatticeMesh) -> GateResult:
 def step_ratio(lat: LatticeMesh, plan: MeshPlan) -> GateResult:
     """`U dt / mean trailing ring chord` is inside `step_ratio_limits`, ends included within a
     relative round-off of 1e-9, at the two ends of `speed_range_ms`. The value is the ratio at the end that is nearer to a limit, or
-    farther outside one: the end with the larger `max(low / ratio, ratio / high)`.
+    farther outside one: the end with the larger `max(low / ratio, ratio / high)`. The message
+    also gives the smallest and the largest local value (`local_step_ratios`).
     """
     chord = mean_trailing_ring_chord_m(lat)
     low, high = plan.step_ratio_limits
@@ -326,9 +391,11 @@ def step_ratio(lat: LatticeMesh, plan: MeshPlan) -> GateResult:
     inside = [low * (1.0 - _ROUND_OFF) <= r <= high * (1.0 + _ROUND_OFF) for r in ratios]
     outside = [f"{u:g}" for u, ok in zip(speeds, inside) if not ok]
     worst = max(ratios, key=lambda r: max(low / r, r / high))
+    local = local_step_ratios(lat, plan)
     message = (
         f"U dt / trailing ring chord = {ratios[0]:.4g} at {speeds[0]:g} m/s and {ratios[1]:.4g} "
-        f"at {speeds[1]:g} m/s (dt {plan.dt_s:g} s, trailing ring chord {chord:.4g} m)"
+        f"at {speeds[1]:g} m/s (dt {plan.dt_s:g} s, trailing ring chord {chord:.4g} m); local "
+        f"value of each strip from {local[0]:.4g} to {local[1]:.4g}"
     )
     if outside:
         message += f"; outside {low:g} to {high:g} at {' and '.join(outside)} m/s"
@@ -368,7 +435,8 @@ def _ring_edges(lat: LatticeMesh) -> tuple[NDArray[np.float64], NDArray[np.float
 def _point_segment_distance(
     points: NDArray[np.float64], start: NDArray[np.float64], end: NDArray[np.float64]
 ) -> NDArray[np.float64]:
-    """(n_points, n_segments): the distance from each point to each segment."""
+    """(n_points, n_segments): the distance from each point to each segment. Dense: give it
+    one block only (`nearest_distance_m` makes the blocks)."""
     along = end - start
     length2 = np.sum(along * along, axis=-1)
     offset = points[:, None, :] - start[None, :, :]
@@ -376,3 +444,90 @@ def _point_segment_distance(
     t = np.clip(t, 0.0, 1.0)
     nearest = start[None] + t[..., None] * along[None]
     return np.linalg.norm(points[:, None, :] - nearest, axis=-1)
+
+
+def nearest_distance_m(
+    points: NDArray[np.float64], start: NDArray[np.float64], end: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    """(n_points,): the distance from each point to the nearest segment `start -> end`. A
+    segment with `start == end` is a point. The work goes in blocks of at most `PAIR_BLOCK`
+    pairs, so that memory stays small."""
+    result = np.full(points.shape[0], np.inf)
+    count = start.shape[0]
+    if count == 0:
+        return result
+    columns = min(count, PAIR_BLOCK)
+    rows = max(1, PAIR_BLOCK // columns)
+    for i in range(0, points.shape[0], rows):
+        block = points[i : i + rows]
+        for k in range(0, count, columns):
+            distance = _point_segment_distance(block, start[k : k + columns], end[k : k + columns])
+            result[i : i + rows] = np.minimum(result[i : i + rows], distance.min(axis=1))
+    return result
+
+
+def _crossing_point(
+    start: NDArray[np.float64], end: NDArray[np.float64], other: LatticeMesh
+) -> NDArray[np.float64] | None:
+    """The first point where a segment `start -> end` passes through a panel of `other`, or None.
+
+    Each panel is two triangles. A segment crosses a triangle when its two ends are on opposite
+    sides of the triangle plane, each farther than `_TOUCH_FRACTION` x the panel chord from it,
+    and the crossing point is inside the triangle or on its border. The work goes in blocks of
+    segments; a block reads only the triangles whose box meets the box of the block.
+    """
+    n = other.nodes
+    a = np.concatenate((n[:-1, :-1], n[:-1, :-1])).reshape(-1, 3)
+    b = np.concatenate((n[:-1, 1:], n[1:, 1:])).reshape(-1, 3)
+    c = np.concatenate((n[1:, 1:], n[1:, :-1])).reshape(-1, 3)
+    chord = ring_chords_m(other)
+    touch = _TOUCH_FRACTION * np.concatenate((chord, chord)).reshape(-1)
+    normal = np.cross(b - a, c - a)
+    size = np.linalg.norm(normal, axis=-1)
+    keep = size > 0.0
+    a, b, c, touch = a[keep], b[keep], c[keep], touch[keep]
+    normal = normal[keep] / size[keep, None]
+    low = np.minimum(np.minimum(a, b), c) - touch[:, None]
+    high = np.maximum(np.maximum(a, b), c) + touch[:, None]
+    rows = max(1, PAIR_BLOCK // max(1, a.shape[0]))
+    for i in range(0, start.shape[0], rows):
+        p, q = start[i : i + rows], end[i : i + rows]
+        box_low = np.minimum(p, q).min(axis=0)
+        box_high = np.maximum(p, q).max(axis=0)
+        near = np.flatnonzero(np.all(high >= box_low, axis=1) & np.all(low <= box_high, axis=1))
+        if near.size == 0:
+            continue
+        origin, unit, limit = a[near], normal[near], touch[near]
+        d0 = np.einsum("pk,tk->pt", p, unit) - np.sum(origin * unit, axis=1)
+        d1 = np.einsum("pk,tk->pt", q, unit) - np.sum(origin * unit, axis=1)
+        crosses = (d0 * d1 < 0.0) & (np.abs(d0) > limit) & (np.abs(d1) > limit)
+        pairs = np.argwhere(crosses)
+        if pairs.size == 0:
+            continue
+        s, k = pairs[:, 0], pairs[:, 1]
+        share = (d0[s, k] / (d0[s, k] - d1[s, k]))[:, None]
+        point = p[s] + share * (q[s] - p[s])
+        tri = near[k]
+        inside = _in_triangle(point, a[tri], b[tri], c[tri])
+        if inside.any():
+            return point[int(np.argmax(inside))]
+    return None
+
+
+def _in_triangle(
+    point: NDArray[np.float64],
+    a: NDArray[np.float64],
+    b: NDArray[np.float64],
+    c: NDArray[np.float64],
+) -> NDArray[np.bool_]:
+    """For points in the plane of their triangle: inside or on the border, within `_BORDER`."""
+    v0, v1, v2 = b - a, c - a, point - a
+    d00 = np.sum(v0 * v0, axis=1)
+    d01 = np.sum(v0 * v1, axis=1)
+    d11 = np.sum(v1 * v1, axis=1)
+    d20 = np.sum(v2 * v0, axis=1)
+    d21 = np.sum(v2 * v1, axis=1)
+    det = d00 * d11 - d01 * d01
+    u = (d11 * d20 - d01 * d21) / det
+    v = (d00 * d21 - d01 * d20) / det
+    return (u >= -_BORDER) & (v >= -_BORDER) & (u + v <= 1.0 + _BORDER)

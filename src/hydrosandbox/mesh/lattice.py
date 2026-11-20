@@ -46,6 +46,11 @@ from hydrosandbox.mesh.plan import (
 _SAME_ETA = 1e-9
 """Two break points nearer than this in `eta` are one break point."""
 
+STRIP_LIMIT = 2000
+"""The largest number of spanwise strips of one part. A first setting of a mesh guard, not
+physics, with no source in the corpus: it is far above a real-time mesh. A part that needs more
+strips has, most often, its coordinates in the wrong unit."""
+
 
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
     array = np.array(values, dtype=dtype)
@@ -175,20 +180,72 @@ def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDA
             if min(abs(value - known) for known in breaks) > _SAME_ETA:
                 breaks.append(value)
     breaks.sort()
-    widest_m = plan.max_ring_aspect * mean_chord_m(part) / plan.chordwise
+    mean_m = mean_chord_m(part)
+    widest_m = plan.max_ring_aspect * mean_m / plan.chordwise
+    segments = [
+        (start, end, plan.tip_cosine and start == 0.0, plan.tip_cosine and end == 1.0)
+        for start, end in pairwise(breaks)
+    ]
+    estimates = [
+        _strip_estimate(widest_m / ((end - start) * span_m), fine_start, fine_end)
+        for start, end, fine_start, fine_end in segments
+    ]
+    # The estimates can be high by round-off; a sum far above the limit needs no exact count.
+    spacings: list[NDArray[np.float64]] = []
+    if sum(estimates) <= STRIP_LIMIT + 4 * len(segments):
+        for (start, end, fine_start, fine_end), estimate in zip(segments, estimates, strict=True):
+            count = int(estimate)
+            spacings.append(
+                _segment_spacing(count, end - start, span_m, widest_m, fine_start, fine_end)
+            )
+    needed = sum(estimates) if not spacings else sum(spacing.size - 1 for spacing in spacings)
+    if needed > STRIP_LIMIT:
+        raise _refused(
+            part_owner(part),
+            f"about {needed:.4g} spanwise strips are needed (span {span_m:.4g} m, mean chord "
+            f"{mean_m:.4g} m, widest ring {widest_m:.4g} m); the limit is {STRIP_LIMIT} "
+            "strips: check the units (metres) of the sections, or give a larger "
+            "max_ring_aspect or a lower chordwise count",
+            part.declared_at,
+            span_m=span_m,
+            mean_chord_m=mean_m,
+            strips=needed,
+            limit=STRIP_LIMIT,
+        )
     eta = [0.0]
-    for start, end in pairwise(breaks):
-        tip_start = plan.tip_cosine and start == 0.0
-        tip_end = plan.tip_cosine and end == 1.0
-        count = 1
-        while True:
-            spacing = _spacing(count, tip_start, tip_end)
-            if float(np.max(np.diff(spacing))) * (end - start) * span_m <= widest_m:
-                break
-            count += 1
+    for (start, end, _, _), spacing in zip(segments, spacings, strict=True):
         eta += [start + (end - start) * float(t) for t in spacing[1:]]
     eta[-1] = 1.0
     return np.array(eta, dtype=np.float64)
+
+
+def _segment_spacing(
+    estimate: int, share: float, span_m: float, widest_m: float, fine_start: bool, fine_end: bool
+) -> NDArray[np.float64]:
+    """The spacing of the smallest ring count whose widest ring is not wider than `widest_m`.
+
+    The widest ring falls as the count grows, so the smallest count is the first one that
+    meets the limit in a short window around the estimate.
+    """
+    spacing = _spacing(1, fine_start, fine_end)
+    for count in range(max(1, estimate - 2), estimate + 4):
+        spacing = _spacing(count, fine_start, fine_end)
+        if float(np.max(np.diff(spacing))) * share * span_m <= widest_m:
+            break
+    return spacing
+
+
+def _strip_estimate(ratio: float, fine_start: bool, fine_end: bool) -> float:
+    """The ring count for which the widest ring of `_spacing` is `ratio` of the segment, rounded
+    up: uniform `1 / n`; half-cosine and full cosine `sin(pi / (2 n))` (full cosine with an
+    even count: `sin(pi / n) / 2`, a little smaller). A float, so that a units error gives a
+    large number and not an overflow."""
+    if ratio >= 1.0:
+        return 1.0
+    ratio = max(ratio, 1e-300)  # no division by a number that underflows
+    if fine_start or fine_end:
+        return float(math.ceil(math.pi / (2.0 * math.asin(ratio))))
+    return float(math.ceil(1.0 / ratio))
 
 
 def _spacing(count: int, fine_start: bool, fine_end: bool) -> NDArray[np.float64]:
@@ -254,6 +311,18 @@ def _station_axes(
             data={"owner": owner, "site": part.declared_at},
         )
     s = span / span_m
+    along = np.diff(edges, axis=0) @ s
+    if not np.all(along > 0.0):
+        k = int(np.argmin(along))
+        raise _refused(
+            owner,
+            f"sections {k} and {k + 1}: the segment between them does not go along the span "
+            "direction s (from the first section to the last), so the surface folds back on "
+            "itself; list the sections in order along the span",
+            part.declared_at,
+            segment=k,
+            along_s_m=float(along[k]),
+        )
 
     segment = np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, len(sections) - 2)
     t = (eta - stations[segment]) / (stations[segment + 1] - stations[segment])

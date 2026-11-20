@@ -174,3 +174,16 @@ def test_open_te_volume_is_the_section_area_times_the_span():
     x = np.linspace(0.0, 1.0, 20001)
     area = 0.10 ** 2 * np.sum(0.5 * (OPEN.thickness(x)[1:] + OPEN.thickness(x)[:-1]) * np.diff(x))
     assert np.isclose(L.volume_m3(), area * 0.4, rtol=2e-3)                 # two sections: y = -0.4 and 0.0
+
+
+# Added in the fix wave: a face that folds on itself raises (deferred line 45).
+
+def test_a_face_with_a_repeat_at_corners_that_are_not_adjacent_raises():
+    import numpy as np
+
+    from hydrosandbox.errors import InvalidGeometry
+    from hydrosandbox.mesh.loft import _without_repeats
+    quads, tris = _without_repeats("foil 'f'", np.array([[0, 1, 2, 3], [4, 5, 5, 6], [7, 7, 8, 8]]))
+    assert quads.tolist() == [[0, 1, 2, 3]] and tris.tolist() == [[4, 5, 6]]
+    with pytest.raises(InvalidGeometry, match=r"foil 'f': the loft face \[0, 1, 0, 2\] repeats a point"):
+        _without_repeats("foil 'f'", np.array([[0, 1, 0, 2]]))
