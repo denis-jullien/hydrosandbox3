@@ -705,3 +705,38 @@ and plant modules of `hydrosandbox2`, DUST's hinge model, all ledgers and pins.
 Module and file names; the exact record types of `Outputs`; the VTK and MCAP field lists; the
 gate limits; the particle count and the wake extent from the stage 2 study; the iteration used
 for the solve; the test file layout.
+
+## 18. Amendments after stage 1a (2026-11-20)
+
+Stage 1a is built and merged. These rules came out of its plan and its final review. Denis
+confirmed the first four on 2026-11-20. They bind the later stages.
+
+- **Part coordinates.** Every located part gives its coordinates in body axes at zero joint
+  angles: the sections of a foil and a strut, a pod, a point mass, a propeller, a height radar.
+  The frame tree moves a part; it does not place it. A fixed frame gives no motion.
+  `FrameTree.motion(frame, angles)` is the pose that moves a point from its place at zero
+  angles to its place at the given angles. (Section 7 says "placement and motion model"; read
+  it as the motion model.)
+- **Document rule.** A field that has a default is optional when a document is read, and a
+  field at its default is not in the identity. A document is written in full. A change of a
+  default value needs a new format number.
+- **Gates on the part mean.** The ring aspect gate and the step ratio gate judge the mean of
+  the part, the same measure that sizes the lattice, and show the smallest and the largest
+  local value. The stage 2 convergence study sets the final rule.
+- **Sections and bends (first task of plan 1b).** The airfoil of a section is its shape in a
+  plane that holds the body x axis. The plane follows the local span direction. Where a part
+  bends, the two sides meet in a mitre. Between two sections the surface is the straight-line
+  loft of the two section curves. Twist is the angle of the chord in the section plane. This is
+  geometry; the position gate is its test.
+- **Names.** The array record of the vortex lattice is `LatticeMesh`; `hs.Lattice` stays free
+  for the flow model of section 6. A mesh plan is made by `MeshPlan.for_vessel(vessel, dt_s=...,
+  reference_speed_ms=..., speed_range_ms=...)`, not by `hs.MeshPlan(vessel)`.
+- **Flap sign.** A positive flap angle is right-hand about the span direction of the part: the
+  trailing edge moves toward the lower side.
+- **Position gate.** No earlier project had this gate as code (the recon note that said so was
+  wrong). Plan 1b defines it: the distance between the loft of a part and its source surface,
+  in the two directions, with a limit that is a first setting.
+- **CAD kernel.** `python-gmsh` from conda-forge (gmsh 4.15.2, OpenCascade 8.0.1) installs with
+  Python 3.14 and cuts the kitefoil STEP file in 0.45 s per cut with no display (spike of
+  2026-11-20, `~/claude-scratch/2026-11-20/cad-spike/SPIKE-REPORT.md`). gmsh is GPL-2.0-or-later.
+  Only the module `hydrosandbox.cad` imports it.
