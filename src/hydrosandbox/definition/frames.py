@@ -234,16 +234,17 @@ class FrameTree:
             current = joint.parent
         chain.reverse()
         if angles is not None:
-            missing = [
-                joint.angle
-                for joint in chain
-                if joint.angle is not None and joint.angle not in angles
-            ]
+            missing = list(
+                dict.fromkeys(
+                    str(joint.angle)
+                    for joint in chain
+                    if joint.angle is not None and joint.angle not in angles
+                )
+            )
             if missing:
-                names = ", ".join(str(signal) for signal in dict.fromkeys(missing))
                 raise MissingKeys(
-                    f"the pose of frame {frame} needs the angle of {names}",
-                    data={"frame": str(frame), "missing": [str(signal) for signal in missing]},
+                    f"the pose of frame {frame} needs the angle of {', '.join(missing)}",
+                    data={"frame": str(frame), "missing": missing},
                 )
         result = Pose.identity()
         for joint in chain:

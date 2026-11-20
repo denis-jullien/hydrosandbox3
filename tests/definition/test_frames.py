@@ -3,7 +3,13 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.errors import DuplicateName, InvalidDefinition, MissingKeys, UnknownKeys
+from hydrosandbox.errors import (
+    DuplicateName,
+    InvalidDefinition,
+    MissingKeys,
+    UnitMismatch,
+    UnknownKeys,
+)
 
 RAKE = hs.Servo("rake", time_constant_s=0.05, limits_rad=(-0.26, 0.26))
 YAW = hs.Servo("yaw", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
@@ -40,3 +46,74 @@ def test_tree_errors_and_print():
     with pytest.raises(InvalidDefinition, match="frozen"):
         tree.fixed("late", at_m=(0.0, 0.0, 0.0))
     assert "mast_top" in str(tree) and str(tree).splitlines()[0].startswith("body")
+
+
+SHAFT = hs.Shaft("prop", time_constant_s=0.1, limits_revps=(0.0, 50.0))
+
+
+def test_revolute_refuses_a_zero_axis_and_a_signal_not_in_rad():
+    tree = hs.FrameTree()
+    with pytest.raises(InvalidDefinition, match="zero vector"):
+        tree.revolute("j", at_m=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 0.0), angle=RAKE.angle)
+    with pytest.raises(UnitMismatch, match="prop.speed"):
+        tree.revolute("j", at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=SHAFT.speed)
+    assert tree.frames() == (hs.BODY,)
+
+
+def test_revolute_axis_is_normalised():
+    tree = hs.FrameTree()
+    long = tree.revolute("long", at_m=(0.1, 0.0, 0.0), axis=(0.0, 2.0, 0.0), angle=RAKE.angle)
+    unit = tree.revolute("unit", at_m=(0.1, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=RAKE.angle)
+    a = tree.pose(long, {RAKE.angle: 0.2})
+    b = tree.pose(unit, {RAKE.angle: 0.2})
+    assert np.allclose(a.rotation, b.rotation, atol=1e-12)
+    assert np.allclose(a.position_m, b.position_m, atol=1e-12)
+
+
+def test_pose_refuses_a_matrix_that_is_not_a_rotation():
+    with pytest.raises(InvalidDefinition, match="reflection"):
+        hs.Pose(np.diag([1.0, 1.0, -1.0]), np.zeros(3))
+    with pytest.raises(InvalidDefinition, match="orthonormal"):
+        hs.Pose(np.diag([2.0, 1.0, 1.0]), np.zeros(3))
+    with pytest.raises(InvalidDefinition, match="shape"):
+        hs.Pose(np.eye(2), np.zeros(3))
+    with pytest.raises(InvalidDefinition, match="shape"):
+        hs.Pose(np.eye(3), np.zeros(2))
+
+
+def test_pose_inverse_and_apply_to_many_points():
+    tree = hs.FrameTree()
+    rake = tree.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=RAKE.angle)
+    yaw = tree.revolute("aft_yaw", parent=rake, at_m=(0.0, 0.1, 0.2), axis=(0.0, 0.0, 1.0), angle=YAW.angle)
+    pose = tree.pose(yaw, {RAKE.angle: 0.1, YAW.angle: -0.2})
+    loop = pose.inverse().compose(pose)
+    assert np.allclose(loop.rotation, np.eye(3), atol=1e-12)
+    assert np.allclose(loop.position_m, np.zeros(3), atol=1e-12)
+    points = np.array([[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [-0.5, 0.2, 0.45], [0.3, -0.1, 0.0]])
+    moved = pose.apply(points)
+    assert moved.shape == (4, 3)
+    assert np.allclose(moved[1], pose.position_m, atol=1e-12)
+    assert np.allclose(pose.inverse().apply(moved), points, atol=1e-12)
+
+
+def test_no_mapping_gives_zero_angles_and_an_empty_mapping_is_refused():
+    tree = hs.FrameTree()
+    rake = tree.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=RAKE.angle)
+    yaw = tree.revolute("aft_yaw", parent=rake, at_m=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 1.0), angle=YAW.angle)
+    at_zero = tree.pose(yaw)
+    by_value = tree.pose(yaw, {RAKE.angle: 0.0, YAW.angle: 0.0})
+    assert np.allclose(at_zero.rotation, np.eye(3), atol=1e-12)
+    assert np.allclose(at_zero.rotation, by_value.rotation, atol=1e-12)
+    assert np.allclose(at_zero.position_m, [-0.83, 0.0, 0.0], atol=1e-12)
+    with pytest.raises(MissingKeys, match="rake.angle, yaw.angle") as caught:
+        tree.pose(yaw, {})
+    assert caught.value.data["missing"] == ["rake.angle", "yaw.angle"]
+
+
+def test_missing_angles_are_listed_one_time():
+    tree = hs.FrameTree()
+    first = tree.revolute("first", at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=RAKE.angle)
+    second = tree.revolute("second", parent=first, at_m=(0.0, 0.0, 0.0), axis=(1.0, 0.0, 0.0), angle=RAKE.angle)
+    with pytest.raises(MissingKeys) as caught:
+        tree.pose(second, {})
+    assert caught.value.data["missing"] == ["rake.angle"]
