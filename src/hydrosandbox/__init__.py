@@ -1,6 +1,20 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
 from hydrosandbox.conventions import CONVENTIONS, Conventions
+from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.parts import (
+    Flap,
+    Foil,
+    HeightRadar,
+    Pod,
+    PointMass,
+    Propeller,
+    RigidBody,
+    Section,
+    Servo,
+    Shaft,
+    Strut,
+)
 from hydrosandbox.errors import (
     DuplicateName,
     GateFailed,
@@ -20,20 +34,32 @@ __version__ = "0.1.0"
 __all__ = [
     "BODY",
     "CONVENTIONS",
+    "Airfoil",
     "Control",
     "Conventions",
     "DuplicateName",
+    "Flap",
     "FlightQuantities",
+    "Foil",
     "Frame",
     "GateFailed",
     "Handle",
+    "HeightRadar",
     "HsError",
     "InvalidDefinition",
     "InvalidGeometry",
     "LooksLikeDegrees",
     "MissingKeys",
+    "Pod",
+    "PointMass",
+    "Propeller",
     "Quantity",
+    "RigidBody",
+    "Section",
+    "Servo",
+    "Shaft",
     "Signal",
+    "Strut",
     "UnitMismatch",
     "UnknownKeys",
     "__version__",

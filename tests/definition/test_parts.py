@@ -1,0 +1,44 @@
+# tests/definition/test_parts.py
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, UnitMismatch
+
+AF = hs.Airfoil.naca4("0012")
+S0 = hs.Section((0.0, -0.4, 0.45), 0.10, AF)
+S1 = hs.Section((0.0, 0.4, 0.45), 0.10, AF)
+
+def test_handles_come_from_parts():
+    servo = hs.Servo("flap_port", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
+    assert str(servo.angle) == "flap_port.angle" and servo.angle.unit == "rad"
+    assert str(servo.command) == "flap_port_cmd" and servo.command.unit == "rad"
+    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
+    assert str(motor.speed) == "motor.speed" and motor.speed.unit == "rev/s"
+
+def test_declared_at_names_this_file():
+    assert hs.Servo("a", time_constant_s=0.05, limits_rad=(-0.1, 0.1)).declared_at.split(":")[0].endswith("test_parts.py")
+
+def test_degree_value_in_a_radian_field_is_refused():
+    with pytest.raises(LooksLikeDegrees, match="twist_rad=5 looks like degrees"):
+        hs.Section((0.0, 0.0, 0.0), 0.1, AF, twist_rad=5)
+    with pytest.raises(LooksLikeDegrees, match="limits_rad"):
+        hs.Servo("a", time_constant_s=0.05, limits_rad=(-20, 20))
+
+def test_wiring_checks_the_unit():
+    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
+    with pytest.raises(UnitMismatch, match="motor.speed in rev/s, and expects rad"):
+        hs.Flap(motor.speed, hinge_x_over_c=0.75)
+
+@pytest.mark.parametrize("build", [
+    lambda: hs.Foil("f", sections=(S0,)),
+    lambda: hs.Section((0, 0, 0), -0.1, AF),
+    lambda: hs.Flap(hs.Servo("s", time_constant_s=0.05, limits_rad=(-0.1, 0.1)).angle, hinge_x_over_c=1.2),
+    lambda: hs.Servo("s", time_constant_s=0.0, limits_rad=(-0.1, 0.1)),
+    lambda: hs.Servo("s", time_constant_s=0.05, limits_rad=(0.1, -0.1)),
+    lambda: hs.RigidBody("b", mass_kg=-1.0, cg_m=(0, 0, 0), inertia_cg_kgm2=((1, 0, 0), (0, 1, 0), (0, 0, 1))),
+    lambda: hs.RigidBody("b", mass_kg=70.0, cg_m=(0, 0, 0), inertia_cg_kgm2=((1, 2, 0), (0, 1, 0), (0, 0, 1))),
+    lambda: hs.Foil("a.b", sections=(S0, S1)),
+])
+def test_invalid_parts_are_refused(build):
+    with pytest.raises((InvalidDefinition, ValueError)):
+        build()
