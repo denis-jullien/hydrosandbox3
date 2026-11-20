@@ -16,6 +16,7 @@ from hydrosandbox.definition.parts import (
     Shaft,
     Strut,
 )
+from hydrosandbox.definition.reference import ReferenceParts, reference_boat
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import (
     DuplicateName,
@@ -58,6 +59,7 @@ __all__ = [
     "Pose",
     "Propeller",
     "Quantity",
+    "ReferenceParts",
     "RigidBody",
     "Section",
     "Servo",
@@ -69,4 +71,5 @@ __all__ = [
     "Vessel",
     "__version__",
     "flight",
+    "reference_boat",
 ]
