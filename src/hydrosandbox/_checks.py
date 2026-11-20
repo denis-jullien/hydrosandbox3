@@ -36,14 +36,18 @@ def check_name(kind: str, name: object, site: str) -> None:
 
 
 def is_real(value: object) -> bool:
-    """True for an `int`, a `float` or a NumPy real scalar; False for a `bool`, a text and any
-    other type."""
+    """True for an `int`, a `float`, a NumPy real scalar or a 0-d NumPy array of an integer or
+    a float type; False for a `bool`, a text and any other type."""
+    if isinstance(value, np.ndarray):
+        array = cast(np.ndarray[tuple[int, ...], np.dtype[np.generic]], value)
+        return array.ndim == 0 and array.dtype.kind in "iuf"
     return isinstance(value, numbers.Real) and not isinstance(value, bool | np.bool_)
 
 
 def check_real(owner: str, label: str, value: object, site: str) -> float:
     """`value` as a finite float. A `bool`, a text and any type that is not a real number are
-    refused: `True` is not 1 kg and `"70"` is not 70 kg."""
+    refused: `True` is not 1 kg and `"70"` is not 70 kg. A 0-d NumPy array of an integer or a
+    float type is its element."""
     if not is_real(value):
         raise refused(
             owner,
@@ -51,7 +55,7 @@ def check_real(owner: str, label: str, value: object, site: str) -> float:
             site,
             field=label,
         )
-    number = float(cast(numbers.Real, value))
+    number = float(cast(numbers.Real, value))  # a 0-d array converts as its element
     if not math.isfinite(number):
         raise refused(owner, f"{label}={value!r} is not a finite number", site, field=label)
     return number

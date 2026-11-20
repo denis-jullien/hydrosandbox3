@@ -200,3 +200,18 @@ def test_a_loop_between_an_open_and_a_closed_trailing_edge_is_open():
     edges = directed_edges(L)
     assert len(edges) == len(set(edges)) and {(b, a) for a, b in edges} == set(edges)
     assert L.volume_m3() > 0.0
+
+
+# Added in plan 1b, task 2: an eta given to loft holds each station where the part bends.
+
+def test_an_eta_that_leaves_out_a_bend_station_is_refused():
+    af = hs.Airfoil.naca4("0012")
+    vee = hs.Foil("vee", sections=(hs.Section((0.0, -0.4, 0.30), 0.10, af), hs.Section((0.0, 0.0, 0.45), 0.10, af),
+                                   hs.Section((0.0, 0.4, 0.30), 0.10, af)))
+    with pytest.raises(InvalidDefinition, match=r"foil 'vee': eta must hold the station of each section where the part bends, and it leaves out 0\.5 \(section 1\).*test_loft.py") as caught:
+        loft(vee, eta=(0.0, 0.25, 0.75, 1.0))
+    assert caught.value.data["missing"] == [0.5]
+    assert loft(vee, eta=(0.0, 0.25, 0.5, 0.75, 1.0)).points.shape[0] == 5 * 40
+    flat = hs.Foil("flat", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, af), hs.Section((0.0, 0.0, 0.45), 0.10, af),
+                                     hs.Section((0.0, 0.4, 0.45), 0.10, af)))
+    assert loft(flat, eta=(0.0, 0.3, 1.0)).points.shape[0] == 3 * 40     # a straight station needs no loop

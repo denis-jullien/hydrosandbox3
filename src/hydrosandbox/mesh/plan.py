@@ -143,7 +143,10 @@ class MeshPlan:
         object.__setattr__(self, "reference_speed_ms", speed)
         for label in ("speed_range_ms", "step_ratio_limits"):
             items = check_items(owner, label, getattr(self, label), 2, site)
-            pair = (check_positive(owner, label, items[0], site), check_positive(owner, label, items[1], site))
+            pair = (
+                check_positive(owner, label, items[0], site),
+                check_positive(owner, label, items[1], site),
+            )
             check_range(owner, label, pair, site)
             object.__setattr__(self, label, pair)
         plans: list[tuple[str, PartPlan]] = []
@@ -178,9 +181,8 @@ class MeshPlan:
         site = caller_site()
         owner = "mesh plan"
         check_type(owner, "vessel", vessel, Vessel, site)
-        step_m = check_positive(owner, "reference_speed_ms", reference_speed_ms, site) * check_positive(
-            owner, "dt_s", dt_s, site
-        )
+        speed = check_positive(owner, "reference_speed_ms", reference_speed_ms, site)
+        step_m = speed * check_positive(owner, "dt_s", dt_s, site)
         low, high = _CHORDWISE_LIMITS
         plans = tuple(
             (

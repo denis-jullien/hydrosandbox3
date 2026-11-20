@@ -44,8 +44,9 @@ from hydrosandbox._checks import (
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.errors import InvalidGeometry
+from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.plan import part_owner, station_eta
-from hydrosandbox.mesh.stations import surface_loops
+from hydrosandbox.mesh.stations import station_frames, surface_loops
 
 _THICKNESS_X = (0.05, 0.9)
 """Range of the chordwise parameter `s` (about x/c) in which `min_thickness_m` measures a
@@ -55,6 +56,10 @@ keeps the thin nose and tail out of the `loft_min_thickness` gate."""
 _CLOSED_TE = 1e-9
 """A trailing edge is closed when its upper and lower points are nearer than this fraction of
 the chord. Round-off only."""
+
+_STRAIGHT = 1e-12
+"""A station is straight (no bend) when its mitre scale is 1 and its two segments have the same
+lateral direction, each within this value. Round-off only."""
 
 
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
@@ -109,7 +114,8 @@ def loft(part: Foil | Strut | Pod, *, around: int = 40, eta: ArrayLike | None = 
 
     `around` is the number of points of each loop or ring: an even integer, 8 or more. `eta` is
     the span stations of a lifting part, from 0 to 1, increasing; with None, the section
-    stations. A pod takes no `eta`.
+    stations. A given `eta` must hold the `eta` of each section where the part bends (within
+    1e-9), so that no face goes across the corner. A pod takes no `eta`.
     """
     site = caller_site()
     if isinstance(part, Pod):
@@ -123,6 +129,8 @@ def loft(part: Foil | Strut | Pod, *, around: int = 40, eta: ArrayLike | None = 
     owner = part_owner(part)
     _around(owner, around, site)
     stations = station_eta(part) if eta is None else _eta(owner, eta, site)
+    if eta is not None:
+        _holds_bends(part, owner, stations, site)
     return _lifting_loft(part, around, stations)
 
 
@@ -146,6 +154,30 @@ def _eta(owner: str, eta: ArrayLike, site: str) -> NDArray[np.float64]:
             owner, "eta must increase from 0.0 to 1.0, with 2 values or more", site, field="eta"
         )
     return values
+
+
+def _holds_bends(part: LiftingPart, owner: str, eta: NDArray[np.float64], site: str) -> None:
+    """Refuse an `eta` that leaves out the station of a section where the part bends: a bend is
+    a mitre scale that is not 1, or two segments with different lateral directions."""
+    frames = station_frames(part)
+    turn = np.max(np.abs(np.diff(frames.lateral, axis=0)), axis=1, initial=0.0)
+    bent = np.abs(frames.sigma - 1.0) > _STRAIGHT
+    bent[1:-1] |= turn > _STRAIGHT
+    stations = station_eta(part)
+    missing = [
+        k for k in np.flatnonzero(bent) if np.min(np.abs(eta - stations[k])) > SAME_ETA
+    ]
+    if missing:
+        values = [float(stations[k]) for k in missing]
+        names = ", ".join(f"{value:.9g} (section {k})" for k, value in zip(missing, values))
+        raise refused(
+            owner,
+            f"eta must hold the station of each section where the part bends, and it leaves out "
+            f"{names}: a face across the corner leaves the surface",
+            site,
+            field="eta",
+            missing=values,
+        )
 
 
 def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> Loft:
@@ -174,10 +206,12 @@ def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> L
     # repeated indices of shared points removed.
     count = eta.size
     size = 2 * m + 2
-    s = np.arange(size)
-    following = (s + 1) % size
+    place = np.arange(size)  # slot index, in loop order
+    following = (place + 1) % size
     faces = [
-        np.stack((slots[j][s], slots[j + 1][s], slots[j + 1][following], slots[j][following]), 1)
+        np.stack(
+            (slots[j][place], slots[j + 1][place], slots[j + 1][following], slots[j][following]), 1
+        )
         for j in range(count - 1)
     ]
     k = np.arange(m)

@@ -196,3 +196,18 @@ def test_a_fixed_frame_and_the_body_give_no_motion():
     assert np.allclose(moved, [-2.0 - np.sin(0.2), 0.5 + np.cos(0.2), 0.0], atol=1e-12)
     with pytest.raises(UnknownKeys, match="nowhere"):
         tree.motion(hs.Frame("nowhere"))
+
+
+# Added in plan 1b, task 2: a joint angle is a real number; True is not 1 rad.
+
+def test_pose_refuses_a_bool_or_a_text_as_an_angle():
+    tree = hs.FrameTree()
+    rake = tree.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=RAKE.angle)
+    for value in (True, np.bool_(False), "0.1"):
+        with pytest.raises(InvalidDefinition, match=r"the angle of rake\.angle is .* \((bool|str)\), give a real number in rad") as caught:
+            tree.pose(rake, {RAKE.angle: value})  # pyright: ignore[reportArgumentType]
+        assert caught.value.data["frame"] == "aft_rake" and caught.value.data["signal"] == "rake.angle"
+    with pytest.raises(InvalidDefinition, match="rake.angle"):
+        tree.motion(rake, {RAKE.angle: True})
+    assert np.allclose(tree.pose(rake, {RAKE.angle: np.float64(0.1)}).rotation,
+                       tree.pose(rake, {RAKE.angle: 0.1}).rotation)

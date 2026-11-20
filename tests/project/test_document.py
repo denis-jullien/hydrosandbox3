@@ -322,13 +322,14 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
     short = copy.deepcopy(doc)
     for section in _sections(short):
         del section["twist_rad"]
-    for part in short["parts"]:
-        part.pop("frame", None)                          # the elevator and the rudder lose aft_yaw
+    framed = [part for part in short["parts"] if part.pop("frame", None) is not None]  # the elevator and the rudder lose aft_yaw
     back = from_document(short)
     assert back.parts.elevator.frame == hs.BODY and back.parts.front_foil.sections[0].twist_rad == 0.0
     assert identity(short) != v.id                         # the frame of the elevator is not its default
-    for part in short["parts"]:
-        part["frame"] = {"type": "Frame", "name": "body"}
+    removed = identity(short)
+    for part in framed:
+        part["frame"] = {"type": "Frame", "name": "body"}  # the default, written out
+    assert identity(short) == removed and from_document(short).parts.elevator.frame == hs.BODY
     no_twist = copy.deepcopy(doc)
     for section in _sections(no_twist):
         del section["twist_rad"]
@@ -392,3 +393,34 @@ def test_compare_takes_two_objects_or_two_documents_and_refuses_a_mix():
         hs.compare(to_document(v), w)
     with pytest.raises(InvalidDefinition, match="int has no document form"):
         hs.compare(1, 2)
+
+
+# Added in plan 1b, task 2: compare follows the document rule (a field at its default is not a
+# difference), so two documents with one identity give no line.
+
+def test_compare_gives_no_line_for_a_missing_field_at_its_default():
+    v = hs.reference_boat()
+    doc = to_document(v)
+    no_twist = copy.deepcopy(doc)
+    for section in _sections(no_twist):
+        del section["twist_rad"]
+    assert identity(no_twist) == identity(doc)
+    assert compare(no_twist, doc) == [] == compare(doc, no_twist)
+    written, removed = copy.deepcopy(doc), copy.deepcopy(doc)
+    for part in written["parts"]:
+        if "frame" in part:
+            part["frame"] = {"type": "Frame", "name": "body"}   # the default, written out
+    for part in removed["parts"]:
+        part.pop("frame", None)
+    assert identity(written) == identity(removed)
+    assert compare(written, removed) == [] == compare(removed, written)
+    assert compare(doc, removed) == ["parts[elevator].frame: removed", "parts[rudder].frame: removed"]
+    assert identity(doc) != identity(removed)                  # aft_yaw is not the default
+    plan = to_document(hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    short_plan = copy.deepcopy(plan)
+    del short_plan["step_ratio_limits"]
+    for _, part_plan in short_plan["plans"]:
+        del part_plan["tip_cosine"]
+    assert identity(short_plan) == identity(plan) and compare(plan, short_plan) == []
+    other_format = {**doc, "format": FORMAT_VERSION + 1}         # the top-level format is not in the identity
+    assert identity(other_format) == identity(doc) and compare(doc, other_format) == []

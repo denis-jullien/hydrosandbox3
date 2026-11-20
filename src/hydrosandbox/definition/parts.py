@@ -103,7 +103,7 @@ class Servo:
     @property
     def angle(self) -> Signal:
         """The servo angle, positive by the right-hand rule about the axis it turns: the axis of
-        a revolute joint, or for a flap the lateral direction `m` of its part (a positive
+        a revolute joint, or for a flap the lateral direction `m` at the flap (a positive
         flap angle moves the trailing edge toward the lower side). No code of this stage uses the
         flap sign."""
         return Signal(self.name, "angle", "rad")
@@ -192,7 +192,7 @@ class Flap:
     """A trailing-edge flap, turned by a servo angle.
 
     `eta_from` and `eta_to` are fractions of the span length along the sections. A positive
-    flap angle is right-hand about the lateral direction `m` of the part: it moves the trailing
+    flap angle is right-hand about the lateral direction `m` at the flap: it moves the trailing
     edge toward the lower side. No code of this stage uses the sign.
     """
 

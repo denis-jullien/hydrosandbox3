@@ -7,6 +7,7 @@ reads the message. The kind is the class name.
 from __future__ import annotations
 
 import difflib
+import math
 from collections.abc import Iterable, Mapping
 
 
@@ -26,7 +27,8 @@ class HsError(Exception):
     def document(self) -> dict[str, object]:
         """The error as a plain dictionary: kind, message and data. The data is a copy made of
         plain JSON values: a NumPy scalar becomes a Python number, a tuple or a set a list, a
-        mapping key a text, and any other object its text."""
+        mapping key a text, NaN and infinity the text `"nan"`, `"inf"` or `"-inf"`, and any other
+        object its text. So `json.dumps(document, allow_nan=False)` works."""
         return {"kind": self.kind, "message": self.message, "data": _plain(self.data)}
 
 
@@ -69,7 +71,7 @@ def _plain(value: object) -> object:
     if isinstance(value, int):
         return int(value)
     if isinstance(value, float):
-        return float(value)
+        return float(value) if math.isfinite(value) else str(float(value))
     item = getattr(value, "item", None)
     if hasattr(value, "dtype") and callable(item) and getattr(value, "ndim", None) == 0:
         return _plain(item())  # a NumPy scalar

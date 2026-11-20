@@ -33,3 +33,28 @@ def test_the_error_document_is_a_plain_json_copy():
     with pytest.raises(HsError) as caught:
         hs.Foil(np.int64(3), ())  # type: ignore[arg-type]
     assert json.loads(json.dumps(caught.value.document()))["data"]["name"] == 3
+
+
+# Added in plan 1b, task 2: NaN and infinity become text, so the document is strict JSON.
+
+def test_the_error_document_writes_nan_and_infinity_as_text():
+    import json
+
+    import numpy as np
+    data = {"x": float("nan"), "high": float("inf"), "low": np.float64(-np.inf), "rows": [1.5, np.float32("nan")]}
+    doc = UnknownKeys("bad", data=data).document()
+    text = json.dumps(doc, allow_nan=False)
+    assert json.loads(text)["data"] == {"x": "nan", "high": "inf", "low": "-inf", "rows": [1.5, "nan"]}
+
+
+def test_check_real_takes_a_zero_dimension_array_of_a_real_type():
+    import numpy as np
+    import pytest
+
+    from hydrosandbox._checks import check_real
+    from hydrosandbox.errors import InvalidDefinition
+    for value in (np.array(70.0), np.array(70), np.array(70, dtype=np.uint8), np.array(70.0, dtype=np.float32)):
+        assert check_real("body", "mass_kg", value, "here.py:1") == 70.0
+    for value in (np.array(True), np.array(70.0 + 0j), np.array("70"), np.array([70.0]), np.array(np.nan)):
+        with pytest.raises(InvalidDefinition, match="mass_kg"):
+            check_real("body", "mass_kg", value, "here.py:1")

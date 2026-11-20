@@ -68,11 +68,11 @@ def _members(cls: type) -> list[str]:
                 continue
             if isinstance(value, property | functools.cached_property):
                 getter = value.fget if isinstance(value, property) else value.func
-                hint = (
-                    inspect.Signature.empty
-                    if getter is None
-                    else inspect.signature(getter, annotation_format=Format.STRING).return_annotation
-                )
+                if getter is None:
+                    hint = inspect.Signature.empty
+                else:
+                    signature = inspect.signature(getter, annotation_format=Format.STRING)
+                    hint = signature.return_annotation
                 shown = "" if hint is inspect.Signature.empty else f": {hint}"
                 lines.append(f"  - `property {member}{shown}`")
             elif isinstance(value, classmethod | staticmethod):

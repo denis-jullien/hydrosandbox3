@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Self
+from typing import Self, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -34,6 +34,7 @@ from hydrosandbox._checks import (
     check_name,
     check_vec3,
     check_wired,
+    is_real,
     refused,
 )
 from hydrosandbox._site import caller_site
@@ -119,6 +120,17 @@ class Pose:
     def inverse(self) -> Pose:
         """The pose that maps parent coordinates back to this frame."""
         return Pose(self.rotation.T, -(self.rotation.T @ self.position_m))
+
+
+def _angle(frame: Frame, signal: Signal, value: object) -> float:
+    """A joint angle given to `FrameTree.pose`, as a float. A `bool` and a text are refused."""
+    if not is_real(value):
+        raise InvalidDefinition(
+            f"the pose of frame {frame}: the angle of {signal} is {value!r} "
+            f"({type(value).__name__}), give a real number in rad",
+            data={"frame": str(frame), "signal": str(signal), "type": type(value).__name__},
+        )
+    return float(cast(float, value))
 
 
 def _rodrigues(axis: NDArray[np.float64], angle: float) -> NDArray[np.float64]:
@@ -280,7 +292,8 @@ class FrameTree:
         """The pose of `frame` in the body: it maps frame coordinates to body coordinates.
 
         With `angles` None, each joint angle is 0. With a mapping, it must give the angle of
-        each revolute joint between the body and `frame`; other keys are not read.
+        each revolute joint between the body and `frame`, as a real number in rad (a `bool` or
+        a text is refused: `True` is not 1 rad); other keys are not read.
         """
         chain: list[Joint] = []
         current = frame
@@ -306,7 +319,7 @@ class FrameTree:
         for joint in chain:
             value = 0.0
             if joint.angle is not None and angles is not None:
-                value = angle_rad(float(angles[joint.angle]), str(joint.angle))
+                value = angle_rad(_angle(frame, joint.angle, angles[joint.angle]), str(joint.angle))
             result = result.compose(joint.pose(value))
         return result
 

@@ -9,7 +9,8 @@
 | `ring_min_width` | the narrowest ring is not narrower than 0.1 x the mean ring chord |
 | `junction_clearance` | no collocation point is nearer than 0.05 x its ring chord to a ring
   edge or to a collocation point of a different part, and no ring edge passes through a panel
-  of a different part |
+  of a different part with its two ends on opposite sides of that part, each farther than 0.01
+  x the panel chord from it |
 | `normals` | each normal is unit within 1e-9 and has a positive dot product with its neighbours |
 | `step_ratio` | U dt / mean trailing ring chord is inside `step_ratio_limits` at the two ends of
   `speed_range_ms` |
@@ -28,7 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -49,8 +50,8 @@ _MIN_WIDTH_FRACTION = 0.1
 _CLEARANCE_FRACTION = 0.05
 """`junction_clearance`: the smallest distance, as a fraction of the ring chord."""
 _TOUCH_FRACTION = 0.01
-"""`junction_clearance`: a ring edge end nearer than this fraction of the panel chord to the
-plane of a panel of another part touches that panel (a foot that stands on it): no crossing.
+"""`junction_clearance`: a ring edge end nearer than this fraction of the panel chord to its
+nearest panel of another part touches that part (a foot that stands on it): no crossing.
 No source in the corpus."""
 
 PAIR_BLOCK = 1 << 18
@@ -295,10 +296,14 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
     It fails when a collocation point of `lat` is nearer than 0.05 x its ring chord to a ring
     edge of a different part, or to a collocation point of a different part (two lattices on
     top of each other), or when a ring edge of `lat` passes through a panel of a different part.
-    A ring edge passes through a panel when its two ends are on opposite sides of the panel
-    plane, each farther than 0.01 x the panel chord from it, and the crossing point is inside or
-    on the border of the panel (each panel is two triangles). An end that touches the panel (a
-    foot that stands on it) is not a crossing.
+
+    A ring edge passes through the other part when it crosses a panel of that part (each panel
+    is two triangles; the crossing point is inside or on the border of a triangle) and its two
+    ends are on opposite sides of the other part, each farther than 0.01 x the panel chord from
+    it. The side and the distance of an end are those of its nearest panel of the other part,
+    signed by the normal of that panel. So an end that touches the other part is not a crossing:
+    a foot that stands on it, or a part that goes on past it with a section on its surface (a
+    cross junction). An edge that only grazes the other part is not a crossing either.
 
     The value is the smallest distance over ring chord, of the two distances; it is 0 when a
     ring edge passes through a panel.
@@ -309,7 +314,7 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
     chords = ring_chords_m(lat).reshape(-1)
     start, end = _ring_edges(lat)
     worst = (np.inf, np.inf, np.inf, "", "")  # ratio, distance, chord, part, what
-    crossing: tuple[str, NDArray[np.float64]] | None = None
+    crossing: tuple[str, _Crossing] | None = None
     for other in others:
         other_points = other.collocation.reshape(-1, 3)
         measures = (
@@ -342,11 +347,16 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
             "the two parts lie on top of each other (a copied part?)"
         )
     if crossing is not None:
-        other_part, point = crossing
-        where = ", ".join(f"{value:.4g}" for value in point)
+        other_part, found = crossing
+        where = ", ".join(f"{value:.4g}" for value in found.point)
         message += (
             f"; a ring edge of {lat.part} passes through a panel of {other_part} at ({where}) m: "
-            "one part passes through the other; end the part on the surface of the other"
+            f"its two ends are {found.distances[0]:.3g} m and {found.distances[1]:.3g} m from "
+            f"the surface of {other_part}, on opposite sides, limit {found.limit:.3g} m "
+            f"({_TOUCH_FRACTION:g} x the panel chord); either the foot of {lat.part} is below the "
+            f"surface of {other_part} (set the end section of {lat.part} on the surface), or "
+            f"{lat.part} goes on past {other_part} with no section on the surface of "
+            f"{other_part} (a cross junction: give {lat.part} a section there)"
         )
     return GateResult(
         "junction_clearance",
@@ -380,9 +390,10 @@ def normals(lat: LatticeMesh) -> GateResult:
 
 def step_ratio(lat: LatticeMesh, plan: MeshPlan) -> GateResult:
     """`U dt / mean trailing ring chord` is inside `step_ratio_limits`, ends included within a
-    relative round-off of 1e-9, at the two ends of `speed_range_ms`. The value is the ratio at the end that is nearer to a limit, or
-    farther outside one: the end with the larger `max(low / ratio, ratio / high)`. The message
-    also gives the smallest and the largest local value (`local_step_ratios`).
+    relative round-off of 1e-9, at the two ends of `speed_range_ms`. The value is the ratio at
+    the end that is nearer to a limit, or farther outside one: the end with the larger
+    `max(low / ratio, ratio / high)`. The message also gives the smallest and the largest local
+    value (`local_step_ratios`).
     """
     chord = mean_trailing_ring_chord_m(lat)
     low, high = plan.step_ratio_limits
@@ -485,16 +496,28 @@ def nearest_ratio(
     return best
 
 
-def _crossing_point(
-    start: NDArray[np.float64], end: NDArray[np.float64], other: LatticeMesh
-) -> NDArray[np.float64] | None:
-    """The first point where a segment `start -> end` passes through a panel of `other`, or None.
+class _Crossing(NamedTuple):
+    """A ring edge that passes through another part: the crossing point, the distance of each
+    end from the other part, and the touch limit of the nearer end."""
 
-    Each panel is two triangles. A segment crosses a triangle when its two ends are on opposite
-    sides of the triangle plane, each farther than `_TOUCH_FRACTION` x the panel chord from it,
-    and the crossing point is inside the triangle or on its border. The work goes in blocks of
-    segments; a block reads only the triangles whose box meets the box of the block.
-    """
+    point: NDArray[np.float64]
+    distances: tuple[float, float]
+    limit: float
+
+
+class _Panels(NamedTuple):
+    """The triangles of the panels of a lattice: corners, unit normals, touch limits."""
+
+    a: NDArray[np.float64]
+    b: NDArray[np.float64]
+    c: NDArray[np.float64]
+    normal: NDArray[np.float64]
+    touch: NDArray[np.float64]
+
+
+def _panels(other: LatticeMesh) -> _Panels:
+    """Each panel of `other` as two triangles, with no triangle of zero area. The touch limit of
+    a triangle is `_TOUCH_FRACTION` x the chord of its panel."""
     n = other.nodes
     a = np.concatenate((n[:-1, :-1], n[:-1, :-1])).reshape(-1, 3)
     b = np.concatenate((n[:-1, 1:], n[1:, 1:])).reshape(-1, 3)
@@ -504,10 +527,24 @@ def _crossing_point(
     normal = np.cross(b - a, c - a)
     size = np.linalg.norm(normal, axis=-1)
     keep = size > 0.0
-    a, b, c, touch = a[keep], b[keep], c[keep], touch[keep]
-    normal = normal[keep] / size[keep, None]
-    low = np.minimum(np.minimum(a, b), c) - touch[:, None]
-    high = np.maximum(np.maximum(a, b), c) + touch[:, None]
+    return _Panels(a[keep], b[keep], c[keep], normal[keep] / size[keep, None], touch[keep])
+
+
+def _crossing_point(
+    start: NDArray[np.float64], end: NDArray[np.float64], other: LatticeMesh
+) -> _Crossing | None:
+    """The first segment `start -> end` that passes through `other`, or None.
+
+    A segment passes through `other` when it crosses a triangle of a panel (its two ends on
+    opposite sides of the triangle plane, the crossing point inside the triangle or on its
+    border), and its two ends are on opposite sides of `other`, each farther than the touch
+    limit from it (`_nearest_panel`). The work goes in blocks of segments; a block reads only
+    the triangles whose box meets the box of the block.
+    """
+    panels = _panels(other)
+    a, b, c, normal = panels.a, panels.b, panels.c, panels.normal
+    low = np.minimum(np.minimum(a, b), c)
+    high = np.maximum(np.maximum(a, b), c)
     rows = max(1, PAIR_BLOCK // max(1, a.shape[0]))
     for i in range(0, start.shape[0], rows):
         p, q = start[i : i + rows], end[i : i + rows]
@@ -516,21 +553,65 @@ def _crossing_point(
         near = np.flatnonzero(np.all(high >= box_low, axis=1) & np.all(low <= box_high, axis=1))
         if near.size == 0:
             continue
-        origin, unit, limit = a[near], normal[near], touch[near]
+        origin, unit = a[near], normal[near]
         d0 = np.einsum("pk,tk->pt", p, unit) - np.sum(origin * unit, axis=1)
         d1 = np.einsum("pk,tk->pt", q, unit) - np.sum(origin * unit, axis=1)
-        crosses = (d0 * d1 < 0.0) & (np.abs(d0) > limit) & (np.abs(d1) > limit)
-        pairs = np.argwhere(crosses)
+        pairs = np.argwhere(d0 * d1 < 0.0)
         if pairs.size == 0:
             continue
-        s, k = pairs[:, 0], pairs[:, 1]
-        share = (d0[s, k] / (d0[s, k] - d1[s, k]))[:, None]
-        point = p[s] + share * (q[s] - p[s])
+        seg, k = pairs[:, 0], pairs[:, 1]
+        share = (d0[seg, k] / (d0[seg, k] - d1[seg, k]))[:, None]
+        point = p[seg] + share * (q[seg] - p[seg])
         tri = near[k]
         inside = _in_triangle(point, a[tri], b[tri], c[tri])
-        if inside.any():
-            return point[int(np.argmax(inside))]
+        if not inside.any():
+            continue
+        through, first = np.unique(seg[inside], return_index=True)
+        side0, gap0, limit0 = _nearest_panel(p[through], panels)
+        side1, gap1, limit1 = _nearest_panel(q[through], panels)
+        deep = (side0 * side1 < 0.0) & (gap0 > limit0) & (gap1 > limit1)
+        if deep.any():
+            j = int(np.argmax(deep))
+            nearer = limit0[j] if gap0[j] <= gap1[j] else limit1[j]
+            return _Crossing(
+                point[inside][first[j]], (float(gap0[j]), float(gap1[j])), float(nearer)
+            )
     return None
+
+
+def _nearest_panel(
+    points: NDArray[np.float64], panels: _Panels
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """For each point, its nearest triangle of `panels`: the signed distance to the plane of
+    that triangle (the side, by its normal), the distance to the triangle and its touch limit.
+
+    The distance is to the projection of the point when the projection is inside the triangle,
+    else to the nearest of its three sides. The work goes in blocks of at most `PAIR_BLOCK`
+    (point, triangle) pairs.
+    """
+    a, b, c, normal = panels.a, panels.b, panels.c, panels.normal
+    count = a.shape[0]
+    side = np.zeros(points.shape[0])
+    distance = np.full(points.shape[0], np.inf)
+    limit = np.zeros(points.shape[0])
+    rows = max(1, PAIR_BLOCK // max(1, count))
+    for i in range(0, points.shape[0], rows):
+        block = points[i : i + rows]
+        plane = np.einsum("pk,tk->pt", block, normal) - np.sum(a * normal, axis=1)
+        foot = (block[:, None, :] - plane[..., None] * normal[None]).reshape(-1, 3)
+        corners = [np.broadcast_to(v, (block.shape[0], count, 3)).reshape(-1, 3) for v in (a, b, c)]
+        inside = _in_triangle(foot, *corners).reshape(block.shape[0], count)
+        edges = np.minimum(
+            np.minimum(_point_segment_distance(block, a, b), _point_segment_distance(block, b, c)),
+            _point_segment_distance(block, c, a),
+        )
+        gap = np.where(inside, np.abs(plane), edges)
+        k = np.argmin(gap, axis=1)
+        rows_k = np.arange(block.shape[0])
+        side[i : i + rows] = plane[rows_k, k]
+        distance[i : i + rows] = gap[rows_k, k]
+        limit[i : i + rows] = panels.touch[k]
+    return side, distance, limit
 
 
 def _in_triangle(

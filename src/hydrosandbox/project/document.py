@@ -20,7 +20,8 @@ The document rule (so that a field added later breaks no saved file and changes 
 - `to_document` writes every field: a file says all it knows.
 - On read, a field that has a default in its record is optional; a missing one takes the
   default. A field with no default is required (`MissingKeys`). An unknown field is refused.
-- `identity` does not read a field that is at its default value.
+- `identity` does not read a field that is at its default value. `compare` gives no line for a
+  field that is missing on one side and at its default value on the other.
 
 Paths name a place in a document: `parts[body].mass_kg`. A list of records that each have a
 different `name` is indexed by the name; a list of joints by the frame name; the plans of a
@@ -78,6 +79,8 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
     return (
         item.default is not dataclasses.MISSING or item.default_factory is not dataclasses.MISSING
     )
+
+
 _KINDS = ("fixed", "revolute")
 
 
@@ -511,9 +514,11 @@ def compare(old: object, new: object) -> list[str]:
     object with no document form, raise `InvalidDefinition`.
 
     Numbers compare and print as in `identity` (`parts[body].mass_kg: 70 -> 73`). A key or a
-    named list item on one side only gives `path: added` or `path: removed`. `declared_at` is
-    not compared. Mapping keys come in sorted order; named list items in the order of `old`,
-    then the new names.
+    named list item on one side only gives `path: added` or `path: removed`. `compare` follows
+    the document rule as `identity` does: a record field that is missing on one side and at its
+    default value on the other is not a difference. `declared_at` and the top-level `format`
+    are not compared. So two documents with one identity give no line. Mapping keys come in
+    sorted order; named list items in the order of `old`, then the new names.
     """
     documents = (isinstance(old, Mapping), isinstance(new, Mapping))
     if documents[0] != documents[1]:
@@ -528,20 +533,33 @@ def compare(old: object, new: object) -> list[str]:
     if not documents[0]:
         old, new = to_document(old), to_document(new)
     lines: list[str] = []
-    _diff(old, new, "", lines)
+    top = ("format",)  # the top-level format is not in the identity
+    _diff(_without(old, top), _without(new, top), "", lines)
     return lines
+
+
+def _without(doc: object, keys: tuple[str, ...]) -> object:
+    """A mapping with `keys` removed; any other value as it is."""
+    if not isinstance(doc, Mapping):
+        return doc
+    record = cast(Mapping[str, object], doc)
+    return {key: value for key, value in record.items() if key not in keys}
 
 
 def _diff(old: object, new: object, path: str, lines: list[str]) -> None:
     if isinstance(old, Mapping) and isinstance(new, Mapping):
         before = cast(Mapping[str, object], old)
         after = cast(Mapping[str, object], new)
+        same_type = before.get("type") == after.get("type")
+        defaults = _default_texts(before.get("type")) if same_type else {}
         for key in sorted({str(key) for key in (*before, *after)} - {_SITE}):
             where = _child(path, key)
             if key not in after:
-                lines.append(f"{where}: removed")
+                if key not in defaults or defaults[key] != _canonical(before[key]):
+                    lines.append(f"{where}: removed")
             elif key not in before:
-                lines.append(f"{where}: added")
+                if key not in defaults or defaults[key] != _canonical(after[key]):
+                    lines.append(f"{where}: added")
             else:
                 _diff(before[key], after[key], where, lines)
         return

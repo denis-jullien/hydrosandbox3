@@ -1,5 +1,6 @@
 # tests/mesh/test_gates.py
 import dataclasses
+import re
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -361,3 +362,48 @@ def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
     row = hs.describe(v, plan).document()["plan"][0]
     assert row["step_ratio_local"] == pytest.approx([low, high])
     assert f"{low:.4g} to {high:.4g}" in hs.describe(v, plan).text()
+
+
+# Added in plan 1b, task 2: the crossing is judged by the depth of the two ends (re-review N1),
+# a cross junction is valid and the crossing text gives its causes (N2).
+
+def strut_report(foil, foot_z, below=None):
+    """The report of a strut from z = 0 to `foot_z` on `foil`; with `below`, the strut goes on
+    past `foot_z` to `below` (a cross junction: a section on the foil)."""
+    zs = (0.0, foot_z) if below is None else (0.0, foot_z, below)
+    strut = hs.Strut("s", sections=tuple(hs.Section((0.0, 0.0, z), 0.12, AF) for z in zs))
+    v = hs.Vessel("junction", Two(BODY_PART, foil, strut))
+    return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN))
+
+
+def junction(report):
+    return [g for g in report.results if g.name == "junction_clearance"]
+
+
+def test_a_foot_that_touches_the_top_of_a_cambered_foil_passes_and_a_deep_one_passes_through():
+    foil = flat_foil("f", CAMBERED)
+    lat = strut_report(foil, 0.40).of(foil)
+    root = int(np.argmin(np.abs(lat.eta - 0.5)))
+    peak = float(lat.nodes[root, :, 2].min())                   # the highest point of the mean line (-z is up)
+    assert 0.4453 < peak < 0.4454
+    for foot in (peak, peak + 0.05e-3):                         # on the top, 0.05 mm into the foil
+        rows = junction(strut_report(foil, foot).report)
+        assert len(rows) == 2 and all(g.passed and "passes through" not in g.message for g in rows), rows
+    deep = [g for g in junction(strut_report(foil, peak + 5e-3).report) if not g.passed]
+    assert [g.part for g in deep] == ["s"] and deep[0].value == 0.0
+    assert "a ring edge of s passes through a panel of f at (" in deep[0].message
+
+
+def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_distance_the_limit_and_the_causes():
+    for below in (0.50, 0.55, 0.60):                            # a section on the foil, then 5 to 15 cm past it
+        report = strut_report(flat_foil(), 0.45, below).report
+        assert report.passed, report.table()
+    through = [g for g in junction(strut_report(flat_foil(), 0.50).report) if not g.passed]
+    assert [g.part for g in through] == ["s"]
+    text = through[0].message
+    assert "a ring edge of s passes through a panel of f at (" in text
+    assert "end the part on the surface of the other" not in text
+    assert re.search(r"its two ends are [0-9.e-]+ m and [0-9.e-]+ m from the surface of f, on opposite sides, "
+                     r"limit 0\.0003 m \(0\.01 x the panel chord\)", text), text
+    assert ("either the foot of s is below the surface of f (set the end section of s on the surface), or s "
+            "goes on past f with no section on the surface of f (a cross junction: give s a section there)") in text

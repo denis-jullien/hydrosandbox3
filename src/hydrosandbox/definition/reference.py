@@ -9,8 +9,8 @@ The values come from `fcs-sandbox2/packages/fcs-sim/src/fcs_sim/reference_vessel
 - A motor shaft that drives a propeller.
 
 Section order: the foils go from port to starboard (upper side up, -z). The struts go from the
-top (z = 0) to the foot: z = 0.444 for the front strut, z = 0.45 for the rudder. The sections of the elevator and the rudder are in body
-axes at zero joint angles. Twist is zero everywhere.
+top (z = 0) to the foot: z = 0.444 for the front strut, z = 0.45 for the rudder. The sections of
+the elevator and the rudder are in body axes at zero joint angles. Twist is zero everywhere.
 """
 
 from __future__ import annotations
