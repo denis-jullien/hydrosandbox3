@@ -5,8 +5,10 @@ craft. You define a vessel as typed parts: rigid bodies, point masses, foils wit
 struts, pods, servos, shafts, propellers and height radars. The coordinates of each part are
 in body axes at zero joint angles. A frame tree with fixed and revolute joints moves the parts;
 it does not place them. A mesh plan sets the vortex-lattice size of each lifting
-part. `hs.mesh` makes the lattices and the lofts and runs eight build gates. A gate reports a
-fault; it does not repair the mesh. The mesh goes to ParaView files.
+part. `hs.mesh` makes the lattices and the lofts and runs eight build gates, and a ninth when
+the project has an import report: the distance of each imported part to its source surface
+(`source_position`). A gate reports a fault; it does not repair the mesh. The mesh goes to
+ParaView files.
 
 This stage has no flow solver. It computes no forces and runs no simulation.
 
@@ -50,13 +52,16 @@ description of the reference boat.
 
 ## The `hs` command
 
-A project is a folder with `vessel.json` and `mesh_plan.json`. Add `--json` to a command to get
+A project is a folder with `vessel.json` and `mesh_plan.json`, and `import_report.json` when an
+importer made the vessel. Add `--json` to a command to get
 one JSON document. The exit code is 0 on success, 1 when a gate fails, and 2 on another error (a
 definition error, a usage error, or a file or folder that cannot be read or written).
 
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
-- `hs describe <folder>`: print the parts, the frames, the controls, the signals and the mesh plan.
-- `hs check <folder>`: make the mesh and print one line for each gate and part.
+- `hs describe <folder>`: print the parts, the frames, the controls, the signals, the mesh plan
+  and the import report.
+- `hs check <folder>`: make the mesh and print one line for each gate and part. With an import
+  report, `source_position` gives the distance of each imported part to its source.
 - `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
   When a gate fails, it prints the gate report and writes no file.
 - `hs mesh <folder> --out <out> --pictures`: also write four PNG pictures (needs `pvpython`).

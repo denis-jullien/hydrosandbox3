@@ -14,6 +14,12 @@
 | `normals` | each normal is unit within 1e-9 and has a positive dot product with its neighbours |
 | `step_ratio` | U dt / mean trailing ring chord is inside `step_ratio_limits` at the two ends of
   `speed_range_ms` |
+| `source_position` | the larger distance between the loft and its source surface (the two
+  directions of the import report) is <= 0.01 x the mean chord, and the report is not stale
+  (`hydrosandbox.mesh.position`) |
+
+`source_position` runs only when the mesh has an import report, one result per lifting part that
+the report names. A part that the report does not name gets no result.
 
 `ring_aspect` and `step_ratio` judge the mean of the part. Their messages also give the
 smallest and the largest local value (each ring, each strip), so that a tapered part shows its
@@ -78,6 +84,7 @@ GATES = (
     "junction_clearance",
     "normals",
     "step_ratio",
+    "source_position",
 )
 """The names of the gates, in report order."""
 

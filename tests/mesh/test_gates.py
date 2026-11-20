@@ -86,7 +86,7 @@ def lone_foil(foil, plan=PLAN):
 def test_each_of_the_8_gates_passes_on_each_lifting_part_of_the_reference_boat():
     rows = {(g.name, g.part): g for g in M.report.results}
     for part in ("front_foil", "front_strut", "elevator", "rudder"):
-        for name in gates.GATES:
+        for name in gates.GATES[:-1]:  # source_position runs only with an import report
             assert rows[(name, part)].passed, rows[(name, part)]
     assert len(M.report.results) == 32 and M.report.failed() == ()
 

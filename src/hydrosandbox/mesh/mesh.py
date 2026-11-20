@@ -2,7 +2,8 @@
 the report of the build gates.
 
 `mesh` raises `GateFailed` when a gate fails. `mesh_unchecked` builds the same mesh and does not
-raise. A gate never changes the mesh.
+raise. A gate never changes the mesh. With an import report, the gate `source_position` runs on
+each lifting part that the report names.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import Any
 from hydrosandbox._version import __version__
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.errors import GateFailed, UnknownKeys, nearest
+from hydrosandbox.errors import GateFailed, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.mesh.gates import (
     GateReport,
     GateResult,
@@ -28,9 +29,11 @@ from hydrosandbox.mesh.gates import (
     ring_min_width,
     step_ratio,
 )
+from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.lattice import LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.mesh.position import source_position
 
 _AROUND = 40
 """Points in each loop of a loft that `mesh` makes. A display setting, not physics, with no
@@ -41,9 +44,9 @@ source in the corpus: the loft is for pictures and the thickness gates, not for 
 class Mesh:
     """The mesh of a vessel. `lattices` and `lofts` are read-only mappings by part name.
 
-    `vessel_id` is the `id` of the vessel that the mesh was made from. `of(part)` and
-    `loft_of(part)` take the part object. A mesh is a computed value: it compares and hashes by
-    identity.
+    `vessel_id` is the `id` of the vessel that the mesh was made from. `import_report` is the
+    import report that the gates read, or None. `of(part)` and `loft_of(part)` take the part
+    object. A mesh is a computed value: it compares and hashes by identity.
     """
 
     vessel_id: str
@@ -51,6 +54,7 @@ class Mesh:
     lattices: Mapping[str, LatticeMesh]
     lofts: Mapping[str, Loft]
     report: GateReport
+    import_report: ImportReport | None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
@@ -70,12 +74,14 @@ class Mesh:
         return _lookup("loft", self.lofts, part.name)
 
 
-def mesh(vessel: Vessel[Any], plan: MeshPlan) -> Mesh:
+def mesh(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None) -> Mesh:
     """Make the mesh of `vessel` with `plan`. Raise `GateFailed` when a gate fails.
 
-    The error data is `report.document()`.
+    With `report`, the gate `source_position` runs on each lifting part that it names. The error
+    data is `report.document()` of the gate report. A report that names a part that is not a
+    lifting part of the vessel raises `InvalidDefinition`.
     """
-    made = mesh_unchecked(vessel, plan)
+    made = mesh_unchecked(vessel, plan, report=report)
     failed = made.report.failed()
     if failed:
         head = (
@@ -88,9 +94,17 @@ def mesh(vessel: Vessel[Any], plan: MeshPlan) -> Mesh:
     return made
 
 
-def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan) -> Mesh:
-    """Make the mesh of `vessel` with `plan` and run the gates. Do not raise when a gate fails."""
+def mesh_unchecked(
+    vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None
+) -> Mesh:
+    """Make the mesh of `vessel` with `plan` and run the gates. Do not raise when a gate fails.
+
+    With `report`, the gate `source_position` runs on each lifting part that it names. A report
+    that names a part that the vessel does not have, or a part that is not a lifting part,
+    raises `InvalidDefinition`: a gate row for such a part would hide the fault.
+    """
     lifting = vessel.lifting_parts()
+    _named(vessel, report)
     lattices = {part.name: lattice(part, plan.of(part)) for part in lifting}
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
@@ -118,12 +132,58 @@ def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan) -> Mesh:
         if clearance is not None:
             results.append(clearance)
         results += [normals(lat), step_ratio(lat, plan)]
+        deviation = None if report is None else report.of(part)
+        if deviation is not None:
+            results.append(source_position(part, deviation))
     return Mesh(
         vessel_id=vessel.id,
         plan=plan,
         lattices=lattices,
         lofts=lofts,
         report=GateReport(tuple(results)),
+        import_report=report,
+    )
+
+
+def _named(vessel: Vessel[Any], report: object) -> None:
+    """Refuse a report that is not an `ImportReport`, or that names a part that is not a lifting
+    part of `vessel`."""
+    if report is None:
+        return
+    if not isinstance(report, ImportReport):
+        raise InvalidDefinition(
+            f"mesh: report is {type(report).__name__}, give an ImportReport or None",
+            data={"field": "report", "type": type(report).__name__},
+        )
+    names = list(vessel.part_names())
+    lifting = [part.name for part in vessel.lifting_parts()]
+    named = [deviation.part for deviation in report.deviations]
+    unknown = [name for name in named if name not in names]
+    not_lifting = [name for name in named if name in names and name not in lifting]
+    if not unknown and not not_lifting:
+        return
+    faults: list[str] = []
+    if unknown:
+        hints = [nearest(name, names) for name in unknown]
+        faults.append(
+            "no part "
+            + ", ".join(
+                name if hint is None else f"{name} (did you mean {hint}?)"
+                for name, hint in zip(unknown, hints, strict=True)
+            )
+        )
+    if not_lifting:
+        faults.append(f"not a lifting part: {', '.join(not_lifting)}")
+    raise InvalidDefinition(
+        f"mesh: the import report ({report.kind}) does not match vessel {vessel.name!r}: "
+        f"{'; '.join(faults)}; the report is declared at {report.declared_at}",
+        data={
+            "vessel": vessel.name,
+            "unknown": unknown,
+            "not_lifting": not_lifting,
+            "lifting": lifting,
+            "site": report.declared_at,
+        },
     )
 
 

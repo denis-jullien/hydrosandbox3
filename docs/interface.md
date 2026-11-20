@@ -57,6 +57,8 @@ hydrosandbox defines, in the order of the source.
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class ImportReport(kind: str, sources: tuple[SourceFile, ...], deviations: tuple[PartDeviation, ...], notes: tuple[str, ...] = (), declared_at: str = <factory>)`
+  - `def of(self, part: LiftingPart) -> PartDeviation | None`
 - `class InvalidDefinition(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -76,7 +78,7 @@ hydrosandbox defines, in the order of the source.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(vessel_id: str, plan: MeshPlan, lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport)`
+- `class Mesh(vessel_id: str, plan: MeshPlan, lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None)`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`
@@ -90,6 +92,7 @@ hydrosandbox defines, in the order of the source.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Part`: Union, `Servo | Shaft | Foil | Strut | Pod | Propeller | RigidBody | PointMass | HeightRadar`
+- `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, declared_at: str = <factory>)`
 - `class PartPlan(chordwise: int, max_ring_aspect: float = 4.0, tip_cosine: bool = True, declared_at: str = <factory>)`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
@@ -98,7 +101,7 @@ hydrosandbox defines, in the order of the source.
   - `def compose(self, other: Pose) -> Pose`
   - `def apply(self, points: ArrayLike) -> NDArray[np.float64]`
   - `def inverse(self) -> Pose`
-- `class Project(vessel: Vessel[Any], plan: MeshPlan)`
+- `class Project(vessel: Vessel[Any], plan: MeshPlan, report: ImportReport | None = None)`
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
@@ -115,6 +118,7 @@ hydrosandbox defines, in the order of the source.
   - `property speed: Signal`
   - `property command: Control`
 - `class Signal(part: str, name: str, unit: str | None = None)`
+- `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
 - `class Strut(name: str, sections: tuple[Section, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -139,12 +143,12 @@ hydrosandbox defines, in the order of the source.
   - `def resolve(self, text: str) -> Handle`
 - `__version__`: str, `'0.1.0'`
 - `def compare(old: object, new: object) -> list[str]`
-- `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None) -> Description`
+- `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None, report: ImportReport | None = None) -> Description`
 - `export`: module, `hydrosandbox.export`
 - `flight`: FlightQuantities, `<FlightQuantities object>`
 - `def from_document(doc: Mapping[str, Any]) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
-- `def mesh(vessel: Vessel[Any], plan: MeshPlan) -> Mesh`
-- `def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan) -> Mesh`
+- `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None) -> Mesh`
+- `def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None) -> Mesh`
 - `def reference_boat() -> Vessel[ReferenceParts]`
 - `def to_document(obj: object) -> dict[str, Any]`

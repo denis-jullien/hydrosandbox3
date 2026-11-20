@@ -53,7 +53,10 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     assert re.search(r"0x[0-9a-fA-F]{4,}", text) is None  # no memory address
     assert str(ROOT) not in text and "/home/" not in text  # no absolute path
     assert "- `class MeshPlan(dt_s: float, " in text
-    assert "- `def mesh(vessel: Vessel[Any], plan: MeshPlan) -> Mesh`" in text
+    assert (
+        "- `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None)"
+        " -> Mesh`" in text
+    )
     assert "- `BODY`: Frame, `Frame(name='body')`" in text
     assert "- `export`: module, `hydrosandbox.export`" in text
 

@@ -4,10 +4,11 @@ A document is a dictionary of plain values: `str`, `int`, `float`, `bool`, `None
 dictionaries. `json.dumps` writes it with no custom encoder. Each record has the key `"type"`,
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
-- A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `MeshPlan` and a `PartPlan` give one
-  key per dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
-  "name": ..., "unit": ...}`. A `MeshPlan` also gives `"format"`; `from_document` requires it
-  in a top-level plan document only.
+- A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `MeshPlan`, a `PartPlan`, an
+  `ImportReport`, a `PartDeviation` and a `SourceFile` give one key per dataclass field. A handle
+  is its kind and its fields: `{"type": "Signal", "part": ..., "name": ..., "unit": ...}`. A
+  `MeshPlan` and an `ImportReport` also give `"format"`; `from_document` requires it in a
+  top-level document only.
 - A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
 - A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
   `"parts"` and `"frames"`.
@@ -43,13 +44,14 @@ from hydrosandbox.definition.parts import Flap, Part, Section
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Frame, Quantity, Signal
+from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 
 FORMAT_VERSION = 1
-"""The format of a vessel document and of a mesh plan document that this version writes and
-reads. A change of the default value of a record field needs a new format: a document without
-the field, and the identity of each document with the field at its default, then mean another
-value."""
+"""The format of a vessel document, a mesh plan document and an import report document that
+this version writes and reads. A change of the default value of a record field needs a new
+format: a document without the field, and the identity of each document with the field at its
+default, then mean another value."""
 
 _SITE = "declared_at"
 _NO_SITE = "document"
@@ -68,11 +70,17 @@ _RECORDS: dict[str, type] = {
         Frame,
         MeshPlan,
         PartPlan,
+        ImportReport,
+        PartDeviation,
+        SourceFile,
     )
 }
 """The records that convert field by field: type name to class."""
 
 _TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
+
+_FORMATTED: dict[type, str] = {MeshPlan: "mesh plan", ImportReport: "import report"}
+"""The records that give `"format"`, with the text of their document in an error."""
 
 
 def _has_default(item: dataclasses.Field[Any]) -> bool:
@@ -89,7 +97,8 @@ _KINDS = ("fixed", "revolute")
 
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Section`, a `Flap`, an `Airfoil`, a
-    handle, a `FrameTree`, a `Vessel`, a `MeshPlan` or a `PartPlan`."""
+    handle, a `FrameTree`, a `Vessel`, a `MeshPlan`, a `PartPlan`, an `ImportReport`, a
+    `PartDeviation` or a `SourceFile`."""
     if isinstance(obj, Vessel):
         vessel = cast(Vessel[Any], obj)
         return {
@@ -113,7 +122,7 @@ def to_document(obj: object) -> dict[str, Any]:
             data={"type": kind.__name__, "known": list(_TYPES[:-1])},
         )
     doc: dict[str, Any] = {"type": kind.__name__}
-    if kind is MeshPlan:
+    if kind in _FORMATTED:
         doc["format"] = FORMAT_VERSION
     for item in dataclasses.fields(cast(Any, obj)):
         doc[item.name] = _value(getattr(obj, item.name))
@@ -160,8 +169,9 @@ def from_document(doc: Mapping[str, Any]) -> Any:
 
     A vessel comes back as `Vessel[Any]`; its parts are a NamedTuple made from `"fields"`.
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
-    nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel format
-    that is not `FORMAT_VERSION`. A check of a record keeps its own error kind.
+    nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel, mesh
+    plan or import report format that is not `FORMAT_VERSION`. A check of a record keeps its own
+    error kind.
     """
     return _decode(doc, "")
 
@@ -185,9 +195,9 @@ def _decode(doc: object, path: str) -> Any:
     optional = [item.name for item in fields if _has_default(item)]
     if _SITE in names:
         optional.append(_SITE)
-    if cls is MeshPlan:  # the format is required at the top level only
+    if cls in _FORMATTED:  # the format is required at the top level only
         if not path or "format" in record:
-            _format(record, path, "mesh plan")
+            _format(record, path, _FORMATTED[cls])
         optional.append("format")
     _keys(record, path, required, optional)
     given = [item.name for item in fields if item.name in record]

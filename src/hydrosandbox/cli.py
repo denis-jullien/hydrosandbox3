@@ -4,9 +4,11 @@ Commands:
 
 - `hs new-reference <folder>`: write the reference boat project (`dt_s` 0.005 s, reference
   speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
-  `hs new-reference`. Refuse a folder that holds a project file already.
-- `hs describe <folder>`: the description of the vessel and its mesh plan.
-- `hs check <folder>`: make the mesh and print the gate report.
+  `hs new-reference`. Refuse a folder that holds a project file already (`vessel.json`,
+  `mesh_plan.json` or `import_report.json`).
+- `hs describe <folder>`: the description of the vessel, its mesh plan and its import report.
+- `hs check <folder>`: make the mesh and print the gate report. With an import report in the
+  project, the gate `source_position` runs too (also for `hs mesh`).
 - `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the
   ParaView files (and with `--pictures` the PNG files) and print the list of files. When a gate
   fails, print the report and write no file.
@@ -37,7 +39,7 @@ from hydrosandbox.export.pictures import pictures
 from hydrosandbox.mesh.mesh import mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.project.document import from_document, to_document
-from hydrosandbox.project.project import PLAN_FILE, VESSEL_FILE, Project
+from hydrosandbox.project.project import PLAN_FILE, REPORT_FILE, VESSEL_FILE, Project
 from hydrosandbox.project.typegen import typed_module
 
 REFERENCE_DT_S = 0.005
@@ -139,7 +141,9 @@ def _parser() -> argparse.ArgumentParser:
 
 def _new_reference(args: argparse.Namespace) -> int:
     folder: Path = args.folder
-    present = [name for name in (VESSEL_FILE, PLAN_FILE) if (folder / name).exists()]
+    present = [
+        name for name in (VESSEL_FILE, PLAN_FILE, REPORT_FILE) if (folder / name).exists()
+    ]
     if present:
         raise InvalidDefinition(
             f"project folder {folder} holds {', '.join(present)} already; give a new folder "
@@ -184,7 +188,7 @@ def _sited[T](obj: T) -> T:
 
 def _describe(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    description = describe(project.vessel, project.plan)
+    description = describe(project.vessel, project.plan, project.report)
     if args.json:
         _emit(description.document())
     else:
@@ -194,7 +198,7 @@ def _describe(args: argparse.Namespace) -> int:
 
 def _check(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    report = mesh_unchecked(project.vessel, project.plan).report
+    report = mesh_unchecked(project.vessel, project.plan, report=project.report).report
     if args.json:
         _emit(report.document())
     else:
@@ -206,7 +210,7 @@ def _check(args: argparse.Namespace) -> int:
 
 def _mesh(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    made = mesh_unchecked(project.vessel, project.plan)
+    made = mesh_unchecked(project.vessel, project.plan, report=project.report)
     report = made.report
     if not report.passed:
         error = GateFailed(

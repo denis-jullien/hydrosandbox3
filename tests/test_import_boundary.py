@@ -73,6 +73,8 @@ EXCEPTIONS = {
     # `Vessel.id` and `MeshPlan.id` call the identity of the document module, inside the property.
     ("hydrosandbox.definition.vessel", "hydrosandbox.project.document"),
     ("hydrosandbox.mesh.plan", "hydrosandbox.project.document"),
+    # The `source_position` gate compares the identity of the part with the import report.
+    ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
 }
 
 

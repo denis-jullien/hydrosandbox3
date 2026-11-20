@@ -39,6 +39,7 @@ from hydrosandbox.errors import (
 from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import BODY, Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.mesh.gates import GateReport, GateResult
+from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
@@ -65,6 +66,7 @@ __all__ = [
     "Handle",
     "HeightRadar",
     "HsError",
+    "ImportReport",
     "InvalidDefinition",
     "InvalidGeometry",
     "Joint",
@@ -77,6 +79,7 @@ __all__ = [
     "MeshPlan",
     "MissingKeys",
     "Part",
+    "PartDeviation",
     "PartPlan",
     "Pod",
     "PointMass",
@@ -90,6 +93,7 @@ __all__ = [
     "Servo",
     "Shaft",
     "Signal",
+    "SourceFile",
     "Strut",
     "UnitMismatch",
     "UnknownKeys",
