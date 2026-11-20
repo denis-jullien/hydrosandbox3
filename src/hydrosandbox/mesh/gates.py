@@ -34,7 +34,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Foil, LiftingPart
-from hydrosandbox.mesh.lattice import _SAME_ETA, LatticeMesh  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
 
@@ -261,8 +261,8 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateR
     size = f"{narrowest:.3g} m wide, limit {limit:.3g} m"
     message = f"narrowest ring {narrowest:.3g} m wide, in the strip from eta {a} to {b}"
     breaks = _break_points(part)
-    on_break = [bool(np.min(np.abs(breaks - value)) <= _SAME_ETA) for value in (start, end)]
-    at_tip = end <= breaks[1] + _SAME_ETA or start >= breaks[-2] - _SAME_ETA  # a free-tip segment
+    on_break = [bool(np.min(np.abs(breaks - value)) <= SAME_ETA) for value in (start, end)]
+    at_tip = end <= breaks[1] + SAME_ETA or start >= breaks[-2] - SAME_ETA  # a free-tip segment
     if not passed and all(on_break):
         message = (
             f"the break points at eta {a} and eta {b} are too close: the strip between them is "

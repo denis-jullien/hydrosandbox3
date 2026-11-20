@@ -69,3 +69,14 @@ def test_integers_and_numpy_reals_are_numbers():
     body = hs.RigidBody("b", mass_kg=70, cg_m=(0, np.int64(0), np.float32(0.5)),  # type: ignore[arg-type]
                         inertia_cg_kgm2=((1, 0, 0), (0, 1, 0), (0, 0, 1)))
     assert body.mass_kg == 70.0 and isinstance(body.mass_kg, float) and body.cg_m == (0.0, 0.0, 0.5)
+
+
+# Added in the fix wave: the flap rule of one foil is a rule of `Foil` (review issue 9).
+
+def test_a_foil_refuses_flaps_with_two_hinges_or_an_overlap_by_itself():
+    servo = hs.Servo("s", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
+    a = hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.6)
+    with pytest.raises(InvalidDefinition, match=r"foil 'f': the flaps have hinge_x_over_c 0.75, 0.7.*test_parts.py"):
+        hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap(servo.angle, hinge_x_over_c=0.7, eta_from=0.6)))
+    with pytest.raises(InvalidDefinition, match=r"foil 'f': the flaps at eta \(0, 0.6\) and \(0.5, 1\) overlap"):
+        hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.5)))

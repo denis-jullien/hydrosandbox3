@@ -31,18 +31,20 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import (
-    _owner,  # pyright: ignore[reportPrivateUsage]
-    _refused,  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox._checks import (
+    owner_text,
+    refused,
 )
+from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.errors import InvalidGeometry
-from hydrosandbox.mesh.lattice import _station_axes  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox.mesh.lattice import station_axes
 from hydrosandbox.mesh.plan import part_owner, station_eta
 
 _THICKNESS_X = (0.05, 0.9)
-"""Range of x/c in which `min_thickness_m` measures a lifting part."""
+"""Range of x/c in which `min_thickness_m` measures a lifting part. A first setting of a mesh
+guard, not physics, with no source in the corpus: it keeps the thin nose and tail out of the
+`loft_min_thickness` gate."""
 
 _CLOSED_TE = 1e-9
 """A trailing edge is closed when its upper and lower points are nearer than this fraction of
@@ -104,10 +106,10 @@ def loft(part: Foil | Strut | Pod, *, around: int = 40, eta: ArrayLike | None = 
     """
     site = caller_site()
     if isinstance(part, Pod):
-        owner = _owner("pod", part.name)
+        owner = owner_text("pod", part.name)
         _around(owner, around, site)
         if eta is not None:
-            raise _refused(owner, "a pod takes no eta", site, field="eta")
+            raise refused(owner, "a pod takes no eta", site, field="eta")
         return _pod_loft(part, around)
     if not isinstance(part, Foil | Strut):
         raise TypeError(f"loft: the part is {type(part).__name__}, give a Foil, a Strut or a Pod")
@@ -119,7 +121,7 @@ def loft(part: Foil | Strut | Pod, *, around: int = 40, eta: ArrayLike | None = 
 
 def _around(owner: str, around: object, site: str) -> None:
     if isinstance(around, bool) or not isinstance(around, int) or around < 8 or around % 2:
-        raise _refused(
+        raise refused(
             owner, f"around={around!r} must be an even integer >= 8", site, field="around"
         )
 
@@ -133,7 +135,7 @@ def _eta(owner: str, eta: ArrayLike, site: str) -> NDArray[np.float64]:
         or values[-1] != 1.0
         or not np.all(np.diff(values) > 0.0)
     ):
-        raise _refused(
+        raise refused(
             owner, "eta must increase from 0.0 to 1.0, with 2 values or more", site, field="eta"
         )
     return values
@@ -141,7 +143,7 @@ def _eta(owner: str, eta: ArrayLike, site: str) -> NDArray[np.float64]:
 
 def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> Loft:
     m = around // 2  # x intervals; m + 1 x stations on each surface, k = 0 at the leading edge
-    edge, chord, c, upper, nearer = _station_axes(part, eta)
+    edge, chord, c, upper, nearer = station_axes(part, eta)
     cosine = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
     loops: list[NDArray[np.float64]] = []
     slots: list[NDArray[np.int64]] = []  # loop point index of each slot, see `_slot_index`

@@ -30,24 +30,25 @@ lower side, as a positive twist does. No code of this stage uses the sign.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 import numpy as np
 
-from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import (
-    _angle,  # pyright: ignore[reportPrivateUsage]
-    _direction,  # pyright: ignore[reportPrivateUsage]
-    _items,  # pyright: ignore[reportPrivateUsage]
-    _name,  # pyright: ignore[reportPrivateUsage]
-    _of_type,  # pyright: ignore[reportPrivateUsage]
-    _owner,  # pyright: ignore[reportPrivateUsage]
-    _positive,  # pyright: ignore[reportPrivateUsage]
-    _range,  # pyright: ignore[reportPrivateUsage]
-    _real,  # pyright: ignore[reportPrivateUsage]
-    _refused,  # pyright: ignore[reportPrivateUsage]
-    _vec3,  # pyright: ignore[reportPrivateUsage]
-    _wired,  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox._checks import (
+    check_angle,
+    check_direction,
+    check_items,
+    check_name,
+    check_positive,
+    check_range,
+    check_real,
+    check_type,
+    check_vec3,
+    check_wired,
+    owner_text,
+    refused,
 )
+from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.handles import BODY, Control, Frame, Signal
 
@@ -80,16 +81,16 @@ class Servo:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("servo", self.name, site)
-        owner = _owner("servo", self.name)
-        time_constant = _positive(owner, "time_constant_s", self.time_constant_s, site)
+        check_name("servo", self.name, site)
+        owner = owner_text("servo", self.name)
+        time_constant = check_positive(owner, "time_constant_s", self.time_constant_s, site)
         _set(self, "time_constant_s", time_constant)
-        items = _items(owner, "limits_rad", self.limits_rad, 2, site)
+        items = check_items(owner, "limits_rad", self.limits_rad, 2, site)
         limits = (
-            _angle(owner, "limits_rad", items[0], site),
-            _angle(owner, "limits_rad", items[1], site),
+            check_angle(owner, "limits_rad", items[0], site),
+            check_angle(owner, "limits_rad", items[1], site),
         )
-        _range(owner, "limits_rad", limits, site)
+        check_range(owner, "limits_rad", limits, site)
         _set(self, "limits_rad", limits)
 
     @property
@@ -122,16 +123,16 @@ class Shaft:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("shaft", self.name, site)
-        owner = _owner("shaft", self.name)
-        time_constant = _positive(owner, "time_constant_s", self.time_constant_s, site)
+        check_name("shaft", self.name, site)
+        owner = owner_text("shaft", self.name)
+        time_constant = check_positive(owner, "time_constant_s", self.time_constant_s, site)
         _set(self, "time_constant_s", time_constant)
-        items = _items(owner, "limits_revps", self.limits_revps, 2, site)
+        items = check_items(owner, "limits_revps", self.limits_revps, 2, site)
         limits = (
-            _real(owner, "limits_revps", items[0], site),
-            _real(owner, "limits_revps", items[1], site),
+            check_real(owner, "limits_revps", items[0], site),
+            check_real(owner, "limits_revps", items[1], site),
         )
-        _range(owner, "limits_revps", limits, site)
+        check_range(owner, "limits_revps", limits, site)
         _set(self, "limits_revps", limits)
 
     @property
@@ -176,10 +177,10 @@ class Section:
     def __post_init__(self) -> None:
         site = self.declared_at
         owner = "section"
-        _set(self, "le_m", _vec3(owner, "le_m", self.le_m, site))
-        _set(self, "chord_m", _positive(owner, "chord_m", self.chord_m, site))
-        _of_type(owner, "airfoil", self.airfoil, Airfoil, site)
-        _set(self, "twist_rad", _angle(owner, "twist_rad", self.twist_rad, site))
+        _set(self, "le_m", check_vec3(owner, "le_m", self.le_m, site))
+        _set(self, "chord_m", check_positive(owner, "chord_m", self.chord_m, site))
+        check_type(owner, "airfoil", self.airfoil, Airfoil, site)
+        _set(self, "twist_rad", check_angle(owner, "twist_rad", self.twist_rad, site))
 
 
 @dataclass(frozen=True)
@@ -200,14 +201,14 @@ class Flap:
     def __post_init__(self) -> None:
         site = self.declared_at
         owner = "flap"
-        _wired(owner, self.angle, "rad", site)
-        hinge = _real(owner, "hinge_x_over_c", self.hinge_x_over_c, site)
+        check_wired(owner, self.angle, "rad", site)
+        hinge = check_real(owner, "hinge_x_over_c", self.hinge_x_over_c, site)
         if not 0.0 < hinge < 1.0:
-            raise _refused(owner, f"hinge_x_over_c={hinge:g} must be in (0, 1)", site, value=hinge)
-        eta_from = _real(owner, "eta_from", self.eta_from, site)
-        eta_to = _real(owner, "eta_to", self.eta_to, site)
+            raise refused(owner, f"hinge_x_over_c={hinge:g} must be in (0, 1)", site, value=hinge)
+        eta_from = check_real(owner, "eta_from", self.eta_from, site)
+        eta_to = check_real(owner, "eta_to", self.eta_to, site)
         if not 0.0 <= eta_from < eta_to <= 1.0:
-            raise _refused(
+            raise refused(
                 owner,
                 f"eta_from={eta_from:g}, eta_to={eta_to:g}: give 0 <= eta_from < eta_to <= 1",
                 site,
@@ -220,12 +221,36 @@ class Flap:
 
 
 def _sections(owner: str, sections: object, site: str) -> tuple[Section, ...]:
-    items = _items(owner, "sections", sections, None, site)
+    items = check_items(owner, "sections", sections, None, site)
     if len(items) < 2:
-        raise _refused(owner, f"{len(items)} section(s), give 2 or more", site, count=len(items))
+        raise refused(owner, f"{len(items)} section(s), give 2 or more", site, count=len(items))
     for item in items:
-        _of_type(owner, "a section", item, Section, site)
+        check_type(owner, "a section", item, Section, site)
     return tuple(item for item in items if isinstance(item, Section))
+
+
+def _flap_rule(owner: str, flaps: tuple[Flap, ...], site: str) -> None:
+    """The flaps of one foil share one `hinge_x_over_c` and do not overlap in `eta`."""
+    hinges = list(dict.fromkeys(flap.hinge_x_over_c for flap in flaps))
+    if len(hinges) > 1:
+        shown = ", ".join(f"{hinge:g}" for hinge in hinges)
+        raise refused(
+            owner,
+            f"the flaps have hinge_x_over_c {shown}; the flaps of a foil share one hinge_x_over_c",
+            site,
+            hinges=hinges,
+        )
+    ordered = sorted(flaps, key=lambda flap: flap.eta_from)
+    for first, second in pairwise(ordered):
+        if second.eta_from < first.eta_to:
+            raise refused(
+                owner,
+                f"the flaps at eta ({first.eta_from:g}, {first.eta_to:g}) and "
+                f"({second.eta_from:g}, {second.eta_to:g}) overlap",
+                site,
+                eta=[(first.eta_from, first.eta_to), (second.eta_from, second.eta_to)],
+                flap_sites=[first.declared_at, second.declared_at],
+            )
 
 
 @dataclass(frozen=True)
@@ -245,14 +270,16 @@ class Foil:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("foil", self.name, site)
-        owner = _owner("foil", self.name)
+        check_name("foil", self.name, site)
+        owner = owner_text("foil", self.name)
         _set(self, "sections", _sections(owner, self.sections, site))
-        flaps = _items(owner, "flaps", self.flaps, None, site)
-        for flap in flaps:
-            _of_type(owner, "a flap", flap, Flap, site)
+        items = check_items(owner, "flaps", self.flaps, None, site)
+        for flap in items:
+            check_type(owner, "a flap", flap, Flap, site)
+        flaps = tuple(flap for flap in items if isinstance(flap, Flap))
+        _flap_rule(owner, flaps, site)
         _set(self, "flaps", flaps)
-        _of_type(owner, "frame", self.frame, Frame, site)
+        check_type(owner, "frame", self.frame, Frame, site)
 
 
 @dataclass(frozen=True)
@@ -269,10 +296,10 @@ class Strut:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("strut", self.name, site)
-        owner = _owner("strut", self.name)
+        check_name("strut", self.name, site)
+        owner = owner_text("strut", self.name)
         _set(self, "sections", _sections(owner, self.sections, site))
-        _of_type(owner, "frame", self.frame, Frame, site)
+        check_type(owner, "frame", self.frame, Frame, site)
 
 
 # Bodies of revolution and thrust
@@ -296,27 +323,27 @@ class Pod:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("pod", self.name, site)
-        owner = _owner("pod", self.name)
-        _set(self, "nose_m", _vec3(owner, "nose_m", self.nose_m, site))
+        check_name("pod", self.name, site)
+        owner = owner_text("pod", self.name)
+        _set(self, "nose_m", check_vec3(owner, "nose_m", self.nose_m, site))
         stations: list[tuple[float, float]] = []
-        for k, item in enumerate(_items(owner, "stations", self.stations, None, site)):
+        for k, item in enumerate(check_items(owner, "stations", self.stations, None, site)):
             label = f"stations[{k}]"
-            pair = _items(owner, label, item, 2, site)
-            x = _real(owner, label, pair[0], site)
-            radius = _real(owner, label, pair[1], site)
+            pair = check_items(owner, label, item, 2, site)
+            x = check_real(owner, label, pair[0], site)
+            radius = check_real(owner, label, pair[1], site)
             if radius < 0.0:
-                raise _refused(owner, f"{label}: radius {radius:g} < 0", site, index=k)
+                raise refused(owner, f"{label}: radius {radius:g} < 0", site, index=k)
             if stations and not x > stations[-1][0]:
-                raise _refused(owner, f"{label}: x {x:g} does not increase", site, index=k)
+                raise refused(owner, f"{label}: x {x:g} does not increase", site, index=k)
             stations.append((x, radius))
         if len(stations) < 2:
-            raise _refused(
+            raise refused(
                 owner, f"{len(stations)} station(s), give 2 or more", site, count=len(stations)
             )
         for k, (x, radius) in enumerate(stations[1:-1], start=1):
             if radius == 0.0:
-                raise _refused(
+                raise refused(
                     owner,
                     f"stations[{k}]: radius 0 at x {x:g} inside the pod; only the first and the "
                     "last station can have radius 0",
@@ -324,7 +351,7 @@ class Pod:
                     index=k,
                 )
         _set(self, "stations", tuple(stations))
-        _of_type(owner, "frame", self.frame, Frame, site)
+        check_type(owner, "frame", self.frame, Frame, site)
 
 
 @dataclass(frozen=True)
@@ -344,13 +371,13 @@ class Propeller:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("propeller", self.name, site)
-        owner = _owner("propeller", self.name)
-        _wired(owner, self.shaft_speed, "rev/s", site)
-        _set(self, "diameter_m", _positive(owner, "diameter_m", self.diameter_m, site))
-        _set(self, "position_m", _vec3(owner, "position_m", self.position_m, site))
-        _set(self, "axis", _direction(owner, "axis", self.axis, site))
-        _of_type(owner, "frame", self.frame, Frame, site)
+        check_name("propeller", self.name, site)
+        owner = owner_text("propeller", self.name)
+        check_wired(owner, self.shaft_speed, "rev/s", site)
+        _set(self, "diameter_m", check_positive(owner, "diameter_m", self.diameter_m, site))
+        _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
+        _set(self, "axis", check_direction(owner, "axis", self.axis, site))
+        check_type(owner, "frame", self.frame, Frame, site)
 
 
 # Mass
@@ -368,20 +395,20 @@ class RigidBody:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("rigid body", self.name, site)
-        owner = _owner("rigid body", self.name)
-        _set(self, "mass_kg", _positive(owner, "mass_kg", self.mass_kg, site))
-        _set(self, "cg_m", _vec3(owner, "cg_m", self.cg_m, site))
-        rows = _items(owner, "inertia_cg_kgm2", self.inertia_cg_kgm2, 3, site)
+        check_name("rigid body", self.name, site)
+        owner = owner_text("rigid body", self.name)
+        _set(self, "mass_kg", check_positive(owner, "mass_kg", self.mass_kg, site))
+        _set(self, "cg_m", check_vec3(owner, "cg_m", self.cg_m, site))
+        rows = check_items(owner, "inertia_cg_kgm2", self.inertia_cg_kgm2, 3, site)
         inertia: Mat3 = (
-            _vec3(owner, "inertia_cg_kgm2", rows[0], site),
-            _vec3(owner, "inertia_cg_kgm2", rows[1], site),
-            _vec3(owner, "inertia_cg_kgm2", rows[2], site),
+            check_vec3(owner, "inertia_cg_kgm2", rows[0], site),
+            check_vec3(owner, "inertia_cg_kgm2", rows[1], site),
+            check_vec3(owner, "inertia_cg_kgm2", rows[2], site),
         )
         matrix = np.array(inertia, dtype=float)
         asymmetry = float(np.max(np.abs(matrix - matrix.T)))
         if asymmetry > _SYMMETRY_TOL * float(np.max(np.abs(matrix))):
-            raise _refused(
+            raise refused(
                 owner,
                 f"inertia_cg_kgm2 is not symmetric (largest difference {asymmetry:g})",
                 site,
@@ -389,7 +416,7 @@ class RigidBody:
             )
         smallest = float(np.min(np.linalg.eigvalsh(matrix)))
         if not smallest > 0.0:
-            raise _refused(
+            raise refused(
                 owner,
                 f"inertia_cg_kgm2 is not positive definite (smallest eigenvalue {smallest:g})",
                 site,
@@ -413,11 +440,11 @@ class PointMass:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("point mass", self.name, site)
-        owner = _owner("point mass", self.name)
-        _set(self, "mass_kg", _positive(owner, "mass_kg", self.mass_kg, site))
-        _set(self, "position_m", _vec3(owner, "position_m", self.position_m, site))
-        _of_type(owner, "frame", self.frame, Frame, site)
+        check_name("point mass", self.name, site)
+        owner = owner_text("point mass", self.name)
+        _set(self, "mass_kg", check_positive(owner, "mass_kg", self.mass_kg, site))
+        _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
+        check_type(owner, "frame", self.frame, Frame, site)
 
 
 # Sensors
@@ -438,11 +465,11 @@ class HeightRadar:
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        _name("height radar", self.name, site)
-        owner = _owner("height radar", self.name)
-        _set(self, "position_m", _vec3(owner, "position_m", self.position_m, site))
-        _set(self, "boresight", _direction(owner, "boresight", self.boresight, site))
-        _of_type(owner, "frame", self.frame, Frame, site)
+        check_name("height radar", self.name, site)
+        owner = owner_text("height radar", self.name)
+        _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
+        _set(self, "boresight", check_direction(owner, "boresight", self.boresight, site))
+        check_type(owner, "frame", self.frame, Frame, site)
 
 
 LiftingPart = Foil | Strut

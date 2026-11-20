@@ -27,8 +27,8 @@ from typing import Literal, cast
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox._checks import is_real
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import _is_real  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
 
 Points = tuple[tuple[float, float], ...]
@@ -110,7 +110,10 @@ class Airfoil:
 
         On a cambered section the upper surface goes a little forward of x = 0 near the leading
         edge. The surfaces therefore split at the point of smallest x, not at the NACA origin,
-        so that x increases on each surface.
+        so that x increases on each surface. So `camber(0)` is not 0 on a cambered section:
+        measured for NACA 4412, n = 81, the split point is at x = -2.94e-4, y = 3.48e-3, and
+        the mean of the two surfaces at x = 0 is 2.8e-3 chord. With 4 chordwise panels this
+        turns the first panel by about 0.011 rad.
         """
         site = caller_site()
         if not (isinstance(code, str) and len(code) == 4 and code.isascii() and code.isdigit()):
@@ -278,7 +281,7 @@ def _surface_array(name: str, side: str, points: object, site: str) -> NDArray[n
             pair is None
             or isinstance(pair, str)
             or len(pair) != 2
-            or not all(_is_real(value) for value in pair)
+            or not all(is_real(value) for value in pair)
         ):
             raise InvalidDefinition(
                 f"airfoil {name!r}: {side} point {index} is {point!r}, give two real numbers "

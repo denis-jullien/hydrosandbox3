@@ -15,6 +15,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+from numpy.typing import NDArray
+
 from hydrosandbox.definition.parts import Servo, Shaft
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
@@ -78,7 +81,9 @@ class Description:
 def describe(vessel: Vessel[Any], plan: MeshPlan | None = None) -> Description:
     """The description of `vessel` and, if given, of `plan`.
 
-    With a plan, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `mean_chord_m`,
+    With a plan, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `upper` (the
+    body axis nearest to the mean normal of the lattice, the upper side: `-z` is up, so a foil
+    listed from starboard to port shows `+z`), `mean_chord_m`,
     `mean_trailing_ring_chord_m`, `step_ratio` (the ratio at the low and the high end of
     `speed_range_ms`) and `step_ratio_local` (the smallest and the largest local value: each
     strip with its own trailing ring chord, at the two ends of the speed range). A part whose
@@ -151,6 +156,7 @@ def _plan_rows(vessel: Vessel[Any], plan: MeshPlan) -> list[dict[str, Any]]:
                 "part": part.name,
                 "chordwise": int(lat.x_over_c.size - 1),
                 "spanwise": int(lat.eta.size - 1),
+                "upper": _axis_text(lat.normals.reshape(-1, 3).mean(axis=0)),
                 "mean_chord_m": mean_chord_m(part),
                 "mean_trailing_ring_chord_m": mean_trailing_ring_chord_m(lat),
                 "step_ratio": list(step_ratios(lat, plan)),
@@ -158,6 +164,12 @@ def _plan_rows(vessel: Vessel[Any], plan: MeshPlan) -> list[dict[str, Any]]:
             }
         )
     return rows
+
+
+def _axis_text(vector: NDArray[np.float64]) -> str:
+    """The body axis nearest to `vector`, with its sign: `+x`, `-z`."""
+    k = int(np.argmax(np.abs(vector)))
+    return f"{'+' if vector[k] >= 0.0 else '-'}{'xyz'[k]}"
 
 
 def _plan_settings(plan: MeshPlan) -> dict[str, Any]:
@@ -210,6 +222,7 @@ def _plan_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | Non
             "part",
             "chordwise",
             "spanwise",
+            "upper",
             "mean_chord_m",
             "trailing_ring_chord_m",
             f"step_ratio at {low:g} and {high:g} m/s",
@@ -220,6 +233,7 @@ def _plan_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | Non
                 r["part"],
                 str(r["chordwise"]),
                 str(r["spanwise"]),
+                r["upper"],
                 f"{r['mean_chord_m']:.4g}",
                 f"{r['mean_trailing_ring_chord_m']:.4g}",
                 f"{r['step_ratio'][0]:.4g} and {r['step_ratio'][1]:.4g}",

@@ -56,3 +56,17 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     assert "- `def mesh(vessel: Vessel[Any], plan: MeshPlan) -> Mesh`" in text
     assert "- `BODY`: Frame, `Frame(name='body')`" in text
     assert "- `export`: module, `hydrosandbox.export`" in text
+
+
+# Added in the fix wave: the public surface holds together (review issue 11).
+
+def test_the_public_surface_exports_the_types_and_lists_the_verbs():
+    import hydrosandbox as hs
+    for name in ("LatticeMesh", "Loft", "GateReport", "GateResult", "Description", "Joint", "Part",
+                 "LiftingPart", "Vec3", "Mat3", "to_document", "from_document", "identity"):
+        assert name in hs.__all__ and hasattr(hs, name), name
+    text = (Path(__file__).parents[1] / "docs" / "interface.md").read_text()
+    for verb in ("classmethod for_vessel(", "def with_(", "def of(self, part: LiftingPart) -> PartPlan",
+                 "def fixed(", "def revolute(", "def pose(self, frame", "def motion(", "def resolve(",
+                 "def of(self, part: LiftingPart) -> LatticeMesh"):
+        assert verb in text, verb

@@ -113,3 +113,23 @@ def test_describe_gives_the_error_of_the_lattice():
                           plans=plan.plans[1:])
     with pytest.raises(UnknownKeys, match="front_foil"):
         hs.describe(v, partial)
+
+
+# Added in the fix wave: the upper side of each lifting part is visible (review issue 3d).
+
+def test_describe_shows_the_upper_direction_of_each_lifting_part():
+    v = hs.reference_boat()
+    rows = hs.describe(v, _plan(v)).document()["plan"]
+    assert {r["part"]: r["upper"] for r in rows} == {
+        "front_foil": "-z", "front_strut": "+y", "elevator": "-z", "rudder": "+y"}
+    assert "  part         chordwise  spanwise  upper" in hs.describe(v, _plan(v)).text()
+    from typing import NamedTuple
+
+    from helpers import BODY_PART
+
+    class One(NamedTuple):
+        body: hs.RigidBody
+        foil: hs.Foil
+    inverted = hs.Foil("foil", sections=v.parts.front_foil.sections[::-1])
+    w = hs.Vessel("inverted", One(BODY_PART, inverted))
+    assert hs.describe(w, _plan(w)).document()["plan"][0]["upper"] == "+z"

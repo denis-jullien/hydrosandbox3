@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import _refused  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.export.vtk import to_display, write_vtp
 from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.loft import Loft
@@ -43,11 +43,11 @@ def paraview(mesh: Mesh, folder: str | Path) -> list[Path]:
     site = caller_site()
     out = Path(folder)
     if out.exists() and not out.is_dir():
-        raise _refused("paraview export", f"{out} is not a folder", site, field="folder")
+        raise refused("paraview export", f"{out} is not a folder", site, field="folder")
     names = [*mesh.lofts, *(name for name in mesh.lattices if name not in mesh.lofts)]
     for name in names:
         if not name or name in (".", "..") or any(c in name for c in "/\\\0"):
-            raise _refused(
+            raise refused(
                 "paraview export",
                 f"part name {name!r} cannot be part of a file name",
                 site,

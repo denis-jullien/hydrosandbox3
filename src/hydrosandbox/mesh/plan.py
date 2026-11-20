@@ -15,26 +15,28 @@ import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import (
-    _items,  # pyright: ignore[reportPrivateUsage]
-    _of_type,  # pyright: ignore[reportPrivateUsage]
-    _owner,  # pyright: ignore[reportPrivateUsage]
-    _positive,  # pyright: ignore[reportPrivateUsage]
-    _range,  # pyright: ignore[reportPrivateUsage]
-    _refused,  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox._checks import (
+    check_items,
+    check_positive,
+    check_range,
+    check_type,
+    owner_text,
+    refused,
 )
+from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Strut
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import DuplicateName, InvalidGeometry, UnknownKeys, nearest
 
 _CHORDWISE_LIMITS = (2, 12)
-"""Smallest and largest chordwise count that `MeshPlan.for_vessel` gives."""
+"""Smallest and largest chordwise count that `MeshPlan.for_vessel` gives. A first setting of a
+mesh guard, not physics, with no source in the corpus: 2 is the least count for a hinge on a
+ring edge (and the `chordwise_min` gate), 12 keeps a real-time mesh small. Stage 2 sets them."""
 
 
 # Span geometry of a lifting part
@@ -42,7 +44,7 @@ _CHORDWISE_LIMITS = (2, 12)
 
 def part_owner(part: LiftingPart) -> str:
     """The text that names a lifting part in an error: `foil 'name'` or `strut 'name'`."""
-    return _owner("foil" if isinstance(part, Foil) else "strut", part.name)
+    return owner_text("foil" if isinstance(part, Foil) else "strut", part.name)
 
 
 def segment_lengths_m(part: LiftingPart) -> NDArray[np.float64]:
@@ -90,7 +92,8 @@ class PartPlan:
 
     - `chordwise`: the number of rings along the chord, 1 or more.
     - `max_ring_aspect`: the widest ring of a span segment is not wider than this times the
-      mean ring chord of the part (the mean chord over `chordwise`).
+      mean ring chord of the part (the mean chord over `chordwise`). The default 4.0 is a first
+      setting of a mesh guard, not physics, with no source in the corpus; stage 2 sets it.
     - `tip_cosine`: cosine spacing toward a free tip (the first and the last section).
     """
 
@@ -104,21 +107,25 @@ class PartPlan:
         owner = "part plan"
         count = self.chordwise
         if isinstance(count, bool) or not isinstance(count, int | np.integer) or count < 1:
-            raise _refused(
+            raise refused(
                 owner, f"chordwise={count!r} must be an integer >= 1", site, field="chordwise"
             )
         object.__setattr__(self, "chordwise", int(count))
-        aspect = _positive(owner, "max_ring_aspect", self.max_ring_aspect, site)
+        aspect = check_positive(owner, "max_ring_aspect", self.max_ring_aspect, site)
         object.__setattr__(self, "max_ring_aspect", aspect)
-        _of_type(owner, "tip_cosine", self.tip_cosine, bool, site)
+        check_type(owner, "tip_cosine", self.tip_cosine, bool, site)
 
 
 @dataclass(frozen=True)
 class MeshPlan:
     """The mesh plan of a vessel: the time step, the speeds and one `PartPlan` per lifting part.
 
-    `plans` holds `(part name, PartPlan)` pairs. `of(part)` and `with_(part, ...)` take the part
-    object. `step_ratio_limits` bounds U·Δt over the trailing ring chord; the gates use it.
+    Make a plan with `MeshPlan.for_vessel(vessel, dt_s=..., ...)` and change it with
+    `with_(part, ...)`. `plans` is the stored form, the form of the document: `(part name,
+    PartPlan)` pairs. The constructor takes this stored form; it is not the way to make a plan
+    in user code. A name-keyed record matches its parts by name, by design: `of(part)` and
+    `with_(part, ...)` take the part object. `step_ratio_limits` bounds U·Δt over the trailing
+    ring chord; the gates use it.
     """
 
     dt_s: float
@@ -131,27 +138,27 @@ class MeshPlan:
     def __post_init__(self) -> None:
         site = self.declared_at
         owner = "mesh plan"
-        object.__setattr__(self, "dt_s", _positive(owner, "dt_s", self.dt_s, site))
-        speed = _positive(owner, "reference_speed_ms", self.reference_speed_ms, site)
+        object.__setattr__(self, "dt_s", check_positive(owner, "dt_s", self.dt_s, site))
+        speed = check_positive(owner, "reference_speed_ms", self.reference_speed_ms, site)
         object.__setattr__(self, "reference_speed_ms", speed)
         for label in ("speed_range_ms", "step_ratio_limits"):
-            items = _items(owner, label, getattr(self, label), 2, site)
-            pair = (_positive(owner, label, items[0], site), _positive(owner, label, items[1], site))
-            _range(owner, label, pair, site)
+            items = check_items(owner, label, getattr(self, label), 2, site)
+            pair = (check_positive(owner, label, items[0], site), check_positive(owner, label, items[1], site))
+            check_range(owner, label, pair, site)
             object.__setattr__(self, label, pair)
         plans: list[tuple[str, PartPlan]] = []
-        for item in _items(owner, "plans", self.plans, None, site):
-            pair = _items(owner, "plans", item, 2, site)
+        for item in check_items(owner, "plans", self.plans, None, site):
+            pair = check_items(owner, "plans", item, 2, site)
             name, plan = pair
             if not isinstance(name, str):
-                raise _refused(owner, f"plan key {name!r} is not a part name", site, field="plans")
-            _of_type(owner, f"the plan of {name}", plan, PartPlan, site)
+                raise refused(owner, f"plan key {name!r} is not a part name", site, field="plans")
+            check_type(owner, f"the plan of {name}", plan, PartPlan, site)
             if any(name == known for known, _ in plans):
                 raise DuplicateName(
                     f"{owner}: two plans for the part {name!r}, declared at {site}",
                     data={"owner": owner, "names": [name], "site": site},
                 )
-            plans.append((name, plan))  # pyright: ignore[reportArgumentType]
+            plans.append((name, cast(PartPlan, plan)))
         object.__setattr__(self, "plans", tuple(plans))
 
     @classmethod
@@ -170,8 +177,8 @@ class MeshPlan:
         """
         site = caller_site()
         owner = "mesh plan"
-        _of_type(owner, "vessel", vessel, Vessel, site)
-        step_m = _positive(owner, "reference_speed_ms", reference_speed_ms, site) * _positive(
+        check_type(owner, "vessel", vessel, Vessel, site)
+        step_m = check_positive(owner, "reference_speed_ms", reference_speed_ms, site) * check_positive(
             owner, "dt_s", dt_s, site
         )
         low, high = _CHORDWISE_LIMITS

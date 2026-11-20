@@ -28,15 +28,15 @@ from typing import Self
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import (
-    _direction,  # pyright: ignore[reportPrivateUsage]
-    _items,  # pyright: ignore[reportPrivateUsage]
-    _name,  # pyright: ignore[reportPrivateUsage]
-    _refused,  # pyright: ignore[reportPrivateUsage]
-    _vec3,  # pyright: ignore[reportPrivateUsage]
-    _wired,  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox._checks import (
+    check_direction,
+    check_items,
+    check_name,
+    check_vec3,
+    check_wired,
+    refused,
 )
+from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Mat3, Vec3
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
@@ -128,6 +128,13 @@ def _rodrigues(axis: NDArray[np.float64], angle: float) -> NDArray[np.float64]:
     return np.eye(3) + math.sin(angle) * k + (1.0 - math.cos(angle)) * (k @ k)
 
 
+_IDENTITY: Mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+
+def _show(vector: Vec3) -> str:
+    return "(" + ", ".join(f"{value:g}" for value in vector) + ")"
+
+
 @dataclass(frozen=True)
 class Joint:
     """How a frame sits in its parent: the record that `FrameTree.joint` gives.
@@ -164,13 +171,6 @@ class Joint:
         return f"{self.frame}: revolute at {at} m, axis {_show(self.axis)}, angle {self.angle}"
 
 
-_IDENTITY: Mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-
-
-def _show(vector: Vec3) -> str:
-    return "(" + ", ".join(f"{value:g}" for value in vector) + ")"
-
-
 class FrameTree:
     """The frames of a craft and their joints. `BODY` is the root.
 
@@ -202,7 +202,7 @@ class FrameTree:
         """
         site = caller_site() if declared_at is None else declared_at
         owner = self._check_new(name, parent, site)
-        at = _vec3(owner, "at_m", at_m, site)
+        at = check_vec3(owner, "at_m", at_m, site)
         matrix = _IDENTITY if rotation is None else self._rotation(owner, rotation, site)
         return self._add(Joint(Frame(name), parent, at, matrix, None, None, site))
 
@@ -223,13 +223,13 @@ class FrameTree:
         """
         site = caller_site() if declared_at is None else declared_at
         owner = self._check_new(name, parent, site)
-        at = _vec3(owner, "at_m", at_m, site)
-        direction = _direction(owner, "axis", axis, site)
+        at = check_vec3(owner, "at_m", at_m, site)
+        direction = check_direction(owner, "axis", axis, site)
         length = math.hypot(*direction)
         unit: Vec3 = direction
         if abs(length - 1.0) > _UNIT_TOL:
             unit = (direction[0] / length, direction[1] / length, direction[2] / length)
-        _wired(owner, angle, "rad", site)
+        check_wired(owner, angle, "rad", site)
         return self._add(Joint(Frame(name), parent, at, _IDENTITY, unit, angle, site))
 
     def freeze(self) -> None:
@@ -359,10 +359,10 @@ class FrameTree:
                 f"the frame tree is frozen: frame {name!r} is refused, declared at {site}",
                 data={"name": name, "site": site},
             )
-        _name("frame", name, site)
+        check_name("frame", name, site)
         owner = f"frame {name!r}"
         if not isinstance(parent, Frame):
-            raise _refused(
+            raise refused(
                 owner, f"parent is {type(parent).__name__}, give a Frame", site, field="parent"
             )
         frame = Frame(name)
@@ -377,15 +377,15 @@ class FrameTree:
         return owner
 
     def _rotation(self, owner: str, rotation: object, site: str) -> Mat3:
-        rows = _items(owner, "rotation", rotation, 3, site)
+        rows = check_items(owner, "rotation", rotation, 3, site)
         matrix: Mat3 = (
-            _vec3(owner, "rotation", rows[0], site),
-            _vec3(owner, "rotation", rows[1], site),
-            _vec3(owner, "rotation", rows[2], site),
+            check_vec3(owner, "rotation", rows[0], site),
+            check_vec3(owner, "rotation", rows[1], site),
+            check_vec3(owner, "rotation", rows[2], site),
         )
         problem = _rotation_error(np.array(matrix))
         if problem is not None:
-            raise _refused(owner, f"rotation {problem}", site, field="rotation", rotation=matrix)
+            raise refused(owner, f"rotation {problem}", site, field="rotation", rotation=matrix)
         return matrix
 
     def _add(self, joint: Joint) -> Frame:

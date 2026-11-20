@@ -336,3 +336,15 @@ def test_generated_file_passes_basedpyright_strict(tmp_path):
     found = [(Path(d["file"]).name, d["range"]["start"]["line"], d.get("rule"))
              for d in report["generalDiagnostics"]]
     assert found == [("use.py", 5, "reportAssignmentType")], report["generalDiagnostics"]
+
+
+# Added in the fix wave: an annotation that names a missing attribute (review minor 20).
+
+def test_load_refuses_an_annotation_with_a_missing_attribute(tmp_path):
+    project = _project()
+    project.save(tmp_path)
+    fields = [(field, "hs.NoSuchPart") for field in project.vessel.fields()]
+    shape = cast(Any, NamedTuple)("Stale", fields)
+    shape.__module__ = __name__                          # `hs` is a name of this module
+    with pytest.raises(InvalidDefinition, match="do not evaluate.*hs project types"):
+        load_typed(tmp_path, shape)

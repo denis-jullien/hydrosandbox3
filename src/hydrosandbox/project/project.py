@@ -86,7 +86,7 @@ def _read[T](path: Path, kind: type[T]) -> T:
             data={"file": str(path)},
         )
     try:
-        obj = from_document(doc)  # pyright: ignore[reportUnknownArgumentType]
+        obj = from_document(doc)
     except HsError as error:
         raise type(error)(f"{path}: {error.message}", data={**error.data, "file": str(path)}) from (
             error

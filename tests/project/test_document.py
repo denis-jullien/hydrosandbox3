@@ -378,3 +378,17 @@ def test_a_number_field_refuses_a_bool_and_a_text(value):
     assert caught.value.data["path"] == "parts[body]"
     doc["parts"][0]["mass_kg"] = 70
     assert from_document(doc).parts.body.mass_kg == 70.0
+
+
+# Added in the fix wave: compare takes documents or definition objects (review issue 11).
+
+def test_compare_takes_two_objects_or_two_documents_and_refuses_a_mix():
+    from hydrosandbox.errors import InvalidDefinition
+    v, w = hs.reference_boat(), hs.reference_boat()
+    assert hs.compare(v, w) == [] == hs.compare(to_document(v), to_document(w))
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    assert hs.compare(plan, plan.with_(v.parts.rudder, chordwise=2)) == ["plans[rudder].chordwise: 3 -> 2"]
+    with pytest.raises(InvalidDefinition, match="compare: a document and a Vessel; give two documents or two"):
+        hs.compare(to_document(v), w)
+    with pytest.raises(InvalidDefinition, match="int has no document form"):
+        hs.compare(1, 2)

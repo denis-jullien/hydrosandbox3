@@ -33,7 +33,8 @@ from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.plan import MeshPlan
 
 _AROUND = 40
-"""Points in each loop of a loft that `mesh` makes."""
+"""Points in each loop of a loft that `mesh` makes. A display setting, not physics, with no
+source in the corpus: the loft is for pictures and the thickness gates, not for a solver."""
 
 
 @dataclass(frozen=True, eq=False)

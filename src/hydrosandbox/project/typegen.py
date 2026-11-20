@@ -186,7 +186,7 @@ def _hints(parts_class: type, root: Path, command: str) -> dict[str, object]:
     """The field annotations of `parts_class`, evaluated."""
     try:
         return typing.get_type_hints(parts_class)
-    except (NameError, TypeError, SyntaxError) as error:
+    except (NameError, TypeError, SyntaxError, AttributeError) as error:
         raise InvalidDefinition(
             f"the annotations of class {parts_class.__name__} do not evaluate ({error}); "
             f"make the class again: {command}",

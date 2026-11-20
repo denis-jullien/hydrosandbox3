@@ -5,7 +5,6 @@ them at construction:
 
 - each item is a part, and no two parts have the same name;
 - there is one `RigidBody`;
-- the flaps of one foil share one `hinge_x_over_c` and do not overlap in `eta`;
 - each signal that a flap, a propeller or a revolute joint reads comes from a part of the
   vessel, and each frame of a part is in the tree. One `UnknownKeys` error lists all of these
   faults.
@@ -16,16 +15,15 @@ After construction nothing changes: the attributes are read-only and the vessel 
 
 from __future__ import annotations
 
-from itertools import pairwise
 from typing import Any, get_args
 
-from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import (
-    _name,  # pyright: ignore[reportPrivateUsage]
-    _of_type,  # pyright: ignore[reportPrivateUsage]
-    _owner,  # pyright: ignore[reportPrivateUsage]
-    _refused,  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox._checks import (
+    check_name,
+    check_type,
+    owner_text,
+    refused,
 )
+from hydrosandbox._site import caller_site
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import (
     Foil,
@@ -66,17 +64,14 @@ class Vessel[P: tuple[Any, ...]]:
 
     def __init__(self, name: str, parts: P, *, frames: FrameTree | None = None) -> None:
         site = caller_site()
-        _name("vessel", name, site)
-        owner = _owner("vessel", name)
+        check_name("vessel", name, site)
+        owner = owner_text("vessel", name)
         fields = _named_fields(owner, parts, site)
         items = _parts(owner, fields, parts, site)
         _unique(owner, fields, items, site)
         body = _one_body(owner, items, site)
         tree = FrameTree() if frames is None else frames
-        _of_type(owner, "frames", tree, FrameTree, site)
-        for part in items:
-            if isinstance(part, Foil):
-                _flaps(part)
+        check_type(owner, "frames", tree, FrameTree, site)
         signals = _produced(items)
         _wiring(owner, items, signals, tree, site)
         tree.freeze()
@@ -175,7 +170,7 @@ class Vessel[P: tuple[Any, ...]]:
     def _unknown(self, kind: str, text: str, known: tuple[str, ...]) -> UnknownKeys:
         near = nearest(text, known)
         hint = f"; did you mean {near}?" if near is not None else ""
-        owner = _owner("vessel", self._name)
+        owner = owner_text("vessel", self._name)
         return UnknownKeys(
             f"{owner} has no {kind} {text}{hint} (vessel declared at {self._declared_at})",
             data={
@@ -203,7 +198,7 @@ def _named_fields(owner: str, parts: object, site: str) -> tuple[str, ...]:
             f"{owner}: parts is {type(parts).__name__}, give a NamedTuple of parts, "
             f"declared at {site}"
         )
-    names: tuple[object, ...] = fields  # pyright: ignore[reportUnknownVariableType]
+    names: tuple[object, ...] = fields
     return tuple(str(name) for name in names)
 
 
@@ -214,13 +209,13 @@ def _parts(
     for field, item in zip(fields, parts, strict=True):
         if not isinstance(item, _PART_TYPES):
             kinds = ", ".join(kind.__name__ for kind in _PART_TYPES)
-            raise _refused(
+            raise refused(
                 owner,
                 f"field {field} is {type(item).__name__}, give a part ({kinds})",
                 site,
                 field=field,
             )
-        items.append(item)  # pyright: ignore[reportArgumentType]
+        items.append(item)
     return tuple(items)
 
 
@@ -252,35 +247,10 @@ def _unique(owner: str, fields: tuple[str, ...], items: tuple[Part, ...], site: 
 def _one_body(owner: str, items: tuple[Part, ...], site: str) -> RigidBody:
     bodies = [part for part in items if isinstance(part, RigidBody)]
     if len(bodies) != 1:
-        raise _refused(
+        raise refused(
             owner, f"{len(bodies)} RigidBody parts, give one RigidBody", site, count=len(bodies)
         )
     return bodies[0]
-
-
-def _flaps(foil: Foil) -> None:
-    owner = _owner("foil", foil.name)
-    site = foil.declared_at
-    hinges = list(dict.fromkeys(flap.hinge_x_over_c for flap in foil.flaps))
-    if len(hinges) > 1:
-        shown = ", ".join(f"{hinge:g}" for hinge in hinges)
-        raise _refused(
-            owner,
-            f"the flaps have hinge_x_over_c {shown}; the flaps of a foil share one hinge_x_over_c",
-            site,
-            hinges=hinges,
-        )
-    ordered = sorted(foil.flaps, key=lambda flap: flap.eta_from)
-    for first, second in pairwise(ordered):
-        if second.eta_from < first.eta_to:
-            raise _refused(
-                owner,
-                f"the flaps at eta ({first.eta_from:g}, {first.eta_to:g}) and "
-                f"({second.eta_from:g}, {second.eta_to:g}) overlap",
-                site,
-                eta=[(first.eta_from, first.eta_to), (second.eta_from, second.eta_to)],
-                flap_sites=[first.declared_at, second.declared_at],
-            )
 
 
 def _produced(items: tuple[Part, ...]) -> tuple[Signal, ...]:

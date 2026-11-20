@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import _refused  # pyright: ignore[reportPrivateUsage]
 
 _DISPLAY = (1.0, -1.0, -1.0)
 """Body axes to display axes: (x, y, z) -> (x, -y, -z)."""
@@ -30,7 +30,7 @@ def to_display(points: ArrayLike) -> NDArray[np.float64]:
     """
     values = np.asarray(points, dtype=np.float64)
     if values.ndim == 0 or values.shape[-1] != 3:
-        raise _refused(
+        raise refused(
             "to_display",
             f"the array has shape {values.shape}, give shape (..., 3)",
             caller_site(),
@@ -63,14 +63,14 @@ def write_vtp(
     owner = f"vtp file {Path(path).name!r}"
     xyz = np.asarray(points, dtype=np.float64)
     if xyz.ndim != 2 or xyz.shape[1] != 3:
-        raise _refused(owner, f"points have shape {xyz.shape}, give (n, 3)", site, field="points")
+        raise refused(owner, f"points have shape {xyz.shape}, give (n, 3)", site, field="points")
     _finite(owner, "points", xyz, site)
     count = xyz.shape[0]
 
     faces = [list(face) for face in polys]
     for number, face in enumerate(faces):
         if len(face) < 3 or not all(_is_index(v, count) for v in face):
-            raise _refused(
+            raise refused(
                 owner,
                 f"polygon {number} is {face}: give 3 indices or more, each from 0 to {count - 1}",
                 site,
@@ -78,7 +78,7 @@ def write_vtp(
                 polygon=number,
             )
     if verts and faces:
-        raise _refused(owner, "verts=True takes no polys", site, field="verts")
+        raise refused(owner, "verts=True takes no polys", site, field="verts")
     cells = count if verts else len(faces)
 
     piece = ET.Element(
@@ -123,7 +123,7 @@ def _is_index(value: object, count: int) -> bool:
 
 def _finite(owner: str, name: str, values: NDArray[np.generic], site: str) -> None:
     if values.dtype.kind == "f" and not np.all(np.isfinite(values)):
-        raise _refused(owner, f"array {name!r} has a value that is not finite", site, field=name)
+        raise refused(owner, f"array {name!r} has a value that is not finite", site, field=name)
 
 
 def _named_array(
@@ -135,7 +135,7 @@ def _named_array(
     elif array.dtype.kind not in "iuf":
         array = np.asarray(values, dtype=np.float64)
     if array.ndim not in (1, 2) or array.shape[0] != size or 0 in array.shape[1:]:
-        raise _refused(
+        raise refused(
             owner,
             f"{kind} data {name!r} has shape {array.shape}, give {size} {kind} values "
             f"(shape ({size},) or ({size}, k))",

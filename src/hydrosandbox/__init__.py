@@ -4,11 +4,14 @@ from hydrosandbox import export
 from hydrosandbox._version import __version__
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.frames import FrameTree, Pose
+from hydrosandbox.definition.frames import FrameTree, Joint, Pose
 from hydrosandbox.definition.parts import (
     Flap,
     Foil,
     HeightRadar,
+    LiftingPart,
+    Mat3,
+    Part,
     Pod,
     PointMass,
     Propeller,
@@ -17,10 +20,11 @@ from hydrosandbox.definition.parts import (
     Servo,
     Shaft,
     Strut,
+    Vec3,
 )
 from hydrosandbox.definition.reference import ReferenceParts, reference_boat
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.describe import describe
+from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import (
     DuplicateName,
     GateFailed,
@@ -34,10 +38,12 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import BODY, Control, Frame, Handle, Quantity, Signal
+from hydrosandbox.mesh.gates import GateReport, GateResult
 from hydrosandbox.mesh.lattice import LatticeMesh
+from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
-from hydrosandbox.project.document import compare
+from hydrosandbox.project.document import compare, from_document, identity, to_document
 from hydrosandbox.project.project import Project
 
 __all__ = [
@@ -46,6 +52,7 @@ __all__ = [
     "Airfoil",
     "Control",
     "Conventions",
+    "Description",
     "DuplicateName",
     "Flap",
     "FlightQuantities",
@@ -53,16 +60,23 @@ __all__ = [
     "Frame",
     "FrameTree",
     "GateFailed",
+    "GateReport",
+    "GateResult",
     "Handle",
     "HeightRadar",
     "HsError",
     "InvalidDefinition",
     "InvalidGeometry",
+    "Joint",
     "LatticeMesh",
+    "LiftingPart",
+    "Loft",
     "LooksLikeDegrees",
+    "Mat3",
     "Mesh",
     "MeshPlan",
     "MissingKeys",
+    "Part",
     "PartPlan",
     "Pod",
     "PointMass",
@@ -79,13 +93,17 @@ __all__ = [
     "Strut",
     "UnitMismatch",
     "UnknownKeys",
+    "Vec3",
     "Vessel",
     "__version__",
     "compare",
     "describe",
     "export",
     "flight",
+    "from_document",
+    "identity",
     "mesh",
     "mesh_unchecked",
     "reference_boat",
+    "to_document",
 ]

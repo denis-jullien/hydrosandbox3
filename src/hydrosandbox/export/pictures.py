@@ -14,8 +14,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 
+from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition._checks import _refused  # pyright: ignore[reportPrivateUsage]
 
 WIDTH_PX, HEIGHT_PX = 1600, 1000
 """The size of each picture."""
@@ -187,13 +187,13 @@ def pictures(
     owner = "pictures"
     out = Path(folder).resolve()
     if isinstance(views, str):
-        raise _refused(
+        raise refused(
             owner, f"views={views!r} is a str, give a sequence of names", site, field="views"
         )
     names = list(views)
     for name in names:
         if name not in VIEWS:
-            raise _refused(
+            raise refused(
                 owner,
                 f"unknown view {name!r}, give one of {', '.join(VIEWS)}",
                 site,
@@ -202,9 +202,9 @@ def pictures(
                 known=list(VIEWS),
             )
     if len(set(names)) != len(names):
-        raise _refused(owner, f"views={names} has a name two times", site, field="views")
+        raise refused(owner, f"views={names} has a name two times", site, field="views")
     if not (out / "index.json").is_file():
-        raise _refused(
+        raise refused(
             owner,
             f"{out} has no index.json; write the mesh first with hs.export.paraview",
             site,
@@ -212,7 +212,7 @@ def pictures(
         )
     pvpython = shutil.which("pvpython")
     if pvpython is None:
-        raise _refused(
+        raise refused(
             owner,
             "pvpython is not on the PATH; install ParaView and put its bin folder on the PATH",
             site,
@@ -233,11 +233,11 @@ def pictures(
             command, capture_output=True, text=True, timeout=_TIMEOUT_S, check=False
         )
     except subprocess.TimeoutExpired:
-        raise _refused(
+        raise refused(
             owner, f"pvpython ran longer than {_TIMEOUT_S:g} s", site, field="pvpython"
         ) from None
     if run.returncode != 0:
-        raise _refused(
+        raise refused(
             owner,
             f"pvpython failed with exit code {run.returncode}:\n{run.stderr.strip()}",
             site,
@@ -247,7 +247,7 @@ def pictures(
         )
     missing = [path.name for path in files if not path.is_file()]
     if missing:
-        raise _refused(
+        raise refused(
             owner,
             f"pvpython did not write {', '.join(missing)}:\n{run.stderr.strip()}",
             site,

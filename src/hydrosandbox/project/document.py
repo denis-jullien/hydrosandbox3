@@ -503,14 +503,30 @@ def identity(doc: Mapping[str, Any]) -> str:
     return hashlib.sha256(_canonical(body).encode()).hexdigest()[:16]
 
 
-def compare(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
+def compare(old: object, new: object) -> list[str]:
     """One line per difference between two documents: `path: old -> new`.
+
+    Give two documents, or two objects that `to_document` accepts (two `Vessel`s, two
+    `MeshPlan`s); the objects are compared by their documents. A document and an object, or an
+    object with no document form, raise `InvalidDefinition`.
 
     Numbers compare and print as in `identity` (`parts[body].mass_kg: 70 -> 73`). A key or a
     named list item on one side only gives `path: added` or `path: removed`. `declared_at` is
     not compared. Mapping keys come in sorted order; named list items in the order of `old`,
     then the new names.
     """
+    documents = (isinstance(old, Mapping), isinstance(new, Mapping))
+    if documents[0] != documents[1]:
+        kinds = " and ".join(
+            "a document" if is_document else f"a {type(item).__name__}"
+            for item, is_document in zip((old, new), documents, strict=True)
+        )
+        raise InvalidDefinition(
+            f"compare: {kinds}; give two documents or two definition objects",
+            data={"old": type(old).__name__, "new": type(new).__name__},
+        )
+    if not documents[0]:
+        old, new = to_document(old), to_document(new)
     lines: list[str] = []
     _diff(old, new, "", lines)
     return lines

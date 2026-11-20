@@ -1,20 +1,120 @@
 # tests/test_import_boundary.py
 import ast
+import sys
 from pathlib import Path
 
 FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol", "vtk", "pyvista"}
 ALLOWED_THIRD_PARTY = {"numpy"}
 
+# Paths from this file, so that the test reads the package from any working folder.
+SRC = Path(__file__).resolve().parents[1] / "src"
+PACKAGE = SRC / "hydrosandbox"
+
+
+def _modules():
+    """(module name, path) of each module of the package. Fails if there is none."""
+    found = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        parts = list(path.relative_to(SRC).with_suffix("").parts)
+        if parts[-1] == "__init__":
+            parts.pop()
+        found.append((".".join(parts), path))
+    assert len(found) > 20, f"only {len(found)} modules under {PACKAGE}"
+    return found
+
+
+def _imports(module, path):
+    """(imported module, imported names, in a function) for each import of `module`, function-level
+    imports included. A relative import is made absolute."""
+    tree = ast.parse(path.read_text())
+    in_function = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            in_function.update(id(inner) for inner in ast.walk(node) if inner is not node)
+    package = module if path.name == "__init__.py" else module.rpartition(".")[0]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name, [], id(node) in in_function
+        elif isinstance(node, ast.ImportFrom):
+            name = node.module or ""
+            if node.level:
+                base = package.split(".")[: len(package.split(".")) - node.level + 1]
+                name = ".".join([*base, name] if name else base)
+            yield name, [alias.name for alias in node.names], id(node) in in_function
+
+
 def test_core_imports_only_numpy_and_stdlib():
-    import sys
     bad = []
-    for path in Path("src/hydrosandbox").rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
-                    [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
-            for name in names:
-                top = name.partition(".")[0]
-                if top in FORBIDDEN or (top not in sys.stdlib_module_names
-                                        and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
-                    bad.append(f"{path}: {name}")
+    for module, path in _modules():
+        for name, _, _ in _imports(module, path):
+            top = name.partition(".")[0]
+            if top in FORBIDDEN or (top not in sys.stdlib_module_names
+                                    and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
+                bad.append(f"{path}: {name}")
     assert not bad, "\n".join(bad)
+
+
+# Added in the fix wave: the direction of the imports (design §5) and no private name across modules.
+
+LAYERS = {
+    # base: no import of a higher layer
+    "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
+    "handles": 0, "units": 0,
+    "definition": 1,
+    "mesh": 2,
+    "export": 3, "project": 3,          # one layer, and neither imports the other
+    "describe": 4,
+    "cli": 5,
+    "": 6,                              # hydrosandbox/__init__.py: the public surface
+}
+
+EXCEPTIONS = {
+    # `Vessel.id` and `MeshPlan.id` call the identity of the document module, inside the property.
+    ("hydrosandbox.definition.vessel", "hydrosandbox.project.document"),
+    ("hydrosandbox.mesh.plan", "hydrosandbox.project.document"),
+}
+
+
+def _component(module):
+    rest = module.removeprefix("hydrosandbox").removeprefix(".")
+    return rest.partition(".")[0]
+
+
+def test_each_import_goes_down_the_layer_table():
+    bad, used = [], set()
+    for module, path in _modules():
+        source = _component(module)
+        assert source in LAYERS, f"{module} is not in the layer table"
+        for name, _, in_function in _imports(module, path):
+            if name != "hydrosandbox" and not name.startswith("hydrosandbox."):
+                continue
+            target = _component(name)
+            if source == "" or target == source:
+                continue                            # the top, or inside one package
+            if (module, name) in EXCEPTIONS and in_function:
+                used.add((module, name))
+                continue
+            if target == "" or LAYERS[target] > LAYERS[source] or (
+                LAYERS[target] == LAYERS[source] and LAYERS[source] > 0
+            ):
+                bad.append(f"{module} ({source}, layer {LAYERS[source]}) imports {name} "
+                           f"({target or 'hydrosandbox'}, layer {LAYERS[target]})")
+    assert not bad, "\n".join(bad)
+    assert used == EXCEPTIONS, f"an exception is not used any more: {EXCEPTIONS - used}"
+
+
+def test_no_module_imports_a_private_name_of_another_module():
+    bad = []
+    for module, path in _modules():
+        for name, names, _ in _imports(module, path):
+            if not name.startswith("hydrosandbox"):
+                continue
+            private = [n for n in names if n.startswith("_") and not n.startswith("__")]
+            if private:
+                bad.append(f"{module}: from {name} import {', '.join(private)}")
+    assert not bad, "\n".join(bad)
+    suppressed = [f"{path}:{k}" for _, path in _modules()
+                  for k, line in enumerate(path.read_text().splitlines(), start=1)
+                  if "pyright: ignore[reportPrivateUsage]" in line]
+    assert not suppressed, "\n".join(suppressed)

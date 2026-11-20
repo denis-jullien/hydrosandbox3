@@ -31,9 +31,8 @@ from itertools import pairwise
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox.definition._checks import _refused  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox._checks import refused
 from hydrosandbox.definition.parts import Flap, Foil, LiftingPart
-from hydrosandbox.definition.vessel import _flaps  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.mesh.plan import (
     PartPlan,
@@ -43,7 +42,7 @@ from hydrosandbox.mesh.plan import (
     station_eta,
 )
 
-_SAME_ETA = 1e-9
+SAME_ETA = 1e-9
 """Two break points nearer than this in `eta` are one break point."""
 
 STRIP_LIMIT = 2000
@@ -110,8 +109,6 @@ class LatticeMesh:
 def lattice(part: LiftingPart, plan: PartPlan) -> LatticeMesh:
     """Make the vortex lattice of `part` with the counts of `plan`."""
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
-    if isinstance(part, Foil):
-        _flaps(part)
     x_over_c, hinge_index = _chordwise(part, plan, flaps)
     eta = _spanwise(part, plan, flaps)
     nodes, upper = _mean_surface(part, eta, x_over_c)
@@ -157,7 +154,7 @@ def _chordwise(
     if not flaps:
         return np.linspace(0.0, 1.0, count + 1), -1
     if count < 2:
-        raise _refused(
+        raise refused(
             part_owner(part),
             f"chordwise={count}: a part with flaps needs chordwise >= 2 to put the hinge on a "
             "ring edge",
@@ -177,7 +174,7 @@ def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDA
     breaks = [float(value) for value in station_eta(part)]
     for item in flaps:
         for value in (item.eta_from, item.eta_to):
-            if min(abs(value - known) for known in breaks) > _SAME_ETA:
+            if min(abs(value - known) for known in breaks) > SAME_ETA:
                 breaks.append(value)
     breaks.sort()
     mean_m = mean_chord_m(part)
@@ -200,7 +197,7 @@ def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDA
             )
     needed = sum(estimates) if not spacings else sum(spacing.size - 1 for spacing in spacings)
     if needed > STRIP_LIMIT:
-        raise _refused(
+        raise refused(
             part_owner(part),
             f"about {needed:.4g} spanwise strips are needed (span {span_m:.4g} m, mean chord "
             f"{mean_m:.4g} m, widest ring {widest_m:.4g} m); the limit is {STRIP_LIMIT} "
@@ -270,7 +267,7 @@ def _mean_surface(
 
     The camber comes from the airfoil of the nearer section.
     """
-    edge, chord, c, upper, nearer = _station_axes(part, eta)
+    edge, chord, c, upper, nearer = station_axes(part, eta)
     sections = part.sections
     camber = np.array([sections[k].airfoil.camber(x_over_c) for k in nearer], dtype=np.float64)
     nodes = edge[:, None, :] + chord[:, None, None] * (
@@ -279,7 +276,7 @@ def _mean_surface(
     return nodes, upper
 
 
-def _station_axes(
+def station_axes(
     part: LiftingPart, eta: NDArray[np.float64]
 ) -> tuple[
     NDArray[np.float64],
@@ -314,7 +311,7 @@ def _station_axes(
     along = np.diff(edges, axis=0) @ s
     if not np.all(along > 0.0):
         k = int(np.argmin(along))
-        raise _refused(
+        raise refused(
             owner,
             f"sections {k} and {k + 1}: the segment between them does not go along the span "
             "direction s (from the first section to the last), so the surface folds back on "
