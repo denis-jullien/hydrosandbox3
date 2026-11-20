@@ -56,3 +56,70 @@ def read_vtp(path):
         "point": {a.get("Name"): values(a) for a in find(piece, "PointData")},
         "types": {a.get("Name"): a.get("type") for a in piece.iter("DataArray")},
     }
+
+
+# Added in the fix wave: a second fixture, a vessel as a user writes it (review recommendation).
+# A tapered, swept and twisted main foil (NACA 4412) with two flaps on part of the span, a raked
+# mast that stands on the root of the foil, a pod and a point mass on a fixed frame, and an aft
+# elevator and rudder on a revolute pitch joint. One airfoil per part and no dihedral: the two
+# limits of this stage (see `hs.Section`). Its gates pass at dt 0.005 s, 6 m/s, 4 to 10 m/s.
+
+USER_PLAN = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
+
+
+class UserParts(NamedTuple):
+    body: hs.RigidBody
+    main_foil: hs.Foil
+    mast: hs.Strut
+    elevator: hs.Foil
+    rudder: hs.Strut
+    nacelle: hs.Pod
+    battery: hs.PointMass
+    flap_port: hs.Servo
+    flap_stbd: hs.Servo
+    pitch: hs.Servo
+
+
+def user_boat():
+    naca4412 = hs.Airfoil.naca4("4412")
+    naca0012 = hs.Airfoil.naca4("0012")
+    body = hs.RigidBody("body", mass_kg=85.0, cg_m=(-0.2, 0.0, -0.1),
+                        inertia_cg_kgm2=((12.0, 0.0, 0.5), (0.0, 30.0, 0.0), (0.5, 0.0, 32.0)))
+    flap_port = hs.Servo("flap_port", time_constant_s=0.04, limits_rad=(-0.3, 0.3))
+    flap_stbd = hs.Servo("flap_stbd", time_constant_s=0.04, limits_rad=(-0.3, 0.3))
+    pitch = hs.Servo("pitch", time_constant_s=0.06, limits_rad=(-0.2, 0.2))
+
+    frames = hs.FrameTree()
+    fuselage = frames.fixed("fuselage", at_m=(0.0, 0.0, 0.6),
+                            rotation=((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
+    tail = frames.revolute("tail", at_m=(-0.9, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=pitch.angle)
+
+    main_foil = hs.Foil(
+        "main_foil",
+        sections=(
+            hs.Section((-0.10, -0.45, 0.6), 0.08, naca4412, twist_rad=-0.02),
+            hs.Section((0.0, 0.0, 0.6), 0.16, naca4412, twist_rad=0.02),
+            hs.Section((-0.10, 0.45, 0.6), 0.08, naca4412, twist_rad=-0.02),
+        ),
+        flaps=(
+            hs.Flap(flap_port.angle, hinge_x_over_c=0.7, eta_from=0.1, eta_to=0.4),
+            hs.Flap(flap_stbd.angle, hinge_x_over_c=0.7, eta_from=0.6, eta_to=0.9),
+        ),
+    )
+    # The mast is raked 4 cm forward at the top. Its foot ends about 3 mm above the highest
+    # point of the twisted camber line of the foil root under it (z = 0.5948 at x/c 0.3 to 0.4).
+    mast = hs.Strut("mast", sections=(hs.Section((0.03, 0.0, 0.0), 0.10, naca0012),
+                                      hs.Section((-0.01, 0.0, 0.592), 0.10, naca0012)))
+    elevator = hs.Foil("elevator", sections=(
+        hs.Section((-0.9, -0.2, 0.6), 0.07, naca0012),
+        hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012),
+        hs.Section((-0.9, 0.2, 0.6), 0.07, naca0012),
+    ), frame=tail)
+    rudder = hs.Strut("rudder", sections=(hs.Section((-0.9, 0.0, 0.0), 0.07, naca0012),
+                                          hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012)), frame=tail)
+    nacelle = hs.Pod("nacelle", nose_m=(0.12, 0.0, 0.62),
+                     stations=((0.0, 0.0), (0.04, 0.025), (0.25, 0.025), (0.32, 0.0)), frame=fuselage)
+    battery = hs.PointMass("battery", mass_kg=4.0, position_m=(0.0, 0.0, 0.62), frame=fuselage)
+    parts = UserParts(body, main_foil, mast, elevator, rudder, nacelle, battery,
+                      flap_port, flap_stbd, pitch)
+    return hs.Vessel("user", parts, frames=frames)

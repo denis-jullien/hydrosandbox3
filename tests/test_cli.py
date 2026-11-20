@@ -258,3 +258,16 @@ def test_new_reference_writes_a_site_with_a_meaning(tmp_path, capsys):
         assert sites and all(line.strip().rstrip(",") == '"declared_at": "hs new-reference"' for line in sites)
     project = hs.Project.load(boat)
     assert project.vessel.id == hs.reference_boat().id and project.vessel.parts.body.declared_at == "hs new-reference"
+
+
+# Added in the fix wave: a fault that is not an HsError is a bug and is not caught.
+
+def test_a_fault_that_is_not_an_hs_error_raises_out_of_main(tmp_path, capsys, monkeypatch):
+    from hydrosandbox import cli
+    boat = _new(tmp_path, capsys)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a bug")
+    monkeypatch.setattr(cli, "describe", broken)
+    with pytest.raises(RuntimeError, match="a bug"):
+        main(["describe", str(boat)])

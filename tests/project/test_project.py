@@ -154,3 +154,48 @@ def test_load_names_a_file_that_is_not_utf8(tmp_path):
         with pytest.raises(InvalidDefinition, match=rf"{name.replace('.', r'\.')}: not UTF-8") as caught:
             hs.Project.load(folder)
         assert caught.value.data["file"] == str(path)
+
+
+# Added in the fix wave: a small document fuzz (review recommendation). One wrong value in each
+# field shape of the reference vessel document (the four wrong values in turn) gives an HsError
+# through Project.load, or loads; never another exception.
+
+def _shapes(node, path=(), shape=()):
+    """(path, shape) of each field: the shape names a list item by the type of its record, so
+    the sections of a foil and the joints of the tree are reached. A list of values (airfoil
+    points, a vector) gives its first item only."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key != "declared_at":
+                yield (*path, key), (*shape, key)
+                yield from _shapes(value, (*path, key), (*shape, key))
+    elif isinstance(node, list):
+        for index, item in enumerate(node if node and isinstance(node[0], dict) else node[:1]):
+            kind = item.get("type", "#") if isinstance(item, dict) else "#"
+            yield (*path, index), (*shape, kind)
+            yield from _shapes(item, (*path, index), (*shape, kind))
+
+
+def test_a_wrong_value_in_any_field_gives_an_hs_error_and_no_other_exception(tmp_path):
+    import json
+
+    from hydrosandbox.errors import HsError
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    hs.Project(v, plan).save(tmp_path)
+    base = json.loads((tmp_path / "vessel.json").read_text())
+    paths = list({shape: path for path, shape in _shapes(base)}.values())
+    wrong = [None, True, "x", {"type": "Frame", "name": "body"}]
+    refused = 0
+    for k, path in enumerate(paths):
+        doc = json.loads(json.dumps(base))
+        node = doc
+        for key in path[:-1]:
+            node = node[key]
+        node[path[-1]] = wrong[k % len(wrong)]
+        (tmp_path / "vessel.json").write_text(json.dumps(doc))
+        try:
+            hs.Project.load(tmp_path)
+        except HsError:
+            refused += 1
+    assert len(paths) > 100 and refused > 0.9 * len(paths)

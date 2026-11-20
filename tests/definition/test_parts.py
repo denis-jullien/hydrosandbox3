@@ -80,3 +80,15 @@ def test_a_foil_refuses_flaps_with_two_hinges_or_an_overlap_by_itself():
         hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap(servo.angle, hinge_x_over_c=0.7, eta_from=0.6)))
     with pytest.raises(InvalidDefinition, match=r"foil 'f': the flaps at eta \(0, 0.6\) and \(0.5, 1\) overlap"):
         hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.5)))
+
+
+# Added in the fix wave: equality by value (deferred line 19).
+
+def test_a_foil_from_lists_equals_and_hashes_as_a_foil_from_tuples():
+    servo = hs.Servo("s", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
+    flap = hs.Flap(servo.angle, hinge_x_over_c=0.75)
+    lists = hs.Foil("f", sections=[hs.Section([0.0, -0.4, 0.45], 0.10, AF), hs.Section([0.0, 0.4, 0.45], 0.10, AF)],  # type: ignore[arg-type]
+                    flaps=[flap])  # type: ignore[arg-type]
+    tuples = hs.Foil("f", sections=(S0, S1), flaps=(flap,), declared_at="elsewhere.py:1")
+    assert lists == tuples and hash(lists) == hash(tuples) and lists.declared_at != tuples.declared_at
+    assert isinstance(lists.sections, tuple) and lists.sections[0].le_m == (0.0, -0.4, 0.45)

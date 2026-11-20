@@ -201,3 +201,16 @@ def test_a_very_small_ring_aspect_gives_the_strip_limit_error():
         lattice(flat(), hs.PartPlan(chordwise=4, max_ring_aspect=0.001))
     lat = lattice(flat(), hs.PartPlan(chordwise=4, max_ring_aspect=0.02, tip_cosine=False))
     assert 1600 <= lat.eta.size - 1 <= 1601                     # 0.8 m / (0.02 x 0.1 / 4 m), round-off
+
+
+# Added in the fix wave: a swept part, by value at one ring (review minor 22).
+
+def test_a_swept_foil_by_value_at_one_ring():
+    swept = hs.Foil("swept", sections=(hs.Section((0.0, 0.0, 0.45), 0.10, AF),
+                                       hs.Section((-0.2, 0.4, 0.45), 0.10, AF)))   # tip 0.2 m aft
+    lat = lattice(swept, hs.PartPlan(chordwise=4, tip_cosine=False))
+    assert np.allclose(lat.eta, np.arange(6) / 5)                  # 0.447 m / 0.1 m: 5 strips
+    assert np.allclose(lat.nodes[1, 2], [-0.09, 0.08, 0.45])       # LE (-0.04, 0.08), 2 panels of 0.025 aft
+    assert np.allclose(lat.ring_nodes[1, 2], [-0.09625, 0.08, 0.45])   # a quarter panel aft
+    assert np.allclose(lat.collocation[1, 2], [-0.12875, 0.12, 0.45])  # mid strip, 2.75 panels aft
+    assert np.allclose(lat.normals[1, 2], [0.0, 0.0, -1.0])
