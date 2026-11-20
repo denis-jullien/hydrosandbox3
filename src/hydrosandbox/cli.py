@@ -3,7 +3,8 @@
 Commands:
 
 - `hs new-reference <folder>`: write the reference boat project (`dt_s` 0.005 s, reference
-  speed 6 m/s, speed range 4 to 10 m/s). Refuse a folder that holds a project file already.
+  speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
+  `hs new-reference`. Refuse a folder that holds a project file already.
 - `hs describe <folder>`: the description of the vessel and its mesh plan.
 - `hs check <folder>`: make the mesh and print the gate report.
 - `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the
@@ -26,7 +27,7 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NoReturn, cast
 
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.describe import describe
@@ -35,6 +36,7 @@ from hydrosandbox.export.paraview import paraview
 from hydrosandbox.export.pictures import pictures
 from hydrosandbox.mesh.mesh import mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import PLAN_FILE, VESSEL_FILE, Project
 from hydrosandbox.project.typegen import typed_module
 
@@ -42,6 +44,8 @@ REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
 REFERENCE_SPEED_RANGE_MS = (4.0, 10.0)
 """The mesh plan settings of `hs new-reference`."""
+REFERENCE_SITE = "hs new-reference"
+"""The declaration site of each record of a project that `hs new-reference` writes."""
 
 SUCCESS, GATE_FAILED, ERROR = 0, 1, 2
 """The exit codes."""
@@ -142,12 +146,14 @@ def _new_reference(args: argparse.Namespace) -> int:
             "(hs new-reference does not overwrite a project)",
             data={"folder": str(folder), "present": present},
         )
-    vessel = reference_boat()
-    plan = MeshPlan.for_vessel(
-        vessel,
-        dt_s=REFERENCE_DT_S,
-        reference_speed_ms=REFERENCE_SPEED_MS,
-        speed_range_ms=REFERENCE_SPEED_RANGE_MS,
+    vessel = _sited(reference_boat())
+    plan = _sited(
+        MeshPlan.for_vessel(
+            vessel,
+            dt_s=REFERENCE_DT_S,
+            reference_speed_ms=REFERENCE_SPEED_MS,
+            speed_range_ms=REFERENCE_SPEED_RANGE_MS,
+        )
     )
     Project(vessel, plan).save(folder)
     files = [str(folder / VESSEL_FILE), str(folder / PLAN_FILE)]
@@ -156,6 +162,24 @@ def _new_reference(args: argparse.Namespace) -> int:
     else:
         print("\n".join(files))
     return SUCCESS
+
+
+def _sited[T](obj: T) -> T:
+    """`obj` made again from its document, with each `declared_at` set to `REFERENCE_SITE` (the
+    line of the launcher script means nothing in a project file)."""
+
+    def site(value: object) -> object:
+        if isinstance(value, dict):
+            record = cast(dict[str, object], value)
+            return {
+                key: REFERENCE_SITE if key == "declared_at" else site(item)
+                for key, item in record.items()
+            }
+        if isinstance(value, list):
+            return [site(item) for item in cast(list[object], value)]
+        return value
+
+    return cast(T, from_document(cast(dict[str, Any], site(to_document(obj)))))
 
 
 def _describe(args: argparse.Namespace) -> int:

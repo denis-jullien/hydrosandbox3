@@ -6,7 +6,9 @@ Each check raises with the owner, the field, the value and the declaration site.
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Sequence
+from typing import cast
 
 import numpy as np
 
@@ -32,11 +34,23 @@ def _name(kind: str, name: object, site: str) -> None:
         )
 
 
+def _is_real(value: object) -> bool:
+    """True for an `int`, a `float` or a NumPy real scalar; False for a `bool`, a text and any
+    other type."""
+    return isinstance(value, numbers.Real) and not isinstance(value, bool | np.bool_)
+
+
 def _real(owner: str, label: str, value: object, site: str) -> float:
-    try:
-        number = float(value)  # pyright: ignore[reportArgumentType]
-    except TypeError, ValueError:
-        number = math.nan
+    """`value` as a finite float. A `bool`, a text and any type that is not a real number are
+    refused: `True` is not 1 kg and `"70"` is not 70 kg."""
+    if not _is_real(value):
+        raise _refused(
+            owner,
+            f"{label}={value!r} is a {type(value).__name__}, give a real number (int or float)",
+            site,
+            field=label,
+        )
+    number = float(cast(numbers.Real, value))
     if not math.isfinite(number):
         raise _refused(owner, f"{label}={value!r} is not a finite number", site, field=label)
     return number

@@ -50,3 +50,49 @@ def test_lednicer_count_must_match_its_block(tmp_path):
                    + "\n".join("%.8f %.8f" % p for p in a.lower) + "\n")  # noqa: UP031
     with pytest.raises(InvalidGeometry, match="count"):
         Airfoil.from_dat(led)
+
+
+# Added in the fix wave: the Airfoil constructor checks its values (review issue 8).
+
+def test_an_airfoil_made_from_arrays_is_hashable_and_has_a_document():
+    import json
+
+    import hydrosandbox as hs
+    from hydrosandbox.project.document import to_document
+    a = Airfoil.naca4("0012")
+    b = Airfoil("NACA 0012", np.array(a.upper), np.array(a.lower))  # type: ignore[arg-type]
+    assert b == a and hash(b) == hash(a) and isinstance(b.upper, tuple) and isinstance(b.upper[0][0], float)
+    section = hs.Section((0.0, 0.0, 0.0), 0.1, b)
+    assert hash(section) == hash(hs.Section((0.0, 0.0, 0.0), 0.1, a))
+    assert json.loads(json.dumps(to_document(section)))["airfoil"]["upper"][0] == list(a.upper[0])
+
+
+@pytest.mark.parametrize("name", [5, None, "", "  ", ["NACA"]])
+def test_an_airfoil_name_must_be_a_text(name):
+    from hydrosandbox.errors import InvalidDefinition
+    a = Airfoil.naca4("0012")
+    with pytest.raises(InvalidDefinition, match="airfoil name .* is not a text"):
+        Airfoil(name, a.upper, a.lower)
+
+
+@pytest.mark.parametrize("upper", ["abc", 3.0, [(0.0, 0.0), "ab", (1.0, 0.0)], [(0.0, 0.0), (0.5, True), (1.0, 0.0)],
+                                   [(0.0, 0.0), (0.5,), (1.0, 0.0)]])
+def test_point_data_of_a_wrong_type_is_an_invalid_definition(upper):
+    import hydrosandbox as hs
+    from hydrosandbox.errors import InvalidDefinition
+    with pytest.raises(InvalidDefinition, match="airfoil 'x': upper"):
+        Airfoil("x", upper, Airfoil.naca4("0012").lower)
+    with pytest.raises(InvalidDefinition, match="airfoil 'x': upper"):
+        Airfoil("x", [(0.0, 0.0), hs.BODY, (1.0, 0.0)], Airfoil.naca4("0012").lower)  # type: ignore[list-item]
+
+
+def test_the_two_surfaces_start_at_one_point_and_x_increases():
+    a = Airfoil.naca4("0012")
+    moved = ((-1.0, a.upper[0][1]), *a.upper[1:])
+    with pytest.raises(InvalidGeometry, match="do not start at the same point"):
+        Airfoil("x", moved, a.lower)
+    back = (a.lower[0], a.lower[2], a.lower[1], *a.lower[3:])
+    with pytest.raises(InvalidGeometry, match="x does not increase at lower point 2"):
+        Airfoil("x", a.upper, back)
+    with pytest.raises(InvalidGeometry, match="1 point"):
+        Airfoil("x", a.upper[:1], a.lower)

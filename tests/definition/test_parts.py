@@ -1,4 +1,5 @@
 # tests/definition/test_parts.py
+import numpy as np
 import pytest
 
 import hydrosandbox as hs
@@ -52,3 +53,19 @@ def test_a_pod_refuses_a_radius_of_zero_inside_and_accepts_it_at_the_ends():
     with pytest.raises(InvalidDefinition, match=r"stations\[2\]: radius 0 at x 0.2 inside the pod.*test_parts.py"):
         hs.Pod("pod", nose_m=(0.1, 0.0, 0.45),
                stations=((0.0, 0.0), (0.05, 0.02), (0.2, 0.0), (0.3, 0.02), (0.4, 0.0)))
+
+
+# Added in the fix wave: the number check refuses a bool and a text (review issue 8).
+
+@pytest.mark.parametrize("value", [True, False, "70", "1.0", np.bool_(True), None, [70.0]])
+def test_a_number_field_refuses_a_bool_a_text_and_other_types(value):
+    with pytest.raises(InvalidDefinition, match="mass_kg=.* give a real number"):
+        hs.RigidBody("b", mass_kg=value, cg_m=(0, 0, 0), inertia_cg_kgm2=((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+    with pytest.raises(InvalidDefinition, match="le_m=.* give a real number"):
+        hs.Section((0.0, value, 0.0), 0.1, AF)
+
+
+def test_integers_and_numpy_reals_are_numbers():
+    body = hs.RigidBody("b", mass_kg=70, cg_m=(0, np.int64(0), np.float32(0.5)),  # type: ignore[arg-type]
+                        inertia_cg_kgm2=((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+    assert body.mass_kg == 70.0 and isinstance(body.mass_kg, float) and body.cg_m == (0.0, 0.0, 0.5)

@@ -22,12 +22,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
+from hydrosandbox.definition._checks import _is_real  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
 
 Points = tuple[tuple[float, float], ...]
@@ -47,11 +48,24 @@ _LEDNICER_COUNT = 1.5
 class Airfoil:
     """An airfoil section: two surfaces in chord axes, chord length 1.
 
-    `upper` and `lower` start at the same leading-edge point and end at the trailing edge. On
-    each surface, x increases strictly. The leading-edge point is the point of smallest x. For
-    a point loop it is at x = 0. For a cambered NACA section it can be slightly negative
-    (NACA 4412, n = 81: x = -2.94e-4), because the thickness is at right angles to the camber
-    line.
+    The constructor checks and enforces:
+
+    - `name` is a text that is not empty;
+    - `upper` and `lower` are sequences of 2 points or more, each point two real numbers
+      (x/c, y/c), finite; the record keeps them as tuples of tuples of floats, so an airfoil
+      made from arrays is hashable;
+    - the two surfaces start at the same point, the leading-edge point;
+    - on each surface, x increases strictly (so the leading-edge point is the point of
+      smallest x);
+    - the upper surface is above the lower surface from x/c 0.01 to 0.99.
+
+    The surfaces end at the trailing edge, near x = 1: a point loop puts the midpoint of its two
+    end points at x = 1; a NACA section ends at x = 1. The leading-edge point of a point loop is
+    at x = 0. For a cambered NACA section it can be slightly negative (NACA 4412, n = 81:
+    x = -2.94e-4), because the thickness is at right angles to the camber line.
+
+    A wrong type of value raises `InvalidDefinition`; a wrong geometry raises
+    `InvalidGeometry`.
     """
 
     name: str
@@ -59,13 +73,31 @@ class Airfoil:
     lower: Points
 
     def __post_init__(self) -> None:
-        upper = _surface_array(self.name, "upper", self.upper)
-        lower = _surface_array(self.name, "lower", self.lower)
+        site = caller_site()
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise InvalidDefinition(
+                f"airfoil name {self.name!r} is not a text with a character, declared at {site}",
+                data={"name": self.name, "site": site},
+            )
+        upper = _surface_array(self.name, "upper", self.upper, site)
+        lower = _surface_array(self.name, "lower", self.lower, site)
+        if not np.array_equal(upper[0], lower[0]):
+            raise _refused(
+                self.name,
+                f"the surfaces do not start at the same point (lower starts at x="
+                f"{lower[0][0]:.6g}, y={lower[0][1]:.6g})",
+                "upper",
+                0,
+                upper[0],
+                site,
+            )
         fault = _fault(upper, lower)
         if fault is not None:
             reason, side, position = fault
             point = (upper if side == "upper" else lower)[position]
-            raise _refused(self.name, reason, side, position, point, caller_site())
+            raise _refused(self.name, reason, side, position, point, site)
+        object.__setattr__(self, "upper", _points(upper))
+        object.__setattr__(self, "lower", _points(lower))
 
     # Constructors
 
@@ -230,14 +262,36 @@ def _refused(
     )
 
 
-def _surface_array(name: str, side: str, points: Points) -> NDArray[np.float64]:
-    site = caller_site()
-    xy = np.asarray(points, dtype=float)
-    if xy.ndim != 2 or xy.shape[1] != 2 or xy.shape[0] < 2:
+def _surface_array(name: str, side: str, points: object, site: str) -> NDArray[np.float64]:
+    """The points of one surface as an (n, 2) array. A value that is not a sequence of pairs of
+    real numbers raises `InvalidDefinition`; fewer than 2 points raise `InvalidGeometry`."""
+    if isinstance(points, str) or not isinstance(points, Sequence | np.ndarray):
+        raise InvalidDefinition(
+            f"airfoil {name!r}: {side} is a {type(points).__name__}, give a sequence of "
+            f"(x/c, y/c) points, declared at {site}",
+            data={"name": name, "side": side, "site": site},
+        )
+    rows: list[tuple[float, float]] = []
+    for index, point in enumerate(cast(Sequence[object], points)):
+        pair = point if isinstance(point, Sequence | np.ndarray) else None
+        if (
+            pair is None
+            or isinstance(pair, str)
+            or len(pair) != 2
+            or not all(_is_real(value) for value in pair)
+        ):
+            raise InvalidDefinition(
+                f"airfoil {name!r}: {side} point {index} is {point!r}, give two real numbers "
+                f"(x/c, y/c), declared at {site}",
+                data={"name": name, "side": side, "index": index, "site": site},
+            )
+        rows.append((float(pair[0]), float(pair[1])))
+    xy = np.array(rows, dtype=float).reshape(-1, 2)
+    if xy.shape[0] < 2:
         raise InvalidGeometry(
-            f"airfoil {name!r}: {side} surface needs shape (n, 2) with n >= 2, not "
-            f"{xy.shape}, declared at {site}",
-            data={"name": name, "side": side, "shape": xy.shape, "site": site},
+            f"airfoil {name!r}: {side} surface has {xy.shape[0]} point(s), give 2 or more, "
+            f"declared at {site}",
+            data={"name": name, "side": side, "count": xy.shape[0], "site": site},
         )
     bad = np.flatnonzero(~np.isfinite(xy).all(axis=1))
     if bad.size:

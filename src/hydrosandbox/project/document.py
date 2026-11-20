@@ -15,6 +15,13 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 `declared_at` is written. `from_document` gives it back to each record; a record with no
 `declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
 
+The document rule (so that a field added later breaks no saved file and changes no identity):
+
+- `to_document` writes every field: a file says all it knows.
+- On read, a field that has a default in its record is optional; a missing one takes the
+  default. A field with no default is required (`MissingKeys`). An unknown field is refused.
+- `identity` does not read a field that is at its default value.
+
 Paths name a place in a document: `parts[body].mass_kg`. A list of records that each have a
 different `name` is indexed by the name; a list of joints by the frame name; the plans of a
 mesh plan by the part name; any other list by the position.
@@ -39,7 +46,9 @@ from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 
 FORMAT_VERSION = 1
 """The format of a vessel document and of a mesh plan document that this version writes and
-reads."""
+reads. A change of the default value of a record field needs a new format: a document without
+the field, and the identity of each document with the field at its default, then mean another
+value."""
 
 _SITE = "declared_at"
 _NO_SITE = "document"
@@ -63,6 +72,12 @@ _RECORDS: dict[str, type] = {
 """The records that convert field by field: type name to class."""
 
 _TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
+
+
+def _has_default(item: dataclasses.Field[Any]) -> bool:
+    return (
+        item.default is not dataclasses.MISSING or item.default_factory is not dataclasses.MISSING
+    )
 _KINDS = ("fixed", "revolute")
 
 
@@ -161,15 +176,19 @@ def _decode(doc: object, path: str) -> Any:
             data={"path": path, "type": kind},
         )
     cls = _RECORDS[kind]
+    fields = [item for item in dataclasses.fields(cls) if item.name != _SITE]
     names = [item.name for item in dataclasses.fields(cls)]
-    required = [name for name in names if name != _SITE]
-    optional = [_SITE] if _SITE in names else []
+    required = [item.name for item in fields if not _has_default(item)]
+    optional = [item.name for item in fields if _has_default(item)]
+    if _SITE in names:
+        optional.append(_SITE)
     if cls is MeshPlan:  # the format is required at the top level only
         if not path or "format" in record:
             _format(record, path, "mesh plan")
         optional.append("format")
     _keys(record, path, required, optional)
-    values = {name: _plain(record[name], _child(path, name)) for name in required}
+    given = [item.name for item in fields if item.name in record]
+    values = {name: _plain(record[name], _child(path, name)) for name in given}
     if _SITE in names:
         values[_SITE] = _site(record, path)
     return _built(path, lambda: cls(**values))
@@ -431,8 +450,22 @@ def _number(value: float) -> str:
     return str(int(rounded)) if rounded.is_integer() else text
 
 
+def _default_texts(kind: object) -> Mapping[str, str]:
+    """The canonical text of the default of each field of the record type `kind` that has a
+    plain default (not `declared_at`); empty for a type that is not a record."""
+    cls = _RECORDS.get(kind) if isinstance(kind, str) else None
+    if cls is None:
+        return {}
+    return {
+        item.name: _canonical(_value(item.default))
+        for item in dataclasses.fields(cls)
+        if item.name != _SITE and item.default is not dataclasses.MISSING
+    }
+
+
 def _canonical(value: object) -> str:
-    """Canonical text: keys sorted, numbers by `_number`, `declared_at` removed at all depths."""
+    """Canonical text: keys sorted, numbers by `_number`, `declared_at` removed at all depths, and
+    in a record each field at its default value removed."""
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -443,8 +476,10 @@ def _canonical(value: object) -> str:
         return json.dumps(value)
     if isinstance(value, Mapping):
         record = cast(Mapping[str, object], value)
-        keys = sorted(str(key) for key in record if key != _SITE)
-        return "{" + ",".join(f"{json.dumps(key)}:{_canonical(record[key])}" for key in keys) + "}"
+        defaults = _default_texts(record.get("type"))
+        texts = {str(key): _canonical(item) for key, item in record.items() if key != _SITE}
+        keys = sorted(key for key, text in texts.items() if defaults.get(key) != text)
+        return "{" + ",".join(f"{json.dumps(key)}:{texts[key]}" for key in keys) + "}"
     if isinstance(value, list | tuple):
         items = cast(Sequence[object], value)
         return "[" + ",".join(_canonical(item) for item in items) + "]"
@@ -460,8 +495,9 @@ def identity(doc: Mapping[str, Any]) -> str:
     """16 hex digits of the SHA-256 of the canonical text of `doc`.
 
     The canonical text has the keys sorted and each float with 9 significant digits; a float
-    with an integer value is the integer. `declared_at` (at all depths) and the top-level
-    `format` are not part of it.
+    with an integer value is the integer. `declared_at` (at all depths), the top-level `format`
+    and each record field at its default value are not part of it. So a document without an
+    optional field and the same document with the field at its default have one identity.
     """
     body = {key: value for key, value in doc.items() if key != "format"}
     return hashlib.sha256(_canonical(body).encode()).hexdigest()[:16]

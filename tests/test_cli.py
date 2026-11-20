@@ -229,3 +229,32 @@ def test_a_file_that_is_not_utf8(tmp_path, capsys):
     error = json.loads(out)["error"]
     assert code == 2 and err == "" and error["kind"] == "InvalidDefinition"
     assert error["data"]["file"] == str(boat / "vessel.json")
+
+
+# Added in the fix wave: a record in place of point data, and the site of hs new-reference.
+
+@pytest.mark.parametrize("where", ["surface", "point"])
+def test_a_record_in_place_of_airfoil_points_is_an_error_not_a_traceback(tmp_path, capsys, where):
+    boat = _new(tmp_path, capsys)
+    vessel = json.loads((boat / "vessel.json").read_text())
+    airfoil = vessel["parts"][1]["sections"][0]["airfoil"]
+    record = {"type": "Frame", "name": "body"}
+    if where == "surface":
+        airfoil["upper"] = record
+    else:
+        airfoil["upper"][3] = record
+    (boat / "vessel.json").write_text(json.dumps(vessel))
+    code, out, _ = run_all(capsys, "--json", "check", str(boat))
+    error = json.loads(out)["error"]
+    assert code == 2 and error["kind"] == "InvalidDefinition"
+    assert error["data"]["path"] == "parts[front_foil].sections[0].airfoil"
+
+
+def test_new_reference_writes_a_site_with_a_meaning(tmp_path, capsys):
+    boat = _new(tmp_path, capsys)
+    for name in ("vessel.json", "mesh_plan.json"):
+        text = (boat / name).read_text()
+        sites = [line for line in text.splitlines() if '"declared_at"' in line]
+        assert sites and all(line.strip().rstrip(",") == '"declared_at": "hs new-reference"' for line in sites)
+    project = hs.Project.load(boat)
+    assert project.vessel.id == hs.reference_boat().id and project.vessel.parts.body.declared_at == "hs new-reference"

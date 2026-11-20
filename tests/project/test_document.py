@@ -307,3 +307,74 @@ def _plain_nested(doc):
     from hydrosandbox.project.document import _plain  # pyright: ignore[reportPrivateUsage]
 
     return _plain(doc, "inner")
+
+
+# Added in the fix wave: the document rule (review issue 7) and the number check (issue 8).
+
+def _sections(doc):
+    for part in doc["parts"]:
+        yield from part.get("sections", [])
+
+
+def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
+    v = hs.reference_boat()
+    doc = to_document(v)
+    short = copy.deepcopy(doc)
+    for section in _sections(short):
+        del section["twist_rad"]
+    for part in short["parts"]:
+        part.pop("frame", None)                          # the elevator and the rudder lose aft_yaw
+    back = from_document(short)
+    assert back.parts.elevator.frame == hs.BODY and back.parts.front_foil.sections[0].twist_rad == 0.0
+    assert identity(short) != v.id                         # the frame of the elevator is not its default
+    for part in short["parts"]:
+        part["frame"] = {"type": "Frame", "name": "body"}
+    no_twist = copy.deepcopy(doc)
+    for section in _sections(no_twist):
+        del section["twist_rad"]
+    assert identity(no_twist) == v.id == from_document(no_twist).id
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan_doc = to_document(plan)
+    del plan_doc["step_ratio_limits"]
+    for _, part_plan in plan_doc["plans"]:
+        del part_plan["max_ring_aspect"], part_plan["tip_cosine"]
+    assert from_document(plan_doc) == plan and identity(plan_doc) == plan.id
+    required = copy.deepcopy(doc); del required["parts"][1]["sections"][0]["chord_m"]
+    with pytest.raises(MissingKeys, match=r"sections\[0\]: missing field\(s\) chord_m"):
+        from_document(required)
+
+
+def test_a_new_field_with_a_default_changes_no_identity(monkeypatch):
+    import dataclasses
+
+    from hydrosandbox.project import document
+    v = hs.reference_boat()
+    doc = to_document(v)
+    before = identity(doc)
+
+    @dataclasses.dataclass(frozen=True)
+    class Section(hs.Section):                           # a later Section with one field more
+        grip_m: float = 0.25
+
+    monkeypatch.setitem(document._RECORDS, "Section", Section)
+    written = copy.deepcopy(doc)
+    for section in _sections(written):
+        section["grip_m"] = 0.25                         # the new to_document writes the default
+    assert identity(written) == before == identity(doc)
+    assert isinstance(from_document(doc).parts.front_foil.sections[0], Section)   # an old file loads
+    moved = copy.deepcopy(written); moved["parts"][1]["sections"][0]["grip_m"] = 0.3
+    assert identity(moved) != before
+    twisted = copy.deepcopy(doc); twisted["parts"][1]["sections"][0]["twist_rad"] = 0.01
+    assert identity(twisted) != before
+
+
+@pytest.mark.parametrize("value", [True, "70", None, [70.0]])
+def test_a_number_field_refuses_a_bool_and_a_text(value):
+    from hydrosandbox.errors import InvalidDefinition
+    doc = to_document(hs.reference_boat())
+    doc["parts"][0]["mass_kg"] = value
+    with pytest.raises(InvalidDefinition, match=r"^parts\[body\]: rigid body 'body': mass_kg=") as caught:
+        from_document(doc)
+    assert caught.value.data["path"] == "parts[body]"
+    doc["parts"][0]["mass_kg"] = 70
+    assert from_document(doc).parts.body.mass_kg == 70.0
