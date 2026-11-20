@@ -56,6 +56,8 @@ No source in the corpus."""
 PAIR_BLOCK = 1 << 18
 """The largest number of (point, segment) pairs in one block of a distance computation: each
 (pairs, 3) float array is then about 6.3 MB. A memory bound only."""
+_POINT_BLOCK = 256
+"""Points in one block of `nearest_ratio`. A speed setting only."""
 _BORDER = 1e-9
 """Round-off on the barycentric coordinates of a crossing point: a point on the border of a
 panel is inside. Round-off only."""
@@ -315,11 +317,9 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
             ("collocation point", other_points, other_points),
         )
         for what, first, last in measures:
-            distance = nearest_distance_m(points, first, last)
-            ratio = distance / chords
-            k = int(np.argmin(ratio))
-            if ratio[k] < worst[0]:
-                worst = (float(ratio[k]), float(distance[k]), float(chords[k]), other.part, what)
+            ratio, distance, k = nearest_ratio(points, chords, first, last)
+            if ratio < worst[0]:
+                worst = (ratio, distance, float(chords[k]), other.part, what)
         if crossing is None:
             found = _crossing_point(start, end, other)
             if found is not None:
@@ -436,7 +436,7 @@ def _point_segment_distance(
     points: NDArray[np.float64], start: NDArray[np.float64], end: NDArray[np.float64]
 ) -> NDArray[np.float64]:
     """(n_points, n_segments): the distance from each point to each segment. Dense: give it
-    one block only (`nearest_distance_m` makes the blocks)."""
+    one block only (`nearest_ratio` makes the blocks)."""
     along = end - start
     length2 = np.sum(along * along, axis=-1)
     offset = points[:, None, :] - start[None, :, :]
@@ -446,24 +446,43 @@ def _point_segment_distance(
     return np.linalg.norm(points[:, None, :] - nearest, axis=-1)
 
 
-def nearest_distance_m(
-    points: NDArray[np.float64], start: NDArray[np.float64], end: NDArray[np.float64]
-) -> NDArray[np.float64]:
-    """(n_points,): the distance from each point to the nearest segment `start -> end`. A
-    segment with `start == end` is a point. The work goes in blocks of at most `PAIR_BLOCK`
-    pairs, so that memory stays small."""
-    result = np.full(points.shape[0], np.inf)
-    count = start.shape[0]
-    if count == 0:
-        return result
-    columns = min(count, PAIR_BLOCK)
-    rows = max(1, PAIR_BLOCK // columns)
-    for i in range(0, points.shape[0], rows):
-        block = points[i : i + rows]
-        for k in range(0, count, columns):
-            distance = _point_segment_distance(block, start[k : k + columns], end[k : k + columns])
-            result[i : i + rows] = np.minimum(result[i : i + rows], distance.min(axis=1))
-    return result
+def nearest_ratio(
+    points: NDArray[np.float64],
+    chords: NDArray[np.float64],
+    start: NDArray[np.float64],
+    end: NDArray[np.float64],
+) -> tuple[float, float, int]:
+    """The smallest `distance / chord` over the points, with the distance from each point to its
+    nearest segment `start -> end` (a segment with `start == end` is a point). Return the ratio,
+    the distance and the index of the point; `(inf, inf, -1)` with no segment.
+
+    The work goes in blocks: `_POINT_BLOCK` points by `PAIR_BLOCK / _POINT_BLOCK` segments. For
+    each block of points, the blocks of segments go from the nearest box to the farthest; a
+    block whose box is too far to give a smaller ratio ends the search for that block of points.
+    Memory stays small and far parts cost little.
+    """
+    best = (np.inf, np.inf, -1)
+    if start.shape[0] == 0 or points.shape[0] == 0:
+        return best
+    columns = max(1, PAIR_BLOCK // _POINT_BLOCK)
+    blocks = [(k, min(k + columns, start.shape[0])) for k in range(0, start.shape[0], columns)]
+    low = np.array([np.minimum(start[a:b], end[a:b]).min(axis=0) for a, b in blocks])
+    high = np.array([np.maximum(start[a:b], end[a:b]).max(axis=0) for a, b in blocks])
+    for i in range(0, points.shape[0], _POINT_BLOCK):
+        block, chord = points[i : i + _POINT_BLOCK], chords[i : i + _POINT_BLOCK]
+        gap = np.maximum(0.0, np.maximum(low - block.max(axis=0), block.min(axis=0) - high))
+        apart = np.linalg.norm(gap, axis=1)
+        largest_chord = float(chord.max())
+        for k in np.argsort(apart, kind="stable"):
+            if apart[k] / largest_chord >= best[0]:
+                break
+            a, b = blocks[int(k)]
+            distance = _point_segment_distance(block, start[a:b], end[a:b]).min(axis=1)
+            ratio = distance / chord
+            j = int(np.argmin(ratio))
+            if ratio[j] < best[0]:
+                best = (float(ratio[j]), float(distance[j]), i + j)
+    return best
 
 
 def _crossing_point(

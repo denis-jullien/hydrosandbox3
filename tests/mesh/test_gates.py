@@ -327,13 +327,16 @@ def test_the_reference_boat_and_the_tee_keep_their_junction_results():
 def test_the_junction_distances_work_in_blocks_with_small_memory():
     import tracemalloc
     rng = np.random.default_rng(1)
-    points, start, end = rng.random((7, 3)), rng.random((300, 3)), rng.random((300, 3))
-    dense = gates._point_segment_distance(points, start, end).min(axis=1)
-    assert np.allclose(gates.nearest_distance_m(points, start, end), dense, rtol=0, atol=1e-15)
-    points, start = rng.random((1000, 3)), rng.random((26_000, 3))   # dense: 624 MB for one array
+    points, chords = rng.random((300, 3)), 0.5 + rng.random(300)
+    start, end = rng.random((1100, 3)), rng.random((1100, 3))
+    ratio = gates._point_segment_distance(points, start, end).min(axis=1) / chords
+    k = int(np.argmin(ratio))
+    assert gates.nearest_ratio(points, chords, start, end)[0] == pytest.approx(ratio[k], abs=1e-15)
+    assert gates.nearest_ratio(points, chords, start, end)[2] == k
+    points, start = rng.random((300, 3)), rng.random((20_000, 3))    # dense: 144 MB for one array
     tracemalloc.start()
     try:
-        gates.nearest_distance_m(points, start, start + 0.01)
+        gates.nearest_ratio(points, np.ones(300), start, start + 0.01)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
