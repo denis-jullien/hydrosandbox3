@@ -1,0 +1,88 @@
+# tests/mesh/test_plan.py
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
+from hydrosandbox.mesh.plan import mean_chord_m
+
+
+def test_plan_ties_the_chordwise_count_to_the_time_step():
+    v = hs.reference_boat(); p = v.parts
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    assert plan.of(p.front_foil).chordwise == 4      # mean chord 0.12 m over 0.03 m per step
+    assert plan.of(p.front_strut).chordwise == 3     # 0.10 / 0.03
+    assert plan.of(p.elevator).chordwise == 3 and plan.of(p.rudder).chordwise == 3
+    finer = plan.with_(p.front_foil, chordwise=6)
+    assert finer.of(p.front_foil).chordwise == 6 and plan.of(p.front_foil).chordwise == 4
+    assert "front_foil" in str(plan) and "chordwise" in str(plan)
+
+
+# Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
+
+V = hs.reference_boat()
+P = V.parts
+PLAN = hs.MeshPlan.for_vessel(V, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+AF = hs.Airfoil.naca4("0012")
+
+
+def test_of_and_with_name_the_nearest_part_for_an_unknown_part():
+    stranger = hs.Foil("front_foyl", sections=P.front_foil.sections)
+    with pytest.raises(UnknownKeys, match=r"front_foyl; did you mean front_foil\?") as caught:
+        PLAN.of(stranger)
+    assert caught.value.data["nearest"] == "front_foil"
+    assert "test_plan.py" in str(caught.value)                  # the plan was made in this file
+    with pytest.raises(UnknownKeys, match="front_foyl"):
+        PLAN.with_(stranger, chordwise=6)
+    with pytest.raises(TypeError, match="Foil or a Strut"):
+        PLAN.of(P.motor)  # type: ignore[arg-type]
+
+
+def test_with_changes_only_the_given_values_of_one_part():
+    changed = PLAN.with_(P.elevator, max_ring_aspect=2.0, tip_cosine=False)
+    assert changed.of(P.elevator) == hs.PartPlan(chordwise=3, max_ring_aspect=2.0, tip_cosine=False)
+    assert PLAN.of(P.elevator) == hs.PartPlan(chordwise=3)
+    for part in (P.front_foil, P.front_strut, P.rudder):
+        assert changed.of(part) == PLAN.of(part)
+    assert changed.dt_s == PLAN.dt_s and changed.speed_range_ms == PLAN.speed_range_ms
+    plans = PLAN.part_plans()
+    assert tuple(plans) == ("front_foil", "front_strut", "elevator", "rudder")
+    with pytest.raises(TypeError):
+        plans["front_foil"] = hs.PartPlan(chordwise=2)  # type: ignore[index]
+
+
+def test_str_has_one_row_per_part():
+    lines = str(PLAN).splitlines()
+    assert len(lines) == 2 + 4 and lines[1].split() == ["part", "chordwise", "max_ring_aspect", "tip_cosine"]
+    assert lines[2].split() == ["front_foil", "4", "4", "True"]
+
+
+def test_the_chordwise_count_stays_in_2_to_12():
+    fine = hs.MeshPlan.for_vessel(V, dt_s=0.0001, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    coarse = hs.MeshPlan.for_vessel(V, dt_s=0.1, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    assert {plan.chordwise for plan in fine.part_plans().values()} == {12}
+    assert {plan.chordwise for plan in coarse.part_plans().values()} == {2}
+
+
+def test_mean_chord_is_the_mean_over_the_span_length():
+    foil = hs.Foil("f", sections=(hs.Section((0.0, -0.1, 0.4), 0.10, AF),
+                                  hs.Section((0.0, 0.0, 0.4), 0.20, AF),
+                                  hs.Section((0.0, 0.3, 0.4), 0.20, AF)))
+    assert np.isclose(mean_chord_m(foil), (0.1 * 0.15 + 0.3 * 0.20) / 0.4)
+    assert np.isclose(mean_chord_m(P.front_foil), 0.12)
+
+
+def test_plans_refuse_bad_values_and_name_this_file():
+    for bad in ({"chordwise": 0}, {"chordwise": 2.5}, {"chordwise": True},
+                {"chordwise": 4, "max_ring_aspect": 0.0}, {"chordwise": 4, "tip_cosine": 1}):
+        with pytest.raises(InvalidDefinition, match="test_plan.py"):
+            hs.PartPlan(**bad)  # type: ignore[arg-type]
+    plans = (("front_foil", hs.PartPlan(chordwise=4)),)
+    with pytest.raises(InvalidDefinition, match="dt_s.*test_plan.py"):
+        hs.MeshPlan(dt_s=0.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), plans=plans)
+    with pytest.raises(InvalidDefinition, match="speed_range_ms.*low < high"):
+        hs.MeshPlan(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(10.0, 4.0), plans=plans)
+    with pytest.raises(InvalidDefinition, match="dt_s.*test_plan.py"):
+        hs.MeshPlan.for_vessel(V, dt_s=-0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    with pytest.raises(DuplicateName, match="front_foil"):
+        hs.MeshPlan(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), plans=plans * 2)

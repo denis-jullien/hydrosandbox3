@@ -1,0 +1,144 @@
+# tests/mesh/test_lattice.py
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
+from hydrosandbox.mesh.lattice import lattice
+
+V = hs.reference_boat(); P = V.parts
+
+@pytest.mark.parametrize("n", range(2, 9))
+def test_the_hinge_is_always_on_a_ring_edge(n):
+    lat = lattice(P.front_foil, hs.PartPlan(chordwise=n))
+    assert np.isclose(lat.x_over_c, 0.75).any() and lat.x_over_c[0] == 0.0 and lat.x_over_c[-1] == 1.0
+    assert lat.nodes.shape == (len(lat.eta), n + 1, 3)
+
+def test_flap_rings_and_span_breaks():
+    lat = lattice(P.front_foil, hs.PartPlan(chordwise=4))
+    assert np.isclose(lat.eta, 0.5).any()                       # root station and flap ends
+    mid = 0.5 * (lat.eta[:-1] + lat.eta[1:])
+    aft = 0.5 * (lat.x_over_c[:-1] + lat.x_over_c[1:]) > 0.75
+    assert (lat.flap[mid < 0.5][:, aft] == 0).all() and (lat.flap[mid > 0.5][:, aft] == 1).all()
+    assert (lat.flap[:, ~aft] == -1).all()
+
+def test_rings_and_collocation_points_follow_the_quarter_and_three_quarter_rule():
+    lat = lattice(P.front_strut, hs.PartPlan(chordwise=4, tip_cosine=False))   # chord 0.10, LE at x = -0.01
+    panel = 0.10 / 4
+    assert np.allclose(lat.nodes[0, :, 0], -0.01 - panel * np.arange(5))
+    assert np.allclose(lat.ring_nodes[0, :, 0], lat.nodes[0, :, 0] - 0.25 * panel)
+    assert np.allclose(lat.collocation[0, :, 0], -0.01 - panel * (np.arange(4) + 0.75))
+    assert np.allclose(np.linalg.norm(lat.normals, axis=-1), 1.0)
+
+def test_normals_point_to_the_upper_side_and_nodes_are_on_the_camber_line():
+    lat = lattice(P.front_foil, hs.PartPlan(chordwise=4))
+    assert (lat.normals[..., 2] < 0).all()                      # up is -z
+    root = int(np.argmin(np.abs(lat.eta - 0.5)))
+    camber = P.front_foil.sections[1].airfoil.camber(lat.x_over_c) * 0.14
+    assert np.allclose(lat.nodes[root, :, 2], 0.45 - camber, atol=1e-9)
+
+def test_ring_aspect_is_limited_and_tips_are_refined():
+    lat = lattice(P.elevator, hs.PartPlan(chordwise=3, max_ring_aspect=2.0))
+    widths = np.diff(lat.eta) * 0.44
+    assert widths.max() <= 2.0 * (0.08 / 3) + 1e-12
+    assert widths[0] < widths[len(widths) // 2]                 # half-cosine toward the free tip
+
+
+# Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
+
+AF = hs.Airfoil.naca4("0012")
+SERVO = P.flap_port
+
+
+def flat(*, twist=(0.0, 0.0), airfoils=(AF, AF), flaps=(), y=(-0.4, 0.4)):
+    sections = tuple(hs.Section((0.0, y_m, 0.45), 0.10, af, twist_rad=t)
+                     for y_m, af, t in zip(y, airfoils, twist, strict=True))
+    return hs.Foil("flat", sections=sections, flaps=flaps)
+
+
+def test_twist_turns_the_chord_about_the_span_direction_by_the_right_hand_rule():
+    lat = lattice(flat(twist=(0.0, 0.2)), hs.PartPlan(chordwise=4))
+    twist = 0.2 * lat.eta                                       # linear between the two sections
+    chord_line = lat.nodes[:, -1] - lat.nodes[:, 0]             # the camber of a NACA 0012 is zero
+    assert np.allclose(chord_line[:, 0], -0.10 * np.cos(twist), atol=1e-9)
+    assert np.allclose(chord_line[:, 2], 0.10 * np.sin(twist), atol=1e-9)   # nose up about +y: TE down
+    assert (lat.normals[..., 2] < 0).all() and np.allclose(np.linalg.norm(lat.normals, axis=-1), 1.0)
+
+
+def test_a_foil_listed_from_starboard_to_port_has_its_upper_side_down():
+    lat = lattice(hs.Foil("f", sections=P.front_foil.sections[::-1]), hs.PartPlan(chordwise=4))
+    assert (lat.normals[..., 2] > 0).all()
+    camber = P.front_foil.sections[1].airfoil.camber(lat.x_over_c) * 0.14
+    root = int(np.argmin(np.abs(lat.eta - 0.5)))
+    assert np.allclose(lat.nodes[root, :, 2], 0.45 + camber, atol=1e-9)
+
+
+def test_the_camber_comes_from_the_nearer_section():
+    af = hs.Airfoil.naca4("4412")
+    lat = lattice(flat(airfoils=(af, AF)), hs.PartPlan(chordwise=4, tip_cosine=False))
+    port, stbd = lat.eta < 0.5 - 1e-9, lat.eta > 0.5 + 1e-9
+    assert port.sum() > 1 and stbd.sum() > 1
+    assert np.allclose(lat.nodes[port, :, 2], 0.45 - 0.10 * af.camber(lat.x_over_c), atol=1e-9)
+    assert np.allclose(lat.nodes[stbd, :, 2], 0.45, atol=1e-9)
+
+
+def test_a_flap_on_part_of_the_span_gets_its_own_strips():
+    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.7, eta_from=0.2, eta_to=0.6)
+    lat = lattice(flat(flaps=(flap,)), hs.PartPlan(chordwise=5))
+    assert np.isclose(lat.eta, 0.2).any() and np.isclose(lat.eta, 0.6).any()
+    assert np.isclose(lat.x_over_c, 0.7).any() and lat.x_over_c.size == 6
+    mid = 0.5 * (lat.eta[:-1] + lat.eta[1:])
+    aft = 0.5 * (lat.x_over_c[:-1] + lat.x_over_c[1:]) > 0.7
+    inside = (mid > 0.2) & (mid < 0.6)
+    assert (lat.flap[np.ix_(inside, aft)] == 0).all()
+    assert (lat.flap[~inside] == -1).all() and (lat.flap[:, ~aft] == -1).all()
+
+
+def test_flaps_that_do_not_share_a_hinge_or_one_chordwise_ring_are_refused():
+    a = hs.Flap(P.flap_port.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5)
+    b = hs.Flap(P.flap_stbd.angle, hinge_x_over_c=0.70, eta_from=0.5, eta_to=1.0)
+    with pytest.raises(InvalidDefinition, match="share one hinge_x_over_c.*test_lattice.py"):
+        lattice(flat(flaps=(a, b)), hs.PartPlan(chordwise=4))
+    with pytest.raises(InvalidDefinition, match="chordwise >= 2.*test_lattice.py"):
+        lattice(flat(flaps=(a,)), hs.PartPlan(chordwise=1))
+    assert np.array_equal(lattice(P.rudder, hs.PartPlan(chordwise=1)).x_over_c, [0.0, 1.0])
+
+
+def test_a_section_on_the_previous_leading_edge_is_refused():
+    foil = hs.Foil("f", sections=(*P.front_foil.sections[:2], P.front_foil.sections[1]))
+    with pytest.raises(InvalidGeometry, match="sections 1 and 2 have the same leading edge.*test_lattice.py"):
+        lattice(foil, hs.PartPlan(chordwise=4))
+
+
+def test_the_ring_count_of_a_segment_is_the_smallest_that_meets_the_aspect_limit():
+    lat = lattice(P.elevator, hs.PartPlan(chordwise=3, max_ring_aspect=2.0))
+    rings = int(np.sum(lat.eta < 0.5 - 1e-9))                  # rings from the port tip to the middle section
+    assert rings == 7 and 0.22 * np.sin(np.pi / (2 * (rings - 1))) > 2.0 * (0.08 / 3)
+    widths = np.diff(lat.eta)
+    assert np.allclose(widths, widths[::-1])                   # half-cosine toward each free tip
+
+
+def test_tip_spacing_full_cosine_and_uniform():
+    lat = lattice(P.rudder, hs.PartPlan(chordwise=3))          # one segment: a free end at each side
+    widths = np.diff(lat.eta)
+    assert np.allclose(widths, widths[::-1]) and widths[0] < widths[len(widths) // 2]
+    uniform = lattice(P.rudder, hs.PartPlan(chordwise=3, tip_cosine=False))
+    assert np.allclose(np.diff(uniform.eta), 1.0 / (uniform.eta.size - 1))
+
+
+def test_ring_nodes_follow_the_cambered_panel_and_the_last_ring_passes_the_trailing_edge():
+    lat = lattice(P.front_foil, hs.PartPlan(chordwise=4))
+    along = np.diff(lat.nodes, axis=1)
+    assert np.allclose(lat.ring_nodes[:, :-1], lat.nodes[:, :-1] + 0.25 * along)
+    assert np.allclose(lat.ring_nodes[:, -1], lat.nodes[:, -1] + 0.25 * along[:, -1])
+    three_quarter = lat.nodes[:, :-1] + 0.75 * along
+    assert np.allclose(lat.collocation, 0.5 * (three_quarter[:-1] + three_quarter[1:]))
+
+
+def test_a_part_on_a_moving_frame_keeps_body_coordinates_at_zero_angle_and_arrays_are_read_only():
+    lat = lattice(P.elevator, hs.PartPlan(chordwise=3))
+    assert lat.part == "elevator" and np.allclose(lat.nodes[:, 0, 0], -0.85)
+    assert np.allclose(lat.nodes[[0, -1], 0, 1], [-0.22, 0.22])
+    for array in (lat.nodes, lat.ring_nodes, lat.collocation, lat.normals, lat.flap, lat.eta, lat.x_over_c):
+        with pytest.raises(ValueError, match="read-only"):
+            array[...] = 0

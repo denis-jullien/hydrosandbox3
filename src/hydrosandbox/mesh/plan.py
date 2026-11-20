@@ -1,0 +1,261 @@
+"""Mesh plan: the ring counts of the vortex lattice of each lifting part.
+
+`MeshPlan.for_vessel` ties the chordwise ring count to the time step. `walree1999` §5.2 ties
+the time step to the chordwise panel: Δt = c / (N·U). So N = c / (U·Δt), rounded and kept in
+2 to 12, with c the mean chord of the part.
+
+`eta` is the fraction of the span length. The span length is the sum of the distances between
+the leading edges of successive sections. The mean chord is the mean over the span length, with
+the chord linear between two sections.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox._site import caller_site
+from hydrosandbox.definition._checks import (
+    _items,  # pyright: ignore[reportPrivateUsage]
+    _of_type,  # pyright: ignore[reportPrivateUsage]
+    _owner,  # pyright: ignore[reportPrivateUsage]
+    _positive,  # pyright: ignore[reportPrivateUsage]
+    _range,  # pyright: ignore[reportPrivateUsage]
+    _refused,  # pyright: ignore[reportPrivateUsage]
+)
+from hydrosandbox.definition.parts import Foil, LiftingPart, Strut
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.errors import DuplicateName, InvalidGeometry, UnknownKeys, nearest
+
+_CHORDWISE_LIMITS = (2, 12)
+"""Smallest and largest chordwise count that `MeshPlan.for_vessel` gives."""
+
+
+# Span geometry of a lifting part
+
+
+def part_owner(part: LiftingPart) -> str:
+    """The text that names a lifting part in an error: `foil 'name'` or `strut 'name'`."""
+    return _owner("foil" if isinstance(part, Foil) else "strut", part.name)
+
+
+def segment_lengths_m(part: LiftingPart) -> NDArray[np.float64]:
+    """The distance between the leading edges of successive sections. Each one is > 0."""
+    edges = np.array([section.le_m for section in part.sections], dtype=np.float64)
+    lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
+    if not np.all(lengths > 0.0):
+        index = int(np.argmin(lengths))
+        owner = part_owner(part)
+        raise InvalidGeometry(
+            f"{owner}: sections {index} and {index + 1} have the same leading edge, "
+            f"declared at {part.declared_at}",
+            data={"owner": owner, "segment": index, "site": part.declared_at},
+        )
+    return lengths
+
+
+def station_eta(part: LiftingPart) -> NDArray[np.float64]:
+    """`eta` of each section: 0 at the first section, 1 at the last."""
+    lengths = segment_lengths_m(part)
+    eta = np.concatenate(([0.0], np.cumsum(lengths) / np.sum(lengths)))
+    eta[-1] = 1.0
+    return eta
+
+
+def mean_chord_m(part: LiftingPart) -> float:
+    """The mean chord over the span length. The chord is linear between two sections."""
+    lengths = segment_lengths_m(part)
+    chords = np.array([section.chord_m for section in part.sections], dtype=np.float64)
+    return float(np.sum(lengths * 0.5 * (chords[:-1] + chords[1:])) / np.sum(lengths))
+
+
+# Plans
+
+
+def _lifting(value: object) -> LiftingPart:
+    if not isinstance(value, Foil | Strut):
+        raise TypeError(f"mesh plan: the part is {type(value).__name__}, give a Foil or a Strut")
+    return value
+
+
+@dataclass(frozen=True)
+class PartPlan:
+    """The lattice counts of one lifting part.
+
+    - `chordwise`: the number of rings along the chord, 1 or more.
+    - `max_ring_aspect`: the widest ring of a span segment is not wider than this times the
+      mean ring chord of the part (the mean chord over `chordwise`).
+    - `tip_cosine`: cosine spacing toward a free tip (the first and the last section).
+    """
+
+    chordwise: int
+    max_ring_aspect: float = 4.0
+    tip_cosine: bool = True
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site = self.declared_at
+        owner = "part plan"
+        count = self.chordwise
+        if isinstance(count, bool) or not isinstance(count, int | np.integer) or count < 1:
+            raise _refused(
+                owner, f"chordwise={count!r} must be an integer >= 1", site, field="chordwise"
+            )
+        object.__setattr__(self, "chordwise", int(count))
+        aspect = _positive(owner, "max_ring_aspect", self.max_ring_aspect, site)
+        object.__setattr__(self, "max_ring_aspect", aspect)
+        _of_type(owner, "tip_cosine", self.tip_cosine, bool, site)
+
+
+@dataclass(frozen=True)
+class MeshPlan:
+    """The mesh plan of a vessel: the time step, the speeds and one `PartPlan` per lifting part.
+
+    `plans` holds `(part name, PartPlan)` pairs. `of(part)` and `with_(part, ...)` take the part
+    object. `step_ratio_limits` bounds U·Δt over the trailing ring chord; the gates use it.
+    """
+
+    dt_s: float
+    reference_speed_ms: float
+    speed_range_ms: tuple[float, float]
+    plans: tuple[tuple[str, PartPlan], ...]
+    step_ratio_limits: tuple[float, float] = (0.5, 2.0)
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site = self.declared_at
+        owner = "mesh plan"
+        object.__setattr__(self, "dt_s", _positive(owner, "dt_s", self.dt_s, site))
+        speed = _positive(owner, "reference_speed_ms", self.reference_speed_ms, site)
+        object.__setattr__(self, "reference_speed_ms", speed)
+        for label in ("speed_range_ms", "step_ratio_limits"):
+            items = _items(owner, label, getattr(self, label), 2, site)
+            pair = (_positive(owner, label, items[0], site), _positive(owner, label, items[1], site))
+            _range(owner, label, pair, site)
+            object.__setattr__(self, label, pair)
+        plans: list[tuple[str, PartPlan]] = []
+        for item in _items(owner, "plans", self.plans, None, site):
+            pair = _items(owner, "plans", item, 2, site)
+            name, plan = pair
+            if not isinstance(name, str):
+                raise _refused(owner, f"plan key {name!r} is not a part name", site, field="plans")
+            _of_type(owner, f"the plan of {name}", plan, PartPlan, site)
+            if any(name == known for known, _ in plans):
+                raise DuplicateName(
+                    f"{owner}: two plans for the part {name!r}, declared at {site}",
+                    data={"owner": owner, "names": [name], "site": site},
+                )
+            plans.append((name, plan))  # pyright: ignore[reportArgumentType]
+        object.__setattr__(self, "plans", tuple(plans))
+
+    @classmethod
+    def for_vessel(
+        cls,
+        vessel: Vessel[Any],
+        *,
+        dt_s: float,
+        reference_speed_ms: float,
+        speed_range_ms: tuple[float, float],
+    ) -> MeshPlan:
+        """One `PartPlan` per lifting part of `vessel`, in field order.
+
+        `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms * dt_s))))`: the
+        time step is tied to the chordwise panel (`walree1999` §5.2).
+        """
+        site = caller_site()
+        owner = "mesh plan"
+        _of_type(owner, "vessel", vessel, Vessel, site)
+        step_m = _positive(owner, "reference_speed_ms", reference_speed_ms, site) * _positive(
+            owner, "dt_s", dt_s, site
+        )
+        low, high = _CHORDWISE_LIMITS
+        plans = tuple(
+            (
+                part.name,
+                PartPlan(
+                    chordwise=min(high, max(low, round(mean_chord_m(part) / step_m))),
+                    declared_at=site,
+                ),
+            )
+            for part in vessel.lifting_parts()
+        )
+        return cls(
+            dt_s=dt_s,
+            reference_speed_ms=reference_speed_ms,
+            speed_range_ms=speed_range_ms,
+            plans=plans,
+            declared_at=site,
+        )
+
+    def part_plans(self) -> Mapping[str, PartPlan]:
+        """The plans by part name, read-only."""
+        return MappingProxyType(dict(self.plans))
+
+    def of(self, part: LiftingPart) -> PartPlan:
+        """The plan of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
+        name = _lifting(part).name
+        for known, plan in self.plans:
+            if known == name:
+                return plan
+        raise self._unknown(name)
+
+    def with_(
+        self,
+        part: LiftingPart,
+        *,
+        chordwise: int | None = None,
+        max_ring_aspect: float | None = None,
+        tip_cosine: bool | None = None,
+    ) -> MeshPlan:
+        """A copy of this plan with the given values changed in the plan of `part`."""
+        site = caller_site()
+        old = self.of(part)
+        new = PartPlan(
+            chordwise=old.chordwise if chordwise is None else chordwise,
+            max_ring_aspect=old.max_ring_aspect if max_ring_aspect is None else max_ring_aspect,
+            tip_cosine=old.tip_cosine if tip_cosine is None else tip_cosine,
+            declared_at=site,
+        )
+        plans = tuple(
+            (name, new if name == part.name else plan) for name, plan in self.plans
+        )
+        return dataclasses.replace(self, plans=plans, declared_at=site)
+
+    def __str__(self) -> str:
+        head = (
+            f"mesh plan: dt_s={self.dt_s:g}, reference_speed_ms={self.reference_speed_ms:g}, "
+            f"speed_range_ms=({self.speed_range_ms[0]:g}, {self.speed_range_ms[1]:g}), "
+            f"step_ratio_limits=({self.step_ratio_limits[0]:g}, {self.step_ratio_limits[1]:g})"
+        )
+        rows = [("part", "chordwise", "max_ring_aspect", "tip_cosine")] + [
+            (name, str(plan.chordwise), f"{plan.max_ring_aspect:g}", str(plan.tip_cosine))
+            for name, plan in self.plans
+        ]
+        widths = [max(len(row[k]) for row in rows) for k in range(4)]
+        lines = [
+            "  ".join([row[0].ljust(widths[0]), *(v.rjust(w) for v, w in zip(row[1:], widths[1:]))])
+            for row in rows
+        ]
+        return "\n".join([head, *lines])
+
+    def _unknown(self, name: str) -> UnknownKeys:
+        known = tuple(known for known, _ in self.plans)
+        near = nearest(name, known)
+        hint = f"; did you mean {near}?" if near is not None else ""
+        return UnknownKeys(
+            f"mesh plan has no plan for the part {name}{hint} (plan declared at "
+            f"{self.declared_at})",
+            data={
+                "owner": "mesh plan",
+                "unknown": [name],
+                "nearest": near,
+                "known": list(known),
+                "site": self.declared_at,
+            },
+        )

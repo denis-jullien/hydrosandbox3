@@ -1,0 +1,242 @@
+"""Vortex lattice of a lifting part: panels on the mean surface and their vortex rings.
+
+The panel corners (`nodes`) are on the mean surface, in body axes at zero joint angles: the
+section coordinates as the part gives them. No frame pose is applied here.
+
+Ring and collocation placement (`katz1991` §12.3): the leading segment of the vortex ring of a
+panel is on the quarter-chord line of the panel; the collocation point is the centre of the
+three-quarter-chord line of the panel. So each ring node is the panel node moved aft by a
+quarter of its local panel chord. The ring of the last panel ends a quarter panel chord behind
+the trailing edge.
+
+Chordwise edges: uniform, as `walree1999` §5.2 ties the time step to the chordwise panel. With
+flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to the hinge and
+`N - n_fore` uniform panels from the hinge to the trailing edge.
+
+Spanwise edges: break points at the sections and at the flap ends. A segment between two break
+points gets the smallest ring count, 1 or more, for which its widest ring is not wider than
+`max_ring_aspect` times the mean ring chord of the part. With `tip_cosine`, a segment with a
+free tip (the first or the last section) at one end has half-cosine spacing, fine toward the
+tip; a segment with a free tip at each end has full cosine spacing.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from itertools import pairwise
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox.definition._checks import _refused  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox.definition.parts import Flap, Foil, LiftingPart
+from hydrosandbox.definition.vessel import _flaps  # pyright: ignore[reportPrivateUsage]
+from hydrosandbox.errors import InvalidGeometry
+from hydrosandbox.mesh.plan import (
+    PartPlan,
+    mean_chord_m,
+    part_owner,
+    segment_lengths_m,
+    station_eta,
+)
+
+_SAME_ETA = 1e-9
+"""Two break points nearer than this in `eta` are one break point."""
+
+
+def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
+    array = np.array(values, dtype=dtype)
+    array.setflags(write=False)
+    return array
+
+
+@dataclass(frozen=True, eq=False)
+class Lattice:
+    """The vortex lattice of one lifting part. The arrays are read-only copies.
+
+    With `n_span` panels along the span and `n_chord` panels along the chord:
+
+    - `nodes` (n_span + 1, n_chord + 1, 3): panel corners on the mean surface, body axes at zero
+      joint angles.
+    - `ring_nodes` (n_span + 1, n_chord + 1, 3): each node moved aft by a quarter of its local
+      panel chord (`katz1991` §12.3).
+    - `collocation` (n_span, n_chord, 3): the centre of the three-quarter-chord line of each
+      panel (`katz1991` §12.3).
+    - `normals` (n_span, n_chord, 3): unit, toward the upper side.
+    - `flap` (n_span, n_chord): -1, or the index of the flap in `part.flaps`.
+    - `eta` (n_span + 1,): span stations, fractions of the span length.
+    - `x_over_c` (n_chord + 1,): chordwise stations, fractions of the chord.
+
+    A lattice is a computed value: it compares and hashes by identity.
+    """
+
+    part: str
+    nodes: NDArray[np.float64]
+    ring_nodes: NDArray[np.float64]
+    collocation: NDArray[np.float64]
+    normals: NDArray[np.float64]
+    flap: NDArray[np.int64]
+    eta: NDArray[np.float64]
+    x_over_c: NDArray[np.float64]
+
+    def __post_init__(self) -> None:
+        for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "x_over_c"):
+            object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
+        object.__setattr__(self, "flap", _read_only(self.flap, np.int64))
+
+
+def lattice(part: LiftingPart, plan: PartPlan) -> Lattice:
+    """Make the vortex lattice of `part` with the counts of `plan`."""
+    flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
+    if isinstance(part, Foil):
+        _flaps(part)
+    x_over_c = _chordwise(part, plan, flaps)
+    eta = _spanwise(part, plan, flaps)
+    nodes, upper = _mean_surface(part, eta, x_over_c)
+
+    along = np.diff(nodes, axis=1)
+    ring_nodes = nodes.copy()
+    ring_nodes[:, :-1] += 0.25 * along
+    ring_nodes[:, -1] += 0.25 * along[:, -1]
+    three_quarter = nodes[:, :-1] + 0.75 * along
+    collocation = 0.5 * (three_quarter[:-1] + three_quarter[1:])
+
+    first = nodes[1:, 1:] - nodes[:-1, :-1]
+    second = nodes[1:, :-1] - nodes[:-1, 1:]
+    normals = np.cross(first, second)
+    normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
+    panel_upper = 0.5 * (upper[:-1] + upper[1:])[:, None, :]
+    normals *= np.where(np.sum(normals * panel_upper, axis=-1, keepdims=True) < 0.0, -1.0, 1.0)
+
+    mid_eta = 0.5 * (eta[:-1] + eta[1:])
+    mid_x = 0.5 * (x_over_c[:-1] + x_over_c[1:])
+    flap = np.full((eta.size - 1, x_over_c.size - 1), -1, dtype=np.int64)
+    for index, item in enumerate(flaps):
+        strips = (mid_eta > item.eta_from) & (mid_eta < item.eta_to)
+        flap[np.ix_(strips, mid_x > item.hinge_x_over_c)] = index
+
+    return Lattice(
+        part=part.name,
+        nodes=nodes,
+        ring_nodes=ring_nodes,
+        collocation=collocation,
+        normals=normals,
+        flap=flap,
+        eta=eta,
+        x_over_c=x_over_c,
+    )
+
+
+def _chordwise(
+    part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]
+) -> NDArray[np.float64]:
+    count = plan.chordwise
+    if not flaps:
+        return np.linspace(0.0, 1.0, count + 1)
+    if count < 2:
+        raise _refused(
+            part_owner(part),
+            f"chordwise={count}: a part with flaps needs chordwise >= 2 to put the hinge on a "
+            "ring edge",
+            part.declared_at,
+            chordwise=count,
+        )
+    hinge = flaps[0].hinge_x_over_c
+    fore = max(1, min(count - 1, round(count * hinge)))
+    return np.concatenate(
+        (np.linspace(0.0, hinge, fore + 1), np.linspace(hinge, 1.0, count - fore + 1)[1:])
+    )
+
+
+def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDArray[np.float64]:
+    span_m = float(np.sum(segment_lengths_m(part)))
+    breaks = [float(value) for value in station_eta(part)]
+    for item in flaps:
+        for value in (item.eta_from, item.eta_to):
+            if min(abs(value - known) for known in breaks) > _SAME_ETA:
+                breaks.append(value)
+    breaks.sort()
+    widest_m = plan.max_ring_aspect * mean_chord_m(part) / plan.chordwise
+    eta = [0.0]
+    for start, end in pairwise(breaks):
+        tip_start = plan.tip_cosine and start == 0.0
+        tip_end = plan.tip_cosine and end == 1.0
+        count = 1
+        while True:
+            spacing = _spacing(count, tip_start, tip_end)
+            if float(np.max(np.diff(spacing))) * (end - start) * span_m <= widest_m:
+                break
+            count += 1
+        eta += [start + (end - start) * float(t) for t in spacing[1:]]
+    eta[-1] = 1.0
+    return np.array(eta, dtype=np.float64)
+
+
+def _spacing(count: int, fine_start: bool, fine_end: bool) -> NDArray[np.float64]:
+    """`count + 1` points from 0 to 1: uniform, half-cosine fine at one end, or full cosine."""
+    k = np.arange(count + 1) / count
+    if fine_start and fine_end:
+        points = 0.5 * (1.0 - np.cos(math.pi * k))
+    elif fine_start:
+        points = 1.0 - np.cos(0.5 * math.pi * k)
+    elif fine_end:
+        points = np.sin(0.5 * math.pi * k)
+    else:
+        points = k
+    points[0], points[-1] = 0.0, 1.0
+    return points
+
+
+def _mean_surface(
+    part: LiftingPart, eta: NDArray[np.float64], x_over_c: NDArray[np.float64]
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The nodes at each `(eta, x_over_c)`, and the unit upper direction `u` at each `eta`.
+
+    The leading edge, the chord and the twist are linear between two sections. The camber comes
+    from the airfoil of the nearer section. `s` goes from the first to the last section; the
+    chord direction `c` is -x of the body turned by the twist about `s` (right-hand rule); the
+    upper side is `u = c x s`, made unit.
+    """
+    sections = part.sections
+    edges = np.array([section.le_m for section in sections], dtype=np.float64)
+    chords = np.array([section.chord_m for section in sections], dtype=np.float64)
+    twists = np.array([section.twist_rad for section in sections], dtype=np.float64)
+    stations = station_eta(part)
+
+    span = edges[-1] - edges[0]
+    span_m = float(np.linalg.norm(span))
+    owner = part_owner(part)
+    if span_m == 0.0:
+        raise InvalidGeometry(
+            f"{owner}: the first and the last section have the same leading edge, declared at "
+            f"{part.declared_at}",
+            data={"owner": owner, "site": part.declared_at},
+        )
+    s = span / span_m
+
+    segment = np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, len(sections) - 2)
+    t = (eta - stations[segment]) / (stations[segment + 1] - stations[segment])
+    edge = edges[segment] + t[:, None] * (edges[segment + 1] - edges[segment])
+    chord = chords[segment] + t * (chords[segment + 1] - chords[segment])
+    twist = twists[segment] + t * (twists[segment + 1] - twists[segment])
+
+    aft = np.array([-1.0, 0.0, 0.0])
+    cos, sin = np.cos(twist)[:, None], np.sin(twist)[:, None]
+    c = aft * cos + np.cross(s, aft) * sin + s * float(s @ aft) * (1.0 - cos)
+    upper = np.cross(c, s)
+    size = np.linalg.norm(upper, axis=-1, keepdims=True)
+    if not np.all(size > 0.0):
+        raise InvalidGeometry(
+            f"{owner}: the chord direction is along the span direction, declared at "
+            f"{part.declared_at}",
+            data={"owner": owner, "site": part.declared_at},
+        )
+    upper /= size
+
+    nearer = np.where(t <= 0.5, segment, segment + 1)
+    camber = np.array([sections[k].airfoil.camber(x_over_c) for k in nearer], dtype=np.float64)
+    nodes = edge[:, None, :] + chord[:, None, None] * (
+        x_over_c[None, :, None] * c[:, None, :] + camber[:, :, None] * upper[:, None, :]
+    )
+    return nodes, upper
