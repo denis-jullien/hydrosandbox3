@@ -107,12 +107,12 @@ def test_twist_is_an_angle_in_the_section_plane():
                                                    twist_rad=0.05)))
     frames = station_frames(strut)
     for k in range(2):
-        assert np.allclose(frames.c[k], [-np.cos(0.05), -np.sin(0.05), 0.0], rtol=0.0, atol=1e-12)
+        assert np.allclose(frames.c()[k], [-np.cos(0.05), -np.sin(0.05), 0.0], rtol=0.0, atol=1e-12)
 
 
 def test_a_swept_foil_has_streamwise_sections():
     frames = station_frames(P.front_foil)
-    assert np.allclose(frames.u, [[0.0, 0.0, -1.0]] * 3, rtol=0.0, atol=1e-12)
+    assert np.allclose(frames.u(), [[0.0, 0.0, -1.0]] * 3, rtol=0.0, atol=1e-12)
     assert np.allclose(frames.sigma, 1.0, rtol=0.0, atol=1e-12)
 
 
@@ -122,7 +122,7 @@ def test_a_winglet_corner_is_a_mitre():
                                            hs.Section((0.0, 0.4, -0.1), 0.10, N0012)))
     frames = station_frames(winglet)
     assert np.isclose(frames.sigma[1], np.sqrt(2.0), rtol=0.0, atol=1e-12)
-    assert np.allclose(frames.u[1], np.array([0.0, -1.0, -1.0]) / np.sqrt(2.0), rtol=0.0, atol=1e-12)
+    assert np.allclose(frames.u()[1], np.array([0.0, -1.0, -1.0]) / np.sqrt(2.0), rtol=0.0, atol=1e-12)
 
 
 def test_a_fold_and_a_segment_along_x_are_refused():
@@ -159,7 +159,7 @@ def test_surface_loops_join_the_two_surfaces_at_the_leading_edge():
 def test_station_frames_are_read_only():
     frames = station_frames(v_foil())
     assert frames.lateral.shape == (2, 3) and frames.m.shape == (3, 3)
-    for name in ("edge", "chord_m", "c", "u", "m", "sigma", "lateral"):
+    for name in ("edge", "chord_m", "twist_rad", "m", "u0", "sigma", "kappa", "lateral"):
         with pytest.raises(ValueError, match="read-only"):
             getattr(frames, name)[...] = 0
 
@@ -191,3 +191,98 @@ def test_eta_and_the_chordwise_parameter_out_of_0_1_are_refused():
         mean_surface(foil, np.array([0.0, 1.0]), np.array([-0.1, 0.5]))
     with pytest.raises(InvalidDefinition, match=r"s must be"):
         surface_loops(foil, np.array([0.0, 1.0]), np.array([[0.0, 1.0]]))
+
+
+
+# Added in fix round 1: twist before the mitre and x shear at a swept bend. Each half of a V is
+# the prism of its own section: the vector from the root curve to the tip curve is along the
+# segment, for each point of the two surfaces.
+
+def v_part(sweep_m=0.0, twist=0.0, h=0.4, a_deg=30.0):
+    a = np.radians(a_deg)
+    return hs.Foil("v", sections=(
+        hs.Section((-sweep_m, -h * np.cos(a), h * np.sin(a)), 0.12, N4412, twist_rad=twist),
+        hs.Section((0.0, 0.0, 0.0), 0.12, N4412, twist_rad=twist),
+        hs.Section((-sweep_m, h * np.cos(a), h * np.sin(a)), 0.12, N4412, twist_rad=twist),
+    ))
+
+
+def prism_departure(part):
+    """The largest distance, over the chord, of a station-to-station vector of the upper and the
+    lower surface (41 chordwise stations) from the direction of its segment."""
+    upper, lower = surface_loops(part, station_eta(part), np.linspace(0.0, 1.0, 41))
+    edges = np.array([section.le_m for section in part.sections])
+    worst = 0.0
+    for k in range(len(edges) - 1):
+        along = unit(edges[k + 1] - edges[k])
+        chord = part.sections[k].chord_m
+        for surface in (upper, lower):
+            off = np.linalg.norm(np.cross(surface[k + 1] - surface[k], along), axis=-1) / chord
+            worst = max(worst, float(off.max()))
+    return worst
+
+
+def test_each_half_of_a_swept_v_is_the_prism_of_its_section():
+    part = v_part(sweep_m=0.15)
+    frames = station_frames(part)
+    assert np.isclose(frames.kappa[1], -0.216506, rtol=0.0, atol=1e-6)
+    assert frames.kappa[0] == 0.0 and frames.kappa[2] == 0.0
+    assert prism_departure(part) < 1e-12
+
+
+def test_each_half_of_a_swept_twisted_v_is_the_prism_of_its_section():
+    assert prism_departure(v_part(sweep_m=0.15, twist=0.05)) < 1e-12
+
+
+def test_each_half_of_a_twisted_v_is_the_prism_of_its_section():
+    assert prism_departure(v_part(twist=0.05)) < 1e-12
+
+
+def test_a_straight_twisted_part_is_e_plus_ch_x_c_plus_y_u():
+    part = hs.Foil("twisted", sections=(
+        hs.Section((-0.05, -0.4, 0.45), 0.10, N4412, twist_rad=0.02),
+        hs.Section((0.0, 0.0, 0.45), 0.14, N4412, twist_rad=0.03),
+        hs.Section((-0.05, 0.4, 0.45), 0.10, N4412, twist_rad=-0.01),
+    ))
+    frames = station_frames(part)
+    assert np.allclose(frames.kappa, 0.0, rtol=0.0, atol=1e-15)
+    s = np.linspace(0.0, 1.0, 21)
+    nodes, _ = mean_surface(part, station_eta(part), XC)
+    upper, lower = surface_loops(part, station_eta(part), s)
+    for k, section in enumerate(part.sections):
+        c, u = stage_1a_frame(part, section.twist_rad)
+        assert np.allclose(frames.c()[k], c, rtol=0.0, atol=1e-15)
+        assert np.allclose(frames.u()[k], u, rtol=0.0, atol=1e-15)
+        edge, chord, airfoil = np.array(section.le_m), section.chord_m, section.airfoil
+        camber = airfoil.camber(XC)
+        assert np.allclose(nodes[k], edge + chord * (XC[:, None] * c + camber[:, None] * u),
+                           rtol=0.0, atol=1e-12)
+        x = s + airfoil.upper[0][0] * (1.0 - s)
+        for points, y in ((upper, airfoil.surface(x, "upper")), (lower, airfoil.surface(x, "lower"))):
+            assert np.allclose(points[k], edge + chord * (x[:, None] * c + y[:, None] * u),
+                               rtol=0.0, atol=1e-12)
+
+
+def test_a_swept_winglet_corner_is_off_a_prism_by_the_stated_limit():
+    # Wing and winglet both swept aft (tan 0.125): the two sides do not mirror in the section
+    # plane of the corner, so one flat station curve cannot be the section of both sides. The
+    # rule states an error of about 1 % of the chord at a 90 degree corner.
+    winglet = hs.Foil("winglet", sections=(hs.Section((0.05, 0.0, 0.0), 0.12, N4412),
+                                           hs.Section((0.0, 0.4, 0.0), 0.12, N4412),
+                                           hs.Section((-0.05, 0.4, -0.4), 0.12, N4412)))
+    frames = station_frames(winglet)
+    assert np.isclose(frames.kappa[1], 0.0, rtol=0.0, atol=1e-15)
+    assert 1.0e-2 < prism_departure(winglet) < 1.5e-2
+
+
+def test_no_module_of_the_package_holds_a_writable_array():
+    import importlib
+    import pkgutil
+
+    import hydrosandbox
+    writable = []
+    for info in pkgutil.walk_packages(hydrosandbox.__path__, "hydrosandbox."):
+        module = importlib.import_module(info.name)
+        writable += [f"{info.name}.{name}" for name, value in vars(module).items()
+                     if isinstance(value, np.ndarray) and value.flags.writeable]
+    assert writable == []

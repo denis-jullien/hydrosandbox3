@@ -8,21 +8,33 @@ A part has sections k = 0 .. n-1: leading edge `E_k`, chord `ch_k`, twist `tw_k`
   A segment along x has no lateral direction: it is refused.
 - Lateral direction of station k: `m_0 = l_0`, `m_{n-1} = l_{n-2}`, else
   `m_k = unit(l_{k-1} + l_k)`. The section plane of station k holds `X` and is normal to `m_k`.
-- Chord direction: `c_k = -X cos(tw_k) + (m_k x -X) sin(tw_k)`. This is -X turned by the twist
-  in the section plane, right-hand about `m_k`. A positive twist moves the trailing edge toward
-  the lower side.
-- Upper direction: `u_k = c_k x m_k` (unit, because `c_k` is normal to `m_k`).
-- Mitre scale: `sigma_k = sqrt(1 - (c_k . l)^2) / (m_k . l)`, with `l` one of the two segments
-  at the station (the two give the same value). It is 1 at an end station and at a station with
-  no bend. Where a part bends, the two halves meet in a mitre: the section in the bisector plane
-  is the section of each half, made longer by `sigma_k` along `u_k`.
-- Station curve: `P_k(x, y) = E_k + ch_k (x c_k + sigma_k y u_k)`, with `(x, y)` in the
-  unit-chord axes of the airfoil: `y = camber(x)` for the mean surface, `y = surface(x, side)`
-  for the loft.
+- In-plane normal of station k: `u0_k = (-X) x m_k`, the upper side of a section with no twist.
+- Mitre scale: `sigma_k = 1 / (m_k . l)`, with `l` one of the two segments at the station (the
+  two give the same value). It is 1 at an end station and at a station with no bend.
+- Shear: `kappa_k` is the mean, over the segments j at the station, of
+  `[(n_j . m_k) / (l_j . m_k)] (d_j . X) / |d_j - (d_j . X) X|`, with `n_j = unit(-X x l_j)`.
+  It is 0 at an end station and at a station with no bend. It moves a section point along x in
+  proportion to its height, so that each side of a swept bend keeps its own section.
+- Twist first: the section turns by the twist in its own axes, `a = x cos(tw_k) + y sin(tw_k)`,
+  `b = y cos(tw_k) - x sin(tw_k)`, with `(x, y)` in the unit-chord axes of the airfoil:
+  `y = camber(x)` for the mean surface, `y = surface(x, side)` for the loft.
+- Station curve: `P_k(x, y) = E_k + ch_k [a (-X) + b (sigma_k u0_k - kappa_k X)]`. With no bend
+  this is `E_k + ch_k (x c_k + y u_k)`, with `c_k = -X cos(tw_k) + (m_k x -X) sin(tw_k)` and
+  `u_k = c_k x m_k`: the chord turned by the twist in the section plane, right-hand about `m_k`.
+  A positive twist moves the trailing edge toward the lower side. At a bend, the twist of the
+  station is the twist of each of the two sides in its own streamwise plane.
 - Between two stations the surface is ruled: `(1 - t) P_k + t P_{k+1}`, point to point, with `t`
   the fraction of `eta` between the two stations. `eta` is the fraction of the length along the
   leading edges (`hydrosandbox.mesh.plan.station_eta`).
 - A bend is refused when `l_{k-1} . l_k < cos(BEND_LIMIT_RAD)`.
+
+When the rule is exact: each side of a bend is the prism of its own section (the airfoil, cut
+normal to the lateral direction of that side, at its twist) when the two sides mirror each
+other in the section plane of the station. This holds at the root of a V foil, with sweep and
+with twist. When the two sides do not mirror (a swept wing that goes on into a swept winglet),
+one flat station curve cannot serve both sides: the mean shear is used, and the error is up to
+about 1 % of the chord at a 90 degree corner (4 % with very different sweeps). The position gate
+measures it on an imported part.
 
 The design records the rule in its section 18 ("Sections and bends").
 """
@@ -50,13 +62,15 @@ _ALONG_X = 1e-9
 """A segment is along x when its lateral length is less than this fraction of its length.
 Round-off only."""
 
-_X = np.array([1.0, 0.0, 0.0])
-
 
 def _read_only(values: ArrayLike) -> NDArray[np.float64]:
     array = np.array(values, dtype=np.float64)
     array.setflags(write=False)
     return array
+
+
+_X = _read_only([1.0, 0.0, 0.0])
+"""The body x axis. Read-only."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -66,10 +80,11 @@ class StationFrames:
 
     - `edge` (n, 3): the leading edge `E_k`.
     - `chord_m` (n,): the chord `ch_k`.
-    - `c` (n, 3): the unit chord direction, from the leading edge to the trailing edge.
-    - `u` (n, 3): the unit upper direction, `c x m`.
+    - `twist_rad` (n,): the twist `tw_k`.
     - `m` (n, 3): the unit lateral direction of the station, the normal of the section plane.
+    - `u0` (n, 3): the unit in-plane normal `(-X) x m`, the upper side with no twist.
     - `sigma` (n,): the mitre scale.
+    - `kappa` (n,): the shear along x.
     - `lateral` (n - 1, 3): the unit lateral direction of each segment.
 
     A frame record is a computed value: it compares and hashes by identity.
@@ -77,15 +92,26 @@ class StationFrames:
 
     edge: NDArray[np.float64]
     chord_m: NDArray[np.float64]
-    c: NDArray[np.float64]
-    u: NDArray[np.float64]
+    twist_rad: NDArray[np.float64]
     m: NDArray[np.float64]
+    u0: NDArray[np.float64]
     sigma: NDArray[np.float64]
+    kappa: NDArray[np.float64]
     lateral: NDArray[np.float64]
 
     def __post_init__(self) -> None:
-        for name in ("edge", "chord_m", "c", "u", "m", "sigma", "lateral"):
+        for name in ("edge", "chord_m", "twist_rad", "m", "u0", "sigma", "kappa", "lateral"):
             object.__setattr__(self, name, _read_only(getattr(self, name)))
+
+    def c(self) -> NDArray[np.float64]:
+        """The unit chord direction of the twisted section at each station (n, 3):
+        `-X cos(tw) + (m x -X) sin(tw)`."""
+        cos, sin = np.cos(self.twist_rad)[:, None], np.sin(self.twist_rad)[:, None]
+        return -_X * cos + np.cross(self.m, -_X) * sin
+
+    def u(self) -> NDArray[np.float64]:
+        """The unit upper direction of the twisted section at each station (n, 3): `c x m`."""
+        return np.cross(self.c(), self.m)
 
 
 def station_frames(part: LiftingPart) -> StationFrames:
@@ -140,13 +166,25 @@ def station_frames(part: LiftingPart) -> StationFrames:
 
     m = np.concatenate((lateral[:1], lateral[:-1] + lateral[1:], lateral[-1:]))
     m /= np.linalg.norm(m, axis=1, keepdims=True)
-    cos, sin = np.cos(twists)[:, None], np.sin(twists)[:, None]
-    c = -_X * cos + np.cross(m, -_X) * sin
-    u = np.cross(c, m)
-    beside = np.concatenate((lateral, lateral[-1:]))  # a segment at each station
-    sigma = np.sqrt(1.0 - np.sum(c * beside, axis=1) ** 2) / np.sum(m * beside, axis=1)
+    u0 = np.cross(-_X, m)
+    sigma = 1.0 / np.sum(m * np.concatenate((lateral, lateral[-1:])), axis=1)
+    # Shear: the term of each segment at each station, then the mean over the segments there.
+    normal = np.cross(-_X, lateral)  # unit: each lateral direction is normal to X
+    tan_sweep = (edges[1:, 0] - edges[:-1, 0]) / size
+    before = np.sum(normal * m[1:], axis=1) / np.sum(lateral * m[1:], axis=1) * tan_sweep
+    after = np.sum(normal * m[:-1], axis=1) / np.sum(lateral * m[:-1], axis=1) * tan_sweep
+    count = np.full(len(sections), 2.0)
+    count[[0, -1]] = 1.0
+    kappa = (np.concatenate(([0.0], before)) + np.concatenate((after, [0.0]))) / count
     return StationFrames(
-        edge=edges, chord_m=chords, c=c, u=u, m=m, sigma=sigma, lateral=lateral
+        edge=edges,
+        chord_m=chords,
+        twist_rad=twists,
+        m=m,
+        u0=u0,
+        sigma=sigma,
+        kappa=kappa,
+        lateral=lateral,
     )
 
 
@@ -157,7 +195,9 @@ def mean_surface(
     `(len(eta), 3)` at each `eta`.
 
     The nodes are the ruled blend of the station curves with `y = camber(x)`. The upper vector
-    is the same blend of `sigma u`; it is not made unit. `eta` and `x_over_c` are in [0, 1].
+    is the same blend of the y direction of the station curves, `dP / dy / ch =
+    sin(tw) (-X) + cos(tw) (sigma u0 - kappa X)`; it is not made unit. `eta` and `x_over_c` are
+    in [0, 1].
     """
     site = caller_site()
     frames = station_frames(part)
@@ -166,8 +206,9 @@ def mean_surface(
     camber = np.array([section.airfoil.camber(x) for section in part.sections])
     curves = _curves(frames, np.broadcast_to(x, camber.shape), camber)
     segment, t = _segments(part, eta)
-    lifted = frames.sigma[:, None] * frames.u
-    upper = (1.0 - t)[:, None] * lifted[segment] + t[:, None] * lifted[segment + 1]
+    normal = _normal_axis(frames)
+    rise = np.sin(frames.twist_rad)[:, None] * -_X + np.cos(frames.twist_rad)[:, None] * normal
+    upper = (1.0 - t)[:, None] * rise[segment] + t[:, None] * rise[segment + 1]
     return _blend(curves, segment, t), upper
 
 
@@ -206,10 +247,18 @@ def _fractions(part: LiftingPart, label: str, values: ArrayLike, site: str) -> N
 def _curves(
     frames: StationFrames, x: NDArray[np.float64], y: NDArray[np.float64]
 ) -> NDArray[np.float64]:
-    """The station curves `E_k + ch_k (x c_k + sigma_k y u_k)`; `x` and `y` are (n, p)."""
-    lifted = (frames.sigma[:, None] * y)[:, :, None] * frames.u[:, None, :]
-    along = x[:, :, None] * frames.c[:, None, :]
-    return frames.edge[:, None, :] + frames.chord_m[:, None, None] * (along + lifted)
+    """The station curves `E_k + ch_k [a (-X) + b (sigma_k u0_k - kappa_k X)]`, with the
+    twisted coordinates `a`, `b` of `(x, y)`; `x` and `y` are (n, p)."""
+    cos, sin = np.cos(frames.twist_rad)[:, None], np.sin(frames.twist_rad)[:, None]
+    a = x * cos + y * sin
+    b = y * cos - x * sin
+    shape = a[:, :, None] * -_X + b[:, :, None] * _normal_axis(frames)[:, None, :]
+    return frames.edge[:, None, :] + frames.chord_m[:, None, None] * shape
+
+
+def _normal_axis(frames: StationFrames) -> NDArray[np.float64]:
+    """The axis of the normal coordinate `b` at each station: `sigma u0 - kappa X` (n, 3)."""
+    return frames.sigma[:, None] * frames.u0 - frames.kappa[:, None] * _X
 
 
 def _segments(
