@@ -20,6 +20,7 @@ from hydrosandbox.definition.parts import (
 )
 from hydrosandbox.definition.reference import ReferenceParts, reference_boat
 from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.describe import describe
 from hydrosandbox.errors import (
     DuplicateName,
     GateFailed,
@@ -79,6 +80,7 @@ __all__ = [
     "Vessel",
     "__version__",
     "compare",
+    "describe",
     "export",
     "flight",
     "mesh",

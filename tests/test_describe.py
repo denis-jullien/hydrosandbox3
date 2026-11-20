@@ -1,0 +1,115 @@
+# tests/test_describe.py
+import json
+
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.errors import InvalidDefinition, UnknownKeys
+from hydrosandbox.mesh.gates import mean_trailing_ring_chord_m, step_ratio, step_ratios
+from hydrosandbox.mesh.lattice import lattice
+from hydrosandbox.mesh.plan import mean_chord_m
+
+
+def test_describe_needs_no_mesh_and_reports_the_step_ratio():
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    d = hs.describe(v, plan)
+    text, doc = d.text(), d.document()
+    assert v.id in text and "aft_yaw" in text and "flap_port_cmd" in text
+    row = next(r for r in doc["plan"] if r["part"] == "front_foil")
+    assert row["chordwise"] == 4
+    lo, hi = row["step_ratio"]
+    # Mean trailing ring chord 0.0302 m on the cambered mean line (0.03 m in planform): 0.663 and
+    # 1.657. Assertion changed by ruling of the coordinator (task 13).
+    chord = mean_trailing_ring_chord_m(lattice(v.parts.front_foil, plan.of(v.parts.front_foil)))
+    assert abs(lo - 4.0 * 0.005 / chord) < 1e-9 and abs(hi - 10.0 * 0.005 / chord) < 1e-9
+    assert abs(lo - 4.0 * 0.005 / 0.03) < 0.01 and abs(hi - 10.0 * 0.005 / 0.03) < 0.02
+    assert hs.describe(v).document()["plan"] is None
+
+
+# Tests added after the brief's test: the behaviours that the brief and the rulings mandate.
+
+def _plan(v, dt_s=0.005):
+    return hs.MeshPlan.for_vessel(v, dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+
+
+def test_describe_document_has_plain_json_values_and_each_part():
+    v = hs.reference_boat()
+    doc = hs.describe(v, _plan(v)).document()
+    assert json.loads(json.dumps(doc)) == doc            # plain JSON values only
+    assert set(doc) == {"vessel", "parts", "frames", "controls", "signals", "plan", "mesh_plan"}
+    assert doc["vessel"] == {"name": "reference", "id": v.id, "declared_at": v.declared_at}
+    assert [p["name"] for p in doc["parts"]] == list(v.part_names())
+    foil = next(p for p in doc["parts"] if p["name"] == "elevator")
+    assert foil["type"] == "Foil" and foil["frame"] == "aft_yaw"
+    assert foil["declared_at"] == v.parts.elevator.declared_at
+    assert next(p for p in doc["parts"] if p["name"] == "rake")["frame"] is None
+    assert [f["frame"] for f in doc["frames"]] == ["body", "aft_rake", "aft_yaw"]
+    yaw = doc["frames"][2]
+    assert yaw["parent"] == "aft_rake" and yaw["kind"] == "revolute" and yaw["angle"] == "yaw.angle"
+    assert yaw["axis"] == [0.0, 0.0, 1.0]
+    motor = next(c for c in doc["controls"] if c["name"] == "motor_cmd")
+    assert motor == {"name": "motor_cmd", "unit": "rev/s", "limits": [0.0, 100.0], "part": "motor"}
+    assert [c["name"] for c in doc["controls"]] == [str(c) for c in v.controls()]
+    assert {"name": "rake.angle", "unit": "rad"} in doc["signals"]
+    assert len(doc["signals"]) == len(v.signals())
+
+
+def test_describe_plan_rows_are_the_lattice_counts_and_the_gate_values():
+    v = hs.reference_boat()
+    plan = _plan(v)
+    rows = hs.describe(v, plan).document()["plan"]
+    assert [r["part"] for r in rows] == [p.name for p in v.lifting_parts()]
+    for part, row in zip(v.lifting_parts(), rows):
+        lat = lattice(part, plan.of(part))
+        assert row["chordwise"] == plan.of(part).chordwise == lat.x_over_c.size - 1
+        assert row["spanwise"] == lat.eta.size - 1
+        assert row["mean_chord_m"] == pytest.approx(mean_chord_m(part), rel=1e-12)
+        assert row["step_ratio"] == pytest.approx(list(step_ratios(lat, plan)), rel=1e-12)
+        gate = step_ratio(lat, plan)
+        assert gate.value == pytest.approx(max(row["step_ratio"], key=lambda r: max(0.5 / r, r / 2.0)))
+    assert hs.describe(v, plan).document()["mesh_plan"] == {
+        "id": plan.id, "dt_s": 0.005, "reference_speed_ms": 6.0,
+        "speed_range_ms": [4.0, 10.0], "step_ratio_limits": [0.5, 2.0],
+    }
+
+
+def test_describe_runs_no_gate():
+    v = hs.reference_boat()
+    plan = _plan(v, dt_s=0.02)                            # the step_ratio gate fails with this plan
+    assert not hs.mesh_unchecked(v, plan).report.passed
+    row = hs.describe(v, plan).document()["plan"][0]
+    assert row["step_ratio"][1] > 2.0                     # reported, not refused
+
+
+def test_describe_text_has_the_tables_the_tree_and_the_plan():
+    v = hs.reference_boat()
+    text = hs.describe(v, _plan(v)).text()
+    assert "vessel: reference" in text and f"id: {v.id}" in text
+    assert "parts (11):" in text and "front_foil   Foil       body" in text
+    assert "  body\n    aft_rake: revolute at (-0.83, 0, 0) m" in text
+    assert "      aft_yaw: revolute" in text
+    assert "flap_port_cmd  rad    -0.35 to 0.35  flap_port" in text
+    assert "motor_cmd      rev/s  0 to 100       motor" in text
+    assert "signals (9):" in text and "motor.speed      rev/s" in text
+    assert "step ratio limits 0.5 to 2" in text and "0.6629 and 1.657" in text
+    assert hs.describe(v).text().endswith("mesh plan: none")
+
+
+def test_describe_document_is_a_copy():
+    v = hs.reference_boat()
+    d = hs.describe(v)
+    d.document()["vessel"]["name"] = "changed"
+    assert d.document()["vessel"]["name"] == "reference"
+
+
+def test_describe_gives_the_error_of_the_lattice():
+    v = hs.reference_boat()
+    plan = _plan(v)
+    bad = plan.with_(v.parts.front_foil, chordwise=1)    # a foil with flaps needs chordwise >= 2
+    with pytest.raises(InvalidDefinition, match="chordwise >= 2"):
+        hs.describe(v, bad)
+    partial = hs.MeshPlan(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                          plans=plan.plans[1:])
+    with pytest.raises(UnknownKeys, match="front_foil"):
+        hs.describe(v, partial)

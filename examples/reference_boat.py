@@ -1,4 +1,4 @@
-"""Build the reference boat and print its name, parts, controls and frame tree.
+"""Build the reference boat and its mesh plan, and print their description.
 
 Run: `pixi run python examples/reference_boat.py`
 """
@@ -6,21 +6,13 @@ Run: `pixi run python examples/reference_boat.py`
 import hydrosandbox as hs
 
 
-def describe(vessel: hs.Vessel[hs.ReferenceParts]) -> str:
-    """The vessel name, the part names, the controls and the frame tree, as text."""
-    lines = [
-        f"vessel: {vessel.name}",
-        f"parts ({len(vessel.part_names())}): {', '.join(vessel.part_names())}",
-        f"controls ({len(vessel.controls())}): {', '.join(str(c) for c in vessel.controls())}",
-        "frames:",
-        str(vessel.frames),
-    ]
-    return "\n".join(lines)
-
-
 def main() -> None:
-    """Build the reference boat and print it."""
-    print(describe(hs.reference_boat()))
+    """Build the reference boat and its mesh plan, and print `hs.describe(vessel, plan).text()`."""
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(
+        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
+    )
+    print(hs.describe(vessel, plan).text())
 
 
 if __name__ == "__main__":

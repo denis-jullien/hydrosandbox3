@@ -127,6 +127,13 @@ def mean_trailing_ring_chord_m(lat: Lattice) -> float:
     return float(np.sum(ring_chords_m(lat)[:, -1] * widths) / np.sum(widths))
 
 
+def step_ratios(lat: Lattice, plan: MeshPlan) -> tuple[float, float]:
+    """`U dt / mean trailing ring chord` at the low and the high end of `speed_range_ms`."""
+    chord = mean_trailing_ring_chord_m(lat)
+    low, high = plan.speed_range_ms
+    return (low * plan.dt_s / chord, high * plan.dt_s / chord)
+
+
 # Gates
 
 
@@ -315,7 +322,7 @@ def step_ratio(lat: Lattice, plan: MeshPlan) -> GateResult:
     chord = mean_trailing_ring_chord_m(lat)
     low, high = plan.step_ratio_limits
     speeds = plan.speed_range_ms
-    ratios = [speed * plan.dt_s / chord for speed in speeds]
+    ratios = step_ratios(lat, plan)
     inside = [low * (1.0 - _ROUND_OFF) <= r <= high * (1.0 + _ROUND_OFF) for r in ratios]
     outside = [f"{u:g}" for u, ok in zip(speeds, inside) if not ok]
     worst = max(ratios, key=lambda r: max(low / r, r / high))
