@@ -142,6 +142,7 @@ hydrosandbox defines, in the order of the source.
   - `def part(self, name: str) -> Part`
   - `def resolve(self, text: str) -> Handle`
 - `__version__`: str, `'0.1.0'`
+- `cad`: module, `hydrosandbox.cad`
 - `def compare(old: object, new: object) -> list[str]`
 - `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None, report: ImportReport | None = None) -> Description`
 - `export`: module, `hydrosandbox.export`

@@ -3,8 +3,10 @@ import ast
 import sys
 from pathlib import Path
 
-FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol", "vtk", "pyvista"}
+FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol", "vtk", "pyvista",
+             "scipy", "cadquery", "OCP", "fcs_vessels"}
 ALLOWED_THIRD_PARTY = {"numpy"}
+KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports gmsh, inside its functions only
 
 # Paths from this file, so that the test reads the package from any working folder.
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -47,12 +49,22 @@ def _imports(module, path):
 def test_core_imports_only_numpy_and_stdlib():
     bad = []
     for module, path in _modules():
-        for name, _, _ in _imports(module, path):
+        for name, _, in_function in _imports(module, path):
             top = name.partition(".")[0]
+            if top == "gmsh" and module == KERNEL and in_function:
+                continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
                 bad.append(f"{path}: {name}")
     assert not bad, "\n".join(bad)
+
+
+def test_only_the_kernel_imports_gmsh_and_only_inside_its_functions():
+    found = [(module, in_function) for module, path in _modules()
+             for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "gmsh"]
+    assert found, "no module imports gmsh"
+    assert {module for module, _ in found} == {KERNEL}, found
+    assert all(in_function for _, in_function in found), found
 
 
 # Added in the fix wave: the direction of the imports (design §5) and no private name across modules.
@@ -65,6 +77,7 @@ LAYERS = {
     "mesh": 2,
     "export": 3, "project": 3,          # one layer, and neither imports the other
     "importers": 3,                     # reads source files; may import definition and mesh
+    "cad": 3,                           # the CAD session; may import definition and mesh
     "describe": 4,
     "cli": 5,
     "": 6,                              # hydrosandbox/__init__.py: the public surface

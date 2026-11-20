@@ -5,6 +5,8 @@ platforms = ["linux-64"]
 
 [dependencies]
 python = "3.14.*"
+numpy = ">=2"                  # one numpy: conda-forge, also for the PyPI requirement of hydrosandbox
+python-gmsh = ">=4.15.2,<5"    # CAD kernel (GPL-2.0-or-later), imported by hydrosandbox/cad/kernel.py only
 
 [pypi-dependencies]
 hydrosandbox = { path = ".", editable = true }
@@ -16,3 +18,4 @@ ruff = ">=0.14"
 test = "pytest -q"
 typecheck = "basedpyright"
 lint = "ruff check ."
+test-cad = "pytest -q -m \"cad_slow or not cad_slow\" tests/cad"

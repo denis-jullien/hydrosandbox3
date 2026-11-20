@@ -9,6 +9,9 @@ description = "Real-time hydrofoil-craft simulator: definition side."
 requires-python = ">=3.14"
 dependencies = ["numpy>=2"]
 
+[project.optional-dependencies]
+cad = ["gmsh>=4.15"]  # the CAD kernel (GPL-2.0-or-later), imported by hydrosandbox/cad/kernel.py only
+
 [project.scripts]
 hs = "hydrosandbox.cli:main"
 
@@ -18,6 +21,10 @@ packages = ["src/hydrosandbox"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
+addopts = '-m "not cad_slow"'
+markers = [
+    "cad_slow: needs more than a few seconds of CAD kernel time; run by `pixi run test-cad`",
+]
 
 [tool.basedpyright]
 exclude = ["references", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules"]
