@@ -9,7 +9,7 @@ The values come from `fcs-sandbox2/packages/fcs-sim/src/fcs_sim/reference_vessel
 - A motor shaft that drives a propeller.
 
 Section order: the foils go from port to starboard (upper side up, -z). The struts go from the
-top (z = 0) to the foot (z = 0.45). The sections of the elevator and the rudder are in body
+top (z = 0) to the foot: z = 0.444 for the front strut, z = 0.45 for the rudder. The sections of the elevator and the rudder are in body
 axes at zero joint angles. Twist is zero everywhere.
 """
 
@@ -86,11 +86,15 @@ def reference_boat() -> Vessel[ReferenceParts]:
             Flap(flap_stbd.angle, hinge_x_over_c=0.75, eta_from=0.5, eta_to=1.0),
         ),
     )
+    # The front strut ends at z = 0.444, above the foil. The mean line of the NACA 4412 root
+    # (chord 0.14 m) rises 5.6 mm above its chord line, to z = 0.4444. A strut that passes
+    # through the mean surface of the foil puts its collocation points on the rings of the foil.
+    # The rudder ends at z = 0.45: the elevator is a symmetric section.
     front_strut = Strut(
         "front_strut",
         sections=(
             Section((-0.01, 0.0, 0.0), 0.10, naca0012),
-            Section((-0.01, 0.0, 0.45), 0.10, naca0012),
+            Section((-0.01, 0.0, 0.444), 0.10, naca0012),
         ),
     )
     # The middle section is there because the rudder foot stands on it.

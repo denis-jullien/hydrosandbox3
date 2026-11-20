@@ -103,7 +103,7 @@ def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan) -> Mesh:
             loft_min_thickness(part, lofts[part.name]),
             chordwise_min(lat),
             ring_aspect(part, lat, plan.of(part)),
-            ring_min_width(part, lat),
+            ring_min_width(part, lat, plan.of(part)),
         ]
         clearance = junction_clearance(lat, others)
         if clearance is not None:

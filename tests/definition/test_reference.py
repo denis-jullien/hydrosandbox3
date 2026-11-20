@@ -40,10 +40,10 @@ def test_reference_boat_body_and_actuators():
 def test_reference_boat_lifting_parts():
     p = hs.reference_boat().parts
     naca4412, naca0012 = hs.Airfoil.naca4("4412"), hs.Airfoil.naca4("0012")
-    # Foils from port to starboard; struts from the top (z = 0) to the foot (z = 0.45).
+    # Foils from port to starboard; struts from the top (z = 0) to the foot (0.444 and 0.45).
     assert les(p.front_foil) == [(-0.05, -0.40, 0.45), (0.0, 0.0, 0.45), (-0.05, 0.40, 0.45)]
     assert [s.chord_m for s in p.front_foil.sections] == pytest.approx([0.10, 0.14, 0.10])
-    assert les(p.front_strut) == [(-0.01, 0.0, 0.0), (-0.01, 0.0, 0.45)]
+    assert les(p.front_strut) == [(-0.01, 0.0, 0.0), (-0.01, 0.0, 0.444)]   # above the 4412 mean line
     assert les(p.elevator) == [(-0.85, -0.22, 0.45), (-0.85, 0.0, 0.45), (-0.85, 0.22, 0.45)]
     assert les(p.rudder) == [(-0.85, 0.0, 0.0), (-0.85, 0.0, 0.45)]
     for part, chord in ((p.front_strut, 0.10), (p.elevator, 0.08), (p.rudder, 0.08)):

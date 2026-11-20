@@ -228,3 +228,55 @@ def test_a_step_ratio_on_a_limit_within_round_off_is_inside():
     result = gates.step_ratio(lat, plan)
     assert not result.passed and np.isclose(result.value, 5.0)
     assert result.message.endswith("outside 0.5 to 2 at 10 m/s")
+
+
+# Added in fix round 1: messages that name the true cause; the reference boat at finer time steps.
+
+def three_sections(chord=0.10):
+    return hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), chord, AF) for y in (-1.0, 0.0, 1.0)))
+
+
+@pytest.mark.parametrize("dt_s", [0.002, 0.0025, 0.005])
+def test_the_reference_boat_passes_all_gates_at_finer_time_steps(dt_s):
+    v = hs.reference_boat()
+    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))).report
+    assert report.passed, report.table()
+
+
+def test_a_narrow_tip_cosine_ring_is_named_as_such_and_not_as_break_points():
+    foil = three_sections()
+    v, plan = lone_foil(foil)
+    report = hs.mesh_unchecked(v, plan.with_(foil, chordwise=10)).report
+    bad = [g for g in report.failed() if g.name == "ring_min_width"]
+    assert bad and bad[0].part == "foil" and bad[0].value < 0.001
+    assert "tip-cosine spacing" in bad[0].message and "tip_cosine=False" in bad[0].message
+    assert "break point" not in bad[0].message
+    fixed = hs.mesh_unchecked(v, plan.with_(foil, chordwise=10, tip_cosine=False)).report
+    assert [g.passed for g in fixed.results if g.name == "ring_min_width"] == [True]
+
+
+def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit():
+    foil = three_sections()
+    v, plan = lone_foil(foil)
+    report = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=0.05, tip_cosine=False)).report
+    bad = [g for g in report.failed() if g.name == "ring_min_width"]
+    assert bad and "uniform spacing" in bad[0].message and "max_ring_aspect" in bad[0].message
+    assert "break point" not in bad[0].message and "tip-cosine" not in bad[0].message
+
+
+def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two_causes():
+    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.22, 0.45), 0.08, AF), hs.Section((-0.85, 0.22, 0.45), 0.08, AF)))
+    rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, AF), hs.Section((-0.85, 0.0, 0.45), 0.08, AF)))
+
+    class Tee(NamedTuple):
+        body: hs.RigidBody
+        elevator: hs.Foil
+        rudder: hs.Strut
+    v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
+    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    bad = [g for g in report.failed() if (g.name, g.part) == ("junction_clearance", "elevator")]
+    assert bad and "from a ring edge of rudder, limit 0.00133 m" in bad[0].message
+    assert ("the collocation point of elevator is on or next to a ring edge of rudder: either rudder has "
+            "no break point where elevator meets it, or one part passes through the mean surface of the other") in bad[0].message
+    good = [g for g in M.report.results if g.name == "junction_clearance"]
+    assert all("either" not in g.message for g in good)

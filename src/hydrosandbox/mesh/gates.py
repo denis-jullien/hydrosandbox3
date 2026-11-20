@@ -28,10 +28,10 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import LiftingPart
-from hydrosandbox.mesh.lattice import Lattice
+from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.mesh.lattice import _SAME_ETA, Lattice  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.mesh.loft import Loft
-from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m
+from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
 
 # First settings of a mesh guard, not physics. Stage 2 measures the error over the speed range
 # and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`.
@@ -201,20 +201,41 @@ def ring_aspect(part: LiftingPart, lat: Lattice, plan: PartPlan) -> GateResult:
     )
 
 
-def ring_min_width(part: LiftingPart, lat: Lattice) -> GateResult:
-    """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part."""
+def ring_min_width(part: LiftingPart, lat: Lattice, plan: PartPlan) -> GateResult:
+    """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part.
+
+    The message names the cause of a narrow strip: two break points of the definition (section
+    stations or flap ends) that are too close, a ring of the tip-cosine spacing of the plan, or a
+    ring of the uniform spacing of a segment.
+    """
     widths = ring_widths_m(lat)
     strip = int(np.unravel_index(int(np.argmin(widths)), widths.shape)[0])
     narrowest = float(np.min(widths))
     count = lat.x_over_c.size - 1
     limit = _MIN_WIDTH_FRACTION * mean_chord_m(part) / count
     passed = narrowest >= limit
-    a, b = _eta_text(lat.eta[strip]), _eta_text(lat.eta[strip + 1])
+    start, end = float(lat.eta[strip]), float(lat.eta[strip + 1])
+    a, b = _eta_text(start), _eta_text(end)
+    size = f"{narrowest:.3g} m wide, limit {limit:.3g} m"
     message = f"narrowest ring {narrowest:.3g} m wide, in the strip from eta {a} to {b}"
-    if not passed:
+    breaks = _break_points(part)
+    on_break = [bool(np.min(np.abs(breaks - value)) <= _SAME_ETA) for value in (start, end)]
+    at_tip = end <= breaks[1] + _SAME_ETA or start >= breaks[-2] - _SAME_ETA  # a free-tip segment
+    if not passed and all(on_break):
         message = (
             f"the break points at eta {a} and eta {b} are too close: the strip between them is "
-            f"{narrowest:.3g} m wide, limit {limit:.3g} m; move or merge them in the definition"
+            f"{size}; move or merge them in the definition"
+        )
+    elif not passed and plan.tip_cosine and at_tip:
+        message = (
+            f"the strip from eta {a} to {b} is a ring of the tip-cosine spacing of the plan: "
+            f"{size}; give tip_cosine=False for this part (plan.with_(part, tip_cosine=False)) "
+            f"or a lower chordwise count"
+        )
+    elif not passed:
+        message = (
+            f"the strip from eta {a} to {b} is a ring of the uniform spacing of its segment: "
+            f"{size}; give a larger max_ring_aspect or a lower chordwise count"
         )
     return GateResult(
         "ring_min_width",
@@ -235,7 +256,7 @@ def junction_clearance(lat: Lattice, others: Sequence[Lattice]) -> GateResult | 
         return None
     points = lat.collocation.reshape(-1, 3)
     chords = ring_chords_m(lat).reshape(-1)
-    worst_ratio, worst_m, worst_part = np.inf, np.inf, ""
+    worst_ratio, worst_m, worst_chord, worst_part = np.inf, np.inf, np.inf, ""
     for other in others:
         start, end = _ring_edges(other)
         distance = _point_segment_distance(points, start, end).min(axis=1)
@@ -243,13 +264,19 @@ def junction_clearance(lat: Lattice, others: Sequence[Lattice]) -> GateResult | 
         k = int(np.argmin(ratio))
         if ratio[k] < worst_ratio:
             worst_ratio, worst_m, worst_part = float(ratio[k]), float(distance[k]), other.part
+            worst_chord = float(chords[k])
     passed = worst_ratio >= _CLEARANCE_FRACTION
     message = (
         f"a collocation point of {lat.part} is {worst_m:.3g} m ({worst_ratio:.3g} x its ring "
-        f"chord) from a ring edge of {worst_part}"
+        f"chord) from a ring edge of {worst_part}, limit "
+        f"{_CLEARANCE_FRACTION * worst_chord:.3g} m"
     )
     if not passed:
-        message += "; put a break point of the part under the foot of the other part"
+        message += (
+            f"; the collocation point of {lat.part} is on or next to a ring edge of "
+            f"{worst_part}: either {worst_part} has no break point where {lat.part} meets it, "
+            "or one part passes through the mean surface of the other"
+        )
     return GateResult(
         "junction_clearance",
         lat.part,
@@ -314,6 +341,13 @@ def step_ratio(lat: Lattice, plan: MeshPlan) -> GateResult:
 def _eta_text(value: float) -> str:
     """`eta` as a person types it: 0.5, 0.501."""
     return f"{round(float(value), 6):g}"
+
+
+def _break_points(part: LiftingPart) -> NDArray[np.float64]:
+    """The break points of the definition, sorted: the section stations and the flap ends."""
+    flaps = part.flaps if isinstance(part, Foil) else ()
+    ends = [value for flap in flaps for value in (flap.eta_from, flap.eta_to)]
+    return np.unique(np.concatenate((station_eta(part), np.array(ends, dtype=np.float64))))
 
 
 def _ring_edges(lat: Lattice) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
