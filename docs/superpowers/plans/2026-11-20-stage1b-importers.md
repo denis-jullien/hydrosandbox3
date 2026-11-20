@@ -81,19 +81,23 @@ For a part with sections k = 0 .. n-1: leading edge `E_k`, chord `ch_k`, twist `
 
 - Lateral direction of segment k: `l_k = unit(d_k - (d_k . X) X)`, with `d_k = E_{k+1} - E_k`. A segment along x has no lateral direction: refused.
 - Lateral direction of station k: `m_0 = l_0`, `m_{n-1} = l_{n-2}`, else `m_k = unit(l_{k-1} + l_k)`. The section plane of station k holds `X` and is normal to `m_k`.
-- Chord direction: `c_k = -X cos(tw_k) + (m_k x -X) sin(tw_k)` (the chord turned by the twist in the section plane, right-hand about `m_k`).
-- Upper direction: `u_k = c_k x m_k` (unit).
-- Mitre scale: `sigma_k = sqrt(1 - (c_k . l)^2) / (m_k . l)` with `l` one of the two segments at the station (both give the same value); 1 at an end station and at a station with no bend.
-- Station curve: `P_k(x, y) = E_k + ch_k (x c_k + sigma_k y u_k)`, with `(x, y)` in the unit-chord axes of the airfoil: `y = camber(x)` for the mean surface, `y = surface(x, side)` for the loft.
+- In-plane normal of station k: `u0_k = (-X) x m_k` (unit; the upper side of an untwisted section).
+- Mitre scale: `sigma_k = 1 / (m_k . l)` with `l` one of the two segments at the station (both give the same value); 1 at an end station and at a station with no bend.
+- Shear: `kappa_k` = the mean, over the segments j at the station, of `[(n_j . m_k) / (l_j . m_k)] * (d_j . X) / |d_j - (d_j . X) X|`, with `n_j = unit(-X x l_j)`; 0 at an end station and at a station with no bend. It moves a section point along x in proportion to its height, so that each side of a swept bend keeps its own section.
+- Twist first: the section is turned by the twist in its own axes, `a = x cos(tw_k) + y sin(tw_k)`, `b = y cos(tw_k) - x sin(tw_k)`, with `(x, y)` in the unit-chord axes of the airfoil: `y = camber(x)` for the mean surface, `y = surface(x, side)` for the loft.
+- Station curve: `P_k(x, y) = E_k + ch_k [ a (-X) + b (sigma_k u0_k - kappa_k X) ]`. With no bend this is `E_k + ch_k (x c_k + y u_k)`, with `c_k = -X cos(tw_k) + (m_k x -X) sin(tw_k)` and `u_k = c_k x m_k`: the chord turned by the twist in the section plane, right-hand about `m_k`.
+- The twist of a station at a bend is the twist of each of the two sides in its own streamwise plane.
+- The rule is exact (each side is the prism of its own section) when the two sides of a bend mirror each other in the section plane of the station: the root of a V foil, with sweep and twist. When they do not (a swept wing that goes on into a swept winglet), one flat station curve cannot serve both sides; the mean shear is used and the error is up to about 1 % of the chord at a 90 degree corner (4 % with very different sweeps). The position gate measures it on an imported part.
 - Between two stations the surface is the straight line between the two station curves, point to point: `(1 - t) P_k + t P_{k+1}`, with `t` the fraction of `eta` between the two stations. `eta` stays the fraction of the length along the leading edges.
 - A bend is refused when `l_{k-1} . l_k < cos(BEND_LIMIT)`, `BEND_LIMIT = 135 degrees` (first setting of a mesh guard, not physics). This replaces the fold check of stage 1a.
 
-Numbers from the prototype (`mitre.py`, run on the stage 1a code on 2026-11-20):
-- V foil, both halves 30 degrees down, NACA 4412, chord 0.12, no twist: `sigma` at the root is 1.154701 (= 1/cos 30°); the root nodes have y = 0 to round-off; on each half the height of the mean surface above the chord line `E + ch x c`, measured along the normal of that half, is `camber(x) ch` to round-off.
-- A straight part gives the same nodes as the rule of stage 1a to round-off.
+Numbers from the prototypes (`mitre.py`, `mitre3.py` in `~/claude-scratch/2026-11-20/plan1b-recon/`, run on the stage 1a code on 2026-11-20):
+- V foil, both halves 30 degrees down, NACA 4412, chord 0.12, no twist: `sigma` at the root is 1.154701 (= 1/cos 30°); the root nodes have y = 0 to round-off; on each half the height of the mean surface above the chord line, measured along the normal of that half, is `camber(x) ch` to round-off. (The rule of stage 1a gave 13.4 % too little: cos 30° - 1.)
+- The same V foil with its tips 0.15 m aft: `kappa` at the root is -0.216506. For every point of the upper and the lower surface, the vector from the root curve to the tip curve is parallel to the segment direction within 4e-16 chord: each half is the prism of its section. The same holds with a twist of 0.05 rad on the three sections.
+- A straight part, twisted or not, gives the same points as `E + ch (x c + y u)` to round-off.
 - Two airfoils (4412 and 0012) on a straight part of constant chord: the camber at mid segment is half the camber of the 4412 to round-off.
 - A strut raked 30 degrees with twist 0.05 rad: the chord direction is (-0.99875, -0.049979, 0): 0.05 rad in the horizontal plane.
-- A part with a 90 degree bend (a winglet): `sigma` at the corner is 1.414214 and the upper direction is the bisector (0, -0.707107, -0.707107).
+- A part with a 90 degree bend (a winglet): `sigma` at the corner is 1.414214 and `u0` is the bisector (0, -0.707107, -0.707107). With the wing and the winglet both swept aft by tan = 0.125 the two sides do not mirror: the departure from a prism is 1.2e-2 chord.
 
 ---
 
@@ -106,7 +110,7 @@ Numbers from the prototype (`mitre.py`, run on the stage 1a code on 2026-11-20):
 **Interfaces:**
 - Consumes: `LiftingPart`, `Section`, `Airfoil.camber`, `Airfoil.surface`, `station_eta`, `segment_lengths_m`.
 - Produces (in `hydrosandbox.mesh.stations`):
-  - `StationFrames` (frozen, `eq=False`, read-only arrays): `edge (n, 3)`, `chord_m (n,)`, `c (n, 3)`, `u (n, 3)`, `m (n, 3)`, `sigma (n,)`, `lateral (n - 1, 3)`.
+  - `StationFrames` (frozen, `eq=False`, read-only arrays): `edge (n, 3)`, `chord_m (n,)`, `twist_rad (n,)`, `m (n, 3)`, `u0 (n, 3)`, `sigma (n,)`, `kappa (n,)`, `lateral (n - 1, 3)`, and the methods `c() -> (n, 3)` and `u() -> (n, 3)` (the chord and the upper direction of the twisted section in the section plane).
   - `station_frames(part: LiftingPart) -> StationFrames`: the frames at the sections of the part, by the station rule. Raises `InvalidGeometry` or the error of `refused` for a segment along x, a bend above `BEND_LIMIT`, a chord direction along the lateral direction.
   - `mean_surface(part: LiftingPart, eta: NDArray, x_over_c: NDArray) -> tuple[NDArray, NDArray]`: nodes `(len(eta), len(x_over_c), 3)` and the upper vector `(len(eta), 3)` at each `eta` (the blend of `sigma u`, not made unit).
   - `surface_loops(part: LiftingPart, eta: NDArray, s: NDArray) -> tuple[NDArray, NDArray]`: upper and lower surface points `(len(eta), len(s), 3)` each, at the chordwise parameter `s` in [0, 1] (0 at the leading-edge point of each airfoil, 1 at the trailing edge), ruled between stations.
@@ -144,7 +148,7 @@ Expected: all pass. Export the V foil of the test and the user boat of `tests/he
 
 ```bash
 git add src tests
-git commit -m "Stations: section planes follow the local span direction, mitre at a bend, ruled blend of sections, twist in the section plane; V foil 30 deg camber height exact (was -17 %)"
+git commit -m "Stations: section planes follow the local span direction, mitre at a bend, ruled blend of sections, twist in the section plane; V foil 30 deg camber height exact (was -13 %)"
 ```
 
 ---
