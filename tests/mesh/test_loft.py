@@ -187,3 +187,16 @@ def test_a_face_with_a_repeat_at_corners_that_are_not_adjacent_raises():
     assert quads.tolist() == [[0, 1, 2, 3]] and tris.tolist() == [[4, 5, 6]]
     with pytest.raises(InvalidGeometry, match=r"foil 'f': the loft face \[0, 1, 0, 2\] repeats a point"):
         _without_repeats("foil 'f'", np.array([[0, 1, 0, 2]]))
+
+
+# Added in plan 1b task 1: between an open and a closed trailing edge the ruled loft is open.
+
+def test_a_loop_between_an_open_and_a_closed_trailing_edge_is_open():
+    eta = [0.0, 0.1, 0.4, 0.5, 0.6, 1.0]
+    L = loft(hs.Foil("f", sections=sections(OPEN, CLOSED, OPEN)), around=40, eta=eta)
+    assert L.points.shape[0] == 5 * 41 + 40                              # only the loop at eta 0.5 is closed
+    te = L.points[2 * 41:3 * 41][[0, 40]]                                # eta 0.4: t = 0.8 from the open section
+    assert np.isclose(abs(te[0, 2] - te[1, 2]), 0.2 * 0.10 * OPEN.thickness(1.0), rtol=1e-9)
+    edges = directed_edges(L)
+    assert len(edges) == len(set(edges)) and {(b, a) for a, b in edges} == set(edges)
+    assert L.volume_m3() > 0.0

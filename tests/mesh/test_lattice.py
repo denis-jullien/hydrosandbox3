@@ -56,12 +56,14 @@ def flat(*, twist=(0.0, 0.0), airfoils=(AF, AF), flaps=(), y=(-0.4, 0.4)):
     return hs.Foil("flat", sections=sections, flaps=flaps)
 
 
-def test_twist_turns_the_chord_about_the_span_direction_by_the_right_hand_rule():
+def test_twist_turns_the_chord_in_the_section_plane_by_the_right_hand_rule():
     lat = lattice(flat(twist=(0.0, 0.2)), hs.PartPlan(chordwise=4))
-    twist = 0.2 * lat.eta                                       # linear between the two sections
+    t = lat.eta                                                 # one segment: t is eta
     chord_line = lat.nodes[:, -1] - lat.nodes[:, 0]             # the camber of a NACA 0012 is zero
-    assert np.allclose(chord_line[:, 0], -0.10 * np.cos(twist), atol=1e-9)
-    assert np.allclose(chord_line[:, 2], 0.10 * np.sin(twist), atol=1e-9)   # nose up about +y: TE down
+    # The chord turns about the lateral direction +y at each section; between the two sections
+    # the surface is ruled: the chord line is the straight blend of the two section chords.
+    assert np.allclose(chord_line[:, 0], -0.10 * ((1.0 - t) + t * np.cos(0.2)), atol=1e-9)
+    assert np.allclose(chord_line[:, 2], 0.10 * t * np.sin(0.2), atol=1e-9)   # nose up about +y: TE down
     assert (lat.normals[..., 2] < 0).all() and np.allclose(np.linalg.norm(lat.normals, axis=-1), 1.0)
 
 
@@ -73,13 +75,12 @@ def test_a_foil_listed_from_starboard_to_port_has_its_upper_side_down():
     assert np.allclose(lat.nodes[root, :, 2], 0.45 + camber, atol=1e-9)
 
 
-def test_the_camber_comes_from_the_nearer_section():
+def test_the_camber_is_the_blend_of_the_two_sections():
     af = hs.Airfoil.naca4("4412")
     lat = lattice(flat(airfoils=(af, AF)), hs.PartPlan(chordwise=4, tip_cosine=False))
-    port, stbd = lat.eta < 0.5 - 1e-9, lat.eta > 0.5 + 1e-9
-    assert port.sum() > 1 and stbd.sum() > 1
-    assert np.allclose(lat.nodes[port, :, 2], 0.45 - 0.10 * af.camber(lat.x_over_c), atol=1e-9)
-    assert np.allclose(lat.nodes[stbd, :, 2], 0.45, atol=1e-9)
+    assert lat.eta.size > 4
+    blend = (1.0 - lat.eta)[:, None] * af.camber(lat.x_over_c)[None, :]   # one segment: t is eta
+    assert np.allclose(lat.nodes[:, :, 2], 0.45 - 0.10 * blend, atol=1e-9)
 
 
 def test_a_flap_on_part_of_the_span_gets_its_own_strips():
@@ -177,10 +178,11 @@ def test_the_hinge_index_names_the_hinge_node():
 def test_sections_out_of_order_along_the_span_are_refused():
     folded = flat(y=(-0.4, 0.4))
     folded = hs.Foil("f", sections=(*folded.sections, hs.Section((0.0, 0.0, 0.45), 0.10, AF)))
-    with pytest.raises(InvalidDefinition, match=r"sections 1 and 2: .* folds back on itself.*test_lattice.py"):
+    with pytest.raises(InvalidDefinition,
+                       match=r"section 1: the part bends by 180 degrees .* bend limit .*test_lattice.py"):
         lattice(folded, hs.PartPlan(chordwise=4))
     from hydrosandbox.mesh.loft import loft
-    with pytest.raises(InvalidDefinition, match="folds back"):
+    with pytest.raises(InvalidDefinition, match="bends by 180 degrees"):
         loft(folded)
 
 

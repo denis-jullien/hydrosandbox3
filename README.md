@@ -72,10 +72,14 @@ Run them with `pixi run`, for example `pixi run hs check boat`.
 - A joint angle is positive by the right-hand rule about its declared axis.
 - Part coordinates are in body axes at zero joint angles. The frame of a part moves it:
   `vessel.frames.motion(frame, angles)` gives the pose that moves a point of the part.
-- Sections go along the span direction `s`, from the first section to the last. The upper side
-  is the chord direction x `s`: list a foil from port to starboard to have its upper side up.
-- Twist and flap angle: right-hand about `s`. A positive value moves the trailing edge toward
-  the lower side.
+- Sections go along the span, from the first section to the last. The section plane holds the
+  body x axis and is normal to the lateral direction `m` of the section: the direction to the
+  next leading edge with its x part removed, the bisector of the two sides at a bend. The upper
+  side is the chord direction x `m`: list a foil from port to starboard to have its upper side
+  up. Where a part bends, the two sides meet in a mitre. Between two sections the surface is
+  ruled, so two different airfoils blend along the segment.
+- Twist and flap angle: right-hand about `m`, in the section plane. A positive value moves the
+  trailing edge toward the lower side.
 - `hs.CONVENTIONS` holds these rules as text, with the ring winding of `hs.LatticeMesh`.
 
 The ParaView files use display axes, z up. `index.json` names this frame.

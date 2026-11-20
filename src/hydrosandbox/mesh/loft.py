@@ -5,16 +5,22 @@ The loft is in body axes at zero joint angles, as the lattice (`hydrosandbox.def
 
 Lifting part: one closed loop at each span station `eta`. A loop goes from the trailing edge
 over the upper surface to the leading edge, then over the lower surface back to the trailing
-edge. The x stations are `around / 2 + 1` points, cosine-spaced from the leading-edge point of
-the section (its smallest x) to the trailing edge, and are the same on the two surfaces. The
-upper and the lower side share the leading-edge point. They share the trailing-edge point when
-the section is closed there (the two surface points nearer than `_CLOSED_TE` of the chord). So
+edge. The chordwise stations are `around / 2 + 1` values of the parameter `s`, cosine-spaced
+from 0 at the leading-edge point of the airfoil (its smallest x) to 1 at the trailing edge. They
+are the same on the two surfaces and at each station. The loops follow the station rule of the
+lattice (`hydrosandbox.mesh.stations.surface_loops`): the section plane follows the local span
+direction, and between two sections the surface is ruled, point to point at the same `s`. So two
+sections with different airfoils join with no step. At a bend the section is in the mitre plane,
+and its thickness there is larger by the mitre scale `sigma`.
+
+The upper and the lower side share the leading-edge point. They share the trailing-edge point
+when the loop is closed there (the two surface points nearer than `_CLOSED_TE` of the chord). So
 a loop has `around` points with a closed trailing edge, and `around + 1` points with an open
-trailing edge; the open edge keeps its two points and a face between them. The leading edge,
-the chord, the twist and the airfoil at a station follow the lattice: linear between two
-sections, the airfoil of the nearer section. Quads join two loops. At each tip, quads join the
-upper and the lower point of two successive x stations. A face next to a shared point is a
-triangle. So the loft holds each surface point one time and has no face of zero area.
+trailing edge; the open edge keeps its two points and a face between them. Between an open and a
+closed section the loops are open, and the closed section is closed. Quads join two loops. At
+each tip, quads join the upper and the lower point of two successive `s` stations. A face next
+to a shared point is a triangle. So the loft holds each surface point one time and has no face
+of zero area.
 
 Pod: one ring of `around` points at each station, a point on the axis at the nose and at the
 tail. Triangles join the end points to the end rings. The axis goes from the nose along -x of
@@ -38,13 +44,13 @@ from hydrosandbox._checks import (
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.errors import InvalidGeometry
-from hydrosandbox.mesh.lattice import station_axes
 from hydrosandbox.mesh.plan import part_owner, station_eta
+from hydrosandbox.mesh.stations import surface_loops
 
 _THICKNESS_X = (0.05, 0.9)
-"""Range of x/c in which `min_thickness_m` measures a lifting part. A first setting of a mesh
-guard, not physics, with no source in the corpus: it keeps the thin nose and tail out of the
-`loft_min_thickness` gate."""
+"""Range of the chordwise parameter `s` (about x/c) in which `min_thickness_m` measures a
+lifting part. A first setting of a mesh guard, not physics, with no source in the corpus: it
+keeps the thin nose and tail out of the `loft_min_thickness` gate."""
 
 _CLOSED_TE = 1e-9
 """A trailing edge is closed when its upper and lower points are nearer than this fraction of
@@ -64,7 +70,8 @@ class Loft:
     - `points` (n, 3): body axes at zero joint angles.
     - `quads` (m, 4) and `tris` (k, 3): point indices, normals out of the part.
     - `pairs` (p, 2): the point pairs that `min_thickness_m` measures. Lifting part: the upper
-      and the lower point of each x/c from 0.05 to 0.9. Pod: two opposite points of each ring.
+      and the lower point of each `s` from 0.05 to 0.9 (`s` is about x/c, see the module
+      docstring). Pod: two opposite points of each ring.
 
     A loft is a computed value: it compares and hashes by identity.
     """
@@ -142,30 +149,26 @@ def _eta(owner: str, eta: ArrayLike, site: str) -> NDArray[np.float64]:
 
 
 def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> Loft:
-    m = around // 2  # x intervals; m + 1 x stations on each surface, k = 0 at the leading edge
-    edge, chord, c, upper, nearer = station_axes(part, eta)
-    cosine = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
+    m = around // 2  # s intervals; m + 1 s stations on each surface, k = 0 at the leading edge
+    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
+    s[-1] = 1.0
+    upper, lower = surface_loops(part, eta, s)
+    inside = np.flatnonzero((s >= _THICKNESS_X[0]) & (s <= _THICKNESS_X[1]))
     loops: list[NDArray[np.float64]] = []
     slots: list[NDArray[np.int64]] = []  # loop point index of each slot, see `_slot_index`
     pairs: list[NDArray[np.int64]] = []
     start = 0
-    for j, section in enumerate(nearer):
-        airfoil = part.sections[int(section)].airfoil
-        x_le = airfoil.upper[0][0]
-        x = x_le + (1.0 - x_le) * cosine
-        x[-1] = 1.0
-        y_upper, y_lower = airfoil.surface(x, "upper"), airfoil.surface(x, "lower")
-        te_open = bool(abs(y_upper[-1] - y_lower[-1]) > _CLOSED_TE)
+    for j in range(eta.size):
+        chord_m = float(np.linalg.norm(upper[j, -1] - upper[j, 0]))
+        te_open = bool(np.linalg.norm(upper[j, -1] - lower[j, -1]) > _CLOSED_TE * chord_m)
         # Loop: upper k = m (TE) .. 0 (LE), then lower k = 1 .. m - 1, then lower k = m if open.
         last = m + 1 if te_open else m
-        xs = np.concatenate((x[::-1], x[1:last]))
-        ys = np.concatenate((y_upper[::-1], y_lower[1:last]))
-        loops.append(edge[j] + chord[j] * (xs[:, None] * c[j] + ys[:, None] * upper[j]))
+        loop = np.concatenate((upper[j, ::-1], lower[j, 1:last]))
+        loops.append(loop)
         slot = start + _slot_index(m, te_open)
         slots.append(slot)
-        inside = np.flatnonzero((x >= _THICKNESS_X[0]) & (x <= _THICKNESS_X[1]))
         pairs.append(np.stack((slot[m - inside], slot[m + 1 + inside]), axis=1))
-        start += xs.size
+        start += loop.shape[0]
 
     # Slots in loop order: upper k = m .. 0, then lower k = 0 .. m. Faces over slots, then the
     # repeated indices of shared points removed.

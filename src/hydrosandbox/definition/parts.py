@@ -15,16 +15,23 @@ names the chain of joints that MOVES the part. `FrameTree.motion(frame, angles)`
 that moves a point from its place at zero joint angles to its place at `angles`. A `fixed`
 frame gives no motion; it is a step in a chain of joints.
 
-Section order (the mesh uses it): the span direction `s` goes from the first section to the
-last. The chord direction `c` goes from the leading edge to the trailing edge. The upper side
-of a section is `c x s`. List a foil from port to starboard to have its upper side up.
+Section order and section plane (the mesh uses them, `hydrosandbox.mesh.stations`): the
+sections go along the span, from the first section to the last. The lateral direction `l` of a
+segment is the direction from one leading edge to the next, with its x component removed. The
+lateral direction `m` of a section is `l` of its segment at an end section, and the bisector of
+the two segments at a middle section. The section plane holds the body x axis and is normal to
+`m`: the airfoil is the shape of the part in this plane. Where the part bends, the two sides
+meet in a mitre. Between two sections the surface is ruled. The chord direction `c` goes from
+the leading edge to the trailing edge. The upper side of a section is `c x m`. List a foil from
+port to starboard to have its upper side up.
 
-Twist: `Section.twist_rad` turns the chord about `s` through the leading edge, by the
-right-hand rule. A positive twist moves the trailing edge toward the lower side (`-(c x s)`).
+Twist: `Section.twist_rad` turns the chord in the section plane, right-hand about `m`, through
+the leading edge. A positive twist moves the trailing edge toward the lower side (`-(c x m)`).
 For a foil listed from port to starboard, a positive twist is nose up.
 
-Flap sign: a positive flap angle is right-hand about `s`. It moves the trailing edge toward the
-lower side, as a positive twist does. No code of this stage uses the sign.
+Flap sign: a positive flap angle is right-hand about the lateral direction `m`. It moves the
+trailing edge toward the lower side, as a positive twist does. No code of this stage uses the
+sign.
 """
 
 from __future__ import annotations
@@ -96,8 +103,8 @@ class Servo:
     @property
     def angle(self) -> Signal:
         """The servo angle, positive by the right-hand rule about the axis it turns: the axis of
-        a revolute joint, or for a flap the span direction `s` of its part (a positive flap
-        angle moves the trailing edge toward the lower side). No code of this stage uses the
+        a revolute joint, or for a flap the lateral direction `m` of its part (a positive
+        flap angle moves the trailing edge toward the lower side). No code of this stage uses the
         flap sign."""
         return Signal(self.name, "angle", "rad")
 
@@ -153,19 +160,16 @@ class Shaft:
 class Section:
     """A foil or strut section: leading-edge point, chord, airfoil and twist.
 
-    `le_m` is in body axes at zero joint angles (module docstring, "Part coordinates").
-    `twist_rad` turns the chord about the span direction `s` of the part, through the leading
-    edge, by the right-hand rule: a positive twist moves the trailing edge toward the lower
-    side. At zero twist the chord direction is -x of the body.
+    `le_m` is in body axes at zero joint angles (module docstring, "Part coordinates"). The
+    airfoil is the shape of the part in the section plane: the plane that holds the body x axis
+    and is normal to the lateral direction `m` of the section (module docstring, "Section
+    order and section plane"). `twist_rad` turns the chord in the section plane, right-hand
+    about `m`, through the leading edge: a positive twist moves the trailing edge toward the
+    lower side. At zero twist the chord direction is -x of the body.
 
-    Two limits of this stage (the first task of plan 1b removes them):
-
-    - One span direction `s` per part (from the first section to the last). The camber height
-      and the twist axis use this one direction. On a part with dihedral or a bend the camber
-      height is measured along the wrong direction: at 30 degrees of anhedral a NACA 4412 gets
-      a camber height 17 % too low normal to the panel.
-    - No blend of airfoils. A station takes the airfoil of the nearer section. A part with two
-      different airfoils gets a step of camber and thickness in the middle of the segment.
+    Between two sections the surface is ruled: a straight line joins each point of one section
+    to the point at the same chordwise place on the next. So the airfoil of a part with two
+    different airfoils changes from one to the other along the segment.
     """
 
     le_m: Vec3
@@ -188,7 +192,7 @@ class Flap:
     """A trailing-edge flap, turned by a servo angle.
 
     `eta_from` and `eta_to` are fractions of the span length along the sections. A positive
-    flap angle is right-hand about the span direction `s` of the part: it moves the trailing
+    flap angle is right-hand about the lateral direction `m` of the part: it moves the trailing
     edge toward the lower side. No code of this stage uses the sign.
     """
 
@@ -258,8 +262,9 @@ class Foil:
     """A lifting foil: sections from port to starboard, and its flaps.
 
     Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
-    The flaps share one `hinge_x_over_c` and do not overlap in `eta`. The two limits of this
-    stage in `Section` (one span direction, no blend of airfoils) apply.
+    The flaps share one `hinge_x_over_c` and do not overlap in `eta`. A foil can bend (a V
+    foil, a winglet): at a bend the two sides meet in a mitre. The mesh refuses a bend of more
+    than 135 degrees (`hydrosandbox.mesh.stations.BEND_LIMIT_RAD`).
     """
 
     name: str

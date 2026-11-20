@@ -61,8 +61,8 @@ def read_vtp(path):
 # Added in the fix wave: a second fixture, a vessel as a user writes it (review recommendation).
 # A tapered, swept and twisted main foil (NACA 4412) with two flaps on part of the span, a raked
 # mast that stands on the root of the foil, a pod and a point mass on a fixed frame, and an aft
-# elevator and rudder on a revolute pitch joint. One airfoil per part and no dihedral: the two
-# limits of this stage (see `hs.Section`). Its gates pass at dt 0.005 s, 6 m/s, 4 to 10 m/s.
+# elevator and rudder on a revolute pitch joint. One airfoil per part and no dihedral. Its gates
+# pass at dt 0.005 s, 6 m/s, 4 to 10 m/s.
 
 USER_PLAN = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
 

@@ -24,10 +24,11 @@ def test_the_geometry_conventions_are_declared():
     assert c.part_coordinates == (
         "body axes at zero joint angles; the frame of a part moves it and does not place it")
     assert c.section_order == (
-        "span direction s from the first section to the last; upper side = chord direction x s")
-    assert c.twist == ("right-hand about s through the leading edge; positive moves the trailing "
-                       "edge to the lower side")
-    assert c.flap_sign == "right-hand about s; positive moves the trailing edge to the lower side"
+        "along the span from the first section to the last; section plane holds x and is normal "
+        "to the lateral direction m; upper side = chord direction x m")
+    assert c.twist == ("in the section plane, right-hand about m through the leading edge; "
+                       "positive moves the trailing edge to the lower side")
+    assert c.flap_sign == "right-hand about m; positive moves the trailing edge to the lower side"
     assert c.ring_winding == "[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals"
     with pytest.raises(dataclasses.FrozenInstanceError):
         c.ring_winding = "other"  # type: ignore[misc]

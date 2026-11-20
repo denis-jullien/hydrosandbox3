@@ -29,16 +29,20 @@ class Conventions:
     )
     """Coordinates of each located part. `FrameTree.motion(frame, angles)` moves a point."""
     section_order: str = (
-        "span direction s from the first section to the last; upper side = chord direction x s"
+        "along the span from the first section to the last; section plane holds x and is normal "
+        "to the lateral direction m; upper side = chord direction x m"
     )
-    """Section order and upper side. A foil listed from port to starboard has its upper side
-    up (-z)."""
+    """Section order, section plane and upper side. The lateral direction `l` of a segment is
+    the direction from one leading edge to the next with its x component removed; `m` of a
+    section is `l` at an end section and the bisector of the two segments at a middle section
+    (`hydrosandbox.mesh.stations`). A foil listed from port to starboard has its upper side up
+    (-z)."""
     twist: str = (
-        "right-hand about s through the leading edge; positive moves the trailing edge to the "
-        "lower side"
+        "in the section plane, right-hand about m through the leading edge; positive moves the "
+        "trailing edge to the lower side"
     )
-    """Axis and sign of `Section.twist_rad`."""
-    flap_sign: str = "right-hand about s; positive moves the trailing edge to the lower side"
+    """Plane, axis and sign of `Section.twist_rad`."""
+    flap_sign: str = "right-hand about m; positive moves the trailing edge to the lower side"
     """Sign of a flap angle. No code of this stage uses it."""
     ring_winding: str = "[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals"
     """Corner order of a vortex ring of `LatticeMesh` (i along the span, j along the chord) whose
