@@ -39,9 +39,9 @@ Parts.
 - Sections: each part starts with the sections that it must have, then each segment whose
   middle is too far from the source is split in two (`_refined`). The import report gives the
   distance of each part to its source.
-- Frames: each side has a rake frame (parent the body) and a yaw frame (parent the rake frame),
+- Frames: each side has a yaw frame (parent the body) and a rake frame (parent the yaw frame),
   both at the pivot of that side, the top leading edge of its rudder (wings.py:177-178). The
-  rudder and the elevator of a side are on its yaw frame.
+  rudder and the elevator of a side are on its rake frame.
 
 Rake sign. A joint angle of hs is positive by the right-hand rule about its axis, here (0, 1, 0).
 The old plant has the same rule: its rake axis is (0, 1, 0) (physical.py:59-66) and a mount
@@ -50,10 +50,12 @@ turns a point p to R (p - h) + h with the Rodrigues matrix R of the right-hand r
 of fcs-sandbox2). The elevator is below the pivot, so a positive rake turns its nose up: its
 incidence increases.
 
-Order of the two joints. In hs the yaw frame is a child of the rake frame: the rake turns the yaw
-axis. The old plant applies the rake first and then the yaw about the yaw axis of the body
-(core.py:425-430): there the yaw does not turn with the rake. The two agree when one of the two
-angles is zero; they differ by the product of the two angles.
+Order of the two joints. As in the old plant, the yaw joint is next to the body and the rake
+joint is carried by the yaw frame. The old plant turns a point p of the rudder or the elevator to
+pivot + R_yaw R_rake (p - pivot), each axis given in the body at zero angles
+(`packages/fcs-sim/src/fcs_sim/articulation.py:34-45`, `ArticulationSpec`: "rake rotates first
+(innermost) then yaw applies outer"; definition.py:105-115). `FrameTree.motion` of the rake
+frame gives the same motion. At zero yaw the rake axis is (0, 1, 0); the yaw turns it.
 """
 
 from __future__ import annotations
@@ -135,9 +137,12 @@ SPEED_RANGE_MS = (3.52, 8.17)
 # near the root and near the tip, so its sections are nearer to each other there.
 RUDDER_SECTIONS = 5
 REFINE_FRACTION = 0.5
-"""A first setting of this script, not physics. The mid-station distance is one of the two
-measures of the gate; the other, the coverage, also holds the error of the shape polygon of the
-loft and can be larger (0.547 mm against 0.501 mm on the elevator split at the full limit)."""
+"""A choice of this script, with no source; not physics. It controls the number of sections of
+each lifting part: `_refined` splits a segment while the distance of its mid station to the
+source is above this fraction of the limit of the `source_position` gate. Below 1 for a margin:
+the mid-station distance is one of the two measures of the gate; the other, the coverage, also
+holds the error of the shape polygon of the loft and can be larger (0.547 mm against 0.501 mm
+on the elevator split at the full limit). At 0.5 each elevator has 21 sections."""
 
 STATION_FACTOR = 5
 """The source surface of the deviation has this many stations for each section of the part."""
@@ -621,15 +626,19 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
     for side, sign, rake, yaw in (("port", -1.0, rake_port, yaw_port),
                                   ("stbd", 1.0, rake_stbd, yaw_stbd)):
         at = (pivot[0], sign * pivot[1], pivot[2])
-        rake_frame = frames.revolute(
-            f"aft_rake_{side}", at_m=at, axis=_vec(rake_axis), angle=rake.angle
-        )
+        # The yaw joint is next to the body and carries the rake joint: the old plant turns a
+        # point by the rake first and then by the yaw about the body yaw axis (`ArticulationSpec`
+        # in fcs_sim/articulation.py:34-45, "rake rotates first (innermost) then yaw applies
+        # outer"; definition.py:105-115; core.py:425-430).
         yaw_frame = frames.revolute(
-            f"aft_yaw_{side}",
-            parent=rake_frame,
+            f"aft_yaw_{side}", at_m=at, axis=_vec(yaw_axis), angle=yaw.angle
+        )
+        rake_frame = frames.revolute(
+            f"aft_rake_{side}",
+            parent=yaw_frame,
             at_m=(0.0, 0.0, 0.0),
-            axis=_vec(yaw_axis),
-            angle=yaw.angle,
+            axis=_vec(rake_axis),
+            angle=rake.angle,
         )
         if side == "stbd":
             rudder_sections, elevator_sections = rudder_stbd_sections, elevator_stbd_sections
@@ -637,8 +646,8 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
             rudder_sections = tuple(_mirror(s) for s in rudder_stbd_sections)
             elevator_sections = tuple(_mirror(s) for s in reversed(elevator_stbd_sections))
         aft_parts[side] = (
-            hs.Strut(f"rudder_{side}", sections=rudder_sections, frame=yaw_frame),
-            hs.Foil(f"elevator_{side}", sections=elevator_sections, frame=yaw_frame),
+            hs.Strut(f"rudder_{side}", sections=rudder_sections, frame=rake_frame),
+            hs.Foil(f"elevator_{side}", sections=elevator_sections, frame=rake_frame),
         )
 
     # Pods (definition.py:194-201): the bulb runs forward from the propeller.
@@ -858,10 +867,7 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
         (
             "Rake sign: positive rake is the right-hand rule about +y in hs and in the old "
             "plant (rake axis (0, 1, 0), physical.py:59-66; R (p - h) + h with the Rodrigues "
-            "matrix, fcs-sim ll_core/core.py:425-430): the elevator turns nose up. Joint "
-            "order: in hs the yaw frame is a child of the rake frame; the old plant turns the "
-            "rake first and then the yaw about the yaw axis of the body. The two differ by the "
-            "product of the two angles."
+            "matrix, fcs-sim ll_core/core.py:425-430): the elevator turns nose up."
         ),
         (
             "Rake and yaw pivot: the top leading edge of each rudder, as the old plant computes "

@@ -48,14 +48,13 @@ def test_numbers_of_the_old_plant(vessel):
     assert np.allclose(p.body.inertia_cg_kgm2, np.diag([9.474, 10.814, 10.375]), atol=1e-3)
     foil = np.array([s.le_m for s in p.front_foil.sections])
     assert all(s.chord_m == pytest.approx(0.10596, abs=1e-5) for s in p.front_foil.sections)
-    # The brief gives the tips at +-0.5324 and the span 1.0648 (tolerances 1e-4 and 2e-4): that is
-    # the port element tip (file y 0.16077) and the starboard tip (0.904) of the file. The old
-    # plant builds the starboard half and mirrors it (cad/wings.py:127-142), so its tips are at
-    # +-(0.904 - 0.372) = +-0.532. The dispatch check (tolerance 1e-3 m) holds; see the report.
+    # The front foil is the starboard half of the file mirrored, as the old plant builds it
+    # (cad/wings.py:127-142): the starboard tip is at file y -0.904 and the centre line at -0.372,
+    # so the tips are at +-(0.904 - 0.372) = +-0.532 and the span is 1.064. The port element of
+    # the file (tip at file y 0.16077, 0.5328 from the centre line) is not used.
     assert foil[0, 1] == pytest.approx(-0.532, abs=1e-4)
     assert foil[-1, 1] == pytest.approx(0.532, abs=1e-4)
     assert foil[-1, 1] - foil[0, 1] == pytest.approx(1.064, abs=2e-4)
-    assert foil[-1, 1] == pytest.approx(0.5324, abs=1e-3)
     rudder = p.rudder_stbd.sections
     assert rudder[0].chord_m == pytest.approx(0.0931, abs=1e-4)
     assert rudder[-1].chord_m == pytest.approx(0.0500, abs=1e-4)
@@ -66,16 +65,20 @@ def test_numbers_of_the_old_plant(vessel):
     assert elevator[-1].chord_m == pytest.approx(0.0206, abs=2e-4)
     yaw_axis = np.array([-0.0862, 0.0, 0.9963]) / np.linalg.norm([-0.0862, 0.0, 0.9963])
     for side, sign in (("port", -1.0), ("stbd", 1.0)):
-        rake_joint = vessel.frames.joint(getattr(p, f"rudder_{side}").frame)
+        # The yaw joint is next to the body; the rake joint is on the yaw frame, and the rudder
+        # and the elevator are on the rake frame (the old plant's order).
         yaw = getattr(p, f"yaw_{side}")
         rake = getattr(p, f"rake_{side}")
-        assert rake_joint is not None and rake_joint.angle == yaw.angle
-        assert np.allclose(rake_joint.axis, yaw_axis, atol=1e-4)
+        assert getattr(p, f"elevator_{side}").frame == getattr(p, f"rudder_{side}").frame
+        rake_joint = vessel.frames.joint(getattr(p, f"rudder_{side}").frame)
+        assert rake_joint is not None and rake_joint.angle == rake.angle
+        assert np.allclose(rake_joint.axis, (0.0, 1.0, 0.0), atol=1e-15)
         assert np.allclose(rake_joint.at_m, (0.0, 0.0, 0.0), atol=1e-15)
-        parent = vessel.frames.joint(rake_joint.parent)
-        assert parent is not None and parent.angle == rake.angle and parent.parent == hs.BODY
-        assert np.allclose(parent.axis, (0.0, 1.0, 0.0), atol=1e-15)
-        assert np.allclose(parent.at_m, (-0.7439, sign * 0.3815, 0.0687), atol=1e-4)
+        yaw_joint = vessel.frames.joint(rake_joint.parent)
+        assert yaw_joint is not None and yaw_joint.angle == yaw.angle
+        assert yaw_joint.parent == hs.BODY
+        assert np.allclose(yaw_joint.axis, yaw_axis, atol=1e-4)
+        assert np.allclose(yaw_joint.at_m, (-0.7439, sign * 0.3815, 0.0687), atol=1e-4)
         assert rake.limits_rad == pytest.approx((-4 * DEG, 10 * DEG))
         assert yaw.limits_rad == pytest.approx((-30 * DEG, 30 * DEG))
         flap = getattr(p, f"flap_{side}")
@@ -135,6 +138,7 @@ def test_the_frames_move_the_aft_parts(vessel):
     angles = {p.rake_stbd.angle: 0.1, p.yaw_stbd.angle: 0.0,
               p.rake_port.angle: 0.0, p.yaw_port.angle: 0.0}
     pivot = np.array(vessel.frames.joint(vessel.frames.parent(p.elevator_stbd.frame)).at_m)
+    assert np.allclose(vessel.frames.joint(p.elevator_stbd.frame).at_m, 0.0)
     sections = p.elevator_stbd.sections
     root = np.array(sections[len(sections) // 2].le_m)
     c, s = math.cos(0.1), math.sin(0.1)
@@ -147,11 +151,30 @@ def test_the_frames_move_the_aft_parts(vessel):
     trailing = tip + sections[-1].chord_m * np.array([-1.0, 0.0, 0.0])
     after = vessel.frames.motion(p.elevator_stbd.frame, angles).apply(np.stack([tip, trailing]))
     assert after[1, 2] - after[0, 2] > 0.0  # the trailing edge is lower than the leading edge
+    # Rake and yaw together: the old plant's rule, p' = pivot + R_yaw R_rake (p - pivot), each
+    # axis in the body at zero angles (fcs-sim articulation.py, ll_core/core.py:425-430).
+    both = {p.rake_stbd.angle: 0.1, p.yaw_stbd.angle: 0.2,
+            p.rake_port.angle: 0.0, p.yaw_port.angle: 0.0}
+    yaw_axis = np.array(vessel.frames.joint(vessel.frames.parent(p.elevator_stbd.frame)).axis)
+    old_plant = pivot + _turn(yaw_axis, 0.2) @ _turn(np.array([0.0, 1.0, 0.0]), 0.1) @ (root - pivot)
+    other_order = pivot + _turn(np.array([0.0, 1.0, 0.0]), 0.1) @ _turn(yaw_axis, 0.2) @ (root - pivot)
+    moved = vessel.frames.motion(p.elevator_stbd.frame, both).apply(root)
+    assert np.allclose(moved, old_plant, atol=1e-12)
+    assert np.linalg.norm(old_plant - other_order) > 1e-3   # the test tells the two orders apart
+    for part in (p.elevator_port, p.rudder_port):
+        still = vessel.frames.motion(part.frame, both).apply(np.array(part.sections[0].le_m))
+        assert np.allclose(still, part.sections[0].le_m, atol=1e-15)
     for part in (p.elevator_port, p.rudder_port):
         still = vessel.frames.motion(part.frame, angles).apply(np.array(part.sections[0].le_m))
         assert np.allclose(still, part.sections[0].le_m, atol=1e-15)
     for part in (p.front_foil, p.front_strut_stbd, p.pod_stbd, p.prop_stbd):
         assert part.frame == hs.BODY
+
+
+def _turn(axis, angle):
+    """The rotation matrix of `angle` about the unit `axis`, right-hand rule (Rodrigues)."""
+    k = np.array([[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]])
+    return np.eye(3) + math.sin(angle) * k + (1.0 - math.cos(angle)) * (k @ k)
 
 
 def test_all_gates_pass(saved, made):

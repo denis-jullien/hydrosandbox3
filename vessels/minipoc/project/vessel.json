@@ -29,7 +29,7 @@
    {
     "angle": {
      "name": "angle",
-     "part": "rake_port",
+     "part": "yaw_port",
      "type": "Signal",
      "unit": "rad"
     },
@@ -37,35 +37,6 @@
      -0.743909,
      -0.381541,
      0.06869900000000001
-    ],
-    "axis": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "declared_at": "vessels/minipoc/define.py",
-    "frame": {
-     "name": "aft_rake_port",
-     "type": "Frame"
-    },
-    "kind": "revolute",
-    "parent": {
-     "name": "body",
-     "type": "Frame"
-    },
-    "type": "Joint"
-   },
-   {
-    "angle": {
-     "name": "angle",
-     "part": "yaw_port",
-     "type": "Signal",
-     "unit": "rad"
-    },
-    "at_m": [
-     0.0,
-     0.0,
-     0.0
     ],
     "axis": [
      -0.08620003722478997,
@@ -79,7 +50,7 @@
     },
     "kind": "revolute",
     "parent": {
-     "name": "aft_rake_port",
+     "name": "body",
      "type": "Frame"
     },
     "type": "Joint"
@@ -87,14 +58,14 @@
    {
     "angle": {
      "name": "angle",
-     "part": "rake_stbd",
+     "part": "rake_port",
      "type": "Signal",
      "unit": "rad"
     },
     "at_m": [
-     -0.743909,
-     0.381541,
-     0.06869900000000001
+     0.0,
+     0.0,
+     0.0
     ],
     "axis": [
      0.0,
@@ -103,12 +74,12 @@
     ],
     "declared_at": "vessels/minipoc/define.py",
     "frame": {
-     "name": "aft_rake_stbd",
+     "name": "aft_rake_port",
      "type": "Frame"
     },
     "kind": "revolute",
     "parent": {
-     "name": "body",
+     "name": "aft_yaw_port",
      "type": "Frame"
     },
     "type": "Joint"
@@ -121,9 +92,9 @@
      "unit": "rad"
     },
     "at_m": [
-     0.0,
-     0.0,
-     0.0
+     -0.743909,
+     0.381541,
+     0.06869900000000001
     ],
     "axis": [
      -0.08620003722478997,
@@ -137,7 +108,36 @@
     },
     "kind": "revolute",
     "parent": {
+     "name": "body",
+     "type": "Frame"
+    },
+    "type": "Joint"
+   },
+   {
+    "angle": {
+     "name": "angle",
+     "part": "rake_stbd",
+     "type": "Signal",
+     "unit": "rad"
+    },
+    "at_m": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/minipoc/define.py",
+    "frame": {
      "name": "aft_rake_stbd",
+     "type": "Frame"
+    },
+    "kind": "revolute",
+    "parent": {
+     "name": "aft_yaw_stbd",
      "type": "Frame"
     },
     "type": "Joint"
@@ -9034,7 +9034,7 @@
   {
    "declared_at": "vessels/minipoc/define.py",
    "frame": {
-    "name": "aft_yaw_port",
+    "name": "aft_rake_port",
     "type": "Frame"
    },
    "name": "rudder_port",
@@ -12340,7 +12340,7 @@
   {
    "declared_at": "vessels/minipoc/define.py",
    "frame": {
-    "name": "aft_yaw_stbd",
+    "name": "aft_rake_stbd",
     "type": "Frame"
    },
    "name": "rudder_stbd",
@@ -15647,7 +15647,7 @@
    "declared_at": "vessels/minipoc/define.py",
    "flaps": [],
    "frame": {
-    "name": "aft_yaw_port",
+    "name": "aft_rake_port",
     "type": "Frame"
    },
    "name": "elevator_port",
@@ -37058,7 +37058,7 @@
    "declared_at": "vessels/minipoc/define.py",
    "flaps": [],
    "frame": {
-    "name": "aft_yaw_stbd",
+    "name": "aft_rake_stbd",
     "type": "Frame"
    },
    "name": "elevator_stbd",
