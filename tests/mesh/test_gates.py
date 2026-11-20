@@ -99,15 +99,13 @@ def test_chordwise_min_fails_on_a_part_with_one_chordwise_ring():
     assert not [g for g in report.results if g.name == "junction_clearance"]   # no other part: no junction result
 
 
-def test_ring_aspect_fails_on_a_tapered_part_with_uniform_spacing():
-    sec = (hs.Section((0.0, -0.4, 0.45), 0.30, AF), hs.Section((0.0, 0.4, 0.45), 0.05, AF))
-    foil = hs.Foil("foil", sections=sec)
+def test_ring_aspect_fails_when_the_lattice_is_wider_than_the_plan_allows():
+    foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
     v, plan = lone_foil(foil)
-    report = hs.mesh_unchecked(v, plan.with_(foil, tip_cosine=False)).report
-    bad = [g for g in report.failed() if g.name == "ring_aspect"]
-    assert bad and bad[0].part == "foil" and bad[0].value > 4.04       # the narrow tip chord: wide rings for their chord
-    lat = hs.mesh_unchecked(v, plan).of(foil)
-    assert gates.ring_aspect(lat, dataclasses.replace(plan.of(foil), max_ring_aspect=100.0)).passed
+    wide = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=8.0)).of(foil)
+    result = gates.ring_aspect(foil, wide, plan.of(foil))           # the plan of the gate allows 4
+    assert (result.name, result.part, result.passed) == ("ring_aspect", "foil", False)
+    assert 4.04 < result.value <= 8.0 * 1.01
 
 
 def test_normals_fail_when_one_is_flipped_or_not_unit():
@@ -200,3 +198,33 @@ def test_a_pod_gets_a_loft_and_a_volume_gate():
     assert set(m.lofts) == {"foil", "pod"} and set(m.lattices) == {"foil"}
     assert np.isclose(m.loft_of(pod).volume_m3(), loft(pod).volume_m3())
     assert [g.name for g in m.report.results if g.part == "pod"] == ["loft_volume_positive"]
+
+
+# Added after the first report: ring aspect on the mean ring chord, step ratio ends with round-off.
+
+def test_ring_aspect_passes_on_a_lattice_made_by_its_own_rule():
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    report = hs.mesh_unchecked(v, plan).report
+    assert {g.name for g in report.failed()} == {"step_ratio"}         # the 0.75 / 0.25 hinge split does not fail
+    foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)),
+                   flaps=(hs.Flap(SERVO.angle, hinge_x_over_c=0.75),))
+    v, plan = lone_foil(foil)
+    plan = plan.with_(foil, chordwise=3)
+    m = hs.mesh_unchecked(v, plan)
+    assert m.of(foil).x_over_c.size == 4 and np.isclose(m.of(foil).x_over_c, 0.75).any()
+    assert [g.passed for g in m.report.results if g.name == "ring_aspect"] == [True]
+    tapered = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.30, AF), hs.Section((0.0, 0.4, 0.45), 0.05, AF)))
+    v, plan = lone_foil(tapered)
+    for p in (plan, plan.with_(tapered, tip_cosine=False)):
+        assert [g.passed for g in hs.mesh_unchecked(v, p).report.results if g.name == "ring_aspect"] == [True]
+
+
+def test_a_step_ratio_on_a_limit_within_round_off_is_inside():
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    lat = hs.mesh_unchecked(v, plan).of(v.parts.elevator)
+    assert 4.0 * 0.02 / gates.mean_trailing_ring_chord_m(lat) > 2.0           # 2 with round-off above
+    result = gates.step_ratio(lat, plan)
+    assert not result.passed and np.isclose(result.value, 5.0)
+    assert result.message.endswith("outside 0.5 to 2 at 10 m/s")

@@ -2,15 +2,18 @@
 
 The loft is in body axes at zero joint angles, as the lattice. No frame pose is applied here.
 
-Lifting part: one closed loop of `around` points at each span station `eta`. A loop goes from
-the trailing edge over the upper surface to the leading edge, then over the lower surface back
-to the trailing edge. The x stations are cosine-spaced from the leading-edge point of the
-section (its smallest x) to the trailing edge, and are the same on the two surfaces. The leading
-edge, the chord, the twist and the airfoil at a station follow the lattice: linear between two
+Lifting part: one closed loop at each span station `eta`. A loop goes from the trailing edge
+over the upper surface to the leading edge, then over the lower surface back to the trailing
+edge. The x stations are `around / 2 + 1` points, cosine-spaced from the leading-edge point of
+the section (its smallest x) to the trailing edge, and are the same on the two surfaces. The
+upper and the lower side share the leading-edge point. They share the trailing-edge point when
+the section is closed there (the two surface points nearer than `_CLOSED_TE` of the chord). So
+a loop has `around` points with a closed trailing edge, and `around + 1` points with an open
+trailing edge; the open edge keeps its two points and a face between them. The leading edge,
+the chord, the twist and the airfoil at a station follow the lattice: linear between two
 sections, the airfoil of the nearer section. Quads join two loops. At each tip, quads join the
-upper and the lower point of two successive x stations. The leading-edge point and a closed
-trailing edge are two points at one position: their faces have zero area, and each edge is
-shared by two faces.
+upper and the lower point of two successive x stations. A face next to a shared point is a
+triangle. So the loft holds each surface point one time and has no face of zero area.
 
 Pod: one ring of `around` points at each station, a point on the axis at the nose and at the
 tail. Triangles join the end points to the end rings. The axis goes from the nose along -x.
@@ -37,6 +40,10 @@ from hydrosandbox.mesh.plan import part_owner, station_eta
 
 _THICKNESS_X = (0.05, 0.9)
 """Range of x/c in which `min_thickness_m` measures a lifting part."""
+
+_CLOSED_TE = 1e-9
+"""A trailing edge is closed when its upper and lower points are nearer than this fraction of
+the chord. Round-off only."""
 
 
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
@@ -130,46 +137,85 @@ def _eta(owner: str, eta: ArrayLike, site: str) -> NDArray[np.float64]:
 
 
 def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> Loft:
-    m = around // 2 - 1  # x intervals; m + 1 x stations on each surface
+    m = around // 2  # x intervals; m + 1 x stations on each surface, k = 0 at the leading edge
     edge, chord, c, upper, nearer = _station_axes(part, eta)
-    k = np.arange(m + 1)
-    cosine = 0.5 * (1.0 - np.cos(np.pi * k / m))
+    cosine = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
     loops: list[NDArray[np.float64]] = []
+    slots: list[NDArray[np.int64]] = []  # loop point index of each slot, see `_slot_index`
     pairs: list[NDArray[np.int64]] = []
+    start = 0
     for j, section in enumerate(nearer):
         airfoil = part.sections[int(section)].airfoil
         x_le = airfoil.upper[0][0]
         x = x_le + (1.0 - x_le) * cosine
         x[-1] = 1.0
-        y = np.concatenate((airfoil.surface(x[::-1], "upper"), airfoil.surface(x, "lower")))
-        xs = np.concatenate((x[::-1], x))
-        loops.append(edge[j] + chord[j] * (xs[:, None] * c[j] + y[:, None] * upper[j]))
+        y_upper, y_lower = airfoil.surface(x, "upper"), airfoil.surface(x, "lower")
+        te_open = bool(abs(y_upper[-1] - y_lower[-1]) > _CLOSED_TE)
+        # Loop: upper k = m (TE) .. 0 (LE), then lower k = 1 .. m - 1, then lower k = m if open.
+        last = m + 1 if te_open else m
+        xs = np.concatenate((x[::-1], x[1:last]))
+        ys = np.concatenate((y_upper[::-1], y_lower[1:last]))
+        loops.append(edge[j] + chord[j] * (xs[:, None] * c[j] + ys[:, None] * upper[j]))
+        slot = start + _slot_index(m, te_open)
+        slots.append(slot)
         inside = np.flatnonzero((x >= _THICKNESS_X[0]) & (x <= _THICKNESS_X[1]))
-        pairs.append(j * around + np.stack((_upper_at(m, inside), _lower_at(m, inside)), axis=1))
+        pairs.append(np.stack((slot[m - inside], slot[m + 1 + inside]), axis=1))
+        start += xs.size
 
+    # Slots in loop order: upper k = m .. 0, then lower k = 0 .. m. Faces over slots, then the
+    # repeated indices of shared points removed.
     count = eta.size
-    step = np.arange(m)
-    upper_a, upper_b = _upper_at(m, step), _upper_at(m, step + 1)
-    lower_a, lower_b = _lower_at(m, step), _lower_at(m, step + 1)
-    first = np.stack((upper_a, lower_a, lower_b, upper_b), axis=1)
-    last = (count - 1) * around + np.stack((upper_a, upper_b, lower_b, lower_a), axis=1)
+    size = 2 * m + 2
+    s = np.arange(size)
+    following = (s + 1) % size
+    faces = [
+        np.stack((slots[j][s], slots[j + 1][s], slots[j + 1][following], slots[j][following]), 1)
+        for j in range(count - 1)
+    ]
+    k = np.arange(m)
+    upper_a, upper_b, lower_a, lower_b = m - k, m - k - 1, m + 1 + k, m + 2 + k
+    first, end = slots[0], slots[-1]
+    faces.append(np.stack((first[upper_a], first[lower_a], first[lower_b], first[upper_b]), 1))
+    faces.append(np.stack((end[upper_a], end[upper_b], end[lower_b], end[lower_a]), 1))
+    quads, tris = _without_repeats(np.concatenate(faces))
     return Loft(
         part=part.name,
         points=np.concatenate(loops),
-        quads=np.concatenate((_band(around, count), first, last)),
-        tris=np.zeros((0, 3), dtype=np.int64),
+        quads=quads,
+        tris=tris,
         pairs=np.concatenate(pairs),
     )
 
 
-def _upper_at(m: int, k: NDArray[np.int64]) -> NDArray[np.int64]:
-    """The loop index of the upper point at x station `k` (0 at the leading edge)."""
-    return m - k
+def _slot_index(m: int, te_open: bool) -> NDArray[np.int64]:
+    """The loop point index of each of the `2 m + 2` slots: upper k = m .. 0, lower k = 0 .. m.
+
+    The two leading-edge slots share point m. With a closed trailing edge, the two trailing-edge
+    slots share point 0.
+    """
+    upper = np.arange(m + 1)  # upper k = m .. 0 are points 0 .. m
+    lower = np.concatenate(([m], m + np.arange(1, m), [2 * m if te_open else 0]))
+    return np.concatenate((upper, lower)).astype(np.int64)
 
 
-def _lower_at(m: int, k: NDArray[np.int64]) -> NDArray[np.int64]:
-    """The loop index of the lower point at x station `k` (0 at the leading edge)."""
-    return m + 1 + k
+def _without_repeats(faces: NDArray[np.int64]) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+    """Quads with no repeated index, and triangles from quads with one repeated index.
+
+    A face with fewer than three different indices has no area: it is dropped. The cyclic order
+    of the remaining indices is kept, so the orientation is kept.
+    """
+    quads: list[list[int]] = []
+    tris: list[list[int]] = []
+    for face in faces.tolist():
+        kept = [v for n, v in enumerate(face) if v != face[n - 1]]
+        if len(kept) == 4 and len(set(kept)) == 4:
+            quads.append(kept)
+        elif len(kept) == 3 and len(set(kept)) == 3:
+            tris.append(kept)
+    return (
+        np.array(quads, dtype=np.int64).reshape(-1, 4),
+        np.array(tris, dtype=np.int64).reshape(-1, 3),
+    )
 
 
 def _pod_loft(pod: Pod, around: int) -> Loft:

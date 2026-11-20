@@ -66,7 +66,7 @@ def test_loops_are_at_the_given_stations_and_follow_the_section():
     assert np.allclose(loops[:, 0], lat.nodes[:, -1], atol=1e-9)     # TE point of each loop on the TE of the lattice
     assert np.allclose(loft(P.front_foil).points.reshape(-1, 40, 3)[:, 0, 1], [-0.4, 0.0, 0.4])
     root = loops[int(np.argmin(np.abs(lat.eta - 0.5)))]
-    upper, lower = root[19::-1], root[20:]                            # from the LE: the same x on the two surfaces
+    upper, lower = root[20:0:-1], root[20:40]                         # k = 0 .. 19 from the LE: the same x on the two surfaces
     assert np.allclose(upper[:, 0], lower[:, 0]) and (upper[1:-1, 2] < lower[1:-1, 2]).all()   # upper side up (-z)
     thickness = 0.14 * P.front_foil.sections[1].airfoil.thickness_ratio
     assert np.isclose(np.max(lower[:, 2] - upper[:, 2]), thickness, rtol=0.02)   # the 4412 at the root, 0.14 m chord
@@ -75,9 +75,11 @@ def test_loops_are_at_the_given_stations_and_follow_the_section():
 def test_min_thickness_is_measured_from_x_over_c_005_to_09():
     L = loft(P.front_strut, around=80)
     af = P.front_strut.sections[0].airfoil
-    x = np.linspace(0.05, 0.9, 200)
-    assert np.isclose(L.min_thickness_m(), 0.10 * af.thickness(0.9), rtol=0.05)
-    assert L.min_thickness_m() >= 0.10 * af.thickness(x).min() * 0.95
+    x = 0.5 * (1.0 - np.cos(np.pi * np.arange(41) / 40))              # the 41 x stations of the loft
+    inside = x[(x >= 0.05) & (x <= 0.9)]
+    assert inside.max() < 0.9 < x[(x > 0.9)].min()
+    assert np.isclose(L.min_thickness_m(), 0.10 * af.thickness(inside).min(), rtol=1e-9)
+    assert len(L.pairs) == 2 * inside.size                             # 2 stations, the upper and the lower point of each x
 
 
 def test_pod_ends_with_a_radius_are_closed_by_flat_fans():
@@ -107,3 +109,68 @@ def test_loft_arrays_are_read_only():
     for array in (L.points, L.quads, L.tris, L.pairs):
         with pytest.raises(ValueError):
             array[0] = 0
+
+
+# Added after the first report: each surface point one time, no face of zero area.
+
+def open_te_airfoil():
+    x = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, 61)))
+    y = 0.6 * (0.2969 * np.sqrt(x) - 0.1260 * x - 0.3516 * x**2 + 0.2843 * x**3 - 0.1015 * x**4)
+    loop = np.concatenate([np.stack([x[::-1], y[::-1]], 1), np.stack([x[1:], -y[1:]], 1)])
+    return hs.Airfoil.from_points("open 0012", loop)                   # TE thickness 0.25 % of the chord
+
+
+OPEN = open_te_airfoil()
+CLOSED = hs.Airfoil.naca4("0012")
+
+
+def sections(*airfoils):
+    return tuple(hs.Section((0.0, y, 0.45), 0.10, af) for y, af in zip((-0.4, 0.0, 0.4), airfoils))
+
+
+LOFTS = {
+    "front_foil": lambda: loft(P.front_foil),
+    "front_strut": lambda: loft(P.front_strut, around=80),
+    "elevator": lambda: loft(P.elevator),
+    "rudder": lambda: loft(P.rudder),
+    "pod": lambda: loft(POD),
+    "open_te": lambda: loft(hs.Foil("f", sections=sections(OPEN, OPEN))),
+    "open_and_closed_te": lambda: loft(hs.Foil("f", sections=sections(OPEN, CLOSED, OPEN))),
+}
+
+
+def face_triangles(L):
+    q = L.quads
+    return np.concatenate((L.tris, q[:, [0, 1, 2]], q[:, [0, 2, 3]]))
+
+
+@pytest.mark.parametrize("name", list(LOFTS))
+def test_each_point_is_held_one_time_and_no_face_has_zero_area(name):
+    L = LOFTS[name]()
+    gaps = np.linalg.norm(L.points[:, None] - L.points[None], axis=-1)
+    np.fill_diagonal(gaps, np.inf)
+    assert gaps.min() > 1e-9                                           # no two points at one position
+    t = face_triangles(L)
+    a, b, c = L.points[t[:, 0]], L.points[t[:, 1]], L.points[t[:, 2]]
+    assert (0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-12).all()
+    for face in list(L.quads) + list(L.tris):
+        assert len(set(face.tolist())) == len(face)                    # no repeated index in a face
+    edges = directed_edges(L)
+    assert len(edges) == len(set(edges)) and {(b, a) for a, b in edges} == set(edges)
+    assert L.volume_m3() > 0.0
+
+
+def test_a_loop_has_around_points_with_a_closed_te_and_one_more_with_an_open_te():
+    closed = loft(hs.Foil("f", sections=sections(CLOSED, CLOSED)), around=40)
+    opened = loft(hs.Foil("f", sections=sections(OPEN, OPEN)), around=40)
+    assert closed.points.shape[0] == 2 * 40 and opened.points.shape[0] == 2 * 41
+    assert len(closed.tris) == 4 and len(opened.tris) == 2             # tip faces next to a shared point
+    te = opened.points.reshape(2, 41, 3)[:, [0, 40]]                   # the two TE points of each loop
+    assert np.allclose(np.abs(te[:, 0, 2] - te[:, 1, 2]), 0.10 * OPEN.thickness(1.0))
+
+
+def test_open_te_volume_is_the_section_area_times_the_span():
+    L = loft(hs.Foil("f", sections=sections(OPEN, OPEN)), around=160)
+    x = np.linspace(0.0, 1.0, 20001)
+    area = 0.10 ** 2 * np.sum(0.5 * (OPEN.thickness(x)[1:] + OPEN.thickness(x)[:-1]) * np.diff(x))
+    assert np.isclose(L.volume_m3(), area * 0.4, rtol=2e-3)                 # two sections: y = -0.4 and 0.0

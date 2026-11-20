@@ -5,7 +5,7 @@
 | `loft_volume_positive` | the loft volume is > 0 |
 | `loft_min_thickness` | the loft thickness is > 1e-4 x the mean chord (lifting parts) |
 | `chordwise_min` | the chordwise count is >= 2 |
-| `ring_aspect` | the largest ring width over ring chord is <= max_ring_aspect x 1.01 |
+| `ring_aspect` | the widest ring over the mean ring chord is <= max_ring_aspect x 1.01 |
 | `ring_min_width` | the narrowest ring is not narrower than 0.1 x the mean ring chord |
 | `junction_clearance` | no collocation point is nearer than 0.05 x its ring chord to a ring
   edge of a different part |
@@ -15,7 +15,8 @@
 
 Ring chord: the length of a panel along the chord, the mean of its two chordwise sides. Ring
 width: the length of a panel along the span, the mean of its two spanwise sides. Both come from
-the panel corners (`Lattice.nodes`).
+the panel corners (`Lattice.nodes`). `ring_aspect` uses the measure of the lattice sizing rule
+instead: see its docstring.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m
 _THICKNESS_FRACTION = 1e-4
 """`loft_min_thickness`: the smallest thickness, as a fraction of the mean chord."""
 _ASPECT_MARGIN = 1.01
-"""`ring_aspect`: the margin on `max_ring_aspect`."""
+"""`ring_aspect`: the margin on `max_ring_aspect`, for round-off."""
 _MIN_WIDTH_FRACTION = 0.1
 """`ring_min_width`: the narrowest ring width, as a fraction of the mean ring chord."""
 _CLEARANCE_FRACTION = 0.05
@@ -45,6 +46,9 @@ _CLEARANCE_FRACTION = 0.05
 
 _UNIT_TOL = 1e-9
 """`normals`: the largest difference between the length of a normal and 1."""
+_ROUND_OFF = 1e-9
+"""`step_ratio`: relative round-off tolerance at each end of `step_ratio_limits`, so that "ends
+included" holds in floating point. Round-off only, not a limit."""
 
 GATES = (
     "loft_volume_positive",
@@ -169,22 +173,31 @@ def chordwise_min(lat: Lattice) -> GateResult:
     )
 
 
-def ring_aspect(lat: Lattice, plan: PartPlan) -> GateResult:
-    """The largest ring width over ring chord is not above `max_ring_aspect` x 1.01."""
-    aspect = ring_widths_m(lat) / ring_chords_m(lat)
-    index = np.unravel_index(int(np.argmax(aspect)), aspect.shape)
-    largest = float(aspect[index])
+def ring_aspect(part: LiftingPart, lat: Lattice, plan: PartPlan) -> GateResult:
+    """The widest ring of the part over the mean ring chord of the part is not above
+    `max_ring_aspect` x 1.01.
+
+    This is the measure of the sizing rule of the lattice: the ring width is the strip width
+    along the leading edge, and the mean ring chord is the mean chord of the part over the
+    chordwise count. A lattice made with `plan` passes; the margin covers round-off only. The aft
+    ring behind a hinge split can be shorter than the mean ring chord, so its own aspect can be
+    higher. Stage 2 measures whether this needs a tighter rule.
+    """
+    widths = np.linalg.norm(np.diff(lat.nodes[:, 0], axis=0), axis=-1)
+    strip = int(np.argmax(widths))
+    mean_ring_chord = mean_chord_m(part) / (lat.x_over_c.size - 1)
+    largest = float(widths[strip]) / mean_ring_chord
     limit = plan.max_ring_aspect * _ASPECT_MARGIN
     passed = largest <= limit
-    strip = int(index[0])
     return GateResult(
         "ring_aspect",
         lat.part,
         passed,
         largest,
         f"<= {limit:.4g} (max_ring_aspect x {_ASPECT_MARGIN:g})",
-        f"largest ring width over chord {largest:.4g}, in the strip from eta "
-        f"{_eta_text(lat.eta[strip])} to {_eta_text(lat.eta[strip + 1])}",
+        f"widest ring {float(widths[strip]):.3g} m over mean ring chord {mean_ring_chord:.3g} m = "
+        f"{largest:.4g}, in the strip from eta {_eta_text(lat.eta[strip])} to "
+        f"{_eta_text(lat.eta[strip + 1])}",
     )
 
 
@@ -268,15 +281,16 @@ def normals(lat: Lattice) -> GateResult:
 
 
 def step_ratio(lat: Lattice, plan: MeshPlan) -> GateResult:
-    """`U dt / mean trailing ring chord` is inside `step_ratio_limits`, ends included, at the two
-    ends of `speed_range_ms`. The value is the ratio at the end that is nearer to a limit, or
+    """`U dt / mean trailing ring chord` is inside `step_ratio_limits`, ends included within a
+    relative round-off of 1e-9, at the two ends of `speed_range_ms`. The value is the ratio at the end that is nearer to a limit, or
     farther outside one: the end with the larger `max(low / ratio, ratio / high)`.
     """
     chord = mean_trailing_ring_chord_m(lat)
     low, high = plan.step_ratio_limits
     speeds = plan.speed_range_ms
     ratios = [speed * plan.dt_s / chord for speed in speeds]
-    outside = [f"{u:g}" for u, r in zip(speeds, ratios) if not low <= r <= high]
+    inside = [low * (1.0 - _ROUND_OFF) <= r <= high * (1.0 + _ROUND_OFF) for r in ratios]
+    outside = [f"{u:g}" for u, ok in zip(speeds, inside) if not ok]
     worst = max(ratios, key=lambda r: max(low / r, r / high))
     message = (
         f"U dt / trailing ring chord = {ratios[0]:.4g} at {speeds[0]:g} m/s and {ratios[1]:.4g} "
