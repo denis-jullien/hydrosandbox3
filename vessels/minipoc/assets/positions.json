@@ -1,0 +1,16 @@
+{
+  "CLBeam": 0.8,
+  "xRefLCB": 0.85,
+  "xAeroRef": 0.77,
+  "zAeroRef": 0.3,
+  "xFoil": 0.86759,
+  "yFoil": 0.372125,
+  "zFoil": 0.04861,
+  "XRud": 0.084641,
+  "YRud": 0.381541,
+  "ZRud": 0.066301,
+  "XProp": 0.662,
+  "YProp": 0.249,
+  "ZProp": -0.29,
+  "_source": "auto-extracted by fcs_sandbox.vessels.foil_import.gomboc_positions (QuickJS eval of minipoc_sim Parameters.bic)"
+}

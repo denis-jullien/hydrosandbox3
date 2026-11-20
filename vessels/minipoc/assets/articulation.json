@@ -1,0 +1,112 @@
+{
+  "front": {
+    "flap_deg": {
+      "init": 0,
+      "min": -7,
+      "max": 15
+    },
+    "flap_hinge_xc": 0.618,
+    "flap_span_stops_m": {
+      "OB": [
+        0,
+        0.182
+      ],
+      "IB": [
+        0,
+        0.327
+      ]
+    },
+    "incidence_deg": {
+      "init": 2,
+      "min": -5,
+      "max": 5
+    },
+    "bearings_gomboc": {
+      "Type": "Rotating01",
+      "rLBAxis": [
+        0,
+        0,
+        0
+      ],
+      "rUBAxis": [
+        0,
+        0,
+        0.2
+      ],
+      "eLBCh": [
+        1,
+        0,
+        0
+      ],
+      "rRotC": [
+        0,
+        0,
+        0
+      ],
+      "eCant": [
+        -1,
+        0,
+        0
+      ],
+      "eRake": [
+        0,
+        -1,
+        0
+      ],
+      "eYaw": [
+        0,
+        0,
+        -1
+      ],
+      "sLBHull": 0.04
+    }
+  },
+  "aft": {
+    "rake_deg": {
+      "init": 0,
+      "min": -4,
+      "max": 10
+    },
+    "yaw_driven_by": "helm",
+    "bearings_gomboc": {
+      "Type": "Rotating01",
+      "rLBAxis": [
+        0,
+        0,
+        0
+      ],
+      "rUBAxis": [
+        0,
+        0,
+        0.154423
+      ],
+      "eLBCh": [
+        1,
+        0,
+        0
+      ],
+      "rRotC": [
+        0,
+        0,
+        0
+      ],
+      "eCant": [
+        -1,
+        0,
+        0
+      ],
+      "eRake": [
+        0,
+        -1,
+        0
+      ],
+      "eYaw": [
+        0.013361,
+        0,
+        0.154423
+      ],
+      "sLBHull": 0.01
+    }
+  },
+  "_source": "Gomboc FrontFoil2Flap.bic + AftFoil03.bic via foil_import.gomboc_articulation; bearing axes in Gomboc frame (+z up) \u2014 apply diag(1,-1,-1) for body-FSD (rudder yaw axis is raked ~5deg, not vertical); flap_hinge_xc derived from YAN_Minipoc_v6 morph shapes"
+}

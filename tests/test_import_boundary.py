@@ -64,6 +64,7 @@ LAYERS = {
     "definition": 1,
     "mesh": 2,
     "export": 3, "project": 3,          # one layer, and neither imports the other
+    "importers": 3,                     # reads source files; may import definition and mesh
     "describe": 4,
     "cli": 5,
     "": 6,                              # hydrosandbox/__init__.py: the public surface
