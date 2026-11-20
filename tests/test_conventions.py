@@ -1,6 +1,10 @@
 # tests/test_conventions.py
-import dataclasses, pytest
+import dataclasses
+
+import pytest
+
 import hydrosandbox as hs
+
 
 def test_conventions_are_declared_and_frozen():
     c = hs.CONVENTIONS

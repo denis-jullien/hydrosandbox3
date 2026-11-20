@@ -15,4 +15,4 @@ ruff = ">=0.14"
 [tasks]
 test = "pytest -q"
 typecheck = "basedpyright"
-lint = "ruff check src tests examples"
+lint = "ruff check ."
