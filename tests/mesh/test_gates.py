@@ -1,0 +1,202 @@
+# tests/mesh/test_gates.py
+import dataclasses
+from typing import Any, NamedTuple
+
+import numpy as np
+import pytest
+from helpers import BODY_PART, SERVO, Small
+
+import hydrosandbox as hs
+from hydrosandbox.errors import GateFailed, UnknownKeys
+from hydrosandbox.mesh import gates
+from hydrosandbox.mesh.loft import loft
+
+PLAN: dict[str, Any] = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
+
+def test_reference_boat_passes_all_gates():
+    v = hs.reference_boat()
+    m = hs.mesh(v, hs.MeshPlan.for_vessel(v, **PLAN))
+    assert m.report.passed and set(m.lattices) == {"front_foil", "front_strut", "elevator", "rudder"}
+    assert m.of(v.parts.front_foil).x_over_c.size == 5
+    assert "step_ratio" in m.report.table()
+
+def test_a_part_with_almost_no_thickness_fails_its_gate():
+    x = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, 41)))          # 1 to 0
+    y = 2.0e-6 * x * (1.0 - x)                                      # a film: 5e-7 of the chord thick
+    loop = np.concatenate([np.stack([x, y], 1), np.stack([x[::-1][1:], -y[::-1][1:]], 1)])
+    film = hs.Airfoil.from_points("film", loop)                     # a valid section, but far too thin
+    sec = (hs.Section((0.0, -0.4, 0.45), 0.10, film), hs.Section((0.0, 0.4, 0.45), 0.10, film))
+    v = hs.Vessel("thin", Small(BODY_PART, hs.Foil("foil", sections=sec), SERVO))
+    with pytest.raises(GateFailed, match="loft_min_thickness.*foil") as caught:
+        hs.mesh(v, hs.MeshPlan.for_vessel(v, **PLAN))
+    assert caught.value.data["passed"] is False
+
+def test_a_sliver_strip_fails_its_gate():
+    servo = hs.Servo("flap", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
+    af = hs.Airfoil.naca4("0012")
+    sec = (hs.Section((0.0, -0.4, 0.45), 0.10, af), hs.Section((0.0, 0.0, 0.45), 0.10, af),
+           hs.Section((0.0, 0.4, 0.45), 0.10, af))
+    flap = hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.501)   # ends 0.8 mm past the root station
+    v = hs.Vessel("sliver", Small(BODY_PART, hs.Foil("foil", sections=sec, flaps=(flap,)), servo))
+    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    bad = [g for g in report.failed() if g.name == "ring_min_width"]
+    assert bad and bad[0].part == "foil" and "0.5" in bad[0].message and "0.501" in bad[0].message
+
+def test_a_foot_with_no_break_point_under_it_fails_the_junction_gate():
+    from typing import NamedTuple
+    af = hs.Airfoil.naca4("0012")
+    class Tee(NamedTuple):
+        body: hs.RigidBody
+        elevator: hs.Foil
+        rudder: hs.Strut
+    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.22, 0.45), 0.08, af),
+                                             hs.Section((-0.85, 0.22, 0.45), 0.08, af)))
+    rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, af),
+                                          hs.Section((-0.85, 0.0, 0.45), 0.08, af)))
+    v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
+    plan = hs.MeshPlan.for_vessel(v, **PLAN)
+    lat = hs.mesh_unchecked(v, plan).of(elevator)
+    assert (lat.nodes.shape[0] - 1) % 2 == 1          # an odd ring count: a control point at y = 0, under the rudder
+    failed = {(g.name, g.part) for g in hs.mesh_unchecked(v, plan).report.failed()}
+    assert ("junction_clearance", "elevator") in failed
+
+def test_a_time_step_too_long_for_the_chord_fails_the_step_ratio_gate():
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    report = hs.mesh_unchecked(v, plan).report
+    failed = {(g.name, g.part) for g in report.failed()}
+    assert ("step_ratio", "elevator") in failed and not report.passed
+    with pytest.raises(GateFailed, match="step_ratio"):
+        hs.mesh(v, plan)
+
+
+# Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
+
+V = hs.reference_boat()
+M = hs.mesh(V, hs.MeshPlan.for_vessel(V, **PLAN))
+AF = hs.Airfoil.naca4("0012")
+
+
+def lone_foil(foil, plan=PLAN):
+    v = hs.Vessel("one", Small(BODY_PART, foil, SERVO))
+    return v, hs.MeshPlan.for_vessel(v, **plan)
+
+
+def test_each_of_the_8_gates_passes_on_each_lifting_part_of_the_reference_boat():
+    rows = {(g.name, g.part): g for g in M.report.results}
+    for part in ("front_foil", "front_strut", "elevator", "rudder"):
+        for name in gates.GATES:
+            assert rows[(name, part)].passed, rows[(name, part)]
+    assert len(M.report.results) == 32 and M.report.failed() == ()
+
+
+def test_chordwise_min_fails_on_a_part_with_one_chordwise_ring():
+    foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
+    v, plan = lone_foil(foil)
+    report = hs.mesh_unchecked(v, plan.with_(foil, chordwise=1)).report
+    failed = {(g.name, g.part, g.value) for g in report.failed()}
+    assert ("chordwise_min", "foil", 1.0) in failed          # step_ratio fails too: U dt / 0.1 m = 0.2 at 4 m/s
+    assert not [g for g in report.results if g.name == "junction_clearance"]   # no other part: no junction result
+
+
+def test_ring_aspect_fails_on_a_tapered_part_with_uniform_spacing():
+    sec = (hs.Section((0.0, -0.4, 0.45), 0.30, AF), hs.Section((0.0, 0.4, 0.45), 0.05, AF))
+    foil = hs.Foil("foil", sections=sec)
+    v, plan = lone_foil(foil)
+    report = hs.mesh_unchecked(v, plan.with_(foil, tip_cosine=False)).report
+    bad = [g for g in report.failed() if g.name == "ring_aspect"]
+    assert bad and bad[0].part == "foil" and bad[0].value > 4.04       # the narrow tip chord: wide rings for their chord
+    lat = hs.mesh_unchecked(v, plan).of(foil)
+    assert gates.ring_aspect(lat, dataclasses.replace(plan.of(foil), max_ring_aspect=100.0)).passed
+
+
+def test_normals_fail_when_one_is_flipped_or_not_unit():
+    lat = M.of(V.parts.front_foil)
+    assert gates.normals(lat).passed
+    flipped = lat.normals.copy()
+    flipped[2, 1] *= -1.0
+    result = gates.normals(dataclasses.replace(lat, normals=flipped))
+    assert result.name == "normals" and result.part == "front_foil" and not result.passed and result.value < 0.0
+    longer = lat.normals.copy()
+    longer[0, 0] *= 1.0 + 1e-6
+    assert not gates.normals(dataclasses.replace(lat, normals=longer)).passed
+
+
+def test_loft_volume_positive_fails_on_a_loft_with_reversed_faces():
+    good = M.loft_of(V.parts.rudder)
+    assert gates.loft_volume_positive(good).passed
+    back = dataclasses.replace(good, quads=good.quads[:, ::-1])
+    result = gates.loft_volume_positive(back)
+    assert (result.name, result.part, result.passed) == ("loft_volume_positive", "rudder", False)
+    assert result.value < 0.0
+
+
+def test_step_ratio_reports_the_end_that_is_outside():
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(1.0, 10.0))
+    result = gates.step_ratio(hs.mesh_unchecked(v, plan).of(v.parts.elevator), plan)
+    assert not result.passed and np.isclose(result.value, 0.005 / (0.08 / 3), rtol=1e-6)
+    assert "outside 0.5 to 2 at 1 m/s" in result.message
+    chord = gates.mean_trailing_ring_chord_m(M.of(V.parts.front_foil))
+    assert 0.25 * 0.10 < chord < 0.25 * 0.14                          # the flap ring: 0.25 of the chord, 0.10 to 0.14 m
+
+
+def test_gate_failed_names_each_failed_gate_and_part_and_carries_the_report():
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    with pytest.raises(GateFailed) as caught:
+        hs.mesh(v, plan)
+    report = hs.mesh_unchecked(v, plan).report
+    assert caught.value.data == report.document()
+    for g in report.failed():
+        assert f"{g.name} on {g.part}: " in caught.value.message
+    assert "test_gates.py" in caught.value.message                     # the plan declaration site
+
+
+def test_report_table_and_document():
+    doc = M.report.document()
+    assert doc["passed"] is True and len(doc["results"]) == 32
+    assert set(doc["results"][0]) == {"name", "part", "passed", "value", "limit", "message"}
+    table = M.report.table().splitlines()
+    assert table[0].split() == ["gate", "part", "result", "value", "limit"] and len(table) == 33
+
+
+def test_mesh_and_mesh_unchecked_build_the_same_mesh():
+    plan = hs.MeshPlan.for_vessel(V, **PLAN)
+    a, b = hs.mesh(V, plan), hs.mesh_unchecked(V, plan)
+    for name in a.lattices:
+        assert np.array_equal(a.lattices[name].nodes, b.lattices[name].nodes)
+        assert np.array_equal(a.lofts[name].points, b.lofts[name].points)
+    assert a.report == b.report
+
+
+def test_lofts_share_the_lattice_stations_and_mappings_are_read_only():
+    for part in V.lifting_parts():
+        lat, L = M.of(part), M.loft_of(part)
+        assert L.points.shape[0] == 40 * lat.eta.size
+        assert np.allclose(L.points.reshape(-1, 40, 3)[:, 0], lat.nodes[:, -1], atol=1e-9)
+    with pytest.raises(TypeError):
+        M.lattices["x"] = M.of(V.parts.rudder)  # pyright: ignore[reportIndexIssue]
+
+
+def test_of_and_loft_of_name_the_nearest_part():
+    stranger = hs.Foil("front_foyl", sections=V.parts.front_foil.sections)
+    with pytest.raises(UnknownKeys, match="did you mean front_foil") as caught:
+        M.of(stranger)
+    assert caught.value.data["nearest"] == "front_foil"
+    with pytest.raises(UnknownKeys, match="no loft for the part front_foyl"):
+        M.loft_of(stranger)
+
+
+def test_a_pod_gets_a_loft_and_a_volume_gate():
+    class WithPod(NamedTuple):
+        body: hs.RigidBody
+        foil: hs.Foil
+        pod: hs.Pod
+    pod = hs.Pod("pod", nose_m=(0.1, 0.0, 0.45), stations=((0.0, 0.0), (0.05, 0.02), (0.30, 0.02), (0.35, 0.0)))
+    foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
+    v = hs.Vessel("pod", WithPod(BODY_PART, foil, pod))
+    m = hs.mesh(v, hs.MeshPlan.for_vessel(v, **PLAN))
+    assert set(m.lofts) == {"foil", "pod"} and set(m.lattices) == {"foil"}
+    assert np.isclose(m.loft_of(pod).volume_m3(), loft(pod).volume_m3())
+    assert [g.name for g in m.report.results if g.part == "pod"] == ["loft_volume_positive"]

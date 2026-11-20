@@ -193,10 +193,32 @@ def _mean_surface(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The nodes at each `(eta, x_over_c)`, and the unit upper direction `u` at each `eta`.
 
-    The leading edge, the chord and the twist are linear between two sections. The camber comes
-    from the airfoil of the nearer section. `s` goes from the first to the last section; the
-    chord direction `c` is -x of the body turned by the twist about `s` (right-hand rule); the
-    upper side is `u = c x s`, made unit.
+    The camber comes from the airfoil of the nearer section.
+    """
+    edge, chord, c, upper, nearer = _station_axes(part, eta)
+    sections = part.sections
+    camber = np.array([sections[k].airfoil.camber(x_over_c) for k in nearer], dtype=np.float64)
+    nodes = edge[:, None, :] + chord[:, None, None] * (
+        x_over_c[None, :, None] * c[:, None, :] + camber[:, :, None] * upper[:, None, :]
+    )
+    return nodes, upper
+
+
+def _station_axes(
+    part: LiftingPart, eta: NDArray[np.float64]
+) -> tuple[
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.intp],
+]:
+    """At each `eta`: the leading edge, the chord, the unit chord direction `c`, the unit upper
+    direction `u` and the index of the nearer section.
+
+    The leading edge, the chord and the twist are linear between two sections. `s` goes from the
+    first to the last section; the chord direction `c` is -x of the body turned by the twist
+    about `s` (right-hand rule); the upper side is `u = c x s`, made unit.
     """
     sections = part.sections
     edges = np.array([section.le_m for section in sections], dtype=np.float64)
@@ -235,8 +257,4 @@ def _mean_surface(
     upper /= size
 
     nearer = np.where(t <= 0.5, segment, segment + 1)
-    camber = np.array([sections[k].airfoil.camber(x_over_c) for k in nearer], dtype=np.float64)
-    nodes = edge[:, None, :] + chord[:, None, None] * (
-        x_over_c[None, :, None] * c[:, None, :] + camber[:, :, None] * upper[:, None, :]
-    )
-    return nodes, upper
+    return edge, chord, c, upper, nearer

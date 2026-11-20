@@ -31,6 +31,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import BODY, Control, Frame, Handle, Quantity, Signal
+from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 
 __version__ = "0.1.0"
@@ -54,6 +55,7 @@ __all__ = [
     "InvalidDefinition",
     "InvalidGeometry",
     "LooksLikeDegrees",
+    "Mesh",
     "MeshPlan",
     "MissingKeys",
     "PartPlan",
@@ -74,5 +76,7 @@ __all__ = [
     "Vessel",
     "__version__",
     "flight",
+    "mesh",
+    "mesh_unchecked",
     "reference_boat",
 ]
