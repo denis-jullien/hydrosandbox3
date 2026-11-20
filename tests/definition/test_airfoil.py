@@ -24,8 +24,7 @@ def test_dat_forms_and_normalisation(tmp_path):
     selig = tmp_path / "selig.dat"
     np.savetxt(selig, _selig(a), header="NACA 4412", comments="")
     led = tmp_path / "lednicer.dat"
-    n = len(a.upper)
-    led.write_text("NACA 4412\n%d. %d.\n\n" % (n, n)  # noqa: UP031
+    led.write_text("NACA 4412\n%d. %d.\n\n" % (len(a.upper), len(a.lower))  # noqa: UP031
                    + "\n".join("%.8f %.8f" % p for p in a.upper) + "\n\n"  # noqa: UP031
                    + "\n".join("%.8f %.8f" % p for p in a.lower) + "\n")  # noqa: UP031
     x = np.linspace(0.05, 0.95, 19)
@@ -41,3 +40,13 @@ def test_bad_sections_are_refused():
     crossed = np.array(list(a.upper[::-1]) + [(x, -y + 0.2 * (0.3 < x < 0.6)) for x, y in a.upper[1:]])
     with pytest.raises(InvalidGeometry, match="point"):
         Airfoil.from_points("crossed", crossed)
+
+
+def test_lednicer_count_must_match_its_block(tmp_path):
+    a = Airfoil.naca4("4412")
+    led = tmp_path / "wrong_count.dat"
+    led.write_text("NACA 4412\n%d. %d.\n\n" % (len(a.upper), len(a.lower) + 1)  # noqa: UP031
+                   + "\n".join("%.8f %.8f" % p for p in a.upper) + "\n\n"  # noqa: UP031
+                   + "\n".join("%.8f %.8f" % p for p in a.lower) + "\n")  # noqa: UP031
+    with pytest.raises(InvalidGeometry, match="count"):
+        Airfoil.from_dat(led)

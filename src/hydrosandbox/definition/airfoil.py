@@ -1,8 +1,8 @@
 """Airfoil sections.
 
-An `Airfoil` holds two surfaces in chord axes: x/c along the chord line from the leading edge
-to the trailing edge, y/c up. Each surface starts at the leading-edge point and ends at the
-trailing edge. On each surface, x increases strictly.
+An `Airfoil` holds two surfaces in chord axes: x/c along the chord line, y/c up. Each surface
+starts at the leading-edge point (the point of smallest x) and ends at the trailing edge. On
+each surface, x increases strictly.
 
 Constructors:
 - `Airfoil.naca4(code)`: a NACA 4-digit section. The NACA x axis is the chord line.
@@ -45,7 +45,14 @@ _LEDNICER_COUNT = 1.5
 
 @dataclass(frozen=True)
 class Airfoil:
-    """An airfoil section: two surfaces in chord axes, chord length 1."""
+    """An airfoil section: two surfaces in chord axes, chord length 1.
+
+    `upper` and `lower` start at the same leading-edge point and end at the trailing edge. On
+    each surface, x increases strictly. The leading-edge point is the point of smallest x. For
+    a point loop it is at x = 0. For a cambered NACA section it can be slightly negative
+    (NACA 4412, n = 81: x = -2.94e-4), because the thickness is at right angles to the camber
+    line.
+    """
 
     name: str
     upper: Points
@@ -67,8 +74,7 @@ class Airfoil:
         """A NACA 4-digit section with a closed trailing edge.
 
         `n` is the number of x stations, cosine-spaced from 0 to 1. The thickness is added at
-        right angles to the camber line (Phillips 2004, problem 1.12). The x^4 coefficient is
-        -1.036 (closed trailing edge), not -1.015. The NACA x axis is the chord line.
+        right angles to the camber line. The NACA x axis is the chord line.
 
         On a cambered section the upper surface goes a little forward of x = 0 near the leading
         edge. The surfaces therefore split at the point of smallest x, not at the NACA origin,
@@ -101,6 +107,10 @@ class Airfoil:
             )
 
         x = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, n)))
+        # Camber line and thickness law: phillips2004, problem 1.12. For an open trailing edge
+        # that source gives -1.015 in this full-thickness form (-0.1015 in the half-thickness
+        # form). -1.036 (-0.1036) is the common closed-trailing-edge variant. It has no source
+        # in the project corpus yet.
         full = thickness_max * (
             2.969 * np.sqrt(x) - 1.260 * x - 3.516 * x**2 + 2.843 * x**3 - 1.036 * x**4
         )
@@ -131,8 +141,8 @@ class Airfoil:
 
         Selig: one loop from the trailing edge over the upper surface to the leading edge, then
         over the lower surface to the trailing edge. Lednicer: a row with the two point counts,
-        then the upper block and the lower block, each from the leading edge. The reader uses
-        the first count to split the blocks; the lower block is the rest of the file.
+        then the upper block and the lower block, each from the leading edge, separated by a
+        blank line. Each count must equal the number of points in its block.
 
         A first line that is not two numbers is the name. If there is no such line, the name is
         the file stem. Errors name the file and the line of the bad point.
@@ -332,10 +342,14 @@ def _read_dat(path: Path) -> tuple[str, NDArray[np.float64], list[int]]:
     name = path.stem
     rows: list[tuple[float, float]] = []
     lines: list[int] = []
+    blocks: list[int] = []  # block number of each row; a blank line after a row starts a block
+    block = 0
     first = True
     for k, text in enumerate(path.read_text().splitlines(), start=1):
         parts = text.split()
         if not parts:
+            if rows and blocks[-1] == block:
+                block += 1
             continue
         try:
             values = [float(v) for v in parts]
@@ -351,19 +365,34 @@ def _read_dat(path: Path) -> tuple[str, NDArray[np.float64], list[int]]:
         else:
             rows.append((values[0], values[1]))
             lines.append(k)
+            blocks.append(block)
         first = False
 
     if rows and rows[0][0] > _LEDNICER_COUNT and rows[0][1] > _LEDNICER_COUNT:
-        count = rows[0][0]
-        if not count.is_integer() or len(rows) - 1 < int(count) + 2:
-            raise InvalidGeometry(
-                f"{path}:{lines[0]}: Lednicer count {count:g} does not match the "
-                f"{len(rows) - 1} points of the file",
-                data={"file": str(path), "line": lines[0], "count": count},
-            )
-        n_upper = int(count)
-        upper, lower = rows[1 : 1 + n_upper], rows[1 + n_upper :]
-        upper_lines, lower_lines = lines[1 : 1 + n_upper], lines[1 + n_upper :]
-        rows = upper[::-1] + lower
-        lines = upper_lines[::-1] + lower_lines
+        return name, *_lednicer_loop(path, rows, lines, blocks)
     return name, np.array(rows, dtype=float).reshape(-1, 2), lines
+
+
+def _lednicer_loop(
+    path: Path, rows: list[tuple[float, float]], lines: list[int], blocks: list[int]
+) -> tuple[NDArray[np.float64], list[int]]:
+    """The Selig loop of a Lednicer file: the counts row, then the upper and the lower block.
+
+    Each count must equal the number of points in its block. Blank lines separate the blocks.
+    """
+    counts = rows[0]
+    data_blocks = blocks[1:]
+    sizes = [data_blocks.count(b) for b in sorted(set(data_blocks))]
+    if len(sizes) != 2 or counts != (float(sizes[0]), float(sizes[1])):
+        found = " and ".join(str(n) for n in sizes)
+        raise InvalidGeometry(
+            f"{path}:{lines[0]}: Lednicer count {counts[0]:g} {counts[1]:g} does not match "
+            f"the {len(sizes)} blocks of {found} points (give upper and lower blocks, "
+            f"separated by a blank line)",
+            data={"file": str(path), "line": lines[0], "counts": counts, "blocks": sizes},
+        )
+    n_upper = sizes[0]
+    upper, lower = rows[1 : 1 + n_upper], rows[1 + n_upper :]
+    upper_lines, lower_lines = lines[1 : 1 + n_upper], lines[1 + n_upper :]
+    loop = np.array(upper[::-1] + lower, dtype=float).reshape(-1, 2)
+    return loop, upper_lines[::-1] + lower_lines
