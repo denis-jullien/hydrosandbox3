@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from cad.conftest import AXES, CHORD, NACA, SPAN, TORUS_CENTRE, TWISTED, section_points
+from cad.conftest import AXES, CHORD, NACA, SPAN, TORUS_CENTRE, TWISTED, gmsh, section_points
 from hydrosandbox.cad import AxesMap, open_step
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys
 
@@ -65,7 +65,11 @@ def test_a_cut_gives_the_section(step_files):
         cut = session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
         on_faces = session.distance_m(0, cut.loop_m[::5])
     assert on_faces.max() < 1e-6  # on the section curve of the CAD faces (measured 4.8e-8 m)
-    assert cut.loop_m.shape[1] == 3 and cut.xy.shape == (len(cut.loop_m), 2)
+    # sharp: xy ends at its first point again; loop_m has each point one time
+    assert cut.loop_m.shape[1] == 3 and cut.xy.shape == (len(cut.loop_m) + 1, 2)
+    assert cut.xy[-1] == pytest.approx(cut.xy[0], abs=1e-15)
+    assert np.linalg.norm(np.diff(cut.loop_m, axis=0), axis=1).min() > 0.0
+    assert np.linalg.norm(cut.loop_m[-1] - cut.loop_m[0]) > 0.0
     assert 150 <= len(cut.loop_m) <= 200
     assert np.allclose(cut.loop_m[:, 1], 0.0, atol=1e-9)  # in the plane
     assert cut.chord_m == pytest.approx(CHORD, abs=1e-6)
@@ -89,6 +93,21 @@ def test_a_cut_gives_the_section(step_files):
     assert airfoil.thickness_ratio == pytest.approx(0.12, abs=1e-4)
 
 
+def rebuilt(cut, u0=UP):
+    """The loop of a cut made again from `Airfoil.from_points(cut.xy)`, the leading edge, the
+    chord and the twist by the station rule with no bend: E + ch [a (-X) + b u0], with
+    a = x cos tw + y sin tw, b = y cos tw - x sin tw. For a cut normal to body y."""
+    airfoil = hs.Airfoil.from_points("cut", cut.xy)
+    xy = np.vstack([np.array(airfoil.upper)[::-1], np.array(airfoil.lower)[1:]])
+    tw = cut.twist_rad
+    a = xy[:, 0] * math.cos(tw) + xy[:, 1] * math.sin(tw)
+    b = xy[:, 1] * math.cos(tw) - xy[:, 0] * math.sin(tw)
+    back = np.array([-1.0, 0.0, 0.0])
+    points = np.asarray(cut.leading_edge_m) + cut.chord_m * (
+        a[:, None] * back + b[:, None] * np.asarray(u0))
+    return points[: len(cut.loop_m)]
+
+
 def test_a_blunt_trailing_edge_keeps_its_corners(step_files):
     base = 2 * 0.6 * (0.2969 - 0.1260 - 0.3516 + 0.2843 - 0.1015)  # over the chord: 0.00252
     with open_step(step_files["blunt"], unit="mm", axes=AXES) as session:
@@ -97,14 +116,67 @@ def test_a_blunt_trailing_edge_keeps_its_corners(step_files):
     corners = np.array([[-CHORD, 0.1, -0.5 * base * CHORD], [-CHORD, 0.1, 0.5 * base * CHORD]])
     assert cut.loop_m[0] == pytest.approx(corners[0], abs=1e-9)
     assert cut.loop_m[-1] == pytest.approx(corners[1], abs=1e-9)
+    assert cut.xy.shape == (len(cut.loop_m), 2)
     assert cut.te_gap == pytest.approx(base, rel=1e-6)
     assert np.all(cut.loop_m[1:-1, 0] > -CHORD + 1e-6)
-    # the chord line ends at one corner (the two farthest points): chord and twist follow
-    assert cut.chord_m == pytest.approx(CHORD * math.hypot(1.0, 0.5 * base), abs=1e-9)
-    assert abs(cut.twist_rad) == pytest.approx(math.atan(0.5 * base), abs=1e-9)
+    # the trailing edge is the middle of the base: chord, twist and corners follow
+    assert cut.trailing_edge_m == pytest.approx((-CHORD, 0.1, 0.0), abs=1e-9)
     assert cut.leading_edge_m == pytest.approx((0.0, 0.1, 0.0), abs=1e-9)
+    assert cut.chord_m == pytest.approx(CHORD, abs=1e-9)
+    assert cut.twist_rad == pytest.approx(0.0, abs=1e-9)
+    assert cut.xy[0] == pytest.approx((1.0, 0.5 * base), abs=1e-9)
+    assert cut.xy[-1] == pytest.approx((1.0, -0.5 * base), abs=1e-9)
     airfoil = hs.Airfoil.from_points("blunt", cut.xy)
     assert airfoil.thickness_ratio == pytest.approx(0.12, abs=1e-3)
+    # the round trip: Airfoil.from_points placed by the station rule gives the loop back
+    assert np.abs(rebuilt(cut) - cut.loop_m).max() < 1e-9
+
+
+def test_a_rounded_base_keeps_the_farthest_pair(step_files):
+    # a half circle through the two corners is no straight base: the trailing edge is the aft
+    # point of the farthest pair, on the arc, and the loop starts and ends there
+    radius = 0.6 * (0.2969 - 0.1260 - 0.3516 + 0.2843 - 0.1015) * CHORD  # 0.126 mm
+    with open_step(step_files["rounded"], unit="mm", axes=AXES) as session:
+        cut = session.cut(0, (0.0, 0.1, 0.0), (0.0, 1.0, 0.0), upper=UP)
+    assert cut.te_gap == 0.0
+    assert cut.chord_m == pytest.approx(CHORD + radius, abs=1e-6)
+    assert cut.trailing_edge_m == pytest.approx((-CHORD - radius, 0.1, 0.0), abs=1e-6)
+    assert cut.twist_rad == pytest.approx(0.0, abs=1e-5)
+    assert np.abs(rebuilt(cut) - cut.loop_m).max() < 1e-9
+
+
+def test_a_cambered_cut_comes_back(step_files):
+    with open_step(step_files["cambered"], unit="mm", axes=AXES) as session:
+        cut = session.cut(0, (0.0, -0.05, 0.0), (0.0, 1.0, 0.0), upper=UP)
+    # the shape: NACA 4406. (A point-by-point check against the 101-point loop is not exact:
+    # its farthest point on the thin nose is up to one point spacing, 1.4e-3 chord, off.)
+    airfoil = hs.Airfoil.from_points("cut", cut.xy)
+    x = np.linspace(0.0, 1.0, 201)
+    assert airfoil.camber(x).max() == pytest.approx(0.04, abs=1e-3)
+    assert airfoil.thickness_ratio == pytest.approx(0.06, abs=1e-3)
+    assert cut.chord_m == pytest.approx(CHORD, abs=1e-5)
+    assert np.abs(rebuilt(cut) - cut.loop_m).max() < 1e-9
+
+
+@pytest.mark.parametrize("code", ["2412", "4406", "6406", "6403", "9403"])
+def test_the_upper_side_comes_first_in_both_loop_directions(code):
+    # the kernel gives the loop in either direction: the cut must not depend on it
+    from hydrosandbox.cad.session import _section
+
+    a = hs.Airfoil.naca4(code, n=400)
+    selig = np.vstack([np.array(a.upper)[::-1], np.array(a.lower)[1:-1]])
+    for negative in (False, True):
+        xy = selig * (1.0, -1.0) if negative else selig  # negative camber: the side toward UP
+        for way in (1, -1):
+            loop = np.roll(xy[::way], 37, axis=0)
+            points = np.column_stack([-CHORD * loop[:, 0], np.zeros(len(loop)),
+                                      -CHORD * loop[:, 1]])
+            cut = _section(points, [], ((0.0, 0.0, 0.0), (0.0, 1.0, 0.0)), np.array(UP), 200,
+                           "probe", "plane", {"site": "test"})
+            i_le = int(np.argmin(cut.xy[:, 0]))
+            assert cut.xy[1:i_le, 1].mean() > cut.xy[i_le + 1:-1, 1].mean(), (negative, way)
+            hs.Airfoil.from_points("cut", cut.xy)  # Selig order, upper first
+            assert np.abs(rebuilt(cut) - cut.loop_m).max() < 1e-9
 
 
 @pytest.mark.parametrize("y", [0.075, 0.2])
@@ -154,6 +226,18 @@ def test_distance(step_files):
     expected = distance_to_polyline(np.array([[0.3, 0.0]]), naca0012_dense())[0] * CHORD
     assert expected > 0.005
     assert middle == pytest.approx([expected], abs=1e-6)
+
+
+def test_a_failed_distance_raises(step_files, monkeypatch):
+    # gmsh: a negative distance from getDistance means that the computation failed
+    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+        monkeypatch.setattr(gmsh.model.occ, "getDistance", lambda *args: [-1.0] + [0.0] * 6)
+        with pytest.raises(InvalidGeometry) as error:
+            session.distance_m(0, [(0.0, 0.0, 0.0), (-0.05, 0.01, 0.0)])
+    assert error.value.data["solid"] == 0
+    assert error.value.data["point_m"] == (0.0, 0.0, 0.0)
+    assert isinstance(error.value.data["face"], int)
+    assert "face" in error.value.message and "solid 0" in error.value.message
 
 
 def test_surface_points_are_on_the_surface(step_files):
@@ -232,6 +316,9 @@ def test_a_cut_past_the_tip_and_an_unknown_solid(step_files):
             session.distance_m(0, [[0.0, 0.0]])
         with pytest.raises(InvalidDefinition, match="spacing_m"):
             session.surface_points(0, 0.0)
+        # `upper` almost in the plane of -X and the normal chooses no side
+        with pytest.raises(InvalidDefinition, match="chooses no side"):
+            session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=(-1.0, 1.0, 1e-7))
         # `upper` along the plane normal chooses no side
         with pytest.raises(InvalidDefinition, match="upper"):
             session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=(0.0, 1.0, 0.0))

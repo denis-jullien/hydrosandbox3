@@ -92,6 +92,36 @@ def _section_wire(points_cad_mm):
     return occ.addWire([upper, lower])
 
 
+def _extruded_foil(path, upper, lower, base):
+    """Write a foil extruded like the NACA 0012 one: unit-chord surfaces `upper` and `lower`
+    (each from the leading edge to the trailing edge, (x/c, y/c)), chord CHORD, leading edge at
+    body (0, 0.2, 0). `base`: None (the two surfaces end at one point), "line" or "arc" (a half
+    circle through the two ends and a point aft of their middle)."""
+    _start()
+    occ = gmsh.model.occ
+
+    def body(xy):
+        return to_cad_mm(np.column_stack([-CHORD * xy[:, 0], np.full(len(xy), 0.2),
+                                          -CHORD * xy[:, 1]]))
+
+    up = [occ.addPoint(*(float(v) for v in p)) for p in body(upper)]
+    last = up[-1] if base is None else None
+    down = [up[0]] + [occ.addPoint(*(float(v) for v in p)) for p in body(lower)[1:-1]]
+    down.append(last if last is not None else occ.addPoint(*(float(v) for v in body(lower)[-1])))
+    curves = [occ.addSpline(up)]
+    if base == "line":
+        curves.append(occ.addLine(up[-1], down[-1]))
+    elif base == "arc":
+        middle = 0.5 * (np.asarray(upper[-1]) + np.asarray(lower[-1]))
+        radius = 0.5 * float(np.linalg.norm(np.asarray(upper[-1]) - np.asarray(lower[-1])))
+        aft = occ.addPoint(*(float(v) for v in body(np.array([middle + (radius, 0.0)]))[0]))
+        curves.append(occ.addCircleArc(up[-1], aft, down[-1], center=False))
+    curves.append(occ.addSpline(down[::-1]))
+    surface = occ.addPlaneSurface([occ.addCurveLoop(curves)])
+    occ.extrude([(2, surface)], 0.0, SPAN * 1000.0, 0.0)
+    _write(path)
+
+
 @contextlib.contextmanager
 def _quiet_stdout():
     """The STEP writer of OpenCASCADE prints its statistics to the C stdout, whatever the gmsh
@@ -117,8 +147,8 @@ def _write(path):
 
 @pytest.fixture(scope="session")
 def step_files(tmp_path_factory):
-    """The STEP files of the tests (paths): extruded, blunt, twisted, torus, inch, mixed,
-    no_unit."""
+    """The STEP files of the tests (paths): extruded, blunt, rounded, cambered, twisted, torus,
+    inch, mixed, no_unit."""
     try:
         return _step_files(tmp_path_factory.mktemp("cad"))
     finally:
@@ -141,20 +171,19 @@ def _step_files(folder):
 
     # The same foil with a blunt trailing edge: the open NACA 0012 (-0.1015), whose base is a
     # straight edge of 0.252 mm between two corners.
-    _start()
-    occ = gmsh.model.occ
     x = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, 101)))
     half = 0.6 * (0.2969 * np.sqrt(x) - 0.1260 * x - 0.3516 * x**2 + 0.2843 * x**3
                   - 0.1015 * x**4)
-    upper = to_cad_mm(np.column_stack([-CHORD * x, np.full_like(x, 0.2), -CHORD * half]))
-    lower = to_cad_mm(np.column_stack([-CHORD * x, np.full_like(x, 0.2), CHORD * half]))
-    up = [occ.addPoint(*(float(v) for v in p)) for p in upper]
-    down = [up[0]] + [occ.addPoint(*(float(v) for v in p)) for p in lower[1:]]
-    curves = [occ.addSpline(up), occ.addLine(up[-1], down[-1]), occ.addSpline(down[::-1])]
-    surface = occ.addPlaneSurface([occ.addCurveLoop(curves)])
-    occ.extrude([(2, surface)], 0.0, SPAN * 1000.0, 0.0)
+    open_upper, open_lower = np.column_stack([x, half]), np.column_stack([x, -half])
     files["blunt"] = folder / "blunt.step"
-    _write(files["blunt"])
+    _extruded_foil(files["blunt"], open_upper, open_lower, "line")
+    # The same with a rounded base: a half circle through the two corners and a point aft.
+    files["rounded"] = folder / "rounded.step"
+    _extruded_foil(files["rounded"], open_upper, open_lower, "arc")
+    # A thin cambered foil: NACA 4406, closed trailing edge.
+    cambered = hs.Airfoil.naca4("4406", n=101)
+    files["cambered"] = folder / "cambered.step"
+    _extruded_foil(files["cambered"], np.array(cambered.upper), np.array(cambered.lower), None)
 
     # A tapered, swept, twisted foil: a ruled loft through three sections.
     _start()

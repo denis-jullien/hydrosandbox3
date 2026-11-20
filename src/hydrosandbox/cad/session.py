@@ -12,12 +12,15 @@ is the body origin (in the unit of the file). Everything that the session gives 
 in body axes: the solid table, the cuts, the distances, the surface points. A plane and a point
 that the caller gives are in body axes and metres.
 
-A cut (`CadSession.cut`) is one closed loop. Its chord line is the two points of the loop that
-are farthest apart; the forward one (larger body x) is the leading edge. The twist and the
-shape follow the station rule of `hydrosandbox.mesh.stations`: the twist is the angle of the
-chord line in the cut plane from the direction of -X in that plane, positive when the trailing
-edge is toward the lower side; `xy` is in the unit-chord axes of the section, in Selig order, so
-that `Airfoil.from_points(name, cut.xy)` makes the airfoil of the cut.
+A cut (`CadSession.cut`) is one closed loop. Its trailing-edge point is the middle of the
+trailing-edge base (a blunt section) or the aft one of the two points of the loop farthest apart
+(a sharp section); the leading edge is the point of the loop farthest from it (`SectionCut`).
+The twist and the shape follow the station rule of `hydrosandbox.mesh.stations`: the twist
+is the angle of the chord line in the cut plane from the direction of -X in that plane, positive
+when the trailing edge is toward the lower side; `xy` is in the unit-chord axes of the section,
+in Selig order, so that `Airfoil.from_points(name, cut.xy)` makes the airfoil of the cut. The
+side of the loop that comes first is chosen by the sign of its area in these axes, not by the
+direction of the loop that the kernel gives.
 """
 
 from __future__ import annotations
@@ -67,6 +70,10 @@ needs more."""
 
 MIN_SAMPLES = 5
 """The fewest points of a cut: `Airfoil.from_points` needs 5."""
+
+UPPER_LIMIT = 1e-6
+"""An `upper` whose component across the chord line (along the upper normal u0) is below this
+fraction of its length chooses no side and is refused. A first setting of a guard, not physics."""
 
 _UNIT_NAMES = MappingProxyType({
     "": "m", ".MILLI.": "mm", ".CENTI.": "cm", ".MICRO.": "um", ".KILO.": "km",
@@ -210,19 +217,31 @@ def _read_only(values: ArrayLike) -> NDArray[np.float64]:
 class SectionCut:
     """The section of a solid by a plane, in body axes and metres.
 
+    The trailing-edge point is the middle of the trailing-edge base: a straight curve of the
+    loop at its aft end, between two corners (one curve of the CAD, from one vertex to the next,
+    no longer than 0.1 of the section). A section with no such base (a sharp trailing edge, or
+    a rounded base, or a base of two curves) has its trailing-edge point at the aft point of the
+    two points farthest apart. The leading edge is the point of the loop farthest from the
+    trailing-edge point. The chord line goes from the leading edge to the trailing-edge point.
+
     - `plane_point_m`, `plane_normal`: the plane as the caller gave it (the normal made unit).
-    - `loop_m` (n, 3): the points of the section, in the order of `xy`. The first point is the
-      trailing edge on the upper side, the last point the trailing edge on the lower side; the
-      loop closes from the last point to the first (the trailing-edge base of a blunt section;
-      for a sharp section the two are the same point).
-    - `leading_edge_m`, `trailing_edge_m`: the two points of the section farthest apart; the
-      leading edge is the forward one.
-    - `chord_m`: the distance between them. `twist_rad`: the angle of the chord line from -X in
-      the plane, positive when the trailing edge is toward the lower side (station rule).
-    - `xy` (n, 2): the points in the unit-chord axes of the section: x along the chord line from
-      the leading edge, y along the normal in the plane toward the upper side, both over the
-      chord.
-    - `te_gap`: the distance from the first point to the last, over the chord (0 when sharp).
+    - `loop_m` (m, 3): the closed loop, each point one time (no point repeated at the end), in
+      the order of `xy`. It closes from its last point to its first: over the base of a blunt
+      trailing edge, or by the last segment of the lower side into the sharp trailing edge.
+    - `leading_edge_m`, `trailing_edge_m`: the two ends of the chord line. The trailing edge of
+      a blunt section is not a point of the loop.
+    - `chord_m`: the length of the chord line. `twist_rad`: the angle of the chord line from -X
+      in the plane, positive when the trailing edge is toward the lower side (station rule).
+    - `xy` (n, 2): the points in the unit-chord axes of the section, in Selig order: x along the
+      chord line from the leading edge, y along the normal in the plane toward the upper side,
+      both over the chord. It starts at the trailing edge on the upper side and ends at the
+      trailing edge on the lower side: for a sharp trailing edge it is the points of `loop_m`
+      and the first point again (n = m + 1); for a blunt one it is the points of `loop_m`
+      (n = m), and the two corners are at x = 1, y = +te_gap / 2 and -te_gap / 2 (to first
+      order). `Airfoil.from_points(name, xy)`, placed at `leading_edge_m` with `chord_m` and
+      `twist_rad` by the station rule (no bend), gives the loop back.
+    - `te_gap`: the distance from the first point of `xy` to its last, over the chord (0 when
+      sharp).
 
     The arrays are read-only copies.
     """
@@ -405,11 +424,21 @@ class CadSession:
     def distance_m(self, solid: int, points_m: ArrayLike) -> NDArray[np.float64]:
         """The exact distance of each point (body axes, m) to the faces of the solid: shape
         (n,) for n points, (1,) for one point. A point inside the solid gets its distance to
-        the surface, not 0."""
+        the surface, not 0. A distance that the kernel fails to compute raises
+        `InvalidGeometry` with the solid, the face and the point."""
         site = caller_site()
         tag = self._tag(solid, site)
         points = self._points(points_m, site)
-        return kernel.distances(tag, self.axes.to_cad(points, unit=self.unit), site)
+        try:
+            return kernel.distances(tag, self.axes.to_cad(points, unit=self.unit), site)
+        except InvalidGeometry as error:
+            k = int(str(error.data["point"]))
+            point = _vec3(points[k])
+            raise InvalidGeometry(
+                f"{self._owner}: the kernel could not measure the distance of point {point} "
+                f"(body axes, m) to face {error.data['face']} of solid {solid}, called at {site}",
+                data={**error.data, "owner": self._owner, "solid": int(solid), "point_m": point},
+            ) from None
 
     def surface_points(self, solid: int, spacing_m: float) -> NDArray[np.float64]:
         """Points on the faces of the solid, about `spacing_m` apart (body axes, m): the nodes
@@ -586,6 +615,37 @@ def _turn(points: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.arccos(np.clip(cos, -1.0, 1.0))
 
 
+def _base(
+    loop: NDArray[np.float64],
+    joint_set: set[int],
+    turn: NDArray[np.float64],
+    i_far: int,
+    size: float,
+) -> tuple[int, int] | None:
+    """The other corner of the trailing-edge base, and the way (+1 or -1 along the loop) from
+    the far corner `i_far` to it; None when the far point has no base.
+
+    A base is one curve of the loop (from one vertex to the next) that starts at `i_far`, has a
+    corner (a turn above `CORNER_TURN`) at each end, and is not longer than `TE_BASE` times
+    `size` (the distance of the farthest pair). A rounded base, or a base of two curves, is not
+    found: the farthest-pair rule then holds."""
+    if i_far not in joint_set or turn[i_far] <= CORNER_TURN:
+        return None
+    n = len(loop)
+    arc = np.linalg.norm(np.roll(loop, -1, axis=0) - loop, axis=1)  # from k to k + 1
+    best, found = math.inf, None
+    for way in (1, -1):
+        k, length = i_far, 0.0
+        while True:
+            length += float(arc[k] if way == 1 else arc[(k - 1) % n])
+            k = (k + way) % n
+            if k in joint_set or k == i_far:
+                break
+        if k != i_far and turn[k] > CORNER_TURN and length <= TE_BASE * size and length < best:
+            best, found = length, (k, way)
+    return found
+
+
 def _section(
     loop: NDArray[np.float64],
     joints: list[int],
@@ -607,8 +667,18 @@ def _section(
     b = np.cross(normal, a)
     flat = np.column_stack([loop @ a, loop @ b])
     i, j = _farthest_pair(flat)
-    i_le, i_te = (i, j) if loop[i][0] > loop[j][0] else (j, i)
-    le, te = loop[i_le], loop[i_te]
+    i_far = j if loop[i][0] > loop[j][0] else i  # the aft one of the farthest pair
+
+    # the trailing-edge base: a straight curve of the loop at the aft end, between two corners
+    turn = _turn(loop)
+    joint_set = set(joints)
+    base = _base(loop, joint_set, turn, i_far, float(np.linalg.norm(flat[i] - flat[j])))
+    if base is None:
+        te = loop[i_far]
+    else:
+        te = 0.5 * (loop[i_far] + loop[base[0]])
+    i_le = int(np.argmax(np.linalg.norm(loop - te, axis=1)))
+    le = loop[i_le]
     chord = float(np.linalg.norm(te - le))
     c = (te - le) / chord
     angle = math.acos(min(1.0, abs(float(c[0]))))
@@ -623,42 +693,34 @@ def _section(
     e1 = back - float(back @ normal) * normal
     e1 /= np.linalg.norm(e1)
     u0 = np.cross(normal, e1)
-    sign = float(np.sign(u0 @ up))
-    if sign == 0.0:
-        raise refused(owner, f"upper={_vec3(up)} is in the plane along -X or along the normal: "
-                      "it chooses no side", site, field="upper")
+    side = float(u0 @ up)
+    if abs(side) < UPPER_LIMIT * float(np.linalg.norm(up)):
+        raise refused(
+            owner,
+            f"upper={_vec3(up)} is (almost) in the plane spanned by -X and the plane normal, so "
+            f"it chooses no side: give a direction toward the upper side, across the chord line",
+            site,
+            field="upper",
+        )
+    sign = 1.0 if side > 0.0 else -1.0
     u0 *= sign
     u_c = sign * np.cross(normal, c)
     twist = math.atan2(-float(c @ u0), float(c @ e1))
 
-    # the trailing edge: one sharp corner, or the two corners of a short base
-    turn = _turn(loop)
-    joint_set = set(joints)
-    arc = np.linalg.norm(np.roll(loop, -1, axis=0) - loop, axis=1)  # from k to k + 1
-    other = None
-    if i_te in joint_set and turn[i_te] > CORNER_TURN:
-        best = math.inf
-        for direction in (1, -1):
-            k, length = i_te, 0.0
-            while True:
-                length += arc[k] if direction == 1 else arc[(k - 1) % n]
-                k = (k + direction) % n
-                if k in joint_set or k == i_te:
-                    break
-            if k != i_te and turn[k] > CORNER_TURN and length <= TE_BASE * chord and length < best:
-                best, other = length, (k, direction)
-    if other is None:
-        order = [(i_te + s) % n for s in range(n + 1)]
-    else:
-        k, direction = other  # go the other way round, from the trailing edge to the other corner
-        steps = (i_te - k) % n if direction == 1 else (k - i_te) % n
-        order = [(i_te - direction * s) % n for s in range(steps + 1)]
-    order_array = np.array(order)
-    position_le = order.index(i_le)
-    height = (loop[order_array] - le) @ u_c
-    if height[: position_le + 1].mean() < 0.0:
-        order_array = order_array[::-1]
-        position_le = len(order_array) - 1 - position_le
+    # Selig order: from the trailing edge over the upper side to the leading edge and back. In
+    # the axes (c, u_c) this is counterclockwise: go the way of positive signed area.
+    x, y = (loop - le) @ c, (loop - le) @ u_c
+    area = 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+    way = 1 if area > 0.0 else -1
+    n = len(loop)
+    if base is None:  # start and end at the trailing edge
+        first, steps = i_far, n
+    else:  # from one corner round the leading edge to the other, not over the base
+        corner, base_way = base
+        first, last = (corner, i_far) if base_way == way else (i_far, corner)
+        steps = (way * (last - first)) % n
+    order_array = np.array([(first + way * s) % n for s in range(steps + 1)])
+    position_le = int(np.flatnonzero(order_array == i_le)[0])
     line = loop[order_array]
 
     # the result points: the ends, the leading edge and the joints, then points at equal steps
@@ -680,7 +742,7 @@ def _section(
     return SectionCut(
         plane_point_m=plane[0],
         plane_normal=plane[1],
-        loop_m=points,
+        loop_m=points if base is not None else points[:-1],
         leading_edge_m=_vec3(le),
         trailing_edge_m=_vec3(te),
         chord_m=chord,

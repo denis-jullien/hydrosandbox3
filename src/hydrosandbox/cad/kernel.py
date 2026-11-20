@@ -31,6 +31,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._checks import refused
+from hydrosandbox.errors import InvalidGeometry
 
 KERNEL_PIXI_LINE = 'python-gmsh = ">=4.15.2,<5"'
 """The line of `[dependencies]` in `pixi.toml` that installs the kernel (conda-forge)."""
@@ -182,7 +183,8 @@ def section(
 
 def distances(volume: int, points: NDArray[np.float64], site: str) -> NDArray[np.float64]:
     """The exact distance of each point to the faces of a volume (OpenCASCADE BRepExtrema, on
-    the trimmed faces). A point inside the volume gets its distance to the surface, not 0.
+    the trimmed faces). A point inside the volume gets its distance to the surface, not 0. A
+    failed computation (gmsh gives a negative distance) raises `InvalidGeometry`.
 
     The faces are tried nearest box first; a face whose box is farther than the best distance
     found is skipped (the box holds the face, so its distance is a lower bound)."""
@@ -200,8 +202,17 @@ def distances(volume: int, points: NDArray[np.float64], site: str) -> NDArray[np
             if bound[j] >= best:
                 break
             found = float(occ.getDistance(0, vertex, 2, faces[j])[0])
-            if found >= 0.0:
-                best = min(best, found)
+            if found < 0.0:  # gmsh: a negative distance means that the computation failed
+                occ.remove([(0, vertex)])
+                where = tuple(float(v) for v in p)
+                raise InvalidGeometry(
+                    f"CAD kernel: the distance of point {where} (CAD axes, m) to face "
+                    f"{faces[j]} of volume {volume} failed (getDistance gave {found:g}), called "
+                    f"at {site}",
+                    data={"volume": volume, "face": faces[j], "point_cad_m": where,
+                          "point": k, "site": site},
+                )
+            best = min(best, found)
         occ.remove([(0, vertex)])
         out[k] = best
     return out
