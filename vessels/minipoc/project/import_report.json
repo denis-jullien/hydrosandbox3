@@ -1,0 +1,129 @@
+{
+ "declared_at": "vessels/minipoc/define.py",
+ "deviations": [
+  {
+   "coverage_max_m": 0.0001543601779449155,
+   "declared_at": "vessels/minipoc/define.py",
+   "mean_m": 3.3001413804252736e-05,
+   "on_surface_max_m": 1.3141709954212053e-12,
+   "p95_m": 9.967062592672557e-05,
+   "part": "front_foil",
+   "part_id": "84d99edf69389f43",
+   "points": 7593,
+   "reference": "Gomboc .foil elements WingIBStbd (mirrored), WingOBStbd (mirrored), WingIBStbd, WingOBStbd, section YAN_Minipoc_v6, read by hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them (origin from positions.json, mirror, turned 2 degrees nose up about the quarter chord). Coverage: 7425 source points, 5 x 5 stations between the two end sections of the part at the 297 points of the section shape, to loft(part) with no eta. On surface: the loft points at the 4 mid stations, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance).",
+   "type": "PartDeviation"
+  },
+  {
+   "coverage_max_m": 0.0004051677755760874,
+   "declared_at": "vessels/minipoc/define.py",
+   "mean_m": 0.00020781060495323844,
+   "on_surface_max_m": 0.00037968932911912806,
+   "p95_m": 0.0003778273708444868,
+   "part": "front_strut_port",
+   "part_id": "9794fe9c84e4810f",
+   "points": 1632,
+   "reference": "Gomboc .foil elements StrutStbd (mirrored), section StrutSec, read by hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them (origin from positions.json, mirror). Coverage: 1590 source points, 5 x 2 stations between the two end sections of the part at the 159 points of the section shape, to loft(part) with no eta. On surface: the loft points at the 1 mid stations, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance).",
+   "type": "PartDeviation"
+  },
+  {
+   "coverage_max_m": 0.0004051677755761013,
+   "declared_at": "vessels/minipoc/define.py",
+   "mean_m": 0.0002078126988896939,
+   "on_surface_max_m": 0.00037968932911912806,
+   "p95_m": 0.00037783447293128513,
+   "part": "front_strut_stbd",
+   "part_id": "361fc6e19a9206df",
+   "points": 1632,
+   "reference": "Gomboc .foil elements StrutStbd, section StrutSec, read by hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them (origin from positions.json, mirror). Coverage: 1590 source points, 5 x 2 stations between the two end sections of the part at the 159 points of the section shape, to loft(part) with no eta. On surface: the loft points at the 1 mid stations, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance).",
+   "type": "PartDeviation"
+  },
+  {
+   "coverage_max_m": 0.0001246146654300702,
+   "declared_at": "vessels/minipoc/define.py",
+   "mean_m": 1.7785983160738832e-05,
+   "on_surface_max_m": 0.00015418561763547167,
+   "p95_m": 4.5095322453370714e-05,
+   "part": "rudder_port",
+   "part_id": "41817546317a94d0",
+   "points": 4143,
+   "reference": "Gomboc .foil elements AftStrut (mirrored), section RudderSec, read by hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them (origin from positions.json, mirror). Coverage: 3975 source points, 5 x 5 stations between the two end sections of the part at the 159 points of the section shape, to loft(part) with no eta. On surface: the loft points at the 4 mid stations, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance).",
+   "type": "PartDeviation"
+  },
+  {
+   "coverage_max_m": 0.0001246146654300702,
+   "declared_at": "vessels/minipoc/define.py",
+   "mean_m": 1.7785983160738832e-05,
+   "on_surface_max_m": 0.00015418561763547167,
+   "p95_m": 4.5095322453370714e-05,
+   "part": "rudder_stbd",
+   "part_id": "6ea4a1aca9ae6096",
+   "points": 4143,
+   "reference": "Gomboc .foil elements AftStrut, section RudderSec, read by hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them (origin from positions.json, mirror). Coverage: 3975 source points, 5 x 5 stations between the two end sections of the part at the 159 points of the section shape, to loft(part) with no eta. On surface: the loft points at the 4 mid stations, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance).",
+   "type": "PartDeviation"
+  },
+  {
+   "coverage_max_m": 0.0002287603685855676,
+   "declared_at": "vessels/minipoc/define.py",
+   "mean_m": 2.381195020584465e-05,
+   "on_surface_max_m": 0.0001703017367910009,
+   "p95_m": 6.50750434866389e-05,
+   "part": "elevator_port",
+   "part_id": "ccd3e1f816948c29",
+   "points": 26985,
+   "reference": "Gomboc .foil elements AftElevatorStbd, AftElevatorStbd (mirrored), section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them (origin from positions.json, mirror). Coverage: 26145 source points, 5 x 21 stations between the two end sections of the part at the 249 points of the section shape, to loft(part) with no eta. On surface: the loft points at the 20 mid stations, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance).",
+   "type": "PartDeviation"
+  },
+  {
+   "coverage_max_m": 0.00022876036858552858,
+   "declared_at": "vessels/minipoc/define.py",
+   "mean_m": 2.3811950205895768e-05,
+   "on_surface_max_m": 0.0001703017367910009,
+   "p95_m": 6.50750434866419e-05,
+   "part": "elevator_stbd",
+   "part_id": "e92ed396aefafff3",
+   "points": 26985,
+   "reference": "Gomboc .foil elements AftElevatorStbd (mirrored), AftElevatorStbd, section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them (origin from positions.json, mirror). Coverage: 26145 source points, 5 x 21 stations between the two end sections of the part at the 249 points of the section shape, to loft(part) with no eta. On surface: the loft points at the 20 mid stations, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance).",
+   "type": "PartDeviation"
+  }
+ ],
+ "format": 1,
+ "kind": "gomboc",
+ "notes": [
+  "Not imported (hs has no field for them in this stage): the hull (two demihulls, MINIPOC_2m_cut.stl at y = +-0.400 m, definition.py:168-187); the inertial unit (VN300, lever arm (0.8209, 0, 0.052) m, physical.py:118); the motor model of the rake and yaw servos (plant.py, a placeholder in the old plant); the thrust curve of the propellers (K_T(J) fitted to minipoc_propeller_cfd_curves.csv, physical.py:95-106) and the wake fraction 0 (physical.py:87); the ramp of a shaft (100 rev/s^2, assumed, physical.py:92).",
+  "front_strut_port and front_strut_stbd are trimmed: the foot of the file is at z 0.4244 m, the height of the leading edge of the front foil before its incidence, inside the cambered foil. The foot moved 1.26 mm up along the strut (1.18 mm in z) to the highest point of the mean surface of the front foil under the strut chord, z 0.4232 m. Each strut is 1.26 mm shorter than its source; its coverage counts the source points above that foot only.",
+  "rudder_port and rudder_stbd are not trimmed: top z 0.0687 m to foot z 0.4141 m, the foot in the plane of the elevator, its leading edge 0.98 mm forward of the elevator trailing edge at the root (the old plant says 0.8 mm and leaves the foot free, definition.py:124-127); the junction_clearance gate passes.",
+  "Flaps: hinge at 0.618 chord (articulation.json flap_hinge_xc, fitted to the morph shapes; the section file says 0.5948 with a y/c of 0.0217, which hs cannot hold). Each flap goes from the centre to y = +-0.5090 m (flap_span_stops_m), 23.00 mm before the tip, on purpose; the old plant puts a flap on the whole half span (wings.py:143-147). A positive flap angle moves the trailing edge down, as a positive MorphValue of the file does.",
+  "Front foil: the starboard half of the file (WingIBStbd, WingOBStbd) and its mirror, as the old plant does (wings.py:127-142); the port elements of the file (WingIBPort, WingOBPort) are not used. The 2 degree incidence (articulation.json incidence_deg init, physical.py:69-72) is the twist of each section about its quarter chord; it is not a servo, and its limits -5 to +5 degrees are not imported. The struts have no incidence.",
+  "Front struts: the starboard element StrutStbd and its mirror (wings.py:149-158); the element StrutPort of the file (0.3 mm more chord) is not used.",
+  "Rake sign: positive rake is the right-hand rule about +y in hs and in the old plant (rake axis (0, 1, 0), physical.py:59-66; R (p - h) + h with the Rodrigues matrix, fcs-sim ll_core/core.py:425-430): the elevator turns nose up. Joint order: in hs the yaw frame is a child of the rake frame; the old plant turns the rake first and then the yaw about the yaw axis of the body. The two differ by the product of the two angles.",
+  "Rake and yaw pivot: the top leading edge of each rudder, as the old plant computes it (wings.py:177-178); physical.py:76 rounds it to (-0.7439, +-0.3815, 0.0687).",
+  "The body inertia is the estimate of the old plant, not measured (physical.py:39-42); the shaft limits and time constant are assumed (physical.py:88-91)."
+ ],
+ "sources": [
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "path": "vessels/minipoc/assets/front_251017_v4.foil",
+   "sha256": "f058248834b340e9e909e5827ddfb090ccd07401992a615a15f5ec9bf41f93b0",
+   "type": "SourceFile"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "path": "vessels/minipoc/assets/aft_251017_v5_5cm.foil",
+   "sha256": "158bf3ee378fed5fa2dfb7a3d532810dc667dc1222fc109ad8ca53ab50406e1a",
+   "type": "SourceFile"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "path": "vessels/minipoc/assets/articulation.json",
+   "sha256": "f0cbada462746da32cf659676ce07fee8303984b7a33d02cc270d28bbdbe98f5",
+   "type": "SourceFile"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "path": "vessels/minipoc/assets/positions.json",
+   "sha256": "5932cdb4865cd68307cf3d41f4e26460da38cbc2003103b6b4a51afb60270234",
+   "type": "SourceFile"
+  }
+ ],
+ "type": "ImportReport"
+}

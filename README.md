@@ -69,6 +69,20 @@ definition error, a usage error, or a file or folder that cannot be read or writ
 
 Run them with `pixi run`, for example `pixi run hs check boat`.
 
+## Vessels
+
+The folder `vessels/` holds real craft. It is not part of the `hydrosandbox` wheel.
+
+- `vessels/minipoc/`: the MiniPOC, a 71 kg foiling catamaran, from its two Gomboc `.foil` files
+  and the numbers of the simulator that flies it today (fcs-sandbox2). `define.py` makes the
+  vessel, its mesh plan and its import report; `assets/` holds the source files (see
+  `assets/SOURCES.md`); `project/` is the saved project.
+
+```bash
+pixi run python -m vessels.minipoc.define   # write vessels/minipoc/project/
+pixi run hs check vessels/minipoc/project   # each gate, with source_position
+```
+
 ## Conventions
 
 - Body axes: x forward, y starboard, z down. World axes: north, east, down.

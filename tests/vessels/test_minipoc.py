@@ -1,0 +1,257 @@
+"""The MiniPOC vessel of `vessels/minipoc/define.py`: the saved project, the numbers of the old
+plant (fcs-sandbox2), the frames, the gates, the symmetry and the import report."""
+
+import hashlib
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.mesh.stations import mean_surface
+from vessels.minipoc.define import import_report, mesh_plan, minipoc
+
+ROOT = Path(__file__).parents[2]
+PROJECT = ROOT / "vessels" / "minipoc" / "project"
+ASSETS = ROOT / "vessels" / "minipoc" / "assets"
+DEG = math.pi / 180.0
+LIFTING = ("front_foil", "front_strut_port", "front_strut_stbd", "rudder_port", "rudder_stbd",
+           "elevator_port", "elevator_stbd")
+
+
+@pytest.fixture(scope="module")
+def vessel():
+    return minipoc()
+
+
+@pytest.fixture(scope="module")
+def saved():
+    return hs.Project.load(PROJECT)
+
+
+@pytest.fixture(scope="module")
+def made(saved):
+    return hs.mesh(saved.vessel, saved.plan, report=saved.report)
+
+
+def test_the_saved_project_is_current(saved, vessel):
+    assert hs.compare(saved.vessel, vessel) == []
+    assert hs.compare(saved.plan, mesh_plan(vessel)) == []
+    assert saved.report is not None
+    assert hs.compare(saved.report, import_report(vessel)) == []
+
+
+def test_numbers_of_the_old_plant(vessel):
+    p = vessel.parts
+    assert p.body.mass_kg == 71.1
+    assert np.allclose(p.body.inertia_cg_kgm2, np.diag([9.474, 10.814, 10.375]), atol=1e-3)
+    foil = np.array([s.le_m for s in p.front_foil.sections])
+    assert all(s.chord_m == pytest.approx(0.10596, abs=1e-5) for s in p.front_foil.sections)
+    # The brief gives the tips at +-0.5324 and the span 1.0648 (tolerances 1e-4 and 2e-4): that is
+    # the port element tip (file y 0.16077) and the starboard tip (0.904) of the file. The old
+    # plant builds the starboard half and mirrors it (cad/wings.py:127-142), so its tips are at
+    # +-(0.904 - 0.372) = +-0.532. The dispatch check (tolerance 1e-3 m) holds; see the report.
+    assert foil[0, 1] == pytest.approx(-0.532, abs=1e-4)
+    assert foil[-1, 1] == pytest.approx(0.532, abs=1e-4)
+    assert foil[-1, 1] - foil[0, 1] == pytest.approx(1.064, abs=2e-4)
+    assert foil[-1, 1] == pytest.approx(0.5324, abs=1e-3)
+    rudder = p.rudder_stbd.sections
+    assert rudder[0].chord_m == pytest.approx(0.0931, abs=1e-4)
+    assert rudder[-1].chord_m == pytest.approx(0.0500, abs=1e-4)
+    elevator = p.elevator_stbd.sections
+    root = elevator[len(elevator) // 2]
+    assert root.chord_m == pytest.approx(0.0693, abs=2e-4)
+    assert elevator[0].chord_m == pytest.approx(0.0206, abs=2e-4)
+    assert elevator[-1].chord_m == pytest.approx(0.0206, abs=2e-4)
+    yaw_axis = np.array([-0.0862, 0.0, 0.9963]) / np.linalg.norm([-0.0862, 0.0, 0.9963])
+    for side, sign in (("port", -1.0), ("stbd", 1.0)):
+        rake_joint = vessel.frames.joint(getattr(p, f"rudder_{side}").frame)
+        yaw = getattr(p, f"yaw_{side}")
+        rake = getattr(p, f"rake_{side}")
+        assert rake_joint is not None and rake_joint.angle == yaw.angle
+        assert np.allclose(rake_joint.axis, yaw_axis, atol=1e-4)
+        assert np.allclose(rake_joint.at_m, (0.0, 0.0, 0.0), atol=1e-15)
+        parent = vessel.frames.joint(rake_joint.parent)
+        assert parent is not None and parent.angle == rake.angle and parent.parent == hs.BODY
+        assert np.allclose(parent.axis, (0.0, 1.0, 0.0), atol=1e-15)
+        assert np.allclose(parent.at_m, (-0.7439, sign * 0.3815, 0.0687), atol=1e-4)
+        assert rake.limits_rad == pytest.approx((-4 * DEG, 10 * DEG))
+        assert yaw.limits_rad == pytest.approx((-30 * DEG, 30 * DEG))
+        flap = getattr(p, f"flap_{side}")
+        assert flap.limits_rad == pytest.approx((-7 * DEG, 15 * DEG))
+        assert {rake.time_constant_s, yaw.time_constant_s, flap.time_constant_s} == {0.05}
+        shaft = getattr(p, f"shaft_{side}")
+        assert shaft.limits_revps == (0.0, 120.0) and shaft.time_constant_s == 0.1
+    assert {f.hinge_x_over_c for f in p.front_foil.flaps} == {0.618}
+    servos = [part for part in p if isinstance(part, hs.Servo)]
+    shafts = [part for part in p if isinstance(part, hs.Shaft)]
+    assert len(servos) == 6 and len(shafts) == 2 and len(vessel.controls()) == 8
+
+
+def test_positions_of_the_dispatch(vessel):
+    """The placement, against the positions that the study computed from the files and the old
+    plant's placement (body axes at zero joint angles, tolerance 1e-3 m)."""
+    p = vessel.parts
+    tol = 1e-3
+    for s in p.front_foil.sections:  # the quarter chord stays where the file puts it
+        assert s.twist_rad == pytest.approx(2.0 * DEG, abs=1e-12)
+        quarter = np.array(s.le_m) + 0.25 * s.chord_m * np.array(
+            [-math.cos(s.twist_rad), 0.0, math.sin(s.twist_rad)])
+        assert quarter[[0, 2]] == pytest.approx([0.0982 - 0.25 * 0.10596, 0.4244], abs=tol)
+    for side, sign in (("port", -1.0), ("stbd", 1.0)):
+        strut = getattr(p, f"front_strut_{side}").sections
+        assert strut[0].le_m == pytest.approx((0.0388, sign * 0.373, 0.0864), abs=tol)
+        assert all(s.chord_m == pytest.approx(0.0846, abs=tol) for s in strut)
+        # The foot is on the line from the top to the foot of the file (0.249, 0.4244), above it.
+        top, foot = np.array(strut[0].le_m), np.array(strut[-1].le_m)
+        line = np.array([0.0388, sign * 0.249, 0.4244]) - top
+        off = (foot - top) - np.dot(foot - top, line) / np.dot(line, line) * line
+        assert np.linalg.norm(off) < tol and foot[2] < 0.4244
+        rudder = getattr(p, f"rudder_{side}").sections
+        assert rudder[0].le_m == pytest.approx((-0.7439, sign * 0.3815, 0.0687), abs=tol)
+        assert rudder[-1].le_m[2] == pytest.approx(0.4141, abs=tol)
+        assert rudder[-1].le_m[0] == pytest.approx(-0.7836, abs=tol)
+        elevator = np.array([s.le_m for s in getattr(p, f"elevator_{side}").sections])
+        assert elevator[:, 2] == pytest.approx(0.4141, abs=tol)
+        root = elevator[len(elevator) // 2]
+        assert root == pytest.approx((-0.7153, sign * 0.3815, 0.4141), abs=tol)
+        assert elevator[[0, -1], 0] == pytest.approx([-0.7639, -0.7639], abs=tol)
+        assert elevator[[0, -1], 1] - sign * 0.3815 == pytest.approx([-0.1442, 0.1442], abs=tol)
+        pod = getattr(p, f"pod_{side}")
+        assert pod.nose_m == pytest.approx((0.1894, sign * 0.249, 0.425), abs=tol)
+        assert pod.stations[-1][0] - pod.stations[0][0] == pytest.approx(0.3774, abs=tol)
+        prop = getattr(p, f"prop_{side}")
+        assert prop.position_m == pytest.approx((-0.188, sign * 0.249, 0.425), abs=tol)
+        assert prop.axis == (1.0, 0.0, 0.0) and prop.diameter_m == 0.1
+        assert prop.shaft_speed == getattr(p, f"shaft_{side}").speed
+        radar = getattr(p, f"radar_{side}")
+        assert radar.position_m == pytest.approx((0.9401, sign * 0.145, -0.0669), abs=tol)
+        assert radar.boresight == (0.0, 0.0, 1.0)
+
+
+def test_the_frames_move_the_aft_parts(vessel):
+    p = vessel.parts
+    angles = {p.rake_stbd.angle: 0.1, p.yaw_stbd.angle: 0.0,
+              p.rake_port.angle: 0.0, p.yaw_port.angle: 0.0}
+    pivot = np.array(vessel.frames.joint(vessel.frames.parent(p.elevator_stbd.frame)).at_m)
+    sections = p.elevator_stbd.sections
+    root = np.array(sections[len(sections) // 2].le_m)
+    c, s = math.cos(0.1), math.sin(0.1)
+    turn = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])  # right-hand about +y
+    moved = vessel.frames.motion(p.elevator_stbd.frame, angles).apply(root)
+    assert np.allclose(moved, turn @ (root - pivot) + pivot, atol=1e-12)
+    # The root is below the pivot: a positive rake moves it forward, and the nose goes up.
+    assert moved[0] > root[0]
+    tip = np.array(sections[-1].le_m)
+    trailing = tip + sections[-1].chord_m * np.array([-1.0, 0.0, 0.0])
+    after = vessel.frames.motion(p.elevator_stbd.frame, angles).apply(np.stack([tip, trailing]))
+    assert after[1, 2] - after[0, 2] > 0.0  # the trailing edge is lower than the leading edge
+    for part in (p.elevator_port, p.rudder_port):
+        still = vessel.frames.motion(part.frame, angles).apply(np.array(part.sections[0].le_m))
+        assert np.allclose(still, part.sections[0].le_m, atol=1e-15)
+    for part in (p.front_foil, p.front_strut_stbd, p.pod_stbd, p.prop_stbd):
+        assert part.frame == hs.BODY
+
+
+def test_all_gates_pass(saved, made):
+    assert made.report.passed, made.report.table()
+    rows = [r.part for r in made.report.results if r.name == "source_position"]
+    assert sorted(rows) == sorted(LIFTING)
+    p = saved.vessel.parts
+
+    def count(part):
+        return made.of(part).x_over_c.size - 1
+
+    assert count(p.front_foil) == 4
+    assert count(p.front_strut_port) == 3 and count(p.front_strut_stbd) == 3
+    assert count(p.rudder_port) in (2, 3) and count(p.rudder_stbd) in (2, 3)
+    assert count(p.elevator_port) == 2 and count(p.elevator_stbd) == 2
+
+
+def test_the_speed_range_is_the_widest_that_passes(saved):
+    plan = saved.plan
+    assert plan.dt_s == 0.005 and plan.reference_speed_ms == 6.0
+    low, high = plan.speed_range_ms
+    assert low < 5.0 and high > 7.0
+    for wider in ((round(low - 0.1, 6), high), (low, round(high + 0.1, 6))):
+        widened = hs.MeshPlan(plan.dt_s, plan.reference_speed_ms, wider, plan.plans)
+        report = hs.mesh_unchecked(saved.vessel, widened, report=saved.report).report
+        failed = {r.name for r in report.failed()}
+        assert failed == {"step_ratio"}, report.table()
+
+
+def test_the_craft_is_symmetric(made, saved):
+    def mirrored(points):
+        return points * np.array([1.0, -1.0, 1.0])
+
+    p = saved.vessel.parts
+    whole = made.of(p.front_foil)
+    assert np.allclose(mirrored(whole.nodes[::-1]), whole.nodes, atol=1e-9, rtol=0.0)
+    for name in ("front_strut", "rudder"):  # listed top to foot on each side
+        port, stbd = made.of(getattr(p, f"{name}_port")), made.of(getattr(p, f"{name}_stbd"))
+        for field in ("nodes", "ring_nodes", "collocation"):
+            assert np.allclose(mirrored(getattr(stbd, field)), getattr(port, field), atol=1e-9)
+        # The upper side of a strut is chord x m: listed top to foot on both sides, the port
+        # normal is the mirror of the starboard normal with its sign changed. The x part differs
+        # by up to 4e-7: StrutSec and RudderSec are symmetric to 5e-7 of the chord, not exactly.
+        assert np.allclose(mirrored(stbd.normals)[..., 1:], -port.normals[..., 1:], atol=1e-9)
+        assert np.allclose(mirrored(stbd.normals), -port.normals, atol=1e-6)
+    port, stbd = made.of(p.elevator_port), made.of(p.elevator_stbd)  # port to starboard
+    for field in ("nodes", "ring_nodes", "collocation", "normals"):
+        assert np.allclose(mirrored(getattr(stbd, field)[::-1]), getattr(port, field), atol=1e-9)
+
+
+def test_the_import_report_lists_what_was_not_imported(saved):
+    report = saved.report
+    assert report is not None and report.kind == "gomboc"
+    names = sorted(Path(source.path).name for source in report.sources)
+    assert names == ["aft_251017_v5_5cm.foil", "articulation.json", "front_251017_v4.foil",
+                     "positions.json"]
+    for source in report.sources:
+        assert not Path(source.path).is_absolute()
+        assert hashlib.sha256((ROOT / source.path).read_bytes()).hexdigest() == source.sha256
+    notes = " ".join(report.notes).lower()
+    for item in ("hull", "inertial unit", "motor model", "thrust curve", "ramp"):
+        assert item in notes, item
+    for part in ("front_strut_port", "front_strut_stbd"):
+        assert any(part in note and "trimmed" in note for note in report.notes), part
+    assert "rake" in notes and "right-hand" in notes
+    for deviation in report.deviations:
+        assert "5 x" in deviation.reference and "between the two end sections" in deviation.reference
+
+
+def test_the_saved_documents_hold_no_path_of_this_machine():
+    for path in sorted(PROJECT.glob("*.json")):
+        text = path.read_text()
+        assert str(ROOT) not in text and "/home/" not in text, path.name
+        assert "vessels/minipoc/define.py" in text, path.name
+
+
+def test_the_strut_feet_end_on_the_mean_surface_of_the_front_foil(vessel):
+    p = vessel.parts
+    foil = p.front_foil
+    edges = np.array([s.le_m for s in foil.sections])
+    lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
+    stations = np.concatenate(([0.0], np.cumsum(lengths) / lengths.sum()))
+    x_over_c = np.linspace(0.0, 1.0, 4001)
+    for side in ("port", "stbd"):
+        strut = getattr(p, f"front_strut_{side}").sections
+        foot = np.array(strut[-1].le_m)
+        # The front foil has a section where the strut meets it.
+        k = int(np.argmin(np.abs(edges[:, 1] - foot[1])))
+        assert edges[k, 1] == pytest.approx(foot[1], abs=1e-12)
+        nodes, _ = mean_surface(foil, np.array([stations[k]]), x_over_c)
+        under = nodes[0][(nodes[0, :, 0] <= foot[0]) & (nodes[0, :, 0] >= foot[0] - strut[-1].chord_m)]
+        assert under.size > 0
+        highest = under[:, 2].min()
+        assert foot[2] <= highest + 1e-12        # not below the mean surface
+        assert foot[2] >= highest - 1e-4         # and not far above it
+
+
+def test_the_elevator_has_its_root_section_at_the_leg(vessel):
+    p = vessel.parts
+    for side in ("port", "stbd"):
+        rudder_foot = getattr(p, f"rudder_{side}").sections[-1].le_m
+        y = [s.le_m[1] for s in getattr(p, f"elevator_{side}").sections]
+        assert min(abs(value - rudder_foot[1]) for value in y) < 1e-12
