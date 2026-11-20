@@ -217,3 +217,15 @@ def test_entry_point_is_main():
     import tomllib
     scripts = tomllib.loads(Path("pyproject.toml").read_text())["project"]["scripts"]
     assert scripts == {"hs": "hydrosandbox.cli:main"}
+
+
+def test_a_file_that_is_not_utf8(tmp_path, capsys):
+    boat = _new(tmp_path, capsys)
+    (boat / "vessel.json").write_bytes(b"\xff\xfe")
+    code, out, err = run_all(capsys, "describe", str(boat))
+    assert code == 2 and out == ""
+    assert err.startswith("InvalidDefinition: ") and "not UTF-8" in err and err.count("\n") == 1
+    code, out, err = run_all(capsys, "--json", "describe", str(boat))
+    error = json.loads(out)["error"]
+    assert code == 2 and err == "" and error["kind"] == "InvalidDefinition"
+    assert error["data"]["file"] == str(boat / "vessel.json")

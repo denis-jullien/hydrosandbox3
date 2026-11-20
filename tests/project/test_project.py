@@ -143,3 +143,14 @@ def test_load_needs_the_format_of_the_plan_file(tmp_path):
     path.write_text(json.dumps(doc))
     with pytest.raises(MissingKeys, match=r"mesh_plan\.json: document: missing field\(s\) format"):
         hs.Project.load(tmp_path)
+
+
+def test_load_names_a_file_that_is_not_utf8(tmp_path):
+    for name in ("vessel.json", "mesh_plan.json"):
+        folder = tmp_path / name.removesuffix(".json")
+        _project().save(folder)
+        path = folder / name
+        path.write_bytes(b"\xff\xfe")
+        with pytest.raises(InvalidDefinition, match=rf"{name.replace('.', r'\.')}: not UTF-8") as caught:
+            hs.Project.load(folder)
+        assert caught.value.data["file"] == str(path)

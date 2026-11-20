@@ -69,7 +69,12 @@ class Project:
 def _read[T](path: Path, kind: type[T]) -> T:
     """The object of the JSON document in `path`. An error names the file."""
     try:
-        doc = json.loads(path.read_text())
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as error:
+        raise InvalidDefinition(
+            f"{path}: not UTF-8 (byte {error.start}: {error.reason})",
+            data={"file": str(path), "byte": error.start},
+        ) from error
     except json.JSONDecodeError as error:
         raise InvalidDefinition(
             f"{path}:{error.lineno}: not JSON ({error.msg})",
