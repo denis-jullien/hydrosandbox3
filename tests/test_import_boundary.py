@@ -6,7 +6,7 @@ from pathlib import Path
 FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol", "vtk", "pyvista",
              "scipy", "cadquery", "OCP", "fcs_vessels"}
 ALLOWED_THIRD_PARTY = {"numpy"}
-KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports gmsh, inside its functions only
+KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
 
 # Paths from this file, so that the test reads the package from any working folder.
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -51,7 +51,7 @@ def test_core_imports_only_numpy_and_stdlib():
     for module, path in _modules():
         for name, _, in_function in _imports(module, path):
             top = name.partition(".")[0]
-            if top == "gmsh" and module == KERNEL and in_function:
+            if top == "OCP" and module == KERNEL and in_function:
                 continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
@@ -59,10 +59,10 @@ def test_core_imports_only_numpy_and_stdlib():
     assert not bad, "\n".join(bad)
 
 
-def test_only_the_kernel_imports_gmsh_and_only_inside_its_functions():
+def test_only_the_kernel_imports_ocp_and_only_inside_its_functions():
     found = [(module, in_function) for module, path in _modules()
-             for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "gmsh"]
-    assert found, "no module imports gmsh"
+             for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "OCP"]
+    assert found, "no module imports OCP"
     assert {module for module, _ in found} == {KERNEL}, found
     assert all(in_function for _, in_function in found), found
 
@@ -138,7 +138,7 @@ def test_no_module_imports_a_private_name_of_another_module():
     assert not suppressed, "\n".join(suppressed)
 
 
-def test_importers_is_an_attribute_of_hs_and_gmsh_is_not_imported():
+def test_importers_is_an_attribute_of_hs_and_ocp_is_not_imported():
     # Fix wave of 1b: `hs.importers.gomboc` needs numpy only; `import hydrosandbox` imports no
     # CAD kernel.
     import subprocess
@@ -146,5 +146,5 @@ def test_importers_is_an_attribute_of_hs_and_gmsh_is_not_imported():
     code = ("import sys, hydrosandbox as hs\n"
             "assert hs.importers.gomboc.read_foil is not None\n"
             "assert 'importers' in hs.__all__\n"
-            "assert 'gmsh' not in sys.modules, 'gmsh imported'\n")
+            "assert 'OCP' not in sys.modules, 'OCP imported'\n")
     subprocess.run([sys.executable, "-c", code], check=True)

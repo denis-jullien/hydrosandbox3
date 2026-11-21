@@ -153,7 +153,7 @@ def test_the_saved_documents_hold_no_path_of_this_machine(saved):
 
 @pytest.mark.cad_slow  # opens the STEP file and cuts every part
 def test_the_saved_project_is_current(saved):
-    pytest.importorskip("gmsh")
+    pytest.importorskip("OCP")
     now = project()
     assert hs.compare(saved.vessel, now.vessel) == []
     assert hs.compare(saved.plan, mesh_plan(now.vessel)) == []
@@ -169,7 +169,7 @@ def test_the_saved_project_is_current(saved):
 
 @pytest.mark.cad_slow  # opens the STEP file
 def test_the_solids_are_found_in_the_file():
-    pytest.importorskip("gmsh")
+    pytest.importorskip("OCP")
     from hydrosandbox.cad import find_solid, open_step
 
     the_binding = binding()

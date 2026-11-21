@@ -10,7 +10,7 @@ requires-python = ">=3.14"
 dependencies = ["numpy>=2"]
 
 [project.optional-dependencies]
-cad = ["gmsh>=4.15"]  # the CAD kernel (GPL-2.0-or-later), imported by hydrosandbox/cad/kernel.py only
+cad = ["cadquery-ocp-novtk>=8.0.1,<9"]  # the CAD kernel OCP (Apache-2.0), imported by hydrosandbox/cad/kernel.py only
 
 [project.scripts]
 hs = "hydrosandbox.cli:main"

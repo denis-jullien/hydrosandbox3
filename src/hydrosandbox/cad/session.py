@@ -1,9 +1,9 @@
 """A CAD session: read a STEP file, list its solids, cut a solid with a plane, measure a distance.
 
-`open_step(path, unit=..., axes=...)` checks the unit of the file, opens the kernel
-(`hydrosandbox.cad.kernel`) and reads the file. The session is a context manager; `close()` (or
-the end of the `with` block, also after an error) closes the kernel. The kernel has one model per
-process: one session at a time.
+`open_step(path, unit=..., axes=...)` checks the unit of the file and reads the file into a
+model of the kernel (`hydrosandbox.cad.kernel`). The session keeps the model. The session is a
+context manager; `close()` (or the end of the `with` block, also after an error) lets the model
+go. Each session has its own model: two sessions can be open at one time.
 
 Units and axes. The caller gives the unit of the file (`"mm"`, `"m"` or `"inch"`); the session
 reads the unit from the text of the file and refuses a file with a different unit. An `AxesMap`
@@ -368,7 +368,7 @@ def open_step(
 ) -> CadSession:
     """Open a STEP file in the CAD kernel. `unit` is the unit of the file (`"mm"`, `"m"`,
     `"inch"`); a file whose text declares another unit, or no unit that can be read, is refused.
-    One session at a time in a process. `declared_at` is the site that the errors name: None
+    Two sessions can be open at one time. `declared_at` is the site that the errors name: None
     takes the line of user code that calls `open_step` (the `hs` command gives its text)."""
     site = caller_site() if declared_at is None else str(declared_at)
     owner = f"STEP file {str(path)!r}"
@@ -405,13 +405,7 @@ def open_step(
             found=list(found),
         )
     source = SourceFile(str(path), hashlib.sha256(raw).hexdigest())
-    kernel.start(site)
-    try:
-        tags = kernel.load(str(file), site)
-    except BaseException:
-        kernel.stop()
-        raise
-    return CadSession(source, unit, axes, tags, site)
+    return CadSession(source, unit, axes, kernel.load(str(file), site), site)
 
 
 class CadSession:
@@ -421,20 +415,19 @@ class CadSession:
     All values are in body axes and metres.
     """
 
-    __slots__ = ("_open", "_tags", "axes", "declared_at", "source", "unit")
+    __slots__ = ("_model", "axes", "declared_at", "source", "unit")
 
     def __init__(
-        self, source: SourceFile, unit: str, axes: AxesMap, tags: tuple[int, ...], site: str
+        self, source: SourceFile, unit: str, axes: AxesMap, model: kernel.Model, site: str
     ) -> None:
         self.source: SourceFile = source
         self.unit: str = unit
         self.axes: AxesMap = axes
         self.declared_at: str = site
-        self._tags: tuple[int, ...] = tags
-        self._open: bool = True
+        self._model: kernel.Model | None = model
 
     def __repr__(self) -> str:
-        state = "open" if self._open else "closed"
+        state = "open" if self._model is not None else "closed"
         return f"CadSession({self.source.path!r}, unit={self.unit!r}, {state})"
 
     def __enter__(self) -> Self:
@@ -449,39 +442,39 @@ class CadSession:
         self.close()
 
     def close(self) -> None:
-        """Close the kernel. A second call does nothing."""
-        if self._open:
-            self._open = False
-            kernel.stop()
+        """Let the model of the kernel go. A second call does nothing."""
+        self._model = None
 
     @property
     def _owner(self) -> str:
         return f"CAD session of {self.source.path!r}"
 
-    def _check_open(self, site: str) -> None:
-        if not self._open:
+    def _check_open(self, site: str) -> kernel.Model:
+        """The model; refused on a closed session."""
+        if self._model is None:
             raise refused(self._owner, "the session is closed; open the file again with "
                           "open_step", site)
+        return self._model
 
-    def _tag(self, solid: object, site: str) -> int:
-        """The kernel tag of a solid index; refused on a closed session."""
-        self._check_open(site)
-        known = list(range(len(self._tags)))
+    def _solid(self, solid: object, site: str) -> tuple[kernel.Model, int]:
+        """The model and the index of a solid; refused on a closed session."""
+        model = self._check_open(site)
+        known = list(range(len(model.solids)))
         if isinstance(solid, bool) or not isinstance(solid, int | np.integer) or not (
-            0 <= int(solid) < len(self._tags)
+            0 <= int(solid) < len(model.solids)
         ):
             raise UnknownKeys(
                 f"{self._owner}: no solid {solid!r}; the solids are {known}, called at {site}",
                 data={"owner": self._owner, "solid": str(solid), "known": known, "site": site},
             )
-        return self._tags[int(solid)]
+        return model, int(solid)
 
     def solids(self) -> tuple[SolidInfo, ...]:
         """The solid table: one row per solid of the file, in body axes."""
         site = caller_site()
-        self._check_open(site)
+        model = self._check_open(site)
         rows = []
-        for index in range(len(self._tags)):
+        for index in range(len(model.solids)):
             body, volume, faces = self._box(index, site)
             rows.append(SolidInfo(index, _vec3(body.min(axis=0)), _vec3(body.max(axis=0)),
                                   volume, faces, declared_at=site))
@@ -493,10 +486,10 @@ class CadSession:
         the surface, not 0. A distance that the kernel fails to compute raises
         `InvalidGeometry` with the solid, the face and the point."""
         site = caller_site()
-        tag = self._tag(solid, site)
+        model, index = self._solid(solid, site)
         points = self._points(points_m, site)
         try:
-            return kernel.distances(tag, self.axes.to_cad(points, unit=self.unit), site)
+            return kernel.distances(model, index, self.axes.to_cad(points, unit=self.unit), site)
         except InvalidGeometry as error:
             k = int(str(error.data["point"]))
             point = _vec3(points[k])
@@ -507,12 +500,13 @@ class CadSession:
             ) from None
 
     def surface_points(self, solid: int, spacing_m: float) -> NDArray[np.float64]:
-        """Points on the faces of the solid, about `spacing_m` apart (body axes, m): the nodes
-        of a surface mesh of the kernel."""
+        """Points on the faces of the solid, `spacing_m` or less apart (body axes, m): a grid
+        on each face and points along each edge (`kernel.surface_nodes` gives the rule)."""
         site = caller_site()
-        tag = self._tag(solid, site)
+        model, index = self._solid(solid, site)
         spacing = check_positive(self._owner, "spacing_m", spacing_m, site)
-        return self.axes.to_body(kernel.surface_nodes(tag, spacing, site), unit=self.unit)
+        return self.axes.to_body(kernel.surface_nodes(model, index, spacing, site),
+                                 unit=self.unit)
 
     def _points(self, points_m: ArrayLike, site: str) -> NDArray[np.float64]:
         try:
@@ -533,7 +527,7 @@ class CadSession:
 
         Refused: a plane that gives no loop or more than one."""
         site = caller_site()
-        self._tag(solid, site)
+        self._solid(solid, site)
         owner = self._owner
         point = check_vec3(owner, "point_m", point_m, site)
         given = np.array(check_direction(owner, "normal", normal, site))
@@ -557,7 +551,7 @@ class CadSession:
         Refused: a plane that gives no loop or more than one, a chord line more than 45 degrees
         from body x, an `upper` that chooses no side."""
         site = caller_site()
-        self._tag(solid, site)
+        self._solid(solid, site)
         owner = self._owner
         point = check_vec3(owner, "point_m", point_m, site)
         given = np.array(check_direction(owner, "normal", normal, site))
@@ -576,7 +570,7 @@ class CadSession:
     def _loop(self, solid: int, point: Vec3, unit_normal: Vec3, samples: int,
               site: str) -> SectionLoop:
         """The loop of a plane (a unit normal) whose values are checked."""
-        tag = self._tag(solid, site)
+        model, index = self._solid(solid, site)
         owner = self._owner
         plane = (point, unit_normal)
         where = _where(plane)
@@ -587,8 +581,8 @@ class CadSession:
         if side.min() < 0.0 < side.max():
             rotation = self.axes.rotation
             curves = kernel.section(
-                tag, self.axes.to_cad(point, unit=self.unit), np.array(unit_normal) @ rotation,
-                DENSE_POINTS * samples, site)
+                model, index, self.axes.to_cad(point, unit=self.unit),
+                np.array(unit_normal) @ rotation, DENSE_POINTS * samples, site)
             body = [(a, b, self.axes.to_body(xyz, unit=self.unit)) for a, b, xyz in curves]
             loops = _chain(body, owner, where, data)
         if len(loops) != 1:
@@ -603,7 +597,7 @@ class CadSession:
 
     def _box(self, solid: int, site: str) -> tuple[NDArray[np.float64], float, int]:
         """The 8 corners of the box of a solid in body axes, its volume and its face count."""
-        box, volume, faces = kernel.volume_info(self._tag(solid, site), site)
+        box, volume, faces = kernel.volume_info(*self._solid(solid, site), site)
         corners = np.array([[box[3 * i], box[3 * j + 1], box[3 * k + 2]]
                             for i in (0, 1) for j in (0, 1) for k in (0, 1)])
         return self.axes.to_body(corners, unit=self.unit), volume, faces
@@ -619,7 +613,7 @@ def _chain(
     where: str,
     data: dict[str, object],
 ) -> list[tuple[NDArray[np.float64], list[int]]]:
-    """Join the curves of a cut into closed loops by their vertex tags. Each loop is its points
+    """Join the curves of a cut into closed loops by their vertex ids. Each loop is its points
     (the first point not repeated at the end) and the indices of its vertices (the joints of
     two curves)."""
     at: dict[int, list[int]] = {}

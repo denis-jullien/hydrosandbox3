@@ -1,41 +1,54 @@
-"""Every call to the CAD kernel: gmsh with OpenCASCADE.
+"""Every call to the CAD kernel: OpenCascade 8 through the Python package `OCP`.
 
-gmsh is GPL-2.0-or-later. It is an optional dependency: the pixi line is `KERNEL_PIXI_LINE`, the
-pip extra is `hydrosandbox[cad]`. Only this file imports gmsh, and only inside its functions. So
-`import hydrosandbox` and `import hydrosandbox.cad` work in an environment with no gmsh; a
+`OCP` comes from the pip wheel `cadquery-ocp-novtk` (Apache-2.0; OpenCascade is LGPL-2.1 with
+an exception). It is an optional dependency: the pixi line is `KERNEL_PIXI_LINE`, the pip extra
+is `hydrosandbox[cad]`. Only this file imports OCP, and only inside its functions. So
+`import hydrosandbox` and `import hydrosandbox.cad` work in an environment with no OCP; a
 function that needs the kernel then raises `InvalidDefinition` with the name of the package.
 
 The functions take and give values in the axes of the CAD file, in metres. The session
 (`hydrosandbox.cad.session`) does the axes, the checks and the geometry with numpy.
 
-gmsh has one global model per process. `start` opens it and `stop` closes it; `running` asks gmsh.
-This module keeps no state of its own. The settings come from the CAD spike of 2026-11-20
-(`~/claude-scratch/2026-11-20/cad-spike/SPIKE-REPORT.md`, section 6):
+State. `load` reads a file into a `Model`: the solids of the file and the face tables that
+`distances` makes. The session keeps its model and gives it to each function with the index of
+a solid. This module keeps no state: two sessions can be open at one time.
 
-- `initialize(readConfigFiles=False, interruptible=False)`: no `~/.gmshrc`, and the SIGINT
-  handler of Python stays.
-- `General.Terminal = 0`: nothing on stdout or stderr.
-- `Geometry.OCCTargetUnit = "M"`: the kernel reads the unit of the file and gives metres.
-- A cut is the boolean intersection of the volume with a plane face. The new entities are removed
-  after each cut.
-- A distance to a face is the smallest of these candidates: the distance to the projection of
-  the point on the face (`model.getClosestPoint`) when the projection is in the trimmed face
-  (`model.isInside`); when it is not, or when it is on the border of the parameter range of the
-  surface, the distance to the projection on each edge of the face (on a curve the projection
-  stays in the range of the edge, so it is on the edge or at its end). With no candidate, it is
-  `occ.getDistance`. Why: `getClosestPoint` alone projects on the untrimmed surface and was
-  wrong by up to 7.5 mm on the kitefoil wing. `getDistance` alone failed for a point on an edge
-  of a face: it gave the distance to a vertex of the face (0.81 mm for a point 4e-6 m from the
-  tip wire of the twisted test foil, Task 7); it takes 1.7 ms, a projection 0.3 ms. A
-  projection on a face that stops on the border of the surface was wrong too (0.36 mm for a
-  point 2.6e-6 m from the root wire of the V test foil, where two ruled faces meet); the
-  projection on the edge there was right.
+- Units: the STEP reader converts the unit of the file to metres (`SetSystemLengthUnit`, a
+  setting of each reader).
+- A cut is `BRepAlgoAPI_Section` of the solid with the plane, with the approximation of the
+  intersection curves on and the curves on the surfaces of the two shapes made (the settings
+  of the boolean operations of OpenCascade, which stage 1b used). These settings change the
+  parameters of the curves: with them the sections of the kitefoil are those of stage 1b within
+  1e-15 m; without the curves on the surfaces they move by up to 2.1e-6 m, and the leading edge
+  of one wing station does not settle (it moves by one step of the dense loop, 2e-4 of the
+  chord, in the repeat pass of `hydrosandbox.cad.binding`). Without the approximation the cut
+  points are up to 15 times farther from the faces (6.6e-6 m on the V test foil).
+- A distance to a face is the smallest of these candidates: the distance to each projection of
+  the point on the surface of the face (`GeomAPI_ProjectPointOnSurf` in the parameter range of
+  the face) that is in the trimmed face (`BRepClass_FaceClassifier`); when there is none, or
+  when the nearest projection is on the border of the parameter range, the distance to the
+  projection on each edge of the face and to its two end vertices. With no candidate, it is
+  `BRepExtrema_DistShapeShape` of the point and the face. The projectors are made one time for
+  each face and edge, then given each point (1 ms for each projection on the faces of the V
+  test foil; 3 ms when made again for each point).
+- Why the candidates. The projection on the surface alone is on the untrimmed surface: 7.5 mm
+  wrong on the kitefoil wing with the kernel of stage 1b. `BRepExtrema_DistShapeShape` alone,
+  with the point and the shell of the solid (OCP 8.0.1, 2026-11-21), is wrong on the test
+  foils: up to 0.99 mm for points of the tip outline of the twisted test foil, and up to 61 mm
+  for points 2.6e-6 m or less from the root wire of the V test foil, where two ruled faces meet
+  (with one face at a time, and with the algorithm `Extrema_ExtAlgo_Tree`, the same). On the
+  kitefoil wing it agrees with the candidates within 2.3e-9 m and takes 6.5 ms for each point,
+  against 2.7 ms. With the kernel of stage 1b, a projection on a face that stops on the border
+  of the surface was wrong too (0.36 mm for a point 2.6e-6 m from the root wire of the V test
+  foil); the projection on the edge there was right.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from types import ModuleType
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -43,19 +56,16 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import refused
 from hydrosandbox.errors import InvalidGeometry
 
-KERNEL_PIXI_LINE = 'python-gmsh = ">=4.15.2,<5"'
-"""The line of `[dependencies]` in `pixi.toml` that installs the kernel (conda-forge)."""
+KERNEL_PIXI_LINE = 'cadquery-ocp-novtk = ">=8.0.1,<9"'
+"""The line of `[pypi-dependencies]` in `pixi.toml` that installs the kernel (the pip wheel)."""
 
 Curve = tuple[int, int, NDArray[np.float64]]
-"""One curve of a cut: its start vertex tag, its end vertex tag, and points along it from the
-start to the end (CAD axes, metres). A closed curve has the same tag at its two ends."""
+"""One curve of a cut: its start vertex id, its end vertex id, and points along it from the
+start to the end (CAD axes, metres). A closed curve has the same id at its two ends. Two curves
+that meet have the same vertex id at the point where they meet."""
 
-_PLANE_MARGIN = 1.1
-"""The half side of the cutting square over the diagonal of the box of the solid: the square
-covers the solid in each position of the plane. A geometric margin, not physics: each point of
-the box is within half the diagonal of the centre of the box, and the centre of the square is
-that centre moved onto the plane, so a half side of 0.5 diagonal is enough; 1.1 leaves more than
-twice that, so that no round-off of the plane position or of the box puts the solid outside."""
+_MILLIMETRES_PER_METRE = 1000.0
+"""The system length unit of the STEP reader, in millimetres: the reader gives metres."""
 
 _BORDER = 1e-6
 """A projection on a face is on the border of the parameter range of its surface when it is
@@ -64,255 +74,421 @@ within this fraction of the range from an end. Round-off only."""
 _MIN_CURVE_POINTS = 3
 """The fewest points along one curve of a cut (its two ends and one point between)."""
 
+_ISO_CURVES = 5
+"""Iso-curves of each direction whose length sets the grid of `surface_nodes`."""
 
-def _gmsh(site: str) -> ModuleType:
-    """The gmsh module, or `InvalidDefinition` that names the package and the pixi line."""
+_ISO_STEPS = 32
+"""Steps of the polyline that measures one iso-curve in `surface_nodes`. A sampling setting,
+not physics."""
+
+def _ocp(site: str) -> ModuleType:
+    """The package OCP with its modules, or `InvalidDefinition` that names the package and the
+    pixi line."""
     try:
-        import gmsh
+        import OCP
+        import OCP.Bnd
+        import OCP.BRep
+        import OCP.BRepAdaptor
+        import OCP.BRepAlgoAPI
+        import OCP.BRepBndLib
+        import OCP.BRepBuilderAPI
+        import OCP.BRepClass
+        import OCP.BRepExtrema
+        import OCP.BRepGProp
+        import OCP.BRepTools
+        import OCP.collections
+        import OCP.GCPnts
+        import OCP.GeomAPI
+        import OCP.gp
+        import OCP.GProp
+        import OCP.IFSelect
+        import OCP.STEPControl
+        import OCP.TopAbs
+        import OCP.TopExp
+        import OCP.TopoDS
     except ImportError as error:
         raise refused(
             "CAD kernel",
-            f"the Python package 'gmsh' cannot be imported ({error}); install it: add "
-            f"{KERNEL_PIXI_LINE} to [dependencies] in pixi.toml (or pip install "
+            f"the Python package 'OCP' cannot be imported ({error}); install it: add "
+            f"{KERNEL_PIXI_LINE} to [pypi-dependencies] in pixi.toml (or pip install "
             "'hydrosandbox[cad]')",
             site,
-            package="gmsh",
+            package="cadquery-ocp-novtk",
             pixi_line=KERNEL_PIXI_LINE,
         ) from None
-    return gmsh
+    return OCP
 
 
-def running() -> bool:
-    """True when gmsh is open in this process (a session, or another user of gmsh)."""
+@dataclass(frozen=True)
+class _Faces:
+    """The faces of one solid, as `distances` uses them. For each face: the face, its box (6
+    values), its parameter range, its tolerance, the projector on its surface
+    (`GeomAPI_ProjectPointOnSurf`, made one time for the face, then given each point) and the
+    indices of its edges. For each edge: the projector on its curve in the range of the edge
+    (`GeomAPI_ProjectPointOnCurve`) and its end vertices. A projector is None when the kernel
+    cannot make it (and None for a degenerated edge, a point of no length)."""
+
+    faces: tuple[Any, ...]
+    boxes: NDArray[np.float64]
+    ranges: tuple[tuple[float, float, float, float], ...]
+    tolerances: tuple[float, ...]
+    on_face: tuple[Any, ...]
+    face_edges: tuple[tuple[int, ...], ...]
+    on_edge: tuple[Any, ...]
+    ends: tuple[tuple[NDArray[np.float64], ...], ...]
+
+
+class Model:
+    """The solids of one STEP file in the kernel. Make it with `load`.
+
+    `solids` holds the solids (shapes of OCP), in the order of the file. The results of
+    `volume_info` and the face tables of `distances` are kept here when they are made, one per
+    solid: the session asks for the box of a solid at each cut."""
+
+    __slots__ = ("_faces", "_info", "path", "solids")
+
+    def __init__(self, path: str, solids: tuple[Any, ...]) -> None:
+        self.path: str = path
+        self.solids: tuple[Any, ...] = solids
+        self._faces: dict[int, _Faces] = {}
+        self._info: dict[int, tuple[NDArray[np.float64], float, int]] = {}
+
+    def __repr__(self) -> str:
+        return f"Model({self.path!r}, {len(self.solids)} solids)"
+
+
+def _each(ocp: ModuleType, shape: Any, kind: Any) -> list[Any]:
+    """The distinct sub-shapes of one kind of a shape (each one time), in the order of the
+    shape, cast to their type."""
+    found = ocp.collections.IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    ocp.TopExp.TopExp.MapShapes_s(shape, kind, found)
+    cast = {
+        ocp.TopAbs.TopAbs_SOLID: ocp.TopoDS.TopoDS.Solid,
+        ocp.TopAbs.TopAbs_FACE: ocp.TopoDS.TopoDS.Face,
+        ocp.TopAbs.TopAbs_EDGE: ocp.TopoDS.TopoDS.Edge,
+        ocp.TopAbs.TopAbs_VERTEX: ocp.TopoDS.TopoDS.Vertex,
+    }[kind]
+    return [cast(found.FindKey(k)) for k in range(1, found.Extent() + 1)]
+
+
+def _xyz(point: Any) -> NDArray[np.float64]:
+    return np.array([point.X(), point.Y(), point.Z()], dtype=float)
+
+
+def load(path: str, site: str) -> Model:
+    """Read a STEP file. Its solids are in the order of the file."""
+    ocp = _ocp(site)
+    reader = ocp.STEPControl.STEPControl_Reader()
     try:
-        import gmsh
-    except ImportError:
-        return False
-    return bool(gmsh.isInitialized())
-
-
-def start(site: str) -> None:
-    """Open gmsh with the settings of the spike. Refused when gmsh is open already."""
-    gmsh = _gmsh(site)
-    if gmsh.isInitialized():
-        raise refused(
-            "CAD kernel",
-            "one CAD session at a time: gmsh is open in this process (close the other session "
-            "first)",
-            site,
-        )
-    gmsh.initialize(readConfigFiles=False, interruptible=False)
-    gmsh.option.setNumber("General.Terminal", 0)
-    gmsh.option.setString("Geometry.OCCTargetUnit", "M")
-
-
-def stop() -> None:
-    """Close gmsh, if it is open. Its model and its options are gone."""
-    if running():
-        import gmsh
-
-        gmsh.finalize()
-
-
-def load(path: str, site: str) -> tuple[int, ...]:
-    """Read a STEP file into the model. Return the tags of its volumes, in increasing order."""
-    gmsh = _gmsh(site)
-    try:
-        gmsh.model.occ.importShapes(path)
-    except Exception as error:  # noqa: BLE001 (gmsh raises a bare Exception with its log text)
+        status = reader.ReadFile(path)
+    except Exception as error:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
         raise refused("CAD kernel", f"cannot read {path}: {error}", site, path=path) from None
-    gmsh.model.occ.synchronize()
-    return tuple(sorted(tag for _, tag in gmsh.model.getEntities(3)))
+    if status != ocp.IFSelect.IFSelect_RetDone:
+        raise refused("CAD kernel", f"cannot read {path}: the STEP reader gives {status.name}",
+                      site, path=path)
+    reader.SetSystemLengthUnit(_MILLIMETRES_PER_METRE)
+    try:
+        reader.TransferRoots()
+    except Exception as error:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
+        raise refused("CAD kernel", f"cannot read {path}: {error}", site, path=path) from None
+    shape = reader.OneShape()
+    return Model(path, tuple(_each(ocp, shape, ocp.TopAbs.TopAbs_SOLID)))
 
 
-def _faces(gmsh: ModuleType, volume: int) -> list[int]:
-    boundary = gmsh.model.getBoundary([(3, volume)], combined=False, oriented=False)
-    return sorted({abs(tag) for _, tag in boundary})
+def _box(ocp: ModuleType, shape: Any) -> NDArray[np.float64]:
+    """The box of a shape from its geometry (not from a mesh): min x, y, z, max x, y, z. The
+    box of OpenCascade can be a little larger than the shape."""
+    box = ocp.Bnd.Bnd_Box()
+    ocp.BRepBndLib.BRepBndLib.Add_s(shape, box, False)
+    return np.concatenate([_xyz(box.CornerMin()), _xyz(box.CornerMax())])
 
 
-def volume_info(volume: int, site: str) -> tuple[NDArray[np.float64], float, int]:
-    """The box (6 values: min x, y, z, max x, y, z) of a volume, its volume in m3 and its
-    number of faces. The box of OpenCASCADE can be a little larger than the solid."""
-    gmsh = _gmsh(site)
-    box = np.array(gmsh.model.getBoundingBox(3, volume), dtype=float)
-    return box, float(gmsh.model.occ.getMass(3, volume)), len(_faces(gmsh, volume))
+def volume_info(model: Model, solid: int, site: str) -> tuple[NDArray[np.float64], float, int]:
+    """The box (6 values: min x, y, z, max x, y, z) of a solid, its volume in m3 and its number
+    of faces. The box of OpenCascade can be a little larger than the solid. Made one time, then
+    kept in the model (a copy of the box is given)."""
+    ocp = _ocp(site)
+    if solid not in model._info:
+        shape = model.solids[solid]
+        properties = ocp.GProp.GProp_GProps()
+        ocp.BRepGProp.BRepGProp.VolumeProperties_s(shape, properties)
+        faces = len(_each(ocp, shape, ocp.TopAbs.TopAbs_FACE))
+        model._info[solid] = (_box(ocp, shape), float(properties.Mass()), faces)
+    box, volume, faces = model._info[solid]
+    return box.copy(), volume, faces
 
 
 def section(
-    volume: int, point: NDArray[np.float64], normal: NDArray[np.float64], points: int, site: str
+    model: Model,
+    solid: int,
+    point: NDArray[np.float64],
+    normal: NDArray[np.float64],
+    points: int,
+    site: str,
 ) -> list[Curve]:
-    """The curves of the section of a volume by the plane through `point` normal to `normal`.
+    """The curves of the section of a solid by the plane through `point` normal to `normal`.
 
     Each curve is sampled at equal steps of its parameter, with about `points` points on all the
     curves together (the share of a curve is its share of the length). The curves come in no
-    order; the vertex tags tell which curves meet. No curve: the plane misses the volume.
+    order; the vertex ids tell which curves meet (the index of the vertex in the vertices of the
+    section). No curve: the plane misses the solid.
     """
-    gmsh = _gmsh(site)
-    occ = gmsh.model.occ
-    box = np.array(gmsh.model.getBoundingBox(3, volume), dtype=float)
-    lo, hi = box[:3], box[3:]
+    ocp = _ocp(site)
+    gp = ocp.gp
     unit = normal / np.linalg.norm(normal)
-    along = np.eye(3)[int(np.argmin(np.abs(unit)))]
-    a = np.cross(unit, along)
-    a /= np.linalg.norm(a)
-    b = np.cross(unit, a)
-    centre = 0.5 * (lo + hi)
-    centre = centre - float(np.dot(centre - point, unit)) * unit
-    half = _PLANE_MARGIN * float(np.linalg.norm(hi - lo))
-    corners = [centre + half * (sa * a + sb * b) for sa, sb in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    tags = [occ.addPoint(*(float(v) for v in corner)) for corner in corners]
-    lines = [occ.addLine(tags[k], tags[(k + 1) % 4]) for k in range(4)]
-    square = occ.addPlaneSurface([occ.addCurveLoop(lines)])
-    try:
-        out, _ = occ.intersect([(3, volume)], [(2, square)], removeObject=False, removeTool=True)
-    except Exception:
-        occ.remove([(2, square)], recursive=True)
-        occ.synchronize()
-        raise
-    occ.synchronize()
-    try:
-        faces = [(2, tag) for dim, tag in out if dim == 2]
-        found = sorted({abs(tag) for _, tag in
-                        gmsh.model.getBoundary(faces, combined=False, oriented=False)})
-        lengths = [float(occ.getMass(1, tag)) for tag in found]
-        total = sum(lengths)
-        curves: list[Curve] = []
-        for tag, length in zip(found, lengths, strict=True):
-            count = max(_MIN_CURVE_POINTS, math.ceil(points * length / total) + 1)
-            low, high = gmsh.model.getParametrizationBounds(1, tag)
-            u = np.linspace(low[0], high[0], count)
-            xyz = np.array(gmsh.model.getValue(1, tag, u), dtype=float).reshape(-1, 3)
-            ends = [int(v) for v in gmsh.model.getAdjacencies(1, tag)[1]]
-            if len(ends) == 2:
-                first = np.array(gmsh.model.getValue(0, ends[0], []), dtype=float)
-                second = np.array(gmsh.model.getValue(0, ends[1], []), dtype=float)
-                if np.linalg.norm(xyz[0] - first) > np.linalg.norm(xyz[0] - second):
-                    ends.reverse()
-                curves.append((ends[0], ends[1], xyz))
-            else:  # a closed curve: one vertex or none
-                vertex = ends[0] if ends else -tag
-                curves.append((vertex, vertex, xyz))
-    finally:
-        occ.remove(out, recursive=True)
-        occ.synchronize()
+    plane = gp.gp_Pln(gp.gp_Pnt(*(float(v) for v in point)), gp.gp_Dir(*(float(v) for v in unit)))
+    cut = ocp.BRepAlgoAPI.BRepAlgoAPI_Section(model.solids[solid], plane, False)
+    cut.Approximation(True)
+    cut.ComputePCurveOn1(True)
+    cut.ComputePCurveOn2(True)
+    cut.Build()
+    if not cut.IsDone():
+        where = tuple(float(v) for v in point), tuple(float(v) for v in unit)
+        raise InvalidGeometry(
+            f"CAD kernel: the section of solid {solid} by the plane through {where[0]} normal to "
+            f"{where[1]} (CAD axes, m) failed, called at {site}",
+            data={"volume": solid, "point_cad_m": where[0], "normal_cad": where[1],
+                  "site": site},
+        )
+    result = cut.Shape()
+    vertices = ocp.collections.IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    ocp.TopExp.TopExp.MapShapes_s(result, ocp.TopAbs.TopAbs_VERTEX, vertices)
+    edges = _each(ocp, result, ocp.TopAbs.TopAbs_EDGE)
+    lengths = [_length(ocp, edge) for edge in edges]
+    total = sum(lengths)
+    curves: list[Curve] = []
+    for k, (edge, length) in enumerate(zip(edges, lengths, strict=True)):
+        count = max(_MIN_CURVE_POINTS, math.ceil(points * length / total) + 1)
+        low, high = ocp.BRep.BRep_Tool.Range_s(edge)
+        adaptor = ocp.BRepAdaptor.BRepAdaptor_Curve(edge)
+        xyz = np.array([_xyz(adaptor.Value(float(u))) for u in np.linspace(low, high, count)])
+        found = [vertex for vertex in (ocp.TopExp.TopExp.FirstVertex_s(edge),
+                                       ocp.TopExp.TopExp.LastVertex_s(edge))
+                 if not vertex.IsNull()]
+        ends = [int(vertices.FindIndex(vertex)) for vertex in found]
+        if len(ends) == 2 and ends[0] != ends[1]:
+            first, second = (_xyz(ocp.BRep.BRep_Tool.Pnt_s(vertex)) for vertex in found)
+            if np.linalg.norm(xyz[0] - first) > np.linalg.norm(xyz[0] - second):
+                ends.reverse()
+            curves.append((ends[0], ends[1], xyz))
+        else:  # a closed curve: one vertex or none
+            vertex_id = ends[0] if ends else -(k + 1)
+            curves.append((vertex_id, vertex_id, xyz))
     return curves
 
 
-def distances(volume: int, points: NDArray[np.float64], site: str) -> NDArray[np.float64]:
-    """The exact distance of each point to the faces of a volume, on the trimmed faces. A point
-    inside the volume gets its distance to the surface, not 0.
+def _length(ocp: ModuleType, edge: Any) -> float:
+    properties = ocp.GProp.GProp_GProps()
+    ocp.BRepGProp.BRepGProp.LinearProperties_s(edge, properties)
+    return float(properties.Mass())
 
-    For each face: the projections on the face and on its edges, else the distance of
-    OpenCASCADE (BRepExtrema, `occ.getDistance`); see the module docstring. A failed
-    `getDistance` (gmsh gives a negative distance) raises `InvalidGeometry`.
+
+def _face_table(ocp: ModuleType, model: Model, solid: int) -> _Faces:
+    """The face table of a solid (made one time, then kept in the model)."""
+    if solid in model._faces:
+        return model._faces[solid]
+    tool = ocp.BRep.BRep_Tool
+    faces = _each(ocp, model.solids[solid], ocp.TopAbs.TopAbs_FACE)
+    edge_map = ocp.collections.IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    ocp.TopExp.TopExp.MapShapes_s(model.solids[solid], ocp.TopAbs.TopAbs_EDGE, edge_map)
+    on_edge: list[Any] = []
+    ends: list[tuple[NDArray[np.float64], ...]] = []
+    for k in range(1, edge_map.Extent() + 1):
+        edge = ocp.TopoDS.TopoDS.Edge(edge_map.FindKey(k))
+        degenerated = bool(tool.Degenerated_s(edge))
+        on_edge.append(None if degenerated else _projector(
+            ocp.GeomAPI.GeomAPI_ProjectPointOnCurve, tool.Curve_s(edge, 0.0, 0.0),
+            *tool.Range_s(edge)))
+        ends.append(() if degenerated else tuple(_xyz(tool.Pnt_s(vertex)) for vertex in _each(
+            ocp, edge, ocp.TopAbs.TopAbs_VERTEX)))
+    face_edges = []
+    for face in faces:
+        found = ocp.collections.IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        ocp.TopExp.TopExp.MapShapes_s(face, ocp.TopAbs.TopAbs_EDGE, found)
+        face_edges.append(tuple(edge_map.FindIndex(found.FindKey(j)) - 1
+                                for j in range(1, found.Extent() + 1)))
+    ranges = tuple(ocp.BRepTools.BRepTools.UVBounds_s(face) for face in faces)
+    table = _Faces(
+        faces=tuple(faces),
+        boxes=np.array([_box(ocp, face) for face in faces], dtype=float).reshape(-1, 6),
+        ranges=ranges,
+        tolerances=tuple(float(tool.Tolerance_s(face)) for face in faces),
+        on_face=tuple(_projector(ocp.GeomAPI.GeomAPI_ProjectPointOnSurf, tool.Surface_s(face),
+                                 *bounds) for face, bounds in zip(faces, ranges, strict=True)),
+        face_edges=tuple(face_edges),
+        on_edge=tuple(on_edge),
+        ends=tuple(ends),
+    )
+    model._faces[solid] = table
+    return table
+
+
+def _projector(kind: Any, geometry: Any, *bounds: float) -> Any:
+    """A projector of OCP (`kind`) on a curve or a surface in its parameter range, or None when
+    the kernel cannot make it."""
+    try:
+        projector = kind()
+        projector.Init(geometry, *(float(b) for b in bounds))
+    except Exception:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
+        return None
+    return projector
+
+
+def distances(
+    model: Model, solid: int, points: NDArray[np.float64], site: str
+) -> NDArray[np.float64]:
+    """The exact distance of each point to the faces of a solid, on the trimmed faces. A point
+    inside the solid gets its distance to the surface, not 0.
+
+    For each face: the projections on the face, on its edges and on their end vertices, else
+    `BRepExtrema_DistShapeShape`; see the module docstring. A failed `BRepExtrema_DistShapeShape`
+    raises `InvalidGeometry`.
 
     The faces are tried nearest box first; a face whose box is farther than the best distance
     found is skipped (the box holds the face, so its distance is a lower bound)."""
-    gmsh = _gmsh(site)
-    occ = gmsh.model.occ
-    faces = _faces(gmsh, volume)
-    boxes = np.array([gmsh.model.getBoundingBox(2, face) for face in faces], dtype=float)
-    ranges = [gmsh.model.getParametrizationBounds(2, face) for face in faces]
-    edges = [sorted({abs(tag) for _, tag in gmsh.model.getBoundary(
-        [(2, face)], combined=False, oriented=False)}) for face in faces]
+    ocp = _ocp(site)
+    table = _face_table(ocp, model, solid)
     out = np.empty(len(points))
     for k, p in enumerate(points):
-        gap = np.maximum(0.0, np.maximum(boxes[:, :3] - p, p - boxes[:, 3:]))
+        gap = np.maximum(0.0, np.maximum(table.boxes[:, :3] - p, p - table.boxes[:, 3:]))
         bound = np.linalg.norm(gap, axis=1)
-        coord = [float(p[0]), float(p[1]), float(p[2])]
-        vertex: int | None = None
+        point = ocp.gp.gp_Pnt(float(p[0]), float(p[1]), float(p[2]))
         on_edge: dict[int, float | None] = {}
         best = math.inf
-        try:
-            for j in np.argsort(bound):
-                if bound[j] >= best:
-                    break
-                found, border = _projected(gmsh, faces[j], ranges[j], coord)
-                if found is None or border:
-                    for edge in edges[j]:
-                        if edge not in on_edge:
-                            on_edge[edge] = _on_edge(gmsh, edge, coord)
-                        value = on_edge[edge]
-                        if value is not None and (found is None or value < found):
-                            found = value
-                if found is None:
-                    if vertex is None:
-                        vertex = occ.addPoint(*coord)
-                    found = float(occ.getDistance(0, vertex, 2, faces[j])[0])
-                if found < 0.0:  # gmsh: a negative distance means that the computation failed
-                    where = tuple(coord)
-                    raise InvalidGeometry(
-                        f"CAD kernel: the distance of point {where} (CAD axes, m) to face "
-                        f"{faces[j]} of volume {volume} failed (getDistance gave {found:g}), "
-                        f"called at {site}",
-                        data={"volume": volume, "face": faces[j], "point_cad_m": where,
-                              "point": k, "site": site},
-                    )
-                best = min(best, found)
-        finally:
-            if vertex is not None:
-                occ.remove([(0, vertex)])
+        for j in np.argsort(bound):
+            if bound[j] >= best:
+                break
+            found, border = _projected(ocp, table, int(j), point)
+            if found is None or border:
+                for edge in table.face_edges[j]:
+                    if edge not in on_edge:
+                        on_edge[edge] = _on_edge(table, edge, point, p)
+                    value = on_edge[edge]
+                    if value is not None and (found is None or value < found):
+                        found = value
+            if found is None:
+                found = _extrema(ocp, table.faces[j], point)
+            if found is None:
+                where = (float(p[0]), float(p[1]), float(p[2]))
+                raise InvalidGeometry(
+                    f"CAD kernel: the distance of point {where} (CAD axes, m) to face {int(j)} "
+                    f"of solid {solid} failed (BRepExtrema_DistShapeShape is not done), called "
+                    f"at {site}",
+                    data={"volume": solid, "face": int(j), "point_cad_m": where, "point": k,
+                          "site": site},
+                )
+            best = min(best, found)
         out[k] = best
     return out
 
 
-def _projected(
-    gmsh: ModuleType, face: int, bounds: tuple[object, object], coord: list[float]
-) -> tuple[float | None, bool]:
-    """The distance from a point to its projection on a face (None when the projection fails
-    or is not in the trimmed face), and True when the projection is on the border of the
-    parameter range of the surface (within `_BORDER` of the range)."""
-    try:
-        closest, parameters = gmsh.model.getClosestPoint(2, face, coord)
-        if len(closest) != 3 or len(parameters) != 2:
-            return None, True
-        low = np.asarray(bounds[0], dtype=float)
-        high = np.asarray(bounds[1], dtype=float)
-        margin = _BORDER * (high - low)
-        uv = np.asarray(parameters, dtype=float)
-        border = bool(np.any((uv <= low + margin) | (uv >= high - margin)))
-        if not gmsh.model.isInside(2, face, list(parameters), parametric=True):
-            return None, border
-    except Exception:  # noqa: BLE001 (gmsh raises a bare Exception with its log text)
+def _projected(ocp: ModuleType, table: _Faces, face: int, point: Any) -> tuple[float | None, bool]:
+    """The distance from a point to its nearest projection on a face that is in the trimmed
+    face (None when there is none), and True when the nearest projection on the surface is on
+    the border of the parameter range of the face (within `_BORDER` of the range)."""
+    u0, u1, v0, v1 = table.ranges[face]
+    projection = table.on_face[face]
+    if projection is None:
         return None, True
-    return math.dist(closest, coord), border
-
-
-def _on_edge(gmsh: ModuleType, edge: int, coord: list[float]) -> float | None:
-    """The distance from a point to its projection on an edge, or None when it fails."""
     try:
-        closest, _ = gmsh.model.getClosestPoint(1, edge, coord)
-        if len(closest) != 3 or not gmsh.model.isInside(1, edge, list(closest)):
-            return None
-    except Exception:  # noqa: BLE001 (gmsh raises a bare Exception with its log text)
+        projection.Perform(point)
+        count = projection.NbPoints()
+        if count == 0:
+            return None, True
+        u, v = projection.LowerDistanceParameters()
+    except Exception:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
+        return None, True
+    margin_u, margin_v = _BORDER * (u1 - u0), _BORDER * (v1 - v0)
+    border = (u <= u0 + margin_u or u >= u1 - margin_u or v <= v0 + margin_v
+              or v >= v1 - margin_v)
+    found: float | None = None
+    for n in range(1, count + 1):
+        distance = float(projection.Distance(n))
+        if found is not None and distance >= found:
+            continue
+        u, v = projection.Parameters(n)
+        classifier = ocp.BRepClass.BRepClass_FaceClassifier(
+            table.faces[face], ocp.gp.gp_Pnt2d(u, v), table.tolerances[face])
+        if classifier.State() in (ocp.TopAbs.TopAbs_IN, ocp.TopAbs.TopAbs_ON):
+            found = distance
+    return found, border
+
+
+def _on_edge(table: _Faces, edge: int, point: Any, p: NDArray[np.float64]) -> float | None:
+    """The distance from a point to an edge: the nearest of its projections on the curve in the
+    range of the edge and of its end vertices. None for a degenerated edge (a point of no
+    length) and when the projection fails."""
+    projection = table.on_edge[edge]
+    if projection is None:
         return None
-    return math.dist(closest, coord)
-
-
-def surface_nodes(volume: int, spacing: float, site: str) -> NDArray[np.float64]:
-    """The nodes of a surface mesh of the faces of a volume, with elements of about `spacing`.
-    The nodes are on the faces. The mesh is removed afterwards; the options come back."""
-    gmsh = _gmsh(site)
-    model = gmsh.model
-    names = ("Mesh.MeshOnlyVisible", "Mesh.MeshSizeMax", "Mesh.MeshSizeMin",
-             "Mesh.MeshSizeFromPoints", "Mesh.MeshSizeFromCurvature")
-    saved = [gmsh.option.getNumber(name) for name in names]
-    everything = model.getEntities()
-    faces = _faces(gmsh, volume)
+    found = min((float(np.linalg.norm(p - end)) for end in table.ends[edge]), default=math.inf)
     try:
-        model.setVisibility(everything, 0)
-        model.setVisibility([(3, volume)], 1, recursive=True)
-        for name, value in zip(names, (1.0, spacing, 0.0, 0.0, 0.0), strict=True):
-            gmsh.option.setNumber(name, value)
-        model.mesh.generate(2)
-        found: dict[int, NDArray[np.float64]] = {}
-        for face in faces:
-            tags, coords, _ = model.mesh.getNodes(2, face, includeBoundary=True)
-            xyz = np.asarray(coords, dtype=float).reshape(-1, 3)
-            found.update(zip((int(t) for t in tags), xyz, strict=True))
-    finally:
-        model.mesh.clear()
-        model.setVisibility(everything, 1)
-        for name, value in zip(names, saved, strict=True):
-            gmsh.option.setNumber(name, value)
-    return np.array([found[tag] for tag in sorted(found)], dtype=float).reshape(-1, 3)
+        projection.Perform(point)
+        if projection.NbPoints() > 0:
+            found = min(found, float(projection.LowerDistance()))
+    except Exception:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
+        return None
+    return found if math.isfinite(found) else None
+
+
+def _extrema(ocp: ModuleType, face: Any, point: Any) -> float | None:
+    """`BRepExtrema_DistShapeShape` of a point and a face; None when it is not done."""
+    vertex = ocp.BRepBuilderAPI.BRepBuilderAPI_MakeVertex(point).Vertex()
+    try:
+        extrema = ocp.BRepExtrema.BRepExtrema_DistShapeShape(vertex, face)
+        if not extrema.IsDone():
+            return None
+        return float(extrema.Value())
+    except Exception:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
+        return None
+
+
+def surface_nodes(model: Model, solid: int, spacing: float, site: str) -> NDArray[np.float64]:
+    """Points on the faces of a solid, with a step of `spacing` or less (no mesher).
+
+    The rule. For each face: a grid of equal steps in the parameter range of its surface. The
+    count of steps in u is the length of the longest of `_ISO_CURVES` iso-curves of constant v
+    over `spacing`, rounded up; the same in v. The length of an iso-curve is the length of the
+    polyline of `_ISO_STEPS` equal parameter steps, the longest step times `_ISO_STEPS`: so the
+    grid step on the surface is `spacing` or less where the parameter speed is the largest that
+    the polylines found. A grid point is kept when it is in the trimmed face or on its border
+    (`BRepClass_FaceClassifier`). Then, along each edge of the solid, points at equal steps of
+    length of `spacing` or less, its two ends included (`GCPnts_QuasiUniformAbscissa`)."""
+    ocp = _ocp(site)
+    tool = ocp.BRep.BRep_Tool
+    shape = model.solids[solid]
+    found: list[NDArray[np.float64]] = []
+    for face in _each(ocp, shape, ocp.TopAbs.TopAbs_FACE):
+        surface = ocp.BRepAdaptor.BRepAdaptor_Surface(face)
+        u0, u1, v0, v1 = ocp.BRepTools.BRepTools.UVBounds_s(face)
+        steps = np.linspace(0.0, 1.0, _ISO_STEPS + 1)
+        across = np.linspace(0.0, 1.0, _ISO_CURVES)
+        speed_u = max(_longest_step(surface, u0 + steps * (u1 - u0), np.full(len(steps), v))
+                      for v in v0 + across * (v1 - v0))
+        speed_v = max(_longest_step(surface, np.full(len(steps), u), v0 + steps * (v1 - v0))
+                      for u in u0 + across * (u1 - u0))
+        count_u = max(1, math.ceil(_ISO_STEPS * speed_u / spacing))
+        count_v = max(1, math.ceil(_ISO_STEPS * speed_v / spacing))
+        tolerance = float(tool.Tolerance_s(face))
+        inside = (ocp.TopAbs.TopAbs_IN, ocp.TopAbs.TopAbs_ON)
+        for u in np.linspace(u0, u1, count_u + 1):
+            for v in np.linspace(v0, v1, count_v + 1):
+                classifier = ocp.BRepClass.BRepClass_FaceClassifier(
+                    face, ocp.gp.gp_Pnt2d(float(u), float(v)), tolerance)
+                if classifier.State() in inside:
+                    found.append(_xyz(surface.Value(float(u), float(v))))
+    for edge in _each(ocp, shape, ocp.TopAbs.TopAbs_EDGE):
+        if tool.Degenerated_s(edge):
+            continue
+        curve = ocp.BRepAdaptor.BRepAdaptor_Curve(edge)
+        count = max(2, math.ceil(_length(ocp, edge) / spacing) + 1)
+        abscissa = ocp.GCPnts.GCPnts_QuasiUniformAbscissa(curve, count)
+        found.extend(_xyz(curve.Value(abscissa.Parameter(n)))
+                     for n in range(1, abscissa.NbPoints() + 1))
+    return np.array(found, dtype=float).reshape(-1, 3)
+
+
+def _longest_step(surface: Any, u: NDArray[np.float64], v: NDArray[np.float64]) -> float:
+    """The longest step of the polyline through the surface points at (u, v)."""
+    xyz = np.array([_xyz(surface.Value(float(a), float(b))) for a, b in zip(u, v, strict=True)])
+    return float(np.linalg.norm(np.diff(xyz, axis=0), axis=1).max())

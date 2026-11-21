@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from cad.conftest import AXES, CHORD, NACA, SPAN, TORUS_CENTRE, TWISTED, gmsh, section_points
+from cad.conftest import AXES, CHORD, NACA, SPAN, TORUS_CENTRE, TWISTED, ocp, section_points
 from hydrosandbox.cad import AxesMap, open_step
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys
 
@@ -228,12 +228,27 @@ def test_distance(step_files):
     assert middle == pytest.approx([expected], abs=1e-6)
 
 
+class _NotDone:
+    """A stand-in for BRepExtrema_DistShapeShape whose computation is not done."""
+
+    def __init__(self, *args):
+        pass
+
+    def IsDone(self):
+        return False
+
+
+def _fails(*args):
+    raise RuntimeError("Standard_Failure (forced by the test)")
+
+
 def test_a_failed_distance_raises(step_files, monkeypatch):
-    # gmsh: a negative distance from getDistance means that the computation failed. The kernel
-    # calls getDistance when the projection on a face is not in the face: make it so.
+    # The kernel calls BRepExtrema_DistShapeShape when no projection on the face and on its
+    # edges is found: make the projections fail, and the last candidate not done.
     with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
-        monkeypatch.setattr(gmsh.model, "isInside", lambda *args, **kwargs: 0)
-        monkeypatch.setattr(gmsh.model.occ, "getDistance", lambda *args: [-1.0] + [0.0] * 6)
+        monkeypatch.setattr(ocp.GeomAPI, "GeomAPI_ProjectPointOnSurf", _fails)
+        monkeypatch.setattr(ocp.GeomAPI, "GeomAPI_ProjectPointOnCurve", _fails)
+        monkeypatch.setattr(ocp.BRepExtrema, "BRepExtrema_DistShapeShape", _NotDone)
         with pytest.raises(InvalidGeometry) as error:
             session.distance_m(0, [(0.0, 0.0, 0.0), (-0.05, 0.01, 0.0)])
     assert error.value.data["solid"] == 0
@@ -245,8 +260,9 @@ def test_a_failed_distance_raises(step_files, monkeypatch):
 def test_a_point_on_an_edge_of_the_faces_is_on_the_surface(step_files):
     # The tip of the twisted foil is a flat cap: its outline is an edge of the cap and of the
     # side faces. The middle of each segment of the outline is within 1e-5 m of it. The
-    # distance of OpenCASCADE alone (getDistance) gave the distance to the leading-edge vertex
-    # for some of them: up to 0.8 mm (Task 7).
+    # distance of OpenCASCADE alone (BRepExtrema_DistShapeShape) gave the distance to the
+    # leading-edge vertex for some of them: up to 0.8 mm with the kernel of stage 1b (Task 7),
+    # up to 0.29 mm with OCP 8.0.1 (2026-11-21).
     with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
         cut = session.cut(0, (0.0, 0.3, 0.0), (0.0, 1.0, 0.0), upper=UP)
         middle = 0.5 * (cut.loop_m + np.roll(cut.loop_m, -1, axis=0))
@@ -351,11 +367,22 @@ def test_a_cut_with_two_loops_is_refused(step_files):
     assert error.value.data["loops"] == 2 and "2 loops" in error.value.message
 
 
-def test_two_sessions_at_one_time_are_refused(step_files):
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
-        with pytest.raises(InvalidDefinition, match="one CAD session"):
-            open_step(step_files["twisted"], unit="mm", axes=AXES)
-        assert len(session.solids()) == 1  # the first one still works
+def test_two_sessions_at_one_time_work(step_files):
+    # each session has its own model of the kernel: both work, in any order of calls
+    with (open_step(step_files["extruded"], unit="mm", axes=AXES) as first,
+          open_step(step_files["pair"], unit="mm", axes=AXES) as second):
+        assert len(first.solids()) == 1 and len(second.solids()) == 2
+        cut = first.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        assert len(second.solids()) == 2
+        assert first.distance_m(0, cut.loop_m[::20]).max() < 1e-6
+        assert cut.chord_m == pytest.approx(CHORD, abs=1e-6)
+        rear = next(row.index for row in second.solids() if row.extent_m[1] < 0.5)
+        other = second.cut(rear, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        assert other.chord_m == pytest.approx(CHORD, abs=1e-6)
+        first.close()
+        assert len(second.solids()) == 2  # closing one does not close the other
+        with pytest.raises(InvalidDefinition, match="closed"):
+            first.solids()
     # closed also when the body raised
     with pytest.raises(UnknownKeys), open_step(step_files["extruded"], unit="mm", axes=AXES) as s:
         s.solids()
@@ -381,14 +408,14 @@ def test_a_closed_session_is_refused(step_files):
             call()
 
 
-def test_importing_hydrosandbox_does_not_import_gmsh(step_files):
+def test_importing_hydrosandbox_does_not_import_ocp(step_files):
     code = ("import sys, hydrosandbox, hydrosandbox.cad\n"
-            "assert 'gmsh' not in sys.modules, 'gmsh imported'\n")
+            "assert 'OCP' not in sys.modules, 'OCP imported'\n")
     subprocess.run([sys.executable, "-c", code], check=True)
-    # with no gmsh: the error names the package and the pixi line
+    # with no OCP: the error names the package and the pixi line
     code = (
         "import sys\n"
-        "sys.modules['gmsh'] = None\n"
+        "sys.modules['OCP'] = None\n"
         "import hydrosandbox as hs\n"
         "from hydrosandbox.errors import InvalidDefinition\n"
         "axes = hs.cad.AxesMap('+x', '-y', '-z', (0.0, 200.0, 0.0))\n"
@@ -399,7 +426,8 @@ def test_importing_hydrosandbox_does_not_import_gmsh(step_files):
     )
     out = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True,
                          text=True).stdout
-    assert "gmsh" in out and 'python-gmsh = ">=4.15.2,<5"' in out
+    assert "'OCP'" in out and 'cadquery-ocp-novtk = ">=8.0.1,<9"' in out
+    assert "[pypi-dependencies]" in out
 
 
 def test_no_output_on_the_terminal(step_files, capfd):

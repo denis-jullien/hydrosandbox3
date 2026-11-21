@@ -298,7 +298,7 @@ One surface loft per part, from the vessel definition. Two meshes come from it.
   direction, and U·Δt against the trailing ring length over the speed range. A failed gate raises.
 - **Outputs:** a report table, a VTK file, a picture. The rule is to look at each mesh.
 - **Existing software, by step.** The lattice and the lofts are our own code. A STEP file is
-  read with OpenCascade (through gmsh), by plane cuts of the solid. The union of overlapping
+  read with OpenCascade (through the Python package OCP), by plane cuts of the solid. The union of overlapping
   lofts to one watertight surface for CFD uses a triangle-mesh boolean library (`manifold3d`,
   after a trial). The CFD volume mesh is snappyHexMesh or cfMesh. The output of an external
   tool passes the same gates and gets the same pictures. The core depends on none of them.
@@ -736,10 +736,13 @@ confirmed the first four on 2026-11-20. They bind the later stages.
 - **Position gate.** No earlier project had this gate as code (the recon note that said so was
   wrong). Plan 1b defines it: the distance between the loft of a part and its source surface,
   in the two directions, with a limit that is a first setting.
-- **CAD kernel.** `python-gmsh` from conda-forge (gmsh 4.15.2, OpenCascade 8.0.1) installs with
-  Python 3.14 and cuts the kitefoil STEP file in 0.45 s per cut with no display (spike of
-  2026-11-20, `~/claude-scratch/2026-11-20/cad-spike/SPIKE-REPORT.md`). gmsh is GPL-2.0-or-later.
-  Only the module `hydrosandbox.cad` imports it.
+- **CAD kernel.** Since 2026-11-21 the kernel is OpenCascade 8.0.1 through the Python package
+  `OCP`, from the pip wheel `cadquery-ocp-novtk` (Apache-2.0; OpenCascade is LGPL-2.1 with an
+  exception). The reason is the licence: gmsh (`python-gmsh` 4.15.2 from conda-forge,
+  GPL-2.0-or-later) was the kernel of stage 1b. The wheel has no VTK and no Qt (the conda
+  package `ocp` pulls both, 2.8 GB). Only the module `hydrosandbox.cad.kernel` imports it,
+  inside its functions. Each CAD session has its own model, so two sessions can be open at one
+  time.
 - **Names of the CAD session.** Section 7 names `hs.CadPack`. In the code it is
   `hydrosandbox.cad.open_step`, which gives a `CadSession`; the binding file is
   `cad_binding.json` of a project, and the report of an import is `import_report.json`.

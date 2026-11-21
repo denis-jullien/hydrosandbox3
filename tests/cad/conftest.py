@@ -12,6 +12,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -21,12 +22,16 @@ import hydrosandbox as hs
 from hydrosandbox.cad import AxesMap
 
 try:
-    gmsh: Any = importlib.import_module("gmsh")
+    importlib.import_module("OCP")
+    ocp: Any = SimpleNamespace(**{name: importlib.import_module(f"OCP.{name}") for name in (
+        "BRep", "BRepBuilderAPI", "BRepExtrema", "BRepOffsetAPI", "BRepPrimAPI", "GC", "Geom", "GeomAPI",
+        "IFSelect", "STEPControl", "TopoDS", "collections", "gp")})
 except ImportError:  # the tests of this folder skip; see pytest_collection_modifyitems
-    gmsh = None
+    ocp = None
 
 HERE = Path(__file__).resolve().parent
-SKIP_REASON = "the CAD kernel is not installed: no module 'gmsh' (pixi: python-gmsh)"
+SKIP_REASON = ("the CAD kernel is not installed: no module 'OCP' (pixi: cadquery-ocp-novtk under "
+               "[pypi-dependencies])")
 
 AXES = AxesMap(forward="+x", starboard="-y", down="-z", origin=(0.0, 200.0, 0.0))
 CHORD = 0.1          # m, the extruded foil
@@ -65,8 +70,8 @@ SCALE = 1.01                  # the scaled copy of the pair
 
 
 def pytest_collection_modifyitems(config, items):
-    """Skip each test of this folder when gmsh cannot be imported."""
-    if gmsh is not None:
+    """Skip each test of this folder when OCP cannot be imported."""
+    if ocp is not None:
         return
     skip = pytest.mark.skip(reason=SKIP_REASON)
     for item in items:
@@ -104,6 +109,72 @@ def v_foil(name):
     return hs.Foil(name, tuple(hs.Section(edge, V_CHORD, NACA_4412, twist) for edge in edges))
 
 
+def _point(p):
+    return ocp.gp.gp_Pnt(*(float(v) for v in p))
+
+
+def _vertex(p):
+    return ocp.BRepBuilderAPI.BRepBuilderAPI_MakeVertex(_point(p)).Vertex()
+
+
+def _edge(curve, first, last):
+    """An edge on `curve` from the vertex `first` to the vertex `last`. Two edges that are given
+    the same vertex share it."""
+    return ocp.BRepBuilderAPI.BRepBuilderAPI_MakeEdge(curve, first, last).Edge()
+
+
+def _spline(points):
+    """The C2 cubic B-spline through the points (`GeomAPI_Interpolate`, the interpolation of
+    the fixtures of stage 1b)."""
+    array = ocp.collections.HArray1_gp_Pnt(1, len(points))
+    for k, p in enumerate(points, start=1):
+        array.SetValue(k, _point(p))
+    interpolate = ocp.GeomAPI.GeomAPI_Interpolate(array, False, 1e-9)
+    interpolate.Perform()
+    assert interpolate.IsDone()
+    return interpolate.Curve()
+
+
+def _bspline(points, degree):
+    """The B-spline with the points as control points: uniform knots, the two ends clamped (the
+    curve starts at the first point and ends at the last)."""
+    poles = ocp.collections.Array1_gp_Pnt(1, len(points))
+    for k, p in enumerate(points, start=1):
+        poles.SetValue(k, _point(p))
+    count = len(points) - degree + 1
+    knots = ocp.collections.Array1_double(1, count)
+    multiplicities = ocp.collections.Array1_int(1, count)
+    for k in range(count):
+        knots.SetValue(k + 1, float(k))
+        multiplicities.SetValue(k + 1, degree + 1 if k in (0, count - 1) else 1)
+    return ocp.Geom.Geom_BSplineCurve(poles, knots, multiplicities, degree)
+
+
+def _wire(edges):
+    make = ocp.BRepBuilderAPI.BRepBuilderAPI_MakeWire()
+    for edge in edges:
+        make.Add(edge)
+    assert make.IsDone()
+    return make.Wire()
+
+
+def _prism(wire):
+    """The plane face in `wire` extruded SPAN along CAD +y (mm)."""
+    face = ocp.BRepBuilderAPI.BRepBuilderAPI_MakeFace(wire, True).Face()
+    vector = ocp.gp.gp_Vec(0.0, SPAN * 1000.0, 0.0)
+    return ocp.BRepPrimAPI.BRepPrimAPI_MakePrism(face, vector).Shape()
+
+
+def _ruled_loft(wires):
+    """The ruled loft through the wires, a solid."""
+    loft = ocp.BRepOffsetAPI.BRepOffsetAPI_ThruSections(True, True)
+    for wire in wires:
+        loft.AddWire(wire)
+    loft.Build()
+    assert loft.IsDone()
+    return loft.Shape()
+
+
 def _foil_wires(foil):
     """One closed wire per section of `foil`: its station curves by the station rule
     (`surface_loops`), V_POINTS intervals per side, as two B-splines of degree 2 that meet at
@@ -124,47 +195,35 @@ def _foil_wires(foil):
     s = 0.5 * (1.0 - np.cos(np.pi * np.arange(V_POINTS + 1) / V_POINTS))
     s[-1] = 1.0
     upper, lower = surface_loops(foil, station_eta(foil), s)
-    occ = gmsh.model.occ
     wires = []
     for k in range(len(foil.sections)):
         assert np.linalg.norm(upper[k, -1] - lower[k, -1]) < 1e-12  # a closed trailing edge
-        on_upper = [occ.addPoint(*(float(v) for v in p)) for p in to_cad_mm(upper[k])]
-        on_lower = [on_upper[0]] + [occ.addPoint(*(float(v) for v in p))
-                                    for p in to_cad_mm(lower[k][1:-1])] + [on_upper[-1]]
-        wires.append(occ.addWire([occ.addBSpline(on_upper, degree=2),
-                                  occ.addBSpline(on_lower[::-1], degree=2)]))
+        on_upper = to_cad_mm(upper[k])
+        on_lower = np.vstack([on_upper[:1], to_cad_mm(lower[k][1:-1]), on_upper[-1:]])
+        le, te = _vertex(on_upper[0]), _vertex(on_upper[-1])
+        wires.append(_wire([_edge(_bspline(on_upper, 2), le, te),
+                            _edge(_bspline(on_lower[::-1], 2), te, le)]))
     return wires
 
 
 def _v_solid(name):
-    """The ruled loft through the wires of the nominal V foil `name`: its volume tag."""
-    out = gmsh.model.occ.addThruSections(_foil_wires(v_foil(name)), makeSolid=True,
-                                         makeRuled=True)
-    return next(tag for dim, tag in out if dim == 3)
+    """The ruled loft through the wires of the nominal V foil `name`."""
+    return _ruled_loft(_foil_wires(v_foil(name)))
 
 
 def _rear_solid():
-    """A straight NACA 0012 foil, chord 0.1, extruded 0.4 m from REAR_LE toward -y: its tag."""
-    wire = _section_wire(to_cad_mm(section_points(REAR_LE, CHORD, 0.0)))
-    surface = gmsh.model.occ.addPlaneSurface([wire])
-    out = gmsh.model.occ.extrude([(2, surface)], 0.0, SPAN * 1000.0, 0.0)
-    return next(tag for dim, tag in out if dim == 3)
-
-
-def _start():
-    gmsh.initialize(readConfigFiles=False, interruptible=False)
-    gmsh.option.setNumber("General.Terminal", 0)
+    """A straight NACA 0012 foil, chord 0.1, extruded 0.4 m from REAR_LE toward -y."""
+    return _prism(_section_wire(to_cad_mm(section_points(REAR_LE, CHORD, 0.0))))
 
 
 def _section_wire(points_cad_mm):
     """A closed wire of two splines through a 201-point section: upper LE -> TE, lower TE -> LE.
     The leading edge and the trailing edge are vertices of the wire."""
-    occ = gmsh.model.occ
-    tags = [occ.addPoint(*(float(v) for v in p)) for p in points_cad_mm[:-1]]  # the last point is the first one
-    te, le = tags[0], tags[100]
-    upper = occ.addSpline(tags[100::-1])           # LE -> upper -> TE
-    lower = occ.addSpline([te, *tags[:100:-1], le])  # TE -> lower -> LE
-    return occ.addWire([upper, lower])
+    points = points_cad_mm[:-1]  # the last point is the first one
+    te, le = _vertex(points[0]), _vertex(points[100])
+    upper = _edge(_spline(points[100::-1]), le, te)                          # LE -> upper -> TE
+    lower = _edge(_spline(np.vstack([points[:1], points[:100:-1], points[100:101]])), te, le)
+    return _wire([upper, lower])
 
 
 def _extruded_foil(path, upper, lower, base):
@@ -172,35 +231,33 @@ def _extruded_foil(path, upper, lower, base):
     (each from the leading edge to the trailing edge, (x/c, y/c)), chord CHORD, leading edge at
     body (0, 0.2, 0). `base`: None (the two surfaces end at one point), "line" or "arc" (a half
     circle through the two ends and a point aft of their middle)."""
-    _start()
-    occ = gmsh.model.occ
 
     def body(xy):
         return to_cad_mm(np.column_stack([-CHORD * xy[:, 0], np.full(len(xy), 0.2),
                                           -CHORD * xy[:, 1]]))
 
-    up = [occ.addPoint(*(float(v) for v in p)) for p in body(upper)]
-    last = up[-1] if base is None else None
-    down = [up[0]] + [occ.addPoint(*(float(v) for v in p)) for p in body(lower)[1:-1]]
-    down.append(last if last is not None else occ.addPoint(*(float(v) for v in body(lower)[-1])))
-    curves = [occ.addSpline(up)]
+    up = body(upper)
+    down = np.vstack([up[:1], body(lower)[1:-1], up[-1:] if base is None else body(lower)[-1:]])
+    le, te_upper = _vertex(up[0]), _vertex(up[-1])
+    te_lower = te_upper if base is None else _vertex(down[-1])
+    edges = [_edge(_spline(up), le, te_upper)]
     if base == "line":
-        curves.append(occ.addLine(up[-1], down[-1]))
+        line = ocp.GC.GC_MakeSegment(_point(up[-1]), _point(down[-1])).Value()
+        edges.append(_edge(line, te_upper, te_lower))
     elif base == "arc":
         middle = 0.5 * (np.asarray(upper[-1]) + np.asarray(lower[-1]))
         radius = 0.5 * float(np.linalg.norm(np.asarray(upper[-1]) - np.asarray(lower[-1])))
-        aft = occ.addPoint(*(float(v) for v in body(np.array([middle + (radius, 0.0)]))[0]))
-        curves.append(occ.addCircleArc(up[-1], aft, down[-1], center=False))
-    curves.append(occ.addSpline(down[::-1]))
-    surface = occ.addPlaneSurface([occ.addCurveLoop(curves)])
-    occ.extrude([(2, surface)], 0.0, SPAN * 1000.0, 0.0)
-    _write(path)
+        aft = body(np.array([middle + (radius, 0.0)]))[0]
+        arc = ocp.GC.GC_MakeArcOfCircle(_point(up[-1]), _point(aft), _point(down[-1])).Value()
+        edges.append(_edge(arc, te_upper, te_lower))
+    edges.append(_edge(_spline(down[::-1]), te_lower, le))
+    _write(path, _prism(_wire(edges)))
 
 
 @contextlib.contextmanager
 def _quiet_stdout():
-    """The STEP writer of OpenCASCADE prints its statistics to the C stdout, whatever the gmsh
-    options: send file descriptor 1 to /dev/null, and flush the C buffer before it comes back."""
+    """The STEP writer of OpenCASCADE prints its statistics to the C stdout: send file
+    descriptor 1 to /dev/null, and flush the C buffer before it comes back."""
     sys.stdout.flush()
     saved = os.dup(1)
     with open(os.devnull, "wb") as null:
@@ -213,11 +270,21 @@ def _quiet_stdout():
             os.close(saved)
 
 
-def _write(path):
-    gmsh.model.occ.synchronize()
+def _write(path, *solids):
+    """Write the solids to a STEP file, in this order. The shapes are in millimetres, the unit
+    that the STEP writer of OpenCASCADE writes when it is not told another."""
+    shape = solids[0]
+    if len(solids) > 1:
+        shape = ocp.TopoDS.TopoDS_Compound()
+        builder = ocp.BRep.BRep_Builder()
+        builder.MakeCompound(shape)
+        for solid in solids:
+            builder.Add(shape, solid)
+    writer = ocp.STEPControl.STEPControl_Writer()
     with _quiet_stdout():
-        gmsh.write(str(path))
-    gmsh.finalize()
+        assert writer.Transfer(shape, ocp.STEPControl.STEPControl_AsIs) == (
+            ocp.IFSelect.IFSelect_RetDone)
+        assert writer.Write(str(path)) == ocp.IFSelect.IFSelect_RetDone
 
 
 @pytest.fixture(scope="session")
@@ -225,11 +292,7 @@ def step_files(tmp_path_factory):
     """The STEP files of the tests (paths): extruded, blunt, rounded, cambered, twisted, torus,
     inch, mixed, no_unit; and for the binding: v, v_swept, v_twisted, pair, pair_swapped,
     pair_scaled, pod."""
-    try:
-        return _step_files(tmp_path_factory.mktemp("cad"))
-    finally:
-        if gmsh.isInitialized():  # an error while writing: close gmsh for the next tests
-            gmsh.finalize()
+    return _step_files(tmp_path_factory.mktemp("cad"))
 
 
 def _step_files(folder):
@@ -237,13 +300,9 @@ def _step_files(folder):
 
     # A straight extruded foil: NACA 0012, chord 100 mm along -x, extruded 400 mm (body y from
     # 0.2 to -0.2, CAD y from 0 to 400 mm).
-    _start()
     root = section_points((0.0, 0.2, 0.0), CHORD, 0.0)
-    wire = _section_wire(to_cad_mm(root))
-    surface = gmsh.model.occ.addPlaneSurface([wire])
-    gmsh.model.occ.extrude([(2, surface)], 0.0, SPAN * 1000.0, 0.0)
     files["extruded"] = folder / "extruded.step"
-    _write(files["extruded"])
+    _write(files["extruded"], _prism(_section_wire(to_cad_mm(root))))
 
     # The same foil with a blunt trailing edge: the open NACA 0012 (-0.1015), whose base is a
     # straight edge of 0.252 mm between two corners.
@@ -262,68 +321,62 @@ def _step_files(folder):
     _extruded_foil(files["cambered"], np.array(cambered.upper), np.array(cambered.lower), None)
 
     # A tapered, swept, twisted foil: a ruled loft through three sections.
-    _start()
-    wires = [_section_wire(to_cad_mm(section_points(*row))) for row in TWISTED]
-    gmsh.model.occ.addThruSections(wires, makeSolid=True, makeRuled=True)
     files["twisted"] = folder / "twisted.step"
-    _write(files["twisted"])
+    _write(files["twisted"],
+           _ruled_loft([_section_wire(to_cad_mm(section_points(*row))) for row in TWISTED]))
 
     # A torus with its axis along body z: a plane through the axis cuts two loops.
-    _start()
     centre = to_cad_mm(np.array([TORUS_CENTRE]))[0]
-    gmsh.model.occ.addTorus(*(float(v) for v in centre), TORUS_RADII[0] * 1000.0,
-                            TORUS_RADII[1] * 1000.0)
+    axis = ocp.gp.gp_Ax2(_point(centre), ocp.gp.gp_Dir(0.0, 0.0, 1.0))
     files["torus"] = folder / "torus.step"
-    _write(files["torus"])
+    _write(files["torus"], ocp.BRepPrimAPI.BRepPrimAPI_MakeTorus(
+        axis, TORUS_RADII[0] * 1000.0, TORUS_RADII[1] * 1000.0).Shape())
 
-    # The extruded foil with its unit declared in inches. The kernel writes millimetres only, so
-    # the unit statements of a copy are replaced by the conversion-based inch of ISO 10303-41.
+    # The extruded foil with its unit declared in inches. The fixtures are written in millimetres,
+    # so the unit statements of a copy are replaced by the conversion-based inch of ISO 10303-41.
     text = files["extruded"].read_text()
     millimetre = re.compile(r"\(\s*LENGTH_UNIT\(\)\s*NAMED_UNIT\(\*\)\s*"
                             r"SI_UNIT\(\.MILLI\.,\.METRE\.\)\s*\)")
-    assert len(millimetre.findall(text)) >= 1, "the kernel wrote no millimetre unit statement"
+    assert len(millimetre.findall(text)) == 1, "the writer wrote no millimetre unit statement"
     inch = "( CONVERSION_BASED_UNIT('INCH',#990001) LENGTH_UNIT() NAMED_UNIT(#990002) )"
     extra = ("#990001 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#990003);\n"
              "#990002 = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\n"
              "#990003 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n")
     files["inch"] = folder / "extruded_inch.step"
     files["inch"].write_text(millimetre.sub(inch, text).replace("ENDSEC;\nEND-ISO", extra + "ENDSEC;\nEND-ISO"))
-    # The unit of one context in inches, the others in millimetres: the file has no one unit.
+    # The unit of one context in inches, of another in millimetres: the file has no one unit.
+    # The STEP writer of OpenCASCADE writes one context, so a second context with the
+    # millimetre unit (#990003) is added.
+    second = ("#990004 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) "
+              "GLOBAL_UNIT_ASSIGNED_CONTEXT((#990003)) REPRESENTATION_CONTEXT('','') );\n")
+    assert len(re.findall("GLOBAL_UNIT_ASSIGNED_CONTEXT", text)) == 1
     files["mixed"] = folder / "extruded_mixed.step"
-    files["mixed"].write_text(millimetre.sub(inch, text, count=1).replace("ENDSEC;\nEND-ISO", extra + "ENDSEC;\nEND-ISO"))
+    files["mixed"].write_text(millimetre.sub(inch, text).replace("ENDSEC;\nEND-ISO", extra + second + "ENDSEC;\nEND-ISO"))
     # No length unit: the statements are emptied.
     files["no_unit"] = folder / "extruded_no_unit.step"
     files["no_unit"].write_text(millimetre.sub("( NAMED_UNIT(*) )", text))
 
     # The V foils of Task 7.
     for name in V_SWEEPS:
-        _start()
-        _v_solid(name)
         files[name] = folder / f"{name}.step"
-        _write(files[name])
+        _write(files[name], _v_solid(name))
 
     # Two solids, the V foil and a straight foil behind it, in the two orders; and the same
     # with the V foil scaled by SCALE about the origin.
-    for name, rear_first in (("pair", False), ("pair_swapped", True)):
-        _start()
-        if rear_first:
-            _rear_solid()
-        _v_solid("v")
-        if not rear_first:
-            _rear_solid()
-        files[name] = folder / f"{name}.step"
-        _write(files[name])
-    _start()
-    gmsh.model.occ.dilate([(3, _v_solid("v"))], 0.0, 0.0, 0.0, SCALE, SCALE, SCALE)
-    _rear_solid()
+    files["pair"] = folder / "pair.step"
+    _write(files["pair"], _v_solid("v"), _rear_solid())
+    files["pair_swapped"] = folder / "pair_swapped.step"
+    _write(files["pair_swapped"], _rear_solid(), _v_solid("v"))
+    scale = ocp.gp.gp_Trsf()
+    scale.SetScale(ocp.gp.gp_Pnt(0.0, 0.0, 0.0), SCALE)
+    scaled = ocp.BRepBuilderAPI.BRepBuilderAPI_Transform(_v_solid("v"), scale, True).Shape()
     files["pair_scaled"] = folder / "pair_scaled.step"
-    _write(files["pair_scaled"])
+    _write(files["pair_scaled"], scaled, _rear_solid())
 
     # A cone about body x: radius POD_RADII[0] at POD_NOSE, POD_RADII[1] POD_LENGTH aft.
-    _start()
     nose = to_cad_mm(np.array([POD_NOSE]))[0]
-    gmsh.model.occ.addCone(*(float(v) for v in nose), -POD_LENGTH * 1000.0, 0.0, 0.0,
-                           POD_RADII[0] * 1000.0, POD_RADII[1] * 1000.0)
+    axis = ocp.gp.gp_Ax2(_point(nose), ocp.gp.gp_Dir(-1.0, 0.0, 0.0))
     files["pod"] = folder / "pod.step"
-    _write(files["pod"])
+    _write(files["pod"], ocp.BRepPrimAPI.BRepPrimAPI_MakeCone(
+        axis, POD_RADII[0] * 1000.0, POD_RADII[1] * 1000.0, POD_LENGTH * 1000.0).Shape())
     return files

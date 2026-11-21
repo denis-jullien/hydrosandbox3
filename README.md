@@ -24,7 +24,7 @@ pixi is the only package manager. Python is 3.14.
 ```bash
 pixi install
 pixi run test       # pytest, under one minute
-pixi run test-cad   # the tests that open the real STEP file; about 200 s
+pixi run test-cad   # the tests that open the real STEP file; about 120 s
 pixi run typecheck  # basedpyright
 pixi run lint       # ruff
 ```
@@ -130,10 +130,11 @@ and notes on what was not imported.
   a solid by a plane, and the distance of a point to the faces, in body axes and metres. A
   `hydrosandbox.cad.Binding` says which solid makes which part; `hydrosandbox.cad.apply` makes
   the parts and `hydrosandbox.cad.deviation` measures their distance to the CAD surface.
-  `hydrosandbox.cad` needs the CAD kernel `python-gmsh` (gmsh with OpenCASCADE), which is
-  GPL-2.0-or-later. The kernel is optional: `pixi install` installs it, and with pip it is the
-  extra `cad`. Only the module `hydrosandbox.cad.kernel` imports it, inside its functions, so
-  `import hydrosandbox` works without it.
+  `hydrosandbox.cad` needs the CAD kernel: OpenCascade through the Python package `OCP`, from
+  the pip wheel `cadquery-ocp-novtk` (Apache-2.0; OpenCascade is LGPL-2.1 with an exception).
+  The kernel is optional: `pixi install` installs it, and with pip it is the extra `cad`. Only
+  the module `hydrosandbox.cad.kernel` imports it, inside its functions, so `import hydrosandbox`
+  works without it.
 
 ## Vessels
 
@@ -149,13 +150,13 @@ definition script; and `project/`, the saved project that the script writes.
 - `vessels/kitefoil/`: a kitefoil with 3 lifting parts (front wing, stabiliser, mast) and a
   fuselage, cut from one STEP file; its mass data comes from an earlier project. Largest
   distance to the source: 0.688 mm on the front wing (limit 0.885 mm); the stabiliser is the
-  nearest to its limit, 0.541 mm against 0.571 mm. Not measured by the gate: the rounded tips
+  nearest to its limit, 0.543 mm against 0.571 mm. Not measured by the gate: the rounded tips
   outside the end stations (3.37 mm on the wing, 2.06 mm on the stabiliser) and the board plate
   on the mast (63.6 mm), the `uncovered_max_m` of the import report.
 
 ```bash
 pixi run python -m vessels.minipoc.define    # write vessels/minipoc/project/
-pixi run python -m vessels.kitefoil.define   # needs the CAD kernel; about 150 s
+pixi run python -m vessels.kitefoil.define   # needs the CAD kernel; about 70 s
 pixi run hs check vessels/minipoc/project    # each gate, with source_position
 pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
     --unit mm --axes "-x,+y,-z" --origin "0,88,0"

@@ -164,7 +164,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def to_cad(self, points_body_m: ArrayLike, *, unit: str) -> NDArray[np.float64]`
 - `class Binding(source: SourceFile, unit: str, axes: AxesMap, parts: tuple[LiftingBinding | PodBinding, ...], declared_at: str = <factory>)`
 - `class BoundParts(parts: Mapping[str, Foil | Strut | Pod], cuts: Mapping[str, tuple[SectionCut, ...]])`
-- `class CadSession(source: SourceFile, unit: str, axes: AxesMap, tags: tuple[int, ...], site: str)`
+- `class CadSession(source: SourceFile, unit: str, axes: AxesMap, model: kernel.Model, site: str)`
   - `def close(self) -> None`
   - `def solids(self) -> tuple[SolidInfo, ...]`
   - `def distance_m(self, solid: int, points_m: ArrayLike) -> NDArray[np.float64]`
