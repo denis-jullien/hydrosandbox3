@@ -2,9 +2,12 @@
 import numpy as np
 import pytest
 
+import hydrosandbox as hs
 from hydrosandbox.validation.analytic import (
     bessel_j,
     bessel_y,
+    elliptic_induced_drag,
+    elliptic_lift_slope,
     flap_effectiveness,
     sears_lift,
     theodorsen,
@@ -56,3 +59,63 @@ def test_theodorsen_lift_at_zero_frequency_is_the_steady_lift():
 def test_flap_effectiveness_limits():
     assert flap_effectiveness(1.0) == pytest.approx(1.0)
     assert flap_effectiveness(0.25) == pytest.approx((np.sqrt(0.75) + np.arccos(0.5)) / np.pi)
+
+
+# Added in the fix round of Task 6: the terms of the two lift functions, through printed
+# formulas of other sources (no table value).
+
+RHO, U, B = 1025.0, 6.0, 0.05
+
+
+def _katz_13_73a(k, heave_down, pitch):
+    """katz1991 eq. 13.73a (pitch axis at the leading edge, h positive up):
+    L' = pi rho U c C(k) (U alpha - hdot + (3/4) c alphadot)
+         + (pi rho c^2 / 4) (U alphadot - hddot + (c/2) alphaddot)."""
+    c, omega = 2 * B, k * U / B
+    h_up = -heave_down
+    rate_h, accel_h = 1j * omega * h_up, -omega**2 * h_up
+    rate_a, accel_a = 1j * omega * pitch, -omega**2 * pitch
+    return (np.pi * RHO * U * c * complex(theodorsen(k)) * (U * pitch - rate_h + 0.75 * c * rate_a)
+            + np.pi * RHO * c**2 / 4 * (U * rate_a - accel_h + c / 2 * accel_a))
+
+
+def test_theodorsen_lift_with_the_axis_at_the_leading_edge_is_katz_eq_13_73a():
+    heave, pitch = 0.003 + 0.002j, 0.01 - 0.02j
+    lift = theodorsen_lift(0.25, heave_m=heave, pitch_rad=pitch, axis_a=-1.0, semichord_m=B,
+                           speed_ms=U, density_kgm3=RHO)
+    expected = _katz_13_73a(0.25, heave, pitch)
+    assert abs(lift - expected) < 1e-12 * abs(expected)
+    assert lift.imag == pytest.approx(expected.imag, rel=1e-12)
+
+
+def test_theodorsen_lift_of_heave_alone_is_katz_eq_13_73a():
+    heave = 0.004 - 0.001j
+    lift = theodorsen_lift(0.25, heave_m=heave, axis_a=-1.0, semichord_m=B, speed_ms=U,
+                           density_kgm3=RHO)
+    expected = _katz_13_73a(0.25, heave, 0.0)
+    assert abs(lift - expected) < 1e-12 * abs(expected)
+
+
+@pytest.mark.parametrize("k", [0.1, 0.25, 1.0, 5.0])
+def test_sears_bracket_is_the_sears_function_of_walree_eq_4_4(k):
+    # walree1999 eq. 4.4: (2 i / (pi k)) / (H1 + i H0) = 2 / (pi k (H0 - i H1)), Hn = Jn - i Yn
+    bracket = sears_lift(k, gust_ms=1.0, semichord_m=B, speed_ms=U, density_kgm3=RHO) / (
+        2 * np.pi * RHO * U * B)
+    h0 = bessel_j(0, k) - 1j * bessel_y(0, k)
+    h1 = bessel_j(1, k) - 1j * bessel_y(1, k)
+    expected = complex(2.0 / (np.pi * k * (h0 - 1j * h1)))
+    assert abs(bracket - expected) < 1e-10
+    assert bracket.imag == pytest.approx(expected.imag, abs=1e-10)
+
+
+@pytest.mark.parametrize("call", [
+    lambda: flap_effectiveness(-0.1),
+    lambda: flap_effectiveness(1.1),
+    lambda: elliptic_lift_slope(0.0),
+    lambda: elliptic_lift_slope(-2.0),
+    lambda: elliptic_induced_drag(0.5, 0.0),
+    lambda: elliptic_induced_drag(0.5, -6.0),
+])
+def test_formulas_refuse_inputs_outside_their_range(call):
+    with pytest.raises(hs.InvalidDefinition):
+        call()

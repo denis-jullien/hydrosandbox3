@@ -57,7 +57,9 @@ def test_elliptic_wing_has_the_area_of_the_ellipse():
     root = 0.1
     vessel, plan = elliptic(aspect_ratio=20.0, root_chord_m=root, chordwise=8, spanwise=32,
                             speed_ms=6.0)
-    nodes = hs.mesh(vessel, plan).of(vessel.parts.wing).nodes
+    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    assert lattice.collocation.shape[:2] == (32, 8)
+    nodes = lattice.nodes
     span = 20.0 * np.pi * root / 4.0
     assert np.sum(_ring_areas(nodes)) == pytest.approx(np.pi * root * span / 4.0, rel=0.01)
 
@@ -75,3 +77,20 @@ def test_lift_drag_of_a_force_along_minus_z_for_a_motion_along_x():
     lift, drag = lift_drag(np.array([0.0, 0.0, -12.0, 0.0, 0.0, 0.0]),
                            np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0]))
     assert lift == pytest.approx(12.0) and drag == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize("time, values, frequency", [
+    (np.array([]), np.array([]), 3.0),                                      # empty
+    (np.arange(0.0, 0.2, 0.01), np.zeros(20), 3.0),                         # shorter than T
+    (np.arange(0.0, 2.0, 0.01), np.zeros(200), 0.0),                        # frequency 0
+    (np.arange(0.0, 2.0, 0.01), np.zeros(200), -3.0),                       # frequency < 0
+])
+def test_harmonic_refuses_a_record_it_cannot_measure(time, values, frequency):
+    with pytest.raises(hs.InvalidDefinition):
+        harmonic(time, values, frequency)
+
+
+@pytest.mark.parametrize("velocity", [(0.0, 0.0, 0.0), (0.0, 0.0, 2.0), (-6.0, 0.0, 0.0)])
+def test_lift_drag_refuses_a_velocity_with_no_forward_part(velocity):
+    with pytest.raises(hs.InvalidDefinition):
+        lift_drag(np.zeros(6), np.array([*velocity, 0.0, 0.0, 0.0]))

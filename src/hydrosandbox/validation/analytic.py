@@ -44,9 +44,10 @@ _DECAY_PANELS = 16
 """The panel count of the second integral of `bessel_y`."""
 
 _WAGNER_K = (1e-8, 1e3)
-"""The interval of the reduced frequency in the quadrature of `wagner`. The part below 1e-8
-adds about 2e-7 to phi. The part above 1e3 adds about -1e-4 at s = 0, and less at larger s
-because there the integrand oscillates."""
+"""The interval of the reduced frequency in the quadrature of `wagner`. The two parts that the
+quadrature does not include, at s = 0: below 1e-8, about -1.2e-7 of phi (`G / k` is near
+`ln(k / 2) + 0.58` there); above 1e3, about -8e-5 (`G` is near `-1 / (8 k)` there). At a larger
+s, each part is smaller, because there the integrand oscillates."""
 
 _WAGNER_POINTS_PER_DECADE = 200
 """Points for each decade of k in the quadrature of `wagner` (geometric grid, step 1.2 %)."""
@@ -178,12 +179,14 @@ def wagner(s: ArrayLike) -> NDArray[np.float64]:
 def elliptic_lift_slope(aspect_ratio: float) -> float:
     """The lift slope of an untwisted elliptic wing of thin sections, per radian:
     `2 pi / (1 + 2 / AR)`. Lifting-line theory, `katz1991` Eq. 8.36 (section slope 2 pi)."""
+    _check_aspect_ratio(aspect_ratio, "elliptic_lift_slope")
     return 2.0 * math.pi / (1.0 + 2.0 / aspect_ratio)
 
 
 def elliptic_induced_drag(cl: float, aspect_ratio: float) -> float:
     """The induced drag coefficient of an elliptic wing: `CL^2 / (pi AR)`. Lifting-line theory,
     `katz1991` Eq. 8.37."""
+    _check_aspect_ratio(aspect_ratio, "elliptic_induced_drag")
     return cl**2 / (math.pi * aspect_ratio)
 
 
@@ -195,11 +198,25 @@ def flap_effectiveness(flap_chord_ratio: float) -> float:
     the hinge at `c` semichords aft of the midchord, `c = 1 - 2 * flap_chord_ratio`. A positive
     flap angle moves the trailing edge down, as a positive incidence does.
     """
+    if not (math.isfinite(flap_chord_ratio) and 0.0 <= flap_chord_ratio <= 1.0):
+        raise InvalidDefinition(
+            f"flap_effectiveness: flap_chord_ratio={flap_chord_ratio!r} is not in 0 to 1 (the "
+            "flap chord over the chord)",
+            data={"function": "flap_effectiveness", "flap_chord_ratio": flap_chord_ratio},
+        )
     c = 1.0 - 2.0 * flap_chord_ratio
     return (math.sqrt(1.0 - c * c) + math.acos(c)) / math.pi
 
 
-# Quadrature
+# Checks and quadrature
+
+
+def _check_aspect_ratio(aspect_ratio: float, name: str) -> None:
+    if not (math.isfinite(aspect_ratio) and aspect_ratio > 0.0):
+        raise InvalidDefinition(
+            f"{name}: aspect_ratio={aspect_ratio!r} must be finite and > 0",
+            data={"function": name, "aspect_ratio": aspect_ratio},
+        )
 
 
 def _positive(x: ArrayLike, order: int, name: str) -> NDArray[np.float64]:
@@ -236,6 +253,12 @@ def _oscillating(
 
     The panel count grows with `x` so that the phase changes by 4 rad or less on one panel.
     The values with the same count, rounded up to a power of 2, go in one array.
+
+    Range of use: the time and the memory grow linearly with `x`. A value of `x` needs
+    `16 * 2^ceil(log2((x + 1) pi / 4))` nodes, and each array of the sum holds 8 bytes for each
+    node of each value of the group: 1 MB for one value at `x = 1e4` (the largest argument
+    that the tests use), 17 MB at `x = 1e5`. `wagner` uses `x` up to 1e3: its largest group
+    (38 values) needs 5 MB for each array.
     """
     flat = values.reshape(-1)
     out = np.empty_like(flat)

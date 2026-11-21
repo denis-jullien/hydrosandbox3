@@ -29,7 +29,7 @@ from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.parts import Flap, Foil, RigidBody, Section, Servo
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.mesh.plan import MeshPlan, PartPlan
+from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, segment_lengths_m
 
 _THICKNESS_RATIO = 0.01
 """The largest thickness over chord of the section around the camber line. The lattice uses
@@ -114,9 +114,8 @@ def elliptic(
     span_m = aspect_ratio * math.pi * root_chord_m / 4.0
     eta = np.linspace(-_ELLIPTIC_END, _ELLIPTIC_END, spanwise + 1)
     chords = root_chord_m * np.sqrt(1.0 - eta**2)
-    mean_chord_m = math.pi * root_chord_m / 4.0
     return _wing("elliptic", 0.5 * span_m * eta, chords, np.zeros_like(eta), _cambered(0.0), (),
-                 chordwise, mean_chord_m, speed_ms)
+                 chordwise, math.pi * root_chord_m / 4.0, speed_ms)
 
 
 def _wing(
@@ -127,9 +126,10 @@ def _wing(
     airfoil: Airfoil,
     hinges: tuple[float, ...],
     chordwise: int,
-    mean_chord_m: float,
+    step_chord_m: float,
     speed_ms: float,
 ) -> tuple[Vessel[WingParts], MeshPlan]:
+    """The vessel and plan of a wing; `step_chord_m` is the chord `c` of `dt_s = c / (N U)`."""
     servo = Servo("flap", time_constant_s=_SERVO_TIME_CONSTANT_S, limits_rad=_SERVO_LIMITS_RAD)
     sections = tuple(
         Section((float(x + 0.25 * c), float(yy), 0.0), float(c), airfoil)
@@ -142,15 +142,13 @@ def _wing(
                      inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     vessel = Vessel(name, WingParts(body, wing, servo))
 
-    # The rule of the mesh plan: the mean chord over the span length, the chord linear between
-    # two sections; the strip width is the distance between two leading edges.
-    edges = np.array([section.le_m for section in sections])
-    widths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
-    plan_chord = float(np.sum(widths * 0.5 * (chords[:-1] + chords[1:])) / np.sum(widths))
-    aspect = float(np.max(widths)) * chordwise / plan_chord * (1.0 + _ASPECT_MARGIN)
+    # The widest strip (the distance between two leading edges) over the mean ring chord of the
+    # mesh plan: one strip for each pair of sections.
+    widest_m = float(np.max(segment_lengths_m(wing)))
+    aspect = widest_m * chordwise / mean_chord_m(wing) * (1.0 + _ASPECT_MARGIN)
     part_plan = PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_cosine=False)
     plan = MeshPlan(
-        dt_s=mean_chord_m / (chordwise * speed_ms),
+        dt_s=step_chord_m / (chordwise * speed_ms),
         reference_speed_ms=speed_ms,
         speed_range_ms=(speed_ms * (1.0 - _SPEED_SPREAD), speed_ms * (1.0 + _SPEED_SPREAD)),
         plans=(("wing", part_plan),),
