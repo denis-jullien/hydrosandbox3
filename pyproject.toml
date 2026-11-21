@@ -21,9 +21,10 @@ packages = ["src/hydrosandbox"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
-addopts = '-m "not cad_slow"'
+addopts = '-m "not cad_slow and not validation_slow"'
 markers = [
     "cad_slow: needs more than a few seconds of CAD kernel time; run by `pixi run test-cad`",
+    "validation_slow: a band of the flow solver; run by `pixi run test-validation`",
 ]
 
 [tool.basedpyright]
