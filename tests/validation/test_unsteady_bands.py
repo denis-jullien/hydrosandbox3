@@ -1,0 +1,186 @@
+"""The 2-D unsteady bands of stage 2a (design section 19.7, approved by Denis on 2026-11-21).
+The bands are hard: a failing band stays in the suite and fails.
+
+All cases use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span 200 m), chord
+0.1 m, 8 chordwise rings and one strip, through `hs.mesh_unchecked` (one strip of a very large
+aspect ratio cannot pass the ring aspect gate). The quarter-chord line goes through the body
+origin, so the midchord is at body x = -c/4. Settings: 6 m/s, density 1025 kg/m^3 (`SPEED_MS`,
+`CHORD_M` and `DENSITY_KGM3` of `scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh
+plan), `te_fraction = 0.25`, wake 75 chords = 7.5 m (`walree1999` §5.2: "more than
+sufficient"). The lift for each metre of span is the force over the span.
+
+The reduced frequency is `k = w c / (2 U)`. A period has `pi N / k` steps (N = 8: 502.7, 251.3
+and 100.5 steps for k = 0.05, 0.10, 0.25). Each oscillating run lasts 3 periods and is measured
+on the last one with `harmonic` (`walree1999` §5.2: the start-up effects decay after one
+oscillation). All complex amplitudes are in the real-part convention
+`value(t) = Re(A e^{i w t})`, as the functions of `hydrosandbox.validation.analytic`.
+
+The reference lift of `bisplinghoff1955` eq. 5-311 and 5-376 is normal to the mean flight path.
+In the heave and gust cases the body does not turn: the lift is `-Fz` of the body. In the pitch
+case the body turns about its origin, whose velocity stays along the flight path: the lift is
+`lift_drag` (the force normal to the velocity of the body origin).
+"""
+
+import cmath
+import math
+from typing import Any
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+
+import hydrosandbox as hs
+from hydrosandbox.validation.analytic import sears_lift, theodorsen_lift, wagner
+from hydrosandbox.validation.measure import harmonic, lift_drag
+from hydrosandbox.validation.wings import rectangular
+from scripts.validate_stage2a import CHORD_M, DENSITY_KGM3, SPEED_MS
+
+pytestmark = pytest.mark.validation_slow
+
+SPAN_M = 2000.0 * CHORD_M
+SEMICHORD_M = 0.5 * CHORD_M
+REDUCED_FREQUENCIES = (0.05, 0.10, 0.25)
+
+
+def _stand_in() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
+    """The 2-D stand-in, 8 x 1; its plan has `dt_s = c / (8 U)`."""
+    return rectangular(aspect_ratio=2000.0, chord_m=CHORD_M, chordwise=8, spanwise=1,
+                       speed_ms=SPEED_MS)
+
+
+def _steps(duration_s: float) -> int:
+    """The step count of a run of `duration_s`, as the simulator counts it."""
+    return math.floor(duration_s / _stand_in()[1].dt_s + 1e-9) + 1
+
+
+def _run(case: hs.Prescribed) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The step times and the body wrenches (K, 6) of `case` on the 2-D stand-in through
+    `hs.mesh_unchecked`, `te_fraction` 0.25, wake 75 chords. A march that stops early fails."""
+    vessel, plan = _stand_in()
+    config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
+                       model=hs.Lattice(te_fraction=0.25, wake_length_m=75.0 * CHORD_M))
+    result = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config).prescribed(case)
+    assert result.time_s is not None and len(result.time_s) == _steps(case.duration_s), (
+        result.health)
+    return result.time_s, result.total_wrench_body
+
+
+def _frequency(k: float) -> tuple[float, float]:
+    """The circular frequency (rad/s) and the frequency (Hz) of the reduced frequency `k`."""
+    omega = 2.0 * k * SPEED_MS / CHORD_M
+    return omega, omega / (2.0 * math.pi)
+
+
+def _three_periods(k: float) -> float:
+    """The duration of an oscillating run: 3 periods."""
+    return 3.0 / _frequency(k)[1]
+
+
+def _check(found: complex, reference: complex) -> None:
+    """Band: amplitude 2 %, phase 2 degrees (design 19.7). One assertion, so that a failure
+    gives the two differences."""
+    amplitude = abs(found) / abs(reference) - 1.0
+    phase_deg = math.degrees(cmath.phase(found / reference))
+    assert abs(amplitude) <= 0.02 and abs(phase_deg) <= 2.0, (
+        f"first harmonic of the lift {abs(found):.4f} N/m at {math.degrees(cmath.phase(found)):.3f}"
+        f" deg; reference {abs(reference):.4f} N/m at {math.degrees(cmath.phase(reference)):.3f}"
+        f" deg: amplitude {amplitude:+.2%} (band 2 %), phase {phase_deg:+.3f} deg (band 2 deg)")
+
+
+@pytest.mark.parametrize("k", REDUCED_FREQUENCIES)
+def test_theodorsen_heave(k):
+    # Band: amplitude 2 %, phase 2 degrees against bisplinghoff1955 eq. 5-311 (design 19.7).
+    # Heave with a velocity amplitude of U tan(1 degree), surge U.
+    # Mapping: the body z velocity (down) is w(t) = W sin(w t) = Re(-i W e^{i w t}); the heave h
+    # of eq. 5-311 is positive down, so h' = w and h = Re((-W / w) e^{i w t}): heave_m = -W / w.
+    # The axis does not change a pure heave; the quarter chord (a = -1/2) is given.
+    omega, frequency = _frequency(k)
+    amplitude_ms = SPEED_MS * math.tan(math.radians(1.0))
+    motion = {hs.flight.surge: SPEED_MS, hs.flight.heave: hs.Sine(0.0, amplitude_ms, frequency)}
+    time_s, wrench = _run(hs.Prescribed(motion, duration_s=_three_periods(k)))
+    reference = theodorsen_lift(k, heave_m=-amplitude_ms / omega, axis_a=-0.5,
+                                semichord_m=SEMICHORD_M, speed_ms=SPEED_MS,
+                                density_kgm3=DENSITY_KGM3)
+    _check(harmonic(time_s, -wrench[:, 2] / SPAN_M, frequency), reference)
+
+
+@pytest.mark.parametrize("k", REDUCED_FREQUENCIES)
+def test_theodorsen_pitch(k):
+    # Band: amplitude 2 %, phase 2 degrees against bisplinghoff1955 eq. 5-311 (design 19.7).
+    # Pitch of 1 degree about the quarter chord (the body origin): a = -1/2.
+    # Case: theta(t) = theta_a sin(w t) (nose up); the body origin moves at U along a straight
+    # path, so in body axes surge = U cos(theta), heave = U sin(theta), pitch_rate = theta',
+    # given as Samples at each step time (the simulator samples a law at n dt_s).
+    # Mapping: theta = Re(-i theta_a e^{i w t}): pitch_rad = -i theta_a.
+    omega, frequency = _frequency(k)
+    steps = _steps(_three_periods(k))
+    time_s = np.arange(steps) * _stand_in()[1].dt_s           # the step times of the run
+    theta_a = math.radians(1.0)
+    theta = theta_a * np.sin(omega * time_s)
+    surge, heave = SPEED_MS * np.cos(theta), SPEED_MS * np.sin(theta)
+    rate = theta_a * omega * np.cos(omega * time_s)
+
+    def samples(values):
+        return hs.Samples(tuple(time_s.tolist()), tuple(values.tolist()))
+
+    motion = {hs.flight.surge: samples(surge), hs.flight.heave: samples(heave),
+              hs.flight.pitch_rate: samples(rate)}
+    run_time_s, wrench = _run(hs.Prescribed(motion, duration_s=_three_periods(k)))
+    np.testing.assert_array_equal(run_time_s, time_s)
+    zero = np.zeros(steps)
+    lift, _ = lift_drag(wrench, np.column_stack((surge, zero, heave, zero, zero, zero)))
+    reference = theodorsen_lift(k, pitch_rad=-1j * theta_a, axis_a=-0.5,
+                                semichord_m=SEMICHORD_M, speed_ms=SPEED_MS,
+                                density_kgm3=DENSITY_KGM3)
+    _check(harmonic(time_s, lift / SPAN_M, frequency), reference)
+
+
+@pytest.mark.parametrize("k", REDUCED_FREQUENCIES)
+def test_sears_gust(k):
+    # Band: amplitude 2 %, phase 2 degrees against bisplinghoff1955 eq. 5-376 (design 19.7).
+    # Upward gust of amplitude 0.1 m/s: amplitude_ms = (0, 0, -0.1) (body z is down); surge U
+    # only (the simulator refuses a gust with a rotation); wavelength 2 pi U / w = pi c / k.
+    # Phase: the gust at a water point X is 0.1 cos(2 pi X / L + phase) upward. The axes of the
+    # water are the body axes at t = 0 and the body moves at U along x, so the midchord (body
+    # x = -c/4) is at X = U t - c/4: the gust there is 0.1 cos(w t - 2 pi (c/4) / L + phase),
+    # with 2 pi U / L = w. For 0.1 cos(w t) at the midchord: phase = 2 pi (c/4) / L = k / 2.
+    # A point a distance d aft of the midchord is at X = U t - c/4 - d: it sees
+    # 0.1 cos(w (t - d / U)), the gust of eq. 5-374. Mapping: gust_ms = 0.1 (real).
+    _, frequency = _frequency(k)
+    gust = hs.SineGust(amplitude_ms=(0.0, 0.0, -0.1), wavelength_m=math.pi * CHORD_M / k,
+                       phase_rad=k / 2.0)
+    time_s, wrench = _run(
+        hs.Prescribed({hs.flight.surge: SPEED_MS}, duration_s=_three_periods(k), gust=gust))
+    reference = sears_lift(k, gust_ms=0.1, semichord_m=SEMICHORD_M, speed_ms=SPEED_MS,
+                           density_kgm3=DENSITY_KGM3)
+    _check(harmonic(time_s, -wrench[:, 2] / SPAN_M, frequency), reference)
+
+
+WAGNER_TRAVEL = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0)
+"""The travel U t / c at which a failure of the Wagner band shows the curve."""
+
+
+def test_wagner():
+    # Band: 3 % at each step with U t / c from 0.5 to 20 against wagner(2 U t / c) times the
+    # steady 2-D lift pi rho U^2 c sin(alpha) for each metre of span (bisplinghoff1955 eq.
+    # 5-369; design 19.7). Impulsive start at incidence 1 degree: surge U cos(alpha) and heave
+    # U sin(alpha) from step 0, constant. The time of step n is n dt_s (the impulsive start is
+    # step 0), so U t / c = n / 8 and s = 2 U t / c is the travel in semichords. The motion is
+    # constant, so the lift is `lift_drag`.
+    alpha = math.radians(1.0)
+    velocity = np.array([SPEED_MS * math.cos(alpha), 0.0, SPEED_MS * math.sin(alpha), 0, 0, 0])
+    motion = {hs.flight.surge: float(velocity[0]), hs.flight.heave: float(velocity[2])}
+    time_s, wrench = _run(hs.Prescribed(motion, duration_s=20.0 * CHORD_M / SPEED_MS))
+    lift, _ = lift_drag(wrench, velocity)
+    travel = SPEED_MS * time_s / CHORD_M
+    assert travel[-1] == pytest.approx(20.0, rel=1e-12)
+    steady = math.pi * DENSITY_KGM3 * SPEED_MS**2 * CHORD_M * math.sin(alpha)
+    difference = lift / SPAN_M / (wagner(2.0 * travel) * steady) - 1.0
+    inside = travel >= 0.5 - 1e-9
+    worst = int(np.argmax(np.where(inside, np.abs(difference), 0.0)))
+    curve = ", ".join(f"{x:g}: {difference[np.argmin(np.abs(travel - x))]:+.2%}"
+                      for x in WAGNER_TRAVEL)
+    largest = float(abs(difference[worst]))
+    assert largest <= 0.03, (
+        f"lift over the Wagner lift - 1 at U t / c = {curve}; largest {difference[worst]:+.2%} "
+        f"at U t / c = {travel[worst]:g} (band 3 %)")

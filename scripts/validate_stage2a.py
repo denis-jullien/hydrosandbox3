@@ -80,11 +80,14 @@ def straight_wake_length_m(result: hs.Result) -> float:
 
 
 def _rounded(value: Any) -> Any:
-    """`value` with each float at `DIGITS` significant digits."""
+    """`value` with each float at `DIGITS` significant digits, also inside dicts, lists and
+    tuples. A tuple becomes a list (JSON writes it as a list)."""
     if isinstance(value, float):
         return float(f"{value:.{DIGITS - 1}e}")
     if isinstance(value, dict):
         return {key: _rounded(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_rounded(item) for item in value]
     return value
 
 
