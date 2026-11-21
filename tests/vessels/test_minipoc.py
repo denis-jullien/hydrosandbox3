@@ -9,8 +9,19 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.mesh.stations import mean_surface
-from vessels.minipoc.define import import_report, mesh_plan, minipoc
+from hydrosandbox.mesh.plan import station_eta
+from hydrosandbox.mesh.stations import mean_surface, surface_loops
+from vessels.minipoc.define import (
+    _cut,
+    _loft_s,
+    _read_files,
+    _shape_at,
+    _shape_xy,
+    _sources,
+    import_report,
+    mesh_plan,
+    minipoc,
+)
 
 ROOT = Path(__file__).parents[2]
 PROJECT = ROOT / "vessels" / "minipoc" / "project"
@@ -152,7 +163,7 @@ def test_the_frames_move_the_aft_parts(vessel):
     after = vessel.frames.motion(p.elevator_stbd.frame, angles).apply(np.stack([tip, trailing]))
     assert after[1, 2] - after[0, 2] > 0.0  # the trailing edge is lower than the leading edge
     # Rake and yaw together: the old plant's rule, p' = pivot + R_yaw R_rake (p - pivot), each
-    # axis in the body at zero angles (fcs-sim articulation.py, ll_core/core.py:425-430).
+    # axis in the body at zero angles (fcs-sim articulation.py, ll_core/core.py:414-422).
     both = {p.rake_stbd.angle: 0.1, p.yaw_stbd.angle: 0.2,
             p.rake_port.angle: 0.0, p.yaw_port.angle: 0.0}
     yaw_axis = np.array(vessel.frames.joint(vessel.frames.parent(p.elevator_stbd.frame)).axis)
@@ -242,6 +253,29 @@ def test_the_import_report_lists_what_was_not_imported(saved):
     assert "rake" in notes and "right-hand" in notes
     for deviation in report.deviations:
         assert "5 x" in deviation.reference and "between the two end sections" in deviation.reference
+
+
+def test_mean_and_p95_of_a_deviation_are_over_the_on_surface_distances(saved, vessel):
+    """`PartDeviation.mean_m` and `p95_m` are over the on-surface distances only (the record
+    docstring): computed again here for the front foil, the same rule as the importer."""
+    part = vessel.parts.front_foil
+    surface = _sources(_read_files()).front_foil
+    eta = station_eta(part)
+    s = _loft_s()
+    upper, lower = surface_loops(part, 0.5 * (eta[:-1] + eta[1:]), s)
+    shape_upper, shape_lower = _shape_at(_shape_xy(surface.section), s)
+    values = np.array([section.le_m[1] for section in part.sections])
+    mid = _cut(surface, 0.5 * (values[:-1] + values[1:]))
+    on_surface = np.concatenate([
+        np.linalg.norm(upper - mid.points(shape_upper), axis=-1).ravel(),
+        np.linalg.norm(lower - mid.points(shape_lower), axis=-1).ravel(),
+    ])
+    stored = saved.report.of(saved.vessel.parts.front_foil)
+    assert stored.on_surface_max_m == pytest.approx(on_surface.max(), abs=1e-12)
+    assert stored.mean_m == pytest.approx(on_surface.mean(), abs=1e-12)
+    assert stored.p95_m == pytest.approx(np.percentile(on_surface, 95.0), abs=1e-12)
+    for deviation in saved.report.deviations:
+        assert deviation.mean_m <= deviation.p95_m <= deviation.on_surface_max_m
 
 
 def test_the_saved_documents_hold_no_path_of_this_machine():

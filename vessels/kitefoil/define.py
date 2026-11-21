@@ -54,7 +54,7 @@ import math
 import sys
 import time
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import NamedTuple, cast
 
 import numpy as np
 
@@ -74,6 +74,7 @@ from hydrosandbox.cad import (
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
+from vessels._project import sited
 
 HERE = Path(__file__).parent
 ASSETS = HERE / "assets"
@@ -190,8 +191,9 @@ SOLID_SECOND_MOMENTS_M5 = {  # eom.py:1894-1915, measured, about each centre of 
 
 # Mesh plan. The towing-tank runs of this design are at 3.5 m/s and 4.0 m/s, and the carriage
 # tops out at 4 m/s (martinezbarbera2025 Table B2, free_surface.py:446-460; "4 m/s (laboratory
-# conditions)", free_surface.py:550-566). Reference speed: 4.0 m/s. dt 5 ms is a choice of this
-# script: it gives 4, 3 and 7 chordwise rings (wing, stabiliser, mast; `MeshPlan.for_vessel`).
+# conditions)", free_surface.py:550-566). Reference speed: 4.0 m/s. dt 5 ms is a first setting
+# of a mesh choice, not physics, with no source: it gives 4, 3 and 7 chordwise rings (wing,
+# stabiliser, mast; `MeshPlan.for_vessel`).
 # The speed range is the widest range, to 0.01 m/s, in which every gate passes. The `step_ratio`
 # gate (U dt over the mean trailing ring chord in 0.5 to 2) sets both ends: the bottom is
 # 0.5 x 22.87 mm / dt = 2.287 m/s (front wing), the top 2 x 20.58 mm / dt = 8.23 m/s (mast). The
@@ -245,7 +247,8 @@ def _mast_stations() -> tuple[float, ...]:
 
 
 def binding() -> Binding:
-    """The CAD binding of the kitefoil: the file, its unit and axes, and the four parts."""
+    """The CAD binding of the kitefoil: the file, its unit and axes, and the four parts. Reads
+    the STEP file once for its SHA-256."""
     sha256 = hashlib.sha256((ASSETS / STEP_NAME).read_bytes()).hexdigest()
     parts = (
         LiftingBinding("front_wing", "foil", SOLIDS["front_wing"], _wing_stations(), "+y", "-z",
@@ -306,9 +309,12 @@ def _flap_eta(foil: hs.Foil) -> tuple[float, float]:
     return ends[0], ends[1]
 
 
-def kitefoil(session: CadSession) -> hs.Vessel[KitefoilParts]:
-    """Make the kitefoil from its STEP file, open in `session` with `UNIT` and `AXES`."""
-    bound = apply(binding(), session)
+def kitefoil(
+    session: CadSession, the_binding: Binding | None = None
+) -> hs.Vessel[KitefoilParts]:
+    """Make the kitefoil from its STEP file, open in `session` with `UNIT` and `AXES`.
+    `the_binding` is `binding()` when not given."""
+    bound = apply(binding() if the_binding is None else the_binding, session)
     elevator = hs.Servo("elevator", time_constant_s=ELEVATOR_TIME_CONSTANT_S,
                         limits_rad=ELEVATOR_LIMITS_RAD)
     stabiliser = cast(hs.Foil, bound.parts["stabiliser"])
@@ -366,20 +372,18 @@ def pod_distance(pod: hs.Pod, session: CadSession) -> PodDistance:
                        float(coverage.max()), float(coverage.mean()))
 
 
-def _source_files() -> tuple[hs.SourceFile, ...]:
-    digest = hashlib.sha256((ASSETS / STEP_NAME).read_bytes()).hexdigest()
-    return (hs.SourceFile(STEP_PATH, digest),)
-
-
 def _mm(value_m: float) -> str:
     return f"{value_m * 1e3:.2f} mm"
 
 
-def import_report(vessel: hs.Vessel[KitefoilParts], session: CadSession) -> hs.ImportReport:
+def import_report(
+    vessel: hs.Vessel[KitefoilParts], session: CadSession, the_binding: Binding | None = None
+) -> hs.ImportReport:
     """The import report of `vessel`: the STEP file, the deviation of each of the three lifting
     parts from the CAD surface, and notes on what was not imported or was changed."""
     parts = vessel.parts
-    items = {item.name: item for item in binding().parts}
+    the_binding = binding() if the_binding is None else the_binding
+    items = {item.name: item for item in the_binding.parts}
     deviations = tuple(
         deviation(part, cast(LiftingBinding, items[part.name]), session)
         for part in (parts.front_wing, parts.stabiliser, parts.mast)
@@ -438,38 +442,24 @@ def import_report(vessel: hs.Vessel[KitefoilParts], session: CadSession) -> hs.I
             "too."
         ),
     ]
-    return hs.ImportReport(kind="cad", sources=_source_files(), deviations=deviations,
+    source = hs.SourceFile(the_binding.source.path, the_binding.source.sha256)
+    return hs.ImportReport(kind="cad", sources=(source,), deviations=deviations,
                            notes=tuple(notes))
 
 
 # The project
 
 
-def _sited[T](obj: T) -> T:
-    """`obj` made again from its document, with each `declared_at` set to `SITE`: a line of a
-    file of this machine means nothing in a saved project."""
-
-    def site(value: object) -> object:
-        if isinstance(value, dict):
-            record = cast(dict[str, object], value)
-            return {
-                key: SITE if key == "declared_at" else site(item) for key, item in record.items()
-            }
-        if isinstance(value, list):
-            return [site(item) for item in cast(list[object], value)]
-        return value
-
-    return cast(T, hs.from_document(cast(dict[str, Any], site(hs.to_document(obj)))))
-
-
 def project() -> hs.Project:
     """The kitefoil project: the vessel, its mesh plan, its import report and its CAD binding,
     each declaration site set to `SITE`. Opens the STEP file."""
+    the_binding = binding()
     with open_step(ASSETS / STEP_NAME, unit=UNIT, axes=AXES) as session:
-        vessel = kitefoil(session)
-        report = import_report(vessel, session)
+        vessel = kitefoil(session, the_binding)
+        report = import_report(vessel, session, the_binding)
     plan = mesh_plan(vessel)
-    return hs.Project(_sited(vessel), _sited(plan), _sited(report), _sited(binding()))
+    return hs.Project(sited(vessel, SITE), sited(plan, SITE), sited(report, SITE),
+                      sited(the_binding, SITE))
 
 
 def main() -> int:

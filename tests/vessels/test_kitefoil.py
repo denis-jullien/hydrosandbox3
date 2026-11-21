@@ -44,6 +44,7 @@ def test_reference_numbers(saved):
     assert 0.620 <= wing[-1, 1] - wing[0, 1] <= 0.634
     assert 0.335 <= stab[-1, 1] - stab[0, 1] <= 0.3423
     chords = np.array([s.chord_m for s in p.front_wing.sections])
+    # The brief's 0.1191 was wrong: it is the chord at y = +-0.063, not the largest chord.
     # The brief gives 0.1191 for the largest front chord: that is the chord of hydrosandbox2 at
     # its station y = +-0.063 m. The largest chord of the CAD is 0.11986 m at y = +-0.038 m (cuts
     # at 1 mm steps); the station at the corner of the trailing edge, y = +-0.035, has 0.11985.
@@ -51,6 +52,7 @@ def test_reference_numbers(saved):
     centre = int(np.argmin(np.abs(wing[:, 1])))
     assert wing[centre, 1] == pytest.approx(0.0, abs=1e-6)
     assert chords[centre] == pytest.approx(0.1055, abs=5e-4)
+    # The brief's band at every station was wrong: it holds where the wing is flat only.
     # The brief gives 1.9 to 2.5 degrees at every station. The twist of a station is measured in
     # its own plane, which turns with the bend of the tip (17 degrees at the end stations): there
     # it is 1.857 (port) and 1.884 degrees (starboard). Where the wing is flat it is 1.95 to 1.97.

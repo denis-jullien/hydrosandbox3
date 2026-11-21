@@ -46,7 +46,7 @@ Parts.
 Rake sign. A joint angle of hs is positive by the right-hand rule about its axis, here (0, 1, 0).
 The old plant has the same rule: its rake axis is (0, 1, 0) (physical.py:59-66) and a mount
 turns a point p to R (p - h) + h with the Rodrigues matrix R of the right-hand rule
-(`packages/fcs-sim/src/fcs_sim/ll_core/core.py:425-430` and `fcs_sim/dynamics/rotations.py:62-78`
+(`packages/fcs-sim/src/fcs_sim/ll_core/core.py:414-422` and `fcs_sim/dynamics/rotations.py:62-78`
 of fcs-sandbox2). The elevator is below the pivot, so a positive rake turns its nose up: its
 incidence increases.
 
@@ -84,6 +84,7 @@ from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.position import POSITION_LIMIT, distance_to_triangles, loft_triangles
 from hydrosandbox.mesh.stations import surface_loops
+from vessels._project import sited
 
 HERE = Path(__file__).parent
 ASSETS = HERE / "assets"
@@ -123,12 +124,14 @@ RADAR_PORT_M = (0.9401, -0.145, -0.0669)
 RADAR_BORESIGHT = (0.0, 0.0, 1.0)
 
 # Mesh plan: dt 5 ms and the design speed (physical.py:43). The speed range is the widest range
-# around 6 m/s, to 0.01 m/s, in which every gate passes. The `step_ratio` gate (U dt over the
-# mean trailing ring chord in 0.5 to 2) sets both ends: the top is 2 x 20.44 mm / dt = 8.176 m/s,
-# from the trailing ring of the front foil (two rings behind the hinge at 0.618 chord); the
-# bottom is 0.5 x 35.20 mm / dt = 3.520 m/s, from the trailing ring of the rudders (2 rings).
+# around 6 m/s, to 0.01 m/s, in which every gate passes with a margin. The `step_ratio` gate (U dt
+# over the mean trailing ring chord in 0.5 to 2) sets both ends: the top is 2 x 20.44 mm / dt =
+# 8.176 m/s, from the trailing ring of the front foil (two rings behind the hinge at 0.618
+# chord); the bottom is 0.5 x 35.20 mm / dt = 3.520 m/s, from the trailing ring of the rudders
+# (2 rings). At 3.52 m/s the rudder ratio is 0.500017, at the limit to round-off; at 3.53 m/s it
+# is 0.5014, a margin of 0.29 %. At 8.17 m/s the front foil ratio is 1.9986 (0.07 % margin).
 DT_S = 0.005
-SPEED_RANGE_MS = (3.52, 8.17)
+SPEED_RANGE_MS = (3.53, 8.17)
 
 # Sections. Each part starts with the sections that it must have: the ends, the junctions, and
 # for a rudder 5 sections evenly along the span. Then `_refined` splits in two each segment whose
@@ -629,7 +632,7 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
         # The yaw joint is next to the body and carries the rake joint: the old plant turns a
         # point by the rake first and then by the yaw about the body yaw axis (`ArticulationSpec`
         # in fcs_sim/articulation.py:34-45, "rake rotates first (innermost) then yaw applies
-        # outer"; definition.py:105-115; core.py:425-430).
+        # outer"; definition.py:105-115; core.py:414-422).
         yaw_frame = frames.revolute(
             f"aft_yaw_{side}", at_m=at, axis=_vec(yaw_axis), angle=yaw.angle
         )
@@ -757,7 +760,6 @@ def _deviation(part: hs.Foil | hs.Strut, surface: _Surface) -> hs.PartDeviation:
         np.linalg.norm(loft_upper - mid.points(shape_upper), axis=-1).ravel(),
         np.linalg.norm(loft_lower - mid.points(shape_lower), axis=-1).ravel(),
     ])
-    both = np.concatenate((on_surface, coverage))
     names = ", ".join(dict.fromkeys(
         piece.element.name + (" (mirrored)" if piece.mirror_y else "") for piece in surface.pieces
     ))
@@ -779,9 +781,9 @@ def _deviation(part: hs.Foil | hs.Strut, surface: _Surface) -> hs.PartDeviation:
         hs.identity(hs.to_document(part)),
         on_surface_max_m=float(on_surface.max()),
         coverage_max_m=float(coverage.max()),
-        mean_m=float(both.mean()),
-        p95_m=float(np.percentile(both, 95.0)),
-        points=int(both.size),
+        mean_m=float(on_surface.mean()),
+        p95_m=float(np.percentile(on_surface, 95.0)),
+        points=int(on_surface.size + coverage.size),
         reference=reference,
     )
 
@@ -867,7 +869,7 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
         (
             "Rake sign: positive rake is the right-hand rule about +y in hs and in the old "
             "plant (rake axis (0, 1, 0), physical.py:59-66; R (p - h) + h with the Rodrigues "
-            "matrix, fcs-sim ll_core/core.py:425-430): the elevator turns nose up."
+            "matrix, fcs-sim ll_core/core.py:414-422): the elevator turns nose up."
         ),
         (
             "Rake and yaw pivot: the top leading edge of each rudder, as the old plant computes "
@@ -890,30 +892,13 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
 # The project
 
 
-def _sited[T](obj: T) -> T:
-    """`obj` made again from its document, with each `declared_at` set to `SITE`: a line of a
-    file of this machine means nothing in a saved project."""
-
-    def site(value: object) -> object:
-        if isinstance(value, dict):
-            record = cast(dict[str, object], value)
-            return {
-                key: SITE if key == "declared_at" else site(item) for key, item in record.items()
-            }
-        if isinstance(value, list):
-            return [site(item) for item in cast(list[object], value)]
-        return value
-
-    return cast(T, hs.from_document(cast(dict[str, Any], site(hs.to_document(obj)))))
-
-
 def project() -> hs.Project:
     """The MiniPOC project: the vessel, its mesh plan and its import report, each declaration
     site set to `SITE`."""
     vessel = minipoc()
     plan = mesh_plan(vessel)
     report = import_report(vessel)
-    return hs.Project(_sited(vessel), _sited(plan), _sited(report))
+    return hs.Project(sited(vessel, SITE), sited(plan, SITE), sited(report, SITE))
 
 
 def main() -> int:
