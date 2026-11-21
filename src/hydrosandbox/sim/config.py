@@ -23,7 +23,11 @@ class Lattice:
       §IV.A). A captive case uses a straight wake of 100 spans in its place.
     """
 
-    te_fraction: float = 0.25
+    # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage
+    # 2a (2-D stand-in, 8 rings; bisplinghoff1955 eq. 5-369): at U t / c = 0.5 the lift is
+    # 4.76 % above the Wagner function with 0.2, 7.09 % with 0.25 and 9.07 % with 0.3. The
+    # difference goes on down below 0.2, but a value below 0.2 is outside the source.
+    te_fraction: float = 0.2
     wake_length_m: float | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 

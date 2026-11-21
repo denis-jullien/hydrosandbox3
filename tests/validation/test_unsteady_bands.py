@@ -6,8 +6,8 @@ All cases use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span 
 aspect ratio cannot pass the ring aspect gate). The quarter-chord line goes through the body
 origin, so the midchord is at body x = -c/4. Settings: 6 m/s, density 1025 kg/m^3 (`SPEED_MS`,
 `CHORD_M` and `DENSITY_KGM3` of `scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh
-plan), `te_fraction = 0.25`, wake 75 chords = 7.5 m (`walree1999` §5.2: "more than
-sufficient"). The lift for each metre of span is the force over the span.
+plan), `te_fraction = 0.2` (the default of `hs.Lattice`, set from the Wagner case), wake 75
+chords = 7.5 m (`walree1999` §5.2: "more than sufficient"). The lift for each metre of span is the force over the span.
 
 The reduced frequency is `k = w c / (2 U)`. A period has `pi N / k` steps (N = 8: 502.7, 251.3
 and 100.5 steps for k = 0.05, 0.10, 0.25). Each oscillating run lasts 3 periods and is measured
@@ -49,16 +49,20 @@ def _stand_in() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
 
 
 def _steps(duration_s: float) -> int:
-    """The step count of a run of `duration_s`, as the simulator counts it."""
+    """The step count of a run of `duration_s`. It copies the rule of `Simulator.prescribed`:
+    `floor(duration_s / dt_s + 1e-9) + 1` steps at the times `n dt_s` (the `1e-9` keeps a
+    quotient just below a whole number, as 0.29 / 0.0025, from losing its last step). The rule is
+    not public; `_run` checks the step count of each run against it, and the pitch test checks
+    each step time against its Samples times, so a change of the rule fails here."""
     return math.floor(duration_s / _stand_in()[1].dt_s + 1e-9) + 1
 
 
 def _run(case: hs.Prescribed) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The step times and the body wrenches (K, 6) of `case` on the 2-D stand-in through
-    `hs.mesh_unchecked`, `te_fraction` 0.25, wake 75 chords. A march that stops early fails."""
+    `hs.mesh_unchecked`, `te_fraction` 0.2, wake 75 chords. A march that stops early fails."""
     vessel, plan = _stand_in()
     config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
-                       model=hs.Lattice(te_fraction=0.25, wake_length_m=75.0 * CHORD_M))
+                       model=hs.Lattice(te_fraction=0.2, wake_length_m=75.0 * CHORD_M))
     result = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config).prescribed(case)
     assert result.time_s is not None and len(result.time_s) == _steps(case.duration_s), (
         result.health)
@@ -162,8 +166,11 @@ WAGNER_TRAVEL = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0)
 
 def test_wagner():
     # Band: 3 % at each step with U t / c from 0.5 to 20 against wagner(2 U t / c) times the
-    # steady 2-D lift pi rho U^2 c sin(alpha) for each metre of span (bisplinghoff1955 eq.
-    # 5-369; design 19.7). Impulsive start at incidence 1 degree: surge U cos(alpha) and heave
+    # steady 2-D lift pi rho U^2 c sin(alpha) for each metre of span (design 19.7). The
+    # reference is bisplinghoff1955 eq. 5-367, L = 2 pi rho U^2 b alpha phi(s), with phi of eq.
+    # 5-369: its coefficient is the steady lift of thin-airfoil theory (phi = 1), here with
+    # sin(alpha) for alpha (5e-5 apart at 1 degree). This analytic 2-D value is the reference,
+    # not the captive lift of the stand-in. Impulsive start at incidence 1 degree: surge U cos(alpha) and heave
     # U sin(alpha) from step 0, constant. The time of step n is n dt_s (the impulsive start is
     # step 0), so U t / c = n / 8 and s = 2 U t / c is the travel in semichords. The motion is
     # constant, so the lift is `lift_drag`.
