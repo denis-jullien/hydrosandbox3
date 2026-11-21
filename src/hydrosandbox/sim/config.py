@@ -1,0 +1,70 @@
+"""The configuration of a simulator: the time step, the wake model and the water density."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from hydrosandbox._checks import check_positive, check_real, check_type, refused
+from hydrosandbox._site import caller_site
+
+TE_FRACTION_RANGE = (0.2, 0.3)
+"""`katz1991` §13.12: the aft edge of each trailing-edge ring is at 0.2 to 0.3 of the path that
+the trailing edge covered in the last step."""
+
+
+@dataclass(frozen=True)
+class Lattice:
+    """The ring wake of `katz1991` §13.12.
+
+    - `te_fraction`: the part of the path of the trailing edge in one step at which the aft
+      corners of the trailing-edge rings are put, inside 0.2 to 0.3 (`katz1991` §13.12).
+    - `wake_length_m`: the length of the wake of a march behind each trailing edge, or None:
+      2 times the largest span of a lifting part (design 9.3: about two spans, `alvarez2024a`
+      §IV.A). A captive case uses a straight wake of 100 spans in its place.
+    """
+
+    te_fraction: float = 0.25
+    wake_length_m: float | None = None
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site, owner = self.declared_at, "Lattice"
+        fraction = check_real(owner, "te_fraction", self.te_fraction, site)
+        low, high = TE_FRACTION_RANGE
+        if not low <= fraction <= high:
+            raise refused(
+                owner,
+                f"te_fraction={fraction:g} is outside the range of `katz1991` §13.12 ({low:g} to "
+                f"{high:g})",
+                site,
+                field="te_fraction",
+                value=fraction,
+            )
+        object.__setattr__(self, "te_fraction", fraction)
+        if self.wake_length_m is not None:
+            length = check_positive(owner, "wake_length_m", self.wake_length_m, site)
+            object.__setattr__(self, "wake_length_m", length)
+
+
+@dataclass(frozen=True)
+class Config:
+    """The configuration of a simulator.
+
+    - `dt_s`: the time step; equal to the `dt_s` of the mesh plan (the plan sets the ring chord
+      for it).
+    - `model`: the wake model.
+    - `density_kgm3`: the water density. It moves to the sea record when the sea arrives
+      (stage 5).
+    """
+
+    dt_s: float
+    model: Lattice = Lattice(declared_at="the default of Config.model")
+    density_kgm3: float = 1025.0
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site, owner = self.declared_at, "Config"
+        object.__setattr__(self, "dt_s", check_positive(owner, "dt_s", self.dt_s, site))
+        check_type(owner, "model", self.model, Lattice, site)
+        density = check_positive(owner, "density_kgm3", self.density_kgm3, site)
+        object.__setattr__(self, "density_kgm3", density)

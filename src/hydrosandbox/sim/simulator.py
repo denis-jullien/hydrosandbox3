@@ -1,0 +1,330 @@
+"""`hs.build` and the simulator: a vessel, its mesh and a configuration that run cases.
+
+Stage 2a runs in unbounded water and has no viscous effect. The engine is the fp64 NumPy
+reference (`hydrosandbox.solver.reference`); each result says so in `made_by["engine"]`.
+
+- `captive`: one steady solve (`katz1991` §12.3) with a straight wake along the onset flow at
+  the body origin, of 100 times the largest span of a lifting part (a geometric margin: the
+  downwash of the far end of a horseshoe of span b at the distance L is of the order (b / L)^2
+  of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`.
+- `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
+  then the time march (`march.march`, the ring wake of `katz1991` §13.12).
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Callable, Mapping
+from functools import partial
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox._checks import check_type, refused
+from hydrosandbox._site import caller_site
+from hydrosandbox._version import __version__
+from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
+from hydrosandbox.case.laws import law_values
+from hydrosandbox.case.result import Fields, PartLoads, Result
+from hydrosandbox.definition.parts import Servo
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.errors import UnknownKeys, nearest
+from hydrosandbox.handles import Quantity, Signal
+from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.sim.config import Config
+from hydrosandbox.solver.layout import Geometry, Layout, layout
+from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
+from hydrosandbox.solver.reference.loads import loads
+from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
+
+ENGINE = "reference-numpy"
+"""The engine of stage 2a: the fp64 NumPy reference."""
+
+STRAIGHT_WAKE_SPANS = 100.0
+"""The length of the straight wake of a captive case, in spans (module docstring)."""
+
+WAKE_SPANS = 2.0
+"""The default length of the wake of a march, in spans: design 9.3 (`alvarez2024a` §IV.A)."""
+
+ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
+"""The health line of a captive case with a rotation rate: the straight wake does not model a
+steady turn."""
+
+
+# The document module is imported inside these two functions only: it imports the records of
+# this package (`Config`, `Lattice`), as `MeshPlan.id` imports it.
+
+
+def _document_of(obj: object) -> dict[str, Any]:
+    from hydrosandbox.project.document import to_document
+
+    return to_document(obj)
+
+
+def _identity(doc: Mapping[str, Any]) -> str:
+    from hydrosandbox.project.document import identity
+
+    return identity(doc)
+
+
+def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator:
+    """The simulator of `vessel` with `mesh` and `config`.
+
+    Refused (`InvalidDefinition`): a mesh that was not made for `vessel`, and a `config.dt_s`
+    that differs from the `dt_s` of the mesh plan. A mesh of `hs.mesh_unchecked` is accepted.
+    """
+    return Simulator(vessel, mesh, config)
+
+
+class Simulator:
+    """A vessel, its mesh and a configuration that run cases. Make it with `hs.build`.
+
+    `id` is the identity of `document()`: the documents of the vessel, the mesh plan and the
+    configuration, and the engine. `layout` holds the flat arrays of the lifting parts.
+    """
+
+    def __init__(self, vessel: Vessel[Any], mesh: Mesh, config: Config) -> None:
+        check_type("build", "config", config, Config, caller_site())
+        site = config.declared_at
+        if mesh.vessel_id != vessel.id:
+            raise refused(
+                "build",
+                f"the mesh was made for the vessel {mesh.vessel_id}, not for {vessel.name!r} "
+                f"({vessel.id}); make the mesh of this vessel",
+                site,
+                field="mesh",
+                mesh_vessel=mesh.vessel_id,
+                vessel=vessel.id,
+            )
+        if config.dt_s != mesh.plan.dt_s:
+            raise refused(
+                "build",
+                f"Config dt_s={config.dt_s!r} s differs from the mesh plan dt_s="
+                f"{mesh.plan.dt_s!r} s; give the same time step (the plan sets the ring chord "
+                "for it)",
+                site,
+                field="dt_s",
+                value=config.dt_s,
+                plan=mesh.plan.dt_s,
+            )
+        self._vessel = vessel
+        self._mesh = mesh
+        self._config = config
+        self._layout = layout(vessel, mesh)
+        lay = self._layout
+        # The span of a part: the length of its trailing edge with the x part removed.
+        side = lay.te_nodes[:, 1, 1:] - lay.te_nodes[:, 0, 1:]
+        spans = np.bincount(
+            lay.strip_part, weights=np.linalg.norm(side, axis=1), minlength=len(lay.part_names)
+        )
+        self._span_m = float(spans.max())
+        self._limits: dict[Signal, tuple[float, float]] = {}
+        for signal in (*lay.joint_signals, *lay.flap_signals):
+            owner = vessel.part(signal.part) if signal.part in vessel.part_names() else None
+            if isinstance(owner, Servo):
+                self._limits[signal] = owner.limits_rad
+        self._id = _identity(self.document())
+
+    @property
+    def id(self) -> str:
+        """The identity of `document()`: 16 hex digits."""
+        return self._id
+
+    @property
+    def layout(self) -> Layout:
+        """The flat arrays of the lifting parts (`hydrosandbox.solver.layout`)."""
+        return self._layout
+
+    def document(self) -> dict[str, Any]:
+        """`type`, the documents of the vessel, the mesh plan and the configuration, and the
+        engine. `hs.compare` of two documents says what changed between two builds."""
+        return {
+            "type": "Simulator",
+            "vessel": _document_of(self._vessel),
+            "mesh_plan": _document_of(self._mesh.plan),
+            "config": _document_of(self._config),
+            "engine": ENGINE,
+        }
+
+    def captive(self, case: Captive | Mapping[Quantity, float]) -> Result:
+        """The settled loads of `case` (module docstring). A mapping of flight quantities is a
+        `Captive` case with no angles. A rotation rate gives the health line
+        `"captive: rotation rate with a straight wake"`."""
+        if not isinstance(case, Captive):
+            case = Captive(case)
+        angles = dict(case.angles)
+        self._check_angles(
+            {signal: np.array([value]) for signal, value in angles.items()}, case.declared_at
+        )
+        start = time.perf_counter()
+        lay = self._layout
+        nu = self._nu(dict(case.motion), np.zeros(1))[0]
+        geometry = lay.geometry(angles)
+        onset_at = partial(onset_of_body, nu)
+        wake = straight_wake(
+            geometry, lay.te_ring, -nu[:3], STRAIGHT_WAKE_SPANS * self._span_m
+        )
+        gamma = solve_steady(geometry, lay.te_ring, onset_at(geometry.collocation), wake)
+        out = loads(
+            lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
+            self._config.density_kgm3,
+        )
+        elapsed = time.perf_counter() - start
+        health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
+        return Result(
+            time_s=None,
+            total_wrench_body=out.total_wrench,
+            part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
+            health=health,
+            step_time_s=elapsed,
+            made_by=self._made_by(case),
+            fields=self._fields(geometry, gamma, wake, gamma[lay.te_ring]),
+        )
+
+    def prescribed(self, case: Prescribed) -> Result:
+        """The loads of `case` in time (module docstring). `health` is the health of the march;
+        a march that stops on a fault gives the steps before it (`time_s` is then shorter than
+        the case) and the fault line."""
+        check_type("prescribed", "case", case, Prescribed, caller_site())
+        config, lay = self._config, self._layout
+        dt_s = config.dt_s
+        steps = math.floor(case.duration_s / dt_s + 1e-9) + 1
+        time_s = np.asarray(np.arange(steps) * dt_s, dtype=np.float64)
+        nu = self._nu(dict(case.motion), time_s)
+        values = {signal: law_values(law, time_s) for signal, law in case.angles}
+        self._check_angles(values, case.declared_at)
+        angles = tuple(
+            {signal: float(value[n]) for signal, value in values.items()} for n in range(steps)
+        )
+        gust = None
+        if case.gust is not None:
+            # The body origin in the water axes: the trapezoid sum of the body velocity (no
+            # rotation, so the body axes stay the water axes).
+            shift = np.concatenate(
+                (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
+            )
+            gust = partial(_gust_velocity, case.gust.velocity_ms, shift, dt_s)
+        model = config.model
+        wake_length = (
+            model.wake_length_m if model.wake_length_m is not None else WAKE_SPANS * self._span_m
+        )
+        start = time.perf_counter()
+        out = march(
+            lay,
+            MarchInput(nu, angles, gust),
+            dt_s=dt_s,
+            te_fraction=model.te_fraction,
+            wake_length_m=wake_length,
+            density_kgm3=config.density_kgm3,
+        )
+        done = len(out.time_s)
+        elapsed = (time.perf_counter() - start) / max(done, 1)
+        gamma = out.gamma[-1] if done else np.zeros(len(lay.ring_part))
+        return Result(
+            time_s=out.time_s,
+            total_wrench_body=out.part_wrench.sum(axis=1),
+            part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
+            health=out.health,
+            step_time_s=elapsed,
+            made_by=self._made_by(case),
+            fields=self._fields(out.geometry, gamma, out.wake_corners, out.wake_gamma),
+        )
+
+    def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The body velocities (N, 6) of `motion` at `time_s`; a quantity not given is 0."""
+        nu = np.zeros((len(time_s), 6))
+        for column, quantity in enumerate(BODY_VELOCITIES):
+            if quantity in motion:
+                nu[:, column] = law_values(motion[quantity], time_s)
+        return nu
+
+    def _check_angles(self, values: Mapping[Signal, NDArray[np.float64]], site: str) -> None:
+        """Refuse the angle keys that are not joint or flap angle signals of the vessel
+        (`UnknownKeys`), then the angles outside the `limits_rad` of their servo
+        (`InvalidDefinition`). Each error names all its keys."""
+        lay = self._layout
+        known = [str(signal) for signal in (*lay.joint_signals, *lay.flap_signals)]
+        unknown = [str(signal) for signal in values if str(signal) not in known]
+        if unknown:
+            near = [nearest(key, known) for key in unknown]
+            shown = ", ".join(
+                f"{key}; did you mean {hint}?" if hint is not None else key
+                for key, hint in zip(unknown, near, strict=True)
+            )
+            raise UnknownKeys(
+                f"case: unknown angle signal(s) {shown} (give a joint or a flap angle signal of "
+                f"the vessel {self._vessel.name!r}), declared at {site}",
+                data={"keys": unknown, "nearest": near, "known": known, "site": site},
+            )
+        outside: list[str] = []
+        texts: list[str] = []
+        for signal, value in values.items():
+            limits = self._limits.get(signal)
+            if limits is None or value.size == 0:
+                continue
+            low, high = float(value.min()), float(value.max())
+            if low < limits[0] or high > limits[1]:
+                outside.append(str(signal))
+                texts.append(
+                    f"{signal} from {low:g} to {high:g} rad, limits_rad=({limits[0]:g}, "
+                    f"{limits[1]:g}) of the servo {signal.part!r}"
+                )
+        if outside:
+            raise refused(
+                "case",
+                f"angle(s) outside the limits_rad of their servo: {'; '.join(texts)}",
+                site,
+                keys=outside,
+            )
+
+    def _part_loads(
+        self, wrench: NDArray[np.float64], strip_force: NDArray[np.float64]
+    ) -> dict[str, PartLoads]:
+        """`PartLoads` by part name from the part wrenches (..., parts, 6) and the strip forces
+        (..., S, 3)."""
+        lay = self._layout
+        return {
+            name: PartLoads(wrench[..., index, :], strip_force[..., lay.strip_part == index, :])
+            for index, name in enumerate(lay.part_names)
+        }
+
+    def _made_by(self, case: Captive | Prescribed) -> dict[str, str]:
+        return {
+            "vessel": self._vessel.id,
+            "mesh_plan": self._mesh.plan.id,
+            "config": _identity(_document_of(self._config)),
+            "case": _identity(_document_of(case)),
+            "engine": ENGINE,
+            "version": __version__,
+        }
+
+    def _fields(
+        self,
+        geometry: Geometry,
+        gamma: NDArray[np.float64],
+        wake_corners: NDArray[np.float64],
+        wake_gamma: NDArray[np.float64],
+    ) -> Fields:
+        lay = self._layout
+        return Fields(
+            corners=geometry.corners,
+            gamma=gamma,
+            ring_part=lay.ring_part,
+            part_names=lay.part_names,
+            wake_corners=wake_corners,
+            wake_gamma=wake_gamma,
+        )
+
+
+def _gust_velocity(
+    velocity_ms: Callable[[NDArray[np.float64]], NDArray[np.float64]],
+    shift: NDArray[np.float64],
+    dt_s: float,
+    points: NDArray[np.float64],
+    time_s: float,
+) -> NDArray[np.float64]:
+    """The gust at the body points `points` (P, 3) at the step time `time_s`: the water velocity
+    at the points moved by the position of the body origin in the water axes at that step."""
+    return velocity_ms(points + shift[round(time_s / dt_s)])

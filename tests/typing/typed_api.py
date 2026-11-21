@@ -19,3 +19,4 @@ def typed_surface() -> None:
     hs.Flap("flap_port.angle", hinge_x_over_c=0.75)  # expect-error[reportArgumentType]
     hs.Servo("s", time_constant_s=0.05, limits_rad=0.35)  # expect-error[reportArgumentType]
     hs.FrameTree().revolute("j", at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=p.rake.command)  # expect-error[reportArgumentType]
+    hs.Captive({"surge": 6.0})  # expect-error[reportArgumentType]

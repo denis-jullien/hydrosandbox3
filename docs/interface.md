@@ -19,6 +19,8 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def camber(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `def thickness(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `property thickness_ratio: float`
+- `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`
+- `class Config(dt_s: float, model: Lattice = Lattice(te_fraction=0.25, wake_length_m=None), density_kgm3: float = 1025.0, declared_at: str = <factory>)`
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Description(content: dict[str, Any])`
@@ -55,6 +57,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class GateResult(name: str, part: str, passed: bool, value: float, limit: str, message: str)`
 - `Handle`: Union, `Signal | Control | Quantity`
 - `class HeightRadar(name: str, position_m: Vec3, boresight: Vec3 = (0.0, 0.0, 1.0), frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class Hold(value: float, declared_at: str = <factory>)`
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -70,6 +73,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property kind: str`
   - `def pose(self, angle: float) -> Pose`
   - `def text(self) -> str`
+- `class Lattice(te_fraction: float = 0.25, wake_length_m: float | None = None, declared_at: str = <factory>)`
 - `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
 - `LiftingPart`: Union, `Foil | Strut`
 - `class Loft(part: str, points: NDArray[np.float64], quads: NDArray[np.int64], tris: NDArray[np.int64], pairs: NDArray[np.int64])`
@@ -102,6 +106,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def compose(self, other: Pose) -> Pose`
   - `def apply(self, points: ArrayLike) -> NDArray[np.float64]`
   - `def inverse(self) -> Pose`
+- `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
 - `class Project(vessel: Vessel[Any], plan: MeshPlan, import_report: ImportReport | None = None, binding: Binding | None = None)`
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
@@ -109,7 +114,11 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class Propeller(name: str, shaft_speed: Signal, diameter_m: float, position_m: Vec3, axis: Vec3 = (1.0, 0.0, 0.0), frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class Quantity(name: str, size: int = 1, unit: str | None = None)`
 - `class ReferenceParts(body: RigidBody, front_foil: Foil, front_strut: Strut, elevator: Foil, rudder: Strut, flap_port: Servo, flap_stbd: Servo, rake: Servo, yaw: Servo, motor: Shaft, prop: Propeller)`
+- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields)`
+  - `property loads: LoadsView`
+  - `def document(self) -> dict[str, Any]`
 - `class RigidBody(name: str, mass_kg: float, cg_m: Vec3, inertia_cg_kgm2: Mat3, declared_at: str = <factory>)`
+- `class Samples(time_s: tuple[float, ...], values: tuple[float, ...], declared_at: str = <factory>)`
 - `class Section(le_m: Vec3, chord_m: float, airfoil: Airfoil, twist_rad: float = 0.0, declared_at: str = <factory>)`
 - `class Servo(name: str, time_constant_s: float, limits_rad: tuple[float, float], declared_at: str = <factory>)`
   - `property angle: Signal`
@@ -119,7 +128,17 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property speed: Signal`
   - `property command: Control`
 - `class Signal(part: str, name: str, unit: str | None = None)`
+- `class Simulator(vessel: Vessel[Any], mesh: Mesh, config: Config)`
+  - `property id: str`
+  - `property layout: Layout`
+  - `def document(self) -> dict[str, Any]`
+  - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
+  - `def prescribed(self, case: Prescribed) -> Result`
+- `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
+- `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
+  - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
+- `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
 - `class Strut(name: str, sections: tuple[Section, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -143,6 +162,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def part(self, name: str) -> Part`
   - `def resolve(self, text: str) -> Handle`
 - `__version__`: str, `'0.1.0'`
+- `def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
 - `def compare(old: object, new: object) -> list[str]`
 - `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None, import_report: ImportReport | None = None) -> Description`

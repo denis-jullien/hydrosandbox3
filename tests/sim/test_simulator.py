@@ -1,0 +1,200 @@
+from functools import cache
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.sim import simulator
+
+
+@cache
+def _reference_mesh():
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return vessel, hs.mesh(vessel, plan)
+
+
+def _reference_sim(density_kgm3=1025.0):
+    vessel, mesh = _reference_mesh()
+    return hs.build(vessel, mesh, hs.Config(dt_s=0.005, density_kgm3=density_kgm3)), vessel
+
+
+def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005))
+    # (a) Surge only: the drag opposes the motion (CLAUDE.md), the cambered front foil lifts.
+    level = sim.captive({hs.flight.surge: 6.0})
+    assert level.total_wrench_body[0] < 0.0 and level.total_wrench_body[2] < 0.0
+    # (b) The brief asserted total_wrench_body[0] < 0 here. With the incidence from the heave, the
+    # lift is normal to the onset flow and has a forward body component, so the body x force can
+    # be positive (Task 3: +18.6 N on a flat wing). The drag is the force along the onset flow.
+    out = sim.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.2})
+    assert out.time_s is None and out.total_wrench_body.shape == (6,)
+    onset = -np.array([6.0, 0.0, 0.2]) / np.hypot(6.0, 0.2)
+    assert out.total_wrench_body[:3] @ onset > 0.0 and out.total_wrench_body[2] < 0.0
+    front = out.loads.of(vessel.parts.front_foil)
+    assert front.wrench_body[2] < 0.0
+    assert out.made_by["engine"] == "reference-numpy" and out.made_by["vessel"] == vessel.id
+    assert out.health == ()
+
+
+def test_prescribed_gives_a_time_series_with_one_row_a_step():
+    sim, vessel = _reference_sim()
+    out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=0.1))
+    assert out.time_s is not None and out.time_s.shape == (21,)
+    assert out.total_wrench_body.shape == (21, 6)
+    assert out.loads.of(vessel.parts.elevator).wrench_body.shape == (21, 6)
+    assert out.step_time_s > 0.0
+
+
+def test_wrong_keys_are_all_named_in_one_error():
+    sim, vessel = _reference_sim()
+    other = hs.Servo("other", time_constant_s=0.05, limits_rad=(-0.2, 0.2))
+    with pytest.raises(hs.UnknownKeys) as error:
+        sim.captive(hs.Captive({hs.flight.surge: 6.0}, {other.angle: 0.1}))
+    assert "other.angle" in str(error.value)
+    with pytest.raises(hs.InvalidDefinition, match="limits_rad"):
+        sim.captive(hs.Captive({hs.flight.surge: 6.0}, {vessel.parts.flap_port.angle: 1.0}))
+
+
+def test_time_step_of_the_plan_and_of_the_configuration_must_agree():
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    with pytest.raises(hs.InvalidDefinition, match="0.005") as error:
+        hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.004))
+    assert "0.004" in str(error.value)
+
+
+def test_te_fraction_outside_the_source_range_is_refused():
+    with pytest.raises(hs.InvalidDefinition, match="katz1991"):
+        hs.Lattice(te_fraction=0.5)
+
+
+def test_gust_with_a_rotation_is_refused():
+    sim, _ = _reference_sim()
+    gust = hs.SineGust(amplitude_ms=(0.0, 0.0, -0.1), wavelength_m=2.0)
+    with pytest.raises(hs.InvalidDefinition, match="no rotation"):
+        sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.pitch_rate: 0.1},
+                                     duration_s=0.1, gust=gust))
+
+
+def test_simulator_identity_changes_with_the_configuration():
+    a, _ = _reference_sim()
+    b, _ = _reference_sim(density_kgm3=1000.0)
+    assert a.id != b.id and "density_kgm3" in " ".join(hs.compare(a.document(), b.document()))
+
+
+# Added: the rulings of the dispatch and the parts of the simulator that the brief does not test.
+
+
+def test_all_unknown_angles_and_all_angles_outside_the_limits_are_in_one_error():
+    sim, vessel = _reference_sim()
+    p = vessel.parts
+    other = hs.Servo("other", time_constant_s=0.05, limits_rad=(-0.2, 0.2))
+    with pytest.raises(hs.UnknownKeys) as unknown:
+        sim.captive(hs.Captive({hs.flight.surge: 6.0}, {other.angle: 0.1, p.motor.speed: 1.0}))
+    assert unknown.value.data["keys"] == ["motor.speed", "other.angle"]  # in the order of the text
+    assert "test_simulator.py" in str(unknown.value)  # the declaration site of the case
+    with pytest.raises(hs.InvalidDefinition, match="limits_rad") as limits:
+        sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0},
+                                     {p.rake.angle: hs.Step(0.0, 0.3, at_s=0.05), p.flap_stbd.angle: -0.4},
+                                     duration_s=0.1))
+    assert limits.value.data["keys"] == ["flap_stbd.angle", "rake.angle"]
+
+
+def test_the_joint_and_flap_angles_of_a_captive_case_change_the_loads():
+    sim, vessel = _reference_sim()
+    p = vessel.parts
+    base = sim.captive({hs.flight.surge: 6.0})
+    flap = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {p.flap_port.angle: 0.1}))
+    rake = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {p.rake.angle: 0.05}))
+    # A positive flap angle moves the trailing edge down: more lift (more negative Fz) on the foil.
+    assert flap.loads.of(p.front_foil).wrench_body[2] < base.loads.of(p.front_foil).wrench_body[2]
+    assert rake.loads.of(p.elevator).wrench_body[2] != pytest.approx(base.loads.of(p.elevator).wrench_body[2])
+
+
+def test_a_captive_case_with_a_rotation_rate_reports_the_straight_wake():
+    sim, _ = _reference_sim()
+    out = sim.captive({hs.flight.surge: 6.0, hs.flight.yaw_rate: 0.1})
+    assert out.health == ("captive: rotation rate with a straight wake",)
+
+
+def test_part_loads_add_up_to_the_total_and_strips_to_the_part():
+    sim, vessel = _reference_sim()
+    out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=0.02))
+    parts = [out.loads.of(part) for part in vessel.lifting_parts()]
+    np.testing.assert_allclose(sum(p.wrench_body for p in parts), out.total_wrench_body, atol=1e-9)
+    front = out.loads.of(vessel.parts.front_foil)
+    np.testing.assert_allclose(front.strip_force_n.sum(axis=1), front.wrench_body[:, :3], atol=1e-9)
+    with pytest.raises(hs.UnknownKeys, match="front_foil"):
+        out.loads.of(hs.Foil("front_fol", sections=vessel.parts.front_foil.sections))
+
+
+def test_fields_of_a_settled_result_are_the_steady_rings_and_the_straight_wake():
+    sim, _ = _reference_sim()
+    out = sim.captive({hs.flight.surge: 6.0})
+    fields, lay = out.fields, sim.layout
+    assert fields.corners.shape == lay.corners.shape and fields.gamma.shape == (len(lay.ring_part),)
+    assert fields.wake_corners.shape == (len(lay.te_ring), 4, 3)
+    np.testing.assert_array_equal(fields.wake_gamma, fields.gamma[lay.te_ring])
+    assert fields.part_names == lay.part_names
+    # 100 spans of the front foil (0.8 m), along the onset flow -x
+    np.testing.assert_allclose(fields.wake_corners[:, 2] - fields.wake_corners[:, 1], [[-80.0, 0.0, 0.0]] * len(lay.te_ring))
+    with pytest.raises(ValueError, match="read-only"):
+        fields.gamma[0] = 1.0
+
+
+def test_a_long_gust_acts_as_the_heave_of_the_same_velocity():
+    # A vertical gust of very long wavelength is a uniform water velocity (0, 0, -0.2): the onset
+    # of a heave of +0.2 m/s. The wake differs (the gust does not move it), so not to round-off.
+    sim, _ = _reference_sim()
+    gust = hs.SineGust(amplitude_ms=(0.0, 0.0, -0.2), wavelength_m=1e6)
+    with_gust = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05, gust=gust))
+    heave = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=0.05))
+    level = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05))
+    fz = [run.total_wrench_body[-1, 2] for run in (with_gust, heave, level)]
+    assert fz[0] == pytest.approx(fz[1], rel=0.01) and abs(fz[0] - fz[2]) > 0.2 * abs(fz[1] - fz[2])
+
+
+def test_gust_velocity_follows_its_definition():
+    gust = hs.SineGust(amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0), phase_rad=0.5)
+    points = np.array([[0.0, 0.0, 0.0], [0.5, 3.0, 1.0], [1.0, 0.0, 0.0]])
+    expected = 0.1 * np.cos(2.0 * np.pi * points[:, 0] / 2.0 + 0.5)
+    np.testing.assert_allclose(gust.velocity_ms(points)[:, 2], expected, atol=1e-15)
+    np.testing.assert_allclose(gust.velocity_ms(points)[:, :2], 0.0)
+
+
+def test_a_march_fault_gives_the_steps_before_it_and_the_fault_line(monkeypatch):
+    sim, _ = _reference_sim()
+    real = simulator.march
+
+    def with_a_nan(layout, inputs, **settings):
+        nu = np.array(inputs.nu)
+        nu[3, 2] = np.nan
+        return real(layout, type(inputs)(nu, inputs.angles, inputs.gust), **settings)
+
+    monkeypatch.setattr(simulator, "march", with_a_nan)
+    out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05))
+    assert out.time_s is not None and out.time_s.shape == (3,) and out.total_wrench_body.shape == (3, 6)
+    assert "step 3: fault" in out.health[-1]
+
+
+def test_build_refuses_a_mesh_of_another_vessel_and_accepts_an_unchecked_mesh():
+    vessel, mesh = _reference_mesh()
+    other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
+    with pytest.raises(hs.InvalidDefinition, match="vessel"):
+        hs.build(other, mesh, hs.Config(dt_s=0.005))
+    unchecked = hs.mesh_unchecked(vessel, mesh.plan)
+    assert hs.build(vessel, unchecked, hs.Config(dt_s=0.005)).id == hs.build(vessel, mesh, hs.Config(dt_s=0.005)).id
+
+
+def test_result_document_has_the_parts_by_name_and_the_made_by():
+    sim, vessel = _reference_sim()
+    case = hs.Captive({hs.flight.surge: 6.0})
+    doc = sim.captive(case).document()
+    assert doc["type"] == "Result" and doc["time_s"] is None
+    assert [part["name"] for part in doc["parts"]] == [p.name for p in vessel.lifting_parts()]
+    assert doc["made_by"]["case"] == hs.identity(hs.to_document(case))
+    assert doc["made_by"]["config"] == hs.identity(hs.to_document(hs.Config(dt_s=0.005)))
+    hs.identity(doc)  # plain data

@@ -15,7 +15,8 @@ two sections the surface is the straight-line loft of the two sections.
 Two importers bring real craft into this definition: a reader of Gomboc `.foil` files and a CAD
 session that reads STEP files. The folder `vessels/` holds two craft made with them.
 
-This stage has no flow solver. It computes no forces and runs no simulation.
+`hs.build` makes a simulator of the vessel. In stage 2a it computes the loads of the lifting
+parts with an unsteady vortex-ring lattice in unbounded water (see "Run a case").
 
 ## Install and test
 
@@ -23,7 +24,7 @@ pixi is the only package manager. Python is 3.14.
 
 ```bash
 pixi install
-pixi run test       # pytest, under one minute
+pixi run test       # pytest, about 70 s
 pixi run test-cad   # the tests that open the real STEP file; about 120 s
 pixi run typecheck  # basedpyright
 pixi run lint       # ruff
@@ -71,6 +72,55 @@ print(mesh.report.table())  # with a source_position row for each lifting part
 
 `pixi run python examples/saved_craft.py` prints the description and the gate table of the two
 saved craft.
+
+## Run a case
+
+`hs.build` joins a vessel, its mesh and a configuration. The simulator runs two kinds of case:
+
+- `hs.Captive`: body velocities and joint and flap angles that are held. One steady solve with a
+  straight wake along the onset flow (100 spans long). A mapping of flight quantities is a
+  captive case with no angles.
+- `hs.Prescribed`: the body velocities and the angles as laws in time (`hs.Hold`, `hs.Sine`,
+  `hs.Step`, `hs.Samples`, or a number) for a duration, with an optional frozen gust
+  (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step
+  of `dt_s` (the time step of the mesh plan).
+
+```python
+import hydrosandbox as hs
+
+vessel = hs.reference_boat()
+p = vessel.parts
+plan = hs.MeshPlan.for_vessel(
+    vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
+)
+sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+
+level = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {p.flap_port.angle: 0.05}))
+fx, _, fz = level.total_wrench_body[:3]
+print(f"captive: Fx {fx:.1f} N, Fz {fz:.1f} N")  # body axes, z down: Fz < 0 is lift
+print(level.loads.of(p.front_foil).wrench_body)  # force and moment about the body origin
+
+case = hs.Prescribed(
+    {hs.flight.surge: 6.0, hs.flight.heave: hs.Sine(0.0, 0.2, frequency_hz=5.0)},
+    {p.rake.angle: hs.Step(0.0, 0.02, at_s=0.05)},
+    duration_s=0.1,
+)
+run = sim.prescribed(case)  # 21 steps of 5 ms
+print(len(run.total_wrench_body), run.health, run.made_by["engine"])
+```
+
+What stage 2a is and is not:
+
+- Unbounded water: no free surface. A case that gives `height`, `pitch`, `roll`, `down`,
+  `position` or `q` is refused; give the body velocities (`surge`, `sway`, `heave`) and the
+  rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
+- No viscous effect: no friction drag and no stall. The drag is the induced drag only.
+- The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
+  oracle, not a real-time engine. A flow step of the reference boat (111 rings) takes some tens
+  of milliseconds.
+- The wake of a march moves with the onset of the body motion (no roll-up), and it is 2 spans
+  long unless `hs.Lattice(wake_length_m=...)` sets it. A captive case with a rotation rate keeps
+  a straight wake and says so in `health`. A gust needs a motion with no rotation.
 
 ## Gates
 

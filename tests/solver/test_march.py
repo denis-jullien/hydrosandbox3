@@ -39,11 +39,12 @@ def test_wake_rows_keep_their_circulation_and_move_with_the_onset():
 def test_impulsive_start_settles_to_the_steady_solution():
     # The march must go to the straight-wake steady solve. A guard, not a band: in 2-D the
     # Wagner function is 1.2 % below 1 after 80 chords (bisplinghoff1955 eq. 5-372 at s = 160)
-    # and a wing of finite span settles faster (katz1991 Fig. 13.34), so 1 % at 80 chords.
+    # and a wing of finite span settles faster (katz1991 Fig. 13.34), so 1 % at 80 chords. The
+    # run stops at 40 chords for the suite time; the error of this wing there is 2.4e-4.
     lay = _wing_layout(6.0, 0.1, 4, 12)
     steady = _steady_wrench(lay, speed=6.0, alpha=np.deg2rad(4.0))
     error = []
-    for chords in (20, 40, 80):
+    for chords in (10, 20, 40):
         out = march(lay, _straight(_steps_for(chords), 6.0, np.deg2rad(4.0)), **SETTINGS_LONG)
         error.append(abs(out.part_wrench[-1].sum(axis=0)[2] / steady[2] - 1.0))
     assert error[0] > error[1] > error[2] and error[2] < 1e-2

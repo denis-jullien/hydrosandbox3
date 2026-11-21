@@ -6,10 +6,12 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 - A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `MeshPlan`, a `PartPlan`, an
   `ImportReport`, a `PartDeviation`, a `SourceFile`, a CAD `Binding`, a `LiftingBinding`, a
-  `PodBinding`, a `SolidInfo` and an `AxesMap` give one key per dataclass field. A handle is its
-  kind and its fields: `{"type": "Signal", "part": ..., "name": ..., "unit": ...}`. A
-  `MeshPlan`, an `ImportReport` and a `Binding` also give `"format"`; `from_document` requires
-  it in a top-level document only.
+  `PodBinding`, a `SolidInfo`, an `AxesMap`, a case (`Captive`, `Prescribed`), a `SineGust`, a
+  law (`Hold`, `Sine`, `Step`, `Samples`), a `Config` and a `Lattice` give one key per
+  dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
+  "name": ..., "unit": ...}`. The `motion` and `angles` of a case are lists of `[key, value]`
+  pairs. A `MeshPlan`, an `ImportReport`, a `Binding`, a `Config` and a case also give
+  `"format"`; `from_document` requires it in a top-level document only.
 - A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
 - A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
   `"parts"`, `"frames"` and `"declared_at"`.
@@ -42,6 +44,8 @@ from typing import Any, cast, get_args
 
 from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
 from hydrosandbox.cad.session import AxesMap, SolidInfo
+from hydrosandbox.case.cases import Captive, Prescribed, SineGust
+from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree, Joint
 from hydrosandbox.definition.parts import Flap, Part, Section
@@ -50,12 +54,14 @@ from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, Unknown
 from hydrosandbox.handles import Control, Frame, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
+from hydrosandbox.sim.config import Config, Lattice
 
 FORMAT_VERSION = 1
-"""The format of a vessel document, a mesh plan document, an import report document and a CAD
-binding document that this version writes and reads. A change of the default value of a record
-field needs a new format: a document without the field, and the identity of each document with
-the field at its default, then mean another value."""
+"""The format of a vessel document, a mesh plan document, an import report document, a CAD
+binding document, a configuration document and a case document that this version writes and
+reads. A change of the default value of a record field needs a new format: a document without
+the field, and the identity of each document with the field at its default, then mean another
+value."""
 
 _SITE = "declared_at"
 _NO_SITE = "document"
@@ -82,6 +88,15 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         PodBinding,
         SolidInfo,
         AxesMap,
+        Captive,
+        Prescribed,
+        SineGust,
+        Hold,
+        Sine,
+        Step,
+        Samples,
+        Config,
+        Lattice,
     )
 })
 """The records that convert field by field: type name to class. Read-only."""
@@ -89,7 +104,12 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
 _TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
 
 _FORMATTED: Mapping[type, str] = MappingProxyType({
-    MeshPlan: "mesh plan", ImportReport: "import report", Binding: "CAD binding"
+    MeshPlan: "mesh plan",
+    ImportReport: "import report",
+    Binding: "CAD binding",
+    Config: "configuration",
+    Captive: "case",
+    Prescribed: "case",
 })
 """The records that give `"format"`, with the text of their document in an error. Read-only."""
 
@@ -109,8 +129,9 @@ _KINDS = ("fixed", "revolute")
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Section`, a `Flap`, an `Airfoil`, a
     handle, a `FrameTree`, a `Vessel`, a `MeshPlan`, a `PartPlan`, an `ImportReport`, a
-    `PartDeviation`, a `SourceFile`, or a record of a CAD binding (`Binding`, `LiftingBinding`,
-    `PodBinding`, `SolidInfo`, `AxesMap`)."""
+    `PartDeviation`, a `SourceFile`, a record of a CAD binding (`Binding`, `LiftingBinding`,
+    `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`, `Prescribed`), a `SineGust`, a
+    law (`Hold`, `Sine`, `Step`, `Samples`), a `Config` or a `Lattice`."""
     if isinstance(obj, Vessel):
         vessel = cast(Vessel[Any], obj)
         return {
@@ -183,8 +204,8 @@ def from_document(doc: Mapping[str, Any]) -> Any:
     A vessel comes back as `Vessel[Any]`; its parts are a NamedTuple made from `"fields"`.
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
     nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel, mesh
-    plan, import report or CAD binding format that is not `FORMAT_VERSION`. A check of a record
-    keeps its own error kind.
+    plan, import report, CAD binding, configuration or case format that is not
+    `FORMAT_VERSION`. A check of a record keeps its own error kind.
     """
     return _decode(doc, "")
 

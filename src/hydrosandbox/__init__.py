@@ -2,6 +2,9 @@
 
 from hydrosandbox import cad, export, importers
 from hydrosandbox._version import __version__
+from hydrosandbox.case.cases import Captive, Prescribed, SineGust
+from hydrosandbox.case.laws import Hold, Samples, Sine, Step
+from hydrosandbox.case.result import Result
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree, Joint, Pose
@@ -46,11 +49,15 @@ from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import compare, from_document, identity, to_document
 from hydrosandbox.project.project import Project
+from hydrosandbox.sim.config import Config, Lattice
+from hydrosandbox.sim.simulator import Simulator, build
 
 __all__ = [
     "BODY",
     "CONVENTIONS",
     "Airfoil",
+    "Captive",
+    "Config",
     "Control",
     "Conventions",
     "Description",
@@ -65,11 +72,13 @@ __all__ = [
     "GateResult",
     "Handle",
     "HeightRadar",
+    "Hold",
     "HsError",
     "ImportReport",
     "InvalidDefinition",
     "InvalidGeometry",
     "Joint",
+    "Lattice",
     "LatticeMesh",
     "LiftingPart",
     "Loft",
@@ -84,22 +93,30 @@ __all__ = [
     "Pod",
     "PointMass",
     "Pose",
+    "Prescribed",
     "Project",
     "Propeller",
     "Quantity",
     "ReferenceParts",
+    "Result",
     "RigidBody",
+    "Samples",
     "Section",
     "Servo",
     "Shaft",
     "Signal",
+    "Simulator",
+    "Sine",
+    "SineGust",
     "SourceFile",
+    "Step",
     "Strut",
     "UnitMismatch",
     "UnknownKeys",
     "Vec3",
     "Vessel",
     "__version__",
+    "build",
     "cad",
     "compare",
     "describe",

@@ -99,6 +99,9 @@ EXCEPTIONS = {
     ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
     # The deviation of a CAD binding records the identity of the part it measured.
     ("hydrosandbox.cad.binding", "hydrosandbox.project.document"),
+    # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the vessel,
+    # the mesh plan, the configuration and the case.
+    ("hydrosandbox.sim.simulator", "hydrosandbox.project.document"),
 }
 
 

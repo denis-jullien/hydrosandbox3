@@ -1,0 +1,256 @@
+"""Cases: what a run holds and what moves. Small frozen records that convert to documents.
+
+- `Captive`: body velocities and joint and flap angles that are held. One steady solve.
+- `Prescribed`: the body velocities and the angles as laws in time (`hydrosandbox.case.laws`),
+  for a duration; optional a frozen sinusoidal gust (`SineGust`). A time march.
+
+The motion keys are the six body velocity quantities of `hs.flight`: `surge`, `sway`, `heave`
+(m/s) and `roll_rate`, `pitch_rate`, `yaw_rate` (rad/s). A quantity that is not given is 0.
+Stage 2 runs in unbounded water, so a case refuses height and attitude. The angle keys are
+signals; the simulator checks them against its vessel (the joint signals of the frame tree and
+the flap angle signals, inside the `limits_rad` of the servo that owns each one).
+
+Stored form (the form of the document): `motion` and `angles` are tuples of `(key, value)`
+pairs, the motion in the order of the body velocities and the angles in the order of their
+text. So two cases with the same keys in a different order are equal and have one identity.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, cast
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox._checks import (
+    check_angle,
+    check_direction,
+    check_positive,
+    check_real,
+    check_type,
+    check_vec3,
+    refused,
+)
+from hydrosandbox._site import caller_site
+from hydrosandbox.case.laws import LAWS, Law, is_zero
+from hydrosandbox.definition.parts import Vec3
+from hydrosandbox.errors import InvalidDefinition, nearest
+from hydrosandbox.flight import flight
+from hydrosandbox.handles import Quantity, Signal
+
+BODY_VELOCITIES: tuple[Quantity, ...] = (
+    flight.surge,
+    flight.sway,
+    flight.heave,
+    flight.roll_rate,
+    flight.pitch_rate,
+    flight.yaw_rate,
+)
+"""The motion keys of a case, in the order of `nu` (u, v, w, p, q, r)."""
+
+RATES: tuple[Quantity, ...] = BODY_VELOCITIES[3:]
+"""The rotation rates of the body."""
+
+_POSE = ("height", "down", "position", "pitch", "roll", "q")
+"""Quantities of the position and the attitude: no effect in unbounded water."""
+
+
+@dataclass(frozen=True)
+class SineGust:
+    """A frozen sinusoidal gust: water velocity amplitude_ms * cos(2 pi (X . along) /
+    wavelength_m + phase_rad), X in axes fixed to the water that are the body axes at t = 0.
+
+    `along` is a direction; the gust uses it as a unit vector.
+    """
+
+    amplitude_ms: Vec3
+    wavelength_m: float
+    along: Vec3 = (1.0, 0.0, 0.0)
+    phase_rad: float = 0.0
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site, owner = self.declared_at, "SineGust"
+        object.__setattr__(
+            self, "amplitude_ms", check_vec3(owner, "amplitude_ms", self.amplitude_ms, site)
+        )
+        object.__setattr__(
+            self, "wavelength_m", check_positive(owner, "wavelength_m", self.wavelength_m, site)
+        )
+        object.__setattr__(self, "along", check_direction(owner, "along", self.along, site))
+        object.__setattr__(self, "phase_rad", check_real(owner, "phase_rad", self.phase_rad, site))
+
+    def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]:
+        """The water velocity (P, 3) at the points `points_m` (P, 3) of the water axes."""
+        points = np.asarray(points_m, dtype=np.float64).reshape(-1, 3)
+        unit = np.array(self.along) / math.hypot(*self.along)
+        wave = np.cos(2.0 * np.pi * (points @ unit) / self.wavelength_m + self.phase_rad)
+        return wave[:, None] * np.array(self.amplitude_ms)[None, :]
+
+
+def _pairs(owner: str, label: str, given: object, site: str) -> dict[Any, Any]:
+    """`given` as a dictionary; a mapping or a sequence of (key, value) pairs."""
+    try:
+        return dict(cast(Mapping[Any, Any], given))
+    except (TypeError, ValueError):
+        raise refused(
+            owner, f"{label} is a {type(given).__name__}, give a mapping", site, field=label
+        ) from None
+
+
+def _value(owner: str, label: str, value: object, laws: bool, site: str) -> Law | float:
+    """A float, or with `laws` a law record."""
+    if laws and isinstance(value, LAWS):
+        return value  # pyright: ignore[reportReturnType]
+    if laws and not isinstance(value, int | float | np.floating | np.integer):
+        raise refused(
+            owner,
+            f"{label}={value!r} is a {type(value).__name__}, give a number or a law (Hold, "
+            "Sine, Step, Samples)",
+            site,
+            field=label,
+        )
+    return check_real(owner, label, value, site)
+
+
+def _motion(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Quantity, Any], ...]:
+    """The motion pairs in the order of `BODY_VELOCITIES`. All wrong keys in one error."""
+    items = _pairs(owner, "motion", given, site)
+    wrong = [key for key in items if not (isinstance(key, Quantity) and key in BODY_VELOCITIES)]
+    if wrong:
+        names = [key.name if isinstance(key, Quantity) else str(key) for key in wrong]
+        known = [q.name for q in BODY_VELOCITIES]
+        reason = (
+            "stage 2 runs in unbounded water: height and attitude have no effect. "
+            if any(name in _POSE for name in names)
+            else ""
+        )
+        raise InvalidDefinition(
+            f"{owner}: motion key(s) {', '.join(names)} are not body velocities. {reason}Give "
+            "the body velocities (surge, sway, heave) and the rates (roll_rate, pitch_rate, "
+            f"yaw_rate), declared at {site}",
+            data={
+                "owner": owner,
+                "keys": names,
+                "nearest": [nearest(name, known) for name in names],
+                "known": known,
+                "site": site,
+            },
+        )
+    return tuple(
+        (key, _value(owner, f"motion[{key.name}]", items[key], laws, site))
+        for key in BODY_VELOCITIES
+        if key in items
+    )
+
+
+def _angles(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Signal, Any], ...]:
+    """The angle pairs in the order of the signal text. All keys that are not signals in one
+    error."""
+    items = {} if given is None else _pairs(owner, "angles", given, site)
+    wrong = [str(key) for key in items if not isinstance(key, Signal)]
+    if wrong:
+        raise refused(
+            owner,
+            f"angle key(s) {', '.join(wrong)} are not signals; give the angle signals of joints "
+            "and flaps (servo.angle)",
+            site,
+            keys=wrong,
+        )
+
+    def value(key: Signal) -> Law | float:
+        label = f"angles[{key}]"
+        checked = _value(owner, label, items[key], laws, site)
+        return checked if isinstance(checked, LAWS) else check_angle(owner, label, checked, site)
+
+    return tuple((key, value(key)) for key in sorted(items, key=str))
+
+
+@dataclass(frozen=True, init=False)
+class Captive:
+    """Body velocities and joint angles that are held. `motion` maps flight quantities
+    (surge, sway, heave, roll_rate, pitch_rate, yaw_rate) to values; a quantity that is not
+    given is 0. `angles` maps joint and flap angle signals to values.
+
+    A captive case needs a forward speed (`surge > 0`): the straight wake goes along the onset
+    flow. The constructor also takes the stored form (module docstring).
+    """
+
+    motion: tuple[tuple[Quantity, float], ...]
+    angles: tuple[tuple[Signal, float], ...] = ()
+    declared_at: str = field(default="", compare=False, repr=False)
+
+    def __init__(
+        self,
+        motion: Mapping[Quantity, float],
+        angles: Mapping[Signal, float] | None = None,
+        *,
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        owner = "Captive"
+        pairs = _motion(owner, motion, False, site)
+        surge = float(dict(pairs).get(flight.surge, 0.0))
+        if not surge > 0.0:
+            raise refused(
+                owner,
+                f"surge={surge:g} m/s; a captive case needs a forward speed (surge > 0): the "
+                "straight wake goes along the onset flow",
+                site,
+                field="surge",
+                value=surge,
+            )
+        object.__setattr__(self, "motion", pairs)
+        object.__setattr__(self, "angles", _angles(owner, angles, False, site))
+        object.__setattr__(self, "declared_at", site)
+
+
+@dataclass(frozen=True, init=False)
+class Prescribed:
+    """Body velocities and joint and flap angles as laws in time, for `duration_s`.
+
+    `motion` maps the body velocity quantities to laws or numbers (a number holds); a quantity
+    that is not given is 0. `angles` maps joint and flap angle signals to laws or numbers.
+    `gust`: a frozen sinusoidal gust, or None; it needs a motion with no rotation (each rate 0
+    at all times), because its water axes are the body axes at t = 0 moved by the body velocity.
+    The constructor also takes the stored form (module docstring).
+    """
+
+    motion: tuple[tuple[Quantity, Law | float], ...]
+    duration_s: float
+    angles: tuple[tuple[Signal, Law | float], ...] = ()
+    gust: SineGust | None = None
+    declared_at: str = field(default="", compare=False, repr=False)
+
+    def __init__(
+        self,
+        motion: Mapping[Quantity, Law | float],
+        angles: Mapping[Signal, Law | float] | None = None,
+        *,
+        duration_s: float,
+        gust: SineGust | None = None,
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        owner = "Prescribed"
+        pairs = _motion(owner, motion, True, site)
+        duration = check_positive(owner, "duration_s", duration_s, site)
+        if gust is not None:
+            check_type(owner, "gust", gust, SineGust, site)
+            turning = [key.name for key, law in pairs if key in RATES and not is_zero(law)]
+            if turning:
+                raise refused(
+                    owner,
+                    f"rate(s) {', '.join(turning)} with a gust: a gust needs a motion with no "
+                    "rotation in stage 2a",
+                    site,
+                    keys=turning,
+                )
+        object.__setattr__(self, "motion", pairs)
+        object.__setattr__(self, "duration_s", duration)
+        object.__setattr__(self, "angles", _angles(owner, angles, True, site))
+        object.__setattr__(self, "gust", gust)
+        object.__setattr__(self, "declared_at", site)
