@@ -394,7 +394,13 @@ def test_a_leading_edge_that_does_not_settle_in_the_repeat_pass_is_refused(step_
                                                                           monkeypatch):
     """The repeat pass of the swept V foil moves a leading edge by about 6e-16 of the chord
     (round-off). With `LE_MOVE` set below that, `apply` raises with the part, the station and
-    the move."""
+    the move.
+
+    Why the limit is patched: no fixture has a leading edge that truly does not settle. On the
+    straight and the twisted fixtures the repeat pass moves the leading edge by exactly 0, and a
+    real solid that does not settle (a cut through a corner that the two passes see on
+    different sides) is not known. Setting the limit below the round-off move is the one way to
+    reach the error path with a real cut."""
     from hydrosandbox.cad import binding as binding_module
 
     monkeypatch.setattr(binding_module, "LE_MOVE", 1e-17)

@@ -12,8 +12,8 @@
   of a different part with its two ends on opposite sides of that part, each farther than 0.01
   x the panel chord from it |
 | `normals` | each normal is unit within 1e-9 and has a positive dot product with its neighbours;
-  a pair of spanwise neighbours across a station where the part bends is left out (the bend
-  limit of the station rule judges a bend) |
+  a pair of spanwise neighbours across a station where the part bends has a dot product above
+  cos(`BEND_LIMIT_RAD`) of the station rule, about -0.707; no pair is left out |
 | `step_ratio` | U dt / mean trailing ring chord is inside `step_ratio_limits` at the two ends of
   `speed_range_ms` |
 | `source_position` | the larger distance between the loft and its source surface (the two
@@ -35,6 +35,7 @@ rule instead: see its docstring.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, NamedTuple
@@ -46,7 +47,7 @@ from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
-from hydrosandbox.mesh.stations import station_frames
+from hydrosandbox.mesh.stations import BEND_LIMIT_RAD, station_frames
 
 # First settings of a mesh guard, not physics. Stage 2 measures the error over the speed range
 # and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`.
@@ -382,39 +383,55 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
 
 
 def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
-    """Each normal is unit within 1e-9 and has a positive dot product with its neighbours along
-    the span and along the chord. The value is the smallest dot product with a neighbour.
+    """Each normal is unit within 1e-9, and each pair of neighbours (along the span and along the
+    chord) has a dot product above its limit. The value is the smallest dot product of a pair.
 
-    A pair of spanwise neighbours across a station where the part bends (a station whose two
-    lateral directions differ, `station_frames`) is left out: a winglet at 90 degrees has a dot
-    of 0 there by design. The bend limit of the station rule (`BEND_LIMIT_RAD`, 135 degrees)
-    judges a bend. Each pair inside a segment and each pair along the chord is judged.
+    The limit is 0 for each pair, except for a pair of spanwise neighbours across a station
+    where the part bends (a station whose two lateral directions differ, `station_frames`).
+    Those two normals differ by the bend, which the station rule allows up to `BEND_LIMIT_RAD`
+    (135 degrees): their limit is `cos(BEND_LIMIT_RAD)`, about -0.707. So a winglet of 90 or 120
+    degrees passes, and a flipped normal next to a small bend (dot near -1) fails. No pair is
+    left out. A failure across a bend names the station and its bend angle.
     """
     n = lat.normals
     unit_error = float(np.max(np.abs(np.linalg.norm(n, axis=-1) - 1.0)))
     lateral = station_frames(part).lateral
-    bends = station_eta(part)[1:-1][
-        np.sum(lateral[1:] * lateral[:-1], axis=1) < 1.0 - _SAME_DIRECTION
-    ]
+    cosines = np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0)
+    bent = np.flatnonzero(cosines < 1.0 - _SAME_DIRECTION) + 1  # the stations that bend
+    bend_eta = station_eta(part)[bent]
     edges = lat.eta[1:-1]  # the edge between strip j and strip j + 1
-    across = (
-        np.min(np.abs(edges[:, None] - bends[None, :]), axis=1) <= SAME_ETA
-        if bends.size else np.zeros(edges.size, dtype=bool)
-    )
-    span_dots = np.sum(n[1:] * n[:-1], axis=-1)[~across].ravel()
-    dots = [span_dots, np.sum(n[:, 1:] * n[:, :-1], axis=-1).ravel()]
-    every = np.concatenate(dots)
+    station = np.full(edges.size, -1)  # the bent station at each edge, or -1
+    for k, value in zip(bent, bend_eta, strict=True):
+        station[np.abs(edges - value) <= SAME_ETA] = k
+    bend_cos = math.cos(BEND_LIMIT_RAD)
+    limits = np.where(station >= 0, bend_cos, 0.0)
+    span = np.sum(n[1:] * n[:-1], axis=-1)  # (edges, chordwise)
+    chord = np.sum(n[:, 1:] * n[:, :-1], axis=-1)
+    every = np.concatenate((span.ravel(), chord.ravel()))
     smallest = float(np.min(every)) if every.size else 1.0
-    passed = unit_error <= _UNIT_TOL and smallest > 0.0
-    left_out = int(np.count_nonzero(across))
+    span_ok = span > limits[:, None]
+    passed = unit_error <= _UNIT_TOL and bool(np.all(span_ok)) and bool(np.all(chord > 0.0))
+    at_bend = int(np.count_nonzero(station >= 0))
+    message = (
+        f"largest unit error {unit_error:.3g}, smallest dot with a neighbour {smallest:.4g}; "
+        f"{edges.size} of {edges.size} spanwise pair(s) of strips judged, {at_bend} across a bend "
+        f"against cos(bend limit) {bend_cos:.4g}, the others against 0"
+    )
+    for j in np.flatnonzero(~np.all(span_ok, axis=1) & (station >= 0)):
+        k = int(station[j])
+        angle = math.degrees(math.acos(float(cosines[k - 1])))
+        message += (
+            f"; across the bend at section {k} ({angle:.3g} degrees) the dot is "
+            f"{float(np.min(span[j])):.4g}, below {bend_cos:.4g}: a normal is flipped"
+        )
     return GateResult(
         "normals",
         lat.part,
         passed,
         smallest,
-        f"unit within {_UNIT_TOL:g}; dot with each neighbour > 0, not across a bend",
-        f"largest unit error {unit_error:.3g}, smallest dot with a neighbour {smallest:.4g}; "
-        f"{left_out} pair(s) of strips across a bend left out (the bend limit judges a bend)",
+        f"unit within {_UNIT_TOL:g}; dot with each neighbour > 0, > cos(bend limit) "
+        f"({bend_cos:.4g}) across a bend",
+        message,
     )
 
 

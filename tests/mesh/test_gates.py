@@ -11,6 +11,7 @@ import hydrosandbox as hs
 from hydrosandbox.errors import GateFailed, UnknownKeys
 from hydrosandbox.mesh import gates
 from hydrosandbox.mesh.loft import loft
+from hydrosandbox.mesh.stations import BEND_LIMIT_RAD
 
 PLAN: dict[str, Any] = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
 
@@ -409,9 +410,12 @@ def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_dista
             "goes on past f with no section on the surface of f (a cross junction: give s a section there)") in text
 
 
-# Added in the fix wave of stage 1b: the `normals` gate and the bend limit agree.
+# Added in the fix wave of stage 1b (amended): the `normals` gate and the bend limit agree. A
+# pair of spanwise neighbours across a bend is judged against cos(BEND_LIMIT_RAD); no pair is
+# left out.
 
 N0012 = hs.Airfoil.naca4("0012")
+BEND_COS = float(np.cos(BEND_LIMIT_RAD))
 
 
 def winglet(bend_deg, airfoil=N0012):
@@ -422,48 +426,86 @@ def winglet(bend_deg, airfoil=N0012):
     return hs.Foil("w", sections=tuple(hs.Section(edge, 0.12, airfoil) for edge in edges))
 
 
-def winglet_report(bend_deg):
-    foil = winglet(bend_deg)
+def meshed(foil, make=hs.mesh_unchecked):
     v = hs.Vessel("t", Small(BODY_PART, foil, SERVO))
     plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0))
-    return foil, hs.mesh_unchecked(v, plan)
+    return make(v, plan)
+
+
+def normals_row(made):
+    (row,) = [g for g in made.report.results if g.name == "normals"]
+    return row
 
 
 @pytest.mark.parametrize("bend_deg", [85, 90, 91, 100, 120, 134])
 def test_a_winglet_within_the_bend_limit_passes_every_gate(bend_deg):
-    _, made = winglet_report(bend_deg)
+    made = meshed(winglet(bend_deg))
     assert made.report.passed, made.report.table()
-    (row,) = [g for g in made.report.results if g.name == "normals"]
-    assert row.value > 0.0 and "1 pair(s) of strips across a bend left out" in row.message
+    row = normals_row(made)
+    assert row.value == pytest.approx(np.cos(np.radians(bend_deg)), abs=1e-9)
+    assert "1 across a bend" in row.message and "left out" not in row.message
 
 
-def test_a_90_degree_winglet_passes_hs_mesh():
-    foil = winglet(90)
-    v = hs.Vessel("t", Small(BODY_PART, foil, SERVO))
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0))
-    made = hs.mesh(v, plan)
-    lat = made.of(foil)
+@pytest.mark.parametrize("bend_deg", [90, 120])
+def test_a_winglet_of_90_and_120_degrees_passes_hs_mesh(bend_deg):
+    foil = winglet(bend_deg)
+    lat = meshed(foil, hs.mesh).of(foil)
     across = np.sum(lat.normals[1:] * lat.normals[:-1], axis=-1)
-    assert np.min(across) == pytest.approx(0.0, abs=1e-12)  # the pair across the corner
+    assert np.min(across) == pytest.approx(np.cos(np.radians(bend_deg)), abs=1e-9)
+    assert np.min(across) > BEND_COS
 
 
 def test_a_bend_above_the_limit_is_refused_by_the_station_rule():
     with pytest.raises(hs.InvalidDefinition, match="bend limit"):
-        winglet_report(136)
+        meshed(winglet(136))
+
+
+def curved_wing():
+    """A wing like the kitefoil: its leading edge curves down toward each tip, so that the part
+    bends a little at every inner station (2 to 8 degrees)."""
+    y = np.linspace(-0.4, 0.4, 9)
+    z = 0.3 * y**2  # down toward the tips
+    return hs.Foil("curved", tuple(hs.Section((0.0, float(a), float(b)), 0.12, N0012)
+                                   for a, b in zip(y, z, strict=True)))
+
+
+def test_a_flipped_normal_next_to_a_small_bend_fails_by_name():
+    foil = curved_wing()
+    made = meshed(foil)
+    assert made.report.passed, made.report.table()
+    lat = made.of(foil)
+    row = gates.normals(foil, lat)
+    inner = len(foil.sections) - 2
+    assert f"{lat.eta.size - 2} of {lat.eta.size - 2} spanwise pair(s) of strips judged" in row.message
+    assert f"{inner} across a bend" in row.message
+    # flip all the normals of the strip just inboard of station 2, so that only spanwise pairs fail
+    edge = float(station_eta_of(foil)[2])
+    j = int(np.argmin(np.abs(lat.eta - edge))) - 1
+    assert abs(lat.eta[j + 1] - edge) < 1e-9
+    flipped = lat.normals.copy()
+    flipped[j] *= -1.0
+    result = gates.normals(foil, dataclasses.replace(lat, normals=flipped))
+    assert not result.passed and result.value < -0.9
+    assert "across the bend at section 2" in result.message and "degrees" in result.message
+
+
+def station_eta_of(foil):
+    from hydrosandbox.mesh.plan import station_eta
+    return station_eta(foil)
 
 
 def test_a_flipped_normal_inside_a_segment_of_a_winglet_still_fails():
-    foil, made = winglet_report(90)
-    lat = made.of(foil)
+    foil = winglet(90)
+    lat = meshed(foil).of(foil)
     flipped = lat.normals.copy()
     flipped[1, 1] *= -1.0  # strip 1 is inside the first segment
     assert lat.eta[2] < 0.5
     result = gates.normals(foil, dataclasses.replace(lat, normals=flipped))
     assert not result.passed and result.value < -0.9
-    # a straight foil has no bend: no pair is left out
+    # a straight foil has no bend: every pair against 0
     straight = hs.Foil("s", (hs.Section((0.0, -0.4, 0.0), 0.12, N0012),
                              hs.Section((0.0, 0.0, 0.0), 0.12, N0012),
                              hs.Section((0.0, 0.4, 0.0), 0.12, N0012)))
     v, plan = lone_foil(straight)
     row = gates.normals(straight, hs.mesh_unchecked(v, plan).of(straight))
-    assert row.passed and "0 pair(s)" in row.message
+    assert row.passed and "0 across a bend" in row.message

@@ -50,7 +50,7 @@
   "elevator: a flap of the stabiliser, hinge at 0.65 chord, from y = -0.08471 m to +0.08471 m (kitefoil.py:109-112). hydrosandbox2 gives a straight hinge line at 64.8 % to 66.7 % of the chord and a blending band of 0.006 m; hs has one hinge fraction per foil and no band. Time constant 0.02 s, assumed (servo.py:353-364, 'UNMEASURED'); limits 0 to 20 degrees, the interval of the added-mass schedule of hydrosandbox2 (servo.py:350-354, 373-376), not a measured stop. A positive angle moves the trailing edge down in both projects.",
   "Axes: +y of the file is starboard, as in the earlier projects; the craft is symmetric, so the file cannot show which side is starboard.",
   "mast: from z -0.8995 m (0.5 mm below the board plate) to z -0.003 m (0.5 mm above the flat foot face of the solid, inside the fuselage). The mast stands on the fuselage, 24.7 mm aft of the trailing edge of the front wing, so no station is set by the front wing; the junction_clearance gate passes.",
-  "No point of a part was left out of its deviation: each part has a station at each corner of its planform, so its loft follows the CAD surface inside the fuselage too."
+  "Between its two end sections no point of a part was left out of its deviation: each part has a station at each corner of its planform, so its loft follows the CAD surface there, inside the fuselage too. The CAD surface outside the two end sections (the rounded tips, the board plate on the mast) is not in the coverage: uncovered_max_m of each part measures it, and no gate judges it."
  ],
  "sources": [
   {

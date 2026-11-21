@@ -50,6 +50,17 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
             assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
 
 
+def test_the_normals_gate_judges_every_spanwise_pair_of_the_wing(saved, made):
+    """Each station of the wing bends a little (the tips curve down): the gate judges every
+    spanwise pair of strips (17 of 17), those across a bend against cos(bend limit); no pair is
+    left out."""
+    lat = made.of(saved.vessel.parts.front_wing)
+    assert lat.eta.size - 2 == 17
+    (row,) = [r for r in made.report.results if r.name == "normals" and r.part == "front_wing"]
+    assert row.passed and "17 of 17 spanwise pair(s) of strips judged" in row.message
+    assert "left out" not in row.message
+
+
 def test_reference_numbers(saved):
     p = saved.vessel.parts
     wing = np.array([s.le_m for s in p.front_wing.sections])

@@ -449,9 +449,11 @@ def import_report(
             "station is set by the front wing; the junction_clearance gate passes."
         ),
         (
-            "No point of a part was left out of its deviation: each part has a station at each "
-            "corner of its planform, so its loft follows the CAD surface inside the fuselage "
-            "too."
+            "Between its two end sections no point of a part was left out of its deviation: "
+            "each part has a station at each corner of its planform, so its loft follows the "
+            "CAD surface there, inside the fuselage too. The CAD surface outside the two end "
+            "sections (the rounded tips, the board plate on the mast) is not in the coverage: "
+            "uncovered_max_m of each part measures it, and no gate judges it."
         ),
     ]
     # The file that the session cut (`deviation` refused another SHA-256), its path from the root
