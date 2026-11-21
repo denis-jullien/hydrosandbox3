@@ -54,7 +54,14 @@
       "dt_s": 0.005,
       "rings": 239,
       "speed_ms": 4.0,
-      "step_time_s": 0.0904573306208,
+      "step_time_conditions": {
+        "items_of_the_run": [
+          "craft"
+        ],
+        "load_average_1min_at_start": 7.71142578125,
+        "workers": 1
+      },
+      "step_time_s": 0.101994240948,
       "total_wrench_body": [
         3.33242393496,
         -0.0268150255124,
@@ -94,7 +101,14 @@
       "dt_s": 0.005,
       "rings": 182,
       "speed_ms": 6.0,
-      "step_time_s": 0.0941052187758,
+      "step_time_conditions": {
+        "items_of_the_run": [
+          "craft"
+        ],
+        "load_average_1min_at_start": 7.71142578125,
+        "workers": 1
+      },
+      "step_time_s": 0.111328107904,
       "total_wrench_body": [
         22.5447892653,
         -0.000150699412449,

@@ -45,6 +45,7 @@ def test_paraview_reads_the_result(result, tmp_path):
             "print(d.GetNumberOfCells(), "
             "sum(math.isnan(g.GetValue(i)) for i in range(g.GetNumberOfTuples())))")
     out = subprocess.run(["pvpython", "-c", code], capture_output=True, text=True, timeout=120)  # noqa: PLW1510
+    assert out.returncode == 0, out.stderr
     cells, nans = out.stdout.strip().splitlines()[-1].split()
     assert int(cells) == result.fields.gamma.size
     assert int(nans) == 0

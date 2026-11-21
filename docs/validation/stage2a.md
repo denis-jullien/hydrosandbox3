@@ -8,7 +8,7 @@ Values declared, no band (design 19.2 and 19.7, "Records with no band"). hydrosa
 
 Rectangular wing of aspect ratio 6, 16 strips of equal width (no tip inset), chordwise N = 2, 3, 4, 8, 16, `dt = c / (N U)`, wake 30 chords, `hs.mesh` (the gates pass). Steady: captive at an incidence of 4 degrees (`lift_drag`, on the area 6 c^2). Heave: k = 0.20, body heave velocity `U sin(4 deg) + U tan(1 deg) sin(w t)`, surge `U cos(4 deg)`; the body does not turn, so the lift is `-Fz` of the body. Pitch: k = 0.20, `theta = 4 deg + 1 deg sin(w t)` about the quarter chord (the body origin); the lift is `lift_drag` (normal to the velocity of the body origin, which stays on the flight path). First harmonic of the last of 3 periods; the phase is against the motion law `sin(w t)`.
 
-Each value is compared with the 16-ring value and with the value extrapolated to 1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation assumes first-order convergence in 1/N, which the 2-D heave case shows (table 3b).
+Each value is compared with the 16-ring value and with the value extrapolated to 1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation is an assumption: first-order convergence in 1/N. Table 3b shows first order for the 2-D heave case at `te_fraction` 0.25 only; at 0.2 (the setting of items 1 and 2) the error falls faster than first order. In item 1 the change of the lift amplitude from N = 2 to 4, 4 to 8 and 8 to 16 is: heave 2.0385, 0.9363, 0.4044 N (ratios 2.18, 2.32); pitch 1.8149, 0.8788, 0.3891 N (ratios 2.07, 2.26). A ratio of 2 is first order, 4 second order.
 
 | Quantity | N | Value | From N = 16 | From extrapolated |
 |---|---|---|---|---|
@@ -133,7 +133,9 @@ Largest: 2.1196 at U t / c = 0 (the added-mass part of the step).
 
 `hs.Project.load("vessels/<craft>/project")`, `hs.mesh` with its import report, `hs.Config(dt_s=project.plan.dt_s)`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
 
-### kitefoil: 4 m/s, dt 5 ms, 239 rings, step time 90.5 ms
+### kitefoil: 4 m/s, dt 5 ms, 239 rings, step time 102.0 ms
+
+Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 7.7 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
@@ -142,7 +144,9 @@ Largest: 2.1196 at U t / c = 0 (the added-mass part of the step).
 | stabiliser | -0.0257 | 0.0003268 | 18 | -6.756e-05 | 9.088 | -0.0001715 |
 | total | 3.332 | -0.02682 | -195.7 | -0.01536 | 12.46 | 0.006638 |
 
-### minipoc: 6 m/s, dt 5 ms, 182 rings, step time 94.1 ms
+### minipoc: 6 m/s, dt 5 ms, 182 rings, step time 111.3 ms
+
+Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 7.7 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
@@ -157,7 +161,7 @@ Largest: 2.1196 at U t / c = 0 (the added-mass part of the step).
 
 ## 7. Cross-check with Ptera Software
 
-Ptera Software 5.1.0 (MIT; PyPI `pterasoftware`), an independent unsteady ring vortex lattice, in the development-only pixi environment `crosscheck`. Rectangular wing of aspect ratio 6, 8 x 16 rings of equal spacing in the two directions, no tip inset, the camber line of a NACA 0012 (flat), chord 0.1 m, 6 m/s, `dt = c / (N U)`, incidence 4 degrees, a prescribed wake, Kutta-Joukowski loads. The lift is normal to the mean flight path, the induced drag along it (Ptera: `-forces_W[2]`, `-forces_W[0]`; ours: `lift_drag` with the mean velocity). Ours runs at `te_fraction` 0.25 (the value of the Ptera source) and 0.2 (our default). `ptera` uses the defaults of Ptera for its vortex core. `ptera_without_core` is a diagnostic run of Ptera with its initial vortex core radius set to 1e-12 m (a wrapper of a private method) and `nu` 1e-12 m^2/s; the Squire term of the core growth stays; not the published code.
+Ptera Software 5.1.0 (MIT; PyPI `pterasoftware`), an independent unsteady ring vortex lattice, in the development-only pixi environment `crosscheck`. Rectangular wing of aspect ratio 6, 8 x 16 rings of equal spacing in the two directions, no tip inset, the camber line of a NACA 0012 (flat), chord 0.1 m, 6 m/s, `dt = c / (N U)`, incidence 4 degrees, a prescribed wake, Kutta-Joukowski loads. The lift is normal to the mean flight path, the induced drag along it (Ptera: `-forces_W[2]`, `-forces_W[0]`; ours: `lift_drag` with the mean velocity). Ours runs at `te_fraction` 0.25 (the value of the Ptera source) and 0.2 (our default). `ptera` uses the defaults of Ptera for its vortex core: the growth of the core uses the default kinematic viscosity of Ptera, 1.506e-5 m^2/s (air), with the water density of the case, so this run is not a water case. `ptera_without_core` is a diagnostic run of Ptera with its initial vortex core radius set to 1e-12 m (a wrapper of a private method) and `nu` 1e-12 m^2/s; the Squire term of the core growth stays; not the published code.
 
 ### 7a. Steady
 
@@ -187,6 +191,8 @@ Ours over Ptera minus 1, at each step: the largest from 1 chord of travel (at U 
 | ours_te_0.25 against ptera_without_core | +3.56 % at 1 | +0.64 % | +8.69 % at 1 | +1.21 % |
 | ours_te_0.2 against ptera | -2.40 % at 20 | -2.40 % | -4.13 % at 20 | -4.13 % |
 | ours_te_0.2 against ptera_without_core | +2.36 % at 1 | +0.64 % | +7.55 % at 1 | +1.21 % |
+
+At the end the lift of `ours_te_0.25` is -2.39 % from `ptera` and +0.64 % from `ptera_without_core`; the induced drag -4.13 % and +1.21 %. The vortex core of Ptera explains most of the lift difference; a residual stays. At 20 chords the lift of `ptera` is +2.29 % from the steady lift of Ptera and that of `ptera_without_core` -0.79 %. Candidates for the residual, not measured: the loads of the trailing-edge ring (7d, Loads), the place of the first wake row, the first step, and the Squire term of the core that stays in the diagnostic run.
 
 ### 7c. Heave, k = 0.20
 

@@ -543,6 +543,7 @@ def run_record(items: Sequence[str], workers: int) -> None:
     """Run the cases of `items` in `workers` processes and write them into the record file. The
     file keeps the items that this run does not make."""
     made: dict[str, Any] = {item: {} for item in items}
+    load_1min = os.getloadavg()[0]
     start = time.perf_counter()
     with ProcessPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(_timed, function, arguments): key
@@ -556,6 +557,10 @@ def run_record(items: Sequence[str], workers: int) -> None:
             for part in key[:-1]:
                 place = place.setdefault(part, {})
             place[key[-1]] = values
+    for values in made.get("craft", {}).values():
+        values["step_time_conditions"] = {
+            "workers": workers, "items_of_the_run": list(items),
+            "load_average_1min_at_start": load_1min}
     # Read the file at the end: the cross-check can write its part while the cases run.
     record = json.loads(RECORD_FILE.read_text()) if RECORD_FILE.exists() else {}
     record.update(made)
@@ -626,6 +631,21 @@ _CAMBER = (
 )
 
 
+def _halving(item: dict[str, Any]) -> str:
+    """What the data of item 1 show about the order: the change of the heave and pitch lift
+    amplitudes between N = 2, 4, 8, 16 and the ratio of two changes in a row."""
+    parts = []
+    for case in ("heave", "pitch"):
+        values = [item[case][n]["amplitude_n"] for n in ("2", "4", "8", "16")]
+        steps = [values[k] - values[k + 1] for k in range(3)]
+        ratios = [steps[k] / steps[k + 1] for k in range(2)]
+        parts.append(
+            f"{case} {', '.join(f'{v:.4f}' for v in steps)} N (ratios "
+            f"{', '.join(f'{r:.2f}' for r in ratios)})")
+    return ("In item 1 the change of the lift amplitude from N = 2 to 4, 4 to 8 and 8 to 16 is: "
+            + "; ".join(parts) + ". A ratio of 2 is first order, 4 second order.")
+
+
 def _resolution_section(record: dict[str, Any]) -> list[str]:
     lines = [
         "## 1. Chordwise ring count, flat wing",
@@ -641,8 +661,10 @@ def _resolution_section(record: dict[str, Any]) -> list[str]:
         "law `sin(w t)`."),
         "",
         ("Each value is compared with the 16-ring value and with the value extrapolated to "
-        "1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation assumes first-order "
-        "convergence in 1/N, which the 2-D heave case shows (table 3b)."),
+        "1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation is an assumption: "
+        "first-order convergence in 1/N. Table 3b shows first order for the 2-D heave case at "
+        "`te_fraction` 0.25 only; at 0.2 (the setting of items 1 and 2) the error falls faster "
+        f"than first order. {_halving(record['resolution'])}"),
         "",
     ]
     rows = [row for label, values, unit, phase in _quantities(record["resolution"], _RESOLUTION)
@@ -775,10 +797,43 @@ def _craft_section(record: dict[str, Any]) -> list[str]:
             f"ms, {craft_values['rings']} rings, step time "
             f"{craft_values['step_time_s'] * 1e3:.1f} ms"),
             "",
+            _conditions(craft_values.get("step_time_conditions")),
+            "",
             *_table(("Part", "Fx", "Fy", "Fz", "Mx", "My", "Mz"), rows),
             "",
         ]
     return lines
+
+
+def _conditions(conditions: dict[str, Any] | None) -> str:
+    """The conditions of the measure of a step time."""
+    if conditions is None:
+        return "Step time measured with no record of its conditions."
+    return (f"Step time measured in a run of the items {', '.join(conditions['items_of_the_run'])} "
+            f"with {conditions['workers']} worker process(es), at a load average (1 min) of "
+            f"{conditions['load_average_1min_at_start']:.1f} at the start of the run.")
+
+
+def _residual(check: dict[str, Any]) -> str:
+    """The part of the end difference that the vortex core of Ptera explains, and what stays."""
+    first = f"ours_te_{check['settings']['te_fractions'][0]:g}"
+    stock = check["impulsive_differences"][f"{first}_against_ptera"]
+    bare = check["impulsive_differences"][f"{first}_against_ptera_without_core"]
+    steady = check["steady"]["ptera"]["lift_coefficient"]
+
+    def end(name: str) -> float:
+        return check["impulsive"][name]["lift_coefficient"][-1] / steady - 1.0
+
+    return (
+        f"At the end the lift of `{first}` is {_pct(stock['lift_end'])} from `ptera` and "
+        f"{_pct(bare['lift_end'])} from `ptera_without_core`; the induced drag "
+        f"{_pct(stock['induced_drag_end'])} and {_pct(bare['induced_drag_end'])}. The vortex "
+        "core of Ptera explains most of the lift difference; a residual stays. At 20 chords "
+        f"the lift of `ptera` is {_pct(end('ptera'))} from the steady lift of Ptera and that of "
+        f"`ptera_without_core` {_pct(end('ptera_without_core'))}. Candidates for the residual, "
+        "not measured: the loads of the trailing-edge ring (7d, Loads), the place of the first "
+        "wake row, the first step, and the Squire term of the core that stays in the diagnostic "
+        "run.")
 
 
 def _crosscheck_section(record: dict[str, Any]) -> list[str]:
@@ -797,7 +852,9 @@ def _crosscheck_section(record: dict[str, Any]) -> list[str]:
         "`-forces_W[2]`, `-forces_W[0]`; ours: `lift_drag` with the mean velocity). Ours runs "
         f"at `te_fraction` {settings['te_fractions'][0]:g} (the value of the Ptera source) and "
         f"{settings['te_fractions'][1]:g} (our default). `ptera` uses the defaults of "
-        "Ptera for its vortex core. `ptera_without_core` is a diagnostic run of Ptera with "
+        "Ptera for its vortex core: the growth of the core uses the default kinematic "
+        "viscosity of Ptera, 1.506e-5 m^2/s (air), with the water density of the case, so this "
+        "run is not a water case. `ptera_without_core` is a diagnostic run of Ptera with "
         "its initial vortex core radius set to 1e-12 m (a wrapper of a private method) and "
         "`nu` 1e-12 m^2/s; the Squire term of the core growth stays; not the published code."),
         "",
@@ -828,6 +885,8 @@ def _crosscheck_section(record: dict[str, Any]) -> list[str]:
         "and at the end (20 chords):"),
         "",
         *_table(("Pair", "CL largest", "CL end", "CDi largest", "CDi end"), rows),
+        "",
+        _residual(check),
         "",
         "### 7c. Heave, k = 0.20",
         "",
