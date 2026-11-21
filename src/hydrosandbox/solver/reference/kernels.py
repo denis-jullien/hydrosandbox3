@@ -51,6 +51,61 @@ def ring_velocity(points: ArrayLike, corners: ArrayLike) -> NDArray[np.float64]:
     return v.reshape(v.shape[0], ring.shape[0], 4, 3).sum(axis=2)
 
 
+PAIRS_PER_CHUNK = 30_000
+"""The number of (point, ring) pairs in one chunk of `induced_velocity`. About 25 temporary
+arrays of shape (P, Q, 4) are alive in a chunk, 32 bytes for each pair and array: 30,000 pairs
+use about 25 MB. This size is also the fastest on the development machine (the arrays stay
+near the cache); 200,000 pairs is 1.6 times slower. The result does not depend on it (except
+for round-off of the sum)."""
+
+_NEXT = np.array([1, 2, 3, 0])
+_NEXT.setflags(write=False)
+
+
+def induced_velocity(
+    points: ArrayLike, corners: ArrayLike, gamma: ArrayLike
+) -> NDArray[np.float64]:
+    """Velocity at `points` (P, 3) of all rings `corners` (Q, 4, 3) with circulation `gamma`
+    (Q,): (P, 3).
+
+    The same Biot-Savart law and cut-off as `ring_velocity` (katz1991 Eq. 10.115, `CUTOFF`),
+    summed over the rings. The four segments of a ring share its four corners: the distance
+    from a point to each corner is computed once, and the components are separate arrays. The
+    rings are added in chunks of `PAIRS_PER_CHUNK` pairs (a loop over chunks, not over rings).
+    """
+    p = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    ring = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
+    strength = np.asarray(gamma, dtype=np.float64).reshape(-1)
+    size = max(1, PAIRS_PER_CHUNK // max(1, len(p)))
+    velocity = np.zeros_like(p)
+    for first in range(0, len(ring), size):
+        corner = ring[first : first + size]
+        # r0 of each segment (corner k to corner k + 1) and the cut-off limit of |r1 x r2|^2.
+        r0 = corner[:, _NEXT] - corner
+        limit = (CUTOFF * np.sum(r0 * r0, axis=-1)) ** 2
+        # r1 for each point, ring and corner (P, Q, 4), one array for each component; r2 is r1
+        # of the next corner.
+        r1 = [p[:, k, None, None] - corner[None, :, :, k] for k in range(3)]
+        size_1 = np.sqrt(r1[0] * r1[0] + r1[1] * r1[1] + r1[2] * r1[2])
+        # A point at a corner: r1 = 0, so r1 x r2 = 0 and the segment is in the cut-off.
+        size_1[size_1 == 0.0] = 1.0
+        unit = [r1[k] / size_1 for k in range(3)]
+        r2 = [r1[k][..., _NEXT] for k in range(3)]
+        normal = [
+            r1[1] * r2[2] - r1[2] * r2[1],
+            r1[2] * r2[0] - r1[0] * r2[2],
+            r1[0] * r2[1] - r1[1] * r2[0],
+        ]
+        normal_2 = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]
+        along = sum(r0[None, :, :, k] * (unit[k] - unit[k][..., _NEXT]) for k in range(3))
+        near = normal_2 <= limit[None]
+        factor = np.where(near, 0.0, along / (4.0 * np.pi * np.where(near, 1.0, normal_2)))
+        factor *= strength[None, first : first + size, None]
+        for k in range(3):
+            velocity[:, k] += np.einsum("pqc,pqc->p", factor, normal[k])
+    return velocity
+
+
 def assemble(collocation: ArrayLike, normals: ArrayLike, corners: ArrayLike) -> NDArray[np.float64]:
     """a[k, l] = velocity at collocation k of ring l with unit gamma, dot normals[k]
     (katz1991 Eq. 13.143a). Shape (R, R)."""

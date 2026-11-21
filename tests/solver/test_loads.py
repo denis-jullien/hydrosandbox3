@@ -96,3 +96,16 @@ def test_loads_arrays_are_read_only():
                    out.total_wrench):
         with pytest.raises(ValueError, match="read-only"):
             values[0] = 0.0
+
+
+def test_velocity_of_the_segment_middles_is_subtracted_from_the_onset():
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    moving = np.tile([0.3, -0.1, 0.2], (len(lay.seg_plus), 1))
+    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0,
+                middle_velocity=moving)
+    same = loads(lay, geo, gamma, np.zeros_like(gamma), lambda points: onset_at(points) - moving,
+                 wake, gamma[lay.te_ring], 1025.0)
+    np.testing.assert_allclose(out.segment_force_n, same.segment_force_n, rtol=1e-14, atol=1e-12)
+    assert not np.allclose(out.segment_force_n, loads(
+        lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0
+    ).segment_force_n)

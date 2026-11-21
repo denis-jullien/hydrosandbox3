@@ -5,7 +5,9 @@ from helpers import plate as _plate
 import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import (
+    PAIRS_PER_CHUNK,
     assemble,
+    induced_velocity,
     ring_velocity,
     segment_velocity,
     solve_steady,
@@ -41,6 +43,20 @@ def test_a_point_on_a_segment_line_gets_no_velocity_from_it():
     v = segment_velocity(np.array([[0.0, 0.5, 0.0], [0.0, 2.0, 0.0]]),
                          np.array([[0.0, 0.0, 0.0]]), np.array([[0.0, 1.0, 0.0]]))
     assert np.all(v == 0.0) and np.all(np.isfinite(v))
+
+
+def test_induced_velocity_is_the_sum_of_ring_velocity_over_chunks():
+    # more than one chunk, a point at a corner and a point on the line of a segment
+    rng = np.random.default_rng(5)
+    rings = 2 * PAIRS_PER_CHUNK // 40 + 7
+    corners = rng.uniform(-1.0, 1.0, (rings, 4, 3))
+    points = rng.uniform(-1.0, 1.0, (40, 3))
+    points[0] = corners[3, 2]
+    points[1] = 0.3 * corners[5, 0] + 0.7 * corners[5, 1]
+    gamma = rng.uniform(-1.0, 1.0, rings)
+    expected = np.einsum("pqx,q->px", ring_velocity(points, corners), gamma)
+    np.testing.assert_allclose(induced_velocity(points, corners, gamma), expected,
+                               rtol=0.0, atol=1e-12 * np.abs(expected).max())
 
 
 def test_far_field_of_a_ring_is_a_dipole():

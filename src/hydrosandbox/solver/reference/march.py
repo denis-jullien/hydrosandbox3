@@ -1,0 +1,337 @@
+"""The time march of the reference solver, with the ring wake of `katz1991` §13.12.
+
+One step has six phases, in this order (the phase table of `reference/__init__.py`):
+
+1. `geometry`: `Layout.geometry` at the angles of the step, and the onset at the collocation
+   points (`collocation_onset`).
+2. `wake_advance`: the wake rings move with the onset of the body motion; the aft corners of the
+   trailing-edge rings go to `te_fraction` of the path of the trailing edge in one step; a new
+   wake row is made behind them (`katz1991` Eq. 13.142); rows that are too far are dropped.
+3. `assemble`: the influence matrix of the bound rings with the new aft corners (`katz1991` Eq.
+   13.143a), and its inverse. Used again when no joint angle and no aft corner changed. The aft
+   end of each chordwise bound segment of the last row moves onto the side of its ring
+   (`_on_the_ring_sides`), because the new aft corners are not in the plane of the panel.
+4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
+5. `solve`: `gamma = inverse @ right side`.
+6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69).
+
+Onset: the velocity of a point `r` of the body relative to the water is
+`nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
+
+The wake moves with the onset of the body motion only: no gust and no induced part (the linear
+wake of `walree1999`; roll-up is for the particle wake of stage 2b). The aft corners of the
+trailing-edge rings use the same onset: `te_node + te_fraction * dt_s * onset_of_body(te_node)`.
+
+Wake ring corners: the corner order of `kernels.straight_wake`. The newest row is
+`[aft corner 3 now, aft corner 2 now, aft corner 2 of the last step, aft corner 3 of the last
+step]` (the corners of the last step after their move). Its leading segment runs opposite to
+the aft segment of its trailing-edge ring, and its aft segment runs opposite to the leading
+segment of the older row behind it.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from functools import partial
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox.handles import Signal
+from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.reference.kernels import assemble, induced_velocity
+from hydrosandbox.solver.reference.loads import loads
+
+
+@dataclass(frozen=True, eq=False)
+class MarchInput:
+    """Arrays over the N steps of a run, made by the simulator from a case.
+
+    - `nu` (N, 6): the body velocities u, v, w (m/s) and p, q, r (rad/s) at each step.
+    - `angles` (N,): the joint and flap angles (rad) at each step; a missing angle is 0.
+    - `gust`: `gust(points_body (P, 3), time_s) -> (P, 3)`, the velocity of the water in body
+      axes, or None.
+    """
+
+    nu: NDArray[np.float64]
+    angles: tuple[Mapping[Signal, float], ...]
+    gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None
+
+
+@dataclass(frozen=True, eq=False)
+class MarchOutput:
+    """The result of `march`: K <= N steps done, R rings, S strips, W wake rings.
+
+    - `time_s` (K,): `n * dt_s`.
+    - `gamma` (K, R), m^2/s. `part_wrench` (K, parts, 6), N and N m about the body origin.
+      `strip_force_n` (K, S, 3).
+    - `wake_corners` (W, 4, 3), `wake_gamma` (W,): the wake at the last step, by row, the newest
+      row first; in a row, one ring for each strip.
+    - `geometry`: the geometry of the last step, with the aft corners of the trailing-edge rings
+      of the march. If no step was done: `Layout.geometry()` at zero angles.
+    - `health`: one line for each event, in step order.
+    """
+
+    time_s: NDArray[np.float64]
+    gamma: NDArray[np.float64]
+    part_wrench: NDArray[np.float64]
+    strip_force_n: NDArray[np.float64]
+    wake_corners: NDArray[np.float64]
+    wake_gamma: NDArray[np.float64]
+    geometry: Geometry
+    health: tuple[str, ...]
+
+
+def onset_of_body(nu: NDArray[np.float64], points: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The onset of the body motion at `points` (..., 3): `-(nu[:3] + nu[3:] x points)`."""
+    return -(nu[:3] + np.cross(nu[3:], points))
+
+
+def collocation_onset(
+    geometry: Geometry,
+    onset: NDArray[np.float64],
+    point_velocity: NDArray[np.float64],
+    flap_rate: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Phase `geometry`: the fluid velocity relative to each collocation point (R, 3), without
+    the induced part.
+
+    `onset` (R, 3): the onset of the body motion plus the gust at the collocation points.
+    `point_velocity` (R, 3): the velocity of each collocation point relative to the body (the
+    motion of its group): it is subtracted. `flap_rate` (R,): the rate of the flap angle of the
+    ring, 0 for a ring with no flap.
+
+    Flap rule: a growing positive flap angle moves the surface behind the hinge toward the lower
+    side (`-normals`) at `flap_rate * flap_arm_m`. The water then meets the surface as if it
+    came from the lower side: the onset gets `+flap_rate * flap_arm_m` along
+    `normals_kinematic`, and the lift grows while the flap moves.
+    """
+    flap = (flap_rate * geometry.flap_arm_m)[:, None] * geometry.normals_kinematic
+    return onset - point_velocity + flap
+
+
+def wake_advance(
+    wake_corners: NDArray[np.float64], nu: NDArray[np.float64], dt_s: float
+) -> NDArray[np.float64]:
+    """Phase `wake_advance`: each wake point (..., 3) moved by `dt_s` times the onset of the body
+    motion at that point."""
+    return wake_corners + dt_s * onset_of_body(nu, wake_corners)
+
+
+def right_side(
+    geometry: Geometry,
+    onset: NDArray[np.float64],
+    wake_corners: NDArray[np.float64],
+    wake_gamma: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Phase `right_side` (`katz1991` Eq. 13.145): `-(onset . normals_kinematic + wake velocity
+    . normals)` at each collocation point, (R,). All wake rings are on the right side."""
+    wake = induced_velocity(geometry.collocation, wake_corners, wake_gamma)
+    return -(
+        np.sum(onset * geometry.normals_kinematic, axis=1)
+        + np.sum(wake * geometry.normals, axis=1)
+    )
+
+
+def _on_the_ring_sides(layout: Layout, geometry: Geometry) -> Geometry:
+    """`geometry` with the aft end of each chordwise bound segment of the last row moved onto
+    the side of its trailing-edge ring: to the point of the side (front corner to the aft
+    corner of the march) that is nearest to the trailing-edge node.
+
+    Reason: the aft corners of the march are not in the plane of the last panel (they follow the
+    onset), so the side of the ring is not on the line from the front corner to the
+    trailing-edge node. The middle of a segment on that line is then near the side of its own
+    ring but not on it, and the cut-off (`kernels.CUTOFF`) does not remove the velocity of that
+    side: a false velocity of about `gamma / (4 pi d)` at a distance d of a fraction of a
+    millimetre. On the side, the bound segment and the shed piece behind it are the ring side
+    again (the identity of `Layout`: bound segments plus shed pieces are the rings). With the
+    aft corners in the plane of the panel, the point is the trailing-edge node.
+    """
+    rings = len(layout.ring_part)
+    chordwise = np.arange(len(layout.seg_plus)) >= rings
+    last_row = chordwise & np.isin(layout.seg_plus, layout.te_ring)
+    ring = geometry.corners[layout.seg_plus[last_row]]
+    start, end = geometry.seg_start[last_row], geometry.seg_end[last_row]
+    # A segment that runs toward the stern (corner 1 to corner 2) ends at the trailing edge; one
+    # that runs toward the bow (corner 3 to corner 0) starts there.
+    aft_end = np.sum((end - start) * (ring[:, 3] - ring[:, 0]), axis=1) > 0.0
+    front = np.where(aft_end[:, None], start, end)
+    node = np.where(aft_end[:, None], end, start)
+    corner = np.where(aft_end[:, None], ring[:, 2], ring[:, 3])
+    side = (corner - front) / np.linalg.norm(corner - front, axis=1, keepdims=True)
+    point = front + np.sum((node - front) * side, axis=1, keepdims=True) * side
+    seg_start, seg_end = geometry.seg_start.copy(), geometry.seg_end.copy()
+    seg_start[np.flatnonzero(last_row)[~aft_end]] = point[~aft_end]
+    seg_end[np.flatnonzero(last_row)[aft_end]] = point[aft_end]
+    seg_start.setflags(write=False)
+    seg_end.setflags(write=False)
+    return dataclasses.replace(geometry, seg_start=seg_start, seg_end=seg_end)
+
+
+def _not_finite(values: NDArray[np.float64]) -> bool:
+    return not bool(np.all(np.isfinite(values)))
+
+
+def _onset_at(
+    points: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None,
+    time_s: float,
+) -> NDArray[np.float64]:
+    """The onset of the body motion plus the gust at `points` (P, 3)."""
+    body = onset_of_body(nu, points)
+    if gust is None:
+        return body
+    return body + np.asarray(gust(points, time_s), dtype=np.float64).reshape(points.shape)
+
+
+def march(
+    layout: Layout,
+    inputs: MarchInput,
+    *,
+    dt_s: float,
+    te_fraction: float,
+    wake_length_m: float,
+    density_kgm3: float,
+) -> MarchOutput:
+    """March the N steps of `inputs` at the time step `dt_s` (module docstring).
+
+    `te_fraction`: the part of the path of the trailing edge in one step at which the aft
+    corners of the trailing-edge rings are put (`katz1991` §13.12: 0.2 to 0.3). A wake row is
+    dropped when all its leading points are farther than `wake_length_m` from their
+    trailing-edge nodes; the rows behind it are dropped too.
+
+    A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
+    made, and `health` gets `"step <n>: no forward motion, no wake shed"`. A value that is not
+    finite in `nu`, in an angle or in `gamma`: the march stops, returns the steps before it, and
+    `health` gets `"step <n>: fault, not a number in <what>"`.
+    """
+    nu_all = np.asarray(inputs.nu, dtype=np.float64).reshape(-1, 6)
+    steps = len(nu_all)
+    strips = len(layout.te_ring)
+    te_ring = layout.te_ring
+
+    # The wake: preallocated for N rows, the newest row at index `first`, rows to `last`.
+    rows = np.zeros((steps, strips, 4, 3))
+    row_gamma = np.zeros((steps, strips))
+    first = last = steps
+
+    times: list[float] = []
+    gammas: list[NDArray[np.float64]] = []
+    wrenches: list[NDArray[np.float64]] = []
+    strip_forces: list[NDArray[np.float64]] = []
+    health: list[str] = []
+    geometry = layout.geometry()
+
+    last_geometry: Geometry | None = None
+    last_flap = np.zeros(len(layout.flap_signals))
+    last_aft: NDArray[np.float64] | None = None
+    last_gamma = np.zeros(len(layout.ring_part))
+    key: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None
+    inverse = np.zeros((0, 0))
+
+    for n in range(steps):
+        time_s = n * dt_s
+        nu = nu_all[n]
+        angles = inputs.angles[n]
+        if _not_finite(nu):
+            health.append(f"step {n}: fault, not a number in nu")
+            break
+        if _not_finite(np.array([float(v) for v in angles.values()], dtype=np.float64)):
+            health.append(f"step {n}: fault, not a number in angles")
+            break
+        onset_at = partial(_onset_at, nu=nu, gust=inputs.gust, time_s=time_s)
+
+        # 1. geometry
+        moved = layout.geometry(angles)
+        flap = np.array([float(angles.get(s, 0.0)) for s in layout.flap_signals])
+        if last_geometry is None:
+            point_velocity = np.zeros_like(moved.collocation)
+            middle_velocity = np.zeros_like(moved.seg_start)
+            flap_rate = np.zeros_like(flap)
+        else:
+            point_velocity = (moved.collocation - last_geometry.collocation) / dt_s
+            middle_velocity = (
+                moved.seg_start + moved.seg_end - last_geometry.seg_start - last_geometry.seg_end
+            ) / (2.0 * dt_s)
+            flap_rate = (flap - last_flap) / dt_s
+        onset = collocation_onset(
+            moved,
+            onset_at(moved.collocation),
+            point_velocity,
+            np.append(flap_rate, 0.0)[layout.ring_flap],
+        )
+
+        # 2. wake_advance (a new array: the stored wake changes only when the step is done)
+        forward = bool(nu[0] > 0.0)
+        shed = False
+        wake_rows = wake_advance(rows[first:last], nu, dt_s)
+        wake_row_gamma = row_gamma[first:last]
+        if forward:
+            aft = moved.te_nodes + te_fraction * dt_s * onset_of_body(nu, moved.te_nodes)
+        else:
+            aft = moved.te_nodes.copy()
+            health.append(f"step {n}: no forward motion, no wake shed")
+        if forward and last_aft is not None:
+            shed = True
+            behind = wake_advance(last_aft, nu, dt_s)
+            newest = np.stack((aft[:, 0], aft[:, 1], behind[:, 1], behind[:, 0]), axis=1)
+            wake_rows = np.concatenate((newest[None], wake_rows))
+            wake_row_gamma = np.concatenate((last_gamma[te_ring][None], wake_row_gamma))
+        distance = np.linalg.norm(wake_rows[:, :, :2] - moved.te_nodes[None], axis=-1)
+        far = np.flatnonzero(distance.min(axis=(1, 2)) > wake_length_m)
+        if far.size:
+            wake_rows, wake_row_gamma = wake_rows[: far[0]], wake_row_gamma[: far[0]]
+        wake_corners = wake_rows.reshape(-1, 4, 3)
+        wake_gamma = wake_row_gamma.reshape(-1)
+
+        # 3. assemble
+        corners = moved.corners.copy()
+        corners[te_ring, 2] = aft[:, 1]
+        corners[te_ring, 3] = aft[:, 0]
+        corners.setflags(write=False)
+        step_geometry = _on_the_ring_sides(layout, dataclasses.replace(moved, corners=corners))
+        joints = np.array([float(angles.get(s, 0.0)) for s in layout.joint_signals])
+        offset = aft - moved.te_nodes
+        if key is None or not (np.array_equal(joints, key[0]) and np.array_equal(offset, key[1])):
+            matrix = assemble(step_geometry.collocation, step_geometry.normals, corners)
+            inverse = np.linalg.inv(matrix)
+            key = (joints, offset)
+
+        # 4. right_side; 5. solve
+        gamma = inverse @ right_side(step_geometry, onset, wake_corners, wake_gamma)
+        if _not_finite(gamma):
+            health.append(f"step {n}: fault, not a number in gamma")
+            break
+
+        # 6. loads
+        gamma_rate = np.zeros_like(gamma) if n == 0 else (gamma - last_gamma) / dt_s
+        out = loads(layout, step_geometry, gamma, gamma_rate, onset_at, wake_corners, wake_gamma,
+                    density_kgm3, middle_velocity=middle_velocity)
+
+        # The step is done: keep its state.
+        first -= int(shed)
+        last = first + len(wake_rows)
+        rows[first:last] = wake_rows
+        row_gamma[first:last] = wake_row_gamma
+        times.append(time_s)
+        gammas.append(gamma)
+        wrenches.append(np.asarray(out.part_wrench))
+        strip_forces.append(np.asarray(out.strip_force_n))
+        geometry = step_geometry
+        last_geometry, last_flap, last_aft, last_gamma = moved, flap, aft, gamma
+
+    done = len(times)
+    rings, parts = len(layout.ring_part), len(layout.part_names)
+    return MarchOutput(
+        time_s=np.array(times, dtype=np.float64),
+        gamma=np.array(gammas, dtype=np.float64).reshape(done, rings),
+        part_wrench=np.array(wrenches, dtype=np.float64).reshape(done, parts, 6),
+        strip_force_n=np.array(strip_forces, dtype=np.float64).reshape(done, strips, 3),
+        wake_corners=rows[first:last].reshape(-1, 4, 3).copy(),
+        wake_gamma=row_gamma[first:last].reshape(-1).copy(),
+        geometry=geometry,
+        health=tuple(health),
+    )

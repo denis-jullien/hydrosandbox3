@@ -4,35 +4,55 @@ Each phase of the flow step is one function on flat arrays (no loop over rings, 
 points). Each phase here is the twin of the Warp kernel of the same name in stage 2b: the two
 must give the same values.
 
-| Phase          | Function                                                   |
-|----------------|------------------------------------------------------------|
-| `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`               |
-| `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity` |
-| `right_side`   | the right-hand side step of the time march (to come)       |
-| `solve`        | `kernels.solve_steady`; the solve step of the time march   |
-| `loads`        | `loads.loads`                                              |
-| `wake_advance` | `kernels.straight_wake` (steady); the wake step of the march |
+| Phase          | Function                                                                |
+|----------------|-------------------------------------------------------------------------|
+| `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `march.collocation_onset` |
+| `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity`            |
+| `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
+| `solve`        | `kernels.solve_steady` (steady); the stored inverse in `march`          |
+| `loads`        | `loads.loads`, with `kernels.induced_velocity`                          |
+| `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
+
+`march.march` runs the six phases at each time step.
 
 Twin of each row: the Warp kernel of the same name in stage 2b.
 """
 
 from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
+    PAIRS_PER_CHUNK,
     assemble,
+    induced_velocity,
     ring_velocity,
     segment_velocity,
     solve_steady,
     straight_wake,
 )
 from hydrosandbox.solver.reference.loads import Loads, loads
+from hydrosandbox.solver.reference.march import (
+    MarchInput,
+    MarchOutput,
+    collocation_onset,
+    march,
+    right_side,
+    wake_advance,
+)
 
 __all__ = [
     "CUTOFF",
+    "PAIRS_PER_CHUNK",
     "Loads",
+    "MarchInput",
+    "MarchOutput",
     "assemble",
+    "collocation_onset",
+    "induced_velocity",
     "loads",
+    "march",
+    "right_side",
     "ring_velocity",
     "segment_velocity",
     "solve_steady",
     "straight_wake",
+    "wake_advance",
 ]

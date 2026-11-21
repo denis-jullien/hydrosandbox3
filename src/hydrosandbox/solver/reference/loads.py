@@ -24,7 +24,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.solver.layout import Geometry, Layout
-from hydrosandbox.solver.reference.kernels import ring_velocity
+from hydrosandbox.solver.reference.kernels import induced_velocity
 
 
 @dataclass(frozen=True, eq=False)
@@ -72,15 +72,20 @@ def loads(
     wake_corners: ArrayLike,
     wake_gamma: ArrayLike,
     density_kgm3: float,
+    middle_velocity: ArrayLike | None = None,
 ) -> Loads:
     """The loads of the bound rings with circulation `gamma` (R,) in m^2/s and its rate
     `gamma_rate` (R,) in m^2/s^2 at `geometry`, for the fluid density `density_kgm3`.
 
     `onset_at(points) -> (P, 3)`: the fluid velocity relative to the body at `points` without
     the induced part. The velocity at the middle of each bound segment adds the velocity of all
-    bound rings and all wake rings (`wake_corners` (W, 4, 3), `wake_gamma` (W,)). The middle of
-    a segment is on the line of that segment, so the rings that share it give no velocity from
-    it (`kernels.CUTOFF`).
+    bound rings and all wake rings (`wake_corners` (W, 4, 3), `wake_gamma` (W,)), in chunks
+    (`kernels.induced_velocity`). The middle of a segment is on the line of that segment, so the
+    rings that share it give no velocity from it (`kernels.CUTOFF`).
+
+    `middle_velocity` (M, 3), m/s, or None (zero): the velocity of the middle of each bound
+    segment relative to the body, from the motion of its group (a joint that turns). The
+    velocity of the fluid relative to the middle is the onset minus this velocity.
 
     Strip forces: a chordwise segment between two neighbour strips gives half its force to each
     of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
@@ -97,9 +102,11 @@ def loads(
     middle = 0.5 * (start + end)
     corners = np.concatenate((geometry.corners, wake))
     circulation = np.concatenate((strength, np.asarray(wake_gamma, dtype=np.float64)))
-    velocity = np.asarray(onset_at(middle), dtype=np.float64) + np.einsum(
-        "mqx,q->mx", ring_velocity(middle, corners), circulation
+    velocity = np.asarray(onset_at(middle), dtype=np.float64) + induced_velocity(
+        middle, corners, circulation
     )
+    if middle_velocity is not None:
+        velocity -= np.asarray(middle_velocity, dtype=np.float64)
     segment_force = rho * np.cross(velocity, net[:, None] * (end - start))
     unsteady = rho * (rate * layout.area_m2)[:, None] * geometry.normals
 

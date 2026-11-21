@@ -7,6 +7,7 @@ import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
 from hydrosandbox.solver.reference.loads import loads
+from hydrosandbox.solver.reference.march import MarchInput
 
 AF = hs.Airfoil.naca4("0012")
 SEC = (hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF))
@@ -189,3 +190,46 @@ def wrench_of_plate(offset_x_m):
                                                    offset_x_m=offset_x_m)
     out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
     return out.total_wrench
+
+
+# Stage 2a, Task 4: inputs of the time march.
+
+
+def wing_layout(aspect_ratio, chord_m, chordwise, spanwise):
+    """The layout of the flat foil of `plate` (6 m/s plan)."""
+    return plate(aspect_ratio, chord_m, chordwise, spanwise)[1]
+
+
+def straight(steps, speed, alpha):
+    """A `MarchInput` of `steps` steps at constant `nu = (speed cos(alpha), 0, speed sin(alpha),
+    0, 0, 0)`, no angle and no gust: the onset flow comes from ahead and from below."""
+    nu = np.tile([speed * np.cos(alpha), 0.0, speed * np.sin(alpha), 0.0, 0.0, 0.0], (steps, 1))
+    return MarchInput(nu, ({},) * steps, None)
+
+
+def steps_for(chords):
+    """The step count for `chords` chords of travel with 4 rings at dt = c / (4 U)."""
+    return 4 * chords
+
+
+def steady_wrench(lay, speed, alpha, wake_length_m=1e4):
+    """The total wrench (6,) of the steady solve of `lay` at zero angles in the onset flow of
+    `straight` (straight wake along the onset flow), density 1025 kg/m^3."""
+    geo = lay.geometry()
+    onset = -speed * np.array([np.cos(alpha), 0.0, np.sin(alpha)])
+
+    def onset_at(points):
+        return np.tile(onset, (len(points), 1))
+
+    wake = straight_wake(geo, lay.te_ring, onset / speed, wake_length_m)
+    gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
+    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
+    return out.total_wrench
+
+
+def reference():
+    """`hs.reference_boat()` and its mesh (`hs.mesh`, plan dt 5 ms, 6 m/s, range 4 to 10)."""
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    return vessel, hs.mesh(vessel, plan)
