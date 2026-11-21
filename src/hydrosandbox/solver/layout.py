@@ -11,6 +11,17 @@ leading segment is first. The right-hand normal of this loop is `-normals`: it i
 of the ring winding of `LatticeMesh`. A positive circulation `gamma` in this order gives lift
 toward the upper side of a part that moves forward (`hs.CONVENTIONS.gamma_sign`).
 
+Bound segments (`Layout.seg_*`, for the loads): the leading segment of each ring, then the
+chordwise segments on the node lines of each part (`n_span + 1` lines, `n_chord` segments on
+each). The net circulation of a segment is `gamma[seg_plus] - gamma[seg_minus]` (0 for
+`seg_minus == -1`): `walree1999` eq. 4.64 for a leading segment. A segment runs in the loop
+direction of its ring `seg_plus` (corner order above): a leading segment from corner 0 to corner
+1, a chordwise segment from the aft end to the front end (corner 3 to corner 0), but on the last
+node line of a part, where the `+` ring is on the other side, from the front end to the aft end
+(corner 1 to corner 2). The chordwise segment of the last row ends at the trailing-edge node,
+not at the aft corner: the aft segment of a trailing-edge ring is the newest shed vortex
+(`katz1991` §13.12) and is not a bound segment.
+
 `Layout.geometry` moves each rigid group (the parts on one frame) with
 `FrameTree.motion(frame, angles)`. A flap angle turns the normals of the rings behind the hinge
 in the kinematic boundary condition only (design 9.1; `walree1999` §5.3): the corners, the
@@ -51,6 +62,7 @@ class Geometry:
       ring behind a hinge; equal to `normals` for the other rings.
     - `flap_arm_m` (R,): the distance of the collocation point from its hinge line, 0 for a
       ring with no flap.
+    - `seg_start`, `seg_end` (M, 3): the bound segments, moved by the joints.
 
     A geometry is a computed value: it compares and hashes by identity.
     """
@@ -61,6 +73,8 @@ class Geometry:
     normals_kinematic: NDArray[np.float64]
     te_nodes: NDArray[np.float64]
     flap_arm_m: NDArray[np.float64]
+    seg_start: NDArray[np.float64]
+    seg_end: NDArray[np.float64]
 
 
 @dataclass(frozen=True, eq=False)
@@ -88,6 +102,11 @@ class Layout:
       and then in the order of `Foil.flaps`.
     - `hinge_point` (F, 3): a point of the hinge line. `hinge_axis` (F, 3): unit; a positive
       angle about it (right-hand rule) moves the trailing edge toward the lower side.
+    - `seg_start`, `seg_end` (M, 3): the bound segments (module docstring), M = R + the sum
+      over the parts of `(n_span + 1) * n_chord`. `seg_plus` (M,): the ring whose `gamma`
+      counts with +; the segment runs in its loop direction. `seg_minus` (M,): the ring whose
+      `gamma` counts with -, or -1. `seg_strip`, `seg_group` (M,): the strip and the group of
+      `seg_plus`; that strip takes the force of the segment.
     - `joint_signals`: the joint signals of the frame tree. `frames`: the frame tree.
 
     The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
@@ -112,6 +131,12 @@ class Layout:
     flap_signals: tuple[Signal, ...]
     hinge_point: NDArray[np.float64]
     hinge_axis: NDArray[np.float64]
+    seg_start: NDArray[np.float64]
+    seg_end: NDArray[np.float64]
+    seg_plus: NDArray[np.int64]
+    seg_minus: NDArray[np.int64]
+    seg_strip: NDArray[np.int64]
+    seg_group: NDArray[np.int64]
     joint_signals: tuple[Signal, ...]
     frames: FrameTree = field(repr=False)
 
@@ -132,6 +157,10 @@ class Layout:
         collocation = np.einsum("rij,rj->ri", turn, self.collocation) + shift
         normals = np.einsum("rij,rj->ri", turn, self.normals)
         strip_group = self.ring_group[self.te_ring]
+        seg_turn = rotation[self.seg_group]
+        seg_shift = position[self.seg_group]
+        seg_start = np.einsum("mij,mj->mi", seg_turn, self.seg_start) + seg_shift
+        seg_end = np.einsum("mij,mj->mi", seg_turn, self.seg_end) + seg_shift
         te_nodes = (
             np.einsum("sij,skj->ski", rotation[strip_group], self.te_nodes)
             + position[strip_group][:, None, :]
@@ -167,6 +196,8 @@ class Layout:
             normals_kinematic=_read_only(kinematic, np.float64),
             te_nodes=_read_only(te_nodes, np.float64),
             flap_arm_m=_read_only(flap_arm, np.float64),
+            seg_start=_read_only(seg_start, np.float64),
+            seg_end=_read_only(seg_end, np.float64),
         )
 
 
@@ -176,11 +207,17 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
     group_frames = tuple(dict.fromkeys(part.frame for part in parts))
     ints: dict[str, list[NDArray[np.int64]]] = {
         name: []
-        for name in ("part", "strip", "chord", "group", "flap", "te_ring", "strip_part")
+        for name in (
+            "part", "strip", "chord", "group", "flap", "te_ring", "strip_part", "side_plus",
+            "side_minus",
+        )
     }
     floats: dict[str, list[NDArray[np.float64]]] = {
         name: []
-        for name in ("corners", "collocation", "normals", "area", "te_nodes", "width", "chord")
+        for name in (
+            "corners", "collocation", "normals", "area", "te_nodes", "width", "chord",
+            "side_start", "side_end",
+        )
     }
     flap_signals: list[Signal] = []
     hinges: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
@@ -213,6 +250,11 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         floats["te_nodes"].append(np.stack((nodes[:-1, -1], nodes[1:, -1]), axis=1))
         floats["width"].append(area.sum(axis=1) / strip_chord)
         floats["chord"].append(strip_chord)
+        side = _side_segments(nodes, ring, rings)
+        for name, values in zip(("side_start", "side_end"), side[:2], strict=True):
+            floats[name].append(values)
+        for name, values in zip(("side_plus", "side_minus"), side[2:], strict=True):
+            ints[name].append(values)
 
         flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
         for number, item in enumerate(flaps):
@@ -227,14 +269,20 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
     def joined(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]:
         return _read_only(np.concatenate(floats[name] or [np.zeros(shape)]), np.float64)
 
+    corners_all = joined("corners", (0, 4, 3))
+    ring_strip = joined_ints("strip")
+    ring_group = joined_ints("group")
+    ring_index = np.arange(len(corners_all), dtype=np.int64)
+    first_row = joined_ints("chord") == 0
+    seg_plus = np.concatenate((ring_index, joined_ints("side_plus")))
     return Layout(
         part_names=tuple(part.name for part in parts),
         ring_part=joined_ints("part"),
-        ring_strip=joined_ints("strip"),
+        ring_strip=ring_strip,
         ring_chord_index=joined_ints("chord"),
-        ring_group=joined_ints("group"),
+        ring_group=ring_group,
         ring_flap=joined_ints("flap"),
-        corners=joined("corners", (0, 4, 3)),
+        corners=corners_all,
         collocation=joined("collocation", (0, 3)),
         normals=joined("normals", (0, 3)),
         area_m2=joined("area", (0,)),
@@ -247,6 +295,17 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         flap_signals=tuple(flap_signals),
         hinge_point=_read_only(np.array([p for p, _ in hinges]).reshape(-1, 3), np.float64),
         hinge_axis=_read_only(np.array([a for _, a in hinges]).reshape(-1, 3), np.float64),
+        seg_start=_read_only(np.concatenate((corners_all[:, 0], joined("side_start", (0, 3)))),
+                             np.float64),
+        seg_end=_read_only(np.concatenate((corners_all[:, 1], joined("side_end", (0, 3)))),
+                           np.float64),
+        seg_plus=_read_only(seg_plus, np.int64),
+        seg_minus=_read_only(
+            np.concatenate((np.where(first_row, -1, ring_index - 1), joined_ints("side_minus"))),
+            np.int64,
+        ),
+        seg_strip=_read_only(ring_strip[seg_plus], np.int64),
+        seg_group=_read_only(ring_group[seg_plus], np.int64),
         joint_signals=vessel.frames.joint_signals(),
         frames=vessel.frames,
     )
@@ -269,3 +328,26 @@ def _hinge(lattice: LatticeMesh, number: int) -> tuple[NDArray[np.float64], NDAr
     if float(np.sum(np.cross(lattice.normals[behind], aft) @ axis)) < 0.0:
         axis = -axis
     return point, axis
+
+
+def _side_segments(
+    nodes: NDArray[np.float64], ring: NDArray[np.float64], first: int
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]:
+    """The chordwise bound segments of one part: start, end (L, 3), plus, minus (L,), with
+    L = (n_span + 1) * n_chord, node line by node line. `first` is the index of the first ring
+    of the part. On a line i < n_span the segment runs aft to front (corner 3 to corner 0 of
+    ring [i, j]: `+`), and ring [i - 1, j] counts with `-`. On the line n_span it runs front to
+    aft (corner 1 to corner 2 of ring [n_span - 1, j]: `+`). The segment of the last row ends at
+    the trailing-edge node `nodes[i, -1]`."""
+    n_span, n_chord = ring.shape[0] - 1, ring.shape[1] - 1
+    front = ring[:, :-1]
+    aft = ring[:, 1:].copy()
+    aft[:, -1] = nodes[:, -1]
+    line = np.arange(n_span + 1, dtype=np.int64)[:, None]
+    chord = np.arange(n_chord, dtype=np.int64)[None, :]
+    inner = (line < n_span)[..., None]
+    start = np.where(inner, aft, front).reshape(-1, 3)
+    end = np.where(inner, front, aft).reshape(-1, 3)
+    plus = first + np.minimum(line, n_span - 1) * n_chord + chord
+    minus = np.where((line > 0) & (line < n_span), first + (line - 1) * n_chord + chord, -1)
+    return start, end, plus.reshape(-1), minus.reshape(-1)

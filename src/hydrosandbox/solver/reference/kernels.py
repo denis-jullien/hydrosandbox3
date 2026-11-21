@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry
 
 CUTOFF = 1e-12
@@ -60,13 +61,21 @@ def assemble(collocation: ArrayLike, normals: ArrayLike, corners: ArrayLike) -> 
 def straight_wake(
     geometry: Geometry, te_ring: ArrayLike, direction: ArrayLike, length_m: float
 ) -> NDArray[np.float64]:
-    """One wake ring behind each trailing-edge ring, from its aft corners along the unit
-    vector `direction` over `length_m`: (S, 4, 3), in the corner order of the bound rings."""
+    """One wake ring behind each trailing-edge ring, from its aft corners along `direction`
+    over `length_m`: (S, 4, 3), in the corner order of the bound rings. The function makes
+    `direction` a unit vector; a zero vector is refused (`InvalidGeometry`)."""
+    unit = np.asarray(direction, dtype=np.float64)
+    size = float(np.linalg.norm(unit))
+    if not size > 0.0:
+        raise InvalidGeometry(
+            f"straight wake: direction={unit.tolist()} has no length; give a nonzero vector",
+            data={"field": "direction", "value": unit.tolist()},
+        )
     rings = geometry.corners[np.asarray(te_ring, dtype=np.int64)]
     # Aft corners of a bound ring: 3 at span index i, 2 at i + 1. They are the leading corners
     # 0 and 1 of the wake ring, so the two shared segments run in opposite directions.
     lead = rings[:, [3, 2]]
-    step = np.asarray(direction, dtype=np.float64) * float(length_m)
+    step = unit / size * float(length_m)
     return np.concatenate((lead, lead[:, ::-1] + step), axis=1)
 
 
@@ -82,7 +91,8 @@ def solve_steady(
     wake = np.einsum(
         "ksx,kx->ks", ring_velocity(geometry.collocation, wake_corners), geometry.normals
     )
-    # Each strip has one trailing-edge ring: the indices are unique and `+=` adds each column.
-    matrix[:, np.asarray(te_ring, dtype=np.int64)] += wake
+    # Add each wake column to the column of its trailing-edge ring. `np.add.at` adds each one
+    # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
+    np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake.T)
     right = -np.sum(np.asarray(onset, dtype=np.float64) * geometry.normals_kinematic, axis=1)
     return np.linalg.solve(matrix, right)

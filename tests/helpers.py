@@ -1,8 +1,12 @@
 # tests/helpers.py  (shared by later tests; `tests` is on the pytest path)
 from typing import NamedTuple
 
+import numpy as np
+
 import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
+from hydrosandbox.solver.reference.loads import loads
 
 AF = hs.Airfoil.naca4("0012")
 SEC = (hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF))
@@ -134,9 +138,10 @@ class PlateParts(NamedTuple):
     plate: hs.Foil
 
 
-def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0):
+def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0.0):
     """A flat rectangular foil (NACA 0012: no camber) in the plane z = 0, quarter-chord line on
-    the body y axis, sections at the two tips: `(geometry, layout)` at zero angles.
+    the body y axis moved by `offset_x_m` along x, sections at the two tips: `(geometry,
+    layout)` at zero angles.
 
     Exactly `chordwise` by `spanwise` uniform rings (no tip cosine): `max_ring_aspect` is the
     span of one strip over the ring chord, plus 1e-9 for round-off. `hs.mesh_unchecked`: the
@@ -145,8 +150,9 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0):
     `speed * (1 -+ 1e-6)`.
     """
     half_m = 0.5 * aspect_ratio * chord_m
-    foil = hs.Foil("plate", sections=(hs.Section((0.25 * chord_m, -half_m, 0.0), chord_m, AF),
-                                      hs.Section((0.25 * chord_m, half_m, 0.0), chord_m, AF)))
+    le_x_m = 0.25 * chord_m + offset_x_m
+    foil = hs.Foil("plate", sections=(hs.Section((le_x_m, -half_m, 0.0), chord_m, AF),
+                                      hs.Section((le_x_m, half_m, 0.0), chord_m, AF)))
     vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
     aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
     part_plan = hs.PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_cosine=False)
@@ -157,3 +163,29 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0):
     assert mesh.of(foil).collocation.shape[:2] == (spanwise, chordwise)
     lay = layout(vessel, mesh)
     return lay.geometry(), lay
+
+
+def steady_plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms, alpha_rad,
+                 offset_x_m=0.0, wake_length_m=1e4):
+    """The plate of `plate` in the steady onset flow of speed `speed_ms` at incidence
+    `alpha_rad` (the fluid comes from ahead and from below: positive lift toward -z), with a
+    straight wake along the onset flow: `(layout, geometry, gamma, wake_corners, onset_at)`.
+    `onset_at(points) -> (P, 3)` is the uniform onset velocity."""
+    geo, lay = plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms, offset_x_m)
+    onset = -speed_ms * np.array([np.cos(alpha_rad), 0.0, np.sin(alpha_rad)])
+
+    def onset_at(points):
+        return np.tile(onset, (len(points), 1))
+
+    wake = straight_wake(geo, lay.te_ring, onset / speed_ms, wake_length_m)
+    gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
+    return lay, geo, gamma, wake, onset_at
+
+
+def wrench_of_plate(offset_x_m):
+    """The total wrench (6,) of the finite plate (aspect ratio 6, chord 0.1 m, 4 x 12 rings,
+    6 m/s, 4 degrees) with its quarter-chord line at x = `offset_x_m`."""
+    lay, geo, gamma, wake, onset_at = steady_plate(6.0, 0.1, 4, 12, 6.0, np.deg2rad(4.0),
+                                                   offset_x_m=offset_x_m)
+    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
+    return out.total_wrench

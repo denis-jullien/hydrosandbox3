@@ -2,7 +2,10 @@ import numpy as np
 import pytest
 from helpers import plate as _plate
 
+import hydrosandbox as hs
+from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import (
+    assemble,
     ring_velocity,
     segment_velocity,
     solve_steady,
@@ -11,7 +14,7 @@ from hydrosandbox.solver.reference.kernels import (
 
 
 def test_long_segment_gives_the_line_vortex_velocity():
-    # an infinite line vortex: |v| = gamma / (2 pi r), katz1991 Eq. 2.69 (3.8 in 2-D form)
+    # an infinite line vortex: |v| = gamma / (2 pi r), katz1991 Eq. 2.70 (3.8 in 2-D form)
     start, end = np.array([[0.0, -1e4, 0.0]]), np.array([[0.0, 1e4, 0.0]])
     v = segment_velocity(np.array([[0.3, 0.0, 0.0]]), start, end)[0, 0]
     assert np.linalg.norm(v) == pytest.approx(1.0 / (2.0 * np.pi * 0.3), rel=1e-7)
@@ -61,3 +64,63 @@ def test_two_dimensional_flat_plate_has_the_thin_airfoil_circulation():
         gamma = solve_steady(geo, lay.te_ring, onset, wake)
         assert gamma[lay.te_ring[0]] == pytest.approx(np.pi * 0.1 * speed * np.sin(alpha), rel=2e-3)
         assert np.all(gamma > 0.0)
+
+
+def _plate_case(spanwise=1, alpha_deg=2.0, speed=6.0):
+    alpha = np.deg2rad(alpha_deg)
+    geo, lay = _plate(aspect_ratio=6.0 if spanwise > 1 else 2000.0, chord_m=0.1, chordwise=4,
+                      spanwise=spanwise)
+    onset = np.tile(-speed * np.array([np.cos(alpha), 0.0, np.sin(alpha)]), (len(lay.corners), 1))
+    return geo, lay, onset, np.array([-np.cos(alpha), 0.0, -np.sin(alpha)])
+
+
+def test_straight_wake_makes_the_direction_a_unit_vector():
+    geo, lay, _, direction = _plate_case()
+    np.testing.assert_allclose(straight_wake(geo, lay.te_ring, 7.0 * direction, 10.0),
+                               straight_wake(geo, lay.te_ring, direction, 10.0), atol=1e-15)
+    with pytest.raises(hs.InvalidGeometry, match="direction"):
+        straight_wake(geo, lay.te_ring, np.zeros(3), 10.0)
+
+
+def test_steady_solve_adds_each_wake_ring_of_a_repeated_trailing_edge_ring():
+    # Two wake rings one after the other on the same trailing-edge ring are the same vortex
+    # system as one wake ring of the two lengths: the shared segment cancels.
+    geo, lay, onset, direction = _plate_case()
+    whole = straight_wake(geo, lay.te_ring, direction, 20.0)
+    near = straight_wake(geo, lay.te_ring, direction, 5.0)
+    far = whole.copy()
+    far[:, :2] = near[:, [3, 2]]
+    te = np.concatenate((lay.te_ring, lay.te_ring))
+    np.testing.assert_allclose(solve_steady(geo, te, onset, np.concatenate((near, far))),
+                               solve_steady(geo, lay.te_ring, onset, whole), rtol=1e-10)
+
+
+def test_steady_solve_of_a_symmetric_wing_is_symmetric():
+    geo, lay, onset, direction = _plate_case(spanwise=12, alpha_deg=4.0)
+    gamma = solve_steady(geo, lay.te_ring, onset, straight_wake(geo, lay.te_ring, direction, 1e4))
+    by_strip = gamma.reshape(12, 4)                 # strips from -y to +y, leading edge first
+    np.testing.assert_allclose(by_strip, by_strip[::-1], rtol=1e-10)
+    assert np.all(by_strip[:, -1] > 0.0)
+    assert by_strip[6, -1] > by_strip[0, -1]       # more circulation at the root than the tip
+
+
+def test_flap_angle_changes_the_right_side_only():
+    # design 9.1, walree1999 §5.3: a flap turns the kinematic normals, not the matrix. A
+    # positive angle moves the trailing edge toward the lower side: more lift circulation.
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    lay = layout(vessel, hs.mesh(vessel, plan))
+    flap = vessel.parts.flap_port.angle
+    base, turned = lay.geometry(), lay.geometry({flap: 0.1})
+    onset = np.tile([-6.0, 0.0, 0.0], (len(lay.corners), 1))
+    np.testing.assert_array_equal(assemble(turned.collocation, turned.normals, turned.corners),
+                                  assemble(base.collocation, base.normals, base.corners))
+    gammas = []
+    for geo in (base, turned):
+        wake = straight_wake(geo, lay.te_ring, np.array([-1.0, 0.0, 0.0]), 100.0)
+        gammas.append(solve_steady(geo, lay.te_ring, onset, wake))
+    rows = lay.ring_flap == lay.flap_signals.index(flap)
+    flapped = np.unique(lay.ring_strip[rows])
+    assert np.all(gammas[1][rows] != gammas[0][rows])
+    assert np.all(gammas[1][lay.te_ring[flapped]] > gammas[0][lay.te_ring[flapped]])

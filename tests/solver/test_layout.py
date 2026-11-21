@@ -92,3 +92,46 @@ def test_index_arrays_of_the_reference_boat_agree_with_the_lattices():
     ring_sum = np.bincount(lay.ring_strip, weights=lay.area_m2, minlength=strips)
     np.testing.assert_allclose(lay.strip_width_m * lay.strip_chord_m, ring_sum, rtol=1e-12)
     assert len(lay.hinge_axis) == 2 and np.all(lay.hinge_axis[:, 1] > 0.0)
+
+
+def test_segment_table_of_the_reference_boat():
+    # Bound segments: the leading segment of each ring, and the chordwise segments on each of
+    # the n_span + 1 node lines of a part. The chordwise segment of the last row ends at the
+    # trailing-edge node; the aft segment of a trailing-edge ring is not in the table.
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    rings = len(lay.corners)
+    chordwise = sum((mesh.of(p).collocation.shape[0] + 1) * mesh.of(p).collocation.shape[1]
+                    for p in vessel.lifting_parts())
+    assert lay.seg_start.shape == lay.seg_end.shape == (rings + chordwise, 3)
+    first = lay.ring_chord_index == 0
+    np.testing.assert_array_equal(lay.seg_plus[:rings], np.arange(rings))
+    np.testing.assert_array_equal(lay.seg_minus[:rings], np.where(first, -1, np.arange(rings) - 1))
+    np.testing.assert_array_equal(lay.seg_start[:rings], lay.corners[:, 0])
+    np.testing.assert_array_equal(lay.seg_end[:rings], lay.corners[:, 1])
+    # each segment takes the strip and the group of its + ring
+    np.testing.assert_array_equal(lay.seg_strip, lay.ring_strip[lay.seg_plus])
+    np.testing.assert_array_equal(lay.seg_group, lay.ring_group[lay.seg_plus])
+    # a chordwise segment of the last row has one end at a trailing-edge node of its strip
+    side = np.arange(len(lay.seg_plus)) >= rings
+    last = side & np.isin(lay.seg_plus, lay.te_ring)
+    te = lay.te_nodes[lay.seg_strip[last]]
+    at_start = np.all(lay.seg_start[last][:, None] == te, axis=-1).any(axis=1)
+    at_end = np.all(lay.seg_end[last][:, None] == te, axis=-1).any(axis=1)
+    assert np.all(at_start ^ at_end)
+    # the two tips of a part have one ring, a line between two strips has two
+    assert np.sum(side & (lay.seg_minus < 0)) == sum(
+        2 * mesh.of(p).collocation.shape[1] for p in vessel.lifting_parts())
+
+
+def test_geometry_moves_the_segments_with_their_group():
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    p = vessel.parts
+    angles = {p.rake.angle: 0.05, p.yaw.angle: -0.03, p.flap_port.angle: 0.1}
+    geo = lay.geometry(angles)
+    for group, frame in enumerate(lay.group_frames):
+        pose = vessel.frames.motion(frame, angles)
+        rows = lay.seg_group == group
+        np.testing.assert_allclose(geo.seg_start[rows], pose.apply(lay.seg_start[rows]), atol=1e-12)
+        np.testing.assert_allclose(geo.seg_end[rows], pose.apply(lay.seg_end[rows]), atol=1e-12)
