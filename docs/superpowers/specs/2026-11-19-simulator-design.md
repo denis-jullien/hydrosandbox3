@@ -799,6 +799,8 @@ and a fraction of 0.25, the aft edge is where the quarter-chord rule of the stag
 set once, from the Wagner case, inside 0.2 to 0.3 (the source names this figure as the way to set it). The
 sensitivity to the ratio from 0.5 to 2 (the limits of the `step_ratio` gate) is measured and recorded.
 
+Set on 2026-11-21 (stage 2a): the fraction is 0.2, the lower end of the range. See 19.10.
+
 ### 19.4 Corrections of citations
 
 - `walree1999` eq. 4.1 to 4.3 is Theodorsen, not Wagner. Wagner: `bisplinghoff1955` eq. 5-367 to 5-372.
@@ -881,3 +883,76 @@ no frame tree with actuators. It is not an engine of this project. Its uses:
   body with Aitken relaxation; the plain iteration diverges when the added-mass ratio is above one) is a
   precedent for the coupling gap of section 10. Read it in full before the plan of stage 2c. It is a
   reference code, not a corpus source: a rule taken from it is marked as such.
+
+### 19.10 Results of stage 2a (2026-11-21)
+
+Measured with the reference solver (8 chordwise rings unless a row says otherwise). The record with all
+values is `docs/validation/stage2a.md`.
+
+**First-ring fraction.** Set to 0.2 from the Wagner case, as 19.3 allows: the difference from the Wagner
+function at half a chord of travel is 4.76 % (7.09 % at 0.25, 9.07 % at 0.3). The trend of the three
+values suggests a smaller difference below 0.2; that is outside the range of the source and is not used.
+The phase lead of the lattice is set by the place of this first ring, which scales with the time step; it
+is not a fixed timing offset.
+
+**Bands as measured.**
+
+| Band of 19.7 | Result | Limit | |
+|---|---|---|---|
+| Rectangular wing AR 6, steady, 8 x 16 against 16 x 32: lift | +1.83 % | 1 % | fails |
+| Same: induced drag | +0.63 % | 2 % | passes |
+| Elliptic wing AR 20: lift slope, induced drag | -1.27 %, -1.73 % | 3 % | passes |
+| Wings AR 4, sweep 0 and 45 degrees: lift slope | +1.59 %, +1.81 % | 2 % | passes |
+| Theodorsen heave, pitch and gust, 2-D, k = 0.05, 0.10 | at most +0.06 %, +0.14 degrees | 2 %, 2 degrees | passes |
+| Same at k = 0.25 | at most +1.05 %, +0.53 degrees | 2 %, 2 degrees | passes |
+| Wagner, 2-D, from half a chord of travel | +4.76 % at 0.5, +3.11 % at 0.75, +2.18 % at 1, +0.72 % at 2 | 3 % | fails before one chord |
+| Oscillating wing AR 6 (two rows of 19.7) | not run | | held |
+
+**The first three rows of 19.7 misread their source.** In `walree1999` §3.2 the 1 % (lift) and 2 %
+(induced drag) compare chordwise counts at a fixed spanwise count (1 ring against 32, both with 16
+strips). The band "8 x 16 against 16 x 32" changes the two counts. Measured: the chordwise count changes
+the steady lift by less than 0.06 % (4 to 16 rings at 16 strips); the 1.83 % comes from the spanwise
+count. The conclusion of §3.2 does give a spanwise statement (16 strips for 1 % lift and 2 % induced
+drag), with the tip inset below.
+
+**Findings on the stage 1 lattice (no change made in stage 2a).**
+
+1. Spanwise layout. With strips of equal width up to the tip, the lift converges at first order in the
+   strip count: 3.8 % high at 16 strips and 2.0 % at 32, against the value extrapolated to no strip
+   width. `walree1999` §2.5 places the outermost trailing vortex a quarter of a strip width inside the
+   tip (after Hough 1976) and says that uniform spacing without it converges slowly. A scratch run with
+   an inset near that value gave -0.30 % for 8 x 16 against 16 x 32. The cosine spacing at a tip that
+   the mesher has today gave +1.68 %.
+2. Camber. The normal of a ring is the normal of its flat panel, so it has the slope of the camber line
+   at the middle of the panel. In a 2-D discrete vortex method this gives the thin-airfoil lift of a
+   parabolic camber line times (1 - 1/N): -50 %, -33 %, -25 % at 2, 3, 4 rings; the 3-D record follows
+   the same law. With the slope of the camber line at the collocation point the 2-D result is exact for
+   each count (the normal at the collocation point is the form of `katz1991` §11.1.1).
+3. Flap. The flap by rotation of normals gives 10.2 %, 5.4 %, 2.8 %, 1.4 % too little effectiveness at
+   4, 8, 16, 32 rings (hinge on a ring edge). This is the error of the discrete vortex method at the
+   jump of slope; an ideal 2-D method with exact normals gives the same values. The rule of the normals
+   does not change it. The section tables of stage 3 (9.6) must carry the flap effectiveness.
+4. Flat wing, chordwise count, k = 0.20 (AR 6, 16 strips): the lift amplitude is 5.1 %, 3.2 %, 2.3 %
+   high at 2, 3, 4 rings and the phase leads by 3.4, 2.3, 1.7 degrees, against the value extrapolated
+   in 1/N. The steady lift changes by less than 0.2 %.
+5. Time step against ring chord, 0.5 to 2 (the limits of the `step_ratio` gate), 2-D pitch at k = 0.10:
+   amplitude +0.50 % to -0.50 %, phase +0.85 to -0.63 degrees.
+
+**Cross-check with Ptera Software 5.1.0** (same wing, counts and step; our solver at a fraction of 0.25,
+the value of that code). The steady solvers agree to 0.01 %. After an impulsive start our lift is 2.39 %
+and our induced drag 4.13 % below that code as published; most of it is its vortex core (bound core of
+0.03 mean chord, growing in the wake), which this design does not have. Without the core the differences
+are +0.64 % and +1.21 %; the cause of the rest was not measured.
+
+**Corrections of the plan found in the run.** A flat wing whose incidence comes from the body's own
+vertical velocity has a forward body force (the lift is normal to the onset flow): `F_body[0] < 0` holds
+at zero incidence, as the project rule says, not for such a case. A bound side segment of a
+trailing-edge ring must be a piece of its own ring side: the plan ended it at the trailing-edge node,
+which is off the ring side when the onset is not in the panel plane.
+
+**Carried to later plans.** The trailing-edge path of a part whose joint turns (stage 2c): the aft
+corners follow the body motion only. The identity of a result document holds a wall time.
+
+**Decisions open on 2026-11-21 (Denis).** The spanwise tip inset and the normal at the collocation
+point as changes of the stage 1 lattice; the wording of the first three bands; the start of the Wagner
+band; then the two held bands.
