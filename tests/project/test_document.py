@@ -347,6 +347,7 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
 
 def test_a_new_field_with_a_default_changes_no_identity(monkeypatch):
     import dataclasses
+    from types import MappingProxyType
 
     from hydrosandbox.project import document
     v = hs.reference_boat()
@@ -357,7 +358,9 @@ def test_a_new_field_with_a_default_changes_no_identity(monkeypatch):
     class Section(hs.Section):                           # a later Section with one field more
         grip_m: float = 0.25
 
-    monkeypatch.setitem(document._RECORDS, "Section", Section)
+    # The table of records is read-only (fix wave of 1b): put a new table in its place.
+    later = MappingProxyType({**document._RECORDS, "Section": Section})
+    monkeypatch.setattr(document, "_RECORDS", later)
     written = copy.deepcopy(doc)
     for section in _sections(written):
         section["grip_m"] = 0.25                         # the new to_document writes the default

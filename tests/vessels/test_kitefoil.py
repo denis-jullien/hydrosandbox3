@@ -27,7 +27,7 @@ def saved():
 
 @pytest.fixture(scope="module")
 def made(saved):
-    return hs.mesh(saved.vessel, saved.plan, report=saved.report)
+    return hs.mesh(saved.vessel, saved.plan, import_report=saved.import_report)
 
 
 def test_all_gates_pass_on_the_saved_project(made):
@@ -110,8 +110,8 @@ def test_the_saved_documents_hold_no_path_of_this_machine(saved):
         text = path.read_text()
         assert str(ROOT) not in text and "/home/" not in text, path.name
         assert "vessels/kitefoil/define.py" in text, path.name
-    assert saved.binding is not None and saved.report is not None
-    for source in (saved.binding.source, *saved.report.sources):
+    assert saved.binding is not None and saved.import_report is not None
+    for source in (saved.binding.source, *saved.import_report.sources):
         assert not Path(source.path).is_absolute()
         assert hashlib.sha256((ROOT / source.path).read_bytes()).hexdigest() == source.sha256
 
@@ -124,9 +124,9 @@ def test_the_saved_project_is_current(saved):
     assert hs.compare(saved.plan, mesh_plan(now.vessel)) == []
     assert saved.binding is not None and now.binding is not None
     assert hs.compare(saved.binding, now.binding) == []
-    assert saved.report is not None and now.report is not None
-    assert saved.report.sources == now.report.sources
-    for old, new in zip(saved.report.deviations, now.report.deviations, strict=True):
+    assert saved.import_report is not None and now.import_report is not None
+    assert saved.import_report.sources == now.import_report.sources
+    for old, new in zip(saved.import_report.deviations, now.import_report.deviations, strict=True):
         assert (old.part, old.part_id, old.points) == (new.part, new.part_id, new.points)
         for name in ("on_surface_max_m", "coverage_max_m", "mean_m", "p95_m"):
             assert getattr(old, name) == pytest.approx(getattr(new, name), abs=1e-5), name

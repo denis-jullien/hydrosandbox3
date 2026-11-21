@@ -76,7 +76,7 @@ def test_the_gate_passes_a_part_that_is_on_its_source():
     report = _own_report(v.parts.front_foil)
     assert report.deviations[0].on_surface_max_m < 1e-12
     assert report.deviations[0].coverage_max_m < 1e-12
-    m = hs.mesh(v, plan, report=report)
+    m = hs.mesh(v, plan, import_report=report)
     (row,) = _rows(m)
     assert row.passed and row.part == "front_foil" and row.value < 1e-10
     assert m.import_report is report
@@ -90,12 +90,12 @@ def test_a_shifted_source_fails_by_name():
     own = _own_report(v.parts.front_foil)
     shifted = dataclasses.replace(own.deviations[0], on_surface_max_m=0.003)
     report = _report(shifted)
-    (row,) = _rows(hs.mesh_unchecked(v, plan, report=report))
+    (row,) = _rows(hs.mesh_unchecked(v, plan, import_report=report))
     assert not row.passed and row.value == pytest.approx(0.003 / 0.12)
     assert "front_foil" in row.message and "3 mm" in row.message and "1.2 mm" in row.message
     assert "1.2 mm" in row.limit
     with pytest.raises(GateFailed, match="source_position on front_foil"):
-        hs.mesh(v, plan, report=report)
+        hs.mesh(v, plan, import_report=report)
 
 
 def test_a_mirrored_source_fails():
@@ -110,7 +110,7 @@ def test_a_mirrored_source_fails():
     deviation = _deviation(part, mirrored, triangles_mirrored)
     assert deviation.coverage_max_m > 2e-3
     assert deviation.coverage_max_m > position_limit_m(part)
-    (row,) = _rows(hs.mesh_unchecked(v, plan, report=_report(deviation)))
+    (row,) = _rows(hs.mesh_unchecked(v, plan, import_report=_report(deviation)))
     assert not row.passed and "front_foil" in row.message
 
 
@@ -121,7 +121,7 @@ def test_a_stale_report_fails_with_the_word_stale():
     tip = dataclasses.replace(old.sections[0], chord_m=0.11)
     changed = dataclasses.replace(old, sections=(tip, *old.sections[1:]))
     v2 = hs.Vessel("reference", v.parts._replace(front_foil=changed), frames=v.frames)
-    (row,) = _rows(hs.mesh_unchecked(v2, hs.MeshPlan.for_vessel(v2, **PLAN), report=report))
+    (row,) = _rows(hs.mesh_unchecked(v2, hs.MeshPlan.for_vessel(v2, **PLAN), import_report=report))
     assert not row.passed
     assert "stale" in row.message and "front_foil" in row.message
     assert identity(to_document(changed)) in row.message
@@ -136,7 +136,7 @@ def test_no_report_means_no_row():
 
 def test_a_part_not_in_the_report_gets_no_row():
     v, plan = _boat()
-    m = hs.mesh(v, plan, report=_own_report(v.parts.front_foil))
+    m = hs.mesh(v, plan, import_report=_own_report(v.parts.front_foil))
     assert [r.part for r in _rows(m)] == ["front_foil"]
     assert {r.part for r in m.report.results if r.name == "step_ratio"} == {
         "front_foil", "front_strut", "elevator", "rudder"
@@ -145,7 +145,7 @@ def test_a_part_not_in_the_report_gets_no_row():
 
 def test_the_gate_row_comes_after_the_other_gates_of_its_part():
     v, plan = _boat()
-    m = hs.mesh(v, plan, report=_own_report(v.parts.front_foil))
+    m = hs.mesh(v, plan, import_report=_own_report(v.parts.front_foil))
     names = [r.name for r in m.report.results if r.part == "front_foil"]
     assert names == list(GATES)
 
@@ -156,12 +156,12 @@ def test_a_report_that_names_an_unknown_or_a_non_lifting_part_is_refused():
     ghost = dataclasses.replace(good, part="front_fiol")
     servo = dataclasses.replace(good, part="flap_port")
     with pytest.raises(InvalidDefinition, match="front_fiol") as caught:
-        hs.mesh_unchecked(v, plan, report=_report(good, ghost, servo))
+        hs.mesh_unchecked(v, plan, import_report=_report(good, ghost, servo))
     assert caught.value.data["unknown"] == ["front_fiol"]
     assert caught.value.data["not_lifting"] == ["flap_port"]
     assert "flap_port" in caught.value.message
     with pytest.raises(InvalidDefinition, match="ImportReport"):
-        hs.mesh(v, plan, report="report.json")  # type: ignore[arg-type]
+        hs.mesh(v, plan, import_report="report.json")  # type: ignore[arg-type]
 
 
 def test_the_limit_is_one_percent_of_the_mean_chord():
@@ -274,3 +274,34 @@ def test_loft_triangles_split_each_quad_from_its_first_corner():
     a, b, c = triangles[:, 0], triangles[:, 1], triangles[:, 2]
     volume = np.sum((a - p.mean(0)) * np.cross(b - p.mean(0), c - p.mean(0))) / 6.0
     assert volume == pytest.approx(surface.volume_m3(), rel=1e-12)
+
+
+def test_the_import_report_keyword_and_field_have_one_name():
+    """The import report is `import_report` where it is passed or held; `report` is the gate
+    report of a mesh only."""
+    v, plan = _boat()
+    report = _own_report(v.parts.front_foil)
+    for make in (hs.mesh, hs.mesh_unchecked):
+        with pytest.raises(TypeError):
+            make(v, plan, report=report)  # type: ignore[call-arg]
+        made = make(v, plan, import_report=report)
+        assert made.import_report is report and isinstance(made.report, hs.GateReport)
+    project = hs.Project(v, plan, import_report=report)
+    assert project.import_report is report and not hasattr(project, "report")
+    shown = hs.describe(v, plan, import_report=report).document()["import_report"]
+    assert shown["parts"][0]["part"] == "front_foil"
+
+
+def test_the_gate_does_not_judge_the_uncovered_part():
+    """`uncovered_max_m` (source points outside the end section planes) is a number for a person:
+    a part cut short by 1 m still passes `source_position`."""
+    v, plan = _boat()
+    own = _own_report(v.parts.front_foil).deviations[0]
+    assert own.uncovered_max_m == 0.0
+    short = dataclasses.replace(own, uncovered_max_m=1.0)
+    (row,) = _rows(hs.mesh_unchecked(v, plan, import_report=_report(short)))
+    assert row.passed
+    with pytest.raises(InvalidDefinition, match="uncovered_max_m"):
+        dataclasses.replace(own, uncovered_max_m=-1e-3)
+    with pytest.raises(InvalidDefinition, match="uncovered_max_m"):
+        dataclasses.replace(own, uncovered_max_m=float("inf"))

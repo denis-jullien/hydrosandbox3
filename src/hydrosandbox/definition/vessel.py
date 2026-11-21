@@ -47,7 +47,8 @@ class Vessel[P: tuple[Any, ...]]:
     """A craft: a name, a NamedTuple of parts and a frame tree.
 
     With `frames` None, the vessel has only the body frame. The vessel freezes the tree when
-    all checks pass.
+    all checks pass. `declared_at` is the declaration site: None takes the line of user code that
+    makes the vessel; a document gives the site that it holds.
     """
 
     __slots__ = (
@@ -62,8 +63,19 @@ class Vessel[P: tuple[Any, ...]]:
         "_signals",
     )
 
-    def __init__(self, name: str, parts: P, *, frames: FrameTree | None = None) -> None:
-        site = caller_site()
+    def __init__(
+        self,
+        name: str,
+        parts: P,
+        *,
+        frames: FrameTree | None = None,
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        if not isinstance(site, str):
+            raise refused(
+                "vessel", f"declared_at={site!r} must be a text", caller_site(), field="declared_at"
+            )
         check_name("vessel", name, site)
         owner = owner_text("vessel", name)
         fields = _named_fields(owner, parts, site)
@@ -104,7 +116,8 @@ class Vessel[P: tuple[Any, ...]]:
 
     @property
     def declared_at(self) -> str:
-        """The line of user code that made the vessel."""
+        """The declaration site: the line of user code that made the vessel, or the site that its
+        document holds."""
         return self._declared_at
 
     @property

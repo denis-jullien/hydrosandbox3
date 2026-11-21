@@ -12,7 +12,7 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   it in a top-level document only.
 - A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
 - A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
-  `"parts"` and `"frames"`.
+  `"parts"`, `"frames"` and `"declared_at"`.
 
 `declared_at` is written. `from_document` gives it back to each record; a record with no
 `declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
@@ -37,6 +37,7 @@ import hashlib
 import json
 from collections import namedtuple
 from collections.abc import Callable, Mapping, Sequence
+from types import MappingProxyType
 from typing import Any, cast, get_args
 
 from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
@@ -60,7 +61,7 @@ _SITE = "declared_at"
 _NO_SITE = "document"
 """The declaration site of a record whose document has no `declared_at`."""
 
-_RECORDS: dict[str, type] = {
+_RECORDS: Mapping[str, type] = MappingProxyType({
     kind.__name__: kind
     for kind in (
         *get_args(Part),
@@ -82,15 +83,15 @@ _RECORDS: dict[str, type] = {
         SolidInfo,
         AxesMap,
     )
-}
-"""The records that convert field by field: type name to class."""
+})
+"""The records that convert field by field: type name to class. Read-only."""
 
 _TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
 
-_FORMATTED: dict[type, str] = {
+_FORMATTED: Mapping[type, str] = MappingProxyType({
     MeshPlan: "mesh plan", ImportReport: "import report", Binding: "CAD binding"
-}
-"""The records that give `"format"`, with the text of their document in an error."""
+})
+"""The records that give `"format"`, with the text of their document in an error. Read-only."""
 
 
 def _has_default(item: dataclasses.Field[Any]) -> bool:
@@ -119,6 +120,7 @@ def to_document(obj: object) -> dict[str, Any]:
             "fields": list(vessel.fields()),
             "parts": [to_document(part) for part in vessel.parts],
             "frames": to_document(vessel.frames),
+            _SITE: vessel.declared_at,
         }
     if isinstance(obj, FrameTree):
         joints = (obj.joint(frame) for frame in obj.frames())
@@ -250,7 +252,7 @@ def _format(record: Mapping[str, Any], path: str, what: str) -> None:
 
 def _vessel(record: Mapping[str, Any], path: str) -> Vessel[Any]:
     _format(record, path, "vessel")
-    _keys(record, path, ["format", "name", "fields", "parts", "frames"], [])
+    _keys(record, path, ["format", "name", "fields", "parts", "frames"], [_SITE])
     fields_path, parts_path = _child(path, "fields"), _child(path, "parts")
     fields = _list(record["fields"], fields_path)
     if not all(isinstance(name, str) for name in fields):
@@ -274,7 +276,10 @@ def _vessel(record: Mapping[str, Any], path: str) -> Vessel[Any]:
         )
     names = cast(list[str], fields)
     shape = _built(fields_path, lambda: namedtuple("Parts", names))
-    return _built(path, lambda: Vessel(record["name"], shape(*parts), frames=tree))
+    site = _site(record, path)
+    return _built(
+        path, lambda: Vessel(record["name"], shape(*parts), frames=tree, declared_at=site)
+    )
 
 
 def _tree(record: Mapping[str, Any], path: str) -> FrameTree:

@@ -32,20 +32,22 @@ BINDING_FILE = "cad_binding.json"
 class Project:
     """A vessel, its mesh plan, its import report (None for a vessel that was not imported) and
     its CAD binding (None for a vessel with no part from a STEP file). The plan has one part plan
-    per lifting part of the vessel. `hs check` and `hs mesh` give the report to the mesh; the
-    gate `source_position` reads it. The binding keeps how the parts were cut from the STEP
+    per lifting part of the vessel. `hs check` and `hs mesh` give the import report to the mesh;
+    the gate `source_position` reads it. The binding keeps how the parts were cut from the STEP
     file (`hydrosandbox.cad.binding`)."""
 
     vessel: Vessel[Any]
     plan: MeshPlan
-    report: ImportReport | None = None
+    import_report: ImportReport | None = None
     binding: Binding | None = None
 
     def __post_init__(self) -> None:
         site = caller_site()
         _matched(self.vessel, self.plan, f"declared at {site}", {"site": site})
-        for label, value, kind, text in (("report", self.report, ImportReport, "an ImportReport"),
-                                         ("binding", self.binding, Binding, "a Binding")):
+        for label, value, kind, text in (
+            ("import_report", self.import_report, ImportReport, "an ImportReport"),
+            ("binding", self.binding, Binding, "a Binding"),
+        ):
             if value is not None and not isinstance(value, kind):
                 raise InvalidDefinition(
                     f"project: {label} is {type(value).__name__}, give {text} or None, declared "
@@ -87,7 +89,7 @@ class Project:
             )
         root.mkdir(parents=True, exist_ok=True)
         files: list[tuple[str, object]] = [(VESSEL_FILE, self.vessel), (PLAN_FILE, self.plan)]
-        for name, obj in ((REPORT_FILE, self.report), (BINDING_FILE, self.binding)):
+        for name, obj in ((REPORT_FILE, self.import_report), (BINDING_FILE, self.binding)):
             if obj is not None:
                 files.append((name, obj))
             else:

@@ -358,11 +358,14 @@ def _unit_of(statement: str) -> str:
     return "unknown"
 
 
-def open_step(path: str | Path, *, unit: str, axes: AxesMap) -> CadSession:
+def open_step(
+    path: str | Path, *, unit: str, axes: AxesMap, declared_at: str | None = None
+) -> CadSession:
     """Open a STEP file in the CAD kernel. `unit` is the unit of the file (`"mm"`, `"m"`,
     `"inch"`); a file whose text declares another unit, or no unit that can be read, is refused.
-    One session at a time in a process."""
-    site = caller_site()
+    One session at a time in a process. `declared_at` is the site that the errors name: None
+    takes the line of user code that calls `open_step` (the `hs` command gives its text)."""
+    site = caller_site() if declared_at is None else str(declared_at)
     owner = f"STEP file {str(path)!r}"
     if unit not in UNITS:
         raise refused(owner, f"unit={unit!r} is not one of {', '.join(map(repr, UNITS))}", site,

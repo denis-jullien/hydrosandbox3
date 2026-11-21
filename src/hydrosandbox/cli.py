@@ -18,6 +18,9 @@ Commands:
   `--axes` names the CAD axes that are body x, y and z; `--origin` is the CAD point of the body
   origin, in the unit of the file. The default map is the identity, origin 0.
 
+An object that a command makes itself has the command text as its declaration site (`hs
+new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
+
 `--json` is accepted before and after the command. With `--json`, stdout holds one JSON
 document and nothing else; an error is `{"error": HsError.document()}`. Without `--json`, an
 error goes to stderr as one line: the kind and the message.
@@ -53,6 +56,9 @@ REFERENCE_SPEED_RANGE_MS = (4.0, 10.0)
 """The mesh plan settings of `hs new-reference`."""
 REFERENCE_SITE = "hs new-reference"
 """The declaration site of each record of a project that `hs new-reference` writes."""
+CAD_SOLIDS_SITE = "hs cad solids"
+"""The declaration site of the axes map and the CAD session that `hs cad solids` makes: the
+command, not the line of the launcher script of one machine."""
 
 SUCCESS, GATE_FAILED, ERROR = 0, 1, 2
 """The exit codes."""
@@ -226,7 +232,7 @@ def _sited[T](obj: T) -> T:
 
 def _describe(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    description = describe(project.vessel, project.plan, project.report)
+    description = describe(project.vessel, project.plan, project.import_report)
     if args.json:
         _emit(description.document())
     else:
@@ -236,7 +242,9 @@ def _describe(args: argparse.Namespace) -> int:
 
 def _check(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    report = mesh_unchecked(project.vessel, project.plan, report=project.report).report
+    report = mesh_unchecked(
+        project.vessel, project.plan, import_report=project.import_report
+    ).report
     if args.json:
         _emit(report.document())
     else:
@@ -248,7 +256,7 @@ def _check(args: argparse.Namespace) -> int:
 
 def _mesh(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    made = mesh_unchecked(project.vessel, project.plan, report=project.report)
+    made = mesh_unchecked(project.vessel, project.plan, import_report=project.import_report)
     report = made.report
     if not report.passed:
         error = GateFailed(
@@ -296,8 +304,9 @@ def _cad_solids(args: argparse.Namespace) -> int:
             f"--origin {args.origin!r}: give three numbers separated by commas, as \"0,88,0\"",
             data={"origin": args.origin},
         )
-    axes = AxesMap(names[0], names[1], names[2], (origin[0], origin[1], origin[2]))
-    with open_step(args.file, unit=args.unit, axes=axes) as session:
+    axes = AxesMap(names[0], names[1], names[2], (origin[0], origin[1], origin[2]),
+                   declared_at=CAD_SOLIDS_SITE)
+    with open_step(args.file, unit=args.unit, axes=axes, declared_at=CAD_SOLIDS_SITE) as session:
         table = session.solids()
     if args.json:
         _emit({

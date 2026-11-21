@@ -9,6 +9,10 @@ of its source, in the two directions:
 - `coverage`: from points of the source surface to the loft. A large value: a region of the
   source has no part (a mirrored or a missing piece).
 
+The source points outside the two end section planes of a part are not in `coverage`: the tips
+beyond the end stations, a strut cut short. `uncovered_max_m` gives the largest distance of
+these points to the loft. No gate judges it.
+
 `part_id` is the identity of the part when it was measured: `identity(to_document(part))`. A
 part that changed after the measurement makes the report stale.
 
@@ -74,6 +78,10 @@ class PartDeviation:
       loft to the source surface).
     - `points`: the number of distances, both directions.
     - `reference`: how the importer evaluated the source surface (a text for a person).
+    - `uncovered_max_m`: the largest distance to the loft of the source points that are outside
+      the two end section planes of the part (the tips beyond the end stations, a strut cut
+      short); 0 when there are none. No gate judges it. A report written before this field
+      loads with 0.
     """
 
     part: str
@@ -84,6 +92,7 @@ class PartDeviation:
     p95_m: float
     points: int
     reference: str
+    uncovered_max_m: float = 0.0
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -97,7 +106,7 @@ class PartDeviation:
                 site,
                 field="part_id",
             )
-        for label in ("on_surface_max_m", "coverage_max_m", "mean_m", "p95_m"):
+        for label in ("on_surface_max_m", "coverage_max_m", "mean_m", "p95_m", "uncovered_max_m"):
             value = check_real(owner, label, getattr(self, label), site)
             if value < 0.0:
                 raise refused(owner, f"{label}={value:g} must be >= 0", site, field=label)

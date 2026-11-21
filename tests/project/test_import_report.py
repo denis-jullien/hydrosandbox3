@@ -73,19 +73,19 @@ def test_save_and_load_with_a_report(tmp_path):
     names = {p.name for p in tmp_path.iterdir()}
     assert names == {"vessel.json", "mesh_plan.json", "import_report.json"}
     text = (tmp_path / "import_report.json").read_text()
-    assert text == json.dumps(to_document(project.report), indent=1, sort_keys=True) + "\n"
+    assert text == json.dumps(to_document(project.import_report), indent=1, sort_keys=True) + "\n"
     assert json.loads(text)["format"] == 1
     back = hs.Project.load(tmp_path)
-    assert back.report == project.report and back.id == project.id
+    assert back.import_report == project.import_report and back.id == project.id
 
 
 def test_save_and_load_without_a_report(tmp_path):
     with_report = _project()
     without = hs.Project(with_report.vessel, with_report.plan)
-    assert without.report is None and without.id == with_report.id  # the report is not in the id
+    assert without.import_report is None and without.id == with_report.id  # the report is not in the id
     without.save(tmp_path / "a")
     assert {p.name for p in (tmp_path / "a").iterdir()} == {"vessel.json", "mesh_plan.json"}
-    assert hs.Project.load(tmp_path / "a").report is None
+    assert hs.Project.load(tmp_path / "a").import_report is None
 
 
 def test_save_without_a_report_removes_the_report_of_an_earlier_save(tmp_path):
@@ -94,7 +94,7 @@ def test_save_without_a_report_removes_the_report_of_an_earlier_save(tmp_path):
     (tmp_path / "notes.txt").write_text("keep")
     hs.Project(project.vessel, project.plan).save(tmp_path)
     assert {p.name for p in tmp_path.iterdir()} == {"vessel.json", "mesh_plan.json", "notes.txt"}
-    assert hs.Project.load(tmp_path).report is None
+    assert hs.Project.load(tmp_path).import_report is None
 
 
 def test_a_report_file_with_another_format_is_refused_with_the_file_name(tmp_path):
@@ -135,7 +135,7 @@ def test_a_report_file_that_is_not_a_report_is_refused(tmp_path):
 def test_the_project_refuses_a_report_that_is_not_an_import_report():
     project = _project()
     with pytest.raises(InvalidDefinition, match="give an ImportReport"):
-        hs.Project(project.vessel, project.plan, to_document(project.report))  # type: ignore[arg-type]
+        hs.Project(project.vessel, project.plan, to_document(project.import_report))  # type: ignore[arg-type]
 
 
 def test_the_records_check_their_values():
@@ -206,7 +206,7 @@ def test_hs_new_reference_does_not_remove_a_report(tmp_path, capsys):
 
 def test_describe_shows_the_report(tmp_path, capsys):
     project = _project(on_surface_max_m=0.003)
-    doc = hs.describe(project.vessel, project.plan, project.report).document()
+    doc = hs.describe(project.vessel, project.plan, project.import_report).document()
     shown = doc["import_report"]
     assert shown["kind"] == "cad"
     assert shown["sources"] == [
@@ -219,7 +219,7 @@ def test_describe_shows_the_report(tmp_path, capsys):
     assert row["coverage_max_mm"] < 1e-9 and row["limit_mm"] == pytest.approx(1.2)
     assert hs.describe(project.vessel, project.plan).document()["import_report"] is None
     assert "import report" not in hs.describe(project.vessel, project.plan).text()
-    text = hs.describe(project.vessel, project.plan, project.report).text()
+    text = hs.describe(project.vessel, project.plan, project.import_report).text()
     assert "import report: cad" in text and "wing.step" in text and SHA in text
     assert "the fuselage is not imported" in text
     lines = text.splitlines()
@@ -231,3 +231,34 @@ def test_describe_shows_the_report(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["import_report"]["kind"] == "cad"
     assert main(["describe", str(tmp_path)]) == 0
     assert "import report: cad" in capsys.readouterr().out
+
+
+# Added in the fix wave of stage 1b.
+
+
+def test_describe_shows_the_uncovered_distance_and_the_parts_that_the_report_does_not_name():
+    project = _project(uncovered_max_m=0.004)
+    shown = hs.describe(project.vessel, project.plan, project.import_report).document()
+    (row,) = shown["import_report"]["parts"]
+    assert row["uncovered_max_mm"] == pytest.approx(4.0)
+    assert shown["import_report"]["not_named"] == ["front_strut", "elevator", "rudder"]
+    text = hs.describe(project.vessel, project.plan, project.import_report).text()
+    lines = text.splitlines()
+    after = lines[lines.index("import report: cad") :]
+    row_text = next(line.split() for line in after if line.strip().startswith("front_foil"))
+    assert row_text[0] == "front_foil" and row_text[4] == "4"
+    assert any("uncovered" in line and "not judged" in line for line in after)
+    assert (
+        "lifting parts that the report does not name (no source_position gate): "
+        "front_strut, elevator, rudder" in text
+    )
+
+
+def test_a_deviation_document_without_the_uncovered_distance_loads_with_zero():
+    report = _report(hs.reference_boat(), uncovered_max_m=0.0)
+    doc = to_document(report)
+    assert doc["deviations"][0]["uncovered_max_m"] == 0.0
+    del doc["deviations"][0]["uncovered_max_m"]
+    back = from_document(doc)
+    assert back.deviations[0].uncovered_max_m == 0.0 and back == report
+    assert identity(doc) == identity(to_document(report))

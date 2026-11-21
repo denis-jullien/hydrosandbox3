@@ -92,7 +92,7 @@ hydrosandbox defines, in the order of the source.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Part`: Union, `Servo | Shaft | Foil | Strut | Pod | Propeller | RigidBody | PointMass | HeightRadar`
-- `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, declared_at: str = <factory>)`
+- `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartPlan(chordwise: int, max_ring_aspect: float = 4.0, tip_cosine: bool = True, declared_at: str = <factory>)`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
@@ -101,7 +101,7 @@ hydrosandbox defines, in the order of the source.
   - `def compose(self, other: Pose) -> Pose`
   - `def apply(self, points: ArrayLike) -> NDArray[np.float64]`
   - `def inverse(self) -> Pose`
-- `class Project(vessel: Vessel[Any], plan: MeshPlan, report: ImportReport | None = None, binding: Binding | None = None)`
+- `class Project(vessel: Vessel[Any], plan: MeshPlan, import_report: ImportReport | None = None, binding: Binding | None = None)`
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
@@ -127,7 +127,7 @@ hydrosandbox defines, in the order of the source.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Vec3`: GenericAlias, `tuple[float, float, float]`
-- `class Vessel[P](name: str, parts: P, *, frames: FrameTree | None = None)`
+- `class Vessel[P](name: str, parts: P, *, frames: FrameTree | None = None, declared_at: str | None = None)`
   - `property name: str`
   - `property parts: P`
   - `property frames: FrameTree`
@@ -144,12 +144,12 @@ hydrosandbox defines, in the order of the source.
 - `__version__`: str, `'0.1.0'`
 - `cad`: module, `hydrosandbox.cad`
 - `def compare(old: object, new: object) -> list[str]`
-- `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None, report: ImportReport | None = None) -> Description`
+- `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None, import_report: ImportReport | None = None) -> Description`
 - `export`: module, `hydrosandbox.export`
 - `flight`: FlightQuantities, `<FlightQuantities object>`
 - `def from_document(doc: Mapping[str, Any]) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
-- `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None) -> Mesh`
-- `def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None) -> Mesh`
+- `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
+- `def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
 - `def reference_boat() -> Vessel[ReferenceParts]`
 - `def to_document(obj: object) -> dict[str, Any]`

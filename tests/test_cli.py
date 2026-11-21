@@ -271,3 +271,48 @@ def test_a_fault_that_is_not_an_hs_error_raises_out_of_main(tmp_path, capsys, mo
     monkeypatch.setattr(cli, "describe", broken)
     with pytest.raises(RuntimeError, match="a bug"):
         main(["describe", str(boat)])
+
+
+# Added in the fix wave of stage 1b: no path of this machine in what a command prints.
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_a_loaded_vessel_keeps_the_site_of_its_document(tmp_path, capsys):
+    boat = _new(tmp_path, capsys)
+    doc = json.loads((boat / "vessel.json").read_text())
+    assert doc["declared_at"] == "hs new-reference"
+    assert hs.Project.load(boat).vessel.declared_at == "hs new-reference"
+    code, out, err = run_all(capsys, "describe", str(boat))
+    assert code == 0 and err == ""
+    assert "declared at: hs new-reference" in out
+    assert str(ROOT) not in out and "test_cli.py" not in out and "/home/" not in out
+    del doc["declared_at"]  # a document of before this field: optional on read
+    (boat / "vessel.json").write_text(json.dumps(doc))
+    loaded = hs.Project.load(boat).vessel
+    assert loaded.declared_at == "document" and loaded.id == hs.reference_boat().id
+
+
+@pytest.mark.parametrize("craft", ["minipoc", "kitefoil"])
+def test_describe_json_of_a_saved_craft_holds_no_path_of_this_machine(capsys, craft):
+    code, out, _ = run_all(capsys, "--json", "describe", str(ROOT / "vessels" / craft / "project"))
+    assert code == 0 and json.loads(out)["vessel"]["name"] == craft
+    assert "/home/" not in out and str(ROOT) not in out and "test_cli.py" not in out
+
+
+def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine(
+    tmp_path, capsys, monkeypatch
+):
+    # The unit is checked from the text of the file, before the CAD kernel opens.
+    (tmp_path / "part.step").write_text(
+        "ISO-10303-21;\nDATA;\n#1 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n"
+        "#2 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#1)) "
+        "REPRESENTATION_CONTEXT('','') );\nENDSEC;\nEND-ISO-10303-21;\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    code, out, err = run_all(capsys, "cad", "solids", "part.step", "--unit", "m")
+    assert code == 2 and out == "" and "declared at hs cad solids" in err
+    assert "'mm'" in err and str(ROOT) not in err and "/home/" not in err
+    code, out, _ = run_all(capsys, "--json", "cad", "solids", "part.step", "--unit", "m")
+    error = json.loads(out)["error"]
+    assert code == 2 and error["data"]["site"] == "hs cad solids" and "/home/" not in out

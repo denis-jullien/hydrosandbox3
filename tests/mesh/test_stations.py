@@ -279,7 +279,10 @@ def test_a_swept_winglet_corner_is_off_a_prism_by_the_stated_limit():
     assert 1.0e-2 < prism_departure(winglet) < 1.5e-2
 
 
-def test_no_module_of_the_package_holds_a_writable_array():
+def test_no_module_of_the_package_holds_a_writable_array_or_container():
+    # No global state: no module-level object that can change. Widened in the fix wave of 1b
+    # from arrays to dict, list, set and bytearray objects. The names of Python (`__all__`,
+    # `__builtins__`) are not state of the package.
     import importlib
     import pkgutil
 
@@ -289,6 +292,9 @@ def test_no_module_of_the_package_holds_a_writable_array():
         module = importlib.import_module(info.name)
         writable += [f"{info.name}.{name}" for name, value in vars(module).items()
                      if isinstance(value, np.ndarray) and value.flags.writeable]
+        writable += [f"{info.name}.{name}" for name, value in vars(module).items()
+                     if not name.startswith("__")
+                     and isinstance(value, dict | list | set | bytearray)]
     assert writable == []
 
 

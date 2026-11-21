@@ -43,14 +43,14 @@ def saved():
 
 @pytest.fixture(scope="module")
 def made(saved):
-    return hs.mesh(saved.vessel, saved.plan, report=saved.report)
+    return hs.mesh(saved.vessel, saved.plan, import_report=saved.import_report)
 
 
 def test_the_saved_project_is_current(saved, vessel):
     assert hs.compare(saved.vessel, vessel) == []
     assert hs.compare(saved.plan, mesh_plan(vessel)) == []
-    assert saved.report is not None
-    assert hs.compare(saved.report, import_report(vessel)) == []
+    assert saved.import_report is not None
+    assert hs.compare(saved.import_report, import_report(vessel)) == []
 
 
 def test_numbers_of_the_old_plant(vessel):
@@ -210,7 +210,7 @@ def test_the_speed_range_is_the_widest_that_passes(saved):
     assert low < 5.0 and high > 7.0
     for wider in ((round(low - 0.1, 6), high), (low, round(high + 0.1, 6))):
         widened = hs.MeshPlan(plan.dt_s, plan.reference_speed_ms, wider, plan.plans)
-        report = hs.mesh_unchecked(saved.vessel, widened, report=saved.report).report
+        report = hs.mesh_unchecked(saved.vessel, widened, import_report=saved.import_report).report
         failed = {r.name for r in report.failed()}
         assert failed == {"step_ratio"}, report.table()
 
@@ -237,7 +237,7 @@ def test_the_craft_is_symmetric(made, saved):
 
 
 def test_the_import_report_lists_what_was_not_imported(saved):
-    report = saved.report
+    report = saved.import_report
     assert report is not None and report.kind == "gomboc"
     names = sorted(Path(source.path).name for source in report.sources)
     assert names == ["aft_251017_v5_5cm.foil", "articulation.json", "front_251017_v4.foil",
@@ -270,11 +270,11 @@ def test_mean_and_p95_of_a_deviation_are_over_the_on_surface_distances(saved, ve
         np.linalg.norm(upper - mid.points(shape_upper), axis=-1).ravel(),
         np.linalg.norm(lower - mid.points(shape_lower), axis=-1).ravel(),
     ])
-    stored = saved.report.of(saved.vessel.parts.front_foil)
+    stored = saved.import_report.of(saved.vessel.parts.front_foil)
     assert stored.on_surface_max_m == pytest.approx(on_surface.max(), abs=1e-12)
     assert stored.mean_m == pytest.approx(on_surface.mean(), abs=1e-12)
     assert stored.p95_m == pytest.approx(np.percentile(on_surface, 95.0), abs=1e-12)
-    for deviation in saved.report.deviations:
+    for deviation in saved.import_report.deviations:
         assert deviation.mean_m <= deviation.p95_m <= deviation.on_surface_max_m
 
 

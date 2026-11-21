@@ -65,7 +65,7 @@ A saved craft loads with `hs.Project.load`. Run this from the root of the reposi
 import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
-mesh = hs.mesh(project.vessel, project.plan, report=project.report)
+mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
 print(mesh.report.table())  # with a source_position row for each lifting part
 ```
 

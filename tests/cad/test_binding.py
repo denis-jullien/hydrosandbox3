@@ -348,3 +348,21 @@ def test_the_records_check_their_values(step_files):
         Binding(session.source, "mm", AXES, (good, good))
     with pytest.raises(InvalidDefinition, match="unit"):
         Binding(session.source, "furlong", AXES, (good,))
+
+
+# Added in the fix wave of stage 1b.
+
+
+def test_a_part_cut_short_gives_its_uncovered_distance(step_files):
+    # The solid goes from y = -0.2 to 0.2; the part from -0.1 to 0.1. The end faces of the solid
+    # are 0.1 m from the end loops of the loft; the gate does not judge this number.
+    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+        short = lifting(session, "wing", (-0.1, 0.0, 0.1))
+        part = lifting_part(apply(binding(session, short), session), "wing")
+        found = deviation(part, short, session)
+        full = lifting(session, "wing", (-0.19, 0.0, 0.19))
+        whole = deviation(lifting_part(apply(binding(session, full), session), "wing"), full,
+                          session)
+    assert found.coverage_max_m < 1e-5 and found.on_surface_max_m < 1e-5
+    assert found.uncovered_max_m == pytest.approx(0.1, abs=1e-3)
+    assert whole.uncovered_max_m == pytest.approx(0.01, abs=1e-3)

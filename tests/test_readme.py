@@ -58,8 +58,8 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     assert str(ROOT) not in text and "/home/" not in text  # no absolute path
     assert "- `class MeshPlan(dt_s: float, " in text
     assert (
-        "- `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None)"
-        " -> Mesh`" in text
+        "- `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None"
+        " = None) -> Mesh`" in text
     )
     assert "- `BODY`: Frame, `Frame(name='body')`" in text
     assert "- `export`: module, `hydrosandbox.export`" in text

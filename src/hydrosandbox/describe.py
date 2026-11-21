@@ -5,8 +5,9 @@ text. No mesh is made.
 lifting part to count the spanwise rings. It makes no loft and runs no gate. The step ratio is
 the value of the `step_ratio` gate: `U dt / mean trailing ring chord`, with the functions of
 `hydrosandbox.mesh.gates`. With an import report, it shows the report: its kind, its source
-files, its notes and one row per part that it names (the two largest distances in millimetres
-and the limit of the `source_position` gate). It runs no gate: a stale report is not marked.
+files, its notes, one row per part that it names (the two largest distances in millimetres,
+the limit of the `source_position` gate and the uncovered distance) and the lifting parts that
+it does not name. It runs no gate: a stale report is not marked.
 
 The document holds plain JSON values only. The text is made from the document.
 """
@@ -37,7 +38,7 @@ class Description:
     `document()` gives a copy of the document. Its keys: `vessel` (`name`, `id`,
     `declared_at`), `parts`, `frames`, `controls`, `signals`, `plan` (one row per lifting part,
     or None), `mesh_plan` (the plan settings, or None) and `import_report` (`kind`, `sources`,
-    `notes` and `parts`, or None).
+    `notes`, `parts` and `not_named`, or None).
     """
 
     content: dict[str, Any]
@@ -86,9 +87,9 @@ class Description:
 
 
 def describe(
-    vessel: Vessel[Any], plan: MeshPlan | None = None, report: ImportReport | None = None
+    vessel: Vessel[Any], plan: MeshPlan | None = None, import_report: ImportReport | None = None
 ) -> Description:
-    """The description of `vessel` and, if given, of `plan` and of `report`.
+    """The description of `vessel` and, if given, of `plan` and of `import_report`.
 
     With a plan, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `upper` (the
     body axis nearest to the mean normal of the lattice, the upper side: `-z` is up, so a foil
@@ -98,9 +99,11 @@ def describe(
     strip with its own trailing ring chord, at the two ends of the speed range). A part whose
     lattice cannot be made raises the error of the lattice.
 
-    With a report, each part that it names gets a row: `part`, `on_surface_max_mm`,
-    `coverage_max_mm` and `limit_mm` (the limit of the `source_position` gate; None for a name
-    that is not a lifting part of the vessel).
+    With an import report, each part that it names gets a row: `part`, `on_surface_max_mm`,
+    `coverage_max_mm`, `limit_mm` (the limit of the `source_position` gate; None for a name
+    that is not a lifting part of the vessel) and `uncovered_max_mm` (the distance of the source
+    points outside the end section planes; no gate judges it). `not_named` lists the lifting
+    parts of the vessel that the report does not name: the gate does not see them.
     """
     tree = vessel.frames
     frames: list[dict[str, Any]] = []
@@ -151,7 +154,7 @@ def describe(
         "signals": [{"name": str(s), "unit": s.unit} for s in vessel.signals()],
         "plan": None if plan is None else _plan_rows(vessel, plan),
         "mesh_plan": None if plan is None else _plan_settings(plan),
-        "import_report": None if report is None else _report(vessel, report),
+        "import_report": None if import_report is None else _report(vessel, import_report),
     }
     return Description(content)
 
@@ -191,13 +194,16 @@ def _report(vessel: Vessel[Any], report: ImportReport) -> dict[str, Any]:
                 "on_surface_max_mm": deviation.on_surface_max_m * 1e3,
                 "coverage_max_mm": deviation.coverage_max_m * 1e3,
                 "limit_mm": None if part is None else position_limit_m(part) * 1e3,
+                "uncovered_max_mm": deviation.uncovered_max_m * 1e3,
             }
         )
+    named = {deviation.part for deviation in report.deviations}
     return {
         "kind": report.kind,
         "sources": [{"path": s.path, "sha256": s.sha256} for s in report.sources],
         "notes": list(report.notes),
         "parts": rows,
+        "not_named": [name for name in lifting if name not in named],
     }
 
 
@@ -291,17 +297,20 @@ def _report_text(report: dict[str, Any] | None) -> list[str]:
         *_table(("path", "sha256"), [(s["path"], s["sha256"]) for s in report["sources"]]),
         f"notes ({len(report['notes'])}):",
         *(f"  {note}" for note in report["notes"]),
-        "distance to the source:",
+        "distance to the source (uncovered: source points outside the end sections, not judged):",
         *_table(
-            ("part", "on_surface_mm", "coverage_mm", "limit_mm"),
+            ("part", "on_surface_mm", "coverage_mm", "limit_mm", "uncovered_mm"),
             [
                 (
                     r["part"],
                     f"{r['on_surface_max_mm']:.3g}",
                     f"{r['coverage_max_mm']:.3g}",
                     "-" if r["limit_mm"] is None else f"{r['limit_mm']:.3g}",
+                    f"{r['uncovered_max_mm']:.3g}",
                 )
                 for r in report["parts"]
             ],
         ),
+        "lifting parts that the report does not name (no source_position gate): "
+        + (", ".join(report["not_named"]) or "none"),
     ]

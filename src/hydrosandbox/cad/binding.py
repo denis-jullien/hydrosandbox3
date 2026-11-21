@@ -477,8 +477,11 @@ def deviation(
       `CadSession.surface_points` of the solid, `COVERAGE_SPACING` x the mean chord apart, kept
       between the two end section planes of the part; the distance is `distance_to_triangles`
       to `loft_triangles` of the loft.
+    - `uncovered_max_m`: the same distance for the CAD surface points outside the two end
+      section planes (the tips beyond the end stations, a part cut short); 0 when there are
+      none. No gate judges it.
     - `mean_m`, `p95_m`: the mean and the 95th percentile of the `on_surface` distances.
-    - `points`: the number of distances, both directions.
+    - `points`: the number of distances, both directions (the uncovered points not counted).
     """
     site = caller_site()
     owner = "deviation"
@@ -521,7 +524,10 @@ def deviation(
             f"planes of the part; called at {site}",
             data={"owner": owner, "solid": index, "site": site},
         )
-    coverage = _to_triangles(cloud[inside], loft_triangles(lofted))
+    triangles = loft_triangles(lofted)
+    coverage = _to_triangles(cloud[inside], triangles)
+    outside = cloud[~inside]
+    uncovered = float(_to_triangles(outside, triangles).max()) if len(outside) else 0.0
 
     # The identity of a part is in the document module, a higher layer: import it here, in the
     # function, as `hydrosandbox.mesh.position.source_position` does.
@@ -536,6 +542,7 @@ def deviation(
         p95_m=float(np.percentile(on_surface, 95.0)),
         points=len(on_surface) + len(coverage),
         reference=f"exact distance to the CAD faces; CAD surface points at {spacing:.3g} m",
+        uncovered_max_m=uncovered,
         declared_at=site,
     )
 

@@ -74,14 +74,16 @@ class Mesh:
         return _lookup("loft", self.lofts, part.name)
 
 
-def mesh(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None) -> Mesh:
+def mesh(
+    vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None
+) -> Mesh:
     """Make the mesh of `vessel` with `plan`. Raise `GateFailed` when a gate fails.
 
-    With `report`, the gate `source_position` runs on each lifting part that it names. The error
-    data is `report.document()` of the gate report. A report that names a part that is not a
-    lifting part of the vessel raises `InvalidDefinition`.
+    With `import_report`, the gate `source_position` runs on each lifting part that it names.
+    The error data is `report.document()` of the gate report. An import report that names a
+    part that is not a lifting part of the vessel raises `InvalidDefinition`.
     """
-    made = mesh_unchecked(vessel, plan, report=report)
+    made = mesh_unchecked(vessel, plan, import_report=import_report)
     failed = made.report.failed()
     if failed:
         head = (
@@ -95,16 +97,16 @@ def mesh(vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = N
 
 
 def mesh_unchecked(
-    vessel: Vessel[Any], plan: MeshPlan, *, report: ImportReport | None = None
+    vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None
 ) -> Mesh:
     """Make the mesh of `vessel` with `plan` and run the gates. Do not raise when a gate fails.
 
-    With `report`, the gate `source_position` runs on each lifting part that it names. A report
-    that names a part that the vessel does not have, or a part that is not a lifting part,
-    raises `InvalidDefinition`: a gate row for such a part would hide the fault.
+    With `import_report`, the gate `source_position` runs on each lifting part that it names.
+    An import report that names a part that the vessel does not have, or a part that is not a
+    lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
     """
     lifting = vessel.lifting_parts()
-    _named(vessel, report)
+    _named(vessel, import_report)
     lattices = {part.name: lattice(part, plan.of(part)) for part in lifting}
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
@@ -132,7 +134,7 @@ def mesh_unchecked(
         if clearance is not None:
             results.append(clearance)
         results += [normals(lat), step_ratio(lat, plan)]
-        deviation = None if report is None else report.of(part)
+        deviation = None if import_report is None else import_report.of(part)
         if deviation is not None:
             results.append(source_position(part, deviation))
     return Mesh(
@@ -141,19 +143,19 @@ def mesh_unchecked(
         lattices=lattices,
         lofts=lofts,
         report=GateReport(tuple(results)),
-        import_report=report,
+        import_report=import_report,
     )
 
 
 def _named(vessel: Vessel[Any], report: object) -> None:
-    """Refuse a report that is not an `ImportReport`, or that names a part that is not a lifting
-    part of `vessel`."""
+    """Refuse an import report that is not an `ImportReport`, or that names a part that is not a
+    lifting part of `vessel`."""
     if report is None:
         return
     if not isinstance(report, ImportReport):
         raise InvalidDefinition(
-            f"mesh: report is {type(report).__name__}, give an ImportReport or None",
-            data={"field": "report", "type": type(report).__name__},
+            f"mesh: import_report is {type(report).__name__}, give an ImportReport or None",
+            data={"field": "import_report", "type": type(report).__name__},
         )
     names = list(vessel.part_names())
     lifting = [part.name for part in vessel.lifting_parts()]
