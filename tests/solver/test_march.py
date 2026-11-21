@@ -1,12 +1,14 @@
 import importlib
 
 import numpy as np
+import pytest
 from helpers import reference as _reference
 from helpers import steady_wrench as _steady_wrench
 from helpers import steps_for as _steps_for
 from helpers import straight as _straight
 from helpers import wing_layout as _wing_layout
 
+import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.march import MarchInput, collocation_onset, march
 
@@ -112,7 +114,7 @@ def test_last_row_bound_segments_are_on_the_sides_of_their_rings():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     out = march(lay, _straight(3, 6.0, np.deg2rad(4.0)), **SETTINGS)
     geo = out.geometry
-    last = (np.arange(len(lay.seg_plus)) >= len(lay.ring_part)) & np.isin(lay.seg_plus, lay.te_ring)
+    last = lay.seg_chordwise & np.isin(lay.seg_plus, lay.te_ring)
     ring = geo.corners[lay.seg_plus[last]]
     middle = 0.5 * (geo.seg_start[last] + geo.seg_end[last])
     lines = (ring[:, [0, 3]], ring[:, [1, 2]])
@@ -164,3 +166,139 @@ def test_matrix_is_made_again_only_when_a_joint_or_the_aft_corners_change(monkey
     faster = nu.copy(); faster[2:, 0] = 7.0
     march(lay, MarchInput(faster, ({},) * 4, None), **SETTINGS_BOAT)
     assert len(calls) == 1 + 4 + 2               # the onset at the trailing edge changed once
+
+
+def test_a_gust_changes_the_onset_on_the_foil_and_does_not_move_the_wake():
+    # 2-D stand-in (aspect ratio 2000, 8 x 1, hs.mesh_unchecked). A uniform upward gust w (water
+    # velocity -z in body axes) on a level motion U cos(a) gives at the collocation points and
+    # at the segment middles the onset of the motion at incidence a: -(U cos a, 0, U sin a). The
+    # two runs differ only in the wake: it moves with the body motion, flat in the gust run and
+    # tilted by a in the other. A vertical shift h of a vortex changes its normal velocity at the
+    # plate by a term of order h^2: of order a^2 = 1e-4 here (measured 2.4e-5). Band 1e-3 of
+    # |F|; a gust that is missing at the segment middles would change Fx by about L a (1e-2 |F|).
+    lay = _wing_layout(2000.0, 0.1, 8, 1)
+    speed, a, steps = 6.0, 0.01, 80
+    settings = {"dt_s": 0.1 / (8 * speed), "te_fraction": 0.25, "wake_length_m": 20.0,
+                "density_kgm3": 1025.0}
+    w = speed * np.sin(a)
+
+    def gust(points, time_s):
+        return np.tile([0.0, 0.0, -w], (len(points), 1))
+
+    level = np.tile([speed * np.cos(a), 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
+    incidence = np.tile([speed * np.cos(a), 0.0, speed * np.sin(a), 0.0, 0.0, 0.0], (steps, 1))
+    with_gust = march(lay, MarchInput(level, ({},) * steps, gust), **settings)
+    still = march(lay, MarchInput(level, ({},) * steps, None), **settings)
+    tilted = march(lay, MarchInput(incidence, ({},) * steps, None), **settings)
+    np.testing.assert_array_equal(with_gust.wake_corners, still.wake_corners)
+    assert np.all(still.part_wrench == 0.0)
+    force = with_gust.part_wrench[:, 0, :3]
+    reference = tilted.part_wrench[:, 0, :3]
+    assert np.abs(force - reference).max() < 1e-3 * np.abs(reference[-1]).max()
+    # sign and size: upward gust, lift toward -z; after 10 chords the Wagner function is 0.93
+    # (bisplinghoff1955 eq. 5-372 at s = 20) of the steady 2 pi rho U b w for each metre of span
+    ratio = -force[-1, 2] / (2.0 * np.pi * 1025.0 * speed * np.cos(a) * 0.05 * w * 200.0)
+    assert 0.9 < ratio < 1.0
+
+
+def test_a_yaw_rate_moves_the_wake_as_water_that_stays_still():
+    # Constant nu = (U, 0, 0, 0, 0, r). A point of the water is fixed in the inertial frame; in
+    # body axes z = x + i y obeys dz/dt = -U - i r z: z(t) = z_c + (z0 - z_c) exp(-i r t), with
+    # z_c = i U / r. The march moves each wake point by the explicit step of the brief
+    # (dt times the onset): global error below t dt / 2 * max|z''|, z'' = -i r dz/dt, and
+    # |dz/dt| <= U + r |z - 0| (rough bound with |z| <= 1.5 m here).
+    lay = _wing_layout(6.0, 0.1, 4, 12)
+    speed, rate, steps = 6.0, 1.0, 40
+    nu = np.tile([speed, 0.0, 0.0, 0.0, 0.0, rate], (steps, 1))
+    out = march(lay, MarchInput(nu, ({},) * steps, None), **SETTINGS)
+    strips = len(lay.te_ring)
+    te = lay.te_nodes[:, 0]
+    onset = -(nu[0, :3] + np.cross(nu[0, 3:], te))
+    start = te + 0.25 * DT * onset                    # aft corner 3 of step 0
+    # the aft corners of the last step follow the same rule
+    np.testing.assert_allclose(out.geometry.corners[lay.te_ring, 3], start, rtol=0.0, atol=1e-15)
+    moved = out.wake_corners[-strips:, 3]             # moved at steps 1 to 39
+    t = (steps - 1) * DT
+    z0 = start[:, 0] + 1j * start[:, 1]
+    centre = 1j * speed / rate
+    exact = centre + (z0 - centre) * np.exp(-1j * rate * t)
+    error = np.abs(moved[:, 0] + 1j * moved[:, 1] - exact)
+    bound = t * DT / 2.0 * rate * (speed + rate * 1.5)
+    straight = z0 - speed * t
+    assert error.max() < bound < 0.05 * np.abs(exact - straight).min()
+    np.testing.assert_allclose(moved[:, 2], start[:, 2], rtol=0.0, atol=1e-15)
+
+
+def test_a_yaw_ramp_of_the_aft_leg_adds_side_force_from_the_motion_of_the_rudder(monkeypatch):
+    # Rule: a growing yaw angle (about +z at the pivot x = -0.83 m) moves the rudder, which is
+    # aft of the pivot, toward port (-y). The water meets its port face faster, so the side
+    # force toward +y grows (a positive yaw angle already gives +y). The ramp ends at the angle
+    # that the other run holds from the start: the ramp gives more +y force, and the part from
+    # the velocity of the collocation points alone is positive.
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    p = vessel.parts
+    nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (30, 1))
+    ramp = tuple({p.yaw.angle: 0.05 + (0.002 * (n - 20) if n > 20 else 0.0)} for n in range(30))
+    held = tuple({p.yaw.angle: ramp[-1][p.yaw.angle]} for _ in range(30))
+    rudder = lay.part_names.index(p.rudder.name)
+    moving = march(lay, MarchInput(nu, ramp, None), **SETTINGS_BOAT).part_wrench[-1, rudder, 1]
+    still = march(lay, MarchInput(nu, held, None), **SETTINGS_BOAT).part_wrench[-1, rudder, 1]
+    assert still > 0.0 and moving > still
+    march_module = importlib.import_module("hydrosandbox.solver.reference.march")
+    real = march_module.collocation_onset
+
+    def no_point_motion(geometry, onset, point_velocity, flap_rate):
+        return real(geometry, onset, 0.0 * point_velocity, flap_rate)
+
+    monkeypatch.setattr(march_module, "collocation_onset", no_point_motion)
+    without = march(lay, MarchInput(nu, ramp, None), **SETTINGS_BOAT).part_wrench[-1, rudder, 1]
+    assert moving - without > 1e-2 * still
+
+
+def test_not_a_number_in_angles_or_in_gamma_and_a_singular_matrix_stop_the_march(monkeypatch):
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (4, 1))
+    angles = ({}, {}, {vessel.parts.flap_port.angle: np.nan}, {})
+    out = march(lay, MarchInput(nu, angles, None), **SETTINGS_BOAT)
+    assert out.gamma.shape[0] == 2 and out.health[-1] == "step 2: fault, not a number in angles"
+
+    def gust(points, time_s):
+        return np.full(points.shape, np.nan if time_s > 0.0 else 0.0)
+
+    out = march(lay, MarchInput(nu, ({},) * 4, gust), **SETTINGS_BOAT)
+    assert out.gamma.shape[0] == 1 and out.health[-1] == "step 1: fault, not a number in gamma"
+    assert out.wake_gamma.shape == (0,)                  # the wake of step 0: none
+    march_module = importlib.import_module("hydrosandbox.solver.reference.march")
+    monkeypatch.setattr(march_module, "assemble", lambda *args: np.zeros((len(lay.ring_part),) * 2))
+    out = march(lay, MarchInput(nu, ({},) * 4, None), **SETTINGS_BOAT)
+    assert out.gamma.shape[0] == 0 and out.health == ("step 0: fault, singular matrix",)
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"angles": ({},) * 2}, "angles"),
+        ({"nu": np.zeros((3, 5))}, "nu"),
+        ({"dt_s": 0.0}, "dt_s"),
+        ({"te_fraction": 0.35}, "te_fraction"),
+        ({"te_fraction": 0.1}, "te_fraction"),
+        ({"wake_length_m": -1.0}, "wake_length_m"),
+    ],
+)
+def test_wrong_inputs_of_the_march_are_refused(change, field):
+    lay = _wing_layout(6.0, 0.1, 4, 12)
+    nu = change.get("nu", np.tile([6.0, 0.0, 0.0, 0.0, 0.0, 0.0], (3, 1)))
+    inputs = MarchInput(nu, change.get("angles", ({},) * 3), None)
+    settings = {**SETTINGS, **{k: v for k, v in change.items() if k not in ("nu", "angles")}}
+    with pytest.raises(hs.InvalidDefinition) as caught:
+        march(lay, inputs, **settings)
+    assert caught.value.data["field"] == field and "test_march.py" in caught.value.message
+
+
+def test_march_output_arrays_are_read_only():
+    lay = _wing_layout(6.0, 0.1, 4, 12)
+    out = march(lay, _straight(3, 6.0, 0.05), **SETTINGS)
+    for name in ("time_s", "gamma", "part_wrench", "strip_force_n", "wake_corners", "wake_gamma"):
+        assert not getattr(out, name).flags.writeable, name

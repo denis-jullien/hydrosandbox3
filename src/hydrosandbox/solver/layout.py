@@ -46,7 +46,8 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.units import angle_rad
 
 
-def _read_only[T: np.generic](values: ArrayLike, dtype: type[T]) -> NDArray[T]:
+def read_only[T: np.generic](values: ArrayLike, dtype: type[T]) -> NDArray[T]:
+    """A read-only copy of `values` with `dtype`. The arrays of the solver records use it."""
     array = np.array(values, dtype=dtype)
     array.setflags(write=False)
     return array
@@ -110,6 +111,7 @@ class Layout:
       the strip of `seg_minus`; -1 for a leading segment and for a segment at a tip. Strip
       rule: a segment with `seg_strip_other == -1` gives all its force to `seg_strip`; the
       other segments give half of it to `seg_strip` and half to `seg_strip_other`.
+      `seg_chordwise` (M,): True for a chordwise segment, False for a leading segment.
     - `joint_signals`: the joint signals of the frame tree. `frames`: the frame tree.
 
     The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
@@ -141,6 +143,7 @@ class Layout:
     seg_strip: NDArray[np.int64]
     seg_strip_other: NDArray[np.int64]
     seg_group: NDArray[np.int64]
+    seg_chordwise: NDArray[np.bool_]
     joint_signals: tuple[Signal, ...]
     frames: FrameTree = field(repr=False)
 
@@ -194,14 +197,14 @@ class Layout:
         flap_arm = np.where(self.ring_flap >= 0, np.linalg.norm(arm, axis=1), 0.0)
 
         return Geometry(
-            corners=_read_only(corners, np.float64),
-            collocation=_read_only(collocation, np.float64),
-            normals=_read_only(normals, np.float64),
-            normals_kinematic=_read_only(kinematic, np.float64),
-            te_nodes=_read_only(te_nodes, np.float64),
-            flap_arm_m=_read_only(flap_arm, np.float64),
-            seg_start=_read_only(seg_start, np.float64),
-            seg_end=_read_only(seg_end, np.float64),
+            corners=read_only(corners, np.float64),
+            collocation=read_only(collocation, np.float64),
+            normals=read_only(normals, np.float64),
+            normals_kinematic=read_only(kinematic, np.float64),
+            te_nodes=read_only(te_nodes, np.float64),
+            flap_arm_m=read_only(flap_arm, np.float64),
+            seg_start=read_only(seg_start, np.float64),
+            seg_end=read_only(seg_end, np.float64),
         )
 
 
@@ -268,10 +271,10 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         strips += n_span
 
     def joined_ints(name: str) -> NDArray[np.int64]:
-        return _read_only(np.concatenate(ints[name] or [np.zeros(0)]), np.int64)
+        return read_only(np.concatenate(ints[name] or [np.zeros(0)]), np.int64)
 
     def joined(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]:
-        return _read_only(np.concatenate(floats[name] or [np.zeros(shape)]), np.float64)
+        return read_only(np.concatenate(floats[name] or [np.zeros(shape)]), np.float64)
 
     corners_all = joined("corners", (0, 4, 3))
     ring_strip = joined_ints("strip")
@@ -280,8 +283,9 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
     first_row = joined_ints("chord") == 0
     seg_plus = np.concatenate((ring_index, joined_ints("side_plus")))
     seg_minus = np.concatenate((np.where(first_row, -1, ring_index - 1), joined_ints("side_minus")))
+    chordwise = np.arange(len(seg_minus)) >= len(ring_index)
     # A chordwise segment with a `-` ring is between two neighbour strips.
-    between = (np.arange(len(seg_minus)) >= len(ring_index)) & (seg_minus >= 0)
+    between = chordwise & (seg_minus >= 0)
     return Layout(
         part_names=tuple(part.name for part in parts),
         ring_part=joined_ints("part"),
@@ -300,19 +304,20 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         strip_chord_m=joined("chord", (0,)),
         group_frames=group_frames,
         flap_signals=tuple(flap_signals),
-        hinge_point=_read_only(np.array([p for p, _ in hinges]).reshape(-1, 3), np.float64),
-        hinge_axis=_read_only(np.array([a for _, a in hinges]).reshape(-1, 3), np.float64),
-        seg_start=_read_only(np.concatenate((corners_all[:, 0], joined("side_start", (0, 3)))),
+        hinge_point=read_only(np.array([p for p, _ in hinges]).reshape(-1, 3), np.float64),
+        hinge_axis=read_only(np.array([a for _, a in hinges]).reshape(-1, 3), np.float64),
+        seg_start=read_only(np.concatenate((corners_all[:, 0], joined("side_start", (0, 3)))),
                              np.float64),
-        seg_end=_read_only(np.concatenate((corners_all[:, 1], joined("side_end", (0, 3)))),
+        seg_end=read_only(np.concatenate((corners_all[:, 1], joined("side_end", (0, 3)))),
                            np.float64),
-        seg_plus=_read_only(seg_plus, np.int64),
-        seg_minus=_read_only(seg_minus, np.int64),
-        seg_strip=_read_only(ring_strip[seg_plus], np.int64),
-        seg_strip_other=_read_only(
+        seg_plus=read_only(seg_plus, np.int64),
+        seg_minus=read_only(seg_minus, np.int64),
+        seg_strip=read_only(ring_strip[seg_plus], np.int64),
+        seg_strip_other=read_only(
             np.where(between, ring_strip[np.maximum(seg_minus, 0)], -1), np.int64
         ),
-        seg_group=_read_only(ring_group[seg_plus], np.int64),
+        seg_group=read_only(ring_group[seg_plus], np.int64),
+        seg_chordwise=read_only(chordwise, np.bool_),
         joint_signals=vessel.frames.joint_signals(),
         frames=vessel.frames,
     )

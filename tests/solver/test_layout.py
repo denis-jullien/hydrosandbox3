@@ -172,3 +172,14 @@ def test_bound_segments_and_shed_pieces_are_the_ring_system():
     ends = np.concatenate((te[:, 3], te[:, 2], lay.te_nodes[:, 0]))
     shed = np.einsum("pmx,m->px", segment_velocity(points, starts, ends), np.tile(gamma[lay.te_ring], 3))
     np.testing.assert_allclose(bound + shed, rings_v, rtol=1e-9, atol=1e-11 * np.abs(rings_v).max())
+
+
+def test_seg_chordwise_marks_the_chordwise_segments():
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    rings = len(lay.ring_part)
+    assert lay.seg_chordwise.dtype == np.bool_ and not lay.seg_chordwise.flags.writeable
+    assert not lay.seg_chordwise[:rings].any() and lay.seg_chordwise[rings:].all()
+    chordwise = sum((mesh.of(p).collocation.shape[0] + 1) * mesh.of(p).collocation.shape[1]
+                    for p in vessel.lifting_parts())
+    assert int(lay.seg_chordwise.sum()) == chordwise

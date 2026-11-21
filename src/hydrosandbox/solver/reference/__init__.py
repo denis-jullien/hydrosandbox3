@@ -9,7 +9,7 @@ must give the same values.
 | `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `march.collocation_onset` |
 | `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity`            |
 | `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
-| `solve`        | `kernels.solve_steady` (steady); the stored inverse in `march`          |
+| `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`                          |
 | `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
 
@@ -25,6 +25,7 @@ from hydrosandbox.solver.reference.kernels import (
     induced_velocity,
     ring_velocity,
     segment_velocity,
+    solve,
     solve_steady,
     straight_wake,
 )
@@ -52,6 +53,7 @@ __all__ = [
     "right_side",
     "ring_velocity",
     "segment_velocity",
+    "solve",
     "solve_steady",
     "straight_wake",
     "wake_advance",

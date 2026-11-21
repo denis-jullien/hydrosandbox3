@@ -52,7 +52,8 @@ def ring_velocity(points: ArrayLike, corners: ArrayLike) -> NDArray[np.float64]:
 
 
 PAIRS_PER_CHUNK = 30_000
-"""The number of (point, ring) pairs in one chunk of `induced_velocity`. About 25 temporary
+"""The largest number of (point, ring) pairs in one chunk of `induced_velocity` (chunks of
+points and of rings, so the bound holds for any count of points and rings). About 25 temporary
 arrays of shape (P, Q, 4) are alive in a chunk, 32 bytes for each pair and array: 30,000 pairs
 use about 25 MB. This size is also the fastest on the development machine (the arrays stay
 near the cache); 200,000 pairs is 1.6 times slower. The result does not depend on it (except
@@ -71,12 +72,29 @@ def induced_velocity(
     The same Biot-Savart law and cut-off as `ring_velocity` (katz1991 Eq. 10.115, `CUTOFF`),
     summed over the rings. The four segments of a ring share its four corners: the distance
     from a point to each corner is computed once, and the components are separate arrays. The
-    rings are added in chunks of `PAIRS_PER_CHUNK` pairs (a loop over chunks, not over rings).
+    work is done in chunks of points and of rings with at most `PAIRS_PER_CHUNK` pairs (a loop
+    over chunks, not over rings or points).
     """
-    p = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    p_all = np.asarray(points, dtype=np.float64).reshape(-1, 3)
     ring = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
     strength = np.asarray(gamma, dtype=np.float64).reshape(-1)
-    size = max(1, PAIRS_PER_CHUNK // max(1, len(p)))
+    point_size = max(1, min(len(p_all), PAIRS_PER_CHUNK))
+    ring_size = max(1, PAIRS_PER_CHUNK // point_size)
+    velocity = np.zeros_like(p_all)
+    for start in range(0, len(p_all), point_size):
+        velocity[start : start + point_size] = _ring_sum(
+            p_all[start : start + point_size], ring, strength, ring_size
+        )
+    return velocity
+
+
+def _ring_sum(
+    p: NDArray[np.float64],
+    ring: NDArray[np.float64],
+    strength: NDArray[np.float64],
+    size: int,
+) -> NDArray[np.float64]:
+    """`induced_velocity` for one chunk of points `p`, the rings in chunks of `size`."""
     velocity = np.zeros_like(p)
     for first in range(0, len(ring), size):
         corner = ring[first : first + size]
@@ -134,6 +152,12 @@ def straight_wake(
     lead = rings[:, [3, 2]]
     step = unit / size * float(length_m)
     return np.concatenate((lead, lead[:, ::-1] + step), axis=1)
+
+
+def solve(inverse: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:
+    """Phase `solve` of the march: `gamma = inverse @ right` (R,), with the stored inverse of the
+    matrix of `assemble` and the right-hand side of `march.right_side`."""
+    return np.asarray(inverse, dtype=np.float64) @ np.asarray(right, dtype=np.float64)
 
 
 def solve_steady(

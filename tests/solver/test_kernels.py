@@ -1,3 +1,5 @@
+import importlib
+
 import numpy as np
 import pytest
 from helpers import plate as _plate
@@ -57,6 +59,29 @@ def test_induced_velocity_is_the_sum_of_ring_velocity_over_chunks():
     expected = np.einsum("pqx,q->px", ring_velocity(points, corners), gamma)
     np.testing.assert_allclose(induced_velocity(points, corners, gamma), expected,
                                rtol=0.0, atol=1e-12 * np.abs(expected).max())
+
+
+def test_induced_velocity_chunks_the_points_too(monkeypatch):
+    # with more points than PAIRS_PER_CHUNK: chunks of points and one ring a chunk; each chunk
+    # holds at most PAIRS_PER_CHUNK pairs
+    kernels = importlib.import_module("hydrosandbox.solver.reference.kernels")
+    sizes = []
+    real = kernels._ring_sum
+
+    def counted(p, ring, strength, size):
+        sizes.append(len(p) * min(size, len(ring)))
+        return real(p, ring, strength, size)
+
+    monkeypatch.setattr(kernels, "PAIRS_PER_CHUNK", 7)
+    monkeypatch.setattr(kernels, "_ring_sum", counted)
+    rng = np.random.default_rng(6)
+    corners = rng.uniform(-1.0, 1.0, (5, 4, 3))
+    points = rng.uniform(-1.0, 1.0, (40, 3))
+    gamma = rng.uniform(-1.0, 1.0, 5)
+    expected = np.einsum("pqx,q->px", ring_velocity(points, corners), gamma)
+    np.testing.assert_allclose(induced_velocity(points, corners, gamma), expected,
+                               rtol=0.0, atol=1e-12 * np.abs(expected).max())
+    assert len(sizes) == 6 and max(sizes) <= 7
 
 
 def test_far_field_of_a_ring_is_a_dipole():

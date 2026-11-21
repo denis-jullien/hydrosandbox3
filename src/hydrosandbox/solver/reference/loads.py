@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.layout import Geometry, Layout, read_only
 from hydrosandbox.solver.reference.kernels import induced_velocity
 
 
@@ -46,11 +46,6 @@ class Loads:
     strip_force_n: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
     total_wrench: NDArray[np.float64]
-
-
-def _read_only(values: NDArray[np.float64]) -> NDArray[np.float64]:
-    values.setflags(write=False)
-    return values
 
 
 def _sum_by(
@@ -126,9 +121,9 @@ def loads(
         (_sum_by(layout.strip_part, strip_force, parts), moment), axis=1
     )
     return Loads(
-        segment_force_n=_read_only(segment_force),
-        ring_unsteady_n=_read_only(unsteady),
-        strip_force_n=_read_only(strip_force),
-        part_wrench=_read_only(part_wrench),
-        total_wrench=_read_only(part_wrench.sum(axis=0)),
+        segment_force_n=read_only(segment_force, np.float64),
+        ring_unsteady_n=read_only(unsteady, np.float64),
+        strip_force_n=read_only(strip_force, np.float64),
+        part_wrench=read_only(part_wrench, np.float64),
+        total_wrench=read_only(part_wrench.sum(axis=0), np.float64),
     )

@@ -12,7 +12,7 @@ One step has six phases, in this order (the phase table of `reference/__init__.p
    end of each chordwise bound segment of the last row moves onto the side of its ring
    (`_on_the_ring_sides`), because the new aft corners are not in the plane of the panel.
 4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
-5. `solve`: `gamma = inverse @ right side`.
+5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
 6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69).
 
 Onset: the velocity of a point `r` of the body relative to the water is
@@ -39,9 +39,11 @@ from functools import partial
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._checks import check_positive, check_real, refused
+from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
-from hydrosandbox.solver.layout import Geometry, Layout
-from hydrosandbox.solver.reference.kernels import assemble, induced_velocity
+from hydrosandbox.solver.layout import Geometry, Layout, read_only
+from hydrosandbox.solver.reference.kernels import assemble, induced_velocity, solve
 from hydrosandbox.solver.reference.loads import loads
 
 
@@ -72,6 +74,8 @@ class MarchOutput:
     - `geometry`: the geometry of the last step, with the aft corners of the trailing-edge rings
       of the march. If no step was done: `Layout.geometry()` at zero angles.
     - `health`: one line for each event, in step order.
+
+    The arrays are read-only.
     """
 
     time_s: NDArray[np.float64]
@@ -149,9 +153,7 @@ def _on_the_ring_sides(layout: Layout, geometry: Geometry) -> Geometry:
     again (the identity of `Layout`: bound segments plus shed pieces are the rings). With the
     aft corners in the plane of the panel, the point is the trailing-edge node.
     """
-    rings = len(layout.ring_part)
-    chordwise = np.arange(len(layout.seg_plus)) >= rings
-    last_row = chordwise & np.isin(layout.seg_plus, layout.te_ring)
+    last_row = layout.seg_chordwise & np.isin(layout.seg_plus, layout.te_ring)
     ring = geometry.corners[layout.seg_plus[last_row]]
     start, end = geometry.seg_start[last_row], geometry.seg_end[last_row]
     # A segment that runs toward the stern (corner 1 to corner 2) ends at the trailing edge; one
@@ -187,6 +189,46 @@ def _onset_at(
     return body + np.asarray(gust(points, time_s), dtype=np.float64).reshape(points.shape)
 
 
+def _checked(
+    inputs: MarchInput,
+    dt_s: float,
+    te_fraction: float,
+    wake_length_m: float,
+    density_kgm3: float,
+    site: str,
+) -> NDArray[np.float64]:
+    """`inputs.nu` as an (N, 6) array, after the checks of the inputs of `march`."""
+    owner = "march"
+    nu = np.asarray(inputs.nu, dtype=np.float64)
+    if nu.ndim != 2 or nu.shape[1] != 6:
+        raise refused(owner, f"nu has the shape {nu.shape}, give (N, 6)", site, field="nu",
+                      value=list(nu.shape))
+    if len(inputs.angles) != len(nu):
+        raise refused(
+            owner,
+            f"angles has {len(inputs.angles)} steps and nu has {len(nu)}: give one mapping of "
+            "angles for each step",
+            site,
+            field="angles",
+            value=len(inputs.angles),
+            steps=len(nu),
+        )
+    for label, value in (
+        ("dt_s", dt_s), ("wake_length_m", wake_length_m), ("density_kgm3", density_kgm3)
+    ):
+        check_positive(owner, label, value, site)
+    fraction = check_real(owner, "te_fraction", te_fraction, site)
+    if not 0.2 <= fraction <= 0.3:
+        raise refused(
+            owner,
+            f"te_fraction={fraction:g} is not inside 0.2 to 0.3 (katz1991 §13.12)",
+            site,
+            field="te_fraction",
+            value=fraction,
+        )
+    return nu
+
+
 def march(
     layout: Layout,
     inputs: MarchInput,
@@ -206,9 +248,14 @@ def march(
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
     made, and `health` gets `"step <n>: no forward motion, no wake shed"`. A value that is not
     finite in `nu`, in an angle or in `gamma`: the march stops, returns the steps before it, and
-    `health` gets `"step <n>: fault, not a number in <what>"`.
+    `health` gets `"step <n>: fault, not a number in <what>"`. A singular matrix: the same, with
+    `"step <n>: fault, singular matrix"`.
+
+    Refused (`InvalidDefinition`): `nu` that is not (N, 6), `angles` with a length other than N,
+    `dt_s` or `wake_length_m` or `density_kgm3` that is not > 0, `te_fraction` outside 0.2 to
+    0.3 (`katz1991` §13.12).
     """
-    nu_all = np.asarray(inputs.nu, dtype=np.float64).reshape(-1, 6)
+    nu_all = _checked(inputs, dt_s, te_fraction, wake_length_m, density_kgm3, caller_site())
     steps = len(nu_all)
     strips = len(layout.te_ring)
     te_ring = layout.te_ring
@@ -297,11 +344,15 @@ def march(
         offset = aft - moved.te_nodes
         if key is None or not (np.array_equal(joints, key[0]) and np.array_equal(offset, key[1])):
             matrix = assemble(step_geometry.collocation, step_geometry.normals, corners)
-            inverse = np.linalg.inv(matrix)
+            try:
+                inverse = np.linalg.inv(matrix)
+            except np.linalg.LinAlgError:
+                health.append(f"step {n}: fault, singular matrix")
+                break
             key = (joints, offset)
 
         # 4. right_side; 5. solve
-        gamma = inverse @ right_side(step_geometry, onset, wake_corners, wake_gamma)
+        gamma = solve(inverse, right_side(step_geometry, onset, wake_corners, wake_gamma))
         if _not_finite(gamma):
             health.append(f"step {n}: fault, not a number in gamma")
             break
@@ -326,12 +377,12 @@ def march(
     done = len(times)
     rings, parts = len(layout.ring_part), len(layout.part_names)
     return MarchOutput(
-        time_s=np.array(times, dtype=np.float64),
-        gamma=np.array(gammas, dtype=np.float64).reshape(done, rings),
-        part_wrench=np.array(wrenches, dtype=np.float64).reshape(done, parts, 6),
-        strip_force_n=np.array(strip_forces, dtype=np.float64).reshape(done, strips, 3),
-        wake_corners=rows[first:last].reshape(-1, 4, 3).copy(),
-        wake_gamma=row_gamma[first:last].reshape(-1).copy(),
+        time_s=read_only(times, np.float64),
+        gamma=read_only(np.reshape(gammas, (done, rings)), np.float64),
+        part_wrench=read_only(np.reshape(wrenches, (done, parts, 6)), np.float64),
+        strip_force_n=read_only(np.reshape(strip_forces, (done, strips, 3)), np.float64),
+        wake_corners=read_only(rows[first:last].reshape(-1, 4, 3), np.float64),
+        wake_gamma=read_only(row_gamma[first:last].reshape(-1), np.float64),
         geometry=geometry,
         health=tuple(health),
     )
