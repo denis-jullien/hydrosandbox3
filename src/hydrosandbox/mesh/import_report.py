@@ -70,7 +70,8 @@ class PartDeviation:
     - `part_id`: `identity(to_document(part))` at the time of the measurement.
     - `on_surface_max_m`: the largest distance from a point of the loft to the source surface.
     - `coverage_max_m`: the largest distance from a point of the source surface to the loft.
-    - `mean_m`, `p95_m`: the mean and the 95th percentile of all the distances, both directions.
+    - `mean_m`, `p95_m`: the mean and the 95th percentile of the `on_surface` distances (from the
+      loft to the source surface).
     - `points`: the number of distances, both directions.
     - `reference`: how the importer evaluated the source surface (a text for a person).
     """

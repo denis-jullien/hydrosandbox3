@@ -240,6 +240,18 @@ def test_a_station_that_gives_no_loop_names_the_part_and_the_station(step_files)
     assert error.value.data["loops"] == 0
 
 
+def test_a_station_that_gives_two_loops_names_the_part_and_the_station(step_files):
+    # The torus has its axis along body z: the plane y = 0 cuts it in two loops.
+    with open_step(step_files["torus"], unit="mm", axes=AXES) as session:
+        ring = lifting(session, "ring", (0.0, 0.05))
+        with pytest.raises(InvalidGeometry) as error:
+            apply(binding(session, ring), session)
+    assert "foil 'ring'" in error.value.message and "station 0" in error.value.message
+    assert "2 loops" in error.value.message
+    assert error.value.data["part"] == "ring" and error.value.data["station"] == 0
+    assert error.value.data["station_m"] == 0.0 and error.value.data["loops"] == 2
+
+
 def test_hs_cad_solids(step_files, capsys):
     path = str(step_files["pair"])
     code = main(["cad", "solids", path, "--unit", "mm", "--axes", "+x,-y,-z",
