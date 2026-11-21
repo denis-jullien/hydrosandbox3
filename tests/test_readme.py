@@ -21,13 +21,17 @@ def test_readme_python_blocks_run(tmp_path, monkeypatch, capsys):
     temporary = tmp_path / "temporary"
     temporary.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(temporary))  # the folder of TemporaryDirectory
+    vessels = tmp_path / "vessels"
+    vessels.symlink_to(ROOT / "vessels")  # a block loads "vessels/..." as from the repository root
     monkeypatch.chdir(tmp_path)
     for block in blocks:
         exec(compile(block, str(ROOT / "README.md"), "exec"), {"__name__": "__readme__"})  # noqa: S102
     out = capsys.readouterr().out
     assert out.startswith("gate ") and "step_ratio" in out  # the gate report table
     assert "files written" in out
-    assert list(tmp_path.iterdir()) == [temporary]  # the code writes no file but a temporary one
+    assert out.count("source_position") == 7  # the saved MiniPOC: one row for each lifting part
+    # the code writes no file but a temporary one
+    assert sorted(tmp_path.iterdir()) == sorted([temporary, vessels])
     assert list(temporary.iterdir()) == []  # and cleans up after itself
 
 
