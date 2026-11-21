@@ -748,3 +748,136 @@ confirmed the first four on 2026-11-20. They bind the later stages.
 - **Names of the CAD session.** Section 7 names `hs.CadPack`. In the code it is
   `hydrosandbox.cad.open_step`, which gives a `CadSession`; the binding file is
   `cad_binding.json` of a project, and the report of an import is `import_report.json`.
+
+## 19. Amendments at the start of stage 2 (2026-11-21)
+
+Approved by Denis on 2026-11-21. Sources: the second spike
+(`~/claude-scratch/2026-11-21/stage2-spike/SPIKE2-REPORT.md`) and a reading of the corpus with the
+place of each statement (`~/claude-scratch/2026-11-21/stage2-recon/bands.md`). Where this section
+and sections 9, 13 or 14 differ, this section holds.
+
+### 19.1 Second spike (replaces the estimates of 9.1 and 9.10)
+
+- The saved MiniPOC has 182 rings, the kitefoil 239 (9.1 said 500 to 1,200 unknowns). Condition number 25
+  to 63; fp32 direct solve against fp64: 1e-7.
+- The whole matrix is assembled each flow step (0.03 ms). The stored inverse of each rigid group with 2
+  iterations gives a residual of 2e-7 with the aft legs in motion. No partial re-assembly rule.
+- The wake is the cost: MiniPOC with image, one particle row each step: 2.7 ms at 8 m/s, 4.3 ms at 6 m/s,
+  about 8 ms at 4.5 m/s. One row each second step: 1.4 ms at 6 m/s, 2.2 ms at 4.5 m/s.
+- The streamwise particle spacing is a quantity of its own, not U dt. The stage 2 study finds the largest
+  spacing that keeps the unsteady results.
+
+### 19.2 Chordwise ring count (new finding)
+
+`walree1999` §5.2, rectangular wing of aspect ratio 6:
+- uncambered, unsteady (k = 0.20): error below 1 % needs N = 8 chordwise and M = 16 spanwise; with N = 4,
+  M = 16 the error is below 1 % for the induced drag and below 2.5 % for the lift;
+- cambered sections (parabolic, f/c = 0.025): N of 16 or more in the text, "N=32 and M=16" in the
+  conclusion;
+- camber as an equivalent incidence: right for the amplitude of the lift only (Table 5.1: 0.7 to 0.8 %),
+  wrong by 8 to 48 % for the other force quantities.
+The saved craft have N = 4 (front foil, cambered), 3 (strut), 2 (elevator, rudder) at dt = 5 ms. No source
+gives an error for N = 2 or 3. The rule dt = c/(N U) ties N to the time step: N = 8 on a 0.1 m chord at
+6 m/s needs dt = 2 ms.
+
+Proposed decision: keep the working resolution. Stage 2a measures the error of N = 2, 3, 4 against N = 8
+and 16 (steady, k = 0.20, and a cambered section) and records it. The hard bands apply at the resolution of
+the source (N = 8, M = 16). Camber and flap effectiveness at the working resolution are corrected by the
+section tables of stage 3; the size of what stays wrong is then known from the stage 2a record.
+
+### 19.3 Wake scheme and time step (corrects 9.1)
+
+Section 9.1 says that the newest wake ring is in the system and that its far edge is 0.2 to 0.3 of U dt
+behind the trailing edge. `katz1991` §13.12 says something else (read at the source on 2026-11-21): the
+aft edge of each trailing-edge ring is placed at 0.2 to 0.3 of the path that the trailing edge covered in
+the last step; the newest wake ring is made between these aft points and their place at the last step; its
+circulation is that of the trailing-edge ring at the last step (Eq. 13.142); all wake rings are on the
+right-hand side (Eq. 13.145). Stage 2a builds this scheme as written. At a ratio U dt / (ring chord) of 1
+and a fraction of 0.25, the aft edge is where the quarter-chord rule of the stage 1 lattice puts it.
+
+`walree1999` eq. 5.2 (dt = c / (N U), no offset) is another scheme. No source uses both. The fraction is
+set once, from the Wagner case, inside 0.2 to 0.3 (the source names this figure as the way to set it). The
+sensitivity to the ratio from 0.5 to 2 (the limits of the `step_ratio` gate) is measured and recorded.
+
+### 19.4 Corrections of citations
+
+- `walree1999` eq. 4.1 to 4.3 is Theodorsen, not Wagner. Wagner: `bisplinghoff1955` eq. 5-367 to 5-372.
+- Kinnas and Hsin eq. 36 (`navalhydro1990`) is the Sears gust circulation, not a Wagner reference.
+- The Sears function is in the corpus: the gust check has an analytic reference.
+- `alvarez2024a` has one horseshoe a strip, not a ring lattice, and gives no error for the Weber and
+  Brebner wing. Its values exist in a figure only; the drag is pressure drag.
+
+### 19.5 The test of section 9.9 in stage 2
+
+All tandem data in the corpus are near the free surface (`walree1999` §3.3 steady, §5.3 oscillating). The
+source does not compare "at equal front-foil lift"; it sets the viscous lift-slope factor to 1. So stage 2
+(unbounded water) has no data for this test. Stage 2 keeps the two checks that need no data (the elevator
+load is smooth while particles pass; with and without the regularised bound vorticity). The comparison
+with the tandem data moves to stage 5 and to CFD.
+
+### 19.6 Stage 2 in three plans
+
+- 2a: reference solver in NumPy fp64 (rings, ring wake, loads, flaps by rotation of normals), the records
+  `Captive`, `Prescribed`, `Result`, `hs.build` with `captive` and a prescribed march; steady and unsteady
+  checks; the resolution record. No GPU.
+- 2b: Warp kernels against the reference; particle wake, conversion, regularised bound vorticity; the
+  particle-spacing study; the two checks of 19.5; flow-step time of the MiniPOC.
+- 2c: rigid body, added mass on the two sides, actuators, moving legs, `advance`, `trim`, `linearize`,
+  free release, free flight with a simple controller.
+
+### 19.7 Bands of stage 2a (approved by Denis on 2026-11-21)
+
+Hard bands, at the resolution of the source ("proposed" in the last column: the corpus gives no tolerance, the value is ours):
+
+| Check | Reference | Band | Source of the tolerance |
+|---|---|---|---|
+| Rectangular wing AR 6, steady, N 8 x M 16 against N 16 x M 32 | own finer result | lift 1 %, induced drag 2 % | `walree1999` §3.2, §5.2 |
+| Same wing at a mean incidence of 4 degrees, heave and pitch at k = 0.20, N 8 x M 16 against N 16 x M 32 | own finer result | first-harmonic amplitudes of the lift and of the force along x: 1 % | `walree1999` §5.2, Fig. 5.4a (the source does not state its mean incidence) |
+| Same, N 4 x M 16 against N 16 x M 32 | own finer result | lift amplitude 2.5 %, amplitude of the force along x 1 % | `walree1999` §5.2 |
+| Theodorsen, 2-D (AR 100, no trailing segments, as `walree1999` Fig. 5.9), heave and pitch, k = 0.05, 0.10, 0.25, N 8 | `bisplinghoff1955` eq. 5-309, 5-311 | amplitude 2 %, phase 2 degrees | none in the corpus; proposed |
+| Wagner, 2-D, N 8, for U t / c of 0.5 and more | `bisplinghoff1955` eq. 5-369 (our own quadrature) | 3 % | `walree1999` Fig. 5.10 read from the figure (1.9 % at U t / c = 2); proposed |
+| Sears gust, 2-D, k = 0.05, 0.10, 0.25, N 8 | Sears function (`bisplinghoff1955` eq. 5-376) | amplitude 2 %, phase 2 degrees | none; proposed |
+| Elliptic wing AR 20, steady | `katz1991` eq. 8.36, 8.37 | lift slope 3 %, induced drag 3 % | none; proposed (lifting-line theory is itself a large-aspect-ratio limit) |
+| Untapered wings AR 4, sweep 0 and 45 degrees, steady | `katz1991` Fig. 12.17: 3.63 and 3.00 per radian | lift slope 2 % | none; proposed |
+
+Records with no band (values declared, may move):
+- N = 2, 3, 4 against N = 16: steady, k = 0.20, cambered section (f/c = 0.025).
+- First wake ring fraction 0.2, 0.25, 0.3; ratio U dt / ring chord from 0.5 to 2.
+- Flap by rotation of normals: steady effectiveness against `walree1999` eq. 3.4 and the unsteady step.
+- Weber and Brebner lift at 2.1 to 10.5 degrees (figure values).
+- Finite aspect ratio transients against `katz1991` Fig. 13.34 (figure values).
+
+### 19.8 The reference comes first, with three guards
+
+Stage 2a builds the fp64 NumPy reference before any Warp kernel, because the open questions are physics
+(wake scheme, loads, flap, the error of 2 to 4 chordwise rings) and the answer on the ring count decides
+the design of the kernels. Three guards keep the reference from giving its shape to the real-time engine:
+
+1. Same shape as the spike: flat arrays and the phases that the second spike measured (geometry, assembly,
+   right-hand side, solve, loads, wake advance). Each NumPy function is the twin of one future kernel.
+2. Test oracle only: no option of the configuration selects an engine or a precision. In stage 2a the
+   reference is the engine of `hs.build` and each result says so in `made_by`; stage 2b puts the Warp
+   engine under the same interface and keeps the reference for the tests.
+3. Small scope: rings, a ring wake, loads, flaps. No dynamics, no particles.
+
+One cost stays: the unsteady bands pass with a ring wake in 2a and must pass again with the particle wake
+in 2b.
+
+In unbounded water the loads depend on the body velocities and the joint angles only. A case of stage 2
+gives these; height and attitude are refused with a text that says why, and they come back with the free
+surface (stage 5).
+
+### 19.9 Ptera Software as a reference code (adds to section 15)
+
+Ptera Software (`references/pterasoftware`, MIT, PyPI `pterasoftware`) is an unsteady ring vortex lattice
+after Katz and Plotkin with a ring wake, images, a rigid body through MuJoCo and a torsional spring at
+each wing cross section. It is not real time (Numba on the CPU), has no viscous term, no particle wake and
+no frame tree with actuators. It is not an engine of this project. Its uses:
+
+- Stage 2a: an independent cross-check of the unsteady lattice on the same wing, ring counts and time
+  step (a record, in a development-only pixi environment). The bands of 19.7 on 3-D unsteady cases compare
+  with our own finer mesh, which cannot show a fault of the formulation.
+- Stage 2c: its note `docs/STRONG_COUPLING.md` (a fixed-point iteration between the flow and the rigid
+  body with Aitken relaxation; the plain iteration diverges when the added-mass ratio is above one) is a
+  precedent for the coupling gap of section 10. Read it in full before the plan of stage 2c. It is a
+  reference code, not a corpus source: a rule taken from it is marked as such.
