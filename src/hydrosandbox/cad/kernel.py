@@ -1,8 +1,9 @@
 """Every call to the CAD kernel: OpenCascade 8 through the Python package `OCP`.
 
-`OCP` comes from the pip wheel `cadquery-ocp-novtk` (Apache-2.0; OpenCascade is LGPL-2.1 with
-an exception). It is an optional dependency: the pixi line is `KERNEL_PIXI_LINE`, the pip extra
-is `hydrosandbox[cad]`. Only this file imports OCP, and only inside its functions. So
+`OCP` comes from the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade
+is LGPL-2.1 with its exception; the wheel carries other libraries under their own licences, not
+checked one by one). It is an optional dependency: the pixi line is `KERNEL_PIXI_LINE`, the
+pip extra is `hydrosandbox[cad]`. Only this file imports OCP, and only inside its functions. So
 `import hydrosandbox` and `import hydrosandbox.cad` work in an environment with no OCP; a
 function that needs the kernel then raises `InvalidDefinition` with the name of the package.
 
@@ -25,12 +26,22 @@ a solid. This module keeps no state: two sessions can be open at one time.
   points are up to 15 times farther from the faces (6.6e-6 m on the V test foil).
 - A distance to a face is the smallest of these candidates: the distance to each projection of
   the point on the surface of the face (`GeomAPI_ProjectPointOnSurf` in the parameter range of
-  the face) that is in the trimmed face (`BRepClass_FaceClassifier`); when there is none, or
-  when the nearest projection is on the border of the parameter range, the distance to the
-  projection on each edge of the face and to its two end vertices. With no candidate, it is
+  the face) that is in the trimmed face (`BRepClass_FaceClassifier`), and the distance to the
+  projection on each edge of the face and to its two end vertices. The edges are always
+  candidates, for each face that the prune by box keeps: the nearest point of a trimmed face is
+  a projection in the face or a point of its border. With no candidate, it is
   `BRepExtrema_DistShapeShape` of the point and the face. The projectors are made one time for
   each face and edge, then given each point (1 ms for each projection on the faces of the V
   test foil; 3 ms when made again for each point).
+- Why the edges always. Commit f358cc6 tried the edges only when no projection was in the face
+  or the nearest projection was on the border of the parameter range. On a sphere or a cylinder
+  the projection has a near and a far solution: when the near one is outside the trimmed face
+  and the far one inside, it gave the far one. Two spheres of radius 50 mm, centres 60 mm
+  apart, joined: 99.92 mm for a point 0.100 mm from the edge where they meet, 80.0 mm for a
+  point 40.0 mm from it; a round body with a round strut or a hole: 23.81 mm against 0.241 mm,
+  24.00 mm against 0.375 mm, 21.87 mm against 2.310 mm (`tests/cad/test_kernel.py`). With the
+  edges always, the five values are right; a distance on the kitefoil wing takes 1.66 ms for
+  each point, against 1.57 ms.
 - Why the candidates. The projection on the surface alone is on the untrimmed surface: 7.5 mm
   wrong on the kitefoil wing with the kernel of stage 1b. `BRepExtrema_DistShapeShape` alone,
   with the point and the shell of the solid (OCP 8.0.1, 2026-11-21), is wrong on the test
@@ -38,9 +49,10 @@ a solid. This module keeps no state: two sessions can be open at one time.
   for points 2.6e-6 m or less from the root wire of the V test foil, where two ruled faces meet
   (with one face at a time, and with the algorithm `Extrema_ExtAlgo_Tree`, the same). On the
   kitefoil wing it agrees with the candidates within 2.3e-9 m and takes 6.5 ms for each point,
-  against 2.7 ms. With the kernel of stage 1b, a projection on a face that stops on the border
-  of the surface was wrong too (0.36 mm for a point 2.6e-6 m from the root wire of the V test
-  foil); the projection on the edge there was right.
+  against 2.7 ms.
+- Limit. On the faces of degree 2 of the V test foils the projector can give a solution that
+  is not the nearest: the distance is then high by up to 2.6e-6 m (the kernel of stage 1b gave
+  the same values).
 """
 
 from __future__ import annotations
@@ -67,19 +79,19 @@ that meet have the same vertex id at the point where they meet."""
 _MILLIMETRES_PER_METRE = 1000.0
 """The system length unit of the STEP reader, in millimetres: the reader gives metres."""
 
-_BORDER = 1e-6
-"""A projection on a face is on the border of the parameter range of its surface when it is
-within this fraction of the range from an end. Round-off only."""
-
 _MIN_CURVE_POINTS = 3
 """The fewest points along one curve of a cut (its two ends and one point between)."""
 
 _ISO_CURVES = 5
-"""Iso-curves of each direction whose length sets the grid of `surface_nodes`."""
+"""Iso-curves of each direction (the two borders of the parameter range and three lines between)
+whose length sets the first count of the grid of `surface_nodes`. The counts are then made
+larger until the measured step is `spacing` or less, so this value changes the time, not the
+rule. A sampling setting, not physics."""
 
 _ISO_STEPS = 32
 """Steps of the polyline that measures one iso-curve in `surface_nodes`. A sampling setting,
 not physics."""
+
 
 def _ocp(site: str) -> ModuleType:
     """The package OCP with its modules, or `InvalidDefinition` that names the package and the
@@ -122,7 +134,7 @@ def _ocp(site: str) -> ModuleType:
 @dataclass(frozen=True)
 class _Faces:
     """The faces of one solid, as `distances` uses them. For each face: the face, its box (6
-    values), its parameter range, its tolerance, the projector on its surface
+    values), its tolerance, the projector on its surface in the parameter range of the face
     (`GeomAPI_ProjectPointOnSurf`, made one time for the face, then given each point) and the
     indices of its edges. For each edge: the projector on its curve in the range of the edge
     (`GeomAPI_ProjectPointOnCurve`) and its end vertices. A projector is None when the kernel
@@ -130,7 +142,6 @@ class _Faces:
 
     faces: tuple[Any, ...]
     boxes: NDArray[np.float64]
-    ranges: tuple[tuple[float, float, float, float], ...]
     tolerances: tuple[float, ...]
     on_face: tuple[Any, ...]
     face_edges: tuple[tuple[int, ...], ...]
@@ -311,7 +322,6 @@ def _face_table(ocp: ModuleType, model: Model, solid: int) -> _Faces:
     table = _Faces(
         faces=tuple(faces),
         boxes=np.array([_box(ocp, face) for face in faces], dtype=float).reshape(-1, 6),
-        ranges=ranges,
         tolerances=tuple(float(tool.Tolerance_s(face)) for face in faces),
         on_face=tuple(_projector(ocp.GeomAPI.GeomAPI_ProjectPointOnSurf, tool.Surface_s(face),
                                  *bounds) for face, bounds in zip(faces, ranges, strict=True)),
@@ -340,8 +350,9 @@ def distances(
     """The exact distance of each point to the faces of a solid, on the trimmed faces. A point
     inside the solid gets its distance to the surface, not 0.
 
-    For each face: the projections on the face, on its edges and on their end vertices, else
-    `BRepExtrema_DistShapeShape`; see the module docstring. A failed `BRepExtrema_DistShapeShape`
+    For each face: the projections on the face that are in the trimmed face, and the
+    projections on its edges and their end vertices, else `BRepExtrema_DistShapeShape`; see the
+    module docstring. A failed `BRepExtrema_DistShapeShape`
     raises `InvalidGeometry`.
 
     The faces are tried nearest box first; a face whose box is farther than the best distance
@@ -358,14 +369,13 @@ def distances(
         for j in np.argsort(bound):
             if bound[j] >= best:
                 break
-            found, border = _projected(ocp, table, int(j), point)
-            if found is None or border:
-                for edge in table.face_edges[j]:
-                    if edge not in on_edge:
-                        on_edge[edge] = _on_edge(table, edge, point, p)
-                    value = on_edge[edge]
-                    if value is not None and (found is None or value < found):
-                        found = value
+            found = _projected(ocp, table, int(j), point)
+            for edge in table.face_edges[j]:
+                if edge not in on_edge:
+                    on_edge[edge] = _on_edge(table, edge, point, p)
+                value = on_edge[edge]
+                if value is not None and (found is None or value < found):
+                    found = value
             if found is None:
                 found = _extrema(ocp, table.faces[j], point)
             if found is None:
@@ -382,25 +392,17 @@ def distances(
     return out
 
 
-def _projected(ocp: ModuleType, table: _Faces, face: int, point: Any) -> tuple[float | None, bool]:
-    """The distance from a point to its nearest projection on a face that is in the trimmed
-    face (None when there is none), and True when the nearest projection on the surface is on
-    the border of the parameter range of the face (within `_BORDER` of the range)."""
-    u0, u1, v0, v1 = table.ranges[face]
+def _projected(ocp: ModuleType, table: _Faces, face: int, point: Any) -> float | None:
+    """The distance from a point to its nearest projection on the surface of a face that is in
+    the trimmed face; None when there is none."""
     projection = table.on_face[face]
     if projection is None:
-        return None, True
+        return None
     try:
         projection.Perform(point)
         count = projection.NbPoints()
-        if count == 0:
-            return None, True
-        u, v = projection.LowerDistanceParameters()
     except Exception:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
-        return None, True
-    margin_u, margin_v = _BORDER * (u1 - u0), _BORDER * (v1 - v0)
-    border = (u <= u0 + margin_u or u >= u1 - margin_u or v <= v0 + margin_v
-              or v >= v1 - margin_v)
+        return None
     found: float | None = None
     for n in range(1, count + 1):
         distance = float(projection.Distance(n))
@@ -411,7 +413,7 @@ def _projected(ocp: ModuleType, table: _Faces, face: int, point: Any) -> tuple[f
             table.faces[face], ocp.gp.gp_Pnt2d(u, v), table.tolerances[face])
         if classifier.State() in (ocp.TopAbs.TopAbs_IN, ocp.TopAbs.TopAbs_ON):
             found = distance
-    return found, border
+    return found
 
 
 def _on_edge(table: _Faces, edge: int, point: Any, p: NDArray[np.float64]) -> float | None:
@@ -444,20 +446,25 @@ def _extrema(ocp: ModuleType, face: Any, point: Any) -> float | None:
 
 
 def surface_nodes(model: Model, solid: int, spacing: float, site: str) -> NDArray[np.float64]:
-    """Points on the faces of a solid, with a step of `spacing` or less (no mesher).
+    """Points on the faces of a solid: two neighbour points of a face grid or of an edge are
+    `spacing` or less apart (no mesher).
 
-    The rule. For each face: a grid of equal steps in the parameter range of its surface. The
-    count of steps in u is the length of the longest of `_ISO_CURVES` iso-curves of constant v
-    over `spacing`, rounded up; the same in v. The length of an iso-curve is the length of the
-    polyline of `_ISO_STEPS` equal parameter steps, the longest step times `_ISO_STEPS`: so the
-    grid step on the surface is `spacing` or less where the parameter speed is the largest that
-    the polylines found. A grid point is kept when it is in the trimmed face or on its border
-    (`BRepClass_FaceClassifier`). Then, along each edge of the solid, points at equal steps of
-    length of `spacing` or less, its two ends included (`GCPnts_QuasiUniformAbscissa`)."""
+    The rule. For each face: a grid of equal steps in the parameter range of its surface. A
+    first count of steps in u is the length of the longest of `_ISO_CURVES` iso-curves of
+    constant v over `spacing`, rounded up (the length of an iso-curve: the longest step of the
+    polyline of `_ISO_STEPS` equal parameter steps, times `_ISO_STEPS`); the same in v. Then the
+    surface is evaluated at all grid points, and while the longest distance between two
+    neighbour grid points along u (or v) is more than `spacing`, the count in u (or v) is made
+    larger by that ratio. A grid point is kept when it is in the trimmed face or on its border
+    (`BRepClass_FaceClassifier`). Then, along each edge of the solid, points at about equal
+    steps of length, its two ends included (`GCPnts_QuasiUniformAbscissa`), with the count made
+    larger in the same way until two neighbour points are `spacing` or less apart. The steps are
+    distances between points (chords): an arc between two points is a little longer."""
     ocp = _ocp(site)
     tool = ocp.BRep.BRep_Tool
     shape = model.solids[solid]
     found: list[NDArray[np.float64]] = []
+    inside = (ocp.TopAbs.TopAbs_IN, ocp.TopAbs.TopAbs_ON)
     for face in _each(ocp, shape, ocp.TopAbs.TopAbs_FACE):
         surface = ocp.BRepAdaptor.BRepAdaptor_Surface(face)
         u0, u1, v0, v1 = ocp.BRepTools.BRepTools.UVBounds_s(face)
@@ -469,23 +476,57 @@ def surface_nodes(model: Model, solid: int, spacing: float, site: str) -> NDArra
                       for u in u0 + across * (u1 - u0))
         count_u = max(1, math.ceil(_ISO_STEPS * speed_u / spacing))
         count_v = max(1, math.ceil(_ISO_STEPS * speed_v / spacing))
+        while True:
+            u_values, v_values = np.linspace(u0, u1, count_u + 1), np.linspace(v0, v1, count_v + 1)
+            grid = np.array([[_xyz(surface.Value(float(u), float(v))) for v in v_values]
+                             for u in u_values])
+            step_u = float(np.linalg.norm(np.diff(grid, axis=0), axis=2).max())
+            step_v = float(np.linalg.norm(np.diff(grid, axis=1), axis=2).max())
+            if step_u <= spacing and step_v <= spacing:
+                break
+            count_u = _more(count_u, step_u, spacing)
+            count_v = _more(count_v, step_v, spacing)
+        # The tolerance of the classifier in the (u, v) plane is the tolerance of the face (a
+        # length in metres), as OpenCascade gives it to this classifier in its own code: a
+        # band of round-off at the border. A grid point in the band is ON and kept, so the
+        # band can only add points on the border of the face.
         tolerance = float(tool.Tolerance_s(face))
-        inside = (ocp.TopAbs.TopAbs_IN, ocp.TopAbs.TopAbs_ON)
-        for u in np.linspace(u0, u1, count_u + 1):
-            for v in np.linspace(v0, v1, count_v + 1):
+        for i, u in enumerate(u_values):
+            for j, v in enumerate(v_values):
                 classifier = ocp.BRepClass.BRepClass_FaceClassifier(
                     face, ocp.gp.gp_Pnt2d(float(u), float(v)), tolerance)
                 if classifier.State() in inside:
-                    found.append(_xyz(surface.Value(float(u), float(v))))
-    for edge in _each(ocp, shape, ocp.TopAbs.TopAbs_EDGE):
+                    found.append(grid[i, j])
+    for k, edge in enumerate(_each(ocp, shape, ocp.TopAbs.TopAbs_EDGE)):
         if tool.Degenerated_s(edge):
             continue
         curve = ocp.BRepAdaptor.BRepAdaptor_Curve(edge)
         count = max(2, math.ceil(_length(ocp, edge) / spacing) + 1)
-        abscissa = ocp.GCPnts.GCPnts_QuasiUniformAbscissa(curve, count)
-        found.extend(_xyz(curve.Value(abscissa.Parameter(n)))
-                     for n in range(1, abscissa.NbPoints() + 1))
+        while True:
+            abscissa = ocp.GCPnts.GCPnts_QuasiUniformAbscissa(curve, count)
+            if not abscissa.IsDone():
+                raise InvalidGeometry(
+                    f"CAD kernel: the points along edge {k} of solid {solid} failed "
+                    f"(GCPnts_QuasiUniformAbscissa is not done for {count} points), called at "
+                    f"{site}",
+                    data={"volume": solid, "edge": k, "points": count, "site": site},
+                )
+            xyz = np.array([_xyz(curve.Value(abscissa.Parameter(n)))
+                            for n in range(1, abscissa.NbPoints() + 1)])
+            step = float(np.linalg.norm(np.diff(xyz, axis=0), axis=1).max())
+            if step <= spacing:
+                break
+            count = _more(count - 1, step, spacing) + 1
+        found.extend(xyz)
     return np.array(found, dtype=float).reshape(-1, 3)
+
+
+def _more(count: int, step: float, spacing: float) -> int:
+    """A count of steps made larger by the ratio of the longest step to `spacing` (at least one
+    more), or the same count when the longest step is `spacing` or less."""
+    if step <= spacing:
+        return count
+    return max(count + 1, math.ceil(count * step / spacing))
 
 
 def _longest_step(surface: Any, u: NDArray[np.float64], v: NDArray[np.float64]) -> float:

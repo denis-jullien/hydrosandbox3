@@ -119,8 +119,9 @@ the rounded tip cuts nothing (kitefoil.py:70-76, `WING_STATION_INSET`)."""
 # - front wing: the chord is 105.53 mm and constant from the centre to y = 0.01475; the trailing
 #   edge then goes aft in a straight line to y = 0.03500 (chord 119.85 mm); from there the
 #   planform is curved. The station is at 0.03505: with its plane through the corner line the
-#   kernel found no loop (`apply`, "misses the solid"); 0.05 mm off it moves the trailing edge of
-#   the loft by less than 0.04 mm;
+#   CAD kernel of stage 1b found no loop (`apply`, "misses the solid"); the kernel of today
+#   (OCP) finds one there, and the station stays; 0.05 mm off it moves the trailing edge of the
+#   loft by less than 0.04 mm;
 # - stabiliser: the trailing edge and the leading edge are straight from the centre to
 #   y = 0.02000 (chord 80.00 mm to 79.16 mm); from there the planform is curved;
 # - mast: the leading edge is straight at x = -0.065; the chord is 105.08 mm and constant from

@@ -131,8 +131,10 @@ and notes on what was not imported.
   `hydrosandbox.cad.Binding` says which solid makes which part; `hydrosandbox.cad.apply` makes
   the parts and `hydrosandbox.cad.deviation` measures their distance to the CAD surface.
   `hydrosandbox.cad` needs the CAD kernel: OpenCascade through the Python package `OCP`, from
-  the pip wheel `cadquery-ocp-novtk` (Apache-2.0; OpenCascade is LGPL-2.1 with an exception).
-  The kernel is optional: `pixi install` installs it, and with pip it is the extra `cad`. Only
+  the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade is LGPL-2.1
+  with its exception). The wheel carries other libraries under their own licences (FreeImage,
+  LibRaw, OpenEXR, libgomp and others, in `cadquery_ocp_novtk.libs`); they were not checked one
+  by one. The kernel is optional: `pixi install` installs it, and with pip it is the extra `cad`. Only
   the module `hydrosandbox.cad.kernel` imports it, inside its functions, so `import hydrosandbox`
   works without it.
 

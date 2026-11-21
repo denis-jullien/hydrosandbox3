@@ -24,7 +24,8 @@ from hydrosandbox.cad import AxesMap
 try:
     importlib.import_module("OCP")
     ocp: Any = SimpleNamespace(**{name: importlib.import_module(f"OCP.{name}") for name in (
-        "BRep", "BRepBuilderAPI", "BRepExtrema", "BRepOffsetAPI", "BRepPrimAPI", "GC", "Geom", "GeomAPI",
+        "BRep", "BRepAlgoAPI", "BRepBuilderAPI", "BRepExtrema", "BRepOffsetAPI", "BRepPrimAPI", "GC",
+        "Geom", "GeomAPI",
         "IFSelect", "STEPControl", "TopoDS", "collections", "gp")})
 except ImportError:  # the tests of this folder skip; see pytest_collection_modifyitems
     ocp = None
@@ -67,6 +68,24 @@ POD_NOSE = (0.1, 0.01, 0.02)  # body axes, m: the centre of the front face of th
 POD_LENGTH = 0.3              # m, along -x
 POD_RADII = (0.01, 0.03)      # m, at the front and at the back
 SCALE = 1.01                  # the scaled copy of the pair
+
+# Solids with trimmed analytic faces, in CAD axes (the files are in mm; IDENTITY maps them to
+# body axes with no turn). SPHERES: two spheres of radius SPHERE_RADIUS, centres SPHERE_GAP
+# apart on x, joined: each sphere loses the cap inside the other, and the two faces meet on a
+# circle of radius 0.04 m in the plane x = 0.03 m. BODY: a round body along +x (radius
+# BODY_RADIUS, length BODY_LENGTH, from x = 0); STRUT: a round strut along +z joined to it, axis
+# at (x, y) = STRUT_AXIS, radius STRUT_RADIUS, from z = 0 to STRUT_HEIGHT; HOLE: the round body
+# with a round hole along z cut through it, axis at (x, y) = HOLE_AXIS, radius HOLE_RADIUS.
+IDENTITY = AxesMap(forward="+x", starboard="+y", down="+z", origin=(0.0, 0.0, 0.0))
+SPHERE_RADIUS = 0.05
+SPHERE_GAP = 0.06
+BODY_RADIUS = 0.03
+BODY_LENGTH = 0.3
+STRUT_AXIS = (0.15, 0.014)
+STRUT_RADIUS = 0.012
+STRUT_HEIGHT = 0.15
+HOLE_AXIS = (0.15, 0.008)
+HOLE_RADIUS = 0.012
 
 
 def pytest_collection_modifyitems(config, items):
@@ -270,6 +289,26 @@ def _quiet_stdout():
             os.close(saved)
 
 
+def _boolean(kind, first, second):
+    """The boolean operation `kind` of OCP (`BRepAlgoAPI_Fuse` or `BRepAlgoAPI_Cut`)."""
+    operation = getattr(ocp.BRepAlgoAPI, kind)(first, second)
+    operation.Build()
+    assert operation.IsDone()
+    return operation.Shape()
+
+
+def _cylinder(origin_m, direction, radius_m, length_m):
+    """A round cylinder (mm) from `origin_m` along `direction`."""
+    axis = ocp.gp.gp_Ax2(_point(np.asarray(origin_m) * 1000.0), ocp.gp.gp_Dir(*direction))
+    return ocp.BRepPrimAPI.BRepPrimAPI_MakeCylinder(axis, radius_m * 1000.0,
+                                                   length_m * 1000.0).Shape()
+
+
+def _sphere(centre_m, radius_m):
+    return ocp.BRepPrimAPI.BRepPrimAPI_MakeSphere(_point(np.asarray(centre_m) * 1000.0),
+                                                 radius_m * 1000.0).Shape()
+
+
 def _write(path, *solids):
     """Write the solids to a STEP file, in this order. The shapes are in millimetres, the unit
     that the STEP writer of OpenCASCADE writes when it is not told another."""
@@ -290,8 +329,8 @@ def _write(path, *solids):
 @pytest.fixture(scope="session")
 def step_files(tmp_path_factory):
     """The STEP files of the tests (paths): extruded, blunt, rounded, cambered, twisted, torus,
-    inch, mixed, no_unit; and for the binding: v, v_swept, v_twisted, pair, pair_swapped,
-    pair_scaled, pod."""
+    inch, mixed, no_unit, metre; and for the binding: v, v_swept, v_twisted, pair, pair_swapped,
+    pair_scaled, pod; with trimmed analytic faces: spheres, body_strut, body_hole."""
     return _step_files(tmp_path_factory.mktemp("cad"))
 
 
@@ -379,4 +418,24 @@ def _step_files(folder):
     files["pod"] = folder / "pod.step"
     _write(files["pod"], ocp.BRepPrimAPI.BRepPrimAPI_MakeCone(
         axis, POD_RADII[0] * 1000.0, POD_RADII[1] * 1000.0, POD_LENGTH * 1000.0).Shape())
+
+    # Solids with trimmed analytic faces (see SPHERES, BODY, STRUT, HOLE above).
+    files["spheres"] = folder / "spheres.step"
+    _write(files["spheres"], _boolean("BRepAlgoAPI_Fuse", _sphere((0.0, 0.0, 0.0), SPHERE_RADIUS),
+                                      _sphere((SPHERE_GAP, 0.0, 0.0), SPHERE_RADIUS)))
+    body = _cylinder((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), BODY_RADIUS, BODY_LENGTH)
+    files["body_strut"] = folder / "body_strut.step"
+    _write(files["body_strut"], _boolean(
+        "BRepAlgoAPI_Fuse", body,
+        _cylinder((*STRUT_AXIS, 0.0), (0.0, 0.0, 1.0), STRUT_RADIUS, STRUT_HEIGHT)))
+    files["body_hole"] = folder / "body_hole.step"
+    _write(files["body_hole"], _boolean(
+        "BRepAlgoAPI_Cut", _cylinder((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), BODY_RADIUS, BODY_LENGTH),
+        _cylinder((*HOLE_AXIS, -2.0 * BODY_RADIUS), (0.0, 0.0, 1.0), HOLE_RADIUS,
+                  4.0 * BODY_RADIUS)))
+
+    # The extruded foil with its unit declared in metres: the same numbers, read as metres.
+    files["metre"] = folder / "extruded_metre.step"
+    files["metre"].write_text(millimetre.sub("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) )",
+                                             text))
     return files

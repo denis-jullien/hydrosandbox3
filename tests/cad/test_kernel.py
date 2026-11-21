@@ -8,7 +8,24 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from cad.conftest import AXES, CHORD, NACA, SPAN, TORUS_CENTRE, TWISTED, ocp, section_points
+from cad.conftest import (
+    AXES,
+    BODY_RADIUS,
+    CHORD,
+    HOLE_AXIS,
+    HOLE_RADIUS,
+    IDENTITY,
+    NACA,
+    SPAN,
+    SPHERE_GAP,
+    SPHERE_RADIUS,
+    STRUT_AXIS,
+    STRUT_RADIUS,
+    TORUS_CENTRE,
+    TWISTED,
+    ocp,
+    section_points,
+)
 from hydrosandbox.cad import AxesMap, open_step
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys
 
@@ -270,6 +287,50 @@ def test_a_point_on_an_edge_of_the_faces_is_on_the_surface(step_files):
     assert found.max() < 1e-5
 
 
+def _to_body_edge(point, axis_xy, radius, side):
+    """The distance of a point (m) to the edge where a round cylinder along z (axis at
+    `axis_xy`, `radius`) meets the round body (y^2 + z^2 = BODY_RADIUS^2), on the side of z
+    with the sign `side`: the smallest distance to 2e6 + 1 points of the curve (a step of
+    3.8e-8 m along it, so the value is high by 2e-8 m or less)."""
+    theta = np.linspace(0.0, 2.0 * math.pi, 2_000_001)
+    y = axis_xy[1] + radius * np.sin(theta)
+    curve = np.column_stack([axis_xy[0] + radius * np.cos(theta), y,
+                             side * np.sqrt(BODY_RADIUS**2 - y**2)])
+    return float(np.min(np.linalg.norm(curve - np.asarray(point), axis=1)))
+
+
+def test_the_distance_on_trimmed_analytic_faces(step_files):
+    # On a sphere or a cylinder the projection of a point has two solutions, a near one and a
+    # far one. At each point below, the near solution on each of the two faces next to the
+    # point is outside the trimmed face (in the part that the other solid removed), and the far
+    # one is inside it (20 mm or more away). The nearest point of the solid is on the edge where
+    # the two faces meet. Commit f358cc6 did not try the edges there: it gave the far solution
+    # (99.92 mm, 80.0 mm, 23.81 mm, 24.00 mm, 21.87 mm in the order below).
+    #
+    # Two spheres: the edge is the circle of radius 0.04 m in the plane x = 0.03 m, centre on
+    # the x axis. (0.03, 0, 0.0399) is 0.1 mm from it, inside the solid. (0.03, 0, 0), the
+    # centre of the circle, is 40 mm from it and from each trimmed sphere (the nearest point of
+    # a sphere with x <= 0.03 m is on the circle).
+    with open_step(step_files["spheres"], unit="mm", axes=IDENTITY) as session:
+        assert len(session.solids()) == 1
+        found = session.distance_m(0, [(0.03, 0.0, 0.0399), (0.03, 0.0, 0.0)])
+    assert found == pytest.approx([1e-4, 0.04], abs=1e-9)
+    # The round body with a strut and with a hole: the edge is where the two cylinders meet.
+    strut_point = (0.141550, 0.005748, 0.029319)
+    with open_step(step_files["body_strut"], unit="mm", axes=IDENTITY) as session:
+        found = session.distance_m(0, strut_point)
+    expected = _to_body_edge(strut_point, STRUT_AXIS, STRUT_RADIUS, 1.0)
+    assert expected == pytest.approx(2.41e-4, abs=1e-6)
+    assert found == pytest.approx([expected], abs=5e-8)
+    hole_points = ((0.152392, 0.019756, -0.022955), (0.145659, 0.016861, 0.024353))
+    with open_step(step_files["body_hole"], unit="mm", axes=IDENTITY) as session:
+        found = session.distance_m(0, hole_points)
+    expected = [_to_body_edge(hole_points[0], HOLE_AXIS, HOLE_RADIUS, -1.0),
+                _to_body_edge(hole_points[1], HOLE_AXIS, HOLE_RADIUS, 1.0)]
+    assert expected == pytest.approx([3.76e-4, 2.310e-3], abs=1e-6)
+    assert found == pytest.approx(expected, abs=5e-8)
+
+
 def test_surface_points_are_on_the_surface(step_files):
     spacing = 0.01
     with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
@@ -283,6 +344,55 @@ def test_surface_points_are_on_the_surface(step_files):
     assert distance.max() < 1e-6
     assert points.min(axis=0) == pytest.approx((-0.1, -0.2, -0.006), abs=1e-4)
     assert points.max(axis=0) == pytest.approx((0.0, 0.2, 0.006), abs=1e-4)
+
+
+def _on_sphere(count):
+    """`count` points of a Fibonacci lattice on the unit sphere: about equal areas."""
+    k = np.arange(count) + 0.5
+    z = 1.0 - 2.0 * k / count
+    angle = math.pi * (1.0 + math.sqrt(5.0)) * k
+    r = np.sqrt(1.0 - z * z)
+    return np.column_stack([r * np.cos(angle), r * np.sin(angle), z])
+
+
+def test_surface_points_follow_their_rule_on_trimmed_faces(step_files):
+    # The two joined spheres: two trimmed faces that meet on a circle (radius 0.04 m in the
+    # plane x = 0.03 m), area 2 (4 pi R^2 - 2 pi R h) with h = 0.02 m.
+    spacing = 0.005
+    with open_step(step_files["spheres"], unit="mm", axes=IDENTITY) as session:
+        points = session.surface_points(0, spacing)
+    plane = 0.5 * SPHERE_GAP
+    centre = np.array([SPHERE_GAP, 0.0, 0.0])
+    # Each point is on a trimmed face: on the first sphere with x <= 0.03 m, or on the second
+    # with x >= 0.03 m. The margin 1e-6 m: an edge that the boolean operation made is a curve
+    # within its tolerance of the faces (6.6e-7 m measured on the seam of a sphere).
+    first = np.abs(np.linalg.norm(points, axis=1) - SPHERE_RADIUS) < 1e-6
+    second = np.abs(np.linalg.norm(points - centre, axis=1) - SPHERE_RADIUS) < 1e-6
+    assert np.all((first & (points[:, 0] <= plane + 1e-6))
+                  | (second & (points[:, 0] >= plane - 1e-6)))
+    assert first.any() and second.any()
+    # The count: the area over spacing^2 is the count of a square grid; the grid in the
+    # parameters of a sphere has more points near its poles.
+    area = 2.0 * (4.0 * math.pi * SPHERE_RADIUS**2 - 2.0 * math.pi * SPHERE_RADIUS * 0.02)
+    assert area / spacing**2 < len(points) < 3.0 * area / spacing**2
+    # Cover: a dense sample of the trimmed faces made here from the geometry (not from the
+    # kernel). No point of it is farther from the set than 0.71 spacing. Why 0.71: two
+    # neighbour points of a face grid are spacing or less apart, so a point of a cell is within
+    # half a diagonal of the cell, 0.707 spacing, of a corner; at a trimmed border, the cut
+    # cells are filled by the points of the edge, spacing or less apart. Measured 0.687, 0.696
+    # and 0.699 at spacings of 10, 5 and 3 mm.
+    unit = _on_sphere(40000) * SPHERE_RADIUS
+    turn = np.linspace(0.0, 2.0 * math.pi, 2000, endpoint=False)
+    ring = math.sqrt(SPHERE_RADIUS**2 - plane**2)
+    dense = np.vstack([unit[unit[:, 0] <= plane], (unit + centre)[(unit + centre)[:, 0] >= plane],
+                       np.column_stack([np.full_like(turn, plane), ring * np.cos(turn),
+                                        ring * np.sin(turn)])])
+    worst = 0.0
+    for start in range(0, len(dense), 1000):
+        q = dense[start:start + 1000]
+        square = (q * q).sum(1)[:, None] - 2.0 * q @ points.T + (points * points).sum(1)[None, :]
+        worst = max(worst, float(np.sqrt(np.maximum(square.min(axis=1), 0.0)).max()))
+    assert worst <= 0.71 * spacing
 
 
 def test_wrong_unit_is_refused(step_files):
@@ -308,6 +418,15 @@ def test_wrong_unit_is_refused(step_files):
     with open_step(step_files["inch"], unit="inch", axes=AXES) as session:
         # the kernel reads the declared unit: 25.4 times the size in mm
         assert session.solids()[0].extent_m[1] == pytest.approx(0.4 * 25.4, rel=1e-6)
+    with pytest.raises(InvalidDefinition) as error:
+        open_step(step_files["metre"], unit="mm", axes=AXES)
+    assert error.value.data["file_unit"] == "m"
+    metre_axes = AxesMap(forward="+x", starboard="-y", down="-z", origin=(0.0, 200.0, 0.0))
+    with open_step(step_files["metre"], unit="m", axes=metre_axes) as session:
+        # the same numbers read as metres: 1000 times the size in mm, and the cut follows
+        assert session.solids()[0].extent_m == pytest.approx((100.0, 400.0, 12.0), rel=1e-3)
+        cut = session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        assert cut.chord_m == pytest.approx(1000.0 * CHORD, rel=1e-9)
 
 
 def test_a_reflection_is_refused():

@@ -298,9 +298,9 @@ One surface loft per part, from the vessel definition. Two meshes come from it.
   direction, and U·Δt against the trailing ring length over the speed range. A failed gate raises.
 - **Outputs:** a report table, a VTK file, a picture. The rule is to look at each mesh.
 - **Existing software, by step.** The lattice and the lofts are our own code. A STEP file is
-  read with OpenCascade (through the Python package OCP), by plane cuts of the solid. The union of overlapping
-  lofts to one watertight surface for CFD uses a triangle-mesh boolean library (`manifold3d`,
-  after a trial). The CFD volume mesh is snappyHexMesh or cfMesh. The output of an external
+  read with OpenCascade (through the Python package OCP), by plane cuts of the solid. The
+  union of overlapping lofts to one watertight surface for CFD uses a triangle-mesh boolean
+  library (`manifold3d`, after a trial). The CFD volume mesh is snappyHexMesh or cfMesh. The output of an external
   tool passes the same gates and gets the same pictures. The core depends on none of them.
 - **OpenVSP is the model, not a dependency.** It is mature and it derives several outputs
   (surface, camber plate, stick) from one parametric geometry, declares control surfaces as
@@ -737,8 +737,10 @@ confirmed the first four on 2026-11-20. They bind the later stages.
   wrong). Plan 1b defines it: the distance between the loft of a part and its source surface,
   in the two directions, with a limit that is a first setting.
 - **CAD kernel.** Since 2026-11-21 the kernel is OpenCascade 8.0.1 through the Python package
-  `OCP`, from the pip wheel `cadquery-ocp-novtk` (Apache-2.0; OpenCascade is LGPL-2.1 with an
-  exception). The reason is the licence: gmsh (`python-gmsh` 4.15.2 from conda-forge,
+  `OCP`, from the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade is
+  LGPL-2.1 with its exception). The wheel carries other libraries under their own licences
+  (FreeImage, LibRaw, OpenEXR, libgomp and others); they were not checked one by one. The
+  reason is the licence: gmsh (`python-gmsh` 4.15.2 from conda-forge,
   GPL-2.0-or-later) was the kernel of stage 1b. The wheel has no VTK and no Qt (the conda
   package `ocp` pulls both, 2.8 GB). Only the module `hydrosandbox.cad.kernel` imports it,
   inside its functions. Each CAD session has its own model, so two sessions can be open at one

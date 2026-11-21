@@ -9,7 +9,7 @@
    "p95_m": 0.0004581512233964151,
    "part": "front_wing",
    "part_id": "f98a04f843e8ac92",
-   "points": 81977,
+   "points": 82010,
    "reference": "exact distance to the CAD faces; CAD surface points at 0.00177 m",
    "type": "PartDeviation",
    "uncovered_max_m": 0.0033664482584106164
@@ -22,7 +22,7 @@
    "p95_m": 0.0004297855634428777,
    "part": "stabiliser",
    "part_id": "478230c0a98d3169",
-   "points": 68156,
+   "points": 68264,
    "reference": "exact distance to the CAD faces; CAD surface points at 0.00114 m",
    "type": "PartDeviation",
    "uncovered_max_m": 0.0020603399455121803
