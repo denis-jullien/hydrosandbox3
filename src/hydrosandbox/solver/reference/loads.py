@@ -37,7 +37,8 @@ class Loads:
     - `part_wrench` (parts, 6): force and moment about the body origin of each part, in the
       order of `Layout.part_names`. `total_wrench` (6,): their sum.
 
-    A loads record is a computed value: it compares and hashes by identity.
+    The arrays are read-only. A loads record is a computed value: it compares and hashes by
+    identity.
     """
 
     segment_force_n: NDArray[np.float64]
@@ -45,6 +46,11 @@ class Loads:
     strip_force_n: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
     total_wrench: NDArray[np.float64]
+
+
+def _read_only(values: NDArray[np.float64]) -> NDArray[np.float64]:
+    values.setflags(write=False)
+    return values
 
 
 def _sum_by(
@@ -67,14 +73,18 @@ def loads(
     wake_gamma: ArrayLike,
     density_kgm3: float,
 ) -> Loads:
-    """The loads of the bound rings with circulation `gamma` (R,, m^2/s) and its rate
-    `gamma_rate` (R,, m^2/s^2) at `geometry`, for the fluid density `density_kgm3`.
+    """The loads of the bound rings with circulation `gamma` (R,) in m^2/s and its rate
+    `gamma_rate` (R,) in m^2/s^2 at `geometry`, for the fluid density `density_kgm3`.
 
     `onset_at(points) -> (P, 3)`: the fluid velocity relative to the body at `points` without
     the induced part. The velocity at the middle of each bound segment adds the velocity of all
     bound rings and all wake rings (`wake_corners` (W, 4, 3), `wake_gamma` (W,)). The middle of
     a segment is on the line of that segment, so the rings that share it give no velocity from
     it (`kernels.CUTOFF`).
+
+    Strip forces: a chordwise segment between two neighbour strips gives half its force to each
+    of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
+    tip give all of it to their strip. Each ring gives its unsteady force to its strip.
     """
     rho = float(density_kgm3)
     strength = np.asarray(gamma, dtype=np.float64)
@@ -95,8 +105,12 @@ def loads(
 
     strips = len(layout.te_ring)
     parts = len(layout.part_names)
-    strip_force = _sum_by(layout.seg_strip, segment_force, strips) + _sum_by(
-        layout.ring_strip, unsteady, strips
+    shared = layout.seg_strip_other >= 0
+    share = np.where(shared, 0.5, 1.0)[:, None] * segment_force
+    strip_force = (
+        _sum_by(layout.seg_strip, share, strips)
+        + _sum_by(layout.seg_strip_other[shared], share[shared], strips)
+        + _sum_by(layout.ring_strip, unsteady, strips)
     )
     moment = _sum_by(
         layout.ring_part[layout.seg_plus], np.cross(middle, segment_force), parts
@@ -105,9 +119,9 @@ def loads(
         (_sum_by(layout.strip_part, strip_force, parts), moment), axis=1
     )
     return Loads(
-        segment_force_n=segment_force,
-        ring_unsteady_n=unsteady,
-        strip_force_n=strip_force,
-        part_wrench=part_wrench,
-        total_wrench=part_wrench.sum(axis=0),
+        segment_force_n=_read_only(segment_force),
+        ring_unsteady_n=_read_only(unsteady),
+        strip_force_n=_read_only(strip_force),
+        part_wrench=_read_only(part_wrench),
+        total_wrench=_read_only(part_wrench.sum(axis=0)),
     )

@@ -106,7 +106,10 @@ class Layout:
       over the parts of `(n_span + 1) * n_chord`. `seg_plus` (M,): the ring whose `gamma`
       counts with +; the segment runs in its loop direction. `seg_minus` (M,): the ring whose
       `gamma` counts with -, or -1. `seg_strip`, `seg_group` (M,): the strip and the group of
-      `seg_plus`; that strip takes the force of the segment.
+      `seg_plus`. `seg_strip_other` (M,): for a chordwise segment between two neighbour strips,
+      the strip of `seg_minus`; -1 for a leading segment and for a segment at a tip. Strip
+      rule: a segment with `seg_strip_other == -1` gives all its force to `seg_strip`; the
+      other segments give half of it to `seg_strip` and half to `seg_strip_other`.
     - `joint_signals`: the joint signals of the frame tree. `frames`: the frame tree.
 
     The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
@@ -136,6 +139,7 @@ class Layout:
     seg_plus: NDArray[np.int64]
     seg_minus: NDArray[np.int64]
     seg_strip: NDArray[np.int64]
+    seg_strip_other: NDArray[np.int64]
     seg_group: NDArray[np.int64]
     joint_signals: tuple[Signal, ...]
     frames: FrameTree = field(repr=False)
@@ -275,6 +279,9 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
     ring_index = np.arange(len(corners_all), dtype=np.int64)
     first_row = joined_ints("chord") == 0
     seg_plus = np.concatenate((ring_index, joined_ints("side_plus")))
+    seg_minus = np.concatenate((np.where(first_row, -1, ring_index - 1), joined_ints("side_minus")))
+    # A chordwise segment with a `-` ring is between two neighbour strips.
+    between = (np.arange(len(seg_minus)) >= len(ring_index)) & (seg_minus >= 0)
     return Layout(
         part_names=tuple(part.name for part in parts),
         ring_part=joined_ints("part"),
@@ -300,11 +307,11 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         seg_end=_read_only(np.concatenate((corners_all[:, 1], joined("side_end", (0, 3)))),
                            np.float64),
         seg_plus=_read_only(seg_plus, np.int64),
-        seg_minus=_read_only(
-            np.concatenate((np.where(first_row, -1, ring_index - 1), joined_ints("side_minus"))),
-            np.int64,
-        ),
+        seg_minus=_read_only(seg_minus, np.int64),
         seg_strip=_read_only(ring_strip[seg_plus], np.int64),
+        seg_strip_other=_read_only(
+            np.where(between, ring_strip[np.maximum(seg_minus, 0)], -1), np.int64
+        ),
         seg_group=_read_only(ring_group[seg_plus], np.int64),
         joint_signals=vessel.frames.joint_signals(),
         frames=vessel.frames,

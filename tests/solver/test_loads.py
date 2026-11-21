@@ -6,6 +6,11 @@ from helpers import wrench_of_plate as _wrench_of_plate
 from hydrosandbox.solver.reference.loads import loads
 
 
+def _upper_plate():
+    # the finite wing of these tests: aspect ratio 6, chord 0.1 m, 4 x 12 rings, 6 m/s, 4 deg
+    return _steady_plate(6.0, 0.1, 4, 12, 6.0, np.deg2rad(4.0))
+
+
 def test_two_dimensional_plate_lift_and_no_drag():
     # 2-D thin airfoil: lift rho U Gamma = pi rho U^2 c sin(alpha) for each metre of span,
     # normal to the onset flow; no force along the flow (leading-edge suction is in the
@@ -32,13 +37,15 @@ def test_finite_wing_has_induced_drag_against_the_motion():
     wind = np.array([-np.cos(alpha), 0.0, -np.sin(alpha)])       # direction of the onset flow
     assert out.total_wrench[:3] @ wind > 0.0 and out.total_wrench[2] < 0.0
     assert abs(out.total_wrench[1]) < 1e-9 * abs(out.total_wrench[2])   # symmetric wing
-    np.testing.assert_allclose(out.strip_force_n.sum(axis=0), out.total_wrench[:3], rtol=1e-12)
+    np.testing.assert_allclose(out.strip_force_n.sum(axis=0), out.total_wrench[:3], rtol=1e-12,
+                               atol=1e-9 * abs(out.total_wrench[2]))     # Fy is round-off
 
 
 def test_unsteady_term_has_the_direction_of_the_upper_normal():
     lay, geo, gamma, wake, onset_at = _steady_plate(6.0, 0.1, 4, 12, 6.0, np.deg2rad(4.0))
     rate = np.full_like(gamma, 2.0)
     out = loads(lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0)
+    np.testing.assert_array_equal(geo.normals, np.tile([0.0, 0.0, -1.0], (len(gamma), 1)))  # upper
     np.testing.assert_allclose(out.ring_unsteady_n, 1025.0 * 2.0 * lay.area_m2[:, None] * geo.normals)
 
 
@@ -49,3 +56,43 @@ def test_wrench_moment_is_about_the_body_origin():
     # Fy of the symmetric wing is round-off (1e-15 N): compare it on the scale of Fz.
     np.testing.assert_allclose(a[:3], b[:3], rtol=1e-9, atol=1e-9 * abs(a[2]))
     assert b[4] - a[4] == pytest.approx(-1.0 * a[2], rel=1e-6)
+
+
+def test_unsteady_term_goes_into_the_strips_and_the_wrench():
+    # A rate that is not uniform: the change of the loads from rate 0 is the unsteady force of
+    # the rings, by strip, and its moment about the origin acts at the collocation points.
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    rate = np.random.default_rng(3).uniform(-5.0, 5.0, len(gamma))
+    still = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
+    out = loads(lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0)
+    force = 1025.0 * (rate * lay.area_m2)[:, None] * geo.normals
+    scale = np.abs(force).sum()
+    np.testing.assert_allclose(out.part_wrench[0, :3] - still.part_wrench[0, :3], force.sum(axis=0),
+                               rtol=1e-12, atol=1e-12 * scale)
+    np.testing.assert_allclose(out.part_wrench[0, 3:] - still.part_wrench[0, 3:],
+                               np.cross(geo.collocation, force).sum(axis=0),
+                               rtol=1e-10, atol=1e-12 * scale)
+    by_strip = np.stack([force[lay.ring_strip == s].sum(axis=0) for s in range(len(lay.te_ring))])
+    np.testing.assert_allclose(out.strip_force_n - still.strip_force_n, by_strip,
+                               rtol=1e-10, atol=1e-12 * scale)
+
+
+def test_strip_forces_of_a_symmetric_wing_are_mirror_symmetric():
+    # A chordwise segment between two strips gives half its force to each; a tip segment all of
+    # it to its strip. Strips run from -y to +y: strip s mirrors strip 11 - s (Fy changes sign).
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
+    mirror = out.strip_force_n[::-1] * np.array([1.0, -1.0, 1.0])
+    np.testing.assert_allclose(out.strip_force_n, mirror, rtol=1e-10,
+                               atol=1e-12 * np.abs(out.strip_force_n).max())
+    np.testing.assert_allclose(out.strip_force_n.sum(axis=0), out.segment_force_n.sum(axis=0),
+                               rtol=1e-12, atol=1e-12 * np.abs(out.strip_force_n).max())
+
+
+def test_loads_arrays_are_read_only():
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
+    for values in (out.segment_force_n, out.ring_unsteady_n, out.strip_force_n, out.part_wrench,
+                   out.total_wrench):
+        with pytest.raises(ValueError, match="read-only"):
+            values[0] = 0.0

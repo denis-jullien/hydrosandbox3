@@ -4,6 +4,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.reference.kernels import ring_velocity, segment_velocity
 
 
 def _reference():
@@ -122,6 +123,11 @@ def test_segment_table_of_the_reference_boat():
     # the two tips of a part have one ring, a line between two strips has two
     assert np.sum(side & (lay.seg_minus < 0)) == sum(
         2 * mesh.of(p).collocation.shape[1] for p in vessel.lifting_parts())
+    # strip split: a segment between two strips names the strip of its - ring as the other one
+    between = side & (lay.seg_minus >= 0)
+    np.testing.assert_array_equal(lay.seg_strip_other[~between], -1)
+    np.testing.assert_array_equal(lay.seg_strip_other[between], lay.ring_strip[lay.seg_minus[between]])
+    np.testing.assert_array_equal(lay.seg_strip_other[between], lay.seg_strip[between] - 1)
 
 
 def test_geometry_moves_the_segments_with_their_group():
@@ -135,3 +141,34 @@ def test_geometry_moves_the_segments_with_their_group():
         rows = lay.seg_group == group
         np.testing.assert_allclose(geo.seg_start[rows], pose.apply(lay.seg_start[rows]), atol=1e-12)
         np.testing.assert_allclose(geo.seg_end[rows], pose.apply(lay.seg_end[rows]), atol=1e-12)
+
+
+def test_bound_segments_and_shed_pieces_are_the_ring_system():
+    # With gamma = 1 on all rings, only the first-row leading segments and the tip lines have a
+    # net circulation. For any gamma, the bound segments (net circulation, direction of the
+    # table) plus the pieces that are not bound (the aft segment of each trailing-edge ring and
+    # the two pieces of its side segments behind the trailing-edge nodes) induce the velocity
+    # of the rings: the identity is exact (Biot-Savart is linear in the circulation and additive
+    # along a line). A segment with the wrong direction or the wrong + / - ring breaks it.
+    lay = layout(*_reference())
+    rings = len(lay.corners)
+    side = np.arange(len(lay.seg_plus)) >= rings
+
+    def net(gamma):
+        return gamma[lay.seg_plus] - np.where(lay.seg_minus >= 0, gamma[lay.seg_minus], 0.0)
+
+    flat = net(np.ones(rings))
+    edge = np.concatenate((lay.ring_chord_index == 0, np.zeros(side.sum(), bool))) | (
+        side & (lay.seg_minus < 0))
+    np.testing.assert_array_equal(flat != 0.0, edge)
+    np.testing.assert_array_equal(flat[edge], 1.0)
+
+    gamma = np.random.default_rng(7).uniform(-1.0, 1.0, rings)
+    points = lay.collocation + 0.01 * lay.normals
+    rings_v = np.einsum("pqx,q->px", ring_velocity(points, lay.corners), gamma)
+    bound = np.einsum("pmx,m->px", segment_velocity(points, lay.seg_start, lay.seg_end), net(gamma))
+    te = lay.corners[lay.te_ring]
+    starts = np.concatenate((te[:, 2], lay.te_nodes[:, 1], te[:, 3]))
+    ends = np.concatenate((te[:, 3], te[:, 2], lay.te_nodes[:, 0]))
+    shed = np.einsum("pmx,m->px", segment_velocity(points, starts, ends), np.tile(gamma[lay.te_ring], 3))
+    np.testing.assert_allclose(bound + shed, rings_v, rtol=1e-9, atol=1e-11 * np.abs(rings_v).max())

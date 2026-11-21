@@ -78,8 +78,10 @@ def test_straight_wake_makes_the_direction_a_unit_vector():
     geo, lay, _, direction = _plate_case()
     np.testing.assert_allclose(straight_wake(geo, lay.te_ring, 7.0 * direction, 10.0),
                                straight_wake(geo, lay.te_ring, direction, 10.0), atol=1e-15)
-    with pytest.raises(hs.InvalidGeometry, match="direction"):
-        straight_wake(geo, lay.te_ring, np.zeros(3), 10.0)
+    for bad in (np.zeros(3), np.array([np.nan, 0.0, 0.0]), np.array([np.inf, 0.0, 0.0]),
+                np.array([-1.0, 0.0]), np.array([[-1.0, 0.0, 0.0]])):
+        with pytest.raises(hs.InvalidGeometry, match="direction"):
+            straight_wake(geo, lay.te_ring, bad, 10.0)
 
 
 def test_steady_solve_adds_each_wake_ring_of_a_repeated_trailing_edge_ring():

@@ -63,12 +63,14 @@ def straight_wake(
 ) -> NDArray[np.float64]:
     """One wake ring behind each trailing-edge ring, from its aft corners along `direction`
     over `length_m`: (S, 4, 3), in the corner order of the bound rings. The function makes
-    `direction` a unit vector; a zero vector is refused (`InvalidGeometry`)."""
+    `direction` a unit vector. A direction that is not a finite vector of shape (3,), or that is
+    zero, is refused (`InvalidGeometry`)."""
     unit = np.asarray(direction, dtype=np.float64)
-    size = float(np.linalg.norm(unit))
-    if not size > 0.0:
+    size = float(np.linalg.norm(unit)) if unit.shape == (3,) else 0.0
+    if not (np.isfinite(size) and size > 0.0):
         raise InvalidGeometry(
-            f"straight wake: direction={unit.tolist()} has no length; give a nonzero vector",
+            f"straight wake: direction={unit.tolist()} is not a finite nonzero vector of "
+            "shape (3,)",
             data={"field": "direction", "value": unit.tolist()},
         )
     rings = geometry.corners[np.asarray(te_ring, dtype=np.int64)]
