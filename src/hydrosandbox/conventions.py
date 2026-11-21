@@ -43,10 +43,19 @@ class Conventions:
     )
     """Plane, axis and sign of `Section.twist_rad`."""
     flap_sign: str = "right-hand about m; positive moves the trailing edge to the lower side"
-    """Sign of a flap angle. No code of this stage uses it."""
+    """Sign of a flap angle. `hydrosandbox.solver.layout` uses it for the hinge axis."""
     ring_winding: str = "[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals"
     """Corner order of a vortex ring of `LatticeMesh` (i along the span, j along the chord) whose
     right-hand normal is `normals`. The katz1991 §12.3 order is the reverse."""
+    gamma_sign: str = (
+        "positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift "
+        "toward the upper side of a part that moves forward"
+    )
+    """Sign of the circulation `gamma` of a ring. The circulation `gamma` of a ring is positive
+    when its leading segment, by the right-hand rule in the order of `katz1991` §12.3
+    (Eq. 12.16), gives lift toward the upper side of a part that moves forward. This is the
+    opposite of the ring winding of `hs.LatticeMesh` (its docstring says so). The corners of
+    `hydrosandbox.solver.layout.Layout` are in the katz1991 order."""
 
 
 CONVENTIONS: Conventions = Conventions()

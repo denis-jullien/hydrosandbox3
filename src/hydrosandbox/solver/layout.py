@@ -1,0 +1,271 @@
+"""Layout: the flat arrays of the lifting parts of a vessel, and their moved copy.
+
+`layout` puts the vortex lattices of all lifting parts (`hs.LatticeMesh`, one for each part) in
+flat arrays: one row for each ring, strip and flap. The parts are in the order of
+`Vessel.lifting_parts()`. In a part, the rings are stored strip by strip, the leading edge
+first. The arrays are in body axes at zero joint angles, as the lattices are.
+
+Corner order of a ring (`katz1991` §12.3, Eq. 12.16): the `LatticeMesh.ring_nodes`
+`[i, j] -> [i + 1, j] -> [i + 1, j + 1] -> [i, j + 1]`, span index `i`, chord index `j`. The
+leading segment is first. The right-hand normal of this loop is `-normals`: it is the reverse
+of the ring winding of `LatticeMesh`. A positive circulation `gamma` in this order gives lift
+toward the upper side of a part that moves forward (`hs.CONVENTIONS.gamma_sign`).
+
+`Layout.geometry` moves each rigid group (the parts on one frame) with
+`FrameTree.motion(frame, angles)`. A flap angle turns the normals of the rings behind the hinge
+in the kinematic boundary condition only (design 9.1; `walree1999` §5.3): the corners, the
+collocation points and the normals of the matrix do not move.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox.definition.frames import FrameTree
+from hydrosandbox.definition.parts import Flap, Foil
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.handles import Frame, Signal
+from hydrosandbox.mesh.lattice import LatticeMesh
+from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.units import angle_rad
+
+
+def _read_only[T: np.generic](values: ArrayLike, dtype: type[T]) -> NDArray[T]:
+    array = np.array(values, dtype=dtype)
+    array.setflags(write=False)
+    return array
+
+
+@dataclass(frozen=True, eq=False)
+class Geometry:
+    """The moved arrays at one set of joint and flap angles. Same shapes as in `Layout`.
+
+    - `corners` (R, 4, 3), `collocation` (R, 3), `te_nodes` (S, 2, 3): moved by the joints.
+    - `normals` (R, 3): the surface normals, moved by the joints. The matrix uses them.
+    - `normals_kinematic` (R, 3): `normals` turned by the flap angle about the hinge axis for a
+      ring behind a hinge; equal to `normals` for the other rings.
+    - `flap_arm_m` (R,): the distance of the collocation point from its hinge line, 0 for a
+      ring with no flap.
+
+    A geometry is a computed value: it compares and hashes by identity.
+    """
+
+    corners: NDArray[np.float64]
+    collocation: NDArray[np.float64]
+    normals: NDArray[np.float64]
+    normals_kinematic: NDArray[np.float64]
+    te_nodes: NDArray[np.float64]
+    flap_arm_m: NDArray[np.float64]
+
+
+@dataclass(frozen=True, eq=False)
+class Layout:
+    """Flat arrays of the lifting parts of a vessel, body axes at zero joint angles.
+
+    R rings, S strips, T trailing-edge rings (T == S), G rigid groups (one for each frame that
+    holds a lifting part), F flaps.
+
+    - `part_names`: in the order of `vessel.lifting_parts()`.
+    - `ring_part`, `ring_strip`, `ring_group` (R,): index in `part_names`, of the strip, in
+      `group_frames`. `ring_chord_index` (R,): 0 at the leading edge. `ring_flap` (R,): index
+      in `flap_signals`, or -1.
+    - `corners` (R, 4, 3): `[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]` of
+      `LatticeMesh.ring_nodes`: the leading corners at span index i and i + 1, then the aft
+      corners at i + 1 and i (the order of `katz1991` §12.3). Right-hand normal: `-normals`.
+    - `collocation` (R, 3); `normals` (R, 3), unit, toward the upper side.
+    - `area_m2` (R,): the area of the panel, from `LatticeMesh.nodes`.
+    - `te_ring` (S,): the last chordwise ring of each strip. `te_nodes` (S, 2, 3): the
+      trailing-edge nodes of the panels of each strip, at span index i and i + 1.
+    - `strip_part` (S,). `strip_chord_m` (S,): the mean of the two chords (leading-edge node
+      to trailing-edge node) at the ends of the strip. `strip_width_m` (S,): the area of the
+      strip divided by `strip_chord_m`.
+    - `group_frames` (G,); `flap_signals` (F,): the angle signal of each flap, in part order
+      and then in the order of `Foil.flaps`.
+    - `hinge_point` (F, 3): a point of the hinge line. `hinge_axis` (F, 3): unit; a positive
+      angle about it (right-hand rule) moves the trailing edge toward the lower side.
+    - `joint_signals`: the joint signals of the frame tree. `frames`: the frame tree.
+
+    The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
+    """
+
+    part_names: tuple[str, ...]
+    ring_part: NDArray[np.int64]
+    ring_strip: NDArray[np.int64]
+    ring_chord_index: NDArray[np.int64]
+    ring_group: NDArray[np.int64]
+    ring_flap: NDArray[np.int64]
+    corners: NDArray[np.float64]
+    collocation: NDArray[np.float64]
+    normals: NDArray[np.float64]
+    area_m2: NDArray[np.float64]
+    te_ring: NDArray[np.int64]
+    te_nodes: NDArray[np.float64]
+    strip_part: NDArray[np.int64]
+    strip_width_m: NDArray[np.float64]
+    strip_chord_m: NDArray[np.float64]
+    group_frames: tuple[Frame, ...]
+    flap_signals: tuple[Signal, ...]
+    hinge_point: NDArray[np.float64]
+    hinge_axis: NDArray[np.float64]
+    joint_signals: tuple[Signal, ...]
+    frames: FrameTree = field(repr=False)
+
+    def geometry(self, angles: Mapping[Signal, float] | None = None) -> Geometry:
+        """The arrays moved to `angles` (joint and flap angles, rad). A missing angle is 0.
+
+        Each group moves with `frames.motion(frame, angles)`, one pose for all its rows.
+        """
+        given: Mapping[Signal, float] = {} if angles is None else angles
+        joints = None if angles is None else {s: given.get(s, 0.0) for s in self.joint_signals}
+        poses = [self.frames.motion(frame, joints) for frame in self.group_frames]
+        rotation = np.array([pose.rotation for pose in poses]).reshape(-1, 3, 3)
+        position = np.array([pose.position_m for pose in poses]).reshape(-1, 3)
+
+        turn = rotation[self.ring_group]
+        shift = position[self.ring_group]
+        corners = np.einsum("rij,rkj->rki", turn, self.corners) + shift[:, None, :]
+        collocation = np.einsum("rij,rj->ri", turn, self.collocation) + shift
+        normals = np.einsum("rij,rj->ri", turn, self.normals)
+        strip_group = self.ring_group[self.te_ring]
+        te_nodes = (
+            np.einsum("sij,skj->ski", rotation[strip_group], self.te_nodes)
+            + position[strip_group][:, None, :]
+        )
+
+        # One zero row after the flap rows: the index -1 of a ring with no flap reads it.
+        beta = np.array(
+            [angle_rad(float(given.get(s, 0.0)), str(s)) for s in self.flap_signals] + [0.0]
+        )[self.ring_flap][:, None]
+        axis = np.einsum(
+            "rij,rj->ri", turn, np.vstack((self.hinge_axis, np.zeros((1, 3))))[self.ring_flap]
+        )
+        point = (
+            np.einsum(
+                "rij,rj->ri", turn, np.vstack((self.hinge_point, np.zeros((1, 3))))[self.ring_flap]
+            )
+            + shift
+        )
+        # Rodrigues: n cos(b) + (k x n) sin(b) + k (k . n) (1 - cos(b)); b = 0 gives n.
+        kinematic = (
+            normals * np.cos(beta)
+            + np.cross(axis, normals) * np.sin(beta)
+            + axis * np.sum(axis * normals, axis=1, keepdims=True) * (1.0 - np.cos(beta))
+        )
+        arm = collocation - point
+        arm -= np.sum(arm * axis, axis=1, keepdims=True) * axis
+        flap_arm = np.where(self.ring_flap >= 0, np.linalg.norm(arm, axis=1), 0.0)
+
+        return Geometry(
+            corners=_read_only(corners, np.float64),
+            collocation=_read_only(collocation, np.float64),
+            normals=_read_only(normals, np.float64),
+            normals_kinematic=_read_only(kinematic, np.float64),
+            te_nodes=_read_only(te_nodes, np.float64),
+            flap_arm_m=_read_only(flap_arm, np.float64),
+        )
+
+
+def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
+    """Put the lattices of `mesh` for the lifting parts of `vessel` in flat arrays."""
+    parts = vessel.lifting_parts()
+    group_frames = tuple(dict.fromkeys(part.frame for part in parts))
+    ints: dict[str, list[NDArray[np.int64]]] = {
+        name: []
+        for name in ("part", "strip", "chord", "group", "flap", "te_ring", "strip_part")
+    }
+    floats: dict[str, list[NDArray[np.float64]]] = {
+        name: []
+        for name in ("corners", "collocation", "normals", "area", "te_nodes", "width", "chord")
+    }
+    flap_signals: list[Signal] = []
+    hinges: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
+    rings = strips = 0
+
+    for index, part in enumerate(parts):
+        lattice = mesh.of(part)
+        n_span, n_chord = lattice.collocation.shape[:2]
+        nodes, ring = lattice.nodes, lattice.ring_nodes
+        corners = np.stack((ring[:-1, :-1], ring[1:, :-1], ring[1:, 1:], ring[:-1, 1:]), axis=2)
+        first = nodes[1:, 1:] - nodes[:-1, :-1]
+        second = nodes[1:, :-1] - nodes[:-1, 1:]
+        area = 0.5 * np.linalg.norm(np.cross(first, second), axis=-1)
+        chord = np.linalg.norm(nodes[:, -1] - nodes[:, 0], axis=-1)
+        strip_chord = 0.5 * (chord[:-1] + chord[1:])
+
+        ints["part"].append(np.full(n_span * n_chord, index, dtype=np.int64))
+        ints["strip"].append(strips + np.repeat(np.arange(n_span, dtype=np.int64), n_chord))
+        ints["chord"].append(np.tile(np.arange(n_chord, dtype=np.int64), n_span))
+        group = group_frames.index(part.frame)
+        ints["group"].append(np.full(n_span * n_chord, group, dtype=np.int64))
+        flap = np.where(lattice.flap >= 0, lattice.flap + len(flap_signals), -1)
+        ints["flap"].append(flap.reshape(-1))
+        ints["te_ring"].append(rings + np.arange(n_span, dtype=np.int64) * n_chord + n_chord - 1)
+        ints["strip_part"].append(np.full(n_span, index, dtype=np.int64))
+        floats["corners"].append(corners.reshape(-1, 4, 3))
+        floats["collocation"].append(lattice.collocation.reshape(-1, 3))
+        floats["normals"].append(lattice.normals.reshape(-1, 3))
+        floats["area"].append(area.reshape(-1))
+        floats["te_nodes"].append(np.stack((nodes[:-1, -1], nodes[1:, -1]), axis=1))
+        floats["width"].append(area.sum(axis=1) / strip_chord)
+        floats["chord"].append(strip_chord)
+
+        flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
+        for number, item in enumerate(flaps):
+            flap_signals.append(item.angle)
+            hinges.append(_hinge(lattice, number))
+        rings += n_span * n_chord
+        strips += n_span
+
+    def joined_ints(name: str) -> NDArray[np.int64]:
+        return _read_only(np.concatenate(ints[name] or [np.zeros(0)]), np.int64)
+
+    def joined(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]:
+        return _read_only(np.concatenate(floats[name] or [np.zeros(shape)]), np.float64)
+
+    return Layout(
+        part_names=tuple(part.name for part in parts),
+        ring_part=joined_ints("part"),
+        ring_strip=joined_ints("strip"),
+        ring_chord_index=joined_ints("chord"),
+        ring_group=joined_ints("group"),
+        ring_flap=joined_ints("flap"),
+        corners=joined("corners", (0, 4, 3)),
+        collocation=joined("collocation", (0, 3)),
+        normals=joined("normals", (0, 3)),
+        area_m2=joined("area", (0,)),
+        te_ring=joined_ints("te_ring"),
+        te_nodes=joined("te_nodes", (0, 2, 3)),
+        strip_part=joined_ints("strip_part"),
+        strip_width_m=joined("width", (0,)),
+        strip_chord_m=joined("chord", (0,)),
+        group_frames=group_frames,
+        flap_signals=tuple(flap_signals),
+        hinge_point=_read_only(np.array([p for p, _ in hinges]).reshape(-1, 3), np.float64),
+        hinge_axis=_read_only(np.array([a for _, a in hinges]).reshape(-1, 3), np.float64),
+        joint_signals=vessel.frames.joint_signals(),
+        frames=vessel.frames,
+    )
+
+
+def _hinge(lattice: LatticeMesh, number: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The hinge point and the unit hinge axis of flap `number` of `lattice`.
+
+    The hinge line goes through the hinge nodes `nodes[i, hinge_index]` at the two ends of the
+    strips of the flap. Its direction has the sign for which a positive angle about it moves
+    the trailing edge toward the lower side: the axis is on the side of `normal x aft` (aft: from
+    the hinge to the collocation points behind it).
+    """
+    behind = lattice.flap == number
+    strips = np.flatnonzero(behind.any(axis=1))
+    point = lattice.nodes[strips[0], lattice.hinge_index]
+    axis = lattice.nodes[strips[-1] + 1, lattice.hinge_index] - point
+    axis /= np.linalg.norm(axis)
+    aft = lattice.collocation[behind] - point
+    if float(np.sum(np.cross(lattice.normals[behind], aft) @ axis)) < 0.0:
+        axis = -axis
+    return point, axis

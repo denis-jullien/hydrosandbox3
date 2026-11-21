@@ -74,13 +74,21 @@ LAYERS = {
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
     "handles": 0, "units": 0,
     "definition": 1,
-    "mesh": 2,
+    "case": 2, "mesh": 2,               # one layer, and neither imports the other
     "cad": 3,                           # the CAD session and binding; may import definition and mesh
-    "export": 4, "project": 4,          # one layer, and neither imports the other
-    "importers": 4,                     # reads source files; may import definition, mesh and cad
-    "describe": 5,
-    "cli": 6,
-    "": 7,                              # hydrosandbox/__init__.py: the public surface
+    "solver": 3,                        # the flow solver; may import definition and mesh, not case
+    "sim": 4,                           # joins case and solver
+    "export": 5, "project": 5,          # one layer, and none of them imports another
+    "importers": 5,                     # reads source files; may import definition, mesh and cad
+    "validation": 5,
+    "describe": 6,
+    "cli": 7,
+    "": 8,                              # hydrosandbox/__init__.py: the public surface
+}
+
+APART = {
+    # (source, target) that the layer numbers allow and the design forbids: `sim` joins them.
+    ("solver", "case"),
 }
 
 EXCEPTIONS = {
@@ -115,7 +123,7 @@ def test_each_import_goes_down_the_layer_table():
                 continue
             if target == "" or LAYERS[target] > LAYERS[source] or (
                 LAYERS[target] == LAYERS[source] and LAYERS[source] > 0
-            ):
+            ) or (source, target) in APART:
                 bad.append(f"{module} ({source}, layer {LAYERS[source]}) imports {name} "
                            f"({target or 'hydrosandbox'}, layer {LAYERS[target]})")
     assert not bad, "\n".join(bad)

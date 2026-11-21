@@ -30,5 +30,7 @@ def test_the_geometry_conventions_are_declared():
                        "positive moves the trailing edge to the lower side")
     assert c.flap_sign == "right-hand about m; positive moves the trailing edge to the lower side"
     assert c.ring_winding == "[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals"
+    assert c.gamma_sign == ("positive when the leading segment, right-hand in the katz1991 §12.3 "
+                            "order, gives lift toward the upper side of a part that moves forward")
     with pytest.raises(dataclasses.FrozenInstanceError):
         c.ring_winding = "other"  # type: ignore[misc]
