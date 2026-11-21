@@ -43,6 +43,9 @@ def test_geometry_moves_a_group_as_the_frame_tree_does():
     pose = vessel.frames.motion(part.frame, angles)
     rows = lay.ring_part == lay.part_names.index(part.name)
     np.testing.assert_allclose(geo.collocation[rows], pose.apply(lay.collocation[rows]), atol=1e-12)
+    np.testing.assert_allclose(geo.corners[rows], pose.apply(lay.corners[rows]), atol=1e-12)
+    strips = lay.strip_part == lay.part_names.index(part.name)
+    np.testing.assert_allclose(geo.te_nodes[strips], pose.apply(lay.te_nodes[strips]), atol=1e-12)
     np.testing.assert_allclose(np.linalg.norm(geo.normals, axis=1), 1.0, atol=1e-12)
 
 
@@ -72,3 +75,20 @@ def test_areas_sum_to_the_lattice_area():
         d2 = nodes[1:, :-1] - nodes[:-1, 1:]
         want = 0.5 * np.linalg.norm(np.cross(d1, d2), axis=-1).sum()
         assert lay.area_m2[lay.ring_part == index].sum() == pytest.approx(want, rel=1e-12)
+
+
+def test_index_arrays_of_the_reference_boat_agree_with_the_lattices():
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    strips = len(lay.te_ring)
+    np.testing.assert_array_equal(lay.ring_strip[lay.te_ring], np.arange(strips))
+    for index, part in enumerate(vessel.lifting_parts()):
+        lattice = mesh.of(part)
+        n_chord = lattice.collocation.shape[1]
+        own = lay.strip_part == index
+        np.testing.assert_array_equal(lay.ring_chord_index[lay.te_ring[own]], n_chord - 1)
+        ends = np.stack((lattice.nodes[:-1, -1], lattice.nodes[1:, -1]), axis=1)
+        np.testing.assert_array_equal(lay.te_nodes[own], ends)
+    ring_sum = np.bincount(lay.ring_strip, weights=lay.area_m2, minlength=strips)
+    np.testing.assert_allclose(lay.strip_width_m * lay.strip_chord_m, ring_sum, rtol=1e-12)
+    assert len(lay.hinge_axis) == 2 and np.all(lay.hinge_axis[:, 1] > 0.0)

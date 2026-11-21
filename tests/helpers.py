@@ -2,6 +2,7 @@
 from typing import NamedTuple
 
 import hydrosandbox as hs
+from hydrosandbox.solver.layout import layout
 
 AF = hs.Airfoil.naca4("0012")
 SEC = (hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF))
@@ -123,3 +124,36 @@ def user_boat():
     parts = UserParts(body, main_foil, mast, elevator, rudder, nacelle, battery,
                       flap_port, flap_stbd, pitch)
     return hs.Vessel("user", parts, frames=frames)
+
+
+# Stage 2a: a flat rectangular foil for the solver tests, made through the public path.
+
+
+class PlateParts(NamedTuple):
+    body: hs.RigidBody
+    plate: hs.Foil
+
+
+def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0):
+    """A flat rectangular foil (NACA 0012: no camber) in the plane z = 0, quarter-chord line on
+    the body y axis, sections at the two tips: `(geometry, layout)` at zero angles.
+
+    Exactly `chordwise` by `spanwise` uniform rings (no tip cosine): `max_ring_aspect` is the
+    span of one strip over the ring chord, plus 1e-9 for round-off. `hs.mesh_unchecked`: the
+    ring aspect gate cannot pass for the 2-D stand-in. `dt_s = chord / (chordwise * speed)`
+    (walree1999 §5.2). `MeshPlan` refuses a speed range with equal ends: the range is
+    `speed * (1 -+ 1e-6)`.
+    """
+    half_m = 0.5 * aspect_ratio * chord_m
+    foil = hs.Foil("plate", sections=(hs.Section((0.25 * chord_m, -half_m, 0.0), chord_m, AF),
+                                      hs.Section((0.25 * chord_m, half_m, 0.0), chord_m, AF)))
+    vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
+    aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
+    part_plan = hs.PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_cosine=False)
+    plan = hs.MeshPlan(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
+                       speed_range_ms=(speed_ms * (1.0 - 1e-6), speed_ms * (1.0 + 1e-6)),
+                       plans=(("plate", part_plan),))
+    mesh = hs.mesh_unchecked(vessel, plan)
+    assert mesh.of(foil).collocation.shape[:2] == (spanwise, chordwise)
+    lay = layout(vessel, mesh)
+    return lay.geometry(), lay
