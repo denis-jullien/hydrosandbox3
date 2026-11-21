@@ -740,3 +740,6 @@ confirmed the first four on 2026-11-20. They bind the later stages.
   Python 3.14 and cuts the kitefoil STEP file in 0.45 s per cut with no display (spike of
   2026-11-20, `~/claude-scratch/2026-11-20/cad-spike/SPIKE-REPORT.md`). gmsh is GPL-2.0-or-later.
   Only the module `hydrosandbox.cad` imports it.
+- **Names of the CAD session.** Section 7 names `hs.CadPack`. In the code it is
+  `hydrosandbox.cad.open_step`, which gives a `CadSession`; the binding file is
+  `cad_binding.json` of a project, and the report of an import is `import_report.json`.
