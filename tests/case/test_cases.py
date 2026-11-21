@@ -59,6 +59,15 @@ def test_a_quantity_that_is_not_a_body_velocity_is_refused_with_the_others_in_on
     assert "test_cases.py" in str(error.value)  # the declaration site
 
 
+def test_a_text_key_of_a_motion_is_refused_with_the_handle_to_give():
+    with pytest.raises(hs.InvalidDefinition) as error:
+        hs.Captive({"surge": 6.0, "heve": 0.1})  # pyright: ignore[reportArgumentType]
+    message = error.value.message
+    assert "A motion key is a handle of hs.flight, not a text" in message
+    assert "give hs.flight.surge, not 'surge'" in message and "give hs.flight.heave, not 'heve'" in message
+    assert error.value.data["nearest"] == ["surge", "heave"] and "test_cases.py" in message
+
+
 def test_a_captive_case_needs_a_forward_speed():
     with pytest.raises(hs.InvalidDefinition, match="surge > 0"):
         hs.Captive({hs.flight.heave: 0.2})

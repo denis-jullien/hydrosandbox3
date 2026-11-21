@@ -14,8 +14,6 @@ must give the same values.
 | `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
 
 `march.march` runs the six phases at each time step.
-
-Twin of each row: the Warp kernel of the same name in stage 2b.
 """
 
 from hydrosandbox.solver.reference.kernels import (

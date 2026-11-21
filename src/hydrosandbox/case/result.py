@@ -14,7 +14,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox.definition.parts import LiftingPart
+from hydrosandbox._site import caller_site
+from hydrosandbox.definition.parts import Foil, LiftingPart, Strut
 from hydrosandbox.errors import UnknownKeys, nearest
 
 
@@ -50,9 +51,11 @@ class Fields:
 
 @dataclass(frozen=True, eq=False)
 class PartLoads:
-    """The loads of one part: `wrench_body` (6,) settled or (K, 6) in time; `strip_force_n`
-    (strips, 3) or (K, strips, 3), the strips of the part in the order of the lattice."""
+    """The loads of one part: `part`, the lifting part of the vessel of the simulator;
+    `wrench_body` (6,) settled or (K, 6) in time; `strip_force_n` (strips, 3) or (K, strips, 3),
+    the strips of the part in the order of the lattice."""
 
+    part: LiftingPart = field(repr=False)
     wrench_body: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
 
@@ -68,15 +71,40 @@ class LoadsView:
         self._parts = MappingProxyType(dict(parts))
 
     def of(self, part: LiftingPart) -> PartLoads:
-        """The loads of `part`. Raise `UnknownKeys` with the nearest name if there are none."""
-        if part.name not in self._parts:
-            hint = nearest(part.name, self._parts)
-            shown = f"; did you mean {hint}?" if hint is not None else ""
-            raise UnknownKeys(
-                f"result: no loads of the part {part.name!r}{shown}",
-                data={"keys": [part.name], "nearest": [hint], "known": list(self._parts)},
+        """The loads of `part`, a lifting part object of the vessel of the simulator (for
+        example `vessel.parts.front_foil`). A part equal to it is the same key.
+
+        Raise `UnknownKeys` for another key: a text, a part that is not a lifting part, a part
+        with an unknown name, or a part with the name of a lifting part and another definition.
+        The error gives the nearest name, the names of the lifting parts and the site of the
+        call."""
+        known = list(self._parts)
+        lifting = isinstance(part, Foil | Strut)
+        found = self._parts.get(part.name) if lifting else None
+        if found is not None and found.part == part:
+            return found
+        site = caller_site()
+        name = part if isinstance(part, str) else getattr(part, "name", None)
+        key = name if isinstance(name, str) else repr(part)
+        hint = nearest(key, known)
+        if found is not None:
+            reason = (
+                f"the given part is not the part {key!r} of the vessel of the simulator (same "
+                "name, other definition)"
             )
-        return self._parts[part.name]
+        elif isinstance(part, str):
+            handle = f"vessel.parts.{hint}" if hint is not None else "a part of vessel.parts"
+            reason = f"give the part object ({handle}), not the text {key!r}"
+        elif lifting:
+            shown = f"; did you mean {hint}?" if hint is not None else ""
+            reason = f"no loads of the part {key!r}{shown}"
+        else:
+            reason = f"{key!r} is a {type(part).__name__}, not a lifting part"
+        raise UnknownKeys(
+            f"result: loads.of: {reason}. The lifting parts of the vessel of the simulator are "
+            f"{', '.join(known)}; called at {site}",
+            data={"keys": [key], "nearest": [hint], "known": known, "site": site},
+        )
 
 
 @dataclass(frozen=True, eq=False)

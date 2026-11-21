@@ -46,6 +46,13 @@ from hydrosandbox.solver.layout import Geometry, Layout, read_only
 from hydrosandbox.solver.reference.kernels import assemble, induced_velocity, solve
 from hydrosandbox.solver.reference.loads import loads
 
+TE_FRACTION_RANGE = (0.2, 0.3)
+"""`katz1991` §13.12: the aft edge of each trailing-edge ring is at 0.2 to 0.3 of the path that
+the trailing edge covered in the last step. `march` and `hs.Lattice` refuse a value outside."""
+
+NO_FORWARD_MOTION = "no forward motion, no wake shed"
+"""The health text of a step with `nu[0] <= 0`."""
+
 
 @dataclass(frozen=True, eq=False)
 class MarchInput:
@@ -218,15 +225,42 @@ def _checked(
     ):
         check_positive(owner, label, value, site)
     fraction = check_real(owner, "te_fraction", te_fraction, site)
-    if not 0.2 <= fraction <= 0.3:
+    low, high = TE_FRACTION_RANGE
+    if not low <= fraction <= high:
         raise refused(
             owner,
-            f"te_fraction={fraction:g} is not inside 0.2 to 0.3 (katz1991 §13.12)",
+            f"te_fraction={fraction:g} is not inside {low:g} to {high:g} (katz1991 §13.12)",
             site,
             field="te_fraction",
             value=fraction,
         )
     return nu
+
+
+def _stopped_ranges(health: list[tuple[int, str]]) -> tuple[str, ...]:
+    """The health lines of `(step, text)` pairs in step order. Consecutive steps with the text
+    `NO_FORWARD_MOTION` (with no other line between them) give one line: `"steps <first> to
+    <last>: ..."`; another text gives `"step <n>: <text>"`."""
+    lines: list[str] = []
+    run: list[int] = []
+
+    def close() -> None:
+        if run:
+            steps = f"step {run[0]}" if len(run) == 1 else f"steps {run[0]} to {run[-1]}"
+            lines.append(f"{steps}: {NO_FORWARD_MOTION}")
+            run.clear()
+
+    for step, text in health:
+        if text == NO_FORWARD_MOTION and (not run or step == run[-1] + 1):
+            run.append(step)
+            continue
+        close()
+        if text == NO_FORWARD_MOTION:
+            run.append(step)
+        else:
+            lines.append(f"step {step}: {text}")
+    close()
+    return tuple(lines)
 
 
 def march(
@@ -243,13 +277,18 @@ def march(
     `te_fraction`: the part of the path of the trailing edge in one step at which the aft
     corners of the trailing-edge rings are put (`katz1991` §13.12: 0.2 to 0.3). A wake row is
     dropped when all its leading points are farther than `wake_length_m` from their
-    trailing-edge nodes; the rows behind it are dropped too.
+    trailing-edge nodes; the rows behind it are dropped too. The first step of a run at which
+    all wake rows are dropped (`wake_length_m` is shorter than one row) gives the health line
+    `"step <n>: no wake, wake_length_m=<value> m is shorter than one wake row (said once for a
+    run)"`.
 
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
-    made, and `health` gets `"step <n>: no forward motion, no wake shed"`. A value that is not
-    finite in `nu`, in an angle or in `gamma`: the march stops, returns the steps before it, and
-    `health` gets `"step <n>: fault, not a number in <what>"`. A singular matrix: the same, with
-    `"step <n>: fault, singular matrix"`.
+    made, and `health` gets `"step <n>: no forward motion, no wake shed"`; consecutive such steps
+    give one line `"steps <first> to <last>: no forward motion, no wake shed"`. A value that is
+    not finite in `nu`, in an angle, in `gamma` or in the loads: the march stops, returns the
+    steps before it, and `health` gets `"step <n>: fault, not a number in <what>"` (`nu`,
+    `angles`, `gamma`, `the loads`). A singular matrix: the same, with `"step <n>: fault,
+    singular matrix"`.
 
     Refused (`InvalidDefinition`): `nu` that is not (N, 6), `angles` with a length other than N,
     `dt_s` or `wake_length_m` or `density_kgm3` that is not > 0, `te_fraction` outside 0.2 to
@@ -269,7 +308,8 @@ def march(
     gammas: list[NDArray[np.float64]] = []
     wrenches: list[NDArray[np.float64]] = []
     strip_forces: list[NDArray[np.float64]] = []
-    health: list[str] = []
+    health: list[tuple[int, str]] = []
+    no_wake_said = False
     geometry = layout.geometry()
 
     last_geometry: Geometry | None = None
@@ -284,10 +324,10 @@ def march(
         nu = nu_all[n]
         angles = inputs.angles[n]
         if _not_finite(nu):
-            health.append(f"step {n}: fault, not a number in nu")
+            health.append((n, "fault, not a number in nu"))
             break
         if _not_finite(np.array([float(v) for v in angles.values()], dtype=np.float64)):
-            health.append(f"step {n}: fault, not a number in angles")
+            health.append((n, "fault, not a number in angles"))
             break
         onset_at = partial(_onset_at, nu=nu, gust=inputs.gust, time_s=time_s)
 
@@ -320,7 +360,7 @@ def march(
             aft = moved.te_nodes + te_fraction * dt_s * onset_of_body(nu, moved.te_nodes)
         else:
             aft = moved.te_nodes.copy()
-            health.append(f"step {n}: no forward motion, no wake shed")
+            health.append((n, NO_FORWARD_MOTION))
         if forward and last_aft is not None:
             shed = True
             behind = wake_advance(last_aft, nu, dt_s)
@@ -330,6 +370,11 @@ def march(
         distance = np.linalg.norm(wake_rows[:, :, :2] - moved.te_nodes[None], axis=-1)
         far = np.flatnonzero(distance.min(axis=(1, 2)) > wake_length_m)
         if far.size:
+            if far[0] == 0 and not no_wake_said:
+                no_wake_said = True
+                text = (f"no wake, wake_length_m={wake_length_m:g} m is shorter than one wake "
+                        "row (said once for a run)")
+                health.append((n, text))
             wake_rows, wake_row_gamma = wake_rows[: far[0]], wake_row_gamma[: far[0]]
         wake_corners = wake_rows.reshape(-1, 4, 3)
         wake_gamma = wake_row_gamma.reshape(-1)
@@ -347,20 +392,25 @@ def march(
             try:
                 inverse = np.linalg.inv(matrix)
             except np.linalg.LinAlgError:
-                health.append(f"step {n}: fault, singular matrix")
+                health.append((n, "fault, singular matrix"))
                 break
             key = (joints, offset)
 
         # 4. right_side; 5. solve
         gamma = solve(inverse, right_side(step_geometry, onset, wake_corners, wake_gamma))
         if _not_finite(gamma):
-            health.append(f"step {n}: fault, not a number in gamma")
+            health.append((n, "fault, not a number in gamma"))
             break
 
         # 6. loads
         gamma_rate = np.zeros_like(gamma) if n == 0 else (gamma - last_gamma) / dt_s
-        out = loads(layout, step_geometry, gamma, gamma_rate, onset_at, wake_corners, wake_gamma,
-                    density_kgm3, middle_velocity=middle_velocity)
+        # A load that overflows is the fault line below, not a NumPy warning.
+        with np.errstate(over="ignore", invalid="ignore"):
+            out = loads(layout, step_geometry, gamma, gamma_rate, onset_at, wake_corners,
+                        wake_gamma, density_kgm3, middle_velocity=middle_velocity)
+        if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
+            health.append((n, "fault, not a number in the loads"))
+            break
 
         # The step is done: keep its state.
         first -= int(shed)
@@ -384,5 +434,5 @@ def march(
         wake_corners=read_only(rows[first:last].reshape(-1, 4, 3), np.float64),
         wake_gamma=read_only(row_gamma[first:last].reshape(-1), np.float64),
         geometry=geometry,
-        health=tuple(health),
+        health=_stopped_ranges(health),
     )

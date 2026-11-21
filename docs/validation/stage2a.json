@@ -58,10 +58,10 @@
         "items_of_the_run": [
           "craft"
         ],
-        "load_average_1min_at_start": 7.71142578125,
+        "load_average_1min_at_start": 13.8701171875,
         "workers": 1
       },
-      "step_time_s": 0.101994240948,
+      "step_time_s": 0.0879835836997,
       "total_wrench_body": [
         3.33242393496,
         -0.0268150255124,
@@ -105,10 +105,10 @@
         "items_of_the_run": [
           "craft"
         ],
-        "load_average_1min_at_start": 7.71142578125,
+        "load_average_1min_at_start": 13.8701171875,
         "workers": 1
       },
-      "step_time_s": 0.111328107904,
+      "step_time_s": 0.091414735798,
       "total_wrench_body": [
         22.5447892653,
         -0.000150699412449,
@@ -372,6 +372,34 @@
       }
     }
   },
+  "default_wake": {
+    "captive": {
+      "elevator_fz_n": 26.1676081452,
+      "total_fz_n": -595.46088167,
+      "total_my_nm": -31.2665521436
+    },
+    "default": {
+      "elevator_fz_n": 26.9702407709,
+      "health": [],
+      "total_fz_n": -593.897133412,
+      "total_my_nm": -30.5544528017,
+      "wake_length_m": 2.42
+    },
+    "long": {
+      "elevator_fz_n": 26.4458807838,
+      "health": [],
+      "total_fz_n": -595.214399568,
+      "total_my_nm": -31.0347705167,
+      "wake_length_m": 8.0
+    },
+    "two_spans": {
+      "elevator_fz_n": 28.5810915529,
+      "health": [],
+      "total_fz_n": -591.224900564,
+      "total_my_nm": -29.1125291788,
+      "wake_length_m": 1.6
+    }
+  },
   "first_order": {
     "0.2": {
       "16": {
@@ -436,6 +464,33 @@
         0.938291900568,
         0.971021367661
       ],
+      "start": {
+        "added_mass_ratio": [
+          1.67440301351,
+          -0.109993286334,
+          0.176786030898
+        ],
+        "bound_circulation_m2s": [
+          0.0634195545278,
+          0.059253457618,
+          0.0659493911751
+        ],
+        "lift_ratio": [
+          2.11963558185,
+          0.294924766143,
+          0.610104038376
+        ],
+        "travel": [
+          0.0,
+          0.125,
+          0.25
+        ],
+        "wake_circulation_m2s": [
+          0.0,
+          0.0168635931239,
+          0.0322002368717
+        ]
+      },
       "travel": [
         0.0,
         0.125,
@@ -520,6 +575,9 @@
   },
   "settings": {
     "aspect_ratio": 6.0,
+    "boat_dt_s": 0.005,
+    "boat_duration_s": 1.5,
+    "boat_speed_ms": 6.0,
     "camber_ratio": 0.025,
     "camber_steady_chordwise": [
       2,
@@ -539,6 +597,13 @@
     ],
     "craft_incidence_rad": 0.0349065850399,
     "craft_steps": 40,
+    "crossing_from_s": 0.5,
+    "crossing_heave": [
+      0.1,
+      0.3,
+      2.0
+    ],
+    "default_wake_heave_ms": 0.1,
     "density_kgm3": 1025.0,
     "first_order_k": 0.25,
     "flap_angle_rad": 0.0349065850399,
@@ -547,8 +612,10 @@
     "heave_angle_rad": 0.0174532925199,
     "incidence_rad": 0.0698131700798,
     "k": 0.2,
+    "long_wake_m": 8.0,
     "periods": 3,
     "pitch_amplitude_rad": 0.0174532925199,
+    "short_wake_m": 0.5,
     "spanwise": 16,
     "speed_ms": 6.0,
     "stand_in_aspect_ratio": 2000.0,
@@ -660,5 +727,39 @@
       ]
     }
   },
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "wake_crossing": {
+    "default": {
+      "elevator_fz": {
+        "amplitude_n": 172.55775978,
+        "largest_one_step_difference_n": 150.116512462,
+        "steps": 201,
+        "steps_above_2_percent": 16
+      },
+      "front_foil_fz": {
+        "amplitude_n": 383.768871829,
+        "largest_one_step_difference_n": 0.793734315034,
+        "steps": 201,
+        "steps_above_2_percent": 0
+      },
+      "health": [],
+      "wake_length_m": 2.42
+    },
+    "short": {
+      "elevator_fz": {
+        "amplitude_n": 144.190214546,
+        "largest_one_step_difference_n": 0.285498625563,
+        "steps": 201,
+        "steps_above_2_percent": 0
+      },
+      "front_foil_fz": {
+        "amplitude_n": 386.341856304,
+        "largest_one_step_difference_n": 0.765749314297,
+        "steps": 201,
+        "steps_above_2_percent": 0
+      },
+      "health": [],
+      "wake_length_m": 0.5
+    }
+  }
 }

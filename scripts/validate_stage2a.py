@@ -9,13 +9,17 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   run. For each case the file holds its settings, the identities of its vessel and mesh plan,
   the version of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
-  1 to 6 in `docs/validation/stage2a.json`. The file keeps the items that the run does not make
-  (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes the record
-  page `docs/validation/stage2a.md` from the file.
+  1 to 6, 8 and 9 in `docs/validation/stage2a.json`. The file keeps the items that the run does
+  not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
+  the record page `docs/validation/stage2a.md` from the file.
 - `--page`: make the record page again from the record file only.
 
 With no flag, the script runs `--steady` and `--record`. In the two files the keys are sorted
 and each value has 12 significant digits, so a second run gives the same reference file.
+
+A part or a record case that fails does not stop the others: the file gets each item whose cases
+all finished (an item with a failed case keeps its value of the file), the script names each
+failed case, and the exit code is 1.
 """
 
 from __future__ import annotations
@@ -25,7 +29,9 @@ import cmath
 import json
 import math
 import os
+import sys
 import time
+import traceback
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -34,6 +40,9 @@ from typing import Any, NamedTuple
 import numpy as np
 
 import hydrosandbox as hs
+from hydrosandbox.sim.simulator import WAKE_SPANS, default_wake_length_m, largest_span_m
+from hydrosandbox.solver.reference.march import MarchInput
+from hydrosandbox.solver.reference.march import march as solver_march
 from hydrosandbox.validation import wings
 from hydrosandbox.validation.analytic import flap_effectiveness, theodorsen_lift, wagner
 from hydrosandbox.validation.measure import harmonic, lift_drag
@@ -203,10 +212,29 @@ CRAFT_STEPS = 40
 """Item 6: the saved craft, captive with heave for an incidence of 2 degrees; the mean wall time
 of one step of a 40-step `prescribed` run."""
 
+BOAT_DT_S = 0.005
+BOAT_SPEED_MS = 6.0
+BOAT_SPEED_RANGE_MS = (4.0, 10.0)
+BOAT_DURATION_S = 1.5
+"""Items 8 and 9: the reference boat, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s, 4 to 10 m/s,
+`hs.mesh`, `hs.Config(dt_s=0.005)` with the wake length of the case, 1.5 s."""
+
+DEFAULT_WAKE_HEAVE_MS = 0.1
+LONG_WAKE_M = 8.0
+"""Item 8: surge 6 m/s and heave 0.1 m/s held; the settled march (the last step) against the
+captive case, with the wake of 2 spans (the default before the fix wave), the default and 8 m."""
+
+CROSSING_HEAVE = (0.1, 0.3, 2.0)
+CROSSING_FROM_S = 0.5
+SHORT_WAKE_M = 0.5
+"""Item 9: surge 6 m/s, heave `Sine(0.1, 0.3, 2 Hz)`; measured from 0.5 s. The default wake
+reaches the elevator; a wake of 0.5 m does not (the elevator leading edge is 0.70 m behind the
+trailing edge of the front foil)."""
+
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
-                "craft")
-"""The items of the record, in the order of the page. The cross-check (`crosscheck`) is written
-by `scripts/crosscheck_ptera.py`."""
+                "craft", "default_wake", "wake_crossing")
+"""The items of the record, in the order of the page. The cross-check (`crosscheck`, item 7) is
+written by `scripts/crosscheck_ptera.py`."""
 
 
 def omega_rad_s(k: float) -> float:
@@ -435,7 +463,8 @@ def flap_step() -> dict[str, Any]:
     assert result.time_s is not None
     velocity = np.array([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0])
     lift, _ = lift_drag(result.total_wrench_body, velocity)
-    ratio = lift / _flap_lift(FLAP_STEP_CHORDWISE, FLAP_ANGLE_RAD, 0.0)
+    steady = _flap_lift(FLAP_STEP_CHORDWISE, FLAP_ANGLE_RAD, 0.0)
+    ratio = lift / steady
     travel = SPEED_MS * (result.time_s - dt) / CHORD_M
     after = travel >= -1e-9
     worst = int(np.argmax(np.where(after, ratio, -np.inf)))
@@ -444,6 +473,46 @@ def flap_step() -> dict[str, Any]:
         "lift_ratio": [float(ratio[np.argmin(np.abs(travel - x))]) for x in FLAP_STEP_TRAVEL],
         "largest": float(ratio[worst]),
         "largest_at_travel": float(travel[worst]),
+        "start": _flap_start(vessel, plan, lift[: FLAP_START_STEPS + 1], steady),
+    }
+
+
+FLAP_START_STEPS = 3
+"""Item 5: the steps 1 to 3 (the step of the jump and the two after it) in `_flap_start`."""
+
+
+def _flap_start(
+    vessel: hs.Vessel[Any], plan: hs.MeshPlan, lift: np.ndarray, steady: float
+) -> dict[str, list[float]]:
+    """Item 5: the first steps of the flap step, from the march of the reference solver on the
+    layout of the same simulator (steps 0 to `FLAP_START_STEPS`; the flap jumps at step 1): the
+    lift over the steady lift, its added-mass part (`rho dgamma/dt A n`, `loads.loads`), the sum
+    of the bound circulation and of the wake circulation at each step from step 1. The march
+    must give the lift of the `prescribed` run (`lift`, steps 0 to `FLAP_START_STEPS`)."""
+    sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan),
+                   hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3))
+    lay, dt = sim.layout, plan.dt_s
+    steps = FLAP_START_STEPS + 1
+    angles = tuple({vessel.parts.flap.angle: FLAP_ANGLE_RAD if n >= 1 else 0.0}
+                   for n in range(steps))
+    nu = np.tile([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
+    settings = {"dt_s": dt, "te_fraction": hs.Lattice().te_fraction,
+                "wake_length_m": STAND_IN_WAKE_CHORDS * CHORD_M, "density_kgm3": DENSITY_KGM3}
+    runs = [solver_march(lay, MarchInput(nu[:n], angles[:n], None), **settings)
+            for n in range(2, steps + 1)]
+    out = runs[-1]
+    march_lift = -out.part_wrench[:, :, 2].sum(axis=1)
+    if not np.allclose(march_lift, lift, rtol=1e-12, atol=1e-9):
+        raise RuntimeError(f"the march gives {march_lift}, the prescribed run {lift}")
+    rate = np.diff(out.gamma, axis=0) / dt
+    normals = lay.geometry(angles[-1]).normals
+    added_mass = -DENSITY_KGM3 * np.sum(rate * lay.area_m2 * normals[:, 2], axis=1)
+    return {
+        "travel": [SPEED_MS * (n - 1) * dt / CHORD_M for n in range(1, steps)],
+        "lift_ratio": (march_lift[1:] / steady).tolist(),
+        "added_mass_ratio": (added_mass / steady).tolist(),
+        "bound_circulation_m2s": out.gamma[1:].sum(axis=1).tolist(),
+        "wake_circulation_m2s": [float(run.wake_gamma.sum()) for run in runs],
     }
 
 
@@ -469,6 +538,86 @@ def craft(name: str, speed_ms: float) -> dict[str, Any]:
                         for part in project.vessel.lifting_parts()},
         "total_wrench_body": result.total_wrench_body.tolist(),
         "step_time_s": run.step_time_s,
+    }
+
+
+def _reference_simulator(wake_length_m: float | None) -> tuple[hs.Simulator, hs.Vessel[Any]]:
+    """Items 8 and 9: the simulator of the reference boat with the wake length `wake_length_m`
+    (None: the default of `hs.Lattice`)."""
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
+                                  speed_range_ms=BOAT_SPEED_RANGE_MS)
+    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_length_m=wake_length_m))
+    return hs.build(vessel, hs.mesh(vessel, plan), config), vessel
+
+
+def _wake_length(sim: hs.Simulator, wake: str) -> float | None:
+    """The wake length of `wake`: `"two_spans"` (the default before the fix wave), `"default"`
+    (None), or `"long"` (`LONG_WAKE_M`)."""
+    return {"two_spans": WAKE_SPANS * largest_span_m(sim.layout), "default": None,
+            "long": LONG_WAKE_M}[wake]
+
+
+def _pitch_values(result: hs.Result, vessel: hs.Vessel[Any], last: bool) -> dict[str, float]:
+    """The elevator Fz, the total Fz and the total pitch moment My (about the body origin)."""
+    total = result.total_wrench_body[-1] if last else result.total_wrench_body
+    elevator = result.loads.of(vessel.parts.elevator).wrench_body
+    return {"elevator_fz_n": float((elevator[-1] if last else elevator)[2]),
+            "total_fz_n": float(total[2]), "total_my_nm": float(total[4])}
+
+
+def default_wake(wake: str) -> dict[str, Any]:
+    """Item 8: the reference boat with surge 6 m/s and heave 0.1 m/s held. `wake` `"captive"`:
+    the captive case. Else the march of 1.5 s with the wake of `_wake_length`, at its last step:
+    the values of `_pitch_values`, the wake length and the health."""
+    motion = {hs.flight.surge: BOAT_SPEED_MS, hs.flight.heave: DEFAULT_WAKE_HEAVE_MS}
+    if wake == "captive":
+        sim, vessel = _reference_simulator(None)
+        return _pitch_values(sim.captive(hs.Captive(motion)), vessel, last=False)
+    sim, vessel = _reference_simulator(None)
+    length = _wake_length(sim, wake)
+    if length is not None:
+        sim, vessel = _reference_simulator(length)
+    case = hs.Prescribed(motion, duration_s=BOAT_DURATION_S)
+    result = sim.prescribed(case)
+    if result.time_s is None or len(result.time_s) != step_count(case.duration_s, BOAT_DT_S):
+        raise RuntimeError(f"the march stopped early: {result.health}")
+    return {**_pitch_values(result, vessel, last=True),
+            "wake_length_m": default_wake_length_m(sim.layout) if length is None else length,
+            "health": list(result.health)}
+
+
+def _jumps(time_s: np.ndarray, values: np.ndarray) -> dict[str, float]:
+    """From `CROSSING_FROM_S`: the amplitude (half the range), the largest one-step difference
+    `|F[n] - (F[n - 1] + F[n + 1]) / 2|` and the count of steps where it is above 2 % of the
+    amplitude."""
+    part = values[time_s >= CROSSING_FROM_S - 1e-9]
+    amplitude = 0.5 * float(part.max() - part.min())
+    difference = np.abs(part[1:-1] - 0.5 * (part[2:] + part[:-2]))
+    return {"amplitude_n": amplitude, "largest_one_step_difference_n": float(difference.max()),
+            "steps_above_2_percent": int(np.sum(difference > 0.02 * amplitude)),
+            "steps": int(part.size)}
+
+
+def wake_crossing(wake: str) -> dict[str, Any]:
+    """Item 9: the reference boat in heave `Sine(0.1, 0.3, 2 Hz)` at surge 6 m/s for 1.5 s, with
+    the default wake (`wake` `"default"`) or a wake of `SHORT_WAKE_M` (`"short"`): `_jumps` of
+    the Fz of the elevator and of the front foil, the wake length and the health."""
+    length = None if wake == "default" else SHORT_WAKE_M
+    sim, vessel = _reference_simulator(length)
+    mean, amplitude, frequency = CROSSING_HEAVE
+    case = hs.Prescribed({hs.flight.surge: BOAT_SPEED_MS,
+                          hs.flight.heave: hs.Sine(mean, amplitude, frequency_hz=frequency)},
+                         duration_s=BOAT_DURATION_S)
+    result = sim.prescribed(case)
+    if result.time_s is None or len(result.time_s) != step_count(case.duration_s, BOAT_DT_S):
+        raise RuntimeError(f"the march stopped early: {result.health}")
+    p = vessel.parts
+    return {
+        "wake_length_m": default_wake_length_m(sim.layout) if length is None else length,
+        "elevator_fz": _jumps(result.time_s, result.loads.of(p.elevator).wrench_body[:, 2]),
+        "front_foil_fz": _jumps(result.time_s, result.loads.of(p.front_foil).wrench_body[:, 2]),
+        "health": list(result.health),
     }
 
 
@@ -502,6 +651,11 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
         jobs.append((("flap", "step"), flap_step, ()))
     if "craft" in items:
         jobs += [(("craft", name), craft, (name, speed)) for name, speed in CRAFT]
+    if "default_wake" in items:
+        jobs += [(("default_wake", wake), default_wake, (wake,))
+                 for wake in ("captive", "two_spans", "default", "long")]
+    if "wake_crossing" in items:
+        jobs += [(("wake_crossing", wake), wake_crossing, (wake,)) for wake in ("default", "short")]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -511,6 +665,8 @@ def _cost(job: Job) -> float:
     key = job[0]
     if key[0] in ("resolution", "camber") and key[1] != "steady":
         return float(key[2]) ** 2
+    if key[0] in ("default_wake", "wake_crossing") and key[1] != "captive":
+        return 64.0  # 301 steps of the reference boat
     return 0.0
 
 
@@ -535,14 +691,20 @@ def record_settings() -> dict[str, Any]:
         FIRST_ORDER_K, "step_ratio_k": STEP_RATIO_K, "step_ratio_chordwise":
         STEP_RATIO_CHORDWISE, "flap_chord_ratio": FLAP_CHORD_RATIO, "flap_angle_rad":
         FLAP_ANGLE_RAD, "flap_step_chordwise": FLAP_STEP_CHORDWISE, "craft_incidence_rad":
-        CRAFT_INCIDENCE_RAD, "craft_steps": CRAFT_STEPS,
+        CRAFT_INCIDENCE_RAD, "craft_steps": CRAFT_STEPS, "boat_dt_s": BOAT_DT_S,
+        "boat_speed_ms": BOAT_SPEED_MS, "boat_duration_s": BOAT_DURATION_S,
+        "default_wake_heave_ms": DEFAULT_WAKE_HEAVE_MS, "long_wake_m": LONG_WAKE_M,
+        "crossing_heave": list(CROSSING_HEAVE), "crossing_from_s": CROSSING_FROM_S,
+        "short_wake_m": SHORT_WAKE_M,
     }
 
 
-def run_record(items: Sequence[str], workers: int) -> None:
+def run_record(items: Sequence[str], workers: int) -> list[str]:
     """Run the cases of `items` in `workers` processes and write them into the record file. The
-    file keeps the items that this run does not make."""
+    file keeps the items that this run does not make, and the items with a failed case. Return
+    the failed cases (`item/key`), each with its error printed."""
     made: dict[str, Any] = {item: {} for item in items}
+    failed: list[str] = []
     load_1min = os.getloadavg()[0]
     start = time.perf_counter()
     with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -550,13 +712,21 @@ def run_record(items: Sequence[str], workers: int) -> None:
                    for key, function, arguments in record_jobs(items)}
         for future in as_completed(futures):
             key = futures[future]
-            values, seconds = future.result()
+            try:
+                values, seconds = future.result()
+            except Exception as error:  # noqa: BLE001 - each failed case is named at the end
+                failed.append("/".join(key))
+                print(f"{'/'.join(key)}: FAILED: {type(error).__name__}: {error}", flush=True)
+                traceback.print_exception(error)
+                continue
             print(f"{'/'.join(key)}: {seconds:.1f} s ({time.perf_counter() - start:.0f} s)",
                   flush=True)
             place = made
             for part in key[:-1]:
                 place = place.setdefault(part, {})
             place[key[-1]] = values
+    for item in {name.split("/")[0] for name in failed}:
+        del made[item]
     for values in made.get("craft", {}).values():
         values["step_time_conditions"] = {
             "workers": workers, "items_of_the_run": list(items),
@@ -567,6 +737,7 @@ def run_record(items: Sequence[str], workers: int) -> None:
     record["settings"] = record_settings()
     record["version"] = hs.__version__
     write_record(record)
+    return failed
 
 
 def write_record(record: dict[str, Any]) -> None:
@@ -631,18 +802,33 @@ _CAMBER = (
 )
 
 
+def _halvings(by_count: dict[str, Any]) -> list[str]:
+    """The counts of `by_count` (keys are counts as text) from the finest down by halving, in
+    increasing order: for N = 2, 3, 4, 8, 16 they are 2, 4, 8, 16."""
+    counts = {int(n) for n in by_count}
+    chain = [max(counts)]
+    while chain[-1] % 2 == 0 and chain[-1] // 2 in counts:
+        chain.append(chain[-1] // 2)
+    return [str(n) for n in reversed(chain)]
+
+
 def _halving(item: dict[str, Any]) -> str:
     """What the data of item 1 show about the order: the change of the heave and pitch lift
-    amplitudes between N = 2, 4, 8, 16 and the ratio of two changes in a row."""
+    amplitudes between the counts of `_halvings` and the ratio of two changes in a row."""
+    counts = _halvings(item["heave"])
+    if _halvings(item["pitch"]) != counts:
+        raise ValueError(f"item 1: heave counts {counts}, pitch {_halvings(item['pitch'])}")
     parts = []
     for case in ("heave", "pitch"):
-        values = [item[case][n]["amplitude_n"] for n in ("2", "4", "8", "16")]
-        steps = [values[k] - values[k + 1] for k in range(3)]
-        ratios = [steps[k] / steps[k + 1] for k in range(2)]
+        values = [item[case][n]["amplitude_n"] for n in counts]
+        steps = [values[k] - values[k + 1] for k in range(len(values) - 1)]
+        ratios = [steps[k] / steps[k + 1] for k in range(len(steps) - 1)]
         parts.append(
             f"{case} {', '.join(f'{v:.4f}' for v in steps)} N (ratios "
             f"{', '.join(f'{r:.2f}' for r in ratios)})")
-    return ("In item 1 the change of the lift amplitude from N = 2 to 4, 4 to 8 and 8 to 16 is: "
+    pairs = [f"{counts[k]} to {counts[k + 1]}" for k in range(len(counts) - 1)]
+    shown = ", ".join(pairs[:-1]) + f" and {pairs[-1]}" if len(pairs) > 1 else pairs[0]
+    return (f"In item 1 the change of the lift amplitude from N = {shown} is: "
             + "; ".join(parts) + ". A ratio of 2 is first order, 4 second order.")
 
 
@@ -772,6 +958,34 @@ def _flap_section(record: dict[str, Any]) -> list[str]:
         "",
         (f"Largest: {step['largest']:.4f} at U t / c = {step['largest_at_travel']:g} (the "
         "added-mass part of the step)."),
+        "",
+        *_flap_start_note(step["start"]),
+    ]
+
+
+def _flap_start_note(start: dict[str, list[float]]) -> list[str]:
+    """Item 5: what the first steps of the flap step are, from `_flap_start`."""
+    lift, added = start["lift_ratio"], start["added_mass_ratio"]
+    bound, wake = start["bound_circulation_m2s"], start["wake_circulation_m2s"]
+    rows = [[f"{x:g}", f"{lift[k]:.4f}", f"{added[k]:+.4f}", f"{lift[k] - added[k]:.4f}",
+             f"{bound[k]:.5f}", f"{wake[k]:.5f}"] for k, x in enumerate(start["travel"])]
+    return [
+        (f"The value {lift[1]:.4f} at U t / c = {start['travel'][1]:g} is a start-up artefact "
+        "of the step in one time step, not a property of the flap. The march of the reference "
+        "solver on the same layout (the same lift at each step) gives the parts of the lift at "
+        "the step of the jump and at the two steps after it (lift over the steady lift; "
+        "added-mass part `rho dgamma/dt A n` with the backward difference; sum of the bound and "
+        "of the wake circulation, m^2/s):"),
+        "",
+        *_table(("U t / c", "Lift / steady", "Added-mass part", "Other part", "Bound circulation",
+                 "Wake circulation"), rows),
+        "",
+        (f"At the step of the jump the flap rate (2 degrees in one step) is in the boundary "
+        f"condition and the wake has a circulation of {wake[0]:g} (its row has the circulation "
+        f"of the step before the jump): the added-mass part is {added[0]:+.4f}. At the next "
+        "step the flap rate is zero, the bound circulation changes from "
+        f"{bound[0]:.5f} to {bound[1]:.5f}, and the added-mass part is {added[1]:+.4f}. From "
+        f"U t / c = {start['travel'][2]:g} the values of the table above grow toward 1."),
         "",
     ]
 
@@ -907,6 +1121,64 @@ def _crosscheck_section(record: dict[str, Any]) -> list[str]:
     return lines + [f"- {sentence}" for sentence in check["scheme_differences"]] + [""]
 
 
+def _default_wake_section(record: dict[str, Any]) -> list[str]:
+    item = record["default_wake"]
+    captive = item["captive"]
+    names = (("two_spans", "2 spans (default before the fix wave)"), ("default", "default"),
+             ("long", f"{LONG_WAKE_M:g} m"))
+    rows = [[label, f"{item[key]['wake_length_m']:.4g} m",
+             *(f"{item[key][q]:.3f} ({_pct(item[key][q] / captive[q] - 1.0)})"
+               for q in ("elevator_fz_n", "total_my_nm", "total_fz_n"))]
+            for key, label in names]
+    rows.append(["captive", "100 spans, straight",
+                 *(f"{captive[q]:.3f}" for q in ("elevator_fz_n", "total_my_nm", "total_fz_n"))])
+    health = sorted({line for key, _ in names for line in item[key]["health"]})
+    return [
+        "## 8. Default wake length, reference boat",
+        "",
+        ("`hs.reference_boat()`, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s (range 4 to 10), "
+        "`hs.mesh`, surge 6 m/s and heave 0.1 m/s held. The last step of a `prescribed` run of "
+        "1.5 s (9 m of travel) against the `captive` case, for three wake lengths: 2 times the "
+        "largest span (the default before the fix wave), the default of `hs.Lattice` (the "
+        "distance along x from the foremost to the aftmost trailing edge plus 2 spans; design "
+        "9.3) and 8 m. Elevator Fz, total pitch moment My about the body origin and total Fz, "
+        "with the difference from `captive`. Health of the runs: "
+        f"{'; '.join(health) if health else 'none'}."),
+        "",
+        *_table(("Wake", "Length", "Elevator Fz (N)", "Total My (N m)", "Total Fz (N)"), rows),
+        "",
+    ]
+
+
+def _wake_crossing_section(record: dict[str, Any]) -> list[str]:
+    item = record["wake_crossing"]
+    rows = [[label, f"{item[key]['wake_length_m']:.4g} m", part,
+             f"{item[key][field]['amplitude_n']:.2f} N",
+             f"{item[key][field]['largest_one_step_difference_n']:.2f} N",
+             f"{item[key][field]['steps_above_2_percent']} of {item[key][field]['steps']}",
+             "; ".join(item[key]["health"]) or "none"]
+            for key, label in (("default", "default (reaches the elevator)"),
+                               ("short", "short (does not reach it)"))
+            for part, field in (("elevator", "elevator_fz"), ("front foil", "front_foil_fz"))]
+    mean, amplitude, frequency = CROSSING_HEAVE
+    return [
+        "## 9. A part in the wake of another part, reference boat",
+        "",
+        ("The elevator of the reference boat is in the plane of the trailing edge of the front "
+        f"foil (z 0.45 m). Case: surge 6 m/s, heave `Sine({mean:g}, {amplitude:g}, "
+        f"{frequency:g} Hz)`, 1.5 s, dt 5 ms, measured from {CROSSING_FROM_S:g} s. The wake "
+        "rings of the reference have no core (the regularised wake is stage 2b, design 9.4): "
+        "when a shed ring of the front foil passes near a collocation point of the elevator, "
+        "the elevator load has a spike. `health` does not report it (a threshold for it has no "
+        "source). The largest one-step difference is `|F[n] - (F[n - 1] + F[n + 1]) / 2|`; a "
+        "smooth sine gives about `A (2 pi f dt)^2 / 2`."),
+        "",
+        *_table(("Wake", "Length", "Part", "Fz amplitude", "Largest one-step difference",
+                 "Steps above 2 % of the amplitude", "Health"), rows),
+        "",
+    ]
+
+
 def _working_resolution(record: dict[str, Any]) -> list[str]:
     """The paragraph on the measured error of 2, 3 and 4 chordwise rings (no judgement)."""
 
@@ -964,8 +1236,13 @@ def page(record: dict[str, Any]) -> str:
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6; `pixi run -e crosscheck crosscheck-ptera`, item 7). Do "
-        "not edit this file; `tests/validation/test_record_page.py` checks that it is current."),
+        "validate-2a`, items 1 to 6, 8 and 9; `pixi run -e crosscheck crosscheck-ptera`, item "
+        "7). Do not edit this file; `tests/validation/test_record_page.py` checks that it is "
+        "current."),
+        "",
+        ("Fields of the record file that measure the machine, not the solver: `step_time_s` "
+        "and `step_time_conditions` of item 6 (a wall time, the worker count and the load "
+        "average at the start of the run). A second run gives other values for these fields."),
         "",
         ("Values declared, no band (design 19.2 and 19.7, \"Records with no band\"). "
         f"hydrosandbox {record.get('version', '?')}. Unless a section says otherwise: 6 m/s, "
@@ -978,6 +1255,10 @@ def page(record: dict[str, Any]) -> str:
         if item in record:
             lines += section(record)
     lines += _crosscheck_section(record)
+    for item, section in (("default_wake", _default_wake_section),
+                          ("wake_crossing", _wake_crossing_section)):
+        if item in record:
+            lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:
         lines += _working_resolution(record)
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -1004,15 +1285,25 @@ def main(argv: list[str] | None = None) -> None:
     everything = not chosen and not args.record
     if everything:
         chosen = list(PARTS)
+    failed: list[str] = []
     if chosen:
         reference = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {}
         for name in chosen:
-            reference[name] = _rounded(PARTS[name]())
+            try:
+                reference[name] = _rounded(PARTS[name]())
+            except Exception as error:  # noqa: BLE001 - the record still runs
+                failed.append(name)
+                print(f"{name}: FAILED: {type(error).__name__}: {error}", flush=True)
+                traceback.print_exception(error)
         OUTPUT.parent.mkdir(parents=True, exist_ok=True)
         OUTPUT.write_text(json.dumps(reference, sort_keys=True, indent=2) + "\n")
         print(f"written: {OUTPUT.relative_to(ROOT)}")
     if args.record or everything:
-        run_record(args.items, args.workers)
+        failed += run_record(args.items, args.workers)
+    if failed:
+        print(f"failed: {', '.join(failed)}; the files keep their old values for these",
+              flush=True)
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

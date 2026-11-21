@@ -91,13 +91,15 @@ def _check(found: complex, reference: complex) -> None:
         f" deg: amplitude {amplitude:+.2%} (band 2 %), phase {phase_deg:+.3f} deg (band 2 deg)")
 
 
-@pytest.mark.parametrize("k", REDUCED_FREQUENCIES)
-def test_theodorsen_heave(k):
-    # Band: amplitude 2 %, phase 2 degrees against bisplinghoff1955 eq. 5-311 (design 19.7).
-    # Heave with a velocity amplitude of U tan(1 degree), surge U.
-    # Mapping: the body z velocity (down) is w(t) = W sin(w t) = Re(-i W e^{i w t}); the heave h
-    # of eq. 5-311 is positive down, so h' = w and h = Re((-W / w) e^{i w t}): heave_m = -W / w.
-    # The axis does not change a pure heave; the quarter chord (a = -1/2) is given.
+def heave_lift(k: float) -> tuple[complex, complex]:
+    """The 2-D heave case at `k`: the first harmonic of the lift for each metre of span, and the
+    reference of bisplinghoff1955 eq. 5-311. Shared with the guard of the default suite
+    (`tests/solver/test_unsteady_guard.py`).
+
+    Heave with a velocity amplitude of U tan(1 degree), surge U.
+    Mapping: the body z velocity (down) is w(t) = W sin(w t) = Re(-i W e^{i w t}); the heave h
+    of eq. 5-311 is positive down, so h' = w and h = Re((-W / w) e^{i w t}): heave_m = -W / w.
+    The axis does not change a pure heave; the quarter chord (a = -1/2) is given."""
     omega, frequency = _frequency(k)
     amplitude_ms = SPEED_MS * math.tan(math.radians(1.0))
     motion = {hs.flight.surge: SPEED_MS, hs.flight.heave: hs.Sine(0.0, amplitude_ms, frequency)}
@@ -105,7 +107,13 @@ def test_theodorsen_heave(k):
     reference = theodorsen_lift(k, heave_m=-amplitude_ms / omega, axis_a=-0.5,
                                 semichord_m=SEMICHORD_M, speed_ms=SPEED_MS,
                                 density_kgm3=DENSITY_KGM3)
-    _check(harmonic(time_s, -wrench[:, 2] / SPAN_M, frequency), reference)
+    return harmonic(time_s, -wrench[:, 2] / SPAN_M, frequency), reference
+
+
+@pytest.mark.parametrize("k", REDUCED_FREQUENCIES)
+def test_theodorsen_heave(k):
+    # Band: amplitude 2 %, phase 2 degrees against bisplinghoff1955 eq. 5-311 (design 19.7).
+    _check(*heave_lift(k))
 
 
 @pytest.mark.parametrize("k", REDUCED_FREQUENCIES)

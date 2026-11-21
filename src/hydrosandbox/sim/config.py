@@ -6,10 +6,7 @@ from dataclasses import dataclass, field
 
 from hydrosandbox._checks import check_positive, check_real, check_type, refused
 from hydrosandbox._site import caller_site
-
-TE_FRACTION_RANGE = (0.2, 0.3)
-"""`katz1991` §13.12: the aft edge of each trailing-edge ring is at 0.2 to 0.3 of the path that
-the trailing edge covered in the last step."""
+from hydrosandbox.solver.reference.march import TE_FRACTION_RANGE
 
 
 @dataclass(frozen=True)
@@ -19,14 +16,19 @@ class Lattice:
     - `te_fraction`: the part of the path of the trailing edge in one step at which the aft
       corners of the trailing-edge rings are put, inside 0.2 to 0.3 (`katz1991` §13.12).
     - `wake_length_m`: the length of the wake of a march behind each trailing edge, or None:
-      2 times the largest span of a lifting part (design 9.3: about two spans, `alvarez2024a`
-      §IV.A). A captive case uses a straight wake of 100 spans in its place.
+      the distance along body x from the foremost to the aftmost trailing edge of the lifting
+      parts (at zero joint angles), plus 2 times the largest span of a lifting part. So the
+      wake of each part reaches 2 spans behind the last surface (design 9.3: "a resolved wake
+      of 1.5 to 2 spans behind the last surface"; `alvarez2024a` §IV.A: the lift converged
+      after about two span-distances). A captive case uses a straight wake of 100 spans in its
+      place.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage
     # 2a (2-D stand-in, 8 rings; bisplinghoff1955 eq. 5-369): at U t / c = 0.5 the lift is
-    # 4.76 % above the Wagner function with 0.2, 7.09 % with 0.25 and 9.07 % with 0.3. The
-    # difference goes on down below 0.2, but a value below 0.2 is outside the source.
+    # 4.76 % above the Wagner function with 0.2, 7.09 % with 0.25 and 9.07 % with 0.3. The trend
+    # of these three values suggests a smaller difference below 0.2, but no run below 0.2 exists
+    # and a value below 0.2 is outside the source.
     te_fraction: float = 0.2
     wake_length_m: float | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)

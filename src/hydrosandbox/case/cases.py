@@ -123,19 +123,27 @@ def _motion(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Qua
     if wrong:
         names = [key.name if isinstance(key, Quantity) else str(key) for key in wrong]
         known = [q.name for q in BODY_VELOCITIES]
+        near = [nearest(name, known) for name in names]
         reason = (
             "stage 2 runs in unbounded water: height and attitude have no effect. "
             if any(name in _POSE for name in names)
             else ""
         )
+        others = [
+            f"give hs.flight.{hint}, not {key!r}" if hint is not None else f"not {key!r}"
+            for key, hint in zip(wrong, near, strict=True)
+            if not isinstance(key, Quantity)
+        ]
+        if others:
+            reason += f"A motion key is a handle of hs.flight, not a text: {'; '.join(others)}. "
         raise InvalidDefinition(
             f"{owner}: motion key(s) {', '.join(names)} are not body velocities. {reason}Give "
-            "the body velocities (surge, sway, heave) and the rates (roll_rate, pitch_rate, "
-            f"yaw_rate), declared at {site}",
+            "the body velocities (hs.flight.surge, sway, heave) and the rates (roll_rate, "
+            f"pitch_rate, yaw_rate), declared at {site}",
             data={
                 "owner": owner,
                 "keys": names,
-                "nearest": [nearest(name, known) for name in names],
+                "nearest": near,
                 "known": known,
                 "site": site,
             },

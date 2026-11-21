@@ -72,11 +72,43 @@ def test_a_stopped_motion_sheds_no_wake_and_reports_it():
     assert np.all(np.isfinite(out.gamma))
 
 
+def test_consecutive_stopped_steps_give_one_health_line():
+    lay = _wing_layout(6.0, 0.1, 4, 12)
+    nu = np.zeros((8, 6)); nu[0, 0] = 6.0; nu[4, 0] = 6.0; nu[6:, 0] = 6.0
+    out = march(lay, MarchInput(nu, ({},) * 8, None), **SETTINGS)
+    assert out.health == ("steps 1 to 3: no forward motion, no wake shed",
+                          "step 5: no forward motion, no wake shed")
+
+
 def test_a_not_a_number_stops_the_march_and_keeps_the_steps_before():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     nu = np.tile([6.0, 0, 0.2, 0, 0, 0], (5, 1)); nu[3, 2] = np.nan
     out = march(lay, MarchInput(nu, ({},) * 5, None), **SETTINGS)
     assert out.gamma.shape[0] == 3 and "step 3: fault" in out.health[-1]
+
+
+def test_a_not_a_number_in_the_loads_stops_the_march():
+    # A gust of 1e160 m/s from step 2: gamma is finite, the forces overflow (V x gamma of order
+    # 1e320). The gust does not move the wake, so no wake row is dropped.
+    lay = _wing_layout(6.0, 0.1, 4, 12)
+    nu = np.tile([6.0, 0, 0.2, 0, 0, 0], (4, 1))
+
+    def gust(points, time_s):
+        return np.full(points.shape, 1e160 if time_s > 1.5 * DT else 0.0)
+
+    out = march(lay, MarchInput(nu, ({},) * 4, gust), **SETTINGS)
+    assert out.gamma.shape[0] == 2 and np.all(np.isfinite(out.part_wrench))
+    assert out.health == ("step 2: fault, not a number in the loads",)
+
+
+def test_a_wake_shorter_than_one_row_gives_one_health_line():
+    # The newest row starts te_fraction U dt = 0.025 m behind the trailing edge: a wake length of
+    # 1e-6 m drops each row. The march gives the solution with no wake, and says so once.
+    lay = _wing_layout(6.0, 0.1, 4, 12)
+    out = march(lay, _straight(5, 6.0, 0.05), **{**SETTINGS, "wake_length_m": 1e-6})
+    assert out.wake_gamma.shape == (0,)
+    assert out.health == (("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row "
+                           "(said once for a run)"),)
 
 
 def test_wake_longer_than_the_limit_is_dropped():

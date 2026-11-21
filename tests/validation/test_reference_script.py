@@ -1,3 +1,7 @@
+import json
+
+import pytest
+
 from scripts.validate_stage2a import _rounded
 
 
@@ -6,3 +10,46 @@ def test_rounded_keeps_12_digits_in_dicts_lists_and_tuples():
     found = _rounded({"a": value, "b": [value, (value, 2)], "c": "text"})
     short = 0.123456789012
     assert found == {"a": short, "b": [short, [short, 2]], "c": "text"}
+
+
+def test_a_failed_record_case_keeps_the_other_items_and_the_old_value_of_its_item(
+        monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from scripts import validate_stage2a as script
+
+    def good(value):
+        return value
+
+    def bad():
+        raise RuntimeError("a failed case")
+
+    jobs = [(("a", "1"), good, (1.0,)), (("a", "2"), good, (2.0,)),
+            (("b", "1"), good, (3.0,)), (("b", "2"), bad, ())]
+    record_file = tmp_path / "record.json"
+    record_file.write_text(json.dumps({"b": {"old": 1.0}, "c": {"kept": 2.0}}))
+    monkeypatch.setattr(script, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(script, "record_jobs", lambda items: jobs)
+    monkeypatch.setattr(script, "RECORD_FILE", record_file)
+    monkeypatch.setattr(script, "RECORD_PAGE", tmp_path / "record.md")
+    monkeypatch.setattr(script, "page", lambda record: "page\n")
+    monkeypatch.setattr(script, "ROOT", tmp_path)
+    failed = script.run_record(["a", "b"], workers=2)
+    assert failed == ["b/2"]
+    record = json.loads(record_file.read_text())
+    assert record["a"] == {"1": 1.0, "2": 2.0} and record["b"] == {"old": 1.0}
+    assert record["c"] == {"kept": 2.0}
+    monkeypatch.setattr(script, "run_record", lambda items, workers: ["b/2"])
+    with pytest.raises(SystemExit) as stop:
+        script.main(["--record"])
+    assert stop.value.code == 1
+
+
+def test_the_halving_counts_come_from_the_record():
+    from scripts.validate_stage2a import _halving, _halvings
+
+    assert _halvings({"2": 0, "3": 0, "4": 0, "8": 0, "16": 0}) == ["2", "4", "8", "16"]
+    assert _halvings({"3": 0, "6": 0, "12": 0, "5": 0}) == ["3", "6", "12"]
+    item = {case: {n: {"amplitude_n": a} for n, a in (("4", 1.4), ("8", 1.2), ("16", 1.1))}
+            for case in ("heave", "pitch")}
+    assert "from N = 4 to 8 and 8 to 16 is: heave 0.2000, 0.1000 N (ratios 2.00)" in _halving(item)

@@ -6,6 +6,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.sim import simulator
+from hydrosandbox.validation.wings import rectangular
 
 
 @cache
@@ -272,3 +273,47 @@ def test_the_wake_length_of_the_configuration_reaches_the_march():
     # 11 steps shed 10 rows, 0.03 m apart: all inside 2 spans (1.6 m); 0.1 m keeps 3 or 4.
     assert len(default.fields.wake_gamma) == 10 * strips
     assert len(short.fields.wake_gamma) in (3 * strips, 4 * strips)
+
+
+def test_the_default_wake_of_the_reference_boat_reaches_two_spans_behind_the_last_surface():
+    # Design 9.3: "a resolved wake of 1.5 to 2 spans behind the last surface". The reference boat
+    # at zero joint angles: the foremost trailing edge is the strut, x = -0.01 - 0.10 = -0.11 m;
+    # the aftmost are the elevator and the rudder, x = -0.85 - 0.08 = -0.93 m; the largest span
+    # is the front foil, 0.8 m. Default: 0.82 + 2 * 0.8 = 2.42 m.
+    sim, _ = _reference_sim()
+    assert simulator.default_wake_length_m(sim.layout) == pytest.approx(0.82 + 2.0 * 0.8, rel=1e-12)
+
+
+def test_the_default_wake_of_a_single_wing_is_two_spans():
+    # A flat rectangular wing, AR 6, chord 0.1 m (span 0.6 m), 4 x 12, dt = c / (4 U), 6 m/s: one
+    # row is U dt = 0.025 m. The newest row starts te_fraction U dt behind the trailing edge, so
+    # the row k (newest 0) starts at (k + 0.2) 0.025 m: 2 spans (1.2 m) keep the rows 0 to 47.
+    vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=12, speed_ms=6.0)
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+    assert simulator.default_wake_length_m(sim.layout) == pytest.approx(1.2, rel=1e-12)
+    run = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=59 * plan.dt_s))
+    assert run.time_s is not None and len(run.time_s) == 60            # 59 rows shed
+    assert len(run.fields.wake_gamma) == 48 * 12
+
+
+def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
+    sim, vessel = _reference_sim()
+    out = sim.captive({hs.flight.surge: 6.0})
+    names = "front_foil, front_strut, elevator, rudder"
+    with pytest.raises(hs.UnknownKeys) as text:
+        out.loads.of("front_foil")  # pyright: ignore[reportArgumentType]  # the text key of this test
+    message = text.value.message
+    assert "not the text 'front_foil'" in message and names in message
+    assert f"{__file__}:{_line_of('# the text key of this test')}" in message
+    assert text.value.data["nearest"] == ["front_foil"]
+    with pytest.raises(hs.UnknownKeys, match=f"a Servo, not a lifting part.*{names}"):
+        out.loads.of(vessel.parts.flap_port)  # pyright: ignore[reportArgumentType]
+    other = hs.Foil("front_foil", sections=vessel.parts.elevator.sections)
+    with pytest.raises(hs.UnknownKeys, match="not the part 'front_foil' of the vessel") as same_name:
+        out.loads.of(other)
+    assert names in same_name.value.message
+    # An equal part (the same definition) is the same key (design rule 3: identity by value).
+    same = hs.Foil("front_foil", sections=vessel.parts.front_foil.sections,
+                   flaps=vessel.parts.front_foil.flaps)
+    np.testing.assert_array_equal(out.loads.of(same).wrench_body,
+                                  out.loads.of(vessel.parts.front_foil).wrench_body)

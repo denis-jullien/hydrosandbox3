@@ -8,7 +8,8 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   downwash of the far end of a horseshoe of span b at the distance L is of the order (b / L)^2
   of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
-  then the time march (`march.march`, the ring wake of `katz1991` §13.12).
+  then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
+  `Lattice.wake_length_m`, or `default_wake_length_m` when it is None.
 """
 
 from __future__ import annotations
@@ -47,7 +48,9 @@ STRAIGHT_WAKE_SPANS = 100.0
 """The length of the straight wake of a captive case, in spans (module docstring)."""
 
 WAKE_SPANS = 2.0
-"""The default length of the wake of a march, in spans: design 9.3 (`alvarez2024a` §IV.A)."""
+"""The default wake of a march reaches this many spans of the largest lifting part behind the
+aftmost trailing edge (`default_wake_length_m`): design 9.3, "a resolved wake of 1.5 to 2 spans
+behind the last surface" (`alvarez2024a` §IV.A)."""
 
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
@@ -68,6 +71,25 @@ def _identity(doc: Mapping[str, Any]) -> str:
     from hydrosandbox.project.document import identity
 
     return identity(doc)
+
+
+def largest_span_m(layout: Layout) -> float:
+    """The largest span of a lifting part: the length of its trailing edge with the x part
+    removed, at zero joint angles."""
+    side = layout.te_nodes[:, 1, 1:] - layout.te_nodes[:, 0, 1:]
+    spans = np.bincount(
+        layout.strip_part, weights=np.linalg.norm(side, axis=1), minlength=len(layout.part_names)
+    )
+    return float(spans.max())
+
+
+def default_wake_length_m(layout: Layout) -> float:
+    """The length of the wake of a march when `hs.Lattice(wake_length_m=None)`: the distance
+    along body x from the foremost to the aftmost trailing edge of the lifting parts (at zero
+    joint angles), plus `WAKE_SPANS` times `largest_span_m`. The march measures the length of a
+    wake from the trailing edge of its own part, so the wake of each part reaches 2 spans behind
+    the aftmost trailing edge (design 9.3; `alvarez2024a` §IV.A)."""
+    return float(np.ptp(layout.te_nodes[..., 0])) + WAKE_SPANS * largest_span_m(layout)
 
 
 def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator:
@@ -119,12 +141,7 @@ class Simulator:
         self._config = config
         self._layout = layout(vessel, mesh)
         lay = self._layout
-        # The span of a part: the length of its trailing edge with the x part removed.
-        side = lay.te_nodes[:, 1, 1:] - lay.te_nodes[:, 0, 1:]
-        spans = np.bincount(
-            lay.strip_part, weights=np.linalg.norm(side, axis=1), minlength=len(lay.part_names)
-        )
-        self._span_m = float(spans.max())
+        self._span_m = largest_span_m(lay)
         # The limits of a servo bound its angle only: a joint or a flap that another signal of
         # the servo drives (for example `servo.rate`) has no limits to check.
         self._limits: dict[Signal, tuple[float, float]] = {}
@@ -220,7 +237,9 @@ class Simulator:
             gust = partial(_gust_velocity, case.gust.velocity_ms, shift, dt_s)
         model = config.model
         wake_length = (
-            model.wake_length_m if model.wake_length_m is not None else WAKE_SPANS * self._span_m
+            model.wake_length_m
+            if model.wake_length_m is not None
+            else default_wake_length_m(lay)
         )
         start = time.perf_counter()
         out = march(
@@ -315,8 +334,11 @@ class Simulator:
         """`PartLoads` by part name from the part wrenches (..., parts, 6) and the strip forces
         (..., S, 3)."""
         lay = self._layout
+        parts = {part.name: part for part in self._vessel.lifting_parts()}
         return {
-            name: PartLoads(wrench[..., index, :], strip_force[..., lay.strip_part == index, :])
+            name: PartLoads(
+                parts[name], wrench[..., index, :], strip_force[..., lay.strip_part == index, :]
+            )
             for index, name in enumerate(lay.part_names)
         }
 

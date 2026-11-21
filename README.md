@@ -109,6 +109,10 @@ run = sim.prescribed(case)  # 21 steps of 5 ms
 print(len(run.total_wrench_body), run.health, run.made_by["engine"])
 ```
 
+The example stops at 0.1 s: the wake of the front foil reaches the elevator at 0.117 s (0.70 m at
+6 m/s). In a longer run the elevator load has spikes when shed rings pass near it, and `health`
+does not say so (the last item of the list below).
+
 What stage 2a is and is not:
 
 - Unbounded water: no free surface. A case that gives `height`, `pitch`, `roll`, `down`,
@@ -118,9 +122,20 @@ What stage 2a is and is not:
 - The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
   oracle, not a real-time engine. A flow step of the reference boat (111 rings) takes some tens
   of milliseconds.
-- The wake of a march moves with the onset of the body motion (no roll-up), and it is 2 spans
-  long unless `hs.Lattice(wake_length_m=...)` sets it. A captive case with a rotation rate keeps
-  a straight wake and says so in `health`. A gust needs a motion with no rotation.
+- The wake of a march moves with the onset of the body motion (no roll-up). Unless
+  `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
+  to the aftmost trailing edge plus 2 times the largest span of a lifting part: each wake reaches
+  2 spans behind the last surface (design 9.3). On the reference boat (surge 6 m/s, heave 0.1
+  m/s) the settled march differs from `captive` by +3.07 % on the elevator Fz, -2.28 % on the
+  total pitch moment and -0.26 % on the total Fz; with a wake of 8 m by +1.06 %, -0.74 % and
+  -0.04 % (record item 8). A captive case with a rotation rate keeps a straight wake and says
+  so in `health`. A gust needs a motion with no rotation.
+- A part in the wake of another part gets load spikes, and `health` does not say so. The rings
+  of the reference wake have no core (the regularised wake is stage 2b, design 9.4), so a shed
+  ring that passes near a collocation point gives a large velocity there. On the reference boat
+  in heave `Sine(0.1, 0.3, 2 Hz)` at 6 m/s, the elevator Fz has one-step differences up to
+  150 N on an amplitude of 173 N, at 16 of 201 steps; with a wake that does not reach the
+  elevator, up to 0.3 N (record item 9).
 
 ## Validation
 
@@ -150,9 +165,10 @@ against N 16 x M 32) are not run yet: they wait for a decision on the spanwise l
 
 The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md`: the error of
 2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time step, the
-flap, the saved craft and a cross-check with Ptera Software. `pixi run validate-2a` makes it
-again from runs (22 minutes with 12 processes on a loaded machine; the 16-ring unsteady cases
-are the longest); `pixi run -e crosscheck crosscheck-ptera` makes the
+flap, the saved craft, a cross-check with Ptera Software, and on the reference boat the default
+wake length and a part in the wake of another part. `pixi run validate-2a` makes it
+again from runs (20 minutes with 12 processes, all items in one run; the 16-ring unsteady
+cases are the longest); `pixi run -e crosscheck crosscheck-ptera` makes the
 cross-check (a development-only pixi environment with Ptera Software).
 
 `hs.export.result(result, folder)` writes the lattice and the wake of the last step of a result
