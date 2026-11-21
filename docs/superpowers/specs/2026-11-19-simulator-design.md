@@ -975,3 +975,86 @@ corners follow the body motion only. The identity of a result document holds a w
 **Decisions open on 2026-11-21 (Denis).** The spanwise tip inset and the normal at the collocation
 point as changes of the stage 1 lattice; the wording of the first three bands; the start of the Wagner
 band; then the two held bands.
+
+### 19.11 Decisions of 2026-11-22 (Denis: "1 to 4 as recommended")
+
+The four open decisions of 19.10 are taken. This section is the specification of the plan
+`docs/superpowers/plans/2026-11-22-stage2a-lattice-and-bands.md`. The values marked "probe" are
+from a scratch run before the plan (`~/claude-scratch/2026-11-22/lattice-plan/probe.py`); the plan
+measures them again with the project code.
+
+**1a. Free tip width (changes section 8 and the stage 1 lattice).** `walree1999` §2.5: with
+uniform spacing the lift and the drag converge slowly; "the optimum free tip width is a quarter of
+the vortex element width when the vortex elements have a constant width" (after Hough 1976), and
+the source adopts this layout. The rule of the mesher:
+
+- Each end of a lifting part (its first and its last section) is a free tip.
+- In each span segment (between two break points) the strips have one width. A segment of length
+  `L` with `n` strips and `t` free tips (0, 1 or 2) has the strip width `w = L / (n + t *
+  tip_inset)`. The outermost ring edge is `tip_inset * w` inside the tip.
+- `PartPlan.tip_inset` is the free tip width over the strip width: default 0.25 (the source),
+  0 for no inset, less than 1. It is a field and not a constant, because the source changes the
+  free tip width to put the trailing vortex lines of two foils in line (`walree1999` §2.5, "by
+  variations in the free tip width"); only 0.25 has a source as a value.
+- `PartPlan.tip_cosine` and the cosine spacing are deleted. Measured (19.10 and probe): cosine
+  spacing with the collocation point at the strip centre gives a lift 3.5 % high at 16 strips and
+  1.8 % high at 32, no better than equal strips. No source uses cosine spacing with an inset.
+- The loft of a part keeps its full span: its stations are the lattice stations plus the two tips.
+
+Probe, rectangular wing of aspect ratio 6 at 4 degrees, 8 chordwise rings, lift coefficient against
+the value extrapolated to no strip width (0.29403): equal strips +7.2 %, +3.9 %, +2.0 %, +1.0 % at
+8, 16, 32, 64 strips; with the inset -1.0 %, -0.28 %, -0.09 %, -0.05 %. Induced drag at 16 strips:
++1.5 % and -0.54 %. Lift slope of the wing of aspect ratio 4 against 3.63: +1.59 % (32 equal
+strips), -0.78 % and -0.64 % (16 and 32 strips with the inset).
+
+Limits, with no source:
+- The source rule is for strips of one width on the whole span. Our strips have one width in each
+  segment only. On an imported part with close sections at the tip (kitefoil wing: tip strip 9 mm)
+  the inset is small and its effect was not measured. The open question of stage 1b (strips free
+  of section stations) stays open.
+- An end at a junction (the foot of a strut on a foil) is a free tip for the lattice: no part
+  carries circulation into another part, with or without the inset. The inset opens a gap of a
+  quarter strip there. `tip_inset=0` for a part is the choice of the user. The junction model is
+  later work (9.3, "Wake edges at junctions"); the waterline end comes with stage 5.
+
+**1b. Normal of a ring (changes the stage 1 lattice).** `katz1991` §11.1.1, Eq. (11.3): the
+normal at a collocation point comes from the surface shape at that point. `walree1999` eq. 2.53:
+the flow condition uses the slope of the camber line at the three-quarter point of the element.
+The stage 1 lattice took the normal of the flat panel, which has the slope of the middle of the
+panel. The rule: the normal of a ring is the normal of the flat quadrilateral on the aft half of
+its panel (corners on the mean surface at the middle and at the aft edge of the panel, on the two
+strip edges; the diagonals give the normal, as before). The centre of this quadrilateral is the
+collocation point, so the rule is a centred difference of the mean surface about the collocation
+point, and it gives the exact slope of a parabolic camber line. The ring nodes, the collocation
+points and the areas do not change. One normal array stays: it is also the direction of the term
+`rho dGamma/dt A n` of 9.2. The two normals differ by `2 (f/c) / N` radians at most for a
+parabolic camber line (0.0125 rad at f/c = 0.025 and 4 rings).
+
+Probe, wing of aspect ratio 6, f/c = 0.025, zero incidence, 16 strips, lift against 32 rings: flat
+panel normals -47.4 %, -30.3 %, -21.9 %, -9.3 % at 2, 3, 4, 8 rings; the new rule -1.18 %,
+-0.48 %, -0.30 %, -0.03 %. The statement of 19.2 that cambered sections need 16 to 32 rings is for
+flat-panel normals (the source needs the same counts: its vortex elements are on the base plane).
+
+**2. The first three bands of 19.7, in the words of the source.** They replace rows 1 to 3 of the
+table of 19.7. All use the layout of the source (strips of one width, free tip width 0.25) and
+compare with our own results, not with an analytic value.
+
+| Check | Reference | Band | Source of the tolerance |
+|---|---|---|---|
+| Rectangular wing AR 6, steady, chordwise count: N 2 x M 16 against N 16 x M 16 | own finer result | lift 1 %, induced drag 2 % | `walree1999` §3.2 (its N = 1 against N = 32 at M = 16; our lattice has 2 rings or more) |
+| Same, spanwise count: N 8 x M 16 against the value extrapolated to 1/M -> 0 (linear in 1/M from M = 32 and 64) | own extrapolation | lift 1 %, induced drag 2 % | `walree1999` §3.2 ("the extrapolated result for 1/M -> 0 as the true value"), §5.2 |
+| Same wing, mean incidence 4 degrees, heave and pitch at k = 0.20, N 8 x M 16 against N 16 x M 16 | own finer result | first-harmonic amplitudes of the lift and of the force along body x: 1 % | `walree1999` §5.2, Fig. 5.4a ("for an error less than 1 %, N = 8 is required, for M = 16") |
+| Same, N 4 x M 16 against N 16 x M 16 | own finer result | lift amplitude 2.5 %, amplitude of the force along body x 1 % | `walree1999` §5.2, conclusion |
+
+The band on the force along x is against our finer mesh. It is not a statement on the difference
+from an analytic thrust (final review of 2a: in 2-D the mean thrust at 8 rings is 0.5 % from 16
+rings and 1.4 % from Garrick).
+
+**3. The Wagner band starts at one chord of travel** (`U t / c` from 1 to 20, 3 %). The values
+before one chord stay in the record (+4.76 % at 0.5, +3.11 % at 0.75 with `te_fraction` 0.2).
+
+**4. A band that fails by measure.** A band is never tuned. When a band fails and the failure is
+known and accepted by Denis, its test gets a strict expected-failure mark with the reason and the
+measured value, so the validation suite is green and a new failure is visible; a marked band that
+starts to pass fails the suite until the mark is removed. A mark is added only on a decision of
+Denis. With decisions 2 and 3 no band is marked today.
