@@ -1,4 +1,5 @@
 from functools import cache
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -198,3 +199,76 @@ def test_result_document_has_the_parts_by_name_and_the_made_by():
     assert doc["made_by"]["case"] == hs.identity(hs.to_document(case))
     assert doc["made_by"]["config"] == hs.identity(hs.to_document(hs.Config(dt_s=0.005)))
     hs.identity(doc)  # plain data
+
+
+# Fix round 1 of Task 5.
+
+
+def _boat_with_a_rate_joint():
+    """The reference boat with the aft joint `aft_rake` driven by `rake.rate` given with the unit
+    rad (a handle compares by part and name; the unit passes the wiring check). The aft parts
+    are made again on the new frames."""
+    vessel = hs.reference_boat()
+    p = vessel.parts
+    frames = hs.FrameTree()
+    rake = frames.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
+                           angle=hs.Signal("rake", "rate", "rad"))
+    yaw = frames.revolute("aft_yaw", parent=rake, at_m=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 1.0),
+                          angle=p.yaw.angle)
+    parts = p._replace(elevator=hs.Foil("elevator", sections=p.elevator.sections, frame=yaw),
+                       rudder=hs.Strut("rudder", sections=p.rudder.sections, frame=yaw))
+    boat = hs.Vessel("rate_joint", parts, frames=frames)
+    plan = hs.MeshPlan.for_vessel(boat, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return hs.build(boat, hs.mesh(boat, plan), hs.Config(dt_s=0.005)), boat
+
+
+def test_only_a_servo_angle_has_the_limits_of_its_servo_and_each_angle_is_in_radians():
+    sim, boat = _boat_with_a_rate_joint()
+    rate = boat.parts.rake.rate
+    assert rate in sim.layout.joint_signals
+    # 0.3 is outside the limits of the rake servo (0.26): the rate signal has no limits.
+    sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rate: hs.Step(0.0, 0.3, at_s=0.005)}, duration_s=0.01))
+    with pytest.raises(hs.LooksLikeDegrees) as error:
+        sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rate: hs.Hold(10.0)}, duration_s=0.01))
+    assert error.value.data["keys"] == ["rake.rate"] and "test_simulator.py" in str(error.value)
+    flap = boat.parts.flap_port.angle  # a servo angle: a law in degrees is refused too
+    with pytest.raises(hs.LooksLikeDegrees):
+        sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {flap: hs.Sine(0.0, 5.0, frequency_hz=1.0)},
+                                     duration_s=0.3))
+
+
+def test_a_captive_angle_in_degrees_is_refused():
+    p = hs.reference_boat().parts
+    with pytest.raises(hs.LooksLikeDegrees):
+        hs.Captive({hs.flight.surge: 6.0}, {p.flap_port.angle: 5.0})
+
+
+def test_build_names_the_site_of_its_call_and_refuses_wrong_types():
+    vessel, mesh = _reference_mesh()
+    config = hs.Config(dt_s=0.005)
+    other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
+    with pytest.raises(hs.InvalidDefinition) as error:
+        hs.build(other, mesh, config)  # the build call of this test
+    assert error.value.data["site"] == f"{__file__}:{_line_of('# the build call of this test')}"
+    with pytest.raises(hs.InvalidDefinition, match="vessel"):
+        hs.build(mesh, mesh, config)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(hs.InvalidDefinition, match="mesh"):
+        hs.build(vessel, vessel, config)  # pyright: ignore[reportArgumentType]
+
+
+def _line_of(text):
+    """The number of the first line of this file that holds `text`."""
+    lines = Path(__file__).read_text().splitlines()
+    return next(number for number, line in enumerate(lines, 1) if text in line)
+
+
+def test_the_wake_length_of_the_configuration_reaches_the_march():
+    vessel, mesh = _reference_mesh()
+    case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05)
+    default_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    short_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=0.1)))
+    default, short = default_sim.prescribed(case), short_sim.prescribed(case)
+    strips = len(default_sim.layout.te_ring)
+    # 11 steps shed 10 rows, 0.03 m apart: all inside 2 spans (1.6 m); 0.1 m keeps 3 or 4.
+    assert len(default.fields.wake_gamma) == 10 * strips
+    assert len(short.fields.wake_gamma) in (3 * strips, 4 * strips)

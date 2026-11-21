@@ -30,7 +30,7 @@ from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, Result
 from hydrosandbox.definition.parts import Servo
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.errors import UnknownKeys, nearest
+from hydrosandbox.errors import LooksLikeDegrees, UnknownKeys, nearest
 from hydrosandbox.handles import Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
@@ -38,6 +38,7 @@ from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
 from hydrosandbox.solver.reference.loads import loads
 from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
+from hydrosandbox.units import angle_rad
 
 ENGINE = "reference-numpy"
 """The engine of stage 2a: the fp64 NumPy reference."""
@@ -72,8 +73,10 @@ def _identity(doc: Mapping[str, Any]) -> str:
 def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator:
     """The simulator of `vessel` with `mesh` and `config`.
 
-    Refused (`InvalidDefinition`): a mesh that was not made for `vessel`, and a `config.dt_s`
-    that differs from the `dt_s` of the mesh plan. A mesh of `hs.mesh_unchecked` is accepted.
+    Refused (`InvalidDefinition`): a `vessel`, a `mesh` or a `config` of another type, a mesh
+    that was not made for `vessel` (with the site of this call), and a `config.dt_s` that
+    differs from the `dt_s` of the mesh plan (with the site of the config). A mesh of
+    `hs.mesh_unchecked` is accepted.
     """
     return Simulator(vessel, mesh, config)
 
@@ -86,8 +89,10 @@ class Simulator:
     """
 
     def __init__(self, vessel: Vessel[Any], mesh: Mesh, config: Config) -> None:
-        check_type("build", "config", config, Config, caller_site())
-        site = config.declared_at
+        site = caller_site()
+        check_type("build", "vessel", vessel, Vessel, site)
+        check_type("build", "mesh", mesh, Mesh, site)
+        check_type("build", "config", config, Config, site)
         if mesh.vessel_id != vessel.id:
             raise refused(
                 "build",
@@ -104,7 +109,7 @@ class Simulator:
                 f"Config dt_s={config.dt_s!r} s differs from the mesh plan dt_s="
                 f"{mesh.plan.dt_s!r} s; give the same time step (the plan sets the ring chord "
                 "for it)",
-                site,
+                config.declared_at,
                 field="dt_s",
                 value=config.dt_s,
                 plan=mesh.plan.dt_s,
@@ -120,10 +125,12 @@ class Simulator:
             lay.strip_part, weights=np.linalg.norm(side, axis=1), minlength=len(lay.part_names)
         )
         self._span_m = float(spans.max())
+        # The limits of a servo bound its angle only: a joint or a flap that another signal of
+        # the servo drives (for example `servo.rate`) has no limits to check.
         self._limits: dict[Signal, tuple[float, float]] = {}
         for signal in (*lay.joint_signals, *lay.flap_signals):
             owner = vessel.part(signal.part) if signal.part in vessel.part_names() else None
-            if isinstance(owner, Servo):
+            if isinstance(owner, Servo) and signal == owner.angle:
                 self._limits[signal] = owner.limits_rad
         self._id = _identity(self.document())
 
@@ -176,7 +183,7 @@ class Simulator:
         return Result(
             time_s=None,
             total_wrench_body=out.total_wrench,
-            part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
+            _part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
             health=health,
             step_time_s=elapsed,
             made_by=self._made_by(case),
@@ -190,6 +197,11 @@ class Simulator:
         check_type("prescribed", "case", case, Prescribed, caller_site())
         config, lay = self._config, self._layout
         dt_s = config.dt_s
+        # `+ 1e-9`: a quotient just below an integer in floating point (0.29 / 0.0025 gives
+        # 115.99999999999999) must count that step. The round-off of the quotient is of the
+        # order 1e-16 of its value, far below 1e-9 for any step count of a run, and a true
+        # quotient within 1e-9 of the next integer is a duration that differs from a whole step
+        # count by less than 1e-9 of a step.
         steps = math.floor(case.duration_s / dt_s + 1e-9) + 1
         time_s = np.asarray(np.arange(steps) * dt_s, dtype=np.float64)
         nu = self._nu(dict(case.motion), time_s)
@@ -225,7 +237,7 @@ class Simulator:
         return Result(
             time_s=out.time_s,
             total_wrench_body=out.part_wrench.sum(axis=1),
-            part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
+            _part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
             health=out.health,
             step_time_s=elapsed,
             made_by=self._made_by(case),
@@ -243,7 +255,9 @@ class Simulator:
     def _check_angles(self, values: Mapping[Signal, NDArray[np.float64]], site: str) -> None:
         """Refuse the angle keys that are not joint or flap angle signals of the vessel
         (`UnknownKeys`), then the angles outside the `limits_rad` of their servo
-        (`InvalidDefinition`). Each error names all its keys."""
+        (`InvalidDefinition`). Before the limits, each angle is checked as radians: a value
+        above 1.6 rad looks like degrees (`LooksLikeDegrees`), also for a signal with no
+        limits. Each error names all its keys."""
         lay = self._layout
         known = [str(signal) for signal in (*lay.joint_signals, *lay.flap_signals)]
         unknown = [str(signal) for signal in values if str(signal) not in known]
@@ -257,6 +271,22 @@ class Simulator:
                 f"case: unknown angle signal(s) {shown} (give a joint or a flap angle signal of "
                 f"the vessel {self._vessel.name!r}), declared at {site}",
                 data={"keys": unknown, "nearest": near, "known": known, "site": site},
+            )
+        looks: list[str] = []
+        reasons: list[str] = []
+        for signal, value in values.items():
+            if value.size == 0:
+                continue
+            peak = float(value[np.argmax(np.abs(value))])
+            try:
+                angle_rad(peak, f"angles[{signal}]")
+            except LooksLikeDegrees as error:
+                looks.append(str(signal))
+                reasons.append(error.message)
+        if looks:
+            raise LooksLikeDegrees(
+                f"case: {'; '.join(reasons)}, declared at {site}",
+                data={"keys": looks, "site": site},
             )
         outside: list[str] = []
         texts: list[str] = []

@@ -7,7 +7,7 @@ Forces in N, moments in N m about the body origin, body axes.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
@@ -85,8 +85,8 @@ class Result:
 
     - `time_s` (K,), or None for a settled result.
     - `total_wrench_body` (6,) or (K, 6): the sum over the parts.
-    - `part_loads`: `PartLoads` by part name, in the order of the lifting parts. Read them with
-      `loads.of(part)`.
+    - `_part_loads`: `PartLoads` by part name, in the order of the lifting parts. Private: read
+      them with `loads.of(part)`, the part object is the key.
     - `health`: one line for each event of the run.
     - `step_time_s`: the mean wall time of one flow step.
     - `made_by`: the identities of the vessel, the mesh plan, the configuration and the case,
@@ -96,7 +96,7 @@ class Result:
 
     time_s: NDArray[np.float64] | None
     total_wrench_body: NDArray[np.float64]
-    part_loads: Mapping[str, PartLoads]
+    _part_loads: Mapping[str, PartLoads] = field(repr=False)
     health: tuple[str, ...]
     step_time_s: float
     made_by: Mapping[str, str]
@@ -108,19 +108,24 @@ class Result:
         object.__setattr__(
             self, "total_wrench_body", _read_only(self.total_wrench_body, np.float64)
         )
-        object.__setattr__(self, "part_loads", MappingProxyType(dict(self.part_loads)))
+        object.__setattr__(self, "_part_loads", MappingProxyType(dict(self._part_loads)))
         object.__setattr__(self, "health", tuple(self.health))
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
 
     @property
     def loads(self) -> LoadsView:
         """The loads by part: `result.loads.of(part)`."""
-        return LoadsView(self.part_loads)
+        return LoadsView(self._part_loads)
 
     def document(self) -> dict[str, Any]:
         """The result as plain data: `type`, `made_by`, `time_s` (a list or None),
         `total_wrench_body`, `parts` (one record for each part: `name`, `wrench_body`,
-        `strip_force_n`), `health` and `step_time_s`. The fields are not in the document."""
+        `strip_force_n`), `health` and `step_time_s`. The fields are not in the document.
+
+        `step_time_s` is a wall time, and the identity of a document has no field outside it
+        (`hs.identity` reads all fields but `declared_at` and the top-level `format`). So the
+        identity of a result document is not reproducible: two runs of one case give two
+        identities. Compare the loads, or `made_by`, in its place."""
         return {
             "type": "Result",
             "made_by": dict(self.made_by),
@@ -132,7 +137,7 @@ class Result:
                     "wrench_body": loads.wrench_body.tolist(),
                     "strip_force_n": loads.strip_force_n.tolist(),
                 }
-                for name, loads in self.part_loads.items()
+                for name, loads in self._part_loads.items()
             ],
             "health": list(self.health),
             "step_time_s": self.step_time_s,
