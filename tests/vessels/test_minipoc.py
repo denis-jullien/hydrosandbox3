@@ -2,6 +2,7 @@
 plant (fcs-sandbox2), the frames, the gates, the symmetry and the import report."""
 
 import hashlib
+import json
 import math
 from pathlib import Path
 
@@ -9,8 +10,10 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.mesh.gates import step_ratios
+from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.plan import station_eta
-from hydrosandbox.mesh.stations import mean_surface, surface_loops
+from hydrosandbox.mesh.stations import mean_surface, station_frames, surface_loops
 from vessels.minipoc.define import (
     _cut,
     _loft_s,
@@ -203,16 +206,17 @@ def test_all_gates_pass(saved, made):
     assert count(p.elevator_port) == 2 and count(p.elevator_stbd) == 2
 
 
-def test_the_speed_range_is_the_widest_that_passes(saved):
+def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(saved):
+    """The speed range is the speed sweep of the old plant, 4.5 to 8.0 m/s (surfaces.py:64-67,
+    82 of fcs-sandbox2). At each end the step ratio of each lifting part is inside the limits of
+    the `step_ratio` gate by more than 1 %."""
     plan = saved.plan
     assert plan.dt_s == 0.005 and plan.reference_speed_ms == 6.0
-    low, high = plan.speed_range_ms
-    assert low < 5.0 and high > 7.0
-    for wider in ((round(low - 0.1, 6), high), (low, round(high + 0.1, 6))):
-        widened = hs.MeshPlan(plan.dt_s, plan.reference_speed_ms, wider, plan.plans)
-        report = hs.mesh_unchecked(saved.vessel, widened, import_report=saved.import_report).report
-        failed = {r.name for r in report.failed()}
-        assert failed == {"step_ratio"}, report.table()
+    assert plan.speed_range_ms == (4.5, 8.0)
+    low, high = plan.step_ratio_limits
+    for part in saved.vessel.lifting_parts():
+        for ratio in step_ratios(lattice(part, plan.of(part)), plan):
+            assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
 
 
 def test_the_craft_is_symmetric(made, saved):
@@ -312,3 +316,105 @@ def test_the_elevator_has_its_root_section_at_the_leg(vessel):
         rudder_foot = getattr(p, f"rudder_{side}").sections[-1].le_m
         y = [s.le_m[1] for s in getattr(p, f"elevator_{side}").sections]
         assert min(abs(value - rudder_foot[1]) for value in y) < 1e-12
+
+
+# Added in the fix wave of stage 1b: the placement against the old plant itself.
+
+PLACEMENT = ROOT / "tests" / "vessels" / "data" / "minipoc_fs2_placement.json"
+OLD_NAMES = {"front_foil": "front_foil", "front_strut_port": "front_strut_P",
+             "front_strut_stbd": "front_strut_S", "rudder_port": "rudder_P",
+             "rudder_stbd": "rudder_S", "elevator_port": "elev_P", "elevator_stbd": "elev_S"}
+
+
+@pytest.fixture(scope="module")
+def old_plant():
+    """The placed wings and the mounts of the old plant (scripts/record_minipoc_placement.py)."""
+    return json.loads(PLACEMENT.read_text())
+
+
+def test_the_sections_are_where_the_old_plant_puts_them(saved, old_plant):
+    """Each section of the saved MiniPOC at a station of the old plant (the same span
+    coordinate within 1e-9 m) has its leading and its trailing edge within 1e-6 m of the
+    edges of the old plant (`xsec_le_te` of fcs-sim). The front struts are trimmed at the foot,
+    so only their top is at a station of the old plant."""
+    fewest = {"front_foil": 3, "front_strut_port": 1, "front_strut_stbd": 1, "rudder_port": 2,
+              "rudder_stbd": 2, "elevator_port": 3, "elevator_stbd": 3}
+    for name, old_name in OLD_NAMES.items():
+        part = getattr(saved.vessel.parts, name)
+        axis = 1 if isinstance(part, hs.Foil) else 2
+        frames = station_frames(part)
+        le = frames.edge
+        te = le + frames.chord_m[:, None] * frames.c()
+        old = old_plant["wings"][old_name]
+        matched = 0
+        for old_le, old_te in zip(np.array(old["le_m"]), np.array(old["te_m"]), strict=True):
+            k = int(np.argmin(np.abs(le[:, axis] - old_le[axis])))
+            if abs(le[k, axis] - old_le[axis]) > 1e-9:
+                continue
+            matched += 1
+            assert np.linalg.norm(le[k] - old_le) < 1e-6, (name, k)
+            assert np.linalg.norm(te[k] - old_te) < 1e-6, (name, k)
+        assert matched >= fewest[name], (name, matched)
+
+
+def test_the_pivots_and_the_axes_are_those_of_the_old_plant(saved, old_plant):
+    tree = saved.vessel.frames
+    for side, old_side in (("port", "P"), ("stbd", "S")):
+        for part_name in (f"rudder_{side}", f"elevator_{side}"):
+            old_name = OLD_NAMES[part_name]
+            rake_old, yaw_old = old_plant["mounts"][old_name]  # innermost first
+            assert (rake_old["angle"], yaw_old["angle"]) == (f"rake_{old_side}", f"yaw_{old_side}")
+            rake = tree.joint(getattr(saved.vessel.parts, part_name).frame)
+            assert rake is not None and rake.axis is not None
+            yaw = tree.joint(rake.parent)
+            assert yaw is not None and yaw.axis is not None and yaw.parent == hs.BODY
+            assert np.allclose(rake.at_m, 0.0, atol=1e-9)  # the rake turns about the yaw pivot
+            assert np.allclose(yaw.at_m, rake_old["hinge_m"], atol=1e-9, rtol=0.0)
+            assert np.allclose(yaw.at_m, yaw_old["hinge_m"], atol=1e-9, rtol=0.0)
+            assert np.allclose(rake.axis, rake_old["axis"], atol=1e-9, rtol=0.0)
+            assert np.allclose(yaw.axis, yaw_old["axis"], atol=1e-9, rtol=0.0)
+
+
+def test_a_point_moves_by_rake_and_yaw_as_in_the_old_plant(saved, old_plant):
+    """A starboard point moved by rake 0.1 rad and yaw 0.2 rad: `FrameTree.motion` against the
+    rule of the old plant, written here with plain rotation matrices from the recorded hinge
+    and axes (innermost mount first: p <- R (p - hinge) + hinge), and against the point that the
+    old plant moved itself."""
+    p = saved.vessel.parts
+    motion = old_plant["motion"]
+    point = np.array(motion["point_m"])
+    moved = point.copy()
+    for mount in old_plant["mounts"][motion["wing"]]:
+        hinge = np.array(mount["hinge_m"])
+        moved = _turn(np.array(mount["axis"]), motion["angles"][mount["angle"]]) @ (
+            moved - hinge) + hinge
+    angles = {p.rake_stbd.angle: motion["angles"]["rake_S"],
+              p.yaw_stbd.angle: motion["angles"]["yaw_S"],
+              p.rake_port.angle: 0.0, p.yaw_port.angle: 0.0}
+    ours = saved.vessel.frames.motion(p.elevator_stbd.frame, angles).apply(point)
+    assert np.linalg.norm(ours - moved) < 1e-12
+    assert np.linalg.norm(ours - np.array(motion["moved_m"])) < 1e-12
+    assert np.linalg.norm(ours - point) > 1e-2
+
+
+def test_no_part_bends_and_a_bend_swept_the_same_way_is_refused(vessel):
+    """The parts are made from nominal sections; the station rule is exact for them only where
+    no bend has its two sides swept the same way. No MiniPOC part bends; `_check_bends` refuses
+    a swept wing that goes on into a swept winglet."""
+    from vessels.minipoc.define import _check_bends
+
+    for part in vessel.lifting_parts():
+        lateral = station_frames(part).lateral
+        assert np.all(np.sum(lateral[1:] * lateral[:-1], axis=1) > 1.0 - 1e-12), part.name
+        _check_bends(part)
+    airfoil = hs.Airfoil.naca4("0012")
+    swept = hs.Foil("swept", (hs.Section((0.0, 0.0, 0.0), 0.1, airfoil),
+                              hs.Section((-0.1, 0.4, 0.0), 0.1, airfoil),
+                              hs.Section((-0.15, 0.4, -0.1), 0.1, airfoil)))
+    with pytest.raises(hs.InvalidDefinition, match="swept the same way") as error:
+        _check_bends(swept)
+    assert error.value.data["part"] == "swept" and error.value.data["section"] == 1
+    mirrored = hs.Foil("v", (hs.Section((-0.1, -0.4, 0.1), 0.1, airfoil),
+                             hs.Section((0.0, 0.0, 0.0), 0.1, airfoil),
+                             hs.Section((-0.1, 0.4, 0.1), 0.1, airfoil)))
+    _check_bends(mirrored)  # a V foil with mirrored sweeps: the rule is exact

@@ -10,9 +10,27 @@ the source, and the `source_position` gate fails when that distance is too large
   edge (a corner is an end of an edge). A triangle of zero area has no face: it is its longest
   edge (the other two edges are on it), or a point.
 - `loft_triangles(loft)`: the faces of a loft as triangles.
-- `source_position(part, deviation)`: the gate. The importer measures the deviation with these
-  functions against `loft(part)` with no `eta`: one loop at each section station. That loft does
-  not depend on the mesh plan, so the measure stays valid when the plan changes.
+- `source_position(part, deviation)`: the gate. The importer measures the deviation against
+  the surface that the station rule gives at the section stations of the part (`loft(part)`
+  with no `eta`: one loop at each section station, ruled between them). The number of points
+  around a loop is the choice of the importer (400 in the CAD binding, 40 in the MiniPOC
+  script); it is not the loft that `Mesh.lofts` holds (40 points, a loop at each lattice
+  station). That surface does not depend on the mesh plan, so the measure stays valid when the
+  plan changes.
+
+What the gate does not see. The gate reads the numbers of the import report; it does not
+measure. It does not see:
+
+- a part cut short: the source points outside the two end section planes are not in the
+  coverage; `PartDeviation.uncovered_max_m` gives their largest distance, and no gate judges
+  it;
+- a lifting part that the report does not name: it gets no row (`hs describe` lists it);
+- a pod: no position gate judges a pod;
+- a wrong frame or pivot: the deviation is measured at zero joint angles, in body axes;
+- the stored numbers themselves: a wrong number in the report is not found;
+- for a craft from `.foil` files (the MiniPOC), a wrong placement number: the script places the
+  part and its source surface with the same numbers, so the row measures the reader and the
+  section count. A test against the old plant checks the placement.
 
 The work goes in two passes. First a bounding-sphere pass: each triangle is inside the sphere
 about its centroid through its farthest corner. The exact distance to the triangle with the

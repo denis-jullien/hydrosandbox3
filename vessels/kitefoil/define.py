@@ -2,7 +2,9 @@
 
 `python -m vessels.kitefoil.define` opens the STEP file, cuts the parts and writes the project
 (`vessel.json`, `mesh_plan.json`, `import_report.json`, `cad_binding.json`) to
-`vessels/kitefoil/project/`.
+`vessels/kitefoil/project/`. When the pixi lock moves the version of the CAD kernel, write the
+project again: the cuts change at the ninth digit and the import report goes stale (the
+`source_position` gate fails with "stale").
 
 Sources. The STEP file of `assets/` (see `assets/SOURCES.md`) and the earlier project
 hydrosandbox2 (commit 5e6663e), which simulated this craft. In the comments, `contributors.py:N`,
@@ -194,13 +196,14 @@ SOLID_SECOND_MOMENTS_M5 = {  # eom.py:1894-1915, measured, about each centre of 
 # conditions)", free_surface.py:550-566). Reference speed: 4.0 m/s. dt 5 ms is a first setting
 # of a mesh choice, not physics, with no source: it gives 4, 3 and 7 chordwise rings (wing,
 # stabiliser, mast; `MeshPlan.for_vessel`).
-# The speed range is the widest range, to 0.01 m/s, in which every gate passes. The `step_ratio`
-# gate (U dt over the mean trailing ring chord in 0.5 to 2) sets both ends: the bottom is
-# 0.5 x 22.87 mm / dt = 2.287 m/s (front wing), the top 2 x 20.58 mm / dt = 8.23 m/s (mast). The
+# The speed range is the range of use: 3.0 to 5.0 m/s, a round range about the tank speeds
+# 3.5 m/s and 4.0 m/s above. The step ratio of the `step_ratio` gate (U dt over the mean
+# trailing ring chord, limits 0.5 to 2) at 3.0 and 5.0 m/s: front wing (trailing ring 22.87 mm)
+# 0.656 and 1.093; stabiliser (20.64 mm) 0.727 and 1.211; mast (20.58 mm) 0.729 and 1.215. The
 # sailing speed of 10 m/s (kitefoil_drag.py:114-117) is not in the range.
 DT_S = 0.005
 REFERENCE_SPEED_MS = 4.0
-SPEED_RANGE_MS = (2.29, 8.23)
+SPEED_RANGE_MS = (3.0, 5.0)
 
 
 class KitefoilParts(NamedTuple):
@@ -376,6 +379,14 @@ def _mm(value_m: float) -> str:
     return f"{value_m * 1e3:.2f} mm"
 
 
+def _repository_path(path: str) -> str:
+    """`path` from the root of the repository, with "/" between the names; a path outside the
+    repository as it is."""
+    root = HERE.parents[1].resolve()
+    full = Path(path).resolve()
+    return full.relative_to(root).as_posix() if full.is_relative_to(root) else path
+
+
 def import_report(
     vessel: hs.Vessel[KitefoilParts], session: CadSession, the_binding: Binding | None = None
 ) -> hs.ImportReport:
@@ -383,9 +394,8 @@ def import_report(
     parts from the CAD surface, and notes on what was not imported or was changed."""
     parts = vessel.parts
     the_binding = binding() if the_binding is None else the_binding
-    items = {item.name: item for item in the_binding.parts}
     deviations = tuple(
-        deviation(part, cast(LiftingBinding, items[part.name]), session)
+        deviation(part, the_binding, session)
         for part in (parts.front_wing, parts.stabiliser, parts.mast)
     )
     pod = pod_distance(parts.fuselage, session)
@@ -394,7 +404,9 @@ def import_report(
         (
             "Not imported: the board plate at the top of the mast (z above -0.9000 m); the "
             f"rounded tips of the two foils outside the end stations ({TIP_INSET:g} of the span "
-            "inside each tip); the board and the rider (not in the file)."
+            "inside each tip); the board and the rider (not in the file). The uncovered "
+            "distance of each part (CAD points outside its end section planes) measures what "
+            "is left out; no gate judges it."
         ),
         (
             f"fuselage: a Pod with the radius of equal area at {len(FUSELAGE_STATIONS)} "
@@ -442,7 +454,9 @@ def import_report(
             "too."
         ),
     ]
-    source = hs.SourceFile(the_binding.source.path, the_binding.source.sha256)
+    # The file that the session cut (`deviation` refused another SHA-256), its path from the root
+    # of the repository: a path of this machine means nothing in a saved project.
+    source = hs.SourceFile(_repository_path(session.source.path), session.source.sha256)
     return hs.ImportReport(kind="cad", sources=(source,), deviations=deviations,
                            notes=tuple(notes))
 

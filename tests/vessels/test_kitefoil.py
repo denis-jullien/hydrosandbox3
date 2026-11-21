@@ -11,6 +11,8 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.mesh.gates import step_ratios
+from hydrosandbox.mesh.lattice import lattice
 from vessels.kitefoil.define import SOLIDS, binding, mesh_plan, project
 
 ROOT = Path(__file__).parents[2]
@@ -34,6 +36,18 @@ def test_all_gates_pass_on_the_saved_project(made):
     assert made.report.passed, made.report.table()
     rows = [r.part for r in made.report.results if r.name == "source_position"]
     assert sorted(rows) == sorted(LIFTING)
+
+
+def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(saved):
+    """3.0 to 5.0 m/s, about the tank speeds 3.5 and 4.0 m/s. At each end the step ratio of each
+    lifting part is inside the limits of the `step_ratio` gate by more than 1 %."""
+    plan = saved.plan
+    assert plan.dt_s == 0.005 and plan.reference_speed_ms == 4.0
+    assert plan.speed_range_ms == (3.0, 5.0)
+    low, high = plan.step_ratio_limits
+    for part in saved.vessel.lifting_parts():
+        for ratio in step_ratios(lattice(part, plan.of(part)), plan):
+            assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
 
 
 def test_reference_numbers(saved):
@@ -105,6 +119,17 @@ def test_the_stabiliser_has_negative_camber(saved, made):
     assert all(np.all(s.airfoil.camber(x) > 0.0) for s in front.sections)
 
 
+def test_each_section_has_its_round_end_forward(saved):
+    """The guard of the binding against a reversed forward axis: each section of the three
+    lifting parts is thicker at 0.05 of the chord than at 0.95 (`ROUND_NOSE_AT`)."""
+    from hydrosandbox.cad.binding import ROUND_NOSE_AT
+
+    for part in saved.vessel.lifting_parts():
+        for section in part.sections:
+            fore, aft = section.airfoil.thickness(np.array(ROUND_NOSE_AT))
+            assert fore > 2.0 * aft, (part.name, fore, aft)
+
+
 def test_the_saved_documents_hold_no_path_of_this_machine(saved):
     for path in sorted(PROJECT.glob("*.json")):
         text = path.read_text()
@@ -128,7 +153,7 @@ def test_the_saved_project_is_current(saved):
     assert saved.import_report.sources == now.import_report.sources
     for old, new in zip(saved.import_report.deviations, now.import_report.deviations, strict=True):
         assert (old.part, old.part_id, old.points) == (new.part, new.part_id, new.points)
-        for name in ("on_surface_max_m", "coverage_max_m", "mean_m", "p95_m"):
+        for name in ("on_surface_max_m", "coverage_max_m", "mean_m", "p95_m", "uncovered_max_m"):
             assert getattr(old, name) == pytest.approx(getattr(new, name), abs=1e-5), name
 
 

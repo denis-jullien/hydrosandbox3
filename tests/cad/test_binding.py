@@ -1,6 +1,7 @@
 # tests/cad/test_binding.py
 # The binding: the solids of a STEP file to parts by the station rule, and the deviation of a
 # part from the CAD surface. The files are those of tests/cad/conftest.py.
+import dataclasses
 import json
 import math
 from typing import Any, cast
@@ -13,6 +14,7 @@ from cad.conftest import (
     AXES,
     CHORD,
     DIHEDRAL,
+    NACA,
     NACA_4412,
     POD_LENGTH,
     POD_NOSE,
@@ -68,7 +70,7 @@ def test_a_straight_foil_comes_back(step_files):
         wing = lifting(session, "wing", stations)
         bound = apply(binding(session, wing), session)
         part = lifting_part(bound, "wing")
-        found = deviation(part, wing, session)
+        found = deviation(part, binding(session, wing), session)
     assert isinstance(part, hs.Foil) and part.flaps == () and part.frame == hs.BODY
     assert len(part.sections) == 5 and len(bound.cuts["wing"]) == 5
     for section, y in zip(part.sections, stations, strict=True):
@@ -87,7 +89,7 @@ def test_a_tapered_twisted_foil_comes_back(step_files):
     with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
         wing = lifting(session, "wing", stations)
         part = lifting_part(apply(binding(session, wing), session), "wing")
-        found = deviation(part, wing, session)
+        found = deviation(part, binding(session, wing), session)
     for section, (le, chord, twist) in zip(part.sections, TWISTED, strict=True):
         assert section.chord_m == pytest.approx(chord, abs=1e-5)
         assert section.twist_rad == pytest.approx(twist, abs=1e-5)
@@ -100,11 +102,11 @@ def test_a_v_foil_comes_back(step_files):
     with open_step(step_files["v"], unit="mm", axes=AXES) as session:
         full = lifting(session, "v", (-NEAR_TIP, 0.0, NEAR_TIP))
         part = lifting_part(apply(binding(session, full), session), "v")
-        found = deviation(part, full, session)
+        found = deviation(part, binding(session, full), session)
         # with no station at the root the loft cuts the corner: the gate sees it
         tips = lifting(session, "v", (-NEAR_TIP, NEAR_TIP))
         cornerless = lifting_part(apply(binding(session, tips), session), "v")
-        cut_corner = deviation(cornerless, tips, session)
+        cut_corner = deviation(cornerless, binding(session, tips), session)
     assert found.on_surface_max_m < 5e-5 and found.coverage_max_m < 5e-5
     assert station_frames(part).sigma[1] == pytest.approx(1.0 / math.cos(DIHEDRAL), abs=1e-6)
     assert cut_corner.coverage_max_m > position_limit_m(cornerless)
@@ -120,7 +122,7 @@ def test_the_binding_is_the_inverse_of_the_station_rule(step_files, name):
     with open_step(step_files[name], unit="mm", axes=AXES) as session:
         wing = lifting(session, name, (-NEAR_TIP, 0.0, NEAR_TIP))
         part = lifting_part(apply(binding(session, wing), session), name)
-        found = deviation(part, wing, session)
+        found = deviation(part, binding(session, wing), session)
     # The leading edge of each section is on the leading edge of the nominal part. Near a tip
     # of the swept V it is not at y = 0.27: the first pass cuts normal to y, and the leading
     # edge of that cut (the point farthest from its trailing edge) is not on the leading edge
@@ -162,7 +164,8 @@ def test_a_solid_is_found_by_its_size(step_files):
         first = apply(the_binding, session)
     with open_step(step_files["pair_swapped"], unit="mm", axes=AXES) as session:
         assert [find_solid(session, part.solid) for part in parts] == [1, 0]
-        second = apply(the_binding, session)
+        # A binding is for one file (fix wave of 1b): the same parts, bound to this file.
+        second = apply(binding(session, *parts), session)
     assert isinstance(first.parts["rear"], hs.Strut)
     assert isinstance(first.parts["front"], hs.Foil)
     for name in ("front", "rear"):
@@ -177,7 +180,7 @@ def test_a_solid_is_found_by_its_size(step_files):
     with open_step(step_files["pair_scaled"], unit="mm", axes=AXES) as session:
         assert find_solid(session, parts[1].solid) == 1
         with pytest.raises(UnknownKeys) as error:
-            apply(the_binding, session)
+            apply(binding(session, *parts), session)
     assert "front" in error.value.message and "no solid" in error.value.message
     rows = cast(list[dict[str, Any]], error.value.data["table"])
     assert [row["index"] for row in rows] == [0, 1]
@@ -359,10 +362,73 @@ def test_a_part_cut_short_gives_its_uncovered_distance(step_files):
     with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
         short = lifting(session, "wing", (-0.1, 0.0, 0.1))
         part = lifting_part(apply(binding(session, short), session), "wing")
-        found = deviation(part, short, session)
+        found = deviation(part, binding(session, short), session)
         full = lifting(session, "wing", (-0.19, 0.0, 0.19))
-        whole = deviation(lifting_part(apply(binding(session, full), session), "wing"), full,
+        whole_binding = binding(session, full)
+        whole = deviation(lifting_part(apply(whole_binding, session), "wing"), whole_binding,
                           session)
     assert found.coverage_max_m < 1e-5 and found.on_surface_max_m < 1e-5
     assert found.uncovered_max_m == pytest.approx(0.1, abs=1e-3)
     assert whole.uncovered_max_m == pytest.approx(0.01, abs=1e-3)
+
+
+def test_a_binding_is_for_the_file_of_its_sha256(step_files):
+    """`apply` and `deviation` refuse a session whose file has another SHA-256 than the binding:
+    a binding of one file cuts no other file."""
+    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+        wing = lifting(session, "wing", (-0.19, 0.0, 0.19))
+        right = binding(session, wing)
+        part = lifting_part(apply(right, session), "wing")
+        other = Binding(hs.SourceFile("some/other/file.step", "0" * 64), "mm", AXES, (wing,))
+        for call in (lambda: apply(other, session), lambda: deviation(part, other, session)):
+            with pytest.raises(InvalidDefinition, match="SHA-256") as error:
+                call()
+            assert error.value.data["binding_sha256"] == "0" * 64
+            assert error.value.data["session_sha256"] == session.source.sha256
+            assert error.value.data["binding_file"] == "some/other/file.step"
+        with pytest.raises(UnknownKeys, match="no lifting part named 'tail'"):
+            deviation(dataclasses.replace(part, name="tail"), right, session)
+
+
+def test_a_leading_edge_that_does_not_settle_in_the_repeat_pass_is_refused(step_files,
+                                                                          monkeypatch):
+    """The repeat pass of the swept V foil moves a leading edge by about 6e-16 of the chord
+    (round-off). With `LE_MOVE` set below that, `apply` raises with the part, the station and
+    the move."""
+    from hydrosandbox.cad import binding as binding_module
+
+    monkeypatch.setattr(binding_module, "LE_MOVE", 1e-17)
+    with open_step(step_files["v_swept"], unit="mm", axes=AXES) as session:
+        wing = lifting(session, "v_swept", (-NEAR_TIP, 0.0, NEAR_TIP))
+        with pytest.raises(InvalidGeometry, match="still moves") as error:
+            apply(binding(session, wing), session)
+    data = cast(dict[str, Any], error.value.data)
+    assert data["part"] == "v_swept" and data["limit"] == 1e-17
+    assert data["move"] > 1e-17 and data["station"] in (0, 1, 2)
+    assert data["station_m"] == (-NEAR_TIP, 0.0, NEAR_TIP)[data["station"]]
+    assert f"station {data['station']}" in error.value.message
+
+
+def test_a_foil_opened_with_its_forward_axis_reversed_is_refused(step_files):
+    """The straight NACA 0012 foil with the forward axis of the map reversed (a turn of 180
+    degrees about z: a rotation, so the map is accepted): the trailing edge of each cut is the
+    aft end, which is now the round nose. The section is thin at 0.05 of the chord and thick at
+    0.95: refused, with the part, the station, the two thicknesses and the axes map."""
+    backwards = AxesMap("-x", "+y", "-z", (0.0, 200.0, 0.0))
+    with open_step(step_files["extruded"], unit="mm", axes=backwards) as session:
+        wing = lifting(session, "wing", (-0.19, 0.0, 0.19))
+        with pytest.raises(InvalidGeometry, match="round, thick end is aft") as error:
+            apply(binding(session, wing), session)
+    data = cast(dict[str, Any], error.value.data)
+    assert data["part"] == "wing" and data["station"] == 0 and data["station_m"] == -0.19
+    assert data["thickness_fore"] < data["thickness_aft"]
+    assert data["thickness_aft"] == pytest.approx(NACA.thickness([0.05])[0], abs=2e-3)
+    assert data["axes"]["forward"] == "-x" and data["chord_fractions"] == [0.05, 0.95]
+    assert "forward axis of the axes map" in error.value.message
+    # the right map passes, and its sections have the round end forward
+    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+        wing = lifting(session, "wing", (-0.19, 0.0, 0.19))
+        part = lifting_part(apply(binding(session, wing), session), "wing")
+    for section in part.sections:
+        fore, aft = section.airfoil.thickness([0.05, 0.95])
+        assert fore > 2.0 * aft

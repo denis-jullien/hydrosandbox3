@@ -38,7 +38,15 @@ Parts.
   elevator trailing edge; the old plant leaves it free (definition.py:124-127).
 - Sections: each part starts with the sections that it must have, then each segment whose
   middle is too far from the source is split in two (`_refined`). The import report gives the
-  distance of each part to its source.
+  distance of each part to its source. A part made from nominal sections, as here, is as a part
+  written by hand: at a bend whose two sides are swept the same way the station rule is not
+  exact (`hydrosandbox.mesh.stations`). No part of the MiniPOC bends; `_check_bends` refuses a
+  bend whose two sides are swept the same way.
+- Placement. The source surface of the import report is placed by the same script as the part,
+  so a wrong origin, mirror or incidence is in both and the `source_position` row does not see
+  it: that row measures the reader and the section count. The placement is tested against the
+  old plant itself (`tests/vessels/test_minipoc.py`, with the values that
+  `scripts/record_minipoc_placement.py` records from fcs-sandbox2).
 - Frames: each side has a yaw frame (parent the body) and a rake frame (parent the yaw frame),
   both at the pivot of that side, the top leading edge of its rudder (wings.py:177-178). The
   rudder and the elevator of a side are on its rake frame.
@@ -83,7 +91,7 @@ from hydrosandbox.importers.gomboc import (
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.position import POSITION_LIMIT, distance_to_triangles, loft_triangles
-from hydrosandbox.mesh.stations import surface_loops
+from hydrosandbox.mesh.stations import station_frames, surface_loops
 from vessels._project import sited
 
 HERE = Path(__file__).parent
@@ -123,15 +131,16 @@ POD_RADII_M = (0.0078, 0.0208, 0.0268, 0.0275, 0.0275, 0.0275, 0.0273, 0.0229, 0
 RADAR_PORT_M = (0.9401, -0.145, -0.0669)
 RADAR_BORESIGHT = (0.0, 0.0, 1.0)
 
-# Mesh plan: dt 5 ms and the design speed (physical.py:43). The speed range is the widest range
-# around 6 m/s, to 0.01 m/s, in which every gate passes with a margin. The `step_ratio` gate (U dt
-# over the mean trailing ring chord in 0.5 to 2) sets both ends: the top is 2 x 20.44 mm / dt =
-# 8.176 m/s, from the trailing ring of the front foil (two rings behind the hinge at 0.618
-# chord); the bottom is 0.5 x 35.20 mm / dt = 3.520 m/s, from the trailing ring of the rudders
-# (2 rings). At 3.52 m/s the rudder ratio is 0.500017, at the limit to round-off; at 3.53 m/s it
-# is 0.5014, a margin of 0.29 %. At 8.17 m/s the front foil ratio is 1.9986 (0.07 % margin).
+# Mesh plan: dt 5 ms and the design speed (physical.py:43). The speed range is the range of use:
+# the speeds of the level trims at which the old plant measures its strut side-force slopes,
+# 4.5 to 8.0 m/s (`SIDE_SLOPE_SPEEDS = (4.5, 5.25, 6.0, 7.0, 8.0)`, surfaces.py:64-67 of
+# fcs_vessels/minipoc), the same ends as its wash sweep (`WASH_SPEEDS = (4.5, 6.0, 8.0)`,
+# "chosen", surfaces.py:74-82). The `step_ratio` gate (U dt over the mean trailing ring chord
+# in 0.5 to 2) passes at both ends with a margin. Top, the front foil (trailing ring 20.44 mm,
+# two rings behind the hinge at 0.618 chord): 1.957, 2.2 % inside 2. Bottom, the rudders
+# (trailing ring 35.20 mm): 0.639, 28 % inside 0.5.
 DT_S = 0.005
-SPEED_RANGE_MS = (3.53, 8.17)
+SPEED_RANGE_MS = (4.5, 8.0)
 
 # Sections. Each part starts with the sections that it must have: the ends, the junctions, and
 # for a rudder 5 sections evenly along the span. Then `_refined` splits in two each segment whose
@@ -515,6 +524,37 @@ def _strut_foot(sources: _Sources, airfoil: hs.Airfoil) -> _Foot:
     )
 
 
+# Bends
+
+_ROUND_OFF = 1e-12
+"""A lateral direction or a sweep that differs by less than this is the same. Round-off only."""
+
+
+def _check_bends(part: hs.Foil | hs.Strut) -> None:
+    """Refuse a bend of `part` whose two sides are swept the same way along the span. The
+    station rule is exact for nominal sections at a bend with mirrored sweeps and at a bend of
+    an unswept part; at other bends each point moves along x by up to 0.5 tan(bend / 2)
+    |tan(sweep_in) + tan(sweep_out)| |b|max of the chord (`hydrosandbox.mesh.stations`)."""
+    frames = station_frames(part)
+    lateral = frames.lateral
+    edges = frames.edge
+    across = np.diff(edges, axis=0)
+    across[:, 0] = 0.0
+    tan_sweep = np.diff(edges[:, 0]) / np.linalg.norm(across, axis=1)
+    for k in range(1, len(part.sections) - 1):
+        cos = float(np.clip(lateral[k - 1] @ lateral[k], -1.0, 1.0))
+        bend = math.acos(cos)
+        same_way = abs(tan_sweep[k - 1] + tan_sweep[k]) > _ROUND_OFF
+        if bend > _ROUND_OFF and same_way:
+            raise hs.InvalidDefinition(
+                f"{part.name}, section {k}: a bend of {math.degrees(bend):.3g} degrees whose two "
+                "sides are swept the same way; the station rule is not exact there for nominal "
+                "sections, and this script has no rule for it",
+                data={"part": part.name, "section": k, "bend_rad": bend,
+                      "tan_sweep": [float(tan_sweep[k - 1]), float(tan_sweep[k])]},
+            )
+
+
 # The vessel
 
 
@@ -705,6 +745,9 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
         radar_port=radar_port,
         radar_stbd=radar_stbd,
     )
+    for part in (front_foil, front_strut_port, front_strut_stbd, *aft_parts["port"],
+                 *aft_parts["stbd"]):
+        _check_bends(part)
     return hs.Vessel("minipoc", parts, frames=frames)
 
 
@@ -743,12 +786,28 @@ def _shape_at(xy: NDArray[np.float64], s: NDArray[np.float64]) -> tuple[
 
 def _deviation(part: hs.Foil | hs.Strut, surface: _Surface) -> hs.PartDeviation:
     """The distance between `loft(part)` (no eta) and the source surface, in the two directions
-    (`hydrosandbox.mesh.import_report`)."""
+    (`hydrosandbox.mesh.import_report`), and the uncovered distance: from the source points at
+    span coordinates beyond the end sections of the part, at the same station spacing, to the
+    loft."""
     values = np.array([section.le_m[surface.axis] for section in part.sections])
     xy = _shape_xy(surface.section)
     count = STATION_FACTOR * len(part.sections)
     source = _cut(surface, np.linspace(values[0], values[-1], count)).points(xy).reshape(-1, 3)
-    coverage = distance_to_triangles(source, loft_triangles(loft(part, around=LOFT_AROUND)))
+    triangles = loft_triangles(loft(part, around=LOFT_AROUND))
+    coverage = distance_to_triangles(source, triangles)
+    step = (values[-1] - values[0]) / (count - 1)
+    first, last = surface.range_m()
+    beyond = [
+        np.linspace(start, end, max(2, math.ceil(abs(end - start) / step) + 1))
+        for start, end in ((first, values[0]), (values[-1], last))
+        if abs(end - start) > _ROUND_OFF
+    ]
+    uncovered = (
+        float(distance_to_triangles(
+            _cut(surface, np.concatenate(beyond)).points(xy).reshape(-1, 3), triangles
+        ).max())
+        if beyond else 0.0
+    )
 
     eta = station_eta(part)
     mid_eta = 0.5 * (eta[:-1] + eta[1:])
@@ -774,7 +833,10 @@ def _deviation(part: hs.Foil | hs.Strut, surface: _Surface) -> hs.PartDeviation:
         f"{STATION_FACTOR} x {len(part.sections)} stations between the two end sections of the "
         f"part at the {xy.shape[0]} points of the section shape, to loft(part) with no eta. On "
         f"surface: the loft points at the {mid_eta.size} mid stations, to the source points at "
-        f"the same span coordinate and chord parameter (an upper bound of the true distance)."
+        f"the same span coordinate and chord parameter (an upper bound of the true distance). "
+        f"The source is placed by the same script as the part: this row measures the reader and "
+        f"the section count, not the placement; tests/vessels/test_minipoc.py tests the "
+        f"placement against the old plant."
     )
     return hs.PartDeviation(
         part.name,
@@ -785,6 +847,7 @@ def _deviation(part: hs.Foil | hs.Strut, surface: _Surface) -> hs.PartDeviation:
         p95_m=float(np.percentile(on_surface, 95.0)),
         points=int(on_surface.size + coverage.size),
         reference=reference,
+        uncovered_max_m=uncovered,
     )
 
 
@@ -836,7 +899,7 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
             f"the strut ({_mm(foot.rise_m)} in z) to the highest point of the mean surface of "
             f"the front foil under the strut chord, z {foot.z_m:.4f} m. Each strut is "
             f"{_mm(foot.moved_m)} shorter than its source; its coverage counts the source "
-            f"points above that foot only."
+            f"points above that foot only, its uncovered distance the points below it."
         ),
         (
             f"rudder_port and rudder_stbd are not trimmed: top z {rudder_top:.4f} m to foot z "
@@ -879,6 +942,12 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
             "The body inertia is the estimate of the old plant, not measured "
             "(physical.py:39-42); the shaft limits and time constant are assumed "
             "(physical.py:88-91)."
+        ),
+        (
+            "Not imported, needed by a later stage: GOMBOC_HELM = -1 (physical.py:31-32), the "
+            "sign from the helm of Gomboc to the yaw servos: Gomboc's helm turns the craft to "
+            "starboard, yaw_port and yaw_stbd turn it to port, so yaw = -helm. A controller "
+            "that flies both plants needs it."
         ),
     ]
     return hs.ImportReport(

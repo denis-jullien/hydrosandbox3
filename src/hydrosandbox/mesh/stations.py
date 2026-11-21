@@ -43,10 +43,11 @@ degrees; 4.9e-2 chord for a 90 degree corner with both sides swept 30 degrees. W
 side is a ruled surface, not a prism, and the same comparison gives 4e-3 chord for a taper of 2
 to 1 on a 30 degree V.
 
-An imported part has no such error at its stations: the importer stores each cut with the
-inverse of this rule (the height divided by `sigma`, the shear taken out), so the loft gives the
-cut back at every station, whatever the sweep. The error above is about a part that a person
-writes with nominal airfoils.
+A part cut by the CAD binding (`hydrosandbox.cad.binding`) has no such error at its stations:
+the binding stores each cut with the inverse of this rule (the height divided by `sigma`, the
+shear taken out), so the loft gives the cut back at every station, whatever the sweep. The error
+above is about a part made from nominal airfoils: a part that a person writes, or a part that a
+script makes from nominal sections (the MiniPOC from its `.foil` files, which has no bend).
 
 The design records the rule in its section 18 ("Sections and bends").
 """

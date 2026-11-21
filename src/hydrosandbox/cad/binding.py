@@ -7,6 +7,9 @@ table (`SolidInfo`), not by its index: `find_solid` finds the one row of the fil
 from the CAD surface; an importer puts the result in its `ImportReport`. In a project folder a
 binding is `cad_binding.json` (`hydrosandbox.project.project`).
 
+A binding is for one file: `apply` and `deviation` refuse a session whose file has another
+SHA-256, another unit or another axes map than the binding.
+
 A lifting part (`LiftingBinding`: a `Foil` or a `Strut`, with no flap) is cut by the station rule
 of `hydrosandbox.mesh.stations`:
 
@@ -18,7 +21,14 @@ of `hydrosandbox.mesh.stations`:
    is the inverse of the station rule applied to that loop (below), so that the loft gives the
    loop back at the station.
 4. A second pass that moves a leading edge by more than `LE_MOVE` of its chord repeats one time
-   from step 2.
+   from step 2. A leading edge that still moves by more than `LE_MOVE` in the repeat pass raises
+   `InvalidGeometry` with the part, the station and the move.
+5. The round, thick end of each section must be forward: a section whose thickness at
+   `ROUND_NOSE_AT[0]` of the chord is below its thickness at `ROUND_NOSE_AT[1]` is refused
+   (`InvalidGeometry`). The trailing edge of a cut is the aft end by body x, so an axes map
+   whose forward axis points aft gives sections that are thick at the trailing edge. A wedge
+   section (thick aft) is refused by the same rule. An axes map that turns the craft upside
+   down is not found: the shape cannot tell it (a stabiliser can be inverted on purpose).
 
 The inverse of the station rule. The rule makes the station curve `P = E + ch [a (-X) + b (sigma
 u0 - kappa X)]`. In the plane of station k, a point of the loop has `alpha` along -X and `beta`
@@ -113,6 +123,10 @@ part. A first setting of a mesh guard, not physics."""
 _GROUP = 32
 """Triangles in one group of `_to_triangles`, and points in one block of its box bound. A
 speed setting only."""
+
+ROUND_NOSE_AT = (0.05, 0.95)
+"""The two chord fractions of the check of step 5 (module docstring): the thickness at the first
+must not be below the thickness at the second. First setting of a guard, not physics."""
 
 _LE_PASSES = 4
 """The most passes of the leading-edge search of the inverse. Two are enough (module
@@ -310,7 +324,22 @@ def _find(session: CadSession, wanted: SolidInfo, owner: str, site: str) -> int:
 
 
 def _check_session(binding: Binding, session: CadSession, owner: str, site: str) -> None:
+    """Refuse a session of another file (SHA-256), or with another unit or axes map."""
     check_type(owner, "session", session, CadSession, site)
+    if session.source.sha256 != binding.source.sha256:
+        raise refused(
+            owner,
+            f"the session reads {session.source.path!r} with SHA-256 {session.source.sha256}; "
+            f"the binding is for {binding.source.path!r} with SHA-256 "
+            f"{binding.source.sha256}: open the file of the binding, or make a binding of this "
+            "file",
+            site,
+            field="session",
+            session_file=session.source.path,
+            session_sha256=session.source.sha256,
+            binding_file=binding.source.path,
+            binding_sha256=binding.source.sha256,
+        )
     if session.unit != binding.unit or session.axes != binding.axes:
         raise refused(
             owner,
@@ -325,9 +354,11 @@ def _check_session(binding: Binding, session: CadSession, owner: str, site: str)
 def apply(binding: Binding, session: CadSession) -> BoundParts:
     """Cut the solids of `session` and make the parts of `binding` (module docstring).
 
-    Raises `UnknownKeys` when the solid of a part is not in the file (`find_solid`), and the
-    error of the session, with the part and the station added (`part`, `station`,
-    `station_m` in the data), when a station gives no loop or more than one."""
+    Raises `InvalidDefinition` for a session of another file (SHA-256), unit or axes map,
+    `UnknownKeys` when the solid of a part is not in the file (`find_solid`), and the error of
+    the session, with the part and the station added (`part`, `station`, `station_m` in the
+    data), when a station gives no loop or more than one. Raises `InvalidGeometry` when a
+    leading edge still moves by more than `LE_MOVE` in the repeat pass."""
     site = caller_site()
     check_type("apply", "binding", binding, Binding, site)
     _check_session(binding, session, "apply", site)
@@ -369,6 +400,7 @@ def _lifting(
     leading = np.array(edges)
     sections: list[Section] = []
     cuts: list[SectionCut] = []
+    moves = np.zeros(len(item.stations_m))
     for _ in range(2):  # the second pass, and one repeat
         frames = _frames(item, leading)
         sections, cuts = [], []
@@ -380,13 +412,50 @@ def _lifting(
             cuts.append(cut)
         found = np.array([section.le_m for section in sections])
         chords = np.array([section.chord_m for section in sections])
-        move = float(np.max(np.linalg.norm(found - leading, axis=1) / chords))
+        moves = np.linalg.norm(found - leading, axis=1) / chords
         leading = found
-        if move <= LE_MOVE:
+        if float(np.max(moves)) <= LE_MOVE:
             break
+    else:
+        k = int(np.argmax(moves))
+        station = item.stations_m[k]
+        raise InvalidGeometry(
+            f"{owner}, station {k} at {station:g} m along {item.lateral}: the leading edge still "
+            f"moves by {moves[k]:.3g} of the chord in the repeat pass, more than LE_MOVE "
+            f"{LE_MOVE:g}: the cut does not settle; move the station off a corner or a kink of "
+            "the solid",
+            data={"part": item.name, "station": k, "station_m": station,
+                  "move": float(moves[k]), "limit": LE_MOVE},
+        )
+    for k, section in enumerate(sections):
+        _round_nose_forward(section, k, item, session.axes, owner)
     kind = Foil if item.kind == "foil" else Strut
     part = kind(item.name, tuple(sections), frame=item.frame, declared_at=item.declared_at)
     return part, tuple(cuts)
+
+
+def _round_nose_forward(
+    section: Section, k: int, item: LiftingBinding, axes: AxesMap, owner: str
+) -> None:
+    """Refuse a section whose thickness near the leading edge is below its thickness near the
+    trailing edge (step 5 of the module docstring)."""
+    fore, aft = (float(v) for v in section.airfoil.thickness(np.array(ROUND_NOSE_AT)))
+    if fore >= aft:
+        return
+    station = item.stations_m[k]
+    raise InvalidGeometry(
+        f"{owner}, station {k} at {station:g} m along {item.lateral}: the section is thinner "
+        f"at {ROUND_NOSE_AT[0]:g} of the chord ({fore:.4g} of the chord) than at "
+        f"{ROUND_NOSE_AT[1]:g} ({aft:.4g}): its round, thick end is aft. The likely cause is "
+        f"the forward axis of the axes map (forward={axes.forward!r}, starboard="
+        f"{axes.starboard!r}, down={axes.down!r}): it points aft; give the CAD axis that "
+        "points forward",
+        data={"part": item.name, "station": k, "station_m": station,
+              "thickness_fore": fore, "thickness_aft": aft,
+              "chord_fractions": list(ROUND_NOSE_AT),
+              "axes": {"forward": axes.forward, "starboard": axes.starboard,
+                       "down": axes.down, "origin": list(axes.origin)}},
+    )
 
 
 def _frames(item: LiftingBinding, edges: NDArray[np.float64]) -> StationFrames:
@@ -463,12 +532,14 @@ def _area(yz: NDArray[np.float64]) -> tuple[float, NDArray[np.float64]]:
 
 
 def deviation(
-    part: LiftingPart, binding: LiftingBinding, session: CadSession, *, points: int = 1500
+    part: LiftingPart, binding: Binding, session: CadSession, *, points: int = 1500
 ) -> PartDeviation:
-    """The distance between the loft of `part` and the surface of the solid of `binding`.
+    """The distance between the loft of `part` and the surface of its solid: the solid of the
+    `LiftingBinding` of `binding` that has the name of the part.
 
-    The loft is `loft(part)` at the section stations (no `eta`), with `DEVIATION_AROUND` points
-    per loop.
+    The session must read the file of the binding (the same SHA-256), with its unit and its axes
+    map (`InvalidDefinition` if not). The loft is `loft(part)` at the section stations (no
+    `eta`), with `DEVIATION_AROUND` points per loop.
 
     - `on_surface_max_m`: from the loft to the CAD faces (`CadSession.distance_m`, exact). The
       points are every loft point and the middle of each loft edge that joins two stations,
@@ -488,15 +559,21 @@ def deviation(
     if not isinstance(part, Foil | Strut):
         raise refused(owner, f"part is {type(part).__name__}, give a Foil or a Strut", site,
                       field="part")
-    check_type(owner, "binding", binding, LiftingBinding, site)
-    owner = owner_text(binding.kind, binding.name)
-    if part.name != binding.name:
-        raise refused(owner, f"the part is named {part.name!r}, the binding {binding.name!r}",
-                      site, field="part")
+    check_type(owner, "binding", binding, Binding, site)
+    items = [item for item in binding.parts if item.name == part.name]
+    if not items or not isinstance(items[0], LiftingBinding):
+        names = [item.name for item in binding.parts if isinstance(item, LiftingBinding)]
+        raise UnknownKeys(
+            f"{owner}: the binding has no lifting part named {part.name!r}; its lifting parts: "
+            f"{', '.join(names) or 'none'}; called at {site}",
+            data={"owner": owner, "unknown": [part.name], "known": names, "site": site},
+        )
+    item = items[0]
+    owner = owner_text(item.kind, item.name)
     if isinstance(points, bool) or not isinstance(points, int) or points < 1:
         raise refused(owner, f"points={points!r} must be an integer >= 1", site, field="points")
-    check_type(owner, "session", session, CadSession, site)
-    index = _find(session, binding.solid, owner, site)
+    _check_session(binding, session, owner, site)
+    index = _find(session, item.solid, owner, site)
 
     lofted = loft(part, around=DEVIATION_AROUND)
     # The middle of each loft edge that joins two stations: the loft is ruled point to point at

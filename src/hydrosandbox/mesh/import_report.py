@@ -1,8 +1,10 @@
 """The import report: where the parts of a vessel came from, and how far each is from its source.
 
 An importer writes the report. The `source_position` gate (`hydrosandbox.mesh.position`) reads
-it. The report keeps the distance between the loft of each imported lifting part and the surface
-of its source, in the two directions:
+it. The report keeps the distance between each imported lifting part and the surface of its
+source, in the two directions. The part is the surface that the station rule gives at its
+section stations (`loft(part)` with no `eta`); the number of points around a loop is the choice
+of the importer. What the gate does not see is in `hydrosandbox.mesh.position`.
 
 - `on_surface`: from points of the loft to the source surface. A large value: the part is not
   on its source (a wrong position, a wrong axis, a wrong unit).

@@ -84,6 +84,14 @@ in two directions. Its limit is 1 % of the mean chord of the part. This limit is
 setting of a mesh guard, not a value from a source. The gate also fails when the part changed
 after the report measured it.
 
+What the gate does not see. It reads the numbers of the import report; it does not measure. It
+does not see a part cut short (the source points outside its end sections are not in the
+measure; the report gives their largest distance as `uncovered_max_m`, and `hs describe` shows
+it), a lifting part that the report does not name (`hs describe` lists it), a pod, a wrong frame
+or pivot, or a wrong number in the report. For a craft from `.foil` files the script places the
+part and its source with the same numbers, so the row measures the reader and the section
+count; a test against the old plant checks the placement of the MiniPOC.
+
 ## The `hs` command
 
 A project is a folder with `vessel.json` and `mesh_plan.json`, and `import_report.json` when an
@@ -135,11 +143,15 @@ definition script; and `project/`, the saved project that the script writes.
 
 - `vessels/minipoc/`: the MiniPOC, a 71 kg foiling catamaran with 7 lifting parts, from its two
   Gomboc `.foil` files and the numbers of the simulator that flies it today. Largest distance to
-  the source: 0.405 mm on the front struts (limit 0.846 mm).
+  the source: 0.405 mm on the front struts (limit 0.846 mm). This row measures the reader and the
+  section count; a test checks the placement against the old simulator itself
+  (`tests/vessels/test_minipoc.py`, values recorded by `scripts/record_minipoc_placement.py`).
 - `vessels/kitefoil/`: a kitefoil with 3 lifting parts (front wing, stabiliser, mast) and a
   fuselage, cut from one STEP file; its mass data comes from an earlier project. Largest
   distance to the source: 0.688 mm on the front wing (limit 0.885 mm); the stabiliser is the
-  nearest to its limit, 0.541 mm against 0.571 mm.
+  nearest to its limit, 0.541 mm against 0.571 mm. Not measured by the gate: the rounded tips
+  outside the end stations (3.37 mm on the wing, 2.06 mm on the stabiliser) and the board plate
+  on the mast (63.6 mm), the `uncovered_max_m` of the import report.
 
 ```bash
 pixi run python -m vessels.minipoc.define    # write vessels/minipoc/project/
@@ -155,15 +167,24 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
   station. The CAD solid is not round aft, so a point of the CAD surface is up to 11 mm from
   the loft. No gate judges a pod; the import report gives the distance.
 - The gates `ring_aspect` and `step_ratio` judge the mean of the part. Their messages give the
-  smallest and the largest local value, and `hs describe` shows the local step ratio. For
-  example, the local step ratio of the MiniPOC elevators goes up to 3.58 while the mean is 1.63.
-- The speed range of each saved craft is the range for which the gates pass at its time step
-  (5 ms): 3.53 to 8.17 m/s for the MiniPOC, 2.29 to 8.23 m/s for the kitefoil.
-- A bend whose two sides are swept the same way along the span is not exact for a part written
-  by hand with nominal airfoils: each side is not the prism of its own section. For a 10 degree
-  kink of a wing swept 30 degrees, the error is 4.3e-3 of the chord. An imported part has no
-  such error at its stations. The docstring of `hydrosandbox.mesh.stations` gives the rule and
-  more numbers.
+  smallest and the largest local value, and `hs describe` shows the local step ratio. Over the
+  speed range of each saved craft, the local step ratio goes from 0.51 to 3.98 on the kitefoil
+  wing (mean 0.66 to 1.09) and from 0.54 to 3.83 on its stabiliser; on the MiniPOC elevators
+  from 0.65 to 3.51 (mean 0.90 to 1.60).
+- The spanwise strips of an imported part are set by its section stations: each segment between
+  two sections gets one strip or more, so the stations chosen for the distance to the source are
+  also the strips (the kitefoil wing: 19 sections, 18 strips from 8.8 mm to 62.5 mm wide). The
+  lattice area of the kitefoil wing is 0.55 % below the CAD and its span is 99 % of the CAD
+  span (the end stations are 0.005 of the span inside each tip).
+- The speed range of each saved craft is the range of its use, inside the limits of the
+  `step_ratio` gate at its time step (5 ms): 4.5 to 8.0 m/s for the MiniPOC (the speed sweep of
+  the old simulator), 3.0 to 5.0 m/s for the kitefoil (about the tank speeds 3.5 and 4.0 m/s).
+- A bend whose two sides are swept the same way along the span is not exact for a part made
+  from nominal airfoils (written by hand, or made by a script from nominal sections as the
+  MiniPOC, which has no bend): each side is not the prism of its own section. For a 10 degree
+  kink of a wing swept 30 degrees, the error is 4.3e-3 of the chord. A part cut by the CAD
+  binding has no such error at its stations: the binding stores each cut with the inverse of
+  the rule. The docstring of `hydrosandbox.mesh.stations` gives the rule and more numbers.
 
 ## Conventions
 

@@ -36,8 +36,8 @@
  ],
  "reference_speed_ms": 4.0,
  "speed_range_ms": [
-  2.29,
-  8.23
+  3.0,
+  5.0
  ],
  "step_ratio_limits": [
   0.5,

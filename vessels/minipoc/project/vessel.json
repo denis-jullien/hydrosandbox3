@@ -1,4 +1,5 @@
 {
+ "declared_at": "vessels/minipoc/define.py",
  "fields": [
   "body",
   "front_foil",
