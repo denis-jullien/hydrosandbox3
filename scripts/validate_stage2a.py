@@ -1,22 +1,33 @@
-"""Make the finer reference values of the bands of stage 2a (design section 19.7).
+"""Make the finer reference values of the bands of stage 2a (design section 19.7) and the record
+of stage 2a (design sections 19.2 and 19.7, "Records with no band").
 
-Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_stage2a.py --steady`.
+Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_stage2a.py` with:
 
 - `--steady`: the rectangular wing of aspect ratio 6 at N 16 x M 32, the finer case of the band
-  `test_rectangular_wing_8x16_against_16x32` (`tests/validation/test_steady_bands.py`).
+  `test_rectangular_wing_8x16_against_16x32` (`tests/validation/test_steady_bands.py`). It
+  writes `tests/validation/data/stage2a_reference.json` and keeps the parts that it does not
+  run. For each case the file holds its settings, the identities of its vessel and mesh plan,
+  the version of the package and its values.
+- `--record` (with `--items` to run some items only, `--workers` processes): the record items
+  1 to 6 in `docs/validation/stage2a.json`. The file keeps the items that the run does not make
+  (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes the record
+  page `docs/validation/stage2a.md` from the file.
+- `--page`: make the record page again from the record file only.
 
-With no flag, the script runs all parts. It writes `tests/validation/data/stage2a_reference.json`
-and keeps the parts that it does not run. For each case the file holds its settings, the
-identities of its vessel and mesh plan, the version of the package and its values. The keys are
-sorted and each value has 12 significant digits, so a second run gives the same file.
+With no flag, the script runs `--steady` and `--record`. In the two files the keys are sorted
+and each value has 12 significant digits, so a second run gives the same reference file.
 """
 
 from __future__ import annotations
 
 import argparse
+import cmath
 import json
 import math
+import os
 import time
+from collections.abc import Callable, Sequence
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -24,7 +35,8 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.validation import wings
-from hydrosandbox.validation.measure import lift_drag
+from hydrosandbox.validation.analytic import flap_effectiveness, theodorsen_lift, wagner
+from hydrosandbox.validation.measure import harmonic, lift_drag
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "tests" / "validation" / "data" / "stage2a_reference.json"
@@ -125,24 +137,823 @@ def steady() -> dict[str, Any]:
 
 
 PARTS = {"steady": steady}
-"""The parts of the script, by flag."""
+"""The parts of the reference file, by flag."""
+
+
+# The record (design 19.2 and 19.7, "Records with no band"): values declared, no band. The
+# record file holds the measured values and the settings; `page` makes the tables of the record
+# page (with the differences) from the file.
+
+RECORD_FILE = ROOT / "docs" / "validation" / "stage2a.json"
+RECORD_PAGE = ROOT / "docs" / "validation" / "stage2a.md"
+
+RECORD_ASPECT_RATIO = 6.0
+RECORD_SPANWISE = 16
+RECORD_CHORDWISE = (2, 3, 4, 8, 16)
+CAMBER_STEADY_CHORDWISE = (2, 3, 4, 8, 16, 32)
+CAMBER_RATIO = 0.025
+RECORD_K = 0.20
+RECORD_INCIDENCE_RAD = math.radians(4.0)
+RECORD_WAKE_CHORDS = 30.0
+"""Items 1 and 2: the rectangular wing of aspect ratio 6 with 16 strips, chordwise 2 to 16 (32
+for the steady cambered case), `dt = c / (N U)`; k = 0.20 about a mean incidence of 4 degrees
+(0 for the cambered section, f/c = 0.025); wake 30 chords (the setting of the Task 9 dispatch)."""
+
+HEAVE_ANGLE_RAD = math.radians(1.0)
+PITCH_AMPLITUDE_RAD = math.radians(1.0)
+PERIODS = 3
+"""The oscillating cases: heave velocity amplitude `U tan(1 deg)`, pitch amplitude 1 degree
+about the quarter chord (the body origin), 3 periods, the first harmonic of the last one."""
+
+STAND_IN_ASPECT_RATIO = 2000.0
+STAND_IN_WAKE_CHORDS = 75.0
+"""The 2-D stand-in of the bands (`tests/validation/test_unsteady_bands.py`): one strip of
+aspect ratio 2000, `hs.mesh_unchecked`, wake 75 chords."""
+
+TE_FRACTIONS = (0.2, 0.25, 0.3)
+WAGNER_INCIDENCE_RAD = math.radians(1.0)
+WAGNER_CHORDWISE = 8
+WAGNER_TRAVEL = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0)
+WAGNER_BAND = 0.03
+"""Item 3: the Wagner case of the band test at the three fractions of `katz1991` §13.12."""
+
+FIRST_ORDER_CHORDWISE = (4, 8, 16)
+FIRST_ORDER_K = 0.25
+FIRST_ORDER_TE_FRACTIONS = (0.2, 0.25)
+"""Item 3: the 2-D heave case at k = 0.25 with 4, 8 and 16 rings (`dt = c / (N U)`)."""
+
+STEP_RATIOS = (0.5, 1.0, 2.0)
+STEP_RATIO_K = 0.10
+STEP_RATIO_CHORDWISE = 8
+"""Item 4: U dt / (ring chord) at the limits of the `step_ratio` gate and 1, on the 2-D pitch
+case at k = 0.10 with 8 rings."""
+
+FLAP_CHORD_RATIO = 0.25
+FLAP_CHORDWISE = (4, 8, 16, 32)
+FLAP_ANGLE_RAD = math.radians(2.0)
+FLAP_STEP_CHORDWISE = 8
+FLAP_STEP_TRAVEL = (0.0, 0.125, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0)
+"""Item 5: the 2-D stand-in with a flap of 0.25 chord (the hinge on a ring edge for each count);
+the steady `d(alpha) / d(beta)` from two captive cases at 2 degrees; a flap step of 2 degrees at
+8 rings, 20 chords of travel after the step."""
+
+CRAFT = (("minipoc", 6.0), ("kitefoil", 4.0))
+CRAFT_INCIDENCE_RAD = math.radians(2.0)
+CRAFT_STEPS = 40
+"""Item 6: the saved craft, captive with heave for an incidence of 2 degrees; the mean wall time
+of one step of a 40-step `prescribed` run."""
+
+RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
+                "craft")
+"""The items of the record, in the order of the page. The cross-check (`crosscheck`) is written
+by `scripts/crosscheck_ptera.py`."""
+
+
+def omega_rad_s(k: float) -> float:
+    """The circular frequency of the reduced frequency `k = w c / (2 U)`."""
+    return 2.0 * k * SPEED_MS / CHORD_M
+
+
+def step_count(duration_s: float, dt_s: float) -> int:
+    """The step count of a `prescribed` run: the rule of `Simulator.prescribed`."""
+    return math.floor(duration_s / dt_s + 1e-9) + 1
+
+
+def march(
+    vessel: hs.Vessel[Any],
+    plan: hs.MeshPlan,
+    case: hs.Prescribed,
+    *,
+    wake_length_m: float,
+    te_fraction: float = 0.2,
+    unchecked: bool = False,
+) -> hs.Result:
+    """The result of `case`. `unchecked`: the mesh is `hs.mesh_unchecked` (the 2-D stand-in),
+    else `hs.mesh`. A march that stops early raises `RuntimeError` with its health lines."""
+    mesh = (hs.mesh_unchecked if unchecked else hs.mesh)(vessel, plan)
+    config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
+                       model=hs.Lattice(te_fraction=te_fraction, wake_length_m=wake_length_m))
+    result = hs.build(vessel, mesh, config).prescribed(case)
+    if result.time_s is None or len(result.time_s) != step_count(case.duration_s, plan.dt_s):
+        raise RuntimeError(f"the march stopped early: {result.health}")
+    return result
+
+
+def against_motion(amplitude: complex) -> dict[str, float]:
+    """The size (N) and the phase (degrees) of a first harmonic `Re(A e^{i w t})` against the
+    motion law `sin(w t)` (that is `Re(-i e^{i w t})`): the phase of `A / (-i)`."""
+    return {"amplitude_n": abs(amplitude), "phase_deg": math.degrees(cmath.phase(1j * amplitude))}
+
+
+def against_reference(found: complex, reference: complex) -> dict[str, float]:
+    """`|A| / |A_ref| - 1` and the phase of `A / A_ref` in degrees."""
+    return {"amplitude_difference": abs(found) / abs(reference) - 1.0,
+            "phase_difference_deg": math.degrees(cmath.phase(found / reference))}
+
+
+def record_wing(chordwise: int, camber_ratio: float) -> tuple[hs.Vessel[Any], hs.MeshPlan]:
+    """The wing of items 1 and 2: AR 6, 16 strips, `dt = c / (N U)`."""
+    return wings.rectangular(aspect_ratio=RECORD_ASPECT_RATIO, chord_m=CHORD_M,
+                             chordwise=chordwise, spanwise=RECORD_SPANWISE, speed_ms=SPEED_MS,
+                             camber_ratio=camber_ratio)
+
+
+def wing_steady(chordwise: int, camber_ratio: float, incidence_rad: float) -> dict[str, float]:
+    """Items 1 and 2: the steady lift and induced drag coefficients (`steady_coefficients`)."""
+    vessel, plan = record_wing(chordwise, camber_ratio)
+    values = steady_coefficients(vessel, plan, incidence_rad,
+                                 RECORD_ASPECT_RATIO * CHORD_M**2)
+    return {"lift_coefficient": values.lift_coefficient,
+            "induced_drag_coefficient": values.drag_coefficient}
+
+
+def wing_heave(chordwise: int, camber_ratio: float, incidence_rad: float) -> dict[str, float]:
+    """Items 1 and 2: heave at k = 0.20. Body velocities: surge `U cos(a)`, heave
+    `U sin(a) + U tan(1 deg) sin(w t)`. The body does not turn: the lift is `-Fz`."""
+    vessel, plan = record_wing(chordwise, camber_ratio)
+    frequency = omega_rad_s(RECORD_K) / (2.0 * math.pi)
+    heave = hs.Sine(SPEED_MS * math.sin(incidence_rad),
+                    SPEED_MS * math.tan(HEAVE_ANGLE_RAD), frequency)
+    motion = {hs.flight.surge: SPEED_MS * math.cos(incidence_rad), hs.flight.heave: heave}
+    result = march(vessel, plan, hs.Prescribed(motion, duration_s=PERIODS / frequency),
+                   wake_length_m=RECORD_WAKE_CHORDS * CHORD_M)
+    assert result.time_s is not None
+    return against_motion(harmonic(result.time_s, -result.total_wrench_body[:, 2], frequency))
+
+
+def wing_pitch(chordwise: int) -> dict[str, float]:
+    """Item 1: pitch at k = 0.20 about the quarter chord (the body origin),
+    `theta = 4 deg + 1 deg sin(w t)`. The body origin moves at U on a straight path: surge
+    `U cos(theta)`, heave `U sin(theta)`, pitch rate `theta'`, as Samples at the step times.
+    The lift is `lift_drag` (the force normal to the velocity of the body origin)."""
+    vessel, plan = record_wing(chordwise, 0.0)
+    omega = omega_rad_s(RECORD_K)
+    frequency = omega / (2.0 * math.pi)
+    duration_s = PERIODS / frequency
+    time_s = np.arange(step_count(duration_s, plan.dt_s)) * plan.dt_s
+    theta = RECORD_INCIDENCE_RAD + PITCH_AMPLITUDE_RAD * np.sin(omega * time_s)
+    rate = PITCH_AMPLITUDE_RAD * omega * np.cos(omega * time_s)
+    surge, heave = SPEED_MS * np.cos(theta), SPEED_MS * np.sin(theta)
+    motion = {quantity: hs.Samples(tuple(time_s.tolist()), tuple(values.tolist()))
+              for quantity, values in ((hs.flight.surge, surge), (hs.flight.heave, heave),
+                                       (hs.flight.pitch_rate, rate))}
+    result = march(vessel, plan, hs.Prescribed(motion, duration_s=duration_s),
+                   wake_length_m=RECORD_WAKE_CHORDS * CHORD_M)
+    assert result.time_s is not None and np.array_equal(result.time_s, time_s)
+    zero = np.zeros_like(time_s)
+    lift, _ = lift_drag(result.total_wrench_body,
+                        np.column_stack((surge, zero, heave, zero, zero, zero)))
+    return against_motion(harmonic(time_s, lift, frequency))
+
+
+def stand_in(
+    chordwise: int, *, flap: bool = False, step_ratio: float = 1.0
+) -> tuple[hs.Vessel[Any], hs.MeshPlan]:
+    """The 2-D stand-in, `chordwise` x 1, with a flap of 0.25 chord if `flap`. Its plan has
+    `dt = step_ratio * c / (N U)`: a new `hs.MeshPlan` with the same part plan."""
+    vessel, plan = wings.rectangular(
+        aspect_ratio=STAND_IN_ASPECT_RATIO, chord_m=CHORD_M, chordwise=chordwise, spanwise=1,
+        speed_ms=SPEED_MS, flap_chord_ratio=FLAP_CHORD_RATIO if flap else None)
+    if step_ratio != 1.0:
+        plan = hs.MeshPlan(dt_s=plan.dt_s * step_ratio,
+                           reference_speed_ms=plan.reference_speed_ms,
+                           speed_range_ms=plan.speed_range_ms, plans=plan.plans)
+    return vessel, plan
+
+
+STAND_IN_SPAN_M = STAND_IN_ASPECT_RATIO * CHORD_M
+
+
+def wagner_curve(te_fraction: float) -> dict[str, Any]:
+    """Item 3: the Wagner case of `test_wagner` (8 rings, impulsive start at 1 degree, 20
+    chords) at `te_fraction`: the lift over `wagner(2 U t / c)` times `pi rho U^2 c sin(a)`,
+    minus 1, at `WAGNER_TRAVEL`; the largest from U t / c = 0.5 and the last travel above 3 %."""
+    vessel, plan = stand_in(WAGNER_CHORDWISE)
+    alpha = WAGNER_INCIDENCE_RAD
+    velocity = np.array([SPEED_MS * math.cos(alpha), 0.0, SPEED_MS * math.sin(alpha), 0, 0, 0])
+    motion = {hs.flight.surge: float(velocity[0]), hs.flight.heave: float(velocity[2])}
+    result = march(vessel, plan, hs.Prescribed(motion, duration_s=20.0 * CHORD_M / SPEED_MS),
+                   wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M, te_fraction=te_fraction,
+                   unchecked=True)
+    assert result.time_s is not None
+    lift, _ = lift_drag(result.total_wrench_body, velocity)
+    travel = SPEED_MS * result.time_s / CHORD_M
+    steady_lift = math.pi * DENSITY_KGM3 * SPEED_MS**2 * CHORD_M * math.sin(alpha)
+    difference = lift / STAND_IN_SPAN_M / (wagner(2.0 * travel) * steady_lift) - 1.0
+    inside = travel >= 0.5 - 1e-9
+    worst = int(np.argmax(np.where(inside, np.abs(difference), 0.0)))
+    above = travel[inside & (np.abs(difference) > WAGNER_BAND)]
+    return {
+        "travel": list(WAGNER_TRAVEL),
+        "difference": [float(difference[np.argmin(np.abs(travel - x))]) for x in WAGNER_TRAVEL],
+        "largest": float(difference[worst]),
+        "largest_at_travel": float(travel[worst]),
+        "last_travel_above_band": float(above[-1]) if above.size else None,
+    }
+
+
+def heave_2d(chordwise: int, te_fraction: float) -> dict[str, float]:
+    """Item 3: the 2-D heave case of `test_theodorsen_heave` at k = 0.25 with `chordwise`
+    rings and `dt = c / (N U)`, against `bisplinghoff1955` eq. 5-311."""
+    vessel, plan = stand_in(chordwise)
+    omega = omega_rad_s(FIRST_ORDER_K)
+    frequency = omega / (2.0 * math.pi)
+    amplitude_ms = SPEED_MS * math.tan(HEAVE_ANGLE_RAD)
+    motion = {hs.flight.surge: SPEED_MS, hs.flight.heave: hs.Sine(0.0, amplitude_ms, frequency)}
+    result = march(vessel, plan, hs.Prescribed(motion, duration_s=PERIODS / frequency),
+                   wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M, te_fraction=te_fraction,
+                   unchecked=True)
+    assert result.time_s is not None
+    found = harmonic(result.time_s, -result.total_wrench_body[:, 2] / STAND_IN_SPAN_M, frequency)
+    reference = theodorsen_lift(FIRST_ORDER_K, heave_m=-amplitude_ms / omega, axis_a=-0.5,
+                                semichord_m=0.5 * CHORD_M, speed_ms=SPEED_MS,
+                                density_kgm3=DENSITY_KGM3)
+    return against_reference(found, reference)
+
+
+def pitch_2d(step_ratio: float) -> dict[str, float]:
+    """Item 4: the 2-D pitch case of `test_theodorsen_pitch` at k = 0.10 with 8 rings and
+    `dt = step_ratio * c / (8 U)`, against `bisplinghoff1955` eq. 5-311."""
+    vessel, plan = stand_in(STEP_RATIO_CHORDWISE, step_ratio=step_ratio)
+    omega = omega_rad_s(STEP_RATIO_K)
+    frequency = omega / (2.0 * math.pi)
+    duration_s = PERIODS / frequency
+    time_s = np.arange(step_count(duration_s, plan.dt_s)) * plan.dt_s
+    theta = PITCH_AMPLITUDE_RAD * np.sin(omega * time_s)
+    rate = PITCH_AMPLITUDE_RAD * omega * np.cos(omega * time_s)
+    surge, heave = SPEED_MS * np.cos(theta), SPEED_MS * np.sin(theta)
+    motion = {quantity: hs.Samples(tuple(time_s.tolist()), tuple(values.tolist()))
+              for quantity, values in ((hs.flight.surge, surge), (hs.flight.heave, heave),
+                                       (hs.flight.pitch_rate, rate))}
+    result = march(vessel, plan, hs.Prescribed(motion, duration_s=duration_s),
+                   wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M, unchecked=True)
+    assert result.time_s is not None and np.array_equal(result.time_s, time_s)
+    zero = np.zeros_like(time_s)
+    lift, _ = lift_drag(result.total_wrench_body,
+                        np.column_stack((surge, zero, heave, zero, zero, zero)))
+    reference = theodorsen_lift(STEP_RATIO_K, pitch_rad=-1j * PITCH_AMPLITUDE_RAD, axis_a=-0.5,
+                                semichord_m=0.5 * CHORD_M, speed_ms=SPEED_MS,
+                                density_kgm3=DENSITY_KGM3)
+    return {"dt_s": plan.dt_s,
+            **against_reference(harmonic(time_s, lift / STAND_IN_SPAN_M, frequency), reference)}
+
+
+def _flap_lift(chordwise: int, flap_rad: float, incidence_rad: float) -> float:
+    """The steady lift of the 2-D stand-in with the flap (captive, `hs.mesh_unchecked`)."""
+    vessel, plan = stand_in(chordwise, flap=True)
+    sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan),
+                   hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3))
+    velocity = np.array([SPEED_MS * math.cos(incidence_rad), 0.0,
+                         SPEED_MS * math.sin(incidence_rad), 0.0, 0.0, 0.0])
+    result = sim.captive(hs.Captive({hs.flight.surge: float(velocity[0]),
+                                     hs.flight.heave: float(velocity[2])},
+                                    {vessel.parts.flap.angle: flap_rad}))
+    lift, _ = lift_drag(result.total_wrench_body, velocity)
+    return float(lift)
+
+
+def flap_steady(chordwise: int) -> dict[str, float]:
+    """Item 5: `d(alpha) / d(beta)` = the lift of a flap angle of 2 degrees at zero incidence
+    over the lift of an incidence of 2 degrees with no flap angle."""
+    by_flap = _flap_lift(chordwise, FLAP_ANGLE_RAD, 0.0)
+    by_incidence = _flap_lift(chordwise, 0.0, FLAP_ANGLE_RAD)
+    return {"effectiveness": by_flap / by_incidence,
+            "reference": flap_effectiveness(FLAP_CHORD_RATIO)}
+
+
+def flap_step() -> dict[str, Any]:
+    """Item 5: a flap step of 2 degrees at step 1 (`Step(0, 2 deg, at_s=dt)`), surge U, 8 rings,
+    20 chords of travel after the step: the lift over the steady lift of the flap angle (the
+    captive case of the same mesh) at `FLAP_STEP_TRAVEL` after the step, and the largest."""
+    vessel, plan = stand_in(FLAP_STEP_CHORDWISE, flap=True)
+    dt = plan.dt_s
+    angle = hs.Step(0.0, FLAP_ANGLE_RAD, at_s=dt)
+    case = hs.Prescribed({hs.flight.surge: SPEED_MS}, {vessel.parts.flap.angle: angle},
+                         duration_s=dt + 20.0 * CHORD_M / SPEED_MS)
+    result = march(vessel, plan, case, wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M,
+                   unchecked=True)
+    assert result.time_s is not None
+    velocity = np.array([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0])
+    lift, _ = lift_drag(result.total_wrench_body, velocity)
+    ratio = lift / _flap_lift(FLAP_STEP_CHORDWISE, FLAP_ANGLE_RAD, 0.0)
+    travel = SPEED_MS * (result.time_s - dt) / CHORD_M
+    after = travel >= -1e-9
+    worst = int(np.argmax(np.where(after, ratio, -np.inf)))
+    return {
+        "travel": list(FLAP_STEP_TRAVEL),
+        "lift_ratio": [float(ratio[np.argmin(np.abs(travel - x))]) for x in FLAP_STEP_TRAVEL],
+        "largest": float(ratio[worst]),
+        "largest_at_travel": float(travel[worst]),
+    }
+
+
+def craft(name: str, speed_ms: float) -> dict[str, Any]:
+    """Item 6: the saved craft `vessels/<name>/project`, captive at `speed_ms` with heave for
+    an incidence of 2 degrees (density 1025, the default of `hs.Config`): the wrench of each
+    lifting part; the mean wall time of one step of a 40-step `prescribed` run of the same
+    motion."""
+    project = hs.Project.load(ROOT / "vessels" / name / "project")
+    mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+    sim = hs.build(project.vessel, mesh, hs.Config(dt_s=project.plan.dt_s))
+    motion = {hs.flight.surge: speed_ms * math.cos(CRAFT_INCIDENCE_RAD),
+              hs.flight.heave: speed_ms * math.sin(CRAFT_INCIDENCE_RAD)}
+    result = sim.captive(hs.Captive(motion))
+    run = sim.prescribed(hs.Prescribed(motion, duration_s=(CRAFT_STEPS - 1) * project.plan.dt_s))
+    if run.time_s is None or len(run.time_s) != CRAFT_STEPS:
+        raise RuntimeError(f"the march stopped early: {run.health}")
+    return {
+        "speed_ms": speed_ms,
+        "dt_s": project.plan.dt_s,
+        "rings": int(result.fields.gamma.size),
+        "wrench_body": {part.name: result.loads.of(part).wrench_body.tolist()
+                        for part in project.vessel.lifting_parts()},
+        "total_wrench_body": result.total_wrench_body.tolist(),
+        "step_time_s": run.step_time_s,
+    }
+
+
+type Job = tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
+
+
+def record_jobs(items: Sequence[str]) -> list[Job]:
+    """The cases of `items`, each as (its key path in the record, function, arguments)."""
+    jobs: list[Job] = []
+    if "resolution" in items:
+        for n in RECORD_CHORDWISE:
+            jobs += [(("resolution", "pitch", str(n)), wing_pitch, (n,)),
+                     (("resolution", "heave", str(n)), wing_heave,
+                      (n, 0.0, RECORD_INCIDENCE_RAD)),
+                     (("resolution", "steady", str(n)), wing_steady,
+                      (n, 0.0, RECORD_INCIDENCE_RAD))]
+    if "camber" in items:
+        jobs += [(("camber", "heave", str(n)), wing_heave, (n, CAMBER_RATIO, 0.0))
+                 for n in RECORD_CHORDWISE]
+        jobs += [(("camber", "steady", str(n)), wing_steady, (n, CAMBER_RATIO, 0.0))
+                 for n in CAMBER_STEADY_CHORDWISE]
+    if "te_fraction" in items:
+        jobs += [(("te_fraction", f"{te:g}"), wagner_curve, (te,)) for te in TE_FRACTIONS]
+    if "first_order" in items:
+        jobs += [(("first_order", f"{te:g}", str(n)), heave_2d, (n, te))
+                 for te in FIRST_ORDER_TE_FRACTIONS for n in FIRST_ORDER_CHORDWISE]
+    if "step_ratio" in items:
+        jobs += [(("step_ratio", f"{r:g}"), pitch_2d, (r,)) for r in STEP_RATIOS]
+    if "flap" in items:
+        jobs += [(("flap", "steady", str(n)), flap_steady, (n,)) for n in FLAP_CHORDWISE]
+        jobs.append((("flap", "step"), flap_step, ()))
+    if "craft" in items:
+        jobs += [(("craft", name), craft, (name, speed)) for name, speed in CRAFT]
+    # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
+    jobs.sort(key=lambda job: -_cost(job))
+    return jobs
+
+
+def _cost(job: Job) -> float:
+    key = job[0]
+    if key[0] in ("resolution", "camber") and key[1] != "steady":
+        return float(key[2]) ** 2
+    return 0.0
+
+
+def _timed(function: Callable[..., Any], arguments: tuple[Any, ...]) -> tuple[Any, float]:
+    start = time.perf_counter()
+    return function(*arguments), time.perf_counter() - start
+
+
+def record_settings() -> dict[str, Any]:
+    """The settings of the record items: the constants of this script."""
+    return {
+        "speed_ms": SPEED_MS, "chord_m": CHORD_M, "density_kgm3": DENSITY_KGM3,
+        "te_fraction": hs.Lattice().te_fraction, "aspect_ratio": RECORD_ASPECT_RATIO,
+        "spanwise": RECORD_SPANWISE,
+        "chordwise": list(RECORD_CHORDWISE), "camber_steady_chordwise":
+        list(CAMBER_STEADY_CHORDWISE), "camber_ratio": CAMBER_RATIO, "k": RECORD_K,
+        "incidence_rad": RECORD_INCIDENCE_RAD, "wake_chords": RECORD_WAKE_CHORDS,
+        "heave_angle_rad": HEAVE_ANGLE_RAD, "pitch_amplitude_rad": PITCH_AMPLITUDE_RAD,
+        "periods": PERIODS, "stand_in_aspect_ratio": STAND_IN_ASPECT_RATIO,
+        "stand_in_wake_chords": STAND_IN_WAKE_CHORDS, "wagner_incidence_rad":
+        WAGNER_INCIDENCE_RAD, "wagner_chordwise": WAGNER_CHORDWISE, "first_order_k":
+        FIRST_ORDER_K, "step_ratio_k": STEP_RATIO_K, "step_ratio_chordwise":
+        STEP_RATIO_CHORDWISE, "flap_chord_ratio": FLAP_CHORD_RATIO, "flap_angle_rad":
+        FLAP_ANGLE_RAD, "flap_step_chordwise": FLAP_STEP_CHORDWISE, "craft_incidence_rad":
+        CRAFT_INCIDENCE_RAD, "craft_steps": CRAFT_STEPS,
+    }
+
+
+def run_record(items: Sequence[str], workers: int) -> None:
+    """Run the cases of `items` in `workers` processes and write them into the record file. The
+    file keeps the items that this run does not make."""
+    made: dict[str, Any] = {item: {} for item in items}
+    start = time.perf_counter()
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_timed, function, arguments): key
+                   for key, function, arguments in record_jobs(items)}
+        for future in as_completed(futures):
+            key = futures[future]
+            values, seconds = future.result()
+            print(f"{'/'.join(key)}: {seconds:.1f} s ({time.perf_counter() - start:.0f} s)",
+                  flush=True)
+            place = made
+            for part in key[:-1]:
+                place = place.setdefault(part, {})
+            place[key[-1]] = values
+    # Read the file at the end: the cross-check can write its part while the cases run.
+    record = json.loads(RECORD_FILE.read_text()) if RECORD_FILE.exists() else {}
+    record.update(made)
+    record["settings"] = record_settings()
+    record["version"] = hs.__version__
+    write_record(record)
+
+
+def write_record(record: dict[str, Any]) -> None:
+    """Write the record file (sorted keys, 12 significant digits) and make the page again."""
+    RECORD_FILE.parent.mkdir(parents=True, exist_ok=True)
+    RECORD_FILE.write_text(json.dumps(_rounded(record), sort_keys=True, indent=2) + "\n")
+    RECORD_PAGE.write_text(page(json.loads(RECORD_FILE.read_text())))
+    print(f"written: {RECORD_FILE.relative_to(ROOT)}, {RECORD_PAGE.relative_to(ROOT)}")
+
+
+def _pct(value: float) -> str:
+    return f"{100.0 * value:+.2f} %"
+
+
+def _deg(value: float) -> str:
+    return f"{value:+.2f} deg"
+
+
+def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    return lines + ["| " + " | ".join(row) + " |" for row in rows]
+
+
+def _convergence_rows(
+    name: str, by_count: dict[str, float], unit: str, *, phase: bool = False
+) -> list[list[str]]:
+    """One row for each count: the value, the difference from the finest count and from the
+    value extrapolated to 1/N -> 0 from the two finest counts (first order:
+    `v = 2 v(N) - v(N / 2)`). A phase difference is in degrees, the others relative."""
+    counts = sorted(by_count, key=int)
+    finest, second = by_count[counts[-1]], by_count[counts[-2]]
+    limit = 2.0 * finest - second
+
+    def difference(value: float, reference: float) -> str:
+        return _deg(value - reference) if phase else _pct(value / reference - 1.0)
+
+    return [[name if k == 0 else "", n, f"{by_count[n]:.6g}{unit}",
+             difference(by_count[n], finest), difference(by_count[n], limit)]
+            for k, n in enumerate(counts)] + [
+        ["", "extrapolated", f"{limit:.6g}{unit}", "", ""]]
+
+
+def _quantities(item: dict[str, Any], names: Sequence[tuple[str, str, str, str]]
+                ) -> list[tuple[str, dict[str, float], str, bool]]:
+    """(label, values by count, unit, phase) for each (label, case, key, unit) of `names`."""
+    return [(label, {n: values[key] for n, values in item[case].items()}, unit,
+             key == "phase_deg") for label, case, key, unit in names]
+
+
+_RESOLUTION = (
+    ("steady CL", "steady", "lift_coefficient", ""),
+    ("steady CDi", "steady", "induced_drag_coefficient", ""),
+    ("heave lift amplitude", "heave", "amplitude_n", " N"),
+    ("heave lift phase", "heave", "phase_deg", " deg"),
+    ("pitch lift amplitude", "pitch", "amplitude_n", " N"),
+    ("pitch lift phase", "pitch", "phase_deg", " deg"),
+)
+_CAMBER = (
+    ("steady CL at 0 deg", "steady", "lift_coefficient", ""),
+    ("heave lift amplitude", "heave", "amplitude_n", " N"),
+    ("heave lift phase", "heave", "phase_deg", " deg"),
+)
+
+
+def _resolution_section(record: dict[str, Any]) -> list[str]:
+    lines = [
+        "## 1. Chordwise ring count, flat wing",
+        "",
+        ("Rectangular wing of aspect ratio 6, 16 strips of equal width (no tip inset), chordwise "
+        "N = 2, 3, 4, 8, 16, `dt = c / (N U)`, wake 30 chords, `hs.mesh` (the gates pass). "
+        "Steady: captive at an incidence of 4 degrees (`lift_drag`, on the area 6 c^2). Heave: "
+        "k = 0.20, body heave velocity `U sin(4 deg) + U tan(1 deg) sin(w t)`, surge "
+        "`U cos(4 deg)`; the body does not turn, so the lift is `-Fz` of the body. Pitch: "
+        "k = 0.20, `theta = 4 deg + 1 deg sin(w t)` about the quarter chord (the body origin); "
+        "the lift is `lift_drag` (normal to the velocity of the body origin, which stays on the "
+        "flight path). First harmonic of the last of 3 periods; the phase is against the motion "
+        "law `sin(w t)`."),
+        "",
+        ("Each value is compared with the 16-ring value and with the value extrapolated to "
+        "1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation assumes first-order "
+        "convergence in 1/N, which the 2-D heave case shows (table 3b)."),
+        "",
+    ]
+    rows = [row for label, values, unit, phase in _quantities(record["resolution"], _RESOLUTION)
+            for row in _convergence_rows(label, values, unit, phase=phase)]
+    return lines + _table(("Quantity", "N", "Value", "From N = 16", "From extrapolated"),
+                          rows) + [""]
+
+
+def _camber_section(record: dict[str, Any]) -> list[str]:
+    lines = [
+        "## 2. Chordwise ring count, cambered section",
+        "",
+        ("The same wing with the parabolic camber line f/c = 0.025 (`walree1999` §5.2 case), "
+        "zero incidence. Steady: N = 2 to 32 (compared with N = 32 and with `2 v(32) - v(16)`). "
+        "Heave at k = 0.20 with the velocity amplitude `U tan(1 deg)` about zero incidence, "
+        "lift `-Fz`: N = 2 to 16 (compared with N = 16 and with `2 v(16) - v(8)`)."),
+        "",
+    ]
+    rows = [row for label, values, unit, phase in _quantities(record["camber"], _CAMBER)
+            for row in _convergence_rows(label, values, unit, phase=phase)]
+    return lines + _table(("Quantity", "N", "Value", "From finest", "From extrapolated"),
+                          rows) + [""]
+
+
+def _wake_section(record: dict[str, Any]) -> list[str]:
+    curves = record["te_fraction"]
+    travel = next(iter(curves.values()))["travel"]
+    rows = []
+    for fraction in sorted(curves, key=float):
+        curve = curves[fraction]
+        last = curve["last_travel_above_band"]
+        rows.append([fraction, *(_pct(v) for v in curve["difference"]),
+                     f"{_pct(curve['largest'])} at {curve['largest_at_travel']:g}",
+                     "none" if last is None else f"{last:g}"])
+    first = record["first_order"]
+    order_rows = [[fraction, n, _pct(first[fraction][n]["amplitude_difference"]),
+                   _deg(first[fraction][n]["phase_difference_deg"])]
+                  for fraction in sorted(first, key=float)
+                  for n in sorted(first[fraction], key=int)]
+    return [
+        "## 3. First wake ring fraction",
+        "",
+        "### 3a. Wagner case",
+        "",
+        ("2-D stand-in (one strip of aspect ratio 2000, `hs.mesh_unchecked`), 8 rings, "
+        "`dt = c / (8 U)`, wake 75 chords, impulsive start at 1 degree. The lift over "
+        "`wagner(2 U t / c) pi rho U^2 c sin(alpha)` (`bisplinghoff1955` eq. 5-367, 5-369) "
+        "minus 1, at U t / c:"),
+        "",
+        *_table(("te_fraction", *(f"{x:g}" for x in travel), "largest from 0.5",
+                 "last U t / c above 3 %"), rows),
+        "",
+        "### 3b. First order in 1/N: 2-D heave",
+        "",
+        ("The 2-D heave case of the bands at k = 0.25 (`bisplinghoff1955` eq. 5-311), "
+        "`dt = c / (N U)`:"),
+        "",
+        *_table(("te_fraction", "N", "Amplitude", "Phase"), order_rows),
+        "",
+    ]
+
+
+def _step_ratio_section(record: dict[str, Any]) -> list[str]:
+    ratios = record["step_ratio"]
+    rows = [[ratio, f"{ratios[ratio]['dt_s'] * 1e3:.4g} ms",
+             _pct(ratios[ratio]["amplitude_difference"]),
+             _deg(ratios[ratio]["phase_difference_deg"])] for ratio in sorted(ratios, key=float)]
+    return [
+        "## 4. Time step against ring chord",
+        "",
+        ("The 2-D pitch case of the bands at k = 0.10 (1 degree about the quarter chord, "
+        "`bisplinghoff1955` eq. 5-311), 8 rings, wake 75 chords, with U dt / (ring chord) = "
+        "0.5, 1 and 2 (the limits of the `step_ratio` gate): a new `hs.MeshPlan` with the same "
+        "part plan and the other `dt_s`, through `hs.mesh_unchecked` (the 2-D stand-in)."),
+        "",
+        *_table(("U dt / ring chord", "dt", "Amplitude", "Phase"), rows),
+        "",
+    ]
+
+
+def _flap_section(record: dict[str, Any]) -> list[str]:
+    flap = record["flap"]
+    steady = flap["steady"]
+    rows = [[n, f"{steady[n]['effectiveness']:.5f}", f"{steady[n]['reference']:.5f}",
+             _pct(steady[n]["effectiveness"] / steady[n]["reference"] - 1.0)]
+            for n in sorted(steady, key=int)]
+    step = flap["step"]
+    return [
+        "## 5. Flap",
+        "",
+        ("2-D stand-in with a flap of 0.25 chord on the full span (the hinge on a ring edge for "
+        "each N), flap by rotation of the normals. Steady `d(alpha) / d(beta)`: the lift of a "
+        "flap angle of 2 degrees at zero incidence over the lift of an incidence of 2 degrees "
+        "with no flap angle (two captive cases), against `flap_effectiveness(0.25)` "
+        "(`bisplinghoff1955` eq. 5-298, steady part)."),
+        "",
+        *_table(("N", "d(alpha) / d(beta)", "Reference", "Difference"), rows),
+        "",
+        ("Flap step of 2 degrees at 8 rings (`Step(0, 2 deg, at_s=dt)`), surge U, wake 75 "
+        "chords: the lift over the steady lift of the same flap angle (captive), at U t / c "
+        "after the step:"),
+        "",
+        *_table(["U t / c", *(f"{x:g}" for x in step["travel"])],
+                [["lift / steady", *(f"{v:.4f}" for v in step["lift_ratio"])]]),
+        "",
+        (f"Largest: {step['largest']:.4f} at U t / c = {step['largest_at_travel']:g} (the "
+        "added-mass part of the step)."),
+        "",
+    ]
+
+
+def _craft_section(record: dict[str, Any]) -> list[str]:
+    lines = [
+        "## 6. The saved craft",
+        "",
+        ("`hs.Project.load(\"vessels/<craft>/project\")`, `hs.mesh` with its import report, "
+        "`hs.Config(dt_s=project.plan.dt_s)`, captive with surge `U cos(2 deg)` and heave "
+        "`U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body "
+        "origin). The step time is the mean wall time of one reference step in a 40-step "
+        "`prescribed` run of the same motion, on the machine of the run (for the record only: "
+        "the reference is not the real-time engine)."),
+        "",
+    ]
+    for name, craft_values in record["craft"].items():
+        rows = [[part, *(f"{v:.4g}" for v in wrench)]
+                for part, wrench in craft_values["wrench_body"].items()]
+        rows.append(["total", *(f"{v:.4g}" for v in craft_values["total_wrench_body"])])
+        lines += [
+            (f"### {name}: {craft_values['speed_ms']:g} m/s, dt {craft_values['dt_s'] * 1e3:g} "
+            f"ms, {craft_values['rings']} rings, step time "
+            f"{craft_values['step_time_s'] * 1e3:.1f} ms"),
+            "",
+            *_table(("Part", "Fx", "Fy", "Fz", "Mx", "My", "Mz"), rows),
+            "",
+        ]
+    return lines
+
+
+def _crosscheck_section(record: dict[str, Any]) -> list[str]:
+    lines = ["## 7. Cross-check with Ptera Software", ""]
+    if "crosscheck" not in record:
+        return [*lines, "Not run yet: `pixi run -e crosscheck crosscheck-ptera`.", ""]
+    check = record["crosscheck"]
+    settings = check["settings"]
+    lines += [
+        (f"Ptera Software {check['ptera_version']} (MIT; PyPI `pterasoftware`), an independent "
+        "unsteady ring vortex lattice, in the development-only pixi environment `crosscheck`. "
+        "Rectangular wing of aspect ratio 6, 8 x 16 rings of equal spacing in the two "
+        "directions, no tip inset, the camber line of a NACA 0012 (flat), chord 0.1 m, "
+        f"6 m/s, `dt = c / (N U)`, incidence 4 degrees, a prescribed wake, Kutta-Joukowski "
+        "loads. The lift is normal to the mean flight path, the induced drag along it (Ptera: "
+        "`-forces_W[2]`, `-forces_W[0]`; ours: `lift_drag` with the mean velocity). Ours runs "
+        f"at `te_fraction` {settings['te_fractions'][0]:g} (the value of the Ptera source) and "
+        f"{settings['te_fractions'][1]:g} (our default). `ptera` uses the defaults of "
+        "Ptera for its vortex core. `ptera_without_core` is a diagnostic run of Ptera with "
+        "its initial vortex core radius set to 1e-12 m (a wrapper of a private method) and "
+        "`nu` 1e-12 m^2/s; the Squire term of the core growth stays; not the published code."),
+        "",
+        "### 7a. Steady",
+        "",
+        *_table(("Code", "CL", "CDi"),
+                [[name, f"{values['lift_coefficient']:.6f}",
+                  f"{values['induced_drag_coefficient']:.7f}"]
+                 for name, values in check["steady"].items()]),
+        "",
+        "### 7b. Impulsive start, 20 chords",
+        "",
+    ]
+    impulsive = check["impulsive"]
+    travel = next(iter(impulsive.values()))["travel"]
+    rows = [[name, quantity, *(f"{v:.5g}" for v in values[key])]
+            for name, values in impulsive.items()
+            for quantity, key in (("CL", "lift_coefficient"), ("CDi", "induced_drag_coefficient"))]
+    lines += [*_table(("Run", "", *(f"U t / c = {x:g}" for x in travel)), rows), ""]
+    rows = [[pair.replace("_against_", " against "),
+             f"{_pct(d['lift_largest_after_1_chord'])} at {d['lift_largest_at_travel']:g}",
+             _pct(d["lift_end"]),
+             (f"{_pct(d['induced_drag_largest_after_1_chord'])} at "
+             f"{d['induced_drag_largest_at_travel']:g}"), _pct(d["induced_drag_end"])]
+            for pair, d in check["impulsive_differences"].items()]
+    lines += [
+        ("Ours over Ptera minus 1, at each step: the largest from 1 chord of travel (at U t / c) "
+        "and at the end (20 chords):"),
+        "",
+        *_table(("Pair", "CL largest", "CL end", "CDi largest", "CDi end"), rows),
+        "",
+        "### 7c. Heave, k = 0.20",
+        "",
+        ("Wing position up `A sin(w t)`, `A = U tan(1 deg) / w`, about the mean incidence of 4 "
+        "degrees, 3 periods, wake 30 chords (Ptera `max_wake_rows` 240). First harmonic of the "
+        "lift over the last period; the phase is against `sin(w t)`. `_ptera_velocity`: our "
+        "heave velocity is the backward difference of the Ptera positions (zero at the first "
+        "step), the motion that Ptera sees."),
+        "",
+    ]
+    heave = check["heave"]
+    base = heave["ptera"]
+    rows = [[name, f"{v['amplitude_n']:.4f} N", f"{v['phase_deg']:.3f} deg",
+             _pct(v["amplitude_n"] / base["amplitude_n"] - 1.0),
+             _deg(v["phase_deg"] - base["phase_deg"])] for name, v in heave.items()]
+    lines += [*_table(("Run", "Amplitude", "Phase", "Amplitude from ptera",
+                       "Phase from ptera"), rows), "", "### 7d. Differences of the schemes", ""]
+    return lines + [f"- {sentence}" for sentence in check["scheme_differences"]] + [""]
+
+
+def _working_resolution(record: dict[str, Any]) -> list[str]:
+    """The paragraph on the measured error of 2, 3 and 4 chordwise rings (no judgement)."""
+
+    def errors(item: str, case: str, key: str, phase: bool) -> str:
+        by_count = {n: values[key] for n, values in record[item][case].items()}
+        counts = sorted(by_count, key=int)
+        finest = by_count[counts[-1]]
+        limit = 2.0 * finest - by_count[counts[-2]]
+        parts = []
+        for n in ("2", "3", "4"):
+            value = by_count[n]
+            if phase:
+                parts.append(f"{_deg(value - finest)} ({_deg(value - limit)})")
+            else:
+                parts.append(f"{_pct(value / finest - 1.0)} ({_pct(value / limit - 1.0)})")
+        return ", ".join(parts)
+
+    sentences = [
+        ("flat wing, steady lift", "resolution", "steady", "lift_coefficient", False),
+        ("flat wing, steady induced drag", "resolution", "steady", "induced_drag_coefficient",
+         False),
+        ("flat wing, heave lift amplitude", "resolution", "heave", "amplitude_n", False),
+        ("flat wing, heave lift phase", "resolution", "heave", "phase_deg", True),
+        ("flat wing, pitch lift amplitude", "resolution", "pitch", "amplitude_n", False),
+        ("flat wing, pitch lift phase", "resolution", "pitch", "phase_deg", True),
+        ("cambered section, steady lift at zero incidence", "camber", "steady",
+         "lift_coefficient", False),
+        ("cambered section, heave lift amplitude", "camber", "heave", "amplitude_n", False),
+        ("cambered section, heave lift phase", "camber", "heave", "phase_deg", True),
+    ]
+    lines = [
+        "## What the record says about the working resolution",
+        "",
+        ("The saved craft use 2 to 4 chordwise rings (design 19.2). Measured on the wing of "
+        "aspect ratio 6 with 16 strips (items 1 and 2), the error of N = 2, 3 and 4 against the "
+        "finest count (16; 32 for the steady cambered lift) and, in brackets, against the value "
+        "extrapolated to 1/N -> 0:"),
+        "",
+    ]
+    lines += [f"- {label}: {errors(item, case, key, phase)}."
+              for label, item, case, key, phase in sentences]
+    flap = record["flap"]["steady"]
+    lines += [
+        (f"- flap effectiveness (2-D, 0.25 chord), N = 4: "
+        f"{_pct(flap['4']['effectiveness'] / flap['4']['reference'] - 1.0)} against "
+        "`flap_effectiveness(0.25)`."),
+        "",
+    ]
+    return lines
+
+
+def page(record: dict[str, Any]) -> str:
+    """The record page (Markdown) of the record file."""
+    lines = [
+        "# Record of stage 2a",
+        "",
+        ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
+        "validate-2a`, items 1 to 6; `pixi run -e crosscheck crosscheck-ptera`, item 7). Do "
+        "not edit this file; `tests/validation/test_record_page.py` checks that it is current."),
+        "",
+        ("Values declared, no band (design 19.2 and 19.7, \"Records with no band\"). "
+        f"hydrosandbox {record.get('version', '?')}. Unless a section says otherwise: 6 m/s, "
+        "chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 (the default of `hs.Lattice`)."),
+        "",
+    ]
+    for item, section in (("resolution", _resolution_section), ("camber", _camber_section),
+                          ("te_fraction", _wake_section), ("step_ratio", _step_ratio_section),
+                          ("flap", _flap_section), ("craft", _craft_section)):
+        if item in record:
+            lines += section(record)
+    lines += _crosscheck_section(record)
+    if "resolution" in record and "camber" in record and "flap" in record:
+        lines += _working_resolution(record)
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Make the finer reference values of the bands of stage 2a."
+        description="Make the finer reference values of the bands and the record of stage 2a."
     )
     for name in PARTS:
         parser.add_argument(f"--{name}", action="store_true", help=f"run the {name} part")
+    parser.add_argument("--record", action="store_true", help="run the record")
+    parser.add_argument("--items", nargs="+", choices=RECORD_ITEMS, default=list(RECORD_ITEMS),
+                        help="the record items to run (default: all)")
+    parser.add_argument("--page", action="store_true",
+                        help="make the record page again from the record file only")
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                        help="the processes of the record (default: half the CPUs)")
     args = parser.parse_args(argv)
-    chosen = [name for name in PARTS if getattr(args, name)] or list(PARTS)
-    reference = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {}
-    for name in chosen:
-        reference[name] = _rounded(PARTS[name]())
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(reference, sort_keys=True, indent=2) + "\n")
-    print(f"written: {OUTPUT.relative_to(ROOT)}")
-
+    if args.page:
+        write_record(json.loads(RECORD_FILE.read_text()))
+        return
+    chosen = [name for name in PARTS if getattr(args, name)]
+    everything = not chosen and not args.record
+    if everything:
+        chosen = list(PARTS)
+    if chosen:
+        reference = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {}
+        for name in chosen:
+            reference[name] = _rounded(PARTS[name]())
+        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+        OUTPUT.write_text(json.dumps(reference, sort_keys=True, indent=2) + "\n")
+        print(f"written: {OUTPUT.relative_to(ROOT)}")
+    if args.record or everything:
+        run_record(args.items, args.workers)
 
 if __name__ == "__main__":
     main()

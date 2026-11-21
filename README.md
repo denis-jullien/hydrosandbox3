@@ -122,6 +122,42 @@ What stage 2a is and is not:
   long unless `hs.Lattice(wake_length_m=...)` sets it. A captive case with a rotation rate keeps
   a straight wake and says so in `health`. A gust needs a motion with no rotation.
 
+## Validation
+
+`pixi run test-validation` runs the bands of stage 2a (marker `validation_slow`; design section
+19.7, approved by Denis on 2026-11-21). A band is hard: a band that fails stays in the suite and
+fails. Measured values (`te_fraction` 0.2):
+
+| Band | Measured | Band | Result |
+|---|---|---|---|
+| Rectangular AR 6, 4 deg, 8 x 16 against 16 x 32: lift | +1.83 % | 1 % | **FAILS** |
+| Same: induced drag | +0.63 % | 2 % | passes |
+| Elliptic AR 20, 8 x 32: lift slope against `katz1991` eq. 8.36 | -1.27 % | 3 % | passes |
+| Same: induced drag against eq. 8.37 | -1.73 % | 3 % | passes |
+| AR 4, sweep 0, 8 x 32: lift slope against `katz1991` Fig. 12.17 (3.63) | +1.59 % (3.688) | 2 % | passes |
+| AR 4, sweep 45 deg: lift slope (3.00) | +1.81 % (3.054) | 2 % | passes |
+| 2-D heave (Theodorsen), 8 rings, k = 0.05 / 0.10 / 0.25: amplitude, phase | +0.04 % / +0.06 % / +1.04 %; +0.06 / +0.14 / +0.48 deg | 2 %, 2 deg | passes |
+| 2-D pitch (Theodorsen), k = 0.05 / 0.10 / 0.25 | +0.03 % / +0.04 % / +0.96 %; +0.06 / +0.14 / +0.43 deg | 2 %, 2 deg | passes |
+| 2-D gust (Sears), k = 0.05 / 0.10 / 0.25 | +0.04 % / +0.02 % / +1.05 %; +0.06 / +0.14 / +0.53 deg | 2 %, 2 deg | passes |
+| 2-D Wagner, 8 rings, from U t / c = 0.5 to 20 | +4.76 % at 0.5, +3.11 % at 0.75, +2.18 % at 1, +0.72 % at 2 | 3 % | **FAILS** (above 3 % up to U t / c = 0.75) |
+
+The steady lift band fails from the spanwise count: the error is first order in 1/M and the
+source of the band (`walree1999` §3.2) uses a tip inset of a quarter strip that our lattice does
+not have.
+
+The oscillating bands of the wing of aspect ratio 6 (heave and pitch at k = 0.20, N 8 and 4
+against N 16 x M 32) are not run yet: they wait for a decision on the spanwise layout.
+
+The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md`: the error of
+2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time step, the
+flap, the saved craft and a cross-check with Ptera Software. `pixi run validate-2a` makes it
+again from runs (22 minutes with 12 processes on a loaded machine; the 16-ring unsteady cases
+are the longest); `pixi run -e crosscheck crosscheck-ptera` makes the
+cross-check (a development-only pixi environment with Ptera Software).
+
+`hs.export.result(result, folder)` writes the lattice and the wake of the last step of a result
+to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).
+
 ## Gates
 
 `hs.mesh` runs eight build gates on each lifting part: `loft_volume_positive`,

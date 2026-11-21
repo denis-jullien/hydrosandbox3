@@ -1,0 +1,650 @@
+{
+  "camber": {
+    "heave": {
+      "16": {
+        "amplitude_n": 75.1558901195,
+        "phase_deg": -0.5064381888
+      },
+      "2": {
+        "amplitude_n": 78.5581218465,
+        "phase_deg": 2.51337714538
+      },
+      "3": {
+        "amplitude_n": 77.1794898826,
+        "phase_deg": 1.37346356992
+      },
+      "4": {
+        "amplitude_n": 76.5108810884,
+        "phase_deg": 0.778522274158
+      },
+      "8": {
+        "amplitude_n": 75.5682470336,
+        "phase_deg": -0.108778468202
+      }
+    },
+    "steady": {
+      "16": {
+        "induced_drag_coefficient": 0.00236736868485,
+        "lift_coefficient": 0.213769309186
+      },
+      "2": {
+        "induced_drag_coefficient": 0.00070182798699,
+        "lift_coefficient": 0.115937274736
+      },
+      "3": {
+        "induced_drag_coefficient": 0.00122932063821,
+        "lift_coefficient": 0.153635390036
+      },
+      "32": {
+        "induced_drag_coefficient": 0.00252013928382,
+        "lift_coefficient": 0.220619107768
+      },
+      "4": {
+        "induced_drag_coefficient": 0.0015438924457,
+        "lift_coefficient": 0.172308182279
+      },
+      "8": {
+        "induced_drag_coefficient": 0.00207499060114,
+        "lift_coefficient": 0.20001056869
+      }
+    }
+  },
+  "craft": {
+    "kitefoil": {
+      "dt_s": 0.005,
+      "rings": 239,
+      "speed_ms": 4.0,
+      "step_time_s": 0.0904573306208,
+      "total_wrench_body": [
+        3.33242393496,
+        -0.0268150255124,
+        -195.678973383,
+        -0.0153563536311,
+        12.4605507782,
+        0.00663810248487
+      ],
+      "wrench_body": {
+        "front_wing": [
+          3.35812706972,
+          0.00113051528587,
+          -213.674751741,
+          -0.00058567062089,
+          3.37268077617,
+          -2.92392314843e-07
+        ],
+        "mast": [
+          5.48201450113e-07,
+          -0.0282723683802,
+          -1.88387011961e-06,
+          -0.0147031264617,
+          -1.14907435024e-06,
+          0.00680986804714
+        ],
+        "stabiliser": [
+          -0.0257036829636,
+          0.000326827581964,
+          17.9957802416,
+          -6.75565485372e-05,
+          9.08787115108,
+          -0.000171473169948
+        ]
+      }
+    },
+    "minipoc": {
+      "dt_s": 0.005,
+      "rings": 182,
+      "speed_ms": 6.0,
+      "step_time_s": 0.0941052187758,
+      "total_wrench_body": [
+        22.5447892653,
+        -0.000150699412449,
+        -1270.171141,
+        3.20822287345e-05,
+        82.4537742319,
+        -6.31567254744e-05
+      ],
+      "wrench_body": {
+        "elevator_port": [
+          0.321128460154,
+          -0.11246697692,
+          4.65010595589,
+          -2.59564646538,
+          3.33599903264,
+          0.241105655244
+        ],
+        "elevator_stbd": [
+          0.321128654363,
+          0.112467050432,
+          4.65012781181,
+          2.59565408025,
+          3.33601537926,
+          -0.241105799412
+        ],
+        "front_foil": [
+          20.5432688019,
+          -1.66319228345e-06,
+          -1259.25540204,
+          9.62999212617e-06,
+          76.353272346,
+          -7.76646080455e-08
+        ],
+        "front_strut_port": [
+          0.293698320069,
+          25.503947293,
+          -9.30942818664,
+          -2.77636662336,
+          0.246127341126,
+          0.594115618519
+        ],
+        "front_strut_stbd": [
+          0.293698902632,
+          -25.504178262,
+          -9.30952042589,
+          2.77639782095,
+          0.246127313218,
+          -0.594115446074
+        ],
+        "rudder_port": [
+          0.385933877476,
+          28.9644777738,
+          -0.798512903765,
+          -7.45656147559,
+          -0.53188406984,
+          -22.5711285817
+        ],
+        "rudder_stbd": [
+          0.385932248748,
+          -28.9643959146,
+          -0.798511212514,
+          7.45654511536,
+          -0.531883110469,
+          22.5710654744
+        ]
+      }
+    }
+  },
+  "crosscheck": {
+    "heave": {
+      "ours_te_0.2": {
+        "amplitude_n": 76.0331274798,
+        "phase_deg": -90.1713727981
+      },
+      "ours_te_0.25": {
+        "amplitude_n": 76.5715298927,
+        "phase_deg": -89.4182964453
+      },
+      "ours_te_0.25_ptera_velocity": {
+        "amplitude_n": 76.5636018585,
+        "phase_deg": -90.8506438567
+      },
+      "ours_te_0.2_ptera_velocity": {
+        "amplitude_n": 76.0252574671,
+        "phase_deg": -91.603715806
+      },
+      "ptera": {
+        "amplitude_n": 77.1171910716,
+        "phase_deg": -92.6591725431
+      },
+      "ptera_without_core": {
+        "amplitude_n": 74.7045112033,
+        "phase_deg": -93.1751998553
+      }
+    },
+    "impulsive": {
+      "ours_te_0.2": {
+        "induced_drag_coefficient": [
+          0.00668315306436,
+          0.00593130684179,
+          0.00509533274646,
+          0.00482560731514,
+          0.00475616129034
+        ],
+        "lift_coefficient": [
+          0.255440790007,
+          0.275297589167,
+          0.296610343063,
+          0.303202214772,
+          0.304921899621
+        ],
+        "travel": [
+          1.0,
+          2.0,
+          5.0,
+          10.0,
+          20.0
+        ]
+      },
+      "ours_te_0.25": {
+        "induced_drag_coefficient": [
+          0.00675446132028,
+          0.005944137311,
+          0.00509126951957,
+          0.0048245224802,
+          0.00475599782348
+        ],
+        "lift_coefficient": [
+          0.258441798358,
+          0.27695664261,
+          0.297017385075,
+          0.30326818515,
+          0.30492803109
+        ],
+        "travel": [
+          1.0,
+          2.0,
+          5.0,
+          10.0,
+          20.0
+        ]
+      },
+      "ptera": {
+        "induced_drag_coefficient": [
+          0.00647783629464,
+          0.00595757928181,
+          0.00526900045528,
+          0.00502727463154,
+          0.0049610103868
+        ],
+        "lift_coefficient": [
+          0.257944794292,
+          0.280999192784,
+          0.303818312893,
+          0.310629154985,
+          0.312404392198
+        ],
+        "travel": [
+          1.0,
+          2.0,
+          5.0,
+          10.0,
+          20.0
+        ]
+      },
+      "ptera_without_core": {
+        "induced_drag_coefficient": [
+          0.00621419435533,
+          0.00568606955698,
+          0.00499938393258,
+          0.00476297073477,
+          0.00469909801886
+        ],
+        "lift_coefficient": [
+          0.249556471428,
+          0.272446657518,
+          0.294776215082,
+          0.301311362858,
+          0.302989334455
+        ],
+        "travel": [
+          1.0,
+          2.0,
+          5.0,
+          10.0,
+          20.0
+        ]
+      }
+    },
+    "impulsive_differences": {
+      "ours_te_0.25_against_ptera": {
+        "induced_drag_end": -0.0413247599454,
+        "induced_drag_largest_after_1_chord": 0.0427033060197,
+        "induced_drag_largest_at_travel": 1.0,
+        "lift_end": -0.0239316773242,
+        "lift_largest_after_1_chord": -0.0239316773242,
+        "lift_largest_at_travel": 20.0
+      },
+      "ours_te_0.25_against_ptera_without_core": {
+        "induced_drag_end": 0.0121086651939,
+        "induced_drag_largest_after_1_chord": 0.0869407897545,
+        "induced_drag_largest_at_travel": 1.0,
+        "lift_end": 0.00639856395749,
+        "lift_largest_after_1_chord": 0.0356044741249,
+        "lift_largest_at_travel": 1.0
+      },
+      "ours_te_0.2_against_ptera": {
+        "induced_drag_end": -0.0412918096296,
+        "induced_drag_largest_after_1_chord": -0.0412918096296,
+        "induced_drag_largest_at_travel": 20.0,
+        "lift_end": -0.0239513040269,
+        "lift_largest_after_1_chord": -0.0239513040269,
+        "lift_largest_at_travel": 20.0
+      },
+      "ours_te_0.2_against_ptera_without_core": {
+        "induced_drag_end": 0.0121434520526,
+        "induced_drag_largest_after_1_chord": 0.0754657292979,
+        "induced_drag_largest_at_travel": 1.0,
+        "lift_end": 0.00637832737675,
+        "lift_largest_after_1_chord": 0.0235791063458,
+        "lift_largest_at_travel": 1.0
+      }
+    },
+    "ptera_version": "5.1.0",
+    "scheme_differences": [
+      "Rings: the two codes put the leading segment of each ring on the quarter chord of its panel and the collocation point on the three-quarter chord; the steady ring solver of Ptera (`SteadyRingVortexLatticeMethodSolver`) and our captive case give the steady values of the table `steady`.",
+      "Vortex core: Ptera regularises each bound and wake segment with a core of initial radius 0.03 mean chords that grows with the age of a wake ring as `r_c^2 = r_c0^2 + 4 * 1.25643 * (nu + 1e-4 |gamma|) * age` (`_aerodynamics_functions.py`; `nu` 1.506e-5 m^2/s by default); our segments have no core, only a cut-off at 1e-12 of the segment length on the line of the segment.",
+      "First wake row: Ptera puts the aft edge of each trailing-edge ring at 0.25 of (onset minus the motion of the trailing edge by a backward difference of its positions) times dt behind the trailing edge; ours puts it at `te_fraction` (0.2 by default) of the onset at the trailing edge from the body velocity of the step times dt.",
+      "Motion: Ptera gets the velocity of each panel point from a backward difference of its positions (zero at the first step); ours uses the body velocity of the case at each step.",
+      "Loads: Ptera applies Kutta-Joukowski on all four legs of each ring with half the difference to the neighbour ring on a shared leg, the whole ring side up to the aft corner of a trailing-edge ring, and the aft leg of a trailing-edge ring with the change of its circulation in the step; ours applies it on the bound segments that end at the trailing-edge node (the piece from the node to the aft corner is a shed piece, no load).",
+      "Unsteady load: both codes use rho dgamma/dt A n with the panel area and a backward difference; at the first step Ptera takes the change from zero (a large first lift), ours takes no rate at the first step.",
+      "Wake: both codes move the wake with the onset only (Ptera `prescribed_wake=True`); Ptera keeps a number of rows (`max_wake_rows`), ours a length behind the trailing edge."
+    ],
+    "settings": {
+      "aspect_ratio": 6.0,
+      "chord_m": 0.1,
+      "chordwise": 8,
+      "density_kgm3": 1025.0,
+      "dt_s": 0.00208333333333,
+      "heave_amplitude_m": 0.00436376623205,
+      "incidence_rad": 0.0698131700798,
+      "k": 0.2,
+      "periods": 3,
+      "spanwise": 16,
+      "speed_ms": 6.0,
+      "te_fractions": [
+        0.25,
+        0.2
+      ],
+      "travel_chords": 20.0,
+      "wake_chords": 30
+    },
+    "steady": {
+      "ours": {
+        "induced_drag_coefficient": 0.00473675259541,
+        "lift_coefficient": 0.305368141856
+      },
+      "ptera": {
+        "induced_drag_coefficient": 0.00473744786914,
+        "lift_coefficient": 0.305395797978
+      }
+    }
+  },
+  "first_order": {
+    "0.2": {
+      "16": {
+        "amplitude_difference": 0.00252554605912,
+        "phase_difference_deg": 0.034993183006
+      },
+      "4": {
+        "amplitude_difference": 0.0289363722797,
+        "phase_difference_deg": 1.44988973499
+      },
+      "8": {
+        "amplitude_difference": 0.0104363288103,
+        "phase_difference_deg": 0.477259227594
+      }
+    },
+    "0.25": {
+      "16": {
+        "amplitude_difference": 0.0118324136446,
+        "phase_difference_deg": 0.707949447031
+      },
+      "4": {
+        "amplitude_difference": 0.0462404965451,
+        "phase_difference_deg": 2.619444412
+      },
+      "8": {
+        "amplitude_difference": 0.0232136239272,
+        "phase_difference_deg": 1.37657928059
+      }
+    }
+  },
+  "flap": {
+    "steady": {
+      "16": {
+        "effectiveness": 0.592110034318,
+        "reference": 0.608997781044
+      },
+      "32": {
+        "effectiveness": 0.60046299439,
+        "reference": 0.608997781044
+      },
+      "4": {
+        "effectiveness": 0.546874669562,
+        "reference": 0.608997781044
+      },
+      "8": {
+        "effectiveness": 0.576049399768,
+        "reference": 0.608997781044
+      }
+    },
+    "step": {
+      "largest": 2.11963558185,
+      "largest_at_travel": 0.0,
+      "lift_ratio": [
+        2.11963558185,
+        0.294924766143,
+        0.610104038376,
+        0.649939871392,
+        0.70249023054,
+        0.775433015372,
+        0.823135110654,
+        0.880008397617,
+        0.938291900568,
+        0.971021367661
+      ],
+      "travel": [
+        0.0,
+        0.125,
+        0.25,
+        0.5,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        10.0,
+        20.0
+      ]
+    }
+  },
+  "resolution": {
+    "heave": {
+      "16": {
+        "amplitude_n": 75.2431639923,
+        "phase_deg": -0.498769853958
+      },
+      "2": {
+        "amplitude_n": 78.622398776,
+        "phase_deg": 2.50899613917
+      },
+      "3": {
+        "amplitude_n": 77.2495992468,
+        "phase_deg": 1.37500886105
+      },
+      "4": {
+        "amplitude_n": 76.5839011857,
+        "phase_deg": 0.783287389142
+      },
+      "8": {
+        "amplitude_n": 75.647563118,
+        "phase_deg": -0.101229025913
+      }
+    },
+    "pitch": {
+      "16": {
+        "amplitude_n": 77.6760686122,
+        "phase_deg": 10.8636758332
+      },
+      "2": {
+        "amplitude_n": 80.7589466497,
+        "phase_deg": 13.7791206398
+      },
+      "3": {
+        "amplitude_n": 79.5509768046,
+        "phase_deg": 12.6718827899
+      },
+      "4": {
+        "amplitude_n": 78.9440033782,
+        "phase_deg": 12.0973095178
+      },
+      "8": {
+        "amplitude_n": 78.0652163242,
+        "phase_deg": 11.2445368547
+      }
+    },
+    "steady": {
+      "16": {
+        "induced_drag_coefficient": 0.00473847085461,
+        "lift_coefficient": 0.305404812271
+      },
+      "2": {
+        "induced_drag_coefficient": 0.00471849537079,
+        "lift_coefficient": 0.304859467643
+      },
+      "3": {
+        "induced_drag_coefficient": 0.00472925456619,
+        "lift_coefficient": 0.305166728028
+      },
+      "4": {
+        "induced_drag_coefficient": 0.00473290204098,
+        "lift_coefficient": 0.305268261031
+      },
+      "8": {
+        "induced_drag_coefficient": 0.00473675259541,
+        "lift_coefficient": 0.305368141856
+      }
+    }
+  },
+  "settings": {
+    "aspect_ratio": 6.0,
+    "camber_ratio": 0.025,
+    "camber_steady_chordwise": [
+      2,
+      3,
+      4,
+      8,
+      16,
+      32
+    ],
+    "chord_m": 0.1,
+    "chordwise": [
+      2,
+      3,
+      4,
+      8,
+      16
+    ],
+    "craft_incidence_rad": 0.0349065850399,
+    "craft_steps": 40,
+    "density_kgm3": 1025.0,
+    "first_order_k": 0.25,
+    "flap_angle_rad": 0.0349065850399,
+    "flap_chord_ratio": 0.25,
+    "flap_step_chordwise": 8,
+    "heave_angle_rad": 0.0174532925199,
+    "incidence_rad": 0.0698131700798,
+    "k": 0.2,
+    "periods": 3,
+    "pitch_amplitude_rad": 0.0174532925199,
+    "spanwise": 16,
+    "speed_ms": 6.0,
+    "stand_in_aspect_ratio": 2000.0,
+    "stand_in_wake_chords": 75.0,
+    "step_ratio_chordwise": 8,
+    "step_ratio_k": 0.1,
+    "te_fraction": 0.2,
+    "wagner_chordwise": 8,
+    "wagner_incidence_rad": 0.0174532925199,
+    "wake_chords": 30.0
+  },
+  "step_ratio": {
+    "0.5": {
+      "amplitude_difference": 0.00502202370511,
+      "dt_s": 0.00104166666667,
+      "phase_difference_deg": 0.851741951889
+    },
+    "1": {
+      "amplitude_difference": 0.00043569947607,
+      "dt_s": 0.00208333333333,
+      "phase_difference_deg": 0.138520369799
+    },
+    "2": {
+      "amplitude_difference": -0.00497952065729,
+      "dt_s": 0.00416666666667,
+      "phase_difference_deg": -0.62627952593
+    }
+  },
+  "te_fraction": {
+    "0.2": {
+      "difference": [
+        0.0476123859391,
+        0.0310749434572,
+        0.0217662314089,
+        0.0119975452123,
+        0.00723546739183,
+        0.00303092234281,
+        0.000665775055784,
+        -3.43639383721e-05,
+        -3.07082679386e-05
+      ],
+      "largest": 0.0476123859391,
+      "largest_at_travel": 0.5,
+      "last_travel_above_band": 0.75,
+      "travel": [
+        0.5,
+        0.75,
+        1.0,
+        1.5,
+        2.0,
+        3.0,
+        5.0,
+        10.0,
+        20.0
+      ]
+    },
+    "0.25": {
+      "difference": [
+        0.07091000304,
+        0.0495728296347,
+        0.0372135060314,
+        0.0235757746421,
+        0.0163680067246,
+        0.00918073565434,
+        0.00394906808519,
+        0.0010268541686,
+        0.000226175690992
+      ],
+      "largest": 0.07091000304,
+      "largest_at_travel": 0.5,
+      "last_travel_above_band": 1.125,
+      "travel": [
+        0.5,
+        0.75,
+        1.0,
+        1.5,
+        2.0,
+        3.0,
+        5.0,
+        10.0,
+        20.0
+      ]
+    },
+    "0.3": {
+      "difference": [
+        0.0907414451505,
+        0.0652813009725,
+        0.0503069730164,
+        0.0333595888687,
+        0.0240664134655,
+        0.0143473382464,
+        0.00669938890815,
+        0.00191742237239,
+        0.000443836233322
+      ],
+      "largest": 0.0907414451505,
+      "largest_at_travel": 0.5,
+      "last_travel_above_band": 1.625,
+      "travel": [
+        0.5,
+        0.75,
+        1.0,
+        1.5,
+        2.0,
+        3.0,
+        5.0,
+        10.0,
+        20.0
+      ]
+    }
+  },
+  "version": "0.1.0"
+}

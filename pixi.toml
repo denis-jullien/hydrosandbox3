@@ -21,3 +21,14 @@ lint = "ruff check ."
 test-cad = "pytest -q -m \"cad_slow or not cad_slow\" tests/cad tests/vessels/test_kitefoil.py"
 test-validation = "pytest -q -m validation_slow tests/validation"
 validate-2a = "python scripts/validate_stage2a.py"
+
+# Development only: Ptera Software (MIT), an independent unsteady ring vortex lattice, for the
+# cross-check of stage 2a. No file of src/ imports it (tests/test_import_boundary.py).
+[feature.crosscheck.pypi-dependencies]
+pterasoftware = "==5.1.0"   # the version that installs with Python 3.14 and numpy 2.5
+
+[feature.crosscheck.tasks]
+crosscheck-ptera = "python scripts/crosscheck_ptera.py"
+
+[environments]
+crosscheck = ["crosscheck"]

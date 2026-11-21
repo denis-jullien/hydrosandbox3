@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol", "vtk", "pyvista",
-             "scipy", "cadquery", "OCP", "fcs_vessels"}
+             "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware"}
 ALLOWED_THIRD_PARTY = {"numpy"}
 KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
 
