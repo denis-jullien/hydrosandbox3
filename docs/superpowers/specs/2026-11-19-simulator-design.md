@@ -934,9 +934,28 @@ drag), with the tip inset below.
    does not change it. The section tables of stage 3 (9.6) must carry the flap effectiveness.
 4. Flat wing, chordwise count, k = 0.20 (AR 6, 16 strips): the lift amplitude is 5.1 %, 3.2 %, 2.3 %
    high at 2, 3, 4 rings and the phase leads by 3.4, 2.3, 1.7 degrees, against the value extrapolated
-   in 1/N. The steady lift changes by less than 0.2 %.
+   in 1/N. The steady lift changes by less than 0.2 %. The extrapolation assumes first-order convergence in
+   1/N; the record shows steps that fall by 2.2 to 2.3 for each doubling.
 5. Time step against ring chord, 0.5 to 2 (the limits of the `step_ratio` gate), 2-D pitch at k = 0.10:
    amplitude +0.50 % to -0.50 %, phase +0.85 to -0.63 degrees.
+
+**Two limits of the reference that the final review found.**
+
+1. Wake length of a march. The first default (2 spans of the largest part) misread 9.3, which asks for
+   1.5 to 2 spans behind the last surface. The default is now the distance along body x from the foremost
+   to the aftmost trailing edge plus 2 times the largest span (2.42 m on the reference boat). Settled
+   march against the steady solve on the reference boat: elevator load +9.2 % with the first default,
+   +3.1 % with the new one, +1.1 % with 8 m; total pitch moment -6.9 %, -2.3 %, -0.7 %.
+2. A part in the wake of another part. The rings of the reference have no core, so a wake ring that
+   passes close to a collocation point gives a load spike: on the reference boat in heave, one-step
+   differences of the elevator load up to 150 N on an amplitude of 173 N, with no health line. The
+   regularised wake of 9.4 (stage 2b) is the remedy. The reference cannot be the oracle of the check
+   "the elevator load is smooth" of 19.5. A health line for this needs a threshold that no source gives.
+
+**Shape of the reference (for the plan of stage 2b).** The heavy phases (matrix, right-hand side, solve,
+loads, the sum of induced velocities) are functions on flat arrays. The wake phase and the state of a step
+are inside the loop of the march, and `loads` takes a function for the onset: there is no single step
+function yet. The first task of stage 2b gives each phase its function and the step its state record.
 
 **Cross-check with Ptera Software 5.1.0** (same wing, counts and step; our solver at a fraction of 0.25,
 the value of that code). The steady solvers agree to 0.01 %. After an impulsive start our lift is 2.39 %
