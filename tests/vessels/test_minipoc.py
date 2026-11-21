@@ -232,9 +232,13 @@ def test_the_craft_is_symmetric(made, saved):
             assert np.allclose(mirrored(getattr(stbd, field)), getattr(port, field), atol=1e-9)
         # The upper side of a strut is chord x m: listed top to foot on both sides, the port
         # normal is the mirror of the starboard normal with its sign changed. The x part differs
-        # by up to 4e-7: StrutSec and RudderSec are symmetric to 5e-7 of the chord, not exactly.
+        # by up to 1.6e-6: StrutSec and RudderSec are symmetric to 5e-7 of the chord, not exactly.
+        # The camber line of StrutSec is -1.32e-7 of the chord at x/c = 1/3. The normal of a ring
+        # is the normal of the aft half of its panel (design 19.11, item 1b), so the first ring
+        # takes this camber over a sixth of the chord: n_x = 6 x 1.32e-7 = 7.9e-7 on each side,
+        # with the same sign (it was 4.0e-7, over the whole panel, before 19.11).
         assert np.allclose(mirrored(stbd.normals)[..., 1:], -port.normals[..., 1:], atol=1e-9)
-        assert np.allclose(mirrored(stbd.normals), -port.normals, atol=1e-6)
+        assert np.allclose(mirrored(stbd.normals), -port.normals, atol=2e-6)
     port, stbd = made.of(p.elevator_port), made.of(p.elevator_stbd)  # port to starboard
     for field in ("nodes", "ring_nodes", "collocation", "normals"):
         assert np.allclose(mirrored(getattr(stbd, field)[::-1]), getattr(port, field), atol=1e-9)

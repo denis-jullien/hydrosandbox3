@@ -11,6 +11,16 @@ three-quarter-chord line of the panel. So each ring node is the panel node moved
 quarter of its local panel chord. The ring of the last panel ends a quarter panel chord behind
 the trailing edge.
 
+Normal of a ring (`katz1991` §11.1.1, Eq. (11.3); `walree1999` eq. 2.53): the normal of the mean
+surface at the collocation point. It is the diagonal normal of the aft half of the panel: the
+quadrilateral with its corners on the mean surface at the middle and at the aft edge of the
+panel, on the two strip edges. The centre of this quadrilateral is the collocation point, so the
+normal is a centred difference of the mean surface about that point; it gives the exact slope of
+a parabolic camber line. The normal of the flat panel has the slope at the middle of the panel:
+for a parabolic camber line of camber `f/c` and `N` chordwise rings, the two normals differ by
+`2 (f/c) / N` radians at most. The one normal array is also the direction of the unsteady force
+term `rho dGamma/dt A n` (design 9.2).
+
 Chordwise edges: uniform, as `walree1999` §5.2 ties the time step to the chordwise panel. With
 flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to the hinge and
 `N - n_fore` uniform panels from the hinge to the trailing edge.
@@ -70,7 +80,11 @@ class LatticeMesh:
       panel chord (`katz1991` §12.3).
     - `collocation` (n_span, n_chord, 3): the centre of the three-quarter-chord line of each
       panel (`katz1991` §12.3).
-    - `normals` (n_span, n_chord, 3): unit, toward the upper side.
+    - `normals` (n_span, n_chord, 3): unit, toward the upper side. The normal of the mean
+      surface at the collocation point, by the aft half of the panel (`katz1991` Eq. (11.3),
+      `walree1999` eq. 2.53; module docstring). It is also the direction of the unsteady force
+      term. For a parabolic camber line it differs from the flat-panel normal by
+      `2 (f/c) / N` radians at most, with `N` chordwise rings.
     - `flap` (n_span, n_chord): -1, or the index of the flap in `part.flaps`.
     - `eta` (n_span + 1,): span stations, fractions of the span length.
     - `x_over_c` (n_chord + 1,): chordwise stations, fractions of the chord.
@@ -120,8 +134,9 @@ def lattice(part: LiftingPart, plan: PartPlan) -> LatticeMesh:
     three_quarter = nodes[:, :-1] + 0.75 * along
     collocation = 0.5 * (three_quarter[:-1] + three_quarter[1:])
 
-    first = nodes[1:, 1:] - nodes[:-1, :-1]
-    second = nodes[1:, :-1] - nodes[:-1, 1:]
+    half = mean_surface(part, eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
+    first = nodes[1:, 1:] - half[:-1]
+    second = half[1:] - nodes[:-1, 1:]
     normals = np.cross(first, second)
     normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
     panel_upper = 0.5 * (upper[:-1] + upper[1:])[:, None, :]

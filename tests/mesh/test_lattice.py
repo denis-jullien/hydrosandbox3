@@ -216,3 +216,79 @@ def test_a_swept_foil_by_value_at_one_ring():
     assert np.allclose(lat.ring_nodes[1, 2], [-0.09625, 0.08, 0.45])   # a quarter panel aft
     assert np.allclose(lat.collocation[1, 2], [-0.12875, 0.12, 0.45])  # mid strip, 2.75 panels aft
     assert np.allclose(lat.normals[1, 2], [0.0, 0.0, -1.0])
+
+
+# Design 19.11, item 1b: the normal of a ring is the normal of the aft half of its panel
+# (katz1991 Eq. 11.3, walree1999 eq. 2.53).
+
+def parabolic(f, points=401):
+    """The parabolic camber line 4 f x (1 - x) with the thickness 4 t x (1 - x) around it
+    (t = 0.01), cosine spaced: the formula of `hydrosandbox.validation.wings._cambered`, with
+    more points, so that the linear interpolation of the camber is not the limit."""
+    x = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, points)))
+    shape = 4.0 * x * (1.0 - x)
+    upper = np.column_stack((x, f * shape + 0.005 * shape))
+    lower = np.column_stack((x, f * shape - 0.005 * shape))
+    return hs.Airfoil.from_points(f"parabolic {f}", np.vstack((upper[::-1], lower[1:])))
+
+
+def panel_normals(lat, part):
+    """The unit diagonal normal of each whole panel, turned to the upper side: the stage 1 rule."""
+    from hydrosandbox.mesh.stations import mean_surface
+    n = lat.nodes
+    normals = np.cross(n[1:, 1:] - n[:-1, :-1], n[1:, :-1] - n[:-1, 1:])
+    normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
+    upper = mean_surface(part, lat.eta, lat.x_over_c)[1]
+    upper = 0.5 * (upper[:-1] + upper[1:])[:, None, :]
+    return normals * np.where(np.sum(normals * upper, -1, keepdims=True) < 0.0, -1.0, 1.0), upper
+
+
+def angle(a, b):
+    return np.arccos(np.clip(np.sum(a * b, -1), -1.0, 1.0))
+
+
+F = 0.025
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_normal_of_a_parabolic_camber_line_has_the_slope_at_the_collocation_point(n):
+    af = parabolic(F)
+    lat = lattice(flat(airfoils=(af, af)), hs.PartPlan(chordwise=n))
+    xi = lat.x_over_c
+    # The chord goes along -x and the camber goes to -z (the upper side), so a node is at
+    # (x_le - c xi, y, 0.45 - c 4 f xi (1 - xi)). The tangent along the chord is
+    # (-1, 0, -4 f (1 - 2 xi)), and the unit normal on the upper side (-z) is
+    # (s, 0, -1) / sqrt(1 + s^2) with s = +4 f (1 - 2 xi): near the leading edge the camber
+    # line rises aft, so its normal leans forward (+x).
+    assert np.allclose(lat.nodes[0, :, 0], lat.nodes[0, 0, 0] - 0.10 * xi)
+    assert np.allclose(lat.nodes[0, :, 2], 0.45 - 0.10 * 4 * F * xi * (1 - xi), atol=1e-7)
+    x_c = xi[:-1] + 0.75 * np.diff(xi)
+    s = 4 * F * (1 - 2 * x_c)
+    exact = np.stack((s, np.zeros_like(s), -np.ones_like(s)), -1) / np.sqrt(1 + s * s)[:, None]
+    assert np.allclose(lat.normals, np.broadcast_to(exact, lat.normals.shape), atol=2e-5)
+
+
+def test_flat_panel_normal_is_not_the_normal_of_a_cambered_ring():
+    af = parabolic(F)
+    part = flat(airfoils=(af, af))
+    lat = lattice(part, hs.PartPlan(chordwise=2))
+    whole = panel_normals(lat, part)[0]
+    assert np.isclose(angle(lat.normals[0, 0], whole[0, 0]), 2 * F / 2, rtol=0.05)
+
+
+def test_normals_of_a_flat_twisted_tapered_part_are_unit_and_on_the_upper_side():
+    sections = (hs.Section((0.0, -0.4, 0.45), 0.20, AF, twist_rad=0.0),
+                hs.Section((0.0, 0.4, 0.45), 0.10, AF, twist_rad=np.radians(5.0)))
+    part = hs.Foil("twisted", sections=sections)
+    lat = lattice(part, hs.PartPlan(chordwise=4))
+    whole, upper = panel_normals(lat, part)
+    assert np.allclose(np.linalg.norm(lat.normals, axis=-1), 1.0, rtol=0.0, atol=1e-12)
+    assert (np.sum(lat.normals * upper, -1) > 0).all()
+    # The surface is ruled, not flat: the aft half and the whole panel do not have one normal.
+    assert (angle(lat.normals, whole) < 0.01).all()
+
+
+def test_normals_of_a_flat_untwisted_part_do_not_change():
+    lat = lattice(P.front_strut, hs.PartPlan(chordwise=4))
+    whole = panel_normals(lat, P.front_strut)[0]
+    assert np.allclose(lat.normals, whole, rtol=0.0, atol=1e-12)
