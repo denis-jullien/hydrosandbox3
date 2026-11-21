@@ -50,10 +50,18 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     from scripts.interface_summary import summary
     text = summary()
     assert text == summary()
-    lines = [line for line in text.splitlines() if line.startswith("- ")]
-    assert len(lines) == len(hs.__all__)
-    for line, name in zip(lines, hs.__all__, strict=True):
-        assert re.match(rf"- `(class |def )?{re.escape(name)}\b", line), (line, name)
+    # The names of hydrosandbox, then a section for each public subpackage (fix wave of 1b).
+    from hydrosandbox.importers import gomboc
+    parts = text.split("\n## ")
+    assert [part.splitlines()[0] for part in parts[1:]] == [
+        "`hydrosandbox.cad`", "`hydrosandbox.importers.gomboc`"]
+    for part, module in zip(parts, (hs, hs.cad, gomboc), strict=True):
+        lines = [line for line in part.splitlines() if line.startswith("- ")]
+        assert len(lines) == len(module.__all__)
+        for line, name in zip(lines, module.__all__, strict=True):
+            assert re.match(rf"- `(class |def )?{re.escape(name)}\b", line), (line, name)
+    assert "- `def read_foil(path: str | Path) -> GombocFoil`" in text
+    assert "- `def apply(binding: Binding, session: CadSession) -> BoundParts`" in text
     assert re.search(r"0x[0-9a-fA-F]{4,}", text) is None  # no memory address
     assert str(ROOT) not in text and "/home/" not in text  # no absolute path
     assert "- `class MeshPlan(dt_s: float, " in text

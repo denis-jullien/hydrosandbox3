@@ -52,7 +52,10 @@ start to the end (CAD axes, metres). A closed curve has the same tag at its two 
 
 _PLANE_MARGIN = 1.1
 """The half side of the cutting square over the diagonal of the box of the solid: the square
-covers the solid in each position of the plane."""
+covers the solid in each position of the plane. A geometric margin, not physics: each point of
+the box is within half the diagonal of the centre of the box, and the centre of the square is
+that centre moved onto the plane, so a half side of 0.5 diagonal is enough; 1.1 leaves more than
+twice that, so that no round-off of the plane position or of the box puts the solid outside."""
 
 _BORDER = 1e-6
 """A projection on a face is on the border of the parameter range of its surface when it is

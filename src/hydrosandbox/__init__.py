@@ -1,6 +1,6 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
-from hydrosandbox import cad, export
+from hydrosandbox import cad, export, importers
 from hydrosandbox._version import __version__
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
@@ -107,6 +107,7 @@ __all__ = [
     "flight",
     "from_document",
     "identity",
+    "importers",
     "mesh",
     "mesh_unchecked",
     "reference_boat",

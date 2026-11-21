@@ -2,5 +2,9 @@
 
 - `hydrosandbox.importers.gomboc`: Gomboc `.foil` files (numpy only).
 
-Import the modules by their full path: `from hydrosandbox.importers.gomboc import read_foil`.
+`import hydrosandbox` imports this package and its modules: `hs.importers.gomboc.read_foil`.
 """
+
+from hydrosandbox.importers import gomboc
+
+__all__ = ["gomboc"]

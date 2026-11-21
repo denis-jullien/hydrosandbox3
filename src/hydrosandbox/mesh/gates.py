@@ -11,7 +11,9 @@
   edge or to a collocation point of a different part, and no ring edge passes through a panel
   of a different part with its two ends on opposite sides of that part, each farther than 0.01
   x the panel chord from it |
-| `normals` | each normal is unit within 1e-9 and has a positive dot product with its neighbours |
+| `normals` | each normal is unit within 1e-9 and has a positive dot product with its neighbours;
+  a pair of spanwise neighbours across a station where the part bends is left out (the bend
+  limit of the station rule judges a bend) |
 | `step_ratio` | U dt / mean trailing ring chord is inside `step_ratio_limits` at the two ends of
   `speed_range_ms` |
 | `source_position` | the larger distance between the loft and its source surface (the two
@@ -44,6 +46,7 @@ from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
+from hydrosandbox.mesh.stations import station_frames
 
 # First settings of a mesh guard, not physics. Stage 2 measures the error over the speed range
 # and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`.
@@ -71,6 +74,9 @@ panel is inside. Round-off only."""
 
 _UNIT_TOL = 1e-9
 """`normals`: the largest difference between the length of a normal and 1."""
+_SAME_DIRECTION = 1e-12
+"""`normals`: two lateral directions whose dot product is within this of 1 are the same: the
+station has no bend. Round-off only."""
 _ROUND_OFF = 1e-9
 """`step_ratio`: relative round-off tolerance at each end of `step_ratio_limits`, so that "ends
 included" holds in floating point. Round-off only, not a limit."""
@@ -375,23 +381,40 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
     )
 
 
-def normals(lat: LatticeMesh) -> GateResult:
+def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     """Each normal is unit within 1e-9 and has a positive dot product with its neighbours along
     the span and along the chord. The value is the smallest dot product with a neighbour.
+
+    A pair of spanwise neighbours across a station where the part bends (a station whose two
+    lateral directions differ, `station_frames`) is left out: a winglet at 90 degrees has a dot
+    of 0 there by design. The bend limit of the station rule (`BEND_LIMIT_RAD`, 135 degrees)
+    judges a bend. Each pair inside a segment and each pair along the chord is judged.
     """
     n = lat.normals
     unit_error = float(np.max(np.abs(np.linalg.norm(n, axis=-1) - 1.0)))
-    dots = [np.sum(n[1:] * n[:-1], axis=-1).ravel(), np.sum(n[:, 1:] * n[:, :-1], axis=-1).ravel()]
+    lateral = station_frames(part).lateral
+    bends = station_eta(part)[1:-1][
+        np.sum(lateral[1:] * lateral[:-1], axis=1) < 1.0 - _SAME_DIRECTION
+    ]
+    edges = lat.eta[1:-1]  # the edge between strip j and strip j + 1
+    across = (
+        np.min(np.abs(edges[:, None] - bends[None, :]), axis=1) <= SAME_ETA
+        if bends.size else np.zeros(edges.size, dtype=bool)
+    )
+    span_dots = np.sum(n[1:] * n[:-1], axis=-1)[~across].ravel()
+    dots = [span_dots, np.sum(n[:, 1:] * n[:, :-1], axis=-1).ravel()]
     every = np.concatenate(dots)
     smallest = float(np.min(every)) if every.size else 1.0
     passed = unit_error <= _UNIT_TOL and smallest > 0.0
+    left_out = int(np.count_nonzero(across))
     return GateResult(
         "normals",
         lat.part,
         passed,
         smallest,
-        f"unit within {_UNIT_TOL:g}; dot with each neighbour > 0",
-        f"largest unit error {unit_error:.3g}, smallest dot with a neighbour {smallest:.4g}",
+        f"unit within {_UNIT_TOL:g}; dot with each neighbour > 0, not across a bend",
+        f"largest unit error {unit_error:.3g}, smallest dot with a neighbour {smallest:.4g}; "
+        f"{left_out} pair(s) of strips across a bend left out (the bend limit judges a bend)",
     )
 
 

@@ -371,3 +371,17 @@ def test_sections_of_is_read_only(foils):
     assert isinstance(foil.sections_of["AftStrut"], tuple)
     with pytest.raises(TypeError):
         foil.sections_of["x"] = ()  # pyright: ignore[reportIndexIssue]
+
+
+# Added in the fix wave of stage 1b.
+
+
+def test_a_path_with_no_file_is_refused_with_the_path(tmp_path):
+    from hydrosandbox.errors import InvalidDefinition
+    from hydrosandbox.importers.gomboc import read_foil
+
+    missing = tmp_path / "none.foil"
+    with pytest.raises(InvalidDefinition, match="there is no file at this path") as error:
+        read_foil(missing)
+    assert error.value.data["path"] == str(missing)
+    assert "test_gomboc.py" in str(error.value.data["site"])

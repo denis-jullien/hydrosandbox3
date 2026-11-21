@@ -133,7 +133,7 @@ def mesh_unchecked(
         clearance = junction_clearance(lat, others)
         if clearance is not None:
             results.append(clearance)
-        results += [normals(lat), step_ratio(lat, plan)]
+        results += [normals(part, lat), step_ratio(lat, plan)]
         deviation = None if import_report is None else import_report.of(part)
         if deviation is not None:
             results.append(source_position(part, deviation))

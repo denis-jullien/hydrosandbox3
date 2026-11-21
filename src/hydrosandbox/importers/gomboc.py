@@ -501,14 +501,17 @@ class _File:
 def read_foil(path: str | Path) -> GombocFoil:
     """Read a Gomboc `.foil` file (`Version` 3). The values stay in the axes of the file.
 
-    A file that is not JSON, a `Version` other than 3, a missing key, a value of a wrong type
-    and a form that the reader does not know (see the module docstring) raise an error with the
-    key and the value in its text and in its data (`file`, `key`, `value`, `element`).
+    A path with no file raises `InvalidDefinition` with the path, as `hydrosandbox.cad.open_step`
+    does. A file that is not JSON, a `Version` other than 3, a missing key, a value of a wrong
+    type and a form that the reader does not know (see the module docstring) raise an error with
+    the key and the value in its text and in its data (`file`, `key`, `value`, `element`).
     """
     site = caller_site()
+    file = _File(str(path), site)
+    if not Path(path).is_file():
+        raise refused(file.owner, "there is no file at this path", site, path=str(path))
     raw = Path(path).read_bytes()
     source = SourceFile(str(path), hashlib.sha256(raw).hexdigest())
-    file = _File(str(path), site)
     try:
         data: object = json.loads(raw)
     except (json.JSONDecodeError, UnicodeDecodeError) as error:

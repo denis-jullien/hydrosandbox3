@@ -136,3 +136,15 @@ def test_no_module_imports_a_private_name_of_another_module():
                   for k, line in enumerate(path.read_text().splitlines(), start=1)
                   if "pyright: ignore[reportPrivateUsage]" in line]
     assert not suppressed, "\n".join(suppressed)
+
+
+def test_importers_is_an_attribute_of_hs_and_gmsh_is_not_imported():
+    # Fix wave of 1b: `hs.importers.gomboc` needs numpy only; `import hydrosandbox` imports no
+    # CAD kernel.
+    import subprocess
+
+    code = ("import sys, hydrosandbox as hs\n"
+            "assert hs.importers.gomboc.read_foil is not None\n"
+            "assert 'importers' in hs.__all__\n"
+            "assert 'gmsh' not in sys.modules, 'gmsh imported'\n")
+    subprocess.run([sys.executable, "-c", code], check=True)

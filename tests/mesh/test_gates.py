@@ -111,14 +111,14 @@ def test_ring_aspect_fails_when_the_lattice_is_wider_than_the_plan_allows():
 
 def test_normals_fail_when_one_is_flipped_or_not_unit():
     lat = M.of(V.parts.front_foil)
-    assert gates.normals(lat).passed
+    assert gates.normals(V.parts.front_foil, lat).passed
     flipped = lat.normals.copy()
     flipped[2, 1] *= -1.0
-    result = gates.normals(dataclasses.replace(lat, normals=flipped))
+    result = gates.normals(V.parts.front_foil, dataclasses.replace(lat, normals=flipped))
     assert result.name == "normals" and result.part == "front_foil" and not result.passed and result.value < 0.0
     longer = lat.normals.copy()
     longer[0, 0] *= 1.0 + 1e-6
-    assert not gates.normals(dataclasses.replace(lat, normals=longer)).passed
+    assert not gates.normals(V.parts.front_foil, dataclasses.replace(lat, normals=longer)).passed
 
 
 def test_loft_volume_positive_fails_on_a_loft_with_reversed_faces():
@@ -407,3 +407,63 @@ def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_dista
                      r"limit 0\.0003 m \(0\.01 x the panel chord\)", text), text
     assert ("either the foot of s is below the surface of f (set the end section of s on the surface), or s "
             "goes on past f with no section on the surface of f (a cross junction: give s a section there)") in text
+
+
+# Added in the fix wave of stage 1b: the `normals` gate and the bend limit agree.
+
+N0012 = hs.Airfoil.naca4("0012")
+
+
+def winglet(bend_deg, airfoil=N0012):
+    """A foil from y = 0 to 0.4, then a winglet of 0.1 m that bends down by `bend_deg` from
+    the span direction (the probe of the final review, `gate_probe2.py`)."""
+    a = np.radians(bend_deg)
+    edges = ((0.0, 0.0, 0.0), (0.0, 0.4, 0.0), (0.0, 0.4 + 0.1 * np.cos(a), -0.1 * np.sin(a)))
+    return hs.Foil("w", sections=tuple(hs.Section(edge, 0.12, airfoil) for edge in edges))
+
+
+def winglet_report(bend_deg):
+    foil = winglet(bend_deg)
+    v = hs.Vessel("t", Small(BODY_PART, foil, SERVO))
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0))
+    return foil, hs.mesh_unchecked(v, plan)
+
+
+@pytest.mark.parametrize("bend_deg", [85, 90, 91, 100, 120, 134])
+def test_a_winglet_within_the_bend_limit_passes_every_gate(bend_deg):
+    _, made = winglet_report(bend_deg)
+    assert made.report.passed, made.report.table()
+    (row,) = [g for g in made.report.results if g.name == "normals"]
+    assert row.value > 0.0 and "1 pair(s) of strips across a bend left out" in row.message
+
+
+def test_a_90_degree_winglet_passes_hs_mesh():
+    foil = winglet(90)
+    v = hs.Vessel("t", Small(BODY_PART, foil, SERVO))
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0))
+    made = hs.mesh(v, plan)
+    lat = made.of(foil)
+    across = np.sum(lat.normals[1:] * lat.normals[:-1], axis=-1)
+    assert np.min(across) == pytest.approx(0.0, abs=1e-12)  # the pair across the corner
+
+
+def test_a_bend_above_the_limit_is_refused_by_the_station_rule():
+    with pytest.raises(hs.InvalidDefinition, match="bend limit"):
+        winglet_report(136)
+
+
+def test_a_flipped_normal_inside_a_segment_of_a_winglet_still_fails():
+    foil, made = winglet_report(90)
+    lat = made.of(foil)
+    flipped = lat.normals.copy()
+    flipped[1, 1] *= -1.0  # strip 1 is inside the first segment
+    assert lat.eta[2] < 0.5
+    result = gates.normals(foil, dataclasses.replace(lat, normals=flipped))
+    assert not result.passed and result.value < -0.9
+    # a straight foil has no bend: no pair is left out
+    straight = hs.Foil("s", (hs.Section((0.0, -0.4, 0.0), 0.12, N0012),
+                             hs.Section((0.0, 0.0, 0.0), 0.12, N0012),
+                             hs.Section((0.0, 0.4, 0.0), 0.12, N0012)))
+    v, plan = lone_foil(straight)
+    row = gates.normals(straight, hs.mesh_unchecked(v, plan).of(straight))
+    assert row.passed and "0 pair(s)" in row.message
