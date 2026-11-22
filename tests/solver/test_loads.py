@@ -3,6 +3,7 @@ import pytest
 from helpers import steady_plate as _steady_plate
 from helpers import wrench_of_plate as _wrench_of_plate
 
+import hydrosandbox as hs
 from hydrosandbox.solver.reference.loads import loads
 
 
@@ -109,3 +110,36 @@ def test_velocity_of_the_segment_middles_is_subtracted_from_the_onset():
     assert not np.allclose(out.segment_force_n, loads(
         lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0
     ).segment_force_n)
+
+
+# Stage 2b, the wake core (design 19.15).
+
+
+def test_loads_with_wake_radii_of_zero_are_the_loads_with_no_core():
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    rate = np.full_like(gamma, 0.3)
+    plain = loads(lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0)
+    for radii in (np.zeros((len(wake), 4)), np.full((len(wake), 4), 0.05)):
+        # one part: its wake has no core on its own segment middles (design 19.15, item 3)
+        cored = loads(lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0,
+                      wake_core_m=radii)
+        for name in ("segment_force_n", "ring_unsteady_n", "strip_force_n", "part_wrench",
+                     "total_wrench"):
+            assert np.array_equal(getattr(cored, name), getattr(plain, name)), name
+
+
+def test_loads_refuse_wake_radii_of_a_wrong_shape():
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    two_rows = np.concatenate((wake, wake - np.array([1.0, 0.0, 0.0])))
+    wake_gamma = np.tile(gamma[lay.te_ring], 2)
+    loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, two_rows, wake_gamma, 1025.0,
+          wake_core_m=np.zeros((len(two_rows), 4)))
+    for corners, circulation, radii in (
+        (wake, gamma[lay.te_ring], np.zeros((len(wake), 3))),
+        (wake, gamma[lay.te_ring], np.zeros((len(wake) + 1, 4))),
+        (wake[:-1], gamma[lay.te_ring][:-1], np.zeros((len(wake) - 1, 4))),
+    ):
+        with pytest.raises(hs.InvalidGeometry) as caught:
+            loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, corners, circulation, 1025.0,
+                  wake_core_m=radii)
+        assert caught.value.data["field"] == "wake_core_m"

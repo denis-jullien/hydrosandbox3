@@ -342,3 +342,55 @@ def test_a_wake_ring_of_zero_size_has_no_core():
     np.testing.assert_array_equal(core[:, 1, 3], 0.0)          # shared with strip 0
     straight = straight_wake_core(row_1, np.array([0, 0]), 1.0)
     assert np.all(np.isfinite(straight)) and np.all(straight[0] == 0.0)
+
+
+def test_a_negative_radius_gives_no_core():
+    points, corners, gamma, _ = _random_rings(15)
+    start, end = corners[:, 0], corners[:, 1]
+    np.testing.assert_array_equal(
+        segment_velocity(points, start, end, core_m=np.full((len(points), len(start)), -0.5)),
+        segment_velocity(points, start, end))
+    parts = {"point_part": np.ones(len(points), dtype=np.int64),
+             "ring_part": np.zeros(len(corners), dtype=np.int64)}
+    np.testing.assert_array_equal(
+        induced_velocity(points, corners, gamma, core_m=np.full((len(corners), 4), -0.5), **parts),
+        induced_velocity(points, corners, gamma))
+
+
+def test_radii_below_each_distance_to_a_line_give_the_floats_of_no_core():
+    points, corners, gamma, _ = _random_rings(16, points=50, rings=40)
+    start = corners.reshape(-1, 3)
+    end = np.roll(corners, -1, axis=1).reshape(-1, 3)
+    r1, r0 = points[:, None] - start[None], (end - start)[None]
+    distance = np.linalg.norm(np.cross(r1, r0), axis=-1) / np.linalg.norm(r0, axis=-1)
+    smallest = distance.reshape(len(points), len(corners), 4).min(axis=0)
+    core = 0.5 * smallest                                  # above 0, below each distance
+    assert np.all(core > 0.0)
+    parts = {"point_part": np.ones(len(points), dtype=np.int64),
+             "ring_part": np.zeros(len(corners), dtype=np.int64)}
+    assert np.array_equal(induced_velocity(points, corners, gamma, core_m=core, **parts),
+                          induced_velocity(points, corners, gamma))
+    assert np.array_equal(ring_velocity(points, corners, core_m=core, **parts),
+                          ring_velocity(points, corners))
+
+
+def test_the_text_names_each_core_input_that_is_not_given():
+    points, corners, gamma, _ = _random_rings(17, points=4, rings=3)
+    with pytest.raises(hs.InvalidGeometry) as one:
+        induced_velocity(points, corners, gamma, point_part=np.zeros(4, dtype=np.int64),
+                         ring_part=np.zeros(3, dtype=np.int64))
+    assert "core_m is not given" in one.value.message
+    with pytest.raises(hs.InvalidGeometry) as two:
+        induced_velocity(points, corners, gamma, core_m=np.zeros((3, 4)))
+    assert "point_part and ring_part are not given" in two.value.message
+
+
+def test_wake_core_functions_refuse_a_strip_part_of_a_wrong_shape():
+    wake = _straight_rings([0.0, 0.1, 0.4], 10.0)
+    rows = np.stack((wake, wake - np.array([10.0, 0.0, 0.0])))
+    for bad in (np.array([0]), np.array([0, 0, 1]), np.zeros((2, 1), dtype=np.int64)):
+        with pytest.raises(hs.InvalidGeometry) as straight:
+            straight_wake_core(wake, bad, 1.0)
+        with pytest.raises(hs.InvalidGeometry) as by_row:
+            march_wake_core(rows, bad, 1.0)
+        assert straight.value.data["field"] == by_row.value.data["field"] == "strip_part"

@@ -37,9 +37,9 @@ def segment_velocity(
     circulation: (P, Q, 3). Biot-Savart, katz1991 Eq. 10.115.
 
     `core_m`: None, or the core radius in m of segment q at point p, an array that broadcasts to
-    (P, Q) (0: no core). A pair with a core and a distance `r` to the line below the radius
-    gets the solid-body core of `walree1999` §5.2, Fig. 5.20 (`_core_factor`). The other pairs
-    get the same floats as with no core.
+    (P, Q). A radius is 0 or more; a radius of 0 or less gives no core. A pair with a core and a
+    distance `r` to the line below the radius gets the solid-body core of `walree1999` §5.2,
+    Fig. 5.20 (`_core_factor`). The other pairs get the same floats as with no core.
     """
     p = np.asarray(points, dtype=np.float64)[:, None, :]
     a = np.asarray(start, dtype=np.float64)[None, :, :]
@@ -82,9 +82,10 @@ def _inside(
     radius: NDArray[np.float64],
     near: NDArray[np.bool_],
 ) -> NDArray[np.bool_]:
-    """The pairs in a core: the distance to the line `r = |r1 x r2| / |r0|` is below the core
-    radius, and the pair is not in the cut-off. A radius of 0 gives no pair."""
-    return (normal_2 < radius * radius * length_2) & ~near
+    """The pairs in a core: the radius is above 0, the distance to the line
+    `r = |r1 x r2| / |r0|` is below the radius, and the pair is not in the cut-off. A radius of
+    0 or less gives no pair (a radius is 0 or more; this is the guard of the kernel)."""
+    return (radius > 0.0) & (normal_2 < radius * radius * length_2) & ~near
 
 
 def _core_factor(
@@ -127,9 +128,10 @@ def _core_inputs(
         return None
     missing = [name for name, value in given.items() if value is None]
     if missing:
+        names = " and ".join(missing)
+        verb = "is" if len(missing) == 1 else "are"
         raise InvalidGeometry(
-            f"{site}: {', '.join(missing)} is not given; core_m, point_part and ring_part come "
-            "together",
+            f"{site}: {names} {verb} not given; core_m, point_part and ring_part come together",
             data={"field": missing[0], "value": None},
         )
     arrays = (
@@ -172,8 +174,9 @@ def ring_velocity(
     """Velocity at `points` (P, 3) of rings (Q, 4, 3) with unit circulation: (P, Q, 3).
 
     `core_m` (Q, 4): the core radius in m of segment k of each ring (corner k to corner
-    k + 1). `point_part` (P,) and `ring_part` (Q,): the segments of ring q have their core at
-    point p only when `point_part[p] != ring_part[q]`. The three come together or not at all.
+    k + 1), 0 or more (a radius of 0 or less gives no core). `point_part` (P,) and `ring_part`
+    (Q,): the segments of ring q have their core at point p only when
+    `point_part[p] != ring_part[q]`. The three come together or not at all.
     """
     ring = np.asarray(corners, dtype=np.float64)
     p = np.asarray(points, dtype=np.float64)
@@ -332,6 +335,18 @@ def _width_and_length(
     return width, length
 
 
+def _strip_part(strip_part: ArrayLike, strips: int, site: str) -> NDArray[np.int64]:
+    """`strip_part` as an array of shape (strips,); another shape is refused
+    (`InvalidGeometry`)."""
+    part = np.asarray(strip_part, dtype=np.int64)
+    if part.shape != (strips,):
+        raise InvalidGeometry(
+            f"{site}: strip_part has the shape {part.shape}, not {(strips,)}",
+            data={"field": "strip_part", "value": list(part.shape)},
+        )
+    return part
+
+
 def _trailing_core(
     width: NDArray[np.float64], strip_part: NDArray[np.int64], factor: float
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -363,10 +378,11 @@ def straight_wake_core(
     segment, as appropriate"); on a trailing line that two strips of one part share, the
     smaller of the two widths (item 5, no source). Segments 0 and 2 get 0: the leading segment
     is on the aft edge of the trailing-edge ring, and the far segment is far from all points
-    (item 6, no source). A ring of zero width gets 0.
+    (item 6, no source). A ring of zero width gets 0. A `strip_part` of a shape other than (S,)
+    is refused (`InvalidGeometry`).
     """
     corners = np.asarray(wake_corners, dtype=np.float64)
-    part = np.asarray(strip_part, dtype=np.int64)
+    part = _strip_part(strip_part, corners.shape[0], "straight wake core")
     width, _ = _width_and_length(corners)
     core = np.zeros(width.shape + (4,))
     core[:, 1], core[:, 3] = _trailing_core(width, part, factor)
@@ -386,10 +402,11 @@ def march_wake_core(
     share, the smaller of the two lengths (item 5, no source). Segment 0 of row j is on the
     line of rows j and j - 1; segment 0 of row 0 gets 0, it is on the aft edge of the
     trailing-edge ring (item 6, no source). Segment 2 of row j is on the line of rows j and
-    j + 1; the last row gets its own length. A ring of zero size gets 0.
+    j + 1; the last row gets its own length. A ring of zero size gets 0. A `strip_part` of a
+    shape other than (S,) is refused (`InvalidGeometry`).
     """
     rows = np.asarray(wake_rows, dtype=np.float64)
-    part = np.asarray(strip_part, dtype=np.int64)
+    part = _strip_part(strip_part, rows.shape[1], "march wake core")
     width, length = _width_and_length(rows)
     core = np.zeros(width.shape + (4,))
     core[..., 1], core[..., 3] = _trailing_core(width, part, factor)
@@ -407,17 +424,31 @@ def solve(inverse: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:
 
 
 def solve_steady(
-    geometry: Geometry, te_ring: ArrayLike, onset: ArrayLike, wake_corners: ArrayLike
+    geometry: Geometry,
+    te_ring: ArrayLike,
+    onset: ArrayLike,
+    wake_corners: ArrayLike,
+    *,
+    core_m: ArrayLike | None = None,
+    point_part: ArrayLike | None = None,
+    ring_part: ArrayLike | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
     `onset` (R, 3) is the fluid velocity relative to each collocation point without the
     induced part. Uses `geometry.normals` in the matrix and `geometry.normals_kinematic`
-    on the right-hand side."""
+    on the right-hand side.
+
+    The wake core (design 19.15): `core_m` (S, 4), the core radii of the wake rings
+    (`straight_wake_core`); `point_part` (R,), the part of each collocation point; `ring_part`
+    (S,), the part of each wake ring. The three come together or not at all (`ring_velocity`).
+    The bound rings have no core."""
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
-    wake = np.einsum(
-        "ksx,kx->ks", ring_velocity(geometry.collocation, wake_corners), geometry.normals
+    velocity = ring_velocity(
+        geometry.collocation, wake_corners, core_m=core_m, point_part=point_part,
+        ring_part=ring_part,
     )
+    wake = np.einsum("ksx,kx->ks", velocity, geometry.normals)
     # Add each wake column to the column of its trailing-edge ring. `np.add.at` adds each one
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
     np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake.T)

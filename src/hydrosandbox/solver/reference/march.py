@@ -22,6 +22,12 @@ The wake moves with the onset of the body motion only: no gust and no induced pa
 wake of `walree1999`; roll-up is for the particle wake of stage 2b). The aft corners of the
 trailing-edge rings use the same onset: `te_node + te_fraction * dt_s * onset_of_body(te_node)`.
 
+The wake core (design 19.15, `walree1999` §5.2): the wake segments have a solid-body core at
+the points of the other lifting parts (the collocation points of the right side and the segment
+middles of the loads). The radii come from `kernels.march_wake_core` on the wake rows of the
+step, after the rows of the step are made and cut; the right side and the loads of one step use
+the same radii. `wake_core` 0 gives no core.
+
 Wake ring corners: the corner order of `kernels.straight_wake`. The newest row is
 `[aft corner 3 now, aft corner 2 now, aft corner 2 of the last step, aft corner 3 of the last
 step]` (the corners of the last step after their move). Its leading segment runs opposite to
@@ -43,7 +49,12 @@ from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
-from hydrosandbox.solver.reference.kernels import assemble, induced_velocity, solve
+from hydrosandbox.solver.reference.kernels import (
+    assemble,
+    induced_velocity,
+    march_wake_core,
+    solve,
+)
 from hydrosandbox.solver.reference.loads import loads
 
 TE_FRACTION_RANGE = (0.2, 0.3)
@@ -136,10 +147,22 @@ def right_side(
     onset: NDArray[np.float64],
     wake_corners: NDArray[np.float64],
     wake_gamma: NDArray[np.float64],
+    *,
+    core_m: NDArray[np.float64] | None = None,
+    point_part: NDArray[np.int64] | None = None,
+    ring_part: NDArray[np.int64] | None = None,
 ) -> NDArray[np.float64]:
     """Phase `right_side` (`katz1991` Eq. 13.145): `-(onset . normals_kinematic + wake velocity
-    . normals)` at each collocation point, (R,). All wake rings are on the right side."""
-    wake = induced_velocity(geometry.collocation, wake_corners, wake_gamma)
+    . normals)` at each collocation point, (R,). All wake rings are on the right side.
+
+    The wake core (design 19.15): `core_m` (W, 4), the core radii of the wake rings
+    (`kernels.march_wake_core`); `point_part` (R,), the part of each collocation point;
+    `ring_part` (W,), the part of each wake ring. The three come together or not at all
+    (`kernels.induced_velocity`)."""
+    wake = induced_velocity(
+        geometry.collocation, wake_corners, wake_gamma, core_m=core_m, point_part=point_part,
+        ring_part=ring_part,
+    )
     return -(
         np.sum(onset * geometry.normals_kinematic, axis=1)
         + np.sum(wake * geometry.normals, axis=1)
@@ -202,6 +225,7 @@ def _checked(
     te_fraction: float,
     wake_length_m: float,
     density_kgm3: float,
+    wake_core: float,
     site: str,
 ) -> NDArray[np.float64]:
     """`inputs.nu` as an (N, 6) array, after the checks of the inputs of `march`."""
@@ -234,7 +258,24 @@ def _checked(
             field="te_fraction",
             value=fraction,
         )
+    check_wake_core(owner, wake_core, site)
     return nu
+
+
+def check_wake_core(owner: str, value: object, site: str) -> float:
+    """`value` as the core factor `delta_v` of design 19.15: a finite real number, 0 or more. A
+    value below 0 is refused (`InvalidDefinition`, with the field, the value and the site)."""
+    factor = check_real(owner, "wake_core", value, site)
+    if factor < 0.0:
+        raise refused(
+            owner,
+            f"wake_core={factor:g} is below 0; give 0 (no core) or more (walree1999 §5.2: "
+            "delta_v = 1.0)",
+            site,
+            field="wake_core",
+            value=factor,
+        )
+    return factor
 
 
 def _stopped_ranges(health: list[tuple[int, str]]) -> tuple[str, ...]:
@@ -271,6 +312,7 @@ def march(
     te_fraction: float,
     wake_length_m: float,
     density_kgm3: float,
+    wake_core: float,
 ) -> MarchOutput:
     """March the N steps of `inputs` at the time step `dt_s` (module docstring).
 
@@ -282,6 +324,9 @@ def march(
     `"step <n>: no wake, wake_length_m=<value> m is shorter than one wake row (said once for a
     run)"`.
 
+    `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
+    size of its wake element (design 19.15; `kernels.march_wake_core`). 0 gives no core.
+
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
     made, and `health` gets `"step <n>: no forward motion, no wake shed"`; consecutive such steps
     give one line `"steps <first> to <last>: no forward motion, no wake shed"`. A value that is
@@ -292,9 +337,12 @@ def march(
 
     Refused (`InvalidDefinition`): `nu` that is not (N, 6), `angles` with a length other than N,
     `dt_s` or `wake_length_m` or `density_kgm3` that is not > 0, `te_fraction` outside 0.2 to
-    0.3 (`katz1991` §13.12).
+    0.3 (`katz1991` §13.12), `wake_core` that is not a finite number of 0 or more.
     """
-    nu_all = _checked(inputs, dt_s, te_fraction, wake_length_m, density_kgm3, caller_site())
+    nu_all = _checked(
+        inputs, dt_s, te_fraction, wake_length_m, density_kgm3, wake_core, caller_site()
+    )
+    factor = float(wake_core)
     steps = len(nu_all)
     strips = len(layout.te_ring)
     te_ring = layout.te_ring
@@ -378,6 +426,11 @@ def march(
             wake_rows, wake_row_gamma = wake_rows[: far[0]], wake_row_gamma[: far[0]]
         wake_corners = wake_rows.reshape(-1, 4, 3)
         wake_gamma = wake_row_gamma.reshape(-1)
+        # The wake core: the radii of the rows of this step; wake ring w is of strip w % S.
+        wake_core_m = wake_part = None
+        if factor > 0.0:
+            wake_core_m = march_wake_core(wake_rows, layout.strip_part, factor).reshape(-1, 4)
+            wake_part = np.tile(layout.strip_part, len(wake_rows))
 
         # 3. assemble
         corners = moved.corners.copy()
@@ -397,7 +450,11 @@ def march(
             key = (joints, offset)
 
         # 4. right_side; 5. solve
-        gamma = solve(inverse, right_side(step_geometry, onset, wake_corners, wake_gamma))
+        right = right_side(
+            step_geometry, onset, wake_corners, wake_gamma, core_m=wake_core_m,
+            point_part=None if wake_core_m is None else layout.ring_part, ring_part=wake_part,
+        )
+        gamma = solve(inverse, right)
         if _not_finite(gamma):
             health.append((n, "fault, not a number in gamma"))
             break
@@ -407,7 +464,8 @@ def march(
         # A load that overflows is the fault line below, not a NumPy warning.
         with np.errstate(over="ignore", invalid="ignore"):
             out = loads(layout, step_geometry, gamma, gamma_rate, onset_at, wake_corners,
-                        wake_gamma, density_kgm3, middle_velocity=middle_velocity)
+                        wake_gamma, density_kgm3, middle_velocity=middle_velocity,
+                        wake_core_m=wake_core_m)
         if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
             health.append((n, "fault, not a number in the loads"))
             break

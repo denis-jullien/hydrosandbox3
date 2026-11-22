@@ -10,13 +10,16 @@ from helpers import wing_layout as _wing_layout
 
 import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.reference.kernels import WAKE_CORE
 from hydrosandbox.solver.reference.march import MarchInput, collocation_onset, march
 
 # dt = c / (N U) for chord 0.1 m, 4 rings, 6 m/s (walree1999 eq. 5.2)
 DT = 0.1 / (4 * 6.0)
-SETTINGS = {"dt_s": DT, "te_fraction": 0.25, "wake_length_m": 5.0, "density_kgm3": 1025.0}
+SETTINGS = {"dt_s": DT, "te_fraction": 0.25, "wake_length_m": 5.0, "density_kgm3": 1025.0,
+            "wake_core": WAKE_CORE}
 SETTINGS_LONG = {**SETTINGS, "wake_length_m": 20.0}
-SETTINGS_BOAT = {"dt_s": 0.005, "te_fraction": 0.25, "wake_length_m": 3.0, "density_kgm3": 1025.0}
+SETTINGS_BOAT = {"dt_s": 0.005, "te_fraction": 0.25, "wake_length_m": 3.0, "density_kgm3": 1025.0,
+                 "wake_core": WAKE_CORE}
 
 
 def test_first_step_has_no_wake_and_second_step_sheds_the_last_circulation():
@@ -57,7 +60,7 @@ def test_lift_after_an_impulsive_start_grows_from_about_half_the_steady_lift():
     lay = _wing_layout(2000.0, 0.1, 8, 1)
     alpha, speed, rho = np.deg2rad(1.0), 6.0, 1025.0
     out = march(lay, _straight(8 * 10, speed, alpha), dt_s=0.1 / (8 * speed), te_fraction=0.25,
-                wake_length_m=20.0, density_kgm3=rho)
+                wake_length_m=20.0, density_kgm3=rho, wake_core=WAKE_CORE)
     lift = -out.part_wrench[:, 0, 2] * np.cos(alpha) + out.part_wrench[:, 0, 0] * np.sin(alpha)
     ratio = lift / (np.pi * rho * speed**2 * 0.1 * np.sin(alpha) * 200.0)
     assert 0.45 < ratio[4] < 0.75            # after half a chord of travel
@@ -114,7 +117,7 @@ def test_a_wake_shorter_than_one_row_gives_one_health_line():
 def test_wake_longer_than_the_limit_is_dropped():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     out = march(lay, _straight(60, 6.0, 0.05), dt_s=DT, te_fraction=0.25,
-                wake_length_m=0.3, density_kgm3=1025.0)
+                wake_length_m=0.3, density_kgm3=1025.0, wake_core=WAKE_CORE)
     assert out.wake_corners[:, :, 0].min() > lay.te_nodes[:, :, 0].min() - 0.3 - 2 * 6.0 * DT
 
 
@@ -212,7 +215,7 @@ def test_a_gust_changes_the_onset_on_the_foil_and_does_not_move_the_wake():
     lay = _wing_layout(2000.0, 0.1, 8, 1)
     speed, a, steps = 6.0, 0.01, 80
     settings = {"dt_s": 0.1 / (8 * speed), "te_fraction": 0.25, "wake_length_m": 20.0,
-                "density_kgm3": 1025.0}
+                "density_kgm3": 1025.0, "wake_core": WAKE_CORE}
     w = speed * np.sin(a)
 
     def gust(points, time_s):
@@ -318,6 +321,8 @@ def test_not_a_number_in_angles_or_in_gamma_and_a_singular_matrix_stop_the_march
         ({"te_fraction": 0.35}, "te_fraction"),
         ({"te_fraction": 0.1}, "te_fraction"),
         ({"wake_length_m": -1.0}, "wake_length_m"),
+        ({"wake_core": -0.5}, "wake_core"),
+        ({"wake_core": float("nan")}, "wake_core"),
     ],
 )
 def test_wrong_inputs_of_the_march_are_refused(change, field):
@@ -335,3 +340,47 @@ def test_march_output_arrays_are_read_only():
     out = march(lay, _straight(3, 6.0, 0.05), **SETTINGS)
     for name in ("time_s", "gamma", "part_wrench", "strip_force_n", "wake_corners", "wake_gamma"):
         assert not getattr(out, name).flags.writeable, name
+
+
+# Stage 2b, the wake core (design 19.15).
+
+
+def _two_part_layout():
+    """The reference boat with `least_strips` 4 on the front foil and on the elevator (8 and 4
+    strips; 71 rings): the elevator is in the wake of the front foil."""
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    plan = plan.with_(vessel.parts.front_foil, least_strips=4)
+    plan = plan.with_(vessel.parts.elevator, least_strips=4)
+    return vessel, layout(vessel, hs.mesh(vessel, plan))
+
+
+def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
+    vessel, lay = _two_part_layout()
+    elevator = lay.part_names.index(vessel.parts.elevator.name)
+    inputs = MarchInput(np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (30, 1)), ({},) * 30, None)
+    plain = march(lay, inputs, **{**SETTINGS_BOAT, "wake_core": 0.0})
+    cored = march(lay, inputs, **{**SETTINGS_BOAT, "wake_core": 1.0})
+    # the module (the package attribute `march` is the function)
+    march_module = importlib.import_module("hydrosandbox.solver.reference.march")
+    real = march_module.march_wake_core
+    monkeypatch.setattr(march_module, "march_wake_core",
+                        lambda rows, part, factor: np.zeros_like(real(rows, part, factor)))
+    zero_radii = march(lay, inputs, **{**SETTINGS_BOAT, "wake_core": 1.0})
+    assert np.array_equal(zero_radii.part_wrench, plain.part_wrench)
+    assert np.array_equal(zero_radii.gamma, plain.gamma)
+    # By step 29 the wake of the front foil (0.78 m ahead) reaches the elevator (0.03 m a step).
+    assert abs(cored.part_wrench[-1, elevator, 2] - plain.part_wrench[-1, elevator, 2]) > 1e-3
+
+
+def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core():
+    # Design 19.15, item 6: the newest row has no core on its leading segment, also in a step
+    # that sheds no row.
+    _, lay = _two_part_layout()
+    nu = np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (20, 1))
+    nu[5:9, 0] = 0.0
+    out = march(lay, MarchInput(nu, ({},) * 20, None), **SETTINGS_BOAT)
+    assert out.health == ("steps 5 to 8: no forward motion, no wake shed",)
+    assert out.part_wrench.shape[0] == 20
+    assert np.all(np.isfinite(out.part_wrench)) and np.all(np.isfinite(out.gamma))

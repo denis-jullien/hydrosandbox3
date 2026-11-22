@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 
 from hydrosandbox._checks import check_positive, check_real, check_type, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.solver.reference.march import TE_FRACTION_RANGE
+from hydrosandbox.solver.reference.kernels import WAKE_CORE
+from hydrosandbox.solver.reference.march import TE_FRACTION_RANGE, check_wake_core
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,10 @@ class Lattice:
       boat (lattice 0.776 m, part 0.8 m), 1.78 for a part of four strips, 1.60 for two strips
       and 1.33 for one strip (two free tips at 0.25). A captive case uses a straight wake of
       100 lattice spans in its place.
+    - `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
+      size of its wake element (design 19.15): the wake segments have a solid-body core at the
+      points of the other lifting parts. Default 1.0, the practical value of the source
+      (`kernels.WAKE_CORE`). 0 gives no core; a value below 0 is refused.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage
@@ -34,6 +39,7 @@ class Lattice:
     # and a value below 0.2 is outside the source.
     te_fraction: float = 0.2
     wake_length_m: float | None = None
+    wake_core: float = WAKE_CORE
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -53,6 +59,7 @@ class Lattice:
         if self.wake_length_m is not None:
             length = check_positive(owner, "wake_length_m", self.wake_length_m, site)
             object.__setattr__(self, "wake_length_m", length)
+        object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
 
 
 @dataclass(frozen=True)

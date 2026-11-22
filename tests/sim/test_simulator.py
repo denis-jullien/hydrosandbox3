@@ -1,3 +1,4 @@
+import importlib
 from functools import cache
 from pathlib import Path
 
@@ -324,3 +325,96 @@ def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
                    flaps=vessel.parts.front_foil.flaps)
     np.testing.assert_array_equal(out.loads.of(same).wrench_body,
                                   out.loads.of(vessel.parts.front_foil).wrench_body)
+
+
+# Stage 2b, the wake core (design 19.15).
+
+
+def test_lattice_wake_core_is_delta_v_of_the_source_and_refuses_a_value_below_zero():
+    assert hs.Lattice().wake_core == 1.0                    # walree1999 §5.2: delta_v = 1.0
+    assert hs.Lattice(wake_core=0).wake_core == 0.0         # no core: the law before
+    for bad in (-0.5, float("nan"), float("inf")):
+        with pytest.raises(hs.InvalidDefinition) as caught:
+            hs.Lattice(wake_core=bad)
+        assert caught.value.data["field"] == "wake_core"
+        assert "test_simulator.py" in caught.value.message
+    with pytest.raises(hs.InvalidDefinition) as negative:
+        hs.Lattice(wake_core=-0.5)
+    assert negative.value.data["value"] == -0.5
+    doc = hs.to_document(hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.5)))
+    assert doc["model"]["wake_core"] == 0.5
+    assert hs.from_document(doc).model.wake_core == 0.5
+
+
+def test_two_configurations_that_differ_in_wake_core_only_have_different_identities():
+    vessel, mesh = _reference_mesh()
+    with_core = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    without = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
+    assert with_core.id != without.id
+    assert "wake_core" in " ".join(hs.compare(with_core.document(), without.document()))
+
+
+def test_one_part_gives_the_same_result_for_each_wake_core():
+    # Design 19.15, item 3: the wake of a part has no core on its own points, so a lifting part
+    # alone gives the same floats for each delta_v.
+    vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=8, speed_ms=6.0)
+    mesh = hs.mesh(vessel, plan)
+    motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.3}
+    captive, prescribed = [], []
+    for factor in (0.0, 1.0, 2.0):
+        sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=factor)))
+        captive.append(sim.captive(motion))
+        prescribed.append(sim.prescribed(hs.Prescribed(motion, duration_s=19 * plan.dt_s)))
+    assert prescribed[0].time_s is not None and len(prescribed[0].time_s) == 20
+    for runs in (captive, prescribed):
+        for other in runs[1:]:
+            assert np.array_equal(other.total_wrench_body, runs[0].total_wrench_body)
+            assert np.array_equal(other.fields.gamma, runs[0].fields.gamma)
+
+
+def test_prescribed_gives_the_wake_core_of_the_configuration_to_the_march(monkeypatch):
+    sim_module = importlib.import_module("hydrosandbox.sim.simulator")
+    real, seen = sim_module.march, []
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs["wake_core"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sim_module, "march", spy)
+    vessel, mesh = _reference_mesh()
+    case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.005)
+    for factor in (0.0, 1.5):
+        hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=factor))).prescribed(case)
+    assert seen == [0.0, 1.5]
+
+
+# The settings of the reference boat case of `scripts/validate_stage2a.py` (`BOAT_DT_S`,
+# `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`): a test does not import the script.
+BOAT_DT_S = 0.005
+BOAT_SPEED_MS = 6.0
+BOAT_SPEED_RANGE_MS = (4.0, 10.0)
+
+
+def _elevator_fz(front_strips, wake_core):
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
+                                  speed_range_ms=BOAT_SPEED_RANGE_MS)
+    plan = plan.with_(vessel.parts.front_foil, least_strips=front_strips)
+    plan = plan.with_(vessel.parts.elevator, least_strips=16)
+    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=wake_core))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), config)
+    out = sim.captive({hs.flight.surge: BOAT_SPEED_MS})
+    return float(out.loads.of(vessel.parts.elevator).wrench_body[2])
+
+
+def test_the_elevator_load_of_the_reference_boat_holds_when_the_front_foil_strips_change():
+    # Design 19.15, "What it gives": captive at 6 m/s, 12, 16 and 20 strips on the front foil and
+    # 16 on the elevator. The values are those of the prototype (with the core) and of `main`
+    # (with no core). The band of 1.5 % has no source: it pins the measured spread of 0.8 %.
+    strips = (12, 16, 20)
+    cored = np.array([_elevator_fz(m, 1.0) for m in strips])
+    plain = np.array([_elevator_fz(m, 0.0) for m in strips])
+    assert np.all(np.abs(cored / cored.mean() - 1.0) <= 0.015), cored
+    np.testing.assert_allclose(cored, [74.82, 75.27, 75.40], rtol=0.0, atol=0.5)
+    np.testing.assert_allclose(plain, [65.81, 55.88, 57.27], rtol=0.0, atol=0.05)
+    assert np.ptp(plain) / plain.mean() > 0.10, plain

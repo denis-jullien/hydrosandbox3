@@ -7,10 +7,13 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   the body origin, of 100 times the largest span of the lattice of a lifting part
   (`largest_span_m`; a geometric margin: the
   downwash of the far end of a horseshoe of span b at the distance L is of the order (b / L)^2
-  of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`.
+  of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`. The
+  trailing segments of the wake have the core of `Lattice.wake_core` at the points of the other
+  lifting parts (`kernels.straight_wake_core`, design 19.15).
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
-  `Lattice.wake_length_m`, or `default_wake_length_m` when it is None.
+  `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
+  is `Lattice.wake_core`.
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ from hydrosandbox.handles import Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
 from hydrosandbox.solver.layout import Geometry, Layout, layout
-from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
+from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake, straight_wake_core
 from hydrosandbox.solver.reference.loads import loads
 from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
 from hydrosandbox.units import angle_rad
@@ -194,10 +197,18 @@ class Simulator:
         wake = straight_wake(
             geometry, lay.te_ring, -nu[:3], STRAIGHT_WAKE_SPANS * self._span_m
         )
-        gamma = solve_steady(geometry, lay.te_ring, onset_at(geometry.collocation), wake)
+        factor = self._config.model.wake_core
+        wake_core_m = (
+            straight_wake_core(wake, lay.strip_part, factor) if factor > 0.0 else None
+        )
+        gamma = solve_steady(
+            geometry, lay.te_ring, onset_at(geometry.collocation), wake, core_m=wake_core_m,
+            point_part=None if wake_core_m is None else lay.ring_part,
+            ring_part=None if wake_core_m is None else lay.strip_part,
+        )
         out = loads(
             lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
-            self._config.density_kgm3,
+            self._config.density_kgm3, wake_core_m=wake_core_m,
         )
         elapsed = time.perf_counter() - start
         health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
@@ -253,6 +264,7 @@ class Simulator:
             te_fraction=model.te_fraction,
             wake_length_m=wake_length,
             density_kgm3=config.density_kgm3,
+            wake_core=model.wake_core,
         )
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)

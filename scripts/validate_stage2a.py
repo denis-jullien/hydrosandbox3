@@ -578,15 +578,16 @@ def _flap_start(
     lift over the steady lift, its added-mass part (`rho dgamma/dt A n`, `loads.loads`), the sum
     of the bound circulation and of the wake circulation at each step from step 1. The march
     must give the lift of the `prescribed` run (`lift`, steps 0 to `FLAP_START_STEPS`)."""
-    sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan),
-                   hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3))
+    config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3)
+    sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config)
     lay, dt = sim.layout, plan.dt_s
     steps = FLAP_START_STEPS + 1
     angles = tuple({vessel.parts.flap.angle: FLAP_ANGLE_RAD if n >= 1 else 0.0}
                    for n in range(steps))
     nu = np.tile([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
     settings = {"dt_s": dt, "te_fraction": TE_FRACTION,
-                "wake_length_m": STAND_IN_WAKE_CHORDS * CHORD_M, "density_kgm3": DENSITY_KGM3}
+                "wake_length_m": STAND_IN_WAKE_CHORDS * CHORD_M, "density_kgm3": DENSITY_KGM3,
+                "wake_core": config.model.wake_core}
     runs = [solver_march(lay, MarchInput(nu[:n], angles[:n], None), **settings)
             for n in range(2, steps + 1)]
     out = runs[-1]
