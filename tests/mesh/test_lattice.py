@@ -592,6 +592,25 @@ def test_the_short_end_rule_gives_a_symmetric_part_symmetric_stations():
     assert np.allclose(lat.eta, 1.0 - lat.eta[::-1], rtol=0.0, atol=1e-12)
 
 
+# Review of task 2, item 1: at an exact tie the two end segments of a symmetric part differ by
+# round-off (`a` against `1 - (1 - a)`). The comparisons of a width with a limit use the relative
+# tolerance `WIDTH_TOLERANCE`: a width within it of a limit is at the limit.
+
+@pytest.mark.parametrize("least_strips", [1, 4, 8, 16])
+@pytest.mark.parametrize("a, aspect", [(0.037500000000000006, 1.2), (0.05, 1.6)])  # a: 0.0375 + 1 ulp
+def test_a_tie_at_a_limit_gives_symmetric_and_mirrored_stations(a, aspect, least_strips):
+    plan = hs.PartPlan(chordwise=4, max_ring_aspect=aspect, least_strips=least_strips)
+    lat = lattice(straight(flaps=(a_flap(a, 1.0 - a),)), plan)
+    assert np.allclose(lat.eta, 1.0 - lat.eta[::-1], rtol=0.0, atol=1e-12)
+    other = lattice(straight(y=(0.5, -0.5), flaps=(a_flap(a, 1.0 - a),)), plan)
+    assert np.allclose(lat.eta, 1.0 - other.eta[::-1], rtol=0.0, atol=1e-12)
+    # Flap ends a and 1.1 a from the two tips, and the same part listed from starboard to port.
+    one = lattice(straight(flaps=(a_flap(a, 1.0 - 1.1 * a),)), plan)
+    two = lattice(straight(y=(0.5, -0.5), flaps=(a_flap(1.1 * a, 1.0 - a),)), plan)
+    assert one.eta.size == two.eta.size
+    assert np.allclose(one.eta, 1.0 - two.eta[::-1], rtol=0.0, atol=1e-12)
+
+
 def test_the_short_end_rule_gives_a_part_listed_in_the_other_order_the_mirrored_stations():
     # Flap ends 0.01 and 0.011 from the two tips; the same part listed from starboard to port.
     plan = hs.PartPlan(chordwise=4, max_ring_aspect=1.4, least_strips=1)

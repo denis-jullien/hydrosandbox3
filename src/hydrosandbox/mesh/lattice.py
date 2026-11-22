@@ -56,6 +56,7 @@ layout (so the layout does not depend on the order of the sections). A flap that
 refused.
 
 The two mesh guards of the layout, `KINK_RAD` and `MIN_WIDTH_FRACTION`, have no source.
+`WIDTH_TOLERANCE` is a numerical guard against round-off when a width is compared with a limit.
 """
 
 from __future__ import annotations
@@ -91,7 +92,20 @@ degrees; the root of a wing with 45 degrees of sweep turns by 90 degrees."""
 MIN_WIDTH_FRACTION = 0.1
 """The least ring width over the mean ring chord: the limit of the gate `ring_min_width` and of
 the short end segment rule (design 19.13, item 4). A first setting of a mesh guard, not physics,
-with no source in the corpus."""
+with no source in the corpus.
+
+The two do not measure the same width. The short end rule measures the rest strip along the
+leading-edge line; the gate `ring_min_width` measures the mean of the two spanwise sides of each
+ring (`ring_widths_m`). So in a narrow band of cases (the aft sides of the rings of the rest strip
+shorter than its leading-edge side) a rest strip that the rule keeps fails the gate, and the gate
+gives the text of the hard points that are too close."""
+
+WIDTH_TOLERANCE = 1e-9
+"""The relative tolerance of the strip layout when it compares a width with a limit: a width
+within this fraction of a limit is at the limit (`_strip_count`, `_short_ends`). A numerical guard
+against round-off, not physics, with no source: the two end segments of a symmetric part can
+differ by round-off (`a` against `1 - (1 - a)`), and without the guard the two ends of the part
+then get different layouts."""
 
 STRIP_LIMIT = 2000
 """The largest number of spanwise strips of one part. A first setting of a mesh guard, not
@@ -337,9 +351,9 @@ def _short_ends(
         start_eta, end_eta = segments[end][:2]
         length_m = (end_eta - start_eta) * span_m
         next_m = widths[after] * span_m
-        if length_m >= (1.0 + inset) * next_m:
+        if length_m >= (1.0 + inset) * next_m * (1.0 - WIDTH_TOLERANCE):
             continue
-        if length_m - inset * next_m < least_m:
+        if length_m - inset * next_m < least_m * (1.0 - WIDTH_TOLERANCE):
             out.add(point)
         else:
             short[side] = True
@@ -427,10 +441,11 @@ def _strip_count(estimate: int, length_m: float, widest_m: float, free: float) -
     strip widths.
 
     The width falls as the count grows, so the smallest count is the first one that meets the
-    limit in a short window around the estimate.
+    limit in a short window around the estimate. A width within `WIDTH_TOLERANCE` of the limit is
+    at the limit.
     """
     count = max(1, estimate - 2)
-    while count < estimate + 3 and length_m / (count + free) > widest_m:
+    while count < estimate + 3 and length_m / (count + free) > widest_m * (1.0 + WIDTH_TOLERANCE):
         count += 1
     return count
 
