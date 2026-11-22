@@ -231,5 +231,18 @@ def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
         # The end loops are the loops of the first and the last section, leading-edge point (upper
         # k = 0, the smallest x of the airfoil) included.
         assert np.allclose(loops[[0, -1]], sections[[0, -1]], rtol=0.0, atol=1e-12), part.name
-        assert np.allclose(loops[[0, -1], 20], sections[[0, -1], 20], rtol=0.0, atol=1e-12)
         assert np.allclose(loops[1:-1, 0], lat.nodes[:, -1], atol=1e-9)      # the inner loops at the lattice stations
+
+
+def test_a_tip_inset_below_the_same_eta_limit_moves_the_end_stations_onto_the_tips():
+    v = hs.reference_boat()
+    part = v.parts.front_foil
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    made = hs.mesh_unchecked(v, plan.with_(part, tip_inset=1e-12))
+    lat = made.of(part)
+    assert 0.0 < lat.eta[0] < 1e-9 and 0.0 < 1.0 - lat.eta[-1] < 1e-9
+    loops = made.loft_of(part).points.reshape(-1, 40, 3)
+    assert loops.shape[0] == lat.eta.size                                 # no band of zero width
+    assert np.all(np.linalg.norm(np.diff(loops[:, 0], axis=0), axis=-1) > 1e-3)
+    sections = loft(part, around=40).points.reshape(-1, 40, 3)
+    assert np.allclose(loops[[0, -1]], sections[[0, -1]], rtol=0.0, atol=1e-12)

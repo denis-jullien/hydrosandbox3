@@ -109,7 +109,7 @@ SOLIDS = {
                       declared_at=SITE),
 }
 
-TIP_INSET = 0.005
+END_STATION_INSET = 0.005
 """The end stations of a foil are this fraction of its span inside each tip: a plane through
 the rounded tip cuts nothing (kitefoil.py:70-76, `WING_STATION_INSET`)."""
 
@@ -227,8 +227,9 @@ def _span_m(name: str) -> float:
 
 
 def _tip_y(name: str) -> float:
-    """The y of the starboard end station of a foil: `TIP_INSET` of the span inside the tip."""
-    return SOLIDS[name].bbox_max_m[1] - TIP_INSET * _span_m(name)
+    """The y of the starboard end station of a foil: `END_STATION_INSET` of the span inside the
+    tip."""
+    return SOLIDS[name].bbox_max_m[1] - END_STATION_INSET * _span_m(name)
 
 
 def _full_span(half: tuple[float, ...]) -> tuple[float, ...]:
@@ -404,8 +405,9 @@ def import_report(
     notes = [
         (
             "Not imported: the board plate at the top of the mast (z above -0.9000 m); the "
-            f"rounded tips of the two foils outside the end stations ({TIP_INSET:g} of the span "
-            "inside each tip); the board and the rider (not in the file). The uncovered "
+            "rounded tips of the two foils outside the end stations "
+            f"({END_STATION_INSET:g} of the span inside each tip); the board and the rider (not "
+            "in the file). The uncovered "
             "distance of each part (CAD points outside its end section planes) measures what "
             "is left out; no gate judges it."
         ),

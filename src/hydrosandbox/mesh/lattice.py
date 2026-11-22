@@ -27,13 +27,14 @@ flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to th
 
 Spanwise edges (`walree1999` §2.5, after Hough 1976; design 19.11, item 1a): break points at the
 sections and at the flap ends. Each end of the part (`eta` 0 and 1, the first and the last
-section) is a free tip. In each segment between two break points the strips have one width. A
+section) is a free tip when the part plan has `tip_inset` above 0; `MeshPlan.for_vessel` gives
+0.25 to a foil and 0 to a strut, whose ends are at the hull or the water surface and at a foil
+(design 19.11, item 1a). In each segment between two break points the strips have one width. A
 segment of length `L` with `n` strips and `t` free tips (0, 1 or 2) has the strip width
 `w = L / (n + t * tip_inset)`; `n` is the smallest count, 1 or more, for which `w` is not wider
 than `max_ring_aspect` times the mean ring chord of the part. At a free tip the outermost ring
 edge is `tip_inset * w` inside the tip: the free tip width of the source. A break point inside
-the span is a ring edge. An end at a junction (the foot of a strut on a foil) is also a free tip:
-the inset opens a gap of `tip_inset` strips there (design 19.11, item 1a, limits).
+the span is a ring edge.
 """
 
 from __future__ import annotations
@@ -209,9 +210,10 @@ def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDA
         _strip_estimate((end - start) * span_m / widest_m - fore - aft)
         for start, end, fore, aft in segments
     ]
-    # The estimates can be high by round-off; a sum far above the limit needs no exact count.
+    # An estimate can be one count high by round-off (`_strip_count` finds the exact count); a
+    # sum far above the limit needs no exact count.
     counts: list[int] = []
-    if sum(estimates) <= STRIP_LIMIT + 4 * len(segments):
+    if sum(estimates) <= STRIP_LIMIT + len(segments):
         counts = [
             _strip_count(int(estimate), (end - start) * span_m, widest_m, fore + aft)
             for (start, end, fore, aft), estimate in zip(segments, estimates, strict=True)

@@ -153,11 +153,16 @@ def mesh_unchecked(
 def _loft_eta(lat: LatticeMesh) -> NDArray[np.float64]:
     """The loft stations of a lifting part: the lattice stations and the two tips. With a tip
     inset the lattice ends inside each tip; the loft keeps the full span (design 19.11,
-    item 1a)."""
-    eta = lat.eta
-    if eta[0] > SAME_ETA:
+    item 1a). An end station nearer than `SAME_ETA` to its tip is moved onto the tip, so that
+    the loft has no band of zero width."""
+    eta = lat.eta.copy()
+    if eta[0] <= SAME_ETA:
+        eta[0] = 0.0
+    else:
         eta = np.concatenate(([0.0], eta))
-    if eta[-1] < 1.0 - SAME_ETA:
+    if eta[-1] >= 1.0 - SAME_ETA:
+        eta[-1] = 1.0
+    else:
         eta = np.concatenate((eta, [1.0]))
     return eta
 
