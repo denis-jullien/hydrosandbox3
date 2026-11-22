@@ -1968,3 +1968,158 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
   particle wake, the conversion and the regularised bound vorticity; the particle-spacing study;
   the flow-step time of the MiniPOC. A record case with leeway (struts that carry load) and the
   junction model come before a free flight with leeway is read as a result.
+
+### 19.17 Decisions of 2026-11-23: the open items of 19.16 (Denis: "ok do open items")
+
+Each open item of 19.16 was measured before a rule was written. The measures are prototypes
+(scripts in `~/claude-scratch/2026-11-22/open-items/`, the project code with patches of the
+script; not in the record). The plan `docs/superpowers/plans/2026-11-23-junction-loads.md` puts
+the rules in the code and the numbers in the record. This section is the specification of that
+plan. Three rules are new (A, B and C); rule C has no source.
+
+**What was measured.**
+
+1. *The leeway case is a force between the strut and the foil.* Reference boat captive at surge
+   6 m/s, with and without a sway of 0.5 m/s, the code of 19.16:
+
+   | Mesh | Front foil dFz (N) | Front strut Fz (N) | Sum of the two, change (N) |
+   |---|---|---|---|
+   | Default plan (M 16) | -82.43 | +70.89 | -11.54 |
+   | M 64, struts 8 times finer | -75.10 | +62.96 | -12.14 |
+
+   The strut is a vertical lattice: the pressure force of a thin vertical surface has no
+   vertical component. All of its +70.89 N comes from the velocity that the bound rings of the
+   foil induce at the middles of the foot segments of the strut; the foil gets -76.85 N from
+   the bound rings of the strut. The foot segments of the strut are 0.99 mm to 2.2 mm from the
+   chordwise segments of the foil at the junction station (the strut ends at z = 0.444 m, the
+   mean surface of the foil is at 0.445 m to 0.451 m). The two segment sets are one physical
+   line (the junction); the lattice has them as two lines, and the force of each on the other
+   goes as 1 / distance. So the "13 % to 14 %" of 19.16 is not a lift of the craft: it is this
+   pair of forces.
+2. *A flat T-foil as the reference.* Foil: span 0.8 m, chord 0.1 m, NACA 0012, 16 strips, 4
+   chordwise rings, at z = 0.45 m. Strut: same chord and leading edge, 4 chordwise rings, 8
+   strips (rules A and B below), from z = 0 to the foil. Surge 6 m/s, heave 0.2 m/s, sway 0.5
+   m/s. With no gap the foot segments are on the junction segments of the foil, and the
+   lattice gives no velocity from one on the other (the cut-off of a point on a line): this
+   case needs no rule and is the reference.
+
+   | Case | Foil dFz with sway (N) | Strut Fz (N) | Sum Fz (N) |
+   |---|---|---|---|
+   | No gap, code | -6.490 | -0.026 | -231.403 |
+   | Gap 2 mm, code | -56.326 | +49.963 | -231.251 |
+   | Gap 2 mm, rule C | -6.692 | +0.291 | -231.289 |
+
+   With a gap of 1 mm and 5 mm the code gives a strut Fz of +104.4 N and +17.2 N: the split
+   goes as 1 / gap, and the sum does not move (-6.44 N and -6.12 N of change with the sway
+   against -6.52 N). The sum is right in the code; the split between the parts is wrong.
+3. *The aft T of the reference boat has no gap* (the rudder ends in the plane of the flat
+   elevator, with the same chordwise nodes): rudder Fz 0.13 N with the sway. It agrees with 2.
+4. *The side force of a strut against its strip count.* Reference boat, sway 0.5 m/s, front
+   strut Fy with 4, 7, 14 and 27 strips (loads with rule C): -325.6, -317.7, -310.5, -305.4 N
+   with no free tip width (the rule of 19.11, item 1a), and -301.9, -304.2, -303.7, -301.8 N
+   with a free tip width of 0.25 at the top end only. The top end of a strut is a free tip in this solver (no
+   free surface). The foot stays with no inset, so the gate `junction_clearance` sees it.
+5. *The MiniPOC rudder side force is the strip count of the rudder.* Saved plan, one group of
+   parts 8 times finer and the others as saved: rudders finer 48.4 N to 40.4 N; front foil
+   finer 46.9 N; struts finer 47.6 N; elevators finer 48.4 N. The rudder has 3 strips at the
+   saved plan (`least_strips` 1 for a strut, a ruling of 19.13 with no source). With rules A
+   and B (8 strips): 39.71 N; all parts 8 times finer: 38.5 N to 38.8 N.
+6. *The MiniPOC elevator load is the strip count of the front foil.* Elevator Fz -11.15 N at
+   the saved plan; front foil 2, 4 and 8 times finer (the others as saved): -11.21, -12.31,
+   -12.37 N; elevators 8 times finer: -11.47 N; all 8 times finer: -12.62 N. The elevators are
+   in the wake of 4 strips of the front foil.
+7. *The entry step* (an estimate from the heave law of item 9, not a measure): when the first
+   wake row reaches the elevator (0.117 s) the body has moved 33 mm in heave, so the start
+   vortex passes about 33 mm from the elevator plane. The core radius of that line is 15 mm
+   (half of `U dt`). The step is the start vortex of an impulsive start outside its core.
+8. *Sources.* `walree1999` eq. 2.65 to 2.67 and 4.63 to 4.65 give the Kutta-Joukowski force
+   on the bound vortex of each element with the velocity at its centre; "regularized" in eq.
+   2.66 is in the steady method, before the core of §5.2, and reads as the removal of the
+   self-induced velocity. No text says that the core of §5.2 is used at the bound vortex
+   positions. `willis2006` §4.1: a wake that does not align with the body "will act as a
+   strong vortex". `ortega2010` §5.3 and §6.2 use no matching panels at a wing-body junction
+   of a panel method. No source in the corpus gives a rule for the force at a junction of two
+   lattices.
+
+**Rule A: the free tip width is at free ends only** (the mesh; replaces 19.11 item 1a).
+An end of a part is a junction end when its end section station touches a section station of
+another lifting part (the distance rule of `hydrosandbox.mesh.junctions` with
+`JUNCTION_FRACTION` times the chord of the end section). A junction end gets no free tip
+width and no short end rule. Each other end is a free tip and gets `tip_inset` strip widths
+(`walree1999` §2.5, after Hough 1976). `MeshPlan.for_vessel` gives `tip_inset` 0.25 to each
+part, strut or foil.
+
+**Rule B: a strut gets `least_strips` 8** from `MeshPlan.for_vessel` (was 1). Reason:
+`walree1999` §3.2 asks for M = 16 across the span of a foil; a strut that stands on a foil is
+one half of a foil with its image in that foil. The reading "one half" is of this design. A
+plan document written before keeps its value.
+
+**Rule C: the junction core of the loads** (no source; the reference is the flat T of 2).
+
+1. At the middle of a bound segment (a load point), a bound segment of a ring of *another*
+   lifting part has the solid-body core of 19.15 item 1. The segments of the same part, and
+   all segments at the collocation points, have no such core: the circulation does not change.
+2. Radius of a segment of a bound ring: `delta_v / 2` times the size of the ring across the
+   segment (the mean length of its two neighbour segments in the ring). A line that two rings
+   of one part share takes the smaller of the two values (19.15 item 5). The aft segment of a
+   trailing-edge ring gets 0: it cancels with the leading segment of the first wake row, which
+   has no core (19.15 item 6).
+3. The radius of a pair is the smaller of the radius of the segment that induces and the
+   radius of the segment at whose middle the velocity is taken. Reason: the two forces of a
+   pair are then reduced by the same rule, and their sum, which the code has right, stays.
+   With the radius of the inducing segment only, the sum of a flat T with a gap of 2 mm moves
+   by 0.18 N at 16 strips and by 3.9 N at 64 strips (the strut plan of before); with the pair
+   radius it moves by 0.04 N and 0.27 N.
+4. `delta_v` is `hs.Lattice.wake_core` (one setting for the wake core and the junction core;
+   0: neither, the solver of before). A case of one lifting part has no pair and keeps its
+   values bit for bit.
+5. The wake core of 19.15 does not change (the radius of the wake segment only).
+
+**The other items of 19.16: no rule, with the reason.**
+
+- The core at the load points (19.16, correction 7) stays, and rule C extends it. No source
+  was found (measure 8). It is a choice of this design.
+- Item 5 of 19.15 (a shared line takes the smaller element) now has a reason from the source:
+  `walree1999` §5.2 says that points at the centre of a wake element "remain unaffected by the
+  procedure". The centre of the narrow element is at half its width from the line, so only
+  the smaller radius keeps it outside the core. "The larger element" (19.16) is not taken.
+- The MiniPOC elevator load (measure 6) is a mesh result: the remedy is a larger
+  `least_strips` on the front foil (4 times: 372 rings). The default does not change.
+- The elevator load of the reference boat against the strip count (1.6 % from 16 to 64 strips)
+  is ordinary convergence of a small difference; the trailing lines are not put in line.
+- The entry step (measure 7) is the start of the run. The remedy of the source is a captive
+  period after the start; it goes to the plan of the step function (a free flight starts
+  after a captive period, `walree1999` §5.2).
+- The result of a foil cut into parts (0.02 % to 0.4 %) stays a known limit: cut a foil only
+  where the strips of the two parts have one width.
+- The core as a model of the interaction, and no core for the wake of a part on its own
+  points: no change.
+
+**Expected numbers** (prototype of rules A, B and C; the plan checks the project code against
+them within 0.05 N or N m). Rings: reference boat 160 (was 139), MiniPOC 216 (was 172),
+kitefoil 195.
+
+- Reference boat, surge 6 m/s, no sway: front foil Fz -595.689 N, elevator Fz 75.269 N, total
+  My 10.741 N m (the values of 19.16: a strut in the plane of symmetry carries no load).
+- Reference boat, sway 0.5 m/s: front foil Fz -601.695 N (change -6.006 N), front strut Fy
+  -305.264 N and Fz +0.223 N (the code before rule C: +70.859 N), rudder Fy -192.912 N,
+  elevator Fz 79.703 N, total Fy -499.651 N, total Fz -521.737 N, total Mz 178.508 N m.
+- MiniPOC, item 6: total Fx 18.434 N, Fz -1,552.905 N, My 68.670 N m; rudder side force 39.713
+  N (was 48.49 N), front strut side force 21.664 N (was 25.02 N), elevator Fz -11.292 N.
+- Kitefoil, item 6: total Fx 2.8794 N, Fz -206.1083 N, My 19.8046 N m (no change); total Fy
+  -0.2195 N (was -0.2352 N: the mast now has a free tip width at its two ends).
+
+**What will stay open.**
+
+- Rule C needs a gap that is small against the core radius: the part of the pair force that
+  stays goes as (gap / radius) squared. Flat T, gap 2 mm: strut Fz 0.29 N at the default plan
+  (radius 24 mm), 1.4 N with strips 2 times finer and 4.4 N with strips 4 times finer. The
+  remedy is in the mesh (the foot of a strut put on the mean surface of the foil); it is not
+  in this plan. It goes with the junction gate that measures from the definition (19.12).
+- Rule C also acts on pairs that are not at the junction line when the rings are small: on
+  the flat T with no gap it changes nothing at 16 and 32 strips (0.06 N and 0.04 N) and moves
+  the sum by 0.63 N at 64 strips (-6.76 N to -6.13 N of change with the sway).
+- The change of the lift of a T-foil with the sway (-6.5 N on 225 N for the flat T) is a
+  second-order effect that converges slowly in the strip count when the strut chord is not
+  the foil chord (-4.1, -3.4, -1.8 N at 16, 32, 64 strips). No reference value is known.
+- The MiniPOC elevators (12 % low) and the entry step, as above.
