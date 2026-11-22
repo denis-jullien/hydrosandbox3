@@ -94,7 +94,7 @@ def test_the_free_tip_width_is_a_quarter_strip_by_default():
     assert hs.PartPlan(chordwise=4).tip_inset == 0.25
     assert PLAN.of(P.elevator).tip_inset == 0.25
     changed = PLAN.with_(P.elevator, tip_inset=0.0)
-    assert changed.of(P.elevator).tip_inset == 0.0 and changed.of(P.rudder).tip_inset == 0.25
+    assert changed.of(P.elevator).tip_inset == 0.0 and changed.of(P.front_foil).tip_inset == 0.25
 
 
 @pytest.mark.parametrize("bad", [-0.1, 1.0, True, float("nan")])
@@ -107,3 +107,13 @@ def test_a_tip_inset_out_of_0_to_1_or_not_a_real_number_is_refused(bad):
 def test_the_tip_cosine_field_is_gone():
     with pytest.raises(TypeError, match="tip_cosine"):
         hs.PartPlan(chordwise=4, tip_cosine=False)  # type: ignore[call-arg]
+
+
+def test_for_vessel_gives_a_foil_the_free_tip_width_and_a_strut_none():
+    # Design 19.11, item 1a: the ends of a strut are at the hull or the surface and at a foil.
+    for part in V.lifting_parts():
+        expected = 0.25 if isinstance(part, hs.Foil) else 0.0
+        assert PLAN.of(part).tip_inset == expected, part.name
+    assert {type(part) for part in V.lifting_parts()} == {hs.Foil, hs.Strut}
+    free = PLAN.with_(P.rudder, tip_inset=0.25)                  # a strut with a free end
+    assert free.of(P.rudder).tip_inset == 0.25

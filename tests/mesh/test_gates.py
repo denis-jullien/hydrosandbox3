@@ -51,12 +51,13 @@ def test_a_foot_with_no_break_point_under_it_fails_the_junction_gate():
         body: hs.RigidBody
         elevator: hs.Foil
         rudder: hs.Strut
-    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.22, 0.45), 0.08, af),
-                                             hs.Section((-0.85, 0.22, 0.45), 0.08, af)))
+    # Span 0.5 m: 5 strips of 0.5 / 5.5 m with the free tip width (widest ring 4 x 0.08 / 3 m).
+    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, af),
+                                             hs.Section((-0.85, 0.25, 0.45), 0.08, af)))
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, af),
                                           hs.Section((-0.85, 0.0, 0.45), 0.08, af)))
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    plan = no_inset(hs.MeshPlan.for_vessel(v, **PLAN), elevator, rudder)
+    plan = hs.MeshPlan.for_vessel(v, **PLAN)
     lat = hs.mesh_unchecked(v, plan).of(elevator)
     assert (lat.nodes.shape[0] - 1) % 2 == 1          # an odd ring count: a control point at y = 0, under the rudder
     failed = {(g.name, g.part) for g in hs.mesh_unchecked(v, plan).report.failed()}
@@ -77,15 +78,6 @@ def test_a_time_step_too_long_for_the_chord_fails_the_step_ratio_gate():
 V = hs.reference_boat()
 M = hs.mesh(V, hs.MeshPlan.for_vessel(V, **PLAN))
 AF = hs.Airfoil.naca4("0012")
-
-
-def no_inset(plan, *parts):
-    """`plan` with `tip_inset` 0 for `parts`. A foot is a free tip of the lattice: with an inset
-    its last ring edge is a quarter strip above the foot, and the junction gate does not see the
-    foot itself (design 19.11, item 1a, limits). The junction tests judge the foot itself."""
-    for part in parts:
-        plan = plan.with_(part, tip_inset=0.0)
-    return plan
 
 
 def lone_foil(foil, plan=PLAN):
@@ -182,8 +174,10 @@ def test_mesh_and_mesh_unchecked_build_the_same_mesh():
 def test_lofts_share_the_lattice_stations_and_mappings_are_read_only():
     for part in V.lifting_parts():
         lat, L = M.of(part), M.loft_of(part)
-        assert L.points.shape[0] == 40 * (lat.eta.size + 2)   # and a loop at each tip (the lattice has an inset)
-        assert np.allclose(L.points.reshape(-1, 40, 3)[1:-1, 0], lat.nodes[:, -1], atol=1e-9)
+        tips = 2 if isinstance(part, hs.Foil) else 0          # a foil has an inset: a loop at each tip
+        assert L.points.shape[0] == 40 * (lat.eta.size + tips)
+        inner = L.points.reshape(-1, 40, 3)[tips // 2:lat.eta.size + tips // 2, 0]
+        assert np.allclose(inner, lat.nodes[:, -1], atol=1e-9)
     with pytest.raises(TypeError):
         M.lattices["x"] = M.of(V.parts.rudder)  # pyright: ignore[reportIndexIssue]
 
@@ -266,7 +260,8 @@ def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit(tip_inset):
 
 
 def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two_causes():
-    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.22, 0.45), 0.08, AF), hs.Section((-0.85, 0.22, 0.45), 0.08, AF)))
+    # Span 0.5 m: an odd strip count (5), so a collocation point is under the rudder foot.
+    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, AF), hs.Section((-0.85, 0.25, 0.45), 0.08, AF)))
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, AF), hs.Section((-0.85, 0.0, 0.45), 0.08, AF)))
 
     class Tee(NamedTuple):
@@ -274,7 +269,7 @@ def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two
         elevator: hs.Foil
         rudder: hs.Strut
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    report = hs.mesh_unchecked(v, no_inset(hs.MeshPlan.for_vessel(v, **PLAN), elevator, rudder)).report
+    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
     bad = [g for g in report.failed() if (g.name, g.part) == ("junction_clearance", "elevator")]
     assert bad and "from a ring edge of rudder, limit 0.00133 m" in bad[0].message
     assert ("the collocation point of elevator is on or next to a ring edge of rudder: either rudder has "
@@ -379,7 +374,7 @@ def strut_report(foil, foot_z, below=None):
     zs = (0.0, foot_z) if below is None else (0.0, foot_z, below)
     strut = hs.Strut("s", sections=tuple(hs.Section((0.0, 0.0, z), 0.12, AF) for z in zs))
     v = hs.Vessel("junction", Two(BODY_PART, foil, strut))
-    return hs.mesh_unchecked(v, no_inset(hs.MeshPlan.for_vessel(v, **PLAN), strut))
+    return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN))
 
 
 def junction(report):

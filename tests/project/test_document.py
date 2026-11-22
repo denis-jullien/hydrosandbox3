@@ -349,9 +349,14 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
     plan_doc = to_document(plan)
     del plan_doc["step_ratio_limits"]
     for _, part_plan in plan_doc["plans"]:
-        del part_plan["max_ring_aspect"], part_plan["tip_inset"]
+        del part_plan["max_ring_aspect"]
+        if part_plan["tip_inset"] == 0.25:                      # a foil; for_vessel gives a strut 0
+            del part_plan["tip_inset"]
     assert from_document(plan_doc) == plan and identity(plan_doc) == plan.id
-    assert {p.tip_inset for p in from_document(plan_doc).part_plans().values()} == {0.25}
+    no_inset = copy.deepcopy(plan_doc)
+    for _, part_plan in no_inset["plans"]:
+        part_plan.pop("tip_inset", None)
+    assert {p.tip_inset for p in from_document(no_inset).part_plans().values()} == {0.25}
     required = copy.deepcopy(doc); del required["parts"][1]["sections"][0]["chord_m"]
     with pytest.raises(MissingKeys, match=r"sections\[0\]: missing field\(s\) chord_m"):
         from_document(required)
@@ -435,7 +440,8 @@ def test_compare_gives_no_line_for_a_missing_field_at_its_default():
     short_plan = copy.deepcopy(plan)
     del short_plan["step_ratio_limits"]
     for _, part_plan in short_plan["plans"]:
-        del part_plan["tip_inset"]
+        if part_plan["tip_inset"] == 0.25:                      # the default (a foil)
+            del part_plan["tip_inset"]
     assert identity(short_plan) == identity(plan) and compare(plan, short_plan) == []
     other_format = {**doc, "format": FORMAT_VERSION + 1}         # the top-level format is not in the identity
     assert identity(other_format) == identity(doc) and compare(doc, other_format) == []

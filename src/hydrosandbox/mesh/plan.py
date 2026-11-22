@@ -198,6 +198,10 @@ class MeshPlan:
 
         `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms * dt_s))))`: the
         time step is tied to the chordwise panel (`walree1999` §5.2).
+
+        `tip_inset` is `TIP_INSET` (0.25) for a foil and 0 for a strut: the ends of a strut are at
+        the hull or the water surface and at a foil, not free tips (design 19.11, item 1a). For a
+        strut with a free end, give `plan.with_(strut, tip_inset=0.25)`.
         """
         site = caller_site()
         owner = "mesh plan"
@@ -210,6 +214,7 @@ class MeshPlan:
                 part.name,
                 PartPlan(
                     chordwise=min(high, max(low, round(mean_chord_m(part) / step_m))),
+                    tip_inset=TIP_INSET if isinstance(part, Foil) else 0.0,
                     declared_at=site,
                 ),
             )
