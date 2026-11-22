@@ -1488,8 +1488,11 @@ def _layout_section(record: dict[str, Any]) -> list[str]:
         "",
         *_table(("Craft", "Quantity", "Differences", "Ratios", "In order"), order_rows),
         "",
-        ("What the differences show: " + "; ".join(notes) + ". Where a craft is not in order, "
-        "its extrapolated values are estimates only. On the MiniPOC front foil the saved plan "
+        ("What the differences show: " + "; ".join(notes) + ". An extrapolated value is an "
+        "estimate in each case: it holds only with ratios of 4 (the assumed order of 2). With "
+        "ratios in order but below 4 the limit is farther from the finest mesh than the "
+        "extrapolated value; where a craft is not in order, the record gives no limit. On the "
+        "MiniPOC front foil the saved plan "
         "and x 2 use the short end rule at the flap ends near the tips (the free tip width is "
         "0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not "
         "short there and gets its own strips), so the four meshes of the MiniPOC are not one "
@@ -1569,7 +1572,8 @@ def _working_resolution(record: dict[str, Any]) -> list[str]:
         lines += [
             ("The strips of the saved craft (item 11, the layout of design 19.13): the saved plan "
             "against the value of the strips 4 and 8 times finer, extrapolated with an assumed "
-            "order of 2 (an estimate only where the craft is not in order):"),
+            "order of 2 (an estimate in each case: it holds only with ratios of 4, and the "
+            "record gives no limit where the craft is not in order):"),
             "",
         ]
         for name in (name for name in item if name != "reference_boat"):

@@ -299,7 +299,7 @@ The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and 
 |  | Fz | +8.934, +8.014, -3.734 | 1.11, -2.15 | no |
 |  | My | +1.6494, -0.1840, -0.4730 | -8.96, 0.39 | no |
 
-What the differences show: kitefoil: in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7); minipoc: in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow). Where a craft is not in order, its extrapolated values are estimates only. On the MiniPOC front foil the saved plan and x 2 use the short end rule at the flap ends near the tips (the free tip width is 0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not short there and gets its own strips), so the four meshes of the MiniPOC are not one family.
+What the differences show: kitefoil: in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7); minipoc: in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow). An extrapolated value is an estimate in each case: it holds only with ratios of 4 (the assumed order of 2). With ratios in order but below 4 the limit is farther from the finest mesh than the extrapolated value; where a craft is not in order, the record gives no limit. On the MiniPOC front foil the saved plan and x 2 use the short end rule at the flap ends near the tips (the free tip width is 0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not short there and gets its own strips), so the four meshes of the MiniPOC are not one family.
 
 ### 11b. Reference boat, strips of the two foils
 
@@ -329,7 +329,7 @@ The saved craft use 2 to 4 chordwise rings (design 19.2). The normal of each rin
 - cambered section, heave lift phase: +3.00 deg (+3.40 deg), +1.87 deg (+2.26 deg), +1.28 deg (+1.67 deg).
 - flap effectiveness (2-D, 0.25 chord), N = 4: -10.20 % against `flap_effectiveness(0.25)`.
 
-The strips of the saved craft (item 11, the layout of design 19.13): the saved plan against the value of the strips 4 and 8 times finer, extrapolated with an assumed order of 2 (an estimate only where the craft is not in order):
+The strips of the saved craft (item 11, the layout of design 19.13): the saved plan against the value of the strips 4 and 8 times finer, extrapolated with an assumed order of 2 (an estimate in each case: it holds only with ratios of 4, and the record gives no limit where the craft is not in order):
 
 - kitefoil, 195 rings: Fx +4.66 %, drag -1.82 %, Fz +0.67 %, My +0.74 %; in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7).
 - minipoc, 172 rings: Fx +10.85 %, drag -6.13 %, Fz -0.76 %, My +1.24 %; in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow).

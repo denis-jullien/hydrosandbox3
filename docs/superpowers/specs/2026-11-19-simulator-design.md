@@ -1534,8 +1534,9 @@ the 2-D stand-in and the Ptera wing kept their lattices).
   the record). The front foil converges (-589.2 N to -597.3 N). The wake of the front foil lies in
   the plane of the elevator (z 0.4507 m against 0.4500 m). With the same strip count on the two
   foils (16, 32, 64) a trailing leg of the front foil passes 0.9 to 1.5 mm from an elevator
-  collocation point (41.6 mm with 4), and the solver has no vortex core (9.4; 19.10, the item on a
-  part in the wake of another part). `walree1999` §2.5 says that the element widths of the forward
+  collocation point (41.6 mm with 4; the heights and these distances are mesh geometry, not in
+  the record), and the solver has no vortex core (9.4; 19.10, the item on a part in the wake of
+  another part). `walree1999` §2.5 says that the element widths of the forward
   and aft foils must be selected such that the trailing vortex lines from both foils coincide when
   they lie in the same plane. The layout of 19.13 does not do this. So the pitch moment of the
   reference boat, and each load of a foil in the wake plane of another foil, has no converged
@@ -1581,10 +1582,10 @@ the 2-D stand-in and the Ptera wing kept their lattices).
   strip is refused). For the next plan.
 - The one fraction 0.05 is used on two lengths: the section chord in `junction_stations` and the
   ring chord in the gate `junction_clearance`. A strut foot 0.04 x chord (4 mm on a 0.1 m chord)
-  from a foil section is a junction, so the foil gets a ring edge at its section, 4 mm from the
-  foot, and the gate refuses the foil: that ring edge passes through the strut (its two ends 4 mm
-  and 57 mm from the strut, on opposite sides; limit 0.33 mm, 0.01 x the panel chord), with 3 or 4
-  chordwise rings. For the next plan.
+  from a foil section is a junction, so the foil gets a ring edge at its section station, 4 mm
+  from the foot, and the gate refuses the foil: a spanwise ring edge from that station to the next
+  one passes through the strut (its two ends 4 mm and 57 mm from the strut, on opposite sides;
+  limit 0.33 mm, 0.01 x the panel chord), with 3 or 4 chordwise rings. For the next plan.
 - The junction rule compares station lines only: a section of one part on the surface of another
   part, between the sections of that part, is not a junction, and a cross junction where only one
   part has a section there fails the gate `junction_clearance` (its text asks for a section of
