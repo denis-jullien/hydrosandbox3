@@ -11,7 +11,6 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.gates import step_ratios
-from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.stations import mean_surface, station_frames, surface_loops
 from vessels.minipoc.define import (
@@ -206,7 +205,7 @@ def test_all_gates_pass(saved, made):
     assert count(p.elevator_port) == 2 and count(p.elevator_stbd) == 2
 
 
-def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(saved):
+def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(saved, made):
     """The speed range is the speed sweep of the old plant, 4.5 to 8.0 m/s (surfaces.py:64-67,
     82 of fcs-sandbox2). At each end the step ratio of each lifting part is inside the limits of
     the `step_ratio` gate by more than 1 %."""
@@ -215,7 +214,7 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
     assert plan.speed_range_ms == (4.5, 8.0)
     low, high = plan.step_ratio_limits
     for part in saved.vessel.lifting_parts():
-        for ratio in step_ratios(lattice(part, plan.of(part)), plan):
+        for ratio in step_ratios(made.of(part), plan):   # the lattice of the mesh
             assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
 
 

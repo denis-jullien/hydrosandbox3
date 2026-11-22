@@ -6,7 +6,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.mesh.gates import mean_trailing_ring_chord_m, step_ratio, step_ratios
-from hydrosandbox.mesh.lattice import lattice
+from hydrosandbox.mesh.mesh import lattices
 from hydrosandbox.mesh.plan import mean_chord_m
 
 
@@ -23,7 +23,7 @@ def test_describe_needs_no_mesh_and_reports_the_step_ratio():
     # it is 0.0303 m: the chord goes from 0.10 m (tip) to 0.14 m (root), and the lattice leaves out
     # a free tip width of a quarter strip (0.1 / 4.25 m) at each tip. Assertion changed by ruling
     # of the coordinator (task 13).
-    chord = mean_trailing_ring_chord_m(lattice(v.parts.front_foil, plan.of(v.parts.front_foil)))
+    chord = mean_trailing_ring_chord_m(lattices(v, plan)["front_foil"])
     assert abs(lo - 4.0 * 0.005 / chord) < 1e-9 and abs(hi - 10.0 * 0.005 / chord) < 1e-9
     planform = (0.10 + 0.04 * 0.5 * (1.0 + 0.25 / 4.25)) / 4
     assert abs(lo - 4.0 * 0.005 / planform) < 0.01 and abs(hi - 10.0 * 0.005 / planform) < 0.02
@@ -64,8 +64,9 @@ def test_describe_plan_rows_are_the_lattice_counts_and_the_gate_values():
     plan = _plan(v)
     rows = hs.describe(v, plan).document()["plan"]
     assert [r["part"] for r in rows] == [p.name for p in v.lifting_parts()]
+    made = lattices(v, plan)
     for part, row in zip(v.lifting_parts(), rows):
-        lat = lattice(part, plan.of(part))
+        lat = made[part.name]
         assert row["chordwise"] == plan.of(part).chordwise == lat.x_over_c.size - 1
         assert row["spanwise"] == lat.eta.size - 1
         assert row["mean_chord_m"] == pytest.approx(mean_chord_m(part), rel=1e-12)
@@ -137,3 +138,30 @@ def test_describe_shows_the_upper_direction_of_each_lifting_part():
     inverted = hs.Foil("foil", sections=v.parts.front_foil.sections[::-1])
     w = hs.Vessel("inverted", One(BODY_PART, inverted))
     assert hs.describe(w, _plan(w)).document()["plan"][0]["upper"] == "+z"
+
+
+# Fix round 1 of the review of task 2: describe shows the lattice that the mesh makes, with the
+# junction stations of each part (design 19.13, item 1).
+
+def test_describe_shows_the_lattice_of_the_mesh_with_its_junctions():
+    from typing import NamedTuple
+
+    from helpers import BODY_PART
+
+    af = hs.Airfoil.naca4("0012")
+
+    class Tee(NamedTuple):
+        body: hs.RigidBody
+        foil: hs.Foil
+        strut: hs.Strut
+
+    y_strut = -0.5 + 8.75 / 16.5                 # a strip centre of the layout with no junction
+    foil = hs.Foil("f", sections=tuple(hs.Section((0.0, y, 0.45), 0.12, af) for y in (-0.5, y_strut, 0.5)))
+    strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, af) for z in (0.0, 0.45)))
+    v = hs.Vessel("tee", Tee(BODY_PART, foil, strut))
+    plan = _plan(v)
+    lat = hs.mesh_unchecked(v, plan).of(foil)
+    assert lat.eta.size - 1 == 17                # the junction is a hard point: 9 + 8 strips
+    row = next(r for r in hs.describe(v, plan).document()["plan"] if r["part"] == "f")
+    assert row["spanwise"] == 17
+    assert row["step_ratio"] == pytest.approx(list(step_ratios(lat, plan)), rel=1e-12)

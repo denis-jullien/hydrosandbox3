@@ -112,16 +112,13 @@ def mesh_unchecked(
     An import report that names a part that the vessel does not have, or a part that is not a
     lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
     """
-    lifting = vessel.lifting_parts()
     _named(vessel, import_report)
-    junctions = junction_stations(lifting)
-    lattices = {
-        part.name: lattice(part, plan.of(part), junctions=junctions[part.name]) for part in lifting
-    }
+    junctions = junction_stations(vessel.lifting_parts())
+    made = lattices(vessel, plan, junctions)
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
         if isinstance(part, Foil | Strut):
-            eta = _loft_eta(part, lattices[part.name])
+            eta = _loft_eta(part, made[part.name])
             lofts[part.name] = loft(part, around=_AROUND, eta=eta)
         elif isinstance(part, Pod):
             lofts[part.name] = loft(part, around=_AROUND)
@@ -132,8 +129,8 @@ def mesh_unchecked(
             results.append(loft_volume_positive(lofts[part.name]))
         if not isinstance(part, Foil | Strut):
             continue
-        lat = lattices[part.name]
-        others = [other for name, other in lattices.items() if name != part.name]
+        lat = made[part.name]
+        others = [other for name, other in made.items() if name != part.name]
         results += [
             loft_volume_positive(lofts[part.name]),
             loft_min_thickness(part, lofts[part.name]),
@@ -151,11 +148,28 @@ def mesh_unchecked(
     return Mesh(
         vessel_id=vessel.id,
         plan=plan,
-        lattices=lattices,
+        lattices=made,
         lofts=lofts,
         report=GateReport(tuple(results)),
         import_report=import_report,
     )
+
+
+def lattices(
+    vessel: Vessel[Any],
+    plan: MeshPlan,
+    junctions: Mapping[str, tuple[float, ...]] | None = None,
+) -> dict[str, LatticeMesh]:
+    """The lattice of each lifting part of `vessel` with `plan`, by part name, in field order:
+    the lattices of `mesh` and `mesh_unchecked`. Each lattice gets the junction stations of its
+    part (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1).
+    `junctions` is the result of `junction_stations` on the lifting parts, if the caller has it
+    already; None makes it here."""
+    lifting = vessel.lifting_parts()
+    found = junction_stations(lifting) if junctions is None else junctions
+    return {
+        part.name: lattice(part, plan.of(part), junctions=found[part.name]) for part in lifting
+    }
 
 
 def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:

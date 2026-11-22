@@ -12,7 +12,6 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.gates import step_ratios
-from hydrosandbox.mesh.lattice import lattice
 from vessels.kitefoil.define import SOLIDS, binding, mesh_plan, project
 
 ROOT = Path(__file__).parents[2]
@@ -38,7 +37,7 @@ def test_all_gates_pass_on_the_saved_project(made):
     assert sorted(rows) == sorted(LIFTING)
 
 
-def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(saved):
+def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(saved, made):
     """3.0 to 5.0 m/s, about the tank speeds 3.5 and 4.0 m/s. At each end the step ratio of each
     lifting part is inside the limits of the `step_ratio` gate by more than 1 %."""
     plan = saved.plan
@@ -46,7 +45,7 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
     assert plan.speed_range_ms == (3.0, 5.0)
     low, high = plan.step_ratio_limits
     for part in saved.vessel.lifting_parts():
-        for ratio in step_ratios(lattice(part, plan.of(part)), plan):
+        for ratio in step_ratios(made.of(part), plan):   # the lattice of the mesh
             assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
 
 

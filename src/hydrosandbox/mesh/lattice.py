@@ -51,7 +51,9 @@ first hard point is shorter than `(1 + tip_inset)` strips of the next segment, t
 is `tip_inset` strips of the next segment and the end segment is one strip of the rest. When the
 rest is narrower than the least ring width (`MIN_WIDTH_FRACTION` times the mean ring chord), the
 hard point is left out: the end segment and the next segment are one segment, and the counts are
-made again. The rule looks at the next segment only. A flap that gets no strip is refused.
+made again. The rule looks at the next segment only, and it tests the two ends against the same
+layout (so the layout does not depend on the order of the sections). A flap that gets no strip is
+refused.
 
 The two mesh guards of the layout, `KINK_RAD` and `MIN_WIDTH_FRACTION`, have no source.
 """
@@ -298,9 +300,10 @@ def _spanwise(
             for (start, end, fore, aft), count in zip(segments, counts, strict=True)
         ]
         short, out = _short_ends(segments, widths, span_m, inset, least_m)
-        if out is None:
+        if not out:
             break
-        left_out.append(points.pop(out))
+        left_out += [points[index] for index in out]
+        points = [value for index, value in enumerate(points) if index not in out]
     eta: list[float] = []
     for index, ((start, end, fore, aft), count) in enumerate(zip(segments, counts, strict=True)):
         if index == 0 and short[0]:
@@ -319,14 +322,16 @@ def _spanwise(
 
 def _short_ends(
     segments: list[_Segment], widths: list[float], span_m: float, inset: float, least_m: float
-) -> tuple[tuple[bool, bool], int | None]:
+) -> tuple[tuple[bool, bool], set[int]]:
     """The short end segment rule (design 19.13, item 4) at the two free tips: whether each end
-    segment is short (one strip, with the free tip width of the next segment), and the index in
-    the hard points of a hard point to leave out, or None. The first end is looked at first."""
+    segment is short (one strip, with the free tip width of the next segment), and the indices in
+    the hard points of the hard points to leave out. The two ends are tested against the same
+    layout, so that the result does not depend on the order of the sections."""
     if inset == 0.0 or len(segments) < 2:
-        return (False, False), None
+        return (False, False), set()
     last = len(segments) - 1
     short = [False, False]
+    out: set[int] = set()
     # (end segment, next segment, the hard point between them), at the first and the last tip.
     for side, (end, after, point) in enumerate(((0, 1, 1), (last, last - 1, last))):
         start_eta, end_eta = segments[end][:2]
@@ -335,9 +340,10 @@ def _short_ends(
         if length_m >= (1.0 + inset) * next_m:
             continue
         if length_m - inset * next_m < least_m:
-            return (False, False), point
-        short[side] = True
-    return (short[0], short[1]), None
+            out.add(point)
+        else:
+            short[side] = True
+    return (short[0], short[1]), out
 
 
 def _strip_counts(

@@ -581,6 +581,27 @@ def test_the_short_end_rule_at_the_other_end_and_on_a_part_listed_from_starboard
         assert np.allclose(starboard_first.nodes[:, 0, 1], -port_first.nodes[:, 0, 1], rtol=0.0, atol=1e-12)
 
 
+# Fix round 1 of the review of task 2: the short end rule tests the two ends against the same
+# layout, so the layout does not depend on the order of the sections.
+
+def test_the_short_end_rule_gives_a_symmetric_part_symmetric_stations():
+    # At each end the flap end is 0.021666 from the tip. Before the fix the first end left out its
+    # flap end and the last end, tested against the new layout, kept its flap end.
+    a = 0.021666
+    lat = lattice(straight(flaps=(a_flap(a, 1.0 - a),)), hs.PartPlan(chordwise=4, max_ring_aspect=3.1897, least_strips=1))
+    assert np.allclose(lat.eta, 1.0 - lat.eta[::-1], rtol=0.0, atol=1e-12)
+
+
+def test_the_short_end_rule_gives_a_part_listed_in_the_other_order_the_mirrored_stations():
+    # Flap ends 0.01 and 0.011 from the two tips; the same part listed from starboard to port.
+    plan = hs.PartPlan(chordwise=4, max_ring_aspect=1.4, least_strips=1)
+    port_first = lattice(straight(flaps=(a_flap(0.01, 1.0 - 0.011),)), plan)
+    starboard_first = lattice(straight(y=(0.5, -0.5), flaps=(a_flap(0.011, 1.0 - 0.01),)), plan)
+    assert port_first.eta.size == starboard_first.eta.size
+    assert np.allclose(port_first.eta, 1.0 - starboard_first.eta[::-1], rtol=0.0, atol=1e-12)
+    assert np.allclose(port_first.nodes[:, 0, 1], starboard_first.nodes[::-1, 0, 1], rtol=0.0, atol=1e-12)
+
+
 def test_no_short_end_rule_with_no_free_tip_width():
     part = straight(flaps=(a_flap(0.02, 0.5),))
     lat = lattice(part, hs.PartPlan(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=1))

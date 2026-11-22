@@ -26,7 +26,7 @@ from hydrosandbox.definition.parts import Servo, Shaft
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
-from hydrosandbox.mesh.lattice import lattice
+from hydrosandbox.mesh.mesh import lattices
 from hydrosandbox.mesh.plan import MeshPlan, mean_chord_m
 from hydrosandbox.mesh.position import position_limit_m
 
@@ -96,8 +96,9 @@ def describe(
     listed from starboard to port shows `+z`), `mean_chord_m`,
     `mean_trailing_ring_chord_m`, `step_ratio` (the ratio at the low and the high end of
     `speed_range_ms`) and `step_ratio_local` (the smallest and the largest local value: each
-    strip with its own trailing ring chord, at the two ends of the speed range). A part whose
-    lattice cannot be made raises the error of the lattice.
+    strip with its own trailing ring chord, at the two ends of the speed range). The lattice of
+    each row is the lattice of the mesh (`hydrosandbox.mesh.mesh.lattices`, with the junction
+    stations of the part). A part whose lattice cannot be made raises the error of the lattice.
 
     With an import report, each part that it names gets a row: `part`, `on_surface_max_mm`,
     `coverage_max_mm`, `limit_mm` (the limit of the `source_position` gate; None for a name
@@ -166,8 +167,9 @@ def _frame_of(part: object) -> str | None:
 
 def _plan_rows(vessel: Vessel[Any], plan: MeshPlan) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
+    made = lattices(vessel, plan)  # the lattices of the mesh, with their junction stations
     for part in vessel.lifting_parts():
-        lat = lattice(part, plan.of(part))
+        lat = made[part.name]
         rows.append(
             {
                 "part": part.name,
