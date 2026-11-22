@@ -114,7 +114,8 @@ def rectangular(
     flaps = () if flap_chord_ratio is None else (1.0 - flap_chord_ratio,)
     vessel = _vessel("rectangular", y, chords, quarter_x, airfoil, flaps)
     # The two halves of a swept wing have the same length: one strip width on the whole span.
-    width_m = float(np.sum(segment_lengths_m(vessel.parts.wing))) / (spanwise + 2.0 * tip_inset)
+    length_m = float(np.sum(segment_lengths_m(vessel.parts.wing)))
+    width_m = length_m / (spanwise + 2.0 * tip_inset)
     return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, 1, chord_m, speed_ms)
 
 
@@ -138,20 +139,22 @@ def elliptic(
     chord of the ellipse at its y. So the ends of the wing are at -+ 0.995 of the half span (the
     chord is zero at the tip; design 19.12 keeps this end), and the coefficients use the area of
     the full ellipse. The part plan has `tip_inset` as given, `least_strips` `spanwise` and
-    `max_ring_aspect` from the strip width `L / spanwise`, plus 1e-9 for round-off (`L` the
-    length of the leading-edge line): the mesher makes `spanwise` strips of one width
-    `L / (spanwise + 2 tip_inset)` with the free tip width `tip_inset` at each end. A strip width
-    is a length along the leading-edge line (the leading edge is at x = c / 4, so it curves aft
-    near the tips): the strips are narrower in y near the tips. Between two sections the chord
-    is linear. The time step `dt_s = c_m / (chordwise * U)` uses the mean chord
-    `c_m = pi c_root / 4` of the ellipse (`walree1999` eq. 5.2 uses the mean chord).
+    `max_ring_aspect` from the strip width `L / (spanwise + 2 tip_inset)`, plus 1e-9 for
+    round-off (`L` the length of the leading-edge line), as `rectangular`: the mesher makes
+    `spanwise` strips of one width `L / (spanwise + 2 tip_inset)` with the free tip width
+    `tip_inset` at each end. A strip width is a length along the leading-edge line (the leading
+    edge is at x = c / 4, so it curves aft near the tips): the strips are narrower in y near the
+    tips. Between two sections the chord is linear. The time step `dt_s = c_m / (chordwise * U)`
+    uses the mean chord `c_m = pi c_root / 4` of the ellipse (`walree1999` eq. 5.2 uses the mean
+    chord).
     """
     span_m = aspect_ratio * math.pi * root_chord_m / 4.0
     end_rad = math.asin(_ELLIPTIC_END)
     y = 0.5 * span_m * np.sin(np.linspace(-end_rad, end_rad, 2 * spanwise + 1))
     chords = root_chord_m * np.sqrt(1.0 - (2.0 * y / span_m) ** 2)
     vessel = _vessel("elliptic", y, chords, np.zeros_like(y), _cambered(0.0), ())
-    width_m = float(np.sum(segment_lengths_m(vessel.parts.wing))) / spanwise
+    length_m = float(np.sum(segment_lengths_m(vessel.parts.wing)))
+    width_m = length_m / (spanwise + 2.0 * tip_inset)
     return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, spanwise,
                          math.pi * root_chord_m / 4.0, speed_ms)
 

@@ -36,9 +36,10 @@ than `SAME_ETA` are one.
 Between two hard points the strips have one width: `walree1999` §2.5, after Hough 1976, vortex
 elements of a constant width. A segment of length `L` with `t` free tips (0, 1 or 2) has the
 strip width `w = L / (n + t * tip_inset)`; `n` is the smallest count, 1 or more, for which `w` is
-not wider than the strip limit of the part. The strip limit is the smaller of `max_ring_aspect`
-times the mean ring chord and the span length over `least_strips` (`walree1999` §3.2: "N=4 and
-M=16 are required for errors less than 1% in lift"; design 19.13, item 3).
+not wider than the strip limit of the part (within `WIDTH_TOLERANCE`). The strip limit is the
+smaller of `max_ring_aspect` times the mean ring chord and the span length over `least_strips`
+(`walree1999` §3.2: "N=4 and M=16 are required for errors less than 1% in lift"; design 19.13,
+item 3).
 
 Each end of the part is a free tip when the part plan has `tip_inset` above 0;
 `MeshPlan.for_vessel` gives 0.25 to a foil and 0 to a strut (a choice so that the gate
@@ -94,18 +95,28 @@ MIN_WIDTH_FRACTION = 0.1
 the short end segment rule (design 19.13, item 4). A first setting of a mesh guard, not physics,
 with no source in the corpus.
 
-The two do not measure the same width. The short end rule measures the rest strip along the
-leading-edge line; the gate `ring_min_width` measures the mean of the two spanwise sides of each
-ring (`ring_widths_m`). So in a narrow band of cases (the aft sides of the rings of the rest strip
-shorter than its leading-edge side) a rest strip that the rule keeps fails the gate, and the gate
-gives the text of the hard points that are too close."""
+The rule keeps a rest only when it is wider than the least width by more than `WIDTH_TOLERANCE`,
+so on a straight part a kept rest passes the gate. But the two do not measure the same width: the
+short end rule measures the rest strip along the leading-edge line; the gate `ring_min_width`
+measures the mean of the two spanwise sides of each ring (`ring_widths_m`). So in a narrow band of
+cases (the aft sides of the rings of the rest strip shorter than its leading-edge side) a rest
+strip that the rule keeps fails the gate, and the gate gives the text of the hard points that are
+too close."""
 
 WIDTH_TOLERANCE = 1e-9
-"""The relative tolerance of the strip layout when it compares a width with a limit: a width
-within this fraction of a limit is at the limit (`_strip_count`, `_short_ends`). A numerical guard
-against round-off, not physics, with no source: the two end segments of a symmetric part can
+"""The relative tolerance of the strip layout when it compares a width with a limit. A numerical
+guard against round-off, not physics, with no source: the two end segments of a symmetric part can
 differ by round-off (`a` against `1 - (1 - a)`), and without the guard the two ends of the part
-then get different layouts."""
+then get different layouts. Its three uses:
+
+- `_strip_count`: a strip width within this fraction above the strip limit is at the limit (not
+  too wide);
+- `_short_ends`: an end segment within this fraction below `(1 + tip_inset)` strips of the next
+  segment is not short;
+- `_short_ends`: a rest within this fraction above the least width (`MIN_WIDTH_FRACTION`) is too
+  narrow, and its hard point is left out. A rest at the least width is left out, and a kept rest
+  is wider than the least width by more than the round-off of the measure of the gate
+  `ring_min_width` (which has no tolerance)."""
 
 STRIP_LIMIT = 2000
 """The largest number of spanwise strips of one part. A first setting of a mesh guard, not
@@ -340,7 +351,9 @@ def _short_ends(
     """The short end segment rule (design 19.13, item 4) at the two free tips: whether each end
     segment is short (one strip, with the free tip width of the next segment), and the indices in
     the hard points of the hard points to leave out. The two ends are tested against the same
-    layout, so that the result does not depend on the order of the sections."""
+    layout, so that the result does not depend on the order of the sections. The two comparisons
+    use `WIDTH_TOLERANCE`: an end segment at `(1 + inset)` strips of the next segment is not
+    short, and a rest at the least width is too narrow."""
     if inset == 0.0 or len(segments) < 2:
         return (False, False), set()
     last = len(segments) - 1
@@ -353,7 +366,7 @@ def _short_ends(
         next_m = widths[after] * span_m
         if length_m >= (1.0 + inset) * next_m * (1.0 - WIDTH_TOLERANCE):
             continue
-        if length_m - inset * next_m < least_m * (1.0 - WIDTH_TOLERANCE):
+        if length_m - inset * next_m < least_m * (1.0 + WIDTH_TOLERANCE):
             out.add(point)
         else:
             short[side] = True
@@ -368,13 +381,14 @@ def _strip_counts(
     widest_m: float,
 ) -> list[int]:
     """The strip count of each segment: the smallest count, 1 or more, with a strip width not
-    wider than `widest_m`. More than `STRIP_LIMIT` strips in all is refused."""
+    wider than `widest_m` (within `WIDTH_TOLERANCE`). More than `STRIP_LIMIT` strips in all is
+    refused."""
     estimates = [
         _strip_estimate((end - start) * span_m / widest_m - fore - aft)
         for start, end, fore, aft in segments
     ]
-    # An estimate can be one count high by round-off (`_strip_count` finds the exact count); a
-    # sum far above the limit needs no exact count.
+    # An estimate can be one count high by round-off (`_strip_count` finds the exact count,
+    # within `WIDTH_TOLERANCE`); a sum far above the limit needs no exact count.
     counts: list[int] = []
     if sum(estimates) <= STRIP_LIMIT + len(segments):
         counts = [

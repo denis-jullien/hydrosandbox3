@@ -1,6 +1,8 @@
 # tests/mesh/test_lattice.py
 import numpy as np
 import pytest
+from helpers import SERVO as SMALL_SERVO
+from helpers import small
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
@@ -9,6 +11,8 @@ from hydrosandbox.mesh.lattice import (
     MIN_WIDTH_FRACTION,
     SAME_ETA,
     STRIP_LIMIT,
+    WIDTH_TOLERANCE,
+    _short_ends,
     hard_points,
     lattice,
 )
@@ -592,9 +596,10 @@ def test_the_short_end_rule_gives_a_symmetric_part_symmetric_stations():
     assert np.allclose(lat.eta, 1.0 - lat.eta[::-1], rtol=0.0, atol=1e-12)
 
 
-# Review of task 2, item 1: at an exact tie the two end segments of a symmetric part differ by
-# round-off (`a` against `1 - (1 - a)`). The comparisons of a width with a limit use the relative
-# tolerance `WIDTH_TOLERANCE`: a width within it of a limit is at the limit.
+# Design 19.13, items 2 and 4, and `WIDTH_TOLERANCE`: at an exact tie the two end segments of a
+# symmetric part differ by round-off (`a` against `1 - (1 - a)`). A width within the tolerance of
+# a strip limit, or of the end segment limit of the short end rule, is at the limit; a rest within
+# the tolerance above the least width is too narrow.
 
 @pytest.mark.parametrize("least_strips", [1, 4, 8, 16])
 @pytest.mark.parametrize("a, aspect", [(0.037500000000000006, 1.2), (0.05, 1.6)])  # a: 0.0375 + 1 ulp
@@ -609,6 +614,51 @@ def test_a_tie_at_a_limit_gives_symmetric_and_mirrored_stations(a, aspect, least
     two = lattice(straight(y=(0.5, -0.5), flaps=(a_flap(1.1 * a, 1.0 - a),)), plan)
     assert one.eta.size == two.eta.size
     assert np.allclose(one.eta, 1.0 - two.eta[::-1], rtol=0.0, atol=1e-12)
+
+
+def nudged(value, ulps):
+    """`value` moved by `ulps` units in the last place (down when `ulps` is below 0)."""
+    for _ in range(abs(ulps)):
+        value = float(np.nextafter(value, 1.0 if ulps > 0 else 0.0))
+    return value
+
+
+def test_a_rest_at_the_least_width_is_left_out_and_the_gate_passes():
+    # Span 1 m, ring chord 0.025 m, least_strips 16: the next segment has strips of 1/16.5 m and
+    # the rest of the end segment a - 0.25/16.5 is the least width 0.0025 m at this a. The rest is
+    # left out (one segment of 16 strips) at the tie and within -+ 4 ulps of it, so each kept rest
+    # is wider than the least width by more than the round-off of the gate measure.
+    plan = hs.PartPlan(chordwise=4, max_ring_aspect=100.0, least_strips=16)
+    tie = (LEAST_WIDTH * 16 + 0.25) / 16.5
+    expected = stations(0.0, 1.0, 16, 0.25, 0.25)
+    for ulps in range(-4, 5):
+        a = nudged(tie, ulps)
+        foil = hs.Foil("foil", sections=straight().sections,
+                       flaps=(hs.Flap(SMALL_SERVO.angle, hinge_x_over_c=0.75, eta_from=a, eta_to=1.0 - a),))
+        lat = lattice(foil, plan)
+        assert lat.eta.size == 17 and np.allclose(lat.eta, expected, rtol=0.0, atol=1e-12), ulps
+        vessel = small(foil=foil, servo=SMALL_SERVO)
+        mesh_plan = hs.MeshPlan(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                                plans=(("foil", plan),))
+        gate = [g for g in hs.mesh_unchecked(vessel, mesh_plan).report.results if g.name == "ring_min_width"]
+        assert len(gate) == 1 and gate[0].passed, (ulps, gate)
+
+
+def test_the_short_end_rule_compares_within_the_width_tolerance():
+    # The two comparisons of `_short_ends` (design 19.13, item 4) with `WIDTH_TOLERANCE` 1e-9.
+    # Segments in eta of a span of 1 m: an end segment [0, length] and the next one of width 0.1.
+    inset, next_m, least_m = 0.25, 0.1, 0.0025
+
+    def rule(length):
+        segments = [(0.0, length, inset, 0.0), (length, 1.0 - length, 0.0, 0.0), (1.0 - length, 1.0, 0.0, inset)]
+        return _short_ends(segments, [length, next_m, length], 1.0, inset, least_m)
+
+    assert WIDTH_TOLERANCE == 1e-9
+    # Not short: the end segment is within the tolerance below (1 + inset) strips of the next one.
+    assert rule((1.0 + inset) * next_m * (1.0 - 5e-10)) == ((False, False), set())
+    # A rest within the tolerance above the least width is left out; a wider rest is kept.
+    assert rule(inset * next_m + least_m * (1.0 + 5e-10)) == ((False, False), {1, 2})
+    assert rule(inset * next_m + least_m * (1.0 + 5e-9)) == ((True, True), set())
 
 
 def test_the_short_end_rule_gives_a_part_listed_in_the_other_order_the_mirrored_stations():

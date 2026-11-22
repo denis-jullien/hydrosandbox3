@@ -30,12 +30,12 @@ case the body turns about its origin, whose velocity stays along the flight path
 The bands on the oscillating wing (design 19.11, item 2, rows 3 and 4; `walree1999` §5.2) use the
 3-D wing of the record (`heave_run` and `pitch_run` of `scripts/validate_stage2a.py`): aspect
 ratio 6, flat section, 16 strips with the free tip width 0.25 (sections at the two tips, part
-plan `least_strips` 1: design 19.13, item 6), `hs.mesh`, `dt_s = c / (N U)`,
-the `te_fraction` of `hs.Lattice` (its default, 0.2 today; the settings of the reference file
-record it, so a new default makes the file stale) and the default wake of `hs.Lattice` (design
-9.3), mean incidence 4 degrees, k = 0.20, 3 periods. They compare the first-harmonic amplitudes of the lift (normal to the mean
-flight path in heave, to the velocity of the body origin in pitch) and of the body x force with
-our own N 16 result, in `data/stage2a_reference.json`; make it with
+plan `least_strips` 1: design 19.13, item 6), `hs.mesh`, `dt_s = c / (N U)`, the `te_fraction`
+of `hs.Lattice` (its default, 0.2 today; the settings of the reference file record it, so a new
+default makes the file stale) and the default wake of `hs.Lattice` (design 9.3), mean incidence
+4 degrees, k = 0.20, 3 periods. They compare the first-harmonic amplitudes of the lift (normal to
+the mean flight path in heave, to the velocity of the body origin in pitch) and of the body x
+force with our own N 16 result, in `data/stage2a_reference.json`; make it with
 `pixi run python scripts/validate_stage2a.py --unsteady`.
 """
 

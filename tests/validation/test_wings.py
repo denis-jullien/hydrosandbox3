@@ -73,6 +73,18 @@ def test_elliptic_wing_has_its_sections_uniform_in_angle_and_the_strips_of_the_m
     assert widths_y[0] < widths_y[spanwise // 2]                # narrower in y near the tips
 
 
+@pytest.mark.parametrize("tip_inset", [0.0, 0.25, 0.5, 0.75])
+@pytest.mark.parametrize("spanwise", [8, 16, 32])
+def test_elliptic_wing_has_spanwise_strips_for_each_tip_inset(spanwise, tip_inset):
+    # The strip limit is the strip width L / (M + 2 d): M strips also when d is 0.5 or more.
+    vessel, plan = elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=spanwise,
+                            speed_ms=6.0, tip_inset=tip_inset)
+    lattice = hs.mesh_unchecked(vessel, plan).of(vessel.parts.wing)
+    assert lattice.collocation.shape[:2] == (spanwise, 8)
+    np.testing.assert_allclose(lattice.eta, (tip_inset + np.arange(spanwise + 1)) / (spanwise + 2.0 * tip_inset),
+                               rtol=0.0, atol=1e-12)
+
+
 @pytest.mark.parametrize("sweep_rad", [0.0, np.pi / 4])
 def test_rectangular_wing_has_the_rings_the_step_and_the_quarter_chord_line(sweep_rad):
     chord, speed = 0.1, 6.0
