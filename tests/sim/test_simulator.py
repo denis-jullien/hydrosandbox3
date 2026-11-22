@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from helpers import tee
 
 import hydrosandbox as hs
 from hydrosandbox.sim import simulator
@@ -446,10 +447,65 @@ def test_the_craft_have_the_rings_of_design_19_17():
     assert rings == {"reference": 160, "minipoc": 216, "kitefoil": 195}
 
 
-def test_the_reference_boat_with_no_sway_keeps_its_loads():
-    # A strut in the plane of symmetry carries no load: the values of design 19.16.
+# Design 19.17, rule C: the junction core of the loads (no source; the reference is the flat T).
+
+TEE_MOTION = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
+
+
+def _tee_loads(gap_m, wake_core=1.0):
+    vessel, mesh = tee(gap_m)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=wake_core)))
+    out = sim.captive(TEE_MOTION)
+    return (out.loads.of(vessel.parts.foil).wrench_body,
+            out.loads.of(vessel.parts.strut).wrench_body)
+
+
+def test_a_strut_on_a_foil_with_a_gap_gets_the_loads_of_the_conformal_junction():
+    # The flat T of design 19.17, measure 2. With no gap the foot segments of the strut are on
+    # the junction segments of the foil (the reference). With a gap of 2 mm the junction core
+    # gives about the loads of no gap; with no core the pair force goes as 1 / gap.
+    for gap_m, foil_fz, strut_fz, strut_fy in ((0.0, -231.436, -0.026, -307.096),
+                                               (0.002, -231.580, 0.291, -301.971)):
+        foil, strut = _tee_loads(gap_m)
+        assert foil[2] == pytest.approx(foil_fz, abs=0.05), gap_m
+        assert strut[2] == pytest.approx(strut_fz, abs=0.05), gap_m
+        assert strut[1] == pytest.approx(strut_fy, abs=0.05), gap_m
+    _, strut = _tee_loads(0.002, wake_core=0.0)
+    assert strut[2] > 40.0, strut[2]
+
+
+def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core(monkeypatch):
+    # Design 19.17, rule C, item 3: the pair radius keeps the sum. Prototype: -231.289 N with the
+    # junction core, -231.251 N with no junction core and the wake core (the loads get
+    # `junction_core` 0 here). `wake_core` 0 also removes the wake core: -230.708 N.
+    with_core = sum(part[2] for part in _tee_loads(0.002))
+    sim_module = importlib.import_module("hydrosandbox.sim.simulator")
+    real = sim_module.loads
+    monkeypatch.setattr(sim_module, "loads",
+                        lambda *args, **kwargs: real(*args, **{**kwargs, "junction_core": 0.0}))
+    without = sum(part[2] for part in _tee_loads(0.002))
+    assert with_core == pytest.approx(-231.289, abs=0.05)
+    assert without == pytest.approx(-231.251, abs=0.05)
+    assert abs(with_core - without) < 0.1, (with_core, without)
+
+
+def test_the_reference_boat_with_sway():
+    # Design 19.17, "Expected numbers". With no sway a strut in the plane of symmetry carries no
+    # load: the values of design 19.16.
     sim, vessel = _reference_sim()
-    out = sim.captive({hs.flight.surge: 6.0})
-    assert out.loads.of(vessel.parts.front_foil).wrench_body[2] == pytest.approx(-595.689, abs=0.05)
-    assert out.loads.of(vessel.parts.elevator).wrench_body[2] == pytest.approx(75.269, abs=0.05)
-    assert out.total_wrench_body[4] == pytest.approx(10.741, abs=0.05)
+    p = vessel.parts
+    still = sim.captive({hs.flight.surge: 6.0})
+    assert still.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-595.689, abs=0.05)
+    assert still.loads.of(p.elevator).wrench_body[2] == pytest.approx(75.269, abs=0.05)
+    assert still.total_wrench_body[4] == pytest.approx(10.741, abs=0.05)
+    out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
+    strut = out.loads.of(p.front_strut).wrench_body
+    assert out.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-601.695, abs=0.05)
+    assert strut[1] == pytest.approx(-305.264, abs=0.05)
+    assert strut[2] == pytest.approx(0.223, abs=0.05)
+    assert out.loads.of(p.rudder).wrench_body[1] == pytest.approx(-192.912, abs=0.05)
+    assert out.loads.of(p.elevator).wrench_body[2] == pytest.approx(79.703, abs=0.05)
+    total = out.total_wrench_body
+    assert total[1] == pytest.approx(-499.651, abs=0.05)
+    assert total[2] == pytest.approx(-521.737, abs=0.05)
+    assert total[5] == pytest.approx(178.508, abs=0.05)

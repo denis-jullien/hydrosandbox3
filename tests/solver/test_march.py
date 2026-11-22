@@ -12,6 +12,7 @@ from helpers import wing_layout as _wing_layout
 import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
+from hydrosandbox.solver.reference.loads import loads
 from hydrosandbox.solver.reference.march import MarchInput, collocation_onset, march
 
 # dt = c / (N U) for chord 0.1 m, 4 rings, 6 m/s (walree1999 eq. 5.2)
@@ -357,6 +358,10 @@ def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
     real = march_module.march_wake_core
     monkeypatch.setattr(march_module, "march_wake_core",
                         lambda rows, part, factor: np.zeros_like(real(rows, part, factor)))
+    # `wake_core` is also the junction core of the loads (design 19.17, rule C): 0 here.
+    real_loads = march_module.loads
+    monkeypatch.setattr(march_module, "loads", lambda *args, **kwargs: real_loads(
+        *args, **{**kwargs, "junction_core": 0.0}))
     zero_radii = march(lay, inputs, **{**SETTINGS_BOAT, "wake_core": 1.0})
     assert np.array_equal(zero_radii.part_wrench, plain.part_wrench)
     assert np.array_equal(zero_radii.gamma, plain.gamma)
@@ -447,3 +452,43 @@ def test_a_march_of_two_parts_with_a_core_and_a_wake_of_zero_or_one_row(wake_len
     no_wake = (("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row (said once "
                 "for a run)"),)
     assert out.health == (no_wake if rows == 0 else ())
+
+
+# Design 19.17, rule C: the junction core of the loads.
+
+
+def test_the_march_gives_the_loads_the_junction_core_and_the_radii_of_each_step(monkeypatch):
+    # The loads make the radii of the bound rings from the geometry that they get: a direct
+    # call with the geometry of a step, in which the yaw joint turns the rudder, gives the loads
+    # of that step.
+    vessel, lay = small_reference_boat()
+    march_module = importlib.import_module("hydrosandbox.solver.reference.march")
+    real, seen = march_module.loads, []
+
+    def spy(*args, **kwargs):
+        out = real(*args, **kwargs)
+        seen.append((args, kwargs, out))
+        return out
+
+    monkeypatch.setattr(march_module, "loads", spy)
+    yaw = vessel.parts.yaw.angle
+    steps = 8
+    nu = np.tile([6.0, 0.5, 0.2, 0.0, 0.0, 0.0], (steps, 1))
+    angles = tuple({yaw: 0.02 * n} for n in range(steps))
+    for factor in (0.0, 1.0):
+        seen.clear()
+        march(lay, MarchInput(nu, angles, None), **{**SETTINGS_BOAT, "wake_core": factor})
+        assert len(seen) == steps
+        assert all(kwargs["junction_core"] == factor for _, kwargs, _ in seen)
+    rudder = lay.ring_part == lay.part_names.index(vessel.parts.rudder.name)
+    for n in (1, steps - 1):
+        args, kwargs, out = seen[n]
+        geometry = args[1]
+        turned = lay.geometry(angles[n]).corners
+        np.testing.assert_array_equal(geometry.corners[rudder, :2], turned[rudder, :2])
+        assert np.abs(turned[rudder] - lay.geometry().corners[rudder]).max() > 1e-3
+        direct = loads(*args, **{**kwargs, "junction_core": 1.0})
+        for name in ("segment_force_n", "strip_force_n", "part_wrench"):
+            assert np.array_equal(getattr(direct, name), getattr(out, name)), name
+        plain = loads(*args, **{**kwargs, "junction_core": 0.0})
+        assert np.abs(plain.part_wrench - out.part_wrench).max() > 1e-3

@@ -8,6 +8,11 @@ fp64. The velocities are for a unit circulation; the sign of `gamma` is the sign
 The wake core (design 19.15) is the solid-body vortex core of `walree1999` §5.2, Fig. 5.20:
 `segment_velocity`, `ring_velocity` and `induced_velocity` take a core radius for each segment,
 and `straight_wake_core` and `march_wake_core` make the radii of the wake rings.
+
+The junction core (design 19.17, rule C; no source, the reference is the flat T of design 19.17)
+uses the same core law at the load points only: `bound_core` makes the radii of the bound rings
+and of the bound segments, and `ring_velocity` and `induced_velocity` take a radius for each
+point (`point_core_m`): the radius of a pair is the smaller of the two.
 """
 
 from __future__ import annotations
@@ -114,6 +119,13 @@ def _core_factor(
     return along / (4.0 * np.pi * radius_2 * length)
 
 
+type _Core = tuple[
+    NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], NDArray[np.float64] | None
+]
+"""The core inputs as arrays: `core_m` (Q, 4), `point_part` (P,), `ring_part` (Q,) and
+`point_core_m` (P,) or None."""
+
+
 def _core_inputs(
     points: int,
     rings: int,
@@ -121,13 +133,29 @@ def _core_inputs(
     point_part: ArrayLike | None,
     ring_part: ArrayLike | None,
     site: str,
-) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]] | None:
+    point_core_m: ArrayLike | None = None,
+) -> _Core | None:
     """The core inputs of `ring_velocity` and `induced_velocity` as arrays, or None when no
     core is given. The three come together, `core_m` (Q, 4), `point_part` (P,),
-    `ring_part` (Q,); otherwise `InvalidGeometry`. When `point_part` and `ring_part` together
-    hold one value, no pair has two parts and no pair has a core (design 19.15, item 3): the
-    function gives None, the path with no core."""
+    `ring_part` (Q,); otherwise `InvalidGeometry`. `point_core_m` (P,) or None goes with the
+    three; with no `core_m` it is refused (`InvalidGeometry`). When `point_part` and
+    `ring_part` together hold one value, no pair has two parts and no pair has a core (design
+    19.15, item 3): the function gives None, the path with no core."""
     given = {"core_m": core_m, "point_part": point_part, "ring_part": ring_part}
+    point_radius = None
+    if point_core_m is not None:
+        point_radius = np.asarray(point_core_m, dtype=np.float64)
+        if core_m is None:
+            raise InvalidGeometry(
+                f"{site}: point_core_m is given and core_m is not; point_core_m comes with "
+                "core_m, point_part and ring_part",
+                data={"field": "point_core_m", "value": list(point_radius.shape)},
+            )
+        if point_radius.shape != (points,):
+            raise InvalidGeometry(
+                f"{site}: point_core_m has the shape {point_radius.shape}, not {(points,)}",
+                data={"field": "point_core_m", "value": list(point_radius.shape)},
+            )
     if all(value is None for value in given.values()):
         return None
     missing = [name for name, value in given.items() if value is None]
@@ -154,20 +182,20 @@ def _core_inputs(
     parts = np.concatenate(arrays[1:])
     if parts.size == 0 or bool(np.all(parts == parts[0])):
         return None
-    return arrays
+    return (*arrays, point_radius)
 
 
-def _ring_core(
-    core: tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]],
-    points: slice,
-    rings: slice,
-) -> NDArray[np.float64]:
+def _ring_core(core: _Core, points: slice, rings: slice) -> NDArray[np.float64]:
     """The core radius (P, Q, 4) of each segment of the rings at each point of a chunk: the
     radius of `core_m` when the part of the point is not the part of the ring, else 0 (design
-    19.15, item 3)."""
-    core_m, point_part, ring_part = core
+    19.15, item 3). With `point_core_m`, the smaller of the radius of the segment and the
+    radius of the point (design 19.17, rule C, item 3)."""
+    core_m, point_part, ring_part, point_core_m = core
     other = point_part[points, None, None] != ring_part[None, rings, None]
-    return np.where(other, core_m[None, rings], 0.0)
+    radius = core_m[None, rings]
+    if point_core_m is not None:
+        radius = np.minimum(radius, point_core_m[points, None, None])
+    return np.where(other, radius, 0.0)
 
 
 def ring_velocity(
@@ -177,6 +205,7 @@ def ring_velocity(
     core_m: ArrayLike | None = None,
     point_part: ArrayLike | None = None,
     ring_part: ArrayLike | None = None,
+    point_core_m: ArrayLike | None = None,
 ) -> NDArray[np.float64]:
     """Velocity at `points` (P, 3) of rings (Q, 4, 3) with unit circulation: (P, Q, 3).
 
@@ -184,10 +213,18 @@ def ring_velocity(
     k + 1), 0 or more (a radius of 0 or less gives no core). `point_part` (P,) and `ring_part`
     (Q,): the segments of ring q have their core at point p only when
     `point_part[p] != ring_part[q]`. The three come together or not at all.
+
+    `point_core_m` (P,), m, or None: the radius of each point. With it, the radius of segment
+    k of ring q at point p is `min(core_m[q, k], point_core_m[p])` (design 19.17, rule C,
+    item 3; no source). With None, or with `np.inf` for each point, the floats are those of
+    the call with no `point_core_m`. It comes with `core_m`; with no `core_m` it is refused
+    (`InvalidGeometry`).
     """
     ring = np.asarray(corners, dtype=np.float64)
     p = np.asarray(points, dtype=np.float64)
-    core = _core_inputs(len(p), len(ring), core_m, point_part, ring_part, "ring velocity")
+    core = _core_inputs(
+        len(p), len(ring), core_m, point_part, ring_part, "ring velocity", point_core_m
+    )
     start = ring.reshape(-1, 3)
     end = np.roll(ring, -1, axis=1).reshape(-1, 3)
     radius = None
@@ -217,23 +254,24 @@ def induced_velocity(
     core_m: ArrayLike | None = None,
     point_part: ArrayLike | None = None,
     ring_part: ArrayLike | None = None,
+    point_core_m: ArrayLike | None = None,
 ) -> NDArray[np.float64]:
     """Velocity at `points` (P, 3) of all rings `corners` (Q, 4, 3) with circulation `gamma`
     (Q,): (P, 3).
 
     The same Biot-Savart law, cut-off and core as `ring_velocity` (katz1991 Eq. 10.115,
-    `CUTOFF`, `walree1999` §5.2), summed over the rings; `core_m`, `point_part` and `ring_part`
-    as in `ring_velocity`. The four segments of a ring share its four corners: the distance
-    from a point to each corner is computed once, and the components are separate arrays. The
-    work is done in chunks of points and of rings with at most `PAIRS_PER_CHUNK` pairs (a loop
-    over chunks, not over rings or points). The chunks and the order of the sum do not change
-    with the core.
+    `CUTOFF`, `walree1999` §5.2), summed over the rings; `core_m`, `point_part`, `ring_part`
+    and `point_core_m` as in `ring_velocity`. The four segments of a ring share its four
+    corners: the distance from a point to each corner is computed once, and the components are
+    separate arrays. The work is done in chunks of points and of rings with at most
+    `PAIRS_PER_CHUNK` pairs (a loop over chunks, not over rings or points). The chunks and the
+    order of the sum do not change with the core.
     """
     p_all = np.asarray(points, dtype=np.float64).reshape(-1, 3)
     ring = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
     strength = np.asarray(gamma, dtype=np.float64).reshape(-1)
     core = _core_inputs(
-        len(p_all), len(ring), core_m, point_part, ring_part, "induced velocity"
+        len(p_all), len(ring), core_m, point_part, ring_part, "induced velocity", point_core_m
     )
     point_size = max(1, min(len(p_all), PAIRS_PER_CHUNK))
     ring_size = max(1, PAIRS_PER_CHUNK // point_size)
@@ -243,9 +281,11 @@ def induced_velocity(
         if core is None:
             velocity[chunk] = _ring_sum(p_all[chunk], ring, strength, ring_size)
         else:
-            core_m_all, point_all, ring_all = core
+            core_m_all, point_all, ring_all, point_core_all = core
+            point_core = None if point_core_all is None else point_core_all[chunk]
             velocity[chunk] = _ring_sum(
-                p_all[chunk], ring, strength, ring_size, (core_m_all, point_all[chunk], ring_all)
+                p_all[chunk], ring, strength, ring_size,
+                (core_m_all, point_all[chunk], ring_all, point_core),
             )
     return velocity
 
@@ -255,10 +295,11 @@ def _ring_sum(
     ring: NDArray[np.float64],
     strength: NDArray[np.float64],
     size: int,
-    core: tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]] | None = None,
+    core: _Core | None = None,
 ) -> NDArray[np.float64]:
     """`induced_velocity` for one chunk of points `p`, the rings in chunks of `size`. `core`:
-    None, or `core_m`, `point_part` of the points `p` and `ring_part`."""
+    None, or `core_m`, `point_part` of the points `p`, `ring_part` and `point_core_m` of the
+    points `p` (or None)."""
     velocity = np.zeros_like(p)
     for first in range(0, len(ring), size):
         corner = ring[first : first + size]
@@ -294,6 +335,9 @@ def _ring_sum(
             dot1 = d0[0] * r1_in[0] + d0[1] * r1_in[1] + d0[2] * r1_in[2]
             dot2 = d0[0] * r2_in[0] + d0[1] * r2_in[1] + d0[2] * r2_in[2]
             radius = core[0][first : first + size].reshape(-1)[at_qk]
+            if core[3] is not None:
+                # The radius of a pair: the smaller of the segment and the point (rule C).
+                radius = np.minimum(radius, core[3][inside // length_2.size])
             np.put(factor, inside, _core_factor(dot1, dot2, length_2.reshape(-1)[at_qk], radius))
         factor *= strength[None, first : first + size, None]
         for k in range(3):
@@ -302,7 +346,7 @@ def _ring_sum(
 
 
 def _ring_inside(
-    core: tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]],
+    core: _Core,
     rings: slice,
     length_2: NDArray[np.float64],
     normal_2: NDArray[np.float64],
@@ -310,9 +354,11 @@ def _ring_inside(
 ) -> NDArray[np.intp]:
     """The flat index (C order) of the pairs in a core in the (P, Q, 4) pairs of a chunk: the
     pairs of `_inside` with the radii of `_ring_core`, in the same order. The distance test
-    uses the (Q, 4) radii by broadcast, with no (P, Q, 4) radius array; the part test and the
-    cut-off test read only the pairs that pass the distance test."""
-    core_m, point_part, ring_part = core
+    uses the (Q, 4) radii by broadcast, with no (P, Q, 4) radius array; the part test, the
+    cut-off test and the test with the radius of the point (`point_core_m`: the pair is in a
+    core when it is also inside the radius of the point) read only the pairs that pass the
+    distance test."""
+    core_m, point_part, ring_part, point_core_m = core
     radius = core_m[rings]
     # rc^2 |r0|^2 of a segment with a radius above 0, else 0: `normal_2 < 0` holds for no pair,
     # because `normal_2` is a sum of squares.
@@ -321,6 +367,12 @@ def _ring_inside(
     at_p, at_q = np.divmod(flat // 4, normal_2.shape[1])
     keep = point_part[at_p] != ring_part[rings][at_q]
     keep &= ~np.take(near, flat)
+    if point_core_m is not None:
+        point_radius = point_core_m[at_p]
+        keep &= point_radius > 0.0
+        keep &= np.take(normal_2, flat) < point_radius * point_radius * np.take(
+            length_2, flat % length_2.size
+        )
     return flat[keep]
 
 
@@ -448,6 +500,61 @@ def march_wake_core(
     core[:-1, :, 2] = 0.5 * factor * shared
     core[-1:, :, 2] = 0.5 * factor * length[-1:]
     return core
+
+
+def bound_core(
+    corners: ArrayLike,
+    ring_part: ArrayLike,
+    te_ring: ArrayLike,
+    seg_start: ArrayLike,
+    seg_end: ArrayLike,
+    seg_plus: ArrayLike,
+    seg_minus: ArrayLike,
+    factor: float,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The junction core radii in m of the bound rings `corners` (R, 4, 3), segment k from
+    corner k to corner k + 1: (R, 4), and of the bound segments `seg_start` -> `seg_end`
+    (M, 3) of the layout: (M,). `ring_part` (R,), `te_ring` (S,), `seg_plus` and `seg_minus`
+    (M,) as in `Layout`; `factor`: `delta_v` (`hs.Lattice.wake_core`).
+
+    Design 19.17, rule C, item 2 (no source; the reference is the flat T of design 19.17): the
+    radius of a segment is `factor / 2` times the size of the ring across the segment, the
+    mean length of its two neighbour segments in the ring. A line that two rings of one part
+    share (a bound segment with `seg_minus >= 0`: segment k of ring `seg_plus` and segment
+    (k + 2) mod 4 of ring `seg_minus`) takes the smaller of the two values (design 19.15, item 5).
+    Segment 2 (the aft segment) of a trailing-edge ring gets 0: it cancels with the leading
+    segment of the first wake row, which has no core (design 19.15, item 6). The radius of
+    bound segment m is the radius of the segment of ring `seg_plus[m]` that it lies on (the
+    segment whose line is nearest to its middle). The core acts at the load points only
+    (`loads.loads`). A `factor` of 0 gives zeros.
+    """
+    ring = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
+    part = np.asarray(ring_part, dtype=np.int64)
+    plus = np.asarray(seg_plus, dtype=np.int64)
+    minus = np.asarray(seg_minus, dtype=np.int64)
+    start = np.asarray(seg_start, dtype=np.float64).reshape(-1, 3)
+    end = np.asarray(seg_end, dtype=np.float64).reshape(-1, 3)
+    side = ring[:, _NEXT] - ring
+    size = np.linalg.norm(side, axis=-1)
+    radius = 0.5 * float(factor) * 0.5 * (size[:, [3, 0, 1, 2]] + size[:, [1, 2, 3, 0]])
+
+    # The segment of ring `seg_plus[m]` on which segment m lies: the nearest to its middle.
+    middle = 0.5 * (start + end)
+    to_middle = middle[:, None, :] - ring[plus]
+    along = np.sum(to_middle * side[plus], axis=-1)
+    length_2 = size[plus] ** 2
+    t = np.clip(np.divide(along, length_2, out=np.zeros_like(along), where=length_2 > 0.0),
+                0.0, 1.0)
+    gap = np.linalg.norm(to_middle - t[..., None] * side[plus], axis=-1)
+    k = np.argmin(gap, axis=1)
+
+    shared = np.flatnonzero((minus >= 0) & (part[plus] == part[np.maximum(minus, 0)]))
+    k_minus = (k[shared] + 2) % 4
+    low = np.minimum(radius[plus[shared], k[shared]], radius[minus[shared], k_minus])
+    radius[plus[shared], k[shared]] = low
+    radius[minus[shared], k_minus] = low
+    radius[np.asarray(te_ring, dtype=np.int64), 2] = 0.0
+    return radius, radius[plus, k]
 
 
 def solve(inverse: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:

@@ -13,10 +13,15 @@ Unsteady force of a ring (`walree1999` eq. 4.68; `alvarez2024a` §II.D.3):
 The caller gives `dgamma/dt` (a backward difference in the march: `walree1999` eq. 4.69).
 
 The wake core (design 19.15): with `wake_core_m`, the wake segments have the solid-body core of
-`walree1999` §5.2 at the segment middles of the other lifting parts. The bound rings have no core.
-The source applies the core at control points only; the same core at the middles of the bound
-segments is a choice of this design with no source (the loads use the velocity field of the flow
-condition; design 19.16).
+`walree1999` §5.2 at the segment middles of the other lifting parts. The source applies the core
+at control points only; the same core at the middles of the bound segments is a choice of this
+design with no source (the loads use the velocity field of the flow condition; design 19.16).
+
+The junction core (design 19.17, rule C; no source, the reference is the flat T of design
+19.17): with `junction_core` above 0, a bound segment of a ring of another lifting part has the
+same core law at the middle of a bound segment, with the smaller of the radii of the two
+segments (`kernels.bound_core`). The core acts at the load points only: the circulation does not
+change.
 
 Moments are about the body origin. All forces and moments are in body axes.
 """
@@ -31,7 +36,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
-from hydrosandbox.solver.reference.kernels import induced_velocity
+from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity
 
 
 @dataclass(frozen=True, eq=False)
@@ -65,14 +70,13 @@ def _sum_by(
     ).reshape(count, values.shape[1])
 
 
-def _core(
+def _wake_core(
     layout: Layout, wake_core_m: ArrayLike | None, wake_rings: int
-) -> tuple[NDArray[np.float64] | None, NDArray[np.int64] | None, NDArray[np.int64] | None]:
-    """The core inputs of `induced_velocity` for the segment middles and the bound and wake
-    rings (`loads`): `core_m` (R + W, 4), `point_part` (M,), `ring_part` (R + W,); three Nones
-    when `wake_core_m` is None."""
+) -> tuple[NDArray[np.float64], NDArray[np.int64]] | None:
+    """The core radii (W, 4) and the parts (W,) of the wake rings (`loads`), or None when
+    `wake_core_m` is None."""
     if wake_core_m is None:
-        return None, None, None
+        return None
     radius = np.asarray(wake_core_m, dtype=np.float64)
     strips = len(layout.te_ring)
     if radius.shape != (wake_rings, 4) or wake_rings % strips:
@@ -81,12 +85,47 @@ def _core(
             f"{strips} strips; give ({wake_rings}, 4) for a whole number of rows",
             data={"field": "wake_core_m", "value": list(radius.shape)},
         )
+    return radius, np.tile(layout.strip_part, wake_rings // strips)
+
+
+def _induced(
+    layout: Layout,
+    geometry: Geometry,
+    middle: NDArray[np.float64],
+    strength: NDArray[np.float64],
+    wake: NDArray[np.float64],
+    wake_gamma: NDArray[np.float64],
+    wake_core: tuple[NDArray[np.float64], NDArray[np.int64]] | None,
+    junction_core: float,
+) -> NDArray[np.float64]:
+    """The velocity (M, 3) that the bound rings and the wake rings induce at the segment
+    middles `middle` (`loads`)."""
+    seg_part = layout.ring_part[layout.seg_plus]
+    many = np.unique(layout.ring_part).size > 1
+    if junction_core > 0.0 and many:
+        ring_core, point_core = bound_core(
+            geometry.corners, layout.ring_part, layout.te_ring, geometry.seg_start,
+            geometry.seg_end, layout.seg_plus, layout.seg_minus, junction_core,
+        )
+        bound = induced_velocity(
+            middle, geometry.corners, strength, core_m=ring_core, point_part=seg_part,
+            ring_part=layout.ring_part, point_core_m=point_core,
+        )
+        if wake_core is None:
+            return bound + induced_velocity(middle, wake, wake_gamma)
+        return bound + induced_velocity(
+            middle, wake, wake_gamma, core_m=wake_core[0], point_part=seg_part,
+            ring_part=wake_core[1],
+        )
+    corners = np.concatenate((geometry.corners, wake))
+    circulation = np.concatenate((strength, wake_gamma))
+    if wake_core is None:
+        return induced_velocity(middle, corners, circulation)
     rings = len(layout.ring_part)
-    core_m = np.concatenate((np.zeros((rings, 4)), radius))
-    ring_part = np.concatenate(
-        (layout.ring_part, np.tile(layout.strip_part, wake_rings // strips))
+    return induced_velocity(
+        middle, corners, circulation, core_m=np.concatenate((np.zeros((rings, 4)), wake_core[0])),
+        point_part=seg_part, ring_part=np.concatenate((layout.ring_part, wake_core[1])),
     )
-    return core_m, layout.ring_part[layout.seg_plus], ring_part
 
 
 def loads(
@@ -101,6 +140,7 @@ def loads(
     middle_velocity: ArrayLike | None = None,
     *,
     wake_core_m: ArrayLike | None = None,
+    junction_core: float = 0.0,
 ) -> Loads:
     """The loads of the bound rings with circulation `gamma` (R,) in m^2/s and its rate
     `gamma_rate` (R,) in m^2/s^2 at `geometry`, for the fluid density `density_kgm3`.
@@ -120,14 +160,29 @@ def loads(
     rows of S strips (wake ring w is of strip w % S): the part of wake ring w is
     `layout.strip_part[w % S]`, the part of the middle of segment m is
     `layout.ring_part[layout.seg_plus[m]]`. A wake segment has its core at a middle of another
-    part only (design 19.15, item 3). The bound rings and the wake rings are in one call of
-    `kernels.induced_velocity`, the bound rings with a radius of 0. A `wake_core_m` that is not
-    (W, 4), or a W that is not a whole number of rows, is refused (`InvalidGeometry`).
+    part only (design 19.15, item 3). A `wake_core_m` that is not (W, 4), or a W that is not a
+    whole number of rows, is refused (`InvalidGeometry`).
+
+    `junction_core`: `delta_v` of the junction core (design 19.17, rule C; no source, the
+    reference is the flat T of design 19.17), 0 or more (`hs.Lattice.wake_core`). When it is
+    above 0 and `layout.ring_part` holds more than one value, the bound rings are in one call
+    of `kernels.induced_velocity` with the radii of `kernels.bound_core` at `geometry` (the
+    radius of a pair is the smaller of the two segments), and the wake rings are in a second
+    call. Else the bound rings and the wake rings are in one call, the bound rings with no
+    core. The core acts at the load points only. A value that is not a finite number of 0 or
+    more is refused (`InvalidGeometry`).
 
     Strip forces: a chordwise segment between two neighbour strips gives half its force to each
     of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
     tip give all of it to their strip. Each ring gives its unsteady force to its strip.
     """
+    factor = float(junction_core)
+    if not (np.isfinite(factor) and factor >= 0.0):
+        raise InvalidGeometry(
+            f"loads: junction_core={factor:g} is not a finite number of 0 or more; give 0 (no "
+            "core) or more",
+            data={"field": "junction_core", "value": factor},
+        )
     rho = float(density_kgm3)
     strength = np.asarray(gamma, dtype=np.float64)
     rate = np.asarray(gamma_rate, dtype=np.float64)
@@ -137,11 +192,10 @@ def loads(
     net = strength[layout.seg_plus] - minus
     start, end = geometry.seg_start, geometry.seg_end
     middle = 0.5 * (start + end)
-    corners = np.concatenate((geometry.corners, wake))
-    circulation = np.concatenate((strength, np.asarray(wake_gamma, dtype=np.float64)))
-    core = _core(layout, wake_core_m, len(wake))
-    velocity = np.asarray(onset_at(middle), dtype=np.float64) + induced_velocity(
-        middle, corners, circulation, core_m=core[0], point_part=core[1], ring_part=core[2]
+    wake_core = _wake_core(layout, wake_core_m, len(wake))
+    velocity = np.asarray(onset_at(middle), dtype=np.float64) + _induced(
+        layout, geometry, middle, strength, wake, np.asarray(wake_gamma, dtype=np.float64),
+        wake_core, factor,
     )
     if middle_velocity is not None:
         velocity -= np.asarray(middle_velocity, dtype=np.float64)

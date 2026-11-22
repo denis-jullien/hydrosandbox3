@@ -9,11 +9,13 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   downwash of the far end of a horseshoe of span b at the distance L is of the order (b / L)^2
   of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`. The
   trailing segments of the wake have the core of `Lattice.wake_core` at the points of the other
-  lifting parts (`kernels.straight_wake_core`, design 19.15).
+  lifting parts (`kernels.straight_wake_core`, design 19.15). At the load points the bound
+  segments of the other lifting parts have the junction core of the same `Lattice.wake_core`
+  (`kernels.bound_core`, design 19.17, rule C; no source).
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
   `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
-  is `Lattice.wake_core`.
+  is `Lattice.wake_core`, and so is the junction core of the loads.
 """
 
 from __future__ import annotations
@@ -208,7 +210,7 @@ class Simulator:
         )
         out = loads(
             lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
-            self._config.density_kgm3, wake_core_m=wake_core_m,
+            self._config.density_kgm3, wake_core_m=wake_core_m, junction_core=factor,
         )
         elapsed = time.perf_counter() - start
         health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()

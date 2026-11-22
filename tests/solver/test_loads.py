@@ -198,3 +198,112 @@ def test_the_loads_give_the_wake_core_at_the_segment_middles_of_another_part():
     np.testing.assert_allclose(cored.segment_force_n[on], force[on], rtol=0.0, atol=1e-12)
     change = np.abs(cored.segment_force_n[on] - plain.segment_force_n[on]).max()
     assert change > 1e-3, change
+
+
+# Design 19.17, rule C: the junction core of the loads (a pair radius; no source).
+
+
+def _loads_spy(monkeypatch):
+    """Count the calls of `induced_velocity` in the loads module (the package attribute `loads`
+    is the function: take the module from `importlib`)."""
+    import importlib
+
+    module = importlib.import_module("hydrosandbox.solver.reference.loads")
+    real, calls = module.induced_velocity, []
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, "induced_velocity", counted)
+    return calls
+
+
+def _equal_loads(first, second):
+    for name in ("segment_force_n", "ring_unsteady_n", "strip_force_n", "part_wrench",
+                 "total_wrench"):
+        assert np.array_equal(getattr(first, name), getattr(second, name)), name
+
+
+def test_one_part_and_no_junction_core_take_the_one_call(monkeypatch):
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    rate = np.full_like(gamma, 0.3)
+    plate = (lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0)
+    boat_lay, boat_geo, boat_gamma, boat_wake, boat_onset, core, _ = _boat_steady()
+    boat = (boat_lay, boat_geo, boat_gamma, np.zeros_like(boat_gamma), boat_onset, boat_wake,
+            boat_gamma[boat_lay.te_ring], 1025.0)
+    before = (loads(*plate), loads(*boat, wake_core_m=core))
+    calls = _loads_spy(monkeypatch)
+    one_part = loads(*plate, junction_core=1.0)
+    assert len(calls) == 1
+    no_junction = loads(*boat, wake_core_m=core, junction_core=0.0)
+    assert len(calls) == 2
+    loads(*boat, wake_core_m=core, junction_core=1.0)
+    assert len(calls) == 4
+    _equal_loads(one_part, before[0])
+    _equal_loads(no_junction, before[1])
+
+
+def test_the_loads_of_two_parts_against_an_independent_sum():
+    # The independent sum: `segment_velocity` of each bound ring segment with the pair radius
+    # min(ring segment, segment of the middle) where the parts differ, else 0, and of each wake
+    # segment with its wake radius where the parts differ.
+    from helpers import small_reference_boat
+
+    from hydrosandbox.solver.reference.kernels import (
+        bound_core,
+        segment_velocity,
+        solve_steady,
+        straight_wake,
+        straight_wake_core,
+    )
+
+    vessel, lay = small_reference_boat()
+    geo = lay.geometry()
+    velocity = np.array([-6.0, -0.5, 0.0])                  # surge 6 m/s, sway 0.5 m/s
+
+    def onset_at(points):
+        return np.tile(velocity, (len(points), 1))
+
+    wake = straight_wake(geo, lay.te_ring, velocity, 50.0)
+    core = straight_wake_core(wake, lay.strip_part, 1.0)
+    gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake, core_m=core,
+                         point_part=lay.ring_part, ring_part=lay.strip_part)
+    rate = np.zeros_like(gamma)
+    args = (lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0)
+    cored = loads(*args, wake_core_m=core, junction_core=1.0)
+    before = loads(*args, wake_core_m=core)
+
+    ring_radius, middle_radius = bound_core(geo.corners, lay.ring_part, lay.te_ring,
+                                            geo.seg_start, geo.seg_end, lay.seg_plus,
+                                            lay.seg_minus, 1.0)
+    seg_part = lay.ring_part[lay.seg_plus]
+    middle = 0.5 * (geo.seg_start + geo.seg_end)
+
+    def by_segment(corners, circulation, radius, ring_part):
+        start = corners.reshape(-1, 3)
+        end = np.roll(corners, -1, axis=1).reshape(-1, 3)
+        other = seg_part[:, None] != np.repeat(ring_part, 4)[None, :]
+        v = segment_velocity(middle, start, end, core_m=np.where(other, radius, 0.0))
+        return np.einsum("pqx,q->px", v, np.repeat(circulation, 4))
+
+    pair = np.minimum(ring_radius.reshape(-1)[None, :], middle_radius[:, None])
+    v = (onset_at(middle) + by_segment(geo.corners, gamma, pair, lay.ring_part)
+         + by_segment(wake, gamma[lay.te_ring], core.reshape(-1)[None, :], lay.strip_part))
+    minus = np.where(lay.seg_minus >= 0, gamma[lay.seg_minus], 0.0)
+    net = gamma[lay.seg_plus] - minus
+    force = 1025.0 * np.cross(v, net[:, None] * (geo.seg_end - geo.seg_start))
+    np.testing.assert_allclose(cored.segment_force_n, force, rtol=1e-10,
+                               atol=1e-10 * np.abs(force).max())
+    strut = lay.part_names.index(vessel.parts.front_strut.name)
+    # the strut Fz of the pair forces at the junction goes down with the junction core
+    assert abs(cored.part_wrench[strut, 2]) < 0.5 * abs(before.part_wrench[strut, 2])
+
+
+def test_a_negative_junction_core_is_refused():
+    lay, geo, gamma, wake, onset_at = _upper_plate()
+    for bad in (-0.5, float("nan")):
+        with pytest.raises(hs.InvalidGeometry) as caught:
+            loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
+                  1025.0, junction_core=bad)
+        assert caught.value.data["field"] == "junction_core"

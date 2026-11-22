@@ -11,6 +11,7 @@ must give the same values.
 | `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
 | `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`                          |
+| `loads`        | the junction core radii: `kernels.bound_core`                           |
 | `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
 | `wake_advance` | the core radii: `kernels.straight_wake_core` (steady);                  |
 |                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |
@@ -23,6 +24,7 @@ from hydrosandbox.solver.reference.kernels import (
     PAIRS_PER_CHUNK,
     WAKE_CORE,
     assemble,
+    bound_core,
     induced_velocity,
     march_wake_core,
     ring_velocity,
@@ -50,6 +52,7 @@ __all__ = [
     "MarchInput",
     "MarchOutput",
     "assemble",
+    "bound_core",
     "collocation_onset",
     "induced_velocity",
     "loads",

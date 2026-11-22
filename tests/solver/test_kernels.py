@@ -9,6 +9,7 @@ from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import (
     PAIRS_PER_CHUNK,
     assemble,
+    bound_core,
     induced_velocity,
     march_wake_core,
     ring_velocity,
@@ -430,3 +431,158 @@ def test_core_inputs_with_no_point_or_no_ring_give_empty_results():
                           np.zeros((2, 0, 3)))
     assert np.array_equal(induced_velocity(points, np.zeros((0, 4, 3)), np.zeros(0), **no_ring),
                           np.zeros((2, 3)))
+
+
+# Design 19.17, rule C: the junction core of the loads (a pair radius; no source).
+
+
+def test_no_point_radius_gives_the_floats_of_before():
+    for seed, values in ((20, 2), (21, 3), (22, 4)):
+        points, corners, gamma, rng = _random_rings(seed, points=40, rings=30)
+        parts = {"core_m": rng.uniform(0.0, 0.6, (len(corners), 4)),
+                 "point_part": rng.integers(0, values, len(points)),
+                 "ring_part": rng.integers(0, values, len(corners))}
+        before = induced_velocity(points, corners, gamma, **parts)
+        assert np.array_equal(induced_velocity(points, corners, gamma, point_core_m=None, **parts),
+                              before)
+        far = np.full(len(points), np.inf)
+        assert np.array_equal(induced_velocity(points, corners, gamma, point_core_m=far, **parts),
+                              before)
+        assert np.array_equal(ring_velocity(points, corners, point_core_m=far, **parts),
+                              ring_velocity(points, corners, **parts))
+        assert np.any(before != induced_velocity(points, corners, gamma))   # a core acts
+
+
+def _pair_speed(r, point_core_m, core_m=0.10):
+    """The speed at (0, r, 0) of a line of 2 km along x with the radius `core_m` and a point of
+    another part with the radius `point_core_m`."""
+    ring = np.array([[[-1000.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 1e3, 0.0],
+                      [-1000.0, 1e3, 0.0]]])
+    core = np.array([[core_m, 0.0, 0.0, 0.0]])
+    parts = {"point_part": np.array([1]), "ring_part": np.array([0])}
+    point = np.array([[0.0, r, 0.0]])
+    # The far segments of the ring are 1 km away: remove them with the same ring with no core.
+    total = induced_velocity(point, ring, np.ones(1), core_m=core,
+                             point_core_m=np.array([point_core_m]), **parts)
+    plain = induced_velocity(point, ring, np.ones(1))
+    line = segment_velocity(point, ring[:, 0], ring[:, 1])[0, 0]
+    return float(np.linalg.norm(total - plain + line))
+
+
+def test_the_radius_of_a_pair_is_the_smaller_of_the_two():
+    r = 0.05
+    plain = 1.0 / (2.0 * np.pi * r)
+    assert _pair_speed(r, 0.02) == pytest.approx(plain, rel=1e-6)
+    assert _pair_speed(r, 0.08) == pytest.approx(r / 0.08**2 / (2.0 * np.pi), rel=1e-6)
+    assert _pair_speed(r, 0.5) == pytest.approx(r / 0.10**2 / (2.0 * np.pi), rel=1e-6)
+
+
+def test_a_point_on_the_line_gets_zero_and_the_radius_gives_no_step():
+    assert _pair_speed(0.0, 0.08) == 0.0
+    for rc in (0.08, 0.10):                              # the point radius, the line radius
+        inside = _pair_speed(rc * (1.0 - 1e-9), 0.08 if rc == 0.08 else 0.5)
+        outside = _pair_speed(rc * (1.0 + 1e-9), 0.08 if rc == 0.08 else 0.5)
+        assert inside == pytest.approx(outside, rel=1e-6)
+    a = 0.4
+    ring = np.array([[[0, 0, 0], [0, a, 0], [-a, a, 0], [-a, 0, 0]]], dtype=float)
+    points = np.array([[0.0, a, 0.0], [0.0, 0.1, 0.0], [0.0, 0.6, 0.0], [-0.1, 0.1, 0.0]])
+    parts = {"core_m": np.full((1, 4), 0.05), "point_part": np.ones(4, dtype=np.int64),
+             "ring_part": np.zeros(1, dtype=np.int64)}
+    for point_core in (np.zeros(4), np.full(4, 0.02)):
+        total = induced_velocity(points, ring, np.ones(1), point_core_m=point_core, **parts)
+        by_ring = ring_velocity(points, ring, point_core_m=point_core, **parts)
+        assert np.all(np.isfinite(total)) and np.all(np.isfinite(by_ring))
+        np.testing.assert_allclose(total, by_ring[:, 0], rtol=0.0, atol=1e-12)
+    # a point radius of 0 gives no core
+    np.testing.assert_array_equal(
+        induced_velocity(points, ring, np.ones(1), point_core_m=np.zeros(4), **parts),
+        induced_velocity(points, ring, np.ones(1)))
+
+
+def test_a_point_of_the_part_of_the_ring_gets_no_core_with_a_point_radius():
+    points, corners, gamma, rng = _random_rings(23, points=40, rings=30)
+    core = np.full((len(corners), 4), 0.5)
+    point_core = rng.uniform(0.3, 0.8, len(points))
+    ring_part = np.zeros(len(corners), dtype=np.int64)
+    point_part = np.where(np.arange(len(points)) % 2 == 0, 0, 1)
+    parts = {"core_m": core, "point_part": point_part, "ring_part": ring_part}
+    plain = induced_velocity(points, corners, gamma)
+    cored = induced_velocity(points, corners, gamma, point_core_m=point_core, **parts)
+    same = point_part == 0
+    np.testing.assert_array_equal(cored[same], plain[same])
+    assert np.all(np.any(cored[~same] != plain[~same], axis=1))
+    by_ring = ring_velocity(points, corners, point_core_m=point_core, **parts)
+    np.testing.assert_array_equal(by_ring[same], ring_velocity(points, corners)[same])
+    np.testing.assert_allclose(cored, np.einsum("pqx,q->px", by_ring, gamma), rtol=0.0,
+                               atol=1e-12 * np.abs(cored).max())
+    # the pair radius: the same as the core radius min(core, point radius) of each pair
+    pair = np.minimum(core, point_core[:, None, None])
+    start = corners.reshape(-1, 3)
+    end = np.roll(corners, -1, axis=1).reshape(-1, 3)
+    radius = np.where((point_part[:, None] != ring_part[None, :])[..., None], pair, 0.0)
+    expected = segment_velocity(points, start, end, core_m=radius.reshape(len(points), -1))
+    expected = np.einsum("pqx,q->px", expected, np.repeat(gamma, 4))
+    np.testing.assert_allclose(cored, expected, rtol=0.0, atol=1e-12 * np.abs(cored).max())
+
+
+def _two_strip_plate(widths=(0.2, 0.12), length=0.1, te_x=-0.275):
+    """The flat arrays of a plate of 2 strips of `widths` and 3 chordwise rings of `length`, in
+    the conventions of `Layout`: the corners, the ring parts, the trailing-edge rings and the
+    bound segments (the leading segment of each ring, then the chordwise segments line by line;
+    the segments of the last row end at the trailing-edge node at x = `te_x`)."""
+    y = np.concatenate(([0.0], np.cumsum(widths)))
+    x = -length * np.arange(4)
+
+    def node(i, j):
+        return np.array([x[j], y[i], 0.0])
+
+    corners = np.array([[node(i, j), node(i + 1, j), node(i + 1, j + 1), node(i, j + 1)]
+                        for i in range(2) for j in range(3)])
+    start, end = list(corners[:, 0]), list(corners[:, 1])
+    plus = list(range(6))
+    minus = [r - 1 if r % 3 else -1 for r in range(6)]
+    for line in range(3):
+        for j in range(3):
+            aft = node(line, j + 1) if j < 2 else np.array([te_x, y[line], 0.0])
+            front = node(line, j)
+            start.append(aft if line < 2 else front)
+            end.append(front if line < 2 else aft)
+            plus.append(min(line, 1) * 3 + j)
+            minus.append((line - 1) * 3 + j if 0 < line < 2 else -1)
+    return (corners, np.zeros(6, dtype=np.int64), np.array([2, 5]), np.array(start),
+            np.array(end), np.array(plus), np.array(minus))
+
+
+def test_the_bound_radii_of_a_plate():
+    arrays = _two_strip_plate()
+    for factor in (1.0, 0.6):
+        ring, seg = bound_core(*arrays, factor)
+        half = 0.5 * factor
+        expected = np.zeros((6, 4))
+        expected[:, 0] = half * 0.1                     # half the ring length
+        expected[:, 2] = half * 0.1                     # the leading segment of the next ring
+        expected[:3, 1] = expected[:3, 3] = half * 0.2  # half the strip width
+        expected[3:, 1] = expected[3:, 3] = half * 0.12
+        expected[:3, 1] = half * 0.12                   # the line between the strips: smaller
+        expected[[2, 5], 2] = 0.0                       # the aft segment of a trailing-edge ring
+        np.testing.assert_allclose(ring, expected, rtol=1e-12, atol=0.0)
+        assert ring[0, 1] == ring[3, 3]
+        # each bound segment: the radius of the ring segment that it lies on
+        side = [3, 3, 3, 3, 3, 3, 1, 1, 1]              # line 0, line 1, line 2 (the last)
+        k = np.concatenate((np.zeros(6, dtype=np.int64), side))
+        np.testing.assert_array_equal(seg, ring[arrays[5], k])
+    ring, seg = bound_core(*arrays, 0.0)
+    assert np.all(ring == 0.0) and np.all(seg == 0.0)
+
+
+def test_point_core_with_no_core_is_refused():
+    points, corners, gamma, _ = _random_rings(24, points=4, rings=3)
+    for call in (lambda **k: ring_velocity(points, corners, **k),
+                 lambda **k: induced_velocity(points, corners, gamma, **k)):
+        with pytest.raises(hs.InvalidGeometry) as caught:
+            call(point_core_m=np.full(4, 0.1))
+        assert caught.value.data["field"] == "point_core_m"
+        with pytest.raises(hs.InvalidGeometry) as shape:
+            call(core_m=np.full((3, 4), 0.1), point_part=np.zeros(4, dtype=np.int64),
+                 ring_part=np.ones(3, dtype=np.int64), point_core_m=np.full(3, 0.1))
+        assert shape.value.data["field"] == "point_core_m"

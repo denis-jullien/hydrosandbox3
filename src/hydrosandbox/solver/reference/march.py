@@ -28,6 +28,11 @@ middles of the loads). The radii come from `kernels.march_wake_core` on the wake
 step, after the rows of the step are made and cut; the right side and the loads of one step use
 the same radii. `wake_core` 0 gives no core.
 
+The junction core (design 19.17, rule C; no source, the reference is the flat T of design
+19.17): the loads of each step get `junction_core=wake_core`, and `loads.loads` makes the radii
+of the bound rings from the geometry of that step (a joint that turns a part moves its radii).
+The core acts at the load points only.
+
 Wake ring corners: the corner order of `kernels.straight_wake`. The newest row is
 `[aft corner 3 now, aft corner 2 now, aft corner 2 of the last step, aft corner 3 of the last
 step]` (the corners of the last step after their move). Its leading segment runs opposite to
@@ -325,7 +330,8 @@ def march(
     run)"`.
 
     `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
-    size of its wake element (design 19.15; `kernels.march_wake_core`). 0 gives no core.
+    size of its wake element (design 19.15; `kernels.march_wake_core`), and the `junction_core`
+    of the loads (design 19.17, rule C; module docstring). 0 gives no core.
 
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
     made, and `health` gets `"step <n>: no forward motion, no wake shed"`; consecutive such steps
@@ -464,7 +470,7 @@ def march(
         with np.errstate(over="ignore", invalid="ignore"):
             out = loads(layout, step_geometry, gamma, gamma_rate, onset_at, wake_corners,
                         wake_gamma, density_kgm3, middle_velocity=middle_velocity,
-                        wake_core_m=wake_core_m)
+                        wake_core_m=wake_core_m, junction_core=factor)
         if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
             health.append((n, "fault, not a number in the loads"))
             break

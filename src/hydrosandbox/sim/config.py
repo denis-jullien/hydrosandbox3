@@ -26,13 +26,18 @@ class Lattice:
       boat (lattice 0.776 m, part 0.8 m), 1.78 for a part of four strips, 1.60 for two strips
       and 1.33 for one strip (two free tips at 0.25). A captive case uses a straight wake of
       100 lattice spans in its place.
-    - `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
-      size of its wake element (design 19.15): the wake segments have a solid-body core at the
-      collocation points of the other lifting parts (the control points of the source) and at
-      the middles of their bound segments (the loads; a choice of this design with no source,
-      design 19.16). Default 1.0, the practical value of the source (`kernels.WAKE_CORE`); the
-      source also says: "For a larger delta_v value the induced velocity reduces too much". 0
-      gives no core; a value below 0 is refused. No upper limit is set.
+    - `wake_core`: `delta_v` of `walree1999` §5.2, one setting for the wake core and the
+      junction core. The wake core (design 19.15): the core diameter of a wake segment over the
+      size of its wake element; the wake segments have a solid-body core at the collocation
+      points of the other lifting parts (the control points of the source) and at the middles
+      of their bound segments (the loads; a choice of this design with no source, design
+      19.16). The junction core (design 19.17, rule C; no source, the reference is the flat T
+      of design 19.17): at the middles of the bound segments only (the loads), a bound segment
+      of another lifting part has the same core law, with the smaller radius of the two
+      segments (`kernels.bound_core`); the circulation does not change. Default 1.0, the
+      practical value of the source (`kernels.WAKE_CORE`); the source also says: "For a larger
+      delta_v value the induced velocity reduces too much". 0 gives neither core; a value
+      below 0 is refused. No upper limit is set.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage
