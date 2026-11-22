@@ -1064,3 +1064,125 @@ known and accepted by Denis, its test gets a strict expected-failure mark with t
 measured value, so the validation suite is green and a new failure is visible; a marked band that
 starts to pass fails the suite until the mark is removed. A mark is added only on a decision of
 Denis. With decisions 2 and 3 no band is marked today.
+
+### 19.12 Results of the closure of stage 2a (2026-11-22)
+
+The plan `docs/superpowers/plans/2026-11-22-stage2a-lattice-and-bands.md` applied the decisions of
+19.11. The record `docs/validation/stage2a.md` is made again with the new lattice (`pixi run
+validate-2a --record`, 1,111 s with 12 processes; `pixi run -e crosscheck crosscheck-ptera`,
+240 s). The ledger of the run is
+`.superpowers/sdd/2026-11-22-stage2a-lattice-and-bands/progress.md`.
+
+**Bands as measured.** All bands are in `pixi run test-validation` (19 tests); all pass and no
+band has a mark (19.11, item 4).
+
+| Band of 19.7, as 19.11 amends it | Result | Limit | |
+|---|---|---|---|
+| Rectangular wing AR 6, steady, chordwise count, 2 x 16 against 16 x 16: lift, induced drag | -0.19 %, -0.44 % | 1 %, 2 % | passes |
+| Same, spanwise count, 8 x 16 against the value extrapolated to 1/M -> 0 from 8 x 32 and 8 x 64: lift, induced drag | -0.28 %, -0.54 % | 1 %, 2 % | passes |
+| Same wing, mean incidence 4 degrees, k = 0.20, 8 x 16 against 16 x 16, heave: amplitude of the lift, of the force along body x | +0.53 %, -0.10 % | 1 %, 1 % | passes |
+| Same, pitch | +0.51 %, -0.09 % | 1 %, 1 % | passes |
+| Same, 4 x 16 against 16 x 16, heave | +1.76 %, -0.22 % | 2.5 %, 1 % | passes |
+| Same, pitch | +1.64 %, -0.21 % | 2.5 %, 1 % | passes |
+| Elliptic wing AR 20, 8 x 32: lift slope, induced drag | -1.70 %, +0.96 % | 3 % | passes |
+| Wings AR 4, sweep 0 and 45 degrees, 8 x 32: lift slope | -0.64 %, -0.23 % | 2 % | passes |
+| Theodorsen heave, pitch and gust, 2-D, k = 0.05, 0.10 | at most +0.06 %, +0.14 degrees | 2 %, 2 degrees | passes |
+| Same at k = 0.25 | at most +1.05 %, +0.53 degrees | 2 %, 2 degrees | passes |
+| Wagner, 2-D, from one chord of travel | +2.18 % at 1, +0.72 % at 2 | 3 % | passes |
+
+The 2-D stand-in has no free tip width (`tip_inset` 0): its values did not change (items 3, 4
+and 5 of the record are equal to the record before to 10 digits). The finer case of the
+oscillating bands is `tests/validation/data/stage2a_reference.json` (N 16 x M 16, the default
+wake of `hs.Lattice`, 1.16 m).
+
+**The record before and after** (before: the record of `fae61ab`, 16 strips of equal width and
+the normal of the flat panel; after: free tip width 0.25 and the normal of 19.11, item 1b).
+
+- Item 1, flat wing, 16 strips: the free tip width lowers the steady lift by 3.99 % at each
+  chordwise count (N 16: CL 0.30541 to 0.29324) and the heave lift amplitude by 3.66 %. The
+  chordwise convergence does not change: N 2 against N 16, steady lift -0.18 % before, -0.19 %
+  after; heave lift amplitude +4.49 % before and after.
+- Item 2, cambered section (f/c = 0.025), steady lift at zero incidence against N 32: -47.45 %,
+  -30.36 %, -21.90 %, -9.34 % at N 2, 3, 4, 8 before; -1.18 %, -0.48 %, -0.30 %, -0.03 % after.
+  The lift does not lose the factor (1 - 1/N) of 19.10, finding 2. N 16 and N 32 differ by less
+  than 0.01 %.
+- Item 5, flap: no change (2-D). Effectiveness -10.20 %, -5.41 %, -2.77 %, -1.40 % at 4, 8, 16,
+  32 rings against `flap_effectiveness(0.25)`.
+- Item 6, saved craft, captive at 2 degrees: MiniPOC 182 to 176 rings, total Fz -1,270 N to
+  -1,603 N, total My 82.45 to 70.61 N m, Fx 22.54 to 20.27 N; kitefoil 239 to 211 rings, total
+  Fz -195.7 N to -210.0 N, My 12.46 to 19.91 N m, Fx 3.33 to 3.10 N. Fx is forward because the
+  incidence comes from the heave velocity of the body (19.10, "Corrections of the plan"). The
+  normal rule makes most of the change: with the code of `ff485e8` (normal rule, no free tip
+  width, scratch measure) the total Fz is -1,619 N and -210.8 N. The MiniPOC elevators change
+  from +4.65 N to -10.81 N each (their camber now acts). The side force of the kitefoil mast
+  changes from -0.028 N to -0.237 N, from the normal rule (-0.234 N at `ff485e8`): the measured
+  mast section is not exactly symmetric. Step time of one reference step (1 worker): 86.7 ms and
+  73.0 ms.
+- Item 7, Ptera Software: no change. Our wing has `tip_inset` 0 (the two codes solve the same
+  lattice) and a flat section (the two normal rules agree on a flat panel). Steady: 0.01 %;
+  impulsive start, at 20 chords: lift -2.39 %, induced drag -4.13 % (without the core of Ptera
+  +0.64 %, +1.21 %).
+- Item 8, default wake length, reference boat: 111 to 71 rings (cosine spacing deleted, free
+  tip width); default wake 2.42 m to 2.33 m (the largest span of the lattice, ruling of the
+  run). Captive: elevator Fz 26.17 N to 50.05 N, total Fz -595.5 N to -669.5 N (with the code
+  of `ff485e8`: 42.60 N and -715.0 N). Settled march against captive, default wake: elevator Fz
+  +3.07 % to +0.88 %, total My -2.28 % to -2.75 %, total Fz -0.26 % to -0.19 %; wake 8 m:
+  +1.06 %, -0.74 %, -0.04 % to -0.32 %, +1.13 %, +0.04 %.
+- Item 9, a part in the wake of another part: one-step differences of the elevator Fz up to
+  150 N on an amplitude of 173 N at 16 of 201 steps before; 116 N on 155 N at 14 of 201 steps
+  after. With the short wake: 0.29 N before, 0.26 N after.
+- Item 10 (new), spanwise strip count, AR 6, 8 chordwise rings, 4 degrees, against `2 v(64) -
+  v(32)` of the layout with the free tip width (CL 0.29403): lift +7.20 %, +3.86 %, +1.98 %,
+  +0.99 % at 8, 16, 32, 64 strips with `tip_inset` 0; -1.00 %, -0.28 %, -0.09 %, -0.05 % with
+  0.25. Induced drag at 16 strips: +1.55 % and -0.54 %.
+
+**Ring counts of the saved craft** (strips x chordwise rings). MiniPOC, 176 rings: front foil
+14 x 4, front struts 4 x 3 each, rudders 4 x 2 each, elevators 20 x 2 each. Kitefoil, 211
+rings: front wing 18 x 4, stabiliser 16 x 3, mast 13 x 7. The struts, the rudders and the mast
+have `tip_inset` 0 (`MeshPlan.for_vessel`); all gates pass.
+
+**Corrections of the plan found in the run.**
+
+1. The sign of the camber slope in the brief of Task 1 was wrong: the geometry gives
+   `s = +4 f (1 - 2 x_c)`. The test derives it from the node coordinates.
+2. The MiniPOC symmetry test of the strut normals: tolerance 1e-6 to 2e-6. The section of the
+   strut has a camber of -1.32e-7 of the chord at one node; the new rule takes it over half the
+   panel.
+3. `TIP_INSET` is in `hydrosandbox.mesh.plan`, not in `lattice.py` (`lattice.py` imports
+   `plan.py`; the other way is an import cycle).
+4. A strut gets no tip inset. With an inset at a strut foot the lattice ends a quarter strip from
+   the foil (17 to 26 mm on the MiniPOC) and the gate `junction_clearance` does not see a foot
+   below the surface of the foil. `MeshPlan.for_vessel` gives 0.25 to a foil and 0 to a strut
+   (19.11, item 1a, amended in the run).
+5. The loft of a part needs its stations exactly at 0 and 1: an end station within `SAME_ETA`
+   of a tip moves onto the tip.
+6. The default wake length keeps the largest span of the lattice (reference boat 2.42 m to
+   2.33 m), inside the 1.5 to 2 spans of 9.3.
+7. The elliptic test wing makes its free tip width with its sections (its part plan has
+   `tip_inset` 0). A section at the tip and sections at the inner ring edges would give a wrong
+   chord at the outer ring edge (0.159 against 0.201 of the root chord at M 32). Its ring aspect
+   limit uses the widest segment along the leading edge.
+8. Item 5 of the record (flap) stays on the 2-D stand-in with no free tip width, as items 3 and
+   4. The plan gave it the free tip width 0.25; a 2-D stand-in has no free tip.
+
+**What stays open.**
+
+- The source rule (`walree1999` §2.5) is for strips of one width on the whole span. Ours have
+  one width in each segment only, so a short end segment gives a narrow end strip: kitefoil
+  front wing 13.1 mm (inner strips up to 62.6 mm), stabiliser 9.5 mm (38.9 mm); MiniPOC front
+  foil 18.4 mm (86.5 mm), elevators 5.0 mm (37.9 mm). The effect was not measured. An end at a
+  junction has no source. The open question of stage 1b (strips free of section stations)
+  stays open.
+- `walree1999` §2.5 also puts the trailing vortex lines of a fore and an aft foil in line, by a
+  change of the free tip width (19.11, item 1a). Not done. It is relevant to the load spikes of
+  a part in the wake of another part (item 9).
+- The check of `stage2a_reference.json` compares the identities of the vessel and of the mesh
+  plan and the settings; it does not see a change of the solver. For the plan of stage 2b.
+- The oscillating bands compare two meshes with the same wake rule, so they measure the
+  chordwise count only. A wake twice as long (2.33 m) moves the amplitude of the force along x
+  of the 8 x 16 heave case by +0.34 % (3 times its difference from 16 x 16, -0.10 %) and the
+  lift amplitude by +0.11 %. The default wake (11.6 chords) is shorter than one wavelength at
+  k = 0.20 (15.7 chords).
+- The limits of 19.10 that this plan did not change: flap effectiveness (item 5, above); a part
+  in the wake of another part (item 9: 116 N on 155 N, no health line); the wake length of a
+  march (item 8: elevator Fz +0.88 %, total My -2.75 % against captive with the default wake).
