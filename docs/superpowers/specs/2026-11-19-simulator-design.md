@@ -1720,3 +1720,179 @@ Reference boat, captive at 6 m/s with no heave, M strips on the front foil and o
   function and the state record of the reference; the Warp kernels against the reference; the
   particle wake, the conversion and the regularised bound vorticity; the particle-spacing study;
   the flow-step time of the MiniPOC.
+
+### 19.16 Results of the wake core (2026-11-22)
+
+The plan `docs/superpowers/plans/2026-11-22-stage2b-wake-core.md` applied 19.15. The record
+`docs/validation/stage2a.md` is made again (`pixi run validate-2a --record`, 1,332 s with 12
+processes, load average 5.2 at the start; item 6 again alone with `--items craft --workers 1` for
+its step times; `pixi run -e crosscheck crosscheck-ptera`, 336 s). Items 9 and 11 now give each
+case with the core (the default, `wake_core` 1) and with `wake_core` 0. A new validation test,
+`tests/validation/test_wake_core.py`, is the march check of item 9. The corrections of the plan
+found in the run are listed below.
+
+**The project code against the prototype of 19.15.** Item 11b, the reference boat captive at 6
+m/s with no heave, M strips on the front foil and on the elevator:
+
+| M | 8 | 12 | 16 | 20 | 24 | 32 | 48 | 64 |
+|---|---|---|---|---|---|---|---|---|
+| Elevator Fz, core (N) | 73.2417 | 74.6394 | 75.2689 | 75.5920 | 75.7795 | 76.0471 | 76.3023 | 76.4484 |
+| Difference from 19.15 (N) | +0.0017 | -0.0006 | -0.0011 | +0.0020 | -0.0005 | -0.0029 | +0.0023 | -0.0016 |
+| Total My, core (N m) | 9.7666 | 10.4219 | 10.7412 | 10.9087 | 11.0082 | 11.1786 | 11.3591 | 11.4735 |
+| Difference from 19.15 (N m) | -0.0034 | +0.0019 | +0.0012 | -0.0013 | -0.0018 | -0.0014 | -0.0009 | +0.0035 |
+| Elevator Fz, no core (N) | 103.41 | 55.54 | 55.88 | 62.24 | 68.26 | 81.96 | 78.35 | 76.19 |
+| Total My, no core (N m) | +36.75 | -5.92 | -6.27 | -0.87 | +4.35 | +16.45 | +13.18 | +11.25 |
+
+Each value with the core is within 0.0035 N or N m of the prototype (the check of the plan: 0.05).
+With no core, M 8 to 32 are equal to the record before (largest relative difference 0); M 48 and
+64 are new in the record: 78.35 N and 76.19 N against 78.4 N and 76.2 N of 19.15 (My 13.18 and
+11.25 N m against 13.2 and 11.3 N m). The front foil Fz goes from
+-589.61 N to -597.68 N with the core (-589.19 N to -597.68 N with no core).
+
+With the elevator at 16 strips and the front foil at 12, 14, 16, 18 and 20 strips, the elevator Fz
+is 74.82, 75.11, 75.27, 75.49 and 75.40 N with the core, and 65.81, 69.34, 55.88, 61.52 and 57.27
+N with no core (new in the record; 19.14 gave the values with no core as "not in the record", and
+they agree). The largest deviation from the mean of the five is 0.53 % with the core (11.9 % with
+no core). The tolerance of the plan for this, 1.5 %, has no source. The prototype gave 74.81 N to
+75.92 N for 10 to 40 strips on the front foil; the record has 12 to 20 strips only.
+
+Item 9, the reference boat in heave `Sine(0.1, 0.3, 2 Hz)` at 6 m/s, from 0.5 s: the largest
+one-step difference of the elevator Fz is 0.374 N (prototype 0.38 N) on an amplitude of 158.74 N
+(prototype 158.8 N), and no step is above 2 % of the amplitude. With no core it is 71.50 N on
+152.97 N at 14 of 201 steps, equal to the record before. The limit of 2 % is the record measure of
+19.10, and the limit of 1 N of the march check is a limit of the plan; neither has a source. The
+prototype values with 32 strips (15.69 N to 0.42 N) and for `delta_v` 0.25 to 2.0 are not in the
+record.
+
+Item 11a, the MiniPOC with the core: total My 68.9175, 67.9634, 67.4498, 67.0358 N m at strips 1,
+2, 4 and 8 times finer (prototype 68.92, 67.96, 67.45, 67.04; largest difference 0.0042 N m). With
+no core the four values are equal to the record before (largest relative difference 0); so is the
+kitefoil with no core.
+
+**The kitefoil (a finding).** 19.15 says that the core does not change the kitefoil. The
+prototype checked this to its printed digits. In the record, Fx, Fz and My of the kitefoil are
+equal to the record before to more than 6 digits (2.8794 N, -206.1083 N, 19.8046 N m), and its
+values with no core are equal to 10 digits. The side components move by about 1e-6 N: total Fy
+-0.2352401 N to -0.2352413 N, total Mx by 7e-7 N m, and the mast Fz (-7.42e-6 N to -6.72e-6 N) and
+mast My (7.9e-8 to 1.5e-7 N m) are at the level of round-off of a symmetric load. The check of the
+plan ("equal to the record before to 6 digits") fails on these side components, leaf by leaf. The
+cause is the rule of 19.15, items 2 to 4, as written: the mast is a lifting part, and the
+trailing line of its foot (strip 81.6 mm wide, core radius 40.8 mm) passes 20.6 mm to 22.6 mm from
+the 8 central collocation points of the front wing and 38.2 mm to 39.4 mm from 6 central points of
+the stabiliser. In the loads, segment middles of the front wing (3.3 mm to 21.9 mm) and of the
+stabiliser are near the same line, and segment middles of the mast are 11.4 mm to 14.4 mm from
+trailing lines of the wake of the front wing (core radius 21.8 mm); 49 pairs are in a core in all
+(mesh geometry, not in the record). The mast carries almost no
+circulation (side force -0.24 N), so the change is small. The reason of 19.15 ("the stabiliser is
+not near the wake of the wing") does not see the wake of the mast. The page gives the change of
+each craft with no core as a computed sentence: at most 5.9e-7 % on the kitefoil (Fx, drag, Fz,
+My) and 2.4 % on the MiniPOC.
+
+**Bands as measured.** All bands are in `pixi run test-validation` (20 tests: the 19 bands and the
+march check); all pass and no band has a mark. Each band case is one lifting part, and a call with
+one part value takes the kernel path with no core (`kernels._core_inputs` gives None), so the
+band values are the values of 19.14 bit for bit. The record items of the same wings (1 to 5 and
+10) and the cross-check (item 7) are equal to the record before with a largest relative difference
+of 0.
+
+**The record before and after** (before: the record of `main` at `0f1d541`; after: this plan).
+Items 1, 2, 3, 4, 5, 7 and 10 are equal.
+
+- Item 6, saved craft, captive at 2 degrees: MiniPOC total My 67.96 to 68.92 N m, total Fz
+  -1,556.88 N to -1,555.73 N, Fx 19.19 to 19.20 N; elevators -11.147 N to -11.151 N each; rudder
+  Fz -0.756 N to -0.176 N (strips 8 times finer: +0.085 N, not in the record), rudder side force
+  48.28 N to 48.49 N; front foil Fz -1,514.660 N to -1,514.663 N; strut side force 25.024 N to
+  25.025 N. Kitefoil: see above. Step time (1 worker): MiniPOC 87.8 to 92.7 ms (+5.6 %), kitefoil
+  79.1 to 78.6 ms (load average 4.8 before, 6.3 after).
+- Item 8, reference boat, surge 6 m/s and heave 0.1 m/s: captive elevator Fz 46.89 N to 47.15 N,
+  total My -17.82 N m to -17.59 N m, total Fz -679.84 N to -679.57 N. Settled march against captive
+  (elevator Fz, total My, total Fz): default wake +1.09 %, -2.53 %, -0.20 % to +1.12 %, -2.65 %,
+  -0.20 %; 8 m -0.21 %, +0.59 %, +0.03 % to -0.17 %, +0.51 %, +0.03 %; 2 lattice spans +5.49 %,
+  -12.93 %, -0.69 % to +5.50 %, -13.19 %, -0.69 %.
+- Item 9: above. The front foil amplitude is 368.76 N to 368.81 N (largest one-step difference
+  0.73 N). With the short wake (0.5 m, it does not reach the elevator) the elevator amplitude
+  changes by a relative 2.9e-9 (134.72 N): the core acts there at points of other parts (the
+  pairs are not traced).
+- Item 11: 11a has a block of the MiniPOC with `wake_core` 0, and a computed sentence on the
+  change of each craft with no core. With the core the MiniPOC differences between successive
+  meshes have one sign and fall for Fx, the drag and My (ratios 1.2 to 4.4) and not for Fz; with
+  no core only the drag is in order (as 19.14). The saved plan is +3.02 % in My from the value
+  extrapolated with an assumed order of 2 (+2.8 % from the strips 8 times finer), and its induced
+  drag is 6.0 % below the strips 8 times finer. 11b has M 48 and 64, the values with no core and
+  the table of the front foil counts.
+
+**Step times and the cost of the core.** On the development machine (not in the record): a march
+of the reference boat of 100 steps (139 rings, 3,239 wake rings at step 99) takes 9.2 s with no
+core; with the core 13.87 s with the kernel of the second task of the plan and 10.85 s with the
+final kernel (+18 %). At step 99 the call of the loads takes 111.1 ms with no core and 130.5 ms
+with the core (166.9 ms before the change below); the right side 54.3 ms and 63.9 ms (81.1 ms). A
+march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 0 and 8.85 s with
+1 (10.93 s before the change): one part pays nothing for the core. `pixi run test` takes 70 s
+(74.9 s after the second task of the plan).
+
+**Corrections of the plan found in the run.**
+
+1. The cost of the core (a ruling after the review of the second task, before the record): (a) a
+   call whose point parts and ring parts hold one value only takes the kernel path with no core,
+   so a case of one part pays nothing; (b) the kernel makes the mask of the pairs in a core from
+   the (Q, 4) radii by broadcast, with no (P, Q, 4) radius array, tests the parts and the cut-off
+   only on the pairs that pass the distance test, and reads the inside pairs through one flat
+   index. No float changed: `induced_velocity`, `ring_velocity` and `segment_velocity` are
+   `np.array_equal` to the kernel before the change in 57 cases (random cores on many pairs, two
+   to four part values, negative and zero radii, points at corners and on segments, two chunks of
+   points and up to 200 chunks of rings), and so are `part_wrench` and `gamma` of a 40-step march
+   of the reference boat with the core.
+2. The four minor points of the review of the first task, fixed in the second task: a negative
+   radius gives no core (it acted as its absolute value); `straight_wake_core` and
+   `march_wake_core` refuse a `strip_part` of a wrong shape; one more exactness test (radii above
+   0 and below each distance to a line give the floats of no core); the error text names each
+   core input that is not given.
+3. The minor points of the review of the second task: the test of a march with steps of no forward
+   motion now checks item 6 of 19.15 (the radii that the right side of each step gets have no core
+   on the leading segment of row 0, also in the four steps that shed no row; the test fails when
+   that segment gets a core of 0.015 m); the helper of the tests is the reference boat with four
+   lifting parts and has that name; the march uses the value that the check of `wake_core` gives.
+4. The kitefoil changes by about 1e-6 N in its side components (above). The check of the plan to 6
+   digits fails on these components; no code, tolerance or setting was changed for it.
+5. Item 11a (not in the plan text): the kitefoil also runs with `wake_core` 0, so that the page
+   can say how much it changes from a computed comparison; it has no block in the table.
+6. Item 11b (not in the plan text): the table of the front foil counts takes its column 16 from the
+   case M = 16 (the same mesh), and the elevator Fz and total My are given with two decimals.
+
+**What stays open** (the list of 19.15, with what the run adds).
+
+- The core is a model of the interaction, not of the flow (`walree1999` §5.2: the potential does
+  not satisfy the Laplace equation in a core, and in reality the wake sheet cannot pass through
+  the aft foil). The run adds nothing.
+- The elevator load of the reference boat still moves by 4.4 % from 8 to 64 strips (73.24 N to
+  76.45 N) and by 1.6 % from 16 to 64; the record shows it monotonic in M, and 0.53 % from the
+  mean over 12 to 20 strips on the front foil. The trailing lines of the two foils are not put in
+  line (`walree1999` §2.5).
+- The first rows of the wake still give a step when they reach the elevator: in the case of item 9
+  with the core, steps of up to 18.6 N from 0.100 s to 0.140 s (the wake reaches the elevator at
+  0.117 s; not in the record; the measure of item 9 starts at 0.5 s). `walree1999` §5.2 finds the
+  same "discontinuity" on entry of the aft foil into the wake sheet, and keeps the craft captive
+  for a short time after the start.
+- The MiniPOC elevators see the wake of the front foil with 4 of its strips: their load at the
+  saved plan is -11.15 N (record item 6) and -12.62 N with strips 8 times finer, with and without
+  the core (not in the record), 12 % below. A finer front foil is a decision for the plan that sets
+  the working resolution with the step time of the stage 2b engine.
+- The rudder side force of the MiniPOC is not converged at the saved plan: 48.49 N with the core
+  (record item 6), 38.80 N with strips 8 times finer (not in the record). The cause is the
+  junction and the strut rule (19.14), not the wake.
+- Bound segments have no core: the junction of a strut and a foil is not changed. The wake of a
+  strut or a mast has a core at the points of the foil that it joins: on the kitefoil the trailing
+  line of the mast foot passes 20.6 mm from front wing points with a core radius of 40.8 mm (mesh
+  geometry, not in the record). This is the rule of 19.15 as written; the source does not treat a
+  junction.
+- The wake of a part on its own points has no core (the MiniPOC front foil, strips of 6.8 mm and
+  64.9 mm). The run adds nothing.
+- The particle wake of 9.3 has its own core size; near an aft foil it must give this rule again.
+  The Warp kernel of the ring wake is the twin of item 1 of 19.15, with the mask of correction 1.
+- Item 7 of the page says that "our segments have no core, only a cut-off". This is true for its
+  case (one wing: no pair of two parts). The text is written by `scripts/crosscheck_ptera.py` and
+  is not changed.
+- Stage 2b after this plan, in this order (19.6 and the carry-over of 19.12 and 19.14): the step
+  function and the state record of the reference; the Warp kernels against the reference; the
+  particle wake, the conversion and the regularised bound vorticity; the particle-spacing study;
+  the flow-step time of the MiniPOC.
