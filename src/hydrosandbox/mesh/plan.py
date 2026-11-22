@@ -46,8 +46,11 @@ vortex elements have a constant width". Design 19.11, item 1a. The rule of the s
 `hydrosandbox.mesh.lattice`."""
 
 LEAST_STRIPS = 16
-"""The default least strip count of a part (`PartPlan.least_strips`). `walree1999` §3.2: "N=4 and
-M=16 are required for errors less than 1% in lift and 2% in induced drag". Design 19.13, item 3.
+"""The default least strip count of a part (`PartPlan.least_strips`). `walree1999` §3.2
+conclusions: "For all uncambered planform cases considered in this Section, N=4 and M=16 are
+required for errors less than 1% in lift and 2% in induced drag" (one rectangular foil and one
+swept, tapered foil, each alone); the same conclusions ask for "at least 32 chordwise vortex
+elements and 16 spanwise vortex elements" for cambered or flapped sections. Design 19.13, item 3.
 `MeshPlan.for_vessel` gives 16 to a foil and 1 to a strut: the cases of the source are foils, and
 no source gives a count for a strut."""
 
@@ -112,9 +115,12 @@ class PartPlan:
       inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
       `walree1999` §2.5; 0 gives no inset. The source changes the free tip width to put the
       trailing vortex lines of two foils in line; only 0.25 has a source as a value.
-    - `least_strips`: the least number of spanwise strips of the part, 1 or more. The strips
-      are not wider than the span length over this count. The default `LEAST_STRIPS` (16) is from
-      `walree1999` §3.2; 1 gives the count of `max_ring_aspect` only. Design 19.13, item 3.
+    - `least_strips`: 1 or more. It sets the strip limit `span length / least_strips`: no
+      strip is wider than this (with the limit of `max_ring_aspect`). The count rule is
+      `L / (n + t * tip_inset) <= limit` for a segment of length `L` with `t` free tips, so with
+      a `tip_inset` of 0.5 or more a part can get one strip less than `least_strips`; the default
+      inset gives the count. The default `LEAST_STRIPS` (16) is from `walree1999` §3.2; 1 gives
+      the count of `max_ring_aspect` only. Design 19.13, item 3.
     """
 
     chordwise: int

@@ -260,6 +260,9 @@ def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit(tip_inset):
     report = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=0.05, tip_inset=tip_inset)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
     assert bad and "uniform spacing of its segment" in bad[0].message and "max_ring_aspect" in bad[0].message
+    assert ("the strip width comes from the smaller of max_ring_aspect x the mean ring chord and the span "
+            "length / least_strips: give a lower least_strips when it sets the width, else a larger "
+            "max_ring_aspect") in bad[0].message
     assert "hard point" not in bad[0].message and "cosine" not in bad[0].message
 
 
@@ -297,9 +300,10 @@ def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two
     report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN).with_(elevator, least_strips=1)).report
     bad = [g for g in report.failed() if (g.name, g.part) == ("junction_clearance", "elevator")]
     assert bad and "from a ring edge of rudder, limit 0.00133 m" in bad[0].message
-    assert ("the collocation point of elevator is on or next to a ring edge of rudder: either elevator has "
-            "no section where rudder meets it (a ring edge is made at a section that another part touches), "
-            "or one part passes through the mean surface of the other") in bad[0].message
+    assert ("the collocation point of elevator is on or next to a ring edge of rudder: either elevator and "
+            "rudder do not each have a section where they meet (a ring edge is made at a section station of a "
+            "part only where a section station of the other part touches it: give elevator and rudder each a "
+            "section there), or one part passes through the mean surface of the other") in bad[0].message
     good = [g for g in M.report.results if g.name == "junction_clearance"]
     assert all("either" not in g.message for g in good)
 
@@ -437,7 +441,9 @@ def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_dista
     assert re.search(r"its two ends are [0-9.e-]+ m and [0-9.e-]+ m from the surface of f, on opposite sides, "
                      r"limit 0\.0003 m \(0\.01 x the panel chord\)", text), text
     assert ("either the foot of s is below the surface of f (set the end section of s on the surface), or s "
-            "goes on past f with no section on the surface of f (a cross junction: give s a section there)") in text
+            "goes on past f (a cross junction) and the two parts do not each have a section there (a ring edge "
+            "is made at a section station of a part only where a section station of the other part touches it: "
+            "give s and f each a section where they cross)") in text
 
 
 # Added in the fix wave of stage 1b (amended): the `normals` gate and the bend limit agree. A
@@ -566,6 +572,25 @@ def test_a_strut_on_a_section_of_the_foil_passes_and_off_a_section_fails_with_th
     assert np.isclose(off.of(foil).collocation[:, 0, 1], y_off, rtol=0.0, atol=1e-12).any()
     bad = [g for g in junction(off.report) if not g.passed]
     assert [g.part for g in bad] == ["f"]
-    assert ("the collocation point of f is on or next to a ring edge of s: either f has no section where s "
-            "meets it (a ring edge is made at a section that another part touches), or one part passes "
+    assert ("the collocation point of f is on or next to a ring edge of s: either f and s do not each have a "
+            "section where they meet (a ring edge is made at a section station of a part only where a section "
+            "station of the other part touches it: give f and s each a section there), or one part passes "
             "through the mean surface of the other") in bad[0].message
+
+
+def test_a_cross_junction_with_a_section_of_the_strut_only_fails_and_asks_for_a_section_of_the_foil():
+    # Design 19.13, item 1: a ring edge is made at a section station of a part only where a section
+    # station of the other part touches it. The strut has a section on the foil at z 0.45; the foil
+    # has its two tip sections only, so neither part gets a ring edge there, and a ring edge of the
+    # strut crosses the foil. The text asks for a section of each part, so also of the foil.
+    def cross(foil_ys):
+        foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in foil_ys))
+        strut = hs.Strut("strut", sections=tuple(hs.Section((0.0, 0.0, z), 0.10, AF) for z in (0.0, 0.45, 0.6)))
+        v = hs.Vessel("cross", Two(BODY_PART, foil, strut))
+        return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+
+    assert cross((-0.4, 0.0, 0.4)).passed                       # each part has a section at the junction
+    bad = [g for g in junction(cross((-0.4, 0.4))) if not g.passed]
+    assert [g.part for g in bad] == ["strut"] and bad[0].value == 0.0
+    assert "a ring edge of strut passes through a panel of foil" in bad[0].message
+    assert "give strut and foil each a section where they cross" in bad[0].message

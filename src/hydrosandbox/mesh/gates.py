@@ -295,8 +295,10 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh, junctions: Sequence[floa
     elif not passed:
         message = (
             f"the strip from eta {a} to {b} is a ring of the uniform spacing of its segment: "
-            f"{size}; give a larger max_ring_aspect, a lower least_strips or a lower chordwise "
-            "count"
+            f"{size}; the strip width comes from the smaller of max_ring_aspect x the mean ring "
+            "chord and the span length / least_strips: give a lower least_strips when it sets "
+            "the width, else a larger max_ring_aspect (a lower chordwise count does not help: "
+            "it makes the ring chord, and so the limit, larger)"
         )
     return GateResult(
         "ring_min_width",
@@ -320,8 +322,11 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
     ends are on opposite sides of the other part, each farther than 0.01 x the panel chord from
     it. The side and the distance of an end are those of its nearest panel of the other part,
     signed by the normal of that panel. So an end that touches the other part is not a crossing:
-    a foot that stands on it, or a part that goes on past it with a section on its surface (a
-    cross junction). An edge that only grazes the other part is not a crossing either.
+    a foot that stands on it, or a part that goes on past it with a ring edge on its surface (a
+    cross junction). An edge that only grazes the other part is not a crossing either. A ring edge
+    is made at a section station of a part only where a section station of the other part touches
+    it (`hydrosandbox.mesh.junctions`, design 19.13 item 1), so at a cross junction each of the
+    two parts needs a section there; the messages say so and name the two parts.
 
     The value is the smallest distance over ring chord, of the two distances; it is 0 when a
     ring edge passes through a panel.
@@ -356,9 +361,10 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
     if ratio < JUNCTION_FRACTION and what == "ring edge":
         message += (
             f"; the collocation point of {lat.part} is on or next to a ring edge of "
-            f"{part}: either {lat.part} has no section where {part} meets it (a ring edge is "
-            "made at a section that another part touches), or one part passes through the mean "
-            "surface of the other"
+            f"{part}: either {lat.part} and {part} do not each have a section where they meet "
+            "(a ring edge is made at a section station of a part only where a section station "
+            f"of the other part touches it: give {lat.part} and {part} each a section there), or "
+            "one part passes through the mean surface of the other"
         )
     elif ratio < JUNCTION_FRACTION:
         message += (
@@ -374,8 +380,10 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
             f"the surface of {other_part}, on opposite sides, limit {found.limit:.3g} m "
             f"({_TOUCH_FRACTION:g} x the panel chord); either the foot of {lat.part} is below the "
             f"surface of {other_part} (set the end section of {lat.part} on the surface), or "
-            f"{lat.part} goes on past {other_part} with no section on the surface of "
-            f"{other_part} (a cross junction: give {lat.part} a section there)"
+            f"{lat.part} goes on past {other_part} (a cross junction) and the two parts do not "
+            "each have a section there (a ring edge is made at a section station of a part only "
+            "where a section station of the other part touches it: give "
+            f"{lat.part} and {other_part} each a section where they cross)"
         )
     return GateResult(
         "junction_clearance",

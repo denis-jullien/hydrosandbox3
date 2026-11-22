@@ -1,11 +1,15 @@
 # tests/mesh/test_lattice.py
+from itertools import pairwise
+from typing import NamedTuple
+
 import numpy as np
 import pytest
+from helpers import BODY_PART, small
 from helpers import SERVO as SMALL_SERVO
-from helpers import small
 
 import hydrosandbox as hs
-from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
+from hydrosandbox.errors import HsError, InvalidDefinition, InvalidGeometry
+from hydrosandbox.mesh.junctions import junction_stations
 from hydrosandbox.mesh.lattice import (
     KINK_RAD,
     MIN_WIDTH_FRACTION,
@@ -16,6 +20,7 @@ from hydrosandbox.mesh.lattice import (
     hard_points,
     lattice,
 )
+from hydrosandbox.mesh.plan import mean_chord_m, segment_lengths_m
 from hydrosandbox.mesh.stations import mean_surface
 
 V = hs.reference_boat(); P = V.parts
@@ -695,3 +700,156 @@ def test_more_strips_than_the_strip_limit_by_the_least_strip_count_are_refused()
     with pytest.raises(InvalidDefinition, match=r"the limit is 2000 strips.*least_strips") as caught:
         lattice(straight(), hs.PartPlan(chordwise=4, least_strips=STRIP_LIMIT + 1))
     assert caught.value.data["limit"] == STRIP_LIMIT
+
+
+# Design 19.13, item 4: the short end rule leaves out each hard point whose rest is narrower than
+# the least ring width, one after the other, and the hard point can be a flap end, a junction or
+# a kink. The expected stations come from the formulas of design 19.13 (`count`, `stations`).
+
+def test_the_short_end_rule_leaves_out_two_hard_points_at_one_end():
+    # Flap end 0.002 and junction 0.012 in the free tip zone of the first end. Limit 1/16 m.
+    flap = a_flap(0.002, 0.5)
+    part = straight(flaps=(flap,))
+    assert hard_points(part, (flap,), (0.012,)) == (0.0, 0.002, 0.012, 0.5, 1.0)
+    limit = min(4.0 * RING_CHORD, 1.0 / 16)
+    # 0.002 against the next segment (0.002 to 0.012, one strip of 0.01): the rest is below 0.
+    assert 0.002 - 0.25 * (0.01 / count(0.01, 0.0, limit)) < LEAST_WIDTH
+    # 0.012 against the next segment (0.012 to 0.5): the rest is below the least width.
+    assert 0.012 - 0.25 * (0.488 / count(0.488, 0.0, limit)) < LEAST_WIDTH
+    lat = lattice(part, hs.PartPlan(chordwise=4), junctions=(0.012,))
+    n = count(0.5, 0.25, limit)
+    assert np.allclose(lat.eta, layout((0.0, 0.5, n, 0.25, 0.0), (0.5, 1.0, n, 0.0, 0.25)), rtol=0.0, atol=1e-12)
+    for value in (0.002, 0.012):
+        assert np.min(np.abs(lat.eta - value)) > 1e-3
+    assert (lat.flap[0, lat.hinge_index:] == 0).all()          # the first strip is a flap strip
+
+
+def test_a_kink_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
+    # A winglet 10 mm high at each tip of a 0.8 m wing: each tip section is a kink of 90 degrees.
+    h = 0.010
+    foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45 - h), 0.10, AF), hs.Section((0.0, -0.4, 0.45), 0.10, AF),
+                                     hs.Section((0.0, 0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45 - h), 0.10, AF)))
+    span = 0.8 + 2.0 * h
+    kink = h / span
+    assert hard_points(foil, (), ()) == pytest.approx((0.0, kink, 1.0 - kink, 1.0), abs=1e-12)
+    limit = min(4.0 * RING_CHORD, span / 16)
+    w_next = 0.8 / count(0.8, 0.0, limit)
+    assert h < 1.25 * w_next and h - 0.25 * w_next < LEAST_WIDTH    # short, and the rest is too narrow
+    plan = hs.PartPlan(chordwise=4)
+    lat = lattice(foil, plan)
+    assert np.allclose(lat.eta, stations(0.0, 1.0, count(span, 0.5, limit), 0.25, 0.25), rtol=0.0, atol=1e-12)
+    assert np.min(np.abs(lat.eta - kink)) > 1e-3 and np.min(np.abs(lat.eta - (1.0 - kink))) > 1e-3
+    vessel = small(foil=foil, servo=SMALL_SERVO)
+    mesh_plan = hs.MeshPlan(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), plans=(("foil", plan),))
+    mesh = hs.mesh_unchecked(vessel, mesh_plan)
+    assert mesh.report.passed, mesh.report.table()
+
+
+class Tee(NamedTuple):
+    body: hs.RigidBody
+    foil: hs.Foil
+    strut: hs.Strut
+
+
+def test_a_junction_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
+    # A strut stands on a section of the foil 10 mm from its tip (span 1 m): a junction at 0.01.
+    foil = straight(y=(-0.5, -0.49, 0.5))
+    strut = hs.Strut("strut", sections=(hs.Section((0.0, -0.49, 0.0), 0.10, AF), hs.Section((0.0, -0.49, 0.45), 0.10, AF)))
+    vessel = hs.Vessel("tee", Tee(BODY_PART, foil, strut))
+    junctions = junction_stations(vessel.lifting_parts())
+    assert junctions["straight"] == pytest.approx((0.01,), abs=1e-12)
+    limit = min(4.0 * RING_CHORD, 1.0 / 16)
+    w_next = 0.99 / count(0.99, 0.25, limit)
+    assert 0.01 < 1.25 * w_next and 0.01 - 0.25 * w_next < LEAST_WIDTH
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    mesh = hs.mesh_unchecked(vessel, plan)
+    lat = mesh.of(foil)
+    assert np.allclose(lat.eta, stations(0.0, 1.0, count(1.0, 0.5, limit), 0.25, 0.25), rtol=0.0, atol=1e-12)
+    assert np.min(np.abs(lat.eta - 0.01)) > 1e-3
+    assert mesh.report.passed, mesh.report.table()
+
+
+# Design 19.13, items 2 and 4, over random parts (a fixed seed): straight, swept or with dihedral,
+# tapered, 2 to 7 sections, no flap, one flap or two flaps, flap ends and junctions at and near the
+# tips, `tip_inset` 0, 0.25 or random, `least_strips` 1 to 40, `max_ring_aspect` 0.5 to 10.
+
+FLAP_SERVOS = (hs.Servo("a", time_constant_s=0.05, limits_rad=(-0.3, 0.3)),
+               hs.Servo("b", time_constant_s=0.05, limits_rad=(-0.3, 0.3)))
+
+
+def random_part(rng):
+    """A random part, its plan, its junctions and whether it is symmetric about its middle."""
+    n_sec = int(rng.integers(2, 8))
+    symmetric = bool(rng.random() < 0.4)
+    span = float(10 ** rng.uniform(-1.0, 0.7))
+    chord = float(10 ** rng.uniform(-1.5, -0.3))
+    if symmetric:
+        half = np.sort(rng.uniform(0.02, 1.0, size=n_sec // 2))
+        half[-1] = 1.0
+        ys = np.concatenate((-half[::-1], [0.0], half)) * span / 2
+    else:
+        inner = np.sort(rng.uniform(0.01, 0.99, size=n_sec - 2))
+        ys = (np.concatenate(([0.0], inner, [1.0])) - 0.5) * span
+    ys = np.unique(np.round(ys, 9))
+    kind = int(rng.integers(0, 3))
+    xs = -np.abs(ys) * np.tan(rng.uniform(0.0, 1.0)) if kind == 1 else np.zeros_like(ys)
+    zs = -np.abs(ys) * np.tan(rng.uniform(0.0, 0.6)) if kind == 2 else np.zeros_like(ys)
+    taper = rng.uniform(0.3, 1.0)
+    chords = chord * (1 - (1 - taper) * np.abs(ys) / (span / 2))
+    flaps = ()
+    r = rng.random()
+    if r < 0.35:
+        a = float(rng.choice([0.0, rng.uniform(0, 0.1), rng.uniform(0, 0.5)]))
+        b = 1.0 - a if symmetric else float(rng.choice([1.0, 1 - rng.uniform(0, 0.1), rng.uniform(a + 0.01, 1.0)]))
+        if b > a:
+            flaps = (hs.Flap(FLAP_SERVOS[0].angle, hinge_x_over_c=0.75, eta_from=a, eta_to=b),)
+    elif r < 0.6:
+        a = float(rng.choice([0.0, rng.uniform(0, 0.08), rng.uniform(0, 0.3)]))
+        g = float(rng.choice([0.0, rng.uniform(0, 0.05), rng.uniform(0, 0.2)]))
+        if a < 0.5 - g:
+            flaps = (hs.Flap(FLAP_SERVOS[0].angle, hinge_x_over_c=0.75, eta_from=a, eta_to=0.5 - g),
+                     hs.Flap(FLAP_SERVOS[1].angle, hinge_x_over_c=0.75, eta_from=0.5 + g, eta_to=1.0 - a))
+    part = hs.Foil("p", sections=tuple(hs.Section((float(x), float(y), 0.45 + float(z)), float(c), AF)
+                                       for x, y, z, c in zip(xs, ys, zs, chords, strict=True)), flaps=flaps)
+    plan = hs.PartPlan(chordwise=int(rng.integers(2, 13)), max_ring_aspect=float(10 ** rng.uniform(-0.3, 1.0)),
+                       tip_inset=float(rng.choice([0.0, 0.25, 0.25, 0.25, rng.uniform(0, 0.95)])),
+                       least_strips=int(rng.choice([1, 1, 4, 16, 16, 40])))
+    junctions = ()
+    if rng.random() < 0.3:
+        j = float(rng.choice([0.5, rng.uniform(0, 1), rng.uniform(0, 0.05), 1 - rng.uniform(0, 0.05)]))
+        junctions = (j, 1 - j) if symmetric and j != 0.5 else (j,)
+    return part, plan, junctions, symmetric
+
+
+def test_the_layout_holds_its_rules_on_random_parts():
+    rng = np.random.default_rng(20261122)
+    laid = 0
+    for case in range(2000):
+        try:
+            part, plan, junctions, symmetric = random_part(rng)
+        except HsError:
+            continue                                            # a definition that the part refuses
+        try:
+            lat = lattice(part, plan, junctions=junctions)
+        except HsError as error:                                # the two refusals of the layout only
+            assert "gets no strip" in str(error) or "strips are needed" in str(error), (case, str(error))
+            continue
+        laid += 1
+        eta = lat.eta
+        span_m = float(np.sum(segment_lengths_m(part)))
+        widest_m = min(plan.max_ring_aspect * mean_chord_m(part) / plan.chordwise, span_m / plan.least_strips)
+        d = np.diff(eta)
+        assert (d > 0).all() and eta[0] >= 0.0 and eta[-1] <= 1.0, case
+        assert (d * span_m <= widest_m * (1.0 + WIDTH_TOLERANCE)).all(), case
+        points = hard_points(part, part.flaps, junctions)[1:-1]
+        kept = [p for p in points if np.min(np.abs(eta - p)) <= SAME_ETA]
+        for p in points:
+            if p not in kept:                                   # left out: in an end segment, with a free tip
+                assert plan.tip_inset > 0.0 and not (min(kept, default=1.0) < p < max(kept, default=0.0)), case
+        bounds = [eta[0], *kept, eta[-1]]
+        for a, b in pairwise(bounds):                           # one width in each segment
+            inside = d[(eta[:-1] >= a - 1e-12) & (eta[1:] <= b + 1e-12)]
+            assert inside.size == 0 or np.ptp(inside) <= 1e-9, case
+        if symmetric:
+            assert np.allclose(eta, 1.0 - eta[::-1], rtol=0.0, atol=1e-9), case
+    assert laid > 1500, laid
