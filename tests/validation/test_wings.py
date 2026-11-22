@@ -15,6 +15,43 @@ def _ring_areas(nodes):
     return 0.5 * np.linalg.norm(np.cross(first, second), axis=-1)
 
 
+ELLIPTIC_SPAN_M = 20.0 * np.pi * 0.1 / 4.0
+
+
+def _layout_case(name, tip_inset):
+    """A test wing, its spanwise count and the y of its end (the tip of the rectangular wing,
+    0.995 of the half span for the elliptic wing)."""
+    if name == "elliptic":
+        made = elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=32,
+                        speed_ms=6.0, tip_inset=tip_inset)
+        return made, 32, 0.995 * 0.5 * ELLIPTIC_SPAN_M
+    sweep = np.pi / 4 if name == "swept" else 0.0
+    made = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=16, speed_ms=6.0,
+                       sweep_rad=sweep, tip_inset=tip_inset)
+    return made, 16, 0.3
+
+
+@pytest.mark.parametrize("tip_inset", [0.25, 0.0])
+@pytest.mark.parametrize("name", ["rectangular", "swept", "elliptic"])
+def test_wing_has_strips_of_one_width_and_the_free_tip_width_of_the_source(name, tip_inset):
+    # walree1999 §2.5 (design 19.11, item 1a): M strips of one width w = 2 y_end / (M + 2 d);
+    # the outermost ring edge is d w inside the end of the wing.
+    (vessel, plan), spanwise, end_m = _layout_case(name, tip_inset)
+    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    assert lattice.collocation.shape[:2] == (spanwise, 8)
+    edges = lattice.nodes[:, 0, 1]                     # y of each strip edge
+    width = 2.0 * end_m / (spanwise + 2.0 * tip_inset)
+    np.testing.assert_allclose(np.diff(edges), width, rtol=1e-9)
+    assert edges[0] == pytest.approx(-end_m + tip_inset * width, abs=1e-12)
+    assert edges[-1] == pytest.approx(end_m - tip_inset * width, abs=1e-12)
+    if name == "swept":
+        assert np.min(np.abs(edges)) < 1e-15           # a ring edge at y = 0
+    if name == "elliptic":                             # the chord of the ellipse at each edge
+        chords = lattice.nodes[:, -1, 0] - lattice.nodes[:, 0, 0]
+        ellipse = 0.1 * np.sqrt(1.0 - (2.0 * edges / ELLIPTIC_SPAN_M) ** 2)
+        np.testing.assert_allclose(-chords, ellipse, rtol=1e-12)
+
+
 @pytest.mark.parametrize("sweep_rad", [0.0, np.pi / 4])
 def test_rectangular_wing_has_the_rings_the_step_and_the_quarter_chord_line(sweep_rad):
     chord, speed = 0.1, 6.0
@@ -24,7 +61,7 @@ def test_rectangular_wing_has_the_rings_the_step_and_the_quarter_chord_line(swee
     lattice = mesh.of(vessel.parts.wing)
     assert lattice.collocation.shape[:2] == (16, 8)
     leading = lattice.nodes[:, 0]
-    np.testing.assert_allclose(np.diff(leading[:, 1]), 0.6 / 16, rtol=1e-12)    # equal strips
+    np.testing.assert_allclose(np.diff(leading[:, 1]), 0.6 / 16.5, rtol=1e-9)   # inset 0.25
     assert mesh.plan.dt_s == chord / (8 * speed)
     quarter = 0.75 * leading + 0.25 * lattice.nodes[:, -1]
     np.testing.assert_allclose(quarter[:, 0], -np.abs(quarter[:, 1]) * np.tan(sweep_rad),

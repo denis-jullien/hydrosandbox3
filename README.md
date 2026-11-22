@@ -140,28 +140,34 @@ What stage 2a is and is not:
 ## Validation
 
 `pixi run test-validation` runs the bands of stage 2a (marker `validation_slow`; design section
-19.7, approved by Denis on 2026-11-21). A band is hard: a band that fails stays in the suite and
-fails. Measured values (`te_fraction` 0.2):
+19.7, approved by Denis on 2026-11-21, as amended by section 19.11 on 2026-11-22). A band is
+never tuned. When a band fails and the failure is known and accepted by Denis, its test gets a
+strict expected-failure mark with the reason and the measured value, so the validation suite is
+green and a new failure is visible; a marked band that starts to pass fails the suite until the
+mark is removed. A mark is added only on a decision of Denis; no band has a mark.
+
+The 3-D wings have the layout of `walree1999` §2.5: strips of one width and a free tip width of
+a quarter strip. The rectangular bands compare with our own finer results, as the source states
+them (§3.2). Measured values (`te_fraction` 0.2):
 
 | Band | Measured | Band | Result |
 |---|---|---|---|
-| Rectangular AR 6, 4 deg, 8 x 16 against 16 x 32: lift | +1.83 % | 1 % | **FAILS** |
-| Same: induced drag | +0.63 % | 2 % | passes |
-| Elliptic AR 20, 8 x 32: lift slope against `katz1991` eq. 8.36 | -1.27 % | 3 % | passes |
-| Same: induced drag against eq. 8.37 | -1.73 % | 3 % | passes |
-| AR 4, sweep 0, 8 x 32: lift slope against `katz1991` Fig. 12.17 (3.63) | +1.59 % (3.688) | 2 % | passes |
-| AR 4, sweep 45 deg: lift slope (3.00) | +1.81 % (3.054) | 2 % | passes |
+| Rectangular AR 6, 4 deg, chordwise count: 2 x 16 against 16 x 16: lift, induced drag | -0.19 %, -0.43 % | 1 %, 2 % | passes |
+| Same, spanwise count: 8 x 16 against the value extrapolated to 1/M -> 0 from 8 x 32 and 8 x 64: lift, induced drag | -0.28 %, -0.54 % | 1 %, 2 % | passes |
+| Elliptic AR 20, 8 x 32: lift slope against `katz1991` eq. 8.36 | -1.70 % | 3 % | passes |
+| Same: induced drag against eq. 8.37 | +0.96 % | 3 % | passes |
+| AR 4, sweep 0, 8 x 32: lift slope against `katz1991` Fig. 12.17 (3.63) | -0.64 % (3.607) | 2 % | passes |
+| AR 4, sweep 45 deg: lift slope (3.00) | -0.23 % (2.993) | 2 % | passes |
 | 2-D heave (Theodorsen), 8 rings, k = 0.05 / 0.10 / 0.25: amplitude, phase | +0.04 % / +0.06 % / +1.04 %; +0.06 / +0.14 / +0.48 deg | 2 %, 2 deg | passes |
 | 2-D pitch (Theodorsen), k = 0.05 / 0.10 / 0.25 | +0.03 % / +0.04 % / +0.96 %; +0.06 / +0.14 / +0.43 deg | 2 %, 2 deg | passes |
 | 2-D gust (Sears), k = 0.05 / 0.10 / 0.25 | +0.04 % / +0.02 % / +1.05 %; +0.06 / +0.14 / +0.53 deg | 2 %, 2 deg | passes |
-| 2-D Wagner, 8 rings, from U t / c = 0.5 to 20 | +4.76 % at 0.5, +3.11 % at 0.75, +2.18 % at 1, +0.72 % at 2 | 3 % | **FAILS** (above 3 % up to U t / c = 0.75) |
+| 2-D Wagner, 8 rings, from U t / c = 1 to 20 | +2.18 % at 1 (the largest), +0.72 % at 2 | 3 % | passes |
 
-The steady lift band fails from the spanwise count: the error is first order in 1/M and the
-source of the band (`walree1999` §3.2) uses a tip inset of a quarter strip that our lattice does
-not have.
+All bands pass. The Wagner band starts at one chord of travel (design 19.11, item 3); before
+it the lift is above the band: +4.76 % at U t / c = 0.5 and +3.11 % at 0.75 (in the record).
 
 The oscillating bands of the wing of aspect ratio 6 (heave and pitch at k = 0.20, N 8 and 4
-against N 16 x M 32) are not run yet: they wait for a decision on the spanwise layout.
+against N 16 x M 16) are not in the suite yet.
 
 The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md`: the error of
 2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time step, the

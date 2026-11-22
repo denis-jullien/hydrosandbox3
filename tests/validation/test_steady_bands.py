@@ -1,28 +1,31 @@
-"""The steady bands of stage 2a (design section 19.7, approved by Denis on 2026-11-21). The bands
-are hard: a failing band stays in the suite and fails.
+"""The steady bands of stage 2a: the bands of design section 19.7 (approved by Denis on
+2026-11-21) as amended by section 19.11 (Denis, 2026-11-22). A band is never tuned. When a band
+fails and the failure is known and accepted by Denis, its test gets a strict expected-failure
+mark with the reason and the measured value, so the validation suite is green and a new failure
+is visible; a marked band that starts to pass fails the suite until the mark is removed. A mark
+is added only on a decision of Denis (design 19.11, item 4); no band has a mark.
 
 All cases are captive at 6 m/s, chord 0.1 m, density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and
 `DENSITY_KGM3` of `scripts/validate_stage2a.py`). The lift and the drag are the force normal to
 and along the velocity of the body origin (`lift_drag`); the coefficients are on the planform
-area of the wing as defined, not on the lattice area. All wings use `hs.mesh`: the gates pass.
-
-The finer result of the rectangular band is in `data/stage2a_reference.json`; make it with
-`pixi run python scripts/validate_stage2a.py --steady`.
+area of the wing as defined, not on the lattice area. All wings use `hs.mesh` (the gates pass)
+and the layout of the source: strips of one width with the free tip width 0.25 (`walree1999`
+§2.5; design 19.11, item 1a). The rectangular bands compare with our own finer results, which
+the tests make.
 """
 
-import json
 import math
-from pathlib import Path
 
 import pytest
 
 from hydrosandbox.validation.analytic import elliptic_induced_drag, elliptic_lift_slope
 from hydrosandbox.validation.wings import elliptic, rectangular
-from scripts.validate_stage2a import CHORD_M, DENSITY_KGM3, SPEED_MS, steady_coefficients
+from scripts.validate_stage2a import CHORD_M, SPEED_MS, Steady, steady_coefficients
 
 pytestmark = pytest.mark.validation_slow
 
-REFERENCE = Path(__file__).parent / "data" / "stage2a_reference.json"
+RECTANGULAR_INCIDENCE_RAD = math.radians(4.0)
+RECTANGULAR_AREA_M2 = 6.0 * CHORD_M**2
 
 
 def _difference(value: float, reference: float) -> float:
@@ -30,28 +33,37 @@ def _difference(value: float, reference: float) -> float:
     return value / reference - 1.0
 
 
-def test_rectangular_wing_8x16_against_16x32():
-    # Band: lift 1 %, induced drag 2 % against N 16 x M 32 (walree1999 §3.2, §5.2; design 19.7).
-    # AR 6, uncambered, incidence 4 degrees; N chordwise by M spanwise rings.
-    finer = json.loads(REFERENCE.read_text())["steady"]["rectangular_ar6_16x32"]
-    vessel, plan = rectangular(aspect_ratio=6.0, chord_m=CHORD_M, chordwise=16, spanwise=32,
-                               speed_ms=SPEED_MS)
-    # The file holds the finer case of this test: a change of the wing builder or of the
-    # settings makes it stale (run the script again).
-    assert (finer["vessel_id"], finer["plan_id"]) == (vessel.id, plan.id)
-    settings = finer["settings"]
-    assert settings["incidence_rad"] == pytest.approx(math.radians(4.0), rel=1e-11)
-    assert (settings["speed_ms"], settings["chord_m"], settings["density_kgm3"]) == (
-        SPEED_MS, CHORD_M, DENSITY_KGM3)
+def _rectangular(chordwise: int, spanwise: int) -> Steady:
+    """The rectangular wing of aspect ratio 6, uncambered, at 4 degrees: N `chordwise` by M
+    `spanwise` rings."""
+    vessel, plan = rectangular(aspect_ratio=6.0, chord_m=CHORD_M, chordwise=chordwise,
+                               spanwise=spanwise, speed_ms=SPEED_MS)
+    return steady_coefficients(vessel, plan, RECTANGULAR_INCIDENCE_RAD, RECTANGULAR_AREA_M2)
 
-    vessel, plan = rectangular(aspect_ratio=6.0, chord_m=CHORD_M, chordwise=8, spanwise=16,
-                               speed_ms=SPEED_MS)
-    coarse = steady_coefficients(vessel, plan, math.radians(4.0), 6.0 * CHORD_M**2)
-    lift = _difference(coarse.lift_coefficient, finer["values"]["lift_coefficient"])
-    drag = _difference(coarse.drag_coefficient, finer["values"]["induced_drag_coefficient"])
+
+def test_rectangular_wing_chordwise_count():
+    # Band: lift 1 %, induced drag 2 %, N 2 x M 16 against N 16 x M 16 (design 19.11, item 2;
+    # walree1999 §3.2 compares N = 1 with N = 32 at M = 16; our lattice has 2 rings or more).
+    coarse, finer = _rectangular(2, 16), _rectangular(16, 16)
+    lift = _difference(coarse.lift_coefficient, finer.lift_coefficient)
+    drag = _difference(coarse.drag_coefficient, finer.drag_coefficient)
     # One assertion, so that a failure gives the two differences.
     assert abs(lift) <= 0.01 and abs(drag) <= 0.02, (
-        f"8 x 16 against 16 x 32: CL {lift:+.2%} (band 1 %), CDi {drag:+.2%} (band 2 %)")
+        f"2 x 16 against 16 x 16: CL {lift:+.2%} (band 1 %), CDi {drag:+.2%} (band 2 %)")
+
+
+def test_rectangular_wing_spanwise_count():
+    # Band: lift 1 %, induced drag 2 %, N 8 x M 16 against the value extrapolated to 1/M -> 0,
+    # linear in 1/M from M = 32 and 64: 2 v64 - v32 (design 19.11, item 2; walree1999 §3.2,
+    # "the extrapolated result for 1/M -> 0 as the true value", and §5.2).
+    v16, v32, v64 = (_rectangular(8, spanwise) for spanwise in (16, 32, 64))
+    lift_limit = 2.0 * v64.lift_coefficient - v32.lift_coefficient
+    drag_limit = 2.0 * v64.drag_coefficient - v32.drag_coefficient
+    lift = _difference(v16.lift_coefficient, lift_limit)
+    drag = _difference(v16.drag_coefficient, drag_limit)
+    assert abs(lift) <= 0.01 and abs(drag) <= 0.02, (
+        f"8 x 16 against the value extrapolated to 1/M -> 0 (CL {lift_limit:.6f}, CDi "
+        f"{drag_limit:.8f}): CL {lift:+.2%} (band 1 %), CDi {drag:+.2%} (band 2 %)")
 
 
 def test_elliptic_wing_against_lifting_line():

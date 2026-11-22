@@ -208,7 +208,8 @@ def ptera_steady() -> tuple[float, float]:
 def ours_steady() -> tuple[float, float]:
     """The lift and induced drag coefficients of our captive case at 4 degrees."""
     vessel, plan = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
-                                     chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS)
+                                     chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS,
+                                     tip_inset=0.0)
     values = steady_coefficients(vessel, plan, INCIDENCE_RAD, AREA_M2)
     return values.lift_coefficient, values.drag_coefficient
 
@@ -221,7 +222,8 @@ def ours_forces(
     of the Ptera position law) or "ptera" (the backward difference of the Ptera positions, zero
     at the first step, as Samples at the step times)."""
     vessel, plan = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
-                                     chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS)
+                                     chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS,
+                                     tip_inset=0.0)
     assert plan.dt_s == DT_S
     steps = IMPULSIVE_STEPS if heave is None else HEAVE_STEPS
     wake_m = (TRAVEL_CHORDS + 5.0 if heave is None else WAKE_CHORDS) * CHORD_M

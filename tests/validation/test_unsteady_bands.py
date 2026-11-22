@@ -1,13 +1,18 @@
-"""The 2-D unsteady bands of stage 2a (design section 19.7, approved by Denis on 2026-11-21).
-The bands are hard: a failing band stays in the suite and fails.
+"""The 2-D unsteady bands of stage 2a: the bands of design section 19.7 (approved by Denis on
+2026-11-21) as amended by section 19.11 (Denis, 2026-11-22). A band is never tuned. When a band
+fails and the failure is known and accepted by Denis, its test gets a strict expected-failure
+mark with the reason and the measured value, so the validation suite is green and a new failure
+is visible; a marked band that starts to pass fails the suite until the mark is removed. A mark
+is added only on a decision of Denis (design 19.11, item 4); no band has a mark.
 
 All cases use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span 200 m), chord
-0.1 m, 8 chordwise rings and one strip, through `hs.mesh_unchecked` (one strip of a very large
-aspect ratio cannot pass the ring aspect gate). The quarter-chord line goes through the body
-origin, so the midchord is at body x = -c/4. Settings: 6 m/s, density 1025 kg/m^3 (`SPEED_MS`,
-`CHORD_M` and `DENSITY_KGM3` of `scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh
-plan), `te_fraction = 0.2` (the default of `hs.Lattice`, set from the Wagner case), wake 75
-chords = 7.5 m (`walree1999` §5.2: "more than sufficient"). The lift for each metre of span is the force over the span.
+0.1 m, 8 chordwise rings and one strip with no free tip width, through `hs.mesh_unchecked`
+(one strip of a very large aspect ratio cannot pass the ring aspect gate). The quarter-chord
+line goes through the body origin, so the midchord is at body x = -c/4. Settings: 6 m/s,
+density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and `DENSITY_KGM3` of
+`scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh plan), `te_fraction = 0.2` (the
+default of `hs.Lattice`, set from the Wagner case), wake 75 chords = 7.5 m (`walree1999` §5.2:
+"more than sufficient"). The lift for each metre of span is the force over the span.
 
 The reduced frequency is `k = w c / (2 U)`. A period has `pi N / k` steps (N = 8: 502.7, 251.3
 and 100.5 steps for k = 0.05, 0.10, 0.25). Each oscillating run lasts 3 periods and is measured
@@ -43,9 +48,10 @@ REDUCED_FREQUENCIES = (0.05, 0.10, 0.25)
 
 
 def _stand_in() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
-    """The 2-D stand-in, 8 x 1; its plan has `dt_s = c / (8 U)`."""
+    """The 2-D stand-in, 8 x 1, with no free tip width (the lift for each metre of span is the
+    force over the full span); its plan has `dt_s = c / (8 U)`."""
     return rectangular(aspect_ratio=2000.0, chord_m=CHORD_M, chordwise=8, spanwise=1,
-                       speed_ms=SPEED_MS)
+                       speed_ms=SPEED_MS, tip_inset=0.0)
 
 
 def _steps(duration_s: float) -> int:
@@ -173,8 +179,10 @@ WAGNER_TRAVEL = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0)
 
 
 def test_wagner():
-    # Band: 3 % at each step with U t / c from 0.5 to 20 against wagner(2 U t / c) times the
-    # steady 2-D lift pi rho U^2 c sin(alpha) for each metre of span (design 19.7). The
+    # Band: 3 % at each step with U t / c from 1 to 20 against wagner(2 U t / c) times the
+    # steady 2-D lift pi rho U^2 c sin(alpha) for each metre of span (design 19.7; the start
+    # at one chord of travel is design 19.11, item 3: the values before one chord are in the
+    # record, docs/validation/stage2a.md; the message gives the curve from 0.5). The
     # reference is bisplinghoff1955 eq. 5-367, L = 2 pi rho U^2 b alpha phi(s), with phi of eq.
     # 5-369: its coefficient is the steady lift of thin-airfoil theory (phi = 1), here with
     # sin(alpha) for alpha (5e-5 apart at 1 degree). This analytic 2-D value is the reference,
@@ -191,7 +199,7 @@ def test_wagner():
     assert travel[-1] == pytest.approx(20.0, rel=1e-12)
     steady = math.pi * DENSITY_KGM3 * SPEED_MS**2 * CHORD_M * math.sin(alpha)
     difference = lift / SPAN_M / (wagner(2.0 * travel) * steady) - 1.0
-    inside = travel >= 0.5 - 1e-9
+    inside = travel >= 1.0 - 1e-9
     worst = int(np.argmax(np.where(inside, np.abs(difference), 0.0)))
     curve = ", ".join(f"{x:g}: {difference[np.argmin(np.abs(travel - x))]:+.2%}"
                       for x in WAGNER_TRAVEL)

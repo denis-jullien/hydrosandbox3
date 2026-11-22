@@ -1,21 +1,20 @@
-"""Make the finer reference values of the bands of stage 2a (design section 19.7) and the record
-of stage 2a (design sections 19.2 and 19.7, "Records with no band").
+"""Make the finer reference values of the bands of stage 2a (design sections 19.7 and 19.11) and
+the record of stage 2a (design sections 19.2 and 19.7, "Records with no band").
 
 Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_stage2a.py` with:
 
-- `--steady`: the rectangular wing of aspect ratio 6 at N 16 x M 32, the finer case of the band
-  `test_rectangular_wing_8x16_against_16x32` (`tests/validation/test_steady_bands.py`). It
-  writes `tests/validation/data/stage2a_reference.json` and keeps the parts that it does not
-  run. For each case the file holds its settings, the identities of its vessel and mesh plan,
-  the version of the package and its values.
+- `--<part>` for each part of `PARTS` (none at this time: the steady bands make their finer
+  results in the test): the part writes `tests/validation/data/stage2a_reference.json` and
+  keeps the parts that it does not run. For each case the file holds its settings, the
+  identities of its vessel and mesh plan, the version of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
   1 to 6, 8 and 9 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
   the record page `docs/validation/stage2a.md` from the file.
 - `--page`: make the record page again from the record file only.
 
-With no flag, the script runs `--steady` and `--record`. In the two files the keys are sorted
-and each value has 12 significant digits, so a second run gives the same reference file.
+With no flag, the script runs all parts of `PARTS` and `--record`. In the two files the keys are
+sorted and each value has 12 significant digits, so a second run gives the same reference file.
 
 A part or a record case that fails does not stop the others: the file gets each item whose cases
 all finished (an item with a failed case keeps its value of the file), the script names each
@@ -59,19 +58,12 @@ DIGITS = 12
 """The significant digits of each value in the file: the last bits of a solve can change with
 the order of the sums of the linear algebra library; 12 digits are far inside each band."""
 
-RECTANGULAR_ASPECT_RATIO = 6.0
-RECTANGULAR_FINER = (16, 32)
-RECTANGULAR_INCIDENCE_RAD = math.radians(4.0)
-"""The finer case of the rectangular band: uncambered, AR 6, N 16 x M 32 (chordwise by
-spanwise), 4 degrees (design section 19.7)."""
-
 
 class Steady(NamedTuple):
-    """The coefficients of a captive case on the planform area, and its result."""
+    """The coefficients of a captive case on the planform area."""
 
     lift_coefficient: float
     drag_coefficient: float
-    result: hs.Result
 
 
 def steady_coefficients(
@@ -90,14 +82,7 @@ def steady_coefficients(
     result = sim.captive(hs.Captive({hs.flight.surge: surge, hs.flight.heave: heave}))
     lift, drag = lift_drag(result.total_wrench_body, np.array([surge, 0.0, heave, 0, 0, 0]))
     pressure = 0.5 * DENSITY_KGM3 * SPEED_MS**2 * area_m2
-    return Steady(float(lift) / pressure, float(drag) / pressure, result)
-
-
-def straight_wake_length_m(result: hs.Result) -> float:
-    """The length of the straight wake of a captive result: the distance from the leading
-    corners to the aft corners of its wake rings."""
-    corners = result.fields.wake_corners
-    return float(np.max(np.linalg.norm(corners[:, 3] - corners[:, 0], axis=1)))
+    return Steady(float(lift) / pressure, float(drag) / pressure)
 
 
 def _rounded(value: Any) -> Any:
@@ -112,41 +97,8 @@ def _rounded(value: Any) -> Any:
     return value
 
 
-def steady() -> dict[str, Any]:
-    """The steady part: the rectangular wing at N 16 x M 32."""
-    aspect_ratio, (chordwise, spanwise) = RECTANGULAR_ASPECT_RATIO, RECTANGULAR_FINER
-    vessel, plan = wings.rectangular(aspect_ratio=aspect_ratio, chord_m=CHORD_M,
-                                     chordwise=chordwise, spanwise=spanwise, speed_ms=SPEED_MS)
-    start = time.perf_counter()
-    values = steady_coefficients(vessel, plan, RECTANGULAR_INCIDENCE_RAD,
-                                 aspect_ratio * CHORD_M**2)
-    print(f"steady rectangular AR 6, 16 x 32: CL {values.lift_coefficient:.6f}, "
-          f"CDi {values.drag_coefficient:.8f} ({time.perf_counter() - start:.1f} s)")
-    return {
-        "rectangular_ar6_16x32": {
-            "settings": {
-                "aspect_ratio": aspect_ratio,
-                "chordwise": chordwise,
-                "spanwise": spanwise,
-                "incidence_rad": RECTANGULAR_INCIDENCE_RAD,
-                "speed_ms": SPEED_MS,
-                "chord_m": CHORD_M,
-                "density_kgm3": DENSITY_KGM3,
-                "straight_wake_length_m": straight_wake_length_m(values.result),
-            },
-            "vessel_id": vessel.id,
-            "plan_id": plan.id,
-            "version": hs.__version__,
-            "values": {
-                "lift_coefficient": values.lift_coefficient,
-                "induced_drag_coefficient": values.drag_coefficient,
-            },
-        }
-    }
-
-
-PARTS = {"steady": steady}
-"""The parts of the reference file, by flag."""
+PARTS: dict[str, Callable[[], dict[str, Any]]] = {}
+"""The parts of the reference file, by flag (none at this time)."""
 
 
 # The record (design 19.2 and 19.7, "Records with no band"): values declared, no band. The
@@ -337,11 +289,12 @@ def wing_pitch(chordwise: int) -> dict[str, float]:
 def stand_in(
     chordwise: int, *, flap: bool = False, step_ratio: float = 1.0
 ) -> tuple[hs.Vessel[Any], hs.MeshPlan]:
-    """The 2-D stand-in, `chordwise` x 1, with a flap of 0.25 chord if `flap`. Its plan has
+    """The 2-D stand-in, `chordwise` x 1, with a flap of 0.25 chord if `flap`, with no free tip
+    width (the lift for each metre of span is the force over the full span). Its plan has
     `dt = step_ratio * c / (N U)`: a new `hs.MeshPlan` with the same part plan."""
     vessel, plan = wings.rectangular(
         aspect_ratio=STAND_IN_ASPECT_RATIO, chord_m=CHORD_M, chordwise=chordwise, spanwise=1,
-        speed_ms=SPEED_MS, flap_chord_ratio=FLAP_CHORD_RATIO if flap else None)
+        speed_ms=SPEED_MS, flap_chord_ratio=FLAP_CHORD_RATIO if flap else None, tip_inset=0.0)
     if step_ratio != 1.0:
         plan = hs.MeshPlan(dt_s=plan.dt_s * step_ratio,
                            reference_speed_ms=plan.reference_speed_ms,

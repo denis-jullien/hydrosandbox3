@@ -290,14 +290,15 @@ def test_the_default_wake_of_the_reference_boat_reaches_two_spans_behind_the_las
 
 def test_the_default_wake_of_a_single_wing_is_two_spans():
     # A flat rectangular wing, AR 6, chord 0.1 m (span 0.6 m), 4 x 12, dt = c / (4 U), 6 m/s: one
-    # row is U dt = 0.025 m. The newest row starts te_fraction U dt behind the trailing edge, so
-    # the row k (newest 0) starts at (k + 0.2) 0.025 m: 2 spans (1.2 m) keep the rows 0 to 47.
+    # row is U dt = 0.025 m. The lattice span is 0.6 * 12 / 12.5 = 0.576 m (free tip width 0.25
+    # of a strip at each tip). The newest row starts te_fraction U dt behind the trailing edge,
+    # so the row k (newest 0) starts at (k + 0.2) 0.025 m: 2 spans (1.152 m) keep the rows 0 to 45.
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=12, speed_ms=6.0)
     sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
-    assert simulator.default_wake_length_m(sim.layout) == pytest.approx(1.2, rel=1e-12)
+    assert simulator.default_wake_length_m(sim.layout) == pytest.approx(1.152, rel=1e-12)
     run = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=59 * plan.dt_s))
     assert run.time_s is not None and len(run.time_s) == 60            # 59 rows shed
-    assert len(run.fields.wake_gamma) == 48 * 12
+    assert len(run.fields.wake_gamma) == 46 * 12
 
 
 def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
