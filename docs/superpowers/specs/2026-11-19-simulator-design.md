@@ -1859,49 +1859,102 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
    can say how much it changes from a computed comparison; it has no block in the table.
 6. Item 11b (not in the plan text): the table of the front foil counts takes its column 16 from the
    case M = 16 (the same mesh), and the elevator Fz and total My are given with two decimals.
+7. The core at the load points. 19.15 item 3 gives the core at the middles of the bound segments
+   (the loads) as a part of the rule of the source. The source (`walree1999` §5.2) names control
+   points only ("When a control point is positioned within a distance ..."). The same core at the
+   middles of the bound segments is a choice of this design with no source; reason: the loads use
+   the velocity field of the flow condition. No code changed; the docstrings of `loads` and
+   `hs.Lattice` and README say so. Reference boat captive at 6 m/s, elevator at 16 strips, front
+   foil at 12, 14, 16, 18 and 20 strips (not in the record): with the core at the collocation
+   points only, elevator Fz 74.86, 75.18, 75.29, 75.73, 75.43 N and Fx 1.36, 1.46, 1.08, 1.24,
+   1.12 N; with the core at the two places (the code), Fz 74.82, 75.11, 75.27, 75.49, 75.40 N and
+   Fx 1.61, 1.63, 1.63, 1.64, 1.64 N. The core at the collocation points gives the order of Fz;
+   the core at the load points gives the order of Fx (spread 30 % to 2 %). A test pins the core
+   at the load points (the elevator Fx of the captive test, the loads with two parts against an
+   independent sum, and the radii that the loads of each march step get).
+8. Item 7 of the page said "our segments have no core, only a cut-off".
+   `scripts/crosscheck_ptera.py` now says that in this case no segment of ours has a core (one
+   lifting part: the wake core acts at points of other parts only); the cross-check was run
+   again, and each number of item 7 is equal to the record before.
 
 **What stays open** (the list of 19.15, with what the run adds).
 
 - The core is a model of the interaction, not of the flow (`walree1999` §5.2: the potential does
   not satisfy the Laplace equation in a core, and in reality the wake sheet cannot pass through
   the aft foil). The run adds nothing.
+- The core at the middles of the bound segments (the loads) is a choice of this design with no
+  source (correction 7). A choice that waits for Denis.
 - The elevator load of the reference boat still moves by 4.4 % from 8 to 64 strips (73.24 N to
   76.45 N) and by 1.6 % from 16 to 64; the record shows it monotonic in M, and 0.53 % from the
   mean over 12 to 20 strips on the front foil. The trailing lines of the two foils are not put in
   line (`walree1999` §2.5).
-- The first rows of the wake still give a step when they reach the elevator: in the case of item 9
-  with the core, steps of up to 18.6 N from 0.100 s to 0.140 s (the wake reaches the elevator at
-  0.117 s; not in the record; the measure of item 9 starts at 0.5 s). `walree1999` §5.2 finds the
-  same "discontinuity" on entry of the aft foil into the wake sheet, and says that it "can be
-  easily avoided in the time domain by keeping the hydrofoil craft captive for a brief period
-  after the start of the simulation".
+- The first rows of the wake give a step when they reach the elevator: in the case of item 9,
+  steps of up to 18.6 N from 0.100 s to 0.140 s (18.605 N at 0.120 s), the same with the core and
+  with `wake_core` 0 (not in the record; the wake reaches the elevator at 0.117 s and the measure
+  of item 9 starts at 0.5 s). The first wake rows are outside each core there, so the core does
+  not change this step. `walree1999` §5.2 finds the same "discontinuity" on entry of the aft foil
+  into the wake sheet, and says that it "can be easily avoided in the time domain by keeping the
+  hydrofoil craft captive for a brief period after the start of the simulation".
 - The MiniPOC elevators see the wake of the front foil with 4 of its strips: their load at the
-  saved plan is -11.15 N (record item 6) and -12.62 N with strips 8 times finer, with and without
-  the core (not in the record), 12 % below. A finer front foil is a decision for the plan that sets
-  the working resolution with the step time of the stage 2b engine.
+  saved plan is -11.15 N (record item 6) and -12.62 N with strips 8 times finer (not in the
+  record), 12 % below. The core does not change the load at the saved plan. The two outer
+  trailing lines of the front foil on each side (y 509.0 mm and 515.8 mm) are at the 6.8 mm end
+  strip, so 19.15 item 5 (the smaller element) gives them a core radius of 3.4 mm; they carry
+  the tip circulation and pass 13 mm below the outer end of each elevator (span to 522.4 mm),
+  and no elevator point is in their core. At the saved plan (not in the record), elevator Fz and
+  total My: -11.15 N and 68.92 N m with the rule; -12.17 N and 67.26 N m with one radius from the
+  larger element; -12.62 N and 67.04 N m with strips 8 times finer (the same with each of the
+  three radius rules). "The larger element" has no source and was measured on one craft only.
+  The question for the next plan, not answered here: item 5 at a short end strip, or the end
+  strip rule of 19.13 item 4, or a finer front foil (with the step time of the stage 2b engine).
 - The rudder side force of the MiniPOC is not converged at the saved plan: 48.49 N with the core
-  (record item 6), 38.80 N with strips 8 times finer (not in the record). The cause is the
-  junction and the strut rule (19.14), not the wake.
-- Bound segments have no core, but the core also acts at a junction. The wake line of a strut at
-  its junction with a foil is inside the core of the foil points near the junction, so the core
-  changes the loads there when the strut carries load. 19.15 did not look at this, and the
+  (record item 6), 38.80 N with strips 8 times finer, with and without the core (not in the
+  record). At strips 4 times finer (not in the record) the core moves it from 43.10 N to 40.50 N,
+  and the pairs that are not at a junction give this change (40.50 N with those pairs only,
+  43.10 N with the junction pairs only): the wake of the front strut and of the front foil is a
+  part of it at that mesh. The junction and the strut rule (19.14) are not measured apart.
+- Bound segments have no core, but the core also acts at a junction, in two directions: the wake
+  line of a strut at its junction with a foil is inside the core of the foil points near the
+  junction, and the wake line of the foil is inside the core of the strut points near it. So the
+  core changes the loads there when the strut carries load. 19.15 did not look at this, and the
   junction has no model (19.14). On the kitefoil the mast carries almost no load (correction 4).
-  On the MiniPOC (not in the record): front foil points are in the core of the wake of each front
-  strut foot (8 pairs of the matrix on each side), and elevator points in the core of the wake of
-  each rudder foot (12 on each side). What the record shows, item 6 before (no core) and after
-  (core): front strut side force 25.024 N to 25.025 N and Fz -9.207 N to -9.206 N; rudder side
-  force 48.28 N to 48.49 N, Fz -0.756 N to -0.176 N, My -0.305 N m to +0.167 N m. Item 11a gives the
-  total only: with the core minus with no core, Fz +1.15, +2.06, +1.28, +0.08 N and My +0.96,
-  +1.65, +0.96, +0.07 N m at strips 1, 2, 4 and 8 times finer. The record does not separate the
-  part of the junction from the part of the wake of the front foil on the elevators.
+  On the MiniPOC at the saved plan (not in the record, the core on chosen pairs of parts):
+  - elevator points in the core of the wake of the rudder foot (12 matrix pairs and 26 load pairs
+    on each side): rudder Fz -0.756 N to -0.708 N, side force 48.28 N to 48.26 N;
+  - rudder segment middles in the core of the wake of the elevator (4 pairs on each side, the
+    nearest 0.17 mm from the trailing line of the elevator at the junction station, median 0.55
+    mm, core radius 9.2 mm): rudder Fz -0.756 N to -0.225 N, total My 67.96 N m to 68.82 N m,
+    that is 0.86 N m of the 0.96 N m that the core adds to the total My;
+  - front foil points in the core of the wake of each front strut foot (8 matrix pairs on each
+    side): the total Fz changes by 0.0004 N.
+  What the record shows, item 6 before (no core) and after (core): front strut side force 25.024 N
+  to 25.025 N and Fz -9.207 N to -9.206 N; rudder side force 48.28 N to 48.49 N, Fz -0.756 N to
+  -0.176 N, My -0.305 N m to +0.167 N m. The side force change comes from pairs that are not at a
+  junction (48.51 N with those pairs only, 48.26 N with the junction pairs only; not in the
+  record). Item 11a gives the total only: with the core minus with no core, Fz +1.15, +2.06,
+  +1.28, +0.08 N and My +0.96, +1.65, +0.96, +0.07 N m at strips 1, 2, 4 and 8 times finer.
+  With a strut that carries load the change is not small. The record has no case with leeway.
+  Reference boat captive at surge 6 m/s and sway 0.5 m/s (not in the record; the front strut
+  carries about 330 N): front foil Fz -707.1 N with `wake_core` 0 and -678.1 N with the core; with
+  64 strips on the foils and the struts 8 times finer, -681.2 N and -672.8 N (the sequences in the
+  strip count are not monotonic, so these do not prove the right value). With no sway the front
+  foil Fz is -596.0 N. Its change with the sway is even and goes as the square of the sway: -7.4,
+  -28.0, -111.1 and -457.7 N at 0.125, 0.25, 0.5 and 1.0 m/s with `wake_core` 0 (the same at -0.5
+  m/s), and -5.1, -20.6, -82.4 and -331.2 N with the core (from -595.7 N). A planar foil does
+  not do this: it is a junction error that is in the solver before this plan, and the core lowers
+  it. Its cause is not measured.
 - The wake of a part on its own points has no core (the MiniPOC front foil, strips of 6.8 mm and
   64.9 mm). The run adds nothing.
+- The result depends on how a foil is cut into parts, because the core acts between two parts
+  only (item 3). A rectangular foil (span 0.8 m, chord 0.12 m, 16 strips, `tip_inset` 0; not in
+  the record) as one part: Fz -609.88 N. Cut at the centre into two parts: 8 + 8 strips, -609.88
+  N with `wake_core` 0 and -610.00 N with the core; 8 + 12 strips, -606.70 N and -604.31 N; 8 + 16
+  strips, -605.00 N and -602.87 N. With `tip_inset` 0.25 the core changes these by less than 0.01
+  N. This is also the mechanism at a junction (above).
 - The particle wake of 9.3 has its own core size; near an aft foil it must give this rule again.
   The Warp kernel of the ring wake is the twin of item 1 of 19.15, with the mask of correction 1.
-- Item 7 of the page says that "our segments have no core, only a cut-off". This is true for its
-  case (one wing: no pair of two parts). The text is written by `scripts/crosscheck_ptera.py` and
-  is not changed.
 - Stage 2b after this plan, in this order (19.6 and the carry-over of 19.12 and 19.14): the step
   function and the state record of the reference; the Warp kernels against the reference; the
   particle wake, the conversion and the regularised bound vorticity; the particle-spacing study;
-  the flow-step time of the MiniPOC.
+  the flow-step time of the MiniPOC. A record case with leeway (struts that carry load) and the
+  junction model come before a free flight with leeway is read as a result.
