@@ -4,7 +4,14 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
-from hydrosandbox.mesh.lattice import lattice
+from hydrosandbox.mesh.lattice import (
+    KINK_RAD,
+    MIN_WIDTH_FRACTION,
+    SAME_ETA,
+    STRIP_LIMIT,
+    hard_points,
+    lattice,
+)
 from hydrosandbox.mesh.stations import mean_surface
 
 V = hs.reference_boat(); P = V.parts
@@ -121,7 +128,7 @@ def test_ring_nodes_follow_the_cambered_panel_and_the_last_ring_passes_the_trail
 
 
 def test_a_part_on_a_moving_frame_keeps_body_coordinates_at_zero_angle_and_arrays_are_read_only():
-    lat = lattice(P.elevator, hs.PartPlan(chordwise=3))
+    lat = lattice(P.elevator, hs.PartPlan(chordwise=3, least_strips=1), junctions=(0.5,))
     assert lat.part == "elevator" and np.allclose(lat.nodes[:, 0, 0], -0.85)
     inset = 0.25 * 0.22 / 2.25                                  # 2 strips in each half: 0.22 / 2.25 m wide
     assert np.allclose(lat.nodes[[0, -1], 0, 1], [-0.22 + inset, 0.22 - inset])
@@ -195,7 +202,7 @@ def test_a_very_small_ring_aspect_gives_the_strip_limit_error():
 def test_a_swept_foil_by_value_at_one_ring():
     swept = hs.Foil("swept", sections=(hs.Section((0.0, 0.0, 0.45), 0.10, AF),
                                        hs.Section((-0.2, 0.4, 0.45), 0.10, AF)))   # tip 0.2 m aft
-    lat = lattice(swept, hs.PartPlan(chordwise=4, tip_inset=0.0))
+    lat = lattice(swept, hs.PartPlan(chordwise=4, tip_inset=0.0, least_strips=1))
     assert np.allclose(lat.eta, np.arange(6) / 5)                  # 0.447 m / 0.1 m: 5 strips
     assert np.allclose(lat.nodes[1, 2], [-0.09, 0.08, 0.45])       # LE (-0.04, 0.08), 2 panels of 0.025 aft
     assert np.allclose(lat.ring_nodes[1, 2], [-0.09625, 0.08, 0.45])   # a quarter panel aft
@@ -332,7 +339,7 @@ def test_normals_on_the_two_sides_of_a_bend_are_unit_and_on_the_upper_side():
 def test_one_segment_two_free_tips():
     part = flat(y=(-0.5, 0.5))                                  # span 1.0 m, chord 0.1 m
     # 4 rings of 0.025 m along the chord; aspect 5: widest strip 0.125 m. 8 strips: 1 / 8.5 m.
-    lat = lattice(part, hs.PartPlan(chordwise=4, max_ring_aspect=5.0))
+    lat = lattice(part, hs.PartPlan(chordwise=4, max_ring_aspect=5.0, least_strips=1))
     assert np.allclose(lat.eta, (0.25 + np.arange(9)) / 8.5, rtol=0.0, atol=1e-12)
     assert np.allclose(np.diff(lat.nodes[:, 0, 1]), 1.0 / 8.5, rtol=0.0, atol=1e-12)
     assert np.isclose(lat.nodes[0, 0, 1] - (-0.5), 0.25 / 8.5, rtol=0.0, atol=1e-12)
@@ -340,18 +347,21 @@ def test_one_segment_two_free_tips():
 
 
 def test_one_strip_two_free_tips():
-    lat = lattice(flat(y=(-0.5, 0.5)), hs.PartPlan(chordwise=4, max_ring_aspect=100.0))
+    lat = lattice(flat(y=(-0.5, 0.5)), hs.PartPlan(chordwise=4, max_ring_aspect=100.0, least_strips=1))
     assert np.allclose(lat.eta, [0.25 / 1.5, 1.25 / 1.5], rtol=0.0, atol=1e-12)
 
 
 def test_tip_inset_zero_gives_equal_strips_to_the_tips():
-    lat = lattice(flat(y=(-0.5, 0.5)), hs.PartPlan(chordwise=4, max_ring_aspect=5.0, tip_inset=0.0))
+    lat = lattice(flat(y=(-0.5, 0.5)), hs.PartPlan(chordwise=4, max_ring_aspect=5.0, tip_inset=0.0,
+                                                          least_strips=1))
     assert np.allclose(lat.eta, np.linspace(0.0, 1.0, 9), rtol=0.0, atol=1e-12)
 
 
 def test_three_segments():
+    # Junctions at the two inner sections: hard points (design 19.13, item 1).
     sections = tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (0.0, 0.2, 0.7, 1.0))
-    lat = lattice(hs.Foil("three", sections=sections), hs.PartPlan(chordwise=4))   # widest 0.1 m
+    lat = lattice(hs.Foil("three", sections=sections), hs.PartPlan(chordwise=4, least_strips=1),
+                  junctions=(0.2, 0.7))                        # widest 0.1 m
     y = lat.nodes[:, 0, 1]
     assert np.isclose(y, 0.2, rtol=0.0, atol=1e-12).sum() == 1
     assert np.isclose(y, 0.7, rtol=0.0, atol=1e-12).sum() == 1
@@ -379,7 +389,8 @@ def test_flap_to_the_tip():
 @pytest.mark.parametrize("aspect", [0.7, 1.3, 2.0, 3.1, 4.6])
 def test_strip_count_is_the_smallest_within_the_aspect_limit(aspect):
     sections = tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (-0.5, 0.1, 0.5))
-    lat = lattice(hs.Foil("two", sections=sections), hs.PartPlan(chordwise=4, max_ring_aspect=aspect))
+    lat = lattice(hs.Foil("two", sections=sections),
+                  hs.PartPlan(chordwise=4, max_ring_aspect=aspect, least_strips=1), junctions=(0.6,))
     widest = aspect * 0.10 / 4
     y = lat.nodes[:, 0, 1]
     assert np.diff(y).max() <= widest * (1.0 + 1e-12)
@@ -387,3 +398,210 @@ def test_strip_count_is_the_smallest_within_the_aspect_limit(aspect):
         count = int(np.sum(inside)) - 1                              # the strips of the segment
         assert np.allclose(np.diff(y[inside]), length / (count + 0.25), rtol=0.0, atol=1e-12)
         assert count == 1 or length / (count - 1 + 0.25) > widest      # one strip less is too wide
+
+
+# Design 19.13, items 1 to 4: ring edges at the hard points only, strips of one width between two
+# hard points, the least strip count, the free tip width and the short end segment. The expected
+# stations come from the formulas of design 19.13: a segment of length L with t free tips has the
+# smallest count n, 1 or more, with w = L / (n + t * tip_inset) not wider than the strip limit;
+# the strip limit is min(max_ring_aspect x mean ring chord, span length / least_strips).
+
+
+def straight(y=(-0.5, 0.5), flaps=(), x=None):
+    """A straight foil along y, chord 0.1 m, sections at `y` (leading edges at `x`, 0 by
+    default): span 1.0 m for the default `y`."""
+    x = (0.0,) * len(y) if x is None else x
+    return hs.Foil("straight", sections=tuple(hs.Section((x_m, y_m, 0.45), 0.10, AF)
+                                              for x_m, y_m in zip(x, y, strict=True)), flaps=flaps)
+
+
+def count(length, free, limit):
+    """The smallest strip count n, 1 or more, with length / (n + free) <= limit."""
+    n = 1
+    while length / (n + free) > limit * (1.0 + 1e-12):
+        n += 1
+    return n
+
+
+def stations(start, end, n, fore=0.0, aft=0.0):
+    """The ring edges of a segment: n strips of one width, `fore` and `aft` free tip widths (in
+    strip widths) at its two ends."""
+    return start + (end - start) * (fore + np.arange(n + 1)) / (n + fore + aft)
+
+
+def layout(*segments):
+    """The stations of several segments, each `(start, end, n, fore, aft)`, joined."""
+    parts = [stations(*segment) for segment in segments]
+    return np.concatenate([parts[0]] + [part[1:] for part in parts[1:]])
+
+
+def a_flap(eta_from, eta_to):
+    return hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=eta_from, eta_to=eta_to)
+
+
+RING_CHORD = 0.10 / 4                                           # chordwise=4
+LEAST_WIDTH = MIN_WIDTH_FRACTION * RING_CHORD
+
+
+def test_sections_are_not_ring_edges():
+    part = straight(y=(-0.5, -0.2, 0.1, 0.5))
+    lat = lattice(part, hs.PartPlan(chordwise=4, max_ring_aspect=100.0, least_strips=8))
+    limit = min(100.0 * RING_CHORD, 1.0 / 8)
+    n = count(1.0, 0.5, limit)
+    assert n == 8
+    assert np.allclose(lat.eta, (0.25 + np.arange(9)) / 8.5, rtol=0.0, atol=1e-12)
+    assert np.allclose(lat.eta, stations(0.0, 1.0, n, 0.25, 0.25), rtol=0.0, atol=1e-12)
+    for value in (0.3, 0.6):                                    # the two inner section stations
+        assert np.min(np.abs(lat.eta - value)) > 1e-3
+
+
+def test_the_least_strip_count_sets_the_strip_limit():
+    lat = lattice(straight(), hs.PartPlan(chordwise=4))         # least_strips 16: limit 1 / 16 m
+    assert count(1.0, 0.5, min(4.0 * RING_CHORD, 1.0 / 16)) == 16
+    assert np.allclose(lat.eta, (0.25 + np.arange(17)) / 16.5, rtol=0.0, atol=1e-12)
+    lat = lattice(straight(), hs.PartPlan(chordwise=4, max_ring_aspect=4.0, least_strips=1))
+    assert count(1.0, 0.5, 4.0 * RING_CHORD) == 10              # w = 1 / 10.5 <= 0.1 m
+    assert np.allclose(lat.eta, (0.25 + np.arange(11)) / 10.5, rtol=0.0, atol=1e-12)
+
+
+def test_a_flap_end_is_a_ring_edge_and_each_segment_has_one_width():
+    lat = lattice(straight(flaps=(a_flap(0.3, 0.7),)), hs.PartPlan(chordwise=4))
+    limit = min(4.0 * RING_CHORD, 1.0 / 16)
+    n_end, n_mid = count(0.3, 0.25, limit), count(0.4, 0.0, limit)
+    expected = layout((0.0, 0.3, n_end, 0.25, 0.0), (0.3, 0.7, n_mid, 0.0, 0.0),
+                      (0.7, 1.0, n_end, 0.0, 0.25))
+    assert np.allclose(lat.eta, expected, rtol=0.0, atol=1e-12)
+    assert 0.3 in lat.eta and 0.7 in lat.eta                    # exactly on the flap ends
+    mid = 0.5 * (lat.eta[:-1] + lat.eta[1:])
+    inside = (mid > 0.3) & (mid < 0.7)
+    assert inside.sum() == n_mid
+    assert (lat.flap[inside, lat.hinge_index:] == 0).all() and (lat.flap[~inside] == -1).all()
+
+
+def test_a_junction_is_a_ring_edge():
+    plan = hs.PartPlan(chordwise=4)
+    limit = min(4.0 * RING_CHORD, 1.0 / 16)
+    lat = lattice(straight(), plan, junctions=(0.3,))
+    expected = layout((0.0, 0.3, count(0.3, 0.25, limit), 0.25, 0.0),
+                      (0.3, 1.0, count(0.7, 0.25, limit), 0.0, 0.25))
+    assert np.allclose(lat.eta, expected, rtol=0.0, atol=1e-12) and 0.3 in lat.eta
+    plain = lattice(straight(), plan).eta
+    for ends in ((0.0,), (1.0,), (0.0, 1.0)):                   # an end is a hard point already
+        assert np.array_equal(lattice(straight(), plan, junctions=ends).eta, plain)
+    flapped = straight(flaps=(a_flap(0.3, 0.7),))
+    with_flap = lattice(flapped, plan).eta
+    near = lattice(flapped, plan, junctions=(0.3 + 0.5 * SAME_ETA, 0.7 - 0.5 * SAME_ETA)).eta
+    assert np.array_equal(near, with_flap)                      # one hard point, not two
+
+
+@pytest.mark.parametrize("bad", [-0.1, 1.5, float("nan"), float("inf")])
+def test_a_junction_outside_0_to_1_or_not_finite_is_refused(bad):
+    with pytest.raises(InvalidDefinition, match="junctions.*test_lattice.py") as caught:
+        lattice(straight(), hs.PartPlan(chordwise=4), junctions=(0.5, bad))
+    assert caught.value.data["field"] == "junctions"
+
+
+def swept(turn_deg):
+    """A wing with its root section at y = 0 and its tips 0.5 m out: the sweep turns the
+    leading-edge line by `turn_deg` at the root (the two halves are swept back by half of it)."""
+    back = 0.5 * np.tan(np.radians(0.5 * turn_deg))
+    return straight(y=(-0.5, 0.0, 0.5), x=(-back, 0.0, -back))
+
+
+@pytest.mark.parametrize("turn_deg", [29.0, 31.0])
+def test_a_kink_above_30_degrees_is_a_ring_edge(turn_deg):
+    assert KINK_RAD == pytest.approx(np.radians(30.0), abs=0.0)
+    part = swept(turn_deg)
+    half_m = 0.5 / np.cos(np.radians(0.5 * turn_deg))
+    plan = hs.PartPlan(chordwise=4, max_ring_aspect=100.0, least_strips=5)
+    limit = 2.0 * half_m / 5                                    # 5 strips asked by the limits
+    assert count(2.0 * half_m, 0.5, limit) == 5
+    lat = lattice(part, plan)
+    if turn_deg > 30.0:
+        assert hard_points(part, (), ()) == (0.0, 0.5, 1.0)
+        n = count(half_m, 0.25, limit)
+        expected = layout((0.0, 0.5, n, 0.25, 0.0), (0.5, 1.0, n, 0.0, 0.25))
+        assert 0.5 in lat.eta
+    else:
+        assert hard_points(part, (), ()) == (0.0, 1.0)
+        expected = stations(0.0, 1.0, 5, 0.25, 0.25)           # an odd count: 0.5 is not a station
+        assert np.min(np.abs(lat.eta - 0.5)) > 0.05
+    assert np.allclose(lat.eta, expected, rtol=0.0, atol=1e-12)
+
+
+LIMIT_ONE = 4.0 * RING_CHORD                                    # least_strips 1, max_ring_aspect 4
+ONE = hs.PartPlan(chordwise=4, max_ring_aspect=4.0, least_strips=1)
+
+
+def short_end_kept():
+    """Flap from 0.04 to 0.5: the end segment 0 to 0.04 is shorter than 1.25 strips of the next
+    segment, so its free tip width is 0.25 strips of the next segment and it is one strip."""
+    w_next = 0.46 / count(0.46, 0.0, LIMIT_ONE)
+    assert 0.04 < 1.25 * w_next and 0.04 - 0.25 * w_next >= LEAST_WIDTH
+    return np.concatenate(([0.25 * w_next], layout((0.04, 0.5, count(0.46, 0.0, LIMIT_ONE), 0.0, 0.0),
+                                                   (0.5, 1.0, count(0.5, 0.25, LIMIT_ONE), 0.0, 0.25))))
+
+
+def short_end_left_out():
+    """Flap from 0.02 to 0.5: the rest of the end segment (0.02 less 0.25 strips of the next
+    segment) is narrower than the least ring width, so 0.02 is left out: one segment 0 to 0.5."""
+    w_next = 0.48 / count(0.48, 0.0, LIMIT_ONE)
+    assert 0.02 - 0.25 * w_next < LEAST_WIDTH
+    n = count(0.5, 0.25, LIMIT_ONE)
+    return layout((0.0, 0.5, n, 0.25, 0.0), (0.5, 1.0, n, 0.0, 0.25))
+
+
+def test_a_short_end_segment_takes_the_free_tip_width_of_the_next_segment():
+    lat = lattice(straight(flaps=(a_flap(0.04, 0.5),)), ONE)
+    expected = short_end_kept()
+    assert np.allclose(lat.eta, expected, rtol=0.0, atol=1e-12)
+    assert lat.eta[1] == 0.04
+    assert (lat.flap[0] == -1).all() and (lat.flap[1, lat.hinge_index:] == 0).all()
+
+
+def test_a_short_end_segment_narrower_than_the_least_ring_is_left_out():
+    lat = lattice(straight(flaps=(a_flap(0.02, 0.5),)), ONE)
+    assert np.allclose(lat.eta, short_end_left_out(), rtol=0.0, atol=1e-12)
+    assert np.min(np.abs(lat.eta - 0.02)) > 1e-3
+    assert (lat.flap[0, lat.hinge_index:] == 0).all()          # the first strip is a flap strip
+    assert hard_points(straight(flaps=(a_flap(0.02, 0.5),)), (a_flap(0.02, 0.5),), ()) == (0.0, 0.02, 0.5, 1.0)
+
+
+def test_the_short_end_rule_at_the_other_end_and_on_a_part_listed_from_starboard_to_port():
+    kept = lattice(straight(flaps=(a_flap(0.5, 0.96),)), ONE)
+    assert np.allclose(kept.eta, 1.0 - short_end_kept()[::-1], rtol=0.0, atol=1e-12)
+    assert kept.eta[-2] == 0.96
+    left_out = lattice(straight(flaps=(a_flap(0.5, 0.98),)), ONE)
+    assert np.allclose(left_out.eta, 1.0 - short_end_left_out()[::-1], rtol=0.0, atol=1e-12)
+    assert (left_out.flap[-1, left_out.hinge_index:] == 0).all()
+    for flap, expected in ((a_flap(0.04, 0.5), short_end_kept()), (a_flap(0.02, 0.5), short_end_left_out())):
+        port_first = lattice(straight(flaps=(flap,)), ONE)
+        starboard_first = lattice(straight(y=(0.5, -0.5), flaps=(flap,)), ONE)
+        assert np.allclose(starboard_first.eta, expected, rtol=0.0, atol=1e-12)
+        assert np.allclose(starboard_first.nodes[:, 0, 1], -port_first.nodes[:, 0, 1], rtol=0.0, atol=1e-12)
+
+
+def test_no_short_end_rule_with_no_free_tip_width():
+    part = straight(flaps=(a_flap(0.02, 0.5),))
+    lat = lattice(part, hs.PartPlan(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=1))
+    assert lat.eta[0] == 0.0 and lat.eta[1] == 0.02
+    expected = layout((0.0, 0.02, 1, 0.0, 0.0), (0.02, 0.5, count(0.48, 0.0, LIMIT_ONE), 0.0, 0.0),
+                      (0.5, 1.0, count(0.5, 0.0, LIMIT_ONE), 0.0, 0.0))
+    assert np.allclose(lat.eta, expected, rtol=0.0, atol=1e-12)
+
+
+def test_a_flap_that_gets_no_strip_is_refused():
+    part = straight(flaps=(a_flap(0.0, 0.01),))
+    # 0.01 is left out (0.01 m is less than 0.25 strips of the next segment): one segment.
+    w = 1.0 / (count(1.0, 0.5, 1.0 / 16) + 0.5)
+    with pytest.raises(InvalidDefinition, match=r"flap 0 \(eta 0 to 0\.01\) gets no strip.*test_lattice.py") as caught:
+        lattice(part, hs.PartPlan(chordwise=4))
+    text = caught.value.message
+    assert f"the free tip width at eta 0 is {0.25 * w:.3g} m" in text and caught.value.data["field"] == "flaps"
+    assert "left out the hard point(s) at eta 0.01" in text
+
+
+def test_more_strips_than_the_strip_limit_by_the_least_strip_count_are_refused():
+    with pytest.raises(InvalidDefinition, match=r"the limit is 2000 strips.*least_strips") as caught:
+        lattice(straight(), hs.PartPlan(chordwise=4, least_strips=STRIP_LIMIT + 1))
+    assert caught.value.data["limit"] == STRIP_LIMIT

@@ -51,13 +51,15 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
 
 
 def test_the_normals_gate_judges_every_spanwise_pair_of_the_wing(saved, made):
-    """Each station of the wing bends a little (the tips curve down): the gate judges every
-    spanwise pair of strips (17 of 17), those across a bend against cos(bend limit); no pair is
-    left out."""
+    """Each station of the wing bends a little (the tips curve down). The wing has no hard point
+    inside (design 19.13, item 1: the largest turn of its leading-edge line is 15.9 degrees), so
+    its 16 strips (least_strips 16) go across the bends: the gate judges every spanwise pair of
+    strips (15 of 15), against 0 or, at an edge on a bent station, against cos(bend limit); no
+    pair is left out."""
     lat = made.of(saved.vessel.parts.front_wing)
-    assert lat.eta.size - 2 == 17
+    assert lat.eta.size - 2 == 15
     (row,) = [r for r in made.report.results if r.name == "normals" and r.part == "front_wing"]
-    assert row.passed and "17 of 17 spanwise pair(s) of strips judged" in row.message
+    assert row.passed and "15 of 15 spanwise pair(s) of strips judged" in row.message
     assert "left out" not in row.message
 
 

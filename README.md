@@ -120,13 +120,13 @@ What stage 2a is and is not:
   rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
 - No viscous effect: no friction drag and no stall. The drag is the induced drag only.
 - The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
-  oracle, not a real-time engine. A flow step of the reference boat (71 rings) takes some tens
+  oracle, not a real-time engine. A flow step of the reference boat (139 rings) takes some tens
   of milliseconds.
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
-  behind the last surface (design 9.3; 1.88 spans of the part on the reference boat, 1.33 for a
+  behind the last surface (design 9.3; 1.94 spans of the part on the reference boat, 1.33 for a
   part of one strip with two free tips). On the reference boat (surge 6 m/s, heave 0.1
   m/s; default wake 2.33 m) the settled march differs from `captive` by +0.88 % on the elevator
   Fz, -2.75 % on the total pitch moment and -0.19 % on the total Fz; with a wake of 8 m by
@@ -154,21 +154,32 @@ strict expected-failure mark with the reason and the measured value, so the vali
 green and a new failure is visible; a marked band that starts to pass fails the suite until the
 mark is removed. A mark is added only on a decision of Denis; no band has a mark.
 
-Free tip width. `walree1999` §2.5 (after Hough 1976): with strips of one width up to the tip,
-the lift and the drag converge slowly; the optimum free tip width is a quarter of the strip
-width. The mesher applies this rule (design 19.11, item 1a). In each span segment of a part the
-strips have one width `w = L / (n + t tip_inset)` (`t` free tips in the segment), and the
-outermost ring edge is `tip_inset w` inside a free tip. `PartPlan.tip_inset` is 0.25 by default;
-`MeshPlan.for_vessel` gives 0.25 to each foil and 0 to each strut. The 0 for a strut is a choice
-so that the gate `junction_clearance` sees a strut foot; no source gives a rule for the end of a
-part at a junction, and the choice waits for a decision of Denis (design 19.12). On the wing of
-aspect ratio 6 with 8 chordwise rings, the lift at 16 strips is -0.28 % from the value
-extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips of one width up to the
-tips (record item 10). The free tip width is a quarter of the strip width of the end segment, so
-a part with a short end segment (a section near its tip, as on the foils of the saved craft) gets
-a small free tip width and keeps most of the error: on the same wing with a section 20 mm from
-each tip the lift is +1.49 % from the reference, with a section 2 mm from each tip +3.37 %
-(design 19.12).
+Strip layout (design 19.13). The sections of a lifting part give its shape; they are not ring
+edges. The mesher keeps a ring edge at each hard point only: the two ends of the part, each flap
+end, each kink (an inner section where the leading-edge line turns by more than 30 degrees,
+`KINK_RAD`) and each junction (an inner section station that a section station of another
+lifting part touches: the two mean lines are not farther apart than 0.05 of the chord,
+`JUNCTION_FRACTION`, the fraction of the gate `junction_clearance`). Between two hard points the
+strips have one width, and at a free tip the outermost ring edge is a quarter of a strip inside
+the tip: `walree1999` §2.5 (after Hough 1976), "the optimum free tip width is a quarter of the
+vortex element width when the vortex elements have a constant width". A segment of length `L`
+with `t` free tips gets the smallest count `n` with `w = L / (n + t tip_inset)` not wider than
+the strip limit of the part: the smaller of `max_ring_aspect` times the mean ring chord and the
+span length over `PartPlan.least_strips`. `least_strips` is 16 by default: `walree1999` §3.2,
+"N=4 and M=16 are required for errors less than 1% in lift and 2% in induced drag". The count
+also lowers the error at a junction, which has no model (design 19.13, item 3).
+`MeshPlan.for_vessel` gives a foil `tip_inset` 0.25 and `least_strips` 16, and a strut 0 and 1:
+the cases of the source are foils, and the 0 for a strut is a choice so that the gate
+`junction_clearance` sees a strut foot (no source gives a rule for the end of a part at a
+junction; the choice waits for a decision of Denis, design 19.12). A short end segment (a hard
+point near a free tip, as the flap ends of the MiniPOC front foil) is shorter than
+`1 + tip_inset` strips of the next segment: its free tip width is `tip_inset` strips of the next
+segment and it is one strip of the rest; when the rest is narrower than 0.1 of the mean ring
+chord (`MIN_WIDTH_FRACTION`, the limit of the gate `ring_min_width`), the hard point is left out.
+A flap that gets no strip is refused. `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION`
+are mesh guards with no source. On the wing of aspect ratio 6 with 8 chordwise rings, the lift
+at 16 strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and
++3.86 % with strips of one width up to the tips (record item 10).
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal
@@ -325,10 +336,7 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
   speed range of each saved craft, the local step ratio goes from 0.51 to 3.98 on the kitefoil
   wing (mean 0.66 to 1.09) and from 0.54 to 3.83 on its stabiliser; on the MiniPOC elevators
   from 0.65 to 3.51 (mean 0.90 to 1.60).
-- The spanwise strips of an imported part are set by its section stations: each segment between
-  two sections gets one strip or more, so the stations chosen for the distance to the source are
-  also the strips (the kitefoil wing: 19 sections, 18 strips from 8.8 mm to 62.5 mm wide). The
-  lattice area of the kitefoil wing is 0.55 % below the CAD and its span is 99 % of the CAD
+- The lattice area of the kitefoil wing is 0.55 % below the CAD and its span is 99 % of the CAD
   span (the end stations are 0.005 of the span inside each tip).
 - The speed range of each saved craft is the range of its use, inside the limits of the
   `step_ratio` gate at its time step (5 ms): 4.5 to 8.0 m/s for the MiniPOC (the speed sweep of

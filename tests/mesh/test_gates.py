@@ -9,7 +9,7 @@ from helpers import BODY_PART, SERVO, Small
 
 import hydrosandbox as hs
 from hydrosandbox.errors import GateFailed, UnknownKeys
-from hydrosandbox.mesh import gates
+from hydrosandbox.mesh import gates, junctions
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.stations import BEND_LIMIT_RAD
 
@@ -38,26 +38,31 @@ def test_a_sliver_strip_fails_its_gate():
     af = hs.Airfoil.naca4("0012")
     sec = (hs.Section((0.0, -0.4, 0.45), 0.10, af), hs.Section((0.0, 0.0, 0.45), 0.10, af),
            hs.Section((0.0, 0.4, 0.45), 0.10, af))
-    flap = hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.501)   # ends 0.8 mm past the root station
-    v = hs.Vessel("sliver", Small(BODY_PART, hs.Foil("foil", sections=sec, flaps=(flap,)), servo))
+    # Two flap ends 0.8 mm apart: two hard points (design 19.13, item 1), a strip of 0.8 mm.
+    flaps = (hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5),
+             hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.501, eta_to=1.0))
+    v = hs.Vessel("sliver", Small(BODY_PART, hs.Foil("foil", sections=sec, flaps=flaps), servo))
     report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
-    assert bad and bad[0].part == "foil" and "0.5" in bad[0].message and "0.501" in bad[0].message
+    assert bad and bad[0].part == "foil"
+    assert bad[0].message.startswith("the hard points (an end, a flap end, a kink or a junction) at eta 0.5 and "
+                                     "eta 0.501 are too close")
 
-def test_a_foot_with_no_break_point_under_it_fails_the_junction_gate():
+def test_a_foot_with_no_section_under_it_fails_the_junction_gate():
     from typing import NamedTuple
     af = hs.Airfoil.naca4("0012")
     class Tee(NamedTuple):
         body: hs.RigidBody
         elevator: hs.Foil
         rudder: hs.Strut
-    # Span 0.5 m: 5 strips of 0.5 / 5.5 m with the free tip width (widest ring 4 x 0.08 / 3 m).
+    # Span 0.5 m: 5 strips of 0.5 / 5.5 m with the free tip width (widest ring 4 x 0.08 / 3 m;
+    # least_strips 1).
     elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, af),
                                              hs.Section((-0.85, 0.25, 0.45), 0.08, af)))
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, af),
                                           hs.Section((-0.85, 0.0, 0.45), 0.08, af)))
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    plan = hs.MeshPlan.for_vessel(v, **PLAN)
+    plan = hs.MeshPlan.for_vessel(v, **PLAN).with_(elevator, least_strips=1)
     lat = hs.mesh_unchecked(v, plan).of(elevator)
     assert (lat.nodes.shape[0] - 1) % 2 == 1          # an odd ring count: a control point at y = 0, under the rudder
     failed = {(g.name, g.part) for g in hs.mesh_unchecked(v, plan).report.failed()}
@@ -105,7 +110,7 @@ def test_chordwise_min_fails_on_a_part_with_one_chordwise_ring():
 def test_ring_aspect_fails_when_the_lattice_is_wider_than_the_plan_allows():
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
     v, plan = lone_foil(foil)
-    wide = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=8.0)).of(foil)
+    wide = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=8.0, least_strips=1)).of(foil)
     result = gates.ring_aspect(foil, wide, plan.of(foil))           # the plan of the gate allows 4
     assert (result.name, result.part, result.passed) == ("ring_aspect", "foil", False)
     assert 4.04 < result.value <= 8.0 * 1.01
@@ -255,29 +260,32 @@ def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit(tip_inset):
     report = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=0.05, tip_inset=tip_inset)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
     assert bad and "uniform spacing of its segment" in bad[0].message and "max_ring_aspect" in bad[0].message
-    assert "break point" not in bad[0].message and "cosine" not in bad[0].message
+    assert "hard point" not in bad[0].message and "cosine" not in bad[0].message
 
 
-def test_a_narrow_strip_between_a_section_and_a_free_tip_names_the_two_stations():
-    # A section 2 mm from the tip. With the free tip width (the default of a foil) the last strip
-    # ends inside the tip, so its end is not a break point by its value; the cause is still the
-    # section next to the tip, and a larger max_ring_aspect cannot help (the segment has one strip).
-    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (-0.5, 0.498, 0.5)))
+def test_a_hard_point_near_a_free_tip_is_left_out_and_with_no_inset_names_the_two_stations():
+    # A flap end 2 mm from the tip. With the free tip width (the default of a foil) the short end
+    # segment rule leaves the flap end out (design 19.13, item 4): no narrow strip. With no free
+    # tip width there is no short end rule: the strip of 2 mm fails, and the cause is the hard
+    # point next to the tip; a larger max_ring_aspect cannot help (the segment has one strip).
+    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.998)
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (-0.5, 0.5)),
+                   flaps=(flap,))
     v, plan = lone_foil(foil)
     assert plan.of(foil).tip_inset == 0.25
-    bad = [g for g in hs.mesh_unchecked(v, plan).report.failed() if g.name == "ring_min_width"]
-    assert bad, "the strip of 1.6 mm must fail"
-    assert "the break point at eta 0.998 and the tip at eta 1 are too close" in bad[0].message
-    assert "move or merge them in the definition" in bad[0].message
-    assert "max_ring_aspect" not in bad[0].message and "uniform spacing" not in bad[0].message
+    report = hs.mesh_unchecked(v, plan).report
+    assert report.passed, report.table()
     no_inset = hs.mesh_unchecked(v, plan.with_(foil, tip_inset=0.0)).report.failed()
     bad = [g for g in no_inset if g.name == "ring_min_width"]
-    assert bad and bad[0].message.startswith("the break points at eta 0.998 and eta 1 are too close")
-
+    assert bad and bad[0].message.startswith(
+        "the hard points (an end, a flap end, a kink or a junction) at eta 0.998 and eta 1 are too close")
+    assert "move or merge them in the definition" in bad[0].message
+    assert "max_ring_aspect" not in bad[0].message and "uniform spacing" not in bad[0].message
 
 
 def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two_causes():
-    # Span 0.5 m: an odd strip count (5), so a collocation point is under the rudder foot.
+    # Span 0.5 m: an odd strip count (5, least_strips 1), so a collocation point is under the
+    # rudder foot.
     elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, AF), hs.Section((-0.85, 0.25, 0.45), 0.08, AF)))
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, AF), hs.Section((-0.85, 0.0, 0.45), 0.08, AF)))
 
@@ -286,11 +294,12 @@ def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two
         elevator: hs.Foil
         rudder: hs.Strut
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN).with_(elevator, least_strips=1)).report
     bad = [g for g in report.failed() if (g.name, g.part) == ("junction_clearance", "elevator")]
     assert bad and "from a ring edge of rudder, limit 0.00133 m" in bad[0].message
-    assert ("the collocation point of elevator is on or next to a ring edge of rudder: either rudder has "
-            "no break point where elevator meets it, or one part passes through the mean surface of the other") in bad[0].message
+    assert ("the collocation point of elevator is on or next to a ring edge of rudder: either elevator has "
+            "no section where rudder meets it (a ring edge is made at a section that another part touches), "
+            "or one part passes through the mean surface of the other") in bad[0].message
     good = [g for g in M.report.results if g.name == "junction_clearance"]
     assert all("either" not in g.message for g in good)
 
@@ -342,7 +351,7 @@ def test_the_junction_distances_work_in_blocks_with_small_memory():
     rng = np.random.default_rng(1)
     points, chords = rng.random((300, 3)), 0.5 + rng.random(300)
     start, end = rng.random((1100, 3)), rng.random((1100, 3))
-    ratio = gates._point_segment_distance(points, start, end).min(axis=1) / chords
+    ratio = junctions.point_segment_distances(points, start, end).min(axis=1) / chords
     k = int(np.argmin(ratio))
     assert gates.nearest_ratio(points, chords, start, end)[0] == pytest.approx(ratio[k], abs=1e-15)
     assert gates.nearest_ratio(points, chords, start, end)[2] == k
@@ -362,21 +371,25 @@ def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
     v = hs.Vessel("tapered", Small(BODY_PART, foil, SERVO))
     plan = hs.MeshPlan.for_vessel(v, **PLAN)
     rows = {g.name: g for g in hs.mesh_unchecked(v, plan).report.results}
-    # 3 rings along the chord (mean chord 0.1 m); each half has 4 strips of 0.5 / 4.25 m and a
-    # free tip width of a quarter strip. The chord is linear: 0.04 m + 0.24 d, d from the tip.
-    width, inset = 0.5 / 4.25, 0.25 * 0.5 / 4.25
+    # 3 rings along the chord (mean chord 0.1 m); the root section is not a hard point, and
+    # least_strips 16 gives 16 strips of 1 / 16.5 m and a free tip width of a quarter strip: 8 in
+    # each half. The chord is linear: 0.04 m + 0.24 d, d from the tip.
+    width, inset = 1.0 / 16.5, 0.25 / 16.5
     mean_chord = 0.04 + 0.24 * 0.5 * (inset + 0.5)                     # over the lattice span
     assert rows["step_ratio"].passed and np.isclose(rows["step_ratio"].value, 4.0 * 0.005 / (mean_chord / 3))
     lat = hs.mesh_unchecked(v, plan).of(foil)
     low, high = gates.local_step_ratios(lat, plan)
     widest, narrowest = (0.04 + 0.24 * (0.5 - width / 2)) / 3, (0.04 + 0.24 * (inset + width / 2)) / 3
     assert np.isclose(low, 4.0 * 0.005 / widest) and np.isclose(high, 10.0 * 0.005 / narrowest)
-    assert np.isclose(low, 0.4113, atol=5e-5) and np.isclose(high, 2.452, atol=5e-4)
+    assert np.isclose(low, 0.3929, atol=5e-5) and np.isclose(high, 2.946, atol=5e-4)
     assert f"local value of each strip from {low:.4g} to {high:.4g}" in rows["step_ratio"].message
     uniform = plan.with_(foil, tip_inset=0.0)
     aspect = next(g for g in hs.mesh_unchecked(v, uniform).report.results if g.name == "ring_aspect")
-    assert aspect.passed and np.isclose(aspect.value, 3.75, atol=0.005)
-    assert aspect.message.endswith(" to 6.96")
+    # 16 strips of 1 / 16 m over the mean ring chord 0.1 / 3 m. The largest local value is the
+    # aft ring of the tip strip: its spanwise sides are 0.0633 m and 0.0643 m long (the trailing
+    # edge goes aft by 0.015 m along the strip), its ring chord (0.04 + 0.055) / 2 / 3 m.
+    assert aspect.passed and np.isclose(aspect.value, (1.0 / 16) / (0.1 / 3), rtol=0.0, atol=1e-9)
+    assert aspect.message.endswith(" to 4.03")
     row = hs.describe(v, plan).document()["plan"][0]
     assert row["step_ratio_local"] == pytest.approx([low, high])
     assert f"{low:.4g} to {high:.4g}" in hs.describe(v, plan).text()
@@ -477,26 +490,30 @@ def test_a_bend_above_the_limit_is_refused_by_the_station_rule():
         meshed(winglet(136))
 
 
-def curved_wing():
+def curved_wing(flaps=()):
     """A wing like the kitefoil: its leading edge curves down toward each tip, so that the part
     bends a little at every inner station (2 to 8 degrees)."""
     y = np.linspace(-0.4, 0.4, 9)
     z = 0.3 * y**2  # down toward the tips
     return hs.Foil("curved", tuple(hs.Section((0.0, float(a), float(b)), 0.12, N0012)
-                                   for a, b in zip(y, z, strict=True)))
+                                   for a, b in zip(y, z, strict=True)), flaps=flaps)
 
 
 def test_a_flipped_normal_next_to_a_small_bend_fails_by_name():
-    foil = curved_wing()
+    # The strips cross the small bends (a section is not a ring edge, design 19.13, item 1); a flap
+    # end at station 2 puts a ring edge on the bend there.
+    edge = float(station_eta_of(curved_wing())[2])
+    foil = curved_wing(flaps=(hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=edge),))
     made = meshed(foil)
     assert made.report.passed, made.report.table()
     lat = made.of(foil)
     row = gates.normals(foil, lat)
-    inner = len(foil.sections) - 2
+    inner = station_eta_of(foil)[1:-1]
+    at_bend = sum(bool(np.min(np.abs(inner - value)) <= 1e-9) for value in lat.eta[1:-1])
+    assert 1 <= at_bend < inner.size
     assert f"{lat.eta.size - 2} of {lat.eta.size - 2} spanwise pair(s) of strips judged" in row.message
-    assert f"{inner} across a bend" in row.message
+    assert f"{at_bend} across a bend" in row.message
     # flip all the normals of the strip just inboard of station 2, so that only spanwise pairs fail
-    edge = float(station_eta_of(foil)[2])
     j = int(np.argmin(np.abs(lat.eta - edge))) - 1
     assert abs(lat.eta[j + 1] - edge) < 1e-9
     flipped = lat.normals.copy()
@@ -526,3 +543,29 @@ def test_a_flipped_normal_inside_a_segment_of_a_winglet_still_fails():
     v, plan = lone_foil(straight)
     row = gates.normals(straight, hs.mesh_unchecked(v, plan).of(straight))
     assert row.passed and "0 across a bend" in row.message
+
+
+# Design 19.13, item 1: a section station of a foil that a strut stands on is a junction, a ring
+# edge of the foil. A strut that stands where the foil has no section gets no ring edge under it.
+
+def test_a_strut_on_a_section_of_the_foil_passes_and_off_a_section_fails_with_the_cause():
+    width = 1.0 / 16.5                                          # 16 strips, free tip width 0.25
+    y_section = -0.5 + 8.75 * width                             # a strip centre with no hard point
+    foil = hs.Foil("f", sections=tuple(hs.Section((0.0, y, 0.45), 0.12, AF) for y in (-0.5, y_section, 0.5)))
+
+    def tee(y_strut):
+        strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, AF) for z in (0.0, 0.45)))
+        v = hs.Vessel("tee", Two(BODY_PART, foil, strut))
+        return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN))
+
+    on = tee(y_section)
+    assert on.report.passed, on.report.table()
+    assert np.isclose(on.of(foil).nodes[:, 0, 1], y_section, rtol=0.0, atol=1e-12).any()   # a ring edge
+    y_off = -0.5 + 3.75 * width                                 # a strip centre of the layout with no junction
+    off = tee(y_off)
+    assert np.isclose(off.of(foil).collocation[:, 0, 1], y_off, rtol=0.0, atol=1e-12).any()
+    bad = [g for g in junction(off.report) if not g.passed]
+    assert [g.part for g in bad] == ["f"]
+    assert ("the collocation point of f is on or next to a ring edge of s: either f has no section where s "
+            "meets it (a ring edge is made at a section that another part touches), or one part passes "
+            "through the mean surface of the other") in bad[0].message

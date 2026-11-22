@@ -113,11 +113,13 @@ def test_round_trip_of_a_pod_an_own_airfoil_and_a_fixed_turned_joint():
 def test_round_trip_of_each_record_and_of_a_changed_mesh_plan():
     v = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    changed = plan.with_(v.parts.elevator, chordwise=5, max_ring_aspect=3.0, tip_inset=0.1)
+    changed = plan.with_(v.parts.elevator, chordwise=5, max_ring_aspect=3.0, tip_inset=0.1,
+                         least_strips=8)
     doc = to_document(changed)
     back = from_document(json.loads(json.dumps(doc)))
     assert back == changed and to_document(back) == doc and back.id == changed.id != plan.id
-    assert back.of(v.parts.elevator) == hs.PartPlan(5, 3.0, 0.1)
+    assert back.of(v.parts.elevator) == hs.PartPlan(5, 3.0, 0.1, 8)
+    assert dict(doc["plans"])["elevator"]["least_strips"] == 8
     assert back.declared_at == changed.declared_at and isinstance(back.plans, tuple)
     records = [v.parts.body, v.parts.front_foil.sections[1], v.parts.front_foil.flaps[0],
                v.parts.flap_port, v.parts.motor, v.parts.prop, v.parts.rudder,
@@ -352,11 +354,17 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
         del part_plan["max_ring_aspect"]
         if part_plan["tip_inset"] == 0.25:                      # a foil; for_vessel gives a strut 0
             del part_plan["tip_inset"]
+        if part_plan["least_strips"] == 16:                     # a foil; for_vessel gives a strut 1
+            del part_plan["least_strips"]
     assert from_document(plan_doc) == plan and identity(plan_doc) == plan.id
     no_inset = copy.deepcopy(plan_doc)
     for _, part_plan in no_inset["plans"]:
         part_plan.pop("tip_inset", None)
     assert {p.tip_inset for p in from_document(no_inset).part_plans().values()} == {0.25}
+    no_least = copy.deepcopy(plan_doc)
+    for _, part_plan in no_least["plans"]:
+        part_plan.pop("least_strips", None)
+    assert {p.least_strips for p in from_document(no_least).part_plans().values()} == {16}
     required = copy.deepcopy(doc); del required["parts"][1]["sections"][0]["chord_m"]
     with pytest.raises(MissingKeys, match=r"sections\[0\]: missing field\(s\) chord_m"):
         from_document(required)
@@ -442,6 +450,8 @@ def test_compare_gives_no_line_for_a_missing_field_at_its_default():
     for _, part_plan in short_plan["plans"]:
         if part_plan["tip_inset"] == 0.25:                      # the default (a foil)
             del part_plan["tip_inset"]
+        if part_plan["least_strips"] == 16:                     # the default (a foil)
+            del part_plan["least_strips"]
     assert identity(short_plan) == identity(plan) and compare(plan, short_plan) == []
     other_format = {**doc, "format": FORMAT_VERSION + 1}         # the top-level format is not in the identity
     assert identity(other_format) == identity(doc) and compare(doc, other_format) == []

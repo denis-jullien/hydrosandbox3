@@ -96,7 +96,7 @@ def test_describe_text_has_the_tables_the_tree_and_the_plan():
     assert "flap_port_cmd  rad    -0.35 to 0.35  flap_port" in text
     assert "motor_cmd      rev/s  0 to 100       motor" in text
     assert "signals (9):" in text and "motor.speed      rev/s" in text
-    assert "step ratio limits 0.5 to 2" in text and "0.6565 and 1.641" in text
+    assert "step ratio limits 0.5 to 2" in text and "0.6596 and 1.649" in text
     assert hs.describe(v).text().endswith("mesh plan: none")
 
 

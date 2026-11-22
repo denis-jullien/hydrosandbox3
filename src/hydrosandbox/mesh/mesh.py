@@ -33,9 +33,10 @@ from hydrosandbox.mesh.gates import (
     step_ratio,
 )
 from hydrosandbox.mesh.import_report import ImportReport
+from hydrosandbox.mesh.junctions import junction_stations
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
-from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.mesh.plan import MeshPlan, station_eta
 from hydrosandbox.mesh.position import source_position
 
 _AROUND = 40
@@ -104,17 +105,24 @@ def mesh_unchecked(
 ) -> Mesh:
     """Make the mesh of `vessel` with `plan` and run the gates. Do not raise when a gate fails.
 
+    The lattice of each lifting part gets the junction stations of the part
+    (`hydrosandbox.mesh.junctions`): hard points of its strip layout (design 19.13, item 1).
+
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     An import report that names a part that the vessel does not have, or a part that is not a
     lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
     """
     lifting = vessel.lifting_parts()
     _named(vessel, import_report)
-    lattices = {part.name: lattice(part, plan.of(part)) for part in lifting}
+    junctions = junction_stations(lifting)
+    lattices = {
+        part.name: lattice(part, plan.of(part), junctions=junctions[part.name]) for part in lifting
+    }
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
         if isinstance(part, Foil | Strut):
-            lofts[part.name] = loft(part, around=_AROUND, eta=_loft_eta(lattices[part.name]))
+            eta = _loft_eta(part, lattices[part.name])
+            lofts[part.name] = loft(part, around=_AROUND, eta=eta)
         elif isinstance(part, Pod):
             lofts[part.name] = loft(part, around=_AROUND)
 
@@ -131,7 +139,7 @@ def mesh_unchecked(
             loft_min_thickness(part, lofts[part.name]),
             chordwise_min(lat),
             ring_aspect(part, lat, plan.of(part)),
-            ring_min_width(part, lat),
+            ring_min_width(part, lat, junctions[part.name]),
         ]
         clearance = junction_clearance(lat, others)
         if clearance is not None:
@@ -150,21 +158,22 @@ def mesh_unchecked(
     )
 
 
-def _loft_eta(lat: LatticeMesh) -> NDArray[np.float64]:
-    """The loft stations of a lifting part: the lattice stations and the two tips. With a tip
-    inset the lattice ends inside each tip; the loft keeps the full span (design 19.11,
-    item 1a). An end station nearer than `SAME_ETA` to its tip is moved onto the tip, so that
-    the loft has no band of zero width."""
-    eta = lat.eta.copy()
-    if eta[0] <= SAME_ETA:
-        eta[0] = 0.0
-    else:
-        eta = np.concatenate(([0.0], eta))
-    if eta[-1] >= 1.0 - SAME_ETA:
-        eta[-1] = 1.0
-    else:
-        eta = np.concatenate((eta, [1.0]))
-    return eta
+def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:
+    """The loft stations of a lifting part: each section station, each lattice station and the
+    two tips (design 19.13, item 5). With a tip inset the lattice ends inside each tip; the loft
+    keeps the full span (design 19.11, item 1a). Two stations nearer than `SAME_ETA` are one, and
+    a station nearer than `SAME_ETA` to a tip is the tip, so that the loft has no band of zero
+    width."""
+    values = np.sort(np.concatenate((station_eta(part), lat.eta)))
+    inner = values[(values > SAME_ETA) & (values < 1.0 - SAME_ETA)]
+    kept: list[float] = [0.0]
+    for value in inner:
+        if value - kept[-1] > SAME_ETA:
+            kept.append(float(value))
+    if 1.0 - kept[-1] <= SAME_ETA:
+        kept.pop()
+    kept.append(1.0)
+    return np.array(kept, dtype=np.float64)
 
 
 def _named(vessel: Vessel[Any], report: object) -> None:

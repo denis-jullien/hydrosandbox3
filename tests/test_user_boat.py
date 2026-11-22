@@ -52,5 +52,5 @@ def test_the_fixed_frame_gives_no_motion_and_the_pitch_joint_moves_the_tail():
     assert np.allclose(fixed.apply(V.parts.battery.position_m), V.parts.battery.position_m, atol=1e-15)
     tail = V.frames.motion(V.parts.elevator.frame, angles)
     moved = tail.apply(M.of(V.parts.elevator).nodes[0, 0])           # (-0.9, y, 0.6), joint at x = -0.9
-    y = -0.2 + 0.25 * 0.2 / 2.25                                       # 2 strips in each half, free tip width 0.25
+    y = -0.2 + 0.25 * 0.2 / 8.25                                       # 8 strips in each half (least_strips 16), free tip width 0.25
     assert np.allclose(moved, [-0.9 + 0.6 * np.sin(0.1), y, 0.6 * np.cos(0.1)], atol=1e-12)

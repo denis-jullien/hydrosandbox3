@@ -53,8 +53,10 @@ def test_with_changes_only_the_given_values_of_one_part():
 
 def test_str_has_one_row_per_part():
     lines = str(PLAN).splitlines()
-    assert len(lines) == 2 + 4 and lines[1].split() == ["part", "chordwise", "max_ring_aspect", "tip_inset"]
-    assert lines[2].split() == ["front_foil", "4", "4", "0.25"]
+    assert len(lines) == 2 + 4 and lines[1].split() == ["part", "chordwise", "max_ring_aspect", "tip_inset",
+                                                       "least_strips"]
+    assert lines[2].split() == ["front_foil", "4", "4", "0.25", "16"]
+    assert lines[3].split() == ["front_strut", "3", "4", "0", "1"]
 
 
 def test_the_chordwise_count_stays_in_2_to_12():
@@ -117,3 +119,25 @@ def test_for_vessel_gives_a_foil_the_free_tip_width_and_a_strut_none():
     assert {type(part) for part in V.lifting_parts()} == {hs.Foil, hs.Strut}
     free = PLAN.with_(P.rudder, tip_inset=0.25)                  # a strut with a free end
     assert free.of(P.rudder).tip_inset == 0.25
+
+
+# Design 19.13, item 3: the least strip count of a part (walree1999 §3.2: "N=4 and M=16 are
+# required for errors less than 1% in lift").
+
+def test_the_least_strip_count_is_16_by_default_and_for_vessel_gives_a_strut_1():
+    assert hs.PartPlan(chordwise=4).least_strips == 16
+    for part in V.lifting_parts():
+        expected = 16 if isinstance(part, hs.Foil) else 1
+        assert PLAN.of(part).least_strips == expected, part.name
+    changed = PLAN.with_(P.elevator, least_strips=8)
+    assert changed.of(P.elevator).least_strips == 8 and changed.of(P.front_foil).least_strips == 16
+    assert changed.of(P.elevator).chordwise == PLAN.of(P.elevator).chordwise
+    numpy_count = hs.PartPlan(chordwise=4, least_strips=np.int64(8)).least_strips  # pyright: ignore[reportArgumentType]
+    assert numpy_count == 8 and type(numpy_count) is int
+
+
+@pytest.mark.parametrize("bad", [True, 0, -1, 2.5, "8"])
+def test_a_least_strip_count_that_is_not_an_integer_of_1_or_more_is_refused(bad):
+    with pytest.raises(InvalidDefinition, match="least_strips.*test_plan.py") as caught:
+        hs.PartPlan(chordwise=4, least_strips=bad)
+    assert caught.value.data["field"] == "least_strips"

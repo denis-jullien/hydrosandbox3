@@ -145,7 +145,7 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
     layout)` at zero angles.
 
     Exactly `chordwise` by `spanwise` uniform rings (no tip cosine): `max_ring_aspect` is the
-    span of one strip over the ring chord, plus 1e-9 for round-off. `hs.mesh_unchecked`: the
+    span of one strip over the ring chord, plus 1e-9 for round-off, and `least_strips` is 1. `hs.mesh_unchecked`: the
     ring aspect gate cannot pass for the 2-D stand-in. `dt_s = chord / (chordwise * speed)`
     (walree1999 §5.2). `MeshPlan` refuses a speed range with equal ends: the range is
     `speed * (1 -+ 1e-6)`.
@@ -156,7 +156,7 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
                                       hs.Section((le_x_m, half_m, 0.0), chord_m, AF)))
     vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
     aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
-    part_plan = hs.PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0)
+    part_plan = hs.PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
     plan = hs.MeshPlan(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
                        speed_range_ms=(speed_ms * (1.0 - 1e-6), speed_ms * (1.0 + 1e-6)),
                        plans=(("plate", part_plan),))

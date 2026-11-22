@@ -52,7 +52,7 @@ WAKE_SPANS = 2.0
 """The default wake of a march reaches this many spans of the largest lattice of a lifting part
 (`largest_span_m`) behind the aftmost trailing edge (`default_wake_length_m`): design 9.3, "a
 resolved wake of 1.5 to 2 spans behind the last surface" (`alvarez2024a` §IV.A). A free tip
-width makes a lattice shorter than its part: 2 lattice spans are 1.88 spans of the front foil of
+width makes a lattice shorter than its part: 2 lattice spans are 1.94 spans of the front foil of
 the reference boat and 1.33 spans of a part of one strip with two free tips at 0.25."""
 
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
@@ -79,7 +79,7 @@ def _identity(doc: Mapping[str, Any]) -> str:
 def largest_span_m(layout: Layout) -> float:
     """The largest span of the lattice of a lifting part: the length of the trailing edge of
     the lattice with the x part removed, at zero joint angles. A free tip width makes it shorter
-    than the span of the part (reference boat front foil: 0.753 m against 0.8 m)."""
+    than the span of the part (reference boat front foil: 0.776 m against 0.8 m)."""
     side = layout.te_nodes[:, 1, 1:] - layout.te_nodes[:, 0, 1:]
     spans = np.bincount(
         layout.strip_part, weights=np.linalg.norm(side, axis=1), minlength=len(layout.part_names)

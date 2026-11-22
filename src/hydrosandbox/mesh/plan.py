@@ -45,6 +45,12 @@ after Hough 1976: "the optimum free tip width is a quarter of the vortex element
 vortex elements have a constant width". Design 19.11, item 1a. The rule of the strips is in
 `hydrosandbox.mesh.lattice`."""
 
+LEAST_STRIPS = 16
+"""The default least strip count of a part (`PartPlan.least_strips`). `walree1999` §3.2: "N=4 and
+M=16 are required for errors less than 1% in lift and 2% in induced drag". Design 19.13, item 3.
+`MeshPlan.for_vessel` gives 16 to a foil and 1 to a strut: the cases of the source are foils, and
+no source gives a count for a strut."""
+
 
 # Span geometry of a lifting part
 
@@ -106,11 +112,15 @@ class PartPlan:
       inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
       `walree1999` §2.5; 0 gives no inset. The source changes the free tip width to put the
       trailing vortex lines of two foils in line; only 0.25 has a source as a value.
+    - `least_strips`: the least number of spanwise strips of the part, 1 or more. The strips
+      are not wider than the span length over this count. The default `LEAST_STRIPS` (16) is from
+      `walree1999` §3.2; 1 gives the count of `max_ring_aspect` only. Design 19.13, item 3.
     """
 
     chordwise: int
     max_ring_aspect: float = 4.0
     tip_inset: float = TIP_INSET
+    least_strips: int = LEAST_STRIPS
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -122,6 +132,16 @@ class PartPlan:
                 owner, f"chordwise={count!r} must be an integer >= 1", site, field="chordwise"
             )
         object.__setattr__(self, "chordwise", int(count))
+        least = self.least_strips
+        if isinstance(least, bool) or not isinstance(least, int | np.integer) or least < 1:
+            raise refused(
+                owner,
+                f"least_strips={least!r} must be an integer >= 1 (16 from walree1999 §3.2, 1 for "
+                "no least count)",
+                site,
+                field="least_strips",
+            )
+        object.__setattr__(self, "least_strips", int(least))
         aspect = check_positive(owner, "max_ring_aspect", self.max_ring_aspect, site)
         object.__setattr__(self, "max_ring_aspect", aspect)
         inset = check_real(owner, "tip_inset", self.tip_inset, site)
@@ -205,6 +225,10 @@ class MeshPlan:
         junction (design 19.11, item 1a; a ruling of the run of 2026-11-22 that waits for the
         confirmation of Denis). To give a strut the free tip width, give
         `plan.with_(strut, tip_inset=0.25)`.
+
+        `least_strips` is `LEAST_STRIPS` (16) for a foil and 1 for a strut: the cases of
+        `walree1999` §3.2 are foils, and no source gives a count for a strut (design 19.13,
+        item 3).
         """
         site = caller_site()
         owner = "mesh plan"
@@ -219,6 +243,8 @@ class MeshPlan:
                     chordwise=min(high, max(low, round(mean_chord_m(part) / step_m))),
                     # 0 for a strut: a choice for the gate junction_clearance, no source.
                     tip_inset=TIP_INSET if isinstance(part, Foil) else 0.0,
+                    # 1 for a strut: the cases of walree1999 §3.2 are foils.
+                    least_strips=LEAST_STRIPS if isinstance(part, Foil) else 1,
                     declared_at=site,
                 ),
             )
@@ -259,6 +285,7 @@ class MeshPlan:
         chordwise: int | None = None,
         max_ring_aspect: float | None = None,
         tip_inset: float | None = None,
+        least_strips: int | None = None,
     ) -> MeshPlan:
         """A copy of this plan with the given values changed in the plan of `part`."""
         site = caller_site()
@@ -267,6 +294,7 @@ class MeshPlan:
             chordwise=old.chordwise if chordwise is None else chordwise,
             max_ring_aspect=old.max_ring_aspect if max_ring_aspect is None else max_ring_aspect,
             tip_inset=old.tip_inset if tip_inset is None else tip_inset,
+            least_strips=old.least_strips if least_strips is None else least_strips,
             declared_at=site,
         )
         plans = tuple(
@@ -280,11 +308,17 @@ class MeshPlan:
             f"speed_range_ms=({self.speed_range_ms[0]:g}, {self.speed_range_ms[1]:g}), "
             f"step_ratio_limits=({self.step_ratio_limits[0]:g}, {self.step_ratio_limits[1]:g})"
         )
-        rows = [("part", "chordwise", "max_ring_aspect", "tip_inset")] + [
-            (name, str(plan.chordwise), f"{plan.max_ring_aspect:g}", f"{plan.tip_inset:g}")
+        rows = [("part", "chordwise", "max_ring_aspect", "tip_inset", "least_strips")] + [
+            (
+                name,
+                str(plan.chordwise),
+                f"{plan.max_ring_aspect:g}",
+                f"{plan.tip_inset:g}",
+                str(plan.least_strips),
+            )
             for name, plan in self.plans
         ]
-        widths = [max(len(row[k]) for row in rows) for k in range(4)]
+        widths = [max(len(row[k]) for row in rows) for k in range(5)]
         lines = [
             "  ".join([row[0].ljust(widths[0]), *(v.rjust(w) for v, w in zip(row[1:], widths[1:]))])
             for row in rows

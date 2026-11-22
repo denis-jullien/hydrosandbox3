@@ -44,21 +44,21 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Foil, LiftingPart
-from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh
+from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, point_segment_distances
+from hydrosandbox.mesh.lattice import MIN_WIDTH_FRACTION, SAME_ETA, LatticeMesh, hard_points
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
 from hydrosandbox.mesh.stations import BEND_LIMIT_RAD, station_frames
 
 # First settings of a mesh guard, not physics. Stage 2 measures the error over the speed range
-# and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`.
+# and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`. The limit of `ring_min_width`
+# is `MIN_WIDTH_FRACTION` of `hydrosandbox.mesh.lattice` (the short end segment rule uses it too);
+# the limit of `junction_clearance` is `JUNCTION_FRACTION` of `hydrosandbox.mesh.junctions` (the
+# junction stations use it too).
 _THICKNESS_FRACTION = 1e-4
 """`loft_min_thickness`: the smallest thickness, as a fraction of the mean chord."""
 _ASPECT_MARGIN = 1.01
 """`ring_aspect`: the margin on `max_ring_aspect`, for round-off."""
-_MIN_WIDTH_FRACTION = 0.1
-"""`ring_min_width`: the narrowest ring width, as a fraction of the mean ring chord."""
-_CLEARANCE_FRACTION = 0.05
-"""`junction_clearance`: the smallest distance, as a fraction of the ring chord."""
 _TOUCH_FRACTION = 0.01
 """`junction_clearance`: a ring edge end nearer than this fraction of the panel chord to its
 nearest panel of another part touches that part (a foot that stands on it): no crossing.
@@ -258,55 +258,52 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResu
     )
 
 
-def ring_min_width(part: LiftingPart, lat: LatticeMesh) -> GateResult:
-    """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part.
+def ring_min_width(part: LiftingPart, lat: LatticeMesh, junctions: Sequence[float]) -> GateResult:
+    """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part
+    (`MIN_WIDTH_FRACTION`).
 
-    The message names the cause of a narrow strip: two break points of the definition (section
-    stations or flap ends) that are too close, a break point too close to a free tip, or a ring
-    of the uniform spacing of a segment. A station is on a break point by its value. The inset
-    station next to a free tip (the first or the last station when the lattice starts or ends
-    inside the tip) stands for the tip: the strip next to it is the end strip of a segment that
-    ends at the tip.
+    The message names the cause of a narrow strip: two hard points (an end, a flap end, a kink or
+    a junction; `hard_points`, with the `junctions` of the part) that are too close, a hard
+    point too close to a free tip, or a ring of the uniform spacing of a segment. A station is on
+    a hard point by its value. The inset station next to a free tip (the first or the last
+    station when the lattice starts or ends inside the tip) stands for the tip: the strip next to
+    it is the end strip of a segment that ends at the tip.
     """
     widths = ring_widths_m(lat)
     strip = int(np.unravel_index(int(np.argmin(widths)), widths.shape)[0])
     narrowest = float(np.min(widths))
     count = lat.x_over_c.size - 1
-    limit = _MIN_WIDTH_FRACTION * mean_chord_m(part) / count
+    limit = MIN_WIDTH_FRACTION * mean_chord_m(part) / count
     passed = narrowest >= limit
     start, end = float(lat.eta[strip]), float(lat.eta[strip + 1])
     a, b = _eta_text(start), _eta_text(end)
     size = f"{narrowest:.3g} m wide, limit {limit:.3g} m"
     message = f"narrowest ring {narrowest:.3g} m wide, in the strip from eta {a} to {b}"
-    breaks = _break_points(part)
-    on_break = [bool(np.min(np.abs(breaks - value)) <= SAME_ETA) for value in (start, end)]
+    flaps = part.flaps if isinstance(part, Foil) else ()
+    points = np.array(hard_points(part, flaps, junctions), dtype=np.float64)
+    on_point = [bool(np.min(np.abs(points - value)) <= SAME_ETA) for value in (start, end)]
     at_tip = [strip == 0 and float(lat.eta[0]) > SAME_ETA,
               strip == lat.eta.size - 2 and float(lat.eta[-1]) < 1.0 - SAME_ETA]
-    ends = [known or tip for known, tip in zip(on_break, at_tip, strict=True)]
-    if not passed and all(ends) and any(at_tip) and not all(at_tip):
-        point, tip = (b, "0") if at_tip[0] else (a, "1")
-        message = (
-            f"the break point at eta {point} and the tip at eta {tip} are too close: the strip "
-            f"between them (the lattice ends a free tip width inside the tip) is {size}; move or "
-            "merge them in the definition"
-        )
-    elif not passed and all(ends):
+    ends = [known or tip for known, tip in zip(on_point, at_tip, strict=True)]
+    if not passed and all(ends):
         shown = ["0" if at_tip[0] else a, "1" if at_tip[1] else b]
         message = (
-            f"the break points at eta {shown[0]} and eta {shown[1]} are too close: the strip "
-            f"between them is {size}; move or merge them in the definition"
+            f"the hard points (an end, a flap end, a kink or a junction) at eta {shown[0]} and eta "
+            f"{shown[1]} are too close: the strip between them is {size}; move or merge them in "
+            "the definition"
         )
     elif not passed:
         message = (
             f"the strip from eta {a} to {b} is a ring of the uniform spacing of its segment: "
-            f"{size}; give a larger max_ring_aspect or a lower chordwise count"
+            f"{size}; give a larger max_ring_aspect, a lower least_strips or a lower chordwise "
+            "count"
         )
     return GateResult(
         "ring_min_width",
         lat.part,
         passed,
         narrowest,
-        f">= {limit:.3g} m ({_MIN_WIDTH_FRACTION:g} x mean ring chord)",
+        f">= {limit:.3g} m ({MIN_WIDTH_FRACTION:g} x mean ring chord)",
         message,
     )
 
@@ -351,18 +348,19 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
             if found is not None:
                 crossing = (other.part, found)
     ratio, distance, chord, part, what = worst
-    passed = ratio >= _CLEARANCE_FRACTION and crossing is None
+    passed = ratio >= JUNCTION_FRACTION and crossing is None
     message = (
         f"a collocation point of {lat.part} is {distance:.3g} m ({ratio:.3g} x its ring "
-        f"chord) from a {what} of {part}, limit {_CLEARANCE_FRACTION * chord:.3g} m"
+        f"chord) from a {what} of {part}, limit {JUNCTION_FRACTION * chord:.3g} m"
     )
-    if ratio < _CLEARANCE_FRACTION and what == "ring edge":
+    if ratio < JUNCTION_FRACTION and what == "ring edge":
         message += (
             f"; the collocation point of {lat.part} is on or next to a ring edge of "
-            f"{part}: either {part} has no break point where {lat.part} meets it, "
-            "or one part passes through the mean surface of the other"
+            f"{part}: either {lat.part} has no section where {part} meets it (a ring edge is "
+            "made at a section that another part touches), or one part passes through the mean "
+            "surface of the other"
         )
-    elif ratio < _CLEARANCE_FRACTION:
+    elif ratio < JUNCTION_FRACTION:
         message += (
             f"; the collocation points of {lat.part} and {part} are on or next to each other: "
             "the two parts lie on top of each other (a copied part?)"
@@ -384,7 +382,7 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
         lat.part,
         passed,
         0.0 if crossing is not None else ratio,
-        f">= {_CLEARANCE_FRACTION:g} x ring chord; no ring edge through a panel",
+        f">= {JUNCTION_FRACTION:g} x ring chord; no ring edge through a panel",
         message,
     )
 
@@ -482,33 +480,12 @@ def _eta_text(value: float) -> str:
     return f"{round(float(value), 6):g}"
 
 
-def _break_points(part: LiftingPart) -> NDArray[np.float64]:
-    """The break points of the definition, sorted: the section stations and the flap ends."""
-    flaps = part.flaps if isinstance(part, Foil) else ()
-    ends = [value for flap in flaps for value in (flap.eta_from, flap.eta_to)]
-    return np.unique(np.concatenate((station_eta(part), np.array(ends, dtype=np.float64))))
-
-
 def _ring_edges(lat: LatticeMesh) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The start and end points of each ring side (spanwise and chordwise), each side once."""
     r = lat.ring_nodes
     span_start, span_end = r[:-1].reshape(-1, 3), r[1:].reshape(-1, 3)
     chord_start, chord_end = r[:, :-1].reshape(-1, 3), r[:, 1:].reshape(-1, 3)
     return np.concatenate((span_start, chord_start)), np.concatenate((span_end, chord_end))
-
-
-def _point_segment_distance(
-    points: NDArray[np.float64], start: NDArray[np.float64], end: NDArray[np.float64]
-) -> NDArray[np.float64]:
-    """(n_points, n_segments): the distance from each point to each segment. Dense: give it
-    one block only (`nearest_ratio` makes the blocks)."""
-    along = end - start
-    length2 = np.sum(along * along, axis=-1)
-    offset = points[:, None, :] - start[None, :, :]
-    t = np.sum(offset * along[None], axis=-1) / np.where(length2 > 0.0, length2, 1.0)
-    t = np.clip(t, 0.0, 1.0)
-    nearest = start[None] + t[..., None] * along[None]
-    return np.linalg.norm(points[:, None, :] - nearest, axis=-1)
 
 
 def nearest_ratio(
@@ -542,7 +519,7 @@ def nearest_ratio(
             if apart[k] / largest_chord >= best[0]:
                 break
             a, b = blocks[int(k)]
-            distance = _point_segment_distance(block, start[a:b], end[a:b]).min(axis=1)
+            distance = point_segment_distances(block, start[a:b], end[a:b]).min(axis=1)
             ratio = distance / chord
             j = int(np.argmin(ratio))
             if ratio[j] < best[0]:
@@ -656,8 +633,8 @@ def _nearest_panel(
         corners = [np.broadcast_to(v, (block.shape[0], count, 3)).reshape(-1, 3) for v in (a, b, c)]
         inside = _in_triangle(foot, *corners).reshape(block.shape[0], count)
         edges = np.minimum(
-            np.minimum(_point_segment_distance(block, a, b), _point_segment_distance(block, b, c)),
-            _point_segment_distance(block, c, a),
+            np.minimum(point_segment_distances(block, a, b), point_segment_distances(block, b, c)),
+            point_segment_distances(block, c, a),
         )
         gap = np.where(inside, np.abs(plane), edges)
         k = np.argmin(gap, axis=1)

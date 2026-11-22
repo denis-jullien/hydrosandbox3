@@ -25,29 +25,48 @@ Chordwise edges: uniform, as `walree1999` §5.2 ties the time step to the chordw
 flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to the hinge and
 `N - n_fore` uniform panels from the hinge to the trailing edge.
 
-Spanwise edges (`walree1999` §2.5, after Hough 1976; design 19.11, item 1a): break points at the
-sections and at the flap ends. Each end of the part (`eta` 0 and 1, the first and the last
-section) is a free tip when the part plan has `tip_inset` above 0; `MeshPlan.for_vessel` gives
-0.25 to a foil and 0 to a strut (a choice so that the gate `junction_clearance` sees a strut
-foot; no source gives a rule for the end of a part at a junction; design 19.11, item 1a). In
-each segment between two break points the strips have one width. A
-segment of length `L` with `n` strips and `t` free tips (0, 1 or 2) has the strip width
-`w = L / (n + t * tip_inset)`; `n` is the smallest count, 1 or more, for which `w` is not wider
-than `max_ring_aspect` times the mean ring chord of the part. At a free tip the outermost ring
-edge is `tip_inset * w` inside the tip: the free tip width of the source. A break point inside
-the span is a ring edge.
+Spanwise edges (design 19.13, items 1 to 4). The section stations of a part give its shape;
+they are not ring edges. A ring edge is kept at each hard point (`hard_points`) only: the two ends
+of the part, each flap end, each kink and each junction. A kink is an inner section where the
+leading-edge line (the 3-D line through the `le_m` of the sections) turns by more than `KINK_RAD`.
+A junction is an inner section station that a section station of another lifting part touches
+(`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`). Two hard points nearer
+than `SAME_ETA` are one.
+
+Between two hard points the strips have one width: `walree1999` §2.5, after Hough 1976, vortex
+elements of a constant width. A segment of length `L` with `t` free tips (0, 1 or 2) has the
+strip width `w = L / (n + t * tip_inset)`; `n` is the smallest count, 1 or more, for which `w` is
+not wider than the strip limit of the part. The strip limit is the smaller of `max_ring_aspect`
+times the mean ring chord and the span length over `least_strips` (`walree1999` §3.2: "N=4 and
+M=16 are required for errors less than 1% in lift"; design 19.13, item 3).
+
+Each end of the part is a free tip when the part plan has `tip_inset` above 0;
+`MeshPlan.for_vessel` gives 0.25 to a foil and 0 to a strut (a choice so that the gate
+`junction_clearance` sees a strut foot; no source gives a rule for the end of a part at a
+junction; design 19.11, item 1a). At a free tip the outermost ring edge is `tip_inset * w` inside
+the tip: the free tip width of the source.
+
+A short end segment (design 19.13, item 4; no source): when the segment from a free tip to the
+first hard point is shorter than `(1 + tip_inset)` strips of the next segment, the free tip width
+is `tip_inset` strips of the next segment and the end segment is one strip of the rest. When the
+rest is narrower than the least ring width (`MIN_WIDTH_FRACTION` times the mean ring chord), the
+hard point is left out: the end segment and the next segment are one segment, and the counts are
+made again. The rule looks at the next segment only. A flap that gets no strip is refused.
+
+The two mesh guards of the layout, `KINK_RAD` and `MIN_WIDTH_FRACTION`, have no source.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox._checks import refused
+from hydrosandbox._checks import check_real, refused
 from hydrosandbox.definition.parts import Flap, Foil, LiftingPart
 from hydrosandbox.mesh.plan import (
     PartPlan,
@@ -59,7 +78,18 @@ from hydrosandbox.mesh.plan import (
 from hydrosandbox.mesh.stations import mean_surface
 
 SAME_ETA = 1e-9
-"""Two break points nearer than this in `eta` are one break point."""
+"""Two hard points nearer than this in `eta` are one hard point."""
+
+KINK_RAD = math.radians(30.0)
+"""An inner section where the leading-edge line turns by more than this angle is a kink: a hard
+point of the strip layout (design 19.13, item 1). A first setting of a mesh guard, not physics,
+with no source in the corpus. The largest turn of a smooth line on the saved craft is 20.6
+degrees; the root of a wing with 45 degrees of sweep turns by 90 degrees."""
+
+MIN_WIDTH_FRACTION = 0.1
+"""The least ring width over the mean ring chord: the limit of the gate `ring_min_width` and of
+the short end segment rule (design 19.13, item 4). A first setting of a mesh guard, not physics,
+with no source in the corpus."""
 
 STRIP_LIMIT = 2000
 """The largest number of spanwise strips of one part. A first setting of a mesh guard, not
@@ -127,11 +157,15 @@ class LatticeMesh:
         object.__setattr__(self, "hinge_index", int(self.hinge_index))
 
 
-def lattice(part: LiftingPart, plan: PartPlan) -> LatticeMesh:
-    """Make the vortex lattice of `part` with the counts of `plan`."""
+def lattice(
+    part: LiftingPart, plan: PartPlan, *, junctions: Sequence[float] = ()
+) -> LatticeMesh:
+    """Make the vortex lattice of `part` with the counts of `plan`. `junctions` is the `eta` of
+    each junction station of the part (`hydrosandbox.mesh.junctions`): a hard point of the strip
+    layout (module docstring)."""
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
     x_over_c, hinge_index = _chordwise(part, plan, flaps)
-    eta = _spanwise(part, plan, flaps)
+    eta, left_out = _spanwise(part, plan, flaps, junctions)
     nodes, upper = mean_surface(part, eta, x_over_c)
 
     along = np.diff(nodes, axis=1)
@@ -153,6 +187,8 @@ def lattice(part: LiftingPart, plan: PartPlan) -> LatticeMesh:
     flap = np.full((eta.size - 1, x_over_c.size - 1), -1, dtype=np.int64)
     for index, item in enumerate(flaps):
         strips = np.flatnonzero((mid_eta > item.eta_from) & (mid_eta < item.eta_to))
+        if strips.size == 0:
+            raise _no_strip(part, index, item, eta, left_out)
         flap[strips, hinge_index:] = index
 
     return LatticeMesh(
@@ -191,22 +227,128 @@ def _chordwise(
     return stations, fore
 
 
-def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDArray[np.float64]:
+def hard_points(
+    part: LiftingPart, flaps: Sequence[Flap], junctions: Sequence[float]
+) -> tuple[float, ...]:
+    """The hard points of the strip layout of `part`, in `eta`, increasing, from 0.0 to 1.0: the
+    two ends, each flap end, each kink (`KINK_RAD`) and each value of `junctions`. Two values
+    nearer than `SAME_ETA` are one (the first in that order is kept). The short end segment rule
+    can leave out a hard point of this tuple in the lattice (module docstring).
+
+    A value of `junctions` that is not a finite number from 0 to 1 is refused.
+    """
+    owner, site = part_owner(part), part.declared_at
+    values: list[float] = []
+    for value in junctions:
+        number = check_real(owner, "junctions", value, site)
+        if not 0.0 <= number <= 1.0:
+            raise refused(
+                owner,
+                f"junctions: eta {number:g} is outside 0 to 1",
+                site,
+                field="junctions",
+                value=number,
+            )
+        values.append(number)
+    points = [0.0, 1.0]
+    ends = [value for item in flaps for value in (item.eta_from, item.eta_to)]
+    for value in (*ends, *_kinks(part), *values):
+        if min(abs(value - known) for known in points) > SAME_ETA:
+            points.append(float(value))
+    return tuple(sorted(points))
+
+
+def _kinks(part: LiftingPart) -> list[float]:
+    """The `eta` of each inner section where the leading-edge line turns by more than
+    `KINK_RAD`: the angle between the unit vectors of the segments `k - 1 -> k` and `k -> k + 1`
+    of the 3-D line through the leading edges."""
+    edges = np.array([section.le_m for section in part.sections], dtype=np.float64)
+    along = np.diff(edges, axis=0) / segment_lengths_m(part)[:, None]
+    cosines = np.clip(np.sum(along[:-1] * along[1:], axis=1), -1.0, 1.0)
+    eta = station_eta(part)
+    return [float(eta[k + 1]) for k in np.flatnonzero(np.arccos(cosines) > KINK_RAD)]
+
+
+# A segment of the layout: (start, end, free tip width at the start, at the end). The free tip
+# widths are in strip widths: `tip_inset` at a free tip, else 0.
+type _Segment = tuple[float, float, float, float]
+
+
+def _spanwise(
+    part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...], junctions: Sequence[float]
+) -> tuple[NDArray[np.float64], list[float]]:
+    """The ring edges of the strip layout (module docstring) and the hard points that the short
+    end segment rule left out."""
     span_m = float(np.sum(segment_lengths_m(part)))
-    breaks = [float(value) for value in station_eta(part)]
-    for item in flaps:
-        for value in (item.eta_from, item.eta_to):
-            if min(abs(value - known) for known in breaks) > SAME_ETA:
-                breaks.append(value)
-    breaks.sort()
-    mean_m = mean_chord_m(part)
-    widest_m = plan.max_ring_aspect * mean_m / plan.chordwise
+    ring_chord_m = mean_chord_m(part) / plan.chordwise
+    widest_m = min(plan.max_ring_aspect * ring_chord_m, span_m / plan.least_strips)
+    least_m = MIN_WIDTH_FRACTION * ring_chord_m
     inset = plan.tip_inset
-    # (start, end, free tip width at the start, at the end), in strip widths.
-    segments = [
-        (start, end, inset if start == 0.0 else 0.0, inset if end == 1.0 else 0.0)
-        for start, end in pairwise(breaks)
-    ]
+    points = list(hard_points(part, flaps, junctions))
+    left_out: list[float] = []
+    while True:
+        segments: list[_Segment] = [
+            (start, end, inset if start == 0.0 else 0.0, inset if end == 1.0 else 0.0)
+            for start, end in pairwise(points)
+        ]
+        counts = _strip_counts(part, plan, segments, span_m, widest_m)
+        # The strip width of each segment, in eta.
+        widths = [
+            (end - start) / (count + fore + aft)
+            for (start, end, fore, aft), count in zip(segments, counts, strict=True)
+        ]
+        short, out = _short_ends(segments, widths, span_m, inset, least_m)
+        if out is None:
+            break
+        left_out.append(points.pop(out))
+    eta: list[float] = []
+    for index, ((start, end, fore, aft), count) in enumerate(zip(segments, counts, strict=True)):
+        if index == 0 and short[0]:
+            edges = np.array([inset * widths[1], end])
+        elif index == len(segments) - 1 and short[1]:
+            edges = np.array([start, 1.0 - inset * widths[-2]])
+        else:
+            edges = start + (end - start) * (fore + np.arange(count + 1)) / (count + fore + aft)
+            if fore == 0.0:
+                edges[0] = start  # a hard point stays exactly on its value
+            if aft == 0.0:
+                edges[-1] = end
+        eta += [float(value) for value in (edges if not eta else edges[1:])]
+    return np.array(eta, dtype=np.float64), left_out
+
+
+def _short_ends(
+    segments: list[_Segment], widths: list[float], span_m: float, inset: float, least_m: float
+) -> tuple[tuple[bool, bool], int | None]:
+    """The short end segment rule (design 19.13, item 4) at the two free tips: whether each end
+    segment is short (one strip, with the free tip width of the next segment), and the index in
+    the hard points of a hard point to leave out, or None. The first end is looked at first."""
+    if inset == 0.0 or len(segments) < 2:
+        return (False, False), None
+    last = len(segments) - 1
+    short = [False, False]
+    # (end segment, next segment, the hard point between them), at the first and the last tip.
+    for side, (end, after, point) in enumerate(((0, 1, 1), (last, last - 1, last))):
+        start_eta, end_eta = segments[end][:2]
+        length_m = (end_eta - start_eta) * span_m
+        next_m = widths[after] * span_m
+        if length_m >= (1.0 + inset) * next_m:
+            continue
+        if length_m - inset * next_m < least_m:
+            return (False, False), point
+        short[side] = True
+    return (short[0], short[1]), None
+
+
+def _strip_counts(
+    part: LiftingPart,
+    plan: PartPlan,
+    segments: list[_Segment],
+    span_m: float,
+    widest_m: float,
+) -> list[int]:
+    """The strip count of each segment: the smallest count, 1 or more, with a strip width not
+    wider than `widest_m`. More than `STRIP_LIMIT` strips in all is refused."""
     estimates = [
         _strip_estimate((end - start) * span_m / widest_m - fore - aft)
         for start, end, fore, aft in segments
@@ -221,27 +363,56 @@ def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDA
         ]
     needed = sum(counts) if counts else sum(estimates)
     if needed > STRIP_LIMIT:
+        mean_m = mean_chord_m(part)
         raise refused(
             part_owner(part),
             f"about {needed:.4g} spanwise strips are needed (span {span_m:.4g} m, mean chord "
-            f"{mean_m:.4g} m, widest ring {widest_m:.4g} m); the limit is {STRIP_LIMIT} "
-            "strips: check the units (metres) of the sections, or give a larger "
-            "max_ring_aspect or a lower chordwise count",
+            f"{mean_m:.4g} m, widest strip {widest_m:.4g} m, least_strips {plan.least_strips}); "
+            f"the limit is {STRIP_LIMIT} strips: check the units (metres) of the sections, or "
+            "give a larger max_ring_aspect, a lower chordwise count or a lower least_strips",
             part.declared_at,
             span_m=span_m,
             mean_chord_m=mean_m,
             strips=needed,
             limit=STRIP_LIMIT,
+            least_strips=plan.least_strips,
         )
-    eta: list[float] = []
-    for (start, end, fore, aft), count in zip(segments, counts, strict=True):
-        edges = start + (end - start) * (fore + np.arange(count + 1)) / (count + fore + aft)
-        if fore == 0.0:
-            edges[0] = start  # a break point stays exactly on its value
-        if aft == 0.0:
-            edges[-1] = end
-        eta += [float(value) for value in (edges if not eta else edges[1:])]
-    return np.array(eta, dtype=np.float64)
+    return counts
+
+
+def _no_strip(
+    part: LiftingPart,
+    index: int,
+    item: Flap,
+    eta: NDArray[np.float64],
+    left_out: list[float],
+) -> Exception:
+    """The refusal of a flap that gets no strip of the layout."""
+    span_m = float(np.sum(segment_lengths_m(part)))
+    near_start = item.eta_from + item.eta_to < 1.0
+    tip, free_eta = ("0", float(eta[0])) if near_start else ("1", 1.0 - float(eta[-1]))
+    strip = float(eta[1] - eta[0]) if near_start else float(eta[-1] - eta[-2])
+    problem = (
+        f"flap {index} (eta {item.eta_from:g} to {item.eta_to:g}) gets no strip: no strip centre "
+        f"is between its two ends; the free tip width at eta {tip} is {free_eta * span_m:.3g} m "
+        f"and the strip next to it is {strip * span_m:.3g} m wide"
+    )
+    if left_out:
+        shown = ", ".join(f"{value:g}" for value in left_out)
+        problem += (
+            f"; the short end segment rule left out the hard point(s) at eta {shown}: the end "
+            "segment is shorter than the free tip width plus the least ring width"
+        )
+    problem += "; move the flap end away from the tip, or give a larger least_strips"
+    return refused(
+        part_owner(part),
+        problem,
+        part.declared_at,
+        field="flaps",
+        flap=index,
+        eta_from=item.eta_from,
+        eta_to=item.eta_to,
+    )
 
 
 def _strip_count(estimate: int, length_m: float, widest_m: float, free: float) -> int:

@@ -142,8 +142,9 @@ def test_fields_of_a_settled_result_are_the_steady_rings_and_the_straight_wake()
     np.testing.assert_array_equal(fields.wake_gamma, fields.gamma[lay.te_ring])
     assert fields.part_names == lay.part_names
     # 100 spans of the lattice of the front foil, along the onset flow -x. The foil is 0.8 m; each
-    # half has 4 strips of 0.4 / 4.25 m and the lattice ends a quarter strip inside each tip.
-    span = 0.8 - 2 * 0.25 * 0.4 / 4.25
+    # half (the root is a flap end and a junction) has 8 strips of 0.4 / 8.25 m (least_strips 16)
+    # and the lattice ends a quarter strip inside each tip.
+    span = 0.8 - 2 * 0.25 * 0.4 / 8.25
     np.testing.assert_allclose(fields.wake_corners[:, 2] - fields.wake_corners[:, 1], [[-100 * span, 0.0, 0.0]] * len(lay.te_ring))
     with pytest.raises(ValueError, match="read-only"):
         fields.gamma[0] = 1.0
@@ -272,7 +273,7 @@ def test_the_wake_length_of_the_configuration_reaches_the_march():
     short_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=0.1)))
     default, short = default_sim.prescribed(case), short_sim.prescribed(case)
     strips = len(default_sim.layout.te_ring)
-    # 11 steps shed 10 rows, 0.03 m apart: all inside 2 lattice spans (1.506 m); 0.1 m keeps 3 or 4.
+    # 11 steps shed 10 rows, 0.03 m apart: all inside 2 lattice spans (1.552 m); 0.1 m keeps 3 or 4.
     assert len(default.fields.wake_gamma) == 10 * strips
     assert len(short.fields.wake_gamma) in (3 * strips, 4 * strips)
 
@@ -282,9 +283,10 @@ def test_the_default_wake_of_the_reference_boat_reaches_two_lattice_spans_behind
     # at zero joint angles: the foremost trailing edge is the strut, x = -0.01 - 0.10 = -0.11 m;
     # the aftmost are the elevator and the rudder, x = -0.85 - 0.08 = -0.93 m; the largest span
     # is the lattice of the front foil: 0.8 m less a free tip width of a quarter strip
-    # (0.4 / 4.25 m) at each tip, 0.7529 m. Default: 0.82 + 2 * 0.7529 = 2.3259 m.
+    # (0.4 / 8.25 m, 8 strips in each half) at each tip, 0.7758 m. Default: 0.82 + 2 * 0.7758 =
+    # 2.3715 m.
     sim, _ = _reference_sim()
-    span = 0.8 - 2 * 0.25 * 0.4 / 4.25
+    span = 0.8 - 2 * 0.25 * 0.4 / 8.25
     assert simulator.default_wake_length_m(sim.layout) == pytest.approx(0.82 + 2.0 * span, rel=1e-12)
 
 

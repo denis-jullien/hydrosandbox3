@@ -21,8 +21,8 @@ class Lattice:
       part. So the wake of each part reaches 2 lattice spans behind the last surface (design
       9.3: "a resolved wake of 1.5 to 2 spans behind the last surface"; `alvarez2024a` §IV.A:
       the lift converged after about two span-distances). A free tip width makes a lattice
-      shorter than its part, so this is less than 2 spans of the part: 1.88 on the reference
-      boat (lattice 0.753 m, part 0.8 m), 1.78 for a part of four strips, 1.60 for two strips
+      shorter than its part, so this is less than 2 spans of the part: 1.94 on the reference
+      boat (lattice 0.776 m, part 0.8 m), 1.78 for a part of four strips, 1.60 for two strips
       and 1.33 for one strip (two free tips at 0.25). A captive case uses a straight wake of
       100 lattice spans in its place.
     """

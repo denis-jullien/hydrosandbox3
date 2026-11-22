@@ -18,38 +18,59 @@ def _ring_areas(nodes):
 ELLIPTIC_SPAN_M = 20.0 * np.pi * 0.1 / 4.0
 
 
-def _layout_case(name, tip_inset):
-    """A test wing, its spanwise count and the y of its end (the tip of the rectangular wing,
-    0.995 of the half span for the elliptic wing)."""
-    if name == "elliptic":
-        made = elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=32,
-                        speed_ms=6.0, tip_inset=tip_inset)
-        return made, 32, 0.995 * 0.5 * ELLIPTIC_SPAN_M
-    sweep = np.pi / 4 if name == "swept" else 0.0
-    made = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=16, speed_ms=6.0,
-                       sweep_rad=sweep, tip_inset=tip_inset)
-    return made, 16, 0.3
+@pytest.mark.parametrize("tip_inset", [0.25, 0.0])
+@pytest.mark.parametrize("sweep_rad", [0.0, np.pi / 4])
+@pytest.mark.parametrize("spanwise", [8, 16, 32])
+def test_rectangular_wing_has_strips_of_one_width_and_the_free_tip_width_of_the_source(spanwise, sweep_rad, tip_inset):
+    # walree1999 §2.5 (design 19.11, item 1a; 19.13, item 6): M strips of one width along the
+    # leading edge, the stations (d + arange(M + 1)) / (M + 2 d); the outermost ring edge is d
+    # strips inside each tip. The part plan has least_strips 1: the count is M.
+    vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=spanwise, speed_ms=6.0,
+                               sweep_rad=sweep_rad, tip_inset=tip_inset)
+    assert plan.of(vessel.parts.wing).least_strips == 1
+    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    assert lattice.collocation.shape[:2] == (spanwise, 8)
+    expected = (tip_inset + np.arange(spanwise + 1)) / (spanwise + 2.0 * tip_inset)
+    np.testing.assert_allclose(lattice.eta, expected, rtol=0.0, atol=1e-12)
+    edges = lattice.nodes[:, 0, 1]                     # y of each strip edge
+    width = 0.6 / (spanwise + 2.0 * tip_inset)
+    np.testing.assert_allclose(np.diff(edges), width, rtol=1e-9)
+    assert edges[0] == pytest.approx(-0.3 + tip_inset * width, abs=1e-12)
+    if sweep_rad:                                      # the root turns the leading edge by 90 degrees: a kink
+        assert 0.5 in lattice.eta and np.min(np.abs(edges)) < 1e-15
+
+
+def test_a_small_sweep_makes_no_kink_and_takes_an_odd_count():
+    # 2 x 14 degrees is below KINK_RAD (30 degrees): the strips go across the root section.
+    vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=15, speed_ms=6.0,
+                               sweep_rad=np.radians(14.0))
+    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    np.testing.assert_allclose(lattice.eta, (0.25 + np.arange(16)) / 15.5, rtol=0.0, atol=1e-12)
+    with pytest.raises(hs.InvalidDefinition, match="kink at the root.*even spanwise count, not 15"):
+        rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=15, speed_ms=6.0,
+                    sweep_rad=np.radians(16.0))
 
 
 @pytest.mark.parametrize("tip_inset", [0.25, 0.0])
-@pytest.mark.parametrize("name", ["rectangular", "swept", "elliptic"])
-def test_wing_has_strips_of_one_width_and_the_free_tip_width_of_the_source(name, tip_inset):
-    # walree1999 §2.5 (design 19.11, item 1a): M strips of one width w = 2 y_end / (M + 2 d);
-    # the outermost ring edge is d w inside the end of the wing.
-    (vessel, plan), spanwise, end_m = _layout_case(name, tip_inset)
-    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+def test_elliptic_wing_has_its_sections_uniform_in_angle_and_the_strips_of_the_mesher(tip_inset):
+    # Design 19.13, item 6: 2 M + 1 sections, uniform in asin(2 y / b) to -+ 0.995 of the half
+    # span, with the chord of the ellipse; M strips of one width along the leading edge.
+    spanwise = 32
+    vessel, plan = elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=spanwise,
+                            speed_ms=6.0, tip_inset=tip_inset)
+    wing = vessel.parts.wing
+    angle = np.linspace(-np.arcsin(0.995), np.arcsin(0.995), 2 * spanwise + 1)
+    y = np.array([section.le_m[1] for section in wing.sections])
+    np.testing.assert_allclose(y, 0.5 * ELLIPTIC_SPAN_M * np.sin(angle), rtol=0.0, atol=1e-15)
+    chords = np.array([section.chord_m for section in wing.sections])
+    np.testing.assert_allclose(chords, 0.1 * np.sqrt(1.0 - (2.0 * y / ELLIPTIC_SPAN_M) ** 2), rtol=1e-15)
+    assert plan.of(wing).least_strips == spanwise and plan.of(wing).tip_inset == tip_inset
+    lattice = hs.mesh(vessel, plan).of(wing)                     # the gates pass
     assert lattice.collocation.shape[:2] == (spanwise, 8)
-    edges = lattice.nodes[:, 0, 1]                     # y of each strip edge
-    width = 2.0 * end_m / (spanwise + 2.0 * tip_inset)
-    np.testing.assert_allclose(np.diff(edges), width, rtol=1e-9)
-    assert edges[0] == pytest.approx(-end_m + tip_inset * width, abs=1e-12)
-    assert edges[-1] == pytest.approx(end_m - tip_inset * width, abs=1e-12)
-    if name == "swept":
-        assert np.min(np.abs(edges)) < 1e-15           # a ring edge at y = 0
-    if name == "elliptic":                             # the chord of the ellipse at each edge
-        chords = lattice.nodes[:, -1, 0] - lattice.nodes[:, 0, 0]
-        ellipse = 0.1 * np.sqrt(1.0 - (2.0 * edges / ELLIPTIC_SPAN_M) ** 2)
-        np.testing.assert_allclose(-chords, ellipse, rtol=1e-12)
+    np.testing.assert_allclose(lattice.eta, (tip_inset + np.arange(spanwise + 1)) / (spanwise + 2.0 * tip_inset),
+                               rtol=0.0, atol=1e-12)            # the first station is tip_inset * w from the end
+    widths_y = np.diff(lattice.nodes[:, 0, 1])
+    assert widths_y[0] < widths_y[spanwise // 2]                # narrower in y near the tips
 
 
 @pytest.mark.parametrize("sweep_rad", [0.0, np.pi / 4])
@@ -103,8 +124,7 @@ def test_elliptic_wing_has_the_area_of_the_ellipse():
 
 @pytest.mark.parametrize("tip_inset", [1.0, 3.0, -0.6])
 def test_elliptic_wing_refuses_a_tip_inset_outside_0_to_1(tip_inset):
-    # The part plan of the elliptic wing gets 0 (the builder makes the inset), so the builder
-    # makes the check of `PartPlan` on its argument: the same text and field.
+    # The part plan of the elliptic wing has the tip_inset of the argument: the check of `PartPlan`.
     with pytest.raises(hs.InvalidDefinition, match="tip_inset is the free tip width") as caught:
         elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=32, speed_ms=6.0,
                  tip_inset=tip_inset)

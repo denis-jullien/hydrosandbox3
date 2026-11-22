@@ -1,6 +1,7 @@
 # tests/mesh/test_loft.py
 import numpy as np
 import pytest
+from helpers import BODY_PART, SERVO, Small
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
@@ -246,3 +247,29 @@ def test_a_tip_inset_below_the_same_eta_limit_moves_the_end_stations_onto_the_ti
     assert np.all(np.linalg.norm(np.diff(loops[:, 0], axis=0), axis=-1) > 1e-3)
     sections = loft(part, around=40).points.reshape(-1, 40, 3)
     assert np.allclose(loops[[0, -1]], sections[[0, -1]], rtol=0.0, atol=1e-12)
+
+
+# Design 19.13, items 1 and 5: the sections of a bent part are not ring edges (strips go across
+# the bends), and the loft of the mesh keeps each section station, the lattice stations and the
+# two tips.
+
+def test_a_bent_part_meshes_with_strips_across_its_bends_and_its_loft_has_each_section_station():
+    from hydrosandbox.mesh.plan import station_eta
+    af = hs.Airfoil.naca4("0012")
+    y = np.linspace(-0.4, 0.4, 9)
+    bent = hs.Foil("bent", sections=tuple(hs.Section((0.0, float(a), 0.45 + 0.3 * float(a) ** 2), 0.12, af)
+                                          for a in y))           # 2 to 8 degrees at each inner station
+    v = hs.Vessel("bent", Small(BODY_PART, bent, SERVO))
+    made = hs.mesh(v, hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    lat = made.of(bent)
+    stations = station_eta(bent)
+    inner = stations[1:-1]
+    crossed = [k for k, value in enumerate(inner) if np.any((lat.eta[:-1] < value - 1e-9) & (lat.eta[1:] > value + 1e-9))]
+    assert len(crossed) >= len(inner) - 1                       # 16 strips: only the middle station is a ring edge
+    eta = np.sort(np.concatenate((stations, lat.eta)))
+    union = eta[np.concatenate(([True], np.diff(eta) > 1e-9))]   # the section stations, the lattice stations, the tips
+    loops = made.loft_of(bent).points.reshape(-1, 40, 3)
+    assert loops.shape[0] == union.size
+    sections = loft(bent, around=40).points.reshape(-1, 40, 3)   # a loop at each section
+    for k in range(len(bent.sections)):
+        assert np.min(np.linalg.norm(loops[:, 0] - sections[k, 0], axis=-1)) < 1e-12, k

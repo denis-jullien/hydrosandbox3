@@ -5,15 +5,16 @@ Each function returns `(vessel, plan)`. The caller chooses `hs.mesh` (the gates 
 `hs.mesh_unchecked` (the 2-D stand-in of a very large aspect ratio with one strip cannot pass
 the ring aspect gate).
 
-The layout of a wing (`walree1999` §2.5, after Hough 1976; design 19.11, item 1a): `spanwise`
-strips of one width `w = b / (spanwise + 2 tip_inset)` (in y) over the span `b` between the two
-ends; the outermost ring edge is `tip_inset * w` inside each end (the free tip width of the
-source, 0.25 by default; 0 gives strips of one width up to the ends).
+The sections give the shape of a wing; the mesher lays the strips (`hydrosandbox.mesh.lattice`,
+design 19.13). The layout of a wing (`walree1999` §2.5, after Hough 1976): `spanwise` strips of
+one width `w = L / (spanwise + 2 tip_inset)` along the leading-edge line of length `L` between
+the two ends; the outermost ring edge is `tip_inset * w` inside each end (the free tip width of
+the source, 0.25 by default; 0 gives strips of one width up to the ends).
 
 The plan of a wing:
 
-- `max_ring_aspect` is the strip width (along the leading edge, as the mesher measures it) over
-  the mean ring chord, plus 1e-9 for round-off, so the mesher makes `spanwise` strips;
+- `max_ring_aspect` and `least_strips` make the mesher lay `spanwise` strips: see each
+  function;
 - `dt_s = c / (chordwise * U)` with `c` the mean chord: `walree1999` eq. 5.2;
 - `speed_range_ms = U * (1 -+ 1e-6)`, the smallest range around `U` that `MeshPlan` accepts
   (it refuses a range with equal ends).
@@ -34,6 +35,7 @@ from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.parts import Flap, Foil, RigidBody, Section, Servo
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.mesh.lattice import KINK_RAD
 from hydrosandbox.mesh.plan import TIP_INSET, MeshPlan, PartPlan, mean_chord_m, segment_lengths_m
 
 _THICKNESS_RATIO = 0.01
@@ -51,7 +53,7 @@ _ASPECT_MARGIN = 1e-9
 
 _ELLIPTIC_END = 0.995
 """The ends of the elliptic wing, as a fraction of the half span (the chord is zero at the
-tip)."""
+tip; design 19.12 keeps this end)."""
 
 _SERVO_LIMITS_RAD = (-0.35, 0.35)
 _SERVO_TIME_CONSTANT_S = 0.05
@@ -83,19 +85,24 @@ def rectangular(
     """A rectangular wing in the plane z = 0, with its mesh plan.
 
     Sections of chord `chord_m` at the two tips, y = -+ b / 2 with `b = aspect_ratio *
-    chord_m`, and at y = 0 when `sweep_rad` is not 0. The mesher makes `spanwise` strips of one
-    width with the free tip width `tip_inset` (module docstring), so the lattice has
-    `chordwise` by `spanwise` rings. The quarter-chord line goes through the body origin; a
-    sweep moves it aft by `|y| tan(sweep_rad)` (a swept wing needs an even `spanwise`, so that
-    a ring edge is at the section y = 0). The section is the parabolic camber
+    chord_m`, and at y = 0 when `sweep_rad` is not 0. The part plan has `least_strips` 1 and
+    `max_ring_aspect` from the strip width `L / (spanwise + 2 tip_inset)`, plus 1e-9 for
+    round-off, so the mesher makes `spanwise` strips of one width with the free tip width
+    `tip_inset` (module docstring): the lattice has `chordwise` by `spanwise` rings. The
+    quarter-chord line goes through the body origin; a sweep moves it aft by
+    `|y| tan(sweep_rad)` and turns the leading-edge line at the root by `2 |sweep_rad|`. Above
+    `KINK_RAD` (a sweep above 15 degrees) the root is a kink, a ring edge of the mesher (design
+    19.13, item 1): the wing needs an even `spanwise`, so that the two halves have strips of one
+    width. A smaller sweep gives no kink: the strips go across the root section, and with an
+    odd `spanwise` no ring edge is at y = 0. The section is the parabolic camber
     line `z_c / c = 4 f (x/c) (1 - x/c)`, `f = camber_ratio`, toward the upper side (-z), in a
     1 % thick shape. `flap_chord_ratio` adds a flap on the full span with its hinge at
     `x/c = 1 - flap_chord_ratio`, turned by the angle of the servo `flap`.
     """
-    if sweep_rad != 0.0 and spanwise % 2:
+    if 2.0 * abs(sweep_rad) > KINK_RAD and spanwise % 2:
         raise InvalidDefinition(
-            f"rectangular wing: sweep_rad={sweep_rad:g} needs an even spanwise count, not "
-            f"{spanwise}, so that a ring edge is at y = 0",
+            f"rectangular wing: sweep_rad={sweep_rad:g} makes a kink at the root (a ring edge at "
+            f"y = 0) and needs an even spanwise count, not {spanwise}",
             data={"spanwise": spanwise, "sweep_rad": sweep_rad},
         )
     half_span_m = 0.5 * aspect_ratio * chord_m
@@ -108,7 +115,7 @@ def rectangular(
     vessel = _vessel("rectangular", y, chords, quarter_x, airfoil, flaps)
     # The two halves of a swept wing have the same length: one strip width on the whole span.
     width_m = float(np.sum(segment_lengths_m(vessel.parts.wing))) / (spanwise + 2.0 * tip_inset)
-    return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, chord_m, speed_ms)
+    return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, 1, chord_m, speed_ms)
 
 
 def elliptic(
@@ -121,34 +128,31 @@ def elliptic(
     tip_inset: float = TIP_INSET,
 ) -> tuple[Vessel[WingParts], MeshPlan]:
     """An elliptic wing in the plane z = 0 with a straight quarter-chord line on the body y
-    axis, uncambered (the 1 % thick section of `rectangular`), with its mesh plan.
+    axis, uncambered (the 1 % thick section of `rectangular`), with its mesh plan (design 19.13,
+    item 6).
 
     The chord is `root_chord_m * sqrt(1 - (2 y / b)^2)` with the span
     `b = aspect_ratio * pi * root_chord_m / 4` (the area of the ellipse is `pi c_root b / 4`).
-    The ends of the wing are at -+ 0.995 of the half span (the chord is zero at the tip). The
-    sections give the chord, so there is one section at each ring edge: `spanwise + 1` sections
-    at y = `(k - spanwise / 2) w`, `k = 0 .. spanwise`, with `w = 0.995 b / (spanwise + 2
-    tip_inset)`, each with the chord of the ellipse at its y. The part plan has `tip_inset` 0:
-    the builder makes the free tip width itself. Thus the defined part is shorter than the wing
-    by `tip_inset * w + 0.005 b / 2` at each end (the free tip width plus 0.005 of the half
-    span), so its free tip width from the true tip is more than `tip_inset` strips (0.33 at
-    `tip_inset` 0.25, 32 strips); the coefficients use the area of the full ellipse. (With a
-    section at each end, the mesher would make the chord of the outermost ring edge by linear
-    interpolation between two sections, which is not the ellipse.) The time step
-    `dt_s = c_m / (chordwise * U)` uses the mean chord `c_m = pi c_root / 4` of the ellipse
-    (`walree1999` eq. 5.2 uses the mean chord).
+    The sections give the shape and the mesher lays the strips: `2 * spanwise + 1` sections,
+    uniform in the angle `asin(2 y / b)` from `-asin(0.995)` to `+asin(0.995)`, each with the
+    chord of the ellipse at its y. So the ends of the wing are at -+ 0.995 of the half span (the
+    chord is zero at the tip; design 19.12 keeps this end), and the coefficients use the area of
+    the full ellipse. The part plan has `tip_inset` as given, `least_strips` `spanwise` and
+    `max_ring_aspect` from the strip width `L / spanwise`, plus 1e-9 for round-off (`L` the
+    length of the leading-edge line): the mesher makes `spanwise` strips of one width
+    `L / (spanwise + 2 tip_inset)` with the free tip width `tip_inset` at each end. A strip width
+    is a length along the leading-edge line (the leading edge is at x = c / 4, so it curves aft
+    near the tips): the strips are narrower in y near the tips. Between two sections the chord
+    is linear. The time step `dt_s = c_m / (chordwise * U)` uses the mean chord
+    `c_m = pi c_root / 4` of the ellipse (`walree1999` eq. 5.2 uses the mean chord).
     """
-    # The part plan gets 0 (below), so make the check of `PartPlan` on the argument here.
-    PartPlan(chordwise=chordwise, tip_inset=tip_inset)
     span_m = aspect_ratio * math.pi * root_chord_m / 4.0
-    width_m = _ELLIPTIC_END * span_m / (spanwise + 2.0 * tip_inset)
-    y = (np.arange(spanwise + 1) - 0.5 * spanwise) * width_m
+    end_rad = math.asin(_ELLIPTIC_END)
+    y = 0.5 * span_m * np.sin(np.linspace(-end_rad, end_rad, 2 * spanwise + 1))
     chords = root_chord_m * np.sqrt(1.0 - (2.0 * y / span_m) ** 2)
     vessel = _vessel("elliptic", y, chords, np.zeros_like(y), _cambered(0.0), ())
-    # One strip for each pair of sections: the widest strip along the leading edge (it is not
-    # straight: the leading edge is at x = c / 4).
-    widest_m = float(np.max(segment_lengths_m(vessel.parts.wing)))
-    return vessel, _plan(vessel.parts.wing, widest_m, chordwise, 0.0,
+    width_m = float(np.sum(segment_lengths_m(vessel.parts.wing))) / spanwise
+    return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, spanwise,
                          math.pi * root_chord_m / 4.0, speed_ms)
 
 
@@ -179,6 +183,7 @@ def _plan(
     width_m: float,
     chordwise: int,
     tip_inset: float,
+    least_strips: int,
     step_chord_m: float,
     speed_ms: float,
 ) -> MeshPlan:
@@ -186,7 +191,8 @@ def _plan(
     leading edge) over the mean ring chord of the part; `step_chord_m` is the chord `c` of
     `dt_s = c / (N U)`."""
     aspect = width_m * chordwise / mean_chord_m(wing) * (1.0 + _ASPECT_MARGIN)
-    part_plan = PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=tip_inset)
+    part_plan = PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=tip_inset,
+                         least_strips=least_strips)
     return MeshPlan(
         dt_s=step_chord_m / (chordwise * speed_ms),
         reference_speed_ms=speed_ms,
