@@ -10,10 +10,12 @@ from hydrosandbox.solver.reference.kernels import (
     PAIRS_PER_CHUNK,
     assemble,
     induced_velocity,
+    march_wake_core,
     ring_velocity,
     segment_velocity,
     solve_steady,
     straight_wake,
+    straight_wake_core,
 )
 
 
@@ -68,9 +70,9 @@ def test_induced_velocity_chunks_the_points_too(monkeypatch):
     sizes = []
     real = kernels._ring_sum
 
-    def counted(p, ring, strength, size):
+    def counted(p, ring, strength, size, *core):
         sizes.append(len(p) * min(size, len(ring)))
-        return real(p, ring, strength, size)
+        return real(p, ring, strength, size, *core)
 
     monkeypatch.setattr(kernels, "PAIRS_PER_CHUNK", 7)
     monkeypatch.setattr(kernels, "_ring_sum", counted)
@@ -167,3 +169,176 @@ def test_flap_angle_changes_the_right_side_only():
     flapped = np.unique(lay.ring_strip[rows])
     assert np.all(gammas[1][rows] != gammas[0][rows])
     assert np.all(gammas[1][lay.te_ring[flapped]] > gammas[0][lay.te_ring[flapped]])
+
+
+def _random_rings(seed, points=30, rings=20):
+    rng = np.random.default_rng(seed)
+    return (rng.uniform(-1.0, 1.0, (points, 3)), rng.uniform(-1.0, 1.0, (rings, 4, 3)),
+            rng.uniform(-1.0, 1.0, rings), rng)
+
+
+def test_a_core_of_zero_is_the_law_with_no_core():
+    points, corners, gamma, rng = _random_rings(11)
+    start, end = corners[:, 0], corners[:, 1]
+    np.testing.assert_array_equal(
+        segment_velocity(points, start, end, core_m=np.zeros((len(points), len(start)))),
+        segment_velocity(points, start, end))
+    zero = np.zeros((len(corners), 4))
+    point_part = rng.integers(0, 2, len(points))
+    ring_part = rng.integers(0, 2, len(corners))
+    np.testing.assert_array_equal(
+        ring_velocity(points, corners, core_m=zero, point_part=point_part, ring_part=ring_part),
+        ring_velocity(points, corners))
+    np.testing.assert_array_equal(
+        induced_velocity(points, corners, gamma, core_m=zero, point_part=point_part,
+                         ring_part=ring_part),
+        induced_velocity(points, corners, gamma))
+
+
+def _line_speed(r, core_m=0.1):
+    start, end = np.array([[-1000.0, 0.0, 0.0]]), np.array([[1000.0, 0.0, 0.0]])
+    v = segment_velocity(np.array([[0.0, r, 0.0]]), start, end, core_m=core_m)[0, 0]
+    return float(np.linalg.norm(v))
+
+
+def test_the_core_of_a_long_line_is_the_solid_body_core_of_the_source():
+    # walree1999 Fig. 5.20: Gamma / (2 pi r) outside the core, 2 r Gamma / (pi d^2) inside it,
+    # with the core diameter d = 0.2 (radius 0.1).
+    assert _line_speed(0.2) == pytest.approx(1.0 / (2.0 * np.pi * 0.2), rel=1e-6)
+    assert _line_speed(0.1) == pytest.approx(1.0 / (2.0 * np.pi * 0.1), rel=1e-6)
+    assert _line_speed(0.05) == pytest.approx(2.0 * 0.05 / (np.pi * 0.2**2), rel=1e-6)
+    assert _line_speed(0.0) == 0.0
+    assert _line_speed(0.1 - 1e-9) == pytest.approx(_line_speed(0.1 + 1e-9), rel=1e-6)
+
+
+def test_inside_the_core_the_velocity_is_that_of_the_moved_point_times_r_over_rc():
+    start, end = np.array([[0.0, 0.0, 0.0]]), np.array([[0.3, 0.0, 0.0]])
+    radial = np.array([0.0, 0.6, 0.8])
+    for axial in (-0.1, 0.1, 0.4):
+        point = np.array([[axial, 0.0, 0.0]]) + 0.02 * radial
+        moved = np.array([[axial, 0.0, 0.0]]) + 0.05 * radial
+        v = segment_velocity(point, start, end, core_m=0.05)[0, 0]
+        expected = 0.02 / 0.05 * segment_velocity(moved, start, end)[0, 0]
+        np.testing.assert_allclose(v, expected, rtol=0.0, atol=1e-12)
+        assert np.dot(v, expected) > 0.0
+        assert np.linalg.norm(np.cross(v, expected)) <= 1e-12 * np.linalg.norm(v) ** 2
+
+
+def test_a_point_of_the_part_of_the_ring_gets_no_core():
+    # The rings are near the points, so that each point is in a core of some segments.
+    points, corners, gamma, _ = _random_rings(12, points=40, rings=30)
+    core = np.full((len(corners), 4), 0.5)
+    ring_part = np.zeros(len(corners), dtype=np.int64)
+    point_part = np.where(np.arange(len(points)) % 2 == 0, 0, 1)
+    plain = induced_velocity(points, corners, gamma)
+    cored = induced_velocity(points, corners, gamma, core_m=core, point_part=point_part,
+                             ring_part=ring_part)
+    same = point_part == 0
+    np.testing.assert_array_equal(cored[same], plain[same])
+    assert np.all(np.any(cored[~same] != plain[~same], axis=1))
+    by_ring = ring_velocity(points, corners, core_m=core, point_part=point_part,
+                            ring_part=ring_part)
+    np.testing.assert_array_equal(by_ring[same], ring_velocity(points, corners)[same])
+    np.testing.assert_allclose(cored, np.einsum("pqx,q->px", by_ring, gamma), rtol=0.0,
+                               atol=1e-12 * np.abs(cored).max())
+
+
+def test_a_core_keeps_the_chunks_of_induced_velocity(monkeypatch):
+    kernels = importlib.import_module("hydrosandbox.solver.reference.kernels")
+    points, corners, gamma, _ = _random_rings(13, points=40, rings=5)
+    core = np.full((5, 4), 0.5)
+    point_part, ring_part = np.arange(40) % 2, np.zeros(5, dtype=np.int64)
+    expected = induced_velocity(points, corners, gamma, core_m=core, point_part=point_part,
+                                ring_part=ring_part)
+    monkeypatch.setattr(kernels, "PAIRS_PER_CHUNK", 7)
+    np.testing.assert_allclose(
+        induced_velocity(points, corners, gamma, core_m=core, point_part=point_part,
+                         ring_part=ring_part),
+        expected, rtol=0.0, atol=1e-12 * np.abs(expected).max())
+
+
+def test_a_point_at_a_corner_or_on_a_line_gives_no_nan_with_a_core():
+    a = 0.4
+    ring = np.array([[[0, 0, 0], [0, a, 0], [-a, a, 0], [-a, 0, 0]]], dtype=float)
+    # a corner, a point on segment 0, a point on the line of segment 0 outside it
+    points = np.array([[0.0, a, 0.0], [0.0, 0.1, 0.0], [0.0, 0.6, 0.0]])
+    start, end = ring[0], np.roll(ring[0], -1, axis=0)
+    v = segment_velocity(points, start, end, core_m=0.05)
+    assert np.all(np.isfinite(v))
+    assert np.all(v[:, 0] == 0.0)
+    assert np.all(v[0, 1] == 0.0)
+    parts = {"point_part": np.ones(3, dtype=np.int64), "ring_part": np.zeros(1, dtype=np.int64)}
+    by_ring = ring_velocity(points, ring, core_m=np.full((1, 4), 0.05), **parts)
+    assert np.all(np.isfinite(by_ring))
+    total = induced_velocity(points, ring, np.ones(1), core_m=np.full((1, 4), 0.05), **parts)
+    np.testing.assert_allclose(total, by_ring[:, 0], rtol=0.0, atol=1e-12)
+
+
+def test_the_three_core_inputs_come_together():
+    points, corners, gamma, _ = _random_rings(14, points=4, rings=3)
+    core = np.full((3, 4), 0.1)
+    point_part, ring_part = np.zeros(4, dtype=np.int64), np.ones(3, dtype=np.int64)
+    for call in (lambda **k: ring_velocity(points, corners, **k),
+                 lambda **k: induced_velocity(points, corners, gamma, **k)):
+        with pytest.raises(hs.InvalidGeometry, match="point_part"):
+            call(core_m=core)
+        with pytest.raises(hs.InvalidGeometry, match="core_m"):
+            call(point_part=point_part, ring_part=ring_part)
+        with pytest.raises(hs.InvalidGeometry, match="core_m"):
+            call(core_m=np.full((3, 3), 0.1), point_part=point_part, ring_part=ring_part)
+        with pytest.raises(hs.InvalidGeometry, match="point_part"):
+            call(core_m=core, point_part=np.zeros(3, dtype=np.int64), ring_part=ring_part)
+        with pytest.raises(hs.InvalidGeometry, match="ring_part"):
+            call(core_m=core, point_part=point_part, ring_part=np.ones(4, dtype=np.int64))
+
+
+def _straight_rings(y_edges, length):
+    """Wake rings along -x from x = 0, one for each pair of span stations `y_edges`."""
+    y = np.asarray(y_edges, dtype=float)
+    lead = np.stack([np.stack([np.zeros_like(y), y, np.zeros_like(y)], axis=1)[:-1],
+                     np.stack([np.zeros_like(y), y, np.zeros_like(y)], axis=1)[1:]], axis=1)
+    aft = lead[:, ::-1] + np.array([-length, 0.0, 0.0])
+    return np.concatenate((lead, aft), axis=1)
+
+
+def test_straight_wake_core_takes_the_smaller_width_on_a_shared_line():
+    wake = _straight_rings([0.0, 0.1, 0.4], 10.0)
+    third = _straight_rings([1.0, 1.2], 10.0)
+    wake = np.concatenate((wake, third))
+    strip_part = np.array([0, 0, 1])
+    expected = np.array([[0, 0.05, 0, 0.05], [0, 0.15, 0, 0.05], [0, 0.1, 0, 0.1]])
+    np.testing.assert_allclose(straight_wake_core(wake, strip_part, 1.0), expected,
+                               rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(straight_wake_core(wake, strip_part, 0.5), 0.5 * expected,
+                               rtol=1e-12, atol=0.0)
+    assert np.all(straight_wake_core(wake, strip_part, 0.0) == 0.0)
+
+
+def test_march_wake_core_rows():
+    row_0 = _straight_rings([0.0, 0.1, 0.4], 0.02)
+    row_1 = _straight_rings([0.0, 0.1, 0.4], 0.03) + np.array([-0.02, 0.0, 0.0])
+    rows = np.stack((row_0, row_1))
+    core = march_wake_core(rows, np.array([0, 0]), 1.0)
+    assert core.shape == (2, 2, 4)
+    for j in range(2):
+        np.testing.assert_allclose(core[j][:, [1, 3]],
+                                   straight_wake_core(rows[j], np.array([0, 0]), 1.0)[:, [1, 3]],
+                                   rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(core[0, :, 0], 0.0, atol=0.0)
+    np.testing.assert_allclose(core[0, :, 2], 0.01, rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(core[1, :, 0], 0.01, rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(core[1, :, 2], 0.015, rtol=1e-12, atol=0.0)
+
+
+def test_a_wake_ring_of_zero_size_has_no_core():
+    row_0 = _straight_rings([0.0, 0.0, 0.3], 0.0)              # strip 0 has width 0
+    row_1 = _straight_rings([0.0, 0.0, 0.3], 0.02)
+    core = march_wake_core(np.stack((row_0, row_1)), np.array([0, 0]), 1.0)
+    assert np.all(np.isfinite(core))
+    np.testing.assert_array_equal(core[0, :, 2], 0.0)          # row 0 has length 0
+    np.testing.assert_array_equal(core[1, :, 0], 0.0)          # shared with row 0
+    np.testing.assert_array_equal(core[:, 0, 1], 0.0)          # trailing lines of strip 0
+    np.testing.assert_array_equal(core[:, 0, 3], 0.0)
+    np.testing.assert_array_equal(core[:, 1, 3], 0.0)          # shared with strip 0
+    straight = straight_wake_core(row_1, np.array([0, 0]), 1.0)
+    assert np.all(np.isfinite(straight)) and np.all(straight[0] == 0.0)
