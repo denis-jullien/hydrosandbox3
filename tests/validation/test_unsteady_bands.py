@@ -7,9 +7,9 @@ is added only on a decision of Denis (design 19.11, item 4); no band has a mark.
 
 The analytic bands use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span
 200 m), chord 0.1 m, 8 chordwise rings and one strip with no free tip width, through
-`hs.mesh_unchecked` (one strip of a very large aspect ratio cannot pass the ring aspect gate). The quarter-chord
-line goes through the body origin, so the midchord is at body x = -c/4. Settings: 6 m/s,
-density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and `DENSITY_KGM3` of
+`hs.mesh_unchecked` (one strip of a very large aspect ratio cannot pass the ring aspect gate).
+The quarter-chord line goes through the body origin, so the midchord is at body x = -c/4.
+Settings: 6 m/s, density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and `DENSITY_KGM3` of
 `scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh plan), `te_fraction = 0.2` (the
 default of `hs.Lattice`, set from the Wagner case), wake 75 chords = 7.5 m (`walree1999` §5.2:
 "more than sufficient"). The lift for each metre of span is the force over the span.
@@ -54,10 +54,11 @@ from scripts.validate_stage2a import (
     DENSITY_KGM3,
     OSCILLATING_FINER,
     SPEED_MS,
-    _rounded,
+    Motion,
     oscillating_harmonics,
     oscillating_settings,
     record_wing,
+    rounded,
 )
 
 pytestmark = pytest.mark.validation_slow
@@ -232,7 +233,7 @@ def test_wagner():
 REFERENCE = Path(__file__).parent / "data" / "stage2a_reference.json"
 
 
-def _oscillating_reference(motion: str) -> dict[str, complex]:
+def _oscillating_reference(motion: Motion) -> dict[str, complex]:
     """The first harmonics of the N 16 x M 16 case of `motion` in the reference file. The file
     holds the finer case of the bands: a change of the wing builder, of the mesh plan or of a
     setting makes it stale (run the script again), and the test stops here."""
@@ -240,12 +241,12 @@ def _oscillating_reference(motion: str) -> dict[str, complex]:
     vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
     assert (finer["vessel_id"], finer["plan_id"]) == (vessel.id, plan.id), (
         "stale reference file: run scripts/validate_stage2a.py --unsteady")
-    assert finer["settings"] == _rounded(oscillating_settings()), (
+    assert finer["settings"] == rounded(oscillating_settings()), (
         "stale reference file: run scripts/validate_stage2a.py --unsteady")
     return {name: complex(*finer[motion][name]) for name in ("lift", "force_x")}
 
 
-def _check_oscillating(motion: str, chordwise: int, lift_band: float) -> None:
+def _check_oscillating(motion: Motion, chordwise: int, lift_band: float) -> None:
     """Band: the first-harmonic amplitude of the lift within `lift_band`, of the body x force
     within 1 %, against N 16 x M 16. One assertion, so that a failure gives the two
     differences."""

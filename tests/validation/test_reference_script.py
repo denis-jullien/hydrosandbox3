@@ -1,13 +1,14 @@
 import json
+from typing import Any
 
 import pytest
 
-from scripts.validate_stage2a import _rounded
+from scripts.validate_stage2a import rounded
 
 
 def test_rounded_keeps_12_digits_in_dicts_lists_and_tuples():
     value = 0.1234567890123456
-    found = _rounded({"a": value, "b": [value, (value, 2)], "c": "text"})
+    found = rounded({"a": value, "b": [value, (value, 2)], "c": "text"})
     short = 0.123456789012
     assert found == {"a": short, "b": [short, [short, 2]], "c": "text"}
 
@@ -67,3 +68,11 @@ def test_a_part_writes_its_values_rounded_and_keeps_the_other_parts(monkeypatch,
     script.main(["--unsteady"])
     assert json.loads(output.read_text()) == {"other": {"kept": 2.0},
                                               "unsteady": {"case": [0.123456789012]}}
+
+
+def test_an_unknown_motion_of_the_oscillating_wing_is_refused():
+    from scripts.validate_stage2a import oscillating_harmonics
+
+    motion: Any = "roll"
+    with pytest.raises(ValueError, match="motion 'roll' is not one of heave, pitch"):
+        oscillating_harmonics(motion, 2)

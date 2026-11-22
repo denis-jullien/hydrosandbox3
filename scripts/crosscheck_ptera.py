@@ -7,7 +7,9 @@ environment `crosscheck` only; no file of `src/` imports it.
 The cases (the same wing, ring counts and time step in the two codes):
 
 - (a) The rectangular wing of aspect ratio 6, flat (the camber line of a NACA 0012), 8 x 16
-  rings of equal spacing in the two directions, no tip inset, chord 0.1 m, 6 m/s,
+  rings of equal spacing in the two directions, no free tip width (ours with `tip_inset` 0:
+  Ptera has strips of one width up to the tips, so the two codes solve the same lattice),
+  chord 0.1 m, 6 m/s,
   `dt = c / (N U)`: an impulsive start at an incidence of 4 degrees, 20 chords of travel, a
   prescribed wake, Kutta-Joukowski loads. The lift and induced drag coefficients at each step.
 - (b) The same wing in heave at k = 0.20 about the mean incidence of 4 degrees, 3 periods,
@@ -68,6 +70,7 @@ PERIODS = 3
 WAKE_CHORDS = 30
 TE_FRACTIONS = (0.25, 0.2)
 SHOWN_TRAVEL = (1.0, 2.0, 5.0, 10.0, 20.0)
+TIP_INSET = 0.0
 """The settings of the two cases (module docstring)."""
 
 SPAN_M = ASPECT_RATIO * CHORD_M
@@ -209,7 +212,7 @@ def ours_steady() -> tuple[float, float]:
     """The lift and induced drag coefficients of our captive case at 4 degrees."""
     vessel, plan = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
                                      chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS,
-                                     tip_inset=0.0)
+                                     tip_inset=TIP_INSET)
     values = steady_coefficients(vessel, plan, INCIDENCE_RAD, AREA_M2)
     return values.lift_coefficient, values.drag_coefficient
 
@@ -223,7 +226,7 @@ def ours_forces(
     at the first step, as Samples at the step times)."""
     vessel, plan = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
                                      chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS,
-                                     tip_inset=0.0)
+                                     tip_inset=TIP_INSET)
     assert plan.dt_s == DT_S
     steps = IMPULSIVE_STEPS if heave is None else HEAVE_STEPS
     wake_m = (TRAVEL_CHORDS + 5.0 if heave is None else WAKE_CHORDS) * CHORD_M
@@ -325,7 +328,8 @@ def main() -> None:
         "ptera_version": version("pterasoftware"),
         "settings": {
             "aspect_ratio": ASPECT_RATIO, "chordwise": CHORDWISE, "spanwise": SPANWISE,
-            "chord_m": CHORD_M, "speed_ms": SPEED_MS, "density_kgm3": DENSITY_KGM3,
+            "tip_inset": TIP_INSET, "chord_m": CHORD_M, "speed_ms": SPEED_MS,
+            "density_kgm3": DENSITY_KGM3,
             "dt_s": DT_S, "incidence_rad": INCIDENCE_RAD, "travel_chords": TRAVEL_CHORDS,
             "k": K, "heave_amplitude_m": HEAVE_AMPLITUDE_M, "periods": PERIODS,
             "wake_chords": WAKE_CHORDS, "te_fractions": list(TE_FRACTIONS),

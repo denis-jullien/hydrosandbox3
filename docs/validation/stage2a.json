@@ -2,177 +2,177 @@
   "camber": {
     "heave": {
       "16": {
-        "amplitude_n": 75.1558901195,
-        "phase_deg": -0.5064381888
+        "amplitude_n": 72.4004866141,
+        "phase_deg": -0.317566319299
       },
       "2": {
-        "amplitude_n": 78.5581218465,
-        "phase_deg": 2.51337714538
+        "amplitude_n": 75.6936152881,
+        "phase_deg": 2.68468434408
       },
       "3": {
-        "amplitude_n": 77.1794898826,
-        "phase_deg": 1.37346356992
+        "amplitude_n": 74.3622743135,
+        "phase_deg": 1.55175820293
       },
       "4": {
-        "amplitude_n": 76.5108810884,
-        "phase_deg": 0.778522274158
+        "amplitude_n": 73.7153881337,
+        "phase_deg": 0.960470479446
       },
       "8": {
-        "amplitude_n": 75.5682470336,
-        "phase_deg": -0.108778468202
+        "amplitude_n": 72.8015358656,
+        "phase_deg": 0.0780013264449
       }
     },
     "steady": {
       "16": {
-        "induced_drag_coefficient": 0.00236736868485,
-        "lift_coefficient": 0.213769309186
+        "induced_drag_coefficient": 0.00262786664925,
+        "lift_coefficient": 0.21868490596
       },
       "2": {
-        "induced_drag_coefficient": 0.00070182798699,
-        "lift_coefficient": 0.115937274736
+        "induced_drag_coefficient": 0.00255003601246,
+        "lift_coefficient": 0.216104753117
       },
       "3": {
-        "induced_drag_coefficient": 0.00122932063821,
-        "lift_coefficient": 0.153635390036
+        "induced_drag_coefficient": 0.00259515396756,
+        "lift_coefficient": 0.217631248181
       },
       "32": {
-        "induced_drag_coefficient": 0.00252013928382,
-        "lift_coefficient": 0.220619107768
+        "induced_drag_coefficient": 0.00262831973475,
+        "lift_coefficient": 0.218683349044
       },
       "4": {
-        "induced_drag_coefficient": 0.0015438924457,
-        "lift_coefficient": 0.172308182279
+        "induced_drag_coefficient": 0.00260789473802,
+        "lift_coefficient": 0.218026260066
       },
       "8": {
-        "induced_drag_coefficient": 0.00207499060114,
-        "lift_coefficient": 0.20001056869
+        "induced_drag_coefficient": 0.0026252355324,
+        "lift_coefficient": 0.218618421987
       }
     }
   },
   "craft": {
     "kitefoil": {
       "dt_s": 0.005,
-      "rings": 239,
+      "rings": 211,
       "speed_ms": 4.0,
       "step_time_conditions": {
         "items_of_the_run": [
           "craft"
         ],
-        "load_average_1min_at_start": 13.8701171875,
+        "load_average_1min_at_start": 11.900390625,
         "workers": 1
       },
-      "step_time_s": 0.0879835836997,
+      "step_time_s": 0.0729542084504,
       "total_wrench_body": [
-        3.33242393496,
-        -0.0268150255124,
-        -195.678973383,
-        -0.0153563536311,
-        12.4605507782,
-        0.00663810248487
+        3.09897756128,
+        -0.236745173368,
+        -210.049866341,
+        -0.103525736861,
+        19.9060980102,
+        -0.0103781760798
       ],
       "wrench_body": {
         "front_wing": [
-          3.35812706972,
-          0.00113051528587,
-          -213.674751741,
-          -0.00058567062089,
-          3.37268077617,
-          -2.92392314843e-07
+          3.11126546919,
+          -0.000360972068194,
+          -242.029194896,
+          0.00155248630208,
+          4.08310339705,
+          0.000122213546846
         ],
         "mast": [
-          5.48201450113e-07,
-          -0.0282723683802,
-          -1.88387011961e-06,
-          -0.0147031264617,
-          -1.14907435024e-06,
-          0.00680986804714
+          -2.80280232275e-06,
+          -0.236587202635,
+          -7.12946975183e-06,
+          -0.105314793905,
+          7.25243280063e-08,
+          -0.0103759207349
         ],
         "stabiliser": [
-          -0.0257036829636,
-          0.000326827581964,
-          17.9957802416,
-          -6.75565485372e-05,
-          9.08787115108,
-          -0.000171473169948
+          -0.012285105109,
+          0.000203001335034,
+          31.9793356849,
+          0.000236570741245,
+          15.8229945406,
+          -0.000124468891722
         ]
       }
     },
     "minipoc": {
       "dt_s": 0.005,
-      "rings": 182,
+      "rings": 176,
       "speed_ms": 6.0,
       "step_time_conditions": {
         "items_of_the_run": [
           "craft"
         ],
-        "load_average_1min_at_start": 13.8701171875,
+        "load_average_1min_at_start": 11.900390625,
         "workers": 1
       },
-      "step_time_s": 0.091414735798,
+      "step_time_s": 0.0867406820762,
       "total_wrench_body": [
-        22.5447892653,
-        -0.000150699412449,
-        -1270.171141,
-        3.20822287345e-05,
-        82.4537742319,
-        -6.31567254744e-05
+        20.2712292813,
+        0.000343613434317,
+        -1603.08160537,
+        -9.04044510408e-05,
+        70.6067010003,
+        0.000151707538018
       ],
       "wrench_body": {
         "elevator_port": [
-          0.321128460154,
-          -0.11246697692,
-          4.65010595589,
-          -2.59564646538,
-          3.33599903264,
-          0.241105655244
+          0.150998325904,
+          -0.0467071712825,
+          -10.8116364501,
+          3.02624456813,
+          -8.45004870279,
+          0.146857153914
         ],
         "elevator_stbd": [
-          0.321128654363,
-          0.112467050432,
-          4.65012781181,
-          2.59565408025,
-          3.33601537926,
-          -0.241105799412
+          0.150998107124,
+          0.0467070179119,
+          -10.8116457422,
+          -3.02624870717,
+          -8.45005566161,
+          -0.146856938292
         ],
         "front_foil": [
-          20.5432688019,
-          -1.66319228345e-06,
-          -1259.25540204,
-          9.62999212617e-06,
-          76.353272346,
-          -7.76646080455e-08
+          17.9243211594,
+          1.11377770828e-06,
+          -1561.40040486,
+          -3.51248845183e-05,
+          88.9450640832,
+          -2.31631809704e-06
         ],
         "front_strut_port": [
-          0.293698320069,
-          25.503947293,
-          -9.30942818664,
-          -2.77636662336,
-          0.246127341126,
-          0.594115618519
+          0.292569398626,
+          23.2996540335,
+          -8.5917101886,
+          -1.84423687986,
+          0.231246866226,
+          0.569047819342
         ],
         "front_strut_stbd": [
-          0.293698902632,
-          -25.504178262,
-          -9.30952042589,
-          2.77639782095,
-          0.246127313218,
-          -0.594115446074
+          0.292562542589,
+          -23.2991649382,
+          -8.59155774911,
+          1.84415516665,
+          0.231230881181,
+          -0.569006514828
         ],
         "rudder_port": [
-          0.385933877476,
-          28.9644777738,
-          -0.798512903765,
-          -7.45656147559,
-          -0.53188406984,
-          -22.5711285817
+          0.729887617785,
+          40.6141110668,
+          -1.43732259118,
+          -10.1311722477,
+          -0.950366714996,
+          -31.5555094912
         ],
         "rudder_stbd": [
-          0.385932248748,
-          -28.9643959146,
-          -0.798511212514,
-          7.45654511536,
-          -0.531883110469,
-          22.5710654744
+          0.72989212988,
+          -40.6142575091,
+          -1.43732778813,
+          10.1312028204,
+          -0.95036975092,
+          31.5556219949
         ]
       }
     }
@@ -358,6 +358,7 @@
         0.25,
         0.2
       ],
+      "tip_inset": 0.0,
       "travel_chords": 20.0,
       "wake_chords": 30
     },
@@ -374,30 +375,30 @@
   },
   "default_wake": {
     "captive": {
-      "elevator_fz_n": 26.1676081452,
-      "total_fz_n": -595.46088167,
-      "total_my_nm": -31.2665521436
+      "elevator_fz_n": 50.0471227619,
+      "total_fz_n": -669.514103343,
+      "total_my_nm": -14.1528975776
     },
     "default": {
-      "elevator_fz_n": 26.9702407709,
+      "elevator_fz_n": 50.4858705694,
       "health": [],
-      "total_fz_n": -593.897133412,
-      "total_my_nm": -30.5544528017,
-      "wake_length_m": 2.42
+      "total_fz_n": -668.248185977,
+      "total_my_nm": -13.7637055107,
+      "wake_length_m": 2.32588235294
     },
     "long": {
-      "elevator_fz_n": 26.4458807838,
+      "elevator_fz_n": 49.8876457368,
       "health": [],
-      "total_fz_n": -595.214399568,
-      "total_my_nm": -31.0347705167,
+      "total_fz_n": -669.777192298,
+      "total_my_nm": -14.3127697634,
       "wake_length_m": 8.0
     },
     "two_spans": {
-      "elevator_fz_n": 28.5810915529,
+      "elevator_fz_n": 52.8673851315,
       "health": [],
-      "total_fz_n": -591.224900564,
-      "total_my_nm": -29.1125291788,
-      "wake_length_m": 1.6
+      "total_fz_n": -664.444610808,
+      "total_my_nm": -11.6248342197,
+      "wake_length_m": 1.50588235294
     }
   },
   "first_order": {
@@ -508,68 +509,68 @@
   "resolution": {
     "heave": {
       "16": {
-        "amplitude_n": 75.2431639923,
-        "phase_deg": -0.498769853958
+        "amplitude_n": 72.4852292216,
+        "phase_deg": -0.308561395795
       },
       "2": {
-        "amplitude_n": 78.622398776,
-        "phase_deg": 2.50899613917
+        "amplitude_n": 75.7424462458,
+        "phase_deg": 2.69914050755
       },
       "3": {
-        "amplitude_n": 77.2495992468,
-        "phase_deg": 1.37500886105
+        "amplitude_n": 74.4212175817,
+        "phase_deg": 1.56617491038
       },
       "4": {
-        "amplitude_n": 76.5839011857,
-        "phase_deg": 0.783287389142
+        "amplitude_n": 73.7797659287,
+        "phase_deg": 0.97459171742
       },
       "8": {
-        "amplitude_n": 75.647563118,
-        "phase_deg": -0.101229025913
+        "amplitude_n": 72.8762597443,
+        "phase_deg": 0.0896344109677
       }
     },
     "pitch": {
       "16": {
-        "amplitude_n": 77.6760686122,
-        "phase_deg": 10.8636758332
+        "amplitude_n": 74.832875533,
+        "phase_deg": 11.0606502555
       },
       "2": {
-        "amplitude_n": 80.7589466497,
-        "phase_deg": 13.7791206398
+        "amplitude_n": 77.8021071823,
+        "phase_deg": 13.9744268862
       },
       "3": {
-        "amplitude_n": 79.5509768046,
-        "phase_deg": 12.6718827899
+        "amplitude_n": 76.6409662737,
+        "phase_deg": 12.8690085499
       },
       "4": {
-        "amplitude_n": 78.9440033782,
-        "phase_deg": 12.0973095178
+        "amplitude_n": 76.056587604,
+        "phase_deg": 12.2948924664
       },
       "8": {
-        "amplitude_n": 78.0652163242,
-        "phase_deg": 11.2445368547
+        "amplitude_n": 75.2090594092,
+        "phase_deg": 11.4420397127
       }
     },
     "steady": {
       "16": {
-        "induced_drag_coefficient": 0.00473847085461,
-        "lift_coefficient": 0.305404812271
+        "induced_drag_coefficient": 0.00464102964274,
+        "lift_coefficient": 0.293234952404
       },
       "2": {
-        "induced_drag_coefficient": 0.00471849537079,
-        "lift_coefficient": 0.304859467643
+        "induced_drag_coefficient": 0.00462082022964,
+        "lift_coefficient": 0.292688715037
       },
       "3": {
-        "induced_drag_coefficient": 0.00472925456619,
-        "lift_coefficient": 0.305166728028
+        "induced_drag_coefficient": 0.0046317378629,
+        "lift_coefficient": 0.292996678928
       },
       "4": {
-        "induced_drag_coefficient": 0.00473290204098,
-        "lift_coefficient": 0.305268261031
+        "induced_drag_coefficient": 0.00463544401453,
+        "lift_coefficient": 0.293098717874
       },
       "8": {
-        "induced_drag_coefficient": 0.00473675259541,
-        "lift_coefficient": 0.305368141856
+        "induced_drag_coefficient": 0.00463932557276,
+        "lift_coefficient": 0.293198645916
       }
     }
   },
@@ -617,15 +618,65 @@
     "pitch_amplitude_rad": 0.0174532925199,
     "short_wake_m": 0.5,
     "spanwise": 16,
+    "spanwise_chordwise": 8,
+    "spanwise_counts": [
+      8,
+      16,
+      32,
+      64
+    ],
+    "spanwise_tip_insets": [
+      0.0,
+      0.25
+    ],
     "speed_ms": 6.0,
     "stand_in_aspect_ratio": 2000.0,
     "stand_in_wake_chords": 75.0,
     "step_ratio_chordwise": 8,
     "step_ratio_k": 0.1,
     "te_fraction": 0.2,
+    "tip_inset": 0.25,
     "wagner_chordwise": 8,
     "wagner_incidence_rad": 0.0174532925199,
     "wake_chords": 30.0
+  },
+  "spanwise": {
+    "0": {
+      "16": {
+        "induced_drag_coefficient": 0.00473675259541,
+        "lift_coefficient": 0.305368141856
+      },
+      "32": {
+        "induced_drag_coefficient": 0.0047057259962,
+        "lift_coefficient": 0.299849985075
+      },
+      "64": {
+        "induced_drag_coefficient": 0.0046852467145,
+        "lift_coefficient": 0.296940189963
+      },
+      "8": {
+        "induced_drag_coefficient": 0.00476009966069,
+        "lift_coefficient": 0.315196431549
+      }
+    },
+    "0.25": {
+      "16": {
+        "induced_drag_coefficient": 0.00463932557276,
+        "lift_coefficient": 0.293198645916
+      },
+      "32": {
+        "induced_drag_coefficient": 0.00465612417095,
+        "lift_coefficient": 0.293752834722
+      },
+      "64": {
+        "induced_drag_coefficient": 0.00466028815407,
+        "lift_coefficient": 0.293890914901
+      },
+      "8": {
+        "induced_drag_coefficient": 0.00457580644692,
+        "lift_coefficient": 0.291094420835
+      }
+    }
   },
   "step_ratio": {
     "0.5": {
@@ -731,30 +782,30 @@
   "wake_crossing": {
     "default": {
       "elevator_fz": {
-        "amplitude_n": 172.55775978,
-        "largest_one_step_difference_n": 150.116512462,
+        "amplitude_n": 154.607579062,
+        "largest_one_step_difference_n": 115.666605215,
         "steps": 201,
-        "steps_above_2_percent": 16
+        "steps_above_2_percent": 14
       },
       "front_foil_fz": {
-        "amplitude_n": 383.768871829,
-        "largest_one_step_difference_n": 0.793734315034,
+        "amplitude_n": 365.920076004,
+        "largest_one_step_difference_n": 0.725805918402,
         "steps": 201,
         "steps_above_2_percent": 0
       },
       "health": [],
-      "wake_length_m": 2.42
+      "wake_length_m": 2.32588235294
     },
     "short": {
       "elevator_fz": {
-        "amplitude_n": 144.190214546,
-        "largest_one_step_difference_n": 0.285498625563,
+        "amplitude_n": 130.772032267,
+        "largest_one_step_difference_n": 0.259008926968,
         "steps": 201,
         "steps_above_2_percent": 0
       },
       "front_foil_fz": {
-        "amplitude_n": 386.341856304,
-        "largest_one_step_difference_n": 0.765749314297,
+        "amplitude_n": 368.329175233,
+        "largest_one_step_difference_n": 0.730743805362,
         "steps": 201,
         "steps_above_2_percent": 0
       },

@@ -3,7 +3,7 @@
 
 import json
 
-from scripts.validate_stage2a import RECORD_FILE, RECORD_PAGE, page
+from scripts.validate_stage2a import RECORD_FILE, RECORD_ITEMS, RECORD_PAGE, page
 
 
 def test_record_page_is_made_from_the_record_file():
@@ -15,5 +15,5 @@ def test_record_page_is_made_from_the_record_file():
 
 def test_record_file_has_all_items():
     record = json.loads(RECORD_FILE.read_text())
-    assert {"resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap", "craft",
-            "crosscheck", "settings", "version"} <= set(record)
+    missing = {*RECORD_ITEMS, "crosscheck", "settings", "version"} - set(record)
+    assert not missing, f"the record file has no {sorted(missing)}: run `pixi run validate-2a`"

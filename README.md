@@ -120,22 +120,28 @@ What stage 2a is and is not:
   rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
 - No viscous effect: no friction drag and no stall. The drag is the induced drag only.
 - The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
-  oracle, not a real-time engine. A flow step of the reference boat (111 rings) takes some tens
+  oracle, not a real-time engine. A flow step of the reference boat (71 rings) takes some tens
   of milliseconds.
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of a lifting part: each wake reaches
   2 spans behind the last surface (design 9.3). On the reference boat (surge 6 m/s, heave 0.1
-  m/s) the settled march differs from `captive` by +3.07 % on the elevator Fz, -2.28 % on the
-  total pitch moment and -0.26 % on the total Fz; with a wake of 8 m by +1.06 %, -0.74 % and
-  -0.04 % (record item 8). A captive case with a rotation rate keeps a straight wake and says
-  so in `health`. A gust needs a motion with no rotation.
+  m/s; default wake 2.33 m) the settled march differs from `captive` by +0.88 % on the elevator
+  Fz, -2.75 % on the total pitch moment and -0.19 % on the total Fz; with a wake of 8 m by
+  -0.32 %, +1.13 % and +0.04 % (record item 8). A captive case with a rotation rate keeps a
+  straight wake and says so in `health`. A gust needs a motion with no rotation.
 - A part in the wake of another part gets load spikes, and `health` does not say so. The rings
   of the reference wake have no core (the regularised wake is stage 2b, design 9.4), so a shed
   ring that passes near a collocation point gives a large velocity there. On the reference boat
   in heave `Sine(0.1, 0.3, 2 Hz)` at 6 m/s, the elevator Fz has one-step differences up to
-  150 N on an amplitude of 173 N, at 16 of 201 steps; with a wake that does not reach the
-  elevator, up to 0.3 N (record item 9).
+  116 N on an amplitude of 155 N, at 14 of 201 steps; with a wake that does not reach the
+  elevator, up to 0.26 N (record item 9).
+- The flap by rotation of the normals gives too little effectiveness `d(alpha) / d(beta)`:
+  -10.20 %, -5.41 %, -2.77 %, -1.40 % at 4, 8, 16 and 32 chordwise rings against
+  `flap_effectiveness(0.25)` (`bisplinghoff1955` eq. 5-298; 2-D, flap of 0.25 chord, the hinge
+  on a ring edge; record item 5). This is the error of the discrete vortex method at the jump of
+  slope; the rule of the normals does not change it (design 19.10). The section tables of
+  stage 3 (design 9.6) must carry the flap effectiveness.
 
 ## Validation
 
@@ -146,14 +152,37 @@ strict expected-failure mark with the reason and the measured value, so the vali
 green and a new failure is visible; a marked band that starts to pass fails the suite until the
 mark is removed. A mark is added only on a decision of Denis; no band has a mark.
 
-The 3-D wings have the layout of `walree1999` §2.5: strips of one width and a free tip width of
-a quarter strip. The rectangular bands compare with our own finer results, as the source states
-them (§3.2). Measured values (`te_fraction` 0.2):
+Free tip width. `walree1999` §2.5 (after Hough 1976): with strips of one width up to the tip,
+the lift and the drag converge slowly; the optimum free tip width is a quarter of the strip
+width. The mesher applies this rule (design 19.11, item 1a). In each span segment of a part the
+strips have one width `w = L / (n + t tip_inset)` (`t` free tips in the segment), and the
+outermost ring edge is `tip_inset w` inside a free tip. `PartPlan.tip_inset` is 0.25 by default;
+`MeshPlan.for_vessel` gives 0.25 to each foil and 0 to each strut (the ends of a strut are at the
+hull or the surface and at a foil). On the wing of aspect ratio 6 with 8 chordwise rings, the
+lift at 16 strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and
++3.86 % with strips of one width up to the tips (record item 10).
+
+Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
+uses the slope of the mean surface at the collocation point. The normal of a ring is the normal
+of the flat quadrilateral on the aft half of its panel: a centred difference of the mean surface
+about the collocation point, exact for a parabolic camber line (design 19.11, item 1b). It is
+also the direction of the term `rho dGamma/dt A n` of the loads. On the cambered wing of the
+record (f/c = 0.025, 16 strips, zero incidence) the steady lift at 2, 3 and 4 chordwise rings is
+-1.18 %, -0.48 % and -0.30 % from 32 rings; the normal of the flat panel gave -47 %, -30 % and
+-22 % (record item 2, before and after: design 19.12).
+
+The 3-D wings of the bands have the layout of the source: strips of one width and the free tip
+width 0.25. The rectangular bands compare with our own finer results, as the source states them
+(§3.2, §5.2). Measured values (`te_fraction` 0.2):
 
 | Band | Measured | Band | Result |
 |---|---|---|---|
-| Rectangular AR 6, 4 deg, chordwise count: 2 x 16 against 16 x 16: lift, induced drag | -0.19 %, -0.43 % | 1 %, 2 % | passes |
+| Rectangular AR 6, 4 deg, chordwise count: 2 x 16 against 16 x 16: lift, induced drag | -0.19 %, -0.44 % | 1 %, 2 % | passes |
 | Same, spanwise count: 8 x 16 against the value extrapolated to 1/M -> 0 from 8 x 32 and 8 x 64: lift, induced drag | -0.28 %, -0.54 % | 1 %, 2 % | passes |
+| Same wing, mean incidence 4 deg, k = 0.20, 8 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +0.53 %, -0.10 % | 1 %, 1 % | passes |
+| Same, pitch | +0.51 %, -0.09 % | 1 %, 1 % | passes |
+| Same, 4 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +1.76 %, -0.22 % | 2.5 %, 1 % | passes |
+| Same, pitch | +1.64 %, -0.21 % | 2.5 %, 1 % | passes |
 | Elliptic AR 20, 8 x 32: lift slope against `katz1991` eq. 8.36 | -1.70 % | 3 % | passes |
 | Same: induced drag against eq. 8.37 | +0.96 % | 3 % | passes |
 | AR 4, sweep 0, 8 x 32: lift slope against `katz1991` Fig. 12.17 (3.63) | -0.64 % (3.607) | 2 % | passes |
@@ -166,16 +195,20 @@ them (§3.2). Measured values (`te_fraction` 0.2):
 All bands pass. The Wagner band starts at one chord of travel (design 19.11, item 3); before
 it the lift is above the band: +4.76 % at U t / c = 0.5 and +3.11 % at 0.75 (in the record).
 
-The oscillating bands of the wing of aspect ratio 6 (heave and pitch at k = 0.20, N 8 and 4
-against N 16 x M 16) are not in the suite yet.
+The oscillating bands read the N 16 x M 16 result in `tests/validation/data/stage2a_reference.json`
+(`pixi run python scripts/validate_stage2a.py --unsteady`, about 11 minutes). The two meshes of
+an oscillating band have the same wake rule (the default of `hs.Lattice`, 1.16 m on this wing),
+so the band measures the chordwise count only: a wake twice as long changes the amplitude of the
+force along x of the 8 x 16 heave case by +0.34 % (design 19.12).
 
 The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md`: the error of
 2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time step, the
-flap, the saved craft, a cross-check with Ptera Software, and on the reference boat the default
-wake length and a part in the wake of another part. `pixi run validate-2a` makes it
-again from runs (20 minutes with 12 processes, all items in one run; the 16-ring unsteady
-cases are the longest); `pixi run -e crosscheck crosscheck-ptera` makes the
-cross-check (a development-only pixi environment with Ptera Software).
+flap, the saved craft, a cross-check with Ptera Software, on the reference boat the default
+wake length and a part in the wake of another part, and the spanwise strip count with and
+without the free tip width. `pixi run validate-2a --record` makes it again from runs (19
+minutes with 12 processes, all items in one run; the 16-ring unsteady cases are the longest);
+`pixi run -e crosscheck crosscheck-ptera` makes the cross-check (4 minutes; a development-only
+pixi environment with Ptera Software).
 
 `hs.export.result(result, folder)` writes the lattice and the wake of the last step of a result
 to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).

@@ -10,7 +10,7 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   each case the file holds its settings, the identities of its vessel and mesh plan, the version
   of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
-  1 to 6, 8 and 9 in `docs/validation/stage2a.json`. The file keeps the items that the run does
+  1 to 6 and 8 to 10 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
   the record page `docs/validation/stage2a.md` from the file.
 - `--page`: make the record page again from the record file only.
@@ -36,11 +36,12 @@ import traceback
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 
 import hydrosandbox as hs
+from hydrosandbox.mesh.plan import TIP_INSET
 from hydrosandbox.sim.simulator import WAKE_SPANS, default_wake_length_m, largest_span_m
 from hydrosandbox.solver.reference.march import MarchInput
 from hydrosandbox.solver.reference.march import march as solver_march
@@ -55,6 +56,11 @@ SPEED_MS = 6.0
 CHORD_M = 0.1
 DENSITY_KGM3 = 1025.0
 """The speed, the chord and the water density of all cases of the bands (design section 19.7)."""
+
+TE_FRACTION = hs.Lattice().te_fraction
+"""The first wake ring fraction of each run that does not set its own: the default of
+`hs.Lattice` (design 19.3 and 19.10). The runs use it and the settings of the two files record
+it, so the recorded value is the value of the run."""
 
 DIGITS = 12
 """The significant digits of each value in the file: the last bits of a solve can change with
@@ -87,15 +93,15 @@ def steady_coefficients(
     return Steady(float(lift) / pressure, float(drag) / pressure)
 
 
-def _rounded(value: Any) -> Any:
+def rounded(value: Any) -> Any:
     """`value` with each float at `DIGITS` significant digits, also inside dicts, lists and
     tuples. A tuple becomes a list (JSON writes it as a list)."""
     if isinstance(value, float):
         return float(f"{value:.{DIGITS - 1}e}")
     if isinstance(value, dict):
-        return {key: _rounded(item) for key, item in value.items()}
+        return {key: rounded(item) for key, item in value.items()}
     if isinstance(value, list | tuple):
-        return [_rounded(item) for item in value]
+        return [rounded(item) for item in value]
     return value
 
 
@@ -114,9 +120,10 @@ CAMBER_RATIO = 0.025
 RECORD_K = 0.20
 RECORD_INCIDENCE_RAD = math.radians(4.0)
 RECORD_WAKE_CHORDS = 30.0
-"""Items 1 and 2: the rectangular wing of aspect ratio 6 with 16 strips, chordwise 2 to 16 (32
-for the steady cambered case), `dt = c / (N U)`; k = 0.20 about a mean incidence of 4 degrees
-(0 for the cambered section, f/c = 0.025); wake 30 chords (the setting of the Task 9 dispatch)."""
+"""Items 1 and 2: the rectangular wing of aspect ratio 6 with 16 strips and the free tip width
+`TIP_INSET` (`walree1999` §2.5; design 19.11, item 1a), chordwise 2 to 16 (32 for the steady
+cambered case), `dt = c / (N U)`; k = 0.20 about a mean incidence of 4 degrees (0 for the
+cambered section, f/c = 0.025); wake 30 chords (the setting of the Task 9 dispatch)."""
 
 HEAVE_ANGLE_RAD = math.radians(1.0)
 PITCH_AMPLITUDE_RAD = math.radians(1.0)
@@ -181,10 +188,18 @@ SHORT_WAKE_M = 0.5
 reaches the elevator; a wake of 0.5 m does not (the elevator leading edge is 0.70 m behind the
 trailing edge of the front foil)."""
 
+SPANWISE_COUNTS = (8, 16, 32, 64)
+SPANWISE_CHORDWISE = 8
+SPANWISE_TIP_INSETS = (0.0, TIP_INSET)
+"""Item 10: the wing of aspect ratio 6 at 4 degrees with 8 chordwise rings, captive, with 8 to 64
+strips, with no free tip width and with the free tip width of the source. The reference is the
+value extrapolated to 1/M -> 0, linear in 1/M from the two finest counts of the layout with the
+free tip width (design 19.11, item 2, row 2; `walree1999` §3.2)."""
+
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
-                "craft", "default_wake", "wake_crossing")
-"""The items of the record, in the order of the page. The cross-check (`crosscheck`, item 7) is
-written by `scripts/crosscheck_ptera.py`."""
+                "craft", "default_wake", "wake_crossing", "spanwise")
+"""The items of the record, in the order of their numbers (1 to 6, 8 to 10). The cross-check
+(`crosscheck`, item 7) is written by `scripts/crosscheck_ptera.py`."""
 
 
 def omega_rad_s(k: float) -> float:
@@ -203,7 +218,7 @@ def march(
     case: hs.Prescribed,
     *,
     wake_length_m: float | None,
-    te_fraction: float = 0.2,
+    te_fraction: float = TE_FRACTION,
     unchecked: bool = False,
 ) -> hs.Result:
     """The result of `case`. `wake_length_m` None: the default of `hs.Lattice`. `unchecked`: the
@@ -231,16 +246,30 @@ def against_reference(found: complex, reference: complex) -> dict[str, float]:
 
 
 def record_wing(chordwise: int, camber_ratio: float) -> tuple[hs.Vessel[Any], hs.MeshPlan]:
-    """The wing of items 1 and 2: AR 6, 16 strips, `dt = c / (N U)`."""
+    """The wing of items 1 and 2: AR 6, 16 strips, free tip width `TIP_INSET`,
+    `dt = c / (N U)`."""
     return wings.rectangular(aspect_ratio=RECORD_ASPECT_RATIO, chord_m=CHORD_M,
                              chordwise=chordwise, spanwise=RECORD_SPANWISE, speed_ms=SPEED_MS,
-                             camber_ratio=camber_ratio)
+                             camber_ratio=camber_ratio, tip_inset=TIP_INSET)
 
 
 def wing_steady(chordwise: int, camber_ratio: float, incidence_rad: float) -> dict[str, float]:
     """Items 1 and 2: the steady lift and induced drag coefficients (`steady_coefficients`)."""
     vessel, plan = record_wing(chordwise, camber_ratio)
     values = steady_coefficients(vessel, plan, incidence_rad,
+                                 RECORD_ASPECT_RATIO * CHORD_M**2)
+    return {"lift_coefficient": values.lift_coefficient,
+            "induced_drag_coefficient": values.drag_coefficient}
+
+
+def spanwise_steady(spanwise: int, tip_inset: float) -> dict[str, float]:
+    """Item 10: the steady lift and induced drag coefficients (`steady_coefficients`, on the
+    area 6 c^2) of the wing of aspect ratio 6 at 4 degrees with `SPANWISE_CHORDWISE` rings,
+    `spanwise` strips and the free tip width `tip_inset`."""
+    vessel, plan = wings.rectangular(aspect_ratio=RECORD_ASPECT_RATIO, chord_m=CHORD_M,
+                                     chordwise=SPANWISE_CHORDWISE, spanwise=spanwise,
+                                     speed_ms=SPEED_MS, tip_inset=tip_inset)
+    values = steady_coefficients(vessel, plan, RECORD_INCIDENCE_RAD,
                                  RECORD_ASPECT_RATIO * CHORD_M**2)
     return {"lift_coefficient": values.lift_coefficient,
             "induced_drag_coefficient": values.drag_coefficient}
@@ -322,13 +351,20 @@ OSCILLATING_FINER = 16
 item 2, rows 3 and 4): N 16 x M 16, the default wake of `hs.Lattice`."""
 
 
-def oscillating_harmonics(motion: str, chordwise: int,
+type Motion = Literal["heave", "pitch"]
+MOTIONS: tuple[Motion, ...] = ("heave", "pitch")
+"""The motions of the oscillating wing (`oscillating_harmonics`)."""
+
+
+def oscillating_harmonics(motion: Motion, chordwise: int,
                           wake_length_m: float | None = None) -> dict[str, complex]:
     """The bands on the oscillating wing: the first harmonics (N) of the last period of
     `heave_run` (flat wing, mean incidence 4 degrees) or `pitch_run` (`motion` "heave" or
     "pitch"). `lift`: `lift_drag` normal to `flight_nu` (heave: the mean flight path; pitch: the
     velocity of the body origin). `force_x`: the body x force. `wake_length_m` None: the
-    default of `hs.Lattice`."""
+    default of `hs.Lattice`. A `motion` that is not in `MOTIONS` raises `ValueError`."""
+    if motion not in MOTIONS:
+        raise ValueError(f"motion {motion!r} is not one of {', '.join(MOTIONS)}")
     run = (heave_run(chordwise, 0.0, RECORD_INCIDENCE_RAD, wake_length_m=wake_length_m)
            if motion == "heave" else pitch_run(chordwise, wake_length_m=wake_length_m))
     lift, _ = lift_drag(run.wrench_body, run.flight_nu)
@@ -345,9 +381,9 @@ def oscillating_settings() -> dict[str, Any]:
                       hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3)).layout
     return {
         "aspect_ratio": RECORD_ASPECT_RATIO, "chordwise": OSCILLATING_FINER,
-        "spanwise": RECORD_SPANWISE, "tip_inset": plan.plans[0][1].tip_inset,
+        "spanwise": RECORD_SPANWISE, "tip_inset": plan.of(vessel.parts.wing).tip_inset,
         "speed_ms": SPEED_MS, "chord_m": CHORD_M, "density_kgm3": DENSITY_KGM3,
-        "dt_s": plan.dt_s, "te_fraction": hs.Lattice().te_fraction,
+        "dt_s": plan.dt_s, "te_fraction": TE_FRACTION,
         "wake_length_m": default_wake_length_m(layout), "k": RECORD_K,
         "incidence_rad": RECORD_INCIDENCE_RAD, "heave_angle_rad": HEAVE_ANGLE_RAD,
         "pitch_amplitude_rad": PITCH_AMPLITUDE_RAD, "periods": PERIODS,
@@ -360,7 +396,7 @@ def unsteady() -> dict[str, Any]:
     vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
     entry: dict[str, Any] = {"settings": oscillating_settings(), "vessel_id": vessel.id,
                              "plan_id": plan.id, "version": hs.__version__}
-    for motion in ("heave", "pitch"):
+    for motion in MOTIONS:
         start = time.perf_counter()
         values = oscillating_harmonics(motion, OSCILLATING_FINER)
         entry[motion] = {name: [value.real, value.imag] for name, value in values.items()}
@@ -536,7 +572,7 @@ def _flap_start(
     angles = tuple({vessel.parts.flap.angle: FLAP_ANGLE_RAD if n >= 1 else 0.0}
                    for n in range(steps))
     nu = np.tile([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
-    settings = {"dt_s": dt, "te_fraction": hs.Lattice().te_fraction,
+    settings = {"dt_s": dt, "te_fraction": TE_FRACTION,
                 "wake_length_m": STAND_IN_WAKE_CHORDS * CHORD_M, "density_kgm3": DENSITY_KGM3}
     runs = [solver_march(lay, MarchInput(nu[:n], angles[:n], None), **settings)
             for n in range(2, steps + 1)]
@@ -696,6 +732,9 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
                  for wake in ("captive", "two_spans", "default", "long")]
     if "wake_crossing" in items:
         jobs += [(("wake_crossing", wake), wake_crossing, (wake,)) for wake in ("default", "short")]
+    if "spanwise" in items:
+        jobs += [(("spanwise", f"{inset:g}", str(m)), spanwise_steady, (m, inset))
+                 for inset in SPANWISE_TIP_INSETS for m in SPANWISE_COUNTS]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -719,8 +758,8 @@ def record_settings() -> dict[str, Any]:
     """The settings of the record items: the constants of this script."""
     return {
         "speed_ms": SPEED_MS, "chord_m": CHORD_M, "density_kgm3": DENSITY_KGM3,
-        "te_fraction": hs.Lattice().te_fraction, "aspect_ratio": RECORD_ASPECT_RATIO,
-        "spanwise": RECORD_SPANWISE,
+        "te_fraction": TE_FRACTION, "aspect_ratio": RECORD_ASPECT_RATIO,
+        "spanwise": RECORD_SPANWISE, "tip_inset": TIP_INSET,
         "chordwise": list(RECORD_CHORDWISE), "camber_steady_chordwise":
         list(CAMBER_STEADY_CHORDWISE), "camber_ratio": CAMBER_RATIO, "k": RECORD_K,
         "incidence_rad": RECORD_INCIDENCE_RAD, "wake_chords": RECORD_WAKE_CHORDS,
@@ -735,7 +774,9 @@ def record_settings() -> dict[str, Any]:
         "boat_speed_ms": BOAT_SPEED_MS, "boat_duration_s": BOAT_DURATION_S,
         "default_wake_heave_ms": DEFAULT_WAKE_HEAVE_MS, "long_wake_m": LONG_WAKE_M,
         "crossing_heave": list(CROSSING_HEAVE), "crossing_from_s": CROSSING_FROM_S,
-        "short_wake_m": SHORT_WAKE_M,
+        "short_wake_m": SHORT_WAKE_M, "spanwise_counts": list(SPANWISE_COUNTS),
+        "spanwise_chordwise": SPANWISE_CHORDWISE,
+        "spanwise_tip_insets": list(SPANWISE_TIP_INSETS),
     }
 
 
@@ -783,7 +824,7 @@ def run_record(items: Sequence[str], workers: int) -> list[str]:
 def write_record(record: dict[str, Any]) -> None:
     """Write the record file (sorted keys, 12 significant digits) and make the page again."""
     RECORD_FILE.parent.mkdir(parents=True, exist_ok=True)
-    RECORD_FILE.write_text(json.dumps(_rounded(record), sort_keys=True, indent=2) + "\n")
+    RECORD_FILE.write_text(json.dumps(rounded(record), sort_keys=True, indent=2) + "\n")
     RECORD_PAGE.write_text(page(json.loads(RECORD_FILE.read_text())))
     print(f"written: {RECORD_FILE.relative_to(ROOT)}, {RECORD_PAGE.relative_to(ROOT)}")
 
@@ -876,8 +917,10 @@ def _resolution_section(record: dict[str, Any]) -> list[str]:
     lines = [
         "## 1. Chordwise ring count, flat wing",
         "",
-        ("Rectangular wing of aspect ratio 6, 16 strips of equal width (no tip inset), chordwise "
-        "N = 2, 3, 4, 8, 16, `dt = c / (N U)`, wake 30 chords, `hs.mesh` (the gates pass). "
+        ("Rectangular wing of aspect ratio 6, 16 strips of one width, free tip width "
+        f"{record['settings']['tip_inset']:g} of a strip (`walree1999` §2.5; design 19.11, item "
+        "1a), chordwise N = 2, 3, 4, 8, 16, `dt = c / (N U)`, wake 30 chords, `hs.mesh` (the "
+        "gates pass). "
         "Steady: captive at an incidence of 4 degrees (`lift_drag`, on the area 6 c^2). Heave: "
         "k = 0.20, body heave velocity `U sin(4 deg) + U tan(1 deg) sin(w t)`, surge "
         "`U cos(4 deg)`; the body does not turn, so the lift is `-Fz` of the body. Pitch: "
@@ -903,8 +946,11 @@ def _camber_section(record: dict[str, Any]) -> list[str]:
     lines = [
         "## 2. Chordwise ring count, cambered section",
         "",
-        ("The same wing with the parabolic camber line f/c = 0.025 (`walree1999` §5.2 case), "
-        "zero incidence. Steady: N = 2 to 32 (compared with N = 32 and with `2 v(32) - v(16)`). "
+        ("The same wing (16 strips, free tip width "
+        f"{record['settings']['tip_inset']:g}) with the parabolic camber line f/c = 0.025 "
+        "(`walree1999` §5.2 case), zero incidence. The normal of each ring is the normal of the "
+        "mean surface at its collocation point (design 19.11, item 1b; `katz1991` §11.1.1, "
+        "Eq. (11.3)). Steady: N = 2 to 32 (compared with N = 32 and with `2 v(32) - v(16)`). "
         "Heave at k = 0.20 with the velocity amplitude `U tan(1 deg)` about zero incidence, "
         "lift `-Fz`: N = 2 to 16 (compared with N = 16 and with `2 v(16) - v(8)`)."),
         "",
@@ -935,7 +981,8 @@ def _wake_section(record: dict[str, Any]) -> list[str]:
         "",
         "### 3a. Wagner case",
         "",
-        ("2-D stand-in (one strip of aspect ratio 2000, `hs.mesh_unchecked`), 8 rings, "
+        ("2-D stand-in (one strip of aspect ratio 2000, no free tip width, "
+        "`hs.mesh_unchecked`), 8 rings, "
         "`dt = c / (8 U)`, wake 75 chords, impulsive start at 1 degree. The lift over "
         "`wagner(2 U t / c) pi rho U^2 c sin(alpha)` (`bisplinghoff1955` eq. 5-367, 5-369) "
         "minus 1, at U t / c:"),
@@ -981,11 +1028,11 @@ def _flap_section(record: dict[str, Any]) -> list[str]:
     return [
         "## 5. Flap",
         "",
-        ("2-D stand-in with a flap of 0.25 chord on the full span (the hinge on a ring edge for "
-        "each N), flap by rotation of the normals. Steady `d(alpha) / d(beta)`: the lift of a "
-        "flap angle of 2 degrees at zero incidence over the lift of an incidence of 2 degrees "
-        "with no flap angle (two captive cases), against `flap_effectiveness(0.25)` "
-        "(`bisplinghoff1955` eq. 5-298, steady part)."),
+        ("2-D stand-in (no free tip width) with a flap of 0.25 chord on the full span (the "
+        "hinge on a ring edge for each N), flap by rotation of the normals. Steady "
+        "`d(alpha) / d(beta)`: the lift of a flap angle of 2 degrees at zero incidence over the "
+        "lift of an incidence of 2 degrees with no flap angle (two captive cases), against "
+        "`flap_effectiveness(0.25)` (`bisplinghoff1955` eq. 5-298, steady part)."),
         "",
         *_table(("N", "d(alpha) / d(beta)", "Reference", "Difference"), rows),
         "",
@@ -1100,7 +1147,8 @@ def _crosscheck_section(record: dict[str, Any]) -> list[str]:
         (f"Ptera Software {check['ptera_version']} (MIT; PyPI `pterasoftware`), an independent "
         "unsteady ring vortex lattice, in the development-only pixi environment `crosscheck`. "
         "Rectangular wing of aspect ratio 6, 8 x 16 rings of equal spacing in the two "
-        "directions, no tip inset, the camber line of a NACA 0012 (flat), chord 0.1 m, "
+        "directions, no free tip width (ours with `tip_inset` 0, so that the two codes solve "
+        "the same lattice), the camber line of a NACA 0012 (flat), chord 0.1 m, "
         f"6 m/s, `dt = c / (N U)`, incidence 4 degrees, a prescribed wake, Kutta-Joukowski "
         "loads. The lift is normal to the mean flight path, the induced drag along it (Ptera: "
         "`-forces_W[2]`, `-forces_W[0]`; ours: `lift_drag` with the mean velocity). Ours runs "
@@ -1219,6 +1267,39 @@ def _wake_crossing_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
+def _spanwise_section(record: dict[str, Any]) -> list[str]:
+    item = record["spanwise"]
+    with_inset = item[f"{TIP_INSET:g}"]
+    counts = sorted(with_inset, key=int)
+    finest, second = counts[-1], counts[-2]
+    reference = {key: 2.0 * with_inset[finest][key] - with_inset[second][key]
+                 for key in ("lift_coefficient", "induced_drag_coefficient")}
+    rows = [[inset, m, f"{values['lift_coefficient']:.6f}",
+             f"{values['induced_drag_coefficient']:.7f}",
+             _pct(values["lift_coefficient"] / reference["lift_coefficient"] - 1.0),
+             _pct(values["induced_drag_coefficient"] / reference["induced_drag_coefficient"]
+                  - 1.0)]
+            for inset in sorted(item, key=float)
+            for m, values in sorted(item[inset].items(), key=lambda pair: int(pair[0]))]
+    rows.append(["reference", "1/M -> 0", f"{reference['lift_coefficient']:.6f}",
+                 f"{reference['induced_drag_coefficient']:.7f}", "", ""])
+    return [
+        "## 10. Spanwise strip count",
+        "",
+        ("Rectangular wing of aspect ratio 6, 8 chordwise rings, captive at an incidence of 4 "
+        "degrees (`lift_drag`, on the area 6 c^2), `hs.mesh`, with M strips of one width and "
+        "the free tip width `tip_inset` (0: strips of one width up to the tips; "
+        f"{TIP_INSET:g}: the layout of `walree1999` §2.5). The reference is the value "
+        "extrapolated to 1/M -> 0, linear in 1/M from the two finest counts of the layout with "
+        f"the free tip width (`2 v({finest}) - v({second})`; design 19.11, item 2, row 2; "
+        "`walree1999` §3.2)."),
+        "",
+        *_table(("tip_inset", "M", "CL", "CDi", "CL from reference", "CDi from reference"),
+                rows),
+        "",
+    ]
+
+
 def _working_resolution(record: dict[str, Any]) -> list[str]:
     """The paragraph on the measured error of 2, 3 and 4 chordwise rings (no judgement)."""
 
@@ -1252,10 +1333,14 @@ def _working_resolution(record: dict[str, Any]) -> list[str]:
     lines = [
         "## What the record says about the working resolution",
         "",
-        ("The saved craft use 2 to 4 chordwise rings (design 19.2). Measured on the wing of "
-        "aspect ratio 6 with 16 strips (items 1 and 2), the error of N = 2, 3 and 4 against the "
-        "finest count (16; 32 for the steady cambered lift) and, in brackets, against the value "
-        "extrapolated to 1/N -> 0:"),
+        ("The saved craft use 2 to 4 chordwise rings (design 19.2). The normal of each ring is "
+        "the normal of the mean surface at its collocation point (design 19.11, item 1b): the "
+        "cambered section does not lose the factor (1 - 1/N) of the lift that the normal of "
+        "the flat panel gave (design 19.10, finding 2). Measured on the wing of aspect ratio 6 "
+        "with 16 strips and the free tip width "
+        f"{record['settings']['tip_inset']:g} (items 1 and 2), the error of N = 2, 3 and 4 "
+        "against the finest count (16; 32 for the steady cambered lift) and, in brackets, "
+        "against the value extrapolated to 1/N -> 0:"),
         "",
     ]
     lines += [f"- {label}: {errors(item, case, key, phase)}."
@@ -1276,9 +1361,9 @@ def page(record: dict[str, Any]) -> str:
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6, 8 and 9; `pixi run -e crosscheck crosscheck-ptera`, item "
-        "7). Do not edit this file; `tests/validation/test_record_page.py` checks that it is "
-        "current."),
+        "validate-2a`, items 1 to 6 and 8 to 10; `pixi run -e crosscheck crosscheck-ptera`, "
+        "item 7). Do not edit this file; `tests/validation/test_record_page.py` checks that it "
+        "is current."),
         "",
         ("Fields of the record file that measure the machine, not the solver: `step_time_s` "
         "and `step_time_conditions` of item 6 (a wall time, the worker count and the load "
@@ -1296,7 +1381,8 @@ def page(record: dict[str, Any]) -> str:
             lines += section(record)
     lines += _crosscheck_section(record)
     for item, section in (("default_wake", _default_wake_section),
-                          ("wake_crossing", _wake_crossing_section)):
+                          ("wake_crossing", _wake_crossing_section),
+                          ("spanwise", _spanwise_section)):
         if item in record:
             lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:
@@ -1330,7 +1416,7 @@ def main(argv: list[str] | None = None) -> None:
         reference = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {}
         for name in chosen:
             try:
-                reference[name] = _rounded(PARTS[name]())
+                reference[name] = rounded(PARTS[name]())
             except Exception as error:  # noqa: BLE001 - the record still runs
                 failed.append(name)
                 print(f"{name}: FAILED: {type(error).__name__}: {error}", flush=True)
