@@ -1373,8 +1373,9 @@ def _wake_crossing_section(record: dict[str, Any]) -> list[str]:
         "of the front foil that passes near a collocation point of the elevator gives a spike "
         "of the elevator load. `health` does not report a spike (a threshold for it has no "
         "source). The largest one-step difference is `|F[n] - (F[n - 1] + F[n + 1]) / 2|`; a "
-        "smooth sine gives about `A (2 pi f dt)^2 / 2`. The limit of 2 % of the amplitude is the "
-        "measure of the record (design 19.10); it has no source."),
+        "smooth sine gives about `A (2 pi f dt)^2 / 2`. The steps before the measure, when the "
+        "first wake rows reach the elevator (about 0.12 s), are not in it. The limit of 2 % of "
+        "the amplitude is the measure of the record (design 19.10); it has no source."),
         "",
         *_table(("Wake", "Length", "Part", "Fz amplitude", "Largest one-step difference",
                  "Steps above 2 % of the amplitude", "Health"), rows),

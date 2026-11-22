@@ -1872,8 +1872,9 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
 - The first rows of the wake still give a step when they reach the elevator: in the case of item 9
   with the core, steps of up to 18.6 N from 0.100 s to 0.140 s (the wake reaches the elevator at
   0.117 s; not in the record; the measure of item 9 starts at 0.5 s). `walree1999` §5.2 finds the
-  same "discontinuity" on entry of the aft foil into the wake sheet, and keeps the craft captive
-  for a short time after the start.
+  same "discontinuity" on entry of the aft foil into the wake sheet, and says that it "can be
+  easily avoided in the time domain by keeping the hydrofoil craft captive for a brief period
+  after the start of the simulation".
 - The MiniPOC elevators see the wake of the front foil with 4 of its strips: their load at the
   saved plan is -11.15 N (record item 6) and -12.62 N with strips 8 times finer, with and without
   the core (not in the record), 12 % below. A finer front foil is a decision for the plan that sets

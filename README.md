@@ -129,8 +129,9 @@ print(len(run.total_wrench_body), run.health, run.made_by["engine"])
 ```
 
 The example stops at 0.1 s: the wake of the front foil reaches the elevator at 0.117 s (0.70 m at
-6 m/s). In a longer run the wake passes the elevator; with the wake core the elevator load has
-no spike there (record item 9; see the list below).
+6 m/s). In a longer run the wake passes the elevator. With the wake core, from 0.5 s no
+one-step difference of the elevator load is above 2 % of its amplitude (record item 9), but the
+entry of the first wake rows still gives a step (see the list below).
 
 What stage 2a is and is not:
 
@@ -248,10 +249,11 @@ times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is 
 uncambered foil alone, not a property of a craft. On the kitefoil the differences between the
 four meshes have one sign and fall; on the MiniPOC Fz does not (with `wake_core` 0 the body x
 force, Fz and the pitch moment do not; record item 11). The MiniPOC pitch moment of the saved
-plan is +2.8 % from the value with strips 8 times finer (68.92 against 67.04 N m). A mesh plan document written before design 19.13 has no `least_strips`,
-and each part then gets 16, also a strut (`for_vessel` now gives a strut 1): the MiniPOC plan
-of before reads as 296 rings (172 now) and the kitefoil plan as 230 (195), all gates pass, with
-the same plan id. Make such a plan again with `MeshPlan.for_vessel`.
+plan is +2.8 % from the value with strips 8 times finer (68.92 against 67.04 N m). A mesh plan
+document written before design 19.13 has no `least_strips`, and each part then gets 16, also a
+strut (`for_vessel` now gives a strut 1): the MiniPOC plan of before reads as 296 rings (172 now)
+and the kitefoil plan as 230 (195), all gates pass, with the same plan id. Make such a plan again
+with `MeshPlan.for_vessel`.
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal

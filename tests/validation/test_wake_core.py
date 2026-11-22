@@ -7,7 +7,10 @@ from scripts import validate_stage2a as script
 pytestmark = pytest.mark.validation_slow
 
 
-def test_the_elevator_load_has_no_jump_when_the_wake_of_the_front_foil_passes():
+def test_from_half_a_second_no_one_step_difference_of_the_elevator_load_is_above_2_percent():
+    """Record item 9 with the core, measured from 0.5 s (`CROSSING_FROM_S`): no one-step
+    difference of the elevator Fz is above 2 % of its amplitude, and the largest is below 1 N.
+    The steps before 0.5 s, when the first wake rows reach the elevator, are not checked."""
     # The reference boat in heave Sine(0.1, 0.3, 2 Hz) at 6 m/s, 1.5 s, the default
     # configuration (the core of walree1999 §5.2, delta_v 1.0). With no core the largest
     # one-step difference of the elevator Fz is 71.5 N, at 14 steps above 2 % of the amplitude
