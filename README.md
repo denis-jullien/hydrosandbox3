@@ -182,6 +182,10 @@ What stage 2a is and is not:
   nearer to a trailing line than the half width of the wide strip (design 19.15).
 - A junction of a strut and a foil has no model: the circulation of each part falls to zero at
   its ends, and the bound vortex lines have no core (the wake core is on wake segments only).
+  The wake core acts at a junction: the wake line of a strut foot is inside the core of the foil
+  points near it. On the MiniPOC the rudder side force is 48.49 N with the core (record item 6;
+  48.28 N before the core), and on the kitefoil the side components move by about 1e-6 N, from
+  the wake of the mast foot (design 19.16).
   `least_strips` 16 lowers the error at a junction; it does not remove its cause (design 19.13,
   item 3). The corpus gives no rule for the lattice at a junction (`willis2006` §4.1 and
   `ortega2010` §6.2 are not read). A strut gets `tip_inset` 0 from `MeshPlan.for_vessel`, so

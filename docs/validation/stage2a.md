@@ -293,7 +293,7 @@ The craft of item 6 in the case of item 6, with the saved plan and with strips 2
 |  | x 8 | 1276 | 17.470 | 37.336 | -1570.10 | 66.968 | +0.92 % | -0.31 % | +0.08 % | -0.23 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
 |  | extrapolated |  | 17.310 | 37.452 | -1568.85 | 67.125 |  |  |  |  |  |
 
-The change with `wake_core` 0 (Fx, drag, Fz and My, the largest over the factors): kitefoil: the values with `wake_core` 0 differ from the values above by at most 5.9e-07 %; minipoc: the values with `wake_core` 0 differ from the values above by at most 2.4 %.
+The change of the total wrench with `wake_core` 0 (the largest over the factors): kitefoil: Fx, Fz and My differ by at most 4e-07 %, Fy by at most 1.2e-06 N, Mx and Mz by at most 7.1e-07 N m; minipoc: Fx, Fz and My differ by at most 2.4 %, Fy by at most 4.5e-06 N, Mx and Mz by at most 3.4e-06 N m.
 
 The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and the ratio of two differences in a row. A ratio of 4 is second order, 2 first order; a difference that changes sign or grows shows no order.
 

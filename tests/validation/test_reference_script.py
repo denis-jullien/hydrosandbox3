@@ -148,18 +148,21 @@ def test_items_9_and_11_run_each_case_with_the_core_and_with_no_core():
 
 
 def test_the_change_of_a_craft_with_no_core_is_computed():
-    # Item 11a: the page says how much a craft changes with `wake_core` 0, from the record.
+    # Item 11a: the page says how much a craft changes with `wake_core` 0, from the record: the
+    # largest relative difference of Fx, Fz and My of the total wrench, and the largest absolute
+    # difference of Fy and of Mx and Mz, over the factors.
     from scripts.validate_stage2a import _change_text
 
-    def case(fx, fz):
-        return {"total_wrench_body": [fx, 0.0, fz, 0.0, 10.0, 0.0]}
+    def case(*wrench):
+        return {"total_wrench_body": list(wrench)}
 
-    record = {"craft": {"a": {"speed_ms": 6.0}},
-              "settings": {"craft_incidence_rad": 0.0},
-              "layout": {"a": {"1": case(-2.0, -100.0), "2": case(-2.0, -100.0)},
-                         "a_no_core": {"1": case(-2.0, -100.0), "2": case(-2.0, -100.0)}}}
-    assert _change_text(record, "a") == ("a: the values with `wake_core` 0 are equal to the "
-                                         "values above (to the 12 digits of the record file)")
-    record["layout"]["a_no_core"]["2"] = case(-2.0, -99.0)
-    assert _change_text(record, "a") == ("a: the values with `wake_core` 0 differ from the "
-                                         "values above by at most 1 %")
+    record = {"layout": {
+        "a": {"1": case(-2.0, 0.5, -100.0, 0.1, 10.0, 0.01),
+              "2": case(-2.0, 0.5, -100.0, 0.1, 10.0, 0.01)},
+        "a_no_core": {"1": case(-2.0, 0.5, -100.0, 0.1, 10.0, 0.01),
+                      "2": case(-2.0, 0.5, -99.0, 0.1, 10.0, 0.01)}}}
+    assert _change_text(record, "a") == (
+        "a: Fx, Fz and My differ by at most 1 %, Fy by at most 0 N, Mx and Mz by at most 0 N m")
+    record["layout"]["a_no_core"]["1"] = case(-2.0, 0.5 + 2e-6, -100.0, 0.1, 10.0, 0.01 - 3e-7)
+    assert _change_text(record, "a") == ("a: Fx, Fz and My differ by at most 1 %, Fy by at most "
+                                         "2e-06 N, Mx and Mz by at most 3e-07 N m")

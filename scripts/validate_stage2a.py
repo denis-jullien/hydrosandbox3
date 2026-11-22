@@ -1475,22 +1475,19 @@ def _order_text(name: str, by_factor: dict[str, dict[str, float]]) -> str:
     return f"{name}: " + "; ".join(parts)
 
 
-def _largest_change(record: dict[str, Any], name: str) -> float:
-    """Item 11a: the largest relative difference of Fx, the drag, Fz and My of craft `name` with
-    `NO_CORE` from the values with `WAKE_CORE`, over the factors."""
-    core = _layout_values(record, name)
-    plain = _layout_values(record, name + NO_CORE_SUFFIX)
-    return max(abs(plain[f][q] / core[f][q] - 1.0) for f in core for q in _LAYOUT_DECIMALS)
-
-
 def _change_text(record: dict[str, Any], name: str) -> str:
-    """Item 11a: the change of craft `name` with `NO_CORE`, in plain words."""
-    change = _largest_change(record, name)
-    if change == 0.0:
-        return (f"{name}: the values with `wake_core` 0 are equal to the values above (to the 12 "
-                "digits of the record file)")
-    return (f"{name}: the values with `wake_core` 0 differ from the values above by at most "
-            f"{100.0 * change:.2g} %")
+    """Item 11a: the change of the total wrench of craft `name` with `NO_CORE` from the values
+    with `WAKE_CORE`, over the factors, in plain words: the largest relative difference of Fx,
+    Fz and My, and the largest absolute difference of Fy and of Mx and Mz."""
+    core = {f: np.array(case["total_wrench_body"]) for f, case in record["layout"][name].items()}
+    plain = {f: np.array(case["total_wrench_body"])
+             for f, case in record["layout"][name + NO_CORE_SUFFIX].items()}
+    main = [0, 2, 4]
+    relative = max(float(np.max(np.abs(plain[f][main] / core[f][main] - 1.0))) for f in core)
+    side_force = max(abs(float(plain[f][1] - core[f][1])) for f in core)
+    side_moment = max(float(np.max(np.abs(plain[f][[3, 5]] - core[f][[3, 5]]))) for f in core)
+    return (f"{name}: Fx, Fz and My differ by at most {100.0 * relative:.2g} %, Fy by at most "
+            f"{side_force:.2g} N, Mx and Mz by at most {side_moment:.2g} N m")
 
 
 def _elevator_range(cases: dict[str, Any]) -> str:
@@ -1568,7 +1565,7 @@ def _layout_section(record: dict[str, Any]) -> list[str]:
                  "Drag from extrapolated", "Fz from extrapolated", "My from extrapolated",
                  "Failed gates"), rows),
         "",
-        ("The change with `wake_core` 0 (Fx, drag, Fz and My, the largest over the factors): "
+        ("The change of the total wrench with `wake_core` 0 (the largest over the factors): "
         + "; ".join(_change_text(record, name) for name in crafts) + "."),
         "",
         ("The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and the "
