@@ -146,7 +146,7 @@ def _wing(
     # mesh plan: one strip for each pair of sections.
     widest_m = float(np.max(segment_lengths_m(wing)))
     aspect = widest_m * chordwise / mean_chord_m(wing) * (1.0 + _ASPECT_MARGIN)
-    part_plan = PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_cosine=False)
+    part_plan = PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0)
     plan = MeshPlan(
         dt_s=step_chord_m / (chordwise * speed_ms),
         reference_speed_ms=speed_ms,

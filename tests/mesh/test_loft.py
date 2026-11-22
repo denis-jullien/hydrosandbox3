@@ -60,7 +60,7 @@ def test_reversed_faces_give_a_negative_volume_that_is_not_flipped():
 
 
 def test_loops_are_at_the_given_stations_and_follow_the_section():
-    lat = lattice(P.front_foil, hs.PartPlan(chordwise=4))
+    lat = lattice(P.front_foil, hs.PartPlan(chordwise=4, tip_inset=0.0))
     L = loft(P.front_foil, around=40, eta=lat.eta)
     loops = L.points.reshape(lat.eta.size, 40, 3)
     assert np.allclose(loops[:, 0], lat.nodes[:, -1], atol=1e-9)     # TE point of each loop on the TE of the lattice
@@ -215,3 +215,20 @@ def test_an_eta_that_leaves_out_a_bend_station_is_refused():
     flat = hs.Foil("flat", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, af), hs.Section((0.0, 0.0, 0.45), 0.10, af),
                                      hs.Section((0.0, 0.4, 0.45), 0.10, af)))
     assert loft(flat, eta=(0.0, 0.3, 1.0)).points.shape[0] == 3 * 40     # a straight station needs no loop
+
+
+def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
+    v = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    made = hs.mesh_unchecked(v, plan)
+    for part in v.lifting_parts():
+        assert plan.of(part).tip_inset == 0.25
+        lat = made.of(part)
+        assert 0.0 < lat.eta[0] and lat.eta[-1] < 1.0
+        loops = made.loft_of(part).points.reshape(lat.eta.size + 2, 40, 3)   # closed trailing edges
+        sections = loft(part, around=40).points.reshape(-1, 40, 3)          # a loop at each section
+        # The end loops are the loops of the first and the last section, leading-edge point (upper
+        # k = 0, the smallest x of the airfoil) included.
+        assert np.allclose(loops[[0, -1]], sections[[0, -1]], rtol=0.0, atol=1e-12), part.name
+        assert np.allclose(loops[[0, -1], 20], sections[[0, -1], 20], rtol=0.0, atol=1e-12)
+        assert np.allclose(loops[1:-1, 0], lat.nodes[:, -1], atol=1e-9)      # the inner loops at the lattice stations

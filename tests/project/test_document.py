@@ -113,11 +113,11 @@ def test_round_trip_of_a_pod_an_own_airfoil_and_a_fixed_turned_joint():
 def test_round_trip_of_each_record_and_of_a_changed_mesh_plan():
     v = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    changed = plan.with_(v.parts.elevator, chordwise=5, max_ring_aspect=3.0, tip_cosine=False)
+    changed = plan.with_(v.parts.elevator, chordwise=5, max_ring_aspect=3.0, tip_inset=0.1)
     doc = to_document(changed)
     back = from_document(json.loads(json.dumps(doc)))
     assert back == changed and to_document(back) == doc and back.id == changed.id != plan.id
-    assert back.of(v.parts.elevator) == hs.PartPlan(5, 3.0, False)
+    assert back.of(v.parts.elevator) == hs.PartPlan(5, 3.0, 0.1)
     assert back.declared_at == changed.declared_at and isinstance(back.plans, tuple)
     records = [v.parts.body, v.parts.front_foil.sections[1], v.parts.front_foil.flaps[0],
                v.parts.flap_port, v.parts.motor, v.parts.prop, v.parts.rudder,
@@ -189,6 +189,17 @@ def test_identity_ignores_key_order_every_declaration_site_and_the_format():
     other["parts"][1]["sections"][0]["chord_m"] = 0.1001
     assert identity(other) != identity(doc)
     assert identity({"x": -0.0}) == identity({"x": 0}) and identity({"x": 1e-12}) != identity({"x": 0})
+
+
+def test_a_plan_document_with_tip_cosine_is_refused_by_name():
+    v = hs.reference_boat()
+    plan = to_document(hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    old = copy.deepcopy(plan)
+    for _, part_plan in old["plans"]:
+        part_plan["tip_cosine"] = part_plan.pop("tip_inset")
+    with pytest.raises(UnknownKeys, match="tip_cosine") as caught:
+        from_document(old)
+    assert "tip_inset" in str(caught.value)                    # the nearest name
 
 
 def test_from_document_errors_name_the_path():
@@ -338,8 +349,9 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
     plan_doc = to_document(plan)
     del plan_doc["step_ratio_limits"]
     for _, part_plan in plan_doc["plans"]:
-        del part_plan["max_ring_aspect"], part_plan["tip_cosine"]
+        del part_plan["max_ring_aspect"], part_plan["tip_inset"]
     assert from_document(plan_doc) == plan and identity(plan_doc) == plan.id
+    assert {p.tip_inset for p in from_document(plan_doc).part_plans().values()} == {0.25}
     required = copy.deepcopy(doc); del required["parts"][1]["sections"][0]["chord_m"]
     with pytest.raises(MissingKeys, match=r"sections\[0\]: missing field\(s\) chord_m"):
         from_document(required)
@@ -423,7 +435,7 @@ def test_compare_gives_no_line_for_a_missing_field_at_its_default():
     short_plan = copy.deepcopy(plan)
     del short_plan["step_ratio_limits"]
     for _, part_plan in short_plan["plans"]:
-        del part_plan["tip_cosine"]
+        del part_plan["tip_inset"]
     assert identity(short_plan) == identity(plan) and compare(plan, short_plan) == []
     other_format = {**doc, "format": FORMAT_VERSION + 1}         # the top-level format is not in the identity
     assert identity(other_format) == identity(doc) and compare(doc, other_format) == []

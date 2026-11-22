@@ -156,7 +156,7 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
                                       hs.Section((le_x_m, half_m, 0.0), chord_m, AF)))
     vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
     aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
-    part_plan = hs.PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_cosine=False)
+    part_plan = hs.PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0)
     plan = hs.MeshPlan(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
                        speed_range_ms=(speed_ms * (1.0 - 1e-6), speed_ms * (1.0 + 1e-6)),
                        plans=(("plate", part_plan),))

@@ -19,11 +19,14 @@ def test_describe_needs_no_mesh_and_reports_the_step_ratio():
     row = next(r for r in doc["plan"] if r["part"] == "front_foil")
     assert row["chordwise"] == 4
     lo, hi = row["step_ratio"]
-    # Mean trailing ring chord 0.0302 m on the cambered mean line (0.03 m in planform): 0.663 and
-    # 1.657. Assertion changed by ruling of the coordinator (task 13).
+    # Mean trailing ring chord 0.0305 m on the cambered mean line: 0.6565 and 1.641. In planform
+    # it is 0.0303 m: the chord goes from 0.10 m (tip) to 0.14 m (root), and the lattice leaves out
+    # a free tip width of a quarter strip (0.1 / 4.25 m) at each tip. Assertion changed by ruling
+    # of the coordinator (task 13).
     chord = mean_trailing_ring_chord_m(lattice(v.parts.front_foil, plan.of(v.parts.front_foil)))
     assert abs(lo - 4.0 * 0.005 / chord) < 1e-9 and abs(hi - 10.0 * 0.005 / chord) < 1e-9
-    assert abs(lo - 4.0 * 0.005 / 0.03) < 0.01 and abs(hi - 10.0 * 0.005 / 0.03) < 0.02
+    planform = (0.10 + 0.04 * 0.5 * (1.0 + 0.25 / 4.25)) / 4
+    assert abs(lo - 4.0 * 0.005 / planform) < 0.01 and abs(hi - 10.0 * 0.005 / planform) < 0.02
     assert hs.describe(v).document()["plan"] is None
 
 
@@ -93,7 +96,7 @@ def test_describe_text_has_the_tables_the_tree_and_the_plan():
     assert "flap_port_cmd  rad    -0.35 to 0.35  flap_port" in text
     assert "motor_cmd      rev/s  0 to 100       motor" in text
     assert "signals (9):" in text and "motor.speed      rev/s" in text
-    assert "step ratio limits 0.5 to 2" in text and "0.6629 and 1.657" in text
+    assert "step ratio limits 0.5 to 2" in text and "0.6565 and 1.641" in text
     assert hs.describe(v).text().endswith("mesh plan: none")
 
 

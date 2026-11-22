@@ -83,4 +83,4 @@ def test_example_prints_parts_controls_and_tree(capsys: pytest.CaptureFixture[st
     out = capsys.readouterr().out
     assert "vessel: reference" in out and "parts (11):" in out and "controls (5):" in out
     assert "aft_rake: revolute" in out and "aft_yaw: revolute" in out
-    assert "mesh plan " in out and "dt_s 0.005" in out and "front_foil   4          12" in out
+    assert "mesh plan " in out and "dt_s 0.005" in out and "front_foil   4          8" in out

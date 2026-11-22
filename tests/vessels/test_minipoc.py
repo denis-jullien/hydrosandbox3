@@ -236,7 +236,7 @@ def test_the_craft_is_symmetric(made, saved):
         # The camber line of StrutSec is -1.32e-7 of the chord at x/c = 1/3. The normal of a ring
         # is the normal of the aft half of its panel (design 19.11, item 1b), so the first ring
         # takes this camber over a sixth of the chord: n_x = 6 x 1.32e-7 = 7.9e-7 on each side,
-        # with the same sign (it was 4.0e-7, over the whole panel, before 19.11).
+        # with the same sign.
         assert np.allclose(mirrored(stbd.normals)[..., 1:], -port.normals[..., 1:], atol=1e-9)
         assert np.allclose(mirrored(stbd.normals), -port.normals, atol=2e-6)
     port, stbd = made.of(p.elevator_port), made.of(p.elevator_stbd)  # port to starboard

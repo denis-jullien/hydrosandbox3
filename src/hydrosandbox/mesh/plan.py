@@ -24,6 +24,7 @@ from hydrosandbox._checks import (
     check_items,
     check_positive,
     check_range,
+    check_real,
     check_type,
     owner_text,
     refused,
@@ -37,6 +38,12 @@ _CHORDWISE_LIMITS = (2, 12)
 """Smallest and largest chordwise count that `MeshPlan.for_vessel` gives. A first setting of a
 mesh guard, not physics, with no source in the corpus: 2 is the least count for a hinge on a
 ring edge (and the `chordwise_min` gate), 12 keeps a real-time mesh small. Stage 2 sets them."""
+
+TIP_INSET = 0.25
+"""The default free tip width over the strip width (`PartPlan.tip_inset`). `walree1999` §2.5,
+after Hough 1976: "the optimum free tip width is a quarter of the vortex element width when the
+vortex elements have a constant width". Design 19.11, item 1a. The rule of the strips is in
+`hydrosandbox.mesh.lattice`."""
 
 
 # Span geometry of a lifting part
@@ -94,12 +101,16 @@ class PartPlan:
     - `max_ring_aspect`: the widest ring of a span segment is not wider than this times the
       mean ring chord of the part (the mean chord over `chordwise`). The default 4.0 is a first
       setting of a mesh guard, not physics, with no source in the corpus; stage 2 sets it.
-    - `tip_cosine`: cosine spacing toward a free tip (the first and the last section).
+    - `tip_inset`: the free tip width over the strip width, from 0 to below 1. At each free tip
+      (the first and the last section) the outermost ring edge is `tip_inset` strip widths
+      inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
+      `walree1999` §2.5; 0 gives no inset. The source changes the free tip width to put the
+      trailing vortex lines of two foils in line; only 0.25 has a source as a value.
     """
 
     chordwise: int
     max_ring_aspect: float = 4.0
-    tip_cosine: bool = True
+    tip_inset: float = TIP_INSET
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -113,7 +124,17 @@ class PartPlan:
         object.__setattr__(self, "chordwise", int(count))
         aspect = check_positive(owner, "max_ring_aspect", self.max_ring_aspect, site)
         object.__setattr__(self, "max_ring_aspect", aspect)
-        check_type(owner, "tip_cosine", self.tip_cosine, bool, site)
+        inset = check_real(owner, "tip_inset", self.tip_inset, site)
+        if not 0.0 <= inset < 1.0:
+            raise refused(
+                owner,
+                f"tip_inset={inset:g}: tip_inset is the free tip width over the strip width: 0 "
+                "for no inset, 0.25 from walree1999 §2.5, below 1",
+                site,
+                field="tip_inset",
+                value=inset,
+            )
+        object.__setattr__(self, "tip_inset", inset)
 
 
 @dataclass(frozen=True)
@@ -228,7 +249,7 @@ class MeshPlan:
         *,
         chordwise: int | None = None,
         max_ring_aspect: float | None = None,
-        tip_cosine: bool | None = None,
+        tip_inset: float | None = None,
     ) -> MeshPlan:
         """A copy of this plan with the given values changed in the plan of `part`."""
         site = caller_site()
@@ -236,7 +257,7 @@ class MeshPlan:
         new = PartPlan(
             chordwise=old.chordwise if chordwise is None else chordwise,
             max_ring_aspect=old.max_ring_aspect if max_ring_aspect is None else max_ring_aspect,
-            tip_cosine=old.tip_cosine if tip_cosine is None else tip_cosine,
+            tip_inset=old.tip_inset if tip_inset is None else tip_inset,
             declared_at=site,
         )
         plans = tuple(
@@ -250,8 +271,8 @@ class MeshPlan:
             f"speed_range_ms=({self.speed_range_ms[0]:g}, {self.speed_range_ms[1]:g}), "
             f"step_ratio_limits=({self.step_ratio_limits[0]:g}, {self.step_ratio_limits[1]:g})"
         )
-        rows = [("part", "chordwise", "max_ring_aspect", "tip_cosine")] + [
-            (name, str(plan.chordwise), f"{plan.max_ring_aspect:g}", str(plan.tip_cosine))
+        rows = [("part", "chordwise", "max_ring_aspect", "tip_inset")] + [
+            (name, str(plan.chordwise), f"{plan.max_ring_aspect:g}", f"{plan.tip_inset:g}")
             for name, plan in self.plans
         ]
         widths = [max(len(row[k]) for row in rows) for k in range(4)]

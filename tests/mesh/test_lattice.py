@@ -5,6 +5,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.lattice import lattice
+from hydrosandbox.mesh.stations import mean_surface
 
 V = hs.reference_boat(); P = V.parts
 
@@ -23,7 +24,7 @@ def test_flap_rings_and_span_breaks():
     assert (lat.flap[:, ~aft] == -1).all()
 
 def test_rings_and_collocation_points_follow_the_quarter_and_three_quarter_rule():
-    lat = lattice(P.front_strut, hs.PartPlan(chordwise=4, tip_cosine=False))   # chord 0.10, LE at x = -0.01
+    lat = lattice(P.front_strut, hs.PartPlan(chordwise=4, tip_inset=0.0))   # chord 0.10, LE at x = -0.01
     panel = 0.10 / 4
     assert np.allclose(lat.nodes[0, :, 0], -0.01 - panel * np.arange(5))
     assert np.allclose(lat.ring_nodes[0, :, 0], lat.nodes[0, :, 0] - 0.25 * panel)
@@ -37,11 +38,10 @@ def test_normals_point_to_the_upper_side_and_nodes_are_on_the_camber_line():
     camber = P.front_foil.sections[1].airfoil.camber(lat.x_over_c) * 0.14
     assert np.allclose(lat.nodes[root, :, 2], 0.45 - camber, atol=1e-9)
 
-def test_ring_aspect_is_limited_and_tips_are_refined():
+def test_ring_aspect_is_limited():
     lat = lattice(P.elevator, hs.PartPlan(chordwise=3, max_ring_aspect=2.0))
     widths = np.diff(lat.eta) * 0.44
     assert widths.max() <= 2.0 * (0.08 / 3) + 1e-12
-    assert widths[0] < widths[len(widths) // 2]                 # half-cosine toward the free tip
 
 
 # Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
@@ -77,7 +77,7 @@ def test_a_foil_listed_from_starboard_to_port_has_its_upper_side_down():
 
 def test_the_camber_is_the_blend_of_the_two_sections():
     af = hs.Airfoil.naca4("4412")
-    lat = lattice(flat(airfoils=(af, AF)), hs.PartPlan(chordwise=4, tip_cosine=False))
+    lat = lattice(flat(airfoils=(af, AF)), hs.PartPlan(chordwise=4, tip_inset=0.0))
     assert lat.eta.size > 4
     blend = (1.0 - lat.eta)[:, None] * af.camber(lat.x_over_c)[None, :]   # one segment: t is eta
     assert np.allclose(lat.nodes[:, :, 2], 0.45 - 0.10 * blend, atol=1e-9)
@@ -111,22 +111,6 @@ def test_a_section_on_the_previous_leading_edge_is_refused():
         lattice(foil, hs.PartPlan(chordwise=4))
 
 
-def test_the_ring_count_of_a_segment_is_the_smallest_that_meets_the_aspect_limit():
-    lat = lattice(P.elevator, hs.PartPlan(chordwise=3, max_ring_aspect=2.0))
-    rings = int(np.sum(lat.eta < 0.5 - 1e-9))                  # rings from the port tip to the middle section
-    assert rings == 7 and 0.22 * np.sin(np.pi / (2 * (rings - 1))) > 2.0 * (0.08 / 3)
-    widths = np.diff(lat.eta)
-    assert np.allclose(widths, widths[::-1])                   # half-cosine toward each free tip
-
-
-def test_tip_spacing_full_cosine_and_uniform():
-    lat = lattice(P.rudder, hs.PartPlan(chordwise=3))          # one segment: a free end at each side
-    widths = np.diff(lat.eta)
-    assert np.allclose(widths, widths[::-1]) and widths[0] < widths[len(widths) // 2]
-    uniform = lattice(P.rudder, hs.PartPlan(chordwise=3, tip_cosine=False))
-    assert np.allclose(np.diff(uniform.eta), 1.0 / (uniform.eta.size - 1))
-
-
 def test_ring_nodes_follow_the_cambered_panel_and_the_last_ring_passes_the_trailing_edge():
     lat = lattice(P.front_foil, hs.PartPlan(chordwise=4))
     along = np.diff(lat.nodes, axis=1)
@@ -139,7 +123,8 @@ def test_ring_nodes_follow_the_cambered_panel_and_the_last_ring_passes_the_trail
 def test_a_part_on_a_moving_frame_keeps_body_coordinates_at_zero_angle_and_arrays_are_read_only():
     lat = lattice(P.elevator, hs.PartPlan(chordwise=3))
     assert lat.part == "elevator" and np.allclose(lat.nodes[:, 0, 0], -0.85)
-    assert np.allclose(lat.nodes[[0, -1], 0, 1], [-0.22, 0.22])
+    inset = 0.25 * 0.22 / 2.25                                  # 2 strips in each half: 0.22 / 2.25 m wide
+    assert np.allclose(lat.nodes[[0, -1], 0, 1], [-0.22 + inset, 0.22 - inset])
     for array in (lat.nodes, lat.ring_nodes, lat.collocation, lat.normals, lat.flap, lat.eta, lat.x_over_c):
         with pytest.raises(ValueError, match="read-only"):
             array[...] = 0
@@ -201,7 +186,7 @@ def test_a_span_in_the_wrong_unit_gives_an_error_at_once(half_span_m):
 def test_a_very_small_ring_aspect_gives_the_strip_limit_error():
     with pytest.raises(InvalidDefinition, match="the limit is 2000 strips"):
         lattice(flat(), hs.PartPlan(chordwise=4, max_ring_aspect=0.001))
-    lat = lattice(flat(), hs.PartPlan(chordwise=4, max_ring_aspect=0.02, tip_cosine=False))
+    lat = lattice(flat(), hs.PartPlan(chordwise=4, max_ring_aspect=0.02, tip_inset=0.0))
     assert 1600 <= lat.eta.size - 1 <= 1601                     # 0.8 m / (0.02 x 0.1 / 4 m), round-off
 
 
@@ -210,7 +195,7 @@ def test_a_very_small_ring_aspect_gives_the_strip_limit_error():
 def test_a_swept_foil_by_value_at_one_ring():
     swept = hs.Foil("swept", sections=(hs.Section((0.0, 0.0, 0.45), 0.10, AF),
                                        hs.Section((-0.2, 0.4, 0.45), 0.10, AF)))   # tip 0.2 m aft
-    lat = lattice(swept, hs.PartPlan(chordwise=4, tip_cosine=False))
+    lat = lattice(swept, hs.PartPlan(chordwise=4, tip_inset=0.0))
     assert np.allclose(lat.eta, np.arange(6) / 5)                  # 0.447 m / 0.1 m: 5 strips
     assert np.allclose(lat.nodes[1, 2], [-0.09, 0.08, 0.45])       # LE (-0.04, 0.08), 2 panels of 0.025 aft
     assert np.allclose(lat.ring_nodes[1, 2], [-0.09625, 0.08, 0.45])   # a quarter panel aft
@@ -234,7 +219,6 @@ def parabolic(f, points=401):
 
 def panel_normals(lat, part):
     """The unit diagonal normal of each whole panel, turned to the upper side: the stage 1 rule."""
-    from hydrosandbox.mesh.stations import mean_surface
     n = lat.nodes
     normals = np.cross(n[1:, 1:] - n[:-1, :-1], n[1:, :-1] - n[:-1, 1:])
     normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
@@ -292,3 +276,114 @@ def test_normals_of_a_flat_untwisted_part_do_not_change():
     lat = lattice(P.front_strut, hs.PartPlan(chordwise=4))
     whole = panel_normals(lat, P.front_strut)[0]
     assert np.allclose(lat.normals, whole, rtol=0.0, atol=1e-12)
+
+
+def aft_half_normals(lat, part):
+    """The rule of item 1b written out again: the unit diagonal normal of the quadrilateral on
+    the mean surface at the middle and at the aft edge of each panel, on the upper side."""
+    half = mean_surface(part, lat.eta, 0.5 * (lat.x_over_c[:-1] + lat.x_over_c[1:]))[0]
+    n = lat.nodes
+    normals = np.cross(n[1:, 1:] - half[:-1], half[1:] - n[:-1, 1:])
+    normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
+    upper = mean_surface(part, lat.eta, lat.x_over_c)[1]
+    upper = 0.5 * (upper[:-1] + upper[1:])[:, None, :]
+    return normals * np.where(np.sum(normals * upper, -1, keepdims=True) < 0.0, -1.0, 1.0), upper
+
+
+def test_normals_on_the_two_sides_of_a_flap_hinge_follow_the_aft_half_rule():
+    af = parabolic(F)
+    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.7, eta_from=0.0, eta_to=1.0)
+    part = flat(airfoils=(af, af), flaps=(flap,))
+    lat = lattice(part, hs.PartPlan(chordwise=5))
+    h = lat.hinge_index
+    assert lat.x_over_c[h] == 0.7 and 0 < h < 5
+    expected, upper = aft_half_normals(lat, part)
+    fore, aft = lat.normals[:, h - 1], lat.normals[:, h]       # the rings in front of and behind the hinge
+    assert np.allclose(fore, expected[:, h - 1], rtol=0.0, atol=1e-12)
+    assert np.allclose(aft, expected[:, h], rtol=0.0, atol=1e-12)
+    # The slope at each collocation point: s = 4 f (1 - 2 x_c) (see the test above).
+    x_c = lat.x_over_c[:-1] + 0.75 * np.diff(lat.x_over_c)
+    s = 4 * F * (1 - 2 * x_c[[h - 1, h]])
+    assert np.allclose(fore[:, 0], s[0] / np.sqrt(1 + s[0] ** 2), atol=2e-5)
+    assert np.allclose(aft[:, 0], s[1] / np.sqrt(1 + s[1] ** 2), atol=2e-5)
+    assert (np.sum(lat.normals * upper, -1) > 0).all()
+
+
+def test_normals_on_the_two_sides_of_a_bend_are_unit_and_on_the_upper_side():
+    af = parabolic(F)
+    kink = (hs.Section((0.0, -0.4, 0.45), 0.10, af), hs.Section((0.0, 0.0, 0.45), 0.10, af),
+            hs.Section((0.0, 0.3, 0.15), 0.10, af))              # 45 degrees up at y = 0
+    part = hs.Foil("kinked", sections=kink)
+    lat = lattice(part, hs.PartPlan(chordwise=4))
+    bend = int(np.argmin(np.abs(lat.eta - 0.4 / (0.4 + 0.3 * np.sqrt(2.0)))))
+    assert np.isclose(lat.nodes[bend, 0, 1], 0.0, atol=1e-12)  # the bend is a ring edge
+    expected, upper = aft_half_normals(lat, part)
+    assert np.allclose(lat.normals, expected, rtol=0.0, atol=1e-12)
+    assert np.allclose(np.linalg.norm(lat.normals, axis=-1), 1.0, rtol=0.0, atol=1e-12)
+    assert (np.sum(lat.normals * upper, -1) > 0).all()
+    inboard, outboard = lat.normals[bend - 1], lat.normals[bend]
+    assert (inboard[:, 2] < -0.99).all()                        # the flat half: up is -z
+    assert np.allclose(outboard[:, 1] / outboard[:, 2], 1.0, atol=1e-3)  # the 45-degree half: (0, -1, -1) / sqrt 2
+
+
+# Design 19.11, item 1a: strips of one width in each segment, with a free tip width of
+# `tip_inset` strips at each free tip (walree1999 §2.5, after Hough 1976).
+
+def test_one_segment_two_free_tips():
+    part = flat(y=(-0.5, 0.5))                                  # span 1.0 m, chord 0.1 m
+    # 4 rings of 0.025 m along the chord; aspect 5: widest strip 0.125 m. 8 strips: 1 / 8.5 m.
+    lat = lattice(part, hs.PartPlan(chordwise=4, max_ring_aspect=5.0))
+    assert np.allclose(lat.eta, (0.25 + np.arange(9)) / 8.5, rtol=0.0, atol=1e-12)
+    assert np.allclose(np.diff(lat.nodes[:, 0, 1]), 1.0 / 8.5, rtol=0.0, atol=1e-12)
+    assert np.isclose(lat.nodes[0, 0, 1] - (-0.5), 0.25 / 8.5, rtol=0.0, atol=1e-12)
+    assert np.isclose(0.5 - lat.nodes[-1, 0, 1], 0.25 / 8.5, rtol=0.0, atol=1e-12)
+
+
+def test_one_strip_two_free_tips():
+    lat = lattice(flat(y=(-0.5, 0.5)), hs.PartPlan(chordwise=4, max_ring_aspect=100.0))
+    assert np.allclose(lat.eta, [0.25 / 1.5, 1.25 / 1.5], rtol=0.0, atol=1e-12)
+
+
+def test_tip_inset_zero_gives_equal_strips_to_the_tips():
+    lat = lattice(flat(y=(-0.5, 0.5)), hs.PartPlan(chordwise=4, max_ring_aspect=5.0, tip_inset=0.0))
+    assert np.allclose(lat.eta, np.linspace(0.0, 1.0, 9), rtol=0.0, atol=1e-12)
+
+
+def test_three_segments():
+    sections = tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (0.0, 0.2, 0.7, 1.0))
+    lat = lattice(hs.Foil("three", sections=sections), hs.PartPlan(chordwise=4))   # widest 0.1 m
+    y = lat.nodes[:, 0, 1]
+    assert np.isclose(y, 0.2, rtol=0.0, atol=1e-12).sum() == 1
+    assert np.isclose(y, 0.7, rtol=0.0, atol=1e-12).sum() == 1
+    first, middle, last = y[y <= 0.2 + 1e-12], y[(y >= 0.2 - 1e-12) & (y <= 0.7 + 1e-12)], y[y >= 0.7 - 1e-12]
+    # Middle (0.5 m, no free tip): 5 strips of 0.1 m. First (0.2 m, one free tip): 0.2 / 2.25 m
+    # (2 strips; 1 strip gives 0.2 / 1.25 = 0.16 m). Last (0.3 m): 0.3 / 3.25 m (2 gives 0.109 m).
+    assert np.allclose(np.diff(middle), 0.5 / 5, rtol=0.0, atol=1e-12)
+    assert np.allclose(np.diff(first), 0.2 / 2.25, rtol=0.0, atol=1e-12) and first.size == 3
+    assert np.allclose(np.diff(last), 0.3 / 3.25, rtol=0.0, atol=1e-12) and last.size == 4
+    assert np.isclose(first[0], 0.25 * 0.2 / 2.25, rtol=0.0, atol=1e-12)
+    assert np.isclose(1.0 - last[-1], 0.25 * 0.3 / 3.25, rtol=0.0, atol=1e-12)
+    assert np.allclose(lat.eta * 1.0, y, rtol=0.0, atol=1e-12)  # a straight part: eta is y over 1 m
+
+
+def test_flap_to_the_tip():
+    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.7, eta_from=0.5, eta_to=1.0)
+    lat = lattice(flat(flaps=(flap,)), hs.PartPlan(chordwise=5))
+    assert 0.0 < lat.eta[0] and lat.eta[-1] < 1.0 and np.isclose(lat.eta, 0.5, rtol=0.0, atol=1e-12).any()
+    mid = 0.5 * (lat.eta[:-1] + lat.eta[1:])
+    aft = 0.5 * (lat.x_over_c[:-1] + lat.x_over_c[1:]) > 0.7
+    assert (lat.flap[np.ix_(mid > 0.5, aft)] == 0).all() and (mid > 0.5)[-1]
+    assert (lat.flap[mid < 0.5] == -1).all() and (lat.flap[:, ~aft] == -1).all()
+
+
+@pytest.mark.parametrize("aspect", [0.7, 1.3, 2.0, 3.1, 4.6])
+def test_strip_count_is_the_smallest_within_the_aspect_limit(aspect):
+    sections = tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (-0.5, 0.1, 0.5))
+    lat = lattice(hs.Foil("two", sections=sections), hs.PartPlan(chordwise=4, max_ring_aspect=aspect))
+    widest = aspect * 0.10 / 4
+    y = lat.nodes[:, 0, 1]
+    assert np.diff(y).max() <= widest * (1.0 + 1e-12)
+    for length, inside in ((0.6, y <= 0.1 + 1e-12), (0.4, y >= 0.1 - 1e-12)):
+        count = int(np.sum(inside)) - 1                              # the strips of the segment
+        assert np.allclose(np.diff(y[inside]), length / (count + 0.25), rtol=0.0, atol=1e-12)
+        assert count == 1 or length / (count - 1 + 0.25) > widest      # one strip less is too wide

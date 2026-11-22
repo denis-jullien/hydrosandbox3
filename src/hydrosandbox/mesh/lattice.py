@@ -14,22 +14,26 @@ the trailing edge.
 Normal of a ring (`katz1991` §11.1.1, Eq. (11.3); `walree1999` eq. 2.53): the normal of the mean
 surface at the collocation point. It is the diagonal normal of the aft half of the panel: the
 quadrilateral with its corners on the mean surface at the middle and at the aft edge of the
-panel, on the two strip edges. The centre of this quadrilateral is the collocation point, so the
-normal is a centred difference of the mean surface about that point; it gives the exact slope of
-a parabolic camber line. The normal of the flat panel has the slope at the middle of the panel:
-for a parabolic camber line of camber `f/c` and `N` chordwise rings, the two normals differ by
-`2 (f/c) / N` radians at most. The one normal array is also the direction of the unsteady force
-term `rho dGamma/dt A n` (design 9.2).
+panel, on the two strip edges. The centre of this quadrilateral has the chord and span position of
+the collocation point, so the normal is a centred difference of the mean surface about that point;
+it gives the exact slope of a parabolic camber line. The normal of the flat panel has the slope at
+the middle of the panel: for a parabolic camber line of camber `f/c` and `N` chordwise rings, the
+two normals differ by `2 (f/c) / N` radians at most. The one normal array is also the direction of
+the unsteady force term `rho dGamma/dt A n` (design 9.2).
 
 Chordwise edges: uniform, as `walree1999` §5.2 ties the time step to the chordwise panel. With
 flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to the hinge and
 `N - n_fore` uniform panels from the hinge to the trailing edge.
 
-Spanwise edges: break points at the sections and at the flap ends. A segment between two break
-points gets the smallest ring count, 1 or more, for which its widest ring is not wider than
-`max_ring_aspect` times the mean ring chord of the part. With `tip_cosine`, a segment with a
-free tip (the first or the last section) at one end has half-cosine spacing, fine toward the
-tip; a segment with a free tip at each end has full cosine spacing.
+Spanwise edges (`walree1999` §2.5, after Hough 1976; design 19.11, item 1a): break points at the
+sections and at the flap ends. Each end of the part (`eta` 0 and 1, the first and the last
+section) is a free tip. In each segment between two break points the strips have one width. A
+segment of length `L` with `n` strips and `t` free tips (0, 1 or 2) has the strip width
+`w = L / (n + t * tip_inset)`; `n` is the smallest count, 1 or more, for which `w` is not wider
+than `max_ring_aspect` times the mean ring chord of the part. At a free tip the outermost ring
+edge is `tip_inset * w` inside the tip: the free tip width of the source. A break point inside
+the span is a ring edge. An end at a junction (the foot of a strut on a foil) is also a free tip:
+the inset opens a gap of `tip_inset` strips there (design 19.11, item 1a, limits).
 """
 
 from __future__ import annotations
@@ -86,7 +90,8 @@ class LatticeMesh:
       term. For a parabolic camber line it differs from the flat-panel normal by
       `2 (f/c) / N` radians at most, with `N` chordwise rings.
     - `flap` (n_span, n_chord): -1, or the index of the flap in `part.flaps`.
-    - `eta` (n_span + 1,): span stations, fractions of the span length.
+    - `eta` (n_span + 1,): span stations of the ring edges, fractions of the span length. With
+      a `tip_inset` above 0 the first is above 0 and the last is below 1 (module docstring).
     - `x_over_c` (n_chord + 1,): chordwise stations, fractions of the chord.
     - `hinge_index`: the chordwise node index of the hinge line (`x_over_c[hinge_index]` is the
       hinge), or -1 for a part with no flap.
@@ -194,23 +199,24 @@ def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDA
     breaks.sort()
     mean_m = mean_chord_m(part)
     widest_m = plan.max_ring_aspect * mean_m / plan.chordwise
+    inset = plan.tip_inset
+    # (start, end, free tip width at the start, at the end), in strip widths.
     segments = [
-        (start, end, plan.tip_cosine and start == 0.0, plan.tip_cosine and end == 1.0)
+        (start, end, inset if start == 0.0 else 0.0, inset if end == 1.0 else 0.0)
         for start, end in pairwise(breaks)
     ]
     estimates = [
-        _strip_estimate(widest_m / ((end - start) * span_m), fine_start, fine_end)
-        for start, end, fine_start, fine_end in segments
+        _strip_estimate((end - start) * span_m / widest_m - fore - aft)
+        for start, end, fore, aft in segments
     ]
     # The estimates can be high by round-off; a sum far above the limit needs no exact count.
-    spacings: list[NDArray[np.float64]] = []
+    counts: list[int] = []
     if sum(estimates) <= STRIP_LIMIT + 4 * len(segments):
-        for (start, end, fine_start, fine_end), estimate in zip(segments, estimates, strict=True):
-            count = int(estimate)
-            spacings.append(
-                _segment_spacing(count, end - start, span_m, widest_m, fine_start, fine_end)
-            )
-    needed = sum(estimates) if not spacings else sum(spacing.size - 1 for spacing in spacings)
+        counts = [
+            _strip_count(int(estimate), (end - start) * span_m, widest_m, fore + aft)
+            for (start, end, fore, aft), estimate in zip(segments, estimates, strict=True)
+        ]
+    needed = sum(counts) if counts else sum(estimates)
     if needed > STRIP_LIMIT:
         raise refused(
             part_owner(part),
@@ -224,52 +230,34 @@ def _spanwise(part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]) -> NDA
             strips=needed,
             limit=STRIP_LIMIT,
         )
-    eta = [0.0]
-    for (start, end, _, _), spacing in zip(segments, spacings, strict=True):
-        eta += [start + (end - start) * float(t) for t in spacing[1:]]
-    eta[-1] = 1.0
+    eta: list[float] = []
+    for (start, end, fore, aft), count in zip(segments, counts, strict=True):
+        edges = start + (end - start) * (fore + np.arange(count + 1)) / (count + fore + aft)
+        if fore == 0.0:
+            edges[0] = start  # a break point stays exactly on its value
+        if aft == 0.0:
+            edges[-1] = end
+        eta += [float(value) for value in (edges if not eta else edges[1:])]
     return np.array(eta, dtype=np.float64)
 
 
-def _segment_spacing(
-    estimate: int, share: float, span_m: float, widest_m: float, fine_start: bool, fine_end: bool
-) -> NDArray[np.float64]:
-    """The spacing of the smallest ring count whose widest ring is not wider than `widest_m`.
+def _strip_count(estimate: int, length_m: float, widest_m: float, free: float) -> int:
+    """The smallest strip count, 1 or more, for which the strip width `length_m / (count + free)`
+    is not wider than `widest_m`. `free` is the sum of the free tip widths of the segment, in
+    strip widths.
 
-    The widest ring falls as the count grows, so the smallest count is the first one that
-    meets the limit in a short window around the estimate.
+    The width falls as the count grows, so the smallest count is the first one that meets the
+    limit in a short window around the estimate.
     """
-    spacing = _spacing(1, fine_start, fine_end)
-    for count in range(max(1, estimate - 2), estimate + 4):
-        spacing = _spacing(count, fine_start, fine_end)
-        if float(np.max(np.diff(spacing))) * share * span_m <= widest_m:
-            break
-    return spacing
+    count = max(1, estimate - 2)
+    while count < estimate + 3 and length_m / (count + free) > widest_m:
+        count += 1
+    return count
 
 
-def _strip_estimate(ratio: float, fine_start: bool, fine_end: bool) -> float:
-    """The ring count for which the widest ring of `_spacing` is `ratio` of the segment, rounded
-    up: uniform `1 / n`; half-cosine and full cosine `sin(pi / (2 n))` (full cosine with an
-    even count: `sin(pi / n) / 2`, a little smaller). A float, so that a units error gives a
+def _strip_estimate(strips: float) -> float:
+    """The strip count `strips` rounded up, 1 or more. A float, so that a units error gives a
     large number and not an overflow."""
-    if ratio >= 1.0:
+    if not strips > 1.0:
         return 1.0
-    ratio = max(ratio, 1e-300)  # no division by a number that underflows
-    if fine_start or fine_end:
-        return float(math.ceil(math.pi / (2.0 * math.asin(ratio))))
-    return float(math.ceil(1.0 / ratio))
-
-
-def _spacing(count: int, fine_start: bool, fine_end: bool) -> NDArray[np.float64]:
-    """`count + 1` points from 0 to 1: uniform, half-cosine fine at one end, or full cosine."""
-    k = np.arange(count + 1) / count
-    if fine_start and fine_end:
-        points = 0.5 * (1.0 - np.cos(math.pi * k))
-    elif fine_start:
-        points = 1.0 - np.cos(0.5 * math.pi * k)
-    elif fine_end:
-        points = np.sin(0.5 * math.pi * k)
-    else:
-        points = k
-    points[0], points[-1] = 0.0, 1.0
-    return points
+    return float(math.ceil(strips)) if math.isfinite(strips) else math.inf

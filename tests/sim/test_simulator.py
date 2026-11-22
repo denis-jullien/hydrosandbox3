@@ -141,8 +141,10 @@ def test_fields_of_a_settled_result_are_the_steady_rings_and_the_straight_wake()
     assert fields.wake_corners.shape == (len(lay.te_ring), 4, 3)
     np.testing.assert_array_equal(fields.wake_gamma, fields.gamma[lay.te_ring])
     assert fields.part_names == lay.part_names
-    # 100 spans of the front foil (0.8 m), along the onset flow -x
-    np.testing.assert_allclose(fields.wake_corners[:, 2] - fields.wake_corners[:, 1], [[-80.0, 0.0, 0.0]] * len(lay.te_ring))
+    # 100 spans of the lattice of the front foil, along the onset flow -x. The foil is 0.8 m; each
+    # half has 4 strips of 0.4 / 4.25 m and the lattice ends a quarter strip inside each tip.
+    span = 0.8 - 2 * 0.25 * 0.4 / 4.25
+    np.testing.assert_allclose(fields.wake_corners[:, 2] - fields.wake_corners[:, 1], [[-100 * span, 0.0, 0.0]] * len(lay.te_ring))
     with pytest.raises(ValueError, match="read-only"):
         fields.gamma[0] = 1.0
 
@@ -279,9 +281,11 @@ def test_the_default_wake_of_the_reference_boat_reaches_two_spans_behind_the_las
     # Design 9.3: "a resolved wake of 1.5 to 2 spans behind the last surface". The reference boat
     # at zero joint angles: the foremost trailing edge is the strut, x = -0.01 - 0.10 = -0.11 m;
     # the aftmost are the elevator and the rudder, x = -0.85 - 0.08 = -0.93 m; the largest span
-    # is the front foil, 0.8 m. Default: 0.82 + 2 * 0.8 = 2.42 m.
+    # is the lattice of the front foil: 0.8 m less a free tip width of a quarter strip
+    # (0.4 / 4.25 m) at each tip, 0.7529 m. Default: 0.82 + 2 * 0.7529 = 2.3259 m.
     sim, _ = _reference_sim()
-    assert simulator.default_wake_length_m(sim.layout) == pytest.approx(0.82 + 2.0 * 0.8, rel=1e-12)
+    span = 0.8 - 2 * 0.25 * 0.4 / 4.25
+    assert simulator.default_wake_length_m(sim.layout) == pytest.approx(0.82 + 2.0 * span, rel=1e-12)
 
 
 def test_the_default_wake_of_a_single_wing_is_two_spans():

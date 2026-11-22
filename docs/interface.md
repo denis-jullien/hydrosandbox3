@@ -92,13 +92,13 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property id: str`
   - `def part_plans(self) -> Mapping[str, PartPlan]`
   - `def of(self, part: LiftingPart) -> PartPlan`
-  - `def with_(self, part: LiftingPart, *, chordwise: int | None = None, max_ring_aspect: float | None = None, tip_cosine: bool | None = None) -> MeshPlan`
+  - `def with_(self, part: LiftingPart, *, chordwise: int | None = None, max_ring_aspect: float | None = None, tip_inset: float | None = None) -> MeshPlan`
 - `class MissingKeys(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Part`: Union, `Servo | Shaft | Foil | Strut | Pod | Propeller | RigidBody | PointMass | HeightRadar`
 - `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
-- `class PartPlan(chordwise: int, max_ring_aspect: float = 4.0, tip_cosine: bool = True, declared_at: str = <factory>)`
+- `class PartPlan(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, declared_at: str = <factory>)`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class Pose(rotation: NDArray[np.float64], position_m: NDArray[np.float64])`

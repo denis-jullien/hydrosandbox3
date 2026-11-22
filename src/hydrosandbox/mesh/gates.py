@@ -258,12 +258,13 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResu
     )
 
 
-def ring_min_width(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResult:
+def ring_min_width(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part.
 
     The message names the cause of a narrow strip: two break points of the definition (section
-    stations or flap ends) that are too close, a ring of the tip-cosine spacing of the plan, or a
-    ring of the uniform spacing of a segment.
+    stations or flap ends) that are too close, or a ring of the uniform spacing of a segment. A
+    station is on a break point only by its value: the inset stations next to a free tip are not
+    break points.
     """
     widths = ring_widths_m(lat)
     strip = int(np.unravel_index(int(np.argmin(widths)), widths.shape)[0])
@@ -277,17 +278,10 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateR
     message = f"narrowest ring {narrowest:.3g} m wide, in the strip from eta {a} to {b}"
     breaks = _break_points(part)
     on_break = [bool(np.min(np.abs(breaks - value)) <= SAME_ETA) for value in (start, end)]
-    at_tip = end <= breaks[1] + SAME_ETA or start >= breaks[-2] - SAME_ETA  # a free-tip segment
     if not passed and all(on_break):
         message = (
             f"the break points at eta {a} and eta {b} are too close: the strip between them is "
             f"{size}; move or merge them in the definition"
-        )
-    elif not passed and plan.tip_cosine and at_tip:
-        message = (
-            f"the strip from eta {a} to {b} is a ring of the tip-cosine spacing of the plan: "
-            f"{size}; give tip_cosine=False for this part (plan.with_(part, tip_cosine=False)) "
-            f"or a lower chordwise count"
         )
     elif not passed:
         message = (

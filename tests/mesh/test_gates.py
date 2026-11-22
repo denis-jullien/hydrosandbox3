@@ -56,7 +56,7 @@ def test_a_foot_with_no_break_point_under_it_fails_the_junction_gate():
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, af),
                                           hs.Section((-0.85, 0.0, 0.45), 0.08, af)))
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    plan = hs.MeshPlan.for_vessel(v, **PLAN)
+    plan = no_inset(hs.MeshPlan.for_vessel(v, **PLAN), elevator, rudder)
     lat = hs.mesh_unchecked(v, plan).of(elevator)
     assert (lat.nodes.shape[0] - 1) % 2 == 1          # an odd ring count: a control point at y = 0, under the rudder
     failed = {(g.name, g.part) for g in hs.mesh_unchecked(v, plan).report.failed()}
@@ -77,6 +77,15 @@ def test_a_time_step_too_long_for_the_chord_fails_the_step_ratio_gate():
 V = hs.reference_boat()
 M = hs.mesh(V, hs.MeshPlan.for_vessel(V, **PLAN))
 AF = hs.Airfoil.naca4("0012")
+
+
+def no_inset(plan, *parts):
+    """`plan` with `tip_inset` 0 for `parts`. A foot is a free tip of the lattice: with an inset
+    its last ring edge is a quarter strip above the foot, and the junction gate does not see the
+    foot itself (design 19.11, item 1a, limits). The junction tests judge the foot itself."""
+    for part in parts:
+        plan = plan.with_(part, tip_inset=0.0)
+    return plan
 
 
 def lone_foil(foil, plan=PLAN):
@@ -173,8 +182,8 @@ def test_mesh_and_mesh_unchecked_build_the_same_mesh():
 def test_lofts_share_the_lattice_stations_and_mappings_are_read_only():
     for part in V.lifting_parts():
         lat, L = M.of(part), M.loft_of(part)
-        assert L.points.shape[0] == 40 * lat.eta.size
-        assert np.allclose(L.points.reshape(-1, 40, 3)[:, 0], lat.nodes[:, -1], atol=1e-9)
+        assert L.points.shape[0] == 40 * (lat.eta.size + 2)   # and a loop at each tip (the lattice has an inset)
+        assert np.allclose(L.points.reshape(-1, 40, 3)[1:-1, 0], lat.nodes[:, -1], atol=1e-9)
     with pytest.raises(TypeError):
         M.lattices["x"] = M.of(V.parts.rudder)  # pyright: ignore[reportIndexIssue]
 
@@ -218,7 +227,7 @@ def test_ring_aspect_passes_on_a_lattice_made_by_its_own_rule():
     assert [g.passed for g in m.report.results if g.name == "ring_aspect"] == [True]
     tapered = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.30, AF), hs.Section((0.0, 0.4, 0.45), 0.05, AF)))
     v, plan = lone_foil(tapered)
-    for p in (plan, plan.with_(tapered, tip_cosine=False)):
+    for p in (plan, plan.with_(tapered, tip_inset=0.0)):
         assert [g.passed for g in hs.mesh_unchecked(v, p).report.results if g.name == "ring_aspect"] == [True]
 
 
@@ -245,25 +254,15 @@ def test_the_reference_boat_passes_all_gates_at_finer_time_steps(dt_s):
     assert report.passed, report.table()
 
 
-def test_a_narrow_tip_cosine_ring_is_named_as_such_and_not_as_break_points():
+@pytest.mark.parametrize("tip_inset", [0.25, 0.0])
+def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit(tip_inset):
     foil = three_sections()
     v, plan = lone_foil(foil)
-    report = hs.mesh_unchecked(v, plan.with_(foil, chordwise=10)).report
+    report = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=0.05, tip_inset=tip_inset)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
-    assert bad and bad[0].part == "foil" and bad[0].value < 0.001
-    assert "tip-cosine spacing" in bad[0].message and "tip_cosine=False" in bad[0].message
-    assert "break point" not in bad[0].message
-    fixed = hs.mesh_unchecked(v, plan.with_(foil, chordwise=10, tip_cosine=False)).report
-    assert [g.passed for g in fixed.results if g.name == "ring_min_width"] == [True]
+    assert bad and "uniform spacing of its segment" in bad[0].message and "max_ring_aspect" in bad[0].message
+    assert "break point" not in bad[0].message and "cosine" not in bad[0].message
 
-
-def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit():
-    foil = three_sections()
-    v, plan = lone_foil(foil)
-    report = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=0.05, tip_cosine=False)).report
-    bad = [g for g in report.failed() if g.name == "ring_min_width"]
-    assert bad and "uniform spacing" in bad[0].message and "max_ring_aspect" in bad[0].message
-    assert "break point" not in bad[0].message and "tip-cosine" not in bad[0].message
 
 
 def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two_causes():
@@ -275,7 +274,7 @@ def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two
         elevator: hs.Foil
         rudder: hs.Strut
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    report = hs.mesh_unchecked(v, no_inset(hs.MeshPlan.for_vessel(v, **PLAN), elevator, rudder)).report
     bad = [g for g in report.failed() if (g.name, g.part) == ("junction_clearance", "elevator")]
     assert bad and "from a ring edge of rudder, limit 0.00133 m" in bad[0].message
     assert ("the collocation point of elevator is on or next to a ring edge of rudder: either rudder has "
@@ -351,12 +350,18 @@ def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
     v = hs.Vessel("tapered", Small(BODY_PART, foil, SERVO))
     plan = hs.MeshPlan.for_vessel(v, **PLAN)
     rows = {g.name: g for g in hs.mesh_unchecked(v, plan).report.results}
-    assert rows["step_ratio"].passed and np.isclose(rows["step_ratio"].value, 0.6, atol=0.005)
+    # 3 rings along the chord (mean chord 0.1 m); each half has 4 strips of 0.5 / 4.25 m and a
+    # free tip width of a quarter strip. The chord is linear: 0.04 m + 0.24 d, d from the tip.
+    width, inset = 0.5 / 4.25, 0.25 * 0.5 / 4.25
+    mean_chord = 0.04 + 0.24 * 0.5 * (inset + 0.5)                     # over the lattice span
+    assert rows["step_ratio"].passed and np.isclose(rows["step_ratio"].value, 4.0 * 0.005 / (mean_chord / 3))
     lat = hs.mesh_unchecked(v, plan).of(foil)
     low, high = gates.local_step_ratios(lat, plan)
-    assert np.isclose(low, 0.42, atol=0.005) and np.isclose(high, 3.57, atol=0.005)
+    widest, narrowest = (0.04 + 0.24 * (0.5 - width / 2)) / 3, (0.04 + 0.24 * (inset + width / 2)) / 3
+    assert np.isclose(low, 4.0 * 0.005 / widest) and np.isclose(high, 10.0 * 0.005 / narrowest)
+    assert np.isclose(low, 0.4113, atol=5e-5) and np.isclose(high, 2.452, atol=5e-4)
     assert f"local value of each strip from {low:.4g} to {high:.4g}" in rows["step_ratio"].message
-    uniform = plan.with_(foil, tip_cosine=False)
+    uniform = plan.with_(foil, tip_inset=0.0)
     aspect = next(g for g in hs.mesh_unchecked(v, uniform).report.results if g.name == "ring_aspect")
     assert aspect.passed and np.isclose(aspect.value, 3.75, atol=0.005)
     assert aspect.message.endswith(" to 6.96")
@@ -374,7 +379,7 @@ def strut_report(foil, foot_z, below=None):
     zs = (0.0, foot_z) if below is None else (0.0, foot_z, below)
     strut = hs.Strut("s", sections=tuple(hs.Section((0.0, 0.0, z), 0.12, AF) for z in zs))
     v = hs.Vessel("junction", Two(BODY_PART, foil, strut))
-    return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN))
+    return hs.mesh_unchecked(v, no_inset(hs.MeshPlan.for_vessel(v, **PLAN), strut))
 
 
 def junction(report):

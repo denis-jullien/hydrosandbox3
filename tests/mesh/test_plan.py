@@ -39,8 +39,8 @@ def test_of_and_with_name_the_nearest_part_for_an_unknown_part():
 
 
 def test_with_changes_only_the_given_values_of_one_part():
-    changed = PLAN.with_(P.elevator, max_ring_aspect=2.0, tip_cosine=False)
-    assert changed.of(P.elevator) == hs.PartPlan(chordwise=3, max_ring_aspect=2.0, tip_cosine=False)
+    changed = PLAN.with_(P.elevator, max_ring_aspect=2.0, tip_inset=0.0)
+    assert changed.of(P.elevator) == hs.PartPlan(chordwise=3, max_ring_aspect=2.0, tip_inset=0.0)
     assert PLAN.of(P.elevator) == hs.PartPlan(chordwise=3)
     for part in (P.front_foil, P.front_strut, P.rudder):
         assert changed.of(part) == PLAN.of(part)
@@ -53,8 +53,8 @@ def test_with_changes_only_the_given_values_of_one_part():
 
 def test_str_has_one_row_per_part():
     lines = str(PLAN).splitlines()
-    assert len(lines) == 2 + 4 and lines[1].split() == ["part", "chordwise", "max_ring_aspect", "tip_cosine"]
-    assert lines[2].split() == ["front_foil", "4", "4", "True"]
+    assert len(lines) == 2 + 4 and lines[1].split() == ["part", "chordwise", "max_ring_aspect", "tip_inset"]
+    assert lines[2].split() == ["front_foil", "4", "4", "0.25"]
 
 
 def test_the_chordwise_count_stays_in_2_to_12():
@@ -74,7 +74,7 @@ def test_mean_chord_is_the_mean_over_the_span_length():
 
 def test_plans_refuse_bad_values_and_name_this_file():
     for bad in ({"chordwise": 0}, {"chordwise": 2.5}, {"chordwise": True},
-                {"chordwise": 4, "max_ring_aspect": 0.0}, {"chordwise": 4, "tip_cosine": 1}):
+                {"chordwise": 4, "max_ring_aspect": 0.0}):
         with pytest.raises(InvalidDefinition, match="test_plan.py"):
             hs.PartPlan(**bad)  # type: ignore[arg-type]
     plans = (("front_foil", hs.PartPlan(chordwise=4)),)
@@ -86,3 +86,24 @@ def test_plans_refuse_bad_values_and_name_this_file():
         hs.MeshPlan.for_vessel(V, dt_s=-0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     with pytest.raises(DuplicateName, match="front_foil"):
         hs.MeshPlan(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), plans=plans * 2)
+
+
+# Design 19.11, item 1a: the free tip width (walree1999 §2.5).
+
+def test_the_free_tip_width_is_a_quarter_strip_by_default():
+    assert hs.PartPlan(chordwise=4).tip_inset == 0.25
+    assert PLAN.of(P.elevator).tip_inset == 0.25
+    changed = PLAN.with_(P.elevator, tip_inset=0.0)
+    assert changed.of(P.elevator).tip_inset == 0.0 and changed.of(P.rudder).tip_inset == 0.25
+
+
+@pytest.mark.parametrize("bad", [-0.1, 1.0, True, float("nan")])
+def test_a_tip_inset_out_of_0_to_1_or_not_a_real_number_is_refused(bad):
+    with pytest.raises(InvalidDefinition, match="tip_inset.*test_plan.py") as caught:
+        hs.PartPlan(chordwise=4, tip_inset=bad)
+    assert caught.value.data["field"] == "tip_inset"
+
+
+def test_the_tip_cosine_field_is_gone():
+    with pytest.raises(TypeError, match="tip_cosine"):
+        hs.PartPlan(chordwise=4, tip_cosine=False)  # type: ignore[call-arg]

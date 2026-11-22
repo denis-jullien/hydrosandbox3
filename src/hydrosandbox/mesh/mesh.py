@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+import numpy as np
+from numpy.typing import NDArray
+
 from hydrosandbox._version import __version__
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.definition.vessel import Vessel
@@ -30,7 +33,7 @@ from hydrosandbox.mesh.gates import (
     step_ratio,
 )
 from hydrosandbox.mesh.import_report import ImportReport
-from hydrosandbox.mesh.lattice import LatticeMesh, lattice
+from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.mesh.position import source_position
@@ -111,7 +114,7 @@ def mesh_unchecked(
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
         if isinstance(part, Foil | Strut):
-            lofts[part.name] = loft(part, around=_AROUND, eta=lattices[part.name].eta)
+            lofts[part.name] = loft(part, around=_AROUND, eta=_loft_eta(lattices[part.name]))
         elif isinstance(part, Pod):
             lofts[part.name] = loft(part, around=_AROUND)
 
@@ -128,7 +131,7 @@ def mesh_unchecked(
             loft_min_thickness(part, lofts[part.name]),
             chordwise_min(lat),
             ring_aspect(part, lat, plan.of(part)),
-            ring_min_width(part, lat, plan.of(part)),
+            ring_min_width(part, lat),
         ]
         clearance = junction_clearance(lat, others)
         if clearance is not None:
@@ -145,6 +148,18 @@ def mesh_unchecked(
         report=GateReport(tuple(results)),
         import_report=import_report,
     )
+
+
+def _loft_eta(lat: LatticeMesh) -> NDArray[np.float64]:
+    """The loft stations of a lifting part: the lattice stations and the two tips. With a tip
+    inset the lattice ends inside each tip; the loft keeps the full span (design 19.11,
+    item 1a)."""
+    eta = lat.eta
+    if eta[0] > SAME_ETA:
+        eta = np.concatenate(([0.0], eta))
+    if eta[-1] < 1.0 - SAME_ETA:
+        eta = np.concatenate((eta, [1.0]))
+    return eta
 
 
 def _named(vessel: Vessel[Any], report: object) -> None:
