@@ -192,7 +192,7 @@ def ring_velocity(
     end = np.roll(ring, -1, axis=1).reshape(-1, 3)
     radius = None
     if core is not None:
-        radius = _ring_core(core, slice(None), slice(None)).reshape(len(p), -1)
+        radius = _ring_core(core, slice(None), slice(None)).reshape(len(p), 4 * len(ring))
     v = segment_velocity(p, start, end, core_m=radius)
     return v.reshape(v.shape[0], ring.shape[0], 4, 3).sum(axis=2)
 

@@ -412,3 +412,21 @@ def test_core_inputs_of_one_part_take_the_path_with_no_core():
                               ring_velocity(points, corners))
     with pytest.raises(hs.InvalidGeometry, match="point_part"):
         kernels._core_inputs(3, len(corners), core, np.zeros(2), np.zeros(len(corners)), "test")
+
+
+def test_core_inputs_with_no_point_or_no_ring_give_empty_results():
+    # P = 0 or Q = 0 with the core inputs: the shapes of the calls with no core.
+    _, corners, gamma, _ = _random_rings(19, points=1, rings=3)
+    no_point = np.zeros((0, 3))
+    parts = {"point_part": np.zeros(0, dtype=np.int64), "ring_part": np.array([0, 1, 1])}
+    core = np.full((3, 4), 0.1)
+    by_ring = ring_velocity(no_point, corners, core_m=core, **parts)
+    assert by_ring.shape == (0, 3, 3) and by_ring.shape == ring_velocity(no_point, corners).shape
+    assert induced_velocity(no_point, corners, gamma, core_m=core, **parts).shape == (0, 3)
+    points = np.array([[0.1, 0.2, 0.3], [0.0, -0.1, 0.2]])
+    no_ring = {"core_m": np.zeros((0, 4)), "point_part": np.array([0, 1]),
+               "ring_part": np.zeros(0, dtype=np.int64)}
+    assert np.array_equal(ring_velocity(points, np.zeros((0, 4, 3)), **no_ring),
+                          np.zeros((2, 0, 3)))
+    assert np.array_equal(induced_velocity(points, np.zeros((0, 4, 3)), np.zeros(0), **no_ring),
+                          np.zeros((2, 3)))
