@@ -143,11 +143,11 @@ What stage 2a is and is not:
   no core (design 9.4). Captive at 6 m/s, with 8, 12, 16, 20, 24 and 32 strips on the two foils
   (`least_strips`), the elevator Fz is 103.4, 55.5, 55.9, 62.2, 68.3 and 82.0 N, and the total
   pitch moment +36.8, -5.9, -6.3, -0.9, +4.4 and +16.4 N m; the front foil Fz goes from -589.2
-  to -597.3 N (record item 11b). `MeshPlan.for_vessel` gives 16 strips to each foil: with this
-  change (71 to 139 rings) the elevator Fz moved from 77.5 to 55.9 N and the pitch moment from
-  +13.6 to -6.3 N m. `walree1999` §2.5 asks that the element widths of a forward and an aft foil
-  make their trailing vortex lines coincide when they lie in the same plane; the strip layout
-  does not do this (design 19.14).
+  to -597.3 N (record item 11b). `MeshPlan.for_vessel` gives 16 strips to each foil. With the
+  layout before design 19.13 (71 rings; not in the record) the same case gave an elevator Fz of
+  77.5 N and a pitch moment of +13.6 N m. `walree1999` §2.5 asks that the element widths of a
+  forward and an aft foil make their trailing vortex lines coincide when they lie in the same
+  plane; the strip layout does not do this (design 19.14).
 - A junction of a strut and a foil has no model: the circulation of each part falls to zero at
   its ends, and the vortex lines have no core. `least_strips` 16 lowers the error at a junction;
   it does not remove its cause (design 19.13, item 3). The corpus gives no rule for the lattice
@@ -177,32 +177,43 @@ edges. The mesher keeps a ring edge at each hard point only: the two ends of the
 end, each kink (an inner section where the leading-edge line turns by more than 30 degrees,
 `KINK_RAD`) and each junction (an inner section station that a section station of another
 lifting part touches: the two mean lines are not farther apart than 0.05 of the chord,
-`JUNCTION_FRACTION`, the fraction of the gate `junction_clearance`). Between two hard points the
-strips have one width, and at a free tip the outermost ring edge is a quarter of a strip inside
-the tip: `walree1999` §2.5 (after Hough 1976), "the optimum free tip width is a quarter of the
-vortex element width when the vortex elements have a constant width". A segment of length `L`
-with `t` free tips gets the smallest count `n` with `w = L / (n + t tip_inset)` not wider than
-the strip limit of the part: the smaller of `max_ring_aspect` times the mean ring chord and the
-span length over `PartPlan.least_strips`. `least_strips` is 16 by default: `walree1999` §3.2,
-"N=4 and M=16 are required for errors less than 1% in lift and 2% in induced drag". The count
-also lowers the error at a junction, which has no model (design 19.13, item 3).
-`MeshPlan.for_vessel` gives a foil `tip_inset` 0.25 and `least_strips` 16, and a strut 0 and 1:
-the cases of the source are foils, and the 0 for a strut is a choice so that the gate
+`JUNCTION_FRACTION`, the fraction of the gate `junction_clearance`). So at a junction each of
+the two parts needs a section. Between two hard points the strips have one width, and at a free
+tip the outermost ring edge is a quarter of a strip inside the tip: `walree1999` §2.5 (after
+Hough 1976), "the optimum free tip width is a quarter of the vortex element width when the vortex
+elements have a constant width". The source rule is one width on the whole span; one width in
+each segment between hard points has no source. A segment of length `L` with `t` free tips gets
+the smallest count `n` with `w = L / (n + t tip_inset)` not wider than the strip limit of the
+part: the smaller of `max_ring_aspect` times the mean ring chord and the span length over
+`PartPlan.least_strips` (with a `tip_inset` of 0.5 or more a part can get one strip less than
+`least_strips`). `least_strips` is 16 by default: `walree1999` §3.2, "For all uncambered
+planform cases considered in this Section, N=4 and M=16 are required for errors less than 1% in
+lift and 2% in induced drag" (one rectangular foil and one swept, tapered foil, each alone; for
+cambered or flapped sections the same conclusions ask for 32 chordwise and 16 spanwise
+elements). The count also lowers the error at a junction, which has no model (design 19.13,
+item 3). `MeshPlan.for_vessel` gives a foil `tip_inset` 0.25 and `least_strips` 16, and a strut 0
+and 1: the cases of the source are foils, and the 0 for a strut is a choice so that the gate
 `junction_clearance` sees a strut foot (no source gives a rule for the end of a part at a
 junction; the choice waits for a decision of Denis, design 19.12). A short end segment (a hard
 point near a free tip, as the flap ends of the MiniPOC front foil) is shorter than
 `1 + tip_inset` strips of the next segment: its free tip width is `tip_inset` strips of the next
 segment and it is one strip of the rest; when the rest is narrower than 0.1 of the mean ring
 chord (`MIN_WIDTH_FRACTION`, the limit of the gate `ring_min_width`), the hard point is left out.
-A flap that gets no strip is refused. `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION`
-are mesh guards with no source; `WIDTH_TOLERANCE` (1e-9, relative) is a numerical guard against
-round-off in the count and in the short end rule. On the wing of aspect ratio 6 with 8 chordwise
-rings, the lift at 16 strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free
-tip width and +3.86 % with strips of one width up to the tips (record item 10). The MiniPOC has
-172 rings, the kitefoil 195 and the reference boat 139 (71 before the layout). Captive at 2
-degrees, against the second-order value of the strips 4 and 8 times finer, the saved plan gives
-the total Fz -0.76 % (MiniPOC) and +0.67 % (kitefoil), the pitch moment +1.24 % and +0.74 %,
-and the force along x +10.85 % and +4.66 % (record item 11).
+The short end rule has no source. A flap that gets no strip is refused. `KINK_RAD`,
+`JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION` are mesh guards with no source; `WIDTH_TOLERANCE`
+(1e-9, relative) is a numerical guard against round-off in the count and in the short end rule.
+On the wing of aspect ratio 6 with 8 chordwise rings, the lift at 16 strips is -0.28 % from the
+value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips of one width up
+to the tips (record item 10). The MiniPOC has 172 rings, the kitefoil 195 and the reference boat
+139 (71 before the layout). Captive at 2 degrees, the induced drag (the force along the onset
+flow) of the saved plan is 5.8 % (MiniPOC) and 1.8 % (kitefoil) below the value with strips 8
+times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is for one
+uncambered foil alone, not a property of a craft. On the kitefoil the differences between the
+four meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do
+not (record item 11). A mesh plan document written before design 19.13 has no `least_strips`,
+and each part then gets 16, also a strut (`for_vessel` now gives a strut 1): the MiniPOC plan
+of before reads as 296 rings (172 now) and the kitefoil plan as 230 (195), all gates pass, with
+the same plan id. Make such a plan again with `MeshPlan.for_vessel`.
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal

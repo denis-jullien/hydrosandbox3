@@ -198,16 +198,14 @@ value extrapolated to 1/M -> 0, linear in 1/M from the two finest counts of the 
 free tip width (design 19.11, item 2, row 2; `walree1999` §3.2)."""
 
 LAYOUT_FACTORS = (1, 2, 4, 8)
-LAYOUT_SPREAD = 0.02
 LAYOUT_BOAT_STRIPS = (8, 12, 16, 20, 24, 32)
-"""Item 11: the craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4
-and 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by
-the factor; design 19.13, "Prototype values"). The reference is the second-order value of the two
-finest, `v8 + (v8 - v4) / 3`. `LAYOUT_SPREAD`: when the two finest moments differ by more than 2 %,
-the page says that the fine value of the moment is not well converged (a reading rule of the plan
-of design 19.13, not a band; no source). The reference boat, captive at surge 6 m/s (the case of
-the finding of design 19.13 on the elevator), with `least_strips` `LAYOUT_BOAT_STRIPS` on the
-front foil and on the elevator."""
+"""Item 11: the craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4 and
+8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by the
+factor; design 19.13, "Prototype values"). Each value is compared with the value of the two finest
+meshes, extrapolated with an assumed order of 2, `v8 + (v8 - v4) / 3`; the page gives the
+differences between successive meshes and their ratios, which show if the record has that order.
+The reference boat, captive at surge 6 m/s (the case of the finding of design 19.13 on the
+elevator), with `least_strips` `LAYOUT_BOAT_STRIPS` on the front foil and on the elevator."""
 
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
                 "craft", "default_wake", "wake_crossing", "spanwise", "layout")
@@ -848,8 +846,7 @@ def record_settings() -> dict[str, Any]:
         "short_wake_m": SHORT_WAKE_M, "spanwise_counts": list(SPANWISE_COUNTS),
         "spanwise_chordwise": SPANWISE_CHORDWISE,
         "spanwise_tip_insets": list(SPANWISE_TIP_INSETS),
-        "layout_factors": list(LAYOUT_FACTORS), "layout_spread": LAYOUT_SPREAD,
-        "layout_boat_strips": list(LAYOUT_BOAT_STRIPS),
+        "layout_factors": list(LAYOUT_FACTORS), "layout_boat_strips": list(LAYOUT_BOAT_STRIPS),
     }
 
 
@@ -1375,46 +1372,89 @@ def _spanwise_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
-_LAYOUT_QUANTITIES = (("Fx", 0), ("Fz", 2), ("My", 4))
+_LAYOUT_DECIMALS = {"Fx": 3, "drag": 3, "Fz": 2, "My": 3}
+"""Item 11: the quantities of a craft and the decimals of their values on the page."""
 
 
-def _second_order(by_factor: dict[str, Any]) -> dict[str, float]:
-    """Item 11: the second-order value `v8 + (v8 - v4) / 3` of Fx, Fz and My from the two finest
-    factors of `by_factor` (keys are the factors as text, each value has `total_wrench_body`)."""
-    fine, half = (by_factor[f]["total_wrench_body"] for f in sorted(by_factor, key=int)[-2:][::-1])
-    return {name: fine[k] + (fine[k] - half[k]) / 3.0 for name, k in _LAYOUT_QUANTITIES}
+def _layout_values(record: dict[str, Any], name: str) -> dict[str, dict[str, float]]:
+    """Item 11: for each factor of craft `name` (keys are the factors as text), the body x force
+    Fx, the drag (the force along the onset flow, `lift_drag` with the velocity of the case of
+    item 6), Fz and My."""
+    speed = record["craft"][name]["speed_ms"]
+    incidence = record["settings"]["craft_incidence_rad"]
+    velocity = np.array([speed * math.cos(incidence), 0.0, speed * math.sin(incidence), 0, 0, 0])
+    values: dict[str, dict[str, float]] = {}
+    for factor, case in record["layout"][name].items():
+        wrench = case["total_wrench_body"]
+        _, drag = lift_drag(np.array(wrench), velocity)
+        values[factor] = {"Fx": wrench[0], "drag": float(drag), "Fz": wrench[2], "My": wrench[4]}
+    return values
 
 
-def _finest_spread(by_factor: dict[str, Any]) -> dict[str, float]:
-    """Item 11: the finest value of Fx, Fz and My over the second finest, minus 1."""
-    fine, half = (by_factor[f]["total_wrench_body"] for f in sorted(by_factor, key=int)[-2:][::-1])
-    return {name: fine[k] / half[k] - 1.0 for name, k in _LAYOUT_QUANTITIES}
+def _extrapolated(by_factor: dict[str, dict[str, float]]) -> dict[str, float]:
+    """Item 11: the value of the two finest meshes, extrapolated with an assumed order of 2:
+    `v8 + (v8 - v4) / 3` for each quantity (keys of `by_factor` are the factors as text)."""
+    half, fine = (by_factor[f] for f in sorted(by_factor, key=int)[-2:])
+    return {q: fine[q] + (fine[q] - half[q]) / 3.0 for q in fine}
+
+
+def _differences(
+    by_factor: dict[str, dict[str, float]], quantity: str
+) -> tuple[list[float], list[float]]:
+    """Item 11: the differences of `quantity` between successive factors (`v1 - v2`, `v2 - v4`,
+    `v4 - v8`) and the ratios of two differences in a row."""
+    values = [by_factor[f][quantity] for f in sorted(by_factor, key=int)]
+    steps = [values[k] - values[k + 1] for k in range(len(values) - 1)]
+    return steps, [steps[k] / steps[k + 1] for k in range(len(steps) - 1)]
+
+
+def _in_order(steps: list[float], ratios: list[float]) -> bool:
+    """True when the differences have one sign and each falls (each ratio is above 1)."""
+    return all(step * steps[0] > 0.0 for step in steps) and all(ratio > 1.0 for ratio in ratios)
+
+
+def _order_text(name: str, by_factor: dict[str, dict[str, float]]) -> str:
+    """Item 11: what the differences of craft `name` show, in plain words."""
+    found = {q: _differences(by_factor, q) for q in _LAYOUT_DECIMALS}
+    good = [q for q, (steps, ratios) in found.items() if _in_order(steps, ratios)]
+    bad = [q for q in found if q not in good]
+    parts = []
+    if good:
+        ratios = [r for q in good for r in found[q][1]]
+        parts.append(f"in order for {', '.join(good)} (the differences have one sign and fall, "
+                     f"ratios {min(ratios):.1f} to {max(ratios):.1f})")
+    if bad:
+        parts.append(f"not in order for {', '.join(bad)} (the differences change sign or grow)")
+    return f"{name}: " + "; ".join(parts)
 
 
 def _layout_section(record: dict[str, Any]) -> list[str]:
     item = record["layout"]
     crafts = [name for name in item if name != "reference_boat"]
     rows: list[list[str]] = []
+    order_rows: list[list[str]] = []
     notes: list[str] = []
-    loose: list[str] = []
     for name in crafts:
-        by_factor = item[name]
-        fine = _second_order(by_factor)
+        by_factor = _layout_values(record, name)
+        limit = _extrapolated(by_factor)
         for k, factor in enumerate(sorted(by_factor, key=int)):
             values = by_factor[factor]
-            wrench = values["total_wrench_body"]
             rows.append([name if k == 0 else "", "saved plan" if factor == "1" else f"x {factor}",
-                         str(values["rings"]),
-                         *(f"{wrench[i]:.4g}" for _, i in _LAYOUT_QUANTITIES),
-                         *(_pct(wrench[i] / fine[q] - 1.0) for q, i in _LAYOUT_QUANTITIES),
-                         ", ".join(values["failed_gates"]) or "none"])
-        rows.append(["", "second order", "", *(f"{fine[q]:.4g}" for q, _ in _LAYOUT_QUANTITIES),
-                     "", "", "", ""])
-        spread = _finest_spread(by_factor)
-        notes.append(f"{name}: Fx {_pct(spread['Fx'])}, Fz {_pct(spread['Fz'])}, My "
-                     f"{_pct(spread['My'])}")
-        if abs(spread["My"]) > LAYOUT_SPREAD:
-            loose.append(name)
+                         str(item[name][factor]["rings"]),
+                         *(f"{values[q]:.{d}f}" for q, d in _LAYOUT_DECIMALS.items()),
+                         *(_pct(values[q] / limit[q] - 1.0) for q in _LAYOUT_DECIMALS),
+                         ", ".join(item[name][factor]["failed_gates"]) or "none"])
+        rows.append(["", "extrapolated", "",
+                     *(f"{limit[q]:.{d}f}" for q, d in _LAYOUT_DECIMALS.items()),
+                     "", "", "", "", ""])
+        for k, quantity in enumerate(_LAYOUT_DECIMALS):
+            steps, ratios = _differences(by_factor, quantity)
+            digits = _LAYOUT_DECIMALS[quantity] + 1
+            order_rows.append([name if k == 0 else "", quantity,
+                               ", ".join(f"{step:+.{digits}f}" for step in steps),
+                               ", ".join(f"{ratio:.2f}" for ratio in ratios),
+                               "yes" if _in_order(steps, ratios) else "no"])
+        notes.append(_order_text(name, by_factor))
     boat = item["reference_boat"]
     boat_rows = [[m, str(boat[m]["front_foil_strips"]), str(boat[m]["elevator_strips"]),
                   str(boat[m]["rings"]), f"{boat[m]['front_foil_fz_n']:.1f}",
@@ -1429,20 +1469,31 @@ def _layout_section(record: dict[str, Any]) -> list[str]:
         "only, strips of one width between them, `least_strips` 16 on a foil). The mesh of the "
         "saved plan is `hs.mesh` (the gates pass); a finer mesh is `hs.mesh_unchecked`, and the "
         "last column gives its failed gates (mesh guards with no source). Total wrench in body "
-        "axes (N, N m about the body origin), each against the second-order value of the two "
-        "finest, `v8 + (v8 - v4) / 3`."),
+        "axes (N, N m about the body origin). Fx is the body x force: the forward part of the "
+        "lift less the induced drag, a small difference of two larger forces. The drag is the "
+        "force along the onset flow (`lift_drag` with the velocity of the case), the induced "
+        "drag. Each value is compared with the value of the two finest meshes, extrapolated "
+        "with an assumed order of 2 (`v8 + (v8 - v4) / 3`); the table of differences below "
+        "shows if the record has that order."),
         "",
         "### 11a. Saved craft",
         "",
-        *_table(("Craft", "Strips", "Rings", "Fx", "Fz", "My", "Fx from fine", "Fz from fine",
-                 "My from fine", "Failed gates"), rows),
+        *_table(("Craft", "Strips", "Rings", "Fx", "Drag", "Fz", "My", "Fx from extrapolated",
+                 "Drag from extrapolated", "Fz from extrapolated", "My from extrapolated",
+                 "Failed gates"), rows),
         "",
-        ("A reading rule of this page (from the plan of design 19.13, no source, not a band): the "
-        f"fine value of a moment is not well converged when the two finest differ by more than "
-        f"{100.0 * LAYOUT_SPREAD:g} %. The finest over the second finest, minus 1: "
-        + "; ".join(notes) + ". "
-        + (f"By this rule the fine value of My is not well converged on {', '.join(loose)}."
-           if loose else "By this rule the fine value of My is well converged on each craft.")),
+        ("The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and the "
+        "ratio of two differences in a row. A ratio of 4 is second order, 2 first order; a "
+        "difference that changes sign or grows shows no order."),
+        "",
+        *_table(("Craft", "Quantity", "Differences", "Ratios", "In order"), order_rows),
+        "",
+        ("What the differences show: " + "; ".join(notes) + ". Where a craft is not in order, "
+        "its extrapolated values are estimates only. On the MiniPOC front foil the saved plan "
+        "and x 2 use the short end rule at the flap ends near the tips (the free tip width is "
+        "0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not "
+        "short there and gets its own strips), so the four meshes of the MiniPOC are not one "
+        "family."),
         "",
         "### 11b. Reference boat, strips of the two foils",
         "",
@@ -1516,16 +1567,18 @@ def _working_resolution(record: dict[str, Any]) -> list[str]:
     if "layout" in record:
         item = record["layout"]
         lines += [
-            ("The strips of the saved craft (item 11, the layout of design 19.13): the total "
-            "wrench of the saved plan against the second-order value of the strips 4 and 8 times "
-            "finer:"),
+            ("The strips of the saved craft (item 11, the layout of design 19.13): the saved plan "
+            "against the value of the strips 4 and 8 times finer, extrapolated with an assumed "
+            "order of 2 (an estimate only where the craft is not in order):"),
             "",
         ]
         for name in (name for name in item if name != "reference_boat"):
-            fine = _second_order(item[name])
-            wrench = item[name]["1"]["total_wrench_body"]
+            by_factor = _layout_values(record, name)
+            limit = _extrapolated(by_factor)
+            saved = by_factor["1"]
             lines.append(f"- {name}, {item[name]['1']['rings']} rings: " + ", ".join(
-                f"{q} {_pct(wrench[i] / fine[q] - 1.0)}" for q, i in _LAYOUT_QUANTITIES) + ".")
+                f"{q} {_pct(saved[q] / limit[q] - 1.0)}" for q in _LAYOUT_DECIMALS)
+                + f"; {_order_text(name, by_factor).split(': ', 1)[1]}.")
         boat = item["reference_boat"]
         elevator = [boat[m]["elevator_fz_n"] for m in sorted(boat, key=int)]
         steps = np.sign(np.diff(elevator))

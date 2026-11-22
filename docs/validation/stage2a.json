@@ -790,7 +790,6 @@
       4,
       8
     ],
-    "layout_spread": 0.02,
     "long_wake_m": 8.0,
     "periods": 3,
     "pitch_amplitude_rad": 0.0174532925199,

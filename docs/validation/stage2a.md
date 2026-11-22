@@ -269,24 +269,37 @@ Rectangular wing of aspect ratio 6, 8 chordwise rings, captive at an incidence o
 
 ## 11. Strip layout of the craft
 
-The craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4 and 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by the factor; the layout of design 19.13: ring edges at the hard points only, strips of one width between them, `least_strips` 16 on a foil). The mesh of the saved plan is `hs.mesh` (the gates pass); a finer mesh is `hs.mesh_unchecked`, and the last column gives its failed gates (mesh guards with no source). Total wrench in body axes (N, N m about the body origin), each against the second-order value of the two finest, `v8 + (v8 - v4) / 3`.
+The craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4 and 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by the factor; the layout of design 19.13: ring edges at the hard points only, strips of one width between them, `least_strips` 16 on a foil). The mesh of the saved plan is `hs.mesh` (the gates pass); a finer mesh is `hs.mesh_unchecked`, and the last column gives its failed gates (mesh guards with no source). Total wrench in body axes (N, N m about the body origin). Fx is the body x force: the forward part of the lift less the induced drag, a small difference of two larger forces. The drag is the force along the onset flow (`lift_drag` with the velocity of the case), the induced drag. Each value is compared with the value of the two finest meshes, extrapolated with an assumed order of 2 (`v8 + (v8 - v4) / 3`); the table of differences below shows if the record has that order.
 
 ### 11a. Saved craft
 
-| Craft | Strips | Rings | Fx | Fz | My | Fx from fine | Fz from fine | My from fine | Failed gates |
-|---|---|---|---|---|---|---|---|---|---|
-| kitefoil | saved plan | 195 | 2.879 | -206.1 | 19.8 | +4.66 % | +0.67 % | +0.74 % | none |
-|  | x 2 | 381 | 2.815 | -205.6 | 19.74 | +2.30 % | +0.44 % | +0.40 % | none |
-|  | x 4 | 762 | 2.776 | -205.2 | 19.7 | +0.90 % | +0.23 % | +0.18 % | none |
-|  | x 8 | 1515 | 2.757 | -204.8 | 19.67 | +0.22 % | +0.06 % | +0.05 % | ring_min_width on stabiliser |
-|  | second order |  | 2.751 | -204.7 | 19.66 |  |  |  |  |
-| minipoc | saved plan | 172 | 19.19 | -1557 | 67.96 | +10.85 % | -0.76 % | +1.24 % | none |
-|  | x 2 | 326 | 18.18 | -1566 | 66.31 | +5.02 % | -0.19 % | -1.21 % | none |
-|  | x 4 | 646 | 17.95 | -1574 | 66.49 | +3.68 % | +0.32 % | -0.94 % | none |
-|  | x 8 | 1276 | 17.47 | -1570 | 66.97 | +0.92 % | +0.08 % | -0.23 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
-|  | second order |  | 17.31 | -1569 | 67.13 |  |  |  |  |
+| Craft | Strips | Rings | Fx | Drag | Fz | My | Fx from extrapolated | Drag from extrapolated | Fz from extrapolated | My from extrapolated | Failed gates |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| kitefoil | saved plan | 195 | 2.879 | 4.315 | -206.11 | 19.805 | +4.66 % | -1.82 % | +0.67 % | +0.74 % | none |
+|  | x 2 | 381 | 2.815 | 4.363 | -205.63 | 19.739 | +2.30 % | -0.73 % | +0.44 % | +0.40 % | none |
+|  | x 4 | 762 | 2.776 | 4.387 | -205.19 | 19.695 | +0.90 % | -0.19 % | +0.23 % | +0.18 % | none |
+|  | x 8 | 1515 | 2.757 | 4.393 | -204.85 | 19.669 | +0.22 % | -0.05 % | +0.06 % | +0.05 % | ring_min_width on stabiliser |
+|  | extrapolated |  | 2.751 | 4.396 | -204.73 | 19.660 |  |  |  |  |  |
+| minipoc | saved plan | 172 | 19.189 | 35.157 | -1556.88 | 67.960 | +10.85 % | -6.13 % | -0.76 % | +1.24 % | none |
+|  | x 2 | 326 | 18.179 | 36.478 | -1565.82 | 66.311 | +5.02 % | -2.60 % | -0.19 % | -1.21 % | none |
+|  | x 4 | 646 | 17.948 | 36.989 | -1573.83 | 66.495 | +3.68 % | -1.24 % | +0.32 % | -0.94 % | none |
+|  | x 8 | 1276 | 17.470 | 37.336 | -1570.10 | 66.968 | +0.92 % | -0.31 % | +0.08 % | -0.23 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
+|  | extrapolated |  | 17.310 | 37.452 | -1568.85 | 67.125 |  |  |  |  |  |
 
-A reading rule of this page (from the plan of design 19.13, no source, not a band): the fine value of a moment is not well converged when the two finest differ by more than 2 %. The finest over the second finest, minus 1: kitefoil: Fx -0.67 %, Fz -0.17 %, My -0.14 %; minipoc: Fx -2.66 %, Fz -0.24 %, My +0.71 %. By this rule the fine value of My is well converged on each craft.
+The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and the ratio of two differences in a row. A ratio of 4 is second order, 2 first order; a difference that changes sign or grows shows no order.
+
+| Craft | Quantity | Differences | Ratios | In order |
+|---|---|---|---|---|
+| kitefoil | Fx | +0.0649, +0.0387, +0.0185 | 1.68, 2.09 | yes |
+|  | drag | -0.0480, -0.0236, -0.0064 | 2.03, 3.68 | yes |
+|  | Fz | -0.483, -0.431, -0.346 | 1.12, 1.25 | yes |
+|  | My | +0.0654, +0.0437, +0.0269 | 1.50, 1.63 | yes |
+| minipoc | Fx | +1.0102, +0.2311, +0.4780 | 4.37, 0.48 | no |
+|  | drag | -1.3213, -0.5106, -0.3474 | 2.59, 1.47 | yes |
+|  | Fz | +8.934, +8.014, -3.734 | 1.11, -2.15 | no |
+|  | My | +1.6494, -0.1840, -0.4730 | -8.96, 0.39 | no |
+
+What the differences show: kitefoil: in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7); minipoc: in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow). Where a craft is not in order, its extrapolated values are estimates only. On the MiniPOC front foil the saved plan and x 2 use the short end rule at the flap ends near the tips (the free tip width is 0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not short there and gets its own strips), so the four meshes of the MiniPOC are not one family.
 
 ### 11b. Reference boat, strips of the two foils
 
@@ -316,8 +329,8 @@ The saved craft use 2 to 4 chordwise rings (design 19.2). The normal of each rin
 - cambered section, heave lift phase: +3.00 deg (+3.40 deg), +1.87 deg (+2.26 deg), +1.28 deg (+1.67 deg).
 - flap effectiveness (2-D, 0.25 chord), N = 4: -10.20 % against `flap_effectiveness(0.25)`.
 
-The strips of the saved craft (item 11, the layout of design 19.13): the total wrench of the saved plan against the second-order value of the strips 4 and 8 times finer:
+The strips of the saved craft (item 11, the layout of design 19.13): the saved plan against the value of the strips 4 and 8 times finer, extrapolated with an assumed order of 2 (an estimate only where the craft is not in order):
 
-- kitefoil, 195 rings: Fx +4.66 %, Fz +0.67 %, My +0.74 %.
-- minipoc, 172 rings: Fx +10.85 %, Fz -0.76 %, My +1.24 %.
+- kitefoil, 195 rings: Fx +4.66 %, drag -1.82 %, Fz +0.67 %, My +0.74 %; in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7).
+- minipoc, 172 rings: Fx +10.85 %, drag -6.13 %, Fz -0.76 %, My +1.24 %; in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow).
 - reference boat (item 11b): the elevator Fz is 55.5 to 103.4 N for 8, 12, 16, 20, 24, 32 strips on the two foils, not monotonic: a part in the wake of another part is not converged in the strip count.

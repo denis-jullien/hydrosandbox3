@@ -92,25 +92,29 @@ def test_the_stand_in_keeps_one_strip(flap, step_ratio):
     assert lattice.eta.tolist() == [0.0, 1.0]
 
 
-def test_the_layout_item_takes_the_second_order_value_of_the_two_finest():
-    # Item 11: v8 + (v8 - v4) / 3 for Fx, Fz, My (wrench indices 0, 2, 4); the page says that a
-    # moment is not well converged when the two finest differ by more than LAYOUT_SPREAD.
-    from scripts.validate_stage2a import LAYOUT_SPREAD, _layout_section, _second_order
+def test_the_layout_item_extrapolates_the_two_finest_with_an_order_of_2():
+    # Item 11: v8 + (v8 - v4) / 3 for each quantity, an assumed order of 2.
+    from scripts.validate_stage2a import _extrapolated
 
-    def case(fx, fz, my, rings):
-        return {"rings": rings, "total_wrench_body": [fx, 0.0, fz, 0.0, my, 0.0],
-                "failed_gates": []}
+    by_factor = {"1": {"Fz": -110.0}, "2": {"Fz": -104.0}, "4": {"Fz": -101.0}, "8": {"Fz": -100.0}}
+    assert _extrapolated(by_factor) == pytest.approx({"Fz": -100.0 + 1.0 / 3.0})
 
-    steady = {"1": case(4.0, -110.0, 20.0, 10), "2": case(3.0, -104.0, 10.0, 20),
-              "4": case(2.0, -101.0, 9.0, 40), "8": case(1.0, -100.0, 9.0, 80)}
-    assert _second_order(steady) == pytest.approx({"Fx": 2.0 / 3.0, "Fz": -99.0 - 2.0 / 3.0,
-                                                   "My": 9.0})
-    loose = {**steady, "8": case(1.0, -100.0, 9.0 * (1.0 + 2.0 * LAYOUT_SPREAD), 80)}
-    boat = {m: {"front_foil_strips": int(m), "elevator_strips": int(m), "rings": 1,
-                "front_foil_fz_n": -1.0, "elevator_fz_n": 1.0, "total_fz_n": 0.0,
-                "total_my_nm": 0.0} for m in ("8", "16")}
-    text = "\n".join(_layout_section({"layout": {"a": steady, "b": loose,
-                                                  "reference_boat": boat}}))
-    assert "My +0.00 %" in text and "not well converged on b." in text
-    text = "\n".join(_layout_section({"layout": {"a": steady, "reference_boat": boat}}))
-    assert "well converged on each craft" in text
+
+def test_the_layout_item_says_where_the_differences_have_an_order():
+    # Item 11: the differences v1 - v2, v2 - v4, v4 - v8 and their ratios. One sign and falling: in
+    # order; a change of sign or a difference that grows: not in order.
+    from scripts.validate_stage2a import _differences, _in_order, _order_text
+
+    by_factor = {"1": {"Fx": 8.0, "drag": 1.0, "Fz": 0.0, "My": 0.0},
+                 "2": {"Fx": 4.0, "drag": 2.0, "Fz": 1.0, "My": 0.0},
+                 "4": {"Fx": 2.0, "drag": 2.5, "Fz": 0.0, "My": 0.0},
+                 "8": {"Fx": 1.0, "drag": 2.75, "Fz": 1.0, "My": 0.0}}
+    steps, ratios = _differences(by_factor, "Fx")
+    assert steps == [4.0, 2.0, 1.0] and ratios == [2.0, 2.0] and _in_order(steps, ratios)
+    steps, ratios = _differences(by_factor, "drag")
+    assert steps == [-1.0, -0.5, -0.25] and ratios == [2.0, 2.0] and _in_order(steps, ratios)
+    assert not _in_order(*_differences(by_factor, "Fz"))       # the sign changes
+    assert not _in_order([1.0, 0.5, 1.0], [2.0, 0.5])           # the last difference grows
+    text = _order_text("a", {f: {**v, "My": 8.0 / float(f)} for f, v in by_factor.items()})
+    assert text == ("a: in order for Fx, drag, My (the differences have one sign and fall, ratios 2.0 "
+                    "to 2.0); not in order for Fz (the differences change sign or grow)")
