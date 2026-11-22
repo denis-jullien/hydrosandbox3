@@ -989,9 +989,11 @@ the vortex element width when the vortex elements have a constant width" (after 
 the source adopts this layout. The rule of the mesher:
 
 - Each end of a lifting part (its first and its last section) is a free tip when its plan has
-  `tip_inset` above 0. `MeshPlan.for_vessel` gives 0.25 to each foil and 0 to each strut: the
-  ends of a strut are at the hull or the water surface and at a foil, not free tips
-  (`plan.with_(strut, tip_inset=0.25)` is for a strut with a free end).
+  `tip_inset` above 0. `MeshPlan.for_vessel` gives 0.25 to each foil and 0 to each strut
+  (`plan.with_(strut, tip_inset=0.25)` gives a strut the free tip width). The 0 for a strut is
+  a ruling of the run of 2026-11-22, not a decision of Denis, and it waits for his
+  confirmation: it is a choice so that the gate `junction_clearance` sees a strut foot. No
+  source gives a rule for the end of a part at a junction. Its cost is in 19.12.
 - In each span segment (between two break points) the strips have one width. A segment of length
   `L` with `n` strips and `t` free tips (0, 1 or 2) has the strip width `w = L / (n + t *
   tip_inset)`. The outermost ring edge is `tip_inset * w` inside the tip.
@@ -1070,8 +1072,7 @@ Denis. With decisions 2 and 3 no band is marked today.
 The plan `docs/superpowers/plans/2026-11-22-stage2a-lattice-and-bands.md` applied the decisions of
 19.11. The record `docs/validation/stage2a.md` is made again with the new lattice (`pixi run
 validate-2a --record`, 1,111 s with 12 processes; `pixi run -e crosscheck crosscheck-ptera`,
-240 s). The ledger of the run is
-`.superpowers/sdd/2026-11-22-stage2a-lattice-and-bands/progress.md`.
+240 s). The corrections of the plan found in the run are listed below.
 
 **Bands as measured.** All bands are in `pixi run test-validation` (19 tests); all pass and no
 band has a mark (19.11, item 4).
@@ -1098,8 +1099,8 @@ wake of `hs.Lattice`, 1.16 m).
 **The record before and after** (before: the record of `fae61ab`, 16 strips of equal width and
 the normal of the flat panel; after: free tip width 0.25 and the normal of 19.11, item 1b).
 
-- Item 1, flat wing, 16 strips: the free tip width lowers the steady lift by 3.99 % at each
-  chordwise count (N 16: CL 0.30541 to 0.29324) and the heave lift amplitude by 3.66 %. The
+- Item 1, flat wing, 16 strips: the free tip width lowers the steady lift by 3.98 to 3.99 %
+  at each chordwise count (N 16: CL 0.30541 to 0.29324) and the heave lift amplitude by 3.66 %. The
   chordwise convergence does not change: N 2 against N 16, steady lift -0.18 % before, -0.19 %
   after; heave lift amplitude +4.49 % before and after.
 - Item 2, cambered section (f/c = 0.025), steady lift at zero incidence against N 32: -47.45 %,
@@ -1115,19 +1116,25 @@ the normal of the flat panel; after: free tip width 0.25 and the normal of 19.11
   normal rule makes most of the change: with the code of `ff485e8` (normal rule, no free tip
   width, scratch measure) the total Fz is -1,619 N and -210.8 N. The MiniPOC elevators change
   from +4.65 N to -10.81 N each (their camber now acts). The side force of the kitefoil mast
-  changes from -0.028 N to -0.237 N, from the normal rule (-0.234 N at `ff485e8`): the measured
-  mast section is not exactly symmetric. Step time of one reference step (1 worker): 86.7 ms and
+  changes from -0.028 N to -0.237 N, from the normal rule (-0.234 N at `ff485e8`). The cause:
+  the mean line of each measured mast section is noise within 1.1e-4 of the chord, with changes
+  of sign between the ring nodes and the half stations. The slopes of the whole panels cancel
+  (their sum times dx is 7.7e-10); the slopes of the aft halves do not (2.06e-4 rad). Mast Fy:
+  -0.2366 N at head, -0.0290 N with flat-panel normals on the mast only, +0.0003 N with `n_x` 0
+  (final review, probe 1). Step time of one reference step (1 worker): 86.7 ms and
   73.0 ms.
 - Item 7, Ptera Software: no change. Our wing has `tip_inset` 0 (the two codes solve the same
-  lattice) and a flat section (the two normal rules agree on a flat panel). Steady: 0.01 %;
+  lattice) and a flat section (the two normal rules agree on a flat panel). Steady: -0.01 %;
   impulsive start, at 20 chords: lift -2.39 %, induced drag -4.13 % (without the core of Ptera
   +0.64 %, +1.21 %).
 - Item 8, default wake length, reference boat: 111 to 71 rings (cosine spacing deleted, free
   tip width); default wake 2.42 m to 2.33 m (the largest span of the lattice, ruling of the
   run). Captive: elevator Fz 26.17 N to 50.05 N, total Fz -595.5 N to -669.5 N (with the code
-  of `ff485e8`: 42.60 N and -715.0 N). Settled march against captive, default wake: elevator Fz
-  +3.07 % to +0.88 %, total My -2.28 % to -2.75 %, total Fz -0.26 % to -0.19 %; wake 8 m:
-  +1.06 %, -0.74 %, -0.04 % to -0.32 %, +1.13 %, +0.04 %.
+  of `ff485e8`: 42.60 N and -715.0 N); captive total My -31.27 N m to -14.15 N m. Settled march
+  against captive, default wake: elevator Fz +3.07 % to +0.88 %, total My -2.28 % to -2.75 %,
+  total Fz -0.26 % to -0.19 %; wake 8 m: +1.06 %, -0.74 %, -0.04 % to -0.32 %, +1.13 %,
+  +0.04 %; 2 lattice spans (1.6 m to 1.506 m): +9.22 %, -6.89 %, -0.71 % to +5.64 %, -17.86 %,
+  -0.76 %.
 - Item 9, a part in the wake of another part: one-step differences of the elevator Fz up to
   150 N on an amplitude of 173 N at 16 of 201 steps before; 116 N on 155 N at 14 of 201 steps
   after. With the short wake: 0.29 N before, 0.26 N after.
@@ -1153,11 +1160,16 @@ have `tip_inset` 0 (`MeshPlan.for_vessel`); all gates pass.
 4. A strut gets no tip inset. With an inset at a strut foot the lattice ends a quarter strip from
    the foil (17 to 26 mm on the MiniPOC) and the gate `junction_clearance` does not see a foot
    below the surface of the foil. `MeshPlan.for_vessel` gives 0.25 to a foil and 0 to a strut
-   (19.11, item 1a, amended in the run).
+   (19.11, item 1a, amended in the run). This is a ruling of the run, with no source; it waits
+   for the confirmation of Denis (its cost is under "What stays open").
 5. The loft of a part needs its stations exactly at 0 and 1: an end station within `SAME_ETA`
    of a tip moves onto the tip.
 6. The default wake length keeps the largest span of the lattice (reference boat 2.42 m to
-   2.33 m), inside the 1.5 to 2 spans of 9.3.
+   2.33 m). A free tip width makes the lattice shorter than its part, so 2 lattice spans are
+   less than 2 part spans: 1.88 on the reference boat (lattice 0.753 m, part 0.8 m), 1.78 for a
+   part of four strips, 1.60 for two strips, 1.33 for one strip (two free tips at 0.25). The
+   last is below the 1.5 to 2 spans of 9.3. The texts of `hs.Lattice` and of the simulator say
+   "lattice span".
 7. The elliptic test wing makes its free tip width with its sections (its part plan has
    `tip_inset` 0). A section at the tip and sections at the inner ring edges would give a wrong
    chord at the outer ring edge (0.159 against 0.201 of the root chord at M 32). Its ring aspect
@@ -1170,14 +1182,59 @@ have `tip_inset` 0 (`MeshPlan.for_vessel`); all gates pass.
 - The source rule (`walree1999` §2.5) is for strips of one width on the whole span. Ours have
   one width in each segment only, so a short end segment gives a narrow end strip: kitefoil
   front wing 13.1 mm (inner strips up to 62.6 mm), stabiliser 9.5 mm (38.9 mm); MiniPOC front
-  foil 18.4 mm (86.5 mm), elevators 5.0 mm (37.9 mm). The effect was not measured. An end at a
-  junction has no source. The open question of stage 1b (strips free of section stations)
-  stays open.
+  foil 18.4 mm (86.5 mm), elevators 5.0 mm (37.9 mm). The free tip width is a quarter of the end
+  strip: 4.6 mm (MiniPOC front foil), 1.25 mm (elevators), 3.3 mm (kitefoil front wing), 2.4 mm
+  (stabiliser), that is 0.05 to 0.14 of the median strip width, not 0.25. Measured (final
+  review, probe 3) on the wing of item 10 (AR 6, 8 rings, 4 degrees), lift against the
+  reference 0.294029:
+
+  | Layout | Lift from the reference |
+  |---|---|
+  | Source layout, 16 strips | -0.28 % |
+  | A section 20 / 10 / 5 / 2 mm from each tip | +1.49 / +2.57 / +2.99 / +3.37 % |
+  | No free tip width (`tip_inset` 0) | +3.86 % |
+  | A section 20 mm from each tip, `tip_inset` 0.82 (free tip width 9.0 mm, a quarter of the inner strip) | -0.69 % |
+
+  So the foils of the saved craft keep most of the first-order error of equal strips; the free
+  tip width in metres is the quantity that matters. Two ways for a next plan, on a decision of
+  Denis: the free tip width from the width of the inner strips, or strips free of section
+  stations (the open question of stage 1b).
 - `walree1999` §2.5 also puts the trailing vortex lines of a fore and an aft foil in line, by a
   change of the free tip width (19.11, item 1a). Not done. It is relevant to the load spikes of
   a part in the wake of another part (item 9).
-- The check of `stage2a_reference.json` compares the identities of the vessel and of the mesh
-  plan and the settings; it does not see a change of the solver. For the plan of stage 2b.
+- The strut rule (19.11, item 1a; it waits for Denis). In the lattice of stage 2a the
+  circulation of a part falls to zero at each of its ends and the water is unbounded, so each
+  end of a strut is a free end for the solver. Cost (final review, probe 7): a lone strut
+  0.45 m x 0.08 m at 4 degrees of sway incidence, side force against the converged -190.63 N:
+  `tip_inset` 0 (the plan of `for_vessel`), 5 strips, +10.9 %; `tip_inset` 0.25, 4 strips,
+  -3.2 %. The struts and rudders of the MiniPOC have 4 strips. The gate `junction_clearance`
+  stays blind for a `Foil` whose end is on a strut foot: a foot 20 mm too deep passes with the
+  plan of `for_vessel` (final review, probe 2, case G; it fails with `tip_inset` 0 on the foil).
+  `tip_inset` is one value for the two ends of a part, so a part with one free end and one end
+  at a junction cannot have the inset at its free end only. `PartPlan` has the default 0.25 and
+  `for_vessel` gives 0 to a strut: two defaults for one part type. Ways for a next plan: the
+  gate measures from the end section of the definition, not from the lattice edge (then an
+  inset does not blind it); an inset for each end. `willis2006` §4.1 and `ortega2010` §6.2
+  (named by 9.3 for junctions) are to be read before the junction work.
+- A limit of the normal rule for measured sections: the aft-half rule samples the mean line at
+  half-panel points, so noise of a measured mean line with a wavelength near the panel length
+  gives a net incidence (kitefoil mast, item 6: 2.06e-4 rad, 0.24 N on 210 N; the MiniPOC strut
+  symmetry tolerance, correction 2, has the same cause).
+- The spanwise convergence with the free tip width is second order (the steps of CL fall by
+  3.80 and 4.01, of CDi by 3.78 and 4.03; final review, probe 5). So the linear reference
+  `2 v(64) - v(32)` is 0.03 % high: with a second-order reference the band value -0.28 % is
+  -0.25 % and CDi -0.54 % is -0.48 %. The band keeps the linear rule of 19.11 (the stricter one)
+  until Denis decides.
+- The elliptic test wing ends at 0.995 of the half span (`_ELLIPTIC_END`), so its free tip
+  width from the true tip is 0.33 strip, not 0.25. With the ends at 1.0: lift slope -1.51 %,
+  CDi +0.00 % (band values -1.70 %, +0.96 %; final review, probe 6). Not changed: it moves a
+  band value, a decision of Denis.
+- The identity of a mesh plan and `made_by` do not see the change of the lattice rules: a plan
+  of foils at the defaults keeps its id, format 1 and version 0.1.0 stay, so results before and
+  after this plan that differ (MiniPOC Fz 26 %) have the same `made_by`. The check of
+  `stage2a_reference.json` compares the identities of the vessel and of the mesh plan and the
+  settings; it does not see a change of the mesher or of the solver. For the plan of stage 2b:
+  one identity of the code in `made_by` and in the reference file.
 - The oscillating bands compare two meshes with the same wake rule, so they measure the
   chordwise count only. A wake twice as long (2.33 m) moves the amplitude of the force along x
   of the 8 x 16 heave case by +0.34 % (3 times its difference from 16 x 16, -0.10 %) and the
