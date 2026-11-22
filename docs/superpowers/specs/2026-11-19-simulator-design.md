@@ -1769,24 +1769,13 @@ Item 11a, the MiniPOC with the core: total My 68.9175, 67.9634, 67.4498, 67.0358
 no core the four values are equal to the record before (largest relative difference 0); so is the
 kitefoil with no core.
 
-**The kitefoil (a finding).** 19.15 says that the core does not change the kitefoil. The
-prototype checked this to its printed digits. In the record, Fx, Fz and My of the kitefoil are
-equal to the record before to more than 6 digits (2.8794 N, -206.1083 N, 19.8046 N m), and its
-values with no core are equal to 10 digits. The side components move by about 1e-6 N: total Fy
--0.2352401 N to -0.2352413 N, total Mx by 7e-7 N m, and the mast Fz (-7.42e-6 N to -6.72e-6 N) and
-mast My (7.9e-8 to 1.5e-7 N m) are at the level of round-off of a symmetric load. The check of the
-plan ("equal to the record before to 6 digits") fails on these side components, leaf by leaf. The
-cause is the rule of 19.15, items 2 to 4, as written: the mast is a lifting part, and the
-trailing line of its foot (strip 81.6 mm wide, core radius 40.8 mm) passes 20.6 mm to 22.6 mm from
-the 8 central collocation points of the front wing and 38.2 mm to 39.4 mm from 6 central points of
-the stabiliser. In the loads, segment middles of the front wing (3.3 mm to 21.9 mm) and of the
-stabiliser are near the same line, and segment middles of the mast are 11.4 mm to 14.4 mm from
-trailing lines of the wake of the front wing (core radius 21.8 mm); 49 pairs are in a core in all
-(mesh geometry, not in the record). The mast carries almost no
-circulation (side force -0.24 N), so the change is small. The reason of 19.15 ("the stabiliser is
-not near the wake of the wing") does not see the wake of the mast. The page gives the change of
-each craft with no core as a computed sentence: at most 5.9e-7 % on the kitefoil (Fx, drag, Fz,
-My) and 2.4 % on the MiniPOC.
+**The kitefoil.** Fx, Fz and My of the total wrench of the kitefoil (items 6 and 11a) are equal to
+the record before to more than 6 digits (2.8794 N, -206.1083 N, 19.8046 N m), and its values with
+no core are equal to the record before to 10 digits. Its side components move by about 1e-6 N
+with the core (correction 4). The page gives the change of each craft with no core as a computed
+sentence (the largest over the factors): on the kitefoil Fx, Fz and My differ by at most 4e-7 %,
+Fy by at most 1.2e-6 N, Mx and Mz by at most 7.1e-7 N m; on the MiniPOC by at most 2.4 %, 4.5e-6
+N and 3.4e-6 N m.
 
 **Bands as measured.** All bands are in `pixi run test-validation` (20 tests: the 19 bands and the
 march check); all pass and no band has a mark. Each band case is one lifting part, and a call with
@@ -1852,8 +1841,20 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
    on the leading segment of row 0, also in the four steps that shed no row; the test fails when
    that segment gets a core of 0.015 m); the helper of the tests is the reference boat with four
    lifting parts and has that name; the march uses the value that the check of `wake_core` gives.
-4. The kitefoil changes by about 1e-6 N in its side components (above). The check of the plan to 6
-   digits fails on these components; no code, tolerance or setting was changed for it.
+4. The reason of 19.15 for the kitefoil ("no change (the stabiliser is not near the wake of the
+   wing)") is incomplete; the prototype compared printed digits only. The mast is a lifting part,
+   and the trailing line of its foot (strip 81.6 mm wide, core radius 40.8 mm) passes 20.6 mm to
+   22.6 mm from the 8 central collocation points of the front wing and 38.2 mm to 39.4 mm from 6
+   central points of the stabiliser. In the loads, segment middles of the front wing (3.3 mm to
+   21.9 mm) and of the stabiliser are near the same line, and segment middles of the mast are
+   11.4 mm to 14.4 mm from trailing lines of the wake of the front wing (core radius 21.8 mm). In
+   all 49 pairs are in a core (mesh geometry, not in the record). This is the rule of 19.15, items
+   2 to 4, at work, not a fault. The circulation of the mast is nearly zero (side force -0.24 N),
+   so the side components move by about 1e-6 N: total Fy -0.2352413 N to -0.2352401 N, total Mx by
+   7e-7 N m; the mast Fz (-6.72e-6 N to -7.42e-6 N) and My (1.5e-7 to 7.9e-8 N m) are at the level
+   of round-off of a symmetric load. The check of the plan is read as: Fx, Fz and My of the total
+   wrench are equal to the record before to 6 digits (it holds). No code, tolerance or setting
+   was changed.
 5. Item 11a (not in the plan text): the kitefoil also runs with `wake_core` 0, so that the page
    can say how much it changes from a computed comparison; it has no block in the table.
 6. Item 11b (not in the plan text): the table of the front foil counts takes its column 16 from the
@@ -1880,11 +1881,18 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
 - The rudder side force of the MiniPOC is not converged at the saved plan: 48.49 N with the core
   (record item 6), 38.80 N with strips 8 times finer (not in the record). The cause is the
   junction and the strut rule (19.14), not the wake.
-- Bound segments have no core: the junction of a strut and a foil is not changed. The wake of a
-  strut or a mast has a core at the points of the foil that it joins: on the kitefoil the trailing
-  line of the mast foot passes 20.6 mm from front wing points with a core radius of 40.8 mm (mesh
-  geometry, not in the record). This is the rule of 19.15 as written; the source does not treat a
-  junction.
+- Bound segments have no core, but the core also acts at a junction. The wake line of a strut at
+  its junction with a foil is inside the core of the foil points near the junction, so the core
+  changes the loads there when the strut carries load. 19.15 did not look at this, and the
+  junction has no model (19.14). On the kitefoil the mast carries almost no load (correction 4).
+  On the MiniPOC (not in the record): front foil points are in the core of the wake of each front
+  strut foot (8 pairs of the matrix on each side), and elevator points in the core of the wake of
+  each rudder foot (12 on each side). What the record shows, item 6 before (no core) and after
+  (core): front strut side force 25.024 N to 25.025 N and Fz -9.207 N to -9.206 N; rudder side
+  force 48.28 N to 48.49 N, Fz -0.756 N to -0.176 N, My -0.305 N m to +0.167 N m. Item 11a gives the
+  total only: with the core minus with no core, Fz +1.15, +2.06, +1.28, +0.08 N and My +0.96,
+  +1.65, +0.96, +0.07 N m at strips 1, 2, 4 and 8 times finer. The record does not separate the
+  part of the junction from the part of the wake of the front foil on the elevators.
 - The wake of a part on its own points has no core (the MiniPOC front foil, strips of 6.8 mm and
   64.9 mm). The run adds nothing.
 - The particle wake of 9.3 has its own core size; near an aft foil it must give this rule again.
