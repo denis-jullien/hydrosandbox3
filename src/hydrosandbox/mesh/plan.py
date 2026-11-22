@@ -199,9 +199,12 @@ class MeshPlan:
         `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms * dt_s))))`: the
         time step is tied to the chordwise panel (`walree1999` §5.2).
 
-        `tip_inset` is `TIP_INSET` (0.25) for a foil and 0 for a strut: the ends of a strut are at
-        the hull or the water surface and at a foil, not free tips (design 19.11, item 1a). For a
-        strut with a free end, give `plan.with_(strut, tip_inset=0.25)`.
+        `tip_inset` is `TIP_INSET` (0.25) for a foil and 0 for a strut. The 0 for a strut is a
+        choice so that the gate `junction_clearance` sees a strut foot (with an inset the lattice
+        ends a quarter strip from the foil); no source gives a rule for the end of a part at a
+        junction (design 19.11, item 1a; a ruling of the run of 2026-11-22 that waits for the
+        confirmation of Denis). To give a strut the free tip width, give
+        `plan.with_(strut, tip_inset=0.25)`.
         """
         site = caller_site()
         owner = "mesh plan"
@@ -214,6 +217,7 @@ class MeshPlan:
                 part.name,
                 PartPlan(
                     chordwise=min(high, max(low, round(mean_chord_m(part) / step_m))),
+                    # 0 for a strut: a choice for the gate junction_clearance, no source.
                     tip_inset=TIP_INSET if isinstance(part, Foil) else 0.0,
                     declared_at=site,
                 ),

@@ -179,7 +179,8 @@ BOAT_DURATION_S = 1.5
 DEFAULT_WAKE_HEAVE_MS = 0.1
 LONG_WAKE_M = 8.0
 """Item 8: surge 6 m/s and heave 0.1 m/s held; the settled march (the last step) against the
-captive case, with the wake of 2 spans (the default before the fix wave), the default and 8 m."""
+captive case, with the wake of 2 lattice spans (the rule before the fix wave), the default and
+8 m."""
 
 CROSSING_HEAVE = (0.1, 0.3, 2.0)
 CROSSING_FROM_S = 0.5
@@ -628,8 +629,8 @@ def _reference_simulator(wake_length_m: float | None) -> tuple[hs.Simulator, hs.
 
 
 def _wake_length(sim: hs.Simulator, wake: str) -> float | None:
-    """The wake length of `wake`: `"two_spans"` (the default before the fix wave), `"default"`
-    (None), or `"long"` (`LONG_WAKE_M`)."""
+    """The wake length of `wake`: `"two_spans"` (2 lattice spans, the rule before the fix
+    wave), `"default"` (None), or `"long"` (`LONG_WAKE_M`)."""
     return {"two_spans": WAKE_SPANS * largest_span_m(sim.layout), "default": None,
             "long": LONG_WAKE_M}[wake]
 
@@ -1212,13 +1213,14 @@ def _crosscheck_section(record: dict[str, Any]) -> list[str]:
 def _default_wake_section(record: dict[str, Any]) -> list[str]:
     item = record["default_wake"]
     captive = item["captive"]
-    names = (("two_spans", "2 spans (default before the fix wave)"), ("default", "default"),
+    names = (("two_spans", "2 lattice spans (the rule before the fix wave)"),
+             ("default", "default"),
              ("long", f"{LONG_WAKE_M:g} m"))
     rows = [[label, f"{item[key]['wake_length_m']:.4g} m",
              *(f"{item[key][q]:.3f} ({_pct(item[key][q] / captive[q] - 1.0)})"
                for q in ("elevator_fz_n", "total_my_nm", "total_fz_n"))]
             for key, label in names]
-    rows.append(["captive", "100 spans, straight",
+    rows.append(["captive", "100 lattice spans, straight",
                  *(f"{captive[q]:.3f}" for q in ("elevator_fz_n", "total_my_nm", "total_fz_n"))])
     health = sorted({line for key, _ in names for line in item[key]["health"]})
     return [
@@ -1227,8 +1229,9 @@ def _default_wake_section(record: dict[str, Any]) -> list[str]:
         ("`hs.reference_boat()`, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s (range 4 to 10), "
         "`hs.mesh`, surge 6 m/s and heave 0.1 m/s held. The last step of a `prescribed` run of "
         "1.5 s (9 m of travel) against the `captive` case, for three wake lengths: 2 times the "
-        "largest span (the default before the fix wave), the default of `hs.Lattice` (the "
-        "distance along x from the foremost to the aftmost trailing edge plus 2 spans; design "
+        "largest span of the lattice of a lifting part (the rule before the fix wave), the "
+        "default of `hs.Lattice` (the distance along x from the foremost to the aftmost "
+        "trailing edge plus 2 lattice spans; design "
         "9.3) and 8 m. Elevator Fz, total pitch moment My about the body origin and total Fz, "
         "with the difference from `captive`. Health of the runs: "
         f"{'; '.join(health) if health else 'none'}."),

@@ -4,7 +4,8 @@ Stage 2a runs in unbounded water and has no viscous effect. The engine is the fp
 reference (`hydrosandbox.solver.reference`); each result says so in `made_by["engine"]`.
 
 - `captive`: one steady solve (`katz1991` §12.3) with a straight wake along the onset flow at
-  the body origin, of 100 times the largest span of a lifting part (a geometric margin: the
+  the body origin, of 100 times the largest span of the lattice of a lifting part
+  (`largest_span_m`; a geometric margin: the
   downwash of the far end of a horseshoe of span b at the distance L is of the order (b / L)^2
   of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
@@ -48,9 +49,11 @@ STRAIGHT_WAKE_SPANS = 100.0
 """The length of the straight wake of a captive case, in spans (module docstring)."""
 
 WAKE_SPANS = 2.0
-"""The default wake of a march reaches this many spans of the largest lifting part behind the
-aftmost trailing edge (`default_wake_length_m`): design 9.3, "a resolved wake of 1.5 to 2 spans
-behind the last surface" (`alvarez2024a` §IV.A)."""
+"""The default wake of a march reaches this many spans of the largest lattice of a lifting part
+(`largest_span_m`) behind the aftmost trailing edge (`default_wake_length_m`): design 9.3, "a
+resolved wake of 1.5 to 2 spans behind the last surface" (`alvarez2024a` §IV.A). A free tip
+width makes a lattice shorter than its part: 2 lattice spans are 1.88 spans of the front foil of
+the reference boat and 1.33 spans of a part of one strip with two free tips at 0.25."""
 
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
@@ -74,8 +77,9 @@ def _identity(doc: Mapping[str, Any]) -> str:
 
 
 def largest_span_m(layout: Layout) -> float:
-    """The largest span of a lifting part: the length of its trailing edge with the x part
-    removed, at zero joint angles."""
+    """The largest span of the lattice of a lifting part: the length of the trailing edge of
+    the lattice with the x part removed, at zero joint angles. A free tip width makes it shorter
+    than the span of the part (reference boat front foil: 0.753 m against 0.8 m)."""
     side = layout.te_nodes[:, 1, 1:] - layout.te_nodes[:, 0, 1:]
     spans = np.bincount(
         layout.strip_part, weights=np.linalg.norm(side, axis=1), minlength=len(layout.part_names)
@@ -87,8 +91,8 @@ def default_wake_length_m(layout: Layout) -> float:
     """The length of the wake of a march when `hs.Lattice(wake_length_m=None)`: the distance
     along body x from the foremost to the aftmost trailing edge of the lifting parts (at zero
     joint angles), plus `WAKE_SPANS` times `largest_span_m`. The march measures the length of a
-    wake from the trailing edge of its own part, so the wake of each part reaches 2 spans behind
-    the aftmost trailing edge (design 9.3; `alvarez2024a` §IV.A)."""
+    wake from the trailing edge of its own part, so the wake of each part reaches 2 lattice spans
+    behind the aftmost trailing edge (design 9.3; `alvarez2024a` §IV.A; `WAKE_SPANS`)."""
     return float(np.ptp(layout.te_nodes[..., 0])) + WAKE_SPANS * largest_span_m(layout)
 
 

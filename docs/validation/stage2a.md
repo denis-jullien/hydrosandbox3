@@ -231,14 +231,14 @@ Wing position up `A sin(w t)`, `A = U tan(1 deg) / w`, about the mean incidence 
 
 ## 8. Default wake length, reference boat
 
-`hs.reference_boat()`, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s (range 4 to 10), `hs.mesh`, surge 6 m/s and heave 0.1 m/s held. The last step of a `prescribed` run of 1.5 s (9 m of travel) against the `captive` case, for three wake lengths: 2 times the largest span (the default before the fix wave), the default of `hs.Lattice` (the distance along x from the foremost to the aftmost trailing edge plus 2 spans; design 9.3) and 8 m. Elevator Fz, total pitch moment My about the body origin and total Fz, with the difference from `captive`. Health of the runs: none.
+`hs.reference_boat()`, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s (range 4 to 10), `hs.mesh`, surge 6 m/s and heave 0.1 m/s held. The last step of a `prescribed` run of 1.5 s (9 m of travel) against the `captive` case, for three wake lengths: 2 times the largest span of the lattice of a lifting part (the rule before the fix wave), the default of `hs.Lattice` (the distance along x from the foremost to the aftmost trailing edge plus 2 lattice spans; design 9.3) and 8 m. Elevator Fz, total pitch moment My about the body origin and total Fz, with the difference from `captive`. Health of the runs: none.
 
 | Wake | Length | Elevator Fz (N) | Total My (N m) | Total Fz (N) |
 |---|---|---|---|---|
-| 2 spans (default before the fix wave) | 1.506 m | 52.867 (+5.64 %) | -11.625 (-17.86 %) | -664.445 (-0.76 %) |
+| 2 lattice spans (the rule before the fix wave) | 1.506 m | 52.867 (+5.64 %) | -11.625 (-17.86 %) | -664.445 (-0.76 %) |
 | default | 2.326 m | 50.486 (+0.88 %) | -13.764 (-2.75 %) | -668.248 (-0.19 %) |
 | 8 m | 8 m | 49.888 (-0.32 %) | -14.313 (+1.13 %) | -669.777 (+0.04 %) |
-| captive | 100 spans, straight | 50.047 | -14.153 | -669.514 |
+| captive | 100 lattice spans, straight | 50.047 | -14.153 | -669.514 |
 
 ## 9. A part in the wake of another part, reference boat
 

@@ -130,7 +130,9 @@ def elliptic(
     at y = `(k - spanwise / 2) w`, `k = 0 .. spanwise`, with `w = 0.995 b / (spanwise + 2
     tip_inset)`, each with the chord of the ellipse at its y. The part plan has `tip_inset` 0:
     the builder makes the free tip width itself. Thus the defined part is shorter than the wing
-    by `tip_inset * w` at each end; the coefficients use the area of the full ellipse. (With a
+    by `tip_inset * w + 0.005 b / 2` at each end (the free tip width plus 0.005 of the half
+    span), so its free tip width from the true tip is more than `tip_inset` strips (0.33 at
+    `tip_inset` 0.25, 32 strips); the coefficients use the area of the full ellipse. (With a
     section at each end, the mesher would make the chord of the outermost ring edge by linear
     interpolation between two sections, which is not the ellipse.) The time step
     `dt_s = c_m / (chordwise * U)` uses the mean chord `c_m = pi c_root / 4` of the ellipse

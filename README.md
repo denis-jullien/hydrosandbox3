@@ -78,8 +78,8 @@ saved craft.
 `hs.build` joins a vessel, its mesh and a configuration. The simulator runs two kinds of case:
 
 - `hs.Captive`: body velocities and joint and flap angles that are held. One steady solve with a
-  straight wake along the onset flow (100 spans long). A mapping of flight quantities is a
-  captive case with no angles.
+  straight wake along the onset flow (100 lattice spans long). A mapping of flight quantities is
+  a captive case with no angles.
 - `hs.Prescribed`: the body velocities and the angles as laws in time (`hs.Hold`, `hs.Sine`,
   `hs.Step`, `hs.Samples`, or a number) for a duration, with an optional frozen gust
   (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step
@@ -124,8 +124,10 @@ What stage 2a is and is not:
   of milliseconds.
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
-  to the aftmost trailing edge plus 2 times the largest span of a lifting part: each wake reaches
-  2 spans behind the last surface (design 9.3). On the reference boat (surge 6 m/s, heave 0.1
+  to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
+  (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
+  behind the last surface (design 9.3; 1.88 spans of the part on the reference boat, 1.33 for a
+  part of one strip with two free tips). On the reference boat (surge 6 m/s, heave 0.1
   m/s; default wake 2.33 m) the settled march differs from `captive` by +0.88 % on the elevator
   Fz, -2.75 % on the total pitch moment and -0.19 % on the total Fz; with a wake of 8 m by
   -0.32 %, +1.13 % and +0.04 % (record item 8). A captive case with a rotation rate keeps a
@@ -157,10 +159,16 @@ the lift and the drag converge slowly; the optimum free tip width is a quarter o
 width. The mesher applies this rule (design 19.11, item 1a). In each span segment of a part the
 strips have one width `w = L / (n + t tip_inset)` (`t` free tips in the segment), and the
 outermost ring edge is `tip_inset w` inside a free tip. `PartPlan.tip_inset` is 0.25 by default;
-`MeshPlan.for_vessel` gives 0.25 to each foil and 0 to each strut (the ends of a strut are at the
-hull or the surface and at a foil). On the wing of aspect ratio 6 with 8 chordwise rings, the
-lift at 16 strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and
-+3.86 % with strips of one width up to the tips (record item 10).
+`MeshPlan.for_vessel` gives 0.25 to each foil and 0 to each strut. The 0 for a strut is a choice
+so that the gate `junction_clearance` sees a strut foot; no source gives a rule for the end of a
+part at a junction, and the choice waits for a decision of Denis (design 19.12). On the wing of
+aspect ratio 6 with 8 chordwise rings, the lift at 16 strips is -0.28 % from the value
+extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips of one width up to the
+tips (record item 10). The free tip width is a quarter of the strip width of the end segment, so
+a part with a short end segment (a section near its tip, as on the foils of the saved craft) gets
+a small free tip width and keeps most of the error: on the same wing with a section 20 mm from
+each tip the lift is +1.49 % from the reference, with a section 2 mm from each tip +3.37 %
+(design 19.12).
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal
@@ -171,8 +179,10 @@ record (f/c = 0.025, 16 strips, zero incidence) the steady lift at 2, 3 and 4 ch
 -1.18 %, -0.48 % and -0.30 % from 32 rings; the normal of the flat panel gave -47 %, -30 % and
 -22 % (record item 2, before and after: design 19.12).
 
-The 3-D wings of the bands have the layout of the source: strips of one width and the free tip
-width 0.25. The rectangular bands compare with our own finer results, as the source states them
+The 3-D wings of the bands have the spanwise layout of the source: strips of one width and the
+free tip width 0.25. Along the chord the source used a cosine distribution for its N 1 against
+N 32 result (`walree1999` §3.2); our rings are uniform along the chord (its §5.2). The
+rectangular bands compare with our own finer results, as the source states them
 (§3.2, §5.2). Measured values (`te_fraction` 0.2):
 
 | Band | Measured | Band | Result |

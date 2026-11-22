@@ -17,11 +17,14 @@ class Lattice:
       corners of the trailing-edge rings are put, inside 0.2 to 0.3 (`katz1991` §13.12).
     - `wake_length_m`: the length of the wake of a march behind each trailing edge, or None:
       the distance along body x from the foremost to the aftmost trailing edge of the lifting
-      parts (at zero joint angles), plus 2 times the largest span of a lifting part. So the
-      wake of each part reaches 2 spans behind the last surface (design 9.3: "a resolved wake
-      of 1.5 to 2 spans behind the last surface"; `alvarez2024a` §IV.A: the lift converged
-      after about two span-distances). A captive case uses a straight wake of 100 spans in its
-      place.
+      parts (at zero joint angles), plus 2 times the largest span of the lattice of a lifting
+      part. So the wake of each part reaches 2 lattice spans behind the last surface (design
+      9.3: "a resolved wake of 1.5 to 2 spans behind the last surface"; `alvarez2024a` §IV.A:
+      the lift converged after about two span-distances). A free tip width makes a lattice
+      shorter than its part, so this is less than 2 spans of the part: 1.88 on the reference
+      boat (lattice 0.753 m, part 0.8 m), 1.78 for a part of four strips, 1.60 for two strips
+      and 1.33 for one strip (two free tips at 0.25). A captive case uses a straight wake of
+      100 lattice spans in its place.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage

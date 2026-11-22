@@ -258,6 +258,23 @@ def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit(tip_inset):
     assert "break point" not in bad[0].message and "cosine" not in bad[0].message
 
 
+def test_a_narrow_strip_between_a_section_and_a_free_tip_names_the_two_stations():
+    # A section 2 mm from the tip. With the free tip width (the default of a foil) the last strip
+    # ends inside the tip, so its end is not a break point by its value; the cause is still the
+    # section next to the tip, and a larger max_ring_aspect cannot help (the segment has one strip).
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (-0.5, 0.498, 0.5)))
+    v, plan = lone_foil(foil)
+    assert plan.of(foil).tip_inset == 0.25
+    bad = [g for g in hs.mesh_unchecked(v, plan).report.failed() if g.name == "ring_min_width"]
+    assert bad, "the strip of 1.6 mm must fail"
+    assert "the break point at eta 0.998 and the tip at eta 1 are too close" in bad[0].message
+    assert "move or merge them in the definition" in bad[0].message
+    assert "max_ring_aspect" not in bad[0].message and "uniform spacing" not in bad[0].message
+    no_inset = hs.mesh_unchecked(v, plan.with_(foil, tip_inset=0.0)).report.failed()
+    bad = [g for g in no_inset if g.name == "ring_min_width"]
+    assert bad and bad[0].message.startswith("the break points at eta 0.998 and eta 1 are too close")
+
+
 
 def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two_causes():
     # Span 0.5 m: an odd strip count (5), so a collocation point is under the rudder foot.

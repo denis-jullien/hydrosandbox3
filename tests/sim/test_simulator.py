@@ -272,12 +272,12 @@ def test_the_wake_length_of_the_configuration_reaches_the_march():
     short_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=0.1)))
     default, short = default_sim.prescribed(case), short_sim.prescribed(case)
     strips = len(default_sim.layout.te_ring)
-    # 11 steps shed 10 rows, 0.03 m apart: all inside 2 spans (1.6 m); 0.1 m keeps 3 or 4.
+    # 11 steps shed 10 rows, 0.03 m apart: all inside 2 lattice spans (1.506 m); 0.1 m keeps 3 or 4.
     assert len(default.fields.wake_gamma) == 10 * strips
     assert len(short.fields.wake_gamma) in (3 * strips, 4 * strips)
 
 
-def test_the_default_wake_of_the_reference_boat_reaches_two_spans_behind_the_last_surface():
+def test_the_default_wake_of_the_reference_boat_reaches_two_lattice_spans_behind_the_last_surface():
     # Design 9.3: "a resolved wake of 1.5 to 2 spans behind the last surface". The reference boat
     # at zero joint angles: the foremost trailing edge is the strut, x = -0.01 - 0.10 = -0.11 m;
     # the aftmost are the elevator and the rudder, x = -0.85 - 0.08 = -0.93 m; the largest span
@@ -288,7 +288,7 @@ def test_the_default_wake_of_the_reference_boat_reaches_two_spans_behind_the_las
     assert simulator.default_wake_length_m(sim.layout) == pytest.approx(0.82 + 2.0 * span, rel=1e-12)
 
 
-def test_the_default_wake_of_a_single_wing_is_two_spans():
+def test_the_default_wake_of_a_single_wing_is_two_lattice_spans():
     # A flat rectangular wing, AR 6, chord 0.1 m (span 0.6 m), 4 x 12, dt = c / (4 U), 6 m/s: one
     # row is U dt = 0.025 m. The lattice span is 0.6 * 12 / 12.5 = 0.576 m (free tip width 0.25
     # of a strip at each tip). The newest row starts te_fraction U dt behind the trailing edge,

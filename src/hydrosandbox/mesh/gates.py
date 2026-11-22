@@ -262,9 +262,11 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part.
 
     The message names the cause of a narrow strip: two break points of the definition (section
-    stations or flap ends) that are too close, or a ring of the uniform spacing of a segment. A
-    station is on a break point only by its value: the inset stations next to a free tip are not
-    break points.
+    stations or flap ends) that are too close, a break point too close to a free tip, or a ring
+    of the uniform spacing of a segment. A station is on a break point by its value. The inset
+    station next to a free tip (the first or the last station when the lattice starts or ends
+    inside the tip) stands for the tip: the strip next to it is the end strip of a segment that
+    ends at the tip.
     """
     widths = ring_widths_m(lat)
     strip = int(np.unravel_index(int(np.argmin(widths)), widths.shape)[0])
@@ -278,10 +280,21 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     message = f"narrowest ring {narrowest:.3g} m wide, in the strip from eta {a} to {b}"
     breaks = _break_points(part)
     on_break = [bool(np.min(np.abs(breaks - value)) <= SAME_ETA) for value in (start, end)]
-    if not passed and all(on_break):
+    at_tip = [strip == 0 and float(lat.eta[0]) > SAME_ETA,
+              strip == lat.eta.size - 2 and float(lat.eta[-1]) < 1.0 - SAME_ETA]
+    ends = [known or tip for known, tip in zip(on_break, at_tip, strict=True)]
+    if not passed and all(ends) and any(at_tip) and not all(at_tip):
+        point, tip = (b, "0") if at_tip[0] else (a, "1")
         message = (
-            f"the break points at eta {a} and eta {b} are too close: the strip between them is "
-            f"{size}; move or merge them in the definition"
+            f"the break point at eta {point} and the tip at eta {tip} are too close: the strip "
+            f"between them (the lattice ends a free tip width inside the tip) is {size}; move or "
+            "merge them in the definition"
+        )
+    elif not passed and all(ends):
+        shown = ["0" if at_tip[0] else a, "1" if at_tip[1] else b]
+        message = (
+            f"the break points at eta {shown[0]} and eta {shown[1]} are too close: the strip "
+            f"between them is {size}; move or merge them in the definition"
         )
     elif not passed:
         message = (
