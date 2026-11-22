@@ -425,3 +425,31 @@ def test_the_elevator_load_of_the_reference_boat_holds_when_the_front_foil_strip
     np.testing.assert_allclose(cored_fx, [1.6135, 1.6323, 1.6380], rtol=0.0, atol=0.02)
     assert np.ptp(cored_fx) / cored_fx.mean() < 0.03, cored_fx
     assert np.ptp(plain_fx) / plain_fx.mean() > 0.10, plain_fx
+
+
+# Design 19.17, rules A and B: the free tip width at free ends only, `least_strips` 8 for a strut.
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_the_craft_have_the_rings_of_design_19_17():
+    vessel, mesh = _reference_mesh()                       # hs.mesh: no gate fails
+    strips = [mesh.of(part).eta.size - 1 for part in vessel.lifting_parts()]
+    assert strips == [16, 8, 16, 8]
+    rings = {"reference": sum(lat.collocation.shape[0] * lat.collocation.shape[1]
+                              for lat in mesh.lattices.values())}
+    for craft in ("minipoc", "kitefoil"):
+        project = hs.Project.load(ROOT / "vessels" / craft / "project")
+        made = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+        rings[craft] = sum(lat.collocation.shape[0] * lat.collocation.shape[1]
+                           for lat in made.lattices.values())
+    assert rings == {"reference": 160, "minipoc": 216, "kitefoil": 195}
+
+
+def test_the_reference_boat_with_no_sway_keeps_its_loads():
+    # A strut in the plane of symmetry carries no load: the values of design 19.16.
+    sim, vessel = _reference_sim()
+    out = sim.captive({hs.flight.surge: 6.0})
+    assert out.loads.of(vessel.parts.front_foil).wrench_body[2] == pytest.approx(-595.689, abs=0.05)
+    assert out.loads.of(vessel.parts.elevator).wrench_body[2] == pytest.approx(75.269, abs=0.05)
+    assert out.total_wrench_body[4] == pytest.approx(10.741, abs=0.05)

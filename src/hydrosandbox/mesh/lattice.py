@@ -34,27 +34,29 @@ A junction is an inner section station that a section station of another lifting
 than `SAME_ETA` are one.
 
 Between two hard points the strips have one width: `walree1999` §2.5, after Hough 1976, vortex
-elements of a constant width. A segment of length `L` with `t` free tips (0, 1 or 2) has the
-strip width `w = L / (n + t * tip_inset)`; `n` is the smallest count, 1 or more, for which `w` is
-not wider than the strip limit of the part (within `WIDTH_TOLERANCE`). The strip limit is the
-smaller of `max_ring_aspect` times the mean ring chord and the span length over `least_strips`
-(`walree1999` §3.2: "N=4 and M=16 are required for errors less than 1% in lift"; design 19.13,
-item 3).
+elements of a constant width. A segment of length `L` has the strip width
+`w = L / (n + f_start + f_end)`, with `f_start` and `f_end` the free tip widths at its two ends,
+in strip widths; `n` is the smallest count, 1 or more, for which `w` is not wider than the strip
+limit of the part (within `WIDTH_TOLERANCE`). The strip limit is the smaller of `max_ring_aspect`
+times the mean ring chord and the span length over `least_strips` (`walree1999` §3.2: "N=4 and
+M=16 are required for errors less than 1% in lift"; design 19.13, item 3).
 
-Each end of the part is a free tip when the part plan has `tip_inset` above 0;
-`MeshPlan.for_vessel` gives 0.25 to a foil and 0 to a strut (a choice so that the gate
-`junction_clearance` sees a strut foot; no source gives a rule for the end of a part at a
-junction; design 19.11, item 1a). At a free tip the outermost ring edge is `tip_inset * w` inside
-the tip: the free tip width of the source.
+The free tip width is at a free end only (design 19.17, rule A). An end of the part is a
+junction end when its end section station touches the mean surface of another lifting part
+(`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`); each other end is a free
+tip. At a free tip the free tip width is `tip_inset` of the part plan: the outermost ring edge is
+`tip_inset * w` inside the tip (`walree1999` §2.5, after Hough 1976). At a junction end the free
+tip width is 0: the ring edge is exactly on the end, so the gate `junction_clearance` sees a
+strut foot. An inner hard point and an end with a `tip_inset` of 0 also get a free tip width of 0.
 
-A short end segment (design 19.13, item 4; no source): when the segment from a free tip to the
-first hard point is shorter than `(1 + tip_inset)` strips of the next segment, the free tip width
-is `tip_inset` strips of the next segment and the end segment is one strip of the rest. When the
-rest is narrower than the least ring width (`MIN_WIDTH_FRACTION` times the mean ring chord), the
-hard point is left out: the end segment and the next segment are one segment, and the counts are
-made again. The rule looks at the next segment only, and it tests the two ends against the same
-layout (so the layout does not depend on the order of the sections). A flap that gets no strip is
-refused.
+A short end segment (design 19.13, item 4; no source): when the segment from a free tip with a
+free tip width above 0 to the first hard point is shorter than `(1 + tip_inset)` strips of the
+next segment, the free tip width is `tip_inset` strips of the next segment and the end segment is
+one strip of the rest. When the rest is narrower than the least ring width (`MIN_WIDTH_FRACTION`
+times the mean ring chord), the hard point is left out: the end segment and the next segment are
+one segment, and the counts are made again. The rule does not act at a junction end. The rule
+looks at the next segment only, and it tests the two ends against the same layout (so the layout
+does not depend on the order of the sections). A flap that gets no strip is refused.
 
 The two mesh guards of the layout, `KINK_RAD` and `MIN_WIDTH_FRACTION`, have no source.
 `WIDTH_TOLERANCE` is a numerical guard against round-off when a width is compared with a limit.
@@ -150,7 +152,8 @@ class LatticeMesh:
       `2 (f/c) / N` radians at most, with `N` chordwise rings.
     - `flap` (n_span, n_chord): -1, or the index of the flap in `part.flaps`.
     - `eta` (n_span + 1,): span stations of the ring edges, fractions of the span length. With
-      a `tip_inset` above 0 the first is above 0 and the last is below 1 (module docstring).
+      a `tip_inset` above 0 the first is above 0 at a free tip and the last is below 1 at a free
+      tip; at a junction end it is exactly 0 or 1 (module docstring).
     - `x_over_c` (n_chord + 1,): chordwise stations, fractions of the chord.
     - `hinge_index`: the chordwise node index of the hinge line (`x_over_c[hinge_index]` is the
       hinge), or -1 for a part with no flap.
@@ -185,14 +188,19 @@ class LatticeMesh:
 
 
 def lattice(
-    part: LiftingPart, plan: PartPlan, *, junctions: Sequence[float] = ()
+    part: LiftingPart,
+    plan: PartPlan,
+    *,
+    junctions: Sequence[float] = (),
+    junction_ends: tuple[bool, bool] = (False, False),
 ) -> LatticeMesh:
     """Make the vortex lattice of `part` with the counts of `plan`. `junctions` is the `eta` of
     each junction station of the part (`hydrosandbox.mesh.junctions`): a hard point of the strip
-    layout (module docstring)."""
+    layout. `junction_ends` tells whether the first and the last end of the part is a junction
+    end: it gets no free tip width and no short end rule (module docstring)."""
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
     x_over_c, hinge_index = _chordwise(part, plan, flaps)
-    eta, left_out = _spanwise(part, plan, flaps, junctions)
+    eta, left_out = _spanwise(part, plan, flaps, junctions, junction_ends)
     nodes, upper = mean_surface(part, eta, x_over_c)
 
     along = np.diff(nodes, axis=1)
@@ -302,7 +310,11 @@ type _Segment = tuple[float, float, float, float]
 
 
 def _spanwise(
-    part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...], junctions: Sequence[float]
+    part: LiftingPart,
+    plan: PartPlan,
+    flaps: tuple[Flap, ...],
+    junctions: Sequence[float],
+    junction_ends: tuple[bool, bool],
 ) -> tuple[NDArray[np.float64], list[float]]:
     """The ring edges of the strip layout (module docstring) and the hard points that the short
     end segment rule left out."""
@@ -310,12 +322,13 @@ def _spanwise(
     ring_chord_m = mean_chord_m(part) / plan.chordwise
     widest_m = min(plan.max_ring_aspect * ring_chord_m, span_m / plan.least_strips)
     least_m = MIN_WIDTH_FRACTION * ring_chord_m
-    inset = plan.tip_inset
+    # The free tip width of the first and the last end: 0 at a junction end (design 19.17).
+    first, last = (0.0 if joined else plan.tip_inset for joined in junction_ends)
     points = list(hard_points(part, flaps, junctions))
     left_out: list[float] = []
     while True:
         segments: list[_Segment] = [
-            (start, end, inset if start == 0.0 else 0.0, inset if end == 1.0 else 0.0)
+            (start, end, first if start == 0.0 else 0.0, last if end == 1.0 else 0.0)
             for start, end in pairwise(points)
         ]
         counts = _strip_counts(part, plan, segments, span_m, widest_m)
@@ -324,7 +337,7 @@ def _spanwise(
             (end - start) / (count + fore + aft)
             for (start, end, fore, aft), count in zip(segments, counts, strict=True)
         ]
-        short, out = _short_ends(segments, widths, span_m, inset, least_m)
+        short, out = _short_ends(segments, widths, span_m, (first, last), least_m)
         if not out:
             break
         left_out += [points[index] for index in out]
@@ -332,9 +345,9 @@ def _spanwise(
     eta: list[float] = []
     for index, ((start, end, fore, aft), count) in enumerate(zip(segments, counts, strict=True)):
         if index == 0 and short[0]:
-            edges = np.array([inset * widths[1], end])
+            edges = np.array([first * widths[1], end])
         elif index == len(segments) - 1 and short[1]:
-            edges = np.array([start, 1.0 - inset * widths[-2]])
+            edges = np.array([start, 1.0 - last * widths[-2]])
         else:
             edges = start + (end - start) * (fore + np.arange(count + 1)) / (count + fore + aft)
             if fore == 0.0:
@@ -346,21 +359,30 @@ def _spanwise(
 
 
 def _short_ends(
-    segments: list[_Segment], widths: list[float], span_m: float, inset: float, least_m: float
+    segments: list[_Segment],
+    widths: list[float],
+    span_m: float,
+    tips: tuple[float, float],
+    least_m: float,
 ) -> tuple[tuple[bool, bool], set[int]]:
-    """The short end segment rule (design 19.13, item 4) at the two free tips: whether each end
-    segment is short (one strip, with the free tip width of the next segment), and the indices in
-    the hard points of the hard points to leave out. The two ends are tested against the same
-    layout, so that the result does not depend on the order of the sections. The two comparisons
-    use `WIDTH_TOLERANCE`: an end segment at `(1 + inset)` strips of the next segment is not
-    short, and a rest at the least width is too narrow."""
-    if inset == 0.0 or len(segments) < 2:
+    """The short end segment rule (design 19.13, item 4) at the first and the last end, with the
+    free tip widths `tips` of the two ends: whether each end segment is short (one strip, with the
+    free tip width of the next segment), and the indices in the hard points of the hard points to
+    leave out. An end with a free tip width of 0 (a junction end, or a `tip_inset` of 0) is not
+    tested. The two ends are tested against the same layout, so that the result does not depend
+    on the order of the sections. The two comparisons use `WIDTH_TOLERANCE`: an end segment at
+    `(1 + inset)` strips of the next segment is not short, and a rest at the least width is too
+    narrow."""
+    if len(segments) < 2:
         return (False, False), set()
     last = len(segments) - 1
     short = [False, False]
     out: set[int] = set()
     # (end segment, next segment, the hard point between them), at the first and the last tip.
     for side, (end, after, point) in enumerate(((0, 1, 1), (last, last - 1, last))):
+        inset = tips[side]
+        if inset == 0.0:
+            continue
         start_eta, end_eta = segments[end][:2]
         length_m = (end_eta - start_eta) * span_m
         next_m = widths[after] * span_m

@@ -19,9 +19,9 @@
    {
     "chordwise": 3,
     "declared_at": "vessels/minipoc/define.py",
-    "least_strips": 1,
+    "least_strips": 8,
     "max_ring_aspect": 4.0,
-    "tip_inset": 0.0,
+    "tip_inset": 0.25,
     "type": "PartPlan"
    }
   ],
@@ -30,9 +30,9 @@
    {
     "chordwise": 3,
     "declared_at": "vessels/minipoc/define.py",
-    "least_strips": 1,
+    "least_strips": 8,
     "max_ring_aspect": 4.0,
-    "tip_inset": 0.0,
+    "tip_inset": 0.25,
     "type": "PartPlan"
    }
   ],
@@ -41,9 +41,9 @@
    {
     "chordwise": 2,
     "declared_at": "vessels/minipoc/define.py",
-    "least_strips": 1,
+    "least_strips": 8,
     "max_ring_aspect": 4.0,
-    "tip_inset": 0.0,
+    "tip_inset": 0.25,
     "type": "PartPlan"
    }
   ],
@@ -52,9 +52,9 @@
    {
     "chordwise": 2,
     "declared_at": "vessels/minipoc/define.py",
-    "least_strips": 1,
+    "least_strips": 8,
     "max_ring_aspect": 4.0,
-    "tip_inset": 0.0,
+    "tip_inset": 0.25,
     "type": "PartPlan"
    }
   ],

@@ -42,8 +42,8 @@ ring edge (and the `chordwise_min` gate), 12 keeps a real-time mesh small. Stage
 TIP_INSET = 0.25
 """The default free tip width over the strip width (`PartPlan.tip_inset`). `walree1999` §2.5,
 after Hough 1976: "the optimum free tip width is a quarter of the vortex element width when the
-vortex elements have a constant width". Design 19.11, item 1a. The rule of the strips is in
-`hydrosandbox.mesh.lattice`."""
+vortex elements have a constant width". Design 19.11, item 1a. The lattice puts it at the free
+ends only, not at a junction end (design 19.17, rule A; `hydrosandbox.mesh.lattice`)."""
 
 LEAST_STRIPS = 16
 """The default least strip count of a part (`PartPlan.least_strips`). `walree1999` §3.2
@@ -51,8 +51,13 @@ conclusions: "For all uncambered planform cases considered in this Section, N=4 
 required for errors less than 1% in lift and 2% in induced drag" (one rectangular foil and one
 swept, tapered foil, each alone); the same conclusions ask for "at least 32 chordwise vortex
 elements and 16 spanwise vortex elements" for cambered or flapped sections. Design 19.13, item 3.
-`MeshPlan.for_vessel` gives 16 to a foil and 1 to a strut: the cases of the source are foils, and
-no source gives a count for a strut."""
+`MeshPlan.for_vessel` gives 16 to a foil and `STRUT_LEAST_STRIPS` to a strut."""
+
+STRUT_LEAST_STRIPS = 8
+"""The least strip count that `MeshPlan.for_vessel` gives to a strut (design 19.17, rule B).
+`walree1999` §3.2 asks for M = 16 across the span of a foil; a strut that stands on a foil is one
+half of a foil with its image in that foil. The reading "one half" is of design 19.17, not of
+the source."""
 
 
 # Span geometry of a lifting part
@@ -111,8 +116,8 @@ class PartPlan:
       mean ring chord of the part (the mean chord over `chordwise`). The default 4.0 is a first
       setting of a mesh guard, not physics, with no source in the corpus; stage 2 sets it.
     - `tip_inset`: the free tip width over the strip width, from 0 to below 1. At each free tip
-      (the first and the last section) the outermost ring edge is `tip_inset` strip widths
-      inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
+      (an end section that is not a junction end) the outermost ring edge is `tip_inset` strip
+      widths inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
       `walree1999` §2.5; 0 gives no inset. The source changes the free tip width to put the
       trailing vortex lines of two foils in line; only 0.25 has a source as a value.
     - `least_strips`: 1 or more. It sets the strip limit `span length / least_strips`: no
@@ -225,16 +230,14 @@ class MeshPlan:
         `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms * dt_s))))`: the
         time step is tied to the chordwise panel (`walree1999` §5.2).
 
-        `tip_inset` is `TIP_INSET` (0.25) for a foil and 0 for a strut. The 0 for a strut is a
-        choice so that the gate `junction_clearance` sees a strut foot (with an inset the lattice
-        ends a quarter strip from the foil); no source gives a rule for the end of a part at a
-        junction (design 19.11, item 1a; a ruling of the run of 2026-11-22 that waits for the
-        confirmation of Denis). To give a strut the free tip width, give
-        `plan.with_(strut, tip_inset=0.25)`.
+        `tip_inset` is `TIP_INSET` (0.25) for each lifting part, strut or foil. The lattice puts
+        the free tip width at the free ends only: a junction end (a strut foot on a foil) gets
+        none, so the gate `junction_clearance` sees a strut foot (design 19.17, rule A).
 
-        `least_strips` is `LEAST_STRIPS` (16) for a foil and 1 for a strut: the cases of
-        `walree1999` §3.2 are foils, and no source gives a count for a strut (design 19.13,
-        item 3).
+        `least_strips` is `LEAST_STRIPS` (16) for a foil (`walree1999` §3.2) and
+        `STRUT_LEAST_STRIPS` (8) for a strut: a strut that stands on a foil is one half of a foil
+        with its image in that foil, a reading of design 19.17 (rule B). A plan document keeps
+        the values that it has.
         """
         site = caller_site()
         owner = "mesh plan"
@@ -247,10 +250,9 @@ class MeshPlan:
                 part.name,
                 PartPlan(
                     chordwise=min(high, max(low, round(mean_chord_m(part) / step_m))),
-                    # 0 for a strut: a choice for the gate junction_clearance, no source.
-                    tip_inset=TIP_INSET if isinstance(part, Foil) else 0.0,
-                    # 1 for a strut: the cases of walree1999 §3.2 are foils.
-                    least_strips=LEAST_STRIPS if isinstance(part, Foil) else 1,
+                    tip_inset=TIP_INSET,
+                    # A strut is one half of a foil with its image (design 19.17, rule B).
+                    least_strips=LEAST_STRIPS if isinstance(part, Foil) else STRUT_LEAST_STRIPS,
                     declared_at=site,
                 ),
             )

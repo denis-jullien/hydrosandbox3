@@ -44,7 +44,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Foil, LiftingPart
-from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, point_segment_distances
+from hydrosandbox.mesh.junctions import (
+    JUNCTION_FRACTION,
+    grid_triangles,
+    in_triangle,
+    point_segment_distances,
+    point_triangle_distances,
+)
 from hydrosandbox.mesh.lattice import MIN_WIDTH_FRACTION, SAME_ETA, LatticeMesh, hard_points
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
@@ -69,9 +75,6 @@ PAIR_BLOCK = 1 << 18
 (pairs, 3) float array is then about 6.3 MB. A memory bound only."""
 _POINT_BLOCK = 256
 """Points in one block of `nearest_ratio`. A speed setting only."""
-_BORDER = 1e-9
-"""Round-off on the barycentric coordinates of a crossing point: a point on the border of a
-panel is inside. Round-off only."""
 
 _UNIT_TOL = 1e-9
 """`normals`: the largest difference between the length of a normal and 1."""
@@ -557,16 +560,10 @@ class _Panels(NamedTuple):
 def _panels(other: LatticeMesh) -> _Panels:
     """Each panel of `other` as two triangles, with no triangle of zero area. The touch limit of
     a triangle is `_TOUCH_FRACTION` x the chord of its panel."""
-    n = other.nodes
-    a = np.concatenate((n[:-1, :-1], n[:-1, :-1])).reshape(-1, 3)
-    b = np.concatenate((n[:-1, 1:], n[1:, 1:])).reshape(-1, 3)
-    c = np.concatenate((n[1:, 1:], n[1:, :-1])).reshape(-1, 3)
+    (a, b, c, normal), keep = grid_triangles(other.nodes)
     chord = ring_chords_m(other)
     touch = _TOUCH_FRACTION * np.concatenate((chord, chord)).reshape(-1)
-    normal = np.cross(b - a, c - a)
-    size = np.linalg.norm(normal, axis=-1)
-    keep = size > 0.0
-    return _Panels(a[keep], b[keep], c[keep], normal[keep] / size[keep, None], touch[keep])
+    return _Panels(a, b, c, normal, touch[keep])
 
 
 def _crossing_point(
@@ -602,7 +599,7 @@ def _crossing_point(
         share = (d0[seg, k] / (d0[seg, k] - d1[seg, k]))[:, None]
         point = p[seg] + share * (q[seg] - p[seg])
         tri = near[k]
-        inside = _in_triangle(point, a[tri], b[tri], c[tri])
+        inside = in_triangle(point, a[tri], b[tri], c[tri])
         if not inside.any():
             continue
         through, first = np.unique(seg[inside], return_index=True)
@@ -624,27 +621,17 @@ def _nearest_panel(
     """For each point, its nearest triangle of `panels`: the signed distance to the plane of
     that triangle (the side, by its normal), the distance to the triangle and its touch limit.
 
-    The distance is to the projection of the point when the projection is inside the triangle,
-    else to the nearest of its three sides. The work goes in blocks of at most `PAIR_BLOCK`
-    (point, triangle) pairs.
+    The distance is that of `point_triangle_distances` (`hydrosandbox.mesh.junctions`). The work
+    goes in blocks of at most `PAIR_BLOCK` (point, triangle) pairs.
     """
-    a, b, c, normal = panels.a, panels.b, panels.c, panels.normal
-    count = a.shape[0]
+    triangles = (panels.a, panels.b, panels.c, panels.normal)
     side = np.zeros(points.shape[0])
     distance = np.full(points.shape[0], np.inf)
     limit = np.zeros(points.shape[0])
-    rows = max(1, PAIR_BLOCK // max(1, count))
+    rows = max(1, PAIR_BLOCK // max(1, panels.a.shape[0]))
     for i in range(0, points.shape[0], rows):
         block = points[i : i + rows]
-        plane = np.einsum("pk,tk->pt", block, normal) - np.sum(a * normal, axis=1)
-        foot = (block[:, None, :] - plane[..., None] * normal[None]).reshape(-1, 3)
-        corners = [np.broadcast_to(v, (block.shape[0], count, 3)).reshape(-1, 3) for v in (a, b, c)]
-        inside = _in_triangle(foot, *corners).reshape(block.shape[0], count)
-        edges = np.minimum(
-            np.minimum(point_segment_distances(block, a, b), point_segment_distances(block, b, c)),
-            point_segment_distances(block, c, a),
-        )
-        gap = np.where(inside, np.abs(plane), edges)
+        plane, gap = point_triangle_distances(block, triangles)
         k = np.argmin(gap, axis=1)
         rows_k = np.arange(block.shape[0])
         side[i : i + rows] = plane[rows_k, k]
@@ -652,21 +639,3 @@ def _nearest_panel(
         limit[i : i + rows] = panels.touch[k]
     return side, distance, limit
 
-
-def _in_triangle(
-    point: NDArray[np.float64],
-    a: NDArray[np.float64],
-    b: NDArray[np.float64],
-    c: NDArray[np.float64],
-) -> NDArray[np.bool_]:
-    """For points in the plane of their triangle: inside or on the border, within `_BORDER`."""
-    v0, v1, v2 = b - a, c - a, point - a
-    d00 = np.sum(v0 * v0, axis=1)
-    d01 = np.sum(v0 * v1, axis=1)
-    d11 = np.sum(v1 * v1, axis=1)
-    d20 = np.sum(v2 * v0, axis=1)
-    d21 = np.sum(v2 * v1, axis=1)
-    det = d00 * d11 - d01 * d01
-    u = (d11 * d20 - d01 * d21) / det
-    v = (d00 * d21 - d01 * d20) / det
-    return (u >= -_BORDER) & (v >= -_BORDER) & (u + v <= 1.0 + _BORDER)

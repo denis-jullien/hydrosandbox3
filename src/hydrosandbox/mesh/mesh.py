@@ -33,6 +33,7 @@ from hydrosandbox.mesh.gates import (
     step_ratio,
 )
 from hydrosandbox.mesh.import_report import ImportReport
+from hydrosandbox.mesh.junctions import junction_ends as find_junction_ends
 from hydrosandbox.mesh.junctions import junction_stations
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
@@ -106,15 +107,17 @@ def mesh_unchecked(
     """Make the mesh of `vessel` with `plan` and run the gates. Do not raise when a gate fails.
 
     The lattice of each lifting part gets the junction stations of the part
-    (`hydrosandbox.mesh.junctions`): hard points of its strip layout (design 19.13, item 1).
+    (`hydrosandbox.mesh.junctions`): hard points of its strip layout (design 19.13, item 1). It
+    also gets the junction ends of the part: no free tip width there (design 19.17, rule A).
 
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     An import report that names a part that the vessel does not have, or a part that is not a
     lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
     """
     _named(vessel, import_report)
-    junctions = junction_stations(vessel.lifting_parts())
-    made = lattices(vessel, plan, junctions)
+    lifting = vessel.lifting_parts()
+    junctions = junction_stations(lifting)
+    made = lattices(vessel, plan, junctions, find_junction_ends(lifting))
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
         if isinstance(part, Foil | Strut):
@@ -159,25 +162,31 @@ def lattices(
     vessel: Vessel[Any],
     plan: MeshPlan,
     junctions: Mapping[str, tuple[float, ...]] | None = None,
+    junction_ends: Mapping[str, tuple[bool, bool]] | None = None,
 ) -> dict[str, LatticeMesh]:
     """The lattice of each lifting part of `vessel` with `plan`, by part name, in field order:
     the lattices of `mesh` and `mesh_unchecked`. Each lattice gets the junction stations of its
-    part (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1).
-    `junctions` is the result of `junction_stations` on the lifting parts, if the caller has it
-    already; None makes it here."""
+    part (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1),
+    and the junction ends of its part, with no free tip width (design 19.17, rule A).
+    `junctions` and `junction_ends` are the results of `junction_stations` and `junction_ends` on
+    the lifting parts, if the caller has them already; None makes them here."""
     lifting = vessel.lifting_parts()
     found = junction_stations(lifting) if junctions is None else junctions
+    ends = find_junction_ends(lifting) if junction_ends is None else junction_ends
     return {
-        part.name: lattice(part, plan.of(part), junctions=found[part.name]) for part in lifting
+        part.name: lattice(
+            part, plan.of(part), junctions=found[part.name], junction_ends=ends[part.name]
+        )
+        for part in lifting
     }
 
 
 def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:
     """The loft stations of a lifting part: each section station, each lattice station and the
-    two tips (design 19.13, item 5). With a tip inset the lattice ends inside each tip; the loft
-    keeps the full span (design 19.11, item 1a). Two stations nearer than `SAME_ETA` are one, and
-    a station nearer than `SAME_ETA` to a tip is the tip, so that the loft has no band of zero
-    width."""
+    two tips (design 19.13, item 5). With a tip inset the lattice ends inside each free tip; the
+    loft keeps the full span (design 19.11, item 1a; design 19.17, rule A). Two stations nearer
+    than `SAME_ETA` are one, and a station nearer than `SAME_ETA` to a tip is the tip, so that
+    the loft has no band of zero width."""
     values = np.sort(np.concatenate((station_eta(part), lat.eta)))
     inner = values[(values > SAME_ETA) & (values < 1.0 - SAME_ETA)]
     kept: list[float] = [0.0]

@@ -2,9 +2,10 @@
 from pathlib import Path
 
 import pytest
+from helpers import tee
 
 import hydrosandbox as hs
-from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, junction_stations
+from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, junction_ends, junction_stations
 from hydrosandbox.mesh.plan import station_eta
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,3 +73,50 @@ def test_one_part_has_no_station_and_no_part_gives_an_empty_map():
     assert junction_stations([]) == {}
     on_foil = junction_stations([flat_foil(), strut()])["f"]
     assert on_foil == (0.5,) and all(type(value) is float for value in on_foil)
+
+
+# Design 19.17, rule A: an end of a part is a junction end when its end section station touches
+# the mean surface of another lifting part (`JUNCTION_FRACTION` x the chord of the end section).
+
+
+def test_the_foot_of_a_strut_on_a_foil_is_a_junction_end_and_its_top_is_not():
+    found = junction_ends(hs.reference_boat().lifting_parts())
+    assert found == {"front_foil": (False, False), "front_strut": (False, True),
+                     "elevator": (False, False), "rudder": (False, True)}
+
+
+def test_the_ends_of_the_saved_craft():
+    parts = saved("minipoc").lifting_parts()
+    found = junction_ends(parts)
+    assert list(found) == [part.name for part in parts]
+    for name in ("front_strut_port", "front_strut_stbd", "rudder_port", "rudder_stbd"):
+        assert found[name] == (False, True), name
+    for name in ("front_foil", "elevator_port", "elevator_stbd"):
+        assert found[name] == (False, False), name
+    parts = saved("kitefoil").lifting_parts()                    # the mast foot is 44 mm from the wing
+    assert junction_ends(parts) == {part.name: (False, False) for part in parts}
+
+
+def test_a_foot_on_a_foil_with_no_section_there_is_a_junction_end():
+    # The foil has its two end sections only: the foot is on the mean surface between them.
+    vessel, mesh = tee(0.002, middle_section=False)
+    parts = vessel.lifting_parts()
+    assert junction_ends(parts)["strut"] == (False, True)
+    assert junction_stations(parts)["foil"] == ()
+    strut = mesh.of(vessel.parts.strut)
+    assert strut.eta[0] > 0.0 and strut.eta[-1] == 1.0          # the foot keeps its place
+    assert [g.part for g in mesh.report.results if g.name == "junction_clearance"] == ["foil", "strut"]
+
+
+def test_an_end_farther_than_the_fraction_of_its_chord_is_free():
+    assert JUNCTION_FRACTION == 0.05                             # limit 0.05 x 0.1 m = 5 mm
+    far, _ = tee(0.006)
+    assert junction_ends(far.lifting_parts()) == {"foil": (False, False), "strut": (False, False)}
+    near, _ = tee(0.004)
+    assert junction_ends(near.lifting_parts()) == {"foil": (False, False), "strut": (False, True)}
+
+
+def test_a_part_alone_has_two_free_ends():
+    assert junction_ends([flat_foil()]) == {"f": (False, False)}
+    assert junction_ends([strut()]) == {"s": (False, False)}
+    assert junction_ends([]) == {}

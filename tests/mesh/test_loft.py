@@ -221,18 +221,19 @@ def test_an_eta_that_leaves_out_a_bend_station_is_refused():
 def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
     v = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    for part in v.lifting_parts():                              # for_vessel gives a strut no inset
-        plan = plan.with_(part, tip_inset=0.25)
     made = hs.mesh_unchecked(v, plan)
     for part in v.lifting_parts():
         lat = made.of(part)
-        assert 0.0 < lat.eta[0] and lat.eta[-1] < 1.0
-        loops = made.loft_of(part).points.reshape(lat.eta.size + 2, 40, 3)   # closed trailing edges
+        # The free tip width is at the free ends only: a strut foot is a junction end (design 19.17).
+        first, last = int(lat.eta[0] > 0.0), int(lat.eta[-1] < 1.0)
+        assert (first, last) == ((1, 1) if isinstance(part, hs.Foil) else (1, 0)), part.name
+        loops = made.loft_of(part).points.reshape(lat.eta.size + first + last, 40, 3)   # closed trailing edges
         sections = loft(part, around=40).points.reshape(-1, 40, 3)          # a loop at each section
         # The end loops are the loops of the first and the last section, leading-edge point (upper
         # k = 0, the smallest x of the airfoil) included.
         assert np.allclose(loops[[0, -1]], sections[[0, -1]], rtol=0.0, atol=1e-12), part.name
-        assert np.allclose(loops[1:-1, 0], lat.nodes[:, -1], atol=1e-9)      # the inner loops at the lattice stations
+        inner = loops[first:first + lat.eta.size, 0]                          # the loops at the lattice stations
+        assert np.allclose(inner, lat.nodes[:, -1], atol=1e-9)
 
 
 def test_a_tip_inset_below_the_same_eta_limit_moves_the_end_stations_onto_the_tips():

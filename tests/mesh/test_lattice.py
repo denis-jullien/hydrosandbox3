@@ -409,6 +409,41 @@ def test_strip_count_is_the_smallest_within_the_aspect_limit(aspect):
         assert count == 1 or length / (count - 1 + 0.25) > widest      # one strip less is too wide
 
 
+# Design 19.17, rule A: a junction end gets no free tip width and no short end rule.
+
+def test_a_junction_end_gets_no_free_tip_width():
+    part = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), 0.10, AF), hs.Section((0.0, 0.0, 0.45), 0.10, AF)))
+    plan = hs.PartPlan(chordwise=4, tip_inset=0.25, least_strips=8)   # limit 0.45 / 8 m: 8 strips
+    foot = lattice(part, plan, junction_ends=(False, True))
+    w = 1.0 / 8.25
+    assert np.allclose(foot.eta, (0.25 + np.arange(9)) * w, rtol=0.0, atol=1e-12)
+    assert foot.eta[0] == pytest.approx(0.25 * w, rel=0.0, abs=1e-15) and foot.eta[-1] == 1.0
+    both = lattice(part, plan, junction_ends=(True, True))
+    assert np.allclose(both.eta, np.arange(9) / 8.0, rtol=0.0, atol=1e-12)
+    assert both.eta[0] == 0.0 and both.eta[-1] == 1.0
+    free = lattice(part, plan, junction_ends=(False, False))
+    assert np.array_equal(free.eta, lattice(part, plan).eta)
+    assert np.array_equal(free.nodes, lattice(part, plan).nodes)
+    assert np.allclose(free.eta, (0.25 + np.arange(9)) / 8.5, rtol=0.0, atol=1e-12)
+
+
+def test_the_short_end_rule_does_not_act_at_a_junction_end():
+    # A hard point (a junction) 0.3 strip widths from the last end: limit 1/16 m, the segment 0 to
+    # j has 16 strips of j / 16.25 with the free tip width at 0.
+    plan = hs.PartPlan(chordwise=4)
+    j = 16.25 / 16.55
+    w = j / 16.25
+    assert count(j, 0.25, 1.0 / 16) == 16 and (1.0 - j) / w == pytest.approx(0.3, abs=1e-12)
+    free = lattice(straight(), plan, junctions=(j,))            # the short end rule acts
+    assert np.array_equal(free.eta, lattice(straight(), plan, junctions=(j,), junction_ends=(False, False)).eta)
+    expected = np.concatenate((layout((0.0, j, 16, 0.25, 0.0)), [1.0 - 0.25 * w]))
+    assert np.allclose(free.eta, expected, rtol=0.0, atol=1e-12)
+    foot = lattice(straight(), plan, junctions=(j,), junction_ends=(False, True))
+    expected = layout((0.0, j, 16, 0.25, 0.0), (j, 1.0, 1, 0.0, 0.0))
+    assert np.allclose(foot.eta, expected, rtol=0.0, atol=1e-12)
+    assert foot.eta[-2] == j and foot.eta[-1] == 1.0            # its own strip from j to 1
+
+
 # Design 19.13, items 1 to 4: ring edges at the hard points only, strips of one width between two
 # hard points, the least strip count, the free tip width and the short end segment. The expected
 # stations come from the formulas of design 19.13: a segment of length L with t free tips has the
@@ -656,7 +691,7 @@ def test_the_short_end_rule_compares_within_the_width_tolerance():
 
     def rule(length):
         segments = [(0.0, length, inset, 0.0), (length, 1.0 - length, 0.0, 0.0), (1.0 - length, 1.0, 0.0, inset)]
-        return _short_ends(segments, [length, next_m, length], 1.0, inset, least_m)
+        return _short_ends(segments, [length, next_m, length], 1.0, (inset, inset), least_m)
 
     assert WIDTH_TOLERANCE == 1e-9
     # Not short: the end segment is within the tolerance below (1 + inset) strips of the next one.
@@ -771,14 +806,16 @@ def test_a_junction_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
 
 # Design 19.13, items 2 and 4, over random parts (a fixed seed): straight, swept or with dihedral,
 # tapered, 2 to 7 sections, no flap, one flap or two flaps, flap ends and junctions at and near the
-# tips, `tip_inset` 0, 0.25 or random, `least_strips` 1 to 40, `max_ring_aspect` 0.5 to 10.
+# tips, `tip_inset` 0, 0.25 or random, `least_strips` 1 to 40, `max_ring_aspect` 0.5 to 10, junction
+# ends (design 19.17, rule A).
 
 FLAP_SERVOS = (hs.Servo("a", time_constant_s=0.05, limits_rad=(-0.3, 0.3)),
                hs.Servo("b", time_constant_s=0.05, limits_rad=(-0.3, 0.3)))
 
 
 def random_part(rng):
-    """A random part, its plan, its junctions and whether it is symmetric about its middle."""
+    """A random part, its plan, its junctions, its junction ends and whether it is symmetric about
+    its middle."""
     n_sec = int(rng.integers(2, 8))
     symmetric = bool(rng.random() < 0.4)
     span = float(10 ** rng.uniform(-1.0, 0.7))
@@ -818,7 +855,9 @@ def random_part(rng):
     if rng.random() < 0.3:
         j = float(rng.choice([0.5, rng.uniform(0, 1), rng.uniform(0, 0.05), 1 - rng.uniform(0, 0.05)]))
         junctions = (j, 1 - j) if symmetric and j != 0.5 else (j,)
-    return part, plan, junctions, symmetric
+    joined = bool(rng.random() < 0.3)                         # design 19.17, rule A
+    ends = (joined, joined) if symmetric else (bool(rng.random() < 0.3), joined)
+    return part, plan, junctions, ends, symmetric
 
 
 def test_the_layout_holds_its_rules_on_random_parts():
@@ -826,11 +865,11 @@ def test_the_layout_holds_its_rules_on_random_parts():
     laid = 0
     for case in range(2000):
         try:
-            part, plan, junctions, symmetric = random_part(rng)
+            part, plan, junctions, ends, symmetric = random_part(rng)
         except HsError:
             continue                                            # a definition that the part refuses
         try:
-            lat = lattice(part, plan, junctions=junctions)
+            lat = lattice(part, plan, junctions=junctions, junction_ends=ends)
         except HsError as error:                                # the two refusals of the layout only
             assert "gets no strip" in str(error) or "strips are needed" in str(error), (case, str(error))
             continue
@@ -846,6 +885,11 @@ def test_the_layout_holds_its_rules_on_random_parts():
         for p in points:
             if p not in kept:                                   # left out: in an end segment, with a free tip
                 assert plan.tip_inset > 0.0 and not (min(kept, default=1.0) < p < max(kept, default=0.0)), case
+                assert (p < min(kept, default=1.0) and not ends[0]) or (
+                    p > max(kept, default=0.0) and not ends[1]), case
+        # A junction end: no free tip width, and its eta is exactly 0.0 or 1.0.
+        assert not ends[0] or eta[0] == 0.0, case
+        assert not ends[1] or eta[-1] == 1.0, case
         bounds = [eta[0], *kept, eta[-1]]
         for a, b in pairwise(bounds):                           # one width in each segment
             inside = d[(eta[:-1] >= a - 1e-12) & (eta[1:] <= b + 1e-12)]

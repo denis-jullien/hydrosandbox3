@@ -179,9 +179,11 @@ def test_mesh_and_mesh_unchecked_build_the_same_mesh():
 def test_lofts_share_the_lattice_stations_and_mappings_are_read_only():
     for part in V.lifting_parts():
         lat, L = M.of(part), M.loft_of(part)
-        tips = 2 if isinstance(part, hs.Foil) else 0          # a foil has an inset: a loop at each tip
-        assert L.points.shape[0] == 40 * (lat.eta.size + tips)
-        inner = L.points.reshape(-1, 40, 3)[tips // 2:lat.eta.size + tips // 2, 0]
+        # A free tip width: a loop at the tip. A strut foot is a junction end (design 19.17).
+        first, last = int(lat.eta[0] > 0.0), int(lat.eta[-1] < 1.0)
+        assert (first, last) == ((1, 1) if isinstance(part, hs.Foil) else (1, 0)), part.name
+        assert L.points.shape[0] == 40 * (lat.eta.size + first + last)
+        inner = L.points.reshape(-1, 40, 3)[first:first + lat.eta.size, 0]
         assert np.allclose(inner, lat.nodes[:, -1], atol=1e-9)
     with pytest.raises(TypeError):
         M.lattices["x"] = M.of(V.parts.rudder)  # pyright: ignore[reportIndexIssue]

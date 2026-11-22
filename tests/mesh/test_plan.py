@@ -1,10 +1,12 @@
 # tests/mesh/test_plan.py
+import json
+
 import numpy as np
 import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
-from hydrosandbox.mesh.plan import mean_chord_m
+from hydrosandbox.mesh.plan import LEAST_STRIPS, STRUT_LEAST_STRIPS, TIP_INSET, mean_chord_m
 
 
 def test_plan_ties_the_chordwise_count_to_the_time_step():
@@ -56,7 +58,7 @@ def test_str_has_one_row_per_part():
     assert len(lines) == 2 + 4 and lines[1].split() == ["part", "chordwise", "max_ring_aspect", "tip_inset",
                                                        "least_strips"]
     assert lines[2].split() == ["front_foil", "4", "4", "0.25", "16"]
-    assert lines[3].split() == ["front_strut", "3", "4", "0", "1"]
+    assert lines[3].split() == ["front_strut", "3", "4", "0.25", "8"]
 
 
 def test_the_chordwise_count_stays_in_2_to_12():
@@ -111,24 +113,41 @@ def test_the_tip_cosine_field_is_gone():
         hs.PartPlan(chordwise=4, tip_cosine=False)  # type: ignore[call-arg]
 
 
-def test_for_vessel_gives_a_foil_the_free_tip_width_and_a_strut_none():
-    # Design 19.11, item 1a: the ends of a strut are at the hull or the surface and at a foil.
-    for part in V.lifting_parts():
-        expected = 0.25 if isinstance(part, hs.Foil) else 0.0
-        assert PLAN.of(part).tip_inset == expected, part.name
+# Design 19.17, rules A and B: `for_vessel` gives each lifting part the free tip width (the
+# lattice puts it at free ends only) and a strut `least_strips` 8.
+
+def test_for_vessel_gives_a_strut_the_tip_inset_of_a_foil_and_8_strips():
+    assert STRUT_LEAST_STRIPS == 8 and LEAST_STRIPS == 16 and TIP_INSET == 0.25
     assert {type(part) for part in V.lifting_parts()} == {hs.Foil, hs.Strut}
-    free = PLAN.with_(P.rudder, tip_inset=0.25)                  # a strut with a free end
-    assert free.of(P.rudder).tip_inset == 0.25
+    for part in V.lifting_parts():
+        assert PLAN.of(part).tip_inset == 0.25, part.name
+        expected = 16 if isinstance(part, hs.Foil) else 8
+        assert PLAN.of(part).least_strips == expected, part.name
+    joined = PLAN.with_(P.rudder, tip_inset=0.0)                 # a strut with no free tip width
+    assert joined.of(P.rudder).tip_inset == 0.0
+
+
+def test_a_plan_document_of_before_keeps_its_strut_values():
+    doc = hs.to_document(PLAN)
+    for name, plan in doc["plans"]:
+        if name in ("front_strut", "rudder"):                    # the strut values of before
+            plan["tip_inset"], plan["least_strips"] = 0.0, 1
+    loaded = hs.from_document(json.loads(json.dumps(doc)))
+    for strut in (P.front_strut, P.rudder):
+        assert loaded.of(strut).tip_inset == 0.0 and loaded.of(strut).least_strips == 1, strut.name
+    assert loaded.of(P.front_foil) == PLAN.of(P.front_foil)
+    mesh = hs.mesh(V, loaded)
+    for strut, strips in ((P.front_strut, 4), (P.rudder, 5)):   # the counts of max_ring_aspect only
+        eta = mesh.of(strut).eta
+        assert eta[0] == 0.0 and eta[-1] == 1.0 and eta.size == strips + 1, strut.name
+        assert np.allclose(np.diff(eta), 1.0 / strips, rtol=0.0, atol=1e-12), strut.name
 
 
 # Design 19.13, item 3: the least strip count of a part (walree1999 §3.2: "N=4 and M=16 are
 # required for errors less than 1% in lift").
 
-def test_the_least_strip_count_is_16_by_default_and_for_vessel_gives_a_strut_1():
+def test_the_least_strip_count_is_16_by_default_and_with_changes_it():
     assert hs.PartPlan(chordwise=4).least_strips == 16
-    for part in V.lifting_parts():
-        expected = 16 if isinstance(part, hs.Foil) else 1
-        assert PLAN.of(part).least_strips == expected, part.name
     changed = PLAN.with_(P.elevator, least_strips=8)
     assert changed.of(P.elevator).least_strips == 8 and changed.of(P.front_foil).least_strips == 16
     assert changed.of(P.elevator).chordwise == PLAN.of(P.elevator).chordwise
