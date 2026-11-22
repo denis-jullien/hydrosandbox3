@@ -6,9 +6,9 @@ Each function returns `(vessel, plan)`. The caller chooses `hs.mesh` (the gates 
 the ring aspect gate).
 
 The layout of a wing (`walree1999` §2.5, after Hough 1976; design 19.11, item 1a): `spanwise`
-strips of one width `w = b / (spanwise + 2 tip_inset)` over the span `b` between the two ends;
-the outermost ring edge is `tip_inset * w` inside each end (the free tip width of the source,
-0.25 by default; 0 gives strips of one width up to the ends).
+strips of one width `w = b / (spanwise + 2 tip_inset)` (in y) over the span `b` between the two
+ends; the outermost ring edge is `tip_inset * w` inside each end (the free tip width of the
+source, 0.25 by default; 0 gives strips of one width up to the ends).
 
 The plan of a wing:
 
@@ -136,6 +136,8 @@ def elliptic(
     `dt_s = c_m / (chordwise * U)` uses the mean chord `c_m = pi c_root / 4` of the ellipse
     (`walree1999` eq. 5.2 uses the mean chord).
     """
+    # The part plan gets 0 (below), so make the check of `PartPlan` on the argument here.
+    PartPlan(chordwise=chordwise, tip_inset=tip_inset)
     span_m = aspect_ratio * math.pi * root_chord_m / 4.0
     width_m = _ELLIPTIC_END * span_m / (spanwise + 2.0 * tip_inset)
     y = (np.arange(spanwise + 1) - 0.5 * spanwise) * width_m

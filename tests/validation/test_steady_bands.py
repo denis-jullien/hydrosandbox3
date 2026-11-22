@@ -8,10 +8,10 @@ is added only on a decision of Denis (design 19.11, item 4); no band has a mark.
 All cases are captive at 6 m/s, chord 0.1 m, density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and
 `DENSITY_KGM3` of `scripts/validate_stage2a.py`). The lift and the drag are the force normal to
 and along the velocity of the body origin (`lift_drag`); the coefficients are on the planform
-area of the wing as defined, not on the lattice area. All wings use `hs.mesh` (the gates pass)
-and the layout of the source: strips of one width with the free tip width 0.25 (`walree1999`
-§2.5; design 19.11, item 1a). The rectangular bands compare with our own finer results, which
-the tests make.
+area of the wing (for the elliptic wing, the full ellipse), not on the lattice area. All wings
+use `hs.mesh` (the gates pass) and the layout of the source: strips of one width with the free
+tip width 0.25 (`walree1999` §2.5; design 19.11, item 1a). The rectangular bands compare with
+our own finer results, which the tests make.
 """
 
 import math

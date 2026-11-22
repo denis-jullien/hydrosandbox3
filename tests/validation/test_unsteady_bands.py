@@ -1,13 +1,13 @@
-"""The 2-D unsteady bands of stage 2a: the bands of design section 19.7 (approved by Denis on
+"""The unsteady bands of stage 2a: the bands of design section 19.7 (approved by Denis on
 2026-11-21) as amended by section 19.11 (Denis, 2026-11-22). A band is never tuned. When a band
 fails and the failure is known and accepted by Denis, its test gets a strict expected-failure
 mark with the reason and the measured value, so the validation suite is green and a new failure
 is visible; a marked band that starts to pass fails the suite until the mark is removed. A mark
 is added only on a decision of Denis (design 19.11, item 4); no band has a mark.
 
-All cases use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span 200 m), chord
-0.1 m, 8 chordwise rings and one strip with no free tip width, through `hs.mesh_unchecked`
-(one strip of a very large aspect ratio cannot pass the ring aspect gate). The quarter-chord
+The analytic bands use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span
+200 m), chord 0.1 m, 8 chordwise rings and one strip with no free tip width, through
+`hs.mesh_unchecked` (one strip of a very large aspect ratio cannot pass the ring aspect gate). The quarter-chord
 line goes through the body origin, so the midchord is at body x = -c/4. Settings: 6 m/s,
 density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and `DENSITY_KGM3` of
 `scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh plan), `te_fraction = 0.2` (the
@@ -24,10 +24,21 @@ The reference lift of `bisplinghoff1955` eq. 5-311 and 5-376 is normal to the me
 In the heave and gust cases the body does not turn: the lift is `-Fz` of the body. In the pitch
 case the body turns about its origin, whose velocity stays along the flight path: the lift is
 `lift_drag` (the force normal to the velocity of the body origin).
+
+The bands on the oscillating wing (design 19.11, item 2, rows 3 and 4; `walree1999` §5.2) use the
+3-D wing of the record (`heave_run` and `pitch_run` of `scripts/validate_stage2a.py`): aspect
+ratio 6, flat section, 16 strips with the free tip width 0.25, `hs.mesh`, `dt_s = c / (N U)`,
+`te_fraction` 0.2 and the default wake of `hs.Lattice` (design 9.3), mean incidence 4 degrees,
+k = 0.20, 3 periods. They compare the first-harmonic amplitudes of the lift (normal to the mean
+flight path in heave, to the velocity of the body origin in pitch) and of the body x force with
+our own N 16 result, in `data/stage2a_reference.json`; make it with
+`pixi run python scripts/validate_stage2a.py --unsteady`.
 """
 
 import cmath
+import json
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -38,7 +49,16 @@ import hydrosandbox as hs
 from hydrosandbox.validation.analytic import sears_lift, theodorsen_lift, wagner
 from hydrosandbox.validation.measure import harmonic, lift_drag
 from hydrosandbox.validation.wings import rectangular
-from scripts.validate_stage2a import CHORD_M, DENSITY_KGM3, SPEED_MS
+from scripts.validate_stage2a import (
+    CHORD_M,
+    DENSITY_KGM3,
+    OSCILLATING_FINER,
+    SPEED_MS,
+    _rounded,
+    oscillating_harmonics,
+    oscillating_settings,
+    record_wing,
+)
 
 pytestmark = pytest.mark.validation_slow
 
@@ -207,3 +227,48 @@ def test_wagner():
     assert largest <= 0.03, (
         f"lift over the Wagner lift - 1 at U t / c = {curve}; largest {difference[worst]:+.2%} "
         f"at U t / c = {travel[worst]:g} (band 3 %)")
+
+
+REFERENCE = Path(__file__).parent / "data" / "stage2a_reference.json"
+
+
+def _oscillating_reference(motion: str) -> dict[str, complex]:
+    """The first harmonics of the N 16 x M 16 case of `motion` in the reference file. The file
+    holds the finer case of the bands: a change of the wing builder, of the mesh plan or of a
+    setting makes it stale (run the script again), and the test stops here."""
+    finer = json.loads(REFERENCE.read_text())["unsteady"]["rectangular_ar6_16x16"]
+    vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
+    assert (finer["vessel_id"], finer["plan_id"]) == (vessel.id, plan.id), (
+        "stale reference file: run scripts/validate_stage2a.py --unsteady")
+    assert finer["settings"] == _rounded(oscillating_settings()), (
+        "stale reference file: run scripts/validate_stage2a.py --unsteady")
+    return {name: complex(*finer[motion][name]) for name in ("lift", "force_x")}
+
+
+def _check_oscillating(motion: str, chordwise: int, lift_band: float) -> None:
+    """Band: the first-harmonic amplitude of the lift within `lift_band`, of the body x force
+    within 1 %, against N 16 x M 16. One assertion, so that a failure gives the two
+    differences."""
+    reference = _oscillating_reference(motion)
+    found = oscillating_harmonics(motion, chordwise)
+    lift = abs(found["lift"]) / abs(reference["lift"]) - 1.0
+    force_x = abs(found["force_x"]) / abs(reference["force_x"]) - 1.0
+    assert abs(lift) <= lift_band and abs(force_x) <= 0.01, (
+        f"{motion} {chordwise} x 16 against 16 x 16: lift amplitude {abs(found['lift']):.4f} N "
+        f"against {abs(reference['lift']):.4f} N, {lift:+.2%} (band {lift_band:.1%}); force_x "
+        f"amplitude {abs(found['force_x']):.4f} N against {abs(reference['force_x']):.4f} N, "
+        f"{force_x:+.2%} (band 1.0%)")
+
+
+@pytest.mark.parametrize("motion", ["heave", "pitch"])
+def test_oscillating_wing_8x16_against_16x16(motion):
+    # Band: lift amplitude 1 %, force_x amplitude 1 % (design 19.11, item 2, row 3; walree1999
+    # §5.2, Fig. 5.4a: "for an error less than 1 %, N = 8 is required, for M = 16").
+    _check_oscillating(motion, 8, 0.01)
+
+
+@pytest.mark.parametrize("motion", ["heave", "pitch"])
+def test_oscillating_wing_4x16_against_16x16(motion):
+    # Band: lift amplitude 2.5 %, force_x amplitude 1 % (design 19.11, item 2, row 4;
+    # walree1999 §5.2, conclusion).
+    _check_oscillating(motion, 4, 0.025)

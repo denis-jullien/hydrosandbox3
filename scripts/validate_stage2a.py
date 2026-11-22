@@ -3,10 +3,12 @@ the record of stage 2a (design sections 19.2 and 19.7, "Records with no band").
 
 Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_stage2a.py` with:
 
-- `--<part>` for each part of `PARTS` (none at this time: the steady bands make their finer
-  results in the test): the part writes `tests/validation/data/stage2a_reference.json` and
-  keeps the parts that it does not run. For each case the file holds its settings, the
-  identities of its vessel and mesh plan, the version of the package and its values.
+- `--<part>` for each part of `PARTS`: `--unsteady`, the oscillating wing at N 16 x M 16, the
+  finer case of the bands `test_oscillating_wing_*` (`tests/validation/test_unsteady_bands.py`;
+  the steady bands make their finer results in the test). The part writes
+  `tests/validation/data/stage2a_reference.json` and keeps the parts that it does not run. For
+  each case the file holds its settings, the identities of its vessel and mesh plan, the version
+  of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
   1 to 6, 8 and 9 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
@@ -95,10 +97,6 @@ def _rounded(value: Any) -> Any:
     if isinstance(value, list | tuple):
         return [_rounded(item) for item in value]
     return value
-
-
-PARTS: dict[str, Callable[[], dict[str, Any]]] = {}
-"""The parts of the reference file, by flag (none at this time)."""
 
 
 # The record (design 19.2 and 19.7, "Records with no band"): values declared, no band. The
@@ -204,12 +202,13 @@ def march(
     plan: hs.MeshPlan,
     case: hs.Prescribed,
     *,
-    wake_length_m: float,
+    wake_length_m: float | None,
     te_fraction: float = 0.2,
     unchecked: bool = False,
 ) -> hs.Result:
-    """The result of `case`. `unchecked`: the mesh is `hs.mesh_unchecked` (the 2-D stand-in),
-    else `hs.mesh`. A march that stops early raises `RuntimeError` with its health lines."""
+    """The result of `case`. `wake_length_m` None: the default of `hs.Lattice`. `unchecked`: the
+    mesh is `hs.mesh_unchecked` (the 2-D stand-in), else `hs.mesh`. A march that stops early
+    raises `RuntimeError` with its health lines."""
     mesh = (hs.mesh_unchecked if unchecked else hs.mesh)(vessel, plan)
     config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
                        model=hs.Lattice(te_fraction=te_fraction, wake_length_m=wake_length_m))
@@ -247,25 +246,42 @@ def wing_steady(chordwise: int, camber_ratio: float, incidence_rad: float) -> di
             "induced_drag_coefficient": values.drag_coefficient}
 
 
-def wing_heave(chordwise: int, camber_ratio: float, incidence_rad: float) -> dict[str, float]:
-    """Items 1 and 2: heave at k = 0.20. Body velocities: surge `U cos(a)`, heave
-    `U sin(a) + U tan(1 deg) sin(w t)`. The body does not turn: the lift is `-Fz`."""
+class Oscillation(NamedTuple):
+    """A run of an oscillating wing (`heave_run`, `pitch_run`): the step times, the body wrenches
+    (K, 6), the velocity normal to which the lift is measured (K, 6) and the frequency (Hz)."""
+
+    time_s: np.ndarray
+    wrench_body: np.ndarray
+    flight_nu: np.ndarray
+    frequency_hz: float
+
+
+def heave_run(
+    chordwise: int, camber_ratio: float, incidence_rad: float, *, wake_length_m: float | None
+) -> Oscillation:
+    """Heave at k = 0.20 on the wing of `record_wing`. Body velocities: surge `U cos(a)`, heave
+    `U sin(a) + U tan(1 deg) sin(w t)`. The body does not turn. `flight_nu` is the mean velocity
+    `(U cos(a), 0, U sin(a), 0, 0, 0)` at each step. `wake_length_m` None: the default of
+    `hs.Lattice`."""
     vessel, plan = record_wing(chordwise, camber_ratio)
     frequency = omega_rad_s(RECORD_K) / (2.0 * math.pi)
     heave = hs.Sine(SPEED_MS * math.sin(incidence_rad),
                     SPEED_MS * math.tan(HEAVE_ANGLE_RAD), frequency)
     motion = {hs.flight.surge: SPEED_MS * math.cos(incidence_rad), hs.flight.heave: heave}
     result = march(vessel, plan, hs.Prescribed(motion, duration_s=PERIODS / frequency),
-                   wake_length_m=RECORD_WAKE_CHORDS * CHORD_M)
+                   wake_length_m=wake_length_m)
     assert result.time_s is not None
-    return against_motion(harmonic(result.time_s, -result.total_wrench_body[:, 2], frequency))
+    mean = [SPEED_MS * math.cos(incidence_rad), 0.0, SPEED_MS * math.sin(incidence_rad), 0, 0, 0]
+    return Oscillation(result.time_s, result.total_wrench_body,
+                       np.tile(mean, (len(result.time_s), 1)), frequency)
 
 
-def wing_pitch(chordwise: int) -> dict[str, float]:
-    """Item 1: pitch at k = 0.20 about the quarter chord (the body origin),
-    `theta = 4 deg + 1 deg sin(w t)`. The body origin moves at U on a straight path: surge
-    `U cos(theta)`, heave `U sin(theta)`, pitch rate `theta'`, as Samples at the step times.
-    The lift is `lift_drag` (the force normal to the velocity of the body origin)."""
+def pitch_run(chordwise: int, *, wake_length_m: float | None) -> Oscillation:
+    """Pitch at k = 0.20 on the flat wing of `record_wing`, about the quarter chord (the body
+    origin), `theta = 4 deg + 1 deg sin(w t)`. The body origin moves at U on a straight path:
+    surge `U cos(theta)`, heave `U sin(theta)`, pitch rate `theta'`, as Samples at the step
+    times. `flight_nu` is the velocity of the body origin at each step. `wake_length_m` None:
+    the default of `hs.Lattice`."""
     vessel, plan = record_wing(chordwise, 0.0)
     omega = omega_rad_s(RECORD_K)
     frequency = omega / (2.0 * math.pi)
@@ -278,12 +294,83 @@ def wing_pitch(chordwise: int) -> dict[str, float]:
               for quantity, values in ((hs.flight.surge, surge), (hs.flight.heave, heave),
                                        (hs.flight.pitch_rate, rate))}
     result = march(vessel, plan, hs.Prescribed(motion, duration_s=duration_s),
-                   wake_length_m=RECORD_WAKE_CHORDS * CHORD_M)
+                   wake_length_m=wake_length_m)
     assert result.time_s is not None and np.array_equal(result.time_s, time_s)
     zero = np.zeros_like(time_s)
-    lift, _ = lift_drag(result.total_wrench_body,
-                        np.column_stack((surge, zero, heave, zero, zero, zero)))
-    return against_motion(harmonic(time_s, lift, frequency))
+    return Oscillation(time_s, result.total_wrench_body,
+                       np.column_stack((surge, zero, heave, zero, zero, zero)), frequency)
+
+
+def wing_heave(chordwise: int, camber_ratio: float, incidence_rad: float) -> dict[str, float]:
+    """Items 1 and 2: `heave_run` with a wake of 30 chords. The body does not turn: the lift is
+    `-Fz`."""
+    run = heave_run(chordwise, camber_ratio, incidence_rad,
+                    wake_length_m=RECORD_WAKE_CHORDS * CHORD_M)
+    return against_motion(harmonic(run.time_s, -run.wrench_body[:, 2], run.frequency_hz))
+
+
+def wing_pitch(chordwise: int) -> dict[str, float]:
+    """Item 1: `pitch_run` with a wake of 30 chords. The lift is `lift_drag` (the force normal
+    to the velocity of the body origin)."""
+    run = pitch_run(chordwise, wake_length_m=RECORD_WAKE_CHORDS * CHORD_M)
+    lift, _ = lift_drag(run.wrench_body, run.flight_nu)
+    return against_motion(harmonic(run.time_s, lift, run.frequency_hz))
+
+
+OSCILLATING_FINER = 16
+"""The chordwise count of the finer case of the bands on the oscillating wing (design 19.11,
+item 2, rows 3 and 4): N 16 x M 16, the default wake of `hs.Lattice`."""
+
+
+def oscillating_harmonics(motion: str, chordwise: int,
+                          wake_length_m: float | None = None) -> dict[str, complex]:
+    """The bands on the oscillating wing: the first harmonics (N) of the last period of
+    `heave_run` (flat wing, mean incidence 4 degrees) or `pitch_run` (`motion` "heave" or
+    "pitch"). `lift`: `lift_drag` normal to `flight_nu` (heave: the mean flight path; pitch: the
+    velocity of the body origin). `force_x`: the body x force. `wake_length_m` None: the
+    default of `hs.Lattice`."""
+    run = (heave_run(chordwise, 0.0, RECORD_INCIDENCE_RAD, wake_length_m=wake_length_m)
+           if motion == "heave" else pitch_run(chordwise, wake_length_m=wake_length_m))
+    lift, _ = lift_drag(run.wrench_body, run.flight_nu)
+    return {"lift": harmonic(run.time_s, lift, run.frequency_hz),
+            "force_x": harmonic(run.time_s, run.wrench_body[:, 0], run.frequency_hz)}
+
+
+def oscillating_settings() -> dict[str, Any]:
+    """The settings of the finer case of the bands on the oscillating wing. The wake length is
+    the default of `hs.Lattice` for the wing (`default_wake_length_m`); it does not change with
+    the chordwise count."""
+    vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
+    layout = hs.build(vessel, hs.mesh(vessel, plan),
+                      hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3)).layout
+    return {
+        "aspect_ratio": RECORD_ASPECT_RATIO, "chordwise": OSCILLATING_FINER,
+        "spanwise": RECORD_SPANWISE, "tip_inset": plan.plans[0][1].tip_inset,
+        "speed_ms": SPEED_MS, "chord_m": CHORD_M, "density_kgm3": DENSITY_KGM3,
+        "dt_s": plan.dt_s, "te_fraction": hs.Lattice().te_fraction,
+        "wake_length_m": default_wake_length_m(layout), "k": RECORD_K,
+        "incidence_rad": RECORD_INCIDENCE_RAD, "heave_angle_rad": HEAVE_ANGLE_RAD,
+        "pitch_amplitude_rad": PITCH_AMPLITUDE_RAD, "periods": PERIODS,
+    }
+
+
+def unsteady() -> dict[str, Any]:
+    """The unsteady part: the oscillating wing at N 16 x M 16, heave and pitch. Each first
+    harmonic is `[re, im]`."""
+    vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
+    entry: dict[str, Any] = {"settings": oscillating_settings(), "vessel_id": vessel.id,
+                             "plan_id": plan.id, "version": hs.__version__}
+    for motion in ("heave", "pitch"):
+        start = time.perf_counter()
+        values = oscillating_harmonics(motion, OSCILLATING_FINER)
+        entry[motion] = {name: [value.real, value.imag] for name, value in values.items()}
+        print(f"unsteady {motion} 16 x 16: lift {abs(values['lift']):.6f} N, force_x "
+              f"{abs(values['force_x']):.6f} N ({time.perf_counter() - start:.1f} s)", flush=True)
+    return {"rectangular_ar6_16x16": entry}
+
+
+PARTS: dict[str, Callable[[], dict[str, Any]]] = {"unsteady": unsteady}
+"""The parts of the reference file, by flag."""
 
 
 def stand_in(

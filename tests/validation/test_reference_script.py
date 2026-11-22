@@ -53,3 +53,17 @@ def test_the_halving_counts_come_from_the_record():
     item = {case: {n: {"amplitude_n": a} for n, a in (("4", 1.4), ("8", 1.2), ("16", 1.1))}
             for case in ("heave", "pitch")}
     assert "from N = 4 to 8 and 8 to 16 is: heave 0.2000, 0.1000 N (ratios 2.00)" in _halving(item)
+
+
+def test_a_part_writes_its_values_rounded_and_keeps_the_other_parts(monkeypatch, tmp_path):
+    from scripts import validate_stage2a as script
+
+    assert list(script.PARTS) == ["unsteady"]
+    output = tmp_path / "reference.json"
+    output.write_text(json.dumps({"other": {"kept": 2.0}, "unsteady": {"old": 1.0}}))
+    monkeypatch.setattr(script, "OUTPUT", output)
+    monkeypatch.setattr(script, "ROOT", tmp_path)
+    monkeypatch.setattr(script, "PARTS", {"unsteady": lambda: {"case": [0.1234567890123456]}})
+    script.main(["--unsteady"])
+    assert json.loads(output.read_text()) == {"other": {"kept": 2.0},
+                                              "unsteady": {"case": [0.123456789012]}}

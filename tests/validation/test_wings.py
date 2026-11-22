@@ -101,6 +101,16 @@ def test_elliptic_wing_has_the_area_of_the_ellipse():
     assert np.sum(_ring_areas(nodes)) == pytest.approx(np.pi * root * span / 4.0, rel=0.01)
 
 
+@pytest.mark.parametrize("tip_inset", [1.0, 3.0, -0.6])
+def test_elliptic_wing_refuses_a_tip_inset_outside_0_to_1(tip_inset):
+    # The part plan of the elliptic wing gets 0 (the builder makes the inset), so the builder
+    # makes the check of `PartPlan` on its argument: the same text and field.
+    with pytest.raises(hs.InvalidDefinition, match="tip_inset is the free tip width") as caught:
+        elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=32, speed_ms=6.0,
+                 tip_inset=tip_inset)
+    assert caught.value.data["field"] == "tip_inset"
+
+
 def test_harmonic_recovers_amplitude_and_phase():
     frequency = 3.0
     amplitude = 0.7 * np.exp(1j * 0.4)
