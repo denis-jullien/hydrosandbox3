@@ -10,8 +10,13 @@ All cases are captive at 6 m/s, chord 0.1 m, density 1025 kg/m^3 (`SPEED_MS`, `C
 and along the velocity of the body origin (`lift_drag`); the coefficients are on the planform
 area of the wing (for the elliptic wing, the full ellipse), not on the lattice area. All wings
 use `hs.mesh` (the gates pass) and the layout of the source: strips of one width with the free
-tip width 0.25 (`walree1999` §2.5; design 19.11, item 1a). The rectangular bands compare with
-our own finer results, which the tests make.
+tip width 0.25 (`walree1999` §2.5; design 19.11, item 1a). The mesher lays the strips (design
+19.13, items 1, 2 and 6). A rectangular wing has sections at its two tips only (and at the root
+when it is swept: the root of the wing of 45 degrees of sweep is a kink, a ring edge); its part
+plan has `least_strips` 1, so M is the strip count. The elliptic wing has `2 M + 1` sections,
+uniform in the angle `asin(2 y / b)`, that give its shape only; its part plan has `least_strips`
+M, so the mesher lays M strips of one width along the leading-edge line. The rectangular bands
+compare with our own finer results, which the tests make.
 """
 
 import math
@@ -68,7 +73,8 @@ def test_rectangular_wing_spanwise_count():
 
 def test_elliptic_wing_against_lifting_line():
     # Band: lift slope 3 %, induced drag 3 % against katz1991 eq. 8.36, 8.37 (design 19.7;
-    # proposed, no tolerance in the corpus). AR 20, N 8 x M 32, incidence 2 degrees.
+    # proposed, no tolerance in the corpus). AR 20, N 8 x M 32, incidence 2 degrees; 65
+    # sections give the shape, the ends at -+ 0.995 of the half span (design 19.12, 19.13 item 6).
     # Flat sections: the zero-lift angle is 0, so the lift slope is CL / alpha.
     alpha = math.radians(2.0)
     vessel, plan = elliptic(aspect_ratio=20.0, root_chord_m=CHORD_M, chordwise=8, spanwise=32,

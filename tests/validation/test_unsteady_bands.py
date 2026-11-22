@@ -8,6 +8,8 @@ is added only on a decision of Denis (design 19.11, item 4); no band has a mark.
 The analytic bands use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span
 200 m), chord 0.1 m, 8 chordwise rings and one strip with no free tip width, through
 `hs.mesh_unchecked` (one strip of a very large aspect ratio cannot pass the ring aspect gate).
+Its sections are at the two tips and its part plan has `least_strips` 1, so the mesher keeps the
+one strip (design 19.13, item 6).
 The quarter-chord line goes through the body origin, so the midchord is at body x = -c/4.
 Settings: 6 m/s, density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and `DENSITY_KGM3` of
 `scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh plan), `te_fraction = 0.2` (the
@@ -27,7 +29,8 @@ case the body turns about its origin, whose velocity stays along the flight path
 
 The bands on the oscillating wing (design 19.11, item 2, rows 3 and 4; `walree1999` §5.2) use the
 3-D wing of the record (`heave_run` and `pitch_run` of `scripts/validate_stage2a.py`): aspect
-ratio 6, flat section, 16 strips with the free tip width 0.25, `hs.mesh`, `dt_s = c / (N U)`,
+ratio 6, flat section, 16 strips with the free tip width 0.25 (sections at the two tips, part
+plan `least_strips` 1: design 19.13, item 6), `hs.mesh`, `dt_s = c / (N U)`,
 the `te_fraction` of `hs.Lattice` (its default, 0.2 today; the settings of the reference file
 record it, so a new default makes the file stale) and the default wake of `hs.Lattice` (design
 9.3), mean incidence 4 degrees, k = 0.20, 3 periods. They compare the first-harmonic amplitudes of the lift (normal to the mean

@@ -414,8 +414,10 @@ def stand_in(
     chordwise: int, *, flap: bool = False, step_ratio: float = 1.0
 ) -> tuple[hs.Vessel[Any], hs.MeshPlan]:
     """The 2-D stand-in, `chordwise` x 1, with a flap of 0.25 chord if `flap`, with no free tip
-    width (the lift for each metre of span is the force over the full span). Its plan has
-    `dt = step_ratio * c / (N U)`: a new `hs.MeshPlan` with the same part plan."""
+    width (the lift for each metre of span is the force over the full span). The part plan of
+    `wings.rectangular` has `least_strips` 1, so the mesher keeps the one strip (design 19.13,
+    item 6). Its plan has `dt = step_ratio * c / (N U)`: a new `hs.MeshPlan` with the same part
+    plan."""
     vessel, plan = wings.rectangular(
         aspect_ratio=STAND_IN_ASPECT_RATIO, chord_m=CHORD_M, chordwise=chordwise, spanwise=1,
         speed_ms=SPEED_MS, flap_chord_ratio=FLAP_CHORD_RATIO if flap else None, tip_inset=0.0)

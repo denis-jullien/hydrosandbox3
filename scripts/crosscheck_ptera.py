@@ -7,8 +7,9 @@ environment `crosscheck` only; no file of `src/` imports it.
 The cases (the same wing, ring counts and time step in the two codes):
 
 - (a) The rectangular wing of aspect ratio 6, flat (the camber line of a NACA 0012), 8 x 16
-  rings of equal spacing in the two directions, no free tip width (ours with `tip_inset` 0:
-  Ptera has strips of one width up to the tips, so the two codes solve the same lattice),
+  rings of equal spacing in the two directions, no free tip width (ours with `tip_inset` 0 and
+  `least_strips` 1, from `wings.rectangular`: Ptera has strips of one width up to the tips, so
+  the two codes solve the same lattice),
   chord 0.1 m, 6 m/s,
   `dt = c / (N U)`: an impulsive start at an incidence of 4 degrees, 20 chords of travel, a
   prescribed wake, Kutta-Joukowski loads. The lift and induced drag coefficients at each step.

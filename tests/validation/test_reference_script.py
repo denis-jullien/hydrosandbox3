@@ -76,3 +76,17 @@ def test_an_unknown_motion_of_the_oscillating_wing_is_refused():
     motion: Any = "roll"
     with pytest.raises(ValueError, match="motion 'roll' is not one of heave, pitch"):
         oscillating_harmonics(motion, 2)
+
+
+@pytest.mark.parametrize("flap, step_ratio", [(False, 1.0), (True, 1.0), (False, 0.5)])
+def test_the_stand_in_keeps_one_strip(flap, step_ratio):
+    # Design 19.13, item 6: the part plan of the rectangular wing has least_strips 1, so the
+    # 2-D stand-in keeps one strip from tip to tip (no free tip width).
+    import hydrosandbox as hs
+    from scripts.validate_stage2a import stand_in
+
+    vessel, plan = stand_in(8, flap=flap, step_ratio=step_ratio)
+    assert plan.of(vessel.parts.wing).least_strips == 1
+    lattice = hs.mesh_unchecked(vessel, plan).of(vessel.parts.wing)
+    assert lattice.collocation.shape[:2] == (1, 8)
+    assert lattice.eta.tolist() == [0.0, 1.0]
