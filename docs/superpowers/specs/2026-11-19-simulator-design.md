@@ -1599,3 +1599,124 @@ the 2-D stand-in and the Ptera wing kept their lattices).
   reference of the spanwise band (-0.28 %; -0.25 % with a second-order reference); the elliptic
   wing end at 0.995 (band -1.71 %, +0.90 %); the oscillating bands measure the chordwise count
   only (the same wake rule in the two meshes).
+
+### 19.15 Decisions of 2026-11-22, third set: the wake core (Denis: "ok as recommended")
+
+Denis decided on 2026-11-22, after the merge of the strip layout: the elevator load of the
+reference boat (19.14, the first open item) is the first item of stage 2b, with a regularised
+wake. The other rulings of 19.14 (the junction rule on section stations, no new plan document
+format, the kink setting, the junction fraction, `least_strips` 16) stand; this is the reading
+of the same answer, he did not name them. This section is the specification of the plan
+`docs/superpowers/plans/2026-11-22-stage2b-wake-core.md`. Where it and 9.3, 9.4 or 19.6 differ,
+it holds.
+
+**Source.** `walree1999` §5.2, "Fore-aft foil interaction", is the same problem: "Under normal
+operating conditions the aft foil is continuously positioned in or close to the forward foil wake
+sheet. Very high velocities are then induced at control points located close to vortex segments
+in the wake sheet." Its answer is a solid-body vortex core (Fig. 5.20): the tangential velocity of
+a vortex line is `Gamma / (2 pi r)` outside the core and `2 r Gamma / (pi (delta_v Delta_s)^2)`
+inside it; the core diameter is `delta_v Delta_s`. In words of the source: when a control point is
+within the core radius of a vortex line segment, its distance perpendicular to the segment is set
+to the core radius and the velocity of the segment is reduced by the factor `r / (core radius)`;
+"Delta_s is the length or width of the vortex segment, as appropriate"; "a practical value for
+the vortex core diameter or desingularization parameter is delta_v = 1.0"; "the procedure ...
+results in an interpolation on the induced velocities obtained for control points located in the
+centre of wake sheet vortex elements, which remain unaffected by the procedure". The source also
+says that with the core "the disturbance potential no longer satisfies the Laplace equation" and
+that a larger `delta_v` "reduces [the induced velocity] too much". (The symbols of the text are
+damaged in the corpus copy; the formulas are read from Fig. 5.20.)
+
+**The rule.**
+
+1. **The kernel.** For a straight segment from `a` to `b` with unit circulation and a point `p`:
+   `e` is the unit vector of the segment, `a1 = (p - a) . e`, `a2 = (p - b) . e`, `rho` is the
+   part of `p - a` normal to `e`, `r = |rho|`. With a core radius `rc` and `re = max(r, rc)` the
+   velocity is `(r / re) / (4 pi re) * (a1 / sqrt(a1^2 + re^2) - a2 / sqrt(a2^2 + re^2)) *
+   (e x rho) / r`, and zero at `r = 0`. With `rc = 0` this is the law of `katz1991` Eq. 10.115
+   that the kernel has now. Inside the core it is the velocity at the point moved to `rc` on the
+   same radial line, times `r / rc` (the source rule).
+2. **Which segments.** The segments of wake rings only. A bound segment has no core.
+3. **Which points.** The points of the other lifting parts only: a collocation point (the
+   right-hand side of the march, the matrix of the captive case) or the middle of a bound segment
+   (the loads) whose part is not the part of the wake ring. The wake of a part on its own points
+   keeps the law with no core. Reason: the source applies the core to the interaction of two
+   foils; each band of one wing (19.7, 19.11) keeps its value.
+4. **The core radius** is `delta_v / 2` times the size of the wake element across the segment:
+   - a trailing segment (along the flow): the width of the element, the distance between the two
+     trailing lines of its strip at the leading edge of the ring;
+   - a spanwise segment of a march row: the length of the element along the flow.
+   This is the reading of "the length or width of the vortex segment, as appropriate": the
+   source gives the radius of a spanwise segment as `0.5 delta_v l` with `l` "the length of a wake
+   vortex element in streamwise direction", and a point in the centre of an element is at the
+   core radius of each of its four segments, so it is "unaffected".
+5. **A line that two elements share.** Two neighbour strips of one part share a trailing line;
+   two rows share a spanwise line. The two ring segments on one line get one radius: from the
+   smaller of the two element sizes. Reason: it is the largest radius that leaves the centre of
+   each of the two elements unaffected (the property of the source). With two radii on one line
+   the net line (circulation difference of the two rings) gets the full circulation of each ring
+   between the two radii: measured on the MiniPOC, elevator load -14.70 N against -11.15 N. The
+   source has elements of one width; this item has no source of its own.
+6. **Segments with no core.** The leading segment of the newest wake row of a march lies on the
+   aft edge of the trailing-edge ring, a bound segment of the opposite direction; the two must
+   cancel when the circulation is steady, so this wake segment has no core. In the straight wake
+   of a captive case only the two trailing segments have a core (its leading segment is such a
+   pair, its far segment is 100 lattice spans away). No source; a consistency rule.
+7. **The setting.** `hs.Lattice(wake_core=1.0)`: `delta_v`, default 1.0 (the source value). 0
+   gives no core (the law before). A negative value is refused. It is in the configuration
+   document, so the identity of a configuration changes.
+
+**What it gives** (prototype in scratch, the solver of `main` patched; the values that the plan
+must find again with the project code).
+
+Reference boat, captive at 6 m/s with no heave, M strips on the front foil and on the elevator
+(item 11b of the record):
+
+| M | 8 | 12 | 16 | 20 | 24 | 32 | 48 | 64 |
+|---|---|---|---|---|---|---|---|---|
+| Elevator Fz, no core (N) | 103.4 | 55.5 | 55.9 | 62.2 | 68.3 | 82.0 | 78.4 | 76.2 |
+| Elevator Fz, core (N) | 73.24 | 74.64 | 75.27 | 75.59 | 75.78 | 76.05 | 76.30 | 76.45 |
+| Total My, no core (N m) | +36.8 | -5.9 | -6.3 | -0.9 | +4.4 | +16.4 | +13.2 | +11.3 |
+| Total My, core (N m) | +9.77 | +10.42 | +10.74 | +10.91 | +11.01 | +11.18 | +11.36 | +11.47 |
+
+- With the elevator at 16 strips and 10 to 40 strips on the front foil: 74.81 N to 75.92 N with
+  the core, 55.9 N to 89.3 N without. With the front foil at 16 and 8 to 32 strips on the
+  elevator: 75.04 N to 76.05 N with the core, 55.9 N to 96.3 N without.
+- `delta_v` 0.5, 1.0, 1.5, 2.0 at 16 strips: 75.41, 75.27, 74.51, 73.62 N; at 64 strips: 76.58,
+  76.45, 76.22, 76.00 N. At 0.25 the load is not in order (87.4, 73.5, 78.5, 76.2 N at 8, 16, 32,
+  64 strips).
+- The march of item 9 (heave oscillation, the wake rows pass the elevator): the largest one-step
+  difference of the elevator Fz falls from 71.50 N to 0.38 N (14 steps above 2 % of the amplitude
+  to none); with 32 strips from 15.69 N to 0.42 N. The amplitude moves from 153.0 N to 158.8 N.
+- Kitefoil, the case of item 6: no change (the stabiliser is not near the wake of the wing).
+- MiniPOC, the case of item 6, strips 1, 2, 3, 4, 8 times finer: total My 68.92, 67.96, 67.12,
+  67.45, 67.04 N m with the core; 67.96, 66.31, 65.91, 66.49, 66.97 N m without. The saved plan
+  is +2.8 % from the finest mesh with the core (+1.5 % without, in a sequence that is not in
+  order). Elevator Fz at the saved plan -11.15 N with and without the core, -12.62 N at the
+  finest mesh. Rudder Fz -0.76 N to -0.18 N (finest +0.08 N).
+
+**Limits and what stays open.**
+
+- The core is a model of the interaction, not of the flow: the source says that the wake sheet
+  cannot pass through the aft foil in reality, and that the potential does not satisfy the
+  Laplace equation inside a core.
+- The elevator load of the reference boat still moves by 4 % from 8 to 64 strips (73.2 N to
+  76.5 N) and by 1.6 % from 16 to 64. This is the discretisation of the wake sheet of the front
+  foil, in order; the trailing lines of the two foils are not put in line (`walree1999` §2.5).
+- The MiniPOC front foil has strips of 64.9 mm, and its elevators (span 0.27 m, 11 mm above the
+  wake of the front foil at this incidence) see that wake with 4 strips. The elevator load of the
+  saved plan is 12 % below the finest mesh, with or without the core. A finer front foil is a
+  decision for the plan that sets the working resolution with the step time of the stage 2b
+  engine.
+- The rudder side force of the MiniPOC is not converged at the saved plan (48.3 N; 38.8 N at the
+  finest mesh). The cause is the junction and the strut rule (19.14), not the wake.
+- Bound segments have no core: the junction of a strut and a foil is not changed (19.14).
+- The wake of a part on its own points has no core. With strips of two widths on one part (the
+  MiniPOC front foil) a collocation point of the narrow strip is nearer to a trailing line than
+  the half width of the wide strip; this is the lattice as before.
+- The particle wake of 9.3 has its own core size. When it replaces the ring wake near an aft
+  foil, its core near that foil must give this rule again (9.3: "near a downstream foil the core
+  rule comes from the wake spacing"); the Warp kernel of the ring wake is the twin of item 1.
+- Stage 2b after this plan, in this order (19.6 and the carry-over of 19.12 and 19.14): the step
+  function and the state record of the reference; the Warp kernels against the reference; the
+  particle wake, the conversion and the regularised bound vorticity; the particle-spacing study;
+  the flow-step time of the MiniPOC.
