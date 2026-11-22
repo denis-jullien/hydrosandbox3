@@ -988,7 +988,10 @@ uniform spacing the lift and the drag converge slowly; "the optimum free tip wid
 the vortex element width when the vortex elements have a constant width" (after Hough 1976), and
 the source adopts this layout. The rule of the mesher:
 
-- Each end of a lifting part (its first and its last section) is a free tip.
+- Each end of a lifting part (its first and its last section) is a free tip when its plan has
+  `tip_inset` above 0. `MeshPlan.for_vessel` gives 0.25 to each foil and 0 to each strut: the
+  ends of a strut are at the hull or the water surface and at a foil, not free tips
+  (`plan.with_(strut, tip_inset=0.25)` is for a strut with a free end).
 - In each span segment (between two break points) the strips have one width. A segment of length
   `L` with `n` strips and `t` free tips (0, 1 or 2) has the strip width `w = L / (n + t *
   tip_inset)`. The outermost ring edge is `tip_inset * w` inside the tip.
@@ -1012,10 +1015,13 @@ Limits, with no source:
   segment only. On an imported part with close sections at the tip (kitefoil wing: tip strip 9 mm)
   the inset is small and its effect was not measured. The open question of stage 1b (strips free
   of section stations) stays open.
-- An end at a junction (the foot of a strut on a foil) is a free tip for the lattice: no part
-  carries circulation into another part, with or without the inset. The inset opens a gap of a
-  quarter strip there. `tip_inset=0` for a part is the choice of the user. The junction model is
-  later work (9.3, "Wake edges at junctions"); the waterline end comes with stage 5.
+- An end at a junction (the foot of a strut on a foil). The lattice of a part carries no
+  circulation into another part, so its circulation falls to zero there, with or without an
+  inset; no source gives a rule. A strut gets no inset (above). Found in the run: with an
+  inset at a strut foot the lattice ends a quarter strip from the foil (17 to 26 mm on the
+  MiniPOC), and the gate `junction_clearance` no longer sees a foot that is below the surface
+  of the foil or that has no break point under it. The junction model is later work (9.3,
+  "Wake edges at junctions"); the waterline end comes with stage 5.
 
 **1b. Normal of a ring (changes the stage 1 lattice).** `katz1991` §11.1.1, Eq. (11.3): the
 normal at a collocation point comes from the surface shape at that point. `walree1999` eq. 2.53:
