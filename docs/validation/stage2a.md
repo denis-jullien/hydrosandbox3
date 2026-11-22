@@ -4,7 +4,7 @@ Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi
 
 Fields of the record file that measure the machine, not the solver: `step_time_s` and `step_time_conditions` of item 6 (a wall time, the worker count and the load average at the start of the run). A second run gives other values for these fields.
 
-Values declared, no band (design 19.2 and 19.7, "Records with no band"). hydrosandbox 0.1.0. Unless a section says otherwise: 6 m/s, chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 (the default of `hs.Lattice`).
+Values declared, no band (design 19.2 and 19.7, "Records with no band"). hydrosandbox 0.1.0. Unless a section says otherwise: 6 m/s, chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 and `wake_core` 1 (the defaults of `hs.Lattice`).
 
 ## 1. Chordwise ring count, flat wing
 
@@ -145,31 +145,31 @@ At the step of the jump the flap rate (2 degrees in one step) is in the boundary
 
 `hs.Project.load("vessels/<craft>/project")`, `hs.mesh` with its import report, `hs.Config(dt_s=project.plan.dt_s)`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
 
-### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 79.1 ms
+### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 78.6 ms
 
-Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 4.8 at the start of the run.
+Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 6.3 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
-| front_wing | 2.884 | 0.0005931 | -238.1 | 9.01e-05 | 3.985 | 0.0001366 |
-| mast | -2.503e-06 | -0.2367 | -6.722e-06 | -0.1056 | 1.534e-07 | -0.01049 |
-| stabiliser | -0.004842 | 0.0008358 | 31.99 | -4.254e-05 | 15.82 | -0.0004521 |
+| front_wing | 2.884 | 0.0005932 | -238.1 | 8.999e-05 | 3.985 | 0.0001366 |
+| mast | -2.503e-06 | -0.2367 | -7.421e-06 | -0.1056 | 7.856e-08 | -0.01049 |
+| stabiliser | -0.004842 | 0.0008357 | 31.99 | -4.336e-05 | 15.82 | -0.0004521 |
 | total | 2.879 | -0.2352 | -206.1 | -0.1055 | 19.8 | -0.01081 |
 
-### minipoc: 6 m/s, dt 5 ms, 172 rings, step time 87.8 ms
+### minipoc: 6 m/s, dt 5 ms, 172 rings, step time 92.7 ms
 
-Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 4.8 at the start of the run.
+Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 6.3 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
-| elevator_port | 0.04628 | -0.5635 | -11.15 | 3.648 | -8.796 | 0.493 |
-| elevator_stbd | 0.04628 | 0.5635 | -11.15 | -3.648 | -8.796 | -0.493 |
-| front_foil | 16.37 | 1.134e-06 | -1515 | -3.5e-05 | 85.66 | -2.164e-06 |
-| front_strut_port | 0.3212 | 25.02 | -9.207 | -2.114 | 0.2486 | 0.6076 |
-| front_strut_stbd | 0.3212 | -25.02 | -9.207 | 2.114 | 0.2486 | -0.6076 |
-| rudder_port | 1.041 | 48.28 | -0.7563 | -12.65 | -0.3045 | -37.46 |
-| rudder_stbd | 1.041 | -48.28 | -0.7563 | 12.65 | -0.3045 | 37.46 |
-| total | 19.19 | 0.0003428 | -1557 | -8.84e-05 | 67.96 | 0.0001557 |
+| elevator_port | 0.04704 | -0.5502 | -11.15 | 3.6 | -8.788 | 0.4855 |
+| elevator_stbd | 0.04704 | 0.5502 | -11.15 | -3.6 | -8.788 | -0.4855 |
+| front_foil | 16.37 | 1.133e-06 | -1515 | -3.491e-05 | 85.66 | -2.162e-06 |
+| front_strut_port | 0.3212 | 25.03 | -9.206 | -2.115 | 0.2487 | 0.6076 |
+| front_strut_stbd | 0.3212 | -25.02 | -9.206 | 2.114 | 0.2486 | -0.6076 |
+| rudder_port | 1.045 | 48.49 | -0.1761 | -12.89 | 0.1666 | -37.63 |
+| rudder_stbd | 1.045 | -48.49 | -0.1761 | 12.89 | 0.1666 | 37.63 |
+| total | 19.2 | 0.0003435 | -1556 | -8.572e-05 | 68.92 | 0.0001548 |
 
 ## 7. Cross-check with Ptera Software
 
@@ -231,23 +231,25 @@ Wing position up `A sin(w t)`, `A = U tan(1 deg) / w`, about the mean incidence 
 
 ## 8. Default wake length, reference boat
 
-`hs.reference_boat()`, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s (range 4 to 10), `hs.mesh`, surge 6 m/s and heave 0.1 m/s held. The last step of a `prescribed` run of 1.5 s (9 m of travel) against the `captive` case, for three wake lengths: 2 times the largest span of the lattice of a lifting part (the rule before the fix wave), the default of `hs.Lattice` (the distance along x from the foremost to the aftmost trailing edge plus 2 lattice spans; design 9.3) and 8 m. Elevator Fz, total pitch moment My about the body origin and total Fz, with the difference from `captive`. Health of the runs: none.
+`hs.reference_boat()`, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s (range 4 to 10), `hs.mesh`, surge 6 m/s and heave 0.1 m/s held. The last step of a `prescribed` run of 1.5 s (9 m of travel) against the `captive` case, for three wake lengths: 2 times the largest span of the lattice of a lifting part (the rule before the fix wave), the default of `hs.Lattice` (the distance along x from the foremost to the aftmost trailing edge plus 2 lattice spans; design 9.3) and 8 m. Elevator Fz, total pitch moment My about the body origin and total Fz, with the difference from `captive`. The wake rings have the solid-body vortex core of `walree1999` §5.2 (design 19.15; `wake_core` 1, the default of `hs.Lattice` and the practical value `delta_v = 1.0` of the source): at a point of another lifting part that is nearer to a wake segment than `delta_v / 2` times the size of its wake element, the velocity of the segment is the velocity at the point moved to the core radius, times `r / (core radius)`. Health of the runs: none.
 
 | Wake | Length | Elevator Fz (N) | Total My (N m) | Total Fz (N) |
 |---|---|---|---|---|
-| 2 lattice spans (the rule before the fix wave) | 1.552 m | 49.464 (+5.49 %) | -15.514 (-12.93 %) | -675.139 (-0.69 %) |
-| default | 2.372 m | 47.399 (+1.09 %) | -17.367 (-2.53 %) | -678.496 (-0.20 %) |
-| 8 m | 8 m | 46.793 (-0.21 %) | -17.922 (+0.59 %) | -680.027 (+0.03 %) |
-| captive | 100 lattice spans, straight | 46.889 | -17.818 | -679.835 |
+| 2 lattice spans (the rule before the fix wave) | 1.552 m | 49.746 (+5.50 %) | -15.269 (-13.19 %) | -674.854 (-0.69 %) |
+| default | 2.372 m | 47.680 (+1.12 %) | -17.123 (-2.65 %) | -678.212 (-0.20 %) |
+| 8 m | 8 m | 47.073 (-0.17 %) | -17.679 (+0.51 %) | -679.743 (+0.03 %) |
+| captive | 100 lattice spans, straight | 47.154 | -17.589 | -679.568 |
 
 ## 9. A part in the wake of another part, reference boat
 
-The elevator of the reference boat is in the plane of the trailing edge of the front foil (z 0.45 m). Case: surge 6 m/s, heave `Sine(0.1, 0.3, 2 Hz)`, 1.5 s, dt 5 ms, measured from 0.5 s. The wake rings of the reference have no core (the regularised wake is stage 2b, design 9.4): when a shed ring of the front foil passes near a collocation point of the elevator, the elevator load has a spike. `health` does not report it (a threshold for it has no source). The largest one-step difference is `|F[n] - (F[n - 1] + F[n + 1]) / 2|`; a smooth sine gives about `A (2 pi f dt)^2 / 2`.
+The elevator of the reference boat is in the plane of the trailing edge of the front foil (z 0.45 m). Case: surge 6 m/s, heave `Sine(0.1, 0.3, 2 Hz)`, 1.5 s, dt 5 ms, measured from 0.5 s. The wake rings have the solid-body vortex core of `walree1999` §5.2 (design 19.15; `wake_core` 1, the default of `hs.Lattice` and the practical value `delta_v = 1.0` of the source): at a point of another lifting part that is nearer to a wake segment than `delta_v / 2` times the size of its wake element, the velocity of the segment is the velocity at the point moved to the core radius, times `r / (core radius)`. With `wake_core` 0 (no core, the law before design 19.15) a shed ring of the front foil that passes near a collocation point of the elevator gives a spike of the elevator load. `health` does not report a spike (a threshold for it has no source). The largest one-step difference is `|F[n] - (F[n - 1] + F[n + 1]) / 2|`; a smooth sine gives about `A (2 pi f dt)^2 / 2`. The limit of 2 % of the amplitude is the measure of the record (design 19.10); it has no source.
 
 | Wake | Length | Part | Fz amplitude | Largest one-step difference | Steps above 2 % of the amplitude | Health |
 |---|---|---|---|---|---|---|
-| default (reaches the elevator) | 2.372 m | elevator | 152.97 N | 71.50 N | 14 of 201 | none |
-| default (reaches the elevator) | 2.372 m | front foil | 368.76 N | 0.73 N | 0 of 201 | none |
+| default (reaches the elevator) | 2.372 m | elevator | 158.74 N | 0.37 N | 0 of 201 | none |
+| default (reaches the elevator) | 2.372 m | front foil | 368.81 N | 0.73 N | 0 of 201 | none |
+| default, `wake_core` 0 | 2.372 m | elevator | 152.97 N | 71.50 N | 14 of 201 | none |
+| default, `wake_core` 0 | 2.372 m | front foil | 368.76 N | 0.73 N | 0 of 201 | none |
 | short (does not reach it) | 0.5 m | elevator | 134.72 N | 0.27 N | 0 of 201 | none |
 | short (does not reach it) | 0.5 m | front foil | 371.20 N | 0.74 N | 0 of 201 | none |
 
@@ -269,7 +271,7 @@ Rectangular wing of aspect ratio 6, 8 chordwise rings, captive at an incidence o
 
 ## 11. Strip layout of the craft
 
-The craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4 and 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by the factor; the layout of design 19.13: ring edges at the hard points only, strips of one width between them, `least_strips` 16 on a foil). The mesh of the saved plan is `hs.mesh` (the gates pass); a finer mesh is `hs.mesh_unchecked`, and the last column gives its failed gates (mesh guards with no source). Total wrench in body axes (N, N m about the body origin). Fx is the body x force: the forward part of the lift less the induced drag, a small difference of two larger forces. The drag is the force along the onset flow (`lift_drag` with the velocity of the case), the induced drag. Each value is compared with the value of the two finest meshes, extrapolated with an assumed order of 2 (`v8 + (v8 - v4) / 3`); the table of differences below shows if the record has that order.
+The craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4 and 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by the factor; the layout of design 19.13: ring edges at the hard points only, strips of one width between them, `least_strips` 16 on a foil). The mesh of the saved plan is `hs.mesh` (the gates pass); a finer mesh is `hs.mesh_unchecked`, and the last column gives its failed gates (mesh guards with no source). Total wrench in body axes (N, N m about the body origin). Fx is the body x force: the forward part of the lift less the induced drag, a small difference of two larger forces. The drag is the force along the onset flow (`lift_drag` with the velocity of the case), the induced drag. Each value is compared with the value of the two finest meshes, extrapolated with an assumed order of 2 (`v8 + (v8 - v4) / 3`); the table of differences below shows if the record has that order. The wake rings have the solid-body vortex core of `walree1999` §5.2 (design 19.15; `wake_core` 1, the default of `hs.Lattice` and the practical value `delta_v = 1.0` of the source): at a point of another lifting part that is nearer to a wake segment than `delta_v / 2` times the size of its wake element, the velocity of the segment is the velocity at the point moved to the core radius, times `r / (core radius)`. Each case also runs with `wake_core` 0 (no core, the law before design 19.15).
 
 ### 11a. Saved craft
 
@@ -280,11 +282,18 @@ The craft of item 6 in the case of item 6, with the saved plan and with strips 2
 |  | x 4 | 762 | 2.776 | 4.387 | -205.19 | 19.695 | +0.90 % | -0.19 % | +0.23 % | +0.18 % | none |
 |  | x 8 | 1515 | 2.757 | 4.393 | -204.85 | 19.669 | +0.22 % | -0.05 % | +0.06 % | +0.05 % | ring_min_width on stabiliser |
 |  | extrapolated |  | 2.751 | 4.396 | -204.73 | 19.660 |  |  |  |  |  |
-| minipoc | saved plan | 172 | 19.189 | 35.157 | -1556.88 | 67.960 | +10.85 % | -6.13 % | -0.76 % | +1.24 % | none |
+| minipoc | saved plan | 172 | 19.200 | 35.106 | -1555.73 | 68.917 | +10.45 % | -6.11 % | -0.86 % | +3.02 % | none |
+|  | x 2 | 326 | 18.175 | 36.411 | -1563.76 | 67.963 | +4.56 % | -2.62 % | -0.34 % | +1.59 % | none |
+|  | x 4 | 646 | 17.731 | 37.161 | -1572.55 | 67.450 | +2.00 % | -0.61 % | +0.22 % | +0.83 % | none |
+|  | x 8 | 1276 | 17.470 | 37.333 | -1570.01 | 67.036 | +0.50 % | -0.15 % | +0.05 % | +0.21 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
+|  | extrapolated |  | 17.383 | 37.391 | -1569.17 | 66.898 |  |  |  |  |  |
+| minipoc, `wake_core` 0 | saved plan | 172 | 19.189 | 35.157 | -1556.88 | 67.960 | +10.85 % | -6.13 % | -0.76 % | +1.24 % | none |
 |  | x 2 | 326 | 18.179 | 36.478 | -1565.82 | 66.311 | +5.02 % | -2.60 % | -0.19 % | -1.21 % | none |
 |  | x 4 | 646 | 17.948 | 36.989 | -1573.83 | 66.495 | +3.68 % | -1.24 % | +0.32 % | -0.94 % | none |
 |  | x 8 | 1276 | 17.470 | 37.336 | -1570.10 | 66.968 | +0.92 % | -0.31 % | +0.08 % | -0.23 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
 |  | extrapolated |  | 17.310 | 37.452 | -1568.85 | 67.125 |  |  |  |  |  |
+
+The change with `wake_core` 0 (Fx, drag, Fz and My, the largest over the factors): kitefoil: the values with `wake_core` 0 differ from the values above by at most 5.9e-07 %; minipoc: the values with `wake_core` 0 differ from the values above by at most 2.4 %.
 
 The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and the ratio of two differences in a row. A ratio of 4 is second order, 2 first order; a difference that changes sign or grows shows no order.
 
@@ -294,25 +303,40 @@ The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and 
 |  | drag | -0.0480, -0.0236, -0.0064 | 2.03, 3.68 | yes |
 |  | Fz | -0.483, -0.431, -0.346 | 1.12, 1.25 | yes |
 |  | My | +0.0654, +0.0437, +0.0269 | 1.50, 1.63 | yes |
-| minipoc | Fx | +1.0102, +0.2311, +0.4780 | 4.37, 0.48 | no |
+| minipoc | Fx | +1.0250, +0.4442, +0.2609 | 2.31, 1.70 | yes |
+|  | drag | -1.3045, -0.7508, -0.1722 | 1.74, 4.36 | yes |
+|  | Fz | +8.026, +8.792, -2.537 | 0.91, -3.47 | no |
+|  | My | +0.9541, +0.5135, +0.4140 | 1.86, 1.24 | yes |
+| minipoc, `wake_core` 0 | Fx | +1.0102, +0.2311, +0.4780 | 4.37, 0.48 | no |
 |  | drag | -1.3213, -0.5106, -0.3474 | 2.59, 1.47 | yes |
 |  | Fz | +8.934, +8.014, -3.734 | 1.11, -2.15 | no |
 |  | My | +1.6494, -0.1840, -0.4730 | -8.96, 0.39 | no |
 
-What the differences show: kitefoil: in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7); minipoc: in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow). An extrapolated value is an estimate in each case: it holds only with ratios of 4 (the assumed order of 2). With ratios in order but below 4 the limit is farther from the finest mesh than the extrapolated value; where a craft is not in order, the record gives no limit. On the MiniPOC front foil the saved plan and x 2 use the short end rule at the flap ends near the tips (the free tip width is 0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not short there and gets its own strips), so the four meshes of the MiniPOC are not one family.
+What the differences show: kitefoil: in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7); minipoc: in order for Fx, drag, My (the differences have one sign and fall, ratios 1.2 to 4.4); not in order for Fz (the differences change sign or grow); minipoc, `wake_core` 0: in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow). An extrapolated value is an estimate in each case: it holds only with ratios of 4 (the assumed order of 2). With ratios in order but below 4 the limit is farther from the finest mesh than the extrapolated value; where a craft is not in order, the record gives no limit. On the MiniPOC front foil the saved plan and x 2 use the short end rule at the flap ends near the tips (the free tip width is 0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not short there and gets its own strips), so the four meshes of the MiniPOC are not one family.
 
 ### 11b. Reference boat, strips of the two foils
 
-`hs.reference_boat()`, `hs.MeshPlan.for_vessel` (as items 8 and 9) with `least_strips` M on the front foil and on the elevator, `hs.mesh`, captive at surge 6 m/s (no heave). The wake of the front foil lies in the plane of the elevator (item 9) and the wake rings have no core (design 9.4): when a trailing leg of the front foil passes near a collocation point of the elevator, the elevator load changes. `walree1999` §2.5 asks that the element widths of a forward and an aft foil make their trailing vortex lines coincide when they lie in the same plane; the layout of design 19.13 does not do this. Fz and My are in N and N m about the body origin.
+`hs.reference_boat()`, `hs.MeshPlan.for_vessel` (as items 8 and 9) with `least_strips` M on the front foil and on the elevator, `hs.mesh`, captive at surge 6 m/s (no heave), with the core and with `wake_core` 0. The wake of the front foil lies in the plane of the elevator (item 9). With no core, when a trailing leg of the front foil passes near a collocation point of the elevator, the elevator load changes. `walree1999` §2.5 asks that the element widths of a forward and an aft foil make their trailing vortex lines coincide when they lie in the same plane; the layout of design 19.13 does not do this. Fz and My are in N and N m about the body origin.
 
-| M | Front foil strips | Elevator strips | Rings | Front foil Fz | Elevator Fz | Total Fz | Total My |
-|---|---|---|---|---|---|---|---|
-| 8 | 8 | 8 | 83 | -589.2 | 103.4 | -485.8 | 36.8 |
-| 12 | 12 | 12 | 111 | -594.3 | 55.5 | -538.7 | -5.9 |
-| 16 | 16 | 16 | 139 | -596.0 | 55.9 | -540.1 | -6.3 |
-| 20 | 20 | 20 | 167 | -596.7 | 62.2 | -534.4 | -0.9 |
-| 24 | 24 | 24 | 195 | -597.0 | 68.3 | -528.8 | 4.4 |
-| 32 | 32 | 32 | 251 | -597.3 | 82.0 | -515.3 | 16.4 |
+| M | Front foil strips | Elevator strips | Rings | Front foil Fz | Elevator Fz | Total Fz | Total My | Front foil Fz, `wake_core` 0 | Elevator Fz, `wake_core` 0 | Total Fz, `wake_core` 0 | Total My, `wake_core` 0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8 | 8 | 8 | 83 | -589.61 | 73.24 | -516.36 | 9.77 | -589.19 | 103.41 | -485.78 | 36.75 |
+| 12 | 12 | 12 | 111 | -594.00 | 74.64 | -519.36 | 10.42 | -594.26 | 55.54 | -538.72 | -5.92 |
+| 16 | 16 | 16 | 139 | -595.69 | 75.27 | -520.42 | 10.74 | -595.96 | 55.88 | -540.08 | -6.27 |
+| 20 | 20 | 20 | 167 | -596.49 | 75.59 | -520.90 | 10.91 | -596.68 | 62.24 | -534.44 | -0.87 |
+| 24 | 24 | 24 | 195 | -596.93 | 75.78 | -521.15 | 11.01 | -597.04 | 68.26 | -528.78 | 4.35 |
+| 32 | 32 | 32 | 251 | -597.34 | 76.05 | -521.29 | 11.18 | -597.26 | 81.96 | -515.30 | 16.45 |
+| 48 | 48 | 48 | 363 | -597.60 | 76.30 | -521.29 | 11.36 | -597.57 | 78.35 | -519.22 | 13.18 |
+| 64 | 64 | 64 | 475 | -597.68 | 76.45 | -521.23 | 11.47 | -597.68 | 76.19 | -521.49 | 11.25 |
+
+The elevator at 16 strips and the front foil at 12, 14, 16, 18, 20 strips (the column 16 is the case M = 16 of the table above):
+
+| Front foil strips | 12 | 14 | 16 | 18 | 20 |
+|---|---|---|---|---|---|
+| Elevator Fz (N) | 74.82 | 75.11 | 75.27 | 75.49 | 75.40 |
+| Elevator Fz, `wake_core` 0 (N) | 65.81 | 69.34 | 55.88 | 61.52 | 57.27 |
+
+The elevator Fz is 73.24 to 76.45 N with the core and 55.54 to 103.41 N with `wake_core` 0 for 8, 12, 16, 20, 24, 32, 48, 64 strips on the two foils; 74.82 to 75.49 N with the core and 55.88 to 69.34 N with `wake_core` 0 for 12, 14, 16, 18, 20 strips on the front foil.
 
 ## What the record says about the working resolution
 
@@ -332,5 +356,5 @@ The saved craft use 2 to 4 chordwise rings (design 19.2). The normal of each rin
 The strips of the saved craft (item 11, the layout of design 19.13): the saved plan against the value of the strips 4 and 8 times finer, extrapolated with an assumed order of 2 (an estimate in each case: it holds only with ratios of 4, and the record gives no limit where the craft is not in order):
 
 - kitefoil, 195 rings: Fx +4.66 %, drag -1.82 %, Fz +0.67 %, My +0.74 %; in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7).
-- minipoc, 172 rings: Fx +10.85 %, drag -6.13 %, Fz -0.76 %, My +1.24 %; in order for drag (the differences have one sign and fall, ratios 1.5 to 2.6); not in order for Fx, Fz, My (the differences change sign or grow).
-- reference boat (item 11b): the elevator Fz is 55.5 to 103.4 N for 8, 12, 16, 20, 24, 32 strips on the two foils, not monotonic: a part in the wake of another part is not converged in the strip count.
+- minipoc, 172 rings: Fx +10.45 %, drag -6.11 %, Fz -0.86 %, My +3.02 %; in order for Fx, drag, My (the differences have one sign and fall, ratios 1.2 to 4.4); not in order for Fz (the differences change sign or grow).
+- reference boat (item 11b), 8, 12, 16, 20, 24, 32, 48, 64 strips on the two foils: with the core the elevator Fz is 73.2 to 76.4 N, monotonic; with `wake_core` 0 it is 55.5 to 103.4 N, not monotonic: the load is not converged in the strip count.

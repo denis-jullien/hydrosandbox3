@@ -118,3 +118,48 @@ def test_the_layout_item_says_where_the_differences_have_an_order():
     text = _order_text("a", {f: {**v, "My": 8.0 / float(f)} for f, v in by_factor.items()})
     assert text == ("a: in order for Fx, drag, My (the differences have one sign and fall, ratios 2.0 "
                     "to 2.0); not in order for Fz (the differences change sign or grow)")
+
+
+def test_items_9_and_11_run_each_case_with_the_core_and_with_no_core():
+    # Design 19.15: the default configuration has the core (`wake_core` 1); the record keeps the
+    # value with `wake_core` 0 next to it (the keys that end with `_no_core`).
+    from scripts import validate_stage2a as script
+
+    assert script.WAKE_CORE == 1.0 and script.NO_CORE == 0.0
+    crossing = {key: args for key, _, args in script.record_jobs(["wake_crossing"])}
+    assert crossing == {("wake_crossing", "default"): ("default",),
+                        ("wake_crossing", "default_no_core"): ("default_no_core",),
+                        ("wake_crossing", "short"): ("short",)}
+    layout = {key: args for key, _, args in script.record_jobs(["layout"])}
+    for name, speed in (("minipoc", 6.0), ("kitefoil", 4.0)):
+        for f in (1, 2, 4, 8):
+            assert layout["layout", name, str(f)] == (name, speed, f, 1.0)
+            assert layout["layout", f"{name}_no_core", str(f)] == (name, speed, f, 0.0)
+    for m in (8, 12, 16, 20, 24, 32, 48, 64):
+        assert layout["layout", "reference_boat", str(m)] == (m, m, 1.0)
+        assert layout["layout", "reference_boat_no_core", str(m)] == (m, m, 0.0)
+    for n in (12, 14, 18, 20):
+        assert layout["layout", "reference_boat_front", str(n)] == (n, 16, 1.0)
+        assert layout["layout", "reference_boat_front_no_core", str(n)] == (n, 16, 0.0)
+    assert len(layout) == 2 * (8 + 8 + 4)
+    settings = script.record_settings()
+    assert settings["wake_core"] == 1.0 and settings["no_core"] == 0.0
+    assert settings["layout_boat_strips"] == [8, 12, 16, 20, 24, 32, 48, 64]
+
+
+def test_the_change_of_a_craft_with_no_core_is_computed():
+    # Item 11a: the page says how much a craft changes with `wake_core` 0, from the record.
+    from scripts.validate_stage2a import _change_text
+
+    def case(fx, fz):
+        return {"total_wrench_body": [fx, 0.0, fz, 0.0, 10.0, 0.0]}
+
+    record = {"craft": {"a": {"speed_ms": 6.0}},
+              "settings": {"craft_incidence_rad": 0.0},
+              "layout": {"a": {"1": case(-2.0, -100.0), "2": case(-2.0, -100.0)},
+                         "a_no_core": {"1": case(-2.0, -100.0), "2": case(-2.0, -100.0)}}}
+    assert _change_text(record, "a") == ("a: the values with `wake_core` 0 are equal to the "
+                                         "values above (to the 12 digits of the record file)")
+    record["layout"]["a_no_core"]["2"] = case(-2.0, -99.0)
+    assert _change_text(record, "a") == ("a: the values with `wake_core` 0 differ from the "
+                                         "values above by at most 1 %")

@@ -62,6 +62,15 @@ TE_FRACTION = hs.Lattice().te_fraction
 `hs.Lattice` (design 19.3 and 19.10). The runs use it and the settings of the two files record
 it, so the recorded value is the value of the run."""
 
+WAKE_CORE = hs.Lattice().wake_core
+NO_CORE = 0.0
+NO_CORE_SUFFIX = "_no_core"
+"""The wake core `delta_v` of the record (design 19.15): `WAKE_CORE`, the default of `hs.Lattice`
+(1.0, the practical value of `walree1999` §5.2), in each case; `NO_CORE` (0, the law before 19.15)
+in the cases of items 9 and 11 that give the value with no core next to it (their keys end with
+`NO_CORE_SUFFIX`). The core acts only at points of another lifting part, so a case of one wing has
+the same floats for the two values."""
+
 DIGITS = 12
 """The significant digits of each value in the file: the last bits of a solve can change with
 the order of the sums of the linear algebra library; 12 digits are far inside each band."""
@@ -174,7 +183,7 @@ BOAT_SPEED_MS = 6.0
 BOAT_SPEED_RANGE_MS = (4.0, 10.0)
 BOAT_DURATION_S = 1.5
 """Items 8 and 9: the reference boat, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s, 4 to 10 m/s,
-`hs.mesh`, `hs.Config(dt_s=0.005)` with the wake length of the case, 1.5 s."""
+`hs.mesh`, `hs.Config(dt_s=0.005)` with the wake length and the wake core of the case, 1.5 s."""
 
 DEFAULT_WAKE_HEAVE_MS = 0.1
 LONG_WAKE_M = 8.0
@@ -187,7 +196,7 @@ CROSSING_FROM_S = 0.5
 SHORT_WAKE_M = 0.5
 """Item 9: surge 6 m/s, heave `Sine(0.1, 0.3, 2 Hz)`; measured from 0.5 s. The default wake
 reaches the elevator; a wake of 0.5 m does not (the elevator leading edge is 0.70 m behind the
-trailing edge of the front foil)."""
+trailing edge of the front foil). The default wake runs with `WAKE_CORE` and with `NO_CORE`."""
 
 SPANWISE_COUNTS = (8, 16, 32, 64)
 SPANWISE_CHORDWISE = 8
@@ -198,14 +207,19 @@ value extrapolated to 1/M -> 0, linear in 1/M from the two finest counts of the 
 free tip width (design 19.11, item 2, row 2; `walree1999` §3.2)."""
 
 LAYOUT_FACTORS = (1, 2, 4, 8)
-LAYOUT_BOAT_STRIPS = (8, 12, 16, 20, 24, 32)
+LAYOUT_BOAT_STRIPS = (8, 12, 16, 20, 24, 32, 48, 64)
+LAYOUT_BOAT_FRONT_STRIPS = (12, 14, 18, 20)
+LAYOUT_BOAT_ELEVATOR_STRIPS = 16
 """Item 11: the craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4 and
 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by the
 factor; design 19.13, "Prototype values"). Each value is compared with the value of the two finest
 meshes, extrapolated with an assumed order of 2, `v8 + (v8 - v4) / 3`; the page gives the
 differences between successive meshes and their ratios, which show if the record has that order.
 The reference boat, captive at surge 6 m/s (the case of the finding of design 19.13 on the
-elevator), with `least_strips` `LAYOUT_BOAT_STRIPS` on the front foil and on the elevator."""
+elevator), with `least_strips` `LAYOUT_BOAT_STRIPS` on the front foil and on the elevator, and with
+`LAYOUT_BOAT_FRONT_STRIPS` on the front foil and `LAYOUT_BOAT_ELEVATOR_STRIPS` on the elevator.
+Each case of item 11 runs with `WAKE_CORE` (the key of the craft) and with `NO_CORE` (the key with
+`_no_core`; design 19.15)."""
 
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
                 "craft", "default_wake", "wake_crossing", "spanwise", "layout")
@@ -607,14 +621,15 @@ def _flap_start(
 
 
 def _craft_case(
-    name: str, speed_ms: float, factor: int = 1
+    name: str, speed_ms: float, factor: int = 1, wake_core: float = WAKE_CORE
 ) -> tuple[hs.Project, hs.Simulator, dict[Any, float], hs.Result, hs.Mesh]:
     """Items 6 and 11: the saved craft `vessels/<name>/project` with the strips of each lifting
     part `factor` times finer (`max_ring_aspect` divided and `least_strips` multiplied by
     `factor`), captive at `speed_ms` with heave for an incidence of 2 degrees (density 1025, the
-    default of `hs.Config`): the project, the simulator, the motion, the captive result and the
-    mesh. The mesh of the saved plan (`factor` 1) is `hs.mesh` with the import report (the gates
-    must pass); a finer mesh is `hs.mesh_unchecked` (its gate report has the failed gates)."""
+    default of `hs.Config`; `hs.Lattice(wake_core=wake_core)`): the project, the simulator, the
+    motion, the captive result and the mesh. The mesh of the saved plan (`factor` 1) is
+    `hs.mesh` with the import report (the gates must pass); a finer mesh is `hs.mesh_unchecked`
+    (its gate report has the failed gates)."""
     project = hs.Project.load(ROOT / "vessels" / name / "project")
     plan = project.plan
     for part in project.vessel.lifting_parts():
@@ -623,7 +638,8 @@ def _craft_case(
                           least_strips=old.least_strips * factor)
     make = hs.mesh if factor == 1 else hs.mesh_unchecked
     mesh = make(project.vessel, plan, import_report=project.import_report)
-    sim = hs.build(project.vessel, mesh, hs.Config(dt_s=plan.dt_s))
+    config = hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=wake_core))
+    sim = hs.build(project.vessel, mesh, config)
     motion = {hs.flight.surge: speed_ms * math.cos(CRAFT_INCIDENCE_RAD),
               hs.flight.heave: speed_ms * math.sin(CRAFT_INCIDENCE_RAD)}
     return project, sim, motion, sim.captive(hs.Captive(motion)), mesh
@@ -647,43 +663,49 @@ def craft(name: str, speed_ms: float) -> dict[str, Any]:
     }
 
 
-def layout_craft(name: str, speed_ms: float, factor: int) -> dict[str, Any]:
+def layout_craft(name: str, speed_ms: float, factor: int, wake_core: float) -> dict[str, Any]:
     """Item 11: the rings, the total wrench and the failed gates of `_craft_case` with strips
-    `factor` times finer."""
-    _, _, _, result, mesh = _craft_case(name, speed_ms, factor)
+    `factor` times finer and the wake core `wake_core`."""
+    _, _, _, result, mesh = _craft_case(name, speed_ms, factor, wake_core)
     return {"rings": int(result.fields.gamma.size),
             "total_wrench_body": result.total_wrench_body.tolist(),
             "failed_gates": sorted({f"{gate.name} on {gate.part}"
                                     for gate in mesh.report.failed()})}
 
 
-def _reference_mesh(least_strips: int | None = None) -> tuple[hs.Mesh, hs.Vessel[Any]]:
-    """Items 8, 9 and 11: the mesh of the reference boat (`hs.MeshPlan.for_vessel`) and, if
-    `least_strips` is given, that least strip count on the front foil and on the elevator."""
+def _reference_mesh(
+    front_strips: int | None = None, elevator_strips: int | None = None
+) -> tuple[hs.Mesh, hs.Vessel[Any]]:
+    """Items 8, 9 and 11: the mesh of the reference boat (`hs.MeshPlan.for_vessel`) and, for each
+    count that is given, that least strip count on the front foil and on the elevator."""
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
                                   speed_range_ms=BOAT_SPEED_RANGE_MS)
-    if least_strips is not None:
-        for part in (vessel.parts.front_foil, vessel.parts.elevator):
-            plan = plan.with_(part, least_strips=least_strips)
+    for part, strips in ((vessel.parts.front_foil, front_strips),
+                         (vessel.parts.elevator, elevator_strips)):
+        if strips is not None:
+            plan = plan.with_(part, least_strips=strips)
     return hs.mesh(vessel, plan), vessel
 
 
-def _reference_simulator(wake_length_m: float | None) -> tuple[hs.Simulator, hs.Vessel[Any]]:
+def _reference_simulator(
+    wake_length_m: float | None, wake_core: float = WAKE_CORE
+) -> tuple[hs.Simulator, hs.Vessel[Any]]:
     """Items 8 and 9: the simulator of the reference boat with the wake length `wake_length_m`
-    (None: the default of `hs.Lattice`)."""
+    (None: the default of `hs.Lattice`) and the wake core `wake_core`."""
     mesh, vessel = _reference_mesh()
-    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_length_m=wake_length_m))
-    return hs.build(vessel, mesh, config), vessel
+    model = hs.Lattice(wake_length_m=wake_length_m, wake_core=wake_core)
+    return hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S, model=model)), vessel
 
 
-def layout_boat(least_strips: int) -> dict[str, Any]:
-    """Item 11: the reference boat captive at surge `BOAT_SPEED_MS` with `least_strips` on the
-    front foil and on the elevator (`_reference_mesh`, the default wake): the rings, the strips of
-    the two foils, the front foil Fz and the values of `_pitch_values`."""
-    mesh, vessel = _reference_mesh(least_strips)
-    result = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S)).captive(
-        hs.Captive({hs.flight.surge: BOAT_SPEED_MS}))
+def layout_boat(front_strips: int, elevator_strips: int, wake_core: float) -> dict[str, Any]:
+    """Item 11: the reference boat captive at surge `BOAT_SPEED_MS` with `front_strips` on the
+    front foil and `elevator_strips` on the elevator (`_reference_mesh`, the default wake) and the
+    wake core `wake_core`: the rings, the strips of the two foils, the front foil Fz and the
+    values of `_pitch_values`."""
+    mesh, vessel = _reference_mesh(front_strips, elevator_strips)
+    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=wake_core))
+    result = hs.build(vessel, mesh, config).captive(hs.Captive({hs.flight.surge: BOAT_SPEED_MS}))
     p = vessel.parts
     return {"rings": int(result.fields.gamma.size),
             "front_foil_strips": int(mesh.of(p.front_foil).collocation.shape[0]),
@@ -742,10 +764,12 @@ def _jumps(time_s: np.ndarray, values: np.ndarray) -> dict[str, float]:
 
 def wake_crossing(wake: str) -> dict[str, Any]:
     """Item 9: the reference boat in heave `Sine(0.1, 0.3, 2 Hz)` at surge 6 m/s for 1.5 s, with
-    the default wake (`wake` `"default"`) or a wake of `SHORT_WAKE_M` (`"short"`): `_jumps` of
-    the Fz of the elevator and of the front foil, the wake length and the health."""
-    length = None if wake == "default" else SHORT_WAKE_M
-    sim, vessel = _reference_simulator(length)
+    the default wake (`wake` `"default"`), the default wake with no core (`"default_no_core"`,
+    `NO_CORE`) or a wake of `SHORT_WAKE_M` (`"short"`): `_jumps` of the Fz of the elevator and of
+    the front foil, the wake length and the health."""
+    length = SHORT_WAKE_M if wake == "short" else None
+    core = NO_CORE if wake.endswith(NO_CORE_SUFFIX) else WAKE_CORE
+    sim, vessel = _reference_simulator(length, core)
     mean, amplitude, frequency = CROSSING_HEAVE
     case = hs.Prescribed({hs.flight.surge: BOAT_SPEED_MS,
                           hs.flight.heave: hs.Sine(mean, amplitude, frequency_hz=frequency)},
@@ -796,15 +820,19 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
         jobs += [(("default_wake", wake), default_wake, (wake,))
                  for wake in ("captive", "two_spans", "default", "long")]
     if "wake_crossing" in items:
-        jobs += [(("wake_crossing", wake), wake_crossing, (wake,)) for wake in ("default", "short")]
+        jobs += [(("wake_crossing", wake), wake_crossing, (wake,))
+                 for wake in ("default", "default" + NO_CORE_SUFFIX, "short")]
     if "spanwise" in items:
         jobs += [(("spanwise", f"{inset:g}", str(m)), spanwise_steady, (m, inset))
                  for inset in SPANWISE_TIP_INSETS for m in SPANWISE_COUNTS]
     if "layout" in items:
-        jobs += [(("layout", name, str(f)), layout_craft, (name, speed, f))
-                 for name, speed in CRAFT for f in LAYOUT_FACTORS]
-        jobs += [(("layout", "reference_boat", str(m)), layout_boat, (m,))
-                 for m in LAYOUT_BOAT_STRIPS]
+        for suffix, core in (("", WAKE_CORE), (NO_CORE_SUFFIX, NO_CORE)):
+            jobs += [(("layout", name + suffix, str(f)), layout_craft, (name, speed, f, core))
+                     for name, speed in CRAFT for f in LAYOUT_FACTORS]
+            jobs += [(("layout", "reference_boat" + suffix, str(m)), layout_boat, (m, m, core))
+                     for m in LAYOUT_BOAT_STRIPS]
+            jobs += [(("layout", "reference_boat_front" + suffix, str(n)), layout_boat,
+                      (n, LAYOUT_BOAT_ELEVATOR_STRIPS, core)) for n in LAYOUT_BOAT_FRONT_STRIPS]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -848,6 +876,9 @@ def record_settings() -> dict[str, Any]:
         "spanwise_chordwise": SPANWISE_CHORDWISE,
         "spanwise_tip_insets": list(SPANWISE_TIP_INSETS),
         "layout_factors": list(LAYOUT_FACTORS), "layout_boat_strips": list(LAYOUT_BOAT_STRIPS),
+        "layout_boat_front_strips": list(LAYOUT_BOAT_FRONT_STRIPS),
+        "layout_boat_elevator_strips": LAYOUT_BOAT_ELEVATOR_STRIPS,
+        "wake_core": WAKE_CORE, "no_core": NO_CORE,
     }
 
 
@@ -1280,6 +1311,15 @@ def _crosscheck_section(record: dict[str, Any]) -> list[str]:
     return lines + [f"- {sentence}" for sentence in check["scheme_differences"]] + [""]
 
 
+_CORE_TEXT = (
+    "The wake rings have the solid-body vortex core of `walree1999` §5.2 (design 19.15; "
+    "`wake_core` 1, the default of `hs.Lattice` and the practical value `delta_v = 1.0` of the "
+    "source): at a point of another lifting part that is nearer to a wake segment than "
+    "`delta_v / 2` times the size of its wake element, the velocity of the segment is the "
+    "velocity at the point moved to the core radius, times `r / (core radius)`.")
+"""Items 8, 9 and 11: what the wake core is, in one sentence with its source."""
+
+
 def _default_wake_section(record: dict[str, Any]) -> list[str]:
     item = record["default_wake"]
     captive = item["captive"]
@@ -1303,7 +1343,7 @@ def _default_wake_section(record: dict[str, Any]) -> list[str]:
         "default of `hs.Lattice` (the distance along x from the foremost to the aftmost "
         "trailing edge plus 2 lattice spans; design "
         "9.3) and 8 m. Elevator Fz, total pitch moment My about the body origin and total Fz, "
-        "with the difference from `captive`. Health of the runs: "
+        f"with the difference from `captive`. {_CORE_TEXT} Health of the runs: "
         f"{'; '.join(health) if health else 'none'}."),
         "",
         *_table(("Wake", "Length", "Elevator Fz (N)", "Total My (N m)", "Total Fz (N)"), rows),
@@ -1319,6 +1359,7 @@ def _wake_crossing_section(record: dict[str, Any]) -> list[str]:
              f"{item[key][field]['steps_above_2_percent']} of {item[key][field]['steps']}",
              "; ".join(item[key]["health"]) or "none"]
             for key, label in (("default", "default (reaches the elevator)"),
+                               ("default" + NO_CORE_SUFFIX, "default, `wake_core` 0"),
                                ("short", "short (does not reach it)"))
             for part, field in (("elevator", "elevator_fz"), ("front foil", "front_foil_fz"))]
     mean, amplitude, frequency = CROSSING_HEAVE
@@ -1327,12 +1368,13 @@ def _wake_crossing_section(record: dict[str, Any]) -> list[str]:
         "",
         ("The elevator of the reference boat is in the plane of the trailing edge of the front "
         f"foil (z 0.45 m). Case: surge 6 m/s, heave `Sine({mean:g}, {amplitude:g}, "
-        f"{frequency:g} Hz)`, 1.5 s, dt 5 ms, measured from {CROSSING_FROM_S:g} s. The wake "
-        "rings of the reference have no core (the regularised wake is stage 2b, design 9.4): "
-        "when a shed ring of the front foil passes near a collocation point of the elevator, "
-        "the elevator load has a spike. `health` does not report it (a threshold for it has no "
+        f"{frequency:g} Hz)`, 1.5 s, dt 5 ms, measured from {CROSSING_FROM_S:g} s. "
+        f"{_CORE_TEXT} With `wake_core` 0 (no core, the law before design 19.15) a shed ring "
+        "of the front foil that passes near a collocation point of the elevator gives a spike "
+        "of the elevator load. `health` does not report a spike (a threshold for it has no "
         "source). The largest one-step difference is `|F[n] - (F[n - 1] + F[n + 1]) / 2|`; a "
-        "smooth sine gives about `A (2 pi f dt)^2 / 2`."),
+        "smooth sine gives about `A (2 pi f dt)^2 / 2`. The limit of 2 % of the amplitude is the "
+        "measure of the record (design 19.10); it has no source."),
         "",
         *_table(("Wake", "Length", "Part", "Fz amplitude", "Largest one-step difference",
                  "Steps above 2 % of the amplitude", "Health"), rows),
@@ -1376,12 +1418,16 @@ def _spanwise_section(record: dict[str, Any]) -> list[str]:
 _LAYOUT_DECIMALS = {"Fx": 3, "drag": 3, "Fz": 2, "My": 3}
 """Item 11: the quantities of a craft and the decimals of their values on the page."""
 
+LAYOUT_NO_CORE_TABLE = ("minipoc",)
+"""Item 11a: the craft whose values with `NO_CORE` are a block of the table (the core changes
+them, design 19.15); the page gives the change of each craft in a computed sentence."""
+
 
 def _layout_values(record: dict[str, Any], name: str) -> dict[str, dict[str, float]]:
     """Item 11: for each factor of craft `name` (keys are the factors as text), the body x force
     Fx, the drag (the force along the onset flow, `lift_drag` with the velocity of the case of
     item 6), Fz and My."""
-    speed = record["craft"][name]["speed_ms"]
+    speed = record["craft"][name.removesuffix(NO_CORE_SUFFIX)]["speed_ms"]
     incidence = record["settings"]["craft_incidence_rad"]
     velocity = np.array([speed * math.cos(incidence), 0.0, speed * math.sin(incidence), 0, 0, 0])
     values: dict[str, dict[str, float]] = {}
@@ -1429,18 +1475,44 @@ def _order_text(name: str, by_factor: dict[str, dict[str, float]]) -> str:
     return f"{name}: " + "; ".join(parts)
 
 
+def _largest_change(record: dict[str, Any], name: str) -> float:
+    """Item 11a: the largest relative difference of Fx, the drag, Fz and My of craft `name` with
+    `NO_CORE` from the values with `WAKE_CORE`, over the factors."""
+    core = _layout_values(record, name)
+    plain = _layout_values(record, name + NO_CORE_SUFFIX)
+    return max(abs(plain[f][q] / core[f][q] - 1.0) for f in core for q in _LAYOUT_DECIMALS)
+
+
+def _change_text(record: dict[str, Any], name: str) -> str:
+    """Item 11a: the change of craft `name` with `NO_CORE`, in plain words."""
+    change = _largest_change(record, name)
+    if change == 0.0:
+        return (f"{name}: the values with `wake_core` 0 are equal to the values above (to the 12 "
+                "digits of the record file)")
+    return (f"{name}: the values with `wake_core` 0 differ from the values above by at most "
+            f"{100.0 * change:.2g} %")
+
+
+def _elevator_range(cases: dict[str, Any]) -> str:
+    """Item 11b: the range of the elevator Fz of `cases` (the values of `layout_boat`)."""
+    values = [case["elevator_fz_n"] for case in cases.values()]
+    return f"{min(values):.2f} to {max(values):.2f} N"
+
+
 def _layout_section(record: dict[str, Any]) -> list[str]:
     item = record["layout"]
-    crafts = [name for name in item if name != "reference_boat"]
+    crafts = sorted(name for name, _ in CRAFT)
     rows: list[list[str]] = []
     order_rows: list[list[str]] = []
     notes: list[str] = []
-    for name in crafts:
+    blocks = [(name, name) for name in crafts] + [
+        (name + NO_CORE_SUFFIX, f"{name}, `wake_core` 0") for name in LAYOUT_NO_CORE_TABLE]
+    for name, label in blocks:
         by_factor = _layout_values(record, name)
         limit = _extrapolated(by_factor)
         for k, factor in enumerate(sorted(by_factor, key=int)):
             values = by_factor[factor]
-            rows.append([name if k == 0 else "", "saved plan" if factor == "1" else f"x {factor}",
+            rows.append([label if k == 0 else "", "saved plan" if factor == "1" else f"x {factor}",
                          str(item[name][factor]["rings"]),
                          *(f"{values[q]:.{d}f}" for q, d in _LAYOUT_DECIMALS.items()),
                          *(_pct(values[q] / limit[q] - 1.0) for q in _LAYOUT_DECIMALS),
@@ -1451,16 +1523,28 @@ def _layout_section(record: dict[str, Any]) -> list[str]:
         for k, quantity in enumerate(_LAYOUT_DECIMALS):
             steps, ratios = _differences(by_factor, quantity)
             digits = _LAYOUT_DECIMALS[quantity] + 1
-            order_rows.append([name if k == 0 else "", quantity,
+            order_rows.append([label if k == 0 else "", quantity,
                                ", ".join(f"{step:+.{digits}f}" for step in steps),
                                ", ".join(f"{ratio:.2f}" for ratio in ratios),
                                "yes" if _in_order(steps, ratios) else "no"])
-        notes.append(_order_text(name, by_factor))
+        notes.append(_order_text(label, by_factor))
     boat = item["reference_boat"]
+    plain = item["reference_boat" + NO_CORE_SUFFIX]
     boat_rows = [[m, str(boat[m]["front_foil_strips"]), str(boat[m]["elevator_strips"]),
-                  str(boat[m]["rings"]), f"{boat[m]['front_foil_fz_n']:.1f}",
-                  f"{boat[m]['elevator_fz_n']:.1f}", f"{boat[m]['total_fz_n']:.1f}",
-                  f"{boat[m]['total_my_nm']:.1f}"] for m in sorted(boat, key=int)]
+                  str(boat[m]["rings"]),
+                  *(f"{case[q]:.2f}" for case in (boat[m], plain[m])
+                    for q in ("front_foil_fz_n", "elevator_fz_n", "total_fz_n", "total_my_nm"))]
+                 for m in sorted(boat, key=int)]
+    front = {**item["reference_boat_front"], str(LAYOUT_BOAT_ELEVATOR_STRIPS):
+             boat[str(LAYOUT_BOAT_ELEVATOR_STRIPS)]}
+    front_plain = {**item["reference_boat_front" + NO_CORE_SUFFIX],
+                   str(LAYOUT_BOAT_ELEVATOR_STRIPS): plain[str(LAYOUT_BOAT_ELEVATOR_STRIPS)]}
+    counts = sorted(front, key=int)
+    elevator_strips = sorted({front[n]["elevator_strips"] for n in counts})
+    front_rows = [["Front foil strips", *(str(front[n]["front_foil_strips"]) for n in counts)],
+                  ["Elevator Fz (N)", *(f"{front[n]['elevator_fz_n']:.2f}" for n in counts)],
+                  ["Elevator Fz, `wake_core` 0 (N)",
+                   *(f"{front_plain[n]['elevator_fz_n']:.2f}" for n in counts)]]
     return [
         "## 11. Strip layout of the craft",
         "",
@@ -1475,13 +1559,17 @@ def _layout_section(record: dict[str, Any]) -> list[str]:
         "force along the onset flow (`lift_drag` with the velocity of the case), the induced "
         "drag. Each value is compared with the value of the two finest meshes, extrapolated "
         "with an assumed order of 2 (`v8 + (v8 - v4) / 3`); the table of differences below "
-        "shows if the record has that order."),
+        f"shows if the record has that order. {_CORE_TEXT} Each case also runs with "
+        "`wake_core` 0 (no core, the law before design 19.15)."),
         "",
         "### 11a. Saved craft",
         "",
         *_table(("Craft", "Strips", "Rings", "Fx", "Drag", "Fz", "My", "Fx from extrapolated",
                  "Drag from extrapolated", "Fz from extrapolated", "My from extrapolated",
                  "Failed gates"), rows),
+        "",
+        ("The change with `wake_core` 0 (Fx, drag, Fz and My, the largest over the factors): "
+        + "; ".join(_change_text(record, name) for name in crafts) + "."),
         "",
         ("The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and the "
         "ratio of two differences in a row. A ratio of 4 is second order, 2 first order; a "
@@ -1503,15 +1591,29 @@ def _layout_section(record: dict[str, Any]) -> list[str]:
         "",
         ("`hs.reference_boat()`, `hs.MeshPlan.for_vessel` (as items 8 and 9) with `least_strips` "
         f"M on the front foil and on the elevator, `hs.mesh`, captive at surge {BOAT_SPEED_MS:g} "
-        "m/s (no heave). The wake of the front foil lies in the plane of the elevator (item 9) "
-        "and the wake rings have no core (design 9.4): when a trailing leg of the front foil "
-        "passes near a collocation point of the elevator, the elevator load changes. "
+        "m/s (no heave), with the core and with `wake_core` 0. The wake of the front foil lies "
+        "in the plane of the elevator (item 9). With no core, when a trailing leg of the front "
+        "foil passes near a collocation point of the elevator, the elevator load changes. "
         "`walree1999` §2.5 asks that the element widths of a forward and an aft foil make their "
         "trailing vortex lines coincide when they lie in the same plane; the layout of design "
         "19.13 does not do this. Fz and My are in N and N m about the body origin."),
         "",
         *_table(("M", "Front foil strips", "Elevator strips", "Rings", "Front foil Fz",
-                 "Elevator Fz", "Total Fz", "Total My"), boat_rows),
+                 "Elevator Fz", "Total Fz", "Total My", "Front foil Fz, `wake_core` 0",
+                 "Elevator Fz, `wake_core` 0", "Total Fz, `wake_core` 0",
+                 "Total My, `wake_core` 0"), boat_rows),
+        "",
+        (f"The elevator at {', '.join(str(n) for n in elevator_strips)} strips and the front "
+        f"foil at {', '.join(counts)} strips (the column {LAYOUT_BOAT_ELEVATOR_STRIPS} is the "
+        "case M = 16 of the table above):"),
+        "",
+        *_table(front_rows[0], front_rows[1:]),
+        "",
+        (f"The elevator Fz is {_elevator_range(boat)} with the core and "
+        f"{_elevator_range(plain)} with `wake_core` 0 for "
+        f"{', '.join(sorted(boat, key=int))} strips on the two foils; "
+        f"{_elevator_range(front)} with the core and {_elevator_range(front_plain)} with "
+        f"`wake_core` 0 for {', '.join(counts)} strips on the front foil."),
         "",
     ]
 
@@ -1577,7 +1679,7 @@ def _working_resolution(record: dict[str, Any]) -> list[str]:
             "record gives no limit where the craft is not in order):"),
             "",
         ]
-        for name in (name for name in item if name != "reference_boat"):
+        for name in sorted(name for name, _ in CRAFT):
             by_factor = _layout_values(record, name)
             limit = _extrapolated(by_factor)
             saved = by_factor["1"]
@@ -1585,15 +1687,18 @@ def _working_resolution(record: dict[str, Any]) -> list[str]:
                 f"{q} {_pct(saved[q] / limit[q] - 1.0)}" for q in _LAYOUT_DECIMALS)
                 + f"; {_order_text(name, by_factor).split(': ', 1)[1]}.")
         boat = item["reference_boat"]
-        elevator = [boat[m]["elevator_fz_n"] for m in sorted(boat, key=int)]
-        steps = np.sign(np.diff(elevator))
-        trend = ("monotonic" if np.all(steps == steps[0]) else
-                 "not monotonic: a part in the wake of another part is not converged in the "
-                 "strip count")
+
+        def trend(name: str) -> str:
+            elevator = [item[name][m]["elevator_fz_n"] for m in sorted(boat, key=int)]
+            steps = np.sign(np.diff(elevator))
+            shape = ("monotonic" if np.all(steps == steps[0]) else
+                     "not monotonic: the load is not converged in the strip count")
+            return f"{min(elevator):.1f} to {max(elevator):.1f} N, {shape}"
+
         lines += [
-            (f"- reference boat (item 11b): the elevator Fz is {min(elevator):.1f} to "
-            f"{max(elevator):.1f} N for {', '.join(sorted(boat, key=int))} strips on the two "
-            f"foils, {trend}."),
+            (f"- reference boat (item 11b), {', '.join(sorted(boat, key=int))} strips on the two "
+            f"foils: with the core the elevator Fz is {trend('reference_boat')}; with "
+            f"`wake_core` 0 it is {trend('reference_boat' + NO_CORE_SUFFIX)}."),
             "",
         ]
     return lines
@@ -1615,7 +1720,8 @@ def page(record: dict[str, Any]) -> str:
         "",
         ("Values declared, no band (design 19.2 and 19.7, \"Records with no band\"). "
         f"hydrosandbox {record.get('version', '?')}. Unless a section says otherwise: 6 m/s, "
-        "chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 (the default of `hs.Lattice`)."),
+        "chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 and `wake_core` 1 (the defaults of "
+        "`hs.Lattice`)."),
         "",
     ]
     for item, section in (("resolution", _resolution_section), ("camber", _camber_section),

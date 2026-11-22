@@ -85,6 +85,25 @@ saved craft.
   (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step
   of `dt_s` (the time step of the mesh plan).
 
+The wake core (design 19.15). A wake segment has the solid-body vortex core of `walree1999` §5.2
+at the points of the other lifting parts: when such a point is nearer to the line of the segment
+than the core radius `rc`, the velocity of the segment is the velocity at the point moved out to
+`rc` on the same radial line, times `r / rc`. The core radius is `delta_v / 2` times the size of
+the wake element across the segment (its width for a trailing segment, its length along the flow
+for a spanwise segment; "the length or width of the vortex segment, as appropriate"), so a point
+in the centre of a wake element gets no change; `delta_v = 1.0` is "a practical value" of the
+source. A bound segment has no core, the wake of a part has no core on its own points, and the
+leading segment of the newest wake row and the far segment of the straight wake have no core.
+These parts of the rule have no source: one radius from the smaller element on a line that two
+elements share, and the segments with no core (a consistency rule: the leading segment of the
+newest row and the aft edge of the trailing-edge ring must cancel). The core on the points of
+other parts only is a reading of the source, which applies the core to the interaction of two
+foils; each band of one wing keeps its value. The source also says that with a core the
+potential does not satisfy the Laplace equation, and that in reality the wake sheet cannot pass
+through the aft foil. `hs.Lattice(wake_core=1.0)` sets `delta_v`; 0 gives no core (the law
+before), a value below 0 is refused, and the value is in the configuration document (it changes
+the identity of a configuration).
+
 ```python
 import hydrosandbox as hs
 
@@ -110,8 +129,8 @@ print(len(run.total_wrench_body), run.health, run.made_by["engine"])
 ```
 
 The example stops at 0.1 s: the wake of the front foil reaches the elevator at 0.117 s (0.70 m at
-6 m/s). In a longer run the elevator load has spikes when shed rings pass near it, and `health`
-does not say so (see the list below).
+6 m/s). In a longer run the wake passes the elevator; with the wake core the elevator load has
+no spike there (record item 9; see the list below).
 
 What stage 2a is and is not:
 
@@ -120,39 +139,53 @@ What stage 2a is and is not:
   rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
 - No viscous effect: no friction drag and no stall. The drag is the induced drag only.
 - The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
-  oracle, not a real-time engine. A flow step of the reference boat (139 rings) takes some tens
-  of milliseconds.
+  oracle, not a real-time engine. A flow step of the reference boat (139 rings) takes about 0.1
+  s (a march of 100 steps: 108 ms a step with the core, 92 ms with `wake_core` 0; not in the
+  record); a step of the MiniPOC takes 92.7 ms (record item 6).
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
   behind the last surface (design 9.3; 1.94 spans of the part on the reference boat, 1.33 for a
   part of one strip with two free tips). On the reference boat (surge 6 m/s, heave 0.1
-  m/s; default wake 2.37 m) the settled march differs from `captive` by +1.09 % on the elevator
-  Fz, -2.53 % on the total pitch moment and -0.20 % on the total Fz; with a wake of 8 m by
-  -0.21 %, +0.59 % and +0.03 % (record item 8). A captive case with a rotation rate keeps a
+  m/s; default wake 2.37 m) the settled march differs from `captive` by +1.12 % on the elevator
+  Fz, -2.65 % on the total pitch moment and -0.20 % on the total Fz; with a wake of 8 m by
+  -0.17 %, +0.51 % and +0.03 % (record item 8). A captive case with a rotation rate keeps a
   straight wake and says so in `health`. A gust needs a motion with no rotation.
-- A part in the wake of another part gets load spikes, and `health` does not say so. The rings
-  of the reference wake have no core (the regularised wake is stage 2b, design 9.4), so a shed
-  ring that passes near a collocation point gives a large velocity there. On the reference boat
-  in heave `Sine(0.1, 0.3, 2 Hz)` at 6 m/s, the elevator Fz has one-step differences up to
-  71.5 N on an amplitude of 153 N, at 14 of 201 steps; with a wake that does not reach the
-  elevator, up to 0.27 N (record item 9).
-- The load of a part in the wake of another part is not converged in the strip count. The wake
-  of the front foil of the reference boat lies in the plane of the elevator, and the rings have
-  no core (design 9.4). Captive at 6 m/s, with 8, 12, 16, 20, 24 and 32 strips on the two foils
-  (`least_strips`), the elevator Fz is 103.4, 55.5, 55.9, 62.2, 68.3 and 82.0 N, and the total
-  pitch moment +36.8, -5.9, -6.3, -0.9, +4.4 and +16.4 N m; the front foil Fz goes from -589.2
-  to -597.3 N (record item 11b). `MeshPlan.for_vessel` gives 16 strips to each foil. With the
-  layout before design 19.13 (71 rings; not in the record) the same case gave an elevator Fz of
-  77.5 N and a pitch moment of +13.6 N m. `walree1999` §2.5 asks that the element widths of a
-  forward and an aft foil make their trailing vortex lines coincide when they lie in the same
-  plane; the strip layout does not do this (design 19.14).
+- A part in the wake of another part. On the reference boat in heave `Sine(0.1, 0.3, 2 Hz)` at
+  6 m/s, measured from 0.5 s, the elevator Fz has one-step differences up to 0.37 N on an
+  amplitude of 158.7 N, at no step above 2 % of the amplitude; with `wake_core` 0, up to 71.5 N
+  on 153.0 N at 14 of 201 steps; with a wake that does not reach the elevator, up to 0.27 N
+  (record item 9; the 2 % is the measure of the record and has no source). When the first rows
+  of the wake reach the elevator (0.10 to 0.14 s) the load still has steps of up to 18.6 N with
+  the core (not in the record): `walree1999` §5.2 finds this "discontinuity" on entry of the aft
+  foil into the wake sheet. `health` does not report a spike.
+- The load of a part in the wake of another part, against the strip count. The wake of the front
+  foil of the reference boat lies in the plane of the elevator. Captive at 6 m/s, with 8, 12, 16,
+  20, 24, 32, 48 and 64 strips on the two foils (`least_strips`), the elevator Fz is 73.24, 74.64,
+  75.27, 75.59, 75.78, 76.05, 76.30 and 76.45 N and the total pitch moment +9.77 to +11.47 N m
+  with the core; with `wake_core` 0 it is 103.4, 55.5, 55.9, 62.2, 68.3, 82.0, 78.3 and 76.2 N and
+  -6.3 to +36.8 N m. With the elevator at 16 strips and 12, 14, 16, 18 and 20 on the front foil it
+  is 74.82 to 75.49 N with the core, 55.9 to 69.3 N with `wake_core` 0 (record item 11b).
+  `MeshPlan.for_vessel` gives 16 strips to each foil. The load with the core still moves by 4 %
+  from 8 to 64 strips and by 1.6 % from 16 to 64, in order: the discretisation of the wake sheet
+  of the front foil. `walree1999` §2.5 asks that the element widths of a forward and an aft foil
+  make their trailing vortex lines coincide when they lie in the same plane; the strip layout
+  does not do this (design 19.14).
+- The MiniPOC elevators (span 0.27 m) see the wake of the front foil with 4 of its strips (64.9
+  mm). Their load at the saved plan is -11.15 N each (record item 6; also -11.15 N with
+  `wake_core` 0, not in the record), and -12.62 N with strips 8 times finer, with and without the
+  core (not in the record): the saved plan is 12 % below. A finer front foil is a decision for
+  the plan that sets the working resolution (design 19.15).
+- The wake of a part has no core on its own points. With strips of two widths on one part (the
+  MiniPOC front foil: 6.8 mm end strips next to 64.9 mm) a collocation point of a narrow strip is
+  nearer to a trailing line than the half width of the wide strip (design 19.15).
 - A junction of a strut and a foil has no model: the circulation of each part falls to zero at
-  its ends, and the vortex lines have no core. `least_strips` 16 lowers the error at a junction;
-  it does not remove its cause (design 19.13, item 3). The corpus gives no rule for the lattice
-  at a junction (`willis2006` §4.1 and `ortega2010` §6.2 are not read). A strut gets `tip_inset`
-  0 from `MeshPlan.for_vessel`, so that the gate `junction_clearance` sees a strut foot. The
+  its ends, and the bound vortex lines have no core (the wake core is on wake segments only).
+  `least_strips` 16 lowers the error at a junction; it does not remove its cause (design 19.13,
+  item 3). The corpus gives no rule for the lattice at a junction (`willis2006` §4.1 and
+  `ortega2010` §6.2 are not read). A strut gets `tip_inset` 0 from `MeshPlan.for_vessel`, so
+  that the gate `junction_clearance` sees a strut foot. The
   cost: the side force of a lone strut at 4 degrees of sway incidence is +10.9 % from the
   converged value with `tip_inset` 0 and -3.2 % with 0.25 (design 19.12). This rule waits for a
   decision of Denis.
@@ -206,11 +239,12 @@ On the wing of aspect ratio 6 with 8 chordwise rings, the lift at 16 strips is -
 value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips of one width up
 to the tips (record item 10). The MiniPOC has 172 rings, the kitefoil 195 and the reference boat
 139 (71 before the layout). Captive at 2 degrees, the induced drag (the force along the onset
-flow) of the saved plan is 5.8 % (MiniPOC) and 1.8 % (kitefoil) below the value with strips 8
+flow) of the saved plan is 6.0 % (MiniPOC) and 1.8 % (kitefoil) below the value with strips 8
 times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is for one
 uncambered foil alone, not a property of a craft. On the kitefoil the differences between the
-four meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do
-not (record item 11). A mesh plan document written before design 19.13 has no `least_strips`,
+four meshes have one sign and fall; on the MiniPOC Fz does not (with `wake_core` 0 the body x
+force, Fz and the pitch moment do not; record item 11). The MiniPOC pitch moment of the saved
+plan is +2.8 % from the value with strips 8 times finer (68.92 against 67.04 N m). A mesh plan document written before design 19.13 has no `least_strips`,
 and each part then gets 16, also a strut (`for_vessel` now gives a strut 1): the MiniPOC plan
 of before reads as 296 rings (172 now) and the kitefoil plan as 230 (195), all gates pass, with
 the same plan id. Make such a plan again with `MeshPlan.for_vessel`.
@@ -260,8 +294,9 @@ The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md
 2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time step, the
 flap, the saved craft, a cross-check with Ptera Software, on the reference boat the default
 wake length and a part in the wake of another part, the spanwise strip count with and without
-the free tip width, and the strips of the saved craft and of the reference boat (item 11).
-`pixi run validate-2a --record` makes it again from runs (21 minutes with 12 processes, all
+the free tip width, and the strips of the saved craft and of the reference boat (item 11). Items
+9 and 11 also give the values with `wake_core` 0.
+`pixi run validate-2a --record` makes it again from runs (22 minutes with 12 processes, all
 items in one run; the 16-ring unsteady cases are the longest; the step times of item 6 come from
 `--items craft --workers 1`); `pixi run -e crosscheck crosscheck-ptera` makes the cross-check
 (6 minutes; a development-only pixi environment with Ptera Software).

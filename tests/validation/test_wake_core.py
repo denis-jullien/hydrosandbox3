@@ -1,0 +1,19 @@
+"""The march check of the wake core (design 19.15): the case of record item 9."""
+
+import pytest
+
+from scripts import validate_stage2a as script
+
+pytestmark = pytest.mark.validation_slow
+
+
+def test_the_elevator_load_has_no_jump_when_the_wake_of_the_front_foil_passes():
+    # The reference boat in heave Sine(0.1, 0.3, 2 Hz) at 6 m/s, 1.5 s, the default
+    # configuration (the core of walree1999 §5.2, delta_v 1.0). With no core the largest
+    # one-step difference of the elevator Fz is 71.5 N, at 14 steps above 2 % of the amplitude
+    # (record item 9). The limit of 2 % is the record measure of design 19.10; it has no source.
+    # The limit of 1 N is a limit of the plan with no source, above the prototype value 0.38 N
+    # (design 19.15).
+    elevator = script.wake_crossing("default")["elevator_fz"]
+    assert elevator["steps_above_2_percent"] == 0
+    assert elevator["largest_one_step_difference_n"] < 1.0
