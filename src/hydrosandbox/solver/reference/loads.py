@@ -12,8 +12,11 @@ Unsteady force of a ring (`walree1999` eq. 4.68; `alvarez2024a` §II.D.3):
 (`katz1991` Eq. 13.36 has the same sign for the two terms). It acts at the collocation point.
 The caller gives `dgamma/dt` (a backward difference in the march: `walree1999` eq. 4.69).
 
-The wake core (design 19.15, `walree1999` §5.2): with `wake_core_m`, the wake segments have a
-solid-body core at the segment middles of the other lifting parts. The bound rings have no core.
+The wake core (design 19.15): with `wake_core_m`, the wake segments have the solid-body core of
+`walree1999` §5.2 at the segment middles of the other lifting parts. The bound rings have no core.
+The source applies the core at control points only; the same core at the middles of the bound
+segments is a choice of this design with no source (the loads use the velocity field of the flow
+condition; design 19.16).
 
 Moments are about the body origin. All forces and moments are in body axes.
 """

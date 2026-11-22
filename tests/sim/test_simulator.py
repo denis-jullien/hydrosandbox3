@@ -395,7 +395,7 @@ BOAT_SPEED_MS = 6.0
 BOAT_SPEED_RANGE_MS = (4.0, 10.0)
 
 
-def _elevator_fz(front_strips, wake_core):
+def _elevator_fx_fz(front_strips, wake_core):
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
                                   speed_range_ms=BOAT_SPEED_RANGE_MS)
@@ -404,17 +404,24 @@ def _elevator_fz(front_strips, wake_core):
     config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=wake_core))
     sim = hs.build(vessel, hs.mesh(vessel, plan), config)
     out = sim.captive({hs.flight.surge: BOAT_SPEED_MS})
-    return float(out.loads.of(vessel.parts.elevator).wrench_body[2])
+    wrench = out.loads.of(vessel.parts.elevator).wrench_body
+    return float(wrench[0]), float(wrench[2])
 
 
 def test_the_elevator_load_of_the_reference_boat_holds_when_the_front_foil_strips_change():
     # Design 19.15, "What it gives": captive at 6 m/s, 12, 16 and 20 strips on the front foil and
     # 16 on the elevator. The values are those of the prototype (with the core) and of `main`
     # (with no core). The band of 1.5 % has no source: it pins the measured spread of 0.8 %.
+    # The elevator Fx pins the core at the segment middles (the loads): 1.6135, 1.6323, 1.6380 N
+    # with the core (spread 1.5 %), 1.3222, 1.2639, 1.0017 N with `wake_core` 0 (26.8 %). The
+    # limit of 3 % on its spread has no source: it pins the measured spread.
     strips = (12, 16, 20)
-    cored = np.array([_elevator_fz(m, 1.0) for m in strips])
-    plain = np.array([_elevator_fz(m, 0.0) for m in strips])
+    cored_fx, cored = np.array([_elevator_fx_fz(m, 1.0) for m in strips]).T
+    plain_fx, plain = np.array([_elevator_fx_fz(m, 0.0) for m in strips]).T
     assert np.all(np.abs(cored / cored.mean() - 1.0) <= 0.015), cored
     np.testing.assert_allclose(cored, [74.82, 75.27, 75.40], rtol=0.0, atol=0.5)
     np.testing.assert_allclose(plain, [65.81, 55.88, 57.27], rtol=0.0, atol=0.05)
     assert np.ptp(plain) / plain.mean() > 0.10, plain
+    np.testing.assert_allclose(cored_fx, [1.6135, 1.6323, 1.6380], rtol=0.0, atol=0.02)
+    assert np.ptp(cored_fx) / cored_fx.mean() < 0.03, cored_fx
+    assert np.ptp(plain_fx) / plain_fx.mean() > 0.10, plain_fx

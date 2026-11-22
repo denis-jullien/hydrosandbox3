@@ -3,6 +3,7 @@ import importlib
 import numpy as np
 import pytest
 from helpers import reference as _reference
+from helpers import small_reference_boat
 from helpers import steady_wrench as _steady_wrench
 from helpers import steps_for as _steps_for
 from helpers import straight as _straight
@@ -345,20 +346,8 @@ def test_march_output_arrays_are_read_only():
 # Stage 2b, the wake core (design 19.15).
 
 
-def _small_reference_boat():
-    """The reference boat with its four lifting parts (front foil, front strut, elevator,
-    rudder) and `least_strips` 4 on the front foil and on the elevator: 8 + 4 + 4 + 5 strips,
-    71 rings. The elevator is in the wake of the front foil."""
-    vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    plan = plan.with_(vessel.parts.front_foil, least_strips=4)
-    plan = plan.with_(vessel.parts.elevator, least_strips=4)
-    return vessel, layout(vessel, hs.mesh(vessel, plan))
-
-
 def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
-    vessel, lay = _small_reference_boat()
+    vessel, lay = small_reference_boat()
     elevator = lay.part_names.index(vessel.parts.elevator.name)
     inputs = MarchInput(np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (30, 1)), ({},) * 30, None)
     plain = march(lay, inputs, **{**SETTINGS_BOAT, "wake_core": 0.0})
@@ -377,17 +366,23 @@ def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
 
 def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core(monkeypatch):
     # Design 19.15, item 6: the newest row has no core on its leading segment, also in a step
-    # that sheds no row. The spy keeps the wake radii that the right side of each step gets.
-    _, lay = _small_reference_boat()
+    # that sheds no row. The spies keep the wake radii that the right side and the loads of each
+    # step get (item 3: the loads of a step use the radii of its right side).
+    _, lay = small_reference_boat()
     march_module = importlib.import_module("hydrosandbox.solver.reference.march")
-    real = march_module.right_side
-    radii = []
+    real, real_loads = march_module.right_side, march_module.loads
+    radii, load_radii = [], []
 
     def spy(*args, core_m, **kwargs):
         radii.append(np.reshape(core_m, (-1, len(lay.te_ring), 4)))
         return real(*args, core_m=core_m, **kwargs)
 
+    def loads_spy(*args, wake_core_m=None, **kwargs):
+        load_radii.append(wake_core_m)
+        return real_loads(*args, wake_core_m=wake_core_m, **kwargs)
+
     monkeypatch.setattr(march_module, "right_side", spy)
+    monkeypatch.setattr(march_module, "loads", loads_spy)
     nu = np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (20, 1))
     nu[5:9, 0] = 0.0
     out = march(lay, MarchInput(nu, ({},) * 20, None), **SETTINGS_BOAT)
@@ -399,3 +394,56 @@ def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core(monkeypatch):
     for core in radii[1:]:
         assert np.all(core[0, :, 0] == 0.0)                 # the leading segment of row 0
         assert np.all(core[0, :, 1] > 0.0) and np.all(core[1:, :, 0] > 0.0)
+    assert len(load_radii) == 20
+    for core, load_core in zip(radii, load_radii, strict=True):
+        assert load_core is not None and np.array_equal(np.reshape(load_core, core.shape), core)
+
+
+def test_the_right_side_gives_the_wake_core_at_the_collocation_points_of_another_part():
+    # Design 19.15, item 3: a wake segment has its core at a collocation point of another part.
+    # The independent sum: `segment_velocity` of each wake segment with a radius matrix made
+    # here by hand (the radius of the segment where the parts differ, else 0).
+    from hydrosandbox.solver.reference.kernels import (
+        segment_velocity,
+        straight_wake,
+        straight_wake_core,
+    )
+    from hydrosandbox.solver.reference.march import right_side
+
+    vessel, lay = small_reference_boat()
+    geo = lay.geometry()
+    velocity = np.array([-6.0, 0.0, 0.0])
+    onset = np.tile(velocity, (len(lay.ring_part), 1))
+    wake = straight_wake(geo, lay.te_ring, velocity, 50.0)
+    wake_gamma = np.linspace(0.1, 0.3, len(lay.te_ring))
+    core = straight_wake_core(wake, lay.strip_part, 1.0)
+    cored = right_side(geo, onset, wake, wake_gamma, core_m=core, point_part=lay.ring_part,
+                       ring_part=lay.strip_part)
+    plain = right_side(geo, onset, wake, wake_gamma)
+    start = wake.reshape(-1, 3)
+    end = np.roll(wake, -1, axis=1).reshape(-1, 3)
+    other = lay.ring_part[:, None] != np.repeat(lay.strip_part, 4)[None, :]
+    radius = np.where(other, core.reshape(-1)[None, :], 0.0)
+    induced = np.einsum("pqx,q->px", segment_velocity(geo.collocation, start, end, core_m=radius),
+                        np.repeat(wake_gamma, 4))
+    expected = -(np.sum(onset * geo.normals_kinematic, axis=1)
+                 + np.sum(induced * geo.normals, axis=1))
+    np.testing.assert_allclose(cored, expected, rtol=0.0, atol=1e-12 * np.abs(expected).max())
+    elevator = lay.ring_part == lay.part_names.index(vessel.parts.elevator.name)
+    assert np.abs(cored[elevator] - plain[elevator]).max() > 1e-3
+
+
+@pytest.mark.parametrize("wake_length_m, rows", [(1e-6, 0), (0.02, 1)])
+def test_a_march_of_two_parts_with_a_core_and_a_wake_of_zero_or_one_row(wake_length_m, rows):
+    # The newest row starts te_fraction U dt = 0.0075 m behind the trailing edge and the next row
+    # 0.03 m later: 1e-6 m keeps no row, 0.02 m keeps one.
+    _, lay = small_reference_boat()
+    nu = np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (6, 1))
+    out = march(lay, MarchInput(nu, ({},) * 6, None),
+                **{**SETTINGS_BOAT, "wake_length_m": wake_length_m})
+    assert out.part_wrench.shape[0] == 6
+    assert np.all(np.isfinite(out.part_wrench)) and np.all(np.isfinite(out.gamma))
+    assert out.wake_gamma.shape == (rows * len(lay.te_ring),)
+    no_wake = (("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row (said once "
+                "for a run)"),)
+    assert out.health == (no_wake if rows == 0 else ())

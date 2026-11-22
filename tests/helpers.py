@@ -233,3 +233,15 @@ def reference():
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
                                   speed_range_ms=(4.0, 10.0))
     return vessel, hs.mesh(vessel, plan)
+
+
+def small_reference_boat():
+    """The reference boat with its four lifting parts (front foil, front strut, elevator,
+    rudder) and `least_strips` 4 on the front foil and on the elevator: 8 + 4 + 4 + 5 strips,
+    71 rings, and its layout. The elevator is in the wake of the front foil."""
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    plan = plan.with_(vessel.parts.front_foil, least_strips=4)
+    plan = plan.with_(vessel.parts.elevator, least_strips=4)
+    return vessel, layout(vessel, hs.mesh(vessel, plan))

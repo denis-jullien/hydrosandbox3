@@ -12,6 +12,8 @@ must give the same values.
 | `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`                          |
 | `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
+| `wake_advance` | the core radii: `kernels.straight_wake_core` (steady);                  |
+|                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |
 
 `march.march` runs the six phases at each time step.
 """
@@ -19,13 +21,16 @@ must give the same values.
 from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
     PAIRS_PER_CHUNK,
+    WAKE_CORE,
     assemble,
     induced_velocity,
+    march_wake_core,
     ring_velocity,
     segment_velocity,
     solve,
     solve_steady,
     straight_wake,
+    straight_wake_core,
 )
 from hydrosandbox.solver.reference.loads import Loads, loads
 from hydrosandbox.solver.reference.march import (
@@ -40,6 +45,7 @@ from hydrosandbox.solver.reference.march import (
 __all__ = [
     "CUTOFF",
     "PAIRS_PER_CHUNK",
+    "WAKE_CORE",
     "Loads",
     "MarchInput",
     "MarchOutput",
@@ -48,11 +54,13 @@ __all__ = [
     "induced_velocity",
     "loads",
     "march",
+    "march_wake_core",
     "right_side",
     "ring_velocity",
     "segment_velocity",
     "solve",
     "solve_steady",
     "straight_wake",
+    "straight_wake_core",
     "wake_advance",
 ]

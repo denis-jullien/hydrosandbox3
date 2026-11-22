@@ -143,3 +143,58 @@ def test_loads_refuse_wake_radii_of_a_wrong_shape():
             loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, corners, circulation, 1025.0,
                   wake_core_m=radii)
         assert caught.value.data["field"] == "wake_core_m"
+
+
+def _boat_steady():
+    """The small reference boat, captive at 6 m/s with a straight wake of 50 m and the core of
+    `straight_wake_core`: the layout, the geometry, gamma, the wake, the onset, the core radii
+    and the index of the elevator."""
+    from helpers import small_reference_boat
+
+    from hydrosandbox.solver.reference.kernels import (
+        solve_steady,
+        straight_wake,
+        straight_wake_core,
+    )
+
+    vessel, lay = small_reference_boat()
+    geo = lay.geometry()
+    velocity = np.array([-6.0, 0.0, 0.0])
+
+    def onset_at(points):
+        return np.tile(velocity, (len(points), 1))
+
+    wake = straight_wake(geo, lay.te_ring, velocity, 50.0)
+    core = straight_wake_core(wake, lay.strip_part, 1.0)
+    gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake, core_m=core,
+                         point_part=lay.ring_part, ring_part=lay.strip_part)
+    elevator = lay.part_names.index(vessel.parts.elevator.name)
+    return lay, geo, gamma, wake, onset_at, core, elevator
+
+
+def test_the_loads_give_the_wake_core_at_the_segment_middles_of_another_part():
+    # Design 19.15, item 3: a wake segment has its core at the middle of a bound segment of
+    # another part. The independent sum: `induced_velocity` at the middles, with the core inputs
+    # made here by hand, then rho V x (net gamma * (end - start)) for the elevator segments.
+    from hydrosandbox.solver.reference.kernels import induced_velocity
+
+    lay, geo, gamma, wake, onset_at, core, elevator = _boat_steady()
+    rate = np.zeros_like(gamma)
+    cored = loads(lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0,
+                  wake_core_m=core)
+    plain = loads(lay, geo, gamma, rate, onset_at, wake, gamma[lay.te_ring], 1025.0)
+    seg_part = lay.ring_part[lay.seg_plus]
+    on = seg_part == elevator
+    middle = 0.5 * (geo.seg_start + geo.seg_end)
+    corners = np.concatenate((geo.corners, wake))
+    circulation = np.concatenate((gamma, gamma[lay.te_ring]))
+    radii = np.concatenate((np.zeros((len(geo.corners), 4)), core))      # bound rings: no core
+    ring_part = np.concatenate((lay.ring_part, lay.strip_part))          # one row of S rings
+    velocity = onset_at(middle) + induced_velocity(middle, corners, circulation, core_m=radii,
+                                                   point_part=seg_part, ring_part=ring_part)
+    minus = np.where(lay.seg_minus >= 0, gamma[lay.seg_minus], 0.0)
+    net = gamma[lay.seg_plus] - minus
+    force = 1025.0 * np.cross(velocity, net[:, None] * (geo.seg_end - geo.seg_start))
+    np.testing.assert_allclose(cored.segment_force_n[on], force[on], rtol=0.0, atol=1e-12)
+    change = np.abs(cored.segment_force_n[on] - plain.segment_force_n[on]).max()
+    assert change > 1e-3, change
