@@ -394,3 +394,21 @@ def test_wake_core_functions_refuse_a_strip_part_of_a_wrong_shape():
         with pytest.raises(hs.InvalidGeometry) as by_row:
             march_wake_core(rows, bad, 1.0)
         assert straight.value.data["field"] == by_row.value.data["field"] == "strip_part"
+
+
+def test_core_inputs_of_one_part_take_the_path_with_no_core():
+    # One part value in point_part and ring_part: no pair has two parts, so no pair has a core.
+    kernels = importlib.import_module("hydrosandbox.solver.reference.kernels")
+    points, corners, gamma, _ = _random_rings(18, points=40, rings=30)
+    core = np.full((len(corners), 4), 5.0)                 # each pair is inside a radius of 5 m
+    for value in (0, 3):
+        parts = {"point_part": np.full(len(points), value),
+                 "ring_part": np.full(len(corners), value)}
+        assert kernels._core_inputs(len(points), len(corners), core, parts["point_part"],
+                                    parts["ring_part"], "test") is None
+        assert np.array_equal(induced_velocity(points, corners, gamma, core_m=core, **parts),
+                              induced_velocity(points, corners, gamma))
+        assert np.array_equal(ring_velocity(points, corners, core_m=core, **parts),
+                              ring_velocity(points, corners))
+    with pytest.raises(hs.InvalidGeometry, match="point_part"):
+        kernels._core_inputs(3, len(corners), core, np.zeros(2), np.zeros(len(corners)), "test")

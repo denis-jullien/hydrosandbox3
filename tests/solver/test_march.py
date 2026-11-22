@@ -345,9 +345,10 @@ def test_march_output_arrays_are_read_only():
 # Stage 2b, the wake core (design 19.15).
 
 
-def _two_part_layout():
-    """The reference boat with `least_strips` 4 on the front foil and on the elevator (8 and 4
-    strips; 71 rings): the elevator is in the wake of the front foil."""
+def _small_reference_boat():
+    """The reference boat with its four lifting parts (front foil, front strut, elevator,
+    rudder) and `least_strips` 4 on the front foil and on the elevator: 8 + 4 + 4 + 5 strips,
+    71 rings. The elevator is in the wake of the front foil."""
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
                                   speed_range_ms=(4.0, 10.0))
@@ -357,7 +358,7 @@ def _two_part_layout():
 
 
 def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
-    vessel, lay = _two_part_layout()
+    vessel, lay = _small_reference_boat()
     elevator = lay.part_names.index(vessel.parts.elevator.name)
     inputs = MarchInput(np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (30, 1)), ({},) * 30, None)
     plain = march(lay, inputs, **{**SETTINGS_BOAT, "wake_core": 0.0})
@@ -374,13 +375,27 @@ def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
     assert abs(cored.part_wrench[-1, elevator, 2] - plain.part_wrench[-1, elevator, 2]) > 1e-3
 
 
-def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core():
+def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core(monkeypatch):
     # Design 19.15, item 6: the newest row has no core on its leading segment, also in a step
-    # that sheds no row.
-    _, lay = _two_part_layout()
+    # that sheds no row. The spy keeps the wake radii that the right side of each step gets.
+    _, lay = _small_reference_boat()
+    march_module = importlib.import_module("hydrosandbox.solver.reference.march")
+    real = march_module.right_side
+    radii = []
+
+    def spy(*args, core_m, **kwargs):
+        radii.append(np.reshape(core_m, (-1, len(lay.te_ring), 4)))
+        return real(*args, core_m=core_m, **kwargs)
+
+    monkeypatch.setattr(march_module, "right_side", spy)
     nu = np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (20, 1))
     nu[5:9, 0] = 0.0
     out = march(lay, MarchInput(nu, ({},) * 20, None), **SETTINGS_BOAT)
     assert out.health == ("steps 5 to 8: no forward motion, no wake shed",)
     assert out.part_wrench.shape[0] == 20
     assert np.all(np.isfinite(out.part_wrench)) and np.all(np.isfinite(out.gamma))
+    rows = [len(core) for core in radii]
+    assert len(radii) == 20 and rows[4:9] == [4] * 5       # steps 5 to 8 shed no row
+    for core in radii[1:]:
+        assert np.all(core[0, :, 0] == 0.0)                 # the leading segment of row 0
+        assert np.all(core[0, :, 1] > 0.0) and np.all(core[1:, :, 0] > 0.0)

@@ -227,8 +227,9 @@ def _checked(
     density_kgm3: float,
     wake_core: float,
     site: str,
-) -> NDArray[np.float64]:
-    """`inputs.nu` as an (N, 6) array, after the checks of the inputs of `march`."""
+) -> tuple[NDArray[np.float64], float]:
+    """`inputs.nu` as an (N, 6) array and `wake_core` as a float, after the checks of the
+    inputs of `march`."""
     owner = "march"
     nu = np.asarray(inputs.nu, dtype=np.float64)
     if nu.ndim != 2 or nu.shape[1] != 6:
@@ -258,8 +259,7 @@ def _checked(
             field="te_fraction",
             value=fraction,
         )
-    check_wake_core(owner, wake_core, site)
-    return nu
+    return nu, check_wake_core(owner, wake_core, site)
 
 
 def check_wake_core(owner: str, value: object, site: str) -> float:
@@ -339,10 +339,9 @@ def march(
     `dt_s` or `wake_length_m` or `density_kgm3` that is not > 0, `te_fraction` outside 0.2 to
     0.3 (`katz1991` §13.12), `wake_core` that is not a finite number of 0 or more.
     """
-    nu_all = _checked(
+    nu_all, factor = _checked(
         inputs, dt_s, te_fraction, wake_length_m, density_kgm3, wake_core, caller_site()
     )
-    factor = float(wake_core)
     steps = len(nu_all)
     strips = len(layout.te_ring)
     te_ring = layout.te_ring

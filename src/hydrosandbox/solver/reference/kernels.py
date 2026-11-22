@@ -68,11 +68,13 @@ def segment_velocity(
                 f"(points, segments) shape {shape}",
                 data={"field": "core_m", "value": list(radius.shape)},
             ) from None
-        inside = _inside(normal_2, length_2, radius, near)
-        dot1 = np.sum(r0 * r1, axis=-1)
-        dot2 = np.sum(r0 * r2, axis=-1)
-        length_in = np.broadcast_to(length_2, shape)[inside]
-        factor[inside] = _core_factor(dot1[inside], dot2[inside], length_in, radius[inside])
+        # One flat index of the pairs in a core: the reads cost the pairs inside only.
+        inside = np.flatnonzero(_inside(normal_2, length_2, radius, near))
+        at_p, at_q = np.divmod(inside, shape[1])
+        d0 = r0[0, at_q]
+        dot1 = np.sum(d0 * r1[at_p, at_q], axis=-1)
+        dot2 = np.sum(d0 * r2[at_p, at_q], axis=-1)
+        factor[at_p, at_q] = _core_factor(dot1, dot2, length_2[0, at_q], radius[at_p, at_q])
     return factor[..., None] * normal
 
 
@@ -122,7 +124,9 @@ def _core_inputs(
 ) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]] | None:
     """The core inputs of `ring_velocity` and `induced_velocity` as arrays, or None when no
     core is given. The three come together, `core_m` (Q, 4), `point_part` (P,),
-    `ring_part` (Q,); otherwise `InvalidGeometry`."""
+    `ring_part` (Q,); otherwise `InvalidGeometry`. When `point_part` and `ring_part` together
+    hold one value, no pair has two parts and no pair has a core (design 19.15, item 3): the
+    function gives None, the path with no core."""
     given = {"core_m": core_m, "point_part": point_part, "ring_part": ring_part}
     if all(value is None for value in given.values()):
         return None
@@ -147,6 +151,9 @@ def _core_inputs(
                 f"{site}: {name} has the shape {array.shape}, not {shape}",
                 data={"field": name, "value": list(array.shape)},
             )
+    parts = np.concatenate(arrays[1:])
+    if parts.size == 0 or bool(np.all(parts == parts[0])):
+        return None
     return arrays
 
 
@@ -278,17 +285,43 @@ def _ring_sum(
         factor = np.where(near, 0.0, along / (4.0 * np.pi * np.where(near, 1.0, normal_2)))
         if core is not None:
             # Only the pairs in a core get a new value; the other pairs keep their floats.
-            radius = _ring_core(core, slice(None), slice(first, first + size))
-            inside = _inside(normal_2, length_2[None], radius, near)
-            _, at_q, at_k = np.nonzero(inside)
-            d0 = [r0[at_q, at_k, k] for k in range(3)]
-            dot1 = d0[0] * r1[0][inside] + d0[1] * r1[1][inside] + d0[2] * r1[2][inside]
-            dot2 = d0[0] * r2[0][inside] + d0[1] * r2[1][inside] + d0[2] * r2[2][inside]
-            factor[inside] = _core_factor(dot1, dot2, length_2[at_q, at_k], radius[inside])
+            inside = _ring_inside(core, slice(first, first + size), length_2, normal_2, near)
+            # The index of each pair in the (Q, 4) segments of the chunk.
+            at_qk = inside % length_2.size
+            d0 = [r0.reshape(-1, 3)[at_qk, k] for k in range(3)]
+            r1_in = [np.take(r1[k], inside) for k in range(3)]
+            r2_in = [np.take(r2[k], inside) for k in range(3)]
+            dot1 = d0[0] * r1_in[0] + d0[1] * r1_in[1] + d0[2] * r1_in[2]
+            dot2 = d0[0] * r2_in[0] + d0[1] * r2_in[1] + d0[2] * r2_in[2]
+            radius = core[0][first : first + size].reshape(-1)[at_qk]
+            np.put(factor, inside, _core_factor(dot1, dot2, length_2.reshape(-1)[at_qk], radius))
         factor *= strength[None, first : first + size, None]
         for k in range(3):
             velocity[:, k] += np.einsum("pqc,pqc->p", factor, normal[k])
     return velocity
+
+
+def _ring_inside(
+    core: tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]],
+    rings: slice,
+    length_2: NDArray[np.float64],
+    normal_2: NDArray[np.float64],
+    near: NDArray[np.bool_],
+) -> NDArray[np.intp]:
+    """The flat index (C order) of the pairs in a core in the (P, Q, 4) pairs of a chunk: the
+    pairs of `_inside` with the radii of `_ring_core`, in the same order. The distance test
+    uses the (Q, 4) radii by broadcast, with no (P, Q, 4) radius array; the part test and the
+    cut-off test read only the pairs that pass the distance test."""
+    core_m, point_part, ring_part = core
+    radius = core_m[rings]
+    # rc^2 |r0|^2 of a segment with a radius above 0, else 0: `normal_2 < 0` holds for no pair,
+    # because `normal_2` is a sum of squares.
+    limit = np.where(radius > 0.0, radius * radius * length_2, 0.0)
+    flat = np.flatnonzero(normal_2 < limit[None])
+    at_p, at_q = np.divmod(flat // 4, normal_2.shape[1])
+    keep = point_part[at_p] != ring_part[rings][at_q]
+    keep &= ~np.take(near, flat)
+    return flat[keep]
 
 
 def assemble(collocation: ArrayLike, normals: ArrayLike, corners: ArrayLike) -> NDArray[np.float64]:
