@@ -163,8 +163,8 @@ What stage 2a is and is not:
   on 153.0 N at 14 of 201 steps; with a wake that does not reach the elevator, up to 0.27 N
   (record item 9; the 2 % is the measure of the record and has no source). When the first rows
   of the wake reach the elevator (0.10 to 0.14 s) the load has steps of up to 18.6 N (18.605 N at
-  0.120 s), the same with `wake_core` 0 (not in the record): the first wake rows are outside
-  each core there, so the core does not change this step. `walree1999` §5.2 finds this
+  0.120 s), equal to 6 decimals with `wake_core` 0 (not in the record): the core does not
+  change this step. `walree1999` §5.2 finds this
   "discontinuity" on entry of the aft foil into the wake sheet. `health` does not report a
   spike.
 - The load of a part in the wake of another part, against the strip count. The wake of the front
@@ -179,27 +179,26 @@ What stage 2a is and is not:
   of the front foil. `walree1999` §2.5 asks that the element widths of a forward and an aft foil
   make their trailing vortex lines coincide when they lie in the same plane; the strip layout
   does not do this (design 19.14).
-- The MiniPOC elevators (span 0.27 m) see the wake of the front foil with 4 of its strips (64.9
-  mm). Their load at the saved plan is -11.15 N each (record item 6), and -12.62 N with strips 8
-  times finer (not in the record): the saved plan is 12 % below. The core does not change the
-  load at the saved plan: the two outer trailing lines of the front foil on each side are at its
-  6.8 mm end strip, so the rule of the smaller element (design 19.15, item 5) gives them a core
-  radius of 3.4 mm, and no
-  elevator point is in their core. At the saved plan (not in the record) the elevator Fz and the
-  total My are -11.15 N and 68.92 N m with the rule, -12.17 N and 67.26 N m with one radius from
-  the larger element, and -12.62 N and 67.04 N m with strips 8 times finer. "The larger element"
-  has no source and was measured on one craft only. The rule of the smaller element at a short
-  end strip, the end strip rule of design 19.13 (item 4) or a finer front foil: a question for
-  the next plan (design 19.16).
+- The MiniPOC elevators (span 0.27 m) see the wake of the front foil with 4 of its strips (64.9 mm).
+  Their load at the saved plan is -11.15 N each (record item 6), and -12.62 N with strips 8 times
+  finer (not in the record): the saved plan is 12 % below. The core does not change the load at the
+  saved plan: the two outer trailing lines of the front foil on each side are at its 6.8 mm end
+  strip, so the rule of the smaller element (design 19.15, item 5) gives them a core radius of 3.4
+  mm, and no elevator point is in their core. At the saved plan the elevator Fz and the total My are
+  -11.15 N and 68.92 N m with the rule (record items 6 and 11a), and -12.17 N and 67.26 N m with one
+  radius from the larger element (not in the record); with strips 8 times finer they are -12.62 N
+  (not in the record) and 67.04 N m (record item 11a). "The larger element" has no source and was
+  measured on one craft only. The rule of the smaller element at a short end strip, the end strip
+  rule of design 19.13 (item 4) or a finer front foil: a question for the next plan (design 19.16).
 - The wake of a part has no core on its own points. With strips of two widths on one part (the
   MiniPOC front foil: 6.8 mm end strips next to 64.9 mm) a collocation point of a narrow strip is
   nearer to a trailing line than the half width of the wide strip (design 19.15).
-- The result depends on how a foil is cut into parts, because the core acts between two parts
-  only. A rectangular foil (span 0.8 m, chord 0.12 m, 16 strips, `tip_inset` 0; not in the
-  record) as one part gives Fz -609.88 N. Cut at the centre into two parts of 8 + 8 strips it
-  gives -609.88 N with `wake_core` 0 and -610.00 N with the core; 8 + 12 strips, -606.70 N and
-  -604.31 N; 8 + 16 strips, -605.00 N and -602.87 N. With `tip_inset` 0.25 the core changes
-  these values by less than 0.01 N (design 19.16).
+- The result depends on how a foil is cut into parts, because the core acts between two parts only.
+  A rectangular foil (span 0.8 m, chord 0.12 m, 16 strips, `tip_inset` 0, with a small aft foil 0.3
+  m below it; not in the record) as one part gives Fz -609.88 N. Cut at the centre into two parts of
+  8 + 8 strips it gives -609.88 N with `wake_core` 0 and -610.00 N with the core; 8 + 12 strips,
+  -606.70 N and -604.31 N; 8 + 16 strips, -605.00 N and -602.87 N. With `tip_inset` 0.25 the core
+  changes these values by less than 0.01 N (design 19.16).
 - A junction of a strut and a foil has no model: the circulation of each part falls to zero at
   its ends, and the bound vortex lines have no core (the wake core is on wake segments only).
   The wake core acts at a junction, in two directions: the wake line of a strut foot is inside
@@ -217,8 +216,13 @@ What stage 2a is and is not:
   -678.1 N with the core; with 64 strips on the foils and struts 8 times finer, -681.2 N and
   -672.8 N. With `wake_core` 0 the front foil Fz changes with the sway as its square (-7.4,
   -28.0, -111.1 and -457.7 N at 0.125, 0.25, 0.5 and 1.0 m/s, the same at -0.5 m/s; -5.1,
-  -20.6, -82.4 and -331.2 N with the core), which a planar foil does not do: a junction error
-  that was in the solver before the core, and that the core lowers (design 19.16).
+  -20.6, -82.4 and -331.2 N with the core). At 0.5 m/s this is 18.6 % more lift with
+  `wake_core` 0 and 13.8 % with the core, and 14.0 % and 12.6 % on the finer mesh. A lone flat
+  plate in the same solver changes by 0.06 %, to less lift (not in the record). One part of the
+  change is a mesh error that the core lowers (the default plan is 3.8 % above the finer mesh
+  with `wake_core` 0, 0.8 % with the core). For the 13 % to 14 % that stay on the finer mesh it
+  is not known if they are the potential flow of a strut with load on a foil or an error of the
+  junction (design 19.16).
   `least_strips` 16 lowers the error at a junction; it does not remove its cause (design 19.13,
   item 3). The corpus gives no rule for the lattice at a junction (`willis2006` §4.1 and
   `ortega2010` §6.2 are not read). A strut gets `tip_inset` 0 from `MeshPlan.for_vessel`, so

@@ -1891,8 +1891,9 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
 - The first rows of the wake give a step when they reach the elevator: in the case of item 9,
   steps of up to 18.6 N from 0.100 s to 0.140 s (18.605 N at 0.120 s), the same with the core and
   with `wake_core` 0 (not in the record; the wake reaches the elevator at 0.117 s and the measure
-  of item 9 starts at 0.5 s). The first wake rows are outside each core there, so the core does
-  not change this step. `walree1999` §5.2 finds the same "discontinuity" on entry of the aft foil
+  of item 9 starts at 0.5 s). The step is equal to 6 decimals in the two runs, so the core does
+  not change it (the distance from the first wake rows to the elevator points is not measured).
+  `walree1999` §5.2 finds the same "discontinuity" on entry of the aft foil
   into the wake sheet, and says that it "can be easily avoided in the time domain by keeping the
   hydrofoil craft captive for a brief period after the start of the simulation".
 - The MiniPOC elevators see the wake of the front foil with 4 of its strips: their load at the
@@ -1901,18 +1902,20 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
   trailing lines of the front foil on each side (y 509.0 mm and 515.8 mm) are at the 6.8 mm end
   strip, so 19.15 item 5 (the smaller element) gives them a core radius of 3.4 mm; they carry
   the tip circulation and pass 13 mm below the outer end of each elevator (span to 522.4 mm),
-  and no elevator point is in their core. At the saved plan (not in the record), elevator Fz and
-  total My: -11.15 N and 68.92 N m with the rule; -12.17 N and 67.26 N m with one radius from the
-  larger element; -12.62 N and 67.04 N m with strips 8 times finer (the same with each of the
-  three radius rules). "The larger element" has no source and was measured on one craft only.
+  and no elevator point is in their core. At the saved plan, elevator Fz and total My: -11.15 N
+  and 68.92 N m with the rule (record items 6 and 11a); -12.17 N and 67.26 N m with one radius
+  from the larger element (not in the record). With strips 8 times finer: -12.62 N (not in the
+  record) and 67.04 N m (record item 11a), the same with the two radius rules. "The larger
+  element" has no source and was measured on one craft only.
   The question for the next plan, not answered here: item 5 at a short end strip, or the end
   strip rule of 19.13 item 4, or a finer front foil (with the step time of the stage 2b engine).
 - The rudder side force of the MiniPOC is not converged at the saved plan: 48.49 N with the core
-  (record item 6), 38.80 N with strips 8 times finer, with and without the core (not in the
-  record). At strips 4 times finer (not in the record) the core moves it from 43.10 N to 40.50 N,
-  and the pairs that are not at a junction give this change (40.50 N with those pairs only,
-  43.10 N with the junction pairs only): the wake of the front strut and of the front foil is a
-  part of it at that mesh. The junction and the strut rule (19.14) are not measured apart.
+  (record item 6), 38.80 N with strips 8 times finer, with and without the core (not in the record).
+  At strips 4 times finer (not in the record) the core moves it from 43.10 N to 40.50 N, and the
+  pairs that are not at a junction give this change (40.50 N with those pairs only, 43.10 N with the
+  junction pairs only): the wake of the front strut and of the front foil is a part of it at that
+  mesh. The junction and the strut rule (19.14) are not measured apart. This corrects the words "not
+  the wake" of 19.15 for this load.
 - Bound segments have no core, but the core also acts at a junction, in two directions: the wake
   line of a strut at its junction with a foil is inside the core of the foil points near the
   junction, and the wake line of the foil is inside the core of the strut points near it. So the
@@ -1938,19 +1941,26 @@ march of one rectangular wing (8 x 16, 150 steps) takes 8.77 s with `wake_core` 
   carries about 330 N): front foil Fz -707.1 N with `wake_core` 0 and -678.1 N with the core; with
   64 strips on the foils and the struts 8 times finer, -681.2 N and -672.8 N (the sequences in the
   strip count are not monotonic, so these do not prove the right value). With no sway the front
-  foil Fz is -596.0 N. Its change with the sway is even and goes as the square of the sway: -7.4,
-  -28.0, -111.1 and -457.7 N at 0.125, 0.25, 0.5 and 1.0 m/s with `wake_core` 0 (the same at -0.5
-  m/s), and -5.1, -20.6, -82.4 and -331.2 N with the core (from -595.7 N). A planar foil does
-  not do this: it is a junction error that is in the solver before this plan, and the core lowers
-  it. Its cause is not measured.
+  foil Fz is -596.0 N with `wake_core` 0 and -595.7 N with the core (record item 11b, M 16). Its
+  change with the sway is even and goes as the square of the sway: -7.4, -28.0, -111.1 and -457.7
+  N at 0.125, 0.25, 0.5 and 1.0 m/s with `wake_core` 0 (the same at -0.5 m/s), and -5.1, -20.6,
+  -82.4 and -331.2 N with the core. At 0.5 m/s this is 18.6 % more lift with `wake_core` 0 and
+  13.8 % with the core; on the finer mesh (-597.7 N with no sway) it is 14.0 % and 12.6 %. A lone
+  flat plate in the same solver (aspect ratio 6, 4 x 16 rings, incidence 4 degrees; not in the
+  record) also changes as the square of the sway, but by 0.06 % at 0.5 m/s, and to less lift. So
+  the form of the change is not a fault; its size is the question. One part of it is a mesh
+  error: the default plan with `wake_core` 0 is 3.8 % above the finer mesh, and 0.8 % with the
+  core. For the 13 % to 14 % that stay on the finer mesh, it is not known if they are the
+  potential flow of a strut with load on a foil, or an error of the junction, which has no model
+  (19.14). No source was read for this case and no measure separates the two.
 - The wake of a part on its own points has no core (the MiniPOC front foil, strips of 6.8 mm and
   64.9 mm). The run adds nothing.
-- The result depends on how a foil is cut into parts, because the core acts between two parts
-  only (item 3). A rectangular foil (span 0.8 m, chord 0.12 m, 16 strips, `tip_inset` 0; not in
-  the record) as one part: Fz -609.88 N. Cut at the centre into two parts: 8 + 8 strips, -609.88
-  N with `wake_core` 0 and -610.00 N with the core; 8 + 12 strips, -606.70 N and -604.31 N; 8 + 16
-  strips, -605.00 N and -602.87 N. With `tip_inset` 0.25 the core changes these by less than 0.01
-  N. This is also the mechanism at a junction (above).
+- The result depends on how a foil is cut into parts, because the core acts between two parts only
+  (item 3). A rectangular foil (span 0.8 m, chord 0.12 m, 16 strips, `tip_inset` 0, with a small aft
+  foil 0.3 m below it, far from its wake; not in the record) as one part: Fz -609.88 N. Cut at the
+  centre into two parts: 8 + 8 strips, -609.88 N with `wake_core` 0 and -610.00 N with the core; 8 +
+  12 strips, -606.70 N and -604.31 N; 8 + 16 strips, -605.00 N and -602.87 N. With `tip_inset` 0.25
+  the core changes these by less than 0.01 N. This is also the mechanism at a junction (above).
 - The particle wake of 9.3 has its own core size; near an aft foil it must give this rule again.
   The Warp kernel of the ring wake is the twin of item 1 of 19.15, with the mask of correction 1.
 - Stage 2b after this plan, in this order (19.6 and the carry-over of 19.12 and 19.14): the step
