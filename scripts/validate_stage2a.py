@@ -10,7 +10,7 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   each case the file holds its settings, the identities of its vessel and mesh plan, the version
   of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
-  1 to 6 and 8 to 10 in `docs/validation/stage2a.json`. The file keeps the items that the run does
+  1 to 6 and 8 to 11 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
   the record page `docs/validation/stage2a.md` from the file.
 - `--page`: make the record page again from the record file only.
@@ -197,9 +197,21 @@ strips, with no free tip width and with the free tip width of the source. The re
 value extrapolated to 1/M -> 0, linear in 1/M from the two finest counts of the layout with the
 free tip width (design 19.11, item 2, row 2; `walree1999` §3.2)."""
 
+LAYOUT_FACTORS = (1, 2, 4, 8)
+LAYOUT_SPREAD = 0.02
+LAYOUT_BOAT_STRIPS = (8, 12, 16, 20, 24, 32)
+"""Item 11: the craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4
+and 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` multiplied by
+the factor; design 19.13, "Prototype values"). The reference is the second-order value of the two
+finest, `v8 + (v8 - v4) / 3`. `LAYOUT_SPREAD`: when the two finest moments differ by more than 2 %,
+the page says that the fine value of the moment is not well converged (a reading rule of the plan
+of design 19.13, not a band; no source). The reference boat, captive at surge 6 m/s (the case of
+the finding of design 19.13 on the elevator), with `least_strips` `LAYOUT_BOAT_STRIPS` on the
+front foil and on the elevator."""
+
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
-                "craft", "default_wake", "wake_crossing", "spanwise")
-"""The items of the record, in the order of their numbers (1 to 6, 8 to 10). The cross-check
+                "craft", "default_wake", "wake_crossing", "spanwise", "layout")
+"""The items of the record, in the order of their numbers (1 to 6, 8 to 11). The cross-check
 (`crosscheck`, item 7) is written by `scripts/crosscheck_ptera.py`."""
 
 
@@ -595,17 +607,33 @@ def _flap_start(
     }
 
 
-def craft(name: str, speed_ms: float) -> dict[str, Any]:
-    """Item 6: the saved craft `vessels/<name>/project`, captive at `speed_ms` with heave for
-    an incidence of 2 degrees (density 1025, the default of `hs.Config`): the wrench of each
-    lifting part; the mean wall time of one step of a 40-step `prescribed` run of the same
-    motion."""
+def _craft_case(
+    name: str, speed_ms: float, factor: int = 1
+) -> tuple[hs.Project, hs.Simulator, dict[Any, float], hs.Result, hs.Mesh]:
+    """Items 6 and 11: the saved craft `vessels/<name>/project` with the strips of each lifting
+    part `factor` times finer (`max_ring_aspect` divided and `least_strips` multiplied by
+    `factor`), captive at `speed_ms` with heave for an incidence of 2 degrees (density 1025, the
+    default of `hs.Config`): the project, the simulator, the motion, the captive result and the
+    mesh. The mesh of the saved plan (`factor` 1) is `hs.mesh` with the import report (the gates
+    must pass); a finer mesh is `hs.mesh_unchecked` (its gate report has the failed gates)."""
     project = hs.Project.load(ROOT / "vessels" / name / "project")
-    mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
-    sim = hs.build(project.vessel, mesh, hs.Config(dt_s=project.plan.dt_s))
+    plan = project.plan
+    for part in project.vessel.lifting_parts():
+        old = plan.of(part)
+        plan = plan.with_(part, max_ring_aspect=old.max_ring_aspect / factor,
+                          least_strips=old.least_strips * factor)
+    make = hs.mesh if factor == 1 else hs.mesh_unchecked
+    mesh = make(project.vessel, plan, import_report=project.import_report)
+    sim = hs.build(project.vessel, mesh, hs.Config(dt_s=plan.dt_s))
     motion = {hs.flight.surge: speed_ms * math.cos(CRAFT_INCIDENCE_RAD),
               hs.flight.heave: speed_ms * math.sin(CRAFT_INCIDENCE_RAD)}
-    result = sim.captive(hs.Captive(motion))
+    return project, sim, motion, sim.captive(hs.Captive(motion)), mesh
+
+
+def craft(name: str, speed_ms: float) -> dict[str, Any]:
+    """Item 6: `_craft_case` with the saved plan: the wrench of each lifting part; the mean wall
+    time of one step of a 40-step `prescribed` run of the same motion."""
+    project, sim, motion, result, _ = _craft_case(name, speed_ms)
     run = sim.prescribed(hs.Prescribed(motion, duration_s=(CRAFT_STEPS - 1) * project.plan.dt_s))
     if run.time_s is None or len(run.time_s) != CRAFT_STEPS:
         raise RuntimeError(f"the march stopped early: {run.health}")
@@ -620,14 +648,49 @@ def craft(name: str, speed_ms: float) -> dict[str, Any]:
     }
 
 
-def _reference_simulator(wake_length_m: float | None) -> tuple[hs.Simulator, hs.Vessel[Any]]:
-    """Items 8 and 9: the simulator of the reference boat with the wake length `wake_length_m`
-    (None: the default of `hs.Lattice`)."""
+def layout_craft(name: str, speed_ms: float, factor: int) -> dict[str, Any]:
+    """Item 11: the rings, the total wrench and the failed gates of `_craft_case` with strips
+    `factor` times finer."""
+    _, _, _, result, mesh = _craft_case(name, speed_ms, factor)
+    return {"rings": int(result.fields.gamma.size),
+            "total_wrench_body": result.total_wrench_body.tolist(),
+            "failed_gates": sorted({f"{gate.name} on {gate.part}"
+                                    for gate in mesh.report.failed()})}
+
+
+def _reference_mesh(least_strips: int | None = None) -> tuple[hs.Mesh, hs.Vessel[Any]]:
+    """Items 8, 9 and 11: the mesh of the reference boat (`hs.MeshPlan.for_vessel`) and, if
+    `least_strips` is given, that least strip count on the front foil and on the elevator."""
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
                                   speed_range_ms=BOAT_SPEED_RANGE_MS)
+    if least_strips is not None:
+        for part in (vessel.parts.front_foil, vessel.parts.elevator):
+            plan = plan.with_(part, least_strips=least_strips)
+    return hs.mesh(vessel, plan), vessel
+
+
+def _reference_simulator(wake_length_m: float | None) -> tuple[hs.Simulator, hs.Vessel[Any]]:
+    """Items 8 and 9: the simulator of the reference boat with the wake length `wake_length_m`
+    (None: the default of `hs.Lattice`)."""
+    mesh, vessel = _reference_mesh()
     config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_length_m=wake_length_m))
-    return hs.build(vessel, hs.mesh(vessel, plan), config), vessel
+    return hs.build(vessel, mesh, config), vessel
+
+
+def layout_boat(least_strips: int) -> dict[str, Any]:
+    """Item 11: the reference boat captive at surge `BOAT_SPEED_MS` with `least_strips` on the
+    front foil and on the elevator (`_reference_mesh`, the default wake): the rings, the strips of
+    the two foils, the front foil Fz and the values of `_pitch_values`."""
+    mesh, vessel = _reference_mesh(least_strips)
+    result = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S)).captive(
+        hs.Captive({hs.flight.surge: BOAT_SPEED_MS}))
+    p = vessel.parts
+    return {"rings": int(result.fields.gamma.size),
+            "front_foil_strips": int(mesh.of(p.front_foil).collocation.shape[0]),
+            "elevator_strips": int(mesh.of(p.elevator).collocation.shape[0]),
+            "front_foil_fz_n": float(result.loads.of(p.front_foil).wrench_body[2]),
+            **_pitch_values(result, vessel, last=False)}
 
 
 def _wake_length(sim: hs.Simulator, wake: str) -> float | None:
@@ -738,6 +801,11 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
     if "spanwise" in items:
         jobs += [(("spanwise", f"{inset:g}", str(m)), spanwise_steady, (m, inset))
                  for inset in SPANWISE_TIP_INSETS for m in SPANWISE_COUNTS]
+    if "layout" in items:
+        jobs += [(("layout", name, str(f)), layout_craft, (name, speed, f))
+                 for name, speed in CRAFT for f in LAYOUT_FACTORS]
+        jobs += [(("layout", "reference_boat", str(m)), layout_boat, (m,))
+                 for m in LAYOUT_BOAT_STRIPS]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -780,6 +848,8 @@ def record_settings() -> dict[str, Any]:
         "short_wake_m": SHORT_WAKE_M, "spanwise_counts": list(SPANWISE_COUNTS),
         "spanwise_chordwise": SPANWISE_CHORDWISE,
         "spanwise_tip_insets": list(SPANWISE_TIP_INSETS),
+        "layout_factors": list(LAYOUT_FACTORS), "layout_spread": LAYOUT_SPREAD,
+        "layout_boat_strips": list(LAYOUT_BOAT_STRIPS),
     }
 
 
@@ -1305,6 +1375,92 @@ def _spanwise_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
+_LAYOUT_QUANTITIES = (("Fx", 0), ("Fz", 2), ("My", 4))
+
+
+def _second_order(by_factor: dict[str, Any]) -> dict[str, float]:
+    """Item 11: the second-order value `v8 + (v8 - v4) / 3` of Fx, Fz and My from the two finest
+    factors of `by_factor` (keys are the factors as text, each value has `total_wrench_body`)."""
+    fine, half = (by_factor[f]["total_wrench_body"] for f in sorted(by_factor, key=int)[-2:][::-1])
+    return {name: fine[k] + (fine[k] - half[k]) / 3.0 for name, k in _LAYOUT_QUANTITIES}
+
+
+def _finest_spread(by_factor: dict[str, Any]) -> dict[str, float]:
+    """Item 11: the finest value of Fx, Fz and My over the second finest, minus 1."""
+    fine, half = (by_factor[f]["total_wrench_body"] for f in sorted(by_factor, key=int)[-2:][::-1])
+    return {name: fine[k] / half[k] - 1.0 for name, k in _LAYOUT_QUANTITIES}
+
+
+def _layout_section(record: dict[str, Any]) -> list[str]:
+    item = record["layout"]
+    crafts = [name for name in item if name != "reference_boat"]
+    rows: list[list[str]] = []
+    notes: list[str] = []
+    loose: list[str] = []
+    for name in crafts:
+        by_factor = item[name]
+        fine = _second_order(by_factor)
+        for k, factor in enumerate(sorted(by_factor, key=int)):
+            values = by_factor[factor]
+            wrench = values["total_wrench_body"]
+            rows.append([name if k == 0 else "", "saved plan" if factor == "1" else f"x {factor}",
+                         str(values["rings"]),
+                         *(f"{wrench[i]:.4g}" for _, i in _LAYOUT_QUANTITIES),
+                         *(_pct(wrench[i] / fine[q] - 1.0) for q, i in _LAYOUT_QUANTITIES),
+                         ", ".join(values["failed_gates"]) or "none"])
+        rows.append(["", "second order", "", *(f"{fine[q]:.4g}" for q, _ in _LAYOUT_QUANTITIES),
+                     "", "", "", ""])
+        spread = _finest_spread(by_factor)
+        notes.append(f"{name}: Fx {_pct(spread['Fx'])}, Fz {_pct(spread['Fz'])}, My "
+                     f"{_pct(spread['My'])}")
+        if abs(spread["My"]) > LAYOUT_SPREAD:
+            loose.append(name)
+    boat = item["reference_boat"]
+    boat_rows = [[m, str(boat[m]["front_foil_strips"]), str(boat[m]["elevator_strips"]),
+                  str(boat[m]["rings"]), f"{boat[m]['front_foil_fz_n']:.1f}",
+                  f"{boat[m]['elevator_fz_n']:.1f}", f"{boat[m]['total_fz_n']:.1f}",
+                  f"{boat[m]['total_my_nm']:.1f}"] for m in sorted(boat, key=int)]
+    return [
+        "## 11. Strip layout of the craft",
+        "",
+        ("The craft of item 6 in the case of item 6, with the saved plan and with strips 2, 4 and "
+        "8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips` "
+        "multiplied by the factor; the layout of design 19.13: ring edges at the hard points "
+        "only, strips of one width between them, `least_strips` 16 on a foil). The mesh of the "
+        "saved plan is `hs.mesh` (the gates pass); a finer mesh is `hs.mesh_unchecked`, and the "
+        "last column gives its failed gates (mesh guards with no source). Total wrench in body "
+        "axes (N, N m about the body origin), each against the second-order value of the two "
+        "finest, `v8 + (v8 - v4) / 3`."),
+        "",
+        "### 11a. Saved craft",
+        "",
+        *_table(("Craft", "Strips", "Rings", "Fx", "Fz", "My", "Fx from fine", "Fz from fine",
+                 "My from fine", "Failed gates"), rows),
+        "",
+        ("A reading rule of this page (from the plan of design 19.13, no source, not a band): the "
+        f"fine value of a moment is not well converged when the two finest differ by more than "
+        f"{100.0 * LAYOUT_SPREAD:g} %. The finest over the second finest, minus 1: "
+        + "; ".join(notes) + ". "
+        + (f"By this rule the fine value of My is not well converged on {', '.join(loose)}."
+           if loose else "By this rule the fine value of My is well converged on each craft.")),
+        "",
+        "### 11b. Reference boat, strips of the two foils",
+        "",
+        ("`hs.reference_boat()`, `hs.MeshPlan.for_vessel` (as items 8 and 9) with `least_strips` "
+        f"M on the front foil and on the elevator, `hs.mesh`, captive at surge {BOAT_SPEED_MS:g} "
+        "m/s (no heave). The wake of the front foil lies in the plane of the elevator (item 9) "
+        "and the wake rings have no core (design 9.4): when a trailing leg of the front foil "
+        "passes near a collocation point of the elevator, the elevator load changes. "
+        "`walree1999` §2.5 asks that the element widths of a forward and an aft foil make their "
+        "trailing vortex lines coincide when they lie in the same plane; the layout of design "
+        "19.13 does not do this. Fz and My are in N and N m about the body origin."),
+        "",
+        *_table(("M", "Front foil strips", "Elevator strips", "Rings", "Front foil Fz",
+                 "Elevator Fz", "Total Fz", "Total My"), boat_rows),
+        "",
+    ]
+
+
 def _working_resolution(record: dict[str, Any]) -> list[str]:
     """The paragraph on the measured error of 2, 3 and 4 chordwise rings (no judgement)."""
 
@@ -1357,6 +1513,31 @@ def _working_resolution(record: dict[str, Any]) -> list[str]:
         "`flap_effectiveness(0.25)`."),
         "",
     ]
+    if "layout" in record:
+        item = record["layout"]
+        lines += [
+            ("The strips of the saved craft (item 11, the layout of design 19.13): the total "
+            "wrench of the saved plan against the second-order value of the strips 4 and 8 times "
+            "finer:"),
+            "",
+        ]
+        for name in (name for name in item if name != "reference_boat"):
+            fine = _second_order(item[name])
+            wrench = item[name]["1"]["total_wrench_body"]
+            lines.append(f"- {name}, {item[name]['1']['rings']} rings: " + ", ".join(
+                f"{q} {_pct(wrench[i] / fine[q] - 1.0)}" for q, i in _LAYOUT_QUANTITIES) + ".")
+        boat = item["reference_boat"]
+        elevator = [boat[m]["elevator_fz_n"] for m in sorted(boat, key=int)]
+        steps = np.sign(np.diff(elevator))
+        trend = ("monotonic" if np.all(steps == steps[0]) else
+                 "not monotonic: a part in the wake of another part is not converged in the "
+                 "strip count")
+        lines += [
+            (f"- reference boat (item 11b): the elevator Fz is {min(elevator):.1f} to "
+            f"{max(elevator):.1f} N for {', '.join(sorted(boat, key=int))} strips on the two "
+            f"foils, {trend}."),
+            "",
+        ]
     return lines
 
 
@@ -1366,7 +1547,7 @@ def page(record: dict[str, Any]) -> str:
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6 and 8 to 10; `pixi run -e crosscheck crosscheck-ptera`, "
+        "validate-2a`, items 1 to 6 and 8 to 11; `pixi run -e crosscheck crosscheck-ptera`, "
         "item 7). Do not edit this file; `tests/validation/test_record_page.py` checks that it "
         "is current."),
         "",
@@ -1387,7 +1568,7 @@ def page(record: dict[str, Any]) -> str:
     lines += _crosscheck_section(record)
     for item, section in (("default_wake", _default_wake_section),
                           ("wake_crossing", _wake_crossing_section),
-                          ("spanwise", _spanwise_section)):
+                          ("spanwise", _spanwise_section), ("layout", _layout_section)):
         if item in record:
             lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:

@@ -90,3 +90,27 @@ def test_the_stand_in_keeps_one_strip(flap, step_ratio):
     lattice = hs.mesh_unchecked(vessel, plan).of(vessel.parts.wing)
     assert lattice.collocation.shape[:2] == (1, 8)
     assert lattice.eta.tolist() == [0.0, 1.0]
+
+
+def test_the_layout_item_takes_the_second_order_value_of_the_two_finest():
+    # Item 11: v8 + (v8 - v4) / 3 for Fx, Fz, My (wrench indices 0, 2, 4); the page says that a
+    # moment is not well converged when the two finest differ by more than LAYOUT_SPREAD.
+    from scripts.validate_stage2a import LAYOUT_SPREAD, _layout_section, _second_order
+
+    def case(fx, fz, my, rings):
+        return {"rings": rings, "total_wrench_body": [fx, 0.0, fz, 0.0, my, 0.0],
+                "failed_gates": []}
+
+    steady = {"1": case(4.0, -110.0, 20.0, 10), "2": case(3.0, -104.0, 10.0, 20),
+              "4": case(2.0, -101.0, 9.0, 40), "8": case(1.0, -100.0, 9.0, 80)}
+    assert _second_order(steady) == pytest.approx({"Fx": 2.0 / 3.0, "Fz": -99.0 - 2.0 / 3.0,
+                                                   "My": 9.0})
+    loose = {**steady, "8": case(1.0, -100.0, 9.0 * (1.0 + 2.0 * LAYOUT_SPREAD), 80)}
+    boat = {m: {"front_foil_strips": int(m), "elevator_strips": int(m), "rings": 1,
+                "front_foil_fz_n": -1.0, "elevator_fz_n": 1.0, "total_fz_n": 0.0,
+                "total_my_nm": 0.0} for m in ("8", "16")}
+    text = "\n".join(_layout_section({"layout": {"a": steady, "b": loose,
+                                                  "reference_boat": boat}}))
+    assert "My +0.00 %" in text and "not well converged on b." in text
+    text = "\n".join(_layout_section({"layout": {"a": steady, "reference_boat": boat}}))
+    assert "well converged on each craft" in text

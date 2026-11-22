@@ -111,7 +111,7 @@ print(len(run.total_wrench_body), run.health, run.made_by["engine"])
 
 The example stops at 0.1 s: the wake of the front foil reaches the elevator at 0.117 s (0.70 m at
 6 m/s). In a longer run the elevator load has spikes when shed rings pass near it, and `health`
-does not say so (the last item of the list below).
+does not say so (see the list below).
 
 What stage 2a is and is not:
 
@@ -128,16 +128,34 @@ What stage 2a is and is not:
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
   behind the last surface (design 9.3; 1.94 spans of the part on the reference boat, 1.33 for a
   part of one strip with two free tips). On the reference boat (surge 6 m/s, heave 0.1
-  m/s; default wake 2.33 m) the settled march differs from `captive` by +0.88 % on the elevator
-  Fz, -2.75 % on the total pitch moment and -0.19 % on the total Fz; with a wake of 8 m by
-  -0.32 %, +1.13 % and +0.04 % (record item 8). A captive case with a rotation rate keeps a
+  m/s; default wake 2.37 m) the settled march differs from `captive` by +1.09 % on the elevator
+  Fz, -2.53 % on the total pitch moment and -0.20 % on the total Fz; with a wake of 8 m by
+  -0.21 %, +0.59 % and +0.03 % (record item 8). A captive case with a rotation rate keeps a
   straight wake and says so in `health`. A gust needs a motion with no rotation.
 - A part in the wake of another part gets load spikes, and `health` does not say so. The rings
   of the reference wake have no core (the regularised wake is stage 2b, design 9.4), so a shed
   ring that passes near a collocation point gives a large velocity there. On the reference boat
   in heave `Sine(0.1, 0.3, 2 Hz)` at 6 m/s, the elevator Fz has one-step differences up to
-  116 N on an amplitude of 155 N, at 14 of 201 steps; with a wake that does not reach the
-  elevator, up to 0.26 N (record item 9).
+  71.5 N on an amplitude of 153 N, at 14 of 201 steps; with a wake that does not reach the
+  elevator, up to 0.27 N (record item 9).
+- The load of a part in the wake of another part is not converged in the strip count. The wake
+  of the front foil of the reference boat lies in the plane of the elevator, and the rings have
+  no core (design 9.4). Captive at 6 m/s, with 8, 12, 16, 20, 24 and 32 strips on the two foils
+  (`least_strips`), the elevator Fz is 103.4, 55.5, 55.9, 62.2, 68.3 and 82.0 N, and the total
+  pitch moment +36.8, -5.9, -6.3, -0.9, +4.4 and +16.4 N m; the front foil Fz goes from -589.2
+  to -597.3 N (record item 11b). `MeshPlan.for_vessel` gives 16 strips to each foil: with this
+  change (71 to 139 rings) the elevator Fz moved from 77.5 to 55.9 N and the pitch moment from
+  +13.6 to -6.3 N m. `walree1999` §2.5 asks that the element widths of a forward and an aft foil
+  make their trailing vortex lines coincide when they lie in the same plane; the strip layout
+  does not do this (design 19.14).
+- A junction of a strut and a foil has no model: the circulation of each part falls to zero at
+  its ends, and the vortex lines have no core. `least_strips` 16 lowers the error at a junction;
+  it does not remove its cause (design 19.13, item 3). The corpus gives no rule for the lattice
+  at a junction (`willis2006` §4.1 and `ortega2010` §6.2 are not read). A strut gets `tip_inset`
+  0 from `MeshPlan.for_vessel`, so that the gate `junction_clearance` sees a strut foot. The
+  cost: the side force of a lone strut at 4 degrees of sway incidence is +10.9 % from the
+  converged value with `tip_inset` 0 and -3.2 % with 0.25 (design 19.12). This rule waits for a
+  decision of Denis.
 - The flap by rotation of the normals gives too little effectiveness `d(alpha) / d(beta)`:
   -10.20 %, -5.41 %, -2.77 %, -1.40 % at 4, 8, 16 and 32 chordwise rings against
   `flap_effectiveness(0.25)` (`bisplinghoff1955` eq. 5-298; 2-D, flap of 0.25 chord, the hinge
@@ -148,11 +166,11 @@ What stage 2a is and is not:
 ## Validation
 
 `pixi run test-validation` runs the bands of stage 2a (marker `validation_slow`; design section
-19.7, approved by Denis on 2026-11-21, as amended by section 19.11 on 2026-11-22). A band is
-never tuned. When a band fails and the failure is known and accepted by Denis, its test gets a
-strict expected-failure mark with the reason and the measured value, so the validation suite is
-green and a new failure is visible; a marked band that starts to pass fails the suite until the
-mark is removed. A mark is added only on a decision of Denis; no band has a mark.
+19.7, approved by Denis on 2026-11-21, as amended by sections 19.11 and 19.13 on 2026-11-22). A
+band is never tuned. When a band fails and the failure is known and accepted by Denis, its test
+gets a strict expected-failure mark with the reason and the measured value, so the validation
+suite is green and a new failure is visible; a marked band that starts to pass fails the suite
+until the mark is removed. A mark is added only on a decision of Denis; no band has a mark.
 
 Strip layout (design 19.13). The sections of a lifting part give its shape; they are not ring
 edges. The mesher keeps a ring edge at each hard point only: the two ends of the part, each flap
@@ -177,9 +195,14 @@ point near a free tip, as the flap ends of the MiniPOC front foil) is shorter th
 segment and it is one strip of the rest; when the rest is narrower than 0.1 of the mean ring
 chord (`MIN_WIDTH_FRACTION`, the limit of the gate `ring_min_width`), the hard point is left out.
 A flap that gets no strip is refused. `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION`
-are mesh guards with no source. On the wing of aspect ratio 6 with 8 chordwise rings, the lift
-at 16 strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and
-+3.86 % with strips of one width up to the tips (record item 10).
+are mesh guards with no source; `WIDTH_TOLERANCE` (1e-9, relative) is a numerical guard against
+round-off in the count and in the short end rule. On the wing of aspect ratio 6 with 8 chordwise
+rings, the lift at 16 strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free
+tip width and +3.86 % with strips of one width up to the tips (record item 10). The MiniPOC has
+172 rings, the kitefoil 195 and the reference boat 139 (71 before the layout). Captive at 2
+degrees, against the second-order value of the strips 4 and 8 times finer, the saved plan gives
+the total Fz -0.76 % (MiniPOC) and +0.67 % (kitefoil), the pitch moment +1.24 % and +0.74 %,
+and the force along x +10.85 % and +4.66 % (record item 11).
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal
@@ -200,12 +223,12 @@ rectangular bands compare with our own finer results, as the source states them
 |---|---|---|---|
 | Rectangular AR 6, 4 deg, chordwise count: 2 x 16 against 16 x 16: lift, induced drag | -0.19 %, -0.44 % | 1 %, 2 % | passes |
 | Same, spanwise count: 8 x 16 against the value extrapolated to 1/M -> 0 from 8 x 32 and 8 x 64: lift, induced drag | -0.28 %, -0.54 % | 1 %, 2 % | passes |
-| Same wing, mean incidence 4 deg, k = 0.20, 8 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +0.53 %, -0.10 % | 1 %, 1 % | passes |
-| Same, pitch | +0.51 %, -0.09 % | 1 %, 1 % | passes |
-| Same, 4 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +1.76 %, -0.22 % | 2.5 %, 1 % | passes |
-| Same, pitch | +1.64 %, -0.21 % | 2.5 %, 1 % | passes |
-| Elliptic AR 20, 8 x 32: lift slope against `katz1991` eq. 8.36 | -1.70 % | 3 % | passes |
-| Same: induced drag against eq. 8.37 | +0.96 % | 3 % | passes |
+| Same wing, mean incidence 4 deg, k = 0.20, 8 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +0.528 %, -0.100 % | 1 %, 1 % | passes |
+| Same, pitch | +0.505 %, -0.085 % | 1 %, 1 % | passes |
+| Same, 4 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +1.764 %, -0.219 % | 2.5 %, 1 % | passes |
+| Same, pitch | +1.639 %, -0.212 % | 2.5 %, 1 % | passes |
+| Elliptic AR 20, 8 x 32: lift slope against `katz1991` eq. 8.36 | -1.71 % | 3 % | passes |
+| Same: induced drag against eq. 8.37 | +0.90 % | 3 % | passes |
 | AR 4, sweep 0, 8 x 32: lift slope against `katz1991` Fig. 12.17 (3.63) | -0.64 % (3.607) | 2 % | passes |
 | AR 4, sweep 45 deg: lift slope (3.00) | -0.23 % (2.993) | 2 % | passes |
 | 2-D heave (Theodorsen), 8 rings, k = 0.05 / 0.10 / 0.25: amplitude, phase | +0.04 % / +0.06 % / +1.04 %; +0.06 / +0.14 / +0.48 deg | 2 %, 2 deg | passes |
@@ -225,11 +248,12 @@ force along x of the 8 x 16 heave case by +0.34 % (design 19.12).
 The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md`: the error of
 2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time step, the
 flap, the saved craft, a cross-check with Ptera Software, on the reference boat the default
-wake length and a part in the wake of another part, and the spanwise strip count with and
-without the free tip width. `pixi run validate-2a --record` makes it again from runs (19
-minutes with 12 processes, all items in one run; the 16-ring unsteady cases are the longest);
-`pixi run -e crosscheck crosscheck-ptera` makes the cross-check (4 minutes; a development-only
-pixi environment with Ptera Software).
+wake length and a part in the wake of another part, the spanwise strip count with and without
+the free tip width, and the strips of the saved craft and of the reference boat (item 11).
+`pixi run validate-2a --record` makes it again from runs (21 minutes with 12 processes, all
+items in one run; the 16-ring unsteady cases are the longest; the step times of item 6 come from
+`--items craft --workers 1`); `pixi run -e crosscheck crosscheck-ptera` makes the cross-check
+(6 minutes; a development-only pixi environment with Ptera Software).
 
 `hs.export.result(result, folder)` writes the lattice and the wake of the last step of a result
 to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).
@@ -333,11 +357,13 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
   the loft. No gate judges a pod; the import report gives the distance.
 - The gates `ring_aspect` and `step_ratio` judge the mean of the part. Their messages give the
   smallest and the largest local value, and `hs describe` shows the local step ratio. Over the
-  speed range of each saved craft, the local step ratio goes from 0.51 to 3.98 on the kitefoil
-  wing (mean 0.66 to 1.09) and from 0.54 to 3.83 on its stabiliser; on the MiniPOC elevators
-  from 0.65 to 3.51 (mean 0.90 to 1.60).
-- The lattice area of the kitefoil wing is 0.55 % below the CAD and its span is 99 % of the CAD
-  span (the end stations are 0.005 of the span inside each tip).
+  speed range of each saved craft, the local step ratio goes from 0.51 to 2.50 on the kitefoil
+  wing (mean 0.65 to 1.08) and from 0.54 to 2.93 on its stabiliser; on the MiniPOC elevators
+  from 0.66 to 2.80 (mean 0.89 to 1.58).
+- The kitefoil wing between its end stations has 0.7 % less projected area than the CAD and
+  99.0 % of the CAD span (the end stations are 0.005 of the span inside each tip). Its lattice
+  has 1.4 % less area than the CAD and 97.3 % of the span: the outermost ring edges are a free
+  tip width inside the end stations (`walree1999` §2.5).
 - The speed range of each saved craft is the range of its use, inside the limits of the
   `step_ratio` gate at its time step (5 ms): 4.5 to 8.0 m/s for the MiniPOC (the speed sweep of
   the old simulator), 3.0 to 5.0 m/s for the kitefoil (about the tank speeds 3.5 and 4.0 m/s).
