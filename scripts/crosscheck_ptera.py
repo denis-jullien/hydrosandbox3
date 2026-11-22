@@ -94,8 +94,10 @@ SCHEME_DIFFERENCES = (
     ("Vortex core: Ptera regularises each bound and wake segment with a core of initial radius "
     "0.03 mean chords that grows with the age of a wake ring as "
     "`r_c^2 = r_c0^2 + 4 * 1.25643 * (nu + 1e-4 |gamma|) * age` "
-    "(`_aerodynamics_functions.py`; `nu` 1.506e-5 m^2/s by default); our segments have no "
-    "core, only a cut-off at 1e-12 of the segment length on the line of the segment."),
+    "(`_aerodynamics_functions.py`; `nu` 1.506e-5 m^2/s by default); in this case no segment "
+    "of ours has a core (one lifting part: the wake core of design 19.15 acts at points of "
+    "other parts only), only a cut-off at 1e-12 of the segment length on the line of the "
+    "segment."),
     ("First wake row: Ptera puts the aft edge of each trailing-edge ring at 0.25 of "
     "(onset minus the motion of the trailing edge by a backward difference of its positions) "
     "times dt behind the trailing edge; ours puts it at `te_fraction` (0.2 by default) of the "
