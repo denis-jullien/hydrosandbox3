@@ -1362,8 +1362,8 @@ crosscheck crosscheck-ptera`, 366 s). It has a new item 11, "Strip layout of the
 corrections of the plan found in the run are listed below.
 
 **Bands as measured.** All bands are in `pixi run test-validation` (19 tests); all pass and no
-band has a mark. The oscillating bands have three decimals: the pitch values +0.505 % and
--0.085 % are just below the half, and 19.12 shows them as +0.51 % and -0.09 %.
+band has a mark. The oscillating band values did not move. They have three decimals here;
+19.12 gave the pitch values +0.505 % and -0.085 % with two decimals as +0.51 % and -0.09 %.
 
 | Band of 19.7, as 19.11 amends it | Result | Limit | |
 |---|---|---|---|
@@ -1412,28 +1412,52 @@ degrees by heave velocity; MiniPOC 6 m/s, kitefoil 4 m/s), with the saved plan a
 2, 4 and 8 times finer on each lifting part (`max_ring_aspect` divided and `least_strips`
 multiplied by the factor). The finer meshes are `hs.mesh_unchecked`: with strips 8 times finer
 the gate `ring_min_width` (a mesh guard) fails on the MiniPOC elevators and on the kitefoil
-stabiliser. "Fine" is the second-order value of the two finest, `v8 + (v8 - v4) / 3`.
+stabiliser. Each value is compared with the value of the two finest meshes, extrapolated with an
+assumed order of 2, `v8 + (v8 - v4) / 3` ("extrapolated" below). Fx is the body x force: the
+forward part of the lift less the induced drag, a small difference of two larger forces. The drag
+is the force along the onset flow (`lift_drag` with the velocity of the case), the induced drag.
 
-| Craft | Strips | Rings | Fx (N) | Fz (N) | My (N m) | Fx from fine | Fz from fine | My from fine |
-|---|---|---|---|---|---|---|---|---|
-| MiniPOC | saved plan | 172 | 19.19 | -1556.9 | 67.96 | +10.85 % | -0.76 % | +1.24 % |
-| | x 2 | 326 | 18.18 | -1565.8 | 66.31 | +5.02 % | -0.19 % | -1.21 % |
-| | x 4 | 646 | 17.95 | -1573.8 | 66.49 | +3.68 % | +0.32 % | -0.94 % |
-| | x 8 | 1276 | 17.47 | -1570.1 | 66.97 | +0.92 % | +0.08 % | -0.23 % |
-| Kitefoil | saved plan | 195 | 2.879 | -206.11 | 19.80 | +4.66 % | +0.67 % | +0.74 % |
-| | x 2 | 381 | 2.815 | -205.63 | 19.74 | +2.30 % | +0.44 % | +0.40 % |
-| | x 4 | 762 | 2.776 | -205.19 | 19.70 | +0.90 % | +0.23 % | +0.18 % |
-| | x 8 | 1515 | 2.757 | -204.85 | 19.67 | +0.22 % | +0.06 % | +0.05 % |
+| Craft | Strips | Rings | Fx (N) | Drag (N) | Fz (N) | My (N m) | Fx from extrapolated | Drag from extrapolated | Fz from extrapolated | My from extrapolated |
+|---|---|---|---|---|---|---|---|---|---|---|
+| MiniPOC | saved plan | 172 | 19.189 | 35.157 | -1556.88 | 67.960 | +10.85 % | -6.13 % | -0.76 % | +1.24 % |
+| | x 2 | 326 | 18.179 | 36.478 | -1565.82 | 66.311 | +5.02 % | -2.60 % | -0.19 % | -1.21 % |
+| | x 4 | 646 | 17.948 | 36.989 | -1573.83 | 66.495 | +3.68 % | -1.24 % | +0.32 % | -0.94 % |
+| | x 8 | 1276 | 17.470 | 37.336 | -1570.10 | 66.968 | +0.92 % | -0.31 % | +0.08 % | -0.23 % |
+| | extrapolated | | 17.310 | 37.452 | -1568.85 | 67.125 | | | | |
+| Kitefoil | saved plan | 195 | 2.879 | 4.315 | -206.11 | 19.805 | +4.66 % | -1.82 % | +0.67 % | +0.74 % |
+| | x 2 | 381 | 2.815 | 4.363 | -205.63 | 19.739 | +2.30 % | -0.73 % | +0.44 % | +0.40 % |
+| | x 4 | 762 | 2.776 | 4.387 | -205.19 | 19.695 | +0.90 % | -0.19 % | +0.23 % | +0.18 % |
+| | x 8 | 1515 | 2.757 | 4.393 | -204.85 | 19.669 | +0.22 % | -0.05 % | +0.06 % | +0.05 % |
+| | extrapolated | | 2.751 | 4.396 | -204.73 | 19.660 | | | | |
 
-The two finest differ by Fx -2.66 %, Fz -0.24 %, My +0.71 % (MiniPOC) and -0.67 %, -0.17 %,
--0.14 % (kitefoil). The page says that the fine value of a moment is not well converged when the
-two finest differ by more than 2 % (a reading rule of the plan, no source): My is within it on
-the two craft. The prototype of 19.13 gave the MiniPOC My 61.5 and 67.1 N m at 4 and 8 times
-finer strips; the prototype made its finer strips with `max_ring_aspect` only, with no least
-strip count, and ran the kitefoil at 6 m/s, so its values are not the values of this item. The
-MiniPOC Fz is not monotonic in the strip count (-1565.8, -1573.8, -1570.1 N), so its fine value
-is an estimate only. Fx converges slowly on the two craft (+10.85 % and +4.66 % at the saved
-plan).
+The record does not show an order of 2. The differences between successive meshes (`v1 - v2`,
+`v2 - v4`, `v4 - v8`) and the ratios of two differences in a row (4 is second order, 2 first
+order):
+
+| Craft | Quantity | Differences | Ratios |
+|---|---|---|---|
+| MiniPOC | Fx | +1.0102, +0.2311, +0.4780 | 4.37, 0.48 |
+| | Drag | -1.3213, -0.5106, -0.3474 | 2.59, 1.47 |
+| | Fz | +8.934, +8.014, -3.734 | 1.11, -2.15 |
+| | My | +1.6494, -0.1840, -0.4730 | -8.96, 0.39 |
+| Kitefoil | Fx | +0.0649, +0.0387, +0.0185 | 1.68, 2.09 |
+| | Drag | -0.0480, -0.0236, -0.0064 | 2.03, 3.68 |
+| | Fz | -0.483, -0.431, -0.346 | 1.12, 1.25 |
+| | My | +0.0654, +0.0437, +0.0269 | 1.50, 1.63 |
+
+On the kitefoil each quantity is monotonic and its differences fall (ratios 1.1 to 3.7; for Fx, Fz
+and My at most 2.1, an order of about 1 or less). On the MiniPOC Fx, Fz and My are not in order (a
+difference changes sign or grows); only the drag is. So each MiniPOC value "from extrapolated"
+(Fx, Fz and My) is an estimate only. The four MiniPOC meshes are not one family: on the front foil
+the saved plan and x 2 use the short end rule at the flap ends near the tips (free tip 16.2 mm and
+8.1 mm, 0.25 of a strip of the next segment, with one end strip of 6.8 mm and 14.9 mm), and x 4
+and x 8 do not (the end segment is not short there: two strips of 10.2 mm at x 4, three of 7.1 mm
+at x 8, free tip 2.6 mm and 1.8 mm). The induced drag of the saved plan is 5.8 % (MiniPOC) and 1.8
+% (kitefoil) below the x 8 value; the "2% in induced drag" of `walree1999` §3.2 is for one
+uncambered foil alone (a rectangular foil and a swept, tapered foil), not a property of a craft.
+The prototype of 19.13 gave the MiniPOC My 61.5 and 67.1 N m at 4 and 8 times finer strips; the
+prototype made its finer strips with `max_ring_aspect` only, with no least strip count, and ran
+the kitefoil at 6 m/s, so its values are not the values of this item.
 
 Item 11b, the reference boat (the plan of `for_vessel`, `least_strips` M on the front foil and on
 the elevator, `hs.mesh`, captive at surge 6 m/s with no heave, the case of the finding of the run):
@@ -1467,7 +1491,8 @@ the 2-D stand-in and the Ptera wing kept their lattices).
   of 201 steps before; 71.5 N on 153.0 N at 14 of 201 steps after. With the short wake: 0.26 N
   before, 0.27 N after.
 - Item 11: new (above). "What the record says about the working resolution" now also gives the
-  saved plan of each craft against the fine value of item 11 and the elevator range of item 11b.
+  saved plan of each craft against the value of the strips 4 and 8 times finer, extrapolated with
+  an assumed order of 2, what the differences show, and the elevator range of item 11b.
 
 **Corrections of the plan found in the run.**
 
@@ -1491,28 +1516,34 @@ the 2-D stand-in and the Ptera wing kept their lattices).
 6. Item 11 of the record (not in the plan text): the finer meshes are `hs.mesh_unchecked`,
    because the strips 8 times finer fail the gate `ring_min_width`; the kitefoil runs at 4 m/s,
    the speed of item 6. Item 11b is a second table of the same item.
+7. The plan took the reference of item 11 as second order (`v8 + (v8 - v4) / 3`) and gave a
+   reading rule of 2 % (no source) for a moment. The record of the craft does not show an order:
+   on the MiniPOC Fx, Fz and My change sign or grow between the meshes. The page now calls the
+   reference "extrapolated with an assumed order of 2", gives the differences and their ratios,
+   and the 2 % rule is removed.
 
 **What stays open.**
 
-- **The reference boat (the most important item).** With 16 strips on each foil the captive
-  loads of the reference boat moved (6 m/s, no heave): elevator Fz +77.5 N to +55.9 N, total Fz
-  -512.1 N to -540.1 N, pitch moment +13.6 N m to -6.3 N m (71 to 139 rings). The elevator load
-  is not converged in the strip count: 103.4 / 55.5 / 55.9 / 62.2 / 68.3 / 82.0 N at 8 / 12 / 16 /
-  20 / 24 / 32 strips on the two foils (item 11b; 76.2 N at 64, measure of the run). With the
-  elevator at 16 strips and 12 / 14 / 16 / 18 / 20 strips on the front foil it is 65.8 / 69.3 /
-  55.9 / 61.5 / 57.3 N (probe of the review). The front foil converges (-589.2 N to -597.3 N). The
-  wake of the front foil lies in the plane of the elevator (z 0.4507 m against 0.4500 m), a
-  trailing leg of the front foil passes 0.9 to 1.5 mm from an elevator collocation point with 16
-  strips or more (41.6 mm with 4), and the solver has no vortex core (9.4; 19.10, the item on a
-  part in the wake of another part). `walree1999` §2.5 says that the element widths of the
-  forward and aft foils must be selected such that the trailing vortex lines from both foils
-  coincide when they lie in the same plane. The layout of 19.13 does not do this. So the pitch
-  moment of the reference boat, and each load of a foil in the wake plane of another foil, has
-  no converged value in the strip count. Ways for a next plan: the trailing lines of the two
-  foils in line (`walree1999` §2.5: "by selecting a suitable number of vortex elements of the
-  forward and aft foils and by variations in the free tip width"; its §2.3 conclusions put the
-  aft foil control points half-way between the vortex lines of the forward foil), or the
-  regularised wake of stage 2b (9.4). A decision of Denis.
+- **The reference boat (the most important item).** Captive at 6 m/s with no heave, the layout
+  before 19.13 (71 rings; not in the record) gave an elevator Fz of +77.5 N, a total Fz of -512.1
+  N and a pitch moment of +13.6 N m; with 16 strips on each foil (139 rings) the record gives
+  +55.9 N, -540.1 N and -6.3 N m (item 11b). The elevator load is not converged in the strip
+  count: 103.4 / 55.5 / 55.9 / 62.2 / 68.3 / 82.0 N at 8 / 12 / 16 / 20 / 24 / 32 strips on the
+  two foils (item 11b), and 76.2 N at 64 (not in the record). With the elevator at 16 strips and
+  12 / 14 / 16 / 18 / 20 strips on the front foil it is 65.8 / 69.3 / 55.9 / 61.5 / 57.3 N (not in
+  the record). The front foil converges (-589.2 N to -597.3 N). The wake of the front foil lies in
+  the plane of the elevator (z 0.4507 m against 0.4500 m). With the same strip count on the two
+  foils (16, 32, 64) a trailing leg of the front foil passes 0.9 to 1.5 mm from an elevator
+  collocation point (41.6 mm with 4), and the solver has no vortex core (9.4; 19.10, the item on a
+  part in the wake of another part). `walree1999` §2.5 says that the element widths of the forward
+  and aft foils must be selected such that the trailing vortex lines from both foils coincide when
+  they lie in the same plane. The layout of 19.13 does not do this. So the pitch moment of the
+  reference boat, and each load of a foil in the wake plane of another foil, has no converged
+  value in the strip count. Ways for a next plan: the trailing lines of the two foils in line
+  (`walree1999` §2.5: "by selecting a suitable number of vortex elements of the forward and aft
+  foils and by variations in the free tip width"; its §2.3 conclusions put the aft foil control
+  points half-way between the vortex lines of the forward foil), or the regularised wake of stage
+  2b (9.4). A decision of Denis.
 - The junction of a strut and a foil has no model and no vortex core: `least_strips` lowers the
   junction error, it does not remove its cause (19.13, item 3). `willis2006` §4.1 and
   `ortega2010` §6.2 (named by 9.3 for junctions) are not read.
@@ -1520,11 +1551,16 @@ the 2-D stand-in and the Ptera wing kept their lattices).
   `for_vessel`; its cost is in 19.12); the kink setting 30 degrees (`KINK_RAD`); the junction
   fraction 0.05 (`JUNCTION_FRACTION`); `least_strips` 16 (`walree1999` §3.2; it sets the ring
   counts above).
-- Formats and identities. A mesh plan document of format 1 written before this change has no
-  `least_strips` and now reads as 16, with the same identity. No new format was made: the rule
-  of `FORMAT_VERSION` asks for a new format at a changed default, and this change adds a field
-  with a default. The identity of a plan and `made_by` do not see the change of the layout rule
-  (19.12): a MiniPOC result before and after (total Fz -1,603 N and -1,557 N) has the same
+- Formats and identities (a ruling that waits for Denis). A mesh plan document of format 1 written
+  before this change has no `least_strips`, and each part then gets the default 16, also a strut
+  (`for_vessel` now gives a strut 1). The MiniPOC plan of before reads as 296 rings (front struts
+  16 x 3, rudders 16 x 2) against 172, the kitefoil plan as 230 (mast 16 x 7) against 195; all
+  gates pass, and the plan id does not change. The remedy: make the plan again with
+  `MeshPlan.for_vessel`. No new format was made: the rule of `FORMAT_VERSION` asks for a new
+  format at a changed default, and this change adds a field with a default. `tip_inset` has the
+  same case since 19.11 (a strut of an old document reads as 0.25). The identity of a plan and
+  `made_by` do not see the change of the layout rule (19.12): `made_by` has no version of the
+  layout rule, so a MiniPOC result before and after (total Fz -1,603 N and -1,557 N) has the same
   `made_by`. The mesh plan id of each validation wing changed (a part plan with a new field
   value); only the reference file records one.
 - `_ASPECT_MARGIN` (1e-9) of `src/hydrosandbox/validation/wings.py` is redundant with
@@ -1532,8 +1568,28 @@ the 2-D stand-in and the Ptera wing kept their lattices).
 - The source rule is for one strip width on the whole span; a part with hard points has one
   width in each segment. The MiniPOC front foil has end strips of 6.8 mm next to inner strips of
   64.9 mm (the short end rule at its flap ends).
-- The finest case of item 11 fails a mesh guard (`ring_min_width`), and the 2 % reading rule of
-  item 11 has no source.
+- The finest case of item 11 fails a mesh guard (`ring_min_width`), and the four meshes of the
+  MiniPOC are not one family (above); a reference of item 11 from one family is for a next plan.
+- The lift has a step of about 0.8 % in the position of a hard point at the limit of the short end
+  rule: a foil of 1 m x 0.1 m, 4 x 16, 4 degrees, with a flap end (flap not turned) at the same
+  distance from each tip, against the same foil with no flap at 64 and 128 strips (linear in 1/M):
+  -0.40 % at 76 mm, +0.42 % at 80 mm from the tip; from -0.81 % to +0.42 % for 16 to 200 mm,
+  inside 1 %.
+- `junctions` is optional in `lattice()`: only `mesh.lattices` gives the lattice of a part of a
+  vessel with its junctions. For the next plan.
+- A kink or a junction that the short end rule leaves out gives no message (only a flap with no
+  strip is refused). For the next plan.
+- The one fraction 0.05 is used on two lengths: the section chord in `junction_stations` and the
+  ring chord in the gate `junction_clearance`. A strut foot 0.04 x chord (4 mm on a 0.1 m chord)
+  from a foil section is a junction, so the foil gets a ring edge at its section, 4 mm from the
+  foot, and the gate refuses the foil: that ring edge passes through the strut (its two ends 4 mm
+  and 57 mm from the strut, on opposite sides; limit 0.33 mm, 0.01 x the panel chord), with 3 or 4
+  chordwise rings. For the next plan.
+- The junction rule compares station lines only: a section of one part on the surface of another
+  part, between the sections of that part, is not a junction, and a cross junction where only one
+  part has a section there fails the gate `junction_clearance` (its text asks for a section of
+  each part). A test against the mean surface of the other part would keep this case. A decision
+  of Denis.
 - The limits of 19.12 that this plan did not change, with their values now: flap effectiveness
   (item 5: -10.20 %, -5.41 %, -2.77 %, -1.40 % at 4, 8, 16, 32 rings); a part in the wake of
   another part (item 9: 71.5 N on 153.0 N, no health line); the wake length of a march (item 8:
