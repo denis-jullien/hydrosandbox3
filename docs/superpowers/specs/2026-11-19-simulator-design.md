@@ -1243,3 +1243,112 @@ have `tip_inset` 0 (`MeshPlan.for_vessel`); all gates pass.
 - The limits of 19.10 that this plan did not change: flap effectiveness (item 5, above); a part
   in the wake of another part (item 9: 116 N on 155 N, no health line); the wake length of a
   march (item 8: elevator Fz +0.88 %, total My -2.75 % against captive with the default wake).
+
+### 19.13 Decisions of 2026-11-22, second set: the strip layout (Denis: "One width, sections are shape")
+
+Denis answered the open decisions of 19.12 with "decision as recommended": the free tip width from
+the width of the inner strips, as a small plan; the strut rule stays until the junction gate
+measures from the definition; the default wake keeps the span of the lattice; the spanwise band
+keeps its linear reference and the elliptic test wing keeps its end at 0.995. A measure before the
+plan showed that the first of these does not hold on the saved craft, and Denis then chose the
+layout of this section. It is the specification of the plan
+`docs/superpowers/plans/2026-11-22-strip-layout.md`. The values marked "prototype" are from scratch
+runs (`~/claude-scratch/2026-11-22/free-tip/`: `rules.py`, `flap_end.py`, `proto.py`, `craft16.py`,
+`craft_loads16.py`, `part_loads.py`, `elliptic.py`, `kinks3d.py`); the plan measures them again
+with the project code.
+
+**The measure.** Each imported foil has a ring edge at each section station (stage 1b), so its
+strips are graded (kitefoil front wing: 12 to 63 mm; MiniPOC elevator: 4.5 to 37 mm) and "the
+inner strip width" has no single value. Each foil alone, 6 m/s, 4 degrees, lift against the value
+of 96 and 192 strips of one width (second order):
+
+| Layout | Kitefoil front wing | Kitefoil stabiliser | MiniPOC elevator | MiniPOC front foil (no flap) |
+|---|---|---|---|---|
+| Layout of 19.11 (0.25 of the end strip) | +2.54 % | +2.93 % | +2.24 % | -0.95 % |
+| Free tip 0.25 of the median strip | +2.01 % | +2.43 % | +1.76 % | -1.25 % |
+| Free tip 0.25 of the widest strip | +0.99 % | +1.21 % | -1.62 % | -1.58 % |
+| Strips of one width, same count, free tip 0.25 | +0.95 % | +1.00 % | +0.28 % | -0.90 % |
+| Strips of one width, half the count, free tip 0.25 | +1.53 % | +1.72 % | +0.07 % | -2.88 % |
+
+The layout of the source (`walree1999` §2.5: vortex elements of a constant width, with the free
+tip width of a quarter of that width) is the only one with a small error on each foil.
+
+**1. Ring edges (changes 19.11 item 1a and the stage 1b layout).** The section stations of a part
+give its shape; they are not ring edges. A ring edge is kept at a hard point only:
+
+- the two ends of the part;
+- each flap end;
+- a kink: an inner section where the leading-edge line turns by more than `KINK_RAD`, 30 degrees.
+  This is a first setting of a mesh guard, not physics, with no source. The largest turn of a
+  smooth line on the saved craft is 20.6 degrees (kitefoil stabiliser, at its raked tip); the root
+  of a wing with 45 degrees of sweep turns by 90 degrees. (The question to Denis said 20 degrees,
+  from the turn in the plane normal to x, 12.3 degrees at most; the sweep must count, so the
+  measure is the leading-edge line in 3-D and the setting is 30 degrees: a ruling of mine.)
+- a junction: an inner section station that a section station of another lifting part touches.
+  The two touch when the smallest distance between their mean lines (17 points along the chord
+  of the other part to the polyline of this part) is not more than `JUNCTION_FRACTION` = 0.05
+  times the chord of the section. 0.05 is the fraction of the gate `junction_clearance`; no
+  source. Prototype: MiniPOC front foil at its two struts (0.03 mm), each elevator at its rudder
+  (0.10 mm); reference boat front foil and elevator at their struts (0.42 mm, 0.00 mm). A part
+  that meets another part where the other has no section gets no ring edge there, and the gate
+  `junction_clearance` fails as today.
+
+**2. Strips.** Between two hard points the strips have one width. The count of a segment of length
+`L` with `t` free tips is the smallest `n`, 1 or more, with `w = L / (n + t * tip_inset)` not
+wider than the strip limit of the part. The strip limit is the smaller of `max_ring_aspect` times
+the mean ring chord (as before) and the span length over `least_strips`.
+
+**3. Least strip count (new; a ruling of mine, from the junction finding below).**
+`PartPlan.least_strips`, default 16: `walree1999` §3.2, "N=4 and M=16 are required for errors less
+than 1% in lift and 2% in induced drag". `MeshPlan.for_vessel` gives 16 to a foil and 1 to a strut
+(the cases of the source are foils; no source for a strut). Without it the strip count of a foil
+comes from the ring aspect limit only (MiniPOC elevator: 4 strips of 68 mm), and the load at a
+junction is wrong: with 4 strips the foot strip of each MiniPOC rudder gets -28 N of vertical force
+(-0.1 N with strips 8 times finer), each elevator +2.0 N (-12.4 N), and the pitch moment of the
+craft is 35 % low. The cause is the pair of ring edges 0.1 mm apart at the junction, with no vortex
+core and no junction model (9.3, 9.4): the error falls with the strip width at the junction. With
+16 strips: rudder -0.8 N, elevator -11.2 N, pitch moment -1.4 % (prototype).
+
+**4. Free tip width.** As 19.11: `tip_inset` times the strip width of the end segment. New: a short
+end segment. When the end segment (a free tip to the first hard point) is shorter than
+`(1 + tip_inset)` strips of the next segment, the free tip width is `tip_inset` times the strip
+width of the next segment and the end segment is one strip of the rest. When the rest is narrower
+than the least ring width (`MIN_WIDTH_FRACTION` = 0.1 times the mean ring chord, the limit of the
+gate `ring_min_width`), the hard point is left out: the end segment and the next segment are one
+segment. The rule looks at the next segment only. Prototype, MiniPOC front foil with its flap end
+23 mm from each tip, inner strips of 85 / 64 / 42 mm: layout of 19.11 +2.30 / +1.61 / +0.87 %;
+this rule -0.98 / -0.76 / -0.47 %; one width with no edge at the flap end -0.90 / -0.54 / -0.25 %.
+A flap that gets no strip is refused.
+
+**5. The loft** keeps each section station, the lattice stations and the two tips.
+
+**6. Test wings.** The rectangular wings keep their layout (sections at the tips; a swept root is
+a kink). The elliptic wing gives its shape by `2 * spanwise + 1` sections, uniform in the angle
+`asin(2 y / b)`, to -+ 0.995 of the half span, and the mesher lays the strips with `tip_inset`
+0.25. Prototype, AR 20, 8 x 32: lift slope -1.71 %, CDi +0.90 % (19.12: -1.70 %, +0.96 %).
+
+**7. Not changed.** The strut rule of 19.11 (`tip_inset` 0 from `for_vessel`); the default wake
+(the span of the lattice); the bands and their references. A strip width is a length along the
+leading-edge line (`eta`), as in stage 1.
+
+**Prototype values** (captive, 6 m/s, 2 degrees; "fine" is the same layout with strips 4 and 8
+times finer, second order):
+
+| Craft | Rings | Fz from fine | My from fine | Fx from fine |
+|---|---|---|---|---|
+| MiniPOC, layout of 19.11 | 176 | +2.11 % | +2.42 % | +16.7 % |
+| MiniPOC, this section | 172 | -0.83 % | -1.42 % | +10.5 % |
+| Kitefoil, layout of 19.11 | 211 | +2.47 % | +1.11 % | +12.1 % |
+| Kitefoil, this section | 195 | +0.55 % | +0.59 % | +4.2 % |
+
+Ring layouts (prototype): MiniPOC front foil 18 x 4 (end strips 6.8 mm at the flap ends, free tip
+16.2 mm), elevators 16 x 2, struts 4 x 3, rudders 3 x 2; kitefoil front wing 16 x 4, stabiliser
+18 x 3, mast 11 x 7; reference boat 139 rings (front foil 16 x 4, elevator 16 x 3; 71 before). All
+gates pass on the three craft. The fine value of the MiniPOC pitch moment is not well converged
+(61.5 and 67.1 N m at 4 and 8 times finer strips).
+
+**Limits.** The source rule is for one strip width on the whole span; a part with hard points has
+one width in each segment. The corpus gives no rule for the lattice at a junction of a strut and a
+foil (`walree1999` has no such text; `willis2006` §4.1 and `ortega2010` §6.2 are not read): the
+least strip count lowers the junction error, it does not remove its cause. The identity of a mesh
+plan does not see the change of the layout rule (19.12).
