@@ -2778,8 +2778,18 @@ does not get the line (19.19 expected 1.26 % with the scale of the size of the t
   junction, heave 0.42 and 0.8 m/s, 1.02 % and 1.95 %. The case it misses: the MiniPOC with no
   junction core (the false pair is there) at 5 degrees with a sway of 0.5 m/s, 0.79 %. On the
   MiniPOC the values with rule C (0.09 % to 1.49 %) and with no junction core (0.79 % to 3.94 %)
-  overlap. So a line at a large incidence with a large sway is not by itself a defect. The check is
-  a clear signal for `wake_core` 0 with a gap and a weak one for the limit of rule C on a fine mesh.
+  overlap. So a line at a large incidence with a large sway is not by itself a defect. On the flat T
+  and on the reference boat the check is a clear signal for `wake_core` 0 with a gap. On the
+  MiniPOC it is not: with `wake_core` 0 and a sway of 0.5 m/s it gives 1.12 % at 2 degrees and
+  1.01 % at 5 degrees, the value of a sound case at 5 degrees with a sway of 1 m/s (not in the
+  record; `~/claude-scratch/2026-11-23/narrow-core/final-rereview/probe_wake0.log`). It is a
+  weak signal for the limit of rule C on a fine mesh. The percent also depends on the distance
+  between two parts (two foils one chord apart, above), not only on the load.
+- The end-plate comparison of item 12d is a reading of `hoerner1965` chapter VII, equation 18:
+  `1 / (1 + k h / b)` takes the effective aspect ratio of the wing alone as `A`. The lattice
+  wing alone has a span efficiency of 0.983 (record item 12d: drag 5.185 N, lift 326.99 N);
+  with it the same equation gives 0.608, and the record is then +0.5 % to +1.3 % from it (-0.15
+  % to +0.67 % from 0.612). The two are inside the width of 3 % of the validation test.
 - A gain of the narrow rule that the run did not record: the rule of 19.17 also acted on pairs
   that are not at the junction line when the rings are small (19.17: the sum of the flat T with
   no gap moved by 0.63 N at 64 strips). With the narrow rule the change of the sum with the sway
@@ -2797,7 +2807,8 @@ after: this plan; `compare.py`).
   ms (was 143.0 ms), kitefoil 88.1 ms (was 83.6 ms). A second run at load average 0.75 (not in the
   record; `craft_again.log`): 151.9 ms and 88.9 ms. The +5 % is not the code: an interleaved A/B on
   this machine (three pairs, a march of 40 steps, best of two; not in the record; the final review,
-  `~/claude-scratch/2026-11-23/narrow-core/final-review/time_step.py`) gives for the code of
+  `~/claude-scratch/2026-11-23/narrow-core/final-review/time_step.py`; the values are in
+  `~/claude-scratch/2026-11-23/narrow-core-sdd/final-review.md`, minor m6) gives for the code of
   `a522218` 153.9, 149.0 and 151.4 ms and for the code of this plan 148.2, 147.2 and 149.7 ms
   (MiniPOC), and 91.2, 90.1 and 88.7 ms against 91.2, 89.5 and 89.2 ms (kitefoil). The 143.0 ms of
   the record before is the state of the machine at that run.

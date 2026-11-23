@@ -151,7 +151,8 @@ forces (limit 1 %)"`. The check is a health line, not a load, and it does not ch
 not exact for a part: the velocity that the other parts induce along the flow changes the force of a
 part. This difference is a real mutual force between two parts, it goes as the product of their
 circulations, and the scale goes as their sum: so the percent increases with the load, and the limit
-of 1 % holds at the load level of the record only (heave 0.2 m/s or none, sway up to 0.5 m/s). At
+of 1 % holds at the load level of record item 12 only (heave up to 0.42 m/s, sway up to 0.5 m/s);
+the percent also depends on the distance between two parts. At
 that level a false force pair at a junction gives a line: with no junction core the flat T with a
 gap of 2 mm gives 9.51 % (foil) and the reference boat with a sway of 0.5 m/s gives 6.69 % (front
 foil); with the core they give 0.22 % and 0.49 % (record items 12a and 12b). At larger loads sound
@@ -163,8 +164,12 @@ the reference boat with flaps of 0.3 rad and a sway of 1 m/s 1.12 %; two foils o
 no junction, heave 0.42 and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false
 pair is there) at 5 degrees with a sway of 0.5 m/s gives 0.79 %, no line; on the MiniPOC the values
 with rule C (0.09 % to 1.49 %) and with no junction core (0.79 % to 3.94 %) overlap. So a line at a
-large incidence with a large sway is not by itself a defect. The check is a clear signal for
-`wake_core` 0 with a gap, and a weak one for the limit of rule C on a fine mesh (see the limits). It
+large incidence with a large sway is not by itself a defect. On the flat T and on the reference
+boat the check is a clear signal for `wake_core` 0 with a gap. On the MiniPOC it is not: with
+`wake_core` 0 and a sway of 0.5 m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is
+the value of a sound case at 5 degrees with a sway of 1 m/s (not in the record;
+`~/claude-scratch/2026-11-23/narrow-core/final-rereview/probe_wake0.log`). It is a weak signal for
+the limit of rule C on a fine mesh (see the limits). It
 does not see the error of chordwise nodes that are not in line at a junction with no gap (design
 19.18): the T cases of record item 12a with no gap and no junction core give 0.20 % to 0.86 %, below
 the limit. `hs.Lattice(wake_core=0.0)` turns off the two cores, so a captive case of two or more
@@ -295,9 +300,10 @@ What stage 2a is and is not:
     +4.4 N (not in the record; the final review, `probe_craft.log` and `probe_fine_tee.log` in
     `~/claude-scratch/2026-11-23/narrow-core/final-review/`).
   - The rule of design 19.17 also acted on pairs that are not at the junction line when the
-    rings are small (on the flat T with no gap it moved the sum by 0.63 N at 64 strips). The
-    narrow rule does not: the change of the sum with the sway is -6.755 N with the core and with
-    no junction core at 64 / 32 strips (not in the record; the final review,
+    rings are small (on the flat T with no gap it moved the sum by 0.63 N at 64 strips). At
+    64 / 32 strips the narrow rule does not: the change of the sum with the sway is -6.755 N with
+    the core and with no junction core; at 32 / 16 and 16 / 8 strips the two differ by 0.066 N and
+    0.058 N (not in the record; the final review,
     `~/claude-scratch/2026-11-23/narrow-core/final-review/probe_fine_tee.log`; design 19.20).
   - The change of the lift of a T-foil with the sway is a second-order effect (-6.549 N on
     224.9 N on the flat T, record item 12a) that converges slowly in the strip count when the

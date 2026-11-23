@@ -72,8 +72,8 @@ FORCE_CHECK_LIMIT = 0.01
 """The largest difference of the force check of a captive case (`force_check`) with no health
 line, as a fraction of the sum over the lifting parts of the sizes of their free-stream forces.
 No source: design 19.19, decision 2 takes 1 % from the values of the prototype; the scale is
-design 19.20, correction 1 (no source). At the load level of the record (heave 0.2 m/s or none,
-sway up to 0.5 m/s): narrow rule C, reference boat at the default plan with a sway of 0.5 m/s
+design 19.20, correction 1 (no source). At the load level of record item 12 (heave up to 0.42
+m/s, sway up to 0.5 m/s): narrow rule C, reference boat at the default plan with a sway of 0.5 m/s
 0.49 %, flat T with a gap of 2 mm 0.22 %; no junction core 6.69 % and 9.51 %.
 
 The limit holds at that load level only (design 19.20). In a sound case the difference of a part
