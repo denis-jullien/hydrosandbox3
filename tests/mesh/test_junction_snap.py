@@ -12,6 +12,7 @@ import pytest
 from helpers import AF, BODY_PART, lone_wing, reference, tee
 
 import hydrosandbox as hs
+from hydrosandbox.mesh.gates import GateReport
 from hydrosandbox.mesh.junctions import (
     JUNCTION_FRACTION,
     Junction,
@@ -208,3 +209,20 @@ def test_free_wing_has_no_record():
     built = lattice(wing, mesh.plan.of(wing))
     for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "flap"):
         np.testing.assert_array_equal(getattr(mesh.of(wing), name), getattr(built, name))
+
+
+def test_the_gate_report_tells_the_records_and_the_notes():
+    # Ruling R12 (design 19.23: "the mesh report says it"): the table of the gate report ends
+    # with one line for each junction record and one for each junction note.
+    _, mesh = reference()
+    lines = mesh.report.table().splitlines()
+    assert lines[-2:] == ["junction: front_strut end 1 on front_foil line 8, moved 4.340 mm",
+                          "junction: rudder end 1 on elevator line 8, moved 0.000 mm"]
+    _, beside = tee(0.0, strut_y_m=0.008)
+    assert beside.report.table().splitlines()[-1] == (
+        "junction: strut end 1: beside the node lines of foil (8.000 mm), no wake rule")
+    assert beside.report.document()["junctions"] == list(beside.junction_notes)
+    _, wing = lone_wing(8)
+    table = wing.report.table()
+    assert "junction:" not in table and wing.report.junctions == ()
+    assert table == GateReport(wing.report.results).table()

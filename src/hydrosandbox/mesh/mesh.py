@@ -160,7 +160,14 @@ def mesh_unchecked(
         plan=plan,
         lattices=made,
         lofts=lofts,
-        report=GateReport(tuple(results)),
+        report=GateReport(
+            tuple(results),
+            tuple(
+                f"{j.part} end {j.end} on {j.other} line {j.line}, moved {j.moved_m * 1e3:.3f} mm"
+                for j in records
+            )
+            + notes,
+        ),
         import_report=import_report,
         junctions=records,
         junction_notes=notes,

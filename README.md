@@ -108,6 +108,9 @@ read the velocity, is a choice of this design with no source (design 19.16). The
 says that with a core the potential does not satisfy the Laplace equation, that in reality the
 wake sheet cannot pass through the aft foil, and that "for a larger delta_v value the induced
 velocity reduces too much". `hs.Lattice(wake_core=1.0)` sets `delta_v`; 0 gives no core (the law
+before; on a mesh with junction records, `Mesh.junctions`, each captive and each prescribed result
+then gets the health line `"wake_core 0 with a junction (<part> on <other>, ...): the loads at
+the junction have no core and are not valid (design 19.23)"`, and the loads are computed as
 before), a value below 0 is refused, no upper limit is set, and the value is in the configuration
 document (it changes the identity of a configuration). A configuration document written before
 this change has no `wake_core` and reads as 1.0 (format 1, no message).

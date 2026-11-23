@@ -49,7 +49,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class GateReport(results: tuple[GateResult, ...])`
+- `class GateReport(results: tuple[GateResult, ...], junctions: tuple[str, ...] = ())`
   - `property passed: bool`
   - `def failed(self) -> tuple[GateResult, ...]`
   - `def table(self) -> str`

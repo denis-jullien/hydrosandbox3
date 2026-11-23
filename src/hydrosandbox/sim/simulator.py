@@ -15,6 +15,11 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   form of design 19.19, decision 1; no source). A captive case gets no health line from the
   force check (design 19.21): `force_check_differences` is a diagnostic value for the record of
   stage 2a only. It is not a load and not a test of a junction, and no limit goes with it.
+- With `Lattice.wake_core` 0 on a mesh that has junction records (`Mesh.junctions`, design
+  19.23, rule F) each captive and each prescribed result gets the health line of
+  `junction_without_core`: the snapped foot of a strut is a fraction of a millimetre from the
+  junction segments of the other part, and with no core the loads there are not valid. The loads
+  are computed as with any other setting; nothing is refused.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
   `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
@@ -66,6 +71,19 @@ the reference boat and 1.33 spans of a part of one strip with two free tips at 0
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
 steady turn."""
+
+def junction_without_core(mesh: Mesh, config: Config) -> tuple[str, ...]:
+    """The health line of a simulator with `Lattice.wake_core` 0 on a mesh with junction records
+    (design 19.23; module docstring), or no line."""
+    if config.model.wake_core != 0.0 or not mesh.junctions:
+        return ()
+    pairs = ", ".join(f"{record.part} on {record.other}" for record in mesh.junctions)
+    line = (
+        f"wake_core 0 with a junction ({pairs}): the loads at the junction have no core and are "
+        "not valid (design 19.23)"
+    )
+    return (line,)
+
 
 FORCE_CHECK_FLOOR_N = 1e-9
 """The force check (`force_check_differences`, a diagnostic: design 19.21) needs a scale above
@@ -247,6 +265,7 @@ class Simulator:
         self._layout = layout(vessel, mesh)
         lay = self._layout
         self._span_m = largest_span_m(lay)
+        self._junction_health = junction_without_core(mesh, config)
         # The limits of a servo bound its angle only: a joint or a flap that another signal of
         # the servo drives (for example `servo.rate`) has no limits to check.
         self._limits: dict[Signal, tuple[float, float]] = {}
@@ -280,8 +299,9 @@ class Simulator:
     def captive(self, case: Captive | Mapping[Quantity, float]) -> Result:
         """The settled loads of `case` (module docstring). A mapping of flight quantities is a
         `Captive` case with no angles. A rotation rate gives the health line
-        `"captive: rotation rate with a straight wake"`. There is no health line from the force
-        check (design 19.21; `force_check_differences` is a diagnostic for the record only)."""
+        `"captive: rotation rate with a straight wake"`, and `wake_core` 0 with a junction the line
+        of `junction_without_core`. There is no health line from the force check (design 19.21;
+        `force_check_differences` is a diagnostic for the record only)."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
@@ -294,6 +314,7 @@ class Simulator:
         geometry, gamma, wake, out = captive_solve(lay, self._config, nu, angles, self._span_m)
         elapsed = time.perf_counter() - start
         health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
+        health += self._junction_health
         return Result(
             time_s=None,
             total_wrench_body=out.total_wrench,
@@ -307,7 +328,8 @@ class Simulator:
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;
         a march that stops on a fault gives the steps before it (`time_s` is then shorter than
-        the case) and the fault line."""
+        the case) and the fault line. With `wake_core` 0 and a junction the line of
+        `junction_without_core` comes last."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         config, lay = self._config, self._layout
         dt_s = config.dt_s
@@ -355,7 +377,7 @@ class Simulator:
             time_s=out.time_s,
             total_wrench_body=out.part_wrench.sum(axis=1),
             _part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
-            health=out.health,
+            health=out.health + self._junction_health,
             step_time_s=elapsed,
             made_by=self._made_by(case),
             fields=self._fields(out.geometry, gamma, out.wake_corners, out.wake_gamma),

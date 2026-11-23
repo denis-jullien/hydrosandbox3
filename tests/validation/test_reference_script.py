@@ -247,7 +247,8 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     assert 100.0 * without["force_check"]["difference"] == pytest.approx(0.21, abs=0.02)
     assert script._captive_parts(sim, config, motion, None) == found
     # Design 19.21: the record keeps the value of the force check, and `Simulator.captive` gives
-    # no health line from it, also for a case with a large value (`wake_core` 0, neither core).
+    # no health line from it, also for a case with a large value (`wake_core` 0, neither core):
+    # its only line is that of `wake_core` 0 with a junction (ruling R11).
     # The large case is the reference boat with a sway of 0.5 m/s (front foil 968.12 %: the
     # snapped foot of design 19.23, rule F, with no core); before the snap it was the flat T with
     # a gap of 2 mm (foil 9.76 %), now 0.20 % (strut).
@@ -258,11 +259,13 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     case = script._junction_case(boat, boat_mesh, sway, script.JUNCTION_NO_CORE)
     assert case["force_check"]["part"] == "front_foil"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(968.12, abs=0.02)
-    assert hs.build(boat, boat_mesh, neither).captive(hs.Captive(sway)).health == ()
+    health = hs.build(boat, boat_mesh, neither).captive(hs.Captive(sway)).health
+    assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
     case = script._junction_case(vessel, mesh, motion, script.JUNCTION_NO_CORE)
     assert case["force_check"]["part"] == "strut"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(0.20, abs=0.02)
-    assert hs.build(vessel, mesh, neither).captive(hs.Captive(motion)).health == ()
+    health = hs.build(vessel, mesh, neither).captive(hs.Captive(motion)).health
+    assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
 
 
 @pytest.mark.parametrize("gap_m, keywords", [

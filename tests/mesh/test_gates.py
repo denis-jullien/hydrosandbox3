@@ -164,7 +164,12 @@ def test_report_table_and_document():
     assert doc["passed"] is True and len(doc["results"]) == 32
     assert set(doc["results"][0]) == {"name", "part", "passed", "value", "limit", "message"}
     table = M.report.table().splitlines()
-    assert table[0].split() == ["gate", "part", "result", "value", "limit"] and len(table) == 33
+    assert table[0].split() == ["gate", "part", "result", "value", "limit"] and len(table) == 35
+    # Ruling R12 (design 19.23): one line for each junction record at the end of the table, and
+    # the same texts in the document.
+    assert table[-2:] == ["junction: front_strut end 1 on front_foil line 8, moved 4.340 mm",
+                          "junction: rudder end 1 on elevator line 8, moved 0.000 mm"]
+    assert doc["junctions"] == [line.removeprefix("junction: ") for line in table[-2:]]
 
 
 def test_mesh_and_mesh_unchecked_build_the_same_mesh():

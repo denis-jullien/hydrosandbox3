@@ -549,22 +549,57 @@ def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction
     return lay.part_names[worst], 100.0 * float(difference[worst])
 
 
+BOAT_JUNCTION_LINE = (
+    "wake_core 0 with a junction (front_strut on front_foil, rudder on elevator): the loads at "
+    "the junction have no core and are not valid (design 19.23)"
+)
+
+
 def test_the_force_check_gives_no_health_line():
-    # Design 19.21: a case with a large force check value gets no line from
+    # Design 19.21: a case with a large force check value gets no line from the force check in
     # `Simulator.captive`; the value stays in `force_check_differences`. The large case is the
-    # reference boat with neither core (`wake_core` 0; design 19.23, rule F). The reference boat
-    # with the cores and the flat T with a gap of 2 mm and neither core: no line either.
+    # reference boat with neither core (`wake_core` 0; design 19.23, rule F): its one line is
+    # that of `wake_core` 0 with a junction (ruling R11), not a force check line. The reference
+    # boat with the cores: no line.
     sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
     vessel, mesh = _reference_mesh()
     config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
-    assert hs.build(vessel, mesh, config).captive(sway).health == ()
+    assert hs.build(vessel, mesh, config).captive(sway).health == (BOAT_JUNCTION_LINE,)
     found = _largest_difference(vessel, mesh, sway, config=config)
     assert found is not None and found[0] == "front_foil"
     assert found[1] == pytest.approx(MEASURED_BOAT_PERCENT, abs=0.02)
-    tee_vessel, tee_mesh = tee(0.002)
-    assert hs.build(tee_vessel, tee_mesh, config).captive(TEE_MOTION).health == ()
     sim, _ = _reference_sim()
     assert sim.captive(sway).health == ()
+
+
+def test_wake_core_0_with_a_junction_gives_a_health_line():
+    # Ruling R11 (design 19.23): `wake_core` 0 on a mesh with junction records gives one health
+    # line on each captive and each prescribed result; the loads are computed as before. The
+    # default `wake_core` and a lone wing with `wake_core` 0 give no line.
+    from helpers import lone_wing
+
+    vessel, mesh = _reference_mesh()
+    plain = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
+    sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
+    assert plain.captive(sway).health == (BOAT_JUNCTION_LINE,)
+    turn = {**sway, hs.flight.yaw_rate: 0.1}
+    assert plain.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,
+                                          BOAT_JUNCTION_LINE)
+    march = plain.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02))
+    assert march.health == (BOAT_JUNCTION_LINE,)
+    sim, _ = _reference_sim()
+    assert sim.captive(sway).health == ()
+    assert sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02)).health == ()
+    wing, wing_mesh = lone_wing(16)
+    lone = hs.build(wing, wing_mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
+    assert lone.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
+    assert lone.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02)).health == ()
+    tee_vessel, tee_mesh = tee(0.002)
+    on_tee = hs.build(tee_vessel, tee_mesh, hs.Config(dt_s=0.005,
+                                                      model=hs.Lattice(wake_core=0.0)))
+    tee_line = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
+                "core and are not valid (design 19.23)")
+    assert on_tee.captive(TEE_MOTION).health == (tee_line,)
 
 
 def test_no_force_check_value_for_one_part_a_rotation_rate_or_no_free_stream():

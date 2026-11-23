@@ -937,10 +937,12 @@ def _junction_line(
 ) -> dict[str, Any]:
     """Item 12: the junction of the strut `strut` on the foil `foil` in `mesh`. The z of the
     strut foot in the definition (its last section); the bound segments of the strut foot (the
-    segments of the strut with the largest middle z) and of the foil on the plane y = 0 (the
-    junction station): the z range of their middles, the x of their ends (the chordwise nodes of
-    the two lines, increasing) and their radii of rule C at `WAKE_CORE` (`bound_core`); the
-    strips of each lifting part and the rings."""
+    chordwise segments of the last strip of the strut on its free side: the last ring row of
+    the lattice, which the foot snap of design 19.23, rule F, puts on the cambered foil at more
+    than one z) and of the foil on the plane y = 0 (the junction station): the z range of their
+    middles, the x of their ends (the chordwise nodes of the two lines, increasing) and their
+    radii of rule C at `WAKE_CORE` (`bound_core`); the strips of each lifting part and the
+    rings."""
     lay = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S)).layout
     geometry = lay.geometry({})
     _, radius = bound_core(geometry.corners, lay.ring_part, lay.te_ring, geometry.seg_start,
@@ -948,8 +950,9 @@ def _junction_line(
                            WAKE_CORE)
     middle = 0.5 * (geometry.seg_start + geometry.seg_end)
     seg_part = np.asarray(lay.ring_part)[lay.seg_plus]
-    on_strut = seg_part == lay.part_names.index(strut)
-    foot = on_strut & (middle[:, 2] > middle[on_strut, 2].max() - 1e-9)
+    last_strip = int(np.flatnonzero(lay.strip_part == lay.part_names.index(strut)).max())
+    foot = (lay.seg_chordwise & (lay.seg_strip == last_strip)
+            & (lay.seg_strip_other < 0))
     line = (seg_part == lay.part_names.index(foil)) & (np.abs(middle[:, 1]) < 1e-9)
     part = getattr(vessel.parts, strut)
 

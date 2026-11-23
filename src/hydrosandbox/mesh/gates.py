@@ -113,9 +113,12 @@ class GateResult:
 
 @dataclass(frozen=True)
 class GateReport:
-    """The results of all gates of a mesh."""
+    """The results of all gates of a mesh. `junctions` holds one text for each junction record
+    and for each junction note of the mesh (design 19.23, rule F: `Mesh.junctions` and
+    `Mesh.junction_notes` are the data; the report tells them)."""
 
     results: tuple[GateResult, ...]
+    junctions: tuple[str, ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -135,11 +138,17 @@ class GateReport:
         widths = [max(len(row[k]) for row in rows) for k in range(5)]
         lines = ["  ".join(v.ljust(w) for v, w in zip(row, widths)).rstrip() for row in rows]
         lines += [f"{r.name} {r.part}: {r.message}" for r in self.failed()]
+        lines += [f"junction: {text}" for text in self.junctions]
         return "\n".join(lines)
 
     def document(self) -> dict[str, Any]:
-        """The report as a plain dictionary: `passed` and the list of `results`."""
-        return {"passed": self.passed, "results": [asdict(result) for result in self.results]}
+        """The report as a plain dictionary: `passed`, the list of `results` and the list of
+        `junctions`."""
+        return {
+            "passed": self.passed,
+            "results": [asdict(result) for result in self.results],
+            "junctions": list(self.junctions),
+        }
 
 
 # Ring sizes
