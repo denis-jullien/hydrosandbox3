@@ -120,7 +120,10 @@ class Layout:
       1 (i + 1) of each strip. `seg_line` (M,): the node line of a chordwise segment, -1 for a
       leading segment.
     - `junction_line` (J, 2): for each record of `Mesh.junctions`, in its order, the node line
-      of the junction end of part A and the node line of part B that the end is on.
+      of the junction end of part A and the node line of part B that the end is on. There is
+      one row for each unordered pair of node lines: the first record of the pair gives it (an
+      L junction, where the end of each part is on the end line of the other, has two records
+      and one row; ruling R14). So `junction_wake` sees one junction for one line.
     - `joint_signals`: the joint signals of the frame tree. `frames`: the frame tree.
 
     The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
@@ -306,13 +309,16 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
     chordwise = np.arange(len(seg_minus)) >= len(ring_index)
     # A chordwise segment with a `-` ring is between two neighbour strips.
     between = chordwise & (seg_minus >= 0)
-    junction_line = [
-        (
+    # One row for each unordered pair of node lines: at an L junction the end of each part is on
+    # the end line of the other, and the mesh gives two records for one line (ruling R14).
+    junction_line: list[tuple[int, int]] = []
+    for item in mesh.junctions:
+        pair = (
             first_line[item.part] + item.end * span_count[item.part],
             first_line[item.other] + item.line,
         )
-        for item in mesh.junctions
-    ]
+        if pair not in junction_line and pair[::-1] not in junction_line:
+            junction_line.append(pair)
     return Layout(
         part_names=tuple(part.name for part in parts),
         ring_part=joined_ints("part"),

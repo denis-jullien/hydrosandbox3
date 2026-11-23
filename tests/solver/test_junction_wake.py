@@ -159,6 +159,36 @@ def test_layout_lines():
     assert geo.te_nodes[strip, side, 1] == pytest.approx(0.0, abs=1e-12)
 
 
+def test_l_junction_has_one_line_and_one_patch():
+    # The strut at the foil tip (y 0.4 m): the end of each part is on the end line of the other.
+    # The mesh keeps the two records; the layout keeps one row (ruling R14), so the patch is made
+    # one time. The foil segment is on the last node line of the foil, where a chordwise segment
+    # runs front to aft (on the middle line of the T: aft to front), so the weight has the other
+    # sign and the same size.
+    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, strut_y_m=0.4,
+                       foil_strips=16, strut_strips=8)
+    assert len(mesh.junctions) == 2
+    lay = layout(vessel, mesh)
+    np.testing.assert_array_equal(lay.junction_line, [[16, 16 + 1 + 8]])
+    wake = junction_wake(lay, lay.geometry())
+    assert len(wake.patch_strip) == 1 and len(wake.seg_index) == 1
+    np.testing.assert_array_equal(wake.patch_strip, [_strips(lay, "strut")[-1]])
+    tee_wake = junction_wake(*_tee(foil_chord_m=0.14, strut_x_m=-0.01))
+    assert wake.seg_weight[0] == pytest.approx(-tee_wake.seg_weight[0], abs=1e-12)
+
+
+def test_l_junction_strut_behind_patches_one_foil_strip():
+    vessel, mesh = tee(0.0, strut_chord_m=0.13, strut_y_m=0.4, foil_strips=16, strut_strips=8)
+    lay = layout(vessel, mesh)
+    assert len(lay.junction_line) == 1
+    wake = junction_wake(lay, lay.geometry())
+    last = int(_strips(lay, "foil")[-1])
+    np.testing.assert_array_equal(wake.patch_strip, [last])
+    np.testing.assert_array_equal(wake.seg_strip, [last])
+    np.testing.assert_array_equal(wake.lead[last, 1], _aft(lay, lay.geometry(),
+                                                           int(_strips(lay, "strut")[-1]), 1))
+
+
 def test_no_junction():
     lay = layout(*lone_wing(8))
     assert lay.junction_line.shape == (0, 2)
