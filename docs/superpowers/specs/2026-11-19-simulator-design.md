@@ -3035,3 +3035,241 @@ Limits and what is not covered.
   derived.
 - The wake rule in a free wake (stage 2b, particles) is not designed: the rows next to a
   junction must keep the common line while they are rings.
+
+### 19.24 Results of 19.23 (2026-11-23)
+
+The plan `docs/superpowers/plans/2026-11-23-junction-wake.md` built 19.23 in six tasks on the
+branch `junction-wake`: rule D (`9dac1a0`), rule F (`7569d1e`, fix round `0338d08`), the geometry
+of rule E (`a308df2`, fix round `cad40fc`), rule E in the captive solve and the loads
+(`8108ea8`), rule E in the march (`20997ff`), and record item 13 with the texts (this section).
+Sections 19.1 to 19.23 are not changed; this section gives each place where the build differs
+from 19.23. The scripts and logs of the last task are in
+`~/claude-scratch/2026-11-23/junction-wake-sdd/task6/` (not in the repository); the ledger of the
+run is `.superpowers/sdd/2026-11-23-junction-wake/progress.md`.
+
+**The record made again.** `pixi run validate-2a --record --items junction_wake --workers 12`:
+3657 s, 60 cases, none failed (the sum of the case times is 42502 s; a march of the 64/32 x 8 T
+takes up to 2831 s, of the 64/32 x 4 T about 1070 s, under a load average of about 18). In
+parallel, from 1085 s after its start, the items 1 to 5 and 8 to 12 with `--workers 8`: 2851 s,
+none failed. Then `pixi run -e crosscheck crosscheck-ptera` (item 7, 248 s) and item 6 alone with
+`--items craft --workers 1` (11 s, load average 3.5 at the start). All in all 4053 s of wall time
+(these times are not in the record).
+
+**Record item 13** (the T of 19.23 with no gap; captive and the end of a march of 0.7 s; surge 6,
+heave 0.2, sway 0.5 m/s; dFz in N; the strut Fy and Fz and the sum of cause 1 are of the captive
+case with the sway; the prototype column is the captive far field of the table of 19.23):
+
+| Shape | Mesh | Captive, far field | Prototype | Captive, loads | March, loads | March minus captive | Strut Fy | Strut Fz | Sum of cause 1 (m^2/s) |
+|---|---|---|---|---|---|---|---|---|---|
+| equal chords, flat | 16/8 x 4 | -5.85 | -5.85 | -6.57 | -6.59 | -0.01 | -307.1 | -0.03 | -0.0275 |
+|  | 32/16 x 4 | -5.90 | -5.90 | -6.81 | -6.84 | -0.03 | -309.6 | +0.01 | -0.0140 |
+|  | 64/32 x 4 | -5.64 | -5.64 | -6.75 | -6.79 | -0.03 | -310.8 | +0.02 | -0.0068 |
+|  | 64/32 x 8 | -6.40 | -6.40 | -7.28 | -6.70 | +0.58 | -310.3 | +0.05 | -0.0077 |
+| strut 30 mm ahead, flat | 16/8 x 4 | -4.03 | -4.03 | -5.59 | -5.82 | -0.23 | -310.3 | -0.02 | -0.0337 |
+|  | 32/16 x 4 | -3.87 | -3.87 | -5.52 | -5.77 | -0.25 | -312.8 | +0.01 | -0.0289 |
+|  | 64/32 x 4 | -3.95 | -3.95 | -5.37 | -5.56 | -0.19 | -314.0 | +0.02 | -0.0255 |
+|  | 64/32 x 8 | -4.40 | -4.40 | -5.91 | -5.93 | -0.02 | -313.4 | +0.06 | -0.0282 |
+| strut 30 mm ahead, NACA 4412 | 16/8 x 4 | -3.66 | -3.52 | -5.21 | -5.41 | -0.20 | -316.3 | +0.10 | -0.0331 |
+|  | 32/16 x 4 | -3.59 | -3.53 | -5.43 | -5.65 | -0.22 | -318.8 | +0.15 | -0.0278 |
+|  | 64/32 x 4 | -3.78 | -3.82 | -6.01 | -6.12 | -0.12 | -318.4 | +0.40 | -0.0237 |
+|  | 64/32 x 8 | -4.11 | -4.21 | -5.82 | -5.89 | -0.08 | -319.5 | +0.20 | -0.0274 |
+| strut 30 mm behind, flat | 16/8 x 4 | -7.61 | -7.61 | -8.04 | -8.14 | -0.10 | -364.6 | -0.77 | -0.0348 |
+|  | 32/16 x 4 | -7.96 | -7.96 | -8.24 | -8.29 | -0.05 | -365.6 | -0.84 | -0.0192 |
+|  | 64/32 x 4 | -8.21 | -8.21 | -8.36 | -8.41 | -0.05 | -366.7 | -0.85 | -0.0115 |
+|  | 64/32 x 8 | -8.78 | -8.78 | -9.24 | -8.64 | +0.61 | -365.7 | -1.05 | -0.0078 |
+| strut 30 mm behind, NACA 4412 | 16/8 x 4 | -7.55 | -7.59 | -7.98 | -8.10 | -0.12 | -370.6 | -0.69 | -0.0333 |
+|  | 32/16 x 4 | -7.78 | -7.93 | -8.09 | -8.17 | -0.09 | -370.2 | -0.63 | -0.0175 |
+|  | 64/32 x 4 | -7.70 | -8.07 | -8.09 | -8.20 | -0.11 | -368.7 | -0.27 | -0.0093 |
+|  | 64/32 x 8 | -8.55 | -8.64 | -9.09 | -8.28 | +0.81 | -371.8 | -0.82 | -0.0081 |
+
+The three bands (1.5 N, hard, no source):
+
+| Shape | Band 1: captive far field, largest minus smallest | Band 2: march minus captive (loads), largest (mesh) | Band 3: march, largest minus smallest |
+|---|---|---|---|
+| equal chords, flat | 0.76 | 0.58 (64/32 x 8) | 0.25 |
+| strut 30 mm ahead, flat | 0.53 | 0.25 (32/16 x 4) | 0.37 |
+| strut 30 mm ahead, NACA 4412 | 0.52 | 0.22 (32/16 x 4) | 0.71 |
+| strut 30 mm behind, flat | 1.16 | 0.61 (64/32 x 8) | 0.50 |
+| strut 30 mm behind, NACA 4412 | 1.00 | 0.81 (64/32 x 8) | 0.18 |
+
+Each band holds for each shape (prototype: band 1 0.5 to 1.2 N, band 2 up to 0.9 N, band 3 0.3
+to 0.6 N; the code of 7ca881a: band 1 3.0 N with the strut ahead, band 2 up to 3.3 N and band 3
+3.0 N with equal chords). `tests/validation/test_junction.py` checks the three bands on the
+record (15 tests). What the tables show in addition:
+
+- The flat shapes give the prototype far field within 0.01 N on each mesh. The NACA 4412 shapes
+  differ from the prototype by up to 0.37 N (strut behind, 64/32 x 4): the snap of the code (R7
+  to R10 below) is not that of the prototype.
+- The 64/32 x 8 meshes fail the gate `step_ratio` on the two parts (a ring of 12.5 mm against a
+  path of 30 mm in one step; 19.3), and on that mesh the march is farthest from the captive
+  solve for three of the five shapes (0.58 to 0.81 N). The other meshes pass all gates.
+- The sum of cause 1 is -0.0275, -0.0140, -0.0068 m^2/s with equal chords on the first three
+  meshes, as 19.23 gives, and -0.0077 at 64/32 x 8. With the strut behind it falls in the same
+  way; with the strut ahead it does not fall (-0.024 to -0.034 m^2/s on the four meshes; the
+  cause is not measured). It has no band.
+- The strut Fy at the sway moves by at most 3.7 N (1.2 %, strut ahead, flat) over the four
+  meshes; the strut Fz stays below 1.1 N in size.
+- No march has a health line.
+
+**The reference boat and the MiniPOC** (default plans, `wake_core` 1).
+
+Reference boat, captive, surge 6 m/s, sway 0.5 m/s, the change of the total Fz with the sway (N;
+x2 and x4: `least_strips` 32 and 64 on the two foils, 16 and 32 on the two struts; x4 is the plan
+"fine" of item 12b). The loads at the default plan and at x4 are in record item 12b (also in the
+record of `13bf745`); the far field and x2 are not in the record (the probe `boat_dfz.py`, run on
+the code of `13bf745` in a work tree and on this code, `boat_dfz_13bf745.log` and
+`boat_dfz_now.log`):
+
+| Plan | Far field, 13bf745 | Far field, now | Loads, 13bf745 | Loads, now | Elevator Fz at the sway, 13bf745 | now |
+|---|---|---|---|---|---|---|
+| default (160 rings) | +0.12 | -0.95 | -1.32 | -2.93 | 79.70 | 77.73 |
+| x2 (320 rings) | +3.66 | +5.43 | +1.56 | +3.85 | 84.34 | 84.81 |
+| x4 (640 rings) | -0.95 | +3.04 | -5.55 | +3.21 | 83.15 | 83.58 |
+
+The boat does not converge as the T does: the far field moves by 6.4 N over the three plans
+(4.6 N before), the loads by 6.8 N (7.1 N before). This is the limit "cause 2 is general" of
+19.23: the elevator is at the z of the front foil, in its wake, and the wake core is the only
+guard there. At the default plan rule E moves the elevator Fz from 80.34 N to 77.73 N (-3.2 %;
+the record of `cad40fc`, before rule E, against now): the start of the wake of the strut foot
+moved 30.6 mm (4.4 mm across the flow), and the elevator is in the wake of the junction. With no
+sway nothing changes (the strut has no circulation). The front strut side force converges now
+(item 12c, sway 0.5 m/s: -306.77, -312.09, -313.71 and -313.80 N at 4, 8, 16 and 32 strips on the
+struts; before -301.86, -305.26, -303.70 and -301.27 N): the default of 8 strips is -0.54 % from
+32 strips (was +1.32 %). At the plan "fine" the strut Fy is -319.04 N (was -300.95 N, +6.0 %).
+
+MiniPOC (item 6, captive, incidence 2 degrees, no sway): front strut Fy 21.66 N in the record of
+`13bf745`, 21.51 N after rule F, 23.27 N now (+8.2 % for rule E); front strut Fz -7.97, -7.89 and
+-8.53 N; elevator Fz -11.29, -11.32 and -10.95 N (-3.3 % for rule E); total Fz -1552.91 to
+-1553.25 N, total My 68.67 to 69.25 N m. The cause: the front struts end about 40 mm behind the
+trailing edge of the front foil, so the wake of the two foil strips at each strut now starts
+40.4 mm farther aft, on the strut foot line. That change of the wake start gives +1.56 N of the
++1.77 N of strut Fy; the path weights give +0.20 N (the review of Task 4, not in the record; the
+report of that task gave another cause, which is wrong). The step time is 146.3 ms (MiniPOC) and
+85.3 ms (kitefoil), one worker, load average 3.5 (was 149.7 and 88.1 ms; a step time is a state
+of the machine, 19.20).
+
+**The other record items against the record of `13bf745`** (the commit before the plan; numbers
+that are in the two files; the step times and their conditions are left out; the script
+`compare.py`, `compare.log`). The record of the last commit before this task (`20997ff`) is the
+same as the new record in each item but item 7 (the cross-check was not made again before) and
+the step times of item 6.
+
+| Item | Numbers changed | Largest relative change (value with a size of 1e-3 or more) | Cause |
+|---|---|---|---|
+| 1 resolution | 20 of 30 | 9.4e-2: heave phase at N 8, 0.0896 to 0.0812 deg; amplitudes 6.6e-4 or less | rule D |
+| 2 camber | 10 of 22 | 2.1e-1: heave phase at N 8, 0.0780 to 0.0616 deg; amplitudes 4.8e-4 or less | rule D |
+| 3a te_fraction | 30 of 63 | 2.1e-3 (3.3e-2 on a value of 3.4e-5) | rule D |
+| 3b first_order | 12 of 12 | 2.6e-3 | rule D |
+| 4 step_ratio | 6 of 9 | 1.2e-3 | rule D |
+| 5 flap | 0 of 45 | 0 | |
+| 6 craft | 50 of 78 | MiniPOC front strut Mx 1.896 to 2.329 N m (0.23), Fy +7.4 %; the rudder Fz goes from -0.003 to +0.016 N; kitefoil 0 | rules E, F |
+| 7 crosscheck | 44 of 116 | 1.3e-2 on the differences against Ptera (the induced drag at the end, 0.01211 to 0.01195); heave amplitudes 3.7e-4 | rule D |
+| 8 default_wake | 9 of 15 | 6.5e-3: total My with the wake of 2 spans; default wake against captive: elevator +1.12 % to +1.31 %, My -2.65 % to -3.21 % | rule D |
+| 9 wake_crossing | 13 of 27 | 0.19: elevator, `wake_core` 0, largest one-step difference 71.50 to 57.80 N (steps above 2 %: 14 to 12); with the core 0.374 to 0.373 N; one health line added (R11) | rule D, R11 |
+| 10 spanwise | 0 of 16 | 0 | |
+| 11 layout | 49 of 280 (MiniPOC only) | 8.5e-2: MiniPOC, `wake_core` 0, saved plan, My 66.11 to 71.74 N m; with the core: Fx +5.9 %, drag -4.2 %, My +3.7 % from 8 times finer | rules E, F |
+| 12 junction | 2003 of 2899 | rule C: boat fine plan, sway 0.5, front strut Fy -300.95 to -319.04 N; the controls with no core change by up to 35 times (front foil Fz -679 to -12933 N, default plan) | rules E, F |
+| 13 junction_wake | new | | |
+
+No band of stage 2a changed state: `pixi run test-validation` passes as at `13bf745` (where it
+had 24 tests and no item 13). In item 12 the force-check part changes in 11 cases (for example
+"unequal", 2 mm, no junction core: foil to strut): the snap closes the gaps of 12a.
+
+**README numbers outside the record, measured again** (the probe `readme_numbers.py`, this code,
+not in the record): the oscillating bands, 8 x 16 against 16 x 16, heave +0.528 % to +0.521 % and
+-0.100 % to -0.104 %, pitch +0.505 % to +0.498 % and -0.085 % to -0.088 %; 4 x 16, heave +1.764 %
+to +1.746 % and -0.219 % to -0.228 %, pitch +1.639 % to +1.621 % and -0.212 % to -0.221 %; the
+2-D Sears band at k 0.25 +1.05 % to +1.04 %; the other 2-D rows and the Wagner row do not change
+at the decimals of the table. A wake twice as long (2.33 m) on the 8 x 16 heave case: +0.34 % of
+the force along x (no change), +0.10 % of the lift (was +0.11 %). The one-step difference of the
+elevator Fz when the first wake rows reach it (item 9 case, 0.10 to 0.14 s): 19.148 N at 0.120 s
+(was 18.605 N), equal to 10 decimals with `wake_core` 0. The step time of the reference boat in
+a march of 100 steps with sway: 145.9 ms (was 141 ms; `boat_step.py`). The strut Fy of the flat
+T at a gap of 2 and 4 mm is now that of no gap, -307.096 N (the snap); at 5 mm, a free tip,
+-270.786 N (`gap_fy.py`; before the snap -301.970, -297.128 and -270.786 N).
+
+**Differences from 19.23** (rulings of the controller in the run; the ledger
+`.superpowers/sdd/2026-11-23-junction-wake/progress.md` gives each with its reason and its cost
+if wrong).
+
+- R7, rule F: the ring nodes of the end row are made from the moved nodes and then also move
+  along the span direction of their line onto the node grid of the other part. 19.23 says only
+  "the ring nodes ... are made again from the moved nodes". Without this the ring nodes of the
+  foot were 0.23 to 1.23 mm off the cambered foil (a quarter panel aft on the straight line
+  between two snapped nodes), and the gate `junction_clearance` failed on the two front struts
+  of the MiniPOC and on the reference boat with 5 chordwise rings on the front foil.
+- R8, rule F: the rows between the junction end and the nearest hard point of the strip layout
+  move with the end, in proportion to their distance from that hard point, so the strips of that
+  segment keep one width (19.13). With the move on the end row only, the end strip of the front
+  strut of the reference boat was 4.34 mm longer and the gate `ring_aspect` failed at dt 2 and
+  2.5 ms (4.161 and 4.052 against 4.04); now 3.875 and 3.802.
+- R9, rule F: when a node line of the other part is within `JUNCTION_FRACTION` of the end chord
+  of each end node that has a crossing, each end node then moves to the nearest point of that
+  line (the weld), and the mesh makes the record; else the note "beside the node lines". The
+  mesh guard `JUNCTION_LINE_TOLERANCE` of the plan is not made. Reason: the front struts of the
+  MiniPOC were 0.259 mm beside the foil node line, so a fixed tolerance kept rule E off the
+  MiniPOC, and 19.23, cause 2 says a fixed distance must be 0. Cost: a strut leans by up to
+  5 % of its end chord over its last segment (MiniPOC front struts: 0.707 mm in all).
+- R10, rule F: the aft corner of the trailing-edge ring of the end row (the ring node aft of
+  the trailing edge) is not snapped. It stays on the line of the last panel through the
+  trailing-edge node (the same principle as rule D). With it snapped, the bound side of that
+  ring was 0.29 mm off its ring: front strut Fz -415 N on the reference boat. So the path of
+  rule E starts a fraction of a millimetre off the foil; the core of the path covers it.
+- R11: a simulator built with `wake_core` 0 on a mesh with junction records gives one health
+  line on each captive and prescribed result: "wake_core 0 with a junction (<part> on
+  <other>[, ...]): the loads at the junction have no core and are not valid (design 19.23)".
+  The loads are computed as before (no refusal). 19.23 has no rule for this case; with no core
+  a snapped foot on a cambered foil gives very large loads (reference boat front foil Fz -679 to
+  -12845 N at the snap, force check 1036 %).
+- R12: "the mesh report says it" (19.23, limits) is made so: `GateReport.table()` ends with one
+  line for each junction record (part, end, other part, node line, move in mm) and each
+  junction note. `Mesh.junctions` and `Mesh.junction_notes` hold the data.
+- R14, rule E: an L junction (the end of A on an end line of B and the end of B on an end line
+  of A) is one junction: `Layout.junction_line` keeps one row for each unordered pair of node
+  lines, so the patch and the path weights are made once.
+- Interface: `loads` and `solve_steady` take `patch_core_m` (the radii of the path pieces);
+  `loads` refuses a patch with a wake core and no `patch_core_m`; `free_stream_force` and
+  `force_check_differences` take the start corners of the wake (`lead`); the force check reads
+  them in each multi-part case (a change at round-off where there is no patch). A step of the
+  march with `nu[0] <= 0` also gets `junction_wake`, with the aft corners at the trailing-edge
+  nodes.
+- The bands of item 13 hold for each shape and mesh (above); no band and no code was changed
+  for them.
+
+**Tests.** New: the three bands of item 13 on the record (`tests/validation/test_junction.py`,
+15 tests, `validation_slow`); the jobs of item 13, the sign of the sum of cause 1 (-0.0275 m^2/s
+at 16 / 8 x 4) and the band arithmetic (`tests/validation/test_reference_script.py`); `tee` (the
+test helper and the copy of the record script) takes `chordwise`, and the test that the two give
+the same lattice has a case with 8 chordwise rings. `pixi run
+test-validation`: 46 passed (no band has a mark); `pixi run test`: 829 passed, 1 skipped; `pixi
+run test-cad`: 55 passed; lint and typecheck: no error.
+
+**Not done, and limits** (the limits of 19.23 with what the run adds).
+
+- The bands of item 13 and the prototype are of one T at one state (surge 6 m/s, heave 0.2 m/s,
+  sway 0.5 m/s). The bands and the limit of 1.5 N have no source.
+- A junction end beside the node lines of the other part (farther than `JUNCTION_FRACTION` of
+  its end chord after the snap), a junction end with no lattice of another part under it, and a
+  junction of two parts on different frames get no record and so no rule E; the gate report
+  table and `Mesh.junction_notes` say it (R12). Two frames: the snap moves the nodes, there is
+  no weld. Not tested with a load case.
+- Cause 2 is general: a wake of one part that passes near the rings of another part (the
+  elevator of the reference boat in the wake of the front foil) has no exact place; the wake
+  core of 19.15 is the only guard there. The reference boat shows it (above).
+- The mechanism of cause 2 is measured, not derived.
+- The wake rule in a free wake (stage 2b, particles) is not designed: the rows next to a
+  junction must keep the common line while they are rings.
+- A strip that gets a patch on its two sides (a junction on each side line of one strip) is not
+  handled: the patch of a side starts from the aft corner of the strip as built, so the two
+  patches leave a closed loop. No craft of the repository has it, and no check refuses it.
+- No gate compares the moved rings with the stored normals: the normals stay (rule F), and a
+  weld of 4 mm turns a ring by 0.51 degrees against its normal (the probe of the review of
+  Task 2; not in the record).
+- `Junction`, the type of the records of `Mesh.junctions`, is in the public signature of `Mesh`
+  but not exported from `hydrosandbox`.
+- The L junction (R14) is tested at the +y tip of the foil only; the -y tip is not tested.
+- With no core at a snapped foot on a cambered foil (`wake_core` 0, or `junction_core` 0 of the
+  record script) the loads are very large and not valid (record item 12b); the health line of
+  R11 is the only message, and the "no junction core" control has no public setting.
+- The weld leans the last segment of a strut by up to 5 % of its end chord (R9).
+- Not done in this run: the code minors of the ledger (they wait for the final review).

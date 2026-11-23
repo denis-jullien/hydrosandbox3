@@ -268,10 +268,66 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
 
 
+def test_item_13_runs_each_shape_and_mesh_captive_and_in_two_marches():
+    # Design 19.23, record item 13: five shapes, four meshes; for each a captive case (the two
+    # sways in one job) and a march for each sway.
+    from scripts import validate_stage2a as script
+
+    shapes = ("equal", "ahead_flat", "ahead_4412", "behind_flat", "behind_4412")
+    assert tuple(script.JUNCTION_WAKE_SHAPES) == shapes
+    assert script.JUNCTION_WAKE_MESHES == ((16, 8, 4), (32, 16, 4), (64, 32, 4), (64, 32, 8))
+    jobs = {key: (function, args)
+            for key, function, args in script.record_jobs(["junction_wake"])}
+    for shape in shapes:
+        for mesh in ("16_8_4", "32_16_4", "64_32_4", "64_32_8"):
+            assert jobs["junction_wake", shape, mesh, "captive"] == (
+                script.junction_wake_captive, (shape, mesh))
+            for sway in ("0", "0.5"):
+                assert jobs["junction_wake", shape, mesh, "march", sway] == (
+                    script.junction_wake_march, (shape, mesh, sway))
+    assert len(jobs) == 5 * 4 * 3
+
+
+def test_the_sum_of_cause_1_has_the_sign_of_design_19_23():
+    # Design 19.23, cause 1: equal chords, 16 / 8 x 4, captive with a sway of 0.5 m/s: the strut
+    # foot strip plus the jump of the foil across the junction line is -0.0275 m^2/s (the strut
+    # foot has -0.119). With no sway the strut has no circulation and the sum is 0.
+    from scripts import validate_stage2a as script
+
+    case = script.junction_wake_captive("equal", "16_8_4")
+    assert case["0.5"]["junction_sum_m2s"] == pytest.approx(-0.0275, abs=5e-5)
+    assert case["0"]["junction_sum_m2s"] == pytest.approx(0.0, abs=1e-12)
+    assert case["0.5"]["patch_triangles"] == 0
+
+
+def test_the_bands_of_item_13_are_read_from_the_dfz_of_the_record():
+    # The three bands of design 19.23 from a record item with two meshes of one shape.
+    from scripts import validate_stage2a as script
+
+    def case(far: tuple[float, float], loads: tuple[float, float],
+             march: tuple[float, float]) -> dict[str, Any]:
+        def wrench(fz: float) -> list[float]:
+            return [0.0, 0.0, fz, 0.0, 0.0, 0.0]
+        return {"captive": {sway: {"far_field_fz_n": f, "total": wrench(n),
+                                   "strut": [0.0, -300.0, -0.5, 0.0, 0.0, 0.0],
+                                   "junction_sum_m2s": -0.01}
+                            for sway, f, n in zip(("0", "0.5"), far, loads, strict=True)},
+                "march": {sway: {"total": wrench(m)}
+                          for sway, m in zip(("0", "0.5"), march, strict=True)}}
+
+    item = {"equal": {"16_8_4": case((-200.0, -206.0), (-201.0, -207.5), (-201.0, -207.0)),
+                      "32_16_4": case((-200.0, -205.0), (-201.0, -207.0), (-201.0, -209.0))}}
+    bands = script.junction_wake_bands(item)["equal"]
+    assert bands["band_1"] == pytest.approx(1.0)
+    assert bands["band_2"] == ("32_16_4", pytest.approx(2.0))
+    assert bands["band_3"] == pytest.approx(2.0)
+
+
 @pytest.mark.parametrize("gap_m, keywords", [
     (0.002, {}), (0.002, {"foil_chord_m": 0.14, "strut_chord_m": 0.1, "strut_x_m": -0.01}),
     (0.0, {"foil_chord_m": 0.14, "strut_x_m": -0.01, "foil_airfoil": "4412",
-           "strut_end_z_m": 0.444, "strut_y_m": 0.003, "foil_strips": 32, "strut_strips": 16})])
+           "strut_end_z_m": 0.444, "strut_y_m": 0.003, "foil_strips": 32, "strut_strips": 16,
+           "chordwise": 8})])
 def test_the_tee_of_the_record_script_is_the_tee_of_the_tests(gap_m, keywords):
     # Item 12a makes its own T (the script does not import from `tests`): the lattice corners of
     # each part are equal to those of `helpers.tee` (the flat T, the "unequal" T and a cambered T

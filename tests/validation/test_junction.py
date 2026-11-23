@@ -3,9 +3,13 @@ with a gap of 2 mm against no gap (rule C), the side force of the front strut of
 boat with sway against the strip count of the struts (rule B), the sum of the "unequal" T
 with a gap of 2 mm against no gap (rule C), and a wing between two tip plates against the
 end-plate value of `hoerner1965` (rule C in the narrow form, design 19.19). Record item 12 gives
-the same cases with more values."""
+the same cases with more values. The wakes at a junction (design 19.23, rules D, E and F): the
+march against the captive solve and the far field on the T with unequal trailing edges, and the
+three bands of record item 13 on the values of the record."""
 
 import functools
+import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -156,6 +160,60 @@ def test_march_end_agrees_with_captive_unequal_chords(shape):
     for foil_strips, strut_strips in ((16, 8), (32, 16)):
         march, captive = _sway_dfz(foil_strips, strut_strips, shape)
         assert abs(march - captive) <= 1.5, (shape, foil_strips, strut_strips, march, captive)
+
+
+# Record item 13 (design 19.23): the three hard bands on the values of the record
+# `docs/validation/stage2a.json` (`pixi run validate-2a --record --items junction_wake`). The
+# limit of 1.5 N has no source (design 19.23). The record has five shapes and four meshes.
+ITEM_13_SHAPES = ("equal", "ahead_flat", "ahead_4412", "behind_flat", "behind_4412")
+ITEM_13_MESHES = ("16_8_4", "32_16_4", "64_32_4", "64_32_8")
+ITEM_13_BAND_N = 1.5
+
+
+@functools.cache
+def _item_13():
+    """For each shape of record item 13: the captive far-field dFz, the captive dFz from the
+    loads and the march-end dFz from the loads (N), one value for each mesh of
+    `ITEM_13_MESHES`."""
+    record = Path(__file__).parents[2] / "docs" / "validation" / "stage2a.json"
+    item = json.loads(record.read_text())["junction_wake"]
+    assert set(item) == set(ITEM_13_SHAPES)
+    values = {}
+    for shape in ITEM_13_SHAPES:
+        assert set(item[shape]) == set(ITEM_13_MESHES), shape
+        far, near, march = [], [], []
+        for mesh in ITEM_13_MESHES:
+            captive, marched = item[shape][mesh]["captive"], item[shape][mesh]["march"]
+            far.append(captive["0.5"]["far_field_fz_n"] - captive["0"]["far_field_fz_n"])
+            near.append(captive["0.5"]["total"][2] - captive["0"]["total"][2])
+            march.append(marched["0.5"]["total"][2] - marched["0"]["total"][2])
+        values[shape] = {"far": far, "loads": near, "march": march}
+    return values
+
+
+@pytest.mark.parametrize("shape", ITEM_13_SHAPES)
+def test_item_13_band_1_captive_far_field_converges(shape):
+    """Design 19.23, band 1: the largest minus the smallest captive far-field dFz over the four
+    meshes is not more than 1.5 N."""
+    far = _item_13()[shape]["far"]
+    assert max(far) - min(far) <= ITEM_13_BAND_N, far
+
+
+@pytest.mark.parametrize("shape", ITEM_13_SHAPES)
+def test_item_13_band_2_march_end_agrees_with_captive(shape):
+    """Design 19.23, band 2: on each mesh the march-end dFz is within 1.5 N of the captive dFz,
+    both from the loads."""
+    values = _item_13()[shape]
+    for mesh, near, march in zip(ITEM_13_MESHES, values["loads"], values["march"], strict=True):
+        assert abs(march - near) <= ITEM_13_BAND_N, (mesh, march, near)
+
+
+@pytest.mark.parametrize("shape", ITEM_13_SHAPES)
+def test_item_13_band_3_march_end_converges(shape):
+    """Design 19.23, band 3: the largest minus the smallest march-end dFz over the four meshes
+    is not more than 1.5 N."""
+    march = _item_13()[shape]["march"]
+    assert max(march) - min(march) <= ITEM_13_BAND_N, march
 
 
 def _front_strut_fy(least_strips=None):

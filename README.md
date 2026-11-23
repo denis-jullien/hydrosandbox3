@@ -79,31 +79,14 @@ saved craft.
 
 - `hs.Captive`: body velocities and joint and flap angles that are held. One steady solve with a
   straight wake along the onset flow (100 lattice spans long). A mapping of flight quantities is
-  a captive case with no angles. At a junction (`Mesh.junctions`) where the two trailing edges
-  are not at the same place, the wakes of the two parts start at one point, the aft corner on
-  the junction line that is farthest aft (design 19.23, rule E; `willis2006` §4.1: "one must
-  ensure that the dipole wakes align with the body discretization exactly"). The part that ends
-  ahead gets a patch of wake triangles from its aft corner along the ring corners of the other
-  part to that point, with the circulation of its trailing-edge ring. The path of the patch
-  counts in the net circulation of the bound segments of the other part that it covers, and a
-  path piece has the core of a trailing segment of its strip at the points of other parts. The
-  fields of the result list the wake rings and then the patch triangles. The front strut of the
-  reference boat ends 30 mm ahead of the front foil: at a sway of 0.5 m/s the front foil Fz
-  changes from -601.489 N to -600.997 N, the strut Fy from -311.302 N to -312.086 N, and the
-  elevator Fz from 80.336 N to 77.728 N (the elevator is in the wake of the junction). The march
-  of `hs.Prescribed` has rule E at each step: each wake row starts at the common point, and the
-  patch triangles have the circulation of the trailing-edge ring at that step (they are in the
-  matrix); the fields list the patch triangles of the last step after the wake rings. On the T
-  with unequal trailing edges (flat foil, 16/8 and 32/16 x 4, sway 0.5 m/s) the change of the
-  total Fz at the end of a march of 0.7 s is within 0.25 N of that of the captive solve (before
-  rule E in the march: up to 2.67 N).
+  a captive case with no angles. At a junction the wakes start as rule E says (below). The
+  fields of the result list the wake rings and then the patch triangles of rule E.
 - `hs.Prescribed`: the body velocities and the angles as laws in time (`hs.Hold`, `hs.Sine`,
   `hs.Step`, `hs.Samples`, or a number) for a duration, with an optional frozen gust
   (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step
   of `dt_s` (the time step of the mesh plan). The aft corners of the trailing-edge rings are on
-  their node lines: the trailing-edge node plus `te_fraction` times the part of the path of one
-  step along the side of the last panel, not less than 0 (design 19.23, rule D; the size is of
-  the source, the direction has no source).
+  their node lines (rule D, below). The fields list the wake rings and then the patch triangles
+  of the last step.
 
 The wake core (design 19.15). A wake segment has the solid-body vortex core of `walree1999` §5.2
 at the points of the other lifting parts: when such a point is nearer to the line of the segment
@@ -139,8 +122,9 @@ of each part on the other goes as 1 / gap. On the flat T of design 19.17 (sway 0
 junction core) the strut Fz was +104.43 N at a gap of 1 mm and +49.96 N at 2 mm, and the foil got
 the opposite force (record item 12a before the foot snap). The foot snap (design 19.23, rule F,
 below) now closes the gap of a junction end: the T with a gap has the mesh and the loads of the T
-with no gap (record item 12a). The rule: at the middle (the load point) of a chordwise bound segment,
-a bound segment of a ring of another lifting part has the solid-body core of the wake core. At the
+with no gap (record item 12a). The rule: at the middle (the load point) of a chordwise bound
+segment, a bound segment of a ring of another lifting part has the solid-body core of the wake
+core. At the
 load point of a leading (spanwise) segment no bound segment has a core. The radius of a segment is
 `delta_v / 2` times the size of its ring across the segment (the mean length of its two neighbour
 segments). A line that two rings of one part share takes the smaller value, and the aft segment
@@ -164,40 +148,90 @@ a bound segment) and gives two remedies with a source that were not weighed agai
 are the flat T with no gap, where the foot segments are on the junction segments of the foil and
 the lattice gives no velocity from one on the other, and the end-plate value of record item 12d.
 
+The wakes at a junction (design 19.23, rules D, E and F). With a sway, a sideways distance
+between the start of a trailing line at a junction and the ring edges of the other part acts as
+a strong vortex, and its effect doubles when the strip width is halved (design 19.23, causes 2
+and 3; `willis2006` §4.1: "one must ensure that the dipole wakes align with the body
+discretization exactly. If the wake does not align with the body discretization, the edge of the
+wake sheet next to the body will act as a strong vortex"). Three rules remove such distances:
+
+- Rule D, the aft corners of the march (all parts). Each aft corner of a trailing-edge ring is
+  on its own node line: the trailing-edge node plus `te_fraction` times the part of the path of
+  one step along the side of the last panel (from the front corner of the ring to the node), not
+  less than 0. The size is of `katz1991` §13.12 (0.2 to 0.3 of the path); the direction has no
+  source.
+- Rule F, the foot snap (in the mesh; see the strip layout in the Validation section). The end
+  of a junction end goes onto the lattice of the other part and onto one of its node lines.
+  `Mesh.junctions` holds a record of each such end; the gate report table lists the records and
+  the notes.
+- Rule E, one wake start at a junction (captive and march). A junction here is a record of
+  `Mesh.junctions`: a junction end of part A on a node line of part B, the two parts on one
+  frame. On the junction line the wakes of A and B start at one point, the aft corner (of the
+  trailing-edge rings on the line) that is farthest aft. A strip of the part that ends ahead of
+  that point, with a side on the line, gets its wake from the common point and a patch: wake
+  triangles from its other aft corner to the pieces of a path, from its own aft corner along the
+  ring corners of the other part to the common point, with the circulation of its trailing-edge
+  ring (in the matrix, as that ring). The path counts in the net circulation of the chordwise
+  bound segments of the other part that it covers (with the part of each segment that it
+  covers), and a path piece has the core of a trailing segment of its strip at the points of
+  other parts. With equal aft corners there is no patch and nothing changes. In the march each
+  wake row starts at the common point, and the patch has the circulation of the trailing-edge
+  ring at each step. The requirement is of `willis2006` §4.1; the form of the patch, of the path
+  weights and of the path core is of design 19.23 and has no other source.
+
+Record item 13 (five T shapes: equal chords, the strut trailing edge 30 mm ahead of and 30 mm
+behind that of the foil, flat and NACA 4412 foils; meshes 16/8, 32/16, 64/32 x 4 and 64/32 x 8;
+surge 6 m/s, heave 0.2 m/s, sway 0.5 m/s) has three hard bands of 1.5 N with no source, and each
+holds: over the four meshes the captive far-field change of the total Fz with the sway moves by
+0.52 to 1.16 N (the code before: 3.0 N with the strut ahead, design 19.23), the change at the
+end of a march of 0.7 s is within 0.81 N of the captive change from the loads (before: up to
+3.3 N with equal chords), and the march change moves by 0.18 to 0.71 N over the meshes (before:
+3.0 N with equal chords). The front strut of the reference boat ends 30 mm ahead of the front
+foil: at a sway of 0.5 m/s its patch is one triangle, the front foil Fz changes from -601.489 N
+to -600.997 N, the strut Fy from -311.302 N to -312.086 N, and the elevator Fz from 80.336 N to
+77.728 N (record item 12b; the elevator is in the wake of the junction: the start of the wake of
+the strut foot moved 30.6 mm). The front struts of the MiniPOC end about 40 mm behind the front
+foil, so the wake of the two foil strips at each strut now starts 40.4 mm farther aft, on the
+strut foot line: with no sway the front strut Fy is 23.27 N (21.51 N before rule E; record item
+6; 1.56 N of the change comes from the moved wake start, 0.20 N from the path weights, not in
+the record: design 19.24). Design 19.24 gives the tables of item 13 and what the reference boat
+gives with finer strips.
+
 The force check (design 19.19, decision 2; scale: design 19.20, correction 1; rule: design 19.21)
-is a diagnostic value for the record only. A captive case gets no health line from it, and no limit
-goes with it: `Simulator.captive` does not compute it. The record script (item 12) calls
+is a diagnostic value for the record only. A captive case gets no health line from it, and no
+limit goes with it: `Simulator.captive` does not compute it. The record script (item 12) calls
 `force_check_differences` after the loads of a captive solve with two or more lifting parts and no
 rotation rate. For each lifting part it compares the force of the part across the flow with its
 free-stream force: the Kutta-Joukowski force of the free stream on the circulation of its trailing
-edge (`katz1991` §3.11, Eq. 3.113, `F = rho Q_inf x Gamma` for a unit width, summed over the strips
-as in §8.1.3, Eq. 8.19). The difference of a part is divided by the sum over the parts of the sizes
-of their free-stream forces (this scale has no source; the size of the sum is not used, because the
-forces of the parts can cancel). The record keeps the largest part difference of each case of item
-12. The value is not a load and not a test of a junction, and it does not change a value. It is not
-exact for a part: the velocity that the other parts induce along the flow changes the force of a
-part. This difference is a real mutual force between two parts, it goes as the product of their
-circulations, and the scale goes as their sum: so the percent increases with the load, and it also
-increases when the distance between two parts is smaller. At the load level of record item 12
-(heave up to 0.42 m/s, sway up to 0.5 m/s) a false force pair at a junction gives a large value:
-with no junction core the reference boat with a sway of 0.5 m/s gives 1041.37 % (front foil: the
-foot of the front strut, snapped onto the cambered foil, is a fraction of a millimetre from the
-junction segments of the foil; before the foot snap 6.69 %, before rule E 1036.25 %), and the flat T with a gap of 2 mm
-gave 9.51 % (foil) before the snap and gives 0.21 % (strut) now (the snap closes the gap); with
-the core they give 0.29 % (0.50 % before rule E) and 0.22 % (record items 12a and 12b). At larger loads sound cases reach 1.0 % to 1.95 %, and a false pair can give less
-than these sound cases (not in the record; the probes of the final review,
+edge (`katz1991` §3.11, Eq. 3.113, `F = rho Q_inf x Gamma` for a unit width, summed over the
+strips as in §8.1.3, Eq. 8.19). The difference of a part is divided by the sum over the parts of
+the sizes of their free-stream forces (this scale has no source; the size of the sum is not used,
+because the forces of the parts can cancel). The record keeps the largest part difference of each
+case of item 12. The value is not a load and not a test of a junction, and it does not change a
+value. It is not exact for a part: the velocity that the other parts induce along the flow changes
+the force of a part. This difference is a real mutual force between two parts, it goes as the
+product of their circulations, and the scale goes as their sum: so the percent increases with the
+load, and it also increases when the distance between two parts is smaller. At the load level of
+record item 12 (heave up to 0.42 m/s, sway up to 0.5 m/s) a false force pair at a junction gives a
+large value: with no junction core the reference boat with a sway of 0.5 m/s gives 1041.37 %
+(front foil: the foot of the front strut, snapped onto the cambered foil, is a fraction of a
+millimetre from the junction segments of the foil; before the foot snap 6.69 %, before rule E
+1036.25 %), and the flat T with a gap of 2 mm gave 9.51 % (foil) before the snap and gives 0.21 %
+(strut) now (the snap closes the gap); with the core they give 0.29 % (0.50 % before rule E) and
+0.22 % (record items 12a and 12b). At larger loads sound cases reach 1.0 % to 1.95 %, and a false
+pair can give less than these sound cases (not in the record; the probes of the final review,
 `~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and `probe_check.log`): the
 MiniPOC (saved plan, rule C) at an incidence of 5 and 8 degrees with a sway of 1 m/s gives 1.01 %
-and 1.43 %, at 2 degrees with flaps of 0.25 rad and a sway of 1 m/s 1.49 %; the reference boat with
-flaps of 0.3 rad and a sway of 1 m/s 1.12 %; two foils one chord apart with no junction, heave 0.42
-and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false pair is there) at 5
-degrees with a sway of 0.5 m/s gives 0.79 %; on the MiniPOC the values with rule C (0.09 % to
-1.49 %) and with no junction core (0.79 % to 3.94 %) overlap. So a large value at a large incidence
-with a large sway is not by itself a defect. On the reference boat the value is a clear signal for
-`wake_core` 0 with a snapped foot (and on the flat T it was one for `wake_core` 0 with a gap,
-before the foot snap). On the MiniPOC it is not: with `wake_core` 0 and a sway
-of 0.5 m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is the value of a sound case
-at 5 degrees with a sway of 1 m/s (not in the record;
+and 1.43 %, at 2 degrees with flaps of 0.25 rad and a sway of 1 m/s 1.49 %; the reference boat
+with flaps of 0.3 rad and a sway of 1 m/s 1.12 %; two foils one chord apart with no junction,
+heave 0.42 and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false pair is
+there) at 5 degrees with a sway of 0.5 m/s gives 0.79 %; on the MiniPOC the values with rule C
+(0.09 % to 1.49 %) and with no junction core (0.79 % to 3.94 %) overlap. So a large value at a
+large incidence with a large sway is not by itself a defect. On the reference boat the value is a
+clear signal for `wake_core` 0 with a snapped foot (and on the flat T it was one for `wake_core` 0
+with a gap, before the foot snap). On the MiniPOC it is not: with `wake_core` 0 and a sway of 0.5
+m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is the value of a sound case at 5
+degrees with a sway of 1 m/s (not in the record;
 `~/claude-scratch/2026-11-23/narrow-core/final-rereview/probe_wake0.log`). It is a weak signal for
 the limit of rule C on a fine mesh (see the limits). It does not see the error of chordwise nodes
 that are not in line at a junction with no gap (design 19.18): the T cases of record item 12a with
@@ -241,11 +275,12 @@ What stage 2a is and is not:
   rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
 - No viscous effect: no friction drag and no stall. The drag is the induced drag only.
 - The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
-  oracle, not a real-time engine. A flow step of the reference boat (160 rings) takes about 0.14
-  s (a march of 100 steps with sway: 141 ms a step, 136 ms with the loads at `junction_core` 0;
-  not in the record, design 19.18); a step of the MiniPOC (216 rings) takes 149.7 ms (record
-  item 6; 143.0 ms in the record before is the state of the machine at that run, not the code:
-  design 19.20).
+  oracle, not a real-time engine. A flow step of the reference boat (160 rings) takes about
+  0.15 s (a march of 100 steps with a sway of 0.5 m/s: 145.9 ms a step, the best of two runs,
+  not in the record, the probe `~/claude-scratch/2026-11-23/junction-wake-sdd/task6/boat_step.py`;
+  141 ms in design 19.18); a step of the MiniPOC (216 rings) takes 146.3 ms and of the kitefoil
+  85.3 ms (record item 6, one worker, load average 3.5 at the start; a step time is a state of
+  the machine: design 19.20).
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
@@ -261,11 +296,12 @@ What stage 2a is and is not:
   amplitude of 158.8 N, at no step above 2 % of the amplitude; with `wake_core` 0, up to 57.8 N
   on 153.5 N at 12 of 201 steps; with a wake that does not reach the elevator, up to 0.27 N
   (record item 9; the 2 % is the measure of the record and has no source). When the first rows
-  of the wake reach the elevator (0.10 to 0.14 s) the load has steps of up to 18.6 N (18.605 N at
-  0.120 s), equal to 6 decimals with `wake_core` 0 (not in the record): the core does not
-  change this step. `walree1999` §5.2 finds this
-  "discontinuity" on entry of the aft foil into the wake sheet. `health` does not report a
-  spike.
+  of the wake reach the elevator (0.10 to 0.14 s) the load has one-step differences (the
+  measure of item 9) of up to 19.1 N (19.148 N at 0.120 s; 18.605 N in design 19.16, before design
+  19.23), equal to 10 decimals with `wake_core` 0 (not in the record; the probe
+  `~/claude-scratch/2026-11-23/junction-wake-sdd/task6/readme_numbers.py`): the core does not
+  change this step. `walree1999` §5.2 finds this "discontinuity" on entry of the aft foil into
+  the wake sheet. `health` does not report a spike.
 - The load of a part in the wake of another part, against the strip count. The wake of the front
   foil of the reference boat lies in the plane of the elevator. Captive at 6 m/s, with 8, 12, 16,
   20, 24, 32, 48 and 64 strips on the two foils (`least_strips`), the elevator Fz is 73.24, 74.64,
@@ -279,9 +315,10 @@ What stage 2a is and is not:
   make their trailing vortex lines coincide when they lie in the same plane; the strip layout
   does not do this (design 19.14).
 - The MiniPOC elevators (span 0.27 m) see the wake of the front foil with 4 of its strips (64.9 mm).
-  Their load at the saved plan is -11.32 N each (record item 6), and -11.65, -12.32 and -12.59 N
-  with strips 2, 4 and 8 times finer (not in the record, design 19.18, before the foot snap): the
-  saved plan is 10 % below. This is a result of the mesh of the front foil (design 19.17, measure 6): a larger
+  Their load at the saved plan is -10.95 N each (record item 6; -11.32 N before rule E of
+  design 19.23), and it was -11.65, -12.32 and -12.59 N with strips 2, 4 and 8 times finer (not
+  in the record, design 19.18, before the foot snap and rule E): the saved plan was 10 % below.
+  This is a result of the mesh of the front foil (design 19.17, measure 6): a larger
   `least_strips` on the front foil lowers the difference. The default does not change.
 - The wake of a part has no core on its own points. With strips of two widths on one part (the
   MiniPOC front foil: 6.8 mm end strips next to 64.9 mm) a collocation point of a narrow strip is
@@ -292,8 +329,41 @@ What stage 2a is and is not:
   8 + 8 strips it gives -609.88 N with `wake_core` 0 and -610.00 N with the core; 8 + 12 strips,
   -606.70 N and -604.31 N; 8 + 16 strips, -605.00 N and -602.87 N. With `tip_inset` 0.25 the core
   changes these values by less than 0.01 N (design 19.16).
-- The junction of a strut and a foil has the junction core (above) and no other model. The
-  limits of design 19.17:
+- The junction of a strut and a foil has the junction core, the foot snap and the wakes at a
+  junction (above) and no other model. The limits of design 19.23:
+  - All the numbers of design 19.23 and the bands of record item 13 are of one T at one state.
+    The reference boat shows that the far field of a craft with a part in the wake of another
+    part does not converge as the T does: captive, sway 0.5 m/s, the change of the total Fz
+    with the sway is -0.95, +5.43 and +3.04 N (far field) and -2.93, +3.85 and +3.21 N (loads)
+    at the default plan and with 2 and 4 times the strips on the foils and on the struts (the
+    loads at the default and the 4 times plan are in record item 12b; the rest is not in the
+    record, design 19.24). The cause is general (design 19.23, cause 2): a wake that passes near
+    the rings of another part (the elevator behind the front foil) has no exact place, and the
+    wake core is the only guard there. The mechanism of cause 2 is measured, not derived.
+  - A junction end that is beside the node lines of the other part after the snap (farther than
+    `JUNCTION_FRACTION` of its end chord), a junction end with no lattice of another part under
+    it, and a junction of two parts on different frames get no record and so no rule E. The
+    gate report table and `Mesh.junction_notes` say it. Not tested with a load case.
+  - The weld of rule F leans the last segment of a strut by up to 5 % of its end chord (the
+    MiniPOC front struts were 0.259 mm beside the node line of the foil). The ring node aft of
+    the trailing edge of the end row is not snapped: the path of rule E starts a fraction of a
+    millimetre off the other lattice, and the core of the path covers it. No gate compares the
+    moved rings with the normals, which stay (a weld of 4 mm turns a ring by about 0.5 degrees
+    against its normal; not in the record).
+  - A strip that gets a patch on its two sides (a junction on each side line of one strip) is
+    not handled: no craft of the repository has it, and nothing refuses it. An L junction (the
+    end of each part on an end line of the other) is one junction; it is tested at the +y tip of
+    a foil only. `Junction`, the type of the records of `Mesh.junctions`, is not exported from
+    `hydrosandbox`.
+  - With no core at a snapped foot on a cambered foil the loads are very large and not valid
+    (`wake_core` 0, or the loads at `junction_core` 0 of the record script, which has no public
+    setting; record item 12b, below). A simulator with `wake_core` 0 on a mesh with junction
+    records gives the health line of the wake core paragraph above, and computes the loads as
+    before.
+  - The wake rule of a free wake (stage 2b) is not designed: the rows next to a junction must
+    keep the common line while they are rings.
+
+  The limits of design 19.17:
   - The junction core needs a gap that is small against the pair radius: the part of the pair
     force that stays goes as (gap / radius) squared (on the flat T before the foot snap, pair
     radius 24.24 mm: 0.00158 at 1 mm and 0.00633 at 2 mm, against 0.00170 and 0.00681). The
@@ -303,17 +373,18 @@ What stage 2a is and is not:
     line; its foot moves down by 4.34 mm at most. At a sway of 0.5 m/s its Fz is +0.081 N with
     the core at the default plan and -0.054 N with 64 strips on the foils and 32 on the struts
     (before rule E +0.013 N and -0.106 N; before the snap +0.223 N and +3.796 N; record item
-    12b). With no junction core the snapped
-    foot is a fraction of a millimetre from the junction segments of the cambered foil: the
-    front strut Fz is -226.753 N and the front foil Fz -12932.800 N at the default plan (before
-    rule E -224.573 N and -12844.566 N; before the snap +70.859 N and -679.415 N). The snap needs the core (design 19.23).
+    12b). With no junction core the snapped foot is a fraction of a millimetre from the junction
+    segments of the cambered foil: the front strut Fz is -226.753 N and the front foil Fz
+    -12932.800 N at the default plan (before rule E -224.573 N and -12844.566 N; before the snap
+    +70.859 N and -679.415 N). The snap needs the core (design 19.23).
   - The sum of the strut Fz and the foil Fz. On the flat T its change with the sway differs
     between the core and no junction core by at most 0.059 N (record item 12a): there the
     chordwise nodes of the strut foot and of the foil junction line are in line. Record item 12a
     moves the strut of the flat T along x (+10 to -25 mm). With no gap, no junction core gives a
-    saw tooth with the period of one ring against the place of the strut (-9.924 N to -3.657 N)
-    and the core gives a smooth change (-7.214 N to -4.791 N); the two agree within 0.092 N where
-    the nodes are in line and differ by 0.351 N to 2.710 N where they are not. With no gap there
+    saw tooth with the period of one ring against the place of the strut (-9.188 N to -4.377 N;
+    -9.924 N to -3.657 N before design 19.23) and the core gives a smooth change (-6.690 N to
+    -6.380 N; -7.214 N to -4.791 N before); the two agree within 0.091 N where the nodes are in
+    line and differ by 0.347 N to 2.712 N where they are not. With no gap there
     is no force pair of the junction lines (the two lines are one line, and a load point on the
     line of a segment gets no velocity from it): the error of the code before the core comes
     from the bound segments of the other part that end on the junction line near a load point
@@ -322,11 +393,12 @@ What stage 2a is and is not:
     change of the sum is that of no gap at the same place (before the snap the core kept it
     within 0.283 N of that value and no junction core moved it by up to 9.464 N). On the
     reference boat the change of the sum of the front foil and front strut Fz with a sway of
-    0.5 m/s is -5.787 N with the core at the default plan and -4.045 N with 64 strips on the
-    foils and 32 on the struts (record item 12b; before the snap -5.783 N and -12.309 N, and
+    0.5 m/s is -5.226 N with the core at the default plan and -3.653 N with 64 strips on the
+    foils and 32 on the struts (record item 12b; before rule E -5.787 N and -4.045 N; before
+    the snap -5.783 N and -12.309 N, and
     -12.867 N with no junction core at the default plan). The value of the force check is a
     weak signal of this limit: with the finer strips and a sway of 0.5 m/s the largest part
-    difference is 0.80 % (front strut; record item 12b; 0.76 % before the snap); before the
+    difference is 0.57 % (record item 12b; 0.80 % before rule E, 0.76 % before the snap); before the
     snap, with a sway of 1.0 m/s it was 1.60 % (front foil), and the flat T with a gap of 2 mm
     at 64 / 32 strips gave 0.97 % with a false strut Fz of +4.4 N (not in the record; the final
     review, `probe_craft.log` and `probe_fine_tee.log` in
@@ -344,15 +416,15 @@ What stage 2a is and is not:
     -3.599 N with the finer plan (record item 12b; before rule E -5.800 N and -3.939 N; before
     the foot snap -6.006 N and -16.105 N).
   - The side force of a strut against its strip count (record item 12c, reference boat, sway 0.5
-    m/s): the front strut Fy is -306.77, -312.09, -313.71 and -313.80 N with 4, 8, 16 and 32
-    strips on the two struts, the rudder Fy -186.60, -192.62, -191.73 and -191.97 N. At the
-    default of 8 strips (rule B) the front strut is -0.54 % and the rudder +0.34 % from the value
-    at 32 strips (before rule E -0.53 % and -2.33 %; before the foot snap +1.32 % and -2.38 %). With 32 strips the side force of a strut is its value with no junction core:
-    the side force comes from the leading segments, which have no junction core (design 19.20).
-    On the
-    MiniPOC the rudder side force is 39.43 N (record item 6; 39.73 N before rule E) and 38.67 N with all strips 8 times
-    finer (not in the record, design 19.18, before the foot snap). It was 48.49 N in the record of design 19.16, with
-    3 strips on the rudder (design 19.17, measure 5).
+    m/s): the front strut Fy is -306.77, -312.09, -313.71 and -313.80 N with 4, 8, 16 and 32 strips
+    on the two struts, the rudder Fy -186.60, -192.62, -191.73 and -191.97 N. At the default of 8
+    strips (rule B) the front strut is -0.54 % and the rudder +0.34 % from the value at 32 strips
+    (before rule E -0.53 % and -2.33 %; before the foot snap +1.32 % and -2.38 %). With 32 strips
+    the side force of a strut is its value with no junction core: the side force comes from the
+    leading segments, which have no junction core (design 19.20, before the foot snap). On the
+    MiniPOC the rudder side force is 39.43 N (record item 6; 39.73 N before rule E) and 38.67 N
+    with all strips 8 times finer (not in the record, design 19.18, before the foot snap). It was
+    48.49 N in the record of design 19.16, with 3 strips on the rudder (design 19.17, measure 5).
   - The wake core acts at a junction too, in two directions: the wake line of a strut foot is in
     the core of the foil points near it, and the wake line of the foil is in the core of the
     strut points near it (design 19.16).
@@ -390,7 +462,9 @@ What stage 2a is and is not:
 ## Validation
 
 `pixi run test-validation` runs the bands of stage 2a (marker `validation_slow`; design section
-19.7, approved by Denis on 2026-11-21, as amended by sections 19.11 and 19.13 on 2026-11-22). A
+19.7, approved by Denis on 2026-11-21, as amended by sections 19.11 and 19.13 on 2026-11-22), and
+the three bands of record item 13 (design 19.23; they read the record, which takes an hour to
+make, so a change of the code that changes item 13 needs the item made again). A
 band is never tuned. When a band fails and the failure is known and accepted by Denis, its test
 gets a strict expected-failure mark with the reason and the measured value, so the validation
 suite is green and a new failure is visible; a marked band that starts to pass fails the suite
@@ -399,78 +473,76 @@ until the mark is removed. A mark is added only on a decision of Denis; no band 
 Strip layout (design 19.13). The sections of a lifting part give its shape; they are not ring
 edges. The mesher keeps a ring edge at each hard point only: the two ends of the part, each flap
 end, each kink (an inner section where the leading-edge line turns by more than 30 degrees,
-`KINK_RAD`) and each junction (an inner section station that a section station of another
-lifting part touches: the two mean lines are not farther apart than 0.05 of the chord,
-`JUNCTION_FRACTION`, the fraction of the gate `junction_clearance`). So at a junction each of
-the two parts needs a section. Between two hard points the strips have one width, and at a free
-tip the outermost ring edge is a quarter of a strip inside the tip: `walree1999` §2.5 (after
-Hough 1976), "the optimum free tip width is a quarter of the vortex element width when the vortex
-elements have a constant width". The source rule is one width on the whole span; one width in
-each segment between hard points has no source. A segment of length `L` with `t` free tips gets
-the smallest count `n` with `w = L / (n + t tip_inset)` not wider than the strip limit of the
-part: the smaller of `max_ring_aspect` times the mean ring chord and the span length over
-`PartPlan.least_strips` (with a `tip_inset` of 0.5 or more a part can get one strip less than
-`least_strips`). `least_strips` is 16 by default: `walree1999` §3.2, "For all uncambered
-planform cases considered in this Section, N=4 and M=16 are required for errors less than 1% in
-lift and 2% in induced drag" (one rectangular foil and one swept, tapered foil, each alone; for
-cambered or flapped sections the same conclusions ask for 32 chordwise and 16 spanwise
-elements). The count also lowers the error at a junction (design 19.13, item 3).
-`MeshPlan.for_vessel` gives each lifting part `tip_inset` 0.25, a foil `least_strips` 16 and a
-strut 8 (design 19.17, rules A and B). The free tip width is at free ends only (rule A): an end
-of a part is a junction end when its end station touches the mean surface of another lifting
-part (not farther than `JUNCTION_FRACTION` times the chord of its end section). A junction end
-gets no free tip width and no short end rule, so the foot of a strut stays at its section and
-the gate `junction_clearance` sees it. The foot snap (design 19.23, rule F; the weld, the rows
-that move with the end and the ring nodes of the end row are rulings of the plan of the junction
-wake): each node of a junction end moves along the span of its node line onto the lattice of the
-other part (the triangles of its node grid as built), when the move is not more than
+`KINK_RAD`) and each junction (an inner section station that a section station of another lifting
+part touches: the two mean lines are not farther apart than 0.05 of the chord, `JUNCTION_FRACTION`,
+the fraction of the gate `junction_clearance`). So at a junction each of the two parts needs a
+section. Between two hard points the strips have one width, and at a free tip the outermost ring
+edge is a quarter of a strip inside the tip: `walree1999` §2.5 (after Hough 1976), "the optimum
+free tip width is a quarter of the vortex element width when the vortex elements have a constant
+width". The source rule is one width on the whole span; one width in each segment between hard
+points has no source. A segment of length `L` with `t` free tips gets the smallest count `n` with
+`w = L / (n + t tip_inset)` not wider than the strip limit of the part: the smaller of
+`max_ring_aspect` times the mean ring chord and the span length over `PartPlan.least_strips` (with
+a `tip_inset` of 0.5 or more a part can get one strip less than `least_strips`). `least_strips` is
+16 by default: `walree1999` §3.2, "For all uncambered planform cases considered in this Section,
+N=4 and M=16 are required for errors less than 1% in lift and 2% in induced drag" (one rectangular
+foil and one swept, tapered foil, each alone; for cambered or flapped sections the same conclusions
+ask for 32 chordwise and 16 spanwise elements). The count also lowers the error at a junction
+(design 19.13, item 3). `MeshPlan.for_vessel` gives each lifting part `tip_inset` 0.25, a foil
+`least_strips` 16 and a strut 8 (design 19.17, rules A and B). The free tip width is at free ends
+only (rule A): an end of a part is a junction end when its end station touches the mean surface of
+another lifting part (not farther than `JUNCTION_FRACTION` times the chord of its end section). A
+junction end gets no free tip width and no short end rule, so the foot of a strut stays at its
+section and the gate `junction_clearance` sees it. The foot snap (design 19.23, rule F; the weld,
+the rows that move with the end and the ring nodes of the end row are rulings of the plan of the
+junction wake): each node of a junction end moves along the span of its node line onto the lattice
+of the other part (the triangles of its node grid as built), when the move is not more than
 `JUNCTION_FRACTION` of the end chord, and then onto the nearest node line of the other part when
-that line is not farther than the same limit (the weld). A node with no lattice under it (a
-strut that ends behind the trailing edge of the foil) gets the move of the nearest node that has
-one. The rows from the nearest hard point of the strip layout to the end move with the end in
-proportion to `eta`, so the strips keep one width. The ring nodes and the collocation points are
-made again from the moved nodes; then the ring nodes of the end row, except the one aft of the
-trailing edge, also go onto the lattice of the other part, so a ring edge of the foot ends on
-it. The normals stay. The gates see the moved lattice. `Mesh.junctions` holds a record of each
-welded junction end (the part, the end, the other part, the node line and the largest move),
-and `Mesh.junction_notes` tells each junction end that has no record and why (no lattice under
-it, the other part on another frame, or beside the node lines). The front strut foot of the
-reference boat moves 4.34 mm at most, the front strut feet of the MiniPOC 0.71 mm (default
-plans). The limit and the weld have no source; the reason is design 19.23, causes 2 and 3
-(`willis2006` §4.1: the wake must align with the body discretization exactly). A strut on a foil is one half of a foil with its image in
-that foil, so it gets half the strips of a foil (rule B; the reading "one half" is of design
-19.17, and the two rules wait for a decision of Denis). The value 8 has a source for a
-rectangular part with 4 chordwise rings: `walree1999` §3.2, conclusions, "If 4 chordwise (N)
-vortex elements are selected, 8 spanwise vortex elements are required for the same accuracy",
-and §3.4, "Per foil part, 4 chordwise (N=4) and 8 spanwise (M=8) vortex elements were used". The
-struts of the MiniPOC and of the reference boat have 2 or 3 chordwise rings (not in the record),
-so the source does not cover them fully. A strut with two free ends (the kitefoil mast) also
-gets `least_strips` 8; this is a lower limit, and the mast has 11 strips (design 19.18,
-correction 9). A short end segment (a hard point near a
-free tip, as the flap ends of the MiniPOC front foil) is shorter than
-`1 + tip_inset` strips of the next segment: its free tip width is `tip_inset` strips of the next
-segment and it is one strip of the rest; when the rest is narrower than 0.1 of the mean ring
-chord (`MIN_WIDTH_FRACTION`, the limit of the gate `ring_min_width`), the hard point is left out.
-The short end rule has no source. A flap that gets no strip is refused. `KINK_RAD`,
-`JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION` are mesh guards with no source; `WIDTH_TOLERANCE`
-(1e-9, relative) is a numerical guard against round-off in the count and in the short end rule.
-On the wing of aspect ratio 6 with 8 chordwise rings, the lift at 16 strips is -0.28 % from the
-value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips of one width up
-to the tips (record item 10). The MiniPOC has 216 rings, the kitefoil 195 and the reference boat
-160 (71 before the layout). Captive at 2 degrees, the induced drag (the force along the onset
-flow) of the saved plan is 4.1 % (MiniPOC) and 1.8 % (kitefoil) below the value with strips 8
-times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is for one
-uncambered foil alone, not a property of a craft. On the kitefoil the differences between the
-four meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do
+that line is not farther than the same limit (the weld). A node with no lattice under it (a strut
+that ends behind the trailing edge of the foil) gets the move of the nearest node that has one. The
+rows from the nearest hard point of the strip layout to the end move with the end in proportion to
+`eta`, so the strips keep one width. The ring nodes and the collocation points are made again from
+the moved nodes; then the ring nodes of the end row, except the one aft of the trailing edge, also
+go onto the lattice of the other part, so a ring edge of the foot ends on it. The normals stay. The
+gates see the moved lattice. `Mesh.junctions` holds a record of each welded junction end (the part,
+the end, the other part, the node line and the largest move), and `Mesh.junction_notes` tells each
+junction end that has no record and why (no lattice under it, the other part on another frame, or
+beside the node lines). The front strut foot of the reference boat moves 4.34 mm at most, the front
+strut feet of the MiniPOC 0.71 mm (default plans). The limit and the weld have no source; the
+reason is design 19.23, causes 2 and 3 (`willis2006` §4.1: the wake must align with the body
+discretization exactly). The gate report table ends with a line for each record and each note. A
+strut on a foil is one half of a foil with its image in that foil, so it gets half the strips of a
+foil (rule B; the reading "one half" is of design 19.17, and the two rules wait for a decision of
+Denis). The value 8 has a source for a rectangular part with 4 chordwise rings: `walree1999` §3.2,
+conclusions, "If 4 chordwise (N) vortex elements are selected, 8 spanwise vortex elements are
+required for the same accuracy", and §3.4, "Per foil part, 4 chordwise (N=4) and 8 spanwise (M=8)
+vortex elements were used". The struts of the MiniPOC and of the reference boat have 2 or 3
+chordwise rings (not in the record), so the source does not cover them fully. A strut with two free
+ends (the kitefoil mast) also gets `least_strips` 8; this is a lower limit, and the mast has 11
+strips (design 19.18, correction 9). A short end segment (a hard point near a free tip, as the flap
+ends of the MiniPOC front foil) is shorter than `1 + tip_inset` strips of the next segment: its
+free tip width is `tip_inset` strips of the next segment and it is one strip of the rest; when the
+rest is narrower than 0.1 of the mean ring chord (`MIN_WIDTH_FRACTION`, the limit of the gate
+`ring_min_width`), the hard point is left out. The short end rule has no source. A flap that gets
+no strip is refused. `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION` are mesh guards with
+no source; `WIDTH_TOLERANCE` (1e-9, relative) is a numerical guard against round-off in the count
+and in the short end rule. On the wing of aspect ratio 6 with 8 chordwise rings, the lift at 16
+strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with
+strips of one width up to the tips (record item 10). The MiniPOC has 216 rings, the kitefoil 195
+and the reference boat 160 (71 before the layout). Captive at 2 degrees, the induced drag (the
+force along the onset flow) of the saved plan is 4.2 % (MiniPOC) and 1.8 % (kitefoil) below the
+value with strips 8 times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is
+for one uncambered foil alone, not a property of a craft. On the kitefoil the differences between
+the four meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do
 not, with the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved
-plan is +2.6 % from the value with strips 8 times finer (68.62 against 66.87 N m). A mesh plan
+plan is +3.7 % from the value with strips 8 times finer (69.25 against 66.79 N m). A mesh plan
 document written before design 19.13 has no `least_strips`, and each part then gets 16, also a
 strut (`for_vessel` now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now)
 and the kitefoil plan as 230 (195), all gates pass, with the same plan id (not in the record,
 design 19.18). A plan document keeps the strut values that it has. But a plan document written
-before rule A can give another mesh with the same plan id (an end with a `tip_inset` above
-0 that touches another part now has no free tip width), and a configuration with the same id
-gives other loads for a craft of two or more lifting parts (rule C). Make such a plan again with
+before rule A can give another mesh with the same plan id (an end with a `tip_inset` above 0 that
+touches another part now has no free tip width), and a configuration with the same id gives other
+loads for a craft of two or more lifting parts (rule C). Make such a plan again with
 `MeshPlan.for_vessel`.
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
@@ -486,23 +558,27 @@ The 3-D wings of the bands have the spanwise layout of the source: strips of one
 free tip width 0.25. Along the chord the source used a cosine distribution for its N 1 against
 N 32 result (`walree1999` §3.2); our rings are uniform along the chord (its §5.2). The
 rectangular bands compare with our own finer results, as the source states them
-(§3.2, §5.2). Measured values (`te_fraction` 0.2):
+(§3.2, §5.2). Measured values (`te_fraction` 0.2). Design 19.23 does not change a captive
+wing alone, so the steady rows stay. The rows of a march are measured again with rule D of
+design 19.23 (not in the record; the probe
+`~/claude-scratch/2026-11-23/junction-wake-sdd/task6/readme_numbers.py`; design 19.24 gives the
+values before rule D):
 
 | Band | Measured | Band | Result |
 |---|---|---|---|
 | Rectangular AR 6, 4 deg, chordwise count: 2 x 16 against 16 x 16: lift, induced drag | -0.19 %, -0.44 % | 1 %, 2 % | passes |
 | Same, spanwise count: 8 x 16 against the value extrapolated to 1/M -> 0 from 8 x 32 and 8 x 64: lift, induced drag | -0.28 %, -0.54 % | 1 %, 2 % | passes |
-| Same wing, mean incidence 4 deg, k = 0.20, 8 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +0.528 %, -0.100 % | 1 %, 1 % | passes |
-| Same, pitch | +0.505 %, -0.085 % | 1 %, 1 % | passes |
-| Same, 4 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +1.764 %, -0.219 % | 2.5 %, 1 % | passes |
-| Same, pitch | +1.639 %, -0.212 % | 2.5 %, 1 % | passes |
+| Same wing, mean incidence 4 deg, k = 0.20, 8 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +0.521 %, -0.104 % | 1 %, 1 % | passes |
+| Same, pitch | +0.498 %, -0.088 % | 1 %, 1 % | passes |
+| Same, 4 x 16 against 16 x 16: heave, amplitude of the lift and of the force along x | +1.746 %, -0.228 % | 2.5 %, 1 % | passes |
+| Same, pitch | +1.621 %, -0.221 % | 2.5 %, 1 % | passes |
 | Elliptic AR 20, 8 x 32: lift slope against `katz1991` eq. 8.36 | -1.71 % | 3 % | passes |
 | Same: induced drag against eq. 8.37 | +0.90 % | 3 % | passes |
 | AR 4, sweep 0, 8 x 32: lift slope against `katz1991` Fig. 12.17 (3.63) | -0.64 % (3.607) | 2 % | passes |
 | AR 4, sweep 45 deg: lift slope (3.00) | -0.23 % (2.993) | 2 % | passes |
 | 2-D heave (Theodorsen), 8 rings, k = 0.05 / 0.10 / 0.25: amplitude, phase | +0.04 % / +0.06 % / +1.04 %; +0.06 / +0.14 / +0.48 deg | 2 %, 2 deg | passes |
 | 2-D pitch (Theodorsen), k = 0.05 / 0.10 / 0.25 | +0.03 % / +0.04 % / +0.96 %; +0.06 / +0.14 / +0.43 deg | 2 %, 2 deg | passes |
-| 2-D gust (Sears), k = 0.05 / 0.10 / 0.25 | +0.04 % / +0.02 % / +1.05 %; +0.06 / +0.14 / +0.53 deg | 2 %, 2 deg | passes |
+| 2-D gust (Sears), k = 0.05 / 0.10 / 0.25 | +0.04 % / +0.02 % / +1.04 %; +0.06 / +0.14 / +0.53 deg | 2 %, 2 deg | passes |
 | 2-D Wagner, 8 rings, from U t / c = 1 to 20 | +2.18 % at 1 (the largest), +0.72 % at 2 | 3 % | passes |
 
 All bands pass. The Wagner band starts at one chord of travel (design 19.11, item 3); before
@@ -511,24 +587,30 @@ it the lift is above the band: +4.76 % at U t / c = 0.5 and +3.11 % at 0.75 (in 
 The oscillating bands read the N 16 x M 16 result in `tests/validation/data/stage2a_reference.json`
 (`pixi run python scripts/validate_stage2a.py --unsteady`, about 11 minutes). The two meshes of
 an oscillating band have the same wake rule (the default of `hs.Lattice`, 1.16 m on this wing),
-so the band measures the chordwise count only: a wake twice as long changes the amplitude of the
-force along x of the 8 x 16 heave case by +0.34 % (design 19.12).
+so the band measures the chordwise count only: a wake twice as long (2.33 m) changes the
+amplitude of the force along x of the 8 x 16 heave case by +0.34 % and of the lift by +0.10 %
+(with rule D; not in the record, the probe above; design 19.12 gave +0.34 % and +0.11 %).
 
-The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md`: the error of
-2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time step, the
-flap, the saved craft, a cross-check with Ptera Software, on the reference boat the default
-wake length and a part in the wake of another part, the spanwise strip count with and without
-the free tip width, the strips of the saved craft and of the reference boat (item 11), and the
-junction of a strut and a foil (item 12: the flat T, the "unequal" T and the flat T with the
-strut at five more places along x, the reference boat with sway, and a wing between two tip
-plates against the end-plate value of `hoerner1965`, item 12d). Items 9 and 11 also give the
-values with `wake_core` 0; item 12 gives the values with the junction core, with no junction core
-and with `wake_core` 0, and the force check of each case of 12a, 12b and 12d.
-`pixi run validate-2a --record` makes it again from runs (23 minutes with 12 processes, not in
-the record: design 19.20; all items in one run; the 16-ring unsteady cases are the longest; the
-step times of item 6 come from `--items craft --workers 1`); `pixi run -e crosscheck
-crosscheck-ptera` makes the cross-check (4 minutes; a development-only pixi environment with Ptera
-Software).
+The record of stage 2a (values declared, no band, except item 13) is
+`docs/validation/stage2a.md`: the error of 2 to 16 chordwise rings (flat and cambered), the
+first wake ring fraction, the time step, the flap, the saved craft, a cross-check with Ptera
+Software, on the reference boat the default wake length and a part in the wake of another part,
+the spanwise strip count with and without the free tip width, the strips of the saved craft and
+of the reference boat (item 11), the junction of a strut and a foil (item 12: the flat T, the
+"unequal" T and the flat T with the strut at five more places along x, the reference boat with
+sway, and a wing between two tip plates against the end-plate value of `hoerner1965`, item 12d),
+and the wakes at a junction (item 13: five T shapes on four meshes, captive and march, with the
+three hard bands of design 19.23 that `tests/validation/test_junction.py` checks on the record).
+Items 9 and 11 also give the values with `wake_core` 0; item 12 gives the values with the
+junction core, with no junction core and with `wake_core` 0 (controls: with the foot snap these
+two give very large loads on a cambered foil, see the limits), and the force check of each case
+of 12a, 12b and 12d.
+`pixi run validate-2a --record` makes it again from runs (not in the record, design 19.24: item
+13 alone takes 61 minutes with 12 processes, its 40 marches are the longest cases, a march of the
+64/32 x 8 T takes about 47 minutes under that load; the other items take 48 minutes with 8
+processes; the step times of item 6 come from `--items craft --workers 1`); `pixi run -e
+crosscheck crosscheck-ptera` makes the cross-check (4 minutes; a development-only pixi
+environment with Ptera Software).
 
 `hs.export.result(result, folder)` writes the lattice and the wake of the last step of a result
 to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).
@@ -595,9 +677,9 @@ and notes on what was not imported.
   the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade is LGPL-2.1
   with its exception). The wheel carries other libraries under their own licences (FreeImage,
   LibRaw, OpenEXR, libgomp and others, in `cadquery_ocp_novtk.libs`); they were not checked one
-  by one. The kernel is optional: `pixi install` installs it, and with pip it is the extra `cad`. Only
-  the module `hydrosandbox.cad.kernel` imports it, inside its functions, so `import hydrosandbox`
-  works without it.
+  by one. The kernel is optional: `pixi install` installs it, and with pip it is the extra
+  `cad`. Only the module `hydrosandbox.cad.kernel` imports it, inside its functions, so
+  `import hydrosandbox` works without it.
 
 ## Vessels
 
