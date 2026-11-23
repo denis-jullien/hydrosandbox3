@@ -69,15 +69,18 @@ steady turn."""
 
 FORCE_CHECK_LIMIT = 0.01
 """The largest difference of the force check of a captive case (`force_check`) with no health
-line, as a fraction of the size of the total free-stream force. No source: design 19.19,
-decision 2 takes 1 % from the values of the prototype (narrow rule C: 0.79 % or less on the
-reference boat at the default plan, 0.31 % on the flat T with a gap of 2 mm; no junction core:
-10.95 % and 13.3 %)."""
+line, as a fraction of the sum over the lifting parts of the sizes of their free-stream forces.
+No source: design 19.19, decision 2 takes 1 % from the values of the prototype. With the scale
+of the sum of the part sizes (a correction of the controller after the review; the scale has no
+source): narrow rule C, reference boat at the default plan with a sway of 0.5 m/s 0.49 %, flat
+T with a gap of 2 mm 0.22 %; no junction core 6.69 % and 9.51 %."""
 
 FORCE_CHECK_FLOOR_N = 1e-9
-"""The force check needs a total free-stream force above this size in N (`force_check`): below
-it, the total is zero to round-off (for example symmetric sections at incidence 0) and the
-quotient has no meaning. A numerical guard of design 19.19, decision 2 (no source)."""
+"""The force check needs a scale above this value in N (`force_check`). The scale is the sum
+over the lifting parts of the sizes of their free-stream forces; a sum of sizes does not cancel,
+so it is at or below this value only when each part has a free-stream force of zero to
+round-off (for example symmetric sections at incidence 0, or no flow). The quotient then has
+no meaning. A numerical guard (no source)."""
 
 
 # The document module is imported inside these two functions only: it imports the records of
@@ -171,31 +174,34 @@ def force_check(
     """The health line of the force check of a captive case, or None (design 19.19, decision
     2). For each lifting part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]`
     (`katz1991` §8.1.3) and `F_near` is the force of `part_wrench` (parts, 6). With `d` the unit
-    vector of `U`, `difference(part) = |F_near - (F_near . d) d - F_free| / |sum of F_free|`.
-    When the largest difference is above `FORCE_CHECK_LIMIT` (no source), the line names that
-    part: `"captive: the force of <part> differs from its free-stream force by <x> % of the
-    total (limit 1 %)"`.
+    vector of `U`, `difference(part) = |F_near - (F_near . d) d - F_free| / scale`, with
+    `scale` the sum over the lifting parts of `|F_free(part)|`. The scale has no source: the
+    size of the sum of `F_free` of design 19.19 goes to zero where the forces of the parts
+    cancel (reference boat at a heave of -0.330 m/s: 0.18 N of about 160 N on each foil), a sum
+    of sizes does not. When the largest difference is above `FORCE_CHECK_LIMIT` (no source),
+    the line names that part: `"captive: the force of <part> differs from its free-stream
+    force by <x.xx> % of the sum of the part forces (limit 1 %)"`.
 
-    No check (None): one lifting part, a rotation rate (`nu[3:]` not all 0), or a total
-    `F_free` of `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a
+    No check (None): one lifting part, a rotation rate (`nu[3:]` not all 0), or a scale of
+    `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a
     load. It is not exact for a part: the velocity that the other parts induce along the flow
     changes the force of a part. Internal: not in `hydrosandbox.__all__`."""
     if np.unique(lay.ring_part).size < 2 or np.any(nu[3:] != 0.0):
         return None
     onset = -np.asarray(nu[:3], dtype=np.float64)
     free = free_stream_force(lay, geometry, gamma, onset, density_kgm3)
-    total = float(np.linalg.norm(free.sum(axis=0)))
-    if not total > FORCE_CHECK_FLOOR_N:
+    scale = float(np.linalg.norm(free, axis=1).sum())
+    if not scale > FORCE_CHECK_FLOOR_N:
         return None
     d = onset / np.linalg.norm(onset)
     near = np.asarray(part_wrench, dtype=np.float64)[:, :3]
     across = near - np.outer(near @ d, d)
-    difference = np.linalg.norm(across - free, axis=1) / total
+    difference = np.linalg.norm(across - free, axis=1) / scale
     worst = int(np.argmax(difference))
     if not difference[worst] > FORCE_CHECK_LIMIT:
         return None
     return (f"captive: the force of {lay.part_names[worst]} differs from its free-stream force "
-            f"by {100.0 * difference[worst]:.1f} % of the total (limit "
+            f"by {100.0 * difference[worst]:.2f} % of the sum of the part forces (limit "
             f"{100.0 * FORCE_CHECK_LIMIT:g} %)")
 
 

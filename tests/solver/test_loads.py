@@ -363,6 +363,9 @@ def test_a_leading_segment_gets_no_junction_core():
             core_m=straight_wake_core(wake, lay.strip_part, 1.0), point_part=seg_part,
             ring_part=lay.strip_part,
         )
+        # The test builds the segment force again (a copy of the force law of `loads`, in the
+        # same order of operations) to get a bit-equal oracle: if the law of `loads` changes,
+        # this copy must change too.
         velocity = onset_of_body(np.asarray(motion), middle) + (bound + wake_part)
         minus = np.where(lay.seg_minus >= 0, gamma[lay.seg_minus], 0.0)
         net = gamma[lay.seg_plus] - minus

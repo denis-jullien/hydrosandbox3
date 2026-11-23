@@ -530,8 +530,8 @@ def bound_core(
     bound segment m is the radius of the segment of ring `seg_plus[m]` that it lies on (the
     segment whose line is nearest to its middle) when `seg_chordwise[m]` is True, else 0:
     design 19.19, decision 1 (no source), the core acts at the load points of the chordwise
-    segments only, and a leading segment gets the velocity with no junction core. The core acts
-    at the load points only (`loads.loads`). A `factor` of 0 gives zeros.
+    segments only (`loads.loads`; not in the solve), and a leading segment gets the velocity
+    with no junction core. A `factor` of 0 gives zeros.
     """
     ring = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
     part = np.asarray(ring_part, dtype=np.int64)

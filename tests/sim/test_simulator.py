@@ -518,17 +518,26 @@ def test_the_reference_boat_with_sway():
 
 
 # Design 19.19, decision 2: the force check of a captive case (a health line; the limit of 1 %
-# has no source).
+# has no source). The scale is the sum over the parts of the sizes of their free-stream forces
+# (a correction of the controller after the review; no source).
 
 FORCE_CHECK_START = "captive: the force of "
-MEASURED_TEE_PERCENT = 13.7
-"""The flat T with a gap of 2 mm and neither core: the force check of the foil, measured 13.658 %
-(the strut 13.537 %); the line gives one decimal."""
+FORCE_CHECK_END = " % of the sum of the part forces (limit 1 %)"
+MEASURED_TEE_PERCENT = 9.76
+"""The flat T with a gap of 2 mm and neither core: the force check of the foil, measured 9.758 %
+(13.658 % with the scale of the size of the total of design 19.19)."""
+
+
+def _check_percent(line):
+    """The part name and the percent of a force check line."""
+    assert line.startswith(FORCE_CHECK_START) and line.endswith(FORCE_CHECK_END), line
+    name = line[len(FORCE_CHECK_START):].split(" ")[0]
+    return name, float(line.split(" by ")[1].split(" ")[0])
 
 
 def test_a_junction_with_the_core_gives_no_health_line():
-    # Design 19.19: the reference boat at the default plan with a sway of 0.5 m/s, 0.79 % with
-    # the narrow rule C (10.95 % with no junction core).
+    # The reference boat at the default plan with a sway of 0.5 m/s: 0.49 % (front strut) with
+    # the narrow rule C (6.69 % with no junction core, below).
     sim, _ = _reference_sim()
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
     assert out.health == ()
@@ -537,17 +546,14 @@ def test_a_junction_with_the_core_gives_no_health_line():
 def test_a_false_junction_force_gives_the_force_check_line():
     # The flat T with a gap of 2 mm and neither core (`wake_core` 0): the pair force of the gap
     # (design 19.17, measure 2) is not in the free-stream force. Prototype with the wake core and
-    # no junction core: 13.3 %; here neither core: 13.7 % (measured).
+    # no junction core: 9.51 % (below); here neither core: 9.76 % (measured).
     vessel, mesh = tee(0.002)
     sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
     out = sim.captive(TEE_MOTION)
     assert len(out.health) == 1, out.health
     line = out.health[0]
-    assert line.startswith(FORCE_CHECK_START), line
-    name = line[len(FORCE_CHECK_START):].split(" ")[0]
+    name, percent = _check_percent(line)
     assert name in ("foil", "strut"), line
-    assert line.endswith(" % of the total (limit 1 %)"), line
-    percent = float(line.split(" by ")[1].split(" ")[0])
     assert percent > 5.0, line
     assert percent == pytest.approx(MEASURED_TEE_PERCENT, abs=0.1), line
     # A second call on the same simulator gives the same line.
@@ -594,3 +600,32 @@ def test_the_end_plate_thrust_stays():
     velocity = np.array([6.0, 0.0, 0.42])
     drag = -float(out.total_wrench_body[:3] @ velocity) / float(np.linalg.norm(velocity))
     assert drag == pytest.approx(4.582, abs=0.005)
+
+
+def test_the_force_check_with_no_junction_core():
+    # `captive_solve` with `junction_core` 0 (the wake core stays) and `force_check`: the values
+    # of the prototype with the scale of the sum of the part sizes (`health_sum.log`).
+    for (vessel, mesh), motion, part, expected in (
+        (_reference_mesh(), {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, "front_foil", 6.69),
+        (tee(0.002), TEE_MOTION, "foil", 9.51),
+    ):
+        config = hs.Config(dt_s=0.005)
+        lay = hs.build(vessel, mesh, config).layout
+        nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
+        solved = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
+                                         junction_core=0.0)
+        line = simulator.force_check(lay, solved.geometry, solved.gamma, nu,
+                                     solved.loads.part_wrench, config.density_kgm3)
+        name, percent = _check_percent(line)
+        assert name == part, line
+        assert percent == pytest.approx(expected, abs=0.02), line
+
+
+def test_no_force_check_line_where_the_part_forces_cancel():
+    # The review case: the reference boat with no sway at a heave of -0.330 m/s, where the
+    # front foil and the elevator have free-stream forces of about 160 N that cancel (total
+    # 0.18 N). The scale of the size of the total gave "elevator ... 58.1 %"; the sum of the
+    # part sizes gives about 0.03 %.
+    sim, _ = _reference_sim()
+    for heave in (-0.330, -0.335, -0.336):
+        assert sim.captive({hs.flight.surge: 6.0, hs.flight.heave: heave}).health == (), heave
