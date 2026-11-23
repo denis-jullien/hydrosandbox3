@@ -53,6 +53,9 @@ class Mesh:
     import report that the gates read, or None. `junctions` holds a record of each junction
     that has the wake rule, and `junction_notes` tells each junction end that has no record and
     why (design 19.23, rules E and F; `hydrosandbox.mesh.junctions.snap_junction_ends`).
+    `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
+    onto the lattice of the other part, with a record or with a note only (ruling R16 of the
+    plan: the health line of `wake_core` 0 reads it).
     `of(part)` and `loft_of(part)` take the part object. A mesh is a computed value: it compares
     and hashes by identity.
     """
@@ -65,6 +68,7 @@ class Mesh:
     import_report: ImportReport | None
     junctions: tuple[Junction, ...]
     junction_notes: tuple[str, ...]
+    snapped_ends: tuple[tuple[str, int, str], ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
@@ -124,7 +128,9 @@ def mesh_unchecked(
     _named(vessel, import_report)
     lifting = vessel.lifting_parts()
     junctions = junction_stations(lifting)
-    made, records, notes = _snapped(vessel, plan, junctions, find_junction_ends(lifting))
+    made, records, notes, snapped_ends = _snapped(
+        vessel, plan, junctions, find_junction_ends(lifting)
+    )
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
         if isinstance(part, Foil | Strut):
@@ -171,6 +177,7 @@ def mesh_unchecked(
         import_report=import_report,
         junctions=records,
         junction_notes=notes,
+        snapped_ends=snapped_ends,
     )
 
 
@@ -196,8 +203,10 @@ def _snapped(
     plan: MeshPlan,
     junctions: Mapping[str, tuple[float, ...]] | None,
     junction_ends: Mapping[str, tuple[bool, bool]] | None,
-) -> tuple[dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...]]:
-    """`lattices` with the records and the notes of `snap_junction_ends`."""
+) -> tuple[
+    dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...], tuple[tuple[str, int, str], ...]
+]:
+    """`lattices` with the records, the notes and the snapped ends of `snap_junction_ends`."""
     lifting = vessel.lifting_parts()
     found = junction_stations(lifting) if junctions is None else junctions
     ends = find_junction_ends(lifting) if junction_ends is None else junction_ends

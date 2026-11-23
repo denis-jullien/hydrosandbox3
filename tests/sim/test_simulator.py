@@ -1,6 +1,7 @@
 import importlib
 from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -614,6 +615,47 @@ def test_wake_core_0_with_a_junction_gives_a_health_line():
     tee_line = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
                 "core and are not valid (design 19.23)")
     assert on_tee.captive(TEE_MOTION).health == (tee_line,)
+
+
+class _HingedTeeParts(NamedTuple):
+    body: hs.RigidBody
+    foil: hs.Foil
+    strut: hs.Strut
+    rake: hs.Servo
+
+
+def test_wake_core_0_with_a_snapped_end_and_no_record_gives_the_health_line():
+    # Ruling R16: the line is made when the mesh has a snapped junction end, with a record or
+    # with a note only. The strut is on a hinge frame: its foot is snapped onto the foil and
+    # gets a note and no record (final review of the branch, `probe_weld`, b: foil Fz -947 N
+    # with the cores, -1610 N with `wake_core` 0). A craft with no junction gets no line.
+    from helpers import AF, BODY_PART, lone_wing
+
+    rake = hs.Servo("rake", time_constant_s=0.05, limits_rad=(-0.2, 0.2))
+    frames = hs.FrameTree()
+    hinge = frames.revolute("hinge", at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
+                            angle=rake.angle)
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.14, AF)
+                                          for y_m in (-0.4, 0.0, 0.4)))
+    strut = hs.Strut("strut", sections=(hs.Section((-0.01, 0.0, 0.0), 0.1, AF),
+                                        hs.Section((-0.01, 0.0, 0.448), 0.1, AF)), frame=hinge)
+    vessel = hs.Vessel("hinged_tee", _HingedTeeParts(BODY_PART, foil, strut, rake),
+                       frames=frames)
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    mesh = hs.mesh_unchecked(vessel, plan)
+    assert mesh.junctions == ()
+    assert mesh.junction_notes == ("strut end 1: foil is on another frame, no wake rule",)
+    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    line = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
+            "core and are not valid (design 19.23)")
+    sim = hs.build(vessel, mesh, no_core)
+    assert sim.captive(TEE_MOTION).health == (line,)
+    assert sim.prescribed(hs.Prescribed(TEE_MOTION, duration_s=0.01)).health == (line,)
+    assert hs.build(vessel, mesh, hs.Config(dt_s=0.005)).captive(TEE_MOTION).health == ()
+    wing, wing_mesh = lone_wing(16)
+    lone = hs.build(wing, wing_mesh, no_core)
+    assert lone.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
 
 
 def test_no_force_check_value_for_one_part_a_rotation_rate_or_no_free_stream():

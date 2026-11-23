@@ -20,11 +20,12 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   the other part (`captive_solve`; in the march at each step, `march.march`). The fields of a
   captive and of a prescribed result list the wake rings and then the patch triangles with their
   circulation (in the march: those of the last step).
-- With `Lattice.wake_core` 0 on a mesh that has junction records (`Mesh.junctions`, design
-  19.23, rule F) each captive and each prescribed result gets the health line of
-  `junction_without_core`: the snapped foot of a strut is a fraction of a millimetre from the
-  junction segments of the other part, and with no core the loads there are not valid. The loads
-  are computed as with any other setting; nothing is refused.
+- With `Lattice.wake_core` 0 on a mesh that has a snapped junction end (`Mesh.snapped_ends`,
+  design 19.23, rule F; with a record or with a note only, ruling R16 of the plan) each captive
+  and each prescribed result gets the health line of `junction_without_core`: the snapped foot
+  of a strut is on the lattice of the other part, a fraction of a millimetre from its segments,
+  and with no core the loads there are not valid. The loads are computed as with any other
+  setting; nothing is refused.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
   `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
@@ -84,11 +85,11 @@ ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 steady turn."""
 
 def junction_without_core(mesh: Mesh, config: Config) -> tuple[str, ...]:
-    """The health line of a simulator with `Lattice.wake_core` 0 on a mesh with junction records
-    (design 19.23; module docstring), or no line."""
-    if config.model.wake_core != 0.0 or not mesh.junctions:
+    """The health line of a simulator with `Lattice.wake_core` 0 on a mesh with a snapped
+    junction end (design 19.23; ruling R16 of the plan; module docstring), or no line."""
+    if config.model.wake_core != 0.0 or not mesh.snapped_ends:
         return ()
-    pairs = ", ".join(f"{record.part} on {record.other}" for record in mesh.junctions)
+    pairs = ", ".join(f"{part} on {other}" for part, _, other in mesh.snapped_ends)
     line = (
         f"wake_core 0 with a junction ({pairs}): the loads at the junction have no core and are "
         "not valid (design 19.23)"

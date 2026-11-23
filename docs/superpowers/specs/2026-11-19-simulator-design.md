@@ -3098,11 +3098,15 @@ to 0.6 N; the code of 7ca881a: band 1 3.0 N with the strut ahead, band 2 up to 3
 record (15 tests). What the tables show in addition:
 
 - The flat shapes give the prototype far field within 0.01 N on each mesh. The NACA 4412 shapes
-  differ from the prototype by up to 0.37 N (strut behind, 64/32 x 4): the snap of the code (R7
-  to R10 below) is not that of the prototype.
-- The 64/32 x 8 meshes fail the gate `step_ratio` on the two parts (a ring of 12.5 mm against a
-  path of 30 mm in one step; 19.3), and on that mesh the march is farthest from the captive
-  solve for three of the five shapes (0.58 to 0.81 N). The other meshes pass all gates.
+  differ from the prototype by up to 0.37 N (strut behind, 64/32 x 4). A possible cause, not
+  measured: the snap of the code (R7 to R10 below) is not that of the prototype.
+- The 64/32 x 8 meshes fail the gate `step_ratio` on the two parts at 10 m/s only. The gate asks
+  for U dt / trailing ring chord from 0.5 to 2 at 4 and 10 m/s (19.3; dt 5 ms). With 8 chordwise
+  rings it is 2.86 (chord 0.14 m), 3.08 (0.13 m) and 4.0 (0.1 m) at 10 m/s on the flat shapes
+  (NACA 4412 foil: 2.84 and 3.97), and 1.14 to 1.6 at 4 m/s; with 4 chordwise rings it is 1.43 to
+  2.0 at 10 m/s, and the gate passes (the final fix wave, `f4_step_ratio.log`). On the x 8
+  meshes the march is farthest from the captive solve for three of the five shapes (0.58 to
+  0.81 N). The other meshes pass all gates.
 - The sum of cause 1 is -0.0275, -0.0140, -0.0068 m^2/s with equal chords on the first three
   meshes, as 19.23 gives, and -0.0077 at 64/32 x 8. With the strut behind it falls in the same
   way; with the strut ahead it does not fall (-0.024 to -0.034 m^2/s on the four meshes; the
@@ -3139,10 +3143,11 @@ the task review):
 
 The elevator has the spread: 6.31 N of the 6.78 N of the loads and 6.24 N of the 6.39 N of the
 far field. The front foil moves by 1.71 N in the loads and by 0.13 N in the far field; the
-front strut and the rudder by 0.14 N or less. The mechanism is not measured on the boat: the plans x2 and x4 also
-make the strips of the elevator finer, and no case separates the elevator from the junction. A
-possible cause, not measured, is the limit "cause 2 is general" of 19.23 (the elevator is at the
-z of the front foil, in its wake, and the wake core is the only guard there). At the default plan rule E moves the elevator Fz from 80.34 N to 77.73 N (-3.2 %;
+front strut and the rudder by 0.14 N or less. The mechanism is not measured on the boat: the
+plans x2 and x4 also make the strips of the elevator finer, and no case separates the elevator
+from the junction. A possible cause, not measured, is the limit "cause 2 is general" of 19.23
+(the elevator is at the z of the front foil, in its wake, and the wake core is the only guard
+there). At the default plan rule E moves the elevator Fz from 80.34 N to 77.73 N (-3.2 %;
 the record of `cad40fc`, before rule E, against now): the start of the wake of the strut foot
 moved 30.6 mm (4.4 mm across the flow), and the elevator is in the wake of the junction. With no
 sway nothing changes (the strut has no circulation). The front strut side force converges now
@@ -3175,13 +3180,13 @@ the step times of item 6.
 | 3b first_order | 12 of 12 | 2.6e-3 | rule D |
 | 4 step_ratio | 6 of 9 | 1.2e-3 | rule D |
 | 5 flap | 0 of 45 | 0 | |
-| 6 craft | 50 of 78 | MiniPOC front strut Mx 1.896 to 2.329 N m (0.23), Fy +7.4 %; the rudder Fz goes from -0.003 to +0.016 N; kitefoil 0 | rules E, F |
+| 6 craft | 50 of 78 | 5.77 (the largest): MiniPOC rudder Fz (each rudder) -0.003 to +0.016 N; then the front strut Mx 1.896 to 2.329 N m (0.23), Fy +7.4 %; kitefoil 0 | rules E, F |
 | 7 crosscheck | 44 of 116 | 1.3e-2 on the differences against Ptera (the induced drag at the end, 0.01211 to 0.01195); heave amplitudes 3.7e-4 | rule D |
 | 8 default_wake | 9 of 15 | 6.5e-3: total My with the wake of 2 spans; default wake against captive: elevator +1.12 % to +1.31 %, My -2.65 % to -3.21 % | rule D |
 | 9 wake_crossing | 13 of 27 | 0.19: elevator, `wake_core` 0, largest one-step difference 71.50 to 57.80 N (steps above 2 %: 14 to 12); with the core 0.374 to 0.373 N; one health line added (R11) | rule D, R11 |
 | 10 spanwise | 0 of 16 | 0 | |
 | 11 layout | 49 of 280 (MiniPOC only) | 8.5e-2: MiniPOC, `wake_core` 0, saved plan, My 66.11 to 71.74 N m; with the core: Fx +5.9 %, drag -4.2 %, My +3.7 % from 8 times finer | rules E, F |
-| 12 junction | 2003 of 2899 | rule C: boat fine plan, sway 0.5, front strut Fy -300.95 to -319.04 N; the controls with no core change by up to 35 times (front foil Fz -679 to -12933 N, default plan) | rules E, F |
+| 12 junction | 2003 of 2899 | 243 (the largest): the force check difference of the control with no junction core, boat plan "fine", sway 0.25, 0.018 to 4.34; on a load 41: the same control at sway 0.5, total My 23.4 to -939.4 N m (the front foil Fz of that control, default plan, sway 0.5: -679 to -12933 N, 18); rule C: boat fine plan, sway 0.5, front strut Fy -300.95 to -319.04 N | rules E, F |
 | 13 junction_wake | new | | |
 
 No band of stage 2a changed state: `pixi run test-validation` passes as at `13bf745` (where it
@@ -3201,6 +3206,20 @@ a march of 100 steps with sway: 145.9 ms (was 141 ms; `boat_step.py`). The strut
 T at a gap of 2 and 4 mm is now that of no gap, -307.096 N (the snap); at 5 mm, a free tip,
 -270.786 N (`gap_fy.py`; before the snap -301.970, -297.128 and -270.786 N).
 
+**The final fix wave** (after the final review of the branch,
+`.superpowers/sdd/2026-11-23-junction-wake/final-review.md`, items I1 to I4; the rulings R15 to
+R17 of the ledger are in "Differences from 19.23" below). Scripts and logs:
+`~/claude-scratch/2026-11-23/junction-wake-sdd/final-fix/` (not in the repository). The record is
+of `52f8c26` and is not made again; the fixes change no case of it. Proof: for each craft and
+mesh with a junction of the items 6, 8, 9, 11, 12 and 13, and for the kitefoil (no junction),
+the probe `proof_probe.py` saves the nodes, the ring nodes, the junction records and notes and
+the arrays of `junction_wake` (captive, and each step of a march of 5 steps with the sway of the
+item); at `52f8c26` and with the fixes they are bit-equal (`proof_compare.log`: 66 cases, 0 of
+504 fields different). No mesh of the record has a junction note, so
+`Mesh.snapped_ends` holds the ends of the records and the health line of item 9 keeps its text.
+The record page changes in the text of 13f only (the reason of the `step_ratio` failure, made
+again with `pixi run validate-2a --page`).
+
 **Differences from 19.23** (rulings of the controller in the run; the ledger
 `.superpowers/sdd/2026-11-23-junction-wake/progress.md` gives each with its reason and its cost
 if wrong).
@@ -3216,30 +3235,72 @@ if wrong).
   segment keep one width (19.13). With the move on the end row only, the end strip of the front
   strut of the reference boat was 4.34 mm longer and the gate `ring_aspect` failed at dt 2 and
   2.5 ms (4.161 and 4.052 against 4.04); now 3.875 and 3.802.
-- R9, rule F: when a node line of the other part is within `JUNCTION_FRACTION` of the end chord
-  of each end node that has a crossing, each end node then moves to the nearest point of that
-  line (the weld), and the mesh makes the record; else the note "beside the node lines". The
-  mesh guard `JUNCTION_LINE_TOLERANCE` of the plan is not made. Reason: the front struts of the
-  MiniPOC were 0.259 mm beside the foil node line, so a fixed tolerance kept rule E off the
-  MiniPOC, and 19.23, cause 2 says a fixed distance must be 0. Cost: a strut leans by up to
-  5 % of its end chord over its last segment (MiniPOC front struts: 0.707 mm in all).
+- R9, rule F, with R15 (the final fix wave): when a node line of the other part that can take
+  the weld is within `JUNCTION_FRACTION` of the end chord of each end node that has a crossing,
+  each end node then moves to the nearest point of that line (the weld), and the mesh makes the
+  record; else a note and no record. A node line can take the weld when it is at a hard point of
+  the strip layout of the other part (`hard_points`: an end, a flap end, a kink or a junction
+  station), or when the moved nodes are already on it within round-off (`_AT_THE_FOOT_M`,
+  1e-9 m, no source). The mesh guard `JUNCTION_LINE_TOLERANCE` of the plan is not made. Reason
+  for R9: the front struts of the MiniPOC were 0.259 mm beside the foil node line, so a fixed
+  tolerance kept rule E off the MiniPOC, and 19.23, cause 2 says a fixed distance must be 0. Cost:
+  a strut leans by up to 5 % of its end chord over its last segment (MiniPOC front struts:
+  0.707 mm in all). Reason for R15 (the final review, I3): R9 as first built took any node line,
+  so where the other part has no section at the junction the place of the weld and the loads
+  changed with the strip count, and all gates passed. Measured at `52f8c26` (flat T, strut 30 mm
+  ahead, strut at y 20 mm, no foil section there; the review probe `probe_weld`, a):
+
+  | Foil strips | Record or note | Foot y after the mesh | Failed gates | dFz far field | dFz loads | Strut Fz |
+  |---|---|---|---|---|---|---|
+  | 16 | note, beside 20.000 mm | 20.000 mm | `junction_clearance` | +153.2 N | +149.6 N | -0.00 N |
+  | 32 | record, moved 4.615 mm | 24.615 mm | none | -4.49 N | -6.22 N | +3.24 N |
+  | 64 | record, moved 4.806 mm | 24.806 mm | none | -4.51 N | -6.01 N | +3.40 N |
+  | 128 | record, moved 1.323 mm | 18.677 mm | none | -7.16 N | -8.60 N | -0.91 N |
+
+  The same T with the strut on a node line (y 0) gives -4.03, -3.87, -3.95 and -4.05 N (far
+  field). Now each of the four counts gives the state of 19.23: the note "no node line of
+  foil at a hard point or at the foot", no record, the foot at y 20.000 mm and the failed gate
+  `junction_clearance` (`hs.mesh` refuses the mesh; `f3_states.log`). The six records of the
+  MiniPOC and of the reference boat are on junction stations of the other part and do not
+  change.
 - R10, rule F: the aft corner of the trailing-edge ring of the end row (the ring node aft of
   the trailing edge) is not snapped. It stays on the line of the last panel through the
   trailing-edge node (the same principle as rule D). With it snapped, the bound side of that
   ring was 0.29 mm off its ring: front strut Fz -415 N on the reference boat. So the path of
   rule E starts a fraction of a millimetre off the foil; the core of the path covers it.
-- R11: a simulator built with `wake_core` 0 on a mesh with junction records gives one health
-  line on each captive and prescribed result: "wake_core 0 with a junction (<part> on
-  <other>[, ...]): the loads at the junction have no core and are not valid (design 19.23)".
-  The loads are computed as before (no refusal). 19.23 has no rule for this case; with no core
-  a snapped foot on a cambered foil gives very large loads (reference boat front foil Fz -679 to
-  -12845 N at the snap, force check 1036 %).
+- R11, with R16 (the final fix wave): a simulator built with `wake_core` 0 on a mesh with a
+  snapped junction end (`Mesh.snapped_ends`: each junction end that the snap moved, with a
+  record or with a note only) gives one health line on each captive and prescribed result:
+  "wake_core 0 with a junction (<part> on <other>[, ...]): the loads at the junction have no core
+  and are not valid (design 19.23)". The loads are computed as before (no refusal). 19.23 has
+  no rule for this case; with no core a snapped foot on a cambered foil gives very large loads
+  (reference boat front foil Fz -679 to -12845 N at the snap, force check 1036 %). Reason for R16
+  (the final review, I2): R11 as first built read the records only, and a foot that is snapped and
+  has a note only has the same loads (strut on a hinge frame, NACA 4412 foil, sway 0.5 m/s: foil Fz
+  -947.03 N with the cores and -1609.90 N with `wake_core` 0, and no health line; the review probe
+  `probe_weld`, b). The text of the line names each snapped end as "<part> on <other>"; for a mesh
+  with records only it is the text of R11.
 - R12: "the mesh report says it" (19.23, limits) is made so: `GateReport.table()` ends with one
   line for each junction record (part, end, other part, node line, move in mm) and each
   junction note. `Mesh.junctions` and `Mesh.junction_notes` hold the data.
 - R14, rule E: an L junction (the end of A on an end line of B and the end of B on an end line
   of A) is one junction: `Layout.junction_line` keeps one row for each unordered pair of node
   lines, so the patch and the path weights are made once.
+- R17, rule E (the final fix wave): the triangles of the patch of a side go from its other start
+  corner (19.23: "from its other aft corner"): the start corner of the other side of the strip as
+  it is then, the aft corner, or the common point of another junction line when that side has
+  its patch already. With one patched side nothing changes. Reason (the final review, I1): a
+  strip between two junction lines whose parts end behind it gets a patch on its two sides, and
+  two fans from the aft corners as built leave a closed loop with the circulation of the
+  trailing-edge ring. Measured (a foil of 0.8 m and chord 0.1 m with two struts at y = -h and
+  +h, 16/8 x 4, surge 6 and heave 0.2 m/s, no sway, all gates pass; `f1_control_base.log` and
+  `f1_control_new.log`):
+
+  | h | Foil strips between the lines | Total Fz, struts of 0.1 m (no patch) | Struts of 0.13 m (behind), 52f8c26 | Struts of 0.13 m, now |
+  |---|---|---|---|---|
+  | 25 mm | 1 | -225.011 N | -242.967 N (+8.0 %) | -225.011 N |
+  | 12.5 mm | 1 | -224.926 N | -229.558 N (+2.1 %) | -224.936 N |
+  | 12.5 mm, foil `least_strips` 64 | 2 | -225.560 N | -225.564 N | -225.564 N |
 - Interface: `loads` and `solve_steady` take `patch_core_m` (the radii of the path pieces);
   `loads` refuses a patch with a wake core and no `patch_core_m`; `free_stream_force` and
   `force_check_differences` take the start corners of the wake (`lead`); the force check reads
@@ -3256,16 +3317,28 @@ test helper and the copy of the record script) takes `chordwise`, and the test t
 the same lattice has a case with 8 chordwise rings. `pixi run
 test-validation`: 46 passed (no band has a mark); `pixi run test`: 829 passed, 1 skipped; `pixi
 run test-cad`: 55 passed; lint and typecheck: no error.
+The final fix wave adds: a strip with a patch on its two sides (R17: the second fan starts at
+the common point of the first side; the total Fz equals the control within 5e-3 N, measured
+5.9e-4 N) and the mirror tests (the L at the +y and at the -y tip of the foil, strut ahead and
+behind; the wing between tip plates of 0.13 and 0.08 m, a part with two junction ends; 3e-14 to
+2.3e-13 N) in `tests/solver/test_junction_loads.py`; the weld onto a hard point only (R15; the
+strut at y 20 mm at 16, 32, 64 and 128 foil strips, and a strut on a node line with no section)
+and `Mesh.snapped_ends` in `tests/mesh/test_junction_snap.py`; the health line of a snapped end
+with a note only (R16; a strut on a hinge frame) in `tests/sim/test_simulator.py`. `pixi run
+test`: 839 passed, 1 skipped; `pixi run test-validation`: 46 passed; lint and typecheck: no error.
 
 **Not done, and limits** (the limits of 19.23 with what the run adds).
 
 - The bands of item 13 and the prototype are of one T at one state (surge 6 m/s, heave 0.2 m/s,
   sway 0.5 m/s). The bands and the limit of 1.5 N have no source.
-- A junction end beside the node lines of the other part (farther than `JUNCTION_FRACTION` of
-  its end chord after the snap), a junction end with no lattice of another part under it, and a
-  junction of two parts on different frames get no record and so no rule E; the gate report
-  table and `Mesh.junction_notes` say it (R12). Two frames: the snap moves the nodes, there is
-  no weld. Not tested with a load case.
+- A junction end beside the node lines of the other part that can take the weld (farther than
+  `JUNCTION_FRACTION` of its end chord after the snap; R9 with R15), a junction end with no
+  lattice of another part under it, and a junction of two parts on different frames get no
+  record and so no rule E; the gate report table and `Mesh.junction_notes` say it (R12). A foot
+  beside a node line where the other part has no section (no junction station) gets the note
+  "no node line ... at a hard point or at the foot", the failed gate `junction_clearance` and no
+  rule E (R15). Two frames: the snap moves the nodes, there is no weld; this case is tested with
+  a load case (the health line of R16), the others are not.
 - Cause 2 is general: a wake of one part that passes near the rings of another part (the
   elevator of the reference boat in the wake of the front foil) has no exact place; the wake
   core of 19.15 is the only guard there.
@@ -3276,17 +3349,15 @@ run test-cad`: 55 passed; lint and typecheck: no error.
   spread; the cause is not measured.
 - The wake rule in a free wake (stage 2b, particles) is not designed: the rows next to a
   junction must keep the common line while they are rings.
-- A strip that gets a patch on its two sides (a junction on each side line of one strip) is not
-  handled: the patch of a side starts from the aft corner of the strip as built, so the two
-  patches leave a closed loop. No craft of the repository has it, and no check refuses it.
 - No gate compares the moved rings with the stored normals: the normals stay (rule F), and a
   weld of 4 mm turns a ring by 0.51 degrees against its normal (the probe of the review of
   Task 2; not in the record).
 - `Junction`, the type of the records of `Mesh.junctions`, is in the public signature of `Mesh`
   but not exported from `hydrosandbox`.
-- The L junction (R14) is tested at the +y tip of the foil only; the -y tip is not tested.
 - With no core at a snapped foot on a cambered foil (`wake_core` 0, or `junction_core` 0 of the
   record script) the loads are very large and not valid (record item 12b); the health line of
-  R11 is the only message, and the "no junction core" control has no public setting.
+  R11 with R16 is the only message, and the "no junction core" control has no public setting.
 - The weld leans the last segment of a strut by up to 5 % of its end chord (R9).
-- Not done in this run: the code minors of the ledger (they wait for the final review).
+- Not done in this run: the minors that the final review put to later (`free_stream_force` with
+  `lead` None, a guard in `solve_steady`, an L junction where the two ends move, the note text of
+  an L on a cambered foil, live tests of the bands of item 13, the export of `Junction`).

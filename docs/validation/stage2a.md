@@ -546,7 +546,7 @@ The bands of design 19.23 (hard, first settings with no source, 1.5 N each): ban
 
 Each band holds for each shape.
 
-Health of the marches: none. Gates that fail on a mesh of the item (`hs.mesh_unchecked`; each shape): step_ratio on foil (64/32 x 8), step_ratio on strut (64/32 x 8). With 8 chordwise rings a ring is shorter than the path of one step at dt 5 ms (`step_ratio`, design 19.3); band 2 has its largest value on the finest mesh for 3 of the 5 shapes.
+Health of the marches: none. Gates that fail on a mesh of the item (`hs.mesh_unchecked`; each shape): step_ratio on foil (64/32 x 8), step_ratio on strut (64/32 x 8). The gate `step_ratio` (design 19.3) asks for U dt / trailing ring chord from 0.5 to 2 at 4 and 10 m/s (dt 5 ms). On the flat shapes with 8 chordwise rings it is 2.86 (chord 0.14 m), 3.08 (chord 0.13 m), 4 (chord 0.1 m) at 10 m/s (from 1.14 to 1.6 at 4 m/s), so these meshes fail at 10 m/s only; with 4 chordwise rings it is 1.43 to 2 at 10 m/s. Band 2 has its largest value on the finest mesh for 3 of the 5 shapes.
 
 ## What the record says about the working resolution
 

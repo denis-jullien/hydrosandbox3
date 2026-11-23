@@ -358,8 +358,11 @@ def march(
     of the loads (design 19.17, rule C; module docstring). 0 gives no core.
 
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
-    made, and `health` gets `"step <n>: no forward motion, no wake shed"`; consecutive such steps
-    give one line `"steps <first> to <last>: no forward motion, no wake shed"`. A value that is
+    made, and `junction.junction_wake` is made with these aft corners, so at a junction the patch
+    and its start corners stay (design 19.23 rule E: the wake of the part that ends ahead starts
+    at the trailing-edge node of the other part on the line). `health` gets `"step <n>: no
+    forward motion, no wake shed"`; consecutive such steps give one line `"steps <first> to
+    <last>: no forward motion, no wake shed"`. A value that is
     not finite in `nu`, in an angle, in `gamma` or in the loads: the march stops, returns the
     steps before it, and `health` gets `"step <n>: fault, not a number in <what>"` (`nu`,
     `angles`, `gamma`, `the loads`). A singular matrix: the same, with `"step <n>: fault,

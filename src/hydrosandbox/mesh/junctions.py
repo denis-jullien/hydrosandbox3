@@ -21,9 +21,10 @@ the parts must be unique (the result is by part name; a `Vessel` makes sure of t
   neighbour points (the surface between two sections is ruled, `hydrosandbox.mesh.stations`).
   So an end is a junction end also where B has no section.
 
-The foot snap (design 19.23, rule F, with the rulings R7 to R9 of the plan; `snap_junction_ends`)
-moves the nodes of each junction end onto the lattice of the other part and welds them onto a
-node line of it, and makes a `Junction` record of each welded junction end.
+The foot snap (design 19.23, rule F, with the rulings R7 to R9, R15 and R16 of the plan;
+`snap_junction_ends`) moves the nodes of each junction end onto the lattice of the other part and
+welds them onto a node line of it at a hard point of its strip layout, and makes a `Junction`
+record of each welded junction end.
 """
 
 from __future__ import annotations
@@ -61,6 +62,11 @@ _PARALLEL = 1e-9
 """The line of a node does not cross a triangle when the cosine of the angle between the line and
 the normal of the triangle is not more than this value (the line is in the plane). Round-off
 only."""
+
+_AT_THE_FOOT_M = 1e-9
+"""A node line of the other part that is not a hard point of its strip layout can take the weld
+of a junction end when the moved nodes are not farther than this from it (ruling R15 of the
+plan, design 19.24). Round-off only, no source."""
 
 
 @dataclass(frozen=True)
@@ -119,11 +125,14 @@ def junction_ends(parts: Sequence[LiftingPart]) -> dict[str, tuple[bool, bool]]:
 
 def snap_junction_ends(
     parts: Sequence[LiftingPart], lattices: Mapping[str, LatticeMesh]
-) -> tuple[dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...]]:
-    """The foot snap of design 19.23, rule F, with the rulings R7 to R9 of the plan: `(lattices,
-    records, notes)`. `lattices` holds the lattice of each part of `parts` (by name), as built.
-    "As built" below is the node grid before any snap, so the result does not depend on the
-    order of the parts.
+) -> tuple[
+    dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...], tuple[tuple[str, int, str], ...]
+]:
+    """The foot snap of design 19.23, rule F, with the rulings R7 to R9, R15 and R16 of the plan:
+    `(lattices, records, notes, snapped)`. `lattices` holds the lattice of each part of `parts`
+    (by name), as built. "As built" below is the node grid before any snap, so the result does
+    not depend on the order of the parts. `snapped` holds `(part, end, other)` for each junction
+    end that moves in 1, with a record or with a note (ruling R16).
 
     For each junction end (`junction_ends`), with the limit `JUNCTION_FRACTION` times the end
     chord (the distance from the first to the last node of the end row):
@@ -134,10 +143,15 @@ def snap_junction_ends(
        than the limit. The other part of the end is the part with the most crossings. No
        crossing: no move, a note and no record.
     2. Two parts on different frames: a note and no record. Else the node line of the other part
-       (as built) nearest to the moved nodes that have a crossing: when the largest distance of
+       (as built) nearest to the moved nodes that have a crossing, of the node lines that can
+       take the weld (ruling R15): a node line at a hard point of the strip layout of the other
+       part (`hard_points` with the flaps and the junction stations of that part), or a node line
+       that is not farther than `_AT_THE_FOOT_M` from these nodes. When the largest distance of
        these nodes to its polyline is not more than the limit, each of them moves to the nearest
-       point of the polyline (the weld) and the end gets a `Junction` record; else a note and no
-       record.
+       point of the polyline (the weld) and the end gets a `Junction` record; else a note (with
+       the distance to that line, or that no line can take the weld) and no record. So a
+       junction with no station on the other part gets no record (design 19.23), and the place
+       of a weld does not change with the strip count.
     3. A node with no crossing gets the total move of the nearest node (by chord index) that has
        one.
     4. The rows from the nearest hard point of the strip layout (`hard_points`) to the end move
@@ -160,6 +174,7 @@ def snap_junction_ends(
     snapped = dict(lattices)
     records: list[Junction] = []
     notes: list[str] = []
+    snapped_ends: list[tuple[str, int, str]] = []
     for part in parts:
         built = grids[part.name]
         lat = lattices[part.name]
@@ -181,12 +196,19 @@ def snap_junction_ends(
                 notes.append(f"{label}: no lattice of another part under it")
                 continue
             other = others[int(np.argmax(np.bincount(source[hit], minlength=len(others))))]
+            snapped_ends.append((part.name, end, other.name))
             welded: int | None = None
             if other.frame != part.frame:
                 notes.append(f"{label}: {other.name} is on another frame, no wake rule")
             else:
-                line, distance_m = _nearest_line(points[hit] + step[hit], grids[other.name])
-                if distance_m > limit_m:
+                hard = _at_hard_points(other, lattices[other.name].eta, stations[other.name])
+                line, distance_m = _nearest_line(points[hit] + step[hit], grids[other.name], hard)
+                if line < 0:
+                    notes.append(
+                        f"{label}: no node line of {other.name} at a hard point or at the foot, "
+                        "no wake rule"
+                    )
+                elif distance_m > limit_m:
                     notes.append(
                         f"{label}: beside the node lines of {other.name} "
                         f"({distance_m * 1e3:.3f} mm), no wake rule"
@@ -222,7 +244,7 @@ def snap_junction_ends(
         snapped[part.name] = replace(
             lat, nodes=nodes, ring_nodes=ring_nodes, collocation=collocation
         )
-    return snapped, tuple(records), tuple(notes)
+    return snapped, tuple(records), tuple(notes), tuple(snapped_ends)
 
 
 def _unit(vectors: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -285,15 +307,35 @@ def _line_moves(
     return moves, source
 
 
-def _nearest_line(points: NDArray[np.float64], grid: NDArray[np.float64]) -> tuple[int, float]:
+def _at_hard_points(
+    part: LiftingPart, eta: NDArray[np.float64], junctions: Sequence[float]
+) -> NDArray[np.bool_]:
+    """For each node line of the lattice of `part` (at `eta`): whether it is at a hard point of
+    the strip layout of `part` (`hard_points` with the flaps and the `junctions` stations of the
+    part), within `SAME_ETA`."""
+    flaps = part.flaps if isinstance(part, Foil) else ()
+    points = np.asarray(hard_points(part, flaps, junctions))
+    return np.min(np.abs(np.asarray(eta)[:, None] - points[None, :]), axis=1) <= SAME_ETA
+
+
+def _nearest_line(
+    points: NDArray[np.float64], grid: NDArray[np.float64], hard: NDArray[np.bool_]
+) -> tuple[int, float]:
     """The span node index of `grid` (i, j, 3) whose node polyline `grid[i]` is nearest to
-    `points` (n, 3), by the largest distance of a point, and that distance."""
-    largest = [
-        float(np.max(np.min(point_segment_distances(points, line[:-1], line[1:]), axis=1)))
-        for line in grid
-    ]
-    index = int(np.argmin(largest))
-    return index, largest[index]
+    `points` (n, 3), by the largest distance of a point, and that distance. Only a line that can
+    take the weld counts: a line with `hard` True (i,), or a line not farther than
+    `_AT_THE_FOOT_M`. No such line: index -1 and an infinite distance."""
+    largest = np.array(
+        [
+            float(np.max(np.min(point_segment_distances(points, line[:-1], line[1:]), axis=1)))
+            for line in grid
+        ]
+    )
+    weldable = hard | (largest <= _AT_THE_FOOT_M)
+    if not weldable.any():
+        return -1, float("inf")
+    index = int(np.argmin(np.where(weldable, largest, np.inf)))
+    return index, float(largest[index])
 
 
 def _segment_feet(points: NDArray[np.float64], line: NDArray[np.float64]) -> NDArray[np.float64]:

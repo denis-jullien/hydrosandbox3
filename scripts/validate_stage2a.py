@@ -2703,6 +2703,20 @@ def _band_result(value: float) -> str:
     return "holds" if value <= JUNCTION_WAKE_BAND_N else "FAILS"
 
 
+def _ratio_text(chordwise: int, speed_ms: float, extremes: bool = False) -> str:
+    """Item 13, page: U dt / trailing ring chord of the gate `step_ratio` at `speed_ms` and dt
+    `BOAT_DT_S` for the chords of the flat shapes of `JUNCTION_WAKE_SHAPES` with `chordwise`
+    rings of one chord (the flat trailing ring chord is the chord over `chordwise`). Each value
+    with its chord, or with `extremes` the smallest and the largest value only."""
+    chords = sorted({shape.get(key, CHORD_M) for shape in JUNCTION_WAKE_SHAPES.values()
+                     for key in ("foil_chord_m", "strut_chord_m")}, reverse=True)
+    ratios = [speed_ms * BOAT_DT_S * chordwise / chord for chord in chords]
+    if extremes:
+        return f"{min(ratios):.3g} to {max(ratios):.3g}"
+    return ", ".join(f"{ratio:.3g} (chord {chord:g} m)"
+                     for ratio, chord in zip(ratios, chords, strict=True))
+
+
 def _junction_wake_section(record: dict[str, Any]) -> list[str]:
     item = record["junction_wake"]
     values = junction_wake_values(item)
@@ -2775,6 +2789,7 @@ def _junction_wake_section(record: dict[str, Any]) -> list[str]:
     gates = sorted({f"{gate} ({_wake_mesh_label(key)})" for meshes_of in item.values()
                     for key, case in meshes_of.items()
                     for gate in case["captive"]["failed_gates"]})
+    low_ms, high_ms = BOAT_SPEED_RANGE_MS
     lines += [
         "### 13f. The bands",
         "",
@@ -2796,9 +2811,13 @@ def _junction_wake_section(record: dict[str, Any]) -> list[str]:
         ("Health of the marches: " + ("none" if not health else "; ".join(health))
          + ". Gates that fail on a mesh of the item (`hs.mesh_unchecked`; each shape): "
          + ("none" if not gates else ", ".join(gates))
-         + (". With 8 chordwise rings a ring is shorter than the path of one step at dt "
-            f"{BOAT_DT_S * 1e3:g} ms (`step_ratio`, design 19.3); band 2 has its largest value "
-            f"on the finest mesh for {finest_worst} of the {len(bands)} shapes."
+         + (". The gate `step_ratio` (design 19.3) asks for U dt / trailing ring chord from 0.5 "
+            f"to 2 at {low_ms:g} and {high_ms:g} m/s (dt {BOAT_DT_S * 1e3:g} ms). On the flat "
+            f"shapes with 8 chordwise rings it is {_ratio_text(8, high_ms)} at {high_ms:g} m/s "
+            f"(from {_ratio_text(8, low_ms, extremes=True)} at {low_ms:g} m/s), so these meshes "
+            f"fail at {high_ms:g} m/s only; with 4 chordwise rings it is "
+            f"{_ratio_text(4, high_ms, extremes=True)} at {high_ms:g} m/s. Band 2 has its "
+            f"largest value on the finest mesh for {finest_worst} of the {len(bands)} shapes."
             if gates else ".")),
         "",
     ]

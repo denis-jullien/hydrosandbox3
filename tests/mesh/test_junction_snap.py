@@ -123,12 +123,43 @@ def test_end_near_a_node_line_is_welded_onto_it():
 
 
 def test_end_beside_a_node_line_gets_a_note():
-    _, mesh = tee(0.0, strut_y_m=0.008)
+    # A foil chord of 0.3 m: the foil station at y 0 is a junction station (8 mm < 0.05 x 0.3 m),
+    # so its node line is a hard point and can take the weld; 8 mm > 0.05 x 0.1 m.
+    _, mesh = tee(0.0, foil_chord_m=0.3, strut_y_m=0.008)
     assert mesh.junctions == ()
     (note,) = mesh.junction_notes
     assert "beside the node lines of foil" in note
     assert note == "strut end 1: beside the node lines of foil (8.000 mm), no wake rule"
     assert np.abs(_foot(mesh)[:, 1] - 0.008).max() <= 1e-12     # no weld
+
+
+@pytest.mark.parametrize("foil_strips", [16, 32, 64, 128])
+def test_end_beside_a_hard_point_gets_a_note_at_each_strip_count(foil_strips):
+    # Ruling R15: the weld takes a node line of the other part only when it is a hard point of
+    # its strip layout or is at the foot within round-off. The strut is at y 20 mm and the foil
+    # has no section there; its section at y 0 is not a junction station (20 mm > 7 mm) and its
+    # tips have a free tip width, so no node line of the foil is at a hard point. At 52f8c26 the
+    # foot went onto a node line that is not a hard point from 32 strips: y 24.615, 24.806 and
+    # 18.677 mm at 32, 64 and 128 strips, and all gates passed.
+    _, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, strut_y_m=0.02,
+                  foil_strips=foil_strips, strut_strips=foil_strips // 2)
+    assert mesh.junctions == ()
+    assert mesh.junction_notes == (
+        "strut end 1: no node line of foil at a hard point or at the foot, no wake rule",)
+    assert np.abs(_foot(mesh)[:, 1] - 0.02).max() <= 1e-12       # no weld
+    assert {gate.name for gate in mesh.report.failed()} == {"junction_clearance"}
+    assert mesh.snapped_ends == (("strut", 1, "foil"),)
+
+
+def test_end_on_a_node_line_with_no_section_is_welded():
+    # Ruling R15, round-off part: the foil has its two end sections only, so its node line at
+    # y 0 is not a hard point; the strut foot is on it (within round-off) and gets the record.
+    _, mesh = tee(0.0, middle_section=False, foil_strips=16, strut_strips=8)
+    (record,) = mesh.junctions
+    assert (record.part, record.end, record.other) == ("strut", 1, "foil")
+    assert record.line == _line_at(mesh.lattices["foil"], 0.0)
+    assert record.moved_m <= 1e-12
+    assert mesh.junction_notes == ()
 
 
 def test_end_over_the_free_tip_width_of_the_foil_gets_a_note():
@@ -140,6 +171,7 @@ def test_end_over_the_free_tip_width_of_the_foil_gets_a_note():
     assert mesh.junctions == ()
     assert mesh.junction_notes == ("strut end 1: no lattice of another part under it",)
     assert np.abs(_foot(mesh)[:, 2] - 0.448).max() <= 1e-12     # no move
+    assert mesh.snapped_ends == ()
 
 
 class _HingedTeeParts(NamedTuple):
@@ -166,6 +198,7 @@ def test_parts_on_two_frames_are_snapped_and_get_a_note():
     assert np.abs(_foot(mesh)[:, 2] - 0.45).max() <= 1e-12
     assert mesh.junctions == ()
     assert mesh.junction_notes == ("strut end 1: foil is on another frame, no wake rule",)
+    assert mesh.snapped_ends == (("strut", 1, "foil"),)       # ruling R16: snapped, no record
 
 
 def test_reference_boat_records():
@@ -174,6 +207,7 @@ def test_reference_boat_records():
     found = [(j.part, j.end, j.other) for j in mesh.junctions]
     assert found == [("front_strut", 1, "front_foil"), ("rudder", 1, "elevator")]
     assert mesh.junction_notes == ()
+    assert mesh.snapped_ends == tuple(found)
     for record in mesh.junctions:
         other = mesh.lattices[record.other]
         assert np.allclose(other.nodes[record.line, :, 1], 0.0, atol=1e-12)
@@ -205,6 +239,7 @@ def test_free_wing_has_no_record():
     vessel, mesh = lone_wing(8)
     assert mesh.junctions == ()
     assert mesh.junction_notes == ()
+    assert mesh.snapped_ends == ()
     wing = vessel.parts.wing
     built = lattice(wing, mesh.plan.of(wing))
     for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "flap"):
@@ -218,7 +253,7 @@ def test_the_gate_report_tells_the_records_and_the_notes():
     lines = mesh.report.table().splitlines()
     assert lines[-2:] == ["junction: front_strut end 1 on front_foil line 8, moved 4.340 mm",
                           "junction: rudder end 1 on elevator line 8, moved 0.000 mm"]
-    _, beside = tee(0.0, strut_y_m=0.008)
+    _, beside = tee(0.0, foil_chord_m=0.3, strut_y_m=0.008)
     assert beside.report.table().splitlines()[-1] == (
         "junction: strut end 1: beside the node lines of foil (8.000 mm), no wake rule")
     assert beside.report.document()["junctions"] == list(beside.junction_notes)

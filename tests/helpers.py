@@ -324,16 +324,17 @@ def lone_wing(wing_strips):
     return vessel, _unchecked(vessel, {wing: wing_strips})
 
 
-def tip_plates(wing_strips, plate_strips):
+def tip_plates(wing_strips, plate_strips, plate_chords_m=(0.1, 0.1)):
     """The wing of design 19.19, measure 1, between two tip plates: `(vessel, mesh)`. Wing
-    "wing" as `lone_wing`; plates "plate_port" and "plate_stbd": struts of chord 0.1 m, NACA
-    0012, leading edges at x = 0, at y = -0.3 and 0.3 m, sections at z = 0.35, 0.45 and 0.55 m
-    (0.2 m high, the wing at the middle). `least_strips` `wing_strips` on the wing and
-    `plate_strips` on each plate, `chordwise` 4."""
+    "wing" as `lone_wing`; plates "plate_port" and "plate_stbd": struts of chord
+    `plate_chords_m` (port, starboard), NACA 0012, leading edges at x = 0, at y = -0.3 and
+    0.3 m, sections at z = 0.35, 0.45 and 0.55 m (0.2 m high, the wing at the middle).
+    `least_strips` `wing_strips` on the wing and `plate_strips` on each plate, `chordwise` 4."""
     wing = _wing_foil()
-    plates = tuple(hs.Strut(name, sections=tuple(hs.Section((0.0, y_m, z_m), 0.1, AF)
+    plates = tuple(hs.Strut(name, sections=tuple(hs.Section((0.0, y_m, z_m), chord_m, AF)
                                                  for z_m in (0.35, 0.45, 0.55)))
-                   for name, y_m in (("plate_port", -0.3), ("plate_stbd", 0.3)))
+                   for name, y_m, chord_m in (("plate_port", -0.3, plate_chords_m[0]),
+                                              ("plate_stbd", 0.3, plate_chords_m[1])))
     vessel = hs.Vessel("tip_plates", TipPlateParts(BODY_PART, wing, *plates))
     return vessel, _unchecked(vessel, {wing: wing_strips, plates[0]: plate_strips,
                                        plates[1]: plate_strips})

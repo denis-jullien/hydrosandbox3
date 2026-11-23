@@ -7,7 +7,6 @@ must give the same values.
 | Phase          | Function                                                                |
 |----------------|-------------------------------------------------------------------------|
 | `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `march.collocation_onset` |
-| `geometry`     | the wake at a junction: `junction.junction_wake` (design 19.23, rule E) |
 | `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity`            |
 | `assemble`     | the patch of a junction: `kernels.add_patch` (design 19.23, rule E)     |
 | `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
@@ -15,6 +14,9 @@ must give the same values.
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`                          |
 | `loads`        | the junction core radii: `kernels.bound_core`                           |
 | `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
+| `wake_advance` | the wake at a junction: `junction.junction_wake` (design 19.23, rule    |
+|                | E). The march calls it after `march.aft_corners`; the captive solve     |
+|                | (`hydrosandbox.sim.simulator.captive_solve`) after `Layout.geometry`    |
 | `wake_advance` | the core radii: `kernels.straight_wake_core` (steady);                  |
 |                | `kernels.patch_core` (the patch of a junction, design 19.23, rule E);   |
 |                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |

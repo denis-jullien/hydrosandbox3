@@ -108,12 +108,13 @@ read the velocity, is a choice of this design with no source (design 19.16). The
 says that with a core the potential does not satisfy the Laplace equation, that in reality the
 wake sheet cannot pass through the aft foil, and that "for a larger delta_v value the induced
 velocity reduces too much". `hs.Lattice(wake_core=1.0)` sets `delta_v`; 0 gives no core (the law
-before; on a mesh with junction records, `Mesh.junctions`, each captive and each prescribed result
-then gets the health line `"wake_core 0 with a junction (<part> on <other>, ...): the loads at
-the junction have no core and are not valid (design 19.23)"`, and the loads are computed as
-before), a value below 0 is refused, no upper limit is set, and the value is in the configuration
-document (it changes the identity of a configuration). A configuration document written before
-this change has no `wake_core` and reads as 1.0 (format 1, no message).
+before; on a mesh with a snapped junction end, `Mesh.snapped_ends`, with a record or with a note
+only, each captive and each prescribed result then gets the health line `"wake_core 0 with a
+junction (<part> on <other>, ...): the loads at the junction have no core and are not valid
+(design 19.23)"`, and the loads are computed as before), a value below 0 is refused, no upper limit
+is set, and the value is in the configuration document (it changes the identity of a configuration).
+A configuration document written before this change has no `wake_core` and reads as 1.0 (format 1,
+no message).
 
 The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the
 foot of a strut and the junction line of its foil as two lines. When there is a gap between them,
@@ -124,15 +125,14 @@ the opposite force (record item 12a before the foot snap). The foot snap (design
 below) now closes the gap of a junction end: the T with a gap has the mesh and the loads of the T
 with no gap (record item 12a). The rule: at the middle (the load point) of a chordwise bound
 segment, a bound segment of a ring of another lifting part has the solid-body core of the wake
-core. At the
-load point of a leading (spanwise) segment no bound segment has a core. The radius of a segment is
-`delta_v / 2` times the size of its ring across the segment (the mean length of its two neighbour
-segments). A line that two rings of one part share takes the smaller value, and the aft segment
-of a trailing-edge ring gets 0. The radius of a pair is the smaller of the radii of its two
-segments, so the two forces of a pair get the same reduction. The junction core acts at the load
-points only: the collocation points do not get it, so the circulation does not change. With a
-gap of 2 mm the strut Fz was +0.290 N with the core before the foot snap, and it is -0.026 N with
-no gap and now with the gap (record item 12a).
+core. At the load point of a leading (spanwise) segment no bound segment has a core. The radius
+of a segment is `delta_v / 2` times the size of its ring across the segment (the mean length of
+its two neighbour segments). A line that two rings of one part share takes the smaller value, and
+the aft segment of a trailing-edge ring gets 0. The radius of a pair is the smaller of the radii of
+its two segments, so the two forces of a pair get the same reduction. The junction core acts at the
+load points only: the collocation points do not get it, so the circulation does not change. With a
+gap of 2 mm the strut Fz was +0.290 N with the core before the foot snap, and it is -0.026 N with no
+gap and now with the gap (record item 12a).
 The core at the leading segments too (the rule of design 19.17) removed the thrust that the tip
 vortex of a wing gives to a tip plate: on a wing between two tip plates (record item 12d) the
 drag over the lift squared, against that of the wing alone, is 0.6113, 0.6148 and 0.6164 at 16 /
@@ -161,23 +161,25 @@ wake sheet next to the body will act as a strong vortex"). Three rules remove su
   less than 0. The size is of `katz1991` §13.12 (0.2 to 0.3 of the path); the direction has no
   source.
 - Rule F, the foot snap (in the mesh; see the strip layout in the Validation section). The end
-  of a junction end goes onto the lattice of the other part and onto one of its node lines.
-  `Mesh.junctions` holds a record of each such end; the gate report table lists the records and
-  the notes.
+  of a junction end goes onto the lattice of the other part and onto one of its node lines at a
+  hard point of its strip layout. `Mesh.junctions` holds a record of each such end,
+  `Mesh.snapped_ends` each end that the snap moved (with a record or with a note only); the gate
+  report table lists the records and the notes.
 - Rule E, one wake start at a junction (captive and march). A junction here is a record of
-  `Mesh.junctions`: a junction end of part A on a node line of part B, the two parts on one
-  frame. On the junction line the wakes of A and B start at one point, the aft corner (of the
-  trailing-edge rings on the line) that is farthest aft. A strip of the part that ends ahead of
-  that point, with a side on the line, gets its wake from the common point and a patch: wake
-  triangles from its other aft corner to the pieces of a path, from its own aft corner along the
-  ring corners of the other part to the common point, with the circulation of its trailing-edge
-  ring (in the matrix, as that ring). The path counts in the net circulation of the chordwise
-  bound segments of the other part that it covers (with the part of each segment that it
-  covers), and a path piece has the core of a trailing segment of its strip at the points of
-  other parts. With equal aft corners there is no patch and nothing changes. In the march each
-  wake row starts at the common point, and the patch has the circulation of the trailing-edge
-  ring at each step. The requirement is of `willis2006` §4.1; the form of the patch, of the path
-  weights and of the path core is of design 19.23 and has no other source.
+  `Mesh.junctions`: a junction end of part A on a node line of part B, the two parts on one frame.
+  On the junction line the wakes of A and B start at one point, the aft corner (of the trailing-edge
+  rings on the line) that is farthest aft. A strip of the part that ends ahead of that point, with a
+  side on the line, gets its wake from the common point and a patch: wake triangles from its other
+  start corner (the start corner of its other side as it is then: the aft corner, or the common
+  point of a junction on that side too) to the pieces of a path, from its own aft corner along the
+  ring corners of the other part to the common point, with the circulation of its trailing-edge ring
+  (in the matrix, as that ring). The path counts in the net circulation of the chordwise bound
+  segments of the other part that it covers (with the part of each segment that it covers), and a
+  path piece has the core of a trailing segment of its strip at the points of other parts. With
+  equal aft corners there is no patch and nothing changes. In the march each wake row starts at the
+  common point, and the patch has the circulation of the trailing-edge ring at each step. The
+  requirement is of `willis2006` §4.1; the form of the patch, of the path weights and of the path
+  core is of design 19.23 and has no other source.
 
 Record item 13 (five T shapes: equal chords, the strut trailing edge 30 mm ahead of and 30 mm
 behind that of the foil, flat and NACA 4412 foils; meshes 16/8, 32/16, 64/32 x 4 and 64/32 x 8;
@@ -345,26 +347,30 @@ What stage 2a is and is not:
     another part (the elevator behind the front foil) has no exact place, and the wake core is
     the only guard there. The mechanism of cause 2 is measured on the T of design 19.23, not
     derived; on the boat it is open.
-  - A junction end that is beside the node lines of the other part after the snap (farther than
-    `JUNCTION_FRACTION` of its end chord), a junction end with no lattice of another part under
-    it, and a junction of two parts on different frames get no record and so no rule E. The
-    gate report table and `Mesh.junction_notes` say it. Not tested with a load case.
+  - A junction end that is farther than `JUNCTION_FRACTION` of its end chord (after the snap) from
+    each node line of the other part that can take the weld (a node line at a hard point of the
+    strip layout of the other part: a junction station, a flap end, a kink or an end; or a node line
+    already at the foot within round-off), a junction end with no lattice of another part under it,
+    and a junction of two parts on different frames get no record and so no rule E. The gate report
+    table and `Mesh.junction_notes` say it. A foot beside a node line where the other part has no
+    section (so no junction station) also fails the gate `junction_clearance`: a strut at y 20 mm
+    over a foil with its sections at y -0.4, 0 and 0.4 m gets the note and the failed gate at 16,
+    32, 64 and 128 foil strips (ruling R15 of the plan; before it, from 32 strips the weld moved the
+    foot to y 24.6, 24.8 and 18.7 mm and all gates passed, design 19.24). The strut on another frame
+    is tested with a load case (the health line below); the other cases are not.
   - The weld of rule F leans the last segment of a strut by up to 5 % of its end chord (the
     MiniPOC front struts were 0.259 mm beside the node line of the foil). The ring node aft of
     the trailing edge of the end row is not snapped: the path of rule E starts a fraction of a
     millimetre off the other lattice, and the core of the path covers it. No gate compares the
     moved rings with the normals, which stay (a weld of 4 mm turns a ring by about 0.5 degrees
     against its normal; not in the record).
-  - A strip that gets a patch on its two sides (a junction on each side line of one strip) is
-    not handled: no craft of the repository has it, and nothing refuses it. An L junction (the
-    end of each part on an end line of the other) is one junction; it is tested at the +y tip of
-    a foil only. `Junction`, the type of the records of `Mesh.junctions`, is not exported from
-    `hydrosandbox`.
+  - An L junction (the end of each part on an end line of the other) is one junction.
+    `Junction`, the type of the records of `Mesh.junctions`, is not exported from `hydrosandbox`.
   - With no core at a snapped foot on a cambered foil the loads are very large and not valid
     (`wake_core` 0, or the loads at `junction_core` 0 of the record script, which has no public
-    setting; record item 12b, below). A simulator with `wake_core` 0 on a mesh with junction
-    records gives the health line of the wake core paragraph above, and computes the loads as
-    before.
+    setting; record item 12b, below). A simulator with `wake_core` 0 on a mesh with a snapped
+    junction end (a record or a note only) gives the health line of the wake core paragraph
+    above, and computes the loads as before.
   - The wake rule of a free wake (stage 2b) is not designed: the rows next to a junction must
     keep the common line while they are rings.
 
@@ -502,21 +508,24 @@ section and the gate `junction_clearance` sees it. The foot snap (design 19.23, 
 the rows that move with the end and the ring nodes of the end row are rulings of the plan of the
 junction wake): each node of a junction end moves along the span of its node line onto the lattice
 of the other part (the triangles of its node grid as built), when the move is not more than
-`JUNCTION_FRACTION` of the end chord, and then onto the nearest node line of the other part when
-that line is not farther than the same limit (the weld). A node with no lattice under it (a strut
-that ends behind the trailing edge of the foil) gets the move of the nearest node that has one. The
-rows from the nearest hard point of the strip layout to the end move with the end in proportion to
-`eta`, so the strips keep one width. The ring nodes and the collocation points are made again from
-the moved nodes; then the ring nodes of the end row, except the one aft of the trailing edge, also
-go onto the lattice of the other part, so a ring edge of the foot ends on it. The normals stay. The
-gates see the moved lattice. `Mesh.junctions` holds a record of each welded junction end (the part,
-the end, the other part, the node line and the largest move), and `Mesh.junction_notes` tells each
-junction end that has no record and why (no lattice under it, the other part on another frame, or
-beside the node lines). The front strut foot of the reference boat moves 4.34 mm at most, the front
-strut feet of the MiniPOC 0.71 mm (default plans). The limit and the weld have no source; the
-reason is design 19.23, causes 2 and 3 (`willis2006` §4.1: the wake must align with the body
-discretization exactly). The gate report table ends with a line for each record and each note. A
-strut on a foil is one half of a foil with its image in that foil, so it gets half the strips of a
+`JUNCTION_FRACTION` of the end chord, and then onto the nearest node line of the other part that
+can take the weld (a node line at a hard point of the strip layout of the other part, or one
+already at the foot within round-off; ruling R15 of the plan) when that line is not farther than
+the same limit (the weld). A node with no lattice under it (a strut that ends behind the trailing
+edge of the foil) gets the move of the nearest node that has one. The rows from the nearest hard
+point of the strip layout to the end move with the end in proportion to `eta`, so the strips keep
+one width. The ring nodes and the collocation points are made again from the moved nodes; then the
+ring nodes of the end row, except the one aft of the trailing edge, also go onto the lattice of the
+other part, so a ring edge of the foot ends on it. The normals stay. The gates see the moved
+lattice. `Mesh.junctions` holds a record of each welded junction end (the part, the end, the other
+part, the node line and the largest move), and `Mesh.junction_notes` tells each junction end that
+has no record and why (no lattice under it, the other part on another frame, beside the node lines,
+or no node line that can take the weld). `Mesh.snapped_ends` lists each junction end that the snap
+moved, with a record or with a note only. The front strut foot of the reference boat moves 4.34 mm
+at most, the front strut feet of the MiniPOC 0.71 mm (default plans). The limit and the weld have no
+source; the reason is design 19.23, causes 2 and 3 (`willis2006` §4.1: the wake must align with the
+body discretization exactly). The gate report table ends with a line for each record and each note.
+A strut on a foil is one half of a foil with its image in that foil, so it gets half the strips of a
 foil (rule B; the reading "one half" is of design 19.17, and the two rules wait for a decision of
 Denis). The value 8 has a source for a rectangular part with 4 chordwise rings: `walree1999` §3.2,
 conclusions, "If 4 chordwise (N) vortex elements are selected, 8 spanwise vortex elements are

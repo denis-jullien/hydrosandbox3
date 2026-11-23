@@ -20,7 +20,11 @@ the line (the end strip of A, or the one or two strips of B):
 - a patch: one triangle for each piece of a path. The path goes from the aft corner of the strip
   on the line, by the line points of the other part that are behind it (not the last point), to
   the common point. A triangle is a wake ring with the circulation of the trailing-edge ring of
-  the strip; its two last corners are equal;
+  the strip; its two last corners are equal. The triangles of one side are a fan from its other
+  start corner: the start corner of the other side of the strip as it is then (the aft corner,
+  or the common point of another junction line when that side has its patch already; ruling
+  R17 of the plan). So the two fans of a strip with a patch on its two sides tile the gap one
+  time;
 - path weights: the path is on the chordwise bound segments of the other part on the line. The
   loads add `seg_weight * gamma[te_ring[seg_strip]]` to the net circulation of `seg_index`.
 
@@ -111,9 +115,12 @@ def junction_wake(layout: Layout, geometry: Geometry) -> JunctionWake:
 
         for strip, side in patched:
             own = aft[strip, side]
+            # The fan starts at the start corner of the other side as it is now (ruling R17;
+            # module docstring). Read it before the start corner of this side changes.
+            other_start = lead[strip, 1 - side].copy()
             lead[strip, side] = common
             path = np.vstack((own, points[(points - own) @ t > SAME_POINT_M], common))
-            up = np.broadcast_to(aft[strip, 1 - side], path[:-1].shape)
+            up = np.broadcast_to(other_start, path[:-1].shape)
             order = (up, path[:-1]) if side == 1 else (path[:-1], up)
             patches.append(np.stack((*order, path[1:], path[1:]), axis=1))
             patch_strip.append(np.full(len(path) - 1, strip, dtype=np.int64))
