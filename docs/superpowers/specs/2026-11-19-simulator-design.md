@@ -2201,7 +2201,9 @@ and the values of measure 1 (the mesh of 19.16); the record does not have these 
   = 0). The places: the flat T with the strut leading edge at x = +10, 0 (the flat T), -5, -10,
   -12.5 and -25 mm. The two parts have rings of 25 mm along the chord, so the chordwise nodes of
   the strut foot are in line with the nodes of the foil junction line at 0 and -25 mm (node
-  offset 0) and 5, 10 or 12.5 mm out of line at the other places. The change of the sum Fz with
+  offset 0) and 5, 10 or 12.5 mm out of line at the other places. This is for the inner nodes
+  (x = -6.25, -31.25, -56.25 and -81.25 mm on the foil): the last bound segment of each line
+  ends at the trailing edge (-100 mm), which is not on this grid. The change of the sum Fz with
   the sway, rule C | no junction core, no gap: +10 mm -7.214 | -9.924 N; 0 -6.574 | -6.516 N;
   -5 mm -6.273 | -5.015 N; -10 mm -5.952 | -3.657 N; -12.5 mm -5.785 | -6.136 N; -25 mm -4.791 |
   -4.699 N. Gap 2 mm, rule C: -7.025, -6.402, -6.060, -5.689, -5.502, -4.518 N; no junction
@@ -2215,9 +2217,11 @@ and the values of measure 1 (the mesh of 19.16); the record does not have these 
   - The error of the code before rule C comes from the bound segments of the other part that
     end on the junction line: the spanwise segments of the strut foot strip, and the leading
     segments of the two foil strips at the junction. When the nodes are not in line, such a
-    segment ends near a load point (2.5 mm for 10 mm out of line). When they are in line, it
-    ends 12.5 mm from the load point, which is the pair radius of these segments, so rule C
-    does not change them there. With no junction core the change of the sum with no gap is a
+    segment ends near a load point (2.5 mm for 10 mm out of line; 0.625 mm at the last
+    segment of the line, which ends at the trailing edge). When they are in line, it ends
+    12.5 mm from the load point, which is the pair radius of these segments, so rule C does not
+    change them there (9.375 mm at the last segment, which is inside the radius; the two
+    variants differ by 0.058 N and 0.092 N at the two places in line). With no junction core the change of the sum with no gap is a
     saw tooth with the period of one ring (25 mm) against the place of the strut (-9.924 N to
     -3.657 N); with rule C it is smooth (-7.214 N to -4.791 N). The two agree where the nodes
     are in line (within 0.092 N) and differ by 0.351 N to 2.710 N where they are not.
@@ -2294,7 +2298,9 @@ after: this plan). A script compares the two files value by value (`compare_reco
 134.2 and 135.0 ms with the loads at `junction_core` 0; kitefoil 82.7 and 82.8 ms, 75.6 and
 75.7 ms. So the junction core costs about 5 % (MiniPOC) and 9 % (kitefoil) of a step. The rest
 of the change of the MiniPOC step follows the ring count of rules A and B (216 rings, was 172):
-(216 / 172) squared times 92.7 ms is 146 ms (an estimate, not a measure; measured 143.0 ms).
+(216 / 172) squared times 92.7 ms is 146 ms (an estimate, not a measure; the step measured
+with `junction_core` 0 is about 134.6 ms, so the estimate is about 8 % above it; with rule C
+the record has 143.0 ms).
 The second task measured a march of the reference boat of 100 steps with sway (not in the
 record): 14.14 s with rule C and 13.58 s with `junction_core` 0, and a march of one rectangular
 wing (8 x 16, 150 steps): 7.83 s and 7.92 s (the same floats). `pixi run test` takes 79.9 s.
@@ -2331,10 +2337,12 @@ wing (8 x 16, 150 steps): 7.83 s and 7.92 s (the same floats). `pixi run test` t
    junction end too.
 7. Rule C, item 3 of 19.17 ("their sum, which the code has right, stays") holds only where the
    chordwise nodes of the two junction lines are in line (the flat T, and the flat T with the
-   strut one ring aft). Where they are not (the shape "unequal", the other places of the strut,
-   and the front junction of the reference boat), the sum of the code before rule C has an
-   error that depends on the place of the nodes, also with no gap, and rule C removes it
-   (record item 12a; the reading is above, "What item 12 shows in addition"). Item 12a has the
+   strut one ring aft). Where they are not (the shape "unequal" and the other places of the
+   strut), the sum of the code before rule C has an error that depends on the place of the
+   nodes, also with no gap, and rule C removes it (record item 12a; the reading is above, "What
+   item 12 shows in addition"). The nodes of the front junction of the reference boat are not
+   in line too; for the boat the same is a reading and not a checked result (item 12a has T
+   cases only, and the boat has no case with no gap). Item 12a has the
    shape "unequal" and the flat T with the strut leading edge at x = +10, -5, -10, -12.5 and -25
    mm for this. The place -10 mm replaces the shape "moved" of the first record of this item
    (the same values); the flat T is the place 0. The test of the sum is
@@ -2375,11 +2383,13 @@ wing (8 x 16, 150 steps): 7.83 s and 7.92 s (the same floats). `pixi run test` t
     correctly criticized this approach. Its fault lies in the fact that velocities calculated on
     the body anywhere away from the control points do not satisfy the kinematic boundary
     condition", and "One may interpolate the velocities, correctly computed at the control
-    points, to the vortex elements or one may evaluate vorticity at the control points." This
-    text is about the cause of the junction error (the velocity at the middle of a bound segment
-    near another lattice) and gives two remedies with a source. This plan did not weigh them
-    against rule C; the decision is for Denis. The sentence of 19.17, measure 8, "No source in
-    the corpus gives a rule for the force at a junction of two lattices", stays true.
+    points, to the vortex elements or one may evaluate vorticity at the control points." The
+    source is on the forces of a propeller lattice in general; it does not name a junction or
+    a second lattice. This design reads it as a text on the cause of the junction error (the
+    velocity at the middle of a bound segment near another lattice); it gives two remedies
+    with a source. This plan did not weigh them against rule C; the decision is for Denis. The
+    sentence of 19.17, measure 8, "No source in the corpus gives a rule for the force at a
+    junction of two lattices", stays true.
 
 **What stays open** (the list of 19.17, with what the run adds).
 

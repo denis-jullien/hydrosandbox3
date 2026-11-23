@@ -269,7 +269,8 @@ What stage 2a is and is not:
     lifting part is a junction end, with no free tip width and no short end rule. A strut gets
     `least_strips` 8 (rule B; `walree1999` §3.2 and §3.4: 8 spanwise elements with 4 chordwise
     for a rectangular, uncambered part; the struts of the MiniPOC and of the reference boat have 2
-    or 3 chordwise rings, so the source does not cover them fully; the reading "a strut on a foil
+    or 3 chordwise rings (not in the record; design 19.18, correction 9), so the source does not
+    cover them fully; the reading "a strut on a foil
     is one half of a foil with its image in that foil" is of design 19.17). Rules A, B and C wait
     for a decision of Denis; rule C has no source.
   - Rule A has two behaviours that no gate reports (design 19.18; not in the record, the probes
@@ -331,9 +332,10 @@ that foil, so it gets half the strips of a foil (rule B; the reading "one half" 
 rectangular part with 4 chordwise rings: `walree1999` §3.2, conclusions, "If 4 chordwise (N)
 vortex elements are selected, 8 spanwise vortex elements are required for the same accuracy",
 and §3.4, "Per foil part, 4 chordwise (N=4) and 8 spanwise (M=8) vortex elements were used". The
-struts of the MiniPOC and of the reference boat have 2 or 3 chordwise rings, so the source does
-not cover them fully, and a strut with two free ends (the kitefoil mast) also gets 8 (design
-19.18, correction 9). A short end segment (a hard point near a
+struts of the MiniPOC and of the reference boat have 2 or 3 chordwise rings (not in the record),
+so the source does not cover them fully. A strut with two free ends (the kitefoil mast) also
+gets `least_strips` 8; this is a lower limit, and the mast has 11 strips (design 19.18,
+correction 9). A short end segment (a hard point near a
 free tip, as the flap ends of the MiniPOC front foil) is shorter than
 `1 + tip_inset` strips of the next segment: its free tip width is `tip_inset` strips of the next
 segment and it is one strip of the rest; when the rest is narrower than 0.1 of the mean ring
