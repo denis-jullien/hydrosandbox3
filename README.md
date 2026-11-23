@@ -156,8 +156,8 @@ increases when the distance between two parts is smaller. At the load level of r
 (heave up to 0.42 m/s, sway up to 0.5 m/s) a false force pair at a junction gives a large value:
 with no junction core the flat T with a gap of 2 mm gives 9.51 % (foil) and the reference boat with
 a sway of 0.5 m/s gives 6.69 % (front foil); with the core they give 0.22 % and 0.49 % (record items
-12a and 12b). At larger loads sound cases reach 1.0 % to 1.5 %, and a false pair can give less (not
-in the record; the probes of the final review,
+12a and 12b). At larger loads sound cases reach 1.0 % to 1.95 %, and a false pair can give less
+than these sound cases (not in the record; the probes of the final review,
 `~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and `probe_check.log`): the
 MiniPOC (saved plan, rule C) at an incidence of 5 and 8 degrees with a sway of 1 m/s gives 1.01 %
 and 1.43 %, at 2 degrees with flaps of 0.25 rad and a sway of 1 m/s 1.49 %; the reference boat with
@@ -166,9 +166,9 @@ and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false pai
 degrees with a sway of 0.5 m/s gives 0.79 %; on the MiniPOC the values with rule C (0.09 % to
 1.49 %) and with no junction core (0.79 % to 3.94 %) overlap. So a large value at a large incidence
 with a large sway is not by itself a defect. On the flat T and on the reference boat the value is a
-clear signal for `wake_core` 0 with a gap. On the MiniPOC it is not: with `wake_core` 0 and a sway of
-0.5 m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is the value of a sound case at
-5 degrees with a sway of 1 m/s (not in the record;
+clear signal for `wake_core` 0 with a gap. On the MiniPOC it is not: with `wake_core` 0 and a sway
+of 0.5 m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is the value of a sound case
+at 5 degrees with a sway of 1 m/s (not in the record;
 `~/claude-scratch/2026-11-23/narrow-core/final-rereview/probe_wake0.log`). It is a weak signal for
 the limit of rule C on a fine mesh (see the limits). It does not see the error of chordwise nodes
 that are not in line at a junction with no gap (design 19.18): the T cases of record item 12a with
@@ -331,7 +331,8 @@ What stage 2a is and is not:
     cover them fully; the reading "a strut on a foil
     is one half of a foil with its image in that foil" is of design 19.17). Rules A and B and
     the narrow rule C wait for a decision of Denis on the merge (he said "yes" to build the narrow
-    rule C and the force check; design 19.19); rule C has no source.
+    rule C and the force check; design 19.19 (the force check is now a diagnostic with no health
+    line, design 19.21)); rule C has no source.
   - Rule A has two behaviours that no gate reports (design 19.18; not in the record, the probes
     of the final review in `~/claude-scratch/2026-11-23/junction-loads/final-review/`,
     `threshold_probe.py` and `ends_probe.py`). An end farther than 5 % of its end chord from the
