@@ -42,6 +42,7 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
+from hydrosandbox.mesh.gates import step_ratios
 from hydrosandbox.mesh.plan import STRUT_LEAST_STRIPS, TIP_INSET
 from hydrosandbox.sim.simulator import (
     WAKE_SPANS,
@@ -2703,18 +2704,22 @@ def _band_result(value: float) -> str:
     return "holds" if value <= JUNCTION_WAKE_BAND_N else "FAILS"
 
 
-def _ratio_text(chordwise: int, speed_ms: float, extremes: bool = False) -> str:
-    """Item 13, page: U dt / trailing ring chord of the gate `step_ratio` at `speed_ms` and dt
-    `BOAT_DT_S` for the chords of the flat shapes of `JUNCTION_WAKE_SHAPES` with `chordwise`
-    rings of one chord (the flat trailing ring chord is the chord over `chordwise`). Each value
-    with its chord, or with `extremes` the smallest and the largest value only."""
-    chords = sorted({shape.get(key, CHORD_M) for shape in JUNCTION_WAKE_SHAPES.values()
-                     for key in ("foil_chord_m", "strut_chord_m")}, reverse=True)
-    ratios = [speed_ms * BOAT_DT_S * chordwise / chord for chord in chords]
-    if extremes:
-        return f"{min(ratios):.3g} to {max(ratios):.3g}"
-    return ", ".join(f"{ratio:.3g} (chord {chord:g} m)"
-                     for ratio, chord in zip(ratios, chords, strict=True))
+def _ratio_text(chordwise: int, end: int) -> str:
+    """Item 13, page: the smallest and the largest value of the gate `step_ratio`
+    (`gates.step_ratios`: U dt / mean trailing ring chord) at the end `end` (0 low, 1 high) of
+    `BOAT_SPEED_RANGE_MS`, over the two parts of each mesh of `JUNCTION_WAKE_MESHES` with
+    `chordwise` rings and each shape of `JUNCTION_WAKE_SHAPES`. The meshes are made again
+    (`tee`): the record keeps the names of the failed gates only."""
+    ratios = []
+    for keywords in JUNCTION_WAKE_SHAPES.values():
+        for foil_strips, strut_strips, rings in JUNCTION_WAKE_MESHES:
+            if rings != chordwise:
+                continue
+            vessel, mesh = tee(0.0, foil_strips=foil_strips, strut_strips=strut_strips,
+                               chordwise=rings, **keywords)
+            ratios += [step_ratios(mesh.of(part), mesh.plan)[end]
+                       for part in vessel.lifting_parts()]
+    return f"{min(ratios):.4g} to {max(ratios):.4g}"
 
 
 def _junction_wake_section(record: dict[str, Any]) -> list[str]:
@@ -2812,11 +2817,11 @@ def _junction_wake_section(record: dict[str, Any]) -> list[str]:
          + ". Gates that fail on a mesh of the item (`hs.mesh_unchecked`; each shape): "
          + ("none" if not gates else ", ".join(gates))
          + (". The gate `step_ratio` (design 19.3) asks for U dt / trailing ring chord from 0.5 "
-            f"to 2 at {low_ms:g} and {high_ms:g} m/s (dt {BOAT_DT_S * 1e3:g} ms). On the flat "
-            f"shapes with 8 chordwise rings it is {_ratio_text(8, high_ms)} at {high_ms:g} m/s "
-            f"(from {_ratio_text(8, low_ms, extremes=True)} at {low_ms:g} m/s), so these meshes "
+            f"to 2 at {low_ms:g} and {high_ms:g} m/s (dt {BOAT_DT_S * 1e3:g} ms). On the five "
+            f"shapes with 8 chordwise rings it is {_ratio_text(8, 1)} at {high_ms:g} m/s "
+            f"(from {_ratio_text(8, 0)} at {low_ms:g} m/s), so these meshes "
             f"fail at {high_ms:g} m/s only; with 4 chordwise rings it is "
-            f"{_ratio_text(4, high_ms, extremes=True)} at {high_ms:g} m/s. Band 2 has its "
+            f"{_ratio_text(4, 1)} at {high_ms:g} m/s. Band 2 has its "
             f"largest value on the finest mesh for {finest_worst} of the {len(bands)} shapes."
             if gates else ".")),
         "",

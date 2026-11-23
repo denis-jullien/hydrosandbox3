@@ -362,11 +362,10 @@ def march(
     and its start corners stay (design 19.23 rule E: the wake of the part that ends ahead starts
     at the trailing-edge node of the other part on the line). `health` gets `"step <n>: no
     forward motion, no wake shed"`; consecutive such steps give one line `"steps <first> to
-    <last>: no forward motion, no wake shed"`. A value that is
-    not finite in `nu`, in an angle, in `gamma` or in the loads: the march stops, returns the
-    steps before it, and `health` gets `"step <n>: fault, not a number in <what>"` (`nu`,
-    `angles`, `gamma`, `the loads`). A singular matrix: the same, with `"step <n>: fault,
-    singular matrix"`.
+    <last>: no forward motion, no wake shed"`. A value that is not finite in `nu`, in an angle,
+    in `gamma` or in the loads: the march stops, returns the steps before it, and `health` gets
+    `"step <n>: fault, not a number in <what>"` (`nu`, `angles`, `gamma`, `the loads`). A
+    singular matrix: the same, with `"step <n>: fault, singular matrix"`.
 
     Refused (`InvalidDefinition`): `nu` that is not (N, 6), `angles` with a length other than N,
     `dt_s` or `wake_length_m` or `density_kgm3` that is not > 0, `te_fraction` outside 0.2 to
@@ -482,7 +481,8 @@ def march(
         # inputs: the key stays right with the patch in the matrix.
         if key is None or not (np.array_equal(joints, key[0]) and np.array_equal(offset, key[1])):
             matrix = assemble(step_geometry.collocation, step_geometry.normals, corners)
-            add_patch(matrix, step_geometry, te_ring, junction, patch_core_m=patch_core_m,
+            add_patch(matrix, step_geometry, te_ring, junction,
+                      wake_has_core=wake_core_m is not None, patch_core_m=patch_core_m,
                       point_part=layout.ring_part, strip_part=layout.strip_part)
             try:
                 inverse = np.linalg.inv(matrix)

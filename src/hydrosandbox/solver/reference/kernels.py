@@ -594,6 +594,7 @@ def add_patch(
     te_ring: ArrayLike,
     patch: JunctionWake,
     *,
+    wake_has_core: bool,
     patch_core_m: ArrayLike | None = None,
     point_part: ArrayLike | None = None,
     strip_part: ArrayLike | None = None,
@@ -607,11 +608,32 @@ def add_patch(
     With it, `point_part` (R,) the part of each collocation point and `strip_part` (S,) the part
     of each strip: the part of a triangle is `strip_part[patch.patch_strip]`
     (`ring_velocity`). `solve_steady` and `march.march` use this function: the patch of the
-    matrix is the same in the two."""
+    matrix is the same in the two.
+
+    `wake_has_core`: True when the wake rings of the solve have a core. A patch (`patch_strip`
+    not empty) with `wake_has_core` and no `patch_core_m` is refused (`InvalidGeometry`): the
+    loads put the core on the patch (`loads.loads`), and the solve must have the same patch as
+    the loads. A `patch_core_m` with no `point_part` or no `strip_part` is refused
+    (`InvalidGeometry`, with the name of the missing argument). An empty patch adds nothing and
+    is not checked."""
     if not len(patch.patch_strip):
         return
+    if wake_has_core and patch_core_m is None:
+        raise InvalidGeometry(
+            "add_patch: a junction with a patch and a wake core but no patch_core_m; the loads "
+            "put the core of the wake on the patch: give patch_core_m (kernels.patch_core)",
+            data={"field": "patch_core_m", "value": None},
+        )
     triangle_part = None
-    if patch_core_m is not None and strip_part is not None:
+    if patch_core_m is not None:
+        for name, value in (("point_part", point_part), ("strip_part", strip_part)):
+            if value is None:
+                raise InvalidGeometry(
+                    f"add_patch: patch_core_m is given and {name} is not; the core of the "
+                    "patch needs point_part (R,) and strip_part (S,) (the ring_part of "
+                    "solve_steady)",
+                    data={"field": name, "value": None},
+                )
         triangle_part = np.asarray(strip_part, dtype=np.int64)[patch.patch_strip]
     velocity = ring_velocity(
         geometry.collocation, patch.patch_corners, core_m=patch_core_m,
@@ -649,7 +671,8 @@ def solve_steady(
     The patch of a junction (design 19.23, rule E): the triangles of `patch` go into the matrix
     with `add_patch`. `patch_core_m` (P, 4) or None: the core radii of the triangles
     (`patch_core`); it comes with `core_m`, `point_part` and `ring_part`, and the part of a
-    triangle is `ring_part[patch_strip]`."""
+    triangle is `ring_part[patch_strip]`. A patch with `core_m` and no `patch_core_m` is
+    refused (`InvalidGeometry`, `add_patch`)."""
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
         geometry.collocation, wake_corners, core_m=core_m, point_part=point_part,
@@ -660,7 +683,7 @@ def solve_steady(
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
     np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake.T)
     if patch is not None:
-        add_patch(matrix, geometry, te_ring, patch, patch_core_m=patch_core_m,
-                  point_part=point_part, strip_part=ring_part)
+        add_patch(matrix, geometry, te_ring, patch, wake_has_core=core_m is not None,
+                  patch_core_m=patch_core_m, point_part=point_part, strip_part=ring_part)
     right = -np.sum(np.asarray(onset, dtype=np.float64) * geometry.normals_kinematic, axis=1)
     return np.linalg.solve(matrix, right)

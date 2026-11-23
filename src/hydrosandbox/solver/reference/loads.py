@@ -294,7 +294,7 @@ def free_stream_force(
     gamma: ArrayLike,
     onset_velocity: ArrayLike,
     density_kgm3: float,
-    lead: ArrayLike | None = None,
+    lead: ArrayLike,
 ) -> NDArray[np.float64]:
     """The free-stream force of each lifting part, body axes, N: (parts, 3) in the order of
     `Layout.part_names`.
@@ -303,15 +303,17 @@ def free_stream_force(
     = `onset_velocity` (3,), the fluid velocity relative to the body (`-nu[:3]` of a captive
     case), `gamma` (R,) the circulation of the bound rings at `geometry`, and `lead` (S, 2, 3)
     the start corners of the wake of each strip (`JunctionWake.lead`: at a junction the wake of
-    the part that ends ahead starts at the common point, design 19.23, rule E); None gives the
-    trailing-edge nodes `geometry.te_nodes`. It is the Kutta-Joukowski force of the free
-    stream on the circulation that each strip sheds (`katz1991` §3.11, Eq. 3.113, `F = rho
-    Q_inf x Gamma` for a unit width, summed over the span as in §8.1.3, Eq. 8.19, `L = rho
-    Q_inf int Gamma(y) dy`); it has no part along `U`. It is not a load: the force check
-    (`sim.simulator.force_check_differences`, a diagnostic for the record: design 19.21) uses it.
+    the part that ends ahead starts at the common point, design 19.23, rule E). `lead` has no
+    default: the caller gives `junction.lead` (with rule E), or the trailing-edge nodes
+    `geometry.te_nodes` where it wants the force on the trailing edge (no rule E). It is the
+    Kutta-Joukowski force of the free stream on the circulation that each strip sheds
+    (`katz1991` §3.11, Eq. 3.113, `F = rho Q_inf x Gamma` for a unit width, summed over the span
+    as in §8.1.3, Eq. 8.19, `L = rho Q_inf int Gamma(y) dy`); it has no part along `U`. It is
+    not a load: the force check (`sim.simulator.force_check_differences`, a diagnostic for the
+    record: design 19.21) uses it.
     """
     strength = np.asarray(gamma, dtype=np.float64)[layout.te_ring]
-    start = geometry.te_nodes if lead is None else np.asarray(lead, dtype=np.float64)
+    start = np.asarray(lead, dtype=np.float64)
     side = start[:, 1] - start[:, 0]
     shed = _sum_by(layout.strip_part, strength[:, None] * side, len(layout.part_names))
     onset = np.asarray(onset_velocity, dtype=np.float64).reshape(3)

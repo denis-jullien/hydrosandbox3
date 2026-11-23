@@ -396,7 +396,8 @@ def test_free_stream_force_of_one_wing_is_its_force_across_the_flow():
     nu = np.array([6.0, 0.0, 0.42, 0.0, 0.0, 0.0])
     out = captive_solve(lay, config, nu, {}, largest_span_m(lay))
     onset = -nu[:3]
-    free = free_stream_force(lay, out.geometry, out.gamma, onset, config.density_kgm3)
+    free = free_stream_force(lay, out.geometry, out.gamma, onset, config.density_kgm3,
+                             lead=out.geometry.te_nodes)
     assert free.shape == (1, 3)
     d = onset / np.linalg.norm(onset)
     near = out.loads.part_wrench[0, :3]
@@ -410,7 +411,8 @@ def test_free_stream_force_sums_the_strips_of_each_part():
 
     out, lay = _tee_solve(0.0, (6.0, 0.5, 0.0, 0.0, 0.0, 0.0), 1.0)
     onset = np.array([-6.0, -0.5, 0.0])
-    free = free_stream_force(lay, out.geometry, out.gamma, onset, 1025.0)
+    free = free_stream_force(lay, out.geometry, out.gamma, onset, 1025.0,
+                             lead=out.geometry.te_nodes)
     assert free.shape == (2, 3)
     strut = lay.part_names.index("strut")
     # A vertical strut in a level flow: the trailing edge is along z, so U x s has no z part.

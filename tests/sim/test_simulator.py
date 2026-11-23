@@ -726,9 +726,9 @@ def test_the_force_check_differences_with_and_without_the_junction_core():
 
 
 def test_the_force_check_with_a_joint_angle():
-    # `free_stream_force` reads the trailing-edge nodes moved by the joint angles. The reference
-    # boat with a yaw angle of 0.2 rad and no sway: the rudder has the largest difference, 0.29 %
-    # (final review probe), and the case has no health line.
+    # `free_stream_force` reads the start corners of the wake (`junction.lead`), which the joint
+    # angles move. The reference boat with a yaw angle of 0.2 rad and no sway: the rudder has the
+    # largest difference, 0.29 % (final review probe), and the case has no health line.
     sim, vessel = _reference_sim()
     angles = {vessel.parts.yaw.angle: 0.2}
     assert sim.captive(hs.Captive({hs.flight.surge: 6.0}, angles)).health == ()

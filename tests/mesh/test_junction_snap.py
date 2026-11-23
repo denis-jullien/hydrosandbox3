@@ -174,6 +174,21 @@ def test_end_over_the_free_tip_width_of_the_foil_gets_a_note():
     assert mesh.snapped_ends == ()
 
 
+@pytest.mark.parametrize(("strut_y_m", "end"), [(0.4, 1), (-0.4, 0)])
+def test_foil_end_of_an_l_on_a_cambered_foil_says_the_strut_is_joined_on_it(strut_y_m, end):
+    # An L on a NACA 4412 foil: the strut is welded onto the end line of the foil (a record of
+    # the strut). The span lines of the end row of the foil do not cross the strut lattice, so
+    # the foil end has no record; its note says that the strut is joined on that end.
+    _, mesh = tee(0.0, strut_y_m=strut_y_m, foil_airfoil="4412", strut_end_z_m=0.444,
+                  foil_strips=16, strut_strips=8)
+    (record,) = mesh.junctions
+    line = 0 if end == 0 else mesh.lattices["foil"].nodes.shape[0] - 1
+    assert (record.part, record.end, record.other, record.line) == ("strut", 1, "foil", line)
+    note = (f"foil end {end}: strut end 1 is joined on this end (its record has the wake rule); "
+            "no lattice of another part under this end")
+    assert mesh.junction_notes == (note,)
+
+
 class _HingedTeeParts(NamedTuple):
     body: hs.RigidBody
     foil: hs.Foil

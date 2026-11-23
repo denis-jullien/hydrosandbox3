@@ -2,6 +2,7 @@
 ahead starts at the common point of the junction line, its patch is in the matrix and in the
 induced velocity, and the path counts in the net circulation of the bound segments it covers."""
 
+import inspect
 from typing import NamedTuple
 
 import numpy as np
@@ -11,7 +12,13 @@ from helpers import AF, BODY_PART, lone_wing, tee, tip_plates
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
-from hydrosandbox.solver.reference.kernels import patch_core, straight_wake_core
+from hydrosandbox.solver.reference.kernels import (
+    add_patch,
+    assemble,
+    patch_core,
+    solve_steady,
+    straight_wake_core,
+)
 from hydrosandbox.solver.reference.loads import free_stream_force, loads
 from hydrosandbox.solver.reference.march import onset_of_body
 
@@ -115,20 +122,21 @@ def test_the_patch_is_in_the_fields_after_the_wake():
 
 
 def test_free_stream_force_reads_the_lead():
-    # The span vector of a strip is `lead[s, 1] - lead[s, 0]`; with None the trailing-edge
-    # nodes.
+    # The span vector of a strip is `lead[s, 1] - lead[s, 0]`. `lead` has no default: the
+    # trailing-edge nodes give another force on this patched T.
     vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
     solved, sim = _solve(vessel, mesh, SWAY)
     lay, geo = sim.layout, solved.geometry
     onset = -SWAY[:3]
-    plain = free_stream_force(lay, geo, solved.gamma, onset, 1025.0)
+    assert inspect.signature(free_stream_force).parameters["lead"].default is (
+        inspect.Parameter.empty)
     nodes = free_stream_force(lay, geo, solved.gamma, onset, 1025.0, lead=geo.te_nodes)
-    np.testing.assert_array_equal(plain, nodes)
     lead = solved.junction.lead
     shed = solved.gamma[lay.te_ring][:, None] * (lead[:, 1] - lead[:, 0])
     expected = 1025.0 * np.cross(onset, shed[lay.strip_part == 1].sum(axis=0))
     with_lead = free_stream_force(lay, geo, solved.gamma, onset, 1025.0, lead=lead)
     np.testing.assert_allclose(with_lead[1], expected, rtol=1e-12)
+    assert not np.allclose(nodes, with_lead, rtol=1e-6, atol=0.0)
 
 
 def test_loads_refuse_a_patch_with_no_core_when_the_wake_has_a_core():
@@ -146,6 +154,69 @@ def test_loads_refuse_a_patch_with_no_core_when_the_wake_has_a_core():
     patch = patch_core(solved.junction, geo.te_nodes, 1.0)
     loads(*args, wake_core_m=core, junction=solved.junction, patch_core_m=patch)
     loads(*args, junction=solved.junction)
+
+
+
+def _patched_solve_args():
+    """The patched flat T of 16/8 x 4 at `SWAY`: `(solved, sim, args, parts, core)`. `args` are
+    the first arguments of `solve_steady`, `parts` the core arguments of the wake with a core of
+    1.0, `core` the core radii of the patch."""
+    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
+    solved, sim = _solve(vessel, mesh, SWAY)
+    lay, geo = sim.layout, solved.geometry
+    assert len(solved.junction.patch_strip) > 0
+    args = (geo, lay.te_ring, onset_of_body(SWAY, geo.collocation), solved.wake)
+    parts = {"core_m": straight_wake_core(solved.wake, lay.strip_part, 1.0),
+             "point_part": lay.ring_part, "ring_part": lay.strip_part}
+    return solved, sim, args, parts, patch_core(solved.junction, geo.te_nodes, 1.0)
+
+
+def test_the_solve_refuses_a_patch_with_no_core_when_the_wake_has_a_core():
+    # The loads put the core of `patch_core_m` on the patch when the wake has a core; a matrix
+    # with that patch and no core is not the matrix of those loads. The guard is in `add_patch`,
+    # which the captive solve and the march use.
+    solved, sim, args, parts, core = _patched_solve_args()
+    lay, geo = sim.layout, solved.geometry
+    with pytest.raises(InvalidGeometry, match="add_patch: .*no patch_core_m"):
+        solve_steady(*args, **parts, patch=solved.junction)
+    matrix = assemble(geo.collocation, geo.normals, geo.corners)
+    with pytest.raises(InvalidGeometry, match="add_patch: .*no patch_core_m"):
+        add_patch(matrix, geo, lay.te_ring, solved.junction, wake_has_core=True,
+                  point_part=lay.ring_part, strip_part=lay.strip_part)
+    gamma = solve_steady(*args, **parts, patch=solved.junction, patch_core_m=core)
+    np.testing.assert_array_equal(gamma, solved.gamma)
+
+
+def test_the_patch_core_needs_the_parts():
+    # `patch_core_m` without `point_part` or `strip_part` is refused by `add_patch`, with the
+    # name of the missing argument.
+    solved, sim, args, _, core = _patched_solve_args()
+    lay, geo = sim.layout, solved.geometry
+    matrix = assemble(geo.collocation, geo.normals, geo.corners)
+    with pytest.raises(InvalidGeometry, match="add_patch: .*point_part"):
+        add_patch(matrix, geo, lay.te_ring, solved.junction, wake_has_core=True,
+                  patch_core_m=core, strip_part=lay.strip_part)
+    with pytest.raises(InvalidGeometry, match="add_patch: .*strip_part"):
+        add_patch(matrix, geo, lay.te_ring, solved.junction, wake_has_core=True,
+                  patch_core_m=core, point_part=lay.ring_part)
+    with pytest.raises(InvalidGeometry, match="add_patch: .*point_part"):
+        solve_steady(*args, patch=solved.junction, patch_core_m=core)
+
+
+def test_the_solve_takes_an_empty_patch_or_a_patch_with_no_core():
+    # Legal: a wake core and no patch (no junction); a patch, no wake core and no patch core.
+    vessel, mesh = lone_wing(16)
+    wing, wing_sim = _solve(vessel, mesh, SWAY)
+    lay, geo = wing_sim.layout, wing.geometry
+    assert len(wing.junction.patch_strip) == 0
+    core = straight_wake_core(wing.wake, lay.strip_part, 1.0)
+    gamma = solve_steady(geo, lay.te_ring, onset_of_body(SWAY, geo.collocation), wing.wake,
+                         core_m=core, point_part=lay.ring_part, ring_part=lay.strip_part,
+                         patch=wing.junction)
+    assert np.all(np.isfinite(gamma))
+    solved, _, args, _, _ = _patched_solve_args()
+    gamma = solve_steady(*args, patch=solved.junction)
+    assert np.all(np.isfinite(gamma))
 
 
 class _PiParts(NamedTuple):

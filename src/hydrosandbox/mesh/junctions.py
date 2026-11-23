@@ -141,7 +141,9 @@ def snap_junction_ends(
        node to it) to the nearest crossing (both senses) of that line with the triangles
        (`grid_triangles`) of the node grid of another part, as built, when the move is not more
        than the limit. The other part of the end is the part with the most crossings. No
-       crossing: no move, a note and no record.
+       crossing: no move, a note and no record. When the end line is the weld line of a record
+       of another part (an L junction on a cambered foil), the note says that this part is
+       joined on the end.
     2. Two parts on different frames: a note and no record. Else the node line of the other part
        (as built) nearest to the moved nodes that have a crossing, of the node lines that can
        take the weld (ruling R15): a node line at a hard point of the strip layout of the other
@@ -175,6 +177,7 @@ def snap_junction_ends(
     records: list[Junction] = []
     notes: list[str] = []
     snapped_ends: list[tuple[str, int, str]] = []
+    no_lattice: list[tuple[int, str, int]] = []
     for part in parts:
         built = grids[part.name]
         lat = lattices[part.name]
@@ -193,6 +196,7 @@ def snap_junction_ends(
             )
             hit = np.flatnonzero(source >= 0)
             if hit.size == 0:
+                no_lattice.append((len(notes), part.name, end))
                 notes.append(f"{label}: no lattice of another part under it")
                 continue
             other = others[int(np.argmax(np.bincount(source[hit], minlength=len(others))))]
@@ -244,6 +248,16 @@ def snap_junction_ends(
         snapped[part.name] = replace(
             lat, nodes=nodes, ring_nodes=ring_nodes, collocation=collocation
         )
+    for index, name, end in no_lattice:
+        line = 0 if end == 0 else len(grids[name]) - 1
+        joined = [f"{r.part} end {r.end}" for r in records if r.other == name and r.line == line]
+        if joined:
+            verb, record = (("is", "its record has") if len(joined) == 1
+                            else ("are", "their records have"))
+            notes[index] = (
+                f"{name} end {end}: {' and '.join(joined)} {verb} joined on this end ({record} "
+                "the wake rule); no lattice of another part under this end"
+            )
     return snapped, tuple(records), tuple(notes), tuple(snapped_ends)
 
 

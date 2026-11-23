@@ -349,15 +349,19 @@ What stage 2a is and is not:
     derived; on the boat it is open.
   - A junction end that is farther than `JUNCTION_FRACTION` of its end chord (after the snap) from
     each node line of the other part that can take the weld (a node line at a hard point of the
-    strip layout of the other part: a junction station, a flap end, a kink or an end; or a node line
-    already at the foot within round-off), a junction end with no lattice of another part under it,
-    and a junction of two parts on different frames get no record and so no rule E. The gate report
-    table and `Mesh.junction_notes` say it. A foot beside a node line where the other part has no
-    section (so no junction station) also fails the gate `junction_clearance`: a strut at y 20 mm
-    over a foil with its sections at y -0.4, 0 and 0.4 m gets the note and the failed gate at 16,
-    32, 64 and 128 foil strips (ruling R15 of the plan; before it, from 32 strips the weld moved the
-    foot to y 24.6, 24.8 and 18.7 mm and all gates passed, design 19.24). The strut on another frame
-    is tested with a load case (the health line below); the other cases are not.
+    strip layout of the other part: a junction station, a flap end, a kink or an end, each fixed in
+    the definition, ruling R18 of the plan; or a node line already at the foot within round-off), a
+    junction end with no lattice of another part under it, and a junction of two parts on different
+    frames get no record and so no rule E. The gate report table and `Mesh.junction_notes` say it.
+    The end of an L junction that is the weld line of the other part (the foil end under a strut on
+    a cambered foil) has no record of its own; its note says that the other part is joined on this
+    end, and the record of the other part gives the wake rule. A foot beside a node line where the
+    other part has no section (so no junction station) also fails the gate `junction_clearance`: a
+    strut at y 20 mm over a foil with its sections at y -0.4, 0 and 0.4 m gets the note and the
+    failed gate at 16, 32, 64 and 128 foil strips (ruling R15 of the plan; before it, from 32 strips
+    the weld moved the foot to y 24.6, 24.8 and 18.7 mm and all gates passed, design 19.24). The
+    strut on another frame is tested with a load case (the health line below); the other cases are
+    not.
   - The weld of rule F leans the last segment of a strut by up to 5 % of its end chord (the
     MiniPOC front struts were 0.259 mm beside the node line of the foil). The ring node aft of
     the trailing edge of the end row is not snapped: the path of rule E starts a fraction of a
@@ -511,7 +515,9 @@ of the other part (the triangles of its node grid as built), when the move is no
 `JUNCTION_FRACTION` of the end chord, and then onto the nearest node line of the other part that
 can take the weld (a node line at a hard point of the strip layout of the other part, or one
 already at the foot within round-off; ruling R15 of the plan) when that line is not farther than
-the same limit (the weld). A node with no lattice under it (a strut that ends behind the trailing
+the same limit (the weld). The hard points are the junction stations, the part ends, the flap
+ends and the kinks of the other part; each is fixed in the definition (ruling R18 of the plan).
+A node with no lattice under it (a strut that ends behind the trailing
 edge of the foil) gets the move of the nearest node that has one. The rows from the nearest hard
 point of the strip layout to the end move with the end in proportion to `eta`, so the strips keep
 one width. The ring nodes and the collocation points are made again from the moved nodes; then the
