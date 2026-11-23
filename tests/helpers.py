@@ -178,7 +178,7 @@ def steady_plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms, alpha_rad
     def onset_at(points):
         return np.tile(onset, (len(points), 1))
 
-    wake = straight_wake(geo, lay.te_ring, onset / speed_ms, wake_length_m)
+    wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], onset / speed_ms, wake_length_m)
     gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
     return lay, geo, gamma, wake, onset_at
 
@@ -221,7 +221,7 @@ def steady_wrench(lay, speed, alpha, wake_length_m=1e4):
     def onset_at(points):
         return np.tile(onset, (len(points), 1))
 
-    wake = straight_wake(geo, lay.te_ring, onset / speed, wake_length_m)
+    wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], onset / speed, wake_length_m)
     gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
     out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
     return out.total_wrench

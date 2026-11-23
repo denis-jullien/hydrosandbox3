@@ -403,7 +403,7 @@ def test_the_right_side_gives_the_wake_core_at_the_collocation_points_of_another
     geo = lay.geometry()
     velocity = np.array([-6.0, 0.0, 0.0])
     onset = np.tile(velocity, (len(lay.ring_part), 1))
-    wake = straight_wake(geo, lay.te_ring, velocity, 50.0)
+    wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], velocity, 50.0)
     wake_gamma = np.linspace(0.1, 0.3, len(lay.te_ring))
     core = straight_wake_core(wake, lay.strip_part, 1.0)
     cored = right_side(geo, onset, wake, wake_gamma, core_m=core, point_part=lay.ring_part,

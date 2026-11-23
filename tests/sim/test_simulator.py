@@ -139,18 +139,25 @@ def test_part_loads_add_up_to_the_total_and_strips_to_the_part():
 
 
 def test_fields_of_a_settled_result_are_the_steady_rings_and_the_straight_wake():
+    # The wake rings, then the patch triangles of rule E (design 19.23): the front strut ends
+    # 30 mm ahead of the front foil, one triangle with the circulation of the strut foot strip.
     sim, _ = _reference_sim()
     out = sim.captive({hs.flight.surge: 6.0})
     fields, lay = out.fields, sim.layout
+    strips = len(lay.te_ring)
+    foot = int(np.flatnonzero(lay.strip_part == lay.part_names.index("front_strut"))[-1])
     assert fields.corners.shape == lay.corners.shape and fields.gamma.shape == (len(lay.ring_part),)
-    assert fields.wake_corners.shape == (len(lay.te_ring), 4, 3)
-    np.testing.assert_array_equal(fields.wake_gamma, fields.gamma[lay.te_ring])
+    assert fields.wake_corners.shape == (strips + 1, 4, 3)
+    np.testing.assert_array_equal(fields.wake_gamma[:strips], fields.gamma[lay.te_ring])
+    assert fields.wake_gamma[strips] == fields.gamma[lay.te_ring[foot]]
+    np.testing.assert_array_equal(fields.wake_corners[strips, 2], fields.wake_corners[strips, 3])
     assert fields.part_names == lay.part_names
     # 100 spans of the lattice of the front foil, along the onset flow -x. The foil is 0.8 m; each
     # half (the root is a flap end and a junction) has 8 strips of 0.4 / 8.25 m (least_strips 16)
     # and the lattice ends a quarter strip inside each tip.
     span = 0.8 - 2 * 0.25 * 0.4 / 8.25
-    np.testing.assert_allclose(fields.wake_corners[:, 2] - fields.wake_corners[:, 1], [[-100 * span, 0.0, 0.0]] * len(lay.te_ring))
+    np.testing.assert_allclose(fields.wake_corners[:strips, 2] - fields.wake_corners[:strips, 1],
+                               [[-100 * span, 0.0, 0.0]] * strips)
     with pytest.raises(ValueError, match="read-only"):
         fields.gamma[0] = 1.0
 
@@ -500,7 +507,10 @@ def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core():
 def test_the_reference_boat_with_sway():
     # Design 19.17, "Expected numbers". With no sway a strut in the plane of symmetry carries no
     # load: the values of design 19.16. With a sway: the values with the foot snap of design
-    # 19.23, rule F (the front strut foot moves 4.34 mm down onto the front foil lattice).
+    # 19.23, rule F (the front strut foot moves 4.34 mm down onto the front foil lattice), and
+    # rule E (the front strut ends 30 mm ahead of the foil: its wake starts at the foil corner,
+    # with a patch). Before rule E: front foil Fz -601.489, strut Fy -311.302, strut Fz 0.013,
+    # rudder Fy -191.716, elevator Fz 80.336, total Fy -504.549, Fz -521.214, Mz 177.781.
     sim, vessel = _reference_sim()
     p = vessel.parts
     still = sim.captive({hs.flight.surge: 6.0})
@@ -509,27 +519,28 @@ def test_the_reference_boat_with_sway():
     assert still.total_wrench_body[4] == pytest.approx(10.741, abs=0.05)
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
     strut = out.loads.of(p.front_strut).wrench_body
-    assert out.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-601.489, abs=0.05)
-    assert strut[1] == pytest.approx(-311.302, abs=0.05)
-    assert strut[2] == pytest.approx(0.013, abs=0.05)
-    assert out.loads.of(p.rudder).wrench_body[1] == pytest.approx(-191.716, abs=0.05)
-    assert out.loads.of(p.elevator).wrench_body[2] == pytest.approx(80.336, abs=0.05)
+    assert out.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-600.997, abs=0.05)
+    assert strut[1] == pytest.approx(-312.086, abs=0.05)
+    assert strut[2] == pytest.approx(0.081, abs=0.05)
+    assert out.loads.of(p.rudder).wrench_body[1] == pytest.approx(-192.618, abs=0.05)
+    assert out.loads.of(p.elevator).wrench_body[2] == pytest.approx(77.728, abs=0.05)
     total = out.total_wrench_body
-    assert total[1] == pytest.approx(-504.549, abs=0.05)
-    assert total[2] == pytest.approx(-521.214, abs=0.05)
-    assert total[5] == pytest.approx(177.781, abs=0.05)
+    assert total[1] == pytest.approx(-505.600, abs=0.05)
+    assert total[2] == pytest.approx(-523.345, abs=0.05)
+    assert total[5] == pytest.approx(178.554, abs=0.05)
 
 
 # Design 19.19, decision 2 and design 19.21: the force check is a diagnostic value for the record
 # (`force_check_differences`), with no limit and no health line. The scale is the sum over the
 # parts of the sizes of their free-stream forces (design 19.20, correction 1; no source).
 
-MEASURED_BOAT_PERCENT = 968.12
+MEASURED_BOAT_PERCENT = 1093.09
 """The reference boat (default plan, surge 6 m/s, sway 0.5 m/s) with neither core: the force
 check of the front foil. The snapped strut foot (design 19.23, rule F) is a fraction of a
 millimetre from the junction segments of the foil, and with no core the pair forces are large
-(design 19.23: "the snap needs rule C"). Before the snap the large value was that of the flat T
-with a gap of 2 mm and neither core (foil 9.758 %); the snap closes that gap (strut 0.203 %)."""
+(design 19.23: "the snap needs rule C"). Before rule E (design 19.23): 968.12 %. Before the
+snap the large value was that of the flat T with a gap of 2 mm and neither core (foil 9.758 %);
+the snap closes that gap (strut 0.203 %)."""
 
 
 def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction_core=None):
@@ -540,7 +551,8 @@ def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction
     nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
     solved = simulator.captive_solve(lay, config, nu, angles or {}, simulator.largest_span_m(lay),
                                      junction_core=junction_core)
-    difference = simulator.force_check_differences(lay, solved.geometry, solved.gamma, nu,
+    difference = simulator.force_check_differences(lay, solved.geometry, solved.gamma,
+                                                   solved.junction.lead, nu,
                                                    solved.loads.part_wrench, config.density_kgm3)
     if difference is None:
         return None
@@ -623,7 +635,8 @@ def test_no_force_check_value_for_one_part_a_rotation_rate_or_no_free_stream():
                                      simulator.largest_span_m(lay))
     with np.errstate(all="raise"):
         assert simulator.force_check_differences(lay, solved.geometry, solved.gamma,
-                                                 np.zeros(6), solved.loads.part_wrench,
+                                                 solved.junction.lead, np.zeros(6),
+                                                 solved.loads.part_wrench,
                                                  1025.0) is None
     # A T at incidence 0 with no sway (symmetric sections): each free-stream force is zero to
     # round-off, so the scale is at or below `FORCE_CHECK_FLOOR_N`.
@@ -651,14 +664,15 @@ def test_the_force_check_differences_with_and_without_the_junction_core():
     # `junction_core` 0 (the wake core stays): the values of record item 12. The reference boat
     # at the default plan with a sway of 0.25 and 0.5 m/s, the flat T with a gap of 2 mm, with
     # the foot snap of design 19.23, rule F (before it: 0.32, 0.49, front_foil 6.69, 0.22, foil
-    # 9.51 %). With no junction core the snapped foot of the boat is a fraction of a millimetre
-    # from the junction segments of the foil: a large value (design 19.23, "the snap needs rule
-    # C").
+    # 9.51 %), and rule E (the free-stream force from the start corners of the wake; before it
+    # 0.33, 0.50, front_foil 1036.25 %). With no junction core the snapped foot of the boat is a
+    # fraction of a millimetre from the junction segments of the foil: a large value (design
+    # 19.23, "the snap needs rule C").
     reference = _reference_mesh()
     for (vessel, mesh), motion, core, part, expected in (
-        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.25}, None, "front_strut", 0.33),
-        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, None, "front_strut", 0.50),
-        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, 0.0, "front_foil", 1036.25),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.25}, None, "front_strut", 0.17),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, None, "front_strut", 0.29),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, 0.0, "front_foil", 1041.37),
         (tee(0.002), TEE_MOTION, None, "strut", 0.22),
         (tee(0.002), TEE_MOTION, 0.0, "strut", 0.21),
     ):

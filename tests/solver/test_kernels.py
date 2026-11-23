@@ -104,7 +104,7 @@ def test_two_dimensional_flat_plate_has_the_thin_airfoil_circulation():
         geo, lay = _plate(aspect_ratio=2000.0, chord_m=0.1, chordwise=chordwise, spanwise=1)
         alpha, speed = np.deg2rad(2.0), 6.0
         onset = np.tile(-speed * np.array([np.cos(alpha), 0.0, np.sin(alpha)]), (len(lay.corners), 1))
-        wake = straight_wake(geo, lay.te_ring, np.array([-np.cos(alpha), 0.0, -np.sin(alpha)]), 1e4)
+        wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], np.array([-np.cos(alpha), 0.0, -np.sin(alpha)]), 1e4)
         gamma = solve_steady(geo, lay.te_ring, onset, wake)
         assert gamma[lay.te_ring[0]] == pytest.approx(np.pi * 0.1 * speed * np.sin(alpha), rel=2e-3)
         assert np.all(gamma > 0.0)
@@ -120,20 +120,20 @@ def _plate_case(spanwise=1, alpha_deg=2.0, speed=6.0):
 
 def test_straight_wake_makes_the_direction_a_unit_vector():
     geo, lay, _, direction = _plate_case()
-    np.testing.assert_allclose(straight_wake(geo, lay.te_ring, 7.0 * direction, 10.0),
-                               straight_wake(geo, lay.te_ring, direction, 10.0), atol=1e-15)
+    np.testing.assert_allclose(straight_wake(geo.corners[lay.te_ring][:, [3, 2]], 7.0 * direction, 10.0),
+                               straight_wake(geo.corners[lay.te_ring][:, [3, 2]], direction, 10.0), atol=1e-15)
     for bad in (np.zeros(3), np.array([np.nan, 0.0, 0.0]), np.array([np.inf, 0.0, 0.0]),
                 np.array([-1.0, 0.0]), np.array([[-1.0, 0.0, 0.0]])):
         with pytest.raises(hs.InvalidGeometry, match="direction"):
-            straight_wake(geo, lay.te_ring, bad, 10.0)
+            straight_wake(geo.corners[lay.te_ring][:, [3, 2]], bad, 10.0)
 
 
 def test_steady_solve_adds_each_wake_ring_of_a_repeated_trailing_edge_ring():
     # Two wake rings one after the other on the same trailing-edge ring are the same vortex
     # system as one wake ring of the two lengths: the shared segment cancels.
     geo, lay, onset, direction = _plate_case()
-    whole = straight_wake(geo, lay.te_ring, direction, 20.0)
-    near = straight_wake(geo, lay.te_ring, direction, 5.0)
+    whole = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], direction, 20.0)
+    near = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], direction, 5.0)
     far = whole.copy()
     far[:, :2] = near[:, [3, 2]]
     te = np.concatenate((lay.te_ring, lay.te_ring))
@@ -143,7 +143,7 @@ def test_steady_solve_adds_each_wake_ring_of_a_repeated_trailing_edge_ring():
 
 def test_steady_solve_of_a_symmetric_wing_is_symmetric():
     geo, lay, onset, direction = _plate_case(spanwise=12, alpha_deg=4.0)
-    gamma = solve_steady(geo, lay.te_ring, onset, straight_wake(geo, lay.te_ring, direction, 1e4))
+    gamma = solve_steady(geo, lay.te_ring, onset, straight_wake(geo.corners[lay.te_ring][:, [3, 2]], direction, 1e4))
     by_strip = gamma.reshape(12, 4)                 # strips from -y to +y, leading edge first
     np.testing.assert_allclose(by_strip, by_strip[::-1], rtol=1e-10)
     assert np.all(by_strip[:, -1] > 0.0)
@@ -164,7 +164,7 @@ def test_flap_angle_changes_the_right_side_only():
                                   assemble(base.collocation, base.normals, base.corners))
     gammas = []
     for geo in (base, turned):
-        wake = straight_wake(geo, lay.te_ring, np.array([-1.0, 0.0, 0.0]), 100.0)
+        wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], np.array([-1.0, 0.0, 0.0]), 100.0)
         gammas.append(solve_steady(geo, lay.te_ring, onset, wake))
     rows = lay.ring_flap == lay.flap_signals.index(flap)
     flapped = np.unique(lay.ring_strip[rows])

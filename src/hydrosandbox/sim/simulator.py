@@ -15,6 +15,10 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   form of design 19.19, decision 1; no source). A captive case gets no health line from the
   force check (design 19.21): `force_check_differences` is a diagnostic value for the record of
   stage 2a only. It is not a load and not a test of a junction, and no limit goes with it.
+  At a junction (design 19.23, rule E; `willis2006` §4.1) the wakes of the two parts start at
+  one point, and the part that ends ahead gets a patch of wake triangles along the lattice of
+  the other part (`captive_solve`). The fields of the result list the wake rings and then the
+  patch triangles with their circulation.
 - With `Lattice.wake_core` 0 on a mesh that has junction records (`Mesh.junctions`, design
   19.23, rule F) each captive and each prescribed result gets the health line of
   `junction_without_core`: the snapped foot of a strut is a fraction of a millimetre from the
@@ -50,7 +54,13 @@ from hydrosandbox.handles import Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
 from hydrosandbox.solver.layout import Geometry, Layout, layout
-from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake, straight_wake_core
+from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
+from hydrosandbox.solver.reference.kernels import (
+    patch_core,
+    solve_steady,
+    straight_wake,
+    straight_wake_core,
+)
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads
 from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
 from hydrosandbox.units import angle_rad
@@ -130,12 +140,14 @@ def default_wake_length_m(layout: Layout) -> float:
 
 
 class CaptiveSolve(NamedTuple):
-    """The steady solve of a captive case (`captive_solve`)."""
+    """The steady solve of a captive case (`captive_solve`). `junction`: the wake geometry of
+    the junctions (design 19.23, rule E); `wake` starts at `junction.lead`."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]
     wake: NDArray[np.float64]
     loads: Loads
+    junction: JunctionWake
 
 
 def captive_solve(
@@ -154,36 +166,48 @@ def captive_solve(
     junction core of the loads (design 19.17, rule C); None gives `config.model.wake_core`, the
     rule of the simulator. The record of stage 2a gives 0 for the loads with the wake core and no
     junction core (`scripts/validate_stage2a.py`, item 12); there is no public setting for it.
-    Internal: not in `hydrosandbox.__all__`."""
+    Internal: not in `hydrosandbox.__all__`.
+
+    At a junction (design 19.23, rule E; `willis2006` §4.1) the wake of the part that ends ahead
+    starts at the common point (`junction_wake`), its patch triangles are in the matrix and in
+    the loads, with the core of `patch_core` when `wake_core` is above 0."""
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
-    wake = straight_wake(geometry, lay.te_ring, -nu[:3], STRAIGHT_WAKE_SPANS * span_m)
+    junction = junction_wake(lay, geometry)
+    wake = straight_wake(junction.lead, -nu[:3], STRAIGHT_WAKE_SPANS * span_m)
     factor = config.model.wake_core
-    wake_core_m = straight_wake_core(wake, lay.strip_part, factor) if factor > 0.0 else None
+    wake_core_m, patch_core_m = None, None
+    if factor > 0.0:
+        wake_core_m = straight_wake_core(wake, lay.strip_part, factor)
+        patch_core_m = patch_core(junction, geometry.te_nodes, factor)
     gamma = solve_steady(
         geometry, lay.te_ring, onset_at(geometry.collocation), wake, core_m=wake_core_m,
         point_part=None if wake_core_m is None else lay.ring_part,
         ring_part=None if wake_core_m is None else lay.strip_part,
+        patch=junction, patch_core_m=patch_core_m,
     )
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
         config.density_kgm3, wake_core_m=wake_core_m,
         junction_core=factor if junction_core is None else junction_core,
+        junction=junction, patch_core_m=patch_core_m,
     )
-    return CaptiveSolve(geometry, gamma, wake, out)
+    return CaptiveSolve(geometry, gamma, wake, out, junction)
 
 
 def force_check_differences(
     lay: Layout,
     geometry: Geometry,
     gamma: NDArray[np.float64],
+    lead: NDArray[np.float64],
     nu: NDArray[np.float64],
     part_wrench: NDArray[np.float64],
     density_kgm3: float,
 ) -> NDArray[np.float64] | None:
     """The differences of the force check of a captive case (design 19.19, decision 2; scale: design
     19.20, correction 1), one for each lifting part (parts,), as fractions, or None when there is no
-    check. For each lifting part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]`
+    check. For each lifting part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]` and the
+    start corners `lead` (S, 2, 3) of the wake (`CaptiveSolve.junction.lead`, design 19.23, rule E)
     (`katz1991` §3.11, Eq. 3.113, summed over the strips as in §8.1.3, Eq. 8.19) and `F_near` is the
     force of `part_wrench` (parts, 6). With `d` the unit vector of `U`,
     `difference(part) = |F_near - (F_near . d) d - F_free| / scale`, with `scale` the sum over
@@ -205,7 +229,7 @@ def force_check_differences(
     if np.unique(lay.ring_part).size < 2 or np.any(nu[3:] != 0.0):
         return None
     onset = -np.asarray(nu[:3], dtype=np.float64)
-    free = free_stream_force(lay, geometry, gamma, onset, density_kgm3)
+    free = free_stream_force(lay, geometry, gamma, onset, density_kgm3, lead=lead)
     scale = float(np.linalg.norm(free, axis=1).sum())
     if not scale > FORCE_CHECK_FLOOR_N:
         return None
@@ -311,7 +335,9 @@ class Simulator:
         start = time.perf_counter()
         lay = self._layout
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
-        geometry, gamma, wake, out = captive_solve(lay, self._config, nu, angles, self._span_m)
+        geometry, gamma, wake, out, junction = captive_solve(
+            lay, self._config, nu, angles, self._span_m
+        )
         elapsed = time.perf_counter() - start
         health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
         health += self._junction_health
@@ -322,7 +348,10 @@ class Simulator:
             health=health,
             step_time_s=elapsed,
             made_by=self._made_by(case),
-            fields=self._fields(geometry, gamma, wake, gamma[lay.te_ring]),
+            fields=self._fields(
+                geometry, gamma, wake, gamma[lay.te_ring], junction.patch_corners,
+                gamma[lay.te_ring[junction.patch_strip]],
+            ),
         )
 
     def prescribed(self, case: Prescribed) -> Result:
@@ -478,8 +507,15 @@ class Simulator:
         gamma: NDArray[np.float64],
         wake_corners: NDArray[np.float64],
         wake_gamma: NDArray[np.float64],
+        patch_corners: NDArray[np.float64] | None = None,
+        patch_gamma: NDArray[np.float64] | None = None,
     ) -> Fields:
+        """The fields of a result: the wake rings, then the patch triangles of a junction
+        (`patch_corners` (P, 4, 3), `patch_gamma` (P,); design 19.23, rule E) when given."""
         lay = self._layout
+        if patch_corners is not None and patch_gamma is not None:
+            wake_corners = np.concatenate((wake_corners, patch_corners))
+            wake_gamma = np.concatenate((wake_gamma, patch_gamma))
         return Fields(
             corners=geometry.corners,
             gamma=gamma,

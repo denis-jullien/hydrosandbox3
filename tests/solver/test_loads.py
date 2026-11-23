@@ -164,7 +164,7 @@ def _boat_steady():
     def onset_at(points):
         return np.tile(velocity, (len(points), 1))
 
-    wake = straight_wake(geo, lay.te_ring, velocity, 50.0)
+    wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], velocity, 50.0)
     core = straight_wake_core(wake, lay.strip_part, 1.0)
     gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake, core_m=core,
                          point_part=lay.ring_part, ring_part=lay.strip_part)
@@ -267,7 +267,7 @@ def test_the_loads_of_two_parts_against_an_independent_sum():
     def onset_at(points):
         return np.tile(velocity, (len(points), 1))
 
-    wake = straight_wake(geo, lay.te_ring, velocity, 50.0)
+    wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], velocity, 50.0)
     core = straight_wake_core(wake, lay.strip_part, 1.0)
     gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake, core_m=core,
                          point_part=lay.ring_part, ring_part=lay.strip_part)

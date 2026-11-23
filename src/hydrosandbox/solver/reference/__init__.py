@@ -15,6 +15,7 @@ must give the same values.
 | `loads`        | the junction core radii: `kernels.bound_core`                           |
 | `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
 | `wake_advance` | the core radii: `kernels.straight_wake_core` (steady);                  |
+|                | `kernels.patch_core` (the patch of a junction, design 19.23, rule E);   |
 |                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |
 
 `march.march` runs the six phases at each time step. `loads.free_stream_force` is not a phase:
@@ -31,6 +32,7 @@ from hydrosandbox.solver.reference.kernels import (
     bound_core,
     induced_velocity,
     march_wake_core,
+    patch_core,
     ring_velocity,
     segment_velocity,
     solve,
@@ -66,6 +68,7 @@ __all__ = [
     "loads",
     "march",
     "march_wake_core",
+    "patch_core",
     "right_side",
     "ring_velocity",
     "segment_velocity",

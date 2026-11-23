@@ -7,7 +7,8 @@ fp64. The velocities are for a unit circulation; the sign of `gamma` is the sign
 
 The wake core (design 19.15) is the solid-body vortex core of `walree1999` §5.2, Fig. 5.20:
 `segment_velocity`, `ring_velocity` and `induced_velocity` take a core radius for each segment,
-and `straight_wake_core` and `march_wake_core` make the radii of the wake rings.
+and `straight_wake_core` and `march_wake_core` make the radii of the wake rings. `patch_core`
+makes the radii of the patch triangles of a junction (design 19.23, rule E).
 
 The junction core (design 19.17, rule C; no source, the reference is the flat T of design 19.17)
 uses the same core law at the load points only: `bound_core` makes the radii of the bound rings
@@ -25,6 +26,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry
+from hydrosandbox.solver.reference.junction import JunctionWake
 
 CUTOFF = 1e-12
 """A segment gives no velocity at a point whose distance to its line, over the segment length,
@@ -386,13 +388,13 @@ def assemble(collocation: ArrayLike, normals: ArrayLike, corners: ArrayLike) -> 
     return np.einsum("klx,kx->kl", v, np.asarray(normals, dtype=np.float64))
 
 
-def straight_wake(
-    geometry: Geometry, te_ring: ArrayLike, direction: ArrayLike, length_m: float
-) -> NDArray[np.float64]:
-    """One wake ring behind each trailing-edge ring, from its aft corners along `direction`
-    over `length_m`: (S, 4, 3), in the corner order of the bound rings. The function makes
-    `direction` a unit vector. A direction that is not a finite vector of shape (3,), or that is
-    zero, is refused (`InvalidGeometry`)."""
+def straight_wake(lead: ArrayLike, direction: ArrayLike, length_m: float) -> NDArray[np.float64]:
+    """One wake ring behind each trailing-edge ring, from its start corners `lead` (S, 2, 3)
+    along `direction` over `length_m`: (S, 4, 3), in the corner order of the bound rings.
+    `lead[s, 0]` is at span index i, `lead[s, 1]` at i + 1: the aft corners 3 and 2 of the
+    trailing-edge ring, or at a junction the common point of rule E (`JunctionWake.lead`, design
+    19.23). The function makes `direction` a unit vector. A direction that is not a finite
+    vector of shape (3,), or that is zero, is refused (`InvalidGeometry`)."""
     unit = np.asarray(direction, dtype=np.float64)
     size = float(np.linalg.norm(unit)) if unit.shape == (3,) else 0.0
     if not (np.isfinite(size) and size > 0.0):
@@ -401,12 +403,12 @@ def straight_wake(
             "shape (3,)",
             data={"field": "direction", "value": unit.tolist()},
         )
-    rings = geometry.corners[np.asarray(te_ring, dtype=np.int64)]
-    # Aft corners of a bound ring: 3 at span index i, 2 at i + 1. They are the leading corners
-    # 0 and 1 of the wake ring, so the two shared segments run in opposite directions.
-    lead = rings[:, [3, 2]]
+    # The start corners are the leading corners 0 and 1 of the wake ring; the aft segment of the
+    # trailing-edge ring runs from corner 2 to 3, so the two shared segments run in opposite
+    # directions.
+    start = np.asarray(lead, dtype=np.float64)
     step = unit / size * float(length_m)
-    return np.concatenate((lead, lead[:, ::-1] + step), axis=1)
+    return np.concatenate((start, start[:, ::-1] + step), axis=1)
 
 
 def _width_and_length(
@@ -505,6 +507,23 @@ def march_wake_core(
     return core
 
 
+def patch_core(patch: JunctionWake, te_nodes: ArrayLike, factor: float) -> NDArray[np.float64]:
+    """The core radii in m (P, 4) of the patch triangles of `patch` (design 19.23, rule E):
+    the edge on the path (`patch.patch_edge`) gets the radius of a trailing segment of its strip,
+    `factor / 2` times the distance of the two trailing-edge nodes of the strip (`te_nodes`
+    (S, 2, 3); design 19.15, item 4, `walree1999` §5.2); the other edges get 0. `factor`:
+    `delta_v` (`hs.Lattice.wake_core`). As a wake core it acts at the points of the other parts
+    only (the part of a triangle is the part of its strip). Rule E: a path piece is on the line
+    of the bound segments of the other part, and the aft corner of a junction end can be a
+    fraction of a millimetre off that line (ruling R10 of the plan); the core keeps the loads
+    there finite."""
+    nodes = np.asarray(te_nodes, dtype=np.float64)[patch.patch_strip]
+    width = np.linalg.norm(nodes[:, 1] - nodes[:, 0], axis=-1)
+    core = np.zeros((len(patch.patch_strip), 4))
+    core[np.arange(len(core)), patch.patch_edge] = 0.5 * float(factor) * width
+    return core
+
+
 def bound_core(
     corners: ArrayLike,
     ring_part: ArrayLike,
@@ -578,6 +597,8 @@ def solve_steady(
     core_m: ArrayLike | None = None,
     point_part: ArrayLike | None = None,
     ring_part: ArrayLike | None = None,
+    patch: JunctionWake | None = None,
+    patch_core_m: ArrayLike | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
@@ -588,7 +609,13 @@ def solve_steady(
     The wake core (design 19.15): `core_m` (S, 4), the core radii of the wake rings
     (`straight_wake_core`); `point_part` (R,), the part of each collocation point; `ring_part`
     (S,), the part of each wake ring. The three come together or not at all (`ring_velocity`).
-    The bound rings have no core."""
+    The bound rings have no core.
+
+    The patch of a junction (design 19.23, rule E): each triangle of `patch` is a wake ring
+    with the circulation of the trailing-edge ring of its strip, so its velocity at the
+    collocation points is added to the column of `te_ring[patch.patch_strip]`. `patch_core_m`
+    (P, 4) or None: the core radii of the triangles (`patch_core`); it comes with `core_m`,
+    `point_part` and `ring_part`, and the part of a triangle is `ring_part[patch_strip]`."""
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
         geometry.collocation, wake_corners, core_m=core_m, point_part=point_part,
@@ -597,6 +624,17 @@ def solve_steady(
     wake = np.einsum("ksx,kx->ks", velocity, geometry.normals)
     # Add each wake column to the column of its trailing-edge ring. `np.add.at` adds each one
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
-    np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake.T)
+    strip_ring = np.asarray(te_ring, dtype=np.int64)
+    np.add.at(matrix.T, strip_ring, wake.T)
+    if patch is not None and len(patch.patch_strip):
+        patch_part = None
+        if patch_core_m is not None and ring_part is not None:
+            patch_part = np.asarray(ring_part, dtype=np.int64)[patch.patch_strip]
+        velocity = ring_velocity(
+            geometry.collocation, patch.patch_corners, core_m=patch_core_m,
+            point_part=None if patch_core_m is None else point_part, ring_part=patch_part,
+        )
+        triangles = np.einsum("ksx,kx->ks", velocity, geometry.normals)
+        np.add.at(matrix.T, strip_ring[patch.patch_strip], triangles.T)
     right = -np.sum(np.asarray(onset, dtype=np.float64) * geometry.normals_kinematic, axis=1)
     return np.linalg.solve(matrix, right)

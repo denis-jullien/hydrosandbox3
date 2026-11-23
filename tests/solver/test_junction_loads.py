@@ -1,0 +1,117 @@
+"""Rule E in the captive solve and in the loads (design 19.23): the wake of the part that ends
+ahead starts at the common point of the junction line, its patch is in the matrix and in the
+induced velocity, and the path counts in the net circulation of the bound segments it covers."""
+
+import numpy as np
+import pytest
+from helpers import lone_wing, tee
+
+import hydrosandbox as hs
+from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+from hydrosandbox.solver.reference.loads import free_stream_force
+
+STILL = np.array([6.0, 0.0, 0.2, 0.0, 0.0, 0.0])
+SWAY = np.array([6.0, 0.5, 0.2, 0.0, 0.0, 0.0])
+NO_CORE_LINE = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
+                "core and are not valid (design 19.23)")
+
+# Total wrench of `captive_solve` at `SWAY`, default configuration, at the commit before rule E
+# (cad40fc): the lone wing of 16 strips and the flat T with equal chords, 16/8 x 4.
+WING_WRENCH = [3.994831628830902, -0.02343038792648655, -155.00877540948144,
+               -0.734694932508991, -1.9222233942138092, 0.007201052457659136]
+TEE_WRENCH = [26.764770252590182, -307.3594850672361, -231.46207415148407,
+              85.39550821314282, 2.3942019198031694, 7.924928356300832]
+
+
+def _solve(vessel, mesh, nu, config=None, angles=None):
+    """`captive_solve` of `(vessel, mesh)` at `nu`, the simulator and the configuration."""
+    config = hs.Config(dt_s=0.005) if config is None else config
+    sim = hs.build(vessel, mesh, config)
+    lay = sim.layout
+    return captive_solve(lay, config, nu, angles or {}, largest_span_m(lay)), sim
+
+
+def test_no_junction_is_unchanged():
+    for (vessel, mesh), pinned in ((lone_wing(16), WING_WRENCH),
+                                   (tee(0.0, foil_strips=16, strut_strips=8), TEE_WRENCH)):
+        solved, _ = _solve(vessel, mesh, SWAY)
+        assert len(solved.junction.patch_strip) == 0
+        np.testing.assert_allclose(solved.loads.total_wrench, pinned, rtol=1e-12, atol=1e-12)
+
+
+def _far_field_fz(solved, sim, nu, config):
+    onset = -nu[:3]
+    force = free_stream_force(sim.layout, solved.geometry, solved.gamma, onset,
+                              config.density_kgm3, lead=solved.junction.lead)
+    return float(force[:, 2].sum())
+
+
+def test_wake_core_zero_is_finite_on_the_flat_tee():
+    # Strut 30 mm ahead of the foil trailing edge, flat foil, 32/16 x 4, no wake core and so no
+    # path core. Prototype (design 19.23): far-field dFz -3.87 N with the core, -4.07 N with no
+    # wake core. The simulator gives the health line of ruling R11 and no other line.
+    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=32,
+                       strut_strips=16)
+    config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    far = []
+    for nu in (STILL, SWAY):
+        solved, sim = _solve(vessel, mesh, nu, config)
+        assert len(solved.junction.patch_strip) > 0
+        assert np.all(np.isfinite(solved.loads.segment_force_n))
+        assert np.all(np.isfinite(solved.loads.part_wrench))
+        far.append(_far_field_fz(solved, sim, nu, config))
+        result = sim.captive({hs.flight.surge: nu[0], hs.flight.sway: nu[1],
+                              hs.flight.heave: nu[2]})
+        assert result.health == (NO_CORE_LINE,)
+    assert far[1] - far[0] == pytest.approx(-3.87, abs=0.6)
+
+
+def test_joint_angle_on_the_shared_frame():
+    # Reference boat, default plan: the rudder on the elevator, both on the frame `aft_yaw`,
+    # equal chordwise counts (3 and 3) and so equal aft corners: no patch there. The front strut
+    # ends 30 mm ahead of the front foil and gets the patch.
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    mesh = hs.mesh(vessel, plan)
+    p = vessel.parts
+    solved, sim = _solve(vessel, mesh, SWAY, angles={p.yaw.angle: 0.1})
+    lay = sim.layout
+    patched = {lay.part_names[part] for part in lay.strip_part[solved.junction.patch_strip]}
+    assert patched == {"front_strut"}
+    assert np.all(np.isfinite(solved.loads.part_wrench))
+    result = sim.captive(hs.Captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5,
+                                     hs.flight.heave: 0.2}, angles={p.yaw.angle: 0.1}))
+    assert result.health == ()
+    assert np.all(np.isfinite(result.total_wrench_body))
+
+
+def test_the_patch_is_in_the_fields_after_the_wake():
+    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
+    solved, sim = _solve(vessel, mesh, SWAY)
+    result = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5, hs.flight.heave: 0.2})
+    lay, junction = sim.layout, solved.junction
+    strips = len(lay.te_ring)
+    fields = result.fields
+    assert len(fields.wake_corners) == strips + len(junction.patch_strip)
+    np.testing.assert_array_equal(fields.wake_corners[strips:], junction.patch_corners)
+    np.testing.assert_array_equal(fields.wake_gamma[strips:],
+                                  solved.gamma[lay.te_ring[junction.patch_strip]])
+    np.testing.assert_array_equal(fields.wake_corners[:strips, :2], junction.lead)
+
+
+def test_free_stream_force_reads_the_lead():
+    # The span vector of a strip is `lead[s, 1] - lead[s, 0]`; with None the trailing-edge
+    # nodes.
+    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
+    solved, sim = _solve(vessel, mesh, SWAY)
+    lay, geo = sim.layout, solved.geometry
+    onset = -SWAY[:3]
+    plain = free_stream_force(lay, geo, solved.gamma, onset, 1025.0)
+    nodes = free_stream_force(lay, geo, solved.gamma, onset, 1025.0, lead=geo.te_nodes)
+    np.testing.assert_array_equal(plain, nodes)
+    lead = solved.junction.lead
+    shed = solved.gamma[lay.te_ring][:, None] * (lead[:, 1] - lead[:, 0])
+    expected = 1025.0 * np.cross(onset, shed[lay.strip_part == 1].sum(axis=0))
+    with_lead = free_stream_force(lay, geo, solved.gamma, onset, 1025.0, lead=lead)
+    np.testing.assert_allclose(with_lead[1], expected, rtol=1e-12)

@@ -909,8 +909,9 @@ def _captive_parts(
     nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
     solved = captive_solve(lay, config, nu, {}, largest_span_m(lay), junction_core=junction_core)
     out = solved.loads
-    difference = force_check_differences(lay, solved.geometry, solved.gamma, nu,
-                                         out.part_wrench, config.density_kgm3)
+    difference = force_check_differences(lay, solved.geometry, solved.gamma,
+                                         solved.junction.lead, nu, out.part_wrench,
+                                         config.density_kgm3)
     check = None
     if difference is not None:
         worst = int(np.argmax(difference))

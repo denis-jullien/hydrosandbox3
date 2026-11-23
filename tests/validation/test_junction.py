@@ -5,11 +5,16 @@ with a gap of 2 mm against no gap (rule C), and a wing between two tip plates ag
 end-plate value of `hoerner1965` (rule C in the narrow form, design 19.19). Record item 12 gives
 the same cases with more values."""
 
+import functools
+
 import numpy as np
 import pytest
 from helpers import lone_wing, tee, tip_plates
 
 import hydrosandbox as hs
+from hydrosandbox.case.cases import BODY_VELOCITIES
+from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+from hydrosandbox.solver.reference.loads import free_stream_force
 
 pytestmark = pytest.mark.validation_slow
 
@@ -72,6 +77,65 @@ def test_march_end_agrees_with_captive_equal_chords():
     for foil_strips, strut_strips in ((16, 8), (32, 16)):
         march, captive = _sway_dfz(foil_strips, strut_strips)
         assert abs(march - captive) <= 1.5, (foil_strips, strut_strips, march, captive)
+
+
+# Design 19.23, rule E: the T with unequal trailing edges, flat foil, captive, surge 6 m/s and
+# heave 0.2 m/s, with and without a sway of 0.5 m/s.
+# Shape: (foil chord, strut chord, strut leading-edge x), m.
+UNEQUAL = {"strut ahead": (0.14, 0.1, -0.01), "strut behind": (0.1, 0.13, 0.0)}
+UNEQUAL_MESHES = ((16, 8), (32, 16), (64, 32))
+
+
+@functools.cache
+def _unequal(shape, foil_strips, strut_strips):
+    """`(far-field dFz, dFz from the loads, strut Fy at the sway)` in N of the T `shape` of
+    `UNEQUAL` at `foil_strips` / `strut_strips` x 4, `captive_solve` with the default
+    configuration. The far field is the sum over the parts of `free_stream_force` with the start
+    corners of the wake (`junction.lead`)."""
+    foil_chord_m, strut_chord_m, strut_x_m = UNEQUAL[shape]
+    vessel, mesh = tee(0.0, foil_chord_m=foil_chord_m, strut_chord_m=strut_chord_m,
+                       strut_x_m=strut_x_m, foil_strips=foil_strips, strut_strips=strut_strips)
+    config = hs.Config(dt_s=0.005)
+    lay = hs.build(vessel, mesh, config).layout
+    strut = lay.part_names.index("strut")
+    far, near = [], []
+    for motion in (TEE_STILL, TEE_SWAY):
+        nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
+        solved = captive_solve(lay, config, nu, {}, largest_span_m(lay))
+        force = free_stream_force(lay, solved.geometry, solved.gamma, -nu[:3],
+                                  config.density_kgm3, lead=solved.junction.lead)
+        far.append(float(force[:, 2].sum()))
+        near.append(float(solved.loads.total_wrench[2]))
+    return far[1] - far[0], near[1] - near[0], float(solved.loads.part_wrench[strut, 1])
+
+
+@pytest.mark.parametrize("shape", list(UNEQUAL))
+def test_far_field_converges(shape):
+    """Design 19.23, rule E, band 1 of record item 13 on three meshes: the largest minus the
+    smallest captive far-field dFz over 16/8, 32/16 and 64/32 x 4 is not more than 1.5 N.
+    Prototype: strut ahead -4.03, -3.87, -3.95 N; strut behind -7.61, -7.96, -8.21 N. Main at
+    7ca881a, strut ahead: -5.3, -2.6, -2.3 N. The limit of 1.5 N has no source (design 19.23)."""
+    far = [_unequal(shape, *mesh)[0] for mesh in UNEQUAL_MESHES]
+    assert max(far) - min(far) <= 1.5, far
+
+
+def test_loads_agree_with_far_field():
+    """Design 19.23, rule E: for the six cases of `test_far_field_converges` the dFz from the
+    loads is within 2.5 N of the far-field dFz (prototype: up to 1.6 N). The limit has no
+    source."""
+    for shape in UNEQUAL:
+        for mesh in UNEQUAL_MESHES:
+            far, near, _ = _unequal(shape, *mesh)
+            assert abs(near - far) <= 2.5, (shape, mesh, near, far)
+
+
+def test_strut_behind_strut_loads_are_steady():
+    """Design 19.23, cause 4 and rule E: the strut 30 mm behind the foil, the strut Fy at the
+    sway on the three meshes: the largest minus the smallest is not more than 1 % of the mean.
+    Prototype: -364.6, -365.6, -366.7 N; main at 7ca881a: -365.9, -368.1, -370.5 N (1.3 %). The
+    limit of 1 % has no source."""
+    fy = [_unequal("strut behind", *mesh)[2] for mesh in UNEQUAL_MESHES]
+    assert max(fy) - min(fy) <= 0.01 * abs(np.mean(fy)), fy
 
 
 def _front_strut_fy(least_strips=None):

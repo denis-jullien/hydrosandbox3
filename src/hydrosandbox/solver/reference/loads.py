@@ -24,6 +24,11 @@ two segments (`kernels.bound_core`). Design 19.19, decision 1 (no source): the m
 leading segment gets no junction core. The core acts at the load points only: the circulation
 does not change.
 
+The wake at a junction (design 19.23, rule E; `willis2006` §4.1): with `junction`, the path of
+a patch counts in the net circulation of the chordwise bound segments of the other part that it
+covers, and the patch triangles are in the induced velocity, with the core of a trailing segment
+at the middles of the other parts (`kernels.patch_core`).
+
 The free-stream force of a part (`free_stream_force`; `katz1991` §3.11, Eq. 3.113, summed over
 the strips as in §8.1.3, Eq. 8.19: the Kutta-Joukowski force of the free stream on the
 circulation of the trailing edge) is not a load:
@@ -44,6 +49,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
+from hydrosandbox.solver.reference.junction import JunctionWake
 from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity
 
 
@@ -137,6 +143,26 @@ def _induced(
     )
 
 
+def _from_patch(
+    layout: Layout,
+    middle: NDArray[np.float64],
+    strength: NDArray[np.float64],
+    junction: JunctionWake,
+    patch_core_m: ArrayLike | None,
+) -> NDArray[np.float64]:
+    """The velocity (M, 3) that the patch triangles of `junction` induce at the segment middles
+    `middle` (`loads`): each triangle has the circulation of the trailing-edge ring of its
+    strip; with `patch_core_m` (P, 4) the core acts at the middles of the other parts."""
+    triangle_gamma = strength[layout.te_ring[junction.patch_strip]]
+    if patch_core_m is None:
+        return induced_velocity(middle, junction.patch_corners, triangle_gamma)
+    return induced_velocity(
+        middle, junction.patch_corners, triangle_gamma, core_m=patch_core_m,
+        point_part=layout.ring_part[layout.seg_plus],
+        ring_part=layout.strip_part[junction.patch_strip],
+    )
+
+
 def loads(
     layout: Layout,
     geometry: Geometry,
@@ -150,6 +176,8 @@ def loads(
     *,
     wake_core_m: ArrayLike | None = None,
     junction_core: float = 0.0,
+    junction: JunctionWake | None = None,
+    patch_core_m: ArrayLike | None = None,
 ) -> Loads:
     """The loads of the bound rings with circulation `gamma` (R,) in m^2/s and its rate
     `gamma_rate` (R,) in m^2/s^2 at `geometry`, for the fluid density `density_kgm3`.
@@ -183,6 +211,14 @@ def loads(
     round-off of the order of the sum. A value that is not a finite number of 0 or more is
     refused (`InvalidGeometry`).
 
+    `junction` (design 19.23, rule E), or None (no junction): the wake geometry of the
+    junctions at `geometry` (`junction.junction_wake`). The path of a patch is on chordwise
+    bound segments of the other part: the net circulation of segment `seg_index[k]` adds
+    `seg_weight[k] * gamma[te_ring[seg_strip[k]]]`. The patch triangles are in the induced
+    velocity with the circulation of the trailing-edge ring of their strip. `patch_core_m`
+    (P, 4) or None (no core): the core radii of the triangles (`kernels.patch_core`), at the
+    middles of the other parts only.
+
     Strip forces: a chordwise segment between two neighbour strips gives half its force to each
     of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
     tip give all of it to their strip. Each ring gives its unsteady force to its strip.
@@ -208,6 +244,12 @@ def loads(
         layout, geometry, middle, strength, wake, np.asarray(wake_gamma, dtype=np.float64),
         wake_core, factor,
     )
+    if junction is not None and len(junction.patch_strip):
+        velocity += _from_patch(layout, middle, strength, junction, patch_core_m)
+        np.add.at(
+            net, junction.seg_index,
+            junction.seg_weight * strength[layout.te_ring[junction.seg_strip]],
+        )
     if middle_velocity is not None:
         velocity -= np.asarray(middle_velocity, dtype=np.float64)
     segment_force = rho * np.cross(velocity, net[:, None] * (end - start))
@@ -243,21 +285,25 @@ def free_stream_force(
     gamma: ArrayLike,
     onset_velocity: ArrayLike,
     density_kgm3: float,
+    lead: ArrayLike | None = None,
 ) -> NDArray[np.float64]:
     """The free-stream force of each lifting part, body axes, N: (parts, 3) in the order of
     `Layout.part_names`.
 
-    `rho * U x sum over the strips of the part of gamma[te_ring] * (te_node_1 - te_node_0)`,
-    with `U` = `onset_velocity` (3,), the fluid velocity relative to the body (`-nu[:3]` of a
-    captive case), and `gamma` (R,) the circulation of the bound rings at `geometry` (the
-    trailing-edge nodes `geometry.te_nodes`). It is the Kutta-Joukowski force of the free
+    `rho * U x sum over the strips of the part of gamma[te_ring] * (lead_1 - lead_0)`, with `U`
+    = `onset_velocity` (3,), the fluid velocity relative to the body (`-nu[:3]` of a captive
+    case), `gamma` (R,) the circulation of the bound rings at `geometry`, and `lead` (S, 2, 3)
+    the start corners of the wake of each strip (`JunctionWake.lead`: at a junction the wake of
+    the part that ends ahead starts at the common point, design 19.23, rule E); None gives the
+    trailing-edge nodes `geometry.te_nodes`. It is the Kutta-Joukowski force of the free
     stream on the circulation that each strip sheds (`katz1991` §3.11, Eq. 3.113, `F = rho
     Q_inf x Gamma` for a unit width, summed over the span as in §8.1.3, Eq. 8.19, `L = rho
     Q_inf int Gamma(y) dy`); it has no part along `U`. It is not a load: the force check
     (`sim.simulator.force_check_differences`, a diagnostic for the record: design 19.21) uses it.
     """
     strength = np.asarray(gamma, dtype=np.float64)[layout.te_ring]
-    side = geometry.te_nodes[:, 1] - geometry.te_nodes[:, 0]
+    start = geometry.te_nodes if lead is None else np.asarray(lead, dtype=np.float64)
+    side = start[:, 1] - start[:, 0]
     shed = _sum_by(layout.strip_part, strength[:, None] * side, len(layout.part_names))
     onset = np.asarray(onset_velocity, dtype=np.float64).reshape(3)
     return float(density_kgm3) * np.cross(onset, shed)
