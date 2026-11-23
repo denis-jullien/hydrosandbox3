@@ -109,27 +109,52 @@ before), a value below 0 is refused, no upper limit is set, and the value is in 
 document (it changes the identity of a configuration). A configuration document written before
 this change has no `wake_core` and reads as 1.0 (format 1, no message).
 
-The junction core (design 19.17, rule C). The lattice has the foot of a strut and the junction
+The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the foot of a strut and the junction
 line of its foil as two lines. When there is a gap between them, the bound rings of each part
 induce a velocity at the load points of the other part, and the force of each part on the other
 goes as 1 / gap. On the flat T of design 19.17 (record item 12a, sway 0.5 m/s, with no junction
 core) the strut Fz is +104.43 N at a gap of 1 mm and +49.96 N at 2 mm, and the foil gets the
-opposite force. The rule: at the middle of a bound segment (a load point), a bound segment of a
-ring of another lifting part has the solid-body core of the wake core. The radius of a segment is
+opposite force. The rule: at the middle (the load point) of a chordwise bound segment, a bound
+segment of a ring of another lifting part has the solid-body core of the wake core. At the load
+point of a leading (spanwise) segment no bound segment has a core. The radius of a segment is
 `delta_v / 2` times the size of its ring across the segment (the mean length of its two neighbour
 segments). A line that two rings of one part share takes the smaller value, and the aft segment
 of a trailing-edge ring gets 0. The radius of a pair is the smaller of the radii of its two
 segments, so the two forces of a pair get the same reduction. The junction core acts at the load
 points only: the collocation points do not get it, so the circulation does not change. With a
 gap of 2 mm the strut Fz is +0.290 N with the core, and -0.026 N with no gap (record item 12a).
+The core at the leading segments too (the rule of design 19.17) removed the thrust that the tip
+vortex of a wing gives to a tip plate: on a wing between two tip plates (record item 12d) the
+drag over the lift squared, against that of the wing alone, is 0.6113, 0.6148 and 0.6164 at 16 /
+8, 32 / 16 and 64 / 32 strips with the core, against 0.6122 of `hoerner1965` chapter VII,
+equation 18 (`k` about 1.9); the drag with and without the junction core differs by at most
+0.0003 N (it was +39 % with the rule of design 19.17, design 19.19; not in the record).
 `hs.Lattice(wake_core=...)` sets `delta_v` for the wake core and for the junction core; 0 gives
 neither. A case of one lifting part has no pair and keeps its values bit for bit. This rule has
 no source: no source in the corpus gives a rule for the force at a junction of two lattices
 (design 19.17, measure 8). One text of the corpus is on the cause (the velocity at the middle of
 a bound segment) and gives two remedies with a source that were not weighed against this rule
-(`navalhydro1990` §4.2; design 19.18, correction 10). The reference is the flat T with no gap,
-where the foot segments are on the junction segments of the foil and the lattice gives no
-velocity from one on the other.
+(`navalhydro1990` §4.2; design 19.18, correction 10; design 19.19 measured them). The references
+are the flat T with no gap, where the foot segments are on the junction segments of the foil and
+the lattice gives no velocity from one on the other, and the end-plate value of record item 12d.
+
+The force check (design 19.19, decision 2). After the loads of a captive case with two or more
+lifting parts and no rotation rate, the simulator compares, for each lifting part, its force
+across the flow with its free-stream force: the Kutta-Joukowski force of the free stream on the
+circulation of its trailing edge (`katz1991` §3.11, Eq. 3.113, `F = rho Q_inf x Gamma`, summed
+over the strips). The difference of a part is divided by the sum over the parts of the sizes of
+their free-stream forces (this scale has no source; the size of the sum is not used, because the
+forces of the parts can cancel). When the largest difference is above 1 % (no source), the result
+has the health line `"captive: the force of <part> differs from its free-stream force by <x.xx> %
+of the sum of the part forces (limit 1 %)"`. The check is a health line, not a load, and it does
+not change a value. It is not exact for a part: the velocity that the other parts induce along
+the flow changes the force of a part. It sees a false force pair at a junction: with no junction
+core the flat T with a gap of 2 mm gives 9.51 % (foil) and the reference boat with a sway of 0.5
+m/s gives 6.69 % (front foil); with the core they give 0.22 % and 0.49 % (record items 12a and
+12b). `hs.Lattice(wake_core=0.0)` turns off the two cores, so a captive case of two or more parts
+can then get the line (the flat T with a gap of 2 mm: 9.76 %, record item 12a). There is no
+check for one lifting part, for a rotation rate, or when each part has a free-stream force of
+zero (symmetric sections at incidence 0).
 
 ```python
 import hydrosandbox as hs
@@ -169,7 +194,7 @@ What stage 2a is and is not:
 - The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
   oracle, not a real-time engine. A flow step of the reference boat (160 rings) takes about 0.14
   s (a march of 100 steps with sway: 141 ms a step, 136 ms with the loads at `junction_core` 0;
-  not in the record, design 19.18); a step of the MiniPOC (216 rings) takes 143.0 ms (record
+  not in the record, design 19.18); a step of the MiniPOC (216 rings) takes 149.7 ms (record
   item 6).
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
@@ -245,8 +270,10 @@ What stage 2a is and is not:
     9.464 N. On the reference boat the change of the sum of the front foil and front strut Fz
     with a sway of 0.5 m/s is -5.783 N with the core and -12.867 N with no junction core (record
     item 12b). The difference is read as the removal of this error. It is not checked: the boat
-    has no case with no gap, and its value with the core is not converged (-12.241 N with 64
-    strips on the foils and 32 on the struts).
+    has no case with no gap, and its value with the core is not converged (-12.309 N with 64
+    strips on the foils and 32 on the struts). The force check does not see this limit: with
+    these strips and a sway of 0.5 m/s the largest part difference is 0.76 % (front strut,
+    below the limit of 1 %; record item 12b).
   - The junction core also acts on pairs that are not at the junction line when the rings are
     small: on the flat T with no gap it moves the sum by 0.63 N at 64 strips (design 19.17; not
     in the record).
@@ -254,10 +281,14 @@ What stage 2a is and is not:
     224.9 N on the flat T, record item 12a) that converges slowly in the strip count when the
     strut chord is not the foil chord (design 19.17; not in the record). No reference value is
     known. On the reference boat the front foil Fz changes by -6.006 N at the default plan and by
-    -16.037 N with the finer plan (record item 12b).
+    -16.105 N with the finer plan (record item 12b).
   - The side force of a strut against its strip count (record item 12c, reference boat, sway 0.5
-    m/s): the front strut Fy is -301.86, -305.26, -303.69 and -301.10 N with 4, 8, 16 and 32
-    strips on the two struts, the rudder Fy -187.74, -192.91, -195.98 and -197.96 N. On the
+    m/s): the front strut Fy is -301.86, -305.26, -303.70 and -301.27 N with 4, 8, 16 and 32
+    strips on the two struts, the rudder Fy -187.74, -192.91, -195.98 and -197.61 N. At the
+    default of 8 strips (rule B) the front strut is +1.32 % and the rudder -2.38 % from the value
+    at 32 strips. With 32 strips the side force of a strut is its value with no junction core:
+    the side force comes from the leading segments, which have no junction core (design 19.20).
+    On the
     MiniPOC the rudder side force is 39.71 N (record item 6) and 38.67 N with all strips 8 times
     finer (not in the record, design 19.18). It was 48.49 N in the record of design 19.16, with
     3 strips on the rudder (design 19.17, measure 5).
@@ -271,8 +302,9 @@ What stage 2a is and is not:
     for a rectangular, uncambered part; the struts of the MiniPOC and of the reference boat have 2
     or 3 chordwise rings (not in the record; design 19.18, correction 9), so the source does not
     cover them fully; the reading "a strut on a foil
-    is one half of a foil with its image in that foil" is of design 19.17). Rules A, B and C wait
-    for a decision of Denis; rule C has no source.
+    is one half of a foil with its image in that foil" is of design 19.17). Rules A and B and
+    the narrow rule C wait for a decision of Denis on the merge (he said "yes" to build the narrow
+    rule C and the force check; design 19.19); rule C has no source.
   - Rule A has two behaviours that no gate reports (design 19.18; not in the record, the probes
     of the final review in `~/claude-scratch/2026-11-23/junction-loads/final-review/`,
     `threshold_probe.py` and `ends_probe.py`). An end farther than 5 % of its end chord from the
@@ -409,10 +441,11 @@ flap, the saved craft, a cross-check with Ptera Software, on the reference boat 
 wake length and a part in the wake of another part, the spanwise strip count with and without
 the free tip width, the strips of the saved craft and of the reference boat (item 11), and the
 junction of a strut and a foil (item 12: the flat T, the "unequal" T and the flat T with the
-strut at five more places along x, and the reference boat with sway). Items 9 and 11 also give
-the values with `wake_core` 0; item 12 gives the values with the junction core, with no
-junction core and with `wake_core` 0.
-`pixi run validate-2a --record` makes it again from runs (24 minutes with 12 processes, all
+strut at five more places along x, the reference boat with sway, and a wing between two tip
+plates against the end-plate value of `hoerner1965`, item 12d). Items 9 and 11 also give the
+values with `wake_core` 0; item 12 gives the values with the junction core, with no junction core
+and with `wake_core` 0, and the force check of each case of 12a, 12b and 12d.
+`pixi run validate-2a --record` makes it again from runs (23 minutes with 12 processes, all
 items in one run; the 16-ring unsteady cases are the longest; the step times of item 6 come from
 `--items craft --workers 1`); `pixi run -e crosscheck crosscheck-ptera` makes the cross-check
 (4 minutes; a development-only pixi environment with Ptera Software).

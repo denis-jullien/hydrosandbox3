@@ -2614,3 +2614,180 @@ radius).
   it.
 - The far-field comparison and the force check are for the steady captive solve; the march is
   not compared.
+
+### 19.20 Results of the narrow rule C and the force check (2026-11-23)
+
+The plan `docs/superpowers/plans/2026-11-23-narrow-junction-core.md` applied the two decisions of
+19.19 in two tasks: the narrow rule C and the force check (`4eb102e`, with the fix round
+`0a0cb52`), and the record with a new item 12d, a validation test, README and this section. The
+record `docs/validation/stage2a.md` is made again (`pixi run validate-2a --record`, 1,377 s with
+12 processes, no failed case; load average 11.2 at the start, from a run of item 12 alone just
+before; these two values are not in the record, `record.log`; item 6 again alone with
+`--items craft --workers 1`; item 7, the cross-check, is not run again). New in item 12: 12d, the
+wing between two tip plates of 19.19, measure 1 (16 / 8, 32 / 16 and 64 / 32 strips in the
+variants "rule C" and "no junction core", and the wing alone with 32 strips), and the force check of each case of 12a, 12b and 12d (the largest part difference and
+its part). The scripts and logs of this section are in
+`~/claude-scratch/2026-11-23/narrow-core/task2/` (not in the repository).
+
+**The expected numbers of 19.19 against the record.** The force check values are those of the
+scale as built (correction 1); the controller gave them before the run, from
+`~/claude-scratch/2026-11-23/junction-loads/best/health_sum.log`. A script compares the record
+with the record of 19.18 (`compare.py`, `compare.log`).
+
+| Value | Expected | Record | Result |
+|---|---|---|---|
+| Item 12d, rule C and no junction core: drag at 16 / 8, 32 / 16, 64 / 32 strips (N) | 4.521, 4.582, 4.603 (within 0.005) | 4.5212 / 4.5208, 4.5820 / 4.5820, 4.6034 / 4.6034 | met |
+| Item 12d: ratio of drag over lift squared to the wing alone | 0.611, 0.615, 0.616 (within 0.001) | 0.6113, 0.6148, 0.6164 (the two variants) | met |
+| Item 12b, fine plan, rule C, sway 0.5 m/s: change of the sum of the front foil and front strut Fz (N) | -12.309 (within 0.005) | -12.3094 (was -12.2412) | met |
+| Same case: front strut Fz (N) | +3.796 (within 0.005) | +3.7958 | met |
+| Force check, reference boat, default plan, sway 0.25 m/s: rule C; no junction core | 0.32 %; 2.13 % | 0.32 % (front strut); 2.13 % (front foil) | met |
+| Same, sway 0.5 m/s | 0.49 %; 6.69 % | 0.49 % (front strut); 6.69 % (front foil) | met |
+| Same, fine plan, sway 0.5 m/s | 0.76 %; 5.60 % | 0.76 % (front strut); 5.60 % (front foil) | met |
+| Force check, flat T, gap 2 mm: rule C; no junction core; `wake_core` 0 | 0.22 %; 9.51 %; 9.76 % | 0.22 % (strut); 9.51 % (foil); 9.76 % (foil) | met |
+| Force check, flat T, gap 1 mm: rule C; no junction core | 0.22 %; 19.65 % | 0.22 %; 19.65 % (foil) | met |
+| Force check, "unequal", gap 2 mm: rule C; no junction core | 0.33 %; 9.72 % | 0.33 % (strut); 9.72 % (foil) | met |
+| Items 1 to 5, 7 and 10: largest relative difference | 0 | 0 | met |
+| Item 8: largest relative difference | as 19.18 | 8.5e-11 | met |
+| Items 6, 9, 12a, 12b at the default plan: each value within 0.001 N | 0.001 N | 3.6e-5 N, 1e-9 N, 0, 4.4e-9 N | met |
+| Item 12c: each value within 0.001 N | 0.001 N | 0.344 N (32 strips, rudder Fy) | not met (correction 6) |
+| Item 11: each value within 0.001 N (the plan; 19.19 does not name item 11) | 0.001 N | 0.0129 N (MiniPOC, 4 times finer, Fz) | not met (correction 6) |
+
+The values in percent are in the record to 12 digits; the page gives two decimals. With rule C
+no case of 12a or 12b has a difference above the limit of 1 %, so no case has the health line;
+the largest is 0.76 % (the reference boat at the fine plan). The reference boat at the fine plan
+does not get the line (19.19 expected 1.26 % with the scale of the size of the total).
+
+**Corrections of 19.19 and of the plan found in the run.**
+
+1. The scale of the force check and the text of the line (a finding of the review of the first
+   task; ruling of the controller). 19.19 divides by the size of the sum of the free-stream
+   forces of the parts. That sum can cancel: the reference boat with no sway at a heave of -0.330
+   m/s has a total free-stream force of 0.18 N with about 160 N on the front foil and on the
+   elevator, and the old scale gave the line "elevator 58.1 %" (not in the record; the probe of
+   the reviewer `~/claude-scratch/2026-11-23/narrow-core/review1/probe2.py`). As built:
+   `difference(part) = | F_near(part) across the flow - F_free(part) | / (sum over the lifting
+   parts of |F_free(part)|)`; the scale has no source, as the limit. The line is `"captive: the
+   force of <part> differs from its free-stream force by <x.xx> % of the sum of the part forces
+   (limit 1 %)"`. No check when the scale is at or below 1e-9 N (`FORCE_CHECK_FLOOR_N`, a
+   numerical guard). The values of 19.19, decision 2 with the old scale (0.51 % and 0.79 %,
+   3.39 % and 10.95 %, 0.31 % and 13.3 %, 27.5 %, 0.46 % and 13.7 %, 1.26 %) are replaced by the
+   values of the table above.
+2. The source of the free-stream force. 19.19 cites `katz1991` §8.1.3; that section applies the
+   2-D theorem with the free stream turned by the induced angle (Fig. 8.5, `F = rho q x Gamma`)
+   and then integrates the small-angle form (Eq. 8.19). The free-stream form is `katz1991` §3.11,
+   Eq. (3.113), `F = rho Q_inf x Gamma`, "the aerodynamic force per unit width" (corpus file
+   `hydrodynamics/lifting-line/katz1991/katz1991.md`, line 2484). The docstrings of
+   `loads.free_stream_force` and of the force check, and the comment of the test of
+   `free_stream_force`, now cite §3.11, Eq. 3.113.
+3. The plan asks `np.array_equal` between the forces of the leading segments with and without
+   the junction core. With the junction core the loads sum the bound rings and the wake rings in
+   two calls, with `junction_core` 0 in one call; 77 of 288 leading-segment values of the flat T
+   with a gap of 2 mm differ by up to 4.4e-16 N (the order of the sum; not in the record, the
+   report of the first task `.superpowers/sdd/2026-11-23-narrow-junction-core/task-1-report.md`).
+   The test (`test_a_leading_segment_gets_no_junction_core`) checks bit-equality against the
+   same two calls with no junction core, and agreement with the loads at `junction_core` 0 within 1e-13
+   of the largest force. It also has the tip plates (32 / 16), because on the flat T rule C of
+   19.17 gave no leading segment a core.
+4. "The reference boat at speed 0" cannot run: `hs.Captive` refuses a surge of 0. The test checks
+   that refusal and calls the check with a body velocity of 0 on a solved boat (no line, no
+   division by zero).
+5. `hs.Lattice(wake_core=0.0)` turns off the two cores, so a captive case of two or more lifting
+   parts can get the line: the flat T with a gap of 2 mm gives 9.76 % (foil). In the record,
+   `wake_core` 0 gives the line in 10 of the 15 T cases of 12a at the sway and in the four cases
+   of the reference boat with sway (1.87 % to 6.98 %). README says it.
+6. The expected numbers "each value of items 6, 12a, 12c and of 12b at the default plan stays
+   within 0.001 N" (19.19) and the same for item 11 (the plan) were checked in the prototype at
+   the default plans only. With finer strips a load point of a leading segment of a strut foot
+   strip comes inside a pair radius, and decision 1 gives it no junction core. So these values
+   move, as the decision says (ruling of the controller after the run; nothing is tuned):
+   - Item 12c (reference boat, sway 0.5 m/s, rule C), front strut Fy | rudder Fy (N), before
+     (rule C of 19.17) and now: 4 strips -301.862 | -187.741 and the same; 8 strips (the default
+     of rule B) -305.264 | -192.912 and the same; 16 strips -303.688 | -195.984 and -303.701 |
+     -195.984; 32 strips -301.102 | -197.956 and -301.273 | -197.612. Rule B at 8 against 32
+     strips: front strut +1.32 % and rudder -2.38 % (were +1.38 % and -2.55 %). With the narrow
+     rule the strut side force at 32 strips is the value of no junction core (-301.2727 N and
+     -197.6118 N; not in the record, the probe
+     `~/claude-scratch/2026-11-23/narrow-core/task2/probe_12c.py`, `probe_12c.log`): the side
+     force of a strut comes from its leading segments, and they have no junction core. The same
+     probe with the rule of 19.17 (the core also at the leading segments) gives the values of
+     before exactly.
+   - Item 11, the MiniPOC with strips 2, 4 and 8 times finer: total Fx -0.0016 N, -0.0004 N and
+     -0.0019 N; Fz below 1e-5 N, +0.0129 N and -0.0010 N; My -0.0007, -0.0003 and -0.0008 N m
+     (the saved plan: Fx +4e-5 N). On the page: the Fx of the saved plan is +5.72 % from the
+     extrapolated value (was +5.70 %), and the ratios of the drag differences are 2.3 to 6.2 (were 2.3 to
+     6.4). The kitefoil and the reference boat of item 11 move by less than 1e-6 N. The probe
+     `probe_11.py` (`probe_11.log`; not in the record) gives each difference as the narrow rule
+     against the rule of 19.17 at the same mesh.
+   - Item 12b, fine plan, rule C (64 strips on the foils, 32 on the struts): at a sway of 0.5 m/s
+     the elevator Fx moves by +0.897 N and its Fz by -0.574 N, the rudder Fy by +0.388 N and its
+     Mz by -0.335 N m, the total Fx by +1.005 N; at 0.25 m/s the elevator Fx by +0.255 N and the
+     rudder Fy by +0.192 N; with no sway 0.
+     The two banded numbers are met (table). The variants "no junction core" and "`wake_core` 0"
+     do not move.
+7. The record needs the force check value below the limit, and `force_check` gives a line only
+   above it. The formula is in one internal function, `simulator.force_check_differences`
+   (`force_check` calls it and makes the line; the record script calls it); not in
+   `hydrosandbox.__all__`.
+
+**What the record shows in addition.**
+
+- Item 12d: the plate drag (the two plates) is -0.550, -0.538 and -0.533 N at 16 / 8, 32 / 16
+  and 64 / 32 strips: the plates give a thrust. The two variants differ by at most 0.00031 N in
+  drag. The wing alone (32 strips): drag 5.185 N, lift 326.99 N. The force check of the tip
+  plates is 0.09 %, 0.13 % and 0.18 %.
+- The force check at the sway of 0.5 m/s over the 15 T cases of 12a: rule C 0.20 % to 0.34 %;
+  no junction core 0.20 % to 19.65 % (8 cases above the limit: each case with a gap of 2 mm, and
+  the flat T with 1 mm); `wake_core` 0 0.20 % to 20.18 %. Where the nodes are in line with no
+  gap, rule C and no junction core agree within 0.02 percent points (flat T 0.22 % and 0.21 %,
+  strut at -25 mm 0.20 % and 0.20 %). The reference boat with no sway: 0.04 % in each variant at
+  the default plan.
+- The force check sees the false force pair of a gap (no junction core: 9.51 % at 2 mm, 19.65 %
+  at 1 mm on the flat T), not the error of nodes that are not in line with no gap (19.18): the T
+  cases with no gap and no junction core give 0.20 % to 0.86 % (the largest with the strut at
+  -10 mm), below the limit, also where the change of the sum differs from rule C by up to 2.710 N
+  (strut at +10 mm, 0.68 %). It does not see the limit of rule C on the reference boat
+  at the fine plan (0.76 %; strut Fz +3.796 N against +58.629 N with no junction core).
+
+**The record before and after** (before: the record of `a522218`, which is the record of 19.18;
+after: this plan; `compare.py`).
+
+- Items 1, 2, 3, 4, 5, 7 and 10: equal (largest relative difference 0). Item 8: within 8.5e-11
+  relative (as 19.18). Item 9: within 1e-9 N.
+- Item 6: within 3.6e-5 N (MiniPOC total Fx 18.43436 to 18.43439 N; elevator Fx 0.03997 to 0.03999
+  N each). Step times (1 worker, load average 1.9 at the start, as the record before): MiniPOC
+  149.7 ms (was 143.0 ms), kitefoil 88.1 ms (was 83.6 ms). A second run at load average 0.75
+  (not in the record; `craft_again.log`): 151.9 ms and 88.9 ms. A first run at load average 5.35
+  gave 148.5 ms and 85.5 ms. The step is a march, which has no force check, and the narrow rule
+  adds one `np.where` to the loads; the cause of the +5 % is not explained.
+- Item 11: correction 6.
+- Item 12a: equal (0); item 12b at the default plan: within 4.4e-9 N; item 12b at the fine plan
+  and item 12c: correction 6. New: item 12d and the force check of each case of 12a, 12b and 12d
+  (also for no sway and for `wake_core` 0; the page gives the cases with the sway).
+
+**Tests.** `pixi run test-validation` has 24 tests (the 19 bands, the march check of item 9 and
+four tests of the junction); all pass and no band has a mark. The new validation test
+`test_a_wing_between_tip_plates_has_the_end_plate_drag` (`tests/validation/test_junction.py`)
+checks the ratio at 16 / 8 and 32 / 16 strips within 3 % of 0.6122 (the width of 3 % has no
+source); it passed on the code of the first task. The docstring of the strut side-force test
+now gives -301.273 N at 32 strips and 1.32 % (the limit of 2 % does not change). Tests of the
+record script pin the tip-plate lattice of the script to that of the tests and the force check
+of the record to that of the simulator. `pixi run test`: 788 passed; `pixi run test-cad`: 55
+passed; lint and typecheck: no error.
+
+**What stays open** (the list of 19.19, with what the run adds).
+
+- Rules A and B and the narrow rule C wait for the decision of Denis on the merge. He said "yes"
+  to build the narrow form and the force check (19.19); he has not read this result.
+- Rule C has no source, and the limit of 1 % and the scale of the force check have no source.
+- The mesh remedy (the foot of a strut on the mean surface of the foil, nodes in line) is the
+  next plan. The force check does not report the limit of rule C on the reference boat at the
+  fine plan (0.76 %, below 1 %), so the junction gate that measures from the definition (19.12)
+  stays the check of the gap.
+- The force check is a check of the gap pair only: the error of nodes that are not in line with
+  no gap (19.18) stays below 0.9 % in the check (above).
+- With finer strut strips the side force of a strut is that of no junction core (correction 6);
+  the strut side-force slope is 20 % above the old plant and the MiniPOC elevators 17 % below it
+  (19.19); the run adds nothing to these.
+- The step time of the MiniPOC is 5 % above the record before at the same load; not explained.
+- The far-field comparison and the force check are for the steady captive solve; the march is
+  not compared. The other items of 19.18 and 19.19 stay as they are.
