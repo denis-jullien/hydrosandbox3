@@ -15,7 +15,8 @@ class Lattice:
     """The ring wake of `katz1991` §13.12.
 
     - `te_fraction`: the part of the path of the trailing edge in one step at which the aft
-      corners of the trailing-edge rings are put, inside 0.2 to 0.3 (`katz1991` §13.12).
+      corners of the trailing-edge rings are put, inside 0.2 to 0.3, on the node line (design
+      19.23 rule D): the size is `katz1991` §13.12, the direction has no source.
     - `wake_length_m`: the length of the wake of a march behind each trailing edge, or None:
       the distance along body x from the foremost to the aftmost trailing edge of the lifting
       parts (at zero joint angles), plus 2 times the largest span of the lattice of a lifting

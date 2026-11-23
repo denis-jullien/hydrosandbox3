@@ -83,7 +83,10 @@ saved craft.
 - `hs.Prescribed`: the body velocities and the angles as laws in time (`hs.Hold`, `hs.Sine`,
   `hs.Step`, `hs.Samples`, or a number) for a duration, with an optional frozen gust
   (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step
-  of `dt_s` (the time step of the mesh plan).
+  of `dt_s` (the time step of the mesh plan). The aft corners of the trailing-edge rings are on
+  their node lines: the trailing-edge node plus `te_fraction` times the part of the path of one
+  step along the side of the last panel, not less than 0 (design 19.23, rule D; the size is of
+  the source, the direction has no source).
 
 The wake core (design 19.15). A wake segment has the solid-body vortex core of `walree1999` §5.2
 at the points of the other lifting parts: when such a point is nearer to the line of the segment
@@ -223,14 +226,14 @@ What stage 2a is and is not:
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
   behind the last surface (design 9.3; 1.94 spans of the part on the reference boat, 1.33 for a
   part of one strip with two free tips). On the reference boat (surge 6 m/s, heave 0.1
-  m/s; default wake 2.37 m) the settled march differs from `captive` by +1.12 % on the elevator
-  Fz, -2.65 % on the total pitch moment and -0.20 % on the total Fz; with a wake of 8 m by
-  -0.17 %, +0.51 % and +0.03 % (record item 8). A captive case with a rotation rate keeps a
+  m/s; default wake 2.37 m) the settled march differs from `captive` by +1.31 % on the elevator
+  Fz, -3.21 % on the total pitch moment and -0.24 % on the total Fz; with a wake of 8 m by
+  +0.02 %, -0.05 % and -0.01 % (record item 8). A captive case with a rotation rate keeps a
   straight wake and says so in `health`. A gust needs a motion with no rotation.
 - A part in the wake of another part. On the reference boat in heave `Sine(0.1, 0.3, 2 Hz)` at
   6 m/s, measured from 0.5 s, the elevator Fz has one-step differences up to 0.37 N on an
-  amplitude of 158.7 N, at no step above 2 % of the amplitude; with `wake_core` 0, up to 71.5 N
-  on 153.0 N at 14 of 201 steps; with a wake that does not reach the elevator, up to 0.27 N
+  amplitude of 158.8 N, at no step above 2 % of the amplitude; with `wake_core` 0, up to 57.8 N
+  on 153.5 N at 12 of 201 steps; with a wake that does not reach the elevator, up to 0.27 N
   (record item 9; the 2 % is the measure of the record and has no source). When the first rows
   of the wake reach the elevator (0.10 to 0.14 s) the load has steps of up to 18.6 N (18.605 N at
   0.120 s), equal to 6 decimals with `wake_core` 0 (not in the record): the core does not

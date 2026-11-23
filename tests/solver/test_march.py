@@ -145,24 +145,6 @@ def test_a_flap_step_gives_more_lift_and_a_moved_leg_changes_its_own_load():
     assert abs(turned.part_wrench[-1, rudder, 1]) > 1e-3 * abs(base.part_wrench[-1, front, 2])
 
 
-def test_last_row_bound_segments_are_on_the_sides_of_their_rings():
-    # The aft corners of the march follow the onset and leave the plane of the last panel. The
-    # aft end of each chordwise bound segment of the last row moves onto the side of its ring,
-    # so its middle is on that side (no false velocity of the near side).
-    lay = _wing_layout(6.0, 0.1, 4, 12)
-    out = march(lay, _straight(3, 6.0, np.deg2rad(4.0)), **SETTINGS)
-    geo = out.geometry
-    last = lay.seg_chordwise & np.isin(lay.seg_plus, lay.te_ring)
-    ring = geo.corners[lay.seg_plus[last]]
-    middle = 0.5 * (geo.seg_start[last] + geo.seg_end[last])
-    lines = (ring[:, [0, 3]], ring[:, [1, 2]])
-    gap = np.min([np.linalg.norm(np.cross(middle - a[:, 0], a[:, 1] - a[:, 0]), axis=1)
-                  / np.linalg.norm(a[:, 1] - a[:, 0], axis=1) for a in lines], axis=0)
-    assert gap.max() < 1e-15
-    assert np.abs(ring[:, 2:, 2]).min() > 1e-4          # the aft corners are out of the plane z = 0
-    np.testing.assert_allclose(lay.geometry().seg_start, lay.seg_start)
-
-
 def test_onset_subtracts_the_point_velocity_and_a_growing_flap_comes_from_the_lower_side():
     # A growing positive flap angle moves the surface behind the hinge toward the lower side
     # (-normals); the water meets it as if it came from the lower side: + along the kinematic
@@ -252,7 +234,9 @@ def test_a_yaw_rate_moves_the_wake_as_water_that_stays_still():
     strips = len(lay.te_ring)
     te = lay.te_nodes[:, 0]
     onset = -(nu[0, :3] + np.cross(nu[0, 3:], te))
-    start = te + 0.25 * DT * onset                    # aft corner 3 of step 0
+    # aft corner 3 of step 0 (design 19.23, rule D): on the node line, here along x; only the
+    # part of the onset along x moves it
+    start = te + 0.25 * DT * onset * np.array([1.0, 0.0, 0.0])
     # the aft corners of the last step follow the same rule
     np.testing.assert_allclose(out.geometry.corners[lay.te_ring, 3], start, rtol=0.0, atol=1e-15)
     moved = out.wake_corners[-strips:, 3]             # moved at steps 1 to 39

@@ -10,7 +10,7 @@ Values declared, no band (design 19.2 and 19.7, "Records with no band"). hydrosa
 
 Rectangular wing of aspect ratio 6, 16 strips of one width, free tip width 0.25 of a strip (`walree1999` §2.5; design 19.11, item 1a), chordwise N = 2, 3, 4, 8, 16, `dt = c / (N U)`, wake 30 chords, `hs.mesh` (the gates pass). Steady: captive at an incidence of 4 degrees (`lift_drag`, on the area 6 c^2). Heave: k = 0.20, body heave velocity `U sin(4 deg) + U tan(1 deg) sin(w t)`, surge `U cos(4 deg)`; the body does not turn, so the lift is `-Fz` of the body. Pitch: k = 0.20, `theta = 4 deg + 1 deg sin(w t)` about the quarter chord (the body origin); the lift is `lift_drag` (normal to the velocity of the body origin, which stays on the flight path). First harmonic of the last of 3 periods; the phase is against the motion law `sin(w t)`.
 
-Each value is compared with the 16-ring value and with the value extrapolated to 1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation is an assumption: first-order convergence in 1/N. Table 3b shows first order for the 2-D heave case at `te_fraction` 0.25 only; at 0.2 (the setting of items 1 and 2) the error falls faster than first order. In item 1 the change of the lift amplitude from N = 2 to 4, 4 to 8 and 8 to 16 is: heave 1.9627, 0.9035, 0.3910 N (ratios 2.17, 2.31); pitch 1.7455, 0.8475, 0.3762 N (ratios 2.06, 2.25). A ratio of 2 is first order, 4 second order.
+Each value is compared with the 16-ring value and with the value extrapolated to 1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation is an assumption: first-order convergence in 1/N. Table 3b shows first order for the 2-D heave case at `te_fraction` 0.25 only; at 0.2 (the setting of items 1 and 2) the error falls faster than first order. In item 1 the change of the lift amplitude from N = 2 to 4, 4 to 8 and 8 to 16 is: heave 1.9445, 0.8947, 0.3859 N (ratios 2.17, 2.32); pitch 1.7266, 0.8383, 0.3708 N (ratios 2.06, 2.26). A ratio of 2 is first order, 4 second order.
 
 | Quantity | N | Value | From N = 16 | From extrapolated |
 |---|---|---|---|---|
@@ -26,30 +26,30 @@ Each value is compared with the 16-ring value and with the value extrapolated to
 |  | 8 | 0.00463933 | -0.04 % | -0.07 % |
 |  | 16 | 0.00464103 | +0.00 % | -0.04 % |
 |  | extrapolated | 0.00464273 |  |  |
-| heave lift amplitude | 2 | 75.7424 N | +4.49 % | +5.06 % |
-|  | 3 | 74.4212 N | +2.67 % | +3.23 % |
-|  | 4 | 73.7798 N | +1.79 % | +2.34 % |
-|  | 8 | 72.8763 N | +0.54 % | +1.08 % |
-|  | 16 | 72.4852 N | +0.00 % | +0.54 % |
-|  | extrapolated | 72.0942 N |  |  |
-| heave lift phase | 2 | 2.69914 deg | +3.01 deg | +3.41 deg |
-|  | 3 | 1.56617 deg | +1.87 deg | +2.27 deg |
-|  | 4 | 0.974592 deg | +1.28 deg | +1.68 deg |
-|  | 8 | 0.0896344 deg | +0.40 deg | +0.80 deg |
-|  | 16 | -0.308561 deg | +0.00 deg | +0.40 deg |
-|  | extrapolated | -0.706757 deg |  |  |
-| pitch lift amplitude | 2 | 77.8021 N | +3.97 % | +4.49 % |
-|  | 3 | 76.641 N | +2.42 % | +2.93 % |
-|  | 4 | 76.0566 N | +1.64 % | +2.15 % |
-|  | 8 | 75.2091 N | +0.50 % | +1.01 % |
-|  | 16 | 74.8329 N | +0.00 % | +0.51 % |
-|  | extrapolated | 74.4567 N |  |  |
-| pitch lift phase | 2 | 13.9744 deg | +2.91 deg | +3.30 deg |
-|  | 3 | 12.869 deg | +1.81 deg | +2.19 deg |
-|  | 4 | 12.2949 deg | +1.23 deg | +1.62 deg |
-|  | 8 | 11.442 deg | +0.38 deg | +0.76 deg |
-|  | 16 | 11.0607 deg | +0.00 deg | +0.38 deg |
-|  | extrapolated | 10.6793 deg |  |  |
+| heave lift amplitude | 2 | 75.6931 N | +4.45 % | +5.01 % |
+|  | 3 | 74.3844 N | +2.64 % | +3.19 % |
+|  | 4 | 73.7486 N | +1.77 % | +2.31 % |
+|  | 8 | 72.8539 N | +0.53 % | +1.07 % |
+|  | 16 | 72.4681 N | +0.00 % | +0.54 % |
+|  | extrapolated | 72.0822 N |  |  |
+| heave lift phase | 2 | 2.68762 deg | +3.00 deg | +3.40 deg |
+|  | 3 | 1.55522 deg | +1.87 deg | +2.27 deg |
+|  | 4 | 0.964177 deg | +1.28 deg | +1.68 deg |
+|  | 8 | 0.0812166 deg | +0.40 deg | +0.79 deg |
+|  | 16 | -0.314935 deg | +0.00 deg | +0.40 deg |
+|  | extrapolated | -0.711087 deg |  |  |
+| pitch lift amplitude | 2 | 77.7508 N | +3.92 % | +4.44 % |
+|  | 3 | 76.6027 N | +2.39 % | +2.90 % |
+|  | 4 | 76.0242 N | +1.62 % | +2.12 % |
+|  | 8 | 75.1859 N | +0.50 % | +1.00 % |
+|  | 16 | 74.8151 N | +0.00 % | +0.50 % |
+|  | extrapolated | 74.4444 N |  |  |
+| pitch lift phase | 2 | 13.9611 deg | +2.91 deg | +3.29 deg |
+|  | 3 | 12.8569 deg | +1.80 deg | +2.18 deg |
+|  | 4 | 12.2836 deg | +1.23 deg | +1.61 deg |
+|  | 8 | 11.4331 deg | +0.38 deg | +0.76 deg |
+|  | 16 | 11.0539 deg | +0.00 deg | +0.38 deg |
+|  | extrapolated | 10.6747 deg |  |  |
 
 ## 2. Chordwise ring count, cambered section
 
@@ -64,18 +64,18 @@ The same wing (16 strips, free tip width 0.25) with the parabolic camber line f/
 |  | 16 | 0.218685 | +0.00 % | +0.00 % |
 |  | 32 | 0.218683 | +0.00 % | +0.00 % |
 |  | extrapolated | 0.218682 |  |  |
-| heave lift amplitude | 2 | 75.6936 N | +4.55 % | +5.13 % |
-|  | 3 | 74.3623 N | +2.71 % | +3.28 % |
-|  | 4 | 73.7154 N | +1.82 % | +2.38 % |
-|  | 8 | 72.8015 N | +0.55 % | +1.11 % |
-|  | 16 | 72.4005 N | +0.00 % | +0.56 % |
-|  | extrapolated | 71.9994 N |  |  |
-| heave lift phase | 2 | 2.68468 deg | +3.00 deg | +3.40 deg |
-|  | 3 | 1.55176 deg | +1.87 deg | +2.26 deg |
-|  | 4 | 0.96047 deg | +1.28 deg | +1.67 deg |
-|  | 8 | 0.0780013 deg | +0.40 deg | +0.79 deg |
-|  | 16 | -0.317566 deg | +0.00 deg | +0.40 deg |
-|  | extrapolated | -0.713134 deg |  |  |
+| heave lift amplitude | 2 | 75.6572 N | +4.53 % | +5.10 % |
+|  | 3 | 74.3272 N | +2.69 % | +3.26 % |
+|  | 4 | 73.6825 N | +1.80 % | +2.36 % |
+|  | 8 | 72.7747 N | +0.55 % | +1.10 % |
+|  | 16 | 72.379 N | +0.00 % | +0.55 % |
+|  | extrapolated | 71.9834 N |  |  |
+| heave lift phase | 2 | 2.67234 deg | +3.00 deg | +3.40 deg |
+|  | 3 | 1.53571 deg | +1.87 deg | +2.26 deg |
+|  | 4 | 0.943219 deg | +1.27 deg | +1.67 deg |
+|  | 8 | 0.0615799 deg | +0.39 deg | +0.79 deg |
+|  | 16 | -0.331015 deg | +0.00 deg | +0.39 deg |
+|  | extrapolated | -0.72361 deg |  |  |
 
 ## 3. First wake ring fraction
 
@@ -87,7 +87,7 @@ The same wing (16 strips, free tip width 0.25) with the parabolic camber line f/
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 0.2 | +4.76 % | +3.11 % | +2.18 % | +1.20 % | +0.72 % | +0.30 % | +0.07 % | -0.00 % | -0.00 % | +4.76 % at 0.5 | 0.75 |
 | 0.25 | +7.09 % | +4.96 % | +3.72 % | +2.36 % | +1.64 % | +0.92 % | +0.39 % | +0.10 % | +0.02 % | +7.09 % at 0.5 | 1.125 |
-| 0.3 | +9.07 % | +6.53 % | +5.03 % | +3.34 % | +2.41 % | +1.43 % | +0.67 % | +0.19 % | +0.04 % | +9.07 % at 0.5 | 1.625 |
+| 0.3 | +9.07 % | +6.53 % | +5.03 % | +3.33 % | +2.41 % | +1.43 % | +0.67 % | +0.19 % | +0.04 % | +9.07 % at 0.5 | 1.625 |
 
 ### 3b. First order in 1/N: 2-D heave
 
@@ -235,9 +235,9 @@ Wing position up `A sin(w t)`, `A = U tan(1 deg) / w`, about the mean incidence 
 
 | Wake | Length | Elevator Fz (N) | Total My (N m) | Total Fz (N) |
 |---|---|---|---|---|
-| 2 lattice spans (the rule before the fix wave) | 1.552 m | 49.746 (+5.50 %) | -15.269 (-13.19 %) | -674.854 (-0.69 %) |
-| default | 2.372 m | 47.680 (+1.12 %) | -17.123 (-2.65 %) | -678.212 (-0.20 %) |
-| 8 m | 8 m | 47.073 (-0.17 %) | -17.679 (+0.51 %) | -679.743 (+0.03 %) |
+| 2 lattice spans (the rule before the fix wave) | 1.552 m | 49.836 (+5.69 %) | -15.170 (-13.75 %) | -674.594 (-0.73 %) |
+| default | 2.372 m | 47.770 (+1.31 %) | -17.025 (-3.21 %) | -677.953 (-0.24 %) |
+| 8 m | 8 m | 47.163 (+0.02 %) | -17.581 (-0.05 %) | -679.483 (-0.01 %) |
 | captive | 100 lattice spans, straight | 47.154 | -17.589 | -679.568 |
 
 ## 9. A part in the wake of another part, reference boat
@@ -246,12 +246,12 @@ The elevator of the reference boat is in the plane of the trailing edge of the f
 
 | Wake | Length | Part | Fz amplitude | Largest one-step difference | Steps above 2 % of the amplitude | Health |
 |---|---|---|---|---|---|---|
-| default (reaches the elevator) | 2.372 m | elevator | 158.74 N | 0.37 N | 0 of 201 | none |
-| default (reaches the elevator) | 2.372 m | front foil | 368.81 N | 0.73 N | 0 of 201 | none |
-| default, `wake_core` 0 | 2.372 m | elevator | 152.97 N | 71.50 N | 14 of 201 | none |
-| default, `wake_core` 0 | 2.372 m | front foil | 368.76 N | 0.73 N | 0 of 201 | none |
-| short (does not reach it) | 0.5 m | elevator | 134.72 N | 0.27 N | 0 of 201 | none |
-| short (does not reach it) | 0.5 m | front foil | 371.20 N | 0.74 N | 0 of 201 | none |
+| default (reaches the elevator) | 2.372 m | elevator | 158.79 N | 0.37 N | 0 of 201 | none |
+| default (reaches the elevator) | 2.372 m | front foil | 368.46 N | 0.73 N | 0 of 201 | none |
+| default, `wake_core` 0 | 2.372 m | elevator | 153.53 N | 57.80 N | 12 of 201 | none |
+| default, `wake_core` 0 | 2.372 m | front foil | 368.41 N | 0.73 N | 0 of 201 | none |
+| short (does not reach it) | 0.5 m | elevator | 134.71 N | 0.27 N | 0 of 201 | none |
+| short (does not reach it) | 0.5 m | front foil | 370.85 N | 0.73 N | 0 of 201 | none |
 
 ## 10. Spanwise strip count
 
@@ -487,13 +487,13 @@ The saved craft use 2 to 4 chordwise rings (design 19.2). The normal of each rin
 
 - flat wing, steady lift: -0.19 % (-0.20 %), -0.08 % (-0.09 %), -0.05 % (-0.06 %).
 - flat wing, steady induced drag: -0.44 % (-0.47 %), -0.20 % (-0.24 %), -0.12 % (-0.16 %).
-- flat wing, heave lift amplitude: +4.49 % (+5.06 %), +2.67 % (+3.23 %), +1.79 % (+2.34 %).
-- flat wing, heave lift phase: +3.01 deg (+3.41 deg), +1.87 deg (+2.27 deg), +1.28 deg (+1.68 deg).
-- flat wing, pitch lift amplitude: +3.97 % (+4.49 %), +2.42 % (+2.93 %), +1.64 % (+2.15 %).
-- flat wing, pitch lift phase: +2.91 deg (+3.30 deg), +1.81 deg (+2.19 deg), +1.23 deg (+1.62 deg).
+- flat wing, heave lift amplitude: +4.45 % (+5.01 %), +2.64 % (+3.19 %), +1.77 % (+2.31 %).
+- flat wing, heave lift phase: +3.00 deg (+3.40 deg), +1.87 deg (+2.27 deg), +1.28 deg (+1.68 deg).
+- flat wing, pitch lift amplitude: +3.92 % (+4.44 %), +2.39 % (+2.90 %), +1.62 % (+2.12 %).
+- flat wing, pitch lift phase: +2.91 deg (+3.29 deg), +1.80 deg (+2.18 deg), +1.23 deg (+1.61 deg).
 - cambered section, steady lift at zero incidence: -1.18 % (-1.18 %), -0.48 % (-0.48 %), -0.30 % (-0.30 %).
-- cambered section, heave lift amplitude: +4.55 % (+5.13 %), +2.71 % (+3.28 %), +1.82 % (+2.38 %).
-- cambered section, heave lift phase: +3.00 deg (+3.40 deg), +1.87 deg (+2.26 deg), +1.28 deg (+1.67 deg).
+- cambered section, heave lift amplitude: +4.53 % (+5.10 %), +2.69 % (+3.26 %), +1.80 % (+2.36 %).
+- cambered section, heave lift phase: +3.00 deg (+3.40 deg), +1.87 deg (+2.26 deg), +1.27 deg (+1.67 deg).
 - flap effectiveness (2-D, 0.25 chord), N = 4: -10.20 % against `flap_effectiveness(0.25)`.
 
 The strips of the saved craft (item 11, the layout of design 19.13): the saved plan against the value of the strips 4 and 8 times finer, extrapolated with an assumed order of 2 (an estimate in each case: it holds only with ratios of 4, and the record gives no limit where the craft is not in order):

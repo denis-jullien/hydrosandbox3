@@ -42,6 +42,38 @@ def test_a_gap_of_2_mm_at_the_strut_foot_gives_the_loads_of_no_gap():
     assert abs(change_gap - change) < 0.5, (change_gap, change)
 
 
+def _sway_dfz(foil_strips, strut_strips):
+    """The flat T with equal chords (`tee(0.0)`) at `foil_strips` / `strut_strips` x 4: the
+    change of the total Fz with a sway of 0.5 m/s (N), `(march end, captive)`. `Lattice` with a
+    wake of 3 m, `dt_s` 0.005, a march of 0.7 s from rest (design 19.23)."""
+    vessel, _ = tee(0.0)
+    p = vessel.parts
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    plan = (plan.with_(p.foil, chordwise=4, least_strips=foil_strips)
+            .with_(p.strut, chordwise=4, least_strips=strut_strips))
+    sim = hs.build(vessel, hs.mesh(vessel, plan),
+                   hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)))
+    march, captive = [], []
+    for motion in (TEE_STILL, TEE_SWAY):
+        march.append(sim.prescribed(hs.Prescribed(motion, duration_s=0.7)).total_wrench_body[-1, 2])
+        captive.append(sim.captive(hs.Captive(motion)).total_wrench_body[2])
+    return march[1] - march[0], captive[1] - captive[0]
+
+
+def test_march_end_agrees_with_captive_equal_chords():
+    """Design 19.23, rule D (the aft corners of the march on their node lines), band 2 of record
+    item 13: the flat T with equal chords, surge 6 m/s and heave 0.2 m/s, at 16/8 x 4 and 32/16
+    x 4. The change of the total Fz with a sway of 0.5 m/s at the end of a march of 0.7 s is
+    within 1.5 N of that of the captive solve. Main at 7ca881a: 0.5 N and 1.5 N (the aft corners
+    along the path of the trailing edge); the prototype of rule D: 0.1 N and 0.2 N; this code:
+    -6.587 against -6.574 N and -6.841 against -6.810 N (0.013 N and 0.031 N). The limit of
+    1.5 N has no source (design 19.23)."""
+    for foil_strips, strut_strips in ((16, 8), (32, 16)):
+        march, captive = _sway_dfz(foil_strips, strut_strips)
+        assert abs(march - captive) <= 1.5, (foil_strips, strut_strips, march, captive)
+
+
 def _front_strut_fy(least_strips=None):
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,

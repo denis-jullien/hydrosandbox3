@@ -5,12 +5,12 @@ One step has six phases, in this order (the phase table of `reference/__init__.p
 1. `geometry`: `Layout.geometry` at the angles of the step, and the onset at the collocation
    points (`collocation_onset`).
 2. `wake_advance`: the wake rings move with the onset of the body motion; the aft corners of the
-   trailing-edge rings go to `te_fraction` of the path of the trailing edge in one step; a new
-   wake row is made behind them (`katz1991` Eq. 13.142); rows that are too far are dropped.
+   trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule D); a new wake
+   row is made behind them (`katz1991` Eq. 13.142); rows that are too far are dropped.
 3. `assemble`: the influence matrix of the bound rings with the new aft corners (`katz1991` Eq.
    13.143a), and its inverse. Used again when no joint angle and no aft corner changed. The aft
-   end of each chordwise bound segment of the last row moves onto the side of its ring
-   (`_on_the_ring_sides`), because the new aft corners are not in the plane of the panel.
+   corners are on the node lines, so the chordwise bound segments of the last row are on the
+   sides of their rings as `Layout.geometry` makes them.
 4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
 5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
 6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69).
@@ -20,7 +20,10 @@ Onset: the velocity of a point `r` of the body relative to the water is
 
 The wake moves with the onset of the body motion only: no gust and no induced part (the linear
 wake of `walree1999`; roll-up is for the particle wake of stage 2b). The aft corners of the
-trailing-edge rings use the same onset: `te_node + te_fraction * dt_s * onset_of_body(te_node)`.
+trailing-edge rings use the part of the same onset along the side of the last panel (from the
+front corner of the ring to the trailing-edge node, unit vector `t`): `te_node + te_fraction *
+max(0, dt_s * onset_of_body(te_node) . t) * t` (`aft_corners`). On the node line: design 19.23
+rule D, no source; the size `te_fraction` of the path is of `katz1991` §13.12.
 
 The wake core (design 19.15, `walree1999` §5.2): the wake segments have a solid-body core at
 the points of the other lifting parts (the collocation points of the right side and the segment
@@ -174,37 +177,35 @@ def right_side(
     )
 
 
-def _on_the_ring_sides(layout: Layout, geometry: Geometry) -> Geometry:
-    """`geometry` with the aft end of each chordwise bound segment of the last row moved onto
-    the side of its trailing-edge ring: to the point of the side (front corner to the aft
-    corner of the march) that is nearest to the trailing-edge node.
+def aft_corners(
+    geometry: Geometry,
+    te_ring: NDArray[np.int64],
+    nu: NDArray[np.float64],
+    dt_s: float,
+    te_fraction: float,
+) -> NDArray[np.float64]:
+    """Rule D of design 19.23: the aft corners (S, 2, 3) of the trailing-edge rings of a step,
+    in the order of `geometry.te_nodes`.
 
-    Reason: the aft corners of the march are not in the plane of the last panel (they follow the
-    onset), so the side of the ring is not on the line from the front corner to the
-    trailing-edge node. The middle of a segment on that line is then near the side of its own
-    ring but not on it, and the cut-off (`kernels.CUTOFF`) does not remove the velocity of that
-    side: a false velocity of about `gamma / (4 pi d)` at a distance d of a fraction of a
-    millimetre. On the side, the bound segment and the shed piece behind it are the ring side
-    again (the identity of `Layout`: bound segments plus shed pieces are the rings). With the
-    aft corners in the plane of the panel, the point is the trailing-edge node.
+    For strip s and side g: `t` is the unit vector from the front corner of the ring
+    (`geometry.corners[te_ring[s], g]`) to the trailing-edge node `geometry.te_nodes[s, g]`, the
+    direction of the side of the last panel. `path = dt_s * onset_of_body(nu, node)`. The aft
+    corner is `node + te_fraction * max(0, path . t) * t`: it is on the node line, and a path
+    with a negative part along `t` gives the node.
+
+    The size (`te_fraction` of the path of one step) is of `katz1991` §13.12. The direction
+    along the node line has no source (design 19.23, causes 2 and 3): an aft corner that moves
+    sideways off its node line makes a distance between the trailing line and the ring edges
+    next to it, and at a strut-foil junction the loads then do not converge with the mesh. On
+    the node line, the side of the ring is the line of the chordwise bound segment of the last
+    row.
     """
-    last_row = layout.seg_chordwise & np.isin(layout.seg_plus, layout.te_ring)
-    ring = geometry.corners[layout.seg_plus[last_row]]
-    start, end = geometry.seg_start[last_row], geometry.seg_end[last_row]
-    # A segment that runs toward the stern (corner 1 to corner 2) ends at the trailing edge; one
-    # that runs toward the bow (corner 3 to corner 0) starts there.
-    aft_end = np.sum((end - start) * (ring[:, 3] - ring[:, 0]), axis=1) > 0.0
-    front = np.where(aft_end[:, None], start, end)
-    node = np.where(aft_end[:, None], end, start)
-    corner = np.where(aft_end[:, None], ring[:, 2], ring[:, 3])
-    side = (corner - front) / np.linalg.norm(corner - front, axis=1, keepdims=True)
-    point = front + np.sum((node - front) * side, axis=1, keepdims=True) * side
-    seg_start, seg_end = geometry.seg_start.copy(), geometry.seg_end.copy()
-    seg_start[np.flatnonzero(last_row)[~aft_end]] = point[~aft_end]
-    seg_end[np.flatnonzero(last_row)[aft_end]] = point[aft_end]
-    seg_start.setflags(write=False)
-    seg_end.setflags(write=False)
-    return dataclasses.replace(geometry, seg_start=seg_start, seg_end=seg_end)
+    nodes = geometry.te_nodes
+    side = nodes - geometry.corners[te_ring][:, :2]
+    t = side / np.linalg.norm(side, axis=-1, keepdims=True)
+    path = dt_s * onset_of_body(nu, nodes)
+    along = np.maximum(np.sum(path * t, axis=-1), 0.0)
+    return nodes + te_fraction * along[..., None] * t
 
 
 def _not_finite(values: NDArray[np.float64]) -> bool:
@@ -322,8 +323,9 @@ def march(
     """March the N steps of `inputs` at the time step `dt_s` (module docstring).
 
     `te_fraction`: the part of the path of the trailing edge in one step at which the aft
-    corners of the trailing-edge rings are put (`katz1991` §13.12: 0.2 to 0.3). A wake row is
-    dropped when all its leading points are farther than `wake_length_m` from their
+    corners of the trailing-edge rings are put, on the node line (design 19.23 rule D,
+    `aft_corners`); the size is `katz1991` §13.12 (0.2 to 0.3), the direction has no source. A
+    wake row is dropped when all its leading points are farther than `wake_length_m` from their
     trailing-edge nodes; the rows behind it are dropped too. The first step of a run at which
     all wake rows are dropped (`wake_length_m` is shorter than one row) gives the health line
     `"step <n>: no wake, wake_length_m=<value> m is shorter than one wake row (said once for a
@@ -410,7 +412,7 @@ def march(
         wake_rows = wake_advance(rows[first:last], nu, dt_s)
         wake_row_gamma = row_gamma[first:last]
         if forward:
-            aft = moved.te_nodes + te_fraction * dt_s * onset_of_body(nu, moved.te_nodes)
+            aft = aft_corners(moved, te_ring, nu, dt_s, te_fraction)
         else:
             aft = moved.te_nodes.copy()
             health.append((n, NO_FORWARD_MOTION))
@@ -442,7 +444,7 @@ def march(
         corners[te_ring, 2] = aft[:, 1]
         corners[te_ring, 3] = aft[:, 0]
         corners.setflags(write=False)
-        step_geometry = _on_the_ring_sides(layout, dataclasses.replace(moved, corners=corners))
+        step_geometry = dataclasses.replace(moved, corners=corners)
         joints = np.array([float(angles.get(s, 0.0)) for s in layout.joint_signals])
         offset = aft - moved.te_nodes
         if key is None or not (np.array_equal(joints, key[0]) and np.array_equal(offset, key[1])):
