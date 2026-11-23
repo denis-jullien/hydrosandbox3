@@ -7,8 +7,11 @@ import pytest
 from helpers import lone_wing, tee
 
 import hydrosandbox as hs
+from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
-from hydrosandbox.solver.reference.loads import free_stream_force
+from hydrosandbox.solver.reference.kernels import patch_core, straight_wake_core
+from hydrosandbox.solver.reference.loads import free_stream_force, loads
+from hydrosandbox.solver.reference.march import onset_of_body
 
 STILL = np.array([6.0, 0.0, 0.2, 0.0, 0.0, 0.0])
 SWAY = np.array([6.0, 0.5, 0.2, 0.0, 0.0, 0.0])
@@ -115,3 +118,20 @@ def test_free_stream_force_reads_the_lead():
     expected = 1025.0 * np.cross(onset, shed[lay.strip_part == 1].sum(axis=0))
     with_lead = free_stream_force(lay, geo, solved.gamma, onset, 1025.0, lead=lead)
     np.testing.assert_allclose(with_lead[1], expected, rtol=1e-12)
+
+
+def test_loads_refuse_a_patch_with_no_core_when_the_wake_has_a_core():
+    # The solve puts the core on the patch when the wake has one (`patch_core`); loads with a
+    # wake core, a patch and no `patch_core_m` would not be the loads of that solve.
+    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
+    solved, sim = _solve(vessel, mesh, SWAY)
+    lay, geo = sim.layout, solved.geometry
+    core = straight_wake_core(solved.wake, lay.strip_part, 1.0)
+    args = (lay, geo, solved.gamma, np.zeros_like(solved.gamma),
+            lambda points: onset_of_body(SWAY, points), solved.wake,
+            solved.gamma[lay.te_ring], 1025.0)
+    with pytest.raises(InvalidGeometry, match="patch_core_m"):
+        loads(*args, wake_core_m=core, junction=solved.junction)
+    patch = patch_core(solved.junction, geo.te_nodes, 1.0)
+    loads(*args, wake_core_m=core, junction=solved.junction, patch_core_m=patch)
+    loads(*args, junction=solved.junction)

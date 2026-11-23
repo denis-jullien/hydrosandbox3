@@ -91,7 +91,12 @@ saved craft.
   reference boat ends 30 mm ahead of the front foil: at a sway of 0.5 m/s the front foil Fz
   changes from -601.489 N to -600.997 N, the strut Fy from -311.302 N to -312.086 N, and the
   elevator Fz from 80.336 N to 77.728 N (the elevator is in the wake of the junction). The march
-  does not have rule E yet.
+  of `hs.Prescribed` has rule E at each step: each wake row starts at the common point, and the
+  patch triangles have the circulation of the trailing-edge ring at that step (they are in the
+  matrix); the fields list the patch triangles of the last step after the wake rings. On the T
+  with unequal trailing edges (flat foil, 16/8 and 32/16 x 4, sway 0.5 m/s) the change of the
+  total Fz at the end of a march of 0.7 s is within 0.25 N of that of the captive solve (before
+  rule E in the march: up to 2.67 N).
 - `hs.Prescribed`: the body velocities and the angles as laws in time (`hs.Hold`, `hs.Sine`,
   `hs.Step`, `hs.Samples`, or a number) for a duration, with an optional frozen gust
   (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step

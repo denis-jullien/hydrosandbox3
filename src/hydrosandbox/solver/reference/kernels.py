@@ -588,6 +588,41 @@ def solve(inverse: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:
     return np.asarray(inverse, dtype=np.float64) @ np.asarray(right, dtype=np.float64)
 
 
+def add_patch(
+    matrix: NDArray[np.float64],
+    geometry: Geometry,
+    te_ring: ArrayLike,
+    patch: JunctionWake,
+    *,
+    patch_core_m: ArrayLike | None = None,
+    point_part: ArrayLike | None = None,
+    strip_part: ArrayLike | None = None,
+) -> None:
+    """Add the patch triangles of a junction (design 19.23, rule E) to `matrix` (R, R) in
+    place. Each triangle of `patch` is a wake ring with the circulation of the trailing-edge
+    ring of its strip: its velocity at the collocation points of `geometry`, along
+    `geometry.normals`, is added to the column of `te_ring[patch.patch_strip]`.
+
+    `patch_core_m` (P, 4) or None (no core): the core radii of the triangles (`patch_core`).
+    With it, `point_part` (R,) the part of each collocation point and `strip_part` (S,) the part
+    of each strip: the part of a triangle is `strip_part[patch.patch_strip]`
+    (`ring_velocity`). `solve_steady` and `march.march` use this function: the patch of the
+    matrix is the same in the two."""
+    if not len(patch.patch_strip):
+        return
+    triangle_part = None
+    if patch_core_m is not None and strip_part is not None:
+        triangle_part = np.asarray(strip_part, dtype=np.int64)[patch.patch_strip]
+    velocity = ring_velocity(
+        geometry.collocation, patch.patch_corners, core_m=patch_core_m,
+        point_part=None if patch_core_m is None else point_part, ring_part=triangle_part,
+    )
+    triangles = np.einsum("ksx,kx->ks", velocity, geometry.normals)
+    # `np.add.at`: a strip with more than one triangle adds each one.
+    column = np.asarray(te_ring, dtype=np.int64)[patch.patch_strip]
+    np.add.at(matrix.T, column, triangles.T)
+
+
 def solve_steady(
     geometry: Geometry,
     te_ring: ArrayLike,
@@ -611,11 +646,10 @@ def solve_steady(
     (S,), the part of each wake ring. The three come together or not at all (`ring_velocity`).
     The bound rings have no core.
 
-    The patch of a junction (design 19.23, rule E): each triangle of `patch` is a wake ring
-    with the circulation of the trailing-edge ring of its strip, so its velocity at the
-    collocation points is added to the column of `te_ring[patch.patch_strip]`. `patch_core_m`
-    (P, 4) or None: the core radii of the triangles (`patch_core`); it comes with `core_m`,
-    `point_part` and `ring_part`, and the part of a triangle is `ring_part[patch_strip]`."""
+    The patch of a junction (design 19.23, rule E): the triangles of `patch` go into the matrix
+    with `add_patch`. `patch_core_m` (P, 4) or None: the core radii of the triangles
+    (`patch_core`); it comes with `core_m`, `point_part` and `ring_part`, and the part of a
+    triangle is `ring_part[patch_strip]`."""
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
         geometry.collocation, wake_corners, core_m=core_m, point_part=point_part,
@@ -624,17 +658,9 @@ def solve_steady(
     wake = np.einsum("ksx,kx->ks", velocity, geometry.normals)
     # Add each wake column to the column of its trailing-edge ring. `np.add.at` adds each one
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
-    strip_ring = np.asarray(te_ring, dtype=np.int64)
-    np.add.at(matrix.T, strip_ring, wake.T)
-    if patch is not None and len(patch.patch_strip):
-        patch_part = None
-        if patch_core_m is not None and ring_part is not None:
-            patch_part = np.asarray(ring_part, dtype=np.int64)[patch.patch_strip]
-        velocity = ring_velocity(
-            geometry.collocation, patch.patch_corners, core_m=patch_core_m,
-            point_part=None if patch_core_m is None else point_part, ring_part=patch_part,
-        )
-        triangles = np.einsum("ksx,kx->ks", velocity, geometry.normals)
-        np.add.at(matrix.T, strip_ring[patch.patch_strip], triangles.T)
+    np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake.T)
+    if patch is not None:
+        add_patch(matrix, geometry, te_ring, patch, patch_core_m=patch_core_m,
+                  point_part=point_part, strip_part=ring_part)
     right = -np.sum(np.asarray(onset, dtype=np.float64) * geometry.normals_kinematic, axis=1)
     return np.linalg.solve(matrix, right)

@@ -217,7 +217,9 @@ def loads(
     `seg_weight[k] * gamma[te_ring[seg_strip[k]]]`. The patch triangles are in the induced
     velocity with the circulation of the trailing-edge ring of their strip. `patch_core_m`
     (P, 4) or None (no core): the core radii of the triangles (`kernels.patch_core`), at the
-    middles of the other parts only.
+    middles of the other parts only. A junction with a patch, a `wake_core_m` and no
+    `patch_core_m` is refused (`InvalidGeometry`): the solve puts the core of the wake on the
+    patch too, and the loads must have the same patch as the solve.
 
     Strip forces: a chordwise segment between two neighbour strips gives half its force to each
     of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
@@ -229,6 +231,13 @@ def loads(
             f"loads: junction_core={factor:g} is not a finite number of 0 or more; give 0 (no "
             "core) or more",
             data={"field": "junction_core", "value": factor},
+        )
+    patched = junction is not None and len(junction.patch_strip) > 0
+    if patched and wake_core_m is not None and patch_core_m is None:
+        raise InvalidGeometry(
+            "loads: a junction with a patch and wake_core_m but no patch_core_m; the solve puts "
+            "the core of the wake on the patch: give patch_core_m (kernels.patch_core)",
+            data={"field": "patch_core_m", "value": None},
         )
     rho = float(density_kgm3)
     strength = np.asarray(gamma, dtype=np.float64)
@@ -244,7 +253,7 @@ def loads(
         layout, geometry, middle, strength, wake, np.asarray(wake_gamma, dtype=np.float64),
         wake_core, factor,
     )
-    if junction is not None and len(junction.patch_strip):
+    if junction is not None and patched:
         velocity += _from_patch(layout, middle, strength, junction, patch_core_m)
         np.add.at(
             net, junction.seg_index,

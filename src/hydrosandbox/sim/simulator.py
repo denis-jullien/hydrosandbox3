@@ -17,8 +17,9 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   stage 2a only. It is not a load and not a test of a junction, and no limit goes with it.
   At a junction (design 19.23, rule E; `willis2006` §4.1) the wakes of the two parts start at
   one point, and the part that ends ahead gets a patch of wake triangles along the lattice of
-  the other part (`captive_solve`). The fields of the result list the wake rings and then the
-  patch triangles with their circulation.
+  the other part (`captive_solve`; in the march at each step, `march.march`). The fields of a
+  captive and of a prescribed result list the wake rings and then the patch triangles with their
+  circulation (in the march: those of the last step).
 - With `Lattice.wake_core` 0 on a mesh that has junction records (`Mesh.junctions`, design
   19.23, rule F) each captive and each prescribed result gets the health line of
   `junction_without_core`: the snapped foot of a strut is a fraction of a millimetre from the
@@ -409,7 +410,8 @@ class Simulator:
             health=out.health + self._junction_health,
             step_time_s=elapsed,
             made_by=self._made_by(case),
-            fields=self._fields(out.geometry, gamma, out.wake_corners, out.wake_gamma),
+            fields=self._fields(out.geometry, gamma, out.wake_corners, out.wake_gamma,
+                                out.patch_corners, out.patch_gamma),
         )
 
     def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -507,15 +509,14 @@ class Simulator:
         gamma: NDArray[np.float64],
         wake_corners: NDArray[np.float64],
         wake_gamma: NDArray[np.float64],
-        patch_corners: NDArray[np.float64] | None = None,
-        patch_gamma: NDArray[np.float64] | None = None,
+        patch_corners: NDArray[np.float64],
+        patch_gamma: NDArray[np.float64],
     ) -> Fields:
-        """The fields of a result: the wake rings, then the patch triangles of a junction
-        (`patch_corners` (P, 4, 3), `patch_gamma` (P,); design 19.23, rule E) when given."""
+        """The fields of a result: the wake rings, then the patch triangles of the junctions
+        (`patch_corners` (P, 4, 3), `patch_gamma` (P,); design 19.23, rule E; P may be 0)."""
         lay = self._layout
-        if patch_corners is not None and patch_gamma is not None:
-            wake_corners = np.concatenate((wake_corners, patch_corners))
-            wake_gamma = np.concatenate((wake_gamma, patch_gamma))
+        wake_corners = np.concatenate((wake_corners, patch_corners))
+        wake_gamma = np.concatenate((wake_gamma, patch_gamma))
         return Fields(
             corners=geometry.corners,
             gamma=gamma,

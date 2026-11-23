@@ -248,8 +248,8 @@ The elevator of the reference boat is in the plane of the trailing edge of the f
 |---|---|---|---|---|---|---|
 | default (reaches the elevator) | 2.372 m | elevator | 158.79 N | 0.37 N | 0 of 201 | none |
 | default (reaches the elevator) | 2.372 m | front foil | 368.46 N | 0.73 N | 0 of 201 | none |
-| default, `wake_core` 0 | 2.372 m | elevator | 153.53 N | 57.80 N | 12 of 201 | none |
-| default, `wake_core` 0 | 2.372 m | front foil | 368.41 N | 0.73 N | 0 of 201 | none |
+| default, `wake_core` 0 | 2.372 m | elevator | 153.53 N | 57.80 N | 12 of 201 | wake_core 0 with a junction (front_strut on front_foil, rudder on elevator): the loads at the junction have no core and are not valid (design 19.23) |
+| default, `wake_core` 0 | 2.372 m | front foil | 368.41 N | 0.73 N | 0 of 201 | wake_core 0 with a junction (front_strut on front_foil, rudder on elevator): the loads at the junction have no core and are not valid (design 19.23) |
 | short (does not reach it) | 0.5 m | elevator | 134.71 N | 0.27 N | 0 of 201 | none |
 | short (does not reach it) | 0.5 m | front foil | 370.85 N | 0.73 N | 0 of 201 | none |
 

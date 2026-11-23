@@ -6388,7 +6388,9 @@
         "steps": 201,
         "steps_above_2_percent": 0
       },
-      "health": [],
+      "health": [
+        "wake_core 0 with a junction (front_strut on front_foil, rudder on elevator): the loads at the junction have no core and are not valid (design 19.23)"
+      ],
       "wake_length_m": 2.37151515152
     },
     "short": {
@@ -6400,7 +6402,7 @@
       },
       "front_foil_fz": {
         "amplitude_n": 370.852032708,
-        "largest_one_step_difference_n": 0.734854603427,
+        "largest_one_step_difference_n": 0.734854603426,
         "steps": 201,
         "steps_above_2_percent": 0
       },

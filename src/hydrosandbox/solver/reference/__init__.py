@@ -9,6 +9,7 @@ must give the same values.
 | `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `march.collocation_onset` |
 | `geometry`     | the wake at a junction: `junction.junction_wake` (design 19.23, rule E) |
 | `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity`            |
+| `assemble`     | the patch of a junction: `kernels.add_patch` (design 19.23, rule E)     |
 | `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
 | `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`                          |
@@ -28,6 +29,7 @@ from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
     PAIRS_PER_CHUNK,
     WAKE_CORE,
+    add_patch,
     assemble,
     bound_core,
     induced_velocity,
@@ -59,6 +61,7 @@ __all__ = [
     "Loads",
     "MarchInput",
     "MarchOutput",
+    "add_patch",
     "assemble",
     "bound_core",
     "collocation_onset",

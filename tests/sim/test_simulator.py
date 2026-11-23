@@ -286,8 +286,10 @@ def test_the_wake_length_of_the_configuration_reaches_the_march():
     default, short = default_sim.prescribed(case), short_sim.prescribed(case)
     strips = len(default_sim.layout.te_ring)
     # 11 steps shed 10 rows, 0.03 m apart: all inside 2 lattice spans (1.552 m); 0.1 m keeps 3 or 4.
-    assert len(default.fields.wake_gamma) == 10 * strips
-    assert len(short.fields.wake_gamma) in (3 * strips, 4 * strips)
+    # After the rows the fields hold one patch triangle: the front strut ends 30 mm ahead of the
+    # front foil (design 19.23, rule E).
+    assert divmod(len(default.fields.wake_gamma), strips) == (10, 1)
+    assert divmod(len(short.fields.wake_gamma), strips) in ((3, 1), (4, 1))
 
 
 def test_the_default_wake_of_the_reference_boat_reaches_two_lattice_spans_behind_the_last_surface():

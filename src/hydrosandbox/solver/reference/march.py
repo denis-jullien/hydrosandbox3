@@ -5,15 +5,19 @@ One step has six phases, in this order (the phase table of `reference/__init__.p
 1. `geometry`: `Layout.geometry` at the angles of the step, and the onset at the collocation
    points (`collocation_onset`).
 2. `wake_advance`: the wake rings move with the onset of the body motion; the aft corners of the
-   trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule D); a new wake
-   row is made behind them (`katz1991` Eq. 13.142); rows that are too far are dropped.
+   trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule D); the wake
+   geometry at the junctions comes from them (`junction.junction_wake`, design 19.23 rule E); a
+   new wake row is made from the start corners `JunctionWake.lead` (`katz1991` Eq. 13.142);
+   rows that are too far are dropped.
 3. `assemble`: the influence matrix of the bound rings with the new aft corners (`katz1991` Eq.
-   13.143a), and its inverse. Used again when no joint angle and no aft corner changed. The aft
-   corners are on the node lines, so the chordwise bound segments of the last row are on the
-   sides of their rings as `Layout.geometry` makes them.
+   13.143a), with the patch triangles of the junctions (`kernels.add_patch`), and its inverse.
+   Used again when no joint angle and no aft corner changed. The aft corners are on the node
+   lines, so the chordwise bound segments of the last row are on the sides of their rings as
+   `Layout.geometry` makes them.
 4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
 5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
-6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69).
+6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69),
+   and the junctions of the step.
 
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
@@ -37,10 +41,19 @@ of the bound rings from the geometry that they get (the geometry of that step). 
 the load points only.
 
 Wake ring corners: the corner order of `kernels.straight_wake`. The newest row is
-`[aft corner 3 now, aft corner 2 now, aft corner 2 of the last step, aft corner 3 of the last
-step]` (the corners of the last step after their move). Its leading segment runs opposite to
-the aft segment of its trailing-edge ring, and its aft segment runs opposite to the leading
-segment of the older row behind it.
+`[lead 0 now, lead 1 now, lead 1 of the last step, lead 0 of the last step]` (the start
+corners of the last step after their move). With no patch, `lead` is `[aft corner 3, aft
+corner 2]`: then the leading segment of the row runs opposite to the aft segment of its
+trailing-edge ring, and its aft segment runs opposite to the leading segment of the older row
+behind it.
+
+The wake at a junction (design 19.23, rule E; `willis2006` §4.1): at each step the wake of the
+part that ends ahead starts at the common point of the junction line (`JunctionWake.lead`), so
+each row of the march starts there. The patch triangles of the step are in the matrix (as the
+trailing-edge ring is): they have the circulation of the trailing-edge ring of their strip at
+this step, not that of an older step as the wake rows. They are not on the right side. The same
+`JunctionWake` and the same core radii (`kernels.patch_core`, when `wake_core` is above 0) go
+into the matrix and into the loads of the step.
 """
 
 from __future__ import annotations
@@ -57,10 +70,13 @@ from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
+from hydrosandbox.solver.reference.junction import junction_wake
 from hydrosandbox.solver.reference.kernels import (
+    add_patch,
     assemble,
     induced_velocity,
     march_wake_core,
+    patch_core,
     solve,
 )
 from hydrosandbox.solver.reference.loads import loads
@@ -97,6 +113,9 @@ class MarchOutput:
       `strip_force_n` (K, S, 3).
     - `wake_corners` (W, 4, 3), `wake_gamma` (W,): the wake at the last step, by row, the newest
       row first; in a row, one ring for each strip.
+    - `patch_corners` (P, 4, 3), `patch_gamma` (P,): the patch triangles of the junctions at the
+      last step (`JunctionWake.patch_corners`, design 19.23 rule E) and their circulation, that
+      of the trailing-edge ring of their strip at the last step. Empty with no patch or no step.
     - `geometry`: the geometry of the last step, with the aft corners of the trailing-edge rings
       of the march. If no step was done: `Layout.geometry()` at zero angles.
     - `health`: one line for each event, in step order.
@@ -110,6 +129,8 @@ class MarchOutput:
     strip_force_n: NDArray[np.float64]
     wake_corners: NDArray[np.float64]
     wake_gamma: NDArray[np.float64]
+    patch_corners: NDArray[np.float64]
+    patch_gamma: NDArray[np.float64]
     geometry: Geometry
     health: tuple[str, ...]
 
@@ -332,7 +353,8 @@ def march(
     run)"`.
 
     `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
-    size of its wake element (design 19.15; `kernels.march_wake_core`), and the `junction_core`
+    size of its wake element (design 19.15; `kernels.march_wake_core`), the core of the patch
+    triangles of a junction (`kernels.patch_core`, design 19.23 rule E) and the `junction_core`
     of the loads (design 19.17, rule C; module docstring). 0 gives no core.
 
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
@@ -369,7 +391,9 @@ def march(
 
     last_geometry: Geometry | None = None
     last_flap = np.zeros(len(layout.flap_signals))
-    last_aft: NDArray[np.float64] | None = None
+    last_lead: NDArray[np.float64] | None = None
+    patch_corners = np.zeros((0, 4, 3))
+    patch_gamma = np.zeros(0)
     last_gamma = np.zeros(len(layout.ring_part))
     key: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None
     inverse = np.zeros((0, 0))
@@ -416,10 +440,17 @@ def march(
         else:
             aft = moved.te_nodes.copy()
             health.append((n, NO_FORWARD_MOTION))
-        if forward and last_aft is not None:
+        corners = moved.corners.copy()
+        corners[te_ring, 2] = aft[:, 1]
+        corners[te_ring, 3] = aft[:, 0]
+        corners.setflags(write=False)
+        step_geometry = dataclasses.replace(moved, corners=corners)
+        junction = junction_wake(layout, step_geometry)
+        lead = junction.lead
+        if forward and last_lead is not None:
             shed = True
-            behind = wake_advance(last_aft, nu, dt_s)
-            newest = np.stack((aft[:, 0], aft[:, 1], behind[:, 1], behind[:, 0]), axis=1)
+            behind = wake_advance(last_lead, nu, dt_s)
+            newest = np.stack((lead[:, 0], lead[:, 1], behind[:, 1], behind[:, 0]), axis=1)
             wake_rows = np.concatenate((newest[None], wake_rows))
             wake_row_gamma = np.concatenate((last_gamma[te_ring][None], wake_row_gamma))
         distance = np.linalg.norm(wake_rows[:, :, :2] - moved.te_nodes[None], axis=-1)
@@ -434,21 +465,22 @@ def march(
         wake_corners = wake_rows.reshape(-1, 4, 3)
         wake_gamma = wake_row_gamma.reshape(-1)
         # The wake core: the radii of the rows of this step; wake ring w is of strip w % S.
-        wake_core_m = wake_part = None
+        wake_core_m = wake_part = patch_core_m = None
         if factor > 0.0:
             wake_core_m = march_wake_core(wake_rows, layout.strip_part, factor).reshape(-1, 4)
             wake_part = np.tile(layout.strip_part, len(wake_rows))
+            patch_core_m = patch_core(junction, step_geometry.te_nodes, factor)
 
         # 3. assemble
-        corners = moved.corners.copy()
-        corners[te_ring, 2] = aft[:, 1]
-        corners[te_ring, 3] = aft[:, 0]
-        corners.setflags(write=False)
-        step_geometry = dataclasses.replace(moved, corners=corners)
         joints = np.array([float(angles.get(s, 0.0)) for s in layout.joint_signals])
         offset = aft - moved.te_nodes
+        # The key of the inverse: the joint angles and the aft-corner offsets. The patch of the
+        # junctions and its core radii are functions of the geometry of the step, so of the same
+        # inputs: the key stays right with the patch in the matrix.
         if key is None or not (np.array_equal(joints, key[0]) and np.array_equal(offset, key[1])):
             matrix = assemble(step_geometry.collocation, step_geometry.normals, corners)
+            add_patch(matrix, step_geometry, te_ring, junction, patch_core_m=patch_core_m,
+                      point_part=layout.ring_part, strip_part=layout.strip_part)
             try:
                 inverse = np.linalg.inv(matrix)
             except np.linalg.LinAlgError:
@@ -456,7 +488,7 @@ def march(
                 break
             key = (joints, offset)
 
-        # 4. right_side; 5. solve
+        # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
         right = right_side(
             step_geometry, onset, wake_corners, wake_gamma, core_m=wake_core_m,
             point_part=None if wake_core_m is None else layout.ring_part, ring_part=wake_part,
@@ -472,7 +504,8 @@ def march(
         with np.errstate(over="ignore", invalid="ignore"):
             out = loads(layout, step_geometry, gamma, gamma_rate, onset_at, wake_corners,
                         wake_gamma, density_kgm3, middle_velocity=middle_velocity,
-                        wake_core_m=wake_core_m, junction_core=factor)
+                        wake_core_m=wake_core_m, junction_core=factor, junction=junction,
+                        patch_core_m=patch_core_m)
         if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
             health.append((n, "fault, not a number in the loads"))
             break
@@ -487,7 +520,9 @@ def march(
         wrenches.append(np.asarray(out.part_wrench))
         strip_forces.append(np.asarray(out.strip_force_n))
         geometry = step_geometry
-        last_geometry, last_flap, last_aft, last_gamma = moved, flap, aft, gamma
+        patch_corners = junction.patch_corners
+        patch_gamma = gamma[te_ring[junction.patch_strip]]
+        last_geometry, last_flap, last_lead, last_gamma = moved, flap, lead, gamma
 
     done = len(times)
     rings, parts = len(layout.ring_part), len(layout.part_names)
@@ -498,6 +533,8 @@ def march(
         strip_force_n=read_only(np.reshape(strip_forces, (done, strips, 3)), np.float64),
         wake_corners=read_only(rows[first:last].reshape(-1, 4, 3), np.float64),
         wake_gamma=read_only(row_gamma[first:last].reshape(-1), np.float64),
+        patch_corners=read_only(patch_corners, np.float64),
+        patch_gamma=read_only(patch_gamma, np.float64),
         geometry=geometry,
         health=_stopped_ranges(health),
     )

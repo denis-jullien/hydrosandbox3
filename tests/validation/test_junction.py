@@ -47,18 +47,25 @@ def test_a_gap_of_2_mm_at_the_strut_foot_gives_the_loads_of_no_gap():
     assert abs(change_gap - change) < 0.5, (change_gap, change)
 
 
-def _sway_dfz(foil_strips, strut_strips):
-    """The flat T with equal chords (`tee(0.0)`) at `foil_strips` / `strut_strips` x 4: the
-    change of the total Fz with a sway of 0.5 m/s (N), `(march end, captive)`. `Lattice` with a
-    wake of 3 m, `dt_s` 0.005, a march of 0.7 s from rest (design 19.23)."""
-    vessel, _ = tee(0.0)
-    p = vessel.parts
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    plan = (plan.with_(p.foil, chordwise=4, least_strips=foil_strips)
-            .with_(p.strut, chordwise=4, least_strips=strut_strips))
-    sim = hs.build(vessel, hs.mesh(vessel, plan),
-                   hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)))
+def _sway_dfz(foil_strips, strut_strips, shape=None):
+    """The flat T at `foil_strips` / `strut_strips` x 4, with equal chords (`shape` None,
+    `tee(0.0)` and `hs.mesh`) or the shape of `UNEQUAL` (`hs.mesh_unchecked`): the change of
+    the total Fz with a sway of 0.5 m/s (N), `(march end, captive)`, both from the loads.
+    `Lattice` with a wake of 3 m, `dt_s` 0.005, a march of 0.7 s from rest (design 19.23)."""
+    if shape is None:
+        vessel, _ = tee(0.0)
+        p = vessel.parts
+        plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                      speed_range_ms=(4.0, 10.0))
+        plan = (plan.with_(p.foil, chordwise=4, least_strips=foil_strips)
+                .with_(p.strut, chordwise=4, least_strips=strut_strips))
+        mesh = hs.mesh(vessel, plan)
+    else:
+        foil_chord_m, strut_chord_m, strut_x_m = UNEQUAL[shape]
+        vessel, mesh = tee(0.0, foil_chord_m=foil_chord_m, strut_chord_m=strut_chord_m,
+                           strut_x_m=strut_x_m, foil_strips=foil_strips,
+                           strut_strips=strut_strips)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)))
     march, captive = [], []
     for motion in (TEE_STILL, TEE_SWAY):
         march.append(sim.prescribed(hs.Prescribed(motion, duration_s=0.7)).total_wrench_body[-1, 2])
@@ -136,6 +143,19 @@ def test_strut_behind_strut_loads_are_steady():
     limit of 1 % has no source."""
     fy = [_unequal("strut behind", *mesh)[2] for mesh in UNEQUAL_MESHES]
     assert max(fy) - min(fy) <= 0.01 * abs(np.mean(fy)), fy
+
+
+@pytest.mark.parametrize("shape", list(UNEQUAL))
+def test_march_end_agrees_with_captive_unequal_chords(shape):
+    """Design 19.23, rule E in the march, band 2 of record item 13: the T with unequal trailing
+    edges, flat foil, at 16/8 x 4 and 32/16 x 4. The change of the total Fz with a sway of
+    0.5 m/s at the end of a march of 0.7 s is within 1.5 N of that of the captive solve, both
+    from the loads. Prototype (`te_fraction` 0.25): strut ahead -5.80 against -5.59 N and -5.73
+    against -5.52 N; strut behind -7.92 against -8.04 N and -8.06 against -8.24 N. The limit of
+    1.5 N has no source (design 19.23)."""
+    for foil_strips, strut_strips in ((16, 8), (32, 16)):
+        march, captive = _sway_dfz(foil_strips, strut_strips, shape)
+        assert abs(march - captive) <= 1.5, (shape, foil_strips, strut_strips, march, captive)
 
 
 def _front_strut_fy(least_strips=None):
