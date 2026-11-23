@@ -2853,3 +2853,29 @@ test-cad`: 55 passed; lint and typecheck: no error.
   (19.19); the run adds nothing to these.
 - The far-field comparison and the force check are for the steady captive solve; the march is
   not compared. The other items of 19.18 and 19.19 stay as they are.
+
+### 19.21 Decision of 2026-11-23: no health line from the force check (Denis: "1 remove")
+
+19.20 gave Denis three choices for the force check of 19.19, decision 2: keep the health line
+with its weakness in the texts, keep only the value for the record, or a new measure. Denis
+chose the second ("remove"). The reason is in 19.20: the difference of a part is in part a real
+mutual force between two parts, it increases with the load and with a smaller distance, so a
+sound case gets the line (MiniPOC, 5 degrees, 1 m/s of sway: 1.01 %) and a false force pair does
+not always get it (MiniPOC with no junction core: 0.79 %).
+
+The rule from this section on (it replaces 19.19, decision 2 and 19.20, correction 1 where they
+give a health line and a limit):
+
+- A captive case gets no health line from the force check. `Simulator.captive` does not compute
+  the check. The health lines of a captive case are those of before 19.19.
+- The limit of 1 % (`FORCE_CHECK_LIMIT`) and the function that made the line are deleted. No
+  setting replaces them.
+- The value stays as a diagnostic: `force_check_differences` gives, for each lifting part, the
+  difference of its near-field force across the flow from its free-stream Kutta-Joukowski force
+  (`katz1991` §3.11, Eq. 3.113, summed over the strips as §8.1.3, Eq. 8.19), as a fraction of
+  the sum over the parts of the sizes of their free-stream forces. The record keeps it for the
+  cases of item 12; the page gives the values and says what they are. It is not a load and not a
+  test of a junction; no limit goes with it.
+- The narrow rule C (19.19, decision 1) and rules A and B do not change. No load value changes.
+
+A measure that does not depend on the load level (19.20, choice c) is not planned.
