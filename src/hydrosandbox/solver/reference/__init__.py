@@ -7,6 +7,7 @@ must give the same values.
 | Phase          | Function                                                                |
 |----------------|-------------------------------------------------------------------------|
 | `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `march.collocation_onset` |
+| `geometry`     | the wake at a junction: `junction.junction_wake` (design 19.23, rule E) |
 | `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity`            |
 | `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
 | `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
@@ -21,6 +22,7 @@ it gives the free-stream force of the force check (design 19.19, decision 2), a 
 value for the record of stage 2a with no limit and no health line (design 19.21).
 """
 
+from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
     PAIRS_PER_CHUNK,
@@ -49,7 +51,9 @@ from hydrosandbox.solver.reference.march import (
 __all__ = [
     "CUTOFF",
     "PAIRS_PER_CHUNK",
+    "SAME_POINT_M",
     "WAKE_CORE",
+    "JunctionWake",
     "Loads",
     "MarchInput",
     "MarchOutput",
@@ -58,6 +62,7 @@ __all__ = [
     "collocation_onset",
     "free_stream_force",
     "induced_velocity",
+    "junction_wake",
     "loads",
     "march",
     "march_wake_core",

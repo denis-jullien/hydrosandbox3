@@ -22,6 +22,10 @@ node line of a part, where the `+` ring is on the other side, from the front end
 not at the aft corner: the aft segment of a trailing-edge ring is the newest shed vortex
 (`katz1991` §13.12) and is not a bound segment.
 
+Node lines (`Layout.strip_line`, `seg_line`, `junction_line`, for the junctions of design 19.23,
+rule E): the span node lines of all parts in part order, `n_span + 1` for each part. Line `i` of
+a part is the node row `LatticeMesh.nodes[i]`.
+
 `Layout.geometry` moves each rigid group (the parts on one frame) with
 `FrameTree.motion(frame, angles)`. A flap angle turns the normals of the rings behind the hinge
 in the kinematic boundary condition only (design 9.1; `walree1999` §5.3): the corners, the
@@ -112,6 +116,11 @@ class Layout:
       rule: a segment with `seg_strip_other == -1` gives all its force to `seg_strip`; the
       other segments give half of it to `seg_strip` and half to `seg_strip_other`.
       `seg_chordwise` (M,): True for a chordwise segment, False for a leading segment.
+    - `strip_line` (S, 2): the node line (module docstring) of side 0 (span index i) and of side
+      1 (i + 1) of each strip. `seg_line` (M,): the node line of a chordwise segment, -1 for a
+      leading segment.
+    - `junction_line` (J, 2): for each record of `Mesh.junctions`, in its order, the node line
+      of the junction end of part A and the node line of part B that the end is on.
     - `joint_signals`: the joint signals of the frame tree. `frames`: the frame tree.
 
     The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
@@ -144,6 +153,9 @@ class Layout:
     seg_strip_other: NDArray[np.int64]
     seg_group: NDArray[np.int64]
     seg_chordwise: NDArray[np.bool_]
+    strip_line: NDArray[np.int64]
+    seg_line: NDArray[np.int64]
+    junction_line: NDArray[np.int64]
     joint_signals: tuple[Signal, ...]
     frames: FrameTree = field(repr=False)
 
@@ -216,7 +228,7 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         name: []
         for name in (
             "part", "strip", "chord", "group", "flap", "te_ring", "strip_part", "side_plus",
-            "side_minus",
+            "side_minus", "strip_line", "side_line",
         )
     }
     floats: dict[str, list[NDArray[np.float64]]] = {
@@ -228,7 +240,9 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
     }
     flap_signals: list[Signal] = []
     hinges: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
-    rings = strips = 0
+    rings = strips = lines = 0
+    first_line: dict[str, int] = {}
+    span_count: dict[str, int] = {}
 
     for index, part in enumerate(parts):
         lattice = mesh.of(part)
@@ -250,6 +264,9 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         ints["flap"].append(flap.reshape(-1))
         ints["te_ring"].append(rings + np.arange(n_span, dtype=np.int64) * n_chord + n_chord - 1)
         ints["strip_part"].append(np.full(n_span, index, dtype=np.int64))
+        span_lines = lines + np.arange(n_span + 1, dtype=np.int64)
+        ints["strip_line"].append(np.stack((span_lines[:-1], span_lines[1:]), axis=1))
+        ints["side_line"].append(np.repeat(span_lines, n_chord))
         floats["corners"].append(corners.reshape(-1, 4, 3))
         floats["collocation"].append(lattice.collocation.reshape(-1, 3))
         floats["normals"].append(lattice.normals.reshape(-1, 3))
@@ -267,11 +284,14 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         for number, item in enumerate(flaps):
             flap_signals.append(item.angle)
             hinges.append(_hinge(lattice, number))
+        first_line[part.name] = lines
+        span_count[part.name] = n_span
         rings += n_span * n_chord
         strips += n_span
+        lines += n_span + 1
 
-    def joined_ints(name: str) -> NDArray[np.int64]:
-        return read_only(np.concatenate(ints[name] or [np.zeros(0)]), np.int64)
+    def joined_ints(name: str, shape: tuple[int, ...] = (0,)) -> NDArray[np.int64]:
+        return read_only(np.concatenate(ints[name] or [np.zeros(shape)]), np.int64)
 
     def joined(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]:
         return read_only(np.concatenate(floats[name] or [np.zeros(shape)]), np.float64)
@@ -286,6 +306,13 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
     chordwise = np.arange(len(seg_minus)) >= len(ring_index)
     # A chordwise segment with a `-` ring is between two neighbour strips.
     between = chordwise & (seg_minus >= 0)
+    junction_line = [
+        (
+            first_line[item.part] + item.end * span_count[item.part],
+            first_line[item.other] + item.line,
+        )
+        for item in mesh.junctions
+    ]
     return Layout(
         part_names=tuple(part.name for part in parts),
         ring_part=joined_ints("part"),
@@ -318,6 +345,11 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         ),
         seg_group=read_only(ring_group[seg_plus], np.int64),
         seg_chordwise=read_only(chordwise, np.bool_),
+        strip_line=joined_ints("strip_line", (0, 2)),
+        seg_line=read_only(
+            np.concatenate((np.full(len(ring_index), -1), joined_ints("side_line"))), np.int64
+        ),
+        junction_line=read_only(np.array(junction_line).reshape(-1, 2), np.int64),
         joint_signals=vessel.frames.joint_signals(),
         frames=vessel.frames,
     )
