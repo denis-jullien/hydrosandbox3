@@ -56,3 +56,21 @@ def test_the_strut_side_force_of_the_default_plan_is_near_the_fine_plan():
     of 2 % is a limit of the plan; it has no source."""
     default, fine = _front_strut_fy(), _front_strut_fy(32)
     assert abs(default - fine) < 0.02 * abs(fine), (default, fine)
+
+
+def _sum_change(gap_m):
+    """The change of the foil Fz plus the strut Fz with the sway (N) of the "unequal" T: foil
+    chord 0.14 m, strut chord 0.10 m with its leading edge 10 mm aft."""
+    vessel, mesh = tee(gap_m, foil_chord_m=0.14, strut_chord_m=0.1, strut_x_m=-0.01)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    return sim.captive(TEE_SWAY).total_wrench_body[2] - sim.captive(TEE_STILL).total_wrench_body[2]
+
+
+def test_rule_c_keeps_the_sum_when_the_junction_segments_do_not_face_each_other():
+    """The "unequal" T of record item 12a (design 19.18): the chords of the front junction of
+    the reference boat, so the segments of the two junction lines do not face each other. With
+    rule C the change of the foil Fz plus the strut Fz with a sway of 0.5 m/s at a gap of 2 mm
+    differs from that of no gap by less than 0.5 N (prototype: 0.007 N; with no junction core
+    it differs by 3.7 N). The limit of 0.5 N is a limit of the plan; it has no source."""
+    no_gap, gap = _sum_change(0.0), _sum_change(0.002)
+    assert abs(gap - no_gap) < 0.5, (gap, no_gap)

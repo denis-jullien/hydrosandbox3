@@ -175,22 +175,28 @@ def test_item_12_runs_each_junction_case_in_the_three_variants():
 
     assert script.JUNCTION_VARIANTS == ("rule_c", "no_junction_core", "no_core")
     jobs = {key: (function, args) for key, function, args in script.record_jobs(["junction"])}
-    for gap, gap_mm in ((0.0, "0"), (0.001, "1"), (0.002, "2")):
-        assert jobs["junction", "tee_line", gap_mm] == (script.tee_junction_line, (gap,))
-        for variant in script.JUNCTION_VARIANTS:
-            assert jobs["junction", "tee", gap_mm, variant] == (script.junction_tee, (gap, variant))
+    shapes = {"flat": ((0.0, "0"), (0.001, "1"), (0.002, "2")),
+              "unequal": ((0.0, "0"), (0.002, "2")), "moved": ((0.0, "0"), (0.002, "2"))}
+    assert list(script.TEE_SHAPES) == list(shapes)
+    for shape, gaps in shapes.items():
+        for gap, gap_mm in gaps:
+            assert jobs["junction", "tee_line", shape, gap_mm] == (script.tee_junction_line,
+                                                                   (shape, gap))
+            for variant in script.JUNCTION_VARIANTS:
+                assert jobs["junction", "tee", shape, gap_mm, variant] == (
+                    script.junction_tee, (shape, gap, variant))
     for plan in ("default", "fine"):
         assert jobs["junction", "boat_line", plan] == (script.boat_junction_line, (plan,))
         for variant in script.JUNCTION_VARIANTS:
             assert jobs["junction", "boat", plan, variant] == (script.junction_boat, (plan, variant))
     for n in (4, 8, 16, 32):
         assert jobs["junction", "strut_strips", str(n)] == (script.junction_strut_strips, (n,))
-    assert len(jobs) == 3 * 4 + 2 * 4 + 4
+    assert len(jobs) == 7 * 4 + 2 * 4 + 4
 
 
 def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
-    # Item 12, "no junction core": the script takes the captive solve apart. With the junction
-    # core of the simulator it must give the floats of `sim.captive`.
+    # Item 12, "no junction core": the script calls `captive_solve`, the solve of
+    # `Simulator.captive`. With the junction core of the simulator it gives its floats.
     import numpy as np
 
     import hydrosandbox as hs
@@ -207,3 +213,22 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
         assert np.array_equal(found["parts"][part.name], result.loads.of(part).wrench_body)
     without = script._captive_parts(sim, config, motion, 0.0)
     assert without["parts"]["strut"][2] > 40.0          # the pair force of design 19.17
+
+
+@pytest.mark.parametrize("gap_m, keywords", [
+    (0.002, {}), (0.002, {"foil_chord_m": 0.14, "strut_chord_m": 0.1, "strut_x_m": -0.01})])
+def test_the_tee_of_the_record_script_is_the_tee_of_the_tests(gap_m, keywords):
+    # Item 12a makes its own T (the script does not import from `tests`): the lattice corners of
+    # each part are equal to those of `helpers.tee` (the flat T and the "unequal" T).
+    import numpy as np
+    from helpers import tee
+
+    from scripts import validate_stage2a as script
+
+    vessel, mesh = script.tee(gap_m, **keywords)
+    test_vessel, test_mesh = tee(gap_m, **keywords)
+    for name in ("foil", "strut"):
+        found = mesh.of(getattr(vessel.parts, name))
+        expected = test_mesh.of(getattr(test_vessel.parts, name))
+        assert np.array_equal(found.nodes, expected.nodes), name
+        assert np.array_equal(found.ring_nodes, expected.ring_nodes), name

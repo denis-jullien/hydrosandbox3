@@ -35,7 +35,6 @@ import time
 import traceback
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from functools import partial
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -45,19 +44,13 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.mesh.plan import TIP_INSET
 from hydrosandbox.sim.simulator import (
-    STRAIGHT_WAKE_SPANS,
     WAKE_SPANS,
+    captive_solve,
     default_wake_length_m,
     largest_span_m,
 )
-from hydrosandbox.solver.reference.kernels import (
-    bound_core,
-    solve_steady,
-    straight_wake,
-    straight_wake_core,
-)
-from hydrosandbox.solver.reference.loads import loads as solver_loads
-from hydrosandbox.solver.reference.march import MarchInput, onset_of_body
+from hydrosandbox.solver.reference.kernels import bound_core
+from hydrosandbox.solver.reference.march import MarchInput
 from hydrosandbox.solver.reference.march import march as solver_march
 from hydrosandbox.validation import wings
 from hydrosandbox.validation.analytic import flap_effectiveness, theodorsen_lift, wagner
@@ -235,7 +228,11 @@ elevator), with `least_strips` `LAYOUT_BOAT_STRIPS` on the front foil and on the
 Each case of item 11 runs with `WAKE_CORE` (the key of the craft) and with `NO_CORE` (the key with
 `_no_core`; design 19.15)."""
 
-TEE_GAPS_M = (0.0, 0.001, 0.002)
+TEE_SHAPES: dict[str, tuple[float, float, float, tuple[float, ...]]] = {
+    "flat": (CHORD_M, CHORD_M, 0.0, (0.0, 0.001, 0.002)),
+    "unequal": (0.14, CHORD_M, -0.01, (0.0, 0.002)),
+    "moved": (CHORD_M, CHORD_M, -0.01, (0.0, 0.002)),
+}
 TEE_HEAVE_MS = 0.2
 TEE_SWAYS_MS = (0.0, 0.5)
 JUNCTION_SWAYS_MS = (0.0, 0.25, 0.5)
@@ -245,9 +242,14 @@ JUNCTION_RULE_C = "rule_c"
 JUNCTION_WAKE_CORE_ONLY = "no_junction_core"
 JUNCTION_NO_CORE = "no_core"
 JUNCTION_VARIANTS = (JUNCTION_RULE_C, JUNCTION_WAKE_CORE_ONLY, JUNCTION_NO_CORE)
-"""Item 12: the junction of a strut and a foil (design 19.17). 12a: the flat T of design 19.17,
-measure 2 (`tee`), at surge `BOAT_SPEED_MS` and heave `TEE_HEAVE_MS`, with the sways
-`TEE_SWAYS_MS`, the gaps `TEE_GAPS_M` between the strut foot and the foil. 12b: the reference
+"""Item 12: the junction of a strut and a foil (design 19.17). 12a: T-foils (`tee`) at surge
+`BOAT_SPEED_MS` and heave `TEE_HEAVE_MS`, with the sways `TEE_SWAYS_MS`. `TEE_SHAPES`: for each
+shape, the foil chord, the strut chord, the x of the strut leading edge and the gaps between the
+strut foot and the foil. "flat": the flat T of design 19.17, measure 2; "unequal": a foil chord
+of 0.14 m under a strut of 0.10 m with its leading edge 10 mm aft (the chords of the front
+junction of the reference boat); "moved": the flat T with the strut leading edge 10 mm aft
+(design 19.18, fix round 1). In "unequal" and "moved" the segments of the two junction lines do
+not face each other. 12b: the reference
 boat captive at surge `BOAT_SPEED_MS` with the sways `JUNCTION_SWAYS_MS`, with the plan of
 `hs.MeshPlan.for_vessel` (`"default"`) and with `least_strips` `JUNCTION_FINE_STRIPS` on the two
 foils and on the two struts (`"fine"`). Each case of 12a and 12b runs in the three variants of
@@ -828,19 +830,24 @@ class TeeParts(NamedTuple):
     strut: hs.Strut
 
 
-def tee(gap_m: float) -> tuple[hs.Vessel[TeeParts], hs.Mesh]:
-    """Item 12a: the flat T of design 19.17, measure 2, and its mesh. Foil "foil": NACA 0012,
-    chord 0.1 m, span 0.8 m at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m. Strut "strut":
-    NACA 0012, chord 0.1 m, the same leading edge (x = 0), from z = 0 to z = 0.45 m - `gap_m`.
-    The plan of `hs.MeshPlan.for_vessel` (`BOAT_DT_S`, `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`)
-    with `chordwise` 4 on the two parts; `hs.mesh_unchecked`."""
+def tee(
+    gap_m: float, *, foil_chord_m: float = CHORD_M, strut_chord_m: float = CHORD_M,
+    strut_x_m: float = 0.0,
+) -> tuple[hs.Vessel[TeeParts], hs.Mesh]:
+    """Item 12a: a T-foil and its mesh (the flat T of design 19.17, measure 2, with the
+    defaults). Foil "foil": NACA 0012, chord `foil_chord_m`, leading edges at x = 0, span 0.8 m
+    at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m. Strut "strut": NACA 0012, chord
+    `strut_chord_m`, leading edges at x = `strut_x_m`, from z = 0 to z = 0.45 m - `gap_m`. The
+    plan of `hs.MeshPlan.for_vessel` (`BOAT_DT_S`, `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`) with
+    `chordwise` 4 on the two parts; `hs.mesh_unchecked`. The same T as `tests/helpers.py::tee`."""
     section = hs.Airfoil.naca4("0012")
     body = hs.RigidBody("body", mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
                         inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
-    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), CHORD_M, section)
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), foil_chord_m, section)
                                           for y_m in (-0.4, 0.0, 0.4)))
-    strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), CHORD_M, section),
-                                        hs.Section((0.0, 0.0, 0.45 - gap_m), CHORD_M, section)))
+    strut = hs.Strut("strut", sections=(
+        hs.Section((strut_x_m, 0.0, 0.0), strut_chord_m, section),
+        hs.Section((strut_x_m, 0.0, 0.45 - gap_m), strut_chord_m, section)))
     vessel = hs.Vessel("tee", TeeParts(body, foil, strut))
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
                                   speed_range_ms=BOAT_SPEED_RANGE_MS)
@@ -851,25 +858,14 @@ def tee(gap_m: float) -> tuple[hs.Vessel[TeeParts], hs.Mesh]:
 def _captive_parts(
     sim: hs.Simulator, config: hs.Config, motion: dict[Any, float], junction_core: float
 ) -> dict[str, Any]:
-    """Item 12: the captive solve of `Simulator.captive` (no joint angles, a straight wake) of
-    `sim`, built with `config`, with the loads at `junction_core`: the wrench of each lifting
-    part (by name) and the total. With `junction_core` equal to `config.model.wake_core` it
-    gives the floats of `sim.captive`; with 0 it is the wake core with no junction core (no
+    """Item 12: `captive_solve`, the solve of `Simulator.captive` (no joint angles), of `sim`,
+    built with `config`, with the loads at `junction_core`: the wrench of each lifting part (by
+    name) and the total. With `junction_core` 0 it is the wake core with no junction core (no
     public setting)."""
     lay = sim.layout
     nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
-    geometry = lay.geometry({})
-    onset_at = partial(onset_of_body, nu)
-    wake = straight_wake(geometry, lay.te_ring, -nu[:3], STRAIGHT_WAKE_SPANS * largest_span_m(lay))
-    factor = config.model.wake_core
-    wake_core_m = straight_wake_core(wake, lay.strip_part, factor) if factor > 0.0 else None
-    gamma = solve_steady(
-        geometry, lay.te_ring, onset_at(geometry.collocation), wake, core_m=wake_core_m,
-        point_part=None if wake_core_m is None else lay.ring_part,
-        ring_part=None if wake_core_m is None else lay.strip_part)
-    out = solver_loads(lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake,
-                       gamma[lay.te_ring], config.density_kgm3, wake_core_m=wake_core_m,
-                       junction_core=junction_core)
+    out = captive_solve(lay, config, nu, {}, largest_span_m(lay),
+                        junction_core=junction_core).loads
     return {"parts": {name: out.part_wrench[k].tolist() for k, name in enumerate(lay.part_names)},
             "total": out.total_wrench.tolist()}
 
@@ -918,18 +914,24 @@ def _junction_line(
             "rings": len(lay.ring_part)}
 
 
-def junction_tee(gap_m: float, variant: str) -> dict[str, Any]:
-    """Item 12a: `tee(gap_m)` captive at surge `BOAT_SPEED_MS`, heave `TEE_HEAVE_MS` and each
-    sway of `TEE_SWAYS_MS` (keys: the sway as text), in `variant`."""
-    vessel, mesh = tee(gap_m)
+def _shaped_tee(shape: str, gap_m: float) -> tuple[hs.Vessel[TeeParts], hs.Mesh]:
+    """Item 12a: `tee` of the shape `shape` of `TEE_SHAPES` with the gap `gap_m`."""
+    foil_chord, strut_chord, strut_x, _ = TEE_SHAPES[shape]
+    return tee(gap_m, foil_chord_m=foil_chord, strut_chord_m=strut_chord, strut_x_m=strut_x)
+
+
+def junction_tee(shape: str, gap_m: float, variant: str) -> dict[str, Any]:
+    """Item 12a: `_shaped_tee(shape, gap_m)` captive at surge `BOAT_SPEED_MS`, heave
+    `TEE_HEAVE_MS` and each sway of `TEE_SWAYS_MS` (keys: the sway as text), in `variant`."""
+    vessel, mesh = _shaped_tee(shape, gap_m)
     return {f"{sway:g}": _junction_case(vessel, mesh, {
         hs.flight.surge: BOAT_SPEED_MS, hs.flight.heave: TEE_HEAVE_MS, hs.flight.sway: sway},
         variant) for sway in TEE_SWAYS_MS}
 
 
-def tee_junction_line(gap_m: float) -> dict[str, Any]:
-    """Item 12a: `_junction_line` of `tee(gap_m)`."""
-    vessel, mesh = tee(gap_m)
+def tee_junction_line(shape: str, gap_m: float) -> dict[str, Any]:
+    """Item 12a: `_junction_line` of `_shaped_tee(shape, gap_m)`."""
+    vessel, mesh = _shaped_tee(shape, gap_m)
     return _junction_line(vessel, mesh, "foil", "strut")
 
 
@@ -1032,11 +1034,13 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
             jobs += [(("layout", "reference_boat_front" + suffix, str(n)), layout_boat,
                       (n, LAYOUT_BOAT_ELEVATOR_STRIPS, core)) for n in LAYOUT_BOAT_FRONT_STRIPS]
     if "junction" in items:
-        for gap in TEE_GAPS_M:
-            gap_mm = f"{gap * 1e3:g}"
-            jobs.append((("junction", "tee_line", gap_mm), tee_junction_line, (gap,)))
-            jobs += [(("junction", "tee", gap_mm, variant), junction_tee, (gap, variant))
-                     for variant in JUNCTION_VARIANTS]
+        for shape, (_, _, _, gaps) in TEE_SHAPES.items():
+            for gap in gaps:
+                gap_mm = f"{gap * 1e3:g}"
+                jobs.append((("junction", "tee_line", shape, gap_mm), tee_junction_line,
+                             (shape, gap)))
+                jobs += [(("junction", "tee", shape, gap_mm, variant), junction_tee,
+                          (shape, gap, variant)) for variant in JUNCTION_VARIANTS]
         for plan_name in ("default", "fine"):
             jobs.append((("junction", "boat_line", plan_name), boat_junction_line, (plan_name,)))
             jobs += [(("junction", "boat", plan_name, variant), junction_boat,
@@ -1089,7 +1093,8 @@ def record_settings() -> dict[str, Any]:
         "layout_boat_front_strips": list(LAYOUT_BOAT_FRONT_STRIPS),
         "layout_boat_elevator_strips": LAYOUT_BOAT_ELEVATOR_STRIPS,
         "wake_core": WAKE_CORE, "no_core": NO_CORE,
-        "tee_gaps_m": list(TEE_GAPS_M), "tee_heave_ms": TEE_HEAVE_MS,
+        "tee_shapes": {shape: list(value[:3]) + [list(value[3])]
+                       for shape, value in TEE_SHAPES.items()}, "tee_heave_ms": TEE_HEAVE_MS,
         "tee_sways_ms": list(TEE_SWAYS_MS), "junction_sways_ms": list(JUNCTION_SWAYS_MS),
         "junction_fine_strips": list(JUNCTION_FINE_STRIPS),
         "junction_strut_strips": list(JUNCTION_STRUT_STRIPS),
@@ -1867,63 +1872,101 @@ def _gap_range(line: dict[str, Any]) -> tuple[float, float]:
     return low - foot, high - foot
 
 
+_TEE_LABELS = {"flat": "flat T", "unequal": "unequal", "moved": "moved"}
+"""Item 12a: the name of each shape of `TEE_SHAPES` on the page."""
+
+
 def _junction_tee_section(item: dict[str, Any]) -> list[str]:
     tee_cases = item["tee"]
-    gaps = sorted(tee_cases, key=float)
     still, sway = (f"{v:g}" for v in TEE_SWAYS_MS)
+    shapes = [shape for shape in TEE_SHAPES if shape in tee_cases]
 
-    def values(gap: str, variant: str) -> dict[str, float]:
-        case = tee_cases[gap][variant]
+    def gaps_of(shape: str) -> list[str]:
+        return sorted(tee_cases[shape], key=float)
+
+    def values(shape: str, gap: str, variant: str) -> dict[str, float]:
+        case = tee_cases[shape][gap][variant]
         return {"foil_still": case[still]["parts"]["foil"][2],
                 "foil": case[sway]["parts"]["foil"][2],
                 "strut_fz": case[sway]["parts"]["strut"][2],
                 "strut_fy": case[sway]["parts"]["strut"][1],
                 "sum": case[sway]["total"][2], "sum_still": case[still]["total"][2]}
 
+    def sum_change(shape: str, gap: str, variant: str) -> float:
+        v = values(shape, gap, variant)
+        return v["sum"] - v["sum_still"]
+
     rows = []
-    for gap in gaps:
-        for k, variant in enumerate(JUNCTION_VARIANTS):
-            v = values(gap, variant)
-            rows.append([gap if k == 0 else "", _JUNCTION_LABELS[variant],
-                         _fixed(v["foil_still"]), _fixed(v["foil"]),
-                         _fixed(v["foil"] - v["foil_still"], sign=True),
-                         _fixed(v["strut_fz"], sign=True), _fixed(v["strut_fy"]), _fixed(v["sum"]),
-                         _fixed(v["sum"] - v["sum_still"], sign=True)])
-    reference = values(gaps[0], JUNCTION_RULE_C)
+    for shape in shapes:
+        for n, gap in enumerate(gaps_of(shape)):
+            for k, variant in enumerate(JUNCTION_VARIANTS):
+                v = values(shape, gap, variant)
+                rows.append([_TEE_LABELS[shape] if n == 0 and k == 0 else "",
+                             gap if k == 0 else "", _JUNCTION_LABELS[variant],
+                             _fixed(v["foil_still"]), _fixed(v["foil"]),
+                             _fixed(v["foil"] - v["foil_still"], sign=True),
+                             _fixed(v["strut_fz"], sign=True), _fixed(v["strut_fy"]),
+                             _fixed(v["sum"]), _fixed(v["sum"] - v["sum_still"], sign=True)])
+    gaps = gaps_of("flat")
+    reference = values("flat", gaps[0], JUNCTION_RULE_C)
     with_gap = gaps[1:]
-    rule_c = {gap: values(gap, JUNCTION_RULE_C) for gap in with_gap}
-    plain = {gap: values(gap, JUNCTION_WAKE_CORE_ONLY) for gap in with_gap}
+    rule_c = {gap: values("flat", gap, JUNCTION_RULE_C) for gap in with_gap}
+    plain = {gap: values("flat", gap, JUNCTION_WAKE_CORE_ONLY) for gap in with_gap}
     change = reference["foil"] - reference["foil_still"]
-    sum_moves = max(abs(values(gap, JUNCTION_RULE_C)["sum"]
-                        - values(gap, JUNCTION_WAKE_CORE_ONLY)["sum"]) for gap in gaps)
-    no_core_moves = max(abs(values(gap, JUNCTION_RULE_C)["sum"]
-                            - values(gap, JUNCTION_NO_CORE)["sum"]) for gap in gaps)
+    sum_moves = max(abs(values("flat", gap, JUNCTION_RULE_C)["sum"]
+                        - values("flat", gap, JUNCTION_WAKE_CORE_ONLY)["sum"]) for gap in gaps)
+    no_core_moves = max(abs(values("flat", gap, JUNCTION_RULE_C)["sum"]
+                            - values("flat", gap, JUNCTION_NO_CORE)["sum"]) for gap in gaps)
     line = item["tee_line"]
-    radius = {gap: _pair_radius(line[gap]) for gap in with_gap}
+    radius = {gap: _pair_radius(line["flat"][gap]) for gap in with_gap}
     stays = {gap: (rule_c[gap]["strut_fz"] - reference["strut_fz"])
              / (plain[gap]["strut_fz"] - reference["strut_fz"]) for gap in with_gap}
     squares = {gap: (float(gap) * 1e-3 / radius[gap]) ** 2 for gap in with_gap}
-    first = line[gaps[0]]
+    first = line["flat"][gaps[0]]
+    shape_text = "; ".join(
+        f"{_TEE_LABELS[shape]}: " + ", ".join(
+            f"{'no gap' if float(gap) == 0.0 else gap + ' mm'} "
+            f"{sum_change(shape, gap, JUNCTION_RULE_C):+.3f} | "
+            f"{sum_change(shape, gap, JUNCTION_WAKE_CORE_ONLY):+.3f} N"
+            for gap in gaps_of(shape)) for shape in shapes)
+
+    def from_no_gap(variant: str, with_no_gap: bool) -> float:
+        return max(abs(sum_change(shape, gap, variant)
+                       - sum_change(shape, gaps_of(shape)[0], JUNCTION_RULE_C))
+                   for shape in shapes for gap in gaps_of(shape)
+                   if with_no_gap or float(gap) > 0.0)
+
+    shape_rows = [[_TEE_LABELS[shape], f"{TEE_SHAPES[shape][0]:g}", f"{TEE_SHAPES[shape][1]:g}",
+                   f"{TEE_SHAPES[shape][2]:g}", ", ".join(gaps_of(shape))] for shape in shapes]
     return [
-        "### 12a. Flat T",
+        "### 12a. T-foils",
         "",
         ("The flat T of design 19.17, measure 2 (`tee` of the record script): foil NACA 0012, "
          "chord 0.1 m, span 0.8 m at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m; strut NACA "
          "0012, chord 0.1 m, the same leading edge, from z = 0 to z = 0.45 m minus the gap; "
          f"`hs.MeshPlan.for_vessel` with 4 chordwise rings on each part ({first['strips']['foil']}"
          f" strips on the foil, {first['strips']['strut']} on the strut, {first['rings']} rings), "
-         f"`hs.mesh_unchecked`. Surge {BOAT_SPEED_MS:g} m/s, heave {TEE_HEAVE_MS:g} m/s, with no "
-         f"sway and with a sway of {sway} m/s. With no gap the foot segments of the strut are on "
-         "the junction segments of the foil, and the lattice gives no velocity from one on the "
-         "other (the cut-off of a point on a line): this case needs no rule and is the "
-         "reference. Fz and Fy in N; the change is the value with the sway minus the value with "
-         "no sway; the sum is the foil plus the strut."),
+         "`hs.mesh_unchecked`. Two more shapes change the chords or the place of the strut along "
+         "x, so that the chordwise nodes of the strut foot are not at the x of the nodes of the "
+         "foil on the junction line, and the segments of the two junction lines do not face "
+         "each other: \"unequal\" (the chords of the front junction of the reference boat) and "
+         "\"moved\". All leading edges of the foil are at x = 0."),
         "",
-        *_table(("Gap (mm)", "Variant", "Foil Fz, no sway", f"Foil Fz, sway {sway}",
+        *_table(("Shape", "Foil chord (m)", "Strut chord (m)", "Strut leading edge x (m)",
+                 "Gaps (mm)"), shape_rows),
+        "",
+        (f"Surge {BOAT_SPEED_MS:g} m/s, heave {TEE_HEAVE_MS:g} m/s, with no sway and with a sway "
+         f"of {sway} m/s. With no gap the foot segments of the strut are on the junction line of "
+         "the foil. In the flat T they are on the junction segments of the foil, and the "
+         "lattice gives no velocity from one on the other (the cut-off of a point on a line): "
+         "this case needs no rule and is the reference. Fz and Fy in N; the change is the value "
+         "with the sway minus the value with no sway; the sum is the foil plus the strut."),
+        "",
+        *_table(("Shape", "Gap (mm)", "Variant", "Foil Fz, no sway", f"Foil Fz, sway {sway}",
                  "Change of the foil Fz", f"Strut Fz, sway {sway}", f"Strut Fy, sway {sway}",
                  f"Sum Fz, sway {sway}", "Change of the sum Fz"), rows),
         "",
-        ("With no gap and rule C the change of the foil Fz with the sway is "
+        ("Flat T: with no gap and rule C the change of the foil Fz with the sway is "
          f"{change:+.3f} N. With a gap of " + " and ".join(f"{gap} mm" for gap in with_gap)
          + ": with rule C the strut Fz is "
          + " and ".join(f"{rule_c[gap]['strut_fz']:+.3f} N" for gap in with_gap)
@@ -1936,11 +1979,19 @@ def _junction_tee_section(item: dict[str, Any]) -> list[str]:
          f"{sum_moves:.3f} N over the gaps; with `wake_core` 0 the wake core is also off, and the "
          f"sum differs from rule C by at most {no_core_moves:.3f} N."),
         "",
+        ("The change of the sum Fz with the sway, rule C | no junction core: " + shape_text
+         + ". With rule C the change of the sum differs from that of rule C with no gap of the "
+         f"same shape by at most {from_no_gap(JUNCTION_RULE_C, False):.3f} N; with no junction "
+         f"core by at most {from_no_gap(JUNCTION_WAKE_CORE_ONLY, True):.3f} N (with no gap "
+         "included). With no junction core the sum stays only in the flat T, where the segments "
+         "of the two junction lines face each other."),
+        "",
         ("The limit of design 19.17: rule C needs a gap that is small against the pair radius "
          "(the part of the pair force that stays goes as (gap / radius) squared: design 19.17, "
-         "from the prototype; no source). Pair radius at the junction line (the smaller of the "
-         "radius of the strut foot segments and of the foil segments on the line, at `wake_core` "
-         "1): " + ", ".join(f"{_mm(radius[gap])} at a gap of {gap} mm" for gap in with_gap)
+         "from the prototype; no source). Flat T, pair radius at the junction line (the smaller "
+         "of the radius of the strut foot segments and of the foil segments on the line, at "
+         "`wake_core` 1): "
+         + ", ".join(f"{_mm(radius[gap])} at a gap of {gap} mm" for gap in with_gap)
          + ". The part of the strut Fz with no junction core that stays with rule C (each less "
          "the value of no gap) is "
          + " and ".join(f"{stays[gap]:.5f}" for gap in with_gap) + "; (gap / radius) squared is "
@@ -2025,7 +2076,9 @@ def _junction_boat_section(item: dict[str, Any]) -> list[str]:
          + "; ".join(pair_change("fine", v) for v in JUNCTION_VARIANTS) + ". So the change "
          "of the sum of the front foil and the front strut differs between rule C and no "
          f"junction core by {sum_moves('default'):.3f} N (default) and "
-         f"{sum_moves('fine'):.3f} N (fine)."),
+         f"{sum_moves('fine'):.3f} N (fine). The front junction has the chords (0.14 m root, "
+         "0.10 m strut) and the strut leading edge (10 mm aft of the root) of the shape "
+         "\"unequal\" of 12a."),
         "",
     ]
 

@@ -241,15 +241,16 @@ class TeeParts(NamedTuple):
     strut: hs.Strut
 
 
-def tee(gap_m, *, strut_chord_m=0.1, strut_x_m=0.0, middle_section=True):
-    """A flat T-foil (design 19.17, measure 2): `(vessel, mesh)`. Foil "foil": span 0.8 m at
-    z = 0.45 m, chord 0.1 m, NACA 0012, sections at y = -0.4, 0 and 0.4 m (with
-    `middle_section` False, the two end sections only). Strut "strut": NACA 0012, chord
-    `strut_chord_m`, leading edges at x = `strut_x_m`, from z = 0 to z = 0.45 m - `gap_m`. Plan
-    of `MeshPlan.for_vessel` (dt 5 ms, 6 m/s, range 4 to 10 m/s) with `chordwise` 4 on the two
-    parts; `hs.mesh_unchecked`."""
+def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_section=True):
+    """A T-foil (with the defaults the flat T of design 19.17, measure 2): `(vessel, mesh)`.
+    Foil "foil": span 0.8 m at z = 0.45 m, chord `foil_chord_m`, leading edges at x = 0, NACA
+    0012, sections at y = -0.4, 0 and 0.4 m (with `middle_section` False, the two end sections
+    only). Strut "strut": NACA 0012, chord `strut_chord_m`, leading edges at x = `strut_x_m`,
+    from z = 0 to z = 0.45 m - `gap_m`. Plan of `MeshPlan.for_vessel` (dt 5 ms, 6 m/s, range 4
+    to 10 m/s) with `chordwise` 4 on the two parts; `hs.mesh_unchecked`. The record script makes
+    the same T (`scripts/validate_stage2a.py::tee`)."""
     y = (-0.4, 0.0, 0.4) if middle_section else (-0.4, 0.4)
-    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF) for y_m in y))
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), foil_chord_m, AF) for y_m in y))
     strut = hs.Strut("strut", sections=(hs.Section((strut_x_m, 0.0, 0.0), strut_chord_m, AF),
                                         hs.Section((strut_x_m, 0.0, 0.45 - gap_m), strut_chord_m, AF)))
     vessel = hs.Vessel("tee", TeeParts(BODY_PART, foil, strut))

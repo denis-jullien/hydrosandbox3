@@ -24,7 +24,7 @@ import math
 import time
 from collections.abc import Callable, Mapping
 from functools import partial
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -43,7 +43,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake, straight_wake_core
-from hydrosandbox.solver.reference.loads import loads
+from hydrosandbox.solver.reference.loads import Loads, loads
 from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
 from hydrosandbox.units import angle_rad
 
@@ -99,6 +99,50 @@ def default_wake_length_m(layout: Layout) -> float:
     wake from the trailing edge of its own part, so the wake of each part reaches 2 lattice spans
     behind the aftmost trailing edge (design 9.3; `alvarez2024a` §IV.A; `WAKE_SPANS`)."""
     return float(np.ptp(layout.te_nodes[..., 0])) + WAKE_SPANS * largest_span_m(layout)
+
+
+class CaptiveSolve(NamedTuple):
+    """The steady solve of a captive case (`captive_solve`)."""
+
+    geometry: Geometry
+    gamma: NDArray[np.float64]
+    wake: NDArray[np.float64]
+    loads: Loads
+
+
+def captive_solve(
+    lay: Layout,
+    config: Config,
+    nu: NDArray[np.float64],
+    angles: Mapping[Signal, float],
+    span_m: float,
+    *,
+    junction_core: float | None = None,
+) -> CaptiveSolve:
+    """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
+    `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
+    `STRAIGHT_WAKE_SPANS` times `span_m` (`largest_span_m`), the wake core of
+    `config.model.wake_core`, the circulation and the loads. `junction_core`: `delta_v` of the
+    junction core of the loads (design 19.17, rule C); None gives `config.model.wake_core`, the
+    rule of the simulator. The record of stage 2a gives 0 for the loads with the wake core and no
+    junction core (`scripts/validate_stage2a.py`, item 12); there is no public setting for it.
+    Internal: not in `hydrosandbox.__all__`."""
+    geometry = lay.geometry(angles)
+    onset_at = partial(onset_of_body, nu)
+    wake = straight_wake(geometry, lay.te_ring, -nu[:3], STRAIGHT_WAKE_SPANS * span_m)
+    factor = config.model.wake_core
+    wake_core_m = straight_wake_core(wake, lay.strip_part, factor) if factor > 0.0 else None
+    gamma = solve_steady(
+        geometry, lay.te_ring, onset_at(geometry.collocation), wake, core_m=wake_core_m,
+        point_part=None if wake_core_m is None else lay.ring_part,
+        ring_part=None if wake_core_m is None else lay.strip_part,
+    )
+    out = loads(
+        lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
+        config.density_kgm3, wake_core_m=wake_core_m,
+        junction_core=factor if junction_core is None else junction_core,
+    )
+    return CaptiveSolve(geometry, gamma, wake, out)
 
 
 def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator:
@@ -194,24 +238,7 @@ class Simulator:
         start = time.perf_counter()
         lay = self._layout
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
-        geometry = lay.geometry(angles)
-        onset_at = partial(onset_of_body, nu)
-        wake = straight_wake(
-            geometry, lay.te_ring, -nu[:3], STRAIGHT_WAKE_SPANS * self._span_m
-        )
-        factor = self._config.model.wake_core
-        wake_core_m = (
-            straight_wake_core(wake, lay.strip_part, factor) if factor > 0.0 else None
-        )
-        gamma = solve_steady(
-            geometry, lay.te_ring, onset_at(geometry.collocation), wake, core_m=wake_core_m,
-            point_part=None if wake_core_m is None else lay.ring_part,
-            ring_part=None if wake_core_m is None else lay.strip_part,
-        )
-        out = loads(
-            lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
-            self._config.density_kgm3, wake_core_m=wake_core_m, junction_core=factor,
-        )
+        geometry, gamma, wake, out = captive_solve(lay, self._config, nu, angles, self._span_m)
         elapsed = time.perf_counter() - start
         health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
         return Result(
