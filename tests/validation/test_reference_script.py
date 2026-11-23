@@ -234,25 +234,16 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     assert without["force_check"]["part"] == "foil"
     assert 100.0 * without["force_check"]["difference"] == pytest.approx(9.51, abs=0.02)
     assert script._captive_parts(sim, config, motion, None) == found
-    # The page names the cases with a health line from `difference > FORCE_CHECK_LIMIT`: that
-    # agrees with the health of `Simulator.captive`, for a case with no line (rule C) and for a
-    # case with the line (`wake_core` 0, neither core: 9.76 %, foil).
-    from hydrosandbox.sim.simulator import FORCE_CHECK_LIMIT
-
-    def computed_line(case):
-        check = case["force_check"]
-        if check is None or not check["difference"] > FORCE_CHECK_LIMIT:
-            return ()
-        line = (f"captive: the force of {check['part']} differs from its free-stream force by "
-                f"{100.0 * check['difference']:.2f} % of the sum of the part forces (limit 1 %)")
-        return (line,)
-
-    assert result.health == computed_line(found) == ()
+    # Design 19.21: the record keeps the value of the force check, and `Simulator.captive` gives
+    # no health line from it, also for a case with a large value (`wake_core` 0, neither core:
+    # 9.76 %, foil).
+    assert result.health == ()
     neither = hs.Config(dt_s=script.BOAT_DT_S, model=hs.Lattice(wake_core=0.0))
     plain = hs.build(vessel, mesh, neither)
     case = script._junction_case(vessel, mesh, motion, script.JUNCTION_NO_CORE)
-    health = plain.captive(hs.Captive(motion)).health
-    assert len(health) == 1 and health == computed_line(case), (health, case["force_check"])
+    assert case["force_check"]["part"] == "foil"
+    assert 100.0 * case["force_check"]["difference"] == pytest.approx(9.76, abs=0.02)
+    assert plain.captive(hs.Captive(motion)).health == ()
 
 
 @pytest.mark.parametrize("gap_m, keywords", [

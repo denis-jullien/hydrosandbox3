@@ -2879,3 +2879,17 @@ give a health line and a limit):
 - The narrow rule C (19.19, decision 1) and rules A and B do not change. No load value changes.
 
 A measure that does not depend on the load level (19.20, choice c) is not planned.
+
+### 19.22 Results of 19.21 (2026-11-23)
+
+- `FORCE_CHECK_LIMIT` and `force_check` are deleted; `Simulator.captive` gives only the rotation
+  line. The flat T with a gap of 2 mm and `wake_core` 0 (surge 6, heave 0.2, sway 0.5 m/s) had the
+  line (foil 9.76 %); now its health is empty, and `force_check_differences` gives 9.76 %.
+- The tests of `force_check_differences` keep the values: reference boat, default plan, sway 0.25
+  and 0.5 m/s, 0.32 % and 0.49 % (front strut); flat T 2 mm 0.22 %; with no junction core 6.69 %
+  and 9.51 %; heave -0.330 to -0.336 m/s 0.03 %; yaw angle 0.2 rad 0.29 % (rudder).
+- Record item 12 made again: 3754 numbers equal to those of 00e806c (largest relative difference
+  0); the only change is the removed settings key `force_check_limit`. The page loses the
+  sentences on the cases with the health line.
+- `pixi run test`: 787 passed, 1 skipped; `pixi run test-validation`: 24 passed; lint and
+  typecheck clean.

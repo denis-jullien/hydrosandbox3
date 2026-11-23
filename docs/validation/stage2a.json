@@ -6036,7 +6036,6 @@
     "flap_angle_rad": 0.0349065850399,
     "flap_chord_ratio": 0.25,
     "flap_step_chordwise": 8,
-    "force_check_limit": 0.01,
     "heave_angle_rad": 0.0174532925199,
     "hoerner_k": 1.9,
     "incidence_rad": 0.0698131700798,

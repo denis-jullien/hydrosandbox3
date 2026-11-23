@@ -517,60 +517,59 @@ def test_the_reference_boat_with_sway():
     assert total[5] == pytest.approx(178.508, abs=0.05)
 
 
-# Design 19.19, decision 2: the force check of a captive case (a health line; the limit of 1 %
-# has no source). The scale is the sum over the parts of the sizes of their free-stream forces
-# (design 19.20, correction 1; no source).
+# Design 19.19, decision 2 and design 19.21: the force check is a diagnostic value for the record
+# (`force_check_differences`), with no limit and no health line. The scale is the sum over the
+# parts of the sizes of their free-stream forces (design 19.20, correction 1; no source).
 
-FORCE_CHECK_START = "captive: the force of "
-FORCE_CHECK_END = " % of the sum of the part forces (limit 1 %)"
 MEASURED_TEE_PERCENT = 9.76
 """The flat T with a gap of 2 mm and neither core: the force check of the foil, measured 9.758 %
 (13.658 % with the scale of the size of the total of design 19.19)."""
 
 
-def _check_percent(line):
-    """The part name and the percent of a force check line."""
-    assert line.startswith(FORCE_CHECK_START) and line.endswith(FORCE_CHECK_END), line
-    name = line[len(FORCE_CHECK_START):].split(" ")[0]
-    return name, float(line.split(" by ")[1].split(" ")[0])
+def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction_core=None):
+    """The part and the percent of the largest difference of `force_check_differences` of the
+    captive solve of `motion` (a mapping of flight quantities), or None when there is no check."""
+    config = config or hs.Config(dt_s=0.005)
+    lay = hs.build(vessel, mesh, config).layout
+    nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
+    solved = simulator.captive_solve(lay, config, nu, angles or {}, simulator.largest_span_m(lay),
+                                     junction_core=junction_core)
+    difference = simulator.force_check_differences(lay, solved.geometry, solved.gamma, nu,
+                                                   solved.loads.part_wrench, config.density_kgm3)
+    if difference is None:
+        return None
+    assert difference.shape == (len(lay.part_names),)
+    worst = int(np.argmax(difference))
+    return lay.part_names[worst], 100.0 * float(difference[worst])
 
 
-def test_a_junction_with_the_core_gives_no_health_line():
-    # The reference boat at the default plan with a sway of 0.5 m/s: 0.49 % (front strut) with
-    # the narrow rule C (6.69 % with no junction core, below).
-    sim, _ = _reference_sim()
-    out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
-    assert out.health == ()
-
-
-def test_a_false_junction_force_gives_the_force_check_line():
-    # The flat T with a gap of 2 mm and neither core (`wake_core` 0): the pair force of the gap
-    # (design 19.17, measure 2) is not in the free-stream force. Prototype with the wake core and
-    # no junction core: 9.51 % (below); here neither core: 9.76 % (measured).
+def test_the_force_check_gives_no_health_line():
+    # Design 19.21: the flat T with a gap of 2 mm and neither core (`wake_core` 0) had the line
+    # of the force check of the foil (9.76 %). Now `Simulator.captive` gives no line; the value
+    # stays in `force_check_differences`. The reference boat with a sway of 0.5 m/s: no line.
     vessel, mesh = tee(0.002)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
-    out = sim.captive(TEE_MOTION)
-    assert len(out.health) == 1, out.health
-    line = out.health[0]
-    name, percent = _check_percent(line)
-    assert name in ("foil", "strut"), line
-    assert percent > 5.0, line
-    assert percent == pytest.approx(MEASURED_TEE_PERCENT, abs=0.1), line
-    # A second call on the same simulator gives the same line.
-    assert sim.captive(TEE_MOTION).health == out.health
+    config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    assert hs.build(vessel, mesh, config).captive(TEE_MOTION).health == ()
+    found = _largest_difference(vessel, mesh, TEE_MOTION, config=config)
+    assert found is not None and found[0] == "foil"
+    assert found[1] == pytest.approx(MEASURED_TEE_PERCENT, abs=0.02)
+    sim, _ = _reference_sim()
+    assert sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5}).health == ()
 
 
-def test_no_force_check_for_one_part_a_rotation_rate_or_no_free_stream():
+def test_no_force_check_value_for_one_part_a_rotation_rate_or_no_free_stream():
     from helpers import lone_wing
 
     wing, wing_mesh = lone_wing(16)
-    one = hs.build(wing, wing_mesh, hs.Config(dt_s=0.005))
-    assert one.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
-    sim, vessel = _reference_sim()
-    turn = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5, hs.flight.yaw_rate: 0.1})
-    assert turn.health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,)
+    assert _largest_difference(wing, wing_mesh, {hs.flight.surge: 6.0, hs.flight.heave: 0.42}) \
+        is None
+    vessel, mesh = _reference_mesh()
+    turn = {hs.flight.surge: 6.0, hs.flight.sway: 0.5, hs.flight.yaw_rate: 0.1}
+    assert _largest_difference(vessel, mesh, turn) is None
+    sim, _ = _reference_sim()
+    assert sim.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,)
     # No free stream: a captive case refuses a speed of 0; the check of the solve at a body
-    # velocity of 0 gives no line (no division by zero).
+    # velocity of 0 gives no value (no division by zero).
     with pytest.raises(hs.InvalidDefinition):
         hs.Captive({hs.flight.surge: 0.0})
     nu = np.array([6.0, 0.5, 0.0, 0.0, 0.0, 0.0])
@@ -578,16 +577,13 @@ def test_no_force_check_for_one_part_a_rotation_rate_or_no_free_stream():
     solved = simulator.captive_solve(lay, hs.Config(dt_s=0.005), nu, {},
                                      simulator.largest_span_m(lay))
     with np.errstate(all="raise"):
-        assert simulator.force_check(lay, solved.geometry, solved.gamma, np.zeros(6),
-                                     solved.loads.part_wrench, 1025.0) is None
         assert simulator.force_check_differences(lay, solved.geometry, solved.gamma,
                                                  np.zeros(6), solved.loads.part_wrench,
                                                  1025.0) is None
-    # A T at incidence 0 with no sway (symmetric sections): the total free-stream force is near
-    # zero.
+    # A T at incidence 0 with no sway (symmetric sections): each free-stream force is zero to
+    # round-off, so the scale is at or below `FORCE_CHECK_FLOOR_N`.
     vessel, mesh = tee(0.002)
-    still = hs.build(vessel, mesh, hs.Config(dt_s=0.005)).captive({hs.flight.surge: 6.0})
-    assert still.health == ()
+    assert _largest_difference(vessel, mesh, {hs.flight.surge: 6.0}) is None
 
 
 def test_the_end_plate_thrust_stays():
@@ -605,75 +601,43 @@ def test_the_end_plate_thrust_stays():
     assert drag == pytest.approx(4.582, abs=0.005)
 
 
-def test_the_force_check_with_no_junction_core():
-    # `captive_solve` with `junction_core` 0 (the wake core stays) and `force_check`: the values
-    # of the prototype with the scale of the sum of the part sizes (`health_sum.log`).
-    for (vessel, mesh), motion, part, expected in (
-        (_reference_mesh(), {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, "front_foil", 6.69),
-        (tee(0.002), TEE_MOTION, "foil", 9.51),
+def test_the_force_check_differences_with_and_without_the_junction_core():
+    # `force_check_differences` with the narrow rule C (`junction_core` None) and with
+    # `junction_core` 0 (the wake core stays): the values of record item 12 (prototype:
+    # `health_sum.log`). The reference boat at the default plan with a sway of 0.25 and 0.5 m/s,
+    # the flat T with a gap of 2 mm.
+    reference = _reference_mesh()
+    for (vessel, mesh), motion, core, part, expected in (
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.25}, None, "front_strut", 0.32),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, None, "front_strut", 0.49),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, 0.0, "front_foil", 6.69),
+        (tee(0.002), TEE_MOTION, None, "strut", 0.22),
+        (tee(0.002), TEE_MOTION, 0.0, "foil", 9.51),
     ):
-        config = hs.Config(dt_s=0.005)
-        lay = hs.build(vessel, mesh, config).layout
-        nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
-        solved = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
-                                         junction_core=0.0)
-        line = simulator.force_check(lay, solved.geometry, solved.gamma, nu,
-                                     solved.loads.part_wrench, config.density_kgm3)
-        name, percent = _check_percent(line)
-        assert name == part, line
-        assert percent == pytest.approx(expected, abs=0.02), line
+        found = _largest_difference(vessel, mesh, motion, junction_core=core)
+        assert found is not None and found[0] == part, (motion, core, found)
+        assert found[1] == pytest.approx(expected, abs=0.02), (motion, core, found)
 
 
-def test_the_force_check_differences_give_the_value_below_the_limit():
-    # `force_check_differences` gives the difference of each part also below the limit (the
-    # record of stage 2a records the largest): the reference boat at the default plan with a
-    # sway of 0.5 m/s, 0.49 % on the front strut (`health_sum.log`), and no line. With no
-    # junction core the line gives the largest difference to two decimals.
-    vessel, mesh = _reference_mesh()
-    config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config).layout
-    nu = np.array([6.0, 0.5, 0.0, 0.0, 0.0, 0.0])
-    for core, part, expected in ((None, "front_strut", 0.49), (0.0, "front_foil", 6.69)):
-        solved = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
-                                         junction_core=core)
-        found = (lay, solved.geometry, solved.gamma, nu, solved.loads.part_wrench,
-                 config.density_kgm3)
-        difference = simulator.force_check_differences(*found)
-        assert difference is not None and difference.shape == (len(lay.part_names),)
-        worst = int(np.argmax(difference))
-        assert lay.part_names[worst] == part
-        assert 100.0 * difference[worst] == pytest.approx(expected, abs=0.02)
-        line = simulator.force_check(*found)
-        if difference[worst] > simulator.FORCE_CHECK_LIMIT:
-            assert _check_percent(line) == (part, round(100.0 * difference[worst], 2)), line
-        else:
-            assert line is None
-
-
-def test_no_force_check_line_with_a_joint_angle():
+def test_the_force_check_with_a_joint_angle():
     # `free_stream_force` reads the trailing-edge nodes moved by the joint angles. The reference
-    # boat with a yaw angle of 0.2 rad and no sway: no line (final review probe: rudder 0.29 %).
+    # boat with a yaw angle of 0.2 rad and no sway: the rudder has the largest difference, 0.29 %
+    # (final review probe), and the case has no health line.
     sim, vessel = _reference_sim()
     angles = {vessel.parts.yaw.angle: 0.2}
-    out = sim.captive(hs.Captive({hs.flight.surge: 6.0}, angles))
-    assert out.health == ()
-    # The check runs with the moved geometry: the rudder has the largest difference.
-    lay, config = sim.layout, hs.Config(dt_s=0.005)
-    nu = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-    solved = simulator.captive_solve(lay, config, nu, angles, simulator.largest_span_m(lay))
-    difference = simulator.force_check_differences(lay, solved.geometry, solved.gamma, nu,
-                                                   solved.loads.part_wrench, 1025.0)
-    assert difference is not None
-    worst = int(np.argmax(difference))
-    assert lay.part_names[worst] == "rudder"
-    assert 100.0 * difference[worst] == pytest.approx(0.29, abs=0.02)
+    assert sim.captive(hs.Captive({hs.flight.surge: 6.0}, angles)).health == ()
+    found = _largest_difference(*_reference_mesh(), {hs.flight.surge: 6.0}, angles=angles)
+    assert found is not None and found[0] == "rudder"
+    assert found[1] == pytest.approx(0.29, abs=0.02)
 
 
-def test_no_force_check_line_where_the_part_forces_cancel():
+def test_the_force_check_where_the_part_forces_cancel():
     # The review case: the reference boat with no sway at a heave of -0.330 m/s, where the
     # front foil and the elevator have free-stream forces of about 160 N that cancel (total
     # 0.18 N). The scale of the size of the total gave "elevator ... 58.1 %"; the sum of the
     # part sizes gives about 0.03 %.
-    sim, _ = _reference_sim()
+    vessel, mesh = _reference_mesh()
     for heave in (-0.330, -0.335, -0.336):
-        assert sim.captive({hs.flight.surge: 6.0, hs.flight.heave: heave}).health == (), heave
+        found = _largest_difference(vessel, mesh, {hs.flight.surge: 6.0, hs.flight.heave: heave})
+        assert found is not None, heave
+        assert found[1] == pytest.approx(0.03, abs=0.01), (heave, found)

@@ -12,10 +12,9 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   lifting parts (`kernels.straight_wake_core`, design 19.15). At the load points of the
   chordwise bound segments the bound segments of the other lifting parts have the junction core
   of the same `Lattice.wake_core` (`kernels.bound_core`, design 19.17, rule C, in the narrow
-  form of design 19.19, decision 1; no source). Then the force check (`force_check`, design
-  19.19, decision 2; scale: design 19.20, correction 1): a health line when the near-field force
-  of a part across the flow differs from its free-stream force by more than `FORCE_CHECK_LIMIT`
-  of the sum over the lifting parts of the sizes of their free-stream forces.
+  form of design 19.19, decision 1; no source). A captive case gets no health line from the
+  force check (design 19.21): `force_check_differences` is a diagnostic value for the record of
+  stage 2a only. It is not a load and not a test of a junction, and no limit goes with it.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
   `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
@@ -68,30 +67,12 @@ ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
 steady turn."""
 
-FORCE_CHECK_LIMIT = 0.01
-"""The largest difference of the force check of a captive case (`force_check`) with no health
-line, as a fraction of the sum over the lifting parts of the sizes of their free-stream forces.
-No source: design 19.19, decision 2 takes 1 % from the values of the prototype; the scale is
-design 19.20, correction 1 (no source). At the load level of record item 12 (heave up to 0.42
-m/s, sway up to 0.5 m/s): narrow rule C, reference boat at the default plan with a sway of 0.5 m/s
-0.49 %, flat T with a gap of 2 mm 0.22 %; no junction core 6.69 % and 9.51 %.
-
-The limit holds at that load level only (design 19.20). In a sound case the difference of a part
-is a real mutual force between two parts (the force of the velocity that the other part induces
-along the flow). It goes as the product of the two circulations, and the scale goes as their
-sum, so the percent increases with the load. Sound cases with a line (not in the record;
-`~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and `probe_check.log`):
-MiniPOC at an incidence of 5 and 8 degrees with a sway of 1 m/s 1.01 % and 1.43 %; two foils one
-chord apart with no junction, heave 0.8 m/s, 1.95 %. A false pair that it misses: MiniPOC with
-no junction core, 5 degrees, sway 0.5 m/s, 0.79 %. So a line at a large incidence with a large
-sway is not by itself a defect."""
-
 FORCE_CHECK_FLOOR_N = 1e-9
-"""The force check needs a scale above this value in N (`force_check`). The scale is the sum
-over the lifting parts of the sizes of their free-stream forces; a sum of sizes does not cancel,
-so it is at or below this value only when each part has a free-stream force of zero to
-round-off (for example symmetric sections at incidence 0, or no flow). The quotient then has
-no meaning. A numerical guard (no source)."""
+"""The force check (`force_check_differences`, a diagnostic: design 19.21) needs a scale above
+this value in N. The scale is the sum over the lifting parts of the sizes of their free-stream
+forces; a sum of sizes does not cancel, so it is at or below this value only when each part has
+a free-stream force of zero to round-off (for example symmetric sections at incidence 0, or no
+flow). The quotient then has no meaning. A numerical guard (no source)."""
 
 
 # The document module is imported inside these two functions only: it imports the records of
@@ -193,10 +174,15 @@ def force_check_differences(
     a heave of -0.330 m/s: 0.18 N of about 160 N on each foil), a sum of sizes does not.
 
     No check (None): one lifting part, a rotation rate (`nu[3:]` not all 0), or a scale of
-    `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a load. It is not
-    exact for a part: the velocity that the other parts induce along the flow changes the force
-    of a part. `force_check` gives the health line; the record of stage 2a
-    (`scripts/validate_stage2a.py`, item 12) records the largest difference. Internal: not in
+    `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0).
+
+    A diagnostic value only (design 19.21): the record of stage 2a
+    (`scripts/validate_stage2a.py`, item 12) keeps the largest difference. It is not a load and
+    not a test of a junction, no limit goes with it, and `Simulator.captive` does not compute it
+    (no health line). The difference of a part is not exact: the velocity that the other parts
+    induce along the flow changes the force of a part. In part it is a real mutual force between
+    two parts, which goes as the product of their circulations, so the value increases with the
+    load and with a smaller distance between two parts (design 19.20). Internal: not in
     `hydrosandbox.__all__`."""
     if np.unique(lay.ring_part).size < 2 or np.any(nu[3:] != 0.0):
         return None
@@ -209,31 +195,6 @@ def force_check_differences(
     near = np.asarray(part_wrench, dtype=np.float64)[:, :3]
     across = near - np.outer(near @ d, d)
     return np.linalg.norm(across - free, axis=1) / scale
-
-
-def force_check(
-    lay: Layout,
-    geometry: Geometry,
-    gamma: NDArray[np.float64],
-    nu: NDArray[np.float64],
-    part_wrench: NDArray[np.float64],
-    density_kgm3: float,
-) -> str | None:
-    """The health line of the force check of a captive case, or None (design 19.19, decision 2;
-    scale and line text: design 19.20, correction 1): `force_check_differences`. When the largest
-    difference is above `FORCE_CHECK_LIMIT` (no source), the line names that part: `"captive: the
-    force of <part> differs from its free-stream force by <x.xx> % of the sum of the part forces
-    (limit 1 %)"`. Else, or when there is no check, None. Internal: not in
-    `hydrosandbox.__all__`."""
-    difference = force_check_differences(lay, geometry, gamma, nu, part_wrench, density_kgm3)
-    if difference is None:
-        return None
-    worst = int(np.argmax(difference))
-    if not difference[worst] > FORCE_CHECK_LIMIT:
-        return None
-    return (f"captive: the force of {lay.part_names[worst]} differs from its free-stream force "
-            f"by {100.0 * difference[worst]:.2f} % of the sum of the part forces (limit "
-            f"{100.0 * FORCE_CHECK_LIMIT:g} %)")
 
 
 def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator:
@@ -319,9 +280,8 @@ class Simulator:
     def captive(self, case: Captive | Mapping[Quantity, float]) -> Result:
         """The settled loads of `case` (module docstring). A mapping of flight quantities is a
         `Captive` case with no angles. A rotation rate gives the health line
-        `"captive: rotation rate with a straight wake"`. Two or more lifting parts with no
-        rotation rate get the force check (`force_check`, design 19.19, decision 2): its line,
-        if any, comes after the lines before it."""
+        `"captive: rotation rate with a straight wake"`. There is no health line from the force
+        check (design 19.21; `force_check_differences` is a diagnostic for the record only)."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
@@ -334,9 +294,6 @@ class Simulator:
         geometry, gamma, wake, out = captive_solve(lay, self._config, nu, angles, self._span_m)
         elapsed = time.perf_counter() - start
         health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
-        check = force_check(lay, geometry, gamma, nu, out.part_wrench, self._config.density_kgm3)
-        if check is not None:
-            health = (*health, check)
         return Result(
             time_s=None,
             total_wrench_body=out.total_wrench,

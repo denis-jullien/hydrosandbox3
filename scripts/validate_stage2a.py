@@ -44,7 +44,6 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.mesh.plan import STRUT_LEAST_STRIPS, TIP_INSET
 from hydrosandbox.sim.simulator import (
-    FORCE_CHECK_LIMIT,
     WAKE_SPANS,
     captive_solve,
     default_wake_length_m,
@@ -276,12 +275,12 @@ case of 12a and 12b runs in the three variants of `JUNCTION_VARIANTS`: `JUNCTION
 default (`wake_core` 1: the wake core and the junction core); `JUNCTION_WAKE_CORE_ONLY`, the
 wake core with no junction core (no public setting: `_captive_parts` with `junction_core` 0);
 `JUNCTION_NO_CORE`, `wake_core` 0 (neither). Each case of 12a and 12b also records the force
-check of the simulator (design 19.19, decision 2): the largest part difference of
-`force_check_differences`. 12c: the reference boat at sway 0.5 m/s, `JUNCTION_RULE_C`, with
-`least_strips` `JUNCTION_STRUT_STRIPS` on the two struts. 12d: the wing of design 19.19, measure 1
-(the wing ends at the y of `TIP_PLATE_WING_Y_M`) between two tip plates with sections at the z of
-`TIP_PLATE_Z_M` (`tip_plates`), with the
-strips of `TIP_PLATE_STRIPS` (wing, each plate), in the variants `TIP_PLATE_VARIANTS`, and the wing
+check (design 19.19, decision 2; a diagnostic with no limit and no health line, design 19.21):
+the largest part difference of `force_check_differences`. 12c: the reference boat at sway 0.5
+m/s, `JUNCTION_RULE_C`, with `least_strips` `JUNCTION_STRUT_STRIPS` on the two struts. 12d:
+the wing of design 19.19, measure 1 (the wing ends at the y of `TIP_PLATE_WING_Y_M`) between
+two tip plates with sections at the z of `TIP_PLATE_Z_M` (`tip_plates`), with the strips of
+`TIP_PLATE_STRIPS` (wing, each plate), in the variants `TIP_PLATE_VARIANTS`, and the wing
 alone with `LONE_WING_STRIPS` strips (`lone_wing`; one part, so no junction core), captive at
 surge `TIP_PLATE_SURGE_MS` and heave `TIP_PLATE_HEAVE_MS`. The page compares the drag over the
 lift squared, against that of the wing alone, with `1 / (1 + k h / b)`, `k` = `HOERNER_K`
@@ -1240,7 +1239,7 @@ def record_settings() -> dict[str, Any]:
         "lone_wing_strips": LONE_WING_STRIPS, "tip_plate_variants": list(TIP_PLATE_VARIANTS),
         "tip_plate_surge_ms": TIP_PLATE_SURGE_MS, "tip_plate_heave_ms": TIP_PLATE_HEAVE_MS,
         "tip_plate_wing_y_m": list(TIP_PLATE_WING_Y_M), "tip_plate_z_m": list(TIP_PLATE_Z_M),
-        "hoerner_k": HOERNER_K, "force_check_limit": FORCE_CHECK_LIMIT,
+        "hoerner_k": HOERNER_K,
     }
 
 
@@ -2058,25 +2057,18 @@ def _check_cell(case: dict[str, Any]) -> str:
     return f"{100.0 * check['difference']:.2f} % ({check['part'].replace('_', ' ')})"
 
 
-def _check_lines(cases: dict[str, dict[str, Any]]) -> str:
-    """Item 12: the names of the cases of `cases` (by name) with a force check above
-    `FORCE_CHECK_LIMIT` (a health line of `Simulator.captive`), or "none"."""
-    above = [name for name, case in cases.items()
-             if case["force_check"] is not None
-             and case["force_check"]["difference"] > FORCE_CHECK_LIMIT]
-    return ", ".join(above) if above else "none"
-
-
 _CHECK_TEXT = (
     "The force check (design 19.19, decision 2; `force_check_differences` of the simulator): "
     "for each lifting part, the size of the difference between its near-field force across the "
     "flow and its free-stream force (`katz1991` §3.11, Eq. 3.113, summed over the strips as in "
     "§8.1.3, Eq. 8.19, on the circulation of the trailing edge), over the sum of the sizes of "
     "the free-stream forces of the parts. The "
-    "column gives the largest part difference. Above the limit of "
-    f"{100.0 * FORCE_CHECK_LIMIT:g} % (no source) `Simulator.captive` gives a health line. The "
-    "check is not exact for a part (the velocity that the other parts induce along the flow "
-    "changes the force of a part).")
+    "column gives the largest part difference. The value is a diagnostic (design 19.21): it "
+    "is not a load and not a test of a junction, no limit goes with it, and `Simulator.captive` "
+    "gives no health line from it. The check is not exact for a part: the velocity that the "
+    "other parts induce along the flow changes the force of a part. In part the difference is a "
+    "real mutual force between two parts, so the value increases with the load and with a "
+    "smaller distance between two parts (design 19.20).")
 
 
 def _junction_tee_section(item: dict[str, Any]) -> list[str]:
@@ -2171,10 +2163,6 @@ def _junction_tee_section(item: dict[str, Any]) -> list[str]:
         return " | ".join(_check_percent(tee_cases[shape][g][variant][sway])
                           for variant in JUNCTION_VARIANTS)
 
-    def lines_of(variant: str) -> str:
-        return _check_lines({f"{_tee_label(shape)} ({g} mm)": tee_cases[shape][g][variant][sway]
-                             for shape in shapes for g in gaps_of(shape)})
-
     unequal = "unequal"
     unequal_text = "; ".join(
         f"{'no gap' if float(g) == 0.0 else g + ' mm'} "
@@ -2218,9 +2206,7 @@ def _junction_tee_section(item: dict[str, Any]) -> list[str]:
                      for shape in ("flat", unequal) for g in gaps_of(shape))
          + ". Over all shapes and gaps: rule C " + check_range(JUNCTION_RULE_C)
          + "; no junction core " + check_range(JUNCTION_WAKE_CORE_ONLY) + "; `wake_core` 0 "
-         + check_range(JUNCTION_NO_CORE) + ". Cases with the health line: rule C "
-         + lines_of(JUNCTION_RULE_C) + "; no junction core " + lines_of(JUNCTION_WAKE_CORE_ONLY)
-         + "; `wake_core` 0 " + lines_of(JUNCTION_NO_CORE) + "."),
+         + check_range(JUNCTION_NO_CORE) + "."),
         "",
         ("Flat T: with no gap and rule C the change of the foil Fz with the sway is "
          f"{change:+.3f} N. With a gap of " + " and ".join(f"{gap} mm" for gap in with_gap)
@@ -2358,11 +2344,7 @@ def _junction_boat_section(item: dict[str, Any]) -> list[str]:
          + "; ".join(f"{plan_name} plan {s} m/s " + " | ".join(
              _check_percent(boat[plan_name][v][s]) for v in JUNCTION_VARIANTS)
              for plan_name in ("default", "fine") for s in sways[1:])
-         + ". Cases with the health line: "
-         + "; ".join(f"{_JUNCTION_LABELS[v]} " + _check_lines(
-             {f"{plan_name} plan {s} m/s": boat[plan_name][v][s]
-              for plan_name in ("default", "fine") for s in sways})
-             for v in JUNCTION_VARIANTS) + "."),
+         + "."),
         "",
     ]
 

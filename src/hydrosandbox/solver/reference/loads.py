@@ -27,8 +27,9 @@ does not change.
 The free-stream force of a part (`free_stream_force`; `katz1991` §3.11, Eq. 3.113, summed over
 the strips as in §8.1.3, Eq. 8.19: the Kutta-Joukowski force of the free stream on the
 circulation of the trailing edge) is not a load:
-the force check of a captive case compares it with the near-field force of the part (design
-19.19, decision 2).
+the force check compares it with the near-field force of the part (design 19.19, decision 2).
+The force check is a diagnostic value for the record of stage 2a, with no limit and no health
+line (design 19.21).
 
 Moments are about the body origin. All forces and moments are in body axes.
 """
@@ -252,8 +253,8 @@ def free_stream_force(
     trailing-edge nodes `geometry.te_nodes`). It is the Kutta-Joukowski force of the free
     stream on the circulation that each strip sheds (`katz1991` §3.11, Eq. 3.113, `F = rho
     Q_inf x Gamma` for a unit width, summed over the span as in §8.1.3, Eq. 8.19, `L = rho
-    Q_inf int Gamma(y) dy`); it has no part along `U`. It is not a load: the force check of a
-    captive case uses it (design 19.19, decision 2).
+    Q_inf int Gamma(y) dy`); it has no part along `U`. It is not a load: the force check
+    (`sim.simulator.force_check_differences`, a diagnostic for the record: design 19.21) uses it.
     """
     strength = np.asarray(gamma, dtype=np.float64)[layout.te_ring]
     side = geometry.te_nodes[:, 1] - geometry.te_nodes[:, 0]

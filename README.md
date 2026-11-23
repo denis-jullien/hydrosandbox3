@@ -138,44 +138,43 @@ a bound segment) and gives two remedies with a source that were not weighed agai
 are the flat T with no gap, where the foot segments are on the junction segments of the foil and
 the lattice gives no velocity from one on the other, and the end-plate value of record item 12d.
 
-The force check (design 19.19, decision 2; scale and line text: design 19.20, correction 1). After
-the loads of a captive case with two or more lifting parts and no rotation rate, the simulator
-compares, for each lifting part, its force across the flow with its free-stream force: the
-Kutta-Joukowski force of the free stream on the circulation of its trailing edge (`katz1991` §3.11,
-Eq. 3.113, `F = rho Q_inf x Gamma` for a unit width, summed over the strips as in §8.1.3, Eq. 8.19).
-The difference of a part is divided by the sum over the parts of the sizes of their free-stream
-forces (this scale has no source; the size of the sum is not used, because the forces of the parts
-can cancel). When the largest difference is above 1 % (no source), the result has the health line
-`"captive: the force of <part> differs from its free-stream force by <x.xx> % of the sum of the part
-forces (limit 1 %)"`. The check is a health line, not a load, and it does not change a value. It is
-not exact for a part: the velocity that the other parts induce along the flow changes the force of a
+The force check (design 19.19, decision 2; scale: design 19.20, correction 1; rule: design 19.21)
+is a diagnostic value for the record only. A captive case gets no health line from it, and no limit
+goes with it: `Simulator.captive` does not compute it. The record script (item 12) calls
+`force_check_differences` after the loads of a captive solve with two or more lifting parts and no
+rotation rate. For each lifting part it compares the force of the part across the flow with its
+free-stream force: the Kutta-Joukowski force of the free stream on the circulation of its trailing
+edge (`katz1991` §3.11, Eq. 3.113, `F = rho Q_inf x Gamma` for a unit width, summed over the strips
+as in §8.1.3, Eq. 8.19). The difference of a part is divided by the sum over the parts of the sizes
+of their free-stream forces (this scale has no source; the size of the sum is not used, because the
+forces of the parts can cancel). The record keeps the largest part difference of each case of item
+12. The value is not a load and not a test of a junction, and it does not change a value. It is not
+exact for a part: the velocity that the other parts induce along the flow changes the force of a
 part. This difference is a real mutual force between two parts, it goes as the product of their
-circulations, and the scale goes as their sum: so the percent increases with the load, and the limit
-of 1 % holds at the load level of record item 12 only (heave up to 0.42 m/s, sway up to 0.5 m/s);
-the percent also depends on the distance between two parts. At
-that level a false force pair at a junction gives a line: with no junction core the flat T with a
-gap of 2 mm gives 9.51 % (foil) and the reference boat with a sway of 0.5 m/s gives 6.69 % (front
-foil); with the core they give 0.22 % and 0.49 % (record items 12a and 12b). At larger loads sound
-cases get the line, and a false pair can stay below the limit (not in the record; the probes of the
-final review, `~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and
-`probe_check.log`): the MiniPOC (saved plan, rule C) at an incidence of 5 and 8 degrees with a sway
-of 1 m/s gives 1.01 % and 1.43 %, at 2 degrees with flaps of 0.25 rad and a sway of 1 m/s 1.49 %;
-the reference boat with flaps of 0.3 rad and a sway of 1 m/s 1.12 %; two foils one chord apart with
-no junction, heave 0.42 and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false
-pair is there) at 5 degrees with a sway of 0.5 m/s gives 0.79 %, no line; on the MiniPOC the values
-with rule C (0.09 % to 1.49 %) and with no junction core (0.79 % to 3.94 %) overlap. So a line at a
-large incidence with a large sway is not by itself a defect. On the flat T and on the reference
-boat the check is a clear signal for `wake_core` 0 with a gap. On the MiniPOC it is not: with
-`wake_core` 0 and a sway of 0.5 m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is
-the value of a sound case at 5 degrees with a sway of 1 m/s (not in the record;
+circulations, and the scale goes as their sum: so the percent increases with the load, and it also
+increases when the distance between two parts is smaller. At the load level of record item 12
+(heave up to 0.42 m/s, sway up to 0.5 m/s) a false force pair at a junction gives a large value:
+with no junction core the flat T with a gap of 2 mm gives 9.51 % (foil) and the reference boat with
+a sway of 0.5 m/s gives 6.69 % (front foil); with the core they give 0.22 % and 0.49 % (record items
+12a and 12b). At larger loads sound cases reach 1.0 % to 1.5 %, and a false pair can give less (not
+in the record; the probes of the final review,
+`~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and `probe_check.log`): the
+MiniPOC (saved plan, rule C) at an incidence of 5 and 8 degrees with a sway of 1 m/s gives 1.01 %
+and 1.43 %, at 2 degrees with flaps of 0.25 rad and a sway of 1 m/s 1.49 %; the reference boat with
+flaps of 0.3 rad and a sway of 1 m/s 1.12 %; two foils one chord apart with no junction, heave 0.42
+and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false pair is there) at 5
+degrees with a sway of 0.5 m/s gives 0.79 %; on the MiniPOC the values with rule C (0.09 % to
+1.49 %) and with no junction core (0.79 % to 3.94 %) overlap. So a large value at a large incidence
+with a large sway is not by itself a defect. On the flat T and on the reference boat the value is a
+clear signal for `wake_core` 0 with a gap. On the MiniPOC it is not: with `wake_core` 0 and a sway of
+0.5 m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is the value of a sound case at
+5 degrees with a sway of 1 m/s (not in the record;
 `~/claude-scratch/2026-11-23/narrow-core/final-rereview/probe_wake0.log`). It is a weak signal for
-the limit of rule C on a fine mesh (see the limits). It
-does not see the error of chordwise nodes that are not in line at a junction with no gap (design
-19.18): the T cases of record item 12a with no gap and no junction core give 0.20 % to 0.86 %, below
-the limit. `hs.Lattice(wake_core=0.0)` turns off the two cores, so a captive case of two or more
-parts can then get the line (the flat T with a gap of 2 mm: 9.76 %, record item 12a). There is no
-check for one lifting part, for a rotation rate, or when each part has a free-stream force of zero
-(symmetric sections at incidence 0). What the line is for is a decision of Denis (design 19.20).
+the limit of rule C on a fine mesh (see the limits). It does not see the error of chordwise nodes
+that are not in line at a junction with no gap (design 19.18): the T cases of record item 12a with
+no gap and no junction core give 0.20 % to 0.86 %. There is no value for one lifting part, for a
+rotation rate, or when each part has a free-stream force of zero (symmetric sections at incidence
+0).
 
 ```python
 import hydrosandbox as hs
@@ -293,9 +292,9 @@ What stage 2a is and is not:
     with a sway of 0.5 m/s is -5.783 N with the core and -12.867 N with no junction core (record
     item 12b). The difference is read as the removal of this error. It is not checked: the boat
     has no case with no gap, and its value with the core is not converged (-12.309 N with 64
-    strips on the foils and 32 on the struts). The force check is a weak signal of this limit:
-    with these strips and a sway of 0.5 m/s the largest part difference is 0.76 % (front strut,
-    below the limit of 1 %; record item 12b); with a sway of 1.0 m/s it is 1.60 % (front foil),
+    strips on the foils and 32 on the struts). The value of the force check is a weak signal
+    of this limit: with these strips and a sway of 0.5 m/s the largest part difference is 0.76 %
+    (front strut; record item 12b); with a sway of 1.0 m/s it is 1.60 % (front foil),
     and the flat T with a gap of 2 mm at 64 / 32 strips gives 0.97 % with a false strut Fz of
     +4.4 N (not in the record; the final review, `probe_craft.log` and `probe_fine_tee.log` in
     `~/claude-scratch/2026-11-23/narrow-core/final-review/`).

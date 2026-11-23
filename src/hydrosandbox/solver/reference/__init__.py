@@ -17,7 +17,8 @@ must give the same values.
 |                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |
 
 `march.march` runs the six phases at each time step. `loads.free_stream_force` is not a phase:
-it gives the free-stream force of the force check of a captive case (design 19.19, decision 2).
+it gives the free-stream force of the force check (design 19.19, decision 2), a diagnostic
+value for the record of stage 2a with no limit and no health line (design 19.21).
 """
 
 from hydrosandbox.solver.reference.kernels import (
