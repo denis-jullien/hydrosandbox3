@@ -115,9 +115,11 @@ this change has no `wake_core` and reads as 1.0 (format 1, no message).
 The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the
 foot of a strut and the junction line of its foil as two lines. When there is a gap between them,
 the bound rings of each part induce a velocity at the load points of the other part, and the force
-of each part on the other goes as 1 / gap. On the flat T of design 19.17 (record item 12a, sway 0.5
-m/s, with no junction core) the strut Fz is +104.43 N at a gap of 1 mm and +49.96 N at 2 mm, and the
-foil gets the opposite force. The rule: at the middle (the load point) of a chordwise bound segment,
+of each part on the other goes as 1 / gap. On the flat T of design 19.17 (sway 0.5 m/s, with no
+junction core) the strut Fz was +104.43 N at a gap of 1 mm and +49.96 N at 2 mm, and the foil got
+the opposite force (record item 12a before the foot snap). The foot snap (design 19.23, rule F,
+below) now closes the gap of a junction end: the T with a gap has the mesh and the loads of the T
+with no gap (record item 12a). The rule: at the middle (the load point) of a chordwise bound segment,
 a bound segment of a ring of another lifting part has the solid-body core of the wake core. At the
 load point of a leading (spanwise) segment no bound segment has a core. The radius of a segment is
 `delta_v / 2` times the size of its ring across the segment (the mean length of its two neighbour
@@ -125,7 +127,8 @@ segments). A line that two rings of one part share takes the smaller value, and 
 of a trailing-edge ring gets 0. The radius of a pair is the smaller of the radii of its two
 segments, so the two forces of a pair get the same reduction. The junction core acts at the load
 points only: the collocation points do not get it, so the circulation does not change. With a
-gap of 2 mm the strut Fz is +0.290 N with the core, and -0.026 N with no gap (record item 12a).
+gap of 2 mm the strut Fz was +0.290 N with the core before the foot snap, and it is -0.026 N with
+no gap and now with the gap (record item 12a).
 The core at the leading segments too (the rule of design 19.17) removed the thrust that the tip
 vortex of a wing gives to a tip plate: on a wing between two tip plates (record item 12d) the
 drag over the lift squared, against that of the wing alone, is 0.6113, 0.6148 and 0.6164 at 16 /
@@ -157,9 +160,11 @@ part. This difference is a real mutual force between two parts, it goes as the p
 circulations, and the scale goes as their sum: so the percent increases with the load, and it also
 increases when the distance between two parts is smaller. At the load level of record item 12
 (heave up to 0.42 m/s, sway up to 0.5 m/s) a false force pair at a junction gives a large value:
-with no junction core the flat T with a gap of 2 mm gives 9.51 % (foil) and the reference boat with
-a sway of 0.5 m/s gives 6.69 % (front foil); with the core they give 0.22 % and 0.49 % (record items
-12a and 12b). At larger loads sound cases reach 1.0 % to 1.95 %, and a false pair can give less
+with no junction core the reference boat with a sway of 0.5 m/s gives 1036.25 % (front foil: the
+foot of the front strut, snapped onto the cambered foil, is a fraction of a millimetre from the
+junction segments of the foil; before the foot snap 6.69 %), and the flat T with a gap of 2 mm
+gave 9.51 % (foil) before the snap and gives 0.21 % (strut) now (the snap closes the gap); with
+the core they give 0.50 % and 0.22 % (record items 12a and 12b). At larger loads sound cases reach 1.0 % to 1.95 %, and a false pair can give less
 than these sound cases (not in the record; the probes of the final review,
 `~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and `probe_check.log`): the
 MiniPOC (saved plan, rule C) at an incidence of 5 and 8 degrees with a sway of 1 m/s gives 1.01 %
@@ -168,8 +173,9 @@ flaps of 0.3 rad and a sway of 1 m/s 1.12 %; two foils one chord apart with no j
 and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false pair is there) at 5
 degrees with a sway of 0.5 m/s gives 0.79 %; on the MiniPOC the values with rule C (0.09 % to
 1.49 %) and with no junction core (0.79 % to 3.94 %) overlap. So a large value at a large incidence
-with a large sway is not by itself a defect. On the flat T and on the reference boat the value is a
-clear signal for `wake_core` 0 with a gap. On the MiniPOC it is not: with `wake_core` 0 and a sway
+with a large sway is not by itself a defect. On the reference boat the value is a clear signal for
+`wake_core` 0 with a snapped foot (and on the flat T it was one for `wake_core` 0 with a gap,
+before the foot snap). On the MiniPOC it is not: with `wake_core` 0 and a sway
 of 0.5 m/s it gives 1.12 % at 2 degrees and 1.01 % at 5 degrees, which is the value of a sound case
 at 5 degrees with a sway of 1 m/s (not in the record;
 `~/claude-scratch/2026-11-23/narrow-core/final-rereview/probe_wake0.log`). It is a weak signal for
@@ -253,9 +259,9 @@ What stage 2a is and is not:
   make their trailing vortex lines coincide when they lie in the same plane; the strip layout
   does not do this (design 19.14).
 - The MiniPOC elevators (span 0.27 m) see the wake of the front foil with 4 of its strips (64.9 mm).
-  Their load at the saved plan is -11.29 N each (record item 6), and -11.65, -12.32 and -12.59 N
-  with strips 2, 4 and 8 times finer (not in the record, design 19.18): the saved plan is 10 %
-  below. This is a result of the mesh of the front foil (design 19.17, measure 6): a larger
+  Their load at the saved plan is -11.32 N each (record item 6), and -11.65, -12.32 and -12.59 N
+  with strips 2, 4 and 8 times finer (not in the record, design 19.18, before the foot snap): the
+  saved plan is 10 % below. This is a result of the mesh of the front foil (design 19.17, measure 6): a larger
   `least_strips` on the front foil lowers the difference. The default does not change.
 - The wake of a part has no core on its own points. With strips of two widths on one part (the
   MiniPOC front foil: 6.8 mm end strips next to 64.9 mm) a collocation point of a narrow strip is
@@ -269,15 +275,17 @@ What stage 2a is and is not:
 - The junction of a strut and a foil has the junction core (above) and no other model. The
   limits of design 19.17:
   - The junction core needs a gap that is small against the pair radius: the part of the pair
-    force that stays goes as (gap / radius) squared. On the flat T (pair radius 24.24 mm) the
-    part that stays is 0.00158 at 1 mm and 0.00633 at 2 mm, and (gap / radius) squared is
-    0.00170 and 0.00681 (record item 12a). On the reference boat the front strut ends 1.00 mm to
-    4.60 mm above the middles of the foil segments on the junction line. At a sway of 0.5 m/s
-    its Fz is +0.223 N with the core and +70.859 N with no junction core at the default plan
-    (pair radius 24.26 mm), and +3.796 N and +58.629 N with 64 strips on the foils and 32 on the
-    struts (6.21 mm; record item 12b). The remedy is in the mesh (the foot of a strut on the
-    mean surface of the foil), with the junction gate that measures from the definition (design
-    19.12). It is not done.
+    force that stays goes as (gap / radius) squared (on the flat T before the foot snap, pair
+    radius 24.24 mm: 0.00158 at 1 mm and 0.00633 at 2 mm, against 0.00170 and 0.00681). The
+    foot snap (design 19.23, rule F; above) now moves the foot of a junction end onto the
+    lattice of the other part, so the mesh has no gap there. The front strut of the reference
+    boat is defined 1.00 mm to 4.60 mm above the middles of the foil segments on the junction
+    line; its foot moves down by 4.34 mm at most. At a sway of 0.5 m/s its Fz is +0.013 N with
+    the core at the default plan and -0.106 N with 64 strips on the foils and 32 on the struts
+    (before the snap +0.223 N and +3.796 N; record item 12b). With no junction core the snapped
+    foot is a fraction of a millimetre from the junction segments of the cambered foil: the
+    front strut Fz is -224.573 N and the front foil Fz -12844.566 N at the default plan (before
+    the snap +70.859 N and -679.415 N). The snap needs the core (design 19.23).
   - The sum of the strut Fz and the foil Fz. On the flat T its change with the sway differs
     between the core and no junction core by at most 0.059 N (record item 12a): there the
     chordwise nodes of the strut foot and of the foil junction line are in line. Record item 12a
@@ -289,17 +297,18 @@ What stage 2a is and is not:
     line of a segment gets no velocity from it): the error of the code before the core comes
     from the bound segments of the other part that end on the junction line near a load point
     (design 19.18; `walree1999` §5.2 names the effect, "some waviness" of the velocity near a
-    lattice, not the remedy). With a gap of 2 mm the core keeps the change of the sum within
-    0.283 N of the value with no gap at the same place; no junction core moves it by up to
-    9.464 N. On the reference boat the change of the sum of the front foil and front strut Fz
-    with a sway of 0.5 m/s is -5.783 N with the core and -12.867 N with no junction core (record
-    item 12b). The difference is read as the removal of this error. It is not checked: the boat
-    has no case with no gap, and its value with the core is not converged (-12.309 N with 64
-    strips on the foils and 32 on the struts). The value of the force check is a weak signal
-    of this limit: with these strips and a sway of 0.5 m/s the largest part difference is 0.76 %
-    (front strut; record item 12b); with a sway of 1.0 m/s it is 1.60 % (front foil),
-    and the flat T with a gap of 2 mm at 64 / 32 strips gives 0.97 % with a false strut Fz of
-    +4.4 N (not in the record; the final review, `probe_craft.log` and `probe_fine_tee.log` in
+    lattice, not the remedy). With a gap of 2 mm the foot snap gives the mesh of no gap, so the
+    change of the sum is that of no gap at the same place (before the snap the core kept it
+    within 0.283 N of that value and no junction core moved it by up to 9.464 N). On the
+    reference boat the change of the sum of the front foil and front strut Fz with a sway of
+    0.5 m/s is -5.787 N with the core at the default plan and -4.045 N with 64 strips on the
+    foils and 32 on the struts (record item 12b; before the snap -5.783 N and -12.309 N, and
+    -12.867 N with no junction core at the default plan). The value of the force check is a
+    weak signal of this limit: with the finer strips and a sway of 0.5 m/s the largest part
+    difference is 0.80 % (front strut; record item 12b; 0.76 % before the snap); before the
+    snap, with a sway of 1.0 m/s it was 1.60 % (front foil), and the flat T with a gap of 2 mm
+    at 64 / 32 strips gave 0.97 % with a false strut Fz of +4.4 N (not in the record; the final
+    review, `probe_craft.log` and `probe_fine_tee.log` in
     `~/claude-scratch/2026-11-23/narrow-core/final-review/`).
   - The rule of design 19.17 also acted on pairs that are not at the junction line when the
     rings are small (on the flat T with no gap it moved the sum by 0.63 N at 64 strips). At
@@ -310,17 +319,17 @@ What stage 2a is and is not:
   - The change of the lift of a T-foil with the sway is a second-order effect (-6.549 N on
     224.9 N on the flat T, record item 12a) that converges slowly in the strip count when the
     strut chord is not the foil chord (design 19.17; not in the record). No reference value is
-    known. On the reference boat the front foil Fz changes by -6.006 N at the default plan and by
-    -16.105 N with the finer plan (record item 12b).
+    known. On the reference boat the front foil Fz changes by -5.800 N at the default plan and by
+    -3.939 N with the finer plan (record item 12b; before the foot snap -6.006 N and -16.105 N).
   - The side force of a strut against its strip count (record item 12c, reference boat, sway 0.5
-    m/s): the front strut Fy is -301.86, -305.26, -303.70 and -301.27 N with 4, 8, 16 and 32
-    strips on the two struts, the rudder Fy -187.74, -192.91, -195.98 and -197.61 N. At the
-    default of 8 strips (rule B) the front strut is +1.32 % and the rudder -2.38 % from the value
-    at 32 strips. With 32 strips the side force of a strut is its value with no junction core:
+    m/s): the front strut Fy is -305.96, -311.30, -312.74 and -312.96 N with 4, 8, 16 and 32
+    strips on the two struts, the rudder Fy -187.29, -191.72, -194.36 and -196.30 N. At the
+    default of 8 strips (rule B) the front strut is -0.53 % and the rudder -2.33 % from the value
+    at 32 strips (before the foot snap +1.32 % and -2.38 %). With 32 strips the side force of a strut is its value with no junction core:
     the side force comes from the leading segments, which have no junction core (design 19.20).
     On the
-    MiniPOC the rudder side force is 39.71 N (record item 6) and 38.67 N with all strips 8 times
-    finer (not in the record, design 19.18). It was 48.49 N in the record of design 19.16, with
+    MiniPOC the rudder side force is 39.73 N (record item 6) and 38.67 N with all strips 8 times
+    finer (not in the record, design 19.18, before the foot snap). It was 48.49 N in the record of design 19.16, with
     3 strips on the rudder (design 19.17, measure 5).
   - The wake core acts at a junction too, in two directions: the wake line of a strut foot is in
     the core of the foil points near it, and the wake line of the foil is in the core of the
@@ -389,7 +398,24 @@ strut 8 (design 19.17, rules A and B). The free tip width is at free ends only (
 of a part is a junction end when its end station touches the mean surface of another lifting
 part (not farther than `JUNCTION_FRACTION` times the chord of its end section). A junction end
 gets no free tip width and no short end rule, so the foot of a strut stays at its section and
-the gate `junction_clearance` sees it. A strut on a foil is one half of a foil with its image in
+the gate `junction_clearance` sees it. The foot snap (design 19.23, rule F; the weld, the rows
+that move with the end and the ring nodes of the end row are rulings of the plan of the junction
+wake): each node of a junction end moves along the span of its node line onto the lattice of the
+other part (the triangles of its node grid as built), when the move is not more than
+`JUNCTION_FRACTION` of the end chord, and then onto the nearest node line of the other part when
+that line is not farther than the same limit (the weld). A node with no lattice under it (a
+strut that ends behind the trailing edge of the foil) gets the move of the nearest node that has
+one. The rows from the nearest hard point of the strip layout to the end move with the end in
+proportion to `eta`, so the strips keep one width. The ring nodes and the collocation points are
+made again from the moved nodes; then the ring nodes of the end row, except the one aft of the
+trailing edge, also go onto the lattice of the other part, so a ring edge of the foot ends on
+it. The normals stay. The gates see the moved lattice. `Mesh.junctions` holds a record of each
+welded junction end (the part, the end, the other part, the node line and the largest move),
+and `Mesh.junction_notes` tells each junction end that has no record and why (no lattice under
+it, the other part on another frame, or beside the node lines). The front strut foot of the
+reference boat moves 4.34 mm at most, the front strut feet of the MiniPOC 0.71 mm (default
+plans). The limit and the weld have no source; the reason is design 19.23, causes 2 and 3
+(`willis2006` §4.1: the wake must align with the body discretization exactly). A strut on a foil is one half of a foil with its image in
 that foil, so it gets half the strips of a foil (rule B; the reading "one half" is of design
 19.17, and the two rules wait for a decision of Denis). The value 8 has a source for a
 rectangular part with 4 chordwise rings: `walree1999` §3.2, conclusions, "If 4 chordwise (N)
@@ -415,7 +441,7 @@ times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is 
 uncambered foil alone, not a property of a craft. On the kitefoil the differences between the
 four meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do
 not, with the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved
-plan is +2.5 % from the value with strips 8 times finer (68.67 against 66.99 N m). A mesh plan
+plan is +2.6 % from the value with strips 8 times finer (68.62 against 66.87 N m). A mesh plan
 document written before design 19.13 has no `least_strips`, and each part then gets 16, also a
 strut (`for_vessel` now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now)
 and the kitefoil plan as 230 (195), all gates pass, with the same plan id (not in the record,

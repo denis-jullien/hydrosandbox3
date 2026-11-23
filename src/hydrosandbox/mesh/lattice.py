@@ -202,13 +202,7 @@ def lattice(
     x_over_c, hinge_index = _chordwise(part, plan, flaps)
     eta, left_out = _spanwise(part, plan, flaps, junctions, junction_ends)
     nodes, upper = mean_surface(part, eta, x_over_c)
-
-    along = np.diff(nodes, axis=1)
-    ring_nodes = nodes.copy()
-    ring_nodes[:, :-1] += 0.25 * along
-    ring_nodes[:, -1] += 0.25 * along[:, -1]
-    three_quarter = nodes[:, :-1] + 0.75 * along
-    collocation = 0.5 * (three_quarter[:-1] + three_quarter[1:])
+    ring_nodes, collocation = rings_and_collocation(nodes)
 
     half = mean_surface(part, eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
     first = nodes[1:, 1:] - half[:-1]
@@ -237,6 +231,21 @@ def lattice(
         x_over_c=x_over_c,
         hinge_index=hinge_index,
     )
+
+
+def rings_and_collocation(
+    nodes: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The ring nodes and the collocation points of the panel corners `nodes` (n_span + 1,
+    n_chord + 1, 3), as `LatticeMesh` tells (`katz1991` §12.3): each node moved aft by a quarter
+    of its local panel chord, and the centre of the three-quarter-chord line of each panel."""
+    along = np.diff(nodes, axis=1)
+    ring_nodes = nodes.copy()
+    ring_nodes[:, :-1] += 0.25 * along
+    ring_nodes[:, -1] += 0.25 * along[:, -1]
+    three_quarter = nodes[:, :-1] + 0.75 * along
+    collocation = 0.5 * (three_quarter[:-1] + three_quarter[1:])
+    return ring_nodes, collocation
 
 
 def _chordwise(

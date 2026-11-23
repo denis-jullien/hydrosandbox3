@@ -7,6 +7,7 @@ import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
+from hydrosandbox.mesh.stations import mean_surface
 
 P = hs.reference_boat().parts
 
@@ -233,7 +234,9 @@ def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
         # k = 0, the smallest x of the airfoil) included.
         assert np.allclose(loops[[0, -1]], sections[[0, -1]], rtol=0.0, atol=1e-12), part.name
         inner = loops[first:first + lat.eta.size, 0]                          # the loops at the lattice stations
-        assert np.allclose(inner, lat.nodes[:, -1], atol=1e-9)
+        # The loft keeps the definition: the snap of design 19.23 (rule F) moves the lattice only.
+        defined = mean_surface(part, lat.eta, lat.x_over_c)[0]
+        assert np.allclose(inner, defined[:, -1], atol=1e-9)
 
 
 def test_a_tip_inset_below_the_same_eta_limit_moves_the_end_stations_onto_the_tips():

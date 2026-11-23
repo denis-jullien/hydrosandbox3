@@ -866,25 +866,33 @@ def _junction_body() -> hs.RigidBody:
 
 def tee(
     gap_m: float, *, foil_chord_m: float = CHORD_M, strut_chord_m: float = CHORD_M,
-    strut_x_m: float = 0.0,
+    strut_x_m: float = 0.0, foil_airfoil: str = "0012", strut_end_z_m: float | None = None,
+    strut_y_m: float = 0.0, foil_strips: int | None = None, strut_strips: int | None = None,
 ) -> tuple[hs.Vessel[TeeParts], hs.Mesh]:
     """Item 12a: a T-foil and its mesh (the flat T of design 19.17, measure 2, with the
-    defaults). Foil "foil": NACA 0012, chord `foil_chord_m`, leading edges at x = 0, span 0.8 m
-    at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m. Strut "strut": NACA 0012, chord
-    `strut_chord_m`, leading edges at x = `strut_x_m`, from z = 0 to z = 0.45 m - `gap_m`. The
-    plan of `hs.MeshPlan.for_vessel` (`BOAT_DT_S`, `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`) with
-    `chordwise` 4 on the two parts; `hs.mesh_unchecked`. The same T as `tests/helpers.py::tee`."""
+    defaults). Foil "foil": NACA `foil_airfoil`, chord `foil_chord_m`, leading edges at x = 0,
+    span 0.8 m at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m. Strut "strut": NACA 0012, chord
+    `strut_chord_m`, leading edges at x = `strut_x_m`, at y = `strut_y_m`, from z = 0 to z =
+    `strut_end_z_m` (None: 0.45 m - `gap_m`). The plan of `hs.MeshPlan.for_vessel` (`BOAT_DT_S`,
+    `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`) with `chordwise` 4 on the two parts and
+    `least_strips` `foil_strips` and `strut_strips` (None: the plan default);
+    `hs.mesh_unchecked`. The same T as `tests/helpers.py::tee`."""
     section = hs.Airfoil.naca4("0012")
+    foil_section = hs.Airfoil.naca4(foil_airfoil)
+    end_z_m = 0.45 - gap_m if strut_end_z_m is None else strut_end_z_m
     body = _junction_body()
-    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), foil_chord_m, section)
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), foil_chord_m, foil_section)
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=(
-        hs.Section((strut_x_m, 0.0, 0.0), strut_chord_m, section),
-        hs.Section((strut_x_m, 0.0, 0.45 - gap_m), strut_chord_m, section)))
+        hs.Section((strut_x_m, strut_y_m, 0.0), strut_chord_m, section),
+        hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, section)))
     vessel = hs.Vessel("tee", TeeParts(body, foil, strut))
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
                                   speed_range_ms=BOAT_SPEED_RANGE_MS)
-    plan = plan.with_(foil, chordwise=4).with_(strut, chordwise=4)
+    for part, strips in ((foil, foil_strips), (strut, strut_strips)):
+        plan = plan.with_(part, chordwise=4)
+        if strips is not None:
+            plan = plan.with_(part, least_strips=strips)
     return vessel, hs.mesh_unchecked(vessel, plan)
 
 
@@ -2115,7 +2123,10 @@ def _junction_tee_section(item: dict[str, Any]) -> list[str]:
     no_core_moves = max(abs(values("flat", gap, JUNCTION_RULE_C)["sum"]
                             - values("flat", gap, JUNCTION_NO_CORE)["sum"]) for gap in gaps)
     radius = {gap: _pair_radius(line["flat"][gap]) for gap in with_gap}
-    stays = {gap: (rule_c[gap]["strut_fz"] - reference["strut_fz"])
+    # The foot snap (design 19.23, rule F) closes a gap: then the pair force is 0 and the part
+    # of it that stays is not defined (None).
+    stays = {gap: None if plain[gap]["strut_fz"] == reference["strut_fz"]
+             else (rule_c[gap]["strut_fz"] - reference["strut_fz"])
              / (plain[gap]["strut_fz"] - reference["strut_fz"]) for gap in with_gap}
     squares = {gap: (float(gap) * 1e-3 / radius[gap]) ** 2 for gap in with_gap}
     first = line["flat"][gaps[0]]
@@ -2253,8 +2264,12 @@ def _junction_tee_section(item: dict[str, Any]) -> list[str]:
          + ", ".join(f"{_mm(radius[gap])} at a gap of {gap} mm" for gap in with_gap)
          + ". The part of the strut Fz with no junction core that stays with rule C (each less "
          "the value of no gap) is "
-         + " and ".join(f"{stays[gap]:.5f}" for gap in with_gap) + "; (gap / radius) squared is "
-         + " and ".join(f"{squares[gap]:.5f}" for gap in with_gap) + "."),
+         + " and ".join("not defined" if stays[gap] is None else f"{stays[gap]:.5f}"
+                        for gap in with_gap) + "; (gap / radius) squared is "
+         + " and ".join(f"{squares[gap]:.5f}" for gap in with_gap) + "."
+         + (" The foot snap of design 19.23 (rule F) closes the gap: the mesh of a T with a gap "
+            "is the mesh of no gap, so there is no pair force."
+            if any(value is None for value in stays.values()) else "")),
         "",
     ]
 

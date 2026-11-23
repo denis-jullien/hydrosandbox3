@@ -1,0 +1,210 @@
+# tests/mesh/test_junction_snap.py
+# Design 19.23, rule F, with the rulings R7 to R9 of the plan: the nodes of a junction end move
+# along the span direction of their node line onto the lattice of the other part and are welded
+# onto its nearest node line; the rows to the nearest hard point move with the end (one strip
+# width); the ring nodes of the end row go onto the other lattice; the mesh keeps a record of
+# each welded junction.
+from pathlib import Path
+from typing import NamedTuple
+
+import numpy as np
+import pytest
+from helpers import AF, BODY_PART, lone_wing, reference, tee
+
+import hydrosandbox as hs
+from hydrosandbox.mesh.junctions import (
+    JUNCTION_FRACTION,
+    Junction,
+    grid_triangles,
+    point_segment_distances,
+    point_triangle_distances,
+)
+from hydrosandbox.mesh.lattice import lattice, rings_and_collocation
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _on_lattice(points, other):
+    """The largest distance from `points` (n, 3) to the triangles of the node grid of `other`."""
+    triangles = grid_triangles(np.asarray(other.nodes))[0]
+    return float(point_triangle_distances(np.asarray(points), triangles)[1].min(axis=1).max())
+
+
+def _foot(mesh):
+    """The nodes of the last row (the foot) of the strut."""
+    return np.asarray(mesh.lattices["strut"].nodes[-1])
+
+
+def _line_at(lat, y_m):
+    """The span node index of `lat` whose nodes are all at y = `y_m`."""
+    found = [i for i in range(lat.nodes.shape[0]) if np.allclose(lat.nodes[i, :, 1], y_m,
+                                                                  atol=1e-12)]
+    assert len(found) == 1
+    return found[0]
+
+
+def test_flat_tee_gap_closes():
+    _, mesh = tee(0.002)
+    assert np.abs(_foot(mesh)[:, 2] - 0.45).max() <= 1e-12
+    line = _line_at(mesh.lattices["foil"], 0.0)
+    (record,) = mesh.junctions
+    assert (record.part, record.end, record.other, record.line) == ("strut", 1, "foil", line)
+    assert record.moved_m == pytest.approx(0.002)
+    assert mesh.junction_notes == ()
+
+
+def test_rows_to_the_hard_point_move_with_the_end_and_normals_stay():
+    # R8: the strut has no inner hard point, so row i moves by eta_i x the move of the end (the
+    # other end is the hard point at eta 0): the strips keep one width. R7: the ring nodes of the
+    # end row are on the foil lattice; the other ring nodes and the collocation points are made
+    # from the moved nodes.
+    vessel, mesh = tee(0.002)
+    snapped = mesh.lattices["strut"]
+    built = lattice(vessel.parts.strut, mesh.plan.of(vessel.parts.strut),
+                    junction_ends=(False, True))
+    share = np.asarray(built.eta)
+    np.testing.assert_allclose(snapped.nodes[..., 2] - built.nodes[..., 2],
+                               0.002 * share[:, None] * np.ones((1, built.nodes.shape[1])),
+                               rtol=0.0, atol=1e-15)
+    np.testing.assert_array_equal(snapped.nodes[..., :2], built.nodes[..., :2])
+    widths = np.diff(np.asarray(snapped.nodes[:, 0, 2]))
+    inner = widths[1:] if built.eta[0] > 0.0 else widths              # the free tip strip
+    assert inner.max() - inner.min() <= 1e-12                          # one strip width
+    rings, collocation = rings_and_collocation(np.asarray(snapped.nodes))
+    np.testing.assert_array_equal(snapped.ring_nodes[:-1], rings[:-1])
+    np.testing.assert_array_equal(snapped.collocation, collocation)
+    foot_rings = np.asarray(snapped.ring_nodes[-1])
+    assert _on_lattice(foot_rings[:-1], mesh.lattices["foil"]) <= 1e-12
+    assert foot_rings[-1, 0] < -0.1                                    # behind the foil
+    assert np.abs(foot_rings[:, 2] - 0.45).max() <= 1e-12              # the move of the nearest
+    np.testing.assert_array_equal(snapped.normals, built.normals)
+    np.testing.assert_array_equal(snapped.eta, built.eta)
+    np.testing.assert_array_equal(snapped.flap, built.flap)
+    assert np.abs(built.nodes[-1, :, 2] - 0.448).max() <= 1e-12
+
+
+def test_strut_behind_the_foil_keeps_a_straight_foot():
+    _, mesh = tee(0.002, strut_chord_m=0.13)
+    foot = _foot(mesh)
+    assert foot[:, 0].min() < -0.1                               # a node behind the foil
+    assert np.abs(foot[:, 2] - 0.45).max() <= 1e-12
+
+
+def test_cambered_foot_is_on_the_foil_lattice():
+    _, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_airfoil="4412",
+                  strut_end_z_m=0.444)
+    foot = _foot(mesh)
+    assert foot[:, 0].min() >= -0.14                             # the strut is over the foil
+    foil = mesh.lattices["foil"]
+    assert _on_lattice(foot, foil) <= 1e-12
+    rings = np.asarray(mesh.lattices["strut"].ring_nodes)
+    assert _on_lattice(rings[-1, :-1], foil) <= 1e-12            # R7
+    # The ring node aft of the trailing edge is on the line from the ring node before it
+    # through the trailing-edge node (the bound side of the trailing-edge ring ends there).
+    np.testing.assert_allclose(rings[-1, -1] - foot[-1], (foot[-1] - rings[-1, -2]) / 3.0,
+                               rtol=0.0, atol=1e-15)
+    assert np.abs(foot[:, 1]).max() <= 1e-12                     # on the foil node line at y 0
+    (record,) = mesh.junctions
+    assert (record.part, record.end, record.other) == ("strut", 1, "foil")
+    assert 0.0 < record.moved_m < 0.006
+
+
+def test_end_near_a_node_line_is_welded_onto_it():
+    # R9: 3 mm beside the foil node line at y 0, inside the limit of 0.05 x 0.1 m = 5 mm.
+    _, mesh = tee(0.0, strut_y_m=0.003)
+    assert JUNCTION_FRACTION == 0.05
+    (record,) = mesh.junctions
+    line = _line_at(mesh.lattices["foil"], 0.0)
+    assert (record.part, record.end, record.other, record.line) == ("strut", 1, "foil", line)
+    assert record.moved_m == pytest.approx(0.003)
+    assert np.abs(_foot(mesh)[:, 1]).max() <= 1e-12
+    assert mesh.junction_notes == ()
+
+
+def test_end_beside_a_node_line_gets_a_note():
+    _, mesh = tee(0.0, strut_y_m=0.008)
+    assert mesh.junctions == ()
+    (note,) = mesh.junction_notes
+    assert "beside the node lines of foil" in note
+    assert note == "strut end 1: beside the node lines of foil (8.000 mm), no wake rule"
+    assert np.abs(_foot(mesh)[:, 1] - 0.008).max() <= 1e-12     # no weld
+
+
+def test_end_over_the_free_tip_width_of_the_foil_gets_a_note():
+    # The foot touches the mean surface of the foil 8 mm inside its tip (the tip of the foil is
+    # not a junction end: 8 mm > 5 mm); the lattice of the foil ends a free tip width inside the
+    # tip, so no node of the foot has a lattice under it.
+    _, mesh = tee(0.002, strut_y_m=0.392)
+    assert float(np.max(mesh.lattices["foil"].nodes[..., 1])) < 0.392
+    assert mesh.junctions == ()
+    assert mesh.junction_notes == ("strut end 1: no lattice of another part under it",)
+    assert np.abs(_foot(mesh)[:, 2] - 0.448).max() <= 1e-12     # no move
+
+
+class _HingedTeeParts(NamedTuple):
+    body: hs.RigidBody
+    foil: hs.Foil
+    strut: hs.Strut
+    rake: hs.Servo
+
+
+def test_parts_on_two_frames_are_snapped_and_get_a_note():
+    rake = hs.Servo("rake", time_constant_s=0.05, limits_rad=(-0.2, 0.2))
+    frames = hs.FrameTree()
+    hinge = frames.revolute("hinge", at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
+                            angle=rake.angle)
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF)
+                                          for y_m in (-0.4, 0.0, 0.4)))
+    strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), 0.1, AF),
+                                        hs.Section((0.0, 0.0, 0.448), 0.1, AF)), frame=hinge)
+    vessel = hs.Vessel("hinged_tee", _HingedTeeParts(BODY_PART, foil, strut, rake),
+                       frames=frames)
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    mesh = hs.mesh_unchecked(vessel, plan)
+    assert np.abs(_foot(mesh)[:, 2] - 0.45).max() <= 1e-12
+    assert mesh.junctions == ()
+    assert mesh.junction_notes == ("strut end 1: foil is on another frame, no wake rule",)
+
+
+def test_reference_boat_records():
+    _, mesh = reference()                                        # hs.mesh: the gates pass
+    assert mesh.report.passed
+    found = [(j.part, j.end, j.other) for j in mesh.junctions]
+    assert found == [("front_strut", 1, "front_foil"), ("rudder", 1, "elevator")]
+    assert mesh.junction_notes == ()
+    for record in mesh.junctions:
+        other = mesh.lattices[record.other]
+        assert np.allclose(other.nodes[record.line, :, 1], 0.0, atol=1e-12)
+        assert 0.0 <= record.moved_m < 0.006
+    assert isinstance(mesh.junctions[0], Junction)
+
+
+def test_minipoc_front_struts_get_records():
+    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+    assert mesh.report.passed
+    found = {(j.part, j.end, j.other) for j in mesh.junctions}
+    assert found == {("front_strut_port", 1, "front_foil"), ("front_strut_stbd", 1, "front_foil"),
+                     ("rudder_port", 1, "elevator_port"), ("rudder_stbd", 1, "elevator_stbd")}
+    assert mesh.junction_notes == ()
+    for record in mesh.junctions:
+        # The foot nodes over the other part are on its node line; those behind its trailing
+        # edge have the move of the nearest one.
+        foot = np.asarray(mesh.lattices[record.part].nodes[-1])
+        line = np.asarray(mesh.lattices[record.other].nodes[record.line])
+        over = foot[point_triangle_distances(foot, grid_triangles(
+            np.asarray(mesh.lattices[record.other].nodes))[0])[1].min(axis=1) <= 1e-12]
+        assert len(over) >= 1, record                        # a rudder foot: 1 node
+        to_line = point_segment_distances(over, line[:-1], line[1:]).min(axis=1)
+        assert to_line.max() <= 1e-12, record
+
+
+def test_free_wing_has_no_record():
+    vessel, mesh = lone_wing(8)
+    assert mesh.junctions == ()
+    assert mesh.junction_notes == ()
+    wing = vessel.parts.wing
+    built = lattice(wing, mesh.plan.of(wing))
+    for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "flap"):
+        np.testing.assert_array_equal(getattr(mesh.of(wing), name), getattr(built, name))

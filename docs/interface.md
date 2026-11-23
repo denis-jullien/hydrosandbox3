@@ -83,7 +83,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(vessel_id: str, plan: MeshPlan, lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None)`
+- `class Mesh(vessel_id: str, plan: MeshPlan, lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...])`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`

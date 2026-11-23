@@ -463,25 +463,27 @@ def _tee_loads(gap_m, wake_core=1.0):
 
 def test_a_strut_on_a_foil_with_a_gap_gets_the_loads_of_the_conformal_junction():
     # The flat T of design 19.17, measure 2. With no gap the foot segments of the strut are on
-    # the junction segments of the foil (the reference). With a gap of 2 mm the junction core
-    # gives about the loads of no gap; with no core the pair force goes as 1 / gap.
-    for gap_m, foil_fz, strut_fz, strut_fy in ((0.0, -231.436, -0.026, -307.096),
-                                               (0.002, -231.580, 0.291, -301.971)):
+    # the junction segments of the foil (the reference). Design 19.23, rule F: a gap of 2 mm is
+    # closed by the foot snap, so the T with the gap gets the loads of no gap, with the junction
+    # core and with no core (before the snap: strut Fz +0.291 N with the core, above 40 N with
+    # no core, the pair force of design 19.17).
+    for gap_m in (0.0, 0.002):
         foil, strut = _tee_loads(gap_m)
-        assert foil[2] == pytest.approx(foil_fz, abs=0.05), gap_m
-        assert strut[2] == pytest.approx(strut_fz, abs=0.05), gap_m
-        assert strut[1] == pytest.approx(strut_fy, abs=0.05), gap_m
-    _, strut = _tee_loads(0.002, wake_core=0.0)
-    assert strut[2] > 40.0, strut[2]
+        assert foil[2] == pytest.approx(-231.436, abs=0.05), gap_m
+        assert strut[2] == pytest.approx(-0.026, abs=0.05), gap_m
+        assert strut[1] == pytest.approx(-307.096, abs=0.05), gap_m
+        _, strut = _tee_loads(gap_m, wake_core=0.0)
+        assert strut[2] == pytest.approx(-0.015, abs=0.05), gap_m
 
 
 def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core():
     # Design 19.17, rule C, item 3: the pair radius keeps the sum. This holds for the flat T,
     # where the nodes of the two junction lines are in line; where they are not, the sum of no
-    # junction core moves with the place of the nodes (design 19.18, correction 7). Prototype:
-    # -231.289 N with the junction core, -231.251 N with no junction core and the wake core
-    # (`captive_solve` with `junction_core` 0). `wake_core` 0 also removes the wake core:
-    # -230.708 N.
+    # junction core moves with the place of the nodes (design 19.18, correction 7). With the
+    # foot snap (design 19.23, rule F; the gap of 2 mm is closed): -231.462 N with the junction
+    # core, -231.403 N with no junction core and the wake core (`captive_solve` with
+    # `junction_core` 0); before the snap -231.289 N and -231.251 N. `wake_core` 0 also removes
+    # the wake core: -230.863 N (before the snap -230.708 N).
     with_core = sum(part[2] for part in _tee_loads(0.002))
     vessel, mesh = tee(0.002)
     config = hs.Config(dt_s=0.005)
@@ -490,14 +492,15 @@ def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core():
     out = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
                                   junction_core=0.0).loads
     without = float(out.total_wrench[2])
-    assert with_core == pytest.approx(-231.289, abs=0.05)
-    assert without == pytest.approx(-231.251, abs=0.05)
+    assert with_core == pytest.approx(-231.462, abs=0.05)
+    assert without == pytest.approx(-231.403, abs=0.05)
     assert abs(with_core - without) < 0.1, (with_core, without)
 
 
 def test_the_reference_boat_with_sway():
     # Design 19.17, "Expected numbers". With no sway a strut in the plane of symmetry carries no
-    # load: the values of design 19.16.
+    # load: the values of design 19.16. With a sway: the values with the foot snap of design
+    # 19.23, rule F (the front strut foot moves 4.34 mm down onto the front foil lattice).
     sim, vessel = _reference_sim()
     p = vessel.parts
     still = sim.captive({hs.flight.surge: 6.0})
@@ -506,24 +509,27 @@ def test_the_reference_boat_with_sway():
     assert still.total_wrench_body[4] == pytest.approx(10.741, abs=0.05)
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
     strut = out.loads.of(p.front_strut).wrench_body
-    assert out.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-601.695, abs=0.05)
-    assert strut[1] == pytest.approx(-305.264, abs=0.05)
-    assert strut[2] == pytest.approx(0.223, abs=0.05)
-    assert out.loads.of(p.rudder).wrench_body[1] == pytest.approx(-192.912, abs=0.05)
-    assert out.loads.of(p.elevator).wrench_body[2] == pytest.approx(79.703, abs=0.05)
+    assert out.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-601.489, abs=0.05)
+    assert strut[1] == pytest.approx(-311.302, abs=0.05)
+    assert strut[2] == pytest.approx(0.013, abs=0.05)
+    assert out.loads.of(p.rudder).wrench_body[1] == pytest.approx(-191.716, abs=0.05)
+    assert out.loads.of(p.elevator).wrench_body[2] == pytest.approx(80.336, abs=0.05)
     total = out.total_wrench_body
-    assert total[1] == pytest.approx(-499.651, abs=0.05)
-    assert total[2] == pytest.approx(-521.737, abs=0.05)
-    assert total[5] == pytest.approx(178.508, abs=0.05)
+    assert total[1] == pytest.approx(-504.549, abs=0.05)
+    assert total[2] == pytest.approx(-521.214, abs=0.05)
+    assert total[5] == pytest.approx(177.781, abs=0.05)
 
 
 # Design 19.19, decision 2 and design 19.21: the force check is a diagnostic value for the record
 # (`force_check_differences`), with no limit and no health line. The scale is the sum over the
 # parts of the sizes of their free-stream forces (design 19.20, correction 1; no source).
 
-MEASURED_TEE_PERCENT = 9.76
-"""The flat T with a gap of 2 mm and neither core: the force check of the foil, measured 9.758 %
-(13.658 % with the scale of the size of the total of design 19.19)."""
+MEASURED_BOAT_PERCENT = 968.12
+"""The reference boat (default plan, surge 6 m/s, sway 0.5 m/s) with neither core: the force
+check of the front foil. The snapped strut foot (design 19.23, rule F) is a fraction of a
+millimetre from the junction segments of the foil, and with no core the pair forces are large
+(design 19.23: "the snap needs rule C"). Before the snap the large value was that of the flat T
+with a gap of 2 mm and neither core (foil 9.758 %); the snap closes that gap (strut 0.203 %)."""
 
 
 def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction_core=None):
@@ -544,17 +550,21 @@ def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction
 
 
 def test_the_force_check_gives_no_health_line():
-    # Design 19.21: the flat T with a gap of 2 mm and neither core (`wake_core` 0) had the line
-    # of the force check of the foil (9.76 %). Now `Simulator.captive` gives no line; the value
-    # stays in `force_check_differences`. The reference boat with a sway of 0.5 m/s: no line.
-    vessel, mesh = tee(0.002)
+    # Design 19.21: a case with a large force check value gets no line from
+    # `Simulator.captive`; the value stays in `force_check_differences`. The large case is the
+    # reference boat with neither core (`wake_core` 0; design 19.23, rule F). The reference boat
+    # with the cores and the flat T with a gap of 2 mm and neither core: no line either.
+    sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
+    vessel, mesh = _reference_mesh()
     config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
-    assert hs.build(vessel, mesh, config).captive(TEE_MOTION).health == ()
-    found = _largest_difference(vessel, mesh, TEE_MOTION, config=config)
-    assert found is not None and found[0] == "foil"
-    assert found[1] == pytest.approx(MEASURED_TEE_PERCENT, abs=0.02)
+    assert hs.build(vessel, mesh, config).captive(sway).health == ()
+    found = _largest_difference(vessel, mesh, sway, config=config)
+    assert found is not None and found[0] == "front_foil"
+    assert found[1] == pytest.approx(MEASURED_BOAT_PERCENT, abs=0.02)
+    tee_vessel, tee_mesh = tee(0.002)
+    assert hs.build(tee_vessel, tee_mesh, config).captive(TEE_MOTION).health == ()
     sim, _ = _reference_sim()
-    assert sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5}).health == ()
+    assert sim.captive(sway).health == ()
 
 
 def test_no_force_check_value_for_one_part_a_rotation_rate_or_no_free_stream():
@@ -603,16 +613,19 @@ def test_the_end_plate_thrust_stays():
 
 def test_the_force_check_differences_with_and_without_the_junction_core():
     # `force_check_differences` with the narrow rule C (`junction_core` None) and with
-    # `junction_core` 0 (the wake core stays): the values of record item 12 (prototype:
-    # `health_sum.log`). The reference boat at the default plan with a sway of 0.25 and 0.5 m/s,
-    # the flat T with a gap of 2 mm.
+    # `junction_core` 0 (the wake core stays): the values of record item 12. The reference boat
+    # at the default plan with a sway of 0.25 and 0.5 m/s, the flat T with a gap of 2 mm, with
+    # the foot snap of design 19.23, rule F (before it: 0.32, 0.49, front_foil 6.69, 0.22, foil
+    # 9.51 %). With no junction core the snapped foot of the boat is a fraction of a millimetre
+    # from the junction segments of the foil: a large value (design 19.23, "the snap needs rule
+    # C").
     reference = _reference_mesh()
     for (vessel, mesh), motion, core, part, expected in (
-        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.25}, None, "front_strut", 0.32),
-        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, None, "front_strut", 0.49),
-        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, 0.0, "front_foil", 6.69),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.25}, None, "front_strut", 0.33),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, None, "front_strut", 0.50),
+        (reference, {hs.flight.surge: 6.0, hs.flight.sway: 0.5}, 0.0, "front_foil", 1036.25),
         (tee(0.002), TEE_MOTION, None, "strut", 0.22),
-        (tee(0.002), TEE_MOTION, 0.0, "foil", 9.51),
+        (tee(0.002), TEE_MOTION, 0.0, "strut", 0.21),
     ):
         found = _largest_difference(vessel, mesh, motion, junction_core=core)
         assert found is not None and found[0] == part, (motion, core, found)

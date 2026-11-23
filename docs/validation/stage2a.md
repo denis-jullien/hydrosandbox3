@@ -145,9 +145,9 @@ At the step of the jump the flap rate (2 degrees in one step) is in the boundary
 
 `hs.Project.load("vessels/<craft>/project")`, `hs.mesh` with its import report, `hs.Config(dt_s=project.plan.dt_s)`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
 
-### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 88.1 ms
+### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 610.1 ms
 
-Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 1.9 at the start of the run.
+Step time measured in a run of the items craft, default_wake, wake_crossing, layout, junction with 12 worker process(es), at a load average (1 min) of 2.6 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
@@ -156,20 +156,20 @@ Step time measured in a run of the items craft with 1 worker process(es), at a l
 | stabiliser | -0.004842 | 0.0008573 | 31.99 | -0.0001475 | 15.82 | -0.0004588 |
 | total | 2.879 | -0.2195 | -206.1 | -0.099 | 19.8 | -0.01069 |
 
-### minipoc: 6 m/s, dt 5 ms, 216 rings, step time 149.7 ms
+### minipoc: 6 m/s, dt 5 ms, 216 rings, step time 695.7 ms
 
-Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 1.9 at the start of the run.
+Step time measured in a run of the items craft, default_wake, wake_crossing, layout, junction with 12 worker process(es), at a load average (1 min) of 2.6 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
-| elevator_port | 0.03999 | -0.5533 | -11.29 | 3.685 | -8.897 | 0.4841 |
-| elevator_stbd | 0.03999 | 0.5533 | -11.29 | -3.685 | -8.897 | -0.4841 |
-| front_foil | 16.3 | 1.643e-06 | -1514 | -3.843e-05 | 85.6 | -1.767e-06 |
-| front_strut_port | 0.2765 | 21.66 | -7.97 | -1.896 | 0.22 | 0.529 |
-| front_strut_stbd | 0.2765 | -21.66 | -7.97 | 1.896 | 0.22 | -0.529 |
-| rudder_port | 0.7529 | 39.71 | -0.003266 | -10.49 | 0.2116 | -30.84 |
-| rudder_stbd | 0.7529 | -39.71 | -0.003266 | 10.49 | 0.2116 | 30.84 |
-| total | 18.43 | 0.0003089 | -1553 | -8.233e-05 | 68.67 | 0.0001371 |
+| elevator_port | 0.03991 | -0.5532 | -11.32 | 3.693 | -8.917 | 0.484 |
+| elevator_stbd | 0.03991 | 0.5532 | -11.32 | -3.693 | -8.917 | -0.484 |
+| front_foil | 16.29 | 1.66e-06 | -1514 | -3.91e-05 | 85.59 | -1.762e-06 |
+| front_strut_port | 0.2758 | 21.51 | -7.891 | -1.861 | 0.2178 | 0.5238 |
+| front_strut_stbd | 0.2758 | -21.51 | -7.89 | 1.861 | 0.2178 | -0.5238 |
+| rudder_port | 0.7537 | 39.73 | -0.003212 | -10.49 | 0.2119 | -30.85 |
+| rudder_stbd | 0.7537 | -39.73 | -0.003212 | 10.49 | 0.2119 | 30.85 |
+| total | 18.42 | 0.0003123 | -1553 | -8.37e-05 | 68.62 | 0.000138 |
 
 ## 7. Cross-check with Ptera Software
 
@@ -282,18 +282,18 @@ The craft of item 6 in the case of item 6, with the saved plan and with strips 2
 |  | x 4 | 762 | 2.776 | 4.387 | -205.19 | 19.695 | +0.90 % | -0.19 % | +0.23 % | +0.18 % | none |
 |  | x 8 | 1508 | 2.757 | 4.393 | -204.85 | 19.669 | +0.22 % | -0.05 % | +0.06 % | +0.05 % | ring_min_width on stabiliser |
 |  | extrapolated |  | 2.751 | 4.396 | -204.73 | 19.660 |  |  |  |  |  |
-| minipoc | saved plan | 216 | 18.434 | 35.772 | -1552.90 | 68.670 | +5.72 % | -4.19 % | -1.04 % | +2.83 % | none |
-|  | x 2 | 424 | 17.732 | 36.792 | -1562.02 | 68.203 | +1.69 % | -1.46 % | -0.46 % | +2.13 % | none |
-|  | x 4 | 848 | 17.622 | 37.242 | -1571.74 | 67.625 | +1.05 % | -0.26 % | +0.16 % | +1.27 % | none |
-|  | x 8 | 1680 | 17.484 | 37.314 | -1569.86 | 66.989 | +0.26 % | -0.06 % | +0.04 % | +0.32 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
-|  | extrapolated |  | 17.438 | 37.339 | -1569.24 | 66.777 |  |  |  |  |  |
-| minipoc, `wake_core` 0 | saved plan | 216 | 19.605 | 34.747 | -1557.06 | 66.107 | +12.58 % | -6.99 % | -0.77 % | -1.09 % | none |
-|  | x 2 | 424 | 17.604 | 36.894 | -1561.25 | 68.772 | +1.08 % | -1.24 % | -0.50 % | +2.90 % | none |
-|  | x 4 | 848 | 17.679 | 37.199 | -1572.15 | 67.312 | +1.52 % | -0.43 % | +0.19 % | +0.72 % | none |
-|  | x 8 | 1680 | 17.481 | 37.319 | -1569.90 | 66.953 | +0.38 % | -0.11 % | +0.05 % | +0.18 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
-|  | extrapolated |  | 17.415 | 37.359 | -1569.15 | 66.834 |  |  |  |  |  |
+| minipoc | saved plan | 216 | 18.425 | 35.777 | -1552.76 | 68.619 | +5.95 % | -4.17 % | -0.96 % | +2.96 % | none |
+|  | x 2 | 424 | 17.715 | 36.797 | -1561.66 | 68.157 | +1.87 % | -1.44 % | -0.39 % | +2.26 % | none |
+|  | x 4 | 848 | 17.593 | 37.243 | -1570.95 | 67.539 | +1.17 % | -0.25 % | +0.20 % | +1.34 % | none |
+|  | x 8 | 1680 | 17.441 | 37.312 | -1568.58 | 66.870 | +0.29 % | -0.06 % | +0.05 % | +0.33 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
+|  | extrapolated |  | 17.390 | 37.335 | -1567.79 | 66.647 |  |  |  |  |  |
+| minipoc, `wake_core` 0 | saved plan | 216 | 19.619 | 34.735 | -1557.09 | 65.878 | +13.26 % | -7.14 % | -0.69 % | -1.21 % | none |
+|  | x 2 | 424 | 17.584 | 36.899 | -1560.83 | 68.734 | +1.52 % | -1.36 % | -0.45 % | +3.07 % | none |
+|  | x 4 | 848 | 17.618 | 37.234 | -1571.42 | 67.193 | +1.71 % | -0.46 % | +0.23 % | +0.76 % | none |
+|  | x 8 | 1680 | 17.396 | 37.364 | -1568.77 | 66.813 | +0.43 % | -0.12 % | +0.06 % | +0.19 % | ring_min_width on elevator_port, ring_min_width on elevator_stbd |
+|  | extrapolated |  | 17.322 | 37.407 | -1567.88 | 66.686 |  |  |  |  |  |
 
-The change of the total wrench with `wake_core` 0 (the largest over the factors): kitefoil: Fx, Fz and My differ by at most 6.9e-10 %, Fy by at most 1.5e-07 N, Mx and Mz by at most 1.4e-08 N m; minipoc: Fx, Fz and My differ by at most 6.4 %, Fy by at most 7.2e-06 N, Mx and Mz by at most 1.5e-05 N m.
+The change of the total wrench with `wake_core` 0 (the largest over the factors): kitefoil: Fx, Fz and My differ by at most 6.9e-10 %, Fy by at most 1.5e-07 N, Mx and Mz by at most 1.4e-08 N m; minipoc: Fx, Fz and My differ by at most 6.5 %, Fy by at most 1e-05 N, Mx and Mz by at most 1.5e-05 N m.
 
 The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and the ratio of two differences in a row. A ratio of 4 is second order, 2 first order; a difference that changes sign or grows shows no order.
 
@@ -303,16 +303,16 @@ The differences between successive meshes (`v1 - v2`, `v2 - v4`, `v4 - v8`) and 
 |  | drag | -0.0480, -0.0236, -0.0064 | 2.03, 3.68 | yes |
 |  | Fz | -0.483, -0.431, -0.346 | 1.12, 1.25 | yes |
 |  | My | +0.0654, +0.0437, +0.0269 | 1.50, 1.63 | yes |
-| minipoc | Fx | +0.7022, +0.1106, +0.1380 | 6.35, 0.80 | no |
-|  | drag | -1.0200, -0.4494, -0.0726 | 2.27, 6.19 | yes |
-|  | Fz | +9.118, +9.712, -1.871 | 0.94, -5.19 | no |
-|  | My | +0.4676, +0.5772, +0.6363 | 0.81, 0.91 | no |
-| minipoc, `wake_core` 0 | Fx | +2.0016, -0.0752, +0.1981 | -26.62, -0.38 | no |
-|  | drag | -2.1466, -0.3050, -0.1197 | 7.04, 2.55 | yes |
-|  | Fz | +4.188, +10.893, -2.244 | 0.38, -4.86 | no |
-|  | My | -2.6653, +1.4608, +0.3585 | -1.82, 4.07 | no |
+| minipoc | Fx | +0.7096, +0.1221, +0.1521 | 5.81, 0.80 | no |
+|  | drag | -1.0197, -0.4460, -0.0694 | 2.29, 6.43 | yes |
+|  | Fz | +8.897, +9.285, -2.366 | 0.96, -3.92 | no |
+|  | My | +0.4623, +0.6172, +0.6690 | 0.75, 0.92 | no |
+| minipoc, `wake_core` 0 | Fx | +2.0347, -0.0341, +0.2224 | -59.66, -0.15 | no |
+|  | drag | -2.1637, -0.3356, -0.1296 | 6.45, 2.59 | yes |
+|  | Fz | +3.733, +10.594, -2.655 | 0.35, -3.99 | no |
+|  | My | -2.8564, +1.5415, +0.3798 | -1.85, 4.06 | no |
 
-What the differences show: kitefoil: in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7); minipoc: in order for drag (the differences have one sign and fall, ratios 2.3 to 6.2); not in order for Fx, Fz, My (the differences change sign or grow); minipoc, `wake_core` 0: in order for drag (the differences have one sign and fall, ratios 2.5 to 7.0); not in order for Fx, Fz, My (the differences change sign or grow). An extrapolated value is an estimate in each case: it holds only with ratios of 4 (the assumed order of 2). With ratios in order but below 4 the limit is farther from the finest mesh than the extrapolated value; where a craft is not in order, the record gives no limit. On the MiniPOC front foil the saved plan and x 2 use the short end rule at the flap ends near the tips (the free tip width is 0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not short there and gets its own strips), so the four meshes of the MiniPOC are not one family.
+What the differences show: kitefoil: in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7); minipoc: in order for drag (the differences have one sign and fall, ratios 2.3 to 6.4); not in order for Fx, Fz, My (the differences change sign or grow); minipoc, `wake_core` 0: in order for drag (the differences have one sign and fall, ratios 2.6 to 6.4); not in order for Fx, Fz, My (the differences change sign or grow). An extrapolated value is an estimate in each case: it holds only with ratios of 4 (the assumed order of 2). With ratios in order but below 4 the limit is farther from the finest mesh than the extrapolated value; where a craft is not in order, the record gives no limit. On the MiniPOC front foil the saved plan and x 2 use the short end rule at the flap ends near the tips (the free tip width is 0.25 of a strip of the next segment) and x 4 and x 8 do not (the end segment is not short there and gets its own strips), so the four meshes of the MiniPOC are not one family.
 
 ### 11b. Reference boat, strips of the two foils
 
@@ -363,67 +363,67 @@ Surge 6 m/s, heave 0.2 m/s, with no sway and with a sway of 0.5 m/s. With no gap
 | flat T | 0 | rule C | -224.888 | -231.436 | -6.549 | -0.026 | -307.096 | -231.462 | -6.574 | 0.22 % (strut) |
 |  |  | no junction core | -224.888 | -231.378 | -6.490 | -0.026 | -307.018 | -231.403 | -6.516 | 0.21 % (strut) |
 |  |  | `wake_core` 0 | -224.888 | -230.848 | -5.960 | -0.015 | -307.759 | -230.863 | -5.976 | 0.20 % (strut) |
-|  | 1 | rule C | -224.888 | -231.516 | -6.628 | +0.139 | -304.499 | -231.376 | -6.489 | 0.22 % (strut) |
-|  |  | no junction core | -224.888 | -335.762 | -110.875 | +104.434 | -304.425 | -231.328 | -6.440 | 19.65 % (foil) |
-|  |  | `wake_core` 0 | -224.888 | -338.125 | -113.237 | +107.336 | -305.090 | -230.789 | -5.901 | 20.18 % (foil) |
-|  | 2 | rule C | -224.888 | -231.580 | -6.692 | +0.290 | -301.970 | -231.289 | -6.402 | 0.22 % (strut) |
-|  |  | no junction core | -224.888 | -281.214 | -56.326 | +49.963 | -301.904 | -231.251 | -6.363 | 9.51 % (foil) |
-|  |  | `wake_core` 0 | -224.888 | -282.005 | -57.118 | +51.297 | -302.492 | -230.708 | -5.820 | 9.76 % (foil) |
+|  | 1 | rule C | -224.888 | -231.436 | -6.549 | -0.026 | -307.096 | -231.462 | -6.574 | 0.22 % (strut) |
+|  |  | no junction core | -224.888 | -231.378 | -6.490 | -0.026 | -307.018 | -231.403 | -6.516 | 0.21 % (strut) |
+|  |  | `wake_core` 0 | -224.888 | -230.848 | -5.960 | -0.015 | -307.759 | -230.863 | -5.976 | 0.20 % (strut) |
+|  | 2 | rule C | -224.888 | -231.436 | -6.549 | -0.026 | -307.096 | -231.462 | -6.574 | 0.22 % (strut) |
+|  |  | no junction core | -224.888 | -231.378 | -6.490 | -0.026 | -307.018 | -231.403 | -6.516 | 0.21 % (strut) |
+|  |  | `wake_core` 0 | -224.888 | -230.848 | -5.960 | -0.015 | -307.759 | -230.863 | -5.976 | 0.20 % (strut) |
 | unequal | 0 | rule C | -284.867 | -290.748 | -5.881 | -0.049 | -310.376 | -290.797 | -5.930 | 0.34 % (strut) |
 |  |  | no junction core | -284.867 | -290.669 | -5.802 | -0.049 | -310.068 | -290.718 | -5.851 | 0.29 % (strut) |
 |  |  | `wake_core` 0 | -284.867 | -320.515 | -35.647 | -0.061 | -312.944 | -320.576 | -35.709 | 9.86 % (foil) |
-|  | 2 | rule C | -284.867 | -291.101 | -6.234 | +0.297 | -305.164 | -290.804 | -5.937 | 0.33 % (strut) |
-|  |  | no junction core | -284.867 | -347.780 | -62.913 | +53.340 | -304.885 | -294.441 | -9.573 | 9.72 % (foil) |
-|  |  | `wake_core` 0 | -284.867 | -377.367 | -92.500 | +56.585 | -307.212 | -320.782 | -35.915 | 13.34 % (foil) |
+|  | 2 | rule C | -284.867 | -290.748 | -5.881 | -0.049 | -310.376 | -290.797 | -5.930 | 0.34 % (strut) |
+|  |  | no junction core | -284.867 | -290.669 | -5.802 | -0.049 | -310.068 | -290.718 | -5.851 | 0.29 % (strut) |
+|  |  | `wake_core` 0 | -284.867 | -320.515 | -35.647 | -0.061 | -312.944 | -320.576 | -35.709 | 9.86 % (foil) |
 | strut at +10 mm | 0 | rule C | -224.888 | -232.089 | -7.202 | -0.013 | -306.331 | -232.102 | -7.214 | 0.31 % (strut) |
 |  |  | no junction core | -224.888 | -234.799 | -9.911 | -0.013 | -302.688 | -234.811 | -9.924 | 0.67 % (foil) |
 |  |  | `wake_core` 0 | -224.888 | -235.224 | -10.336 | -0.012 | -304.356 | -235.236 | -10.349 | 0.70 % (foil) |
-|  | 2 | rule C | -224.888 | -232.191 | -7.303 | +0.278 | -301.389 | -231.913 | -7.025 | 0.30 % (strut) |
-|  |  | no junction core | -224.888 | -283.943 | -59.055 | +49.207 | -298.062 | -234.735 | -9.847 | 9.95 % (foil) |
-|  |  | `wake_core` 0 | -224.888 | -287.350 | -62.462 | +51.408 | -299.251 | -235.942 | -11.054 | 10.52 % (foil) |
+|  | 2 | rule C | -224.888 | -232.089 | -7.202 | -0.013 | -306.331 | -232.102 | -7.214 | 0.31 % (strut) |
+|  |  | no junction core | -224.888 | -234.799 | -9.911 | -0.013 | -302.688 | -234.811 | -9.924 | 0.67 % (foil) |
+|  |  | `wake_core` 0 | -224.888 | -235.224 | -10.336 | -0.012 | -304.356 | -235.236 | -10.349 | 0.70 % (foil) |
 | strut at -5 mm | 0 | rule C | -224.888 | -231.131 | -6.243 | -0.030 | -307.488 | -231.161 | -6.273 | 0.26 % (strut) |
 |  |  | no junction core | -224.888 | -229.873 | -4.985 | -0.030 | -308.207 | -229.903 | -5.015 | 0.39 % (strut) |
 |  |  | `wake_core` 0 | -224.888 | -229.298 | -4.410 | -0.008 | -308.650 | -229.307 | -4.419 | 0.38 % (strut) |
-|  | 2 | rule C | -224.888 | -231.240 | -6.352 | +0.293 | -302.318 | -230.947 | -6.060 | 0.25 % (strut) |
-|  |  | no junction core | -224.888 | -278.713 | -53.826 | +48.725 | -302.938 | -229.989 | -5.101 | 9.20 % (strut) |
-|  |  | `wake_core` 0 | -224.888 | -278.993 | -54.106 | +49.676 | -303.285 | -229.317 | -4.430 | 9.38 % (strut) |
+|  | 2 | rule C | -224.888 | -231.131 | -6.243 | -0.030 | -307.488 | -231.161 | -6.273 | 0.26 % (strut) |
+|  |  | no junction core | -224.888 | -229.873 | -4.985 | -0.030 | -308.207 | -229.903 | -5.015 | 0.39 % (strut) |
+|  |  | `wake_core` 0 | -224.888 | -229.298 | -4.410 | -0.008 | -308.650 | -229.307 | -4.419 | 0.38 % (strut) |
 | strut at -10 mm | 0 | rule C | -224.888 | -230.806 | -5.918 | -0.033 | -307.431 | -230.839 | -5.952 | 0.26 % (strut) |
 |  |  | no junction core | -224.888 | -228.511 | -3.624 | -0.033 | -310.648 | -228.545 | -3.657 | 0.86 % (strut) |
 |  |  | `wake_core` 0 | -224.888 | -228.034 | -3.146 | +0.015 | -310.809 | -228.019 | -3.131 | 0.83 % (strut) |
-|  | 2 | rule C | -224.888 | -230.868 | -5.980 | +0.292 | -302.264 | -230.576 | -5.689 | 0.26 % (strut) |
-|  |  | no junction core | -224.888 | -274.378 | -49.490 | +47.373 | -304.099 | -227.005 | -2.117 | 8.97 % (strut) |
-|  |  | `wake_core` 0 | -224.888 | -274.388 | -49.500 | +48.359 | -304.233 | -226.029 | -1.141 | 9.15 % (strut) |
+|  | 2 | rule C | -224.888 | -230.806 | -5.918 | -0.033 | -307.431 | -230.839 | -5.952 | 0.26 % (strut) |
+|  |  | no junction core | -224.888 | -228.511 | -3.624 | -0.033 | -310.648 | -228.545 | -3.657 | 0.86 % (strut) |
+|  |  | `wake_core` 0 | -224.888 | -228.034 | -3.146 | +0.015 | -310.809 | -228.019 | -3.131 | 0.83 % (strut) |
 | strut at -12.5 mm | 0 | rule C | -224.888 | -230.638 | -5.751 | -0.035 | -307.265 | -230.673 | -5.785 | 0.25 % (strut) |
 |  |  | no junction core | -224.888 | -230.989 | -6.101 | -0.035 | -307.265 | -231.024 | -6.136 | 0.26 % (foil) |
 |  |  | `wake_core` 0 | -224.888 | -230.548 | -5.660 | +0.055 | -307.304 | -230.493 | -5.605 | 0.26 % (foil) |
-|  | 2 | rule C | -224.888 | -230.680 | -5.792 | +0.290 | -302.116 | -230.390 | -5.502 | 0.25 % (strut) |
-|  |  | no junction core | -224.888 | -270.554 | -45.666 | +48.994 | -302.116 | -221.560 | +3.328 | 9.26 % (strut) |
-|  |  | `wake_core` 0 | -224.888 | -270.483 | -45.595 | +50.705 | -302.167 | -219.777 | +5.110 | 9.59 % (strut) |
+|  | 2 | rule C | -224.888 | -230.638 | -5.751 | -0.035 | -307.265 | -230.673 | -5.785 | 0.25 % (strut) |
+|  |  | no junction core | -224.888 | -230.989 | -6.101 | -0.035 | -307.265 | -231.024 | -6.136 | 0.26 % (foil) |
+|  |  | `wake_core` 0 | -224.888 | -230.548 | -5.660 | +0.055 | -307.304 | -230.493 | -5.605 | 0.26 % (foil) |
 | strut at -25 mm | 0 | rule C | -224.888 | -229.636 | -4.748 | -0.043 | -305.581 | -229.679 | -4.791 | 0.20 % (strut) |
 |  |  | no junction core | -224.888 | -229.543 | -4.656 | -0.043 | -305.581 | -229.586 | -4.699 | 0.20 % (strut) |
 |  |  | `wake_core` 0 | -224.888 | -229.285 | -4.397 | -13.158 | -338.457 | -242.443 | -17.555 | 6.76 % (strut) |
-|  | 2 | rule C | -224.888 | -229.676 | -4.788 | +0.270 | -300.639 | -229.405 | -4.518 | 0.21 % (foil) |
-|  |  | no junction core | -224.888 | -260.424 | -35.536 | +35.326 | -300.639 | -225.098 | -0.211 | 6.71 % (strut) |
-|  |  | `wake_core` 0 | -224.888 | -260.291 | -35.403 | +48.656 | -306.740 | -211.635 | +13.253 | 9.33 % (strut) |
+|  | 2 | rule C | -224.888 | -229.636 | -4.748 | -0.043 | -305.581 | -229.679 | -4.791 | 0.20 % (strut) |
+|  |  | no junction core | -224.888 | -229.543 | -4.656 | -0.043 | -305.581 | -229.586 | -4.699 | 0.20 % (strut) |
+|  |  | `wake_core` 0 | -224.888 | -229.285 | -4.397 | -13.158 | -338.457 | -242.443 | -17.555 | 6.76 % (strut) |
 
-The force check (design 19.19, decision 2; `force_check_differences` of the simulator): for each lifting part, the size of the difference between its near-field force across the flow and its free-stream force (`katz1991` §3.11, Eq. 3.113, summed over the strips as in §8.1.3, Eq. 8.19, on the circulation of the trailing edge), over the sum of the sizes of the free-stream forces of the parts. The column gives the largest part difference. The value is a diagnostic (design 19.21): it is not a load and not a test of a junction, no limit goes with it, and `Simulator.captive` gives no health line from it. The check is not exact for a part: the velocity that the other parts induce along the flow changes the force of a part. In part the difference is a real mutual force between two parts, so the value increases with the load and with a smaller distance between two parts (design 19.20). At the sway of 0.5 m/s (the gap in brackets), rule C | no junction core | `wake_core` 0: flat T (0 mm) 0.22 % | 0.21 % | 0.20 %; flat T (1 mm) 0.22 % | 19.65 % | 20.18 %; flat T (2 mm) 0.22 % | 9.51 % | 9.76 %; unequal (0 mm) 0.34 % | 0.29 % | 9.86 %; unequal (2 mm) 0.33 % | 9.72 % | 13.34 %. Over all shapes and gaps: rule C 0.20 % in strut at -25 mm (0 mm) to 0.34 % in unequal (0 mm); no junction core 0.20 % in strut at -25 mm (0 mm) to 19.65 % in flat T (1 mm); `wake_core` 0 0.20 % in flat T (0 mm) to 20.18 % in flat T (1 mm).
+The force check (design 19.19, decision 2; `force_check_differences` of the simulator): for each lifting part, the size of the difference between its near-field force across the flow and its free-stream force (`katz1991` §3.11, Eq. 3.113, summed over the strips as in §8.1.3, Eq. 8.19, on the circulation of the trailing edge), over the sum of the sizes of the free-stream forces of the parts. The column gives the largest part difference. The value is a diagnostic (design 19.21): it is not a load and not a test of a junction, no limit goes with it, and `Simulator.captive` gives no health line from it. The check is not exact for a part: the velocity that the other parts induce along the flow changes the force of a part. In part the difference is a real mutual force between two parts, so the value increases with the load and with a smaller distance between two parts (design 19.20). At the sway of 0.5 m/s (the gap in brackets), rule C | no junction core | `wake_core` 0: flat T (0 mm) 0.22 % | 0.21 % | 0.20 %; flat T (1 mm) 0.22 % | 0.21 % | 0.20 %; flat T (2 mm) 0.22 % | 0.21 % | 0.20 %; unequal (0 mm) 0.34 % | 0.29 % | 9.86 %; unequal (2 mm) 0.34 % | 0.29 % | 9.86 %. Over all shapes and gaps: rule C 0.20 % in strut at -25 mm (0 mm) to 0.34 % in unequal (0 mm); no junction core 0.20 % in strut at -25 mm (0 mm) to 0.86 % in strut at -10 mm (0 mm); `wake_core` 0 0.20 % in flat T (0 mm) to 9.86 % in unequal (0 mm).
 
-Flat T: with no gap and rule C the change of the foil Fz with the sway is -6.549 N. With a gap of 1 mm and 2 mm: with rule C the strut Fz is +0.139 N and +0.290 N, and the change of the foil Fz differs from that of no gap by -0.079 N and -0.143 N; with no junction core the strut Fz is +104.434 N and +49.963 N. The sum Fz with the sway differs between rule C and no junction core by at most 0.059 N over the gaps; with `wake_core` 0 the wake core is also off, and the sum differs from rule C by at most 0.599 N.
+Flat T: with no gap and rule C the change of the foil Fz with the sway is -6.549 N. With a gap of 1 mm and 2 mm: with rule C the strut Fz is -0.026 N and -0.026 N, and the change of the foil Fz differs from that of no gap by +0.000 N and +0.000 N; with no junction core the strut Fz is -0.026 N and -0.026 N. The sum Fz with the sway differs between rule C and no junction core by at most 0.059 N over the gaps; with `wake_core` 0 the wake core is also off, and the sum differs from rule C by at most 0.599 N.
 
 The places of the strut: the change of the sum Fz with the sway (N) against the x of the strut leading edge (mm), with no gap and with a gap of 2 mm. The node offset is the largest x distance from a node of the strut foot (inside the chord of the foil) to the nearest node of the foil junction line: 0 when the nodes of the two lines are in line.
 
 | Strut leading edge x (mm) | Node offset (mm) | No gap, rule C | No gap, no junction core | No gap, `wake_core` 0 | 2 mm, rule C | 2 mm, no junction core | 2 mm, `wake_core` 0 |
 |---|---|---|---|---|---|---|---|
-| +10 | 10.00 | -7.214 | -9.924 | -10.349 | -7.025 | -9.847 | -11.054 |
-| 0 | 0.00 | -6.574 | -6.516 | -5.976 | -6.402 | -6.363 | -5.820 |
-| -5 | 5.00 | -6.273 | -5.015 | -4.419 | -6.060 | -5.101 | -4.430 |
-| -10 | 10.00 | -5.952 | -3.657 | -3.131 | -5.689 | -2.117 | -1.141 |
-| -12.5 | 12.50 | -5.785 | -6.136 | -5.605 | -5.502 | +3.328 | +5.110 |
-| -25 | 0.00 | -4.791 | -4.699 | -17.555 | -4.518 | -0.211 | +13.253 |
+| +10 | 10.00 | -7.214 | -9.924 | -10.349 | -7.214 | -9.924 | -10.349 |
+| 0 | 0.00 | -6.574 | -6.516 | -5.976 | -6.574 | -6.516 | -5.976 |
+| -5 | 5.00 | -6.273 | -5.015 | -4.419 | -6.273 | -5.015 | -4.419 |
+| -10 | 10.00 | -5.952 | -3.657 | -3.131 | -5.952 | -3.657 | -3.131 |
+| -12.5 | 12.50 | -5.785 | -6.136 | -5.605 | -5.785 | -6.136 | -5.605 |
+| -25 | 0.00 | -4.791 | -4.699 | -17.555 | -4.791 | -4.699 | -17.555 |
 
-With no gap, the change of the sum is -7.214 N to -4.791 N with rule C and -9.924 N to -3.657 N with no junction core over the places. Rule C and no junction core differ by at most 2.710 N (strut at +10 mm, node offset 10.00 mm); where the nodes are in line (strut at 0 mm and -25 mm) by at most 0.092 N, and where they are not by at least 0.351 N. With a gap of 2 mm the change of the sum differs from that of no gap at the same place by at most 0.283 N with rule C and by up to 9.464 N with no junction core. Unequal, rule C | no junction core: no gap -5.930 | -5.851 N; 2 mm -5.937 | -9.573 N; with rule C 0.007 N between a gap of 2 mm and no gap. Design 19.18 gives the reading of these values.
+With no gap, the change of the sum is -7.214 N to -4.791 N with rule C and -9.924 N to -3.657 N with no junction core over the places. Rule C and no junction core differ by at most 2.710 N (strut at +10 mm, node offset 10.00 mm); where the nodes are in line (strut at 0 mm and -25 mm) by at most 0.092 N, and where they are not by at least 0.351 N. With a gap of 2 mm the change of the sum differs from that of no gap at the same place by at most 0.000 N with rule C and by up to 0.000 N with no junction core. Unequal, rule C | no junction core: no gap -5.930 | -5.851 N; 2 mm -5.930 | -5.851 N; with rule C 0.000 N between a gap of 2 mm and no gap. Design 19.18 gives the reading of these values.
 
-The limit of design 19.17: rule C needs a gap that is small against the pair radius (the part of the pair force that stays goes as (gap / radius) squared: design 19.17, from the prototype; no source). Flat T, pair radius at the junction line (the smaller of the radius of the strut foot segments and of the foil segments on the line, at `wake_core` 1): 24.24 mm at a gap of 1 mm, 24.24 mm at a gap of 2 mm. The part of the strut Fz with no junction core that stays with rule C (each less the value of no gap) is 0.00158 and 0.00633; (gap / radius) squared is 0.00170 and 0.00681.
+The limit of design 19.17: rule C needs a gap that is small against the pair radius (the part of the pair force that stays goes as (gap / radius) squared: design 19.17, from the prototype; no source). Flat T, pair radius at the junction line (the smaller of the radius of the strut foot segments and of the foil segments on the line, at `wake_core` 1): 24.24 mm at a gap of 1 mm, 24.24 mm at a gap of 2 mm. The part of the strut Fz with no junction core that stays with rule C (each less the value of no gap) is not defined and not defined; (gap / radius) squared is 0.00170 and 0.00681. The foot snap of design 19.23 (rule F) closes the gap: the mesh of a T with a gap is the mesh of no gap, so there is no pair force.
 
 ### 12b. Reference boat
 
@@ -432,27 +432,27 @@ The limit of design 19.17: rule C needs a gap that is small against the pair rad
 | Plan | Variant | Sway (m/s) | Front foil Fz | Front strut Fy | Front strut Fz | Elevator Fz | Rudder Fy | Total Fy | Total Fz | Total My | Total Mz | Force check |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | default | rule C | 0 | -595.689 | 0.000 | 0.000 | 75.269 | 0.000 | 0.000 | -520.420 | 10.741 | 0.000 | 0.04 % (front foil) |
-|  |  | 0.25 | -597.186 | -152.414 | +0.056 | 76.518 | -89.152 | -242.282 | -520.483 | 13.793 | 82.898 | 0.32 % (front strut) |
-|  |  | 0.5 | -601.695 | -305.264 | +0.223 | 79.703 | -192.912 | -499.651 | -521.737 | 22.274 | 178.508 | 0.49 % (front strut) |
+|  |  | 0.25 | -597.139 | -155.426 | +0.003 | 76.380 | -88.747 | -244.928 | -520.706 | 13.650 | 82.714 | 0.33 % (front strut) |
+|  |  | 0.5 | -601.489 | -311.302 | +0.013 | 80.336 | -191.716 | -504.549 | -521.214 | 22.938 | 177.781 | 0.50 % (front strut) |
 |  | no junction core | 0 | -595.689 | 0.000 | 0.000 | 75.269 | 0.000 | 0.000 | -520.420 | 10.741 | 0.000 | 0.04 % (front foil) |
-|  |  | 0.25 | -616.589 | -154.000 | +17.691 | 76.530 | -89.176 | -243.892 | -522.240 | 13.552 | 83.003 | 2.13 % (front foil) |
-|  |  | 0.5 | -679.415 | -308.458 | +70.859 | 79.747 | -192.965 | -502.898 | -528.776 | 21.306 | 178.723 | 6.69 % (front foil) |
+|  |  | 0.25 | -3653.874 | -157.107 | -56.122 | 76.390 | -88.769 | -246.632 | -3633.556 | -169.779 | 82.824 | 333.78 % (front foil) |
+|  |  | 0.5 | -12844.566 | -314.687 | -224.573 | 80.378 | -191.768 | -507.987 | -12988.835 | -711.744 | 178.008 | 1036.25 % (front foil) |
 |  | `wake_core` 0 | 0 | -595.958 | 0.000 | 0.000 | 55.883 | 0.000 | 0.000 | -540.075 | -6.266 | 0.000 | 0.04 % (front foil) |
-|  |  | 0.25 | -621.037 | -154.683 | +18.327 | 90.714 | -85.502 | -242.381 | -511.892 | 25.594 | 81.122 | 2.45 % (front foil) |
-|  |  | 0.5 | -695.531 | -309.776 | +73.409 | 244.536 | -156.999 | -472.868 | -377.920 | 164.773 | 150.338 | 6.98 % (front foil) |
+|  |  | 0.25 | -3795.477 | -158.170 | -54.784 | 77.876 | -88.624 | -250.972 | -3772.341 | -178.064 | 83.799 | 347.80 % (front foil) |
+|  |  | 0.5 | -13402.489 | -316.765 | -219.052 | 245.511 | -157.018 | -493.626 | -13376.435 | -605.946 | 149.525 | 968.12 % (front foil) |
 | fine | rule C | 0 | -597.675 | 0.000 | 0.000 | 76.448 | 0.000 | 0.000 | -521.227 | 11.474 | 0.000 | 0.04 % (front foil) |
-|  |  | 0.25 | -601.719 | -150.210 | +0.948 | 78.915 | -92.746 | -243.489 | -521.736 | 15.349 | 85.834 | 0.46 % (front strut) |
-|  |  | 0.5 | -613.781 | -300.950 | +3.796 | 83.146 | -197.128 | -499.534 | -526.780 | 23.934 | 181.935 | 0.76 % (front strut) |
+|  |  | 0.25 | -597.368 | -158.580 | -0.028 | 78.382 | -90.531 | -249.636 | -519.031 | 15.154 | 84.289 | 0.52 % (front strut) |
+|  |  | 0.5 | -601.614 | -317.400 | -0.106 | 81.218 | -192.962 | -511.808 | -520.671 | 23.144 | 179.188 | 0.80 % (front strut) |
 |  | no junction core | 0 | -597.675 | 0.000 | 0.000 | 76.448 | 0.000 | 0.000 | -521.227 | 11.474 | 0.000 | 0.04 % (front foil) |
-|  |  | 0.25 | -616.536 | -150.210 | +14.636 | 78.915 | -92.746 | -243.489 | -522.864 | 15.221 | 85.834 | 1.78 % (front foil) |
-|  |  | 0.5 | -673.133 | -300.950 | +58.629 | 83.146 | -197.128 | -499.534 | -531.300 | 23.422 | 181.935 | 5.60 % (front foil) |
+|  |  | 0.25 | -4545.213 | -158.580 | -79.699 | 78.382 | -90.531 | -249.636 | -4546.546 | -221.391 | 84.289 | 428.49 % (front foil) |
+|  |  | 0.5 | -16358.623 | -317.400 | -319.826 | 81.218 | -192.962 | -511.808 | -16597.399 | -920.981 | 179.188 | 1326.17 % (front foil) |
 |  | `wake_core` 0 | 0 | -597.684 | 0.000 | 0.000 | 76.189 | 0.000 | 0.000 | -521.495 | 11.251 | 0.000 | 0.06 % (elevator) |
-|  |  | 0.25 | -617.340 | -150.239 | +14.643 | 69.239 | -96.859 | -247.206 | -533.368 | 6.598 | 88.999 | 1.87 % (front foil) |
-|  |  | 0.5 | -675.420 | -300.930 | +58.629 | 106.281 | -194.337 | -498.800 | -510.895 | 43.288 | 181.212 | 5.75 % (front foil) |
+|  |  | 0.25 | -4599.459 | -159.027 | -79.352 | 66.600 | -96.526 | -258.934 | -4612.239 | -236.062 | 89.733 | 435.09 % (front foil) |
+|  |  | 0.5 | -16649.667 | -319.041 | -317.546 | 144.515 | -188.152 | -533.461 | -16823.390 | -886.744 | 182.059 | 1293.35 % (front foil) |
 
-With no sway the struts are in the plane of symmetry and carry no load: rule C and no junction core differ by at most 1e-10 N or N m in the wrench of a part. The change with the sway of 0.5 m/s of the front foil Fz, of the front strut Fz and of the sum of the two: default plan rule C -6.006 N, +0.223 N and -5.783 N; no junction core -83.726 N, +70.859 N and -12.867 N; `wake_core` 0 -99.573 N, +73.409 N and -26.164 N; fine plan rule C -16.105 N, +3.796 N and -12.309 N; no junction core -75.458 N, +58.629 N and -16.829 N; `wake_core` 0 -77.736 N, +58.629 N and -19.107 N. So the change of the sum of the front foil and the front strut differs between rule C and no junction core by 7.084 N (default) and 4.519 N (fine). The front junction has the chords (0.14 m root, 0.10 m strut) and the strut leading edge (10 mm aft of the root) of the shape "unequal" of 12a.
+With no sway the struts are in the plane of symmetry and carry no load: rule C and no junction core differ by at most 1e-10 N or N m in the wrench of a part. The change with the sway of 0.5 m/s of the front foil Fz, of the front strut Fz and of the sum of the two: default plan rule C -5.800 N, +0.013 N and -5.787 N; no junction core -12248.877 N, -224.573 N and -12473.450 N; `wake_core` 0 -12806.531 N, -219.052 N and -13025.583 N; fine plan rule C -3.939 N, -0.106 N and -4.045 N; no junction core -15760.947 N, -319.826 N and -16080.773 N; `wake_core` 0 -16051.984 N, -317.546 N and -16369.530 N. So the change of the sum of the front foil and the front strut differs between rule C and no junction core by 12467.663 N (default) and 16076.728 N (fine). The front junction has the chords (0.14 m root, 0.10 m strut) and the strut leading edge (10 mm aft of the root) of the shape "unequal" of 12a.
 
-The force check (the column; see 12a): the largest part difference with a sway of 0.25, 0.5 m/s, rule C | no junction core | `wake_core` 0: default plan 0.25 m/s 0.32 % | 2.13 % | 2.45 %; default plan 0.5 m/s 0.49 % | 6.69 % | 6.98 %; fine plan 0.25 m/s 0.46 % | 1.78 % | 1.87 %; fine plan 0.5 m/s 0.76 % | 5.60 % | 5.75 %.
+The force check (the column; see 12a): the largest part difference with a sway of 0.25, 0.5 m/s, rule C | no junction core | `wake_core` 0: default plan 0.25 m/s 0.33 % | 333.78 % | 347.80 %; default plan 0.5 m/s 0.50 % | 1036.25 % | 968.12 %; fine plan 0.25 m/s 0.52 % | 428.49 % | 435.09 %; fine plan 0.5 m/s 0.80 % | 1326.17 % | 1293.35 %.
 
 ### 12c. Strips of the struts, reference boat
 
@@ -460,10 +460,10 @@ The plan "default" of 12b with `least_strips` 4, 8, 16, 32 on the front strut an
 
 | least_strips | Front strut strips | Front strut Fy | From 32 | Rudder strips | Rudder Fy | From 32 |
 |---|---|---|---|---|---|---|
-| 4 | 4 | -301.862 | +0.20 % | 4 | -187.741 | -4.99 % |
-| 8 | 8 | -305.264 | +1.32 % | 8 | -192.912 | -2.38 % |
-| 16 | 16 | -303.701 | +0.81 % | 16 | -195.984 | -0.82 % |
-| 32 | 32 | -301.273 | +0.00 % | 32 | -197.612 | +0.00 % |
+| 4 | 4 | -305.959 | -2.24 % | 4 | -187.292 | -4.59 % |
+| 8 | 8 | -311.302 | -0.53 % | 8 | -191.716 | -2.33 % |
+| 16 | 16 | -312.743 | -0.07 % | 16 | -194.362 | -0.99 % |
+| 32 | 32 | -312.959 | +0.00 % | 32 | -196.296 | +0.00 % |
 
 ### 12d. A wing between two tip plates
 
@@ -471,9 +471,9 @@ Design 19.19, measure 1 (`tip_plates` of the record script): a wing of span 0.6 
 
 | Strips | Variant | Drag | Lift | Plate drag | Ratio | From hoerner1965 | Force check |
 |---|---|---|---|---|---|---|---|
-| 16 / 8 | rule C | 4.521 | 390.51 | -0.550 | 0.6113 | -0.15 % | 0.09 % (plate stbd) |
+| 16 / 8 | rule C | 4.521 | 390.51 | -0.550 | 0.6113 | -0.15 % | 0.09 % (plate port) |
 |  | no junction core | 4.521 | 390.50 | -0.550 | 0.6113 | -0.16 % | 0.08 % (plate stbd) |
-| 32 / 16 | rule C | 4.582 | 392.02 | -0.538 | 0.6148 | +0.42 % | 0.13 % (plate stbd) |
+| 32 / 16 | rule C | 4.582 | 392.02 | -0.538 | 0.6148 | +0.42 % | 0.13 % (plate port) |
 |  | no junction core | 4.582 | 392.02 | -0.538 | 0.6148 | +0.42 % | 0.13 % (plate stbd) |
 | 64 / 32 | rule C | 4.603 | 392.43 | -0.533 | 0.6164 | +0.67 % | 0.18 % (plate port) |
 |  | no junction core | 4.603 | 392.43 | -0.533 | 0.6164 | +0.67 % | 0.18 % (plate port) |
@@ -499,5 +499,5 @@ The saved craft use 2 to 4 chordwise rings (design 19.2). The normal of each rin
 The strips of the saved craft (item 11, the layout of design 19.13): the saved plan against the value of the strips 4 and 8 times finer, extrapolated with an assumed order of 2 (an estimate in each case: it holds only with ratios of 4, and the record gives no limit where the craft is not in order):
 
 - kitefoil, 195 rings: Fx +4.66 %, drag -1.82 %, Fz +0.67 %, My +0.74 %; in order for Fx, drag, Fz, My (the differences have one sign and fall, ratios 1.1 to 3.7).
-- minipoc, 216 rings: Fx +5.72 %, drag -4.19 %, Fz -1.04 %, My +2.83 %; in order for drag (the differences have one sign and fall, ratios 2.3 to 6.2); not in order for Fx, Fz, My (the differences change sign or grow).
+- minipoc, 216 rings: Fx +5.95 %, drag -4.17 %, Fz -0.96 %, My +2.96 %; in order for drag (the differences have one sign and fall, ratios 2.3 to 6.4); not in order for Fx, Fz, My (the differences change sign or grow).
 - reference boat (item 11b), 8, 12, 16, 20, 24, 32, 48, 64 strips on the two foils: with the core the elevator Fz is 73.2 to 76.4 N, monotonic; with `wake_core` 0 it is 55.5 to 103.4 N, not monotonic: the load is not converged in the strip count.

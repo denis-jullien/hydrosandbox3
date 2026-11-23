@@ -20,16 +20,22 @@ the parts must be unique (the result is by part name; a `Vessel` makes sure of t
   triangles between the lines of its section stations, two triangles for each cell of four
   neighbour points (the surface between two sections is ruled, `hydrosandbox.mesh.stations`).
   So an end is a junction end also where B has no section.
+
+The foot snap (design 19.23, rule F, with the rulings R7 to R9 of the plan; `snap_junction_ends`)
+moves the nodes of each junction end onto the lattice of the other part and welds them onto a
+node line of it, and makes a `Junction` record of each welded junction end.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import LiftingPart
+from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, hard_points, rings_and_collocation
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.stations import mean_surface
 
@@ -50,6 +56,25 @@ guard with no source."""
 _BORDER = 1e-9
 """Round-off on the barycentric coordinates of a point in the plane of a triangle: a point on the
 border of the triangle is inside. Round-off only."""
+
+_PARALLEL = 1e-9
+"""The line of a node does not cross a triangle when the cosine of the angle between the line and
+the normal of the triangle is not more than this value (the line is in the plane). Round-off
+only."""
+
+
+@dataclass(frozen=True)
+class Junction:
+    """The record of one junction (design 19.23, rules E and F). `part` is the part A with the
+    junction end, `end` is 0 (its first section) or 1 (its last section), `other` is the part B
+    that the end is on, `line` is the span node index of the node line of B that the end is on,
+    and `moved_m` is the largest move of a node of the end by the foot snap."""
+
+    part: str
+    end: int
+    other: str
+    line: int
+    moved_m: float
 
 
 def junction_stations(parts: Sequence[LiftingPart]) -> dict[str, tuple[float, ...]]:
@@ -92,19 +117,212 @@ def junction_ends(parts: Sequence[LiftingPart]) -> dict[str, tuple[bool, bool]]:
     return found
 
 
+def snap_junction_ends(
+    parts: Sequence[LiftingPart], lattices: Mapping[str, LatticeMesh]
+) -> tuple[dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...]]:
+    """The foot snap of design 19.23, rule F, with the rulings R7 to R9 of the plan: `(lattices,
+    records, notes)`. `lattices` holds the lattice of each part of `parts` (by name), as built.
+    "As built" below is the node grid before any snap, so the result does not depend on the
+    order of the parts.
+
+    For each junction end (`junction_ends`), with the limit `JUNCTION_FRACTION` times the end
+    chord (the distance from the first to the last node of the end row):
+
+    1. Each node of the end row moves along its line (the direction from its inner neighbour
+       node to it) to the nearest crossing (both senses) of that line with the triangles
+       (`grid_triangles`) of the node grid of another part, as built, when the move is not more
+       than the limit. The other part of the end is the part with the most crossings. No
+       crossing: no move, a note and no record.
+    2. Two parts on different frames: a note and no record. Else the node line of the other part
+       (as built) nearest to the moved nodes that have a crossing: when the largest distance of
+       these nodes to its polyline is not more than the limit, each of them moves to the nearest
+       point of the polyline (the weld) and the end gets a `Junction` record; else a note and no
+       record.
+    3. A node with no crossing gets the total move of the nearest node (by chord index) that has
+       one.
+    4. The rows from the nearest hard point of the strip layout (`hard_points`) to the end move
+       with the end: row `i` by `f_i` times the move of the end, `f_i = (eta_i - eta_hard) /
+       (eta_end - eta_hard)`. So the strips of that segment keep one width (design 19.13).
+    5. `ring_nodes` and `collocation` are made again from the moved nodes. Then each ring node of
+       the end row, except the last, moves along its line (the direction from its inner
+       neighbour ring node to it) onto the node grid of the other part, as built, as in 1; a ring
+       node with no crossing gets the move of the nearest ring node of the row that has one. So a
+       ring edge of the end ends on the other lattice. The last ring node (aft of the trailing
+       edge) stays on the line from the ring node before it through the trailing-edge node, as
+       `rings_and_collocation` puts it: else the bound side of the trailing-edge ring, which
+       ends at the trailing-edge node, is not on the side of its own ring.
+
+    `normals`, `eta` and `flap` stay (a node moves in the surface of its part)."""
+    ends = junction_ends(parts)
+    stations = junction_stations(parts)
+    grids = {part.name: np.asarray(lattices[part.name].nodes) for part in parts}
+    surfaces = {name: grid_triangles(grid)[0] for name, grid in grids.items()}
+    snapped = dict(lattices)
+    records: list[Junction] = []
+    notes: list[str] = []
+    for part in parts:
+        built = grids[part.name]
+        lat = lattices[part.name]
+        others = [other for other in parts if other.name != part.name]
+        moves = np.zeros_like(built)
+        ring_snaps: list[tuple[int, Triangles, float]] = []
+        for end in (0, 1):
+            if not ends[part.name][end]:
+                continue
+            label = f"{part.name} end {end}"
+            row, inner = (0, 1) if end == 0 else (-1, -2)
+            points = built[row]
+            limit_m = JUNCTION_FRACTION * float(np.linalg.norm(points[-1] - points[0]))
+            step, source = _line_moves(
+                points, _unit(points - built[inner]), [surfaces[o.name] for o in others], limit_m
+            )
+            hit = np.flatnonzero(source >= 0)
+            if hit.size == 0:
+                notes.append(f"{label}: no lattice of another part under it")
+                continue
+            other = others[int(np.argmax(np.bincount(source[hit], minlength=len(others))))]
+            welded: int | None = None
+            if other.frame != part.frame:
+                notes.append(f"{label}: {other.name} is on another frame, no wake rule")
+            else:
+                line, distance_m = _nearest_line(points[hit] + step[hit], grids[other.name])
+                if distance_m > limit_m:
+                    notes.append(
+                        f"{label}: beside the node lines of {other.name} "
+                        f"({distance_m * 1e3:.3f} mm), no wake rule"
+                    )
+                else:
+                    feet = _segment_feet(points[hit] + step[hit], grids[other.name][line])
+                    step[hit] = feet - points[hit]
+                    welded = line
+            step = step[_nearest_of(hit, len(points))]
+            if welded is not None:
+                moved_m = float(np.max(np.linalg.norm(step, axis=-1)))
+                records.append(Junction(part.name, end, other.name, welded, moved_m))
+            share = _share(part, lat.eta, end, stations[part.name])
+            moves += share[:, None, None] * step[None, :, :]
+            ring_snaps.append((row, surfaces[other.name], limit_m))
+        if not ring_snaps:
+            continue
+        nodes = built + moves
+        ring_nodes, collocation = rings_and_collocation(nodes)
+        for row, surface, limit_m in ring_snaps:
+            inner = 1 if row == 0 else -2
+            points = ring_nodes[row, :-1]
+            step, source = _line_moves(
+                points, _unit(points - ring_nodes[inner, :-1]), [surface], limit_m
+            )
+            hit = np.flatnonzero(source >= 0)
+            if hit.size:
+                ring_nodes[row, :-1] = points + step[_nearest_of(hit, len(points))]
+            # The ring node aft of the trailing edge stays on the line from the ring node before
+            # it through the trailing-edge node, as `rings_and_collocation` puts it: the bound
+            # side of the trailing-edge ring ends at that node (`Layout`).
+            ring_nodes[row, -1] = nodes[row, -1] + (nodes[row, -1] - ring_nodes[row, -2]) / 3.0
+        snapped[part.name] = replace(
+            lat, nodes=nodes, ring_nodes=ring_nodes, collocation=collocation
+        )
+    return snapped, tuple(records), tuple(notes)
+
+
+def _unit(vectors: NDArray[np.float64]) -> NDArray[np.float64]:
+    return vectors / np.linalg.norm(vectors, axis=-1, keepdims=True)
+
+
+def _nearest_of(hit: NDArray[np.int64], count: int) -> NDArray[np.int64]:
+    """For each index from 0 to `count - 1`: the nearest index of `hit` (the lower one when two
+    are equally near)."""
+    return hit[np.argmin(np.abs(hit[None, :] - np.arange(count)[:, None]), axis=1)]
+
+
+def _share(
+    part: LiftingPart, eta: NDArray[np.float64], end: int, junctions: Sequence[float]
+) -> NDArray[np.float64]:
+    """The fraction of the move of junction end `end` that each row of the lattice (at `eta`)
+    gets: 1 at the end, 0 at the nearest hard point of the strip layout (`hard_points` with the
+    flaps and the junction stations of the part) and on the other side of it, linear in `eta`
+    between."""
+    flaps = part.flaps if isinstance(part, Foil) else ()
+    points = hard_points(part, flaps, junctions)
+    if end == 1:
+        hard, tip = max(p for p in points if p < 1.0 - SAME_ETA), 1.0
+    else:
+        hard, tip = min(p for p in points if p > SAME_ETA), 0.0
+    return np.clip((eta - hard) / (tip - hard), 0.0, 1.0)
+
+
+def _line_moves(
+    points: NDArray[np.float64],
+    direction: NDArray[np.float64],
+    surfaces: list[Triangles],
+    limit_m: float,
+) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+    """For each point (n, 3) on its line of unit `direction` (n, 3): the move vector (n, 3) to
+    the nearest crossing (both senses) of the line with a triangle of `surfaces`, and the index
+    (n,) of that surface. A point with no crossing within `limit_m` has a zero move and index
+    -1."""
+    moves = np.zeros_like(points)
+    size = np.full(len(points), np.inf)
+    source = np.full(len(points), -1, dtype=np.int64)
+    rows = np.arange(len(points))
+    for index, (a, b, c, normal) in enumerate(surfaces):
+        if len(a) == 0:
+            continue
+        across = direction @ normal.T
+        crosses = np.abs(across) > _PARALLEL
+        t = (np.sum(a * normal, axis=1)[None, :] - points @ normal.T) / np.where(
+            crosses, across, 1.0
+        )
+        foot = (points[:, None, :] + t[..., None] * direction[:, None, :]).reshape(-1, 3)
+        corners = [np.broadcast_to(v, (len(points), *v.shape)).reshape(-1, 3) for v in (a, b, c)]
+        inside = crosses & in_triangle(foot, *corners).reshape(t.shape)
+        nearest = np.argmin(np.where(inside, np.abs(t), np.inf), axis=1)
+        best = np.where(inside[rows, nearest], np.abs(t[rows, nearest]), np.inf)
+        better = (best < size) & (best <= limit_m)
+        size[better] = best[better]
+        source[better] = index
+        moves[better] = t[rows, nearest][better, None] * direction[better]
+    return moves, source
+
+
+def _nearest_line(points: NDArray[np.float64], grid: NDArray[np.float64]) -> tuple[int, float]:
+    """The span node index of `grid` (i, j, 3) whose node polyline `grid[i]` is nearest to
+    `points` (n, 3), by the largest distance of a point, and that distance."""
+    largest = [
+        float(np.max(np.min(point_segment_distances(points, line[:-1], line[1:]), axis=1)))
+        for line in grid
+    ]
+    index = int(np.argmin(largest))
+    return index, largest[index]
+
+
+def _segment_feet(points: NDArray[np.float64], line: NDArray[np.float64]) -> NDArray[np.float64]:
+    """For each point (n, 3): the nearest point of the polyline `line` (p, 3)."""
+    feet = _feet(points, line[:-1], line[1:])
+    k = np.argmin(np.linalg.norm(points[:, None, :] - feet, axis=-1), axis=1)
+    return feet[np.arange(len(points)), k]
+
+
+def _feet(
+    points: NDArray[np.float64], start: NDArray[np.float64], end: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    """(n_points, n_segments, 3): the nearest point of each segment `start -> end` to each
+    point. A segment of zero length is its start point."""
+    along = end - start
+    length2 = np.sum(along * along, axis=-1)
+    offset = points[:, None, :] - start[None, :, :]
+    t = np.sum(offset * along[None], axis=-1) / np.where(length2 > 0.0, length2, 1.0)
+    t = np.clip(t, 0.0, 1.0)
+    return start[None] + t[..., None] * along[None]
+
+
 def point_segment_distances(
     points: NDArray[np.float64], start: NDArray[np.float64], end: NDArray[np.float64]
 ) -> NDArray[np.float64]:
     """(n_points, n_segments): the distance from each point to each segment `start -> end`. A
     segment of zero length is its start point. Dense: the gates give it one block only
     (`hydrosandbox.mesh.gates.nearest_ratio` makes the blocks)."""
-    along = end - start
-    length2 = np.sum(along * along, axis=-1)
-    offset = points[:, None, :] - start[None, :, :]
-    t = np.sum(offset * along[None], axis=-1) / np.where(length2 > 0.0, length2, 1.0)
-    t = np.clip(t, 0.0, 1.0)
-    nearest = start[None] + t[..., None] * along[None]
-    return np.linalg.norm(points[:, None, :] - nearest, axis=-1)
+    return np.linalg.norm(points[:, None, :] - _feet(points, start, end), axis=-1)
 
 
 def _distance(points: NDArray[np.float64], line: NDArray[np.float64]) -> float:

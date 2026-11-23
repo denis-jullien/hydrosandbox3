@@ -226,31 +226,53 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     for part in vessel.lifting_parts():
         assert np.array_equal(found["parts"][part.name], result.loads.of(part).wrench_body)
     without = script._captive_parts(sim, config, motion, 0.0)
-    assert without["parts"]["strut"][2] > 40.0          # the pair force of design 19.17
+    # With no junction core: the floats of `captive_solve` with `junction_core` 0. The foot snap
+    # (design 19.23, rule F) closes the gap of 2 mm, so the pair force of design 19.17 (strut Fz
+    # above 40 N before the snap) is gone: -0.015 N.
+    from hydrosandbox.case.cases import BODY_VELOCITIES
+    from hydrosandbox.sim import simulator
+
+    nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
+    lay = sim.layout
+    direct = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
+                                     junction_core=0.0).loads
+    assert np.array_equal(without["total"], direct.total_wrench)
+    assert without["parts"]["strut"][2] == pytest.approx(-0.015, abs=0.05)
     # The force check of the record is that of the simulator: the largest part difference of
-    # `force_check_differences` (flat T 2 mm: 0.22 % with rule C, 9.51 % with no junction core).
+    # `force_check_differences` (flat T 2 mm, snapped: 0.22 % with rule C, 0.21 % with no
+    # junction core; before the snap 0.22 % and foil 9.51 %).
     assert found["force_check"]["part"] == "strut"
     assert 100.0 * found["force_check"]["difference"] == pytest.approx(0.22, abs=0.02)
-    assert without["force_check"]["part"] == "foil"
-    assert 100.0 * without["force_check"]["difference"] == pytest.approx(9.51, abs=0.02)
+    assert without["force_check"]["part"] == "strut"
+    assert 100.0 * without["force_check"]["difference"] == pytest.approx(0.21, abs=0.02)
     assert script._captive_parts(sim, config, motion, None) == found
     # Design 19.21: the record keeps the value of the force check, and `Simulator.captive` gives
-    # no health line from it, also for a case with a large value (`wake_core` 0, neither core:
-    # 9.76 %, foil).
+    # no health line from it, also for a case with a large value (`wake_core` 0, neither core).
+    # The large case is the reference boat with a sway of 0.5 m/s (front foil 968.12 %: the
+    # snapped foot of design 19.23, rule F, with no core); before the snap it was the flat T with
+    # a gap of 2 mm (foil 9.76 %), now 0.20 % (strut).
     assert result.health == ()
     neither = hs.Config(dt_s=script.BOAT_DT_S, model=hs.Lattice(wake_core=0.0))
-    plain = hs.build(vessel, mesh, neither)
+    boat, boat_mesh = script._junction_boat("default")
+    sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
+    case = script._junction_case(boat, boat_mesh, sway, script.JUNCTION_NO_CORE)
+    assert case["force_check"]["part"] == "front_foil"
+    assert 100.0 * case["force_check"]["difference"] == pytest.approx(968.12, abs=0.02)
+    assert hs.build(boat, boat_mesh, neither).captive(hs.Captive(sway)).health == ()
     case = script._junction_case(vessel, mesh, motion, script.JUNCTION_NO_CORE)
-    assert case["force_check"]["part"] == "foil"
-    assert 100.0 * case["force_check"]["difference"] == pytest.approx(9.76, abs=0.02)
-    assert plain.captive(hs.Captive(motion)).health == ()
+    assert case["force_check"]["part"] == "strut"
+    assert 100.0 * case["force_check"]["difference"] == pytest.approx(0.20, abs=0.02)
+    assert hs.build(vessel, mesh, neither).captive(hs.Captive(motion)).health == ()
 
 
 @pytest.mark.parametrize("gap_m, keywords", [
-    (0.002, {}), (0.002, {"foil_chord_m": 0.14, "strut_chord_m": 0.1, "strut_x_m": -0.01})])
+    (0.002, {}), (0.002, {"foil_chord_m": 0.14, "strut_chord_m": 0.1, "strut_x_m": -0.01}),
+    (0.0, {"foil_chord_m": 0.14, "strut_x_m": -0.01, "foil_airfoil": "4412",
+           "strut_end_z_m": 0.444, "strut_y_m": 0.003, "foil_strips": 32, "strut_strips": 16})])
 def test_the_tee_of_the_record_script_is_the_tee_of_the_tests(gap_m, keywords):
     # Item 12a makes its own T (the script does not import from `tests`): the lattice corners of
-    # each part are equal to those of `helpers.tee` (the flat T and the "unequal" T).
+    # each part are equal to those of `helpers.tee` (the flat T, the "unequal" T and a cambered T
+    # with every keyword).
     import numpy as np
     from helpers import tee
 

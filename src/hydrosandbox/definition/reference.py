@@ -9,7 +9,8 @@ The values come from `fcs-sandbox2/packages/fcs-sim/src/fcs_sim/reference_vessel
 - A motor shaft that drives a propeller.
 
 Section order: the foils go from port to starboard (upper side up, -z). The struts go from the
-top (z = 0) to the foot: z = 0.444 for the front strut, z = 0.45 for the rudder. The sections of
+top (z = 0) to the foot: z = 0.444 for the front strut (the mesh moves the foot of the lattice
+onto the foil, design 19.23, rule F), z = 0.45 for the rudder. The sections of
 the elevator and the rudder are in body axes at zero joint angles. Twist is zero everywhere.
 """
 
@@ -86,10 +87,13 @@ def reference_boat() -> Vessel[ReferenceParts]:
             Flap(flap_stbd.angle, hinge_x_over_c=0.75, eta_from=0.5, eta_to=1.0),
         ),
     )
-    # The front strut ends at z = 0.444, above the foil. The mean line of the NACA 4412 root
-    # (chord 0.14 m) rises 5.6 mm above its chord line, to z = 0.4444. A strut that passes
-    # through the mean surface of the foil puts its collocation points on the rings of the foil.
-    # The rudder ends at z = 0.45: the elevator is a symmetric section.
+    # The front strut is defined to end at z = 0.444, above the foil. The mean line of the NACA
+    # 4412 root (chord 0.14 m) rises 5.6 mm above its chord line, to z = 0.4444. A strut that is
+    # defined through the mean surface of the foil puts its collocation points on the rings of
+    # the foil. The mesh moves the nodes of the foot down onto the lattice of the foil, on its
+    # node line at y = 0 (design 19.23, rule F; 4.34 mm at most with the default plan), so in the
+    # lattice the foot is on the foil. The rudder ends at z = 0.45: the elevator is a symmetric
+    # section.
     front_strut = Strut(
         "front_strut",
         sections=(

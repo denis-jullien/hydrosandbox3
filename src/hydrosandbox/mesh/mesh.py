@@ -33,8 +33,8 @@ from hydrosandbox.mesh.gates import (
     step_ratio,
 )
 from hydrosandbox.mesh.import_report import ImportReport
+from hydrosandbox.mesh.junctions import Junction, junction_stations, snap_junction_ends
 from hydrosandbox.mesh.junctions import junction_ends as find_junction_ends
-from hydrosandbox.mesh.junctions import junction_stations
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.plan import MeshPlan, station_eta
@@ -50,8 +50,11 @@ class Mesh:
     """The mesh of a vessel. `lattices` and `lofts` are read-only mappings by part name.
 
     `vessel_id` is the `id` of the vessel that the mesh was made from. `import_report` is the
-    import report that the gates read, or None. `of(part)` and `loft_of(part)` take the part
-    object. A mesh is a computed value: it compares and hashes by identity.
+    import report that the gates read, or None. `junctions` holds a record of each junction
+    that has the wake rule, and `junction_notes` tells each junction end that has no record and
+    why (design 19.23, rules E and F; `hydrosandbox.mesh.junctions.snap_junction_ends`).
+    `of(part)` and `loft_of(part)` take the part object. A mesh is a computed value: it compares
+    and hashes by identity.
     """
 
     vessel_id: str
@@ -60,6 +63,8 @@ class Mesh:
     lofts: Mapping[str, Loft]
     report: GateReport
     import_report: ImportReport | None
+    junctions: tuple[Junction, ...]
+    junction_notes: tuple[str, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
@@ -108,7 +113,9 @@ def mesh_unchecked(
 
     The lattice of each lifting part gets the junction stations of the part
     (`hydrosandbox.mesh.junctions`): hard points of its strip layout (design 19.13, item 1). It
-    also gets the junction ends of the part: no free tip width there (design 19.17, rule A).
+    also gets the junction ends of the part: no free tip width there (design 19.17, rule A). The
+    nodes of each junction end move onto the lattice of the other part before the gates (design
+    19.23, rule F; `snap_junction_ends`): the gates see the moved lattices.
 
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     An import report that names a part that the vessel does not have, or a part that is not a
@@ -117,7 +124,7 @@ def mesh_unchecked(
     _named(vessel, import_report)
     lifting = vessel.lifting_parts()
     junctions = junction_stations(lifting)
-    made = lattices(vessel, plan, junctions, find_junction_ends(lifting))
+    made, records, notes = _snapped(vessel, plan, junctions, find_junction_ends(lifting))
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
         if isinstance(part, Foil | Strut):
@@ -155,6 +162,8 @@ def mesh_unchecked(
         lofts=lofts,
         report=GateReport(tuple(results)),
         import_report=import_report,
+        junctions=records,
+        junction_notes=notes,
     )
 
 
@@ -167,18 +176,31 @@ def lattices(
     """The lattice of each lifting part of `vessel` with `plan`, by part name, in field order:
     the lattices of `mesh` and `mesh_unchecked`. Each lattice gets the junction stations of its
     part (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1),
-    and the junction ends of its part, with no free tip width (design 19.17, rule A).
-    `junctions` and `junction_ends` are the results of `junction_stations` and `junction_ends` on
-    the lifting parts, if the caller has them already; None makes them here."""
+    and the junction ends of its part, with no free tip width (design 19.17, rule A). The nodes
+    of each junction end are on the lattice of the other part (design 19.23, rule F;
+    `snap_junction_ends`). `junctions` and `junction_ends` are the results of `junction_stations`
+    and `junction_ends` on the lifting parts, if the caller has them already; None makes them
+    here."""
+    return _snapped(vessel, plan, junctions, junction_ends)[0]
+
+
+def _snapped(
+    vessel: Vessel[Any],
+    plan: MeshPlan,
+    junctions: Mapping[str, tuple[float, ...]] | None,
+    junction_ends: Mapping[str, tuple[bool, bool]] | None,
+) -> tuple[dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...]]:
+    """`lattices` with the records and the notes of `snap_junction_ends`."""
     lifting = vessel.lifting_parts()
     found = junction_stations(lifting) if junctions is None else junctions
     ends = find_junction_ends(lifting) if junction_ends is None else junction_ends
-    return {
+    built = {
         part.name: lattice(
             part, plan.of(part), junctions=found[part.name], junction_ends=ends[part.name]
         )
         for part in lifting
     }
+    return snap_junction_ends(lifting, built)
 
 
 def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:

@@ -116,7 +116,7 @@ def test_part_with_a_loft_only(tmp_path):
     m = _mesh()
     pod = hs.Pod("pod", nose_m=(0.1, 0.0, 0.45), stations=((0.0, 0.0), (0.05, 0.02), (0.3, 0.0)))
     hand = Mesh(m.vessel_id, m.plan, {"elevator": m.lattices["elevator"]},
-                {"pod": loft(pod), "elevator": m.lofts["elevator"]}, m.report, None)
+                {"pod": loft(pod), "elevator": m.lofts["elevator"]}, m.report, None, (), ())
     files = hs.export.paraview(hand, tmp_path)
     assert [f.name for f in files] == ["loft_pod.vtp", "lattice_elevator.vtp", "rings_elevator.vtp",
                                        "collocation_elevator.vtp", "loft_elevator.vtp",
@@ -129,7 +129,7 @@ def test_export_refuses_a_bad_folder_or_part_name(tmp_path):
     afile.write_text("")
     with pytest.raises(InvalidDefinition, match="not a folder"):
         hs.export.paraview(m, afile)
-    hand = Mesh(m.vessel_id, m.plan, {}, {"../up": m.lofts["rudder"]}, m.report, None)
+    hand = Mesh(m.vessel_id, m.plan, {}, {"../up": m.lofts["rudder"]}, m.report, None, (), ())
     with pytest.raises(InvalidDefinition, match="file name"):
         hs.export.paraview(hand, tmp_path / "out")
     assert not (tmp_path / "out").exists()

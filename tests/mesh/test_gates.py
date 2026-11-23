@@ -11,7 +11,7 @@ import hydrosandbox as hs
 from hydrosandbox.errors import GateFailed, UnknownKeys
 from hydrosandbox.mesh import gates, junctions
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.stations import BEND_LIMIT_RAD
+from hydrosandbox.mesh.stations import BEND_LIMIT_RAD, mean_surface
 
 PLAN: dict[str, Any] = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
 
@@ -184,7 +184,9 @@ def test_lofts_share_the_lattice_stations_and_mappings_are_read_only():
         assert (first, last) == ((1, 1) if isinstance(part, hs.Foil) else (1, 0)), part.name
         assert L.points.shape[0] == 40 * (lat.eta.size + first + last)
         inner = L.points.reshape(-1, 40, 3)[first:first + lat.eta.size, 0]
-        assert np.allclose(inner, lat.nodes[:, -1], atol=1e-9)
+        # The loft keeps the definition: the snap of design 19.23 (rule F) moves the lattice only.
+        defined = mean_surface(part, lat.eta, lat.x_over_c)[0]
+        assert np.allclose(inner, defined[:, -1], atol=1e-9)
     with pytest.raises(TypeError):
         M.lattices["x"] = M.of(V.parts.rudder)  # pyright: ignore[reportIndexIssue]
 
@@ -426,7 +428,13 @@ def test_a_foot_that_touches_the_top_of_a_cambered_foil_passes_and_a_deep_one_pa
     for foot in (peak, peak + 0.05e-3):                         # on the top, 0.05 mm into the foil
         rows = junction(strut_report(foil, foot).report)
         assert len(rows) == 2 and all(g.passed and "passes through" not in g.message for g in rows), rows
-    deep = [g for g in junction(strut_report(foil, peak + 5e-3).report) if not g.passed]
+    # Design 19.23, rule F: a foot 5 mm into the foil (inside the snap limit, 0.05 x 0.12 m =
+    # 6 mm) is moved onto the foil lattice and passes. A foot 15 mm into the foil is no junction
+    # end (each point of its line is farther than 6 mm from the mean surface): no snap, it fails.
+    snapped = strut_report(foil, peak + 5e-3)
+    assert [j.part for j in snapped.junctions] == ["s"]
+    assert all(g.passed for g in junction(snapped.report))
+    deep = [g for g in junction(strut_report(foil, peak + 15e-3).report) if not g.passed]
     assert [g.part for g in deep] == ["s"] and deep[0].value == 0.0
     assert "a ring edge of s passes through a panel of f at (" in deep[0].message
 
