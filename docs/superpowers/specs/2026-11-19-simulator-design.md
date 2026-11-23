@@ -2893,3 +2893,144 @@ A measure that does not depend on the load level (19.20, choice c) is not planne
   sentences on the cases with the health line.
 - `pixi run test`: 787 passed, 1 skipped; `pixi run test-validation`: 24 passed; lint and
   typecheck clean.
+
+### 19.23 Decisions of 2026-11-23: the wakes at a junction (Denis: "no problem 3 first", "yes")
+
+Problem: with a sway, the lift of a T-foil does not converge with the mesh when the trailing
+edge of the strut is not on the trailing edge of the foil ("problem 3"), and in the march it does
+not converge with equal trailing edges also. Prototypes only until this section (scratch
+`~/claude-scratch/2026-11-23/junction-mesh/`: `p3_gamma`, `p3_rule`, `jw`, `jw_steady`,
+`jw_march`, `jw_aft`, `jw_diag2`, `jw_kirch`, `real_march`). The case of all numbers: a T, foil
+span 0.8 m, strut 0.45 m, surge 6, heave 0.2 m/s, with and without a sway of 0.5 m/s; "dFz" is
+the change of the total Fz with the sway; meshes are foil strips / strut strips x chordwise
+panels.
+
+Measured causes.
+
+1. The junction line holds a circulation that the lattice does not balance. The circulation of
+   the strut foot strip and the jump of the foil between its two strips at the junction must be
+   equal and opposite. At the trailing edge the sum is -0.0275, -0.0140, -0.0068, -0.0034 m^2/s
+   for 8, 16, 32, 64 strut strips (equal chords; the strut foot has -0.119 to -0.122): of the
+   first order in the strip width. The foil circulation is steep next to the junction, and a
+   strip holds its mean.
+2. So the result is sensitive to a sideways distance between the trailing lines at the junction
+   and the ring edges of the foil. A sideways move of 0.6 mm of the aft corner of the strut foot
+   only changes the total Fz by -2.5 N (32/16 x 4) and -4.9 N (64/32 x 4): it doubles when the
+   strip width is halved. The same move of the aft corners of the foil that are not on the
+   junction gives -4.1 N; of the corner of the foil on the junction +4.6 N; of the other strut
+   corners +0.4 N (not mesh dependent). A fixed distance must be zero, it cannot be small.
+3. `willis2006` §4.1 gives the requirement for a wake that meets a body: "one must ensure that
+   the dipole wakes align with the body discretization exactly. If the wake does not align with
+   the body discretization, the edge of the wake sheet next to the body will act as a strong
+   vortex." `willis2006a` §4.3 says the same of a wing on a fuselage.
+4. Two places in the code make such a distance.
+   - The march puts the aft corners of the trailing-edge rings along the path of the trailing
+     edge (`katz1991` §13.12), so with a sway they leave their node lines sideways from the front
+     corner of the ring on. Equal chords, `main` at 7ca881a, end of a march of 0.7 s: dFz -7.06,
+     -8.30, -10.07 N at 16/8, 32/16, 64/32 x 4; the captive solve gives -6.57, -6.81, -6.75 N.
+   - Where the two trailing edges are not at the same place, the wake of the part that ends
+     ahead leaves along the flow and goes over (or beside) the rings of the other part. With the
+     wake straight aft the dFz is exactly 0. Strut 30 mm ahead, captive, far field: -5.3, -2.6,
+     -2.3, -4.1, -8.6 N (16/8, 32/16, 64/32 x 4, 64/32, 128/32 x 8); with no wake core -13 to
+     -64 N. Strut 30 mm behind: the far field is steady (-3.9 to -4.1 N) but the strut loads
+     are not (strut Fz -0.06 to -3.6 N, Fy -366 to -379 N; with no wake core Fz -22 to -39 N).
+
+The rules (D to F follow A to C of 19.17 and 19.19).
+
+- **Rule D, the aft corners of the march.** Each aft corner of a trailing-edge ring is on its
+  own node line: the trailing-edge node plus `te_fraction` times the part of the path of one
+  step along the side of the last panel (from the front corner of the ring to the node), not
+  less than 0. The size is of `katz1991` §13.12 (0.2 to 0.3 of the path); the direction on the
+  node line has no source, the reason is cause 2 and 3. The rule is for all parts, not only at a
+  junction (a tip and a flap end have steep circulation too). The side of the ring is then the
+  line of the bound segment, so `_on_the_ring_sides` has nothing to do and is deleted. Equal
+  chords, prototype march: -5.75, -5.72, -5.46, -5.58 N (code: -6.37, -7.53, -9.37, -8.15 N).
+  Every march result changes by a small amount.
+- **Rule E, the wake at a junction.** A junction here: a junction end of part A (19.17) whose
+  end nodes are on a node line of part B, with A and B on one frame. On the junction line the
+  wakes of A and B start at one point, the aft corner (of the trailing-edge rings on the line)
+  that is farthest aft along the line. A strip of the part that ends ahead of that point, with a
+  side on the line (the end strip of A, or the one or two strips of B), gets:
+  - its wake from the common point, in the captive solve and in each row of the march;
+  - a patch: triangles from its other aft corner to the pieces of a path. The path goes from
+    its own aft corner, by the ring corners of the other part on the line that are behind it, to
+    the common point. A triangle is a wake ring with the circulation of the trailing-edge ring of
+    the strip at this step (it is in the matrix as that ring is).
+  - Loads: the path is on ring sides of the other part. Where a ring side is a bound chordwise
+    segment, the net circulation of that segment counts the circulation of the path, with the
+    part of the segment that the path covers (the junction line goes on). The patch is in the
+    induced velocity. A path piece has the core of a trailing segment of its strip (19.15) at
+    points of other parts; this keeps the loads finite where a snapped corner is a fraction of
+    a millimetre off the line (cambered foil: -300 to -6000 N with no core, in bounds with it).
+  - Equal aft corners: no patch, nothing changes.
+- **Rule F, the foot snap.** Each node of a junction end moves along the span direction of its
+  node line onto the lattice surface (the triangles of the node grid) of the other part, when
+  the move is not more than `JUNCTION_FRACTION` of the end chord. A node with no surface under
+  it (a strut behind the foil) gets the move of the nearest node of the end that has one. All
+  arrays of the lattice are made again from the moved nodes; the gates see the moved lattice.
+  Reason: rule E needs the end on the lattice of the other part, and the false strut Fz of 19.18
+  decreases (boat, narrow rule C: +0.22, +1.12, +3.80 N as defined, -0.01, -0.11, -0.47 N with
+  the snap). The snap needs rule C: with no junction core a snapped foot on a cambered foil
+  gives +207 N.
+
+Prototype results with rules D, E, F (far field; the bound-segment value is within 2.2 N of
+it, the equal-chords control within 1.1 N):
+
+| shape | captive, 16/8, 32/16, 64/32 x 4, 64/32, 128/32 x 8 | march end, first four meshes |
+|---|---|---|
+| equal chords, flat | -5.85, -5.90, -5.64, -6.40, -5.97 | -5.75, -5.72, -5.46, -5.58 |
+| strut 30 mm ahead, flat | -4.03, -3.87, -3.95, -4.40, -4.55 | -4.34, -4.17, -4.18, -4.23 |
+| strut 30 mm ahead, NACA 4412 | -3.52, -3.53, -3.82, -4.21, -4.13 | -3.81, -3.81, -4.01, -4.04 |
+| strut 30 mm behind, flat | -7.61, -7.96, -8.21, -8.78, -8.95 | -7.43, -7.72, -7.94, -8.04 |
+| strut 30 mm behind, NACA 4412 | -7.59, -7.93, -8.07, -8.64, -8.75 | -7.42, -7.71, -7.82, -7.95 |
+
+The same with and without the wake core (differences below 0.6 N). Strut 30 mm behind with the
+rules: strut Fy -364.6 to -366.7 N, strut Fz -0.8 to -1.1 N (flat), -0.8 to -1.9 N (4412).
+
+Record item 13 (new) and its bands, first settings of mine with no source, hard:
+
+- shapes and meshes of the table (four meshes: 16/8, 32/16, 64/32 x 4 and 64/32 x 8), the
+  captive solve and the end of a march of 0.7 s (`wake_length_m` 3);
+- band 1: for each shape, largest minus smallest captive far-field dFz over the four meshes is
+  not more than 1.5 N (prototype 0.5 to 1.2 N; the code of 7ca881a: 3.0 N for the strut ahead);
+- band 2: for each shape and mesh, the march-end dFz is within 1.5 N of the captive dFz, both
+  from the loads (prototype up to 0.9 N; 7ca881a, equal chords: 0.5, 1.5, 3.3 N);
+- band 3: for each shape, largest minus smallest march-end dFz over the four meshes is not more
+  than 1.5 N (prototype 0.3 to 0.6 N; 7ca881a, equal chords: 3.0 N);
+- kept with no band: strut Fy and Fz, the sum of cause 1.
+
+Tried and not chosen.
+
+- Move the trailing-edge node of the part that ends ahead (mesh only): converges, but adds area
+  (strut side force +2 %, strut Fz +1.5 N).
+- Wake straight aft: dFz is exactly 0, and the march cannot keep it.
+- Only the corners on the junction line stay on the line in the march: -6.48, -7.48, -9.15 N,
+  no gain (cause 2: the other corners of the foil count as much).
+- The path of the corner without its part along the normal of the ring: the strut is right, the
+  foil keeps a sideways part in its plane; +0.24, +0.48 N at 32/16, 64/32, it doubles.
+- A single patch triangle with a straight edge: right on a flat foil; on a cambered foil the
+  edge is off the ring corners of the foil.
+- A balance of the circulation on the junction line as an equation of the system (cause 1): not
+  evaluated; it needs chordwise panels of the two parts in line.
+
+Corrections of earlier texts and reports.
+
+- 19.20 said the march is not compared; it is compared now, and the march of 7ca881a is wrong
+  at a junction with a sway (cause 4).
+- My first report of the remedy gave -6.1 to -6.6 N for the strut ahead. The far-field sum left
+  out the move of the junction corner; the right values are in the table.
+
+Limits and what is not covered.
+
+- All numbers are of one T at one state; the reference boat (elevator in the wake of the front
+  foil) and the MiniPOC are run in the record, not in the prototype.
+- A junction end beside a node line of the other part, a junction with no station on the other
+  part (the gate `junction_clearance` reports it) and a junction of two parts on different
+  frames get no rule E; the mesh report says it. Not tested.
+- Cause 2 is general: a wake of one part that passes near the rings of another part (the
+  elevator behind the front foil) has no such exact place; the wake core of 19.15 is the only
+  guard there.
+- The mechanism of cause 2 is measured (the coefficients add up over seven placements), not
+  derived.
+- The wake rule in a free wake (stage 2b, particles) is not designed: the rows next to a
+  junction must keep the common line while they are rings.
