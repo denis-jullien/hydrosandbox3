@@ -2456,3 +2456,161 @@ wing (8 x 16, 150 steps): 7.83 s and 7.92 s (the same floats). `pixi run test` t
   (with the junction core of rule C); the particle wake, the conversion and the regularised bound
   vorticity; the particle-spacing study; the flow-step time of the MiniPOC. The record now has a
   case with leeway (item 12b).
+
+### 19.19 Decisions of 2026-11-23 after the review against `fcs-sandbox2` and the reference solvers (Denis: "yes")
+
+Denis asked for a review of rules A, B and C (19.17, 19.18) against the existing simulator
+(`fcs-sandbox2`) and against the reference solvers, and then for the best solution, "not the
+easiest one". This section gives what the review found, what was measured, and the two
+decisions that Denis took ("yes": the narrow form of rule C and a force check as a health
+line). Rules A and B do not change. The reports, scripts and logs of the review are not in the
+repository: `~/claude-scratch/2026-11-23/junction-loads/` (`vs-fcs/`, `vs-refs/`, `best/`).
+
+**What the existing simulator does** (`fcs-sandbox2` at `28f53bd8`, a lifting line).
+
+- `fcs_sim/ll_core/_wetted.py`, `cross_line_core`: a core between lifting lines, on the
+  streamwise pieces of a horseshoe only (legs and joint arms), at the control points of a
+  SEPARATE line; radius `0.5 * delta_vc * node span`, `delta_vc` 1.0 (`walree1999` §5); the
+  Vatistas profile. Lines that are joined at a junction get no core (a ruling of 2026-10-16: "a
+  core on one side only breaks the cancellation"; measured there: a centre elevator -45 % lift,
+  the end plate junction off its classical limit).
+- `fcs_sim/geometry/lifting_line.py`: junctions of ends use the blend of `reid2020` §2.1.3 and
+  `goates2021` eq. 7 through the junction. A T-junction never chains (its defect D11). The
+  module gives the mechanism of 19.18 with a source: `reid2020` §2.1.2, the raw end of a bound
+  segment of another line induces `Gamma / (4 pi d)` at a point at the distance `d`. 19.17 and
+  19.18 do not cite these two papers; they are in the corpus.
+- The MiniPOC in the old plant (8 panels a segment, infinite depth, 6 m/s, pitch 2 degrees,
+  flaps and rake 0; not in the record, `vs-fcs/fcs_minipoc.py`), against this code at the same
+  condition (`vs-fcs/hs3_minipoc.py`), old plant | rule C | no junction core. Change with a sway
+  of 0.5 m/s: front foil Fz -4.36 | -6.45 | -29.48 N; front strut Fz port / starboard +52.6 /
+  -51.4 | +65.6 / -64.9 | +78.3 / -48.3 N; front strut Fy -144 / -141 | -174 / -173 N. With no
+  sway: strut side force 16.0 | 21.66 N; rudder side force 31.4 | 39.71 N (48.49 N before rule
+  B); elevator Fz -13.55 | -11.29 N. So the old plant agrees with rule C on the leeway case and
+  with rule B on the rudder; the strut side-force slope of this code is 20 % above the old plant
+  (not explained).
+
+**What the reference solvers do** (sources read; the lines are in the reference trees).
+
+- No code has rule C as built in 19.17 (a core in the loads only, on the bound segments of
+  another surface).
+- AVL 3.52 (`avl_doc` lines 455 to 484 and 1115 to 1137; `src/aic.f:96-106`;
+  `src/aero.f:608-656`): the core acts only between surfaces of different COMPONENTs; the
+  manual says to give a T-tail or a wing and its winglet one COMPONENT, because with the core
+  "the downwash for control points within several core radii will be too low". The force is on
+  the bound leg; the chordwise legs have no force by default, and with the option they get the
+  free stream and the rotation only ("this ignores the h.v. induced contribution").
+- DUST (`src/aeroel/mod_vortlatt.f90:529-546`, `mod_doublet.f90:236-250`): a solid-body core of
+  0.1 times the segment length in the system and in the loads, for each surface; the force is on
+  the spanwise edge only. FLOWUnsteady: the bound segment only, by default. flow5: the Trefftz
+  plane and the free stream.
+- FLOWVLM, Ptera Software, VSPAERO and SHARPy (linear) put the full induced velocity on the
+  chordwise segments, as this code, with no core; VSPAERO finds a junction from shared nodes
+  and OpenVOGEL joins edges whose nodes agree within 1 mm.
+- No code has a free tip width, and no code gives a least strip count for a strut.
+
+**What was measured** (a prototype in `best/variants.py`: seven load rules on one solved
+circulation; its "full" rule is the loads of this code with no junction core to 1e-13 N).
+
+1. *Rule C as built breaks the end-plate limit.* A wing (span 0.6 m, chord 0.1 m, NACA 0012,
+   6 m/s, incidence 4 degrees) between two tip plates of 0.2 m: the drag (the force against the
+   body velocity) with no junction core is 4.453, 4.521, 4.582 and 4.603 N at 8 / 4, 16 / 8,
+   32 / 16 and 64 / 32 strips; with rule C of 19.17 it is 4.453, 4.830, 6.362 and 6.415 N (+39
+   %). The plate drag goes from -0.27 N to +0.62 N: the rule removes the thrust that the tip
+   vortex of the wing gives to the plates (a leading segment of a plate is half a strip from
+   the wing tip segment). With no junction core the ratio of drag over lift squared to that of
+   the wing alone is 0.611, 0.615 and 0.616, against 0.612 from `hoerner1965` chapter VII,
+   equation 18 (`Delta A_i / A = k h / b`, `k` about 1.9; here `h / b` is 1 / 3).
+2. *The false forces are at chordwise load points.* The force pair of a gap and the error of
+   nodes that are not in line (19.18) come from the velocity at the middles of chordwise
+   segments. With the junction core at those load points only, each value of 19.18 for the
+   T-foils, the reference boat at the default plan, the MiniPOC and the kitefoil stays (within
+   0.001 N; saved craft within 0.0002 N), and the tip plates give the values of no junction
+   core.
+3. *The other load rules, against the far-field force of the same circulation* (`rho U x sum
+   (gamma s)` across the flow and the Trefftz-plane drag; `best/arbiter.log`,
+   `best/conformal.log`):
+   - All velocities from collocation points (the pressure form of `katz1991` §13.12, the second
+     remedy of `navalhydro1990` §4.2): drag +340 % on the rectangular wing. It has no
+     leading-edge suction. Not usable for the loads of this design.
+   - Leading segments with the velocity of the chordwise segments and the wake only (the lift
+     and drag of `katz1991` §12.3): the nearest on the T-foils (rms 0.43 N) but drag -44 % on
+     a wing with 30 degrees of sweep.
+   - Chordwise segments with the mean velocity of the two collocation points (the first remedy
+     of `navalhydro1990` §4.2): 0.05 N of gap effect at the default mesh, but -2.1 N and -4.5 N
+     from the far field with a gap of 2 mm at 2 and 4 times finer strips; a V of 20 degrees:
+     drag -1.55 %, side force with sway -6 %.
+   - The way of AVL and DUST (chordwise segments with the onset only, or with no force): the
+     most stable total (-0.9 to -2.3 N from the far field in 20 T cases), strut Fz 0, about
+     half the loads time; but a V of 20 degrees: drag +1.3 %; MiniPOC side force with sway
+     -11.3 N (1.9 %).
+   - The narrow form of rule C: equal to the code for one part (V of 20 degrees: drag +0.08 %
+     from the far field); 14 T cases at the default mesh: rms 0.70 N, largest 0.90 N; 20 T
+     cases with finer meshes: -0.99 N to +0.27 N.
+   - No rule: up to 8.1 N from the far field on the T cases.
+   The floor of this comparison: a junction with no gap and nodes in line, with no rule, stays
+   0.5 N to 0.9 N from the far field at each mesh (a reading of this design: the straight wake
+   is not free of force). Differences below about 1 N are not resolved.
+4. *No load rule holds with the gap of the reference boat on fine meshes.* At 4 times finer
+   strips the change of the total Fz with a sway of 0.5 m/s is -0.95 N in the far field; the
+   narrow form gives -5.6 N, the way of AVL -3.9 N, no rule -10.1 N. The remedy is in the mesh
+   (19.18).
+5. *The time of the loads* (the prototype in NumPy, MiniPOC, 216 rings): no rule 18.0 ms, narrow
+   form 21.4 ms, the way of AVL 8.6 ms. The loads are one part of a step (19.18: the junction
+   core is about 5 % of a MiniPOC step).
+
+**Decision 1: rule C in the narrow form.** Rule C of 19.17 stays, with one change: the junction
+core acts at the load point of a CHORDWISE bound segment only (`Layout.seg_chordwise`). At the
+load point of a leading segment no bound segment has a core. The radii, the pair radius (the
+smaller of the two), `delta_v` (`hs.Lattice.wake_core`), the one-part path and the unchanged
+solve are as 19.17. The rule has no source, as before; its references are the flat T (19.17),
+the far-field force (measure 3) and the end-plate value of `hoerner1965` (measure 1). It is a
+guard for a junction whose lattice lines do not agree; the remedy of the cause is the mesh.
+
+**Decision 2: a force check as a health line of a captive case.** For a captive case with no
+rotation rate and two or more lifting parts, the simulator compares, for each lifting part,
+the near-field force across the flow with the Kutta-Joukowski force of the free stream
+(`katz1991` §8.1.3):
+
+- `F_free(part) = rho * U x sum over the strips of the part of gamma_te * (te_node_1 -
+  te_node_0)`, with `U = -nu[:3]` (the fluid velocity relative to the body) and `gamma_te` the
+  circulation of the trailing-edge ring of the strip.
+- `difference(part) = | F_near(part) - (F_near(part) . d) d - F_free(part) | / | sum over the
+  parts of F_free |`, with `d` the unit vector of `U`.
+- When the largest difference is above `FORCE_CHECK_LIMIT = 0.01`, the result has the health
+  line `"captive: the force of <part> differs from its free-stream force by <x> % of the total
+  (limit 1 %)"`, for the part with the largest difference.
+- No check: one lifting part; a rotation rate; a total `F_free` below 1e-9 N.
+
+The check is not a load. It is not exact for a part: the velocity that the other parts induce
+along the flow changes the force of a part. The limit of 1 % has no source; it comes from these
+values (`best/health.log`; largest part, narrow form | no junction core): reference boat at
+the default plan, sway 0.25 and 0.5 m/s: 0.51 % and 0.79 % | 3.39 % and 10.95 %; flat T with a
+gap of 2 mm and of 1 mm: 0.31 % | 13.3 % and 27.5 %; "unequal" with 2 mm: 0.46 % | 13.7 %;
+MiniPOC with sway: 0.29 % | 1.35 %; kitefoil with sway: 0.38 %; one part: 0.04 % to 0.21 %; tip
+plates: 0.13 %. The reference boat with 4 times finer strips and a sway of 0.5 m/s gives 1.26 %
+with the narrow form: the line then reports the known limit of rule C (the gap against the
+radius).
+
+**Expected numbers** (prototype; the plan checks them within 0.005 N or 0.0005 of a ratio).
+
+- Each value of items 6, 12a, 12c and of item 12b at the default plan stays within 0.001 N of
+  the record of 19.18. Item 12b, fine plan, rule C, sway 0.5 m/s: the change of the sum of the
+  front foil and front strut Fz is -12.309 N (was -12.241 N); the front strut Fz stays +3.796 N.
+- Tip plates (measure 1), drag: 4.521, 4.582 and 4.603 N at 16 / 8, 32 / 16 and 64 / 32 strips;
+  the ratio of drag over lift squared to the wing alone (32 strips): 0.611, 0.615, 0.616.
+- Force check, largest part: the values of decision 2.
+
+**What stays open.**
+
+- Rules A, B and the narrow rule C: Denis said "yes" to the narrow form and the force check
+  after the review; the merge is his decision.
+- Rule C has no source. One alternative with a precedent in an established code is the way of
+  AVL (measure 3); it is not taken because it drops load that the far field shows.
+- The mesh remedy (the foot of a strut on the mean surface of the foil, nodes in line) is the
+  next plan. With unequal chords it needs chordwise rings of the foil that agree with those of
+  the strut under the foot; a part that turns against the part it stands on cannot keep nodes
+  in line.
+- The strut side-force slope is 20 % above the old plant; the MiniPOC elevators are 17 % below
+  it.
+- The far-field comparison and the force check are for the steady captive solve; the march is
+  not compared.
