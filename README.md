@@ -204,7 +204,7 @@ What stage 2a is and is not:
   Their load at the saved plan is -11.29 N each (record item 6), and -11.65, -12.32 and -12.59 N
   with strips 2, 4 and 8 times finer (not in the record, design 19.18): the saved plan is 10 %
   below. This is a result of the mesh of the front foil (design 19.17, measure 6): a larger
-  `least_strips` on the front foil lowers it. The default does not change.
+  `least_strips` on the front foil lowers the difference. The default does not change.
 - The wake of a part has no core on its own points. With strips of two widths on one part (the
   MiniPOC front foil: 6.8 mm end strips next to 64.9 mm) a collocation point of a narrow strip is
   nearer to a trailing line than the half width of the wide strip (design 19.15).
@@ -223,13 +223,20 @@ What stage 2a is and is not:
     4.60 mm above the middles of the foil segments on the junction line. At a sway of 0.5 m/s
     its Fz is +0.223 N with the core and +70.859 N with no junction core at the default plan
     (pair radius 24.26 mm), and +3.796 N and +58.629 N with 64 strips on the foils and 32 on the
-    struts (6.21 mm; record item 12b). The remedy is in the mesh (the foot of a strut on the mean surface of the foil),
-    with the junction gate that measures from the definition (design 19.12). It is not done.
-  - On the flat T, the sum of the strut Fz and the foil Fz at the sway differs between the core
-    and no junction core by at most 0.059 N (record item 12a). On the reference boat it does not
-    stay: the change of the sum of the front foil and front strut Fz with a sway of 0.5 m/s is
-    -5.783 N with the core and -12.867 N with no junction core at the default plan, -12.241 N and
-    -16.829 N with the finer plan (record item 12b). The cause is not measured.
+    struts (6.21 mm; record item 12b). The remedy is in the mesh (the foot of a strut on the
+    mean surface of the foil), with the junction gate that measures from the definition (design
+    19.12). It is not done.
+  - The sum of the strut Fz and the foil Fz. On the flat T its change with the sway differs
+    between the core and no junction core by at most 0.059 N (record item 12a): there the
+    segments of the two junction lines face each other. Where they do not (a foil chord of 0.14 m
+    under a strut of 0.10 m with its leading edge 10 mm aft, as at the front junction of the
+    reference boat; or the flat T with the strut 10 mm aft), the force pair of the code before
+    the core does not cancel: its change of the sum moves by up to 3.835 N from the value with
+    the core and no gap, and the core keeps it within 0.263 N (record item 12a). On the reference
+    boat the change of the sum of the front foil and front strut Fz with a sway of 0.5 m/s is
+    -5.783 N with the core and -12.867 N with no junction core (record item 12b): a correction
+    by the core of an error of the code before (design 19.18). The boat has no case with no gap,
+    so this reading comes from the T cases.
   - The junction core also acts on pairs that are not at the junction line when the rings are
     small: on the flat T with no gap it moves the sum by 0.63 N at 64 strips (design 19.17; not
     in the record).
@@ -242,8 +249,8 @@ What stage 2a is and is not:
     m/s): the front strut Fy is -301.86, -305.26, -303.69 and -301.10 N with 4, 8, 16 and 32
     strips on the two struts, the rudder Fy -187.74, -192.91, -195.98 and -197.96 N. On the
     MiniPOC the rudder side force is 39.71 N (record item 6) and 38.67 N with all strips 8 times
-    finer (not in the record, design 19.18); it was 48.49 N with 3 strips on the rudder (the record
-    of design 19.16).
+    finer (not in the record, design 19.18). It was 48.49 N in the record of design 19.16, with
+    3 strips on the rudder (design 19.17, measure 5).
   - The wake core acts at a junction too, in two directions: the wake line of a strut foot is in
     the core of the foil points near it, and the wake line of the foil is in the core of the
     strut points near it (design 19.16).
@@ -365,9 +372,9 @@ The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md
 flap, the saved craft, a cross-check with Ptera Software, on the reference boat the default
 wake length and a part in the wake of another part, the spanwise strip count with and without
 the free tip width, the strips of the saved craft and of the reference boat (item 11), and the
-junction of a strut and a foil (item 12: the flat T and the reference boat with sway). Items 9
-and 11 also give the values with `wake_core` 0; item 12 gives the values with the junction core,
-with no junction core and with `wake_core` 0.
+junction of a strut and a foil (item 12: T-foils of three shapes and the reference boat with
+sway). Items 9 and 11 also give the values with `wake_core` 0; item 12 gives the values with the
+junction core, with no junction core and with `wake_core` 0.
 `pixi run validate-2a --record` makes it again from runs (24 minutes with 12 processes, all
 items in one run; the 16-ring unsteady cases are the longest; the step times of item 6 come from
 `--items craft --workers 1`); `pixi run -e crosscheck crosscheck-ptera` makes the cross-check

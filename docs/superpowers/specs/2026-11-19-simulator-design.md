@@ -2132,18 +2132,21 @@ item 12 (this section). The record `docs/validation/stage2a.md` is made again (`
 validate-2a --record`, 1,435 s with 12 processes; load average 1.1 at the start, about 110
 during the run from the BLAS threads of the 12 processes; item 6 again alone with `--items craft
 --workers 1`; `pixi run -e crosscheck crosscheck-ptera`, 244 s). Item 12, the junction of a strut
-and a foil: 12a the flat T of 19.17 (gaps 0, 1 and 2 mm, with no sway and with a sway of 0.5
-m/s), 12b the reference boat captive at surge 6 m/s with a sway of 0, 0.25 and 0.5 m/s at the
-default plan and at a fine plan (`least_strips` 64 on the two foils, 32 on the two struts),
-12c the side force of the two struts at a sway of 0.5 m/s against `least_strips` 4, 8, 16 and
+and a foil: 12a T-foils with no sway and with a sway of 0.5 m/s (the flat T of 19.17 with gaps
+of 0, 1 and 2 mm; two more shapes with gaps of 0 and 2 mm, added in the fix round below), 12b
+the reference boat captive at surge 6 m/s with a sway of 0, 0.25 and 0.5 m/s at the default
+plan and at a fine plan (`least_strips` 64 on the two foils, 32 on the two struts), 12c the
+side force of the two struts at a sway of 0.5 m/s against `least_strips` 4, 8, 16 and
 32 on the struts. Each case of 12a and 12b has three variants: "rule C" (`wake_core` 1, the
 default), "no junction core" (the wake core and the loads at `junction_core` 0, which is the
-code before rule C; the record script takes the captive solve apart for it, because there is
-no public setting) and "`wake_core` 0" (neither core). Item 12 also records the z of each strut
+code before rule C; there is no public setting for it, so the record script calls
+`captive_solve` of `hydrosandbox.sim.simulator`, the solve of `Simulator.captive`, with
+`junction_core` 0) and "`wake_core` 0" (neither core). Item 12 also records the z of each strut
 foot, the z range of the foil segments on the junction line and the radii of rule C, so that the
-page computes the gap and the pair radius. A new validation test, `tests/validation/test_junction.py`,
-has the flat T with a gap of 2 mm and the strut side force of rule B; it passed on the code of
-`eea297e` before the record was made. The corrections of the plan found in the run are listed
+page computes the gap and the pair radius. A new validation file,
+`tests/validation/test_junction.py`, has the flat T with a gap of 2 mm and the strut side force
+of rule B (the two passed on the code of `eea297e` before the record was made), and the sum of
+the "unequal" T (fix round). The corrections of the plan found in the run are listed
 below.
 
 **The project code against the expected numbers of 19.17.** Each value is in the record (item
@@ -2188,20 +2191,36 @@ and the values of measure 1 (the mesh of 19.16); the record does not have these 
   sway of 0.5 m/s the change of the front foil Fz, of the front strut Fz and of their sum is
   -6.006, +0.223 and -5.783 N with rule C, -83.726, +70.859 and -12.867 N with no junction
   core, -99.573, +73.409 and -26.164 N with `wake_core` 0 (default plan); -16.037, +3.796 and
-  -12.241 N, -75.458, +58.629 and -16.829 N, -77.736, +58.629 and -19.107 N (fine plan). So on
-  the reference boat the sum does not stay: it moves by 7.084 N (default) and 4.588 N (fine)
-  between rule C and no junction core, against at most 0.059 N on the flat T. Rule C, item 3 of
-  19.17 ("their sum, which the code has right, stays") was measured on the flat T only. The flat
-  T has no camber and the same chord on the strut and the foil; the reference boat has a
-  cambered root of 0.14 m under a strut of 0.10 m and a gap of 1.00 mm to 4.60 mm. No measure
-  separates these differences; the cause is not known.
+  -12.241 N, -75.458, +58.629 and -16.829 N, -77.736, +58.629 and -19.107 N (fine plan). So
+  the change of the sum moves by 7.084 N (default) and 4.588 N (fine) between rule C and no
+  junction core, against at most 0.059 N on the flat T.
+- The T shapes (12a, fix round). "Unequal": foil chord 0.14 m, strut chord 0.10 m with its
+  leading edge 10 mm aft (the chords and the strut place of the front junction of the reference
+  boat, with no camber, no taper and the foil leading edge at x = 0). "Moved": the flat T with
+  the strut leading edge 10 mm aft. In the two the chordwise nodes of the strut foot are not at
+  the x of the nodes of the foil, so the segments of the two junction lines do not face each
+  other. The change of the sum Fz with the sway, rule C | no junction core: flat T no gap -6.574
+  | -6.516 N, 2 mm -6.402 | -6.363 N; unequal no gap -5.930 | -5.851 N, 2 mm -5.937 | -9.573 N;
+  moved no gap -5.952 | -3.657 N, 2 mm -5.689 | -2.117 N. With rule C the change of the sum at
+  a gap differs from that of rule C with no gap of the same shape by at most 0.263 N; with no
+  junction core by up to 3.835 N, and in "moved" by 2.295 N with no gap. So, when the segments
+  of the two junction lines do not face each other, the force pair of the code before rule C
+  does not cancel; rule C gives the sum of no gap. On the reference boat the 7.084 N is a
+  correction by rule C of an error of the code before, not a loss of rule C. This reading
+  comes from the T cases: the reference boat has no case with no gap (its root is cambered).
+  The front junction of the boat alone (the cambered, tapered foil and the strut of the boat,
+  heave 0; not in the record, the script of the controller
+  `~/claude-scratch/2026-11-23/junction-loads/controller/unequal_tee.py`) gives -5.733 | -12.757
+  N, near the boat (-5.783 | -12.867 N). The fine plan of the boat (-12.241 N with rule C) is
+  not a reference: its pair radius is 6.21 mm against a gap of 1.00 mm to 4.60 mm, so a large
+  part of the pair stays (strut Fz +3.796 N), the known limit of 19.17.
 - Strut strips (12c): front strut Fy -301.862, -305.264, -303.688, -301.102 N and rudder Fy
   -187.741, -192.912, -195.984, -197.956 N with 4, 8, 16 and 32 strips on the two struts. At
   the default of rule B (8 strips) the front strut is +1.38 % and the rudder -2.55 % from the
   value at 32 strips.
 
-**Bands as measured.** All bands are in `pixi run test-validation` (22 tests: the 19 bands, the
-march check of item 9 and the two tests of the junction); all pass and no band has a mark. Each
+**Bands as measured.** All bands are in `pixi run test-validation` (23 tests: the 19 bands, the
+march check of item 9 and the three tests of the junction); all pass and no band has a mark. Each
 band case is one lifting part: it has no junction end (rule A gives the tip width of before) and
 no pair (rule C takes the one-call path of before), so the band values are those of 19.16 bit
 for bit.
@@ -2223,10 +2242,10 @@ after: this plan). A script compares the two files value by value (`compare_reco
 - Item 11b: each value within 1.6e-10 relative of the record before; the rings are 21 more in
   each case (160 at M 16, was 139): a strut in the plane of symmetry carries no load.
 - Item 11a: the kitefoil values with and without the core differ by at most 3.9e-7 relative in
-  Fx, Fz and My; at 8 times finer it has 1,508 rings (was 1,515). The MiniPOC (216, 424, 848 and 1,680 rings, were 172, 326, 646 and 1,276), with the
-  core: My 68.670, 68.203, 67.626, 66.990 N m (were 68.918, 67.963, 67.450, 67.036); Fz
-  -1,552.90, -1,562.02, -1,571.75, -1,569.86 N; drag 35.772 N (saved plan) to 37.312 N (8 times
-  finer). The saved plan is +2.51 %
+  Fx, Fz and My; at 8 times finer it has 1,508 rings (was 1,515). The MiniPOC (216, 424, 848
+  and 1,680 rings, were 172, 326, 646 and 1,276), with the core: My 68.670, 68.203, 67.626,
+  66.990 N m (were 68.918, 67.963, 67.450, 67.036); Fz -1,552.90, -1,562.02, -1,571.75,
+  -1,569.86 N; drag 35.772 N (saved plan) to 37.312 N (8 times finer). The saved plan is +2.51 %
   in My from the strips 8 times finer (was +2.81 %) and +2.83 % from the value extrapolated
   with an assumed order of 2 (was +3.02 %); its induced drag is 4.13 % below the strips 8 times
   finer (was 5.97 %). The differences between the meshes are in order for the drag only (Fx,
@@ -2241,10 +2260,10 @@ after: this plan). A script compares the two files value by value (`compare_reco
 75.7 ms. So the junction core costs about 5 % (MiniPOC) and 9 % (kitefoil) of a step. The rest
 of the change of the MiniPOC step (92.7 ms before, about 134.6 ms now with `junction_core` 0)
 comes with the mesh of rules A and B (216 rings, was 172) and with another load (6.3 before, 0.9
-now); the two are not measured apart. The
-second task measured a march of the reference boat of 100 steps with sway (not in the record):
-14.14 s with rule C and 13.58 s with `junction_core` 0, and a march of one rectangular wing (8 x
-16, 150 steps): 7.83 s and 7.92 s (the same floats). `pixi run test` takes 78.5 s.
+now); the two are not measured apart. The second task measured a march of the reference boat
+of 100 steps with sway (not in the record): 14.14 s with rule C and 13.58 s with
+`junction_core` 0, and a march of one rectangular wing (8 x 16, 150 steps): 7.83 s and 7.92 s
+(the same floats). `pixi run test` takes 79.9 s.
 
 **Corrections of the plan found in the run.**
 
@@ -2273,6 +2292,22 @@ second task measured a march of the reference boat of 100 steps with sway (not i
    record; a plan document keeps its strut values).
 5. `docs/interface.md` does not change: `scripts/interface_summary.py` covers the public package
    only, and `bound_core` is in `hydrosandbox.solver.reference`.
+6. Rule A as built tests the end station line of a part against the mean surface of the other
+   part; 19.17 says "touches a section station". A foot on a foil with no section there is a
+   junction end too.
+7. Rule C, item 3 of 19.17 ("their sum, which the code has right, stays") holds only for
+   junction lines with segments that face each other (the flat T). Where they do not (the T
+   shapes "unequal" and "moved", and the front junction of the reference boat), the sum of the
+   code before rule C is not right, and rule C gives the sum of no gap (record item 12a, above).
+8. The captive solve (a review finding, ruling of the controller): one internal function,
+   `captive_solve` in `hydrosandbox/sim/simulator.py` (not in `hydrosandbox.__all__`), holds the
+   solve of `Simulator.captive`, with a keyword `junction_core` (None: `wake_core` of the
+   configuration). The record script calls it with 0 for the variant "no junction core"; it no
+   longer has a copy of the solve. No public setting is added. The part wrenches, strip forces,
+   totals and circulations of 9 captive cases (the reference boat with `wake_core` 1 and 0 at a
+   sway of 0 and 0.5 m/s and with a yaw angle, a flap and a yaw rate; the MiniPOC and the kitefoil
+   of item 6; one rectangular wing) are `np.array_equal` before and after (88 arrays; not in the
+   record).
 
 **What stays open** (the list of 19.17, with what the run adds).
 
@@ -2285,9 +2320,10 @@ second task measured a march of the reference boat of 100 steps with sway (not i
   and +3.796 N at the fine plan (6.21 mm), against +70.859 N and +58.629 N with no junction core.
   The remedy is in the mesh (the foot of a strut on the mean surface of the foil), with the
   junction gate that measures from the definition (19.12).
-- New: on the reference boat rule C does not keep the sum of the front foil and the front strut
-  (7.084 N at the default plan, 4.588 N at the fine plan; record item 12b). The cause is not
-  known (above).
+- The sum at a junction whose segments do not face each other: rule C gives the sum of no gap on
+  the T shapes (0.263 N at most); the code before rule C did not (up to 3.835 N; record item
+  12a). The reference boat has no case with no gap, so its value with rule C (-5.783 N of change
+  of the sum at 0.5 m/s) is not checked against a reference.
 - Rule C also acts on pairs that are not at the junction line when the rings are small (19.17,
   not in the record). The run adds nothing.
 - The change of the lift of a T-foil with the sway converges slowly in the strip count. The run
