@@ -10,7 +10,7 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   each case the file holds its settings, the identities of its vessel and mesh plan, the version
   of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
-  1 to 6 and 8 to 11 in `docs/validation/stage2a.json`. The file keeps the items that the run does
+  1 to 6 and 8 to 12 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
   the record page `docs/validation/stage2a.md` from the file.
 - `--page`: make the record page again from the record file only.
@@ -35,15 +35,29 @@ import time
 import traceback
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
 
 import hydrosandbox as hs
+from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.mesh.plan import TIP_INSET
-from hydrosandbox.sim.simulator import WAKE_SPANS, default_wake_length_m, largest_span_m
-from hydrosandbox.solver.reference.march import MarchInput
+from hydrosandbox.sim.simulator import (
+    STRAIGHT_WAKE_SPANS,
+    WAKE_SPANS,
+    default_wake_length_m,
+    largest_span_m,
+)
+from hydrosandbox.solver.reference.kernels import (
+    bound_core,
+    solve_steady,
+    straight_wake,
+    straight_wake_core,
+)
+from hydrosandbox.solver.reference.loads import loads as solver_loads
+from hydrosandbox.solver.reference.march import MarchInput, onset_of_body
 from hydrosandbox.solver.reference.march import march as solver_march
 from hydrosandbox.validation import wings
 from hydrosandbox.validation.analytic import flap_effectiveness, theodorsen_lift, wagner
@@ -221,9 +235,31 @@ elevator), with `least_strips` `LAYOUT_BOAT_STRIPS` on the front foil and on the
 Each case of item 11 runs with `WAKE_CORE` (the key of the craft) and with `NO_CORE` (the key with
 `_no_core`; design 19.15)."""
 
+TEE_GAPS_M = (0.0, 0.001, 0.002)
+TEE_HEAVE_MS = 0.2
+TEE_SWAYS_MS = (0.0, 0.5)
+JUNCTION_SWAYS_MS = (0.0, 0.25, 0.5)
+JUNCTION_FINE_STRIPS = (64, 32)
+JUNCTION_STRUT_STRIPS = (4, 8, 16, 32)
+JUNCTION_RULE_C = "rule_c"
+JUNCTION_WAKE_CORE_ONLY = "no_junction_core"
+JUNCTION_NO_CORE = "no_core"
+JUNCTION_VARIANTS = (JUNCTION_RULE_C, JUNCTION_WAKE_CORE_ONLY, JUNCTION_NO_CORE)
+"""Item 12: the junction of a strut and a foil (design 19.17). 12a: the flat T of design 19.17,
+measure 2 (`tee`), at surge `BOAT_SPEED_MS` and heave `TEE_HEAVE_MS`, with the sways
+`TEE_SWAYS_MS`, the gaps `TEE_GAPS_M` between the strut foot and the foil. 12b: the reference
+boat captive at surge `BOAT_SPEED_MS` with the sways `JUNCTION_SWAYS_MS`, with the plan of
+`hs.MeshPlan.for_vessel` (`"default"`) and with `least_strips` `JUNCTION_FINE_STRIPS` on the two
+foils and on the two struts (`"fine"`). Each case of 12a and 12b runs in the three variants of
+`JUNCTION_VARIANTS`: `JUNCTION_RULE_C`, the default (`wake_core` 1: the wake core and the
+junction core); `JUNCTION_WAKE_CORE_ONLY`, the wake core with no junction core (no public
+setting: `_captive_parts` with `junction_core` 0); `JUNCTION_NO_CORE`, `wake_core` 0 (neither).
+12c: the reference boat at sway 0.5 m/s, `JUNCTION_RULE_C`, with `least_strips`
+`JUNCTION_STRUT_STRIPS` on the two struts."""
+
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
-                "craft", "default_wake", "wake_crossing", "spanwise", "layout")
-"""The items of the record, in the order of their numbers (1 to 6, 8 to 11). The cross-check
+                "craft", "default_wake", "wake_crossing", "spanwise", "layout", "junction")
+"""The items of the record, in the order of their numbers (1 to 6, 8 to 12). The cross-check
 (`crosscheck`, item 7) is written by `scripts/crosscheck_ptera.py`."""
 
 
@@ -786,6 +822,168 @@ def wake_crossing(wake: str) -> dict[str, Any]:
     }
 
 
+class TeeParts(NamedTuple):
+    body: hs.RigidBody
+    foil: hs.Foil
+    strut: hs.Strut
+
+
+def tee(gap_m: float) -> tuple[hs.Vessel[TeeParts], hs.Mesh]:
+    """Item 12a: the flat T of design 19.17, measure 2, and its mesh. Foil "foil": NACA 0012,
+    chord 0.1 m, span 0.8 m at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m. Strut "strut":
+    NACA 0012, chord 0.1 m, the same leading edge (x = 0), from z = 0 to z = 0.45 m - `gap_m`.
+    The plan of `hs.MeshPlan.for_vessel` (`BOAT_DT_S`, `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`)
+    with `chordwise` 4 on the two parts; `hs.mesh_unchecked`."""
+    section = hs.Airfoil.naca4("0012")
+    body = hs.RigidBody("body", mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                        inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), CHORD_M, section)
+                                          for y_m in (-0.4, 0.0, 0.4)))
+    strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), CHORD_M, section),
+                                        hs.Section((0.0, 0.0, 0.45 - gap_m), CHORD_M, section)))
+    vessel = hs.Vessel("tee", TeeParts(body, foil, strut))
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
+                                  speed_range_ms=BOAT_SPEED_RANGE_MS)
+    plan = plan.with_(foil, chordwise=4).with_(strut, chordwise=4)
+    return vessel, hs.mesh_unchecked(vessel, plan)
+
+
+def _captive_parts(
+    sim: hs.Simulator, config: hs.Config, motion: dict[Any, float], junction_core: float
+) -> dict[str, Any]:
+    """Item 12: the captive solve of `Simulator.captive` (no joint angles, a straight wake) of
+    `sim`, built with `config`, with the loads at `junction_core`: the wrench of each lifting
+    part (by name) and the total. With `junction_core` equal to `config.model.wake_core` it
+    gives the floats of `sim.captive`; with 0 it is the wake core with no junction core (no
+    public setting)."""
+    lay = sim.layout
+    nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
+    geometry = lay.geometry({})
+    onset_at = partial(onset_of_body, nu)
+    wake = straight_wake(geometry, lay.te_ring, -nu[:3], STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+    factor = config.model.wake_core
+    wake_core_m = straight_wake_core(wake, lay.strip_part, factor) if factor > 0.0 else None
+    gamma = solve_steady(
+        geometry, lay.te_ring, onset_at(geometry.collocation), wake, core_m=wake_core_m,
+        point_part=None if wake_core_m is None else lay.ring_part,
+        ring_part=None if wake_core_m is None else lay.strip_part)
+    out = solver_loads(lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake,
+                       gamma[lay.te_ring], config.density_kgm3, wake_core_m=wake_core_m,
+                       junction_core=junction_core)
+    return {"parts": {name: out.part_wrench[k].tolist() for k, name in enumerate(lay.part_names)},
+            "total": out.total_wrench.tolist()}
+
+
+def _junction_case(
+    vessel: hs.Vessel[Any], mesh: hs.Mesh, motion: dict[Any, float], variant: str
+) -> dict[str, Any]:
+    """Item 12: the wrench of each lifting part and the total of the captive `motion` in
+    `variant` (`JUNCTION_VARIANTS`)."""
+    core = NO_CORE if variant == JUNCTION_NO_CORE else WAKE_CORE
+    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=core))
+    sim = hs.build(vessel, mesh, config)
+    if variant == JUNCTION_WAKE_CORE_ONLY:
+        return _captive_parts(sim, config, motion, 0.0)
+    result = sim.captive(hs.Captive(motion))
+    return {"parts": {part.name: result.loads.of(part).wrench_body.tolist()
+                      for part in vessel.lifting_parts()},
+            "total": result.total_wrench_body.tolist()}
+
+
+def _junction_line(
+    vessel: hs.Vessel[Any], mesh: hs.Mesh, foil: str, strut: str
+) -> dict[str, Any]:
+    """Item 12: the junction of the strut `strut` on the foil `foil` in `mesh`. The z of the
+    strut foot in the definition (its last section); the bound segments of the strut foot (the
+    segments of the strut with the largest middle z) and of the foil on the plane y = 0 (the
+    junction station): the z range of their middles and their radii of rule C at `WAKE_CORE`
+    (`bound_core`); the strips of each lifting part and the rings."""
+    lay = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S)).layout
+    geometry = lay.geometry({})
+    _, radius = bound_core(geometry.corners, lay.ring_part, lay.te_ring, geometry.seg_start,
+                           geometry.seg_end, lay.seg_plus, lay.seg_minus, WAKE_CORE)
+    middle = 0.5 * (geometry.seg_start + geometry.seg_end)
+    seg_part = np.asarray(lay.ring_part)[lay.seg_plus]
+    on_strut = seg_part == lay.part_names.index(strut)
+    foot = on_strut & (middle[:, 2] > middle[on_strut, 2].max() - 1e-9)
+    line = (seg_part == lay.part_names.index(foil)) & (np.abs(middle[:, 1]) < 1e-9)
+    part = getattr(vessel.parts, strut)
+    return {"strut_foot_z_m": float(part.sections[-1].le_m[2]),
+            "strut_foot_middle_z_m": [float(middle[foot, 2].min()), float(middle[foot, 2].max())],
+            "foil_line_middle_z_m": [float(middle[line, 2].min()), float(middle[line, 2].max())],
+            "strut_foot_radius_m": [float(radius[foot].min()), float(radius[foot].max())],
+            "foil_line_radius_m": [float(radius[line].min()), float(radius[line].max())],
+            "strips": {p.name: int(mesh.of(p).collocation.shape[0])
+                       for p in vessel.lifting_parts()},
+            "rings": len(lay.ring_part)}
+
+
+def junction_tee(gap_m: float, variant: str) -> dict[str, Any]:
+    """Item 12a: `tee(gap_m)` captive at surge `BOAT_SPEED_MS`, heave `TEE_HEAVE_MS` and each
+    sway of `TEE_SWAYS_MS` (keys: the sway as text), in `variant`."""
+    vessel, mesh = tee(gap_m)
+    return {f"{sway:g}": _junction_case(vessel, mesh, {
+        hs.flight.surge: BOAT_SPEED_MS, hs.flight.heave: TEE_HEAVE_MS, hs.flight.sway: sway},
+        variant) for sway in TEE_SWAYS_MS}
+
+
+def tee_junction_line(gap_m: float) -> dict[str, Any]:
+    """Item 12a: `_junction_line` of `tee(gap_m)`."""
+    vessel, mesh = tee(gap_m)
+    return _junction_line(vessel, mesh, "foil", "strut")
+
+
+def _junction_boat(plan_name: str, strut_strips: int | None = None
+                   ) -> tuple[hs.Vessel[Any], hs.Mesh]:
+    """Item 12: the reference boat and its mesh (`hs.mesh`). `plan_name` `"default"`: the plan
+    of `hs.MeshPlan.for_vessel`; `"fine"`: with `least_strips` `JUNCTION_FINE_STRIPS` on the two
+    foils and on the two struts. `strut_strips`: that `least_strips` on the two struts."""
+    vessel = hs.reference_boat()
+    p = vessel.parts
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
+                                  speed_range_ms=BOAT_SPEED_RANGE_MS)
+    foil_strips, strut_strips_fine = JUNCTION_FINE_STRIPS
+    if plan_name == "fine":
+        for part, strips in ((p.front_foil, foil_strips), (p.elevator, foil_strips),
+                             (p.front_strut, strut_strips_fine), (p.rudder, strut_strips_fine)):
+            plan = plan.with_(part, least_strips=strips)
+    if strut_strips is not None:
+        for part in (p.front_strut, p.rudder):
+            plan = plan.with_(part, least_strips=strut_strips)
+    return vessel, hs.mesh(vessel, plan)
+
+
+def junction_boat(plan_name: str, variant: str) -> dict[str, Any]:
+    """Item 12b: the reference boat of `_junction_boat(plan_name)` captive at surge
+    `BOAT_SPEED_MS` and each sway of `JUNCTION_SWAYS_MS` (keys: the sway as text), in
+    `variant`."""
+    vessel, mesh = _junction_boat(plan_name)
+    return {f"{sway:g}": _junction_case(vessel, mesh, {
+        hs.flight.surge: BOAT_SPEED_MS, hs.flight.sway: sway}, variant)
+        for sway in JUNCTION_SWAYS_MS}
+
+
+def boat_junction_line(plan_name: str) -> dict[str, Any]:
+    """Item 12b: `_junction_line` of the front strut on the front foil (`"front"`) and of the
+    rudder on the elevator (`"aft"`) of `_junction_boat(plan_name)`."""
+    vessel, mesh = _junction_boat(plan_name)
+    return {"front": _junction_line(vessel, mesh, "front_foil", "front_strut"),
+            "aft": _junction_line(vessel, mesh, "elevator", "rudder")}
+
+
+def junction_strut_strips(strut_strips: int) -> dict[str, Any]:
+    """Item 12c: the reference boat with `least_strips` `strut_strips` on the two struts,
+    captive at surge `BOAT_SPEED_MS` and sway 0.5 m/s (`JUNCTION_RULE_C`): the strips and the
+    side force Fy of the front strut and of the rudder."""
+    vessel, mesh = _junction_boat("default", strut_strips)
+    case = _junction_case(vessel, mesh, {hs.flight.surge: BOAT_SPEED_MS,
+                                         hs.flight.sway: JUNCTION_SWAYS_MS[-1]}, JUNCTION_RULE_C)
+    return {f"{name}_{key}": value for name in ("front_strut", "rudder")
+            for key, value in (("strips", int(mesh.of(getattr(vessel.parts, name))
+                                              .collocation.shape[0])),
+                               ("fy_n", case["parts"][name][1]))}
+
+
 type Job = tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
 
 
@@ -833,6 +1031,18 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
                      for m in LAYOUT_BOAT_STRIPS]
             jobs += [(("layout", "reference_boat_front" + suffix, str(n)), layout_boat,
                       (n, LAYOUT_BOAT_ELEVATOR_STRIPS, core)) for n in LAYOUT_BOAT_FRONT_STRIPS]
+    if "junction" in items:
+        for gap in TEE_GAPS_M:
+            gap_mm = f"{gap * 1e3:g}"
+            jobs.append((("junction", "tee_line", gap_mm), tee_junction_line, (gap,)))
+            jobs += [(("junction", "tee", gap_mm, variant), junction_tee, (gap, variant))
+                     for variant in JUNCTION_VARIANTS]
+        for plan_name in ("default", "fine"):
+            jobs.append((("junction", "boat_line", plan_name), boat_junction_line, (plan_name,)))
+            jobs += [(("junction", "boat", plan_name, variant), junction_boat,
+                      (plan_name, variant)) for variant in JUNCTION_VARIANTS]
+        jobs += [(("junction", "strut_strips", str(n)), junction_strut_strips, (n,))
+                 for n in JUNCTION_STRUT_STRIPS]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -879,6 +1089,11 @@ def record_settings() -> dict[str, Any]:
         "layout_boat_front_strips": list(LAYOUT_BOAT_FRONT_STRIPS),
         "layout_boat_elevator_strips": LAYOUT_BOAT_ELEVATOR_STRIPS,
         "wake_core": WAKE_CORE, "no_core": NO_CORE,
+        "tee_gaps_m": list(TEE_GAPS_M), "tee_heave_ms": TEE_HEAVE_MS,
+        "tee_sways_ms": list(TEE_SWAYS_MS), "junction_sways_ms": list(JUNCTION_SWAYS_MS),
+        "junction_fine_strips": list(JUNCTION_FINE_STRIPS),
+        "junction_strut_strips": list(JUNCTION_STRUT_STRIPS),
+        "junction_variants": list(JUNCTION_VARIANTS),
     }
 
 
@@ -1616,6 +1831,254 @@ def _layout_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
+_JUNCTION_LABELS = {JUNCTION_RULE_C: "rule C", JUNCTION_WAKE_CORE_ONLY: "no junction core",
+                    JUNCTION_NO_CORE: "`wake_core` 0"}
+"""Item 12: the name of each variant on the page."""
+
+
+def _fixed(value: float, decimals: int = 3, sign: bool = False) -> str:
+    """`value` with `decimals` decimals (and its sign with `sign`); a value that rounds to zero
+    has no sign."""
+    text = f"{value:{'+' if sign else ''}.{decimals}f}"
+    return text.lstrip("+-") if float(text) == 0.0 else text
+
+
+def _mm(value_m: float) -> str:
+    return f"{value_m * 1e3:.2f} mm"
+
+
+def _z_range(low_high: list[float]) -> str:
+    """Item 12: "z = a m to b m", or "z = a m" when the two are equal at 4 decimals."""
+    low, high = (f"{value:.4f}" for value in low_high)
+    return f"z = {low} m" if low == high else f"z = {low} m to {high} m"
+
+
+def _pair_radius(line: dict[str, Any]) -> float:
+    """Item 12: the smallest pair radius at the junction line of `_junction_line` (rule C,
+    item 3: the smaller of the radii of the two segments)."""
+    return min(line["strut_foot_radius_m"][0], line["foil_line_radius_m"][0])
+
+
+def _gap_range(line: dict[str, Any]) -> tuple[float, float]:
+    """Item 12: the smallest and the largest z distance from the strut foot to the middles of
+    the foil segments on the junction line, in m."""
+    low, high = line["foil_line_middle_z_m"]
+    foot = line["strut_foot_z_m"]
+    return low - foot, high - foot
+
+
+def _junction_tee_section(item: dict[str, Any]) -> list[str]:
+    tee_cases = item["tee"]
+    gaps = sorted(tee_cases, key=float)
+    still, sway = (f"{v:g}" for v in TEE_SWAYS_MS)
+
+    def values(gap: str, variant: str) -> dict[str, float]:
+        case = tee_cases[gap][variant]
+        return {"foil_still": case[still]["parts"]["foil"][2],
+                "foil": case[sway]["parts"]["foil"][2],
+                "strut_fz": case[sway]["parts"]["strut"][2],
+                "strut_fy": case[sway]["parts"]["strut"][1],
+                "sum": case[sway]["total"][2], "sum_still": case[still]["total"][2]}
+
+    rows = []
+    for gap in gaps:
+        for k, variant in enumerate(JUNCTION_VARIANTS):
+            v = values(gap, variant)
+            rows.append([gap if k == 0 else "", _JUNCTION_LABELS[variant],
+                         _fixed(v["foil_still"]), _fixed(v["foil"]),
+                         _fixed(v["foil"] - v["foil_still"], sign=True),
+                         _fixed(v["strut_fz"], sign=True), _fixed(v["strut_fy"]), _fixed(v["sum"]),
+                         _fixed(v["sum"] - v["sum_still"], sign=True)])
+    reference = values(gaps[0], JUNCTION_RULE_C)
+    with_gap = gaps[1:]
+    rule_c = {gap: values(gap, JUNCTION_RULE_C) for gap in with_gap}
+    plain = {gap: values(gap, JUNCTION_WAKE_CORE_ONLY) for gap in with_gap}
+    change = reference["foil"] - reference["foil_still"]
+    sum_moves = max(abs(values(gap, JUNCTION_RULE_C)["sum"]
+                        - values(gap, JUNCTION_WAKE_CORE_ONLY)["sum"]) for gap in gaps)
+    no_core_moves = max(abs(values(gap, JUNCTION_RULE_C)["sum"]
+                            - values(gap, JUNCTION_NO_CORE)["sum"]) for gap in gaps)
+    line = item["tee_line"]
+    radius = {gap: _pair_radius(line[gap]) for gap in with_gap}
+    stays = {gap: (rule_c[gap]["strut_fz"] - reference["strut_fz"])
+             / (plain[gap]["strut_fz"] - reference["strut_fz"]) for gap in with_gap}
+    squares = {gap: (float(gap) * 1e-3 / radius[gap]) ** 2 for gap in with_gap}
+    first = line[gaps[0]]
+    return [
+        "### 12a. Flat T",
+        "",
+        ("The flat T of design 19.17, measure 2 (`tee` of the record script): foil NACA 0012, "
+         "chord 0.1 m, span 0.8 m at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m; strut NACA "
+         "0012, chord 0.1 m, the same leading edge, from z = 0 to z = 0.45 m minus the gap; "
+         f"`hs.MeshPlan.for_vessel` with 4 chordwise rings on each part ({first['strips']['foil']}"
+         f" strips on the foil, {first['strips']['strut']} on the strut, {first['rings']} rings), "
+         f"`hs.mesh_unchecked`. Surge {BOAT_SPEED_MS:g} m/s, heave {TEE_HEAVE_MS:g} m/s, with no "
+         f"sway and with a sway of {sway} m/s. With no gap the foot segments of the strut are on "
+         "the junction segments of the foil, and the lattice gives no velocity from one on the "
+         "other (the cut-off of a point on a line): this case needs no rule and is the "
+         "reference. Fz and Fy in N; the change is the value with the sway minus the value with "
+         "no sway; the sum is the foil plus the strut."),
+        "",
+        *_table(("Gap (mm)", "Variant", "Foil Fz, no sway", f"Foil Fz, sway {sway}",
+                 "Change of the foil Fz", f"Strut Fz, sway {sway}", f"Strut Fy, sway {sway}",
+                 f"Sum Fz, sway {sway}", "Change of the sum Fz"), rows),
+        "",
+        ("With no gap and rule C the change of the foil Fz with the sway is "
+         f"{change:+.3f} N. With a gap of " + " and ".join(f"{gap} mm" for gap in with_gap)
+         + ": with rule C the strut Fz is "
+         + " and ".join(f"{rule_c[gap]['strut_fz']:+.3f} N" for gap in with_gap)
+         + ", and the change of the foil Fz differs from that of no gap by "
+         + " and ".join(f"{rule_c[gap]['foil'] - rule_c[gap]['foil_still'] - change:+.3f} N"
+                        for gap in with_gap)
+         + "; with no junction core the strut Fz is "
+         + " and ".join(f"{plain[gap]['strut_fz']:+.3f} N" for gap in with_gap)
+         + f". The sum Fz with the sway differs between rule C and no junction core by at most "
+         f"{sum_moves:.3f} N over the gaps; with `wake_core` 0 the wake core is also off, and the "
+         f"sum differs from rule C by at most {no_core_moves:.3f} N."),
+        "",
+        ("The limit of design 19.17: rule C needs a gap that is small against the pair radius "
+         "(the part of the pair force that stays goes as (gap / radius) squared: design 19.17, "
+         "from the prototype; no source). Pair radius at the junction line (the smaller of the "
+         "radius of the strut foot segments and of the foil segments on the line, at `wake_core` "
+         "1): " + ", ".join(f"{_mm(radius[gap])} at a gap of {gap} mm" for gap in with_gap)
+         + ". The part of the strut Fz with no junction core that stays with rule C (each less "
+         "the value of no gap) is "
+         + " and ".join(f"{stays[gap]:.5f}" for gap in with_gap) + "; (gap / radius) squared is "
+         + " and ".join(f"{squares[gap]:.5f}" for gap in with_gap) + "."),
+        "",
+    ]
+
+
+def _junction_boat_section(item: dict[str, Any]) -> list[str]:
+    boat = item["boat"]
+    sways = [f"{v:g}" for v in JUNCTION_SWAYS_MS]
+    last = sways[-1]
+    rows = []
+    for plan_name in ("default", "fine"):
+        for k, variant in enumerate(JUNCTION_VARIANTS):
+            for n, sway in enumerate(sways):
+                case = boat[plan_name][variant][sway]
+                part, total = case["parts"], case["total"]
+                rows.append([plan_name if k == 0 and n == 0 else "",
+                             _JUNCTION_LABELS[variant] if n == 0 else "", sway,
+                             _fixed(part["front_foil"][2]), _fixed(part["front_strut"][1]),
+                             _fixed(part["front_strut"][2], sign=True),
+                             _fixed(part["elevator"][2]), _fixed(part["rudder"][1]),
+                             _fixed(total[1]), _fixed(total[2]),
+                             _fixed(total[4]), _fixed(total[5])])
+
+    def changes(plan_name: str, variant: str) -> tuple[float, float]:
+        cases = boat[plan_name][variant]
+        foil = cases[last]["parts"]["front_foil"][2] - cases["0"]["parts"]["front_foil"][2]
+        strut = cases[last]["parts"]["front_strut"][2] - cases["0"]["parts"]["front_strut"][2]
+        return foil, strut
+
+    def pair_change(plan_name: str, variant: str) -> str:
+        foil, strut = changes(plan_name, variant)
+        return (f"{_JUNCTION_LABELS[variant]} {foil:+.3f} N, {strut:+.3f} N and "
+                f"{foil + strut:+.3f} N")
+
+    def sum_moves(plan_name: str) -> float:
+        return abs(sum(changes(plan_name, JUNCTION_RULE_C))
+                   - sum(changes(plan_name, JUNCTION_WAKE_CORE_ONLY)))
+
+    still = max(abs(a - b) for plan_name in ("default", "fine")
+                for name in boat[plan_name][JUNCTION_RULE_C]["0"]["parts"]
+                for a, b in zip(boat[plan_name][JUNCTION_RULE_C]["0"]["parts"][name],
+                                boat[plan_name][JUNCTION_WAKE_CORE_ONLY]["0"]["parts"][name],
+                                strict=True))
+    line = item["boat_line"]
+    front, aft = line["default"]["front"], line["default"]["aft"]
+    low, high = _gap_range(front)
+    strips = line["default"]["front"]["strips"]
+    fine_strips = line["fine"]["front"]["strips"]
+    return [
+        "### 12b. Reference boat",
+        "",
+        ("`hs.reference_boat()` captive at surge "
+         f"{BOAT_SPEED_MS:g} m/s with a sway of {', '.join(sways)} m/s. Plan \"default\": "
+         f"`hs.MeshPlan.for_vessel` ({strips['front_foil']} strips on a foil, "
+         f"{strips['front_strut']} on a strut, {line['default']['front']['rings']} rings); plan "
+         f"\"fine\": `least_strips` {fine_strips['front_foil']} on the two foils and "
+         f"{fine_strips['front_strut']} on the two struts ({line['fine']['front']['rings']} "
+         "rings); `hs.mesh`. The gap is in the definition: the front strut ends at z = "
+         f"{front['strut_foot_z_m']:g} m, and the middles of the bound segments of the front "
+         f"foil on the junction line are at {_z_range(front['foil_line_middle_z_m'])} (on the "
+         "mean surface of the cambered root, "
+         "over its full chord), so "
+         f"the foot is {_mm(low)} to {_mm(high)} above them. The rudder ends at z = "
+         f"{aft['strut_foot_z_m']:g} m, and the middles of the elevator segments on its "
+         f"junction line are at {_z_range(aft['foil_line_middle_z_m'])}. Pair radius at the front "
+         f"junction: {_mm(_pair_radius(front))} (default), "
+         f"{_mm(_pair_radius(line['fine']['front']))} (fine). Forces in N, moments in N m "
+         "about the body origin."),
+        "",
+        *_table(("Plan", "Variant", "Sway (m/s)", "Front foil Fz", "Front strut Fy",
+                 "Front strut Fz", "Elevator Fz", "Rudder Fy", "Total Fy", "Total Fz",
+                 "Total My", "Total Mz"), rows),
+        "",
+        ("With no sway the struts are in the plane of symmetry and carry no load: rule C and no "
+         f"junction core differ by at most {still:.2g} N or N m in the wrench of a part. The "
+         f"change with the sway of {last} m/s of the front foil Fz, of the front strut Fz and "
+         "of the sum of the two: default plan "
+         + "; ".join(pair_change("default", v) for v in JUNCTION_VARIANTS) + "; fine plan "
+         + "; ".join(pair_change("fine", v) for v in JUNCTION_VARIANTS) + ". So the change "
+         "of the sum of the front foil and the front strut differs between rule C and no "
+         f"junction core by {sum_moves('default'):.3f} N (default) and "
+         f"{sum_moves('fine'):.3f} N (fine)."),
+        "",
+    ]
+
+
+def _junction_strips_section(item: dict[str, Any]) -> list[str]:
+    cases = item["strut_strips"]
+    counts = sorted(cases, key=int)
+    finest = cases[counts[-1]]
+    rows = [[n, str(cases[n]["front_strut_strips"]), _fixed(cases[n]["front_strut_fy_n"]),
+             _pct(cases[n]["front_strut_fy_n"] / finest["front_strut_fy_n"] - 1.0),
+             str(cases[n]["rudder_strips"]), _fixed(cases[n]["rudder_fy_n"]),
+             _pct(cases[n]["rudder_fy_n"] / finest["rudder_fy_n"] - 1.0)] for n in counts]
+    return [
+        "### 12c. Strips of the struts, reference boat",
+        "",
+        ("The plan \"default\" of 12b with `least_strips` "
+         f"{', '.join(counts)} on the front strut and on the rudder (8 is the default of rule B), "
+         f"surge {BOAT_SPEED_MS:g} m/s and sway {JUNCTION_SWAYS_MS[-1]:g} m/s, rule C. Side force "
+         f"Fy in N, and its difference from the value at `least_strips` {counts[-1]}."),
+        "",
+        *_table(("least_strips", "Front strut strips", "Front strut Fy",
+                 f"From {counts[-1]}", "Rudder strips", "Rudder Fy", f"From {counts[-1]}"),
+                rows),
+        "",
+    ]
+
+
+def _junction_section(record: dict[str, Any]) -> list[str]:
+    item = record["junction"]
+    return [
+        "## 12. The junction of a strut and a foil",
+        "",
+        ("Design 19.17. The lattice has the foot of a strut and the junction line of its foil "
+         "as two lines. With a gap between them, the bound rings of each part induce a velocity "
+         "at the load points (the middles of the bound segments) of the other part, and the "
+         "force of each part on the other goes as 1 / gap. Rule C, the junction core (design "
+         "19.17; no source, the reference is the flat T with no gap): at a load point, a bound "
+         "segment of a ring of another lifting part has the solid-body core of the wake core "
+         "(`walree1999` §5.2), with the smaller of the radii of the two segments; the radius of "
+         "a segment is `delta_v / 2` times the size of its ring across the segment. The "
+         "junction core acts at the load points only: the circulation does not change. "
+         "`delta_v` is `hs.Lattice.wake_core`. Each case of 12a and 12b has three variants: "
+         "\"rule C\" (`wake_core` 1, the default: the wake core and the junction core); \"no "
+         "junction core\" (the wake core and no junction core, the code before rule C: the "
+         "captive solve of `Simulator.captive` with the loads at `junction_core` 0, which has "
+         "no public setting); \"`wake_core` 0\" (neither core). Captive cases, dt 5 ms."),
+        "",
+        *_junction_tee_section(item),
+        *_junction_boat_section(item),
+        *_junction_strips_section(item),
+    ]
+
+
 def _working_resolution(record: dict[str, Any]) -> list[str]:
     """The paragraph on the measured error of 2, 3 and 4 chordwise rings (no judgement)."""
 
@@ -1708,7 +2171,7 @@ def page(record: dict[str, Any]) -> str:
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6 and 8 to 11; `pixi run -e crosscheck crosscheck-ptera`, "
+        "validate-2a`, items 1 to 6 and 8 to 12; `pixi run -e crosscheck crosscheck-ptera`, "
         "item 7). Do not edit this file; `tests/validation/test_record_page.py` checks that it "
         "is current."),
         "",
@@ -1730,7 +2193,8 @@ def page(record: dict[str, Any]) -> str:
     lines += _crosscheck_section(record)
     for item, section in (("default_wake", _default_wake_section),
                           ("wake_crossing", _wake_crossing_section),
-                          ("spanwise", _spanwise_section), ("layout", _layout_section)):
+                          ("spanwise", _spanwise_section), ("layout", _layout_section),
+                          ("junction", _junction_section)):
         if item in record:
             lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:

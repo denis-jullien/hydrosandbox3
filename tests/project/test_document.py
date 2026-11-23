@@ -352,9 +352,9 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
     del plan_doc["step_ratio_limits"]
     for _, part_plan in plan_doc["plans"]:
         del part_plan["max_ring_aspect"]
-        if part_plan["tip_inset"] == 0.25:                      # a foil; for_vessel gives a strut 0
+        if part_plan["tip_inset"] == 0.25:                      # each part (design 19.17, rule A)
             del part_plan["tip_inset"]
-        if part_plan["least_strips"] == 16:                     # a foil; for_vessel gives a strut 1
+        if part_plan["least_strips"] == 16:                     # a foil; a strut gets 8 (rule B)
             del part_plan["least_strips"]
     assert from_document(plan_doc) == plan and identity(plan_doc) == plan.id
     no_inset = copy.deepcopy(plan_doc)

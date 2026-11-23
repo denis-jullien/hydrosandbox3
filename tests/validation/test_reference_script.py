@@ -166,3 +166,44 @@ def test_the_change_of_a_craft_with_no_core_is_computed():
     record["layout"]["a_no_core"]["1"] = case(-2.0, 0.5 + 2e-6, -100.0, 0.1, 10.0, 0.01 - 3e-7)
     assert _change_text(record, "a") == ("a: Fx, Fz and My differ by at most 1 %, Fy by at most "
                                          "2e-06 N, Mx and Mz by at most 3e-07 N m")
+
+
+def test_item_12_runs_each_junction_case_in_the_three_variants():
+    # Design 19.17 and the ruling of Task 2: "no junction core" is the wake core with the loads at
+    # `junction_core` 0; `wake_core` 0 turns off the two cores.
+    from scripts import validate_stage2a as script
+
+    assert script.JUNCTION_VARIANTS == ("rule_c", "no_junction_core", "no_core")
+    jobs = {key: (function, args) for key, function, args in script.record_jobs(["junction"])}
+    for gap, gap_mm in ((0.0, "0"), (0.001, "1"), (0.002, "2")):
+        assert jobs["junction", "tee_line", gap_mm] == (script.tee_junction_line, (gap,))
+        for variant in script.JUNCTION_VARIANTS:
+            assert jobs["junction", "tee", gap_mm, variant] == (script.junction_tee, (gap, variant))
+    for plan in ("default", "fine"):
+        assert jobs["junction", "boat_line", plan] == (script.boat_junction_line, (plan,))
+        for variant in script.JUNCTION_VARIANTS:
+            assert jobs["junction", "boat", plan, variant] == (script.junction_boat, (plan, variant))
+    for n in (4, 8, 16, 32):
+        assert jobs["junction", "strut_strips", str(n)] == (script.junction_strut_strips, (n,))
+    assert len(jobs) == 3 * 4 + 2 * 4 + 4
+
+
+def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
+    # Item 12, "no junction core": the script takes the captive solve apart. With the junction
+    # core of the simulator it must give the floats of `sim.captive`.
+    import numpy as np
+
+    import hydrosandbox as hs
+    from scripts import validate_stage2a as script
+
+    vessel, mesh = script.tee(0.002)
+    config = hs.Config(dt_s=script.BOAT_DT_S)
+    sim = hs.build(vessel, mesh, config)
+    motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
+    found = script._captive_parts(sim, config, motion, config.model.wake_core)
+    result = sim.captive(hs.Captive(motion))
+    assert np.array_equal(found["total"], result.total_wrench_body)
+    for part in vessel.lifting_parts():
+        assert np.array_equal(found["parts"][part.name], result.loads.of(part).wrench_body)
+    without = script._captive_parts(sim, config, motion, 0.0)
+    assert without["parts"]["strut"][2] > 40.0          # the pair force of design 19.17
