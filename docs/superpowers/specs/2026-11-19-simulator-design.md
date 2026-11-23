@@ -2123,3 +2123,190 @@ kitefoil 195.
   second-order effect that converges slowly in the strip count when the strut chord is not
   the foil chord (-4.1, -3.4, -1.8 N at 16, 32, 64 strips). No reference value is known.
 - The MiniPOC elevators (12 % low) and the entry step, as above.
+
+### 19.18 Results of the open items of 19.16 (2026-11-23)
+
+The plan `docs/superpowers/plans/2026-11-23-junction-loads.md` applied 19.17 in three tasks:
+rules A and B (the mesh, `4872084`), rule C (the loads, `eea297e`), and the record with a new
+item 12 (this section). The record `docs/validation/stage2a.md` is made again (`pixi run
+validate-2a --record`, 1,435 s with 12 processes; load average 1.1 at the start, about 110
+during the run from the BLAS threads of the 12 processes; item 6 again alone with `--items craft
+--workers 1`; `pixi run -e crosscheck crosscheck-ptera`, 244 s). Item 12, the junction of a strut
+and a foil: 12a the flat T of 19.17 (gaps 0, 1 and 2 mm, with no sway and with a sway of 0.5
+m/s), 12b the reference boat captive at surge 6 m/s with a sway of 0, 0.25 and 0.5 m/s at the
+default plan and at a fine plan (`least_strips` 64 on the two foils, 32 on the two struts),
+12c the side force of the two struts at a sway of 0.5 m/s against `least_strips` 4, 8, 16 and
+32 on the struts. Each case of 12a and 12b has three variants: "rule C" (`wake_core` 1, the
+default), "no junction core" (the wake core and the loads at `junction_core` 0, which is the
+code before rule C; the record script takes the captive solve apart for it, because there is
+no public setting) and "`wake_core` 0" (neither core). Item 12 also records the z of each strut
+foot, the z range of the foil segments on the junction line and the radii of rule C, so that the
+page computes the gap and the pair radius. A new validation test, `tests/validation/test_junction.py`,
+has the flat T with a gap of 2 mm and the strut side force of rule B; it passed on the code of
+`eea297e` before the record was made. The corrections of the plan found in the run are listed
+below.
+
+**The project code against the expected numbers of 19.17.** Each value is in the record (item
+12 or 6); a script compares them (`~/claude-scratch/2026-11-23/junction-loads/check_expected.py`;
+the other scripts of this section are in the same folder):
+
+| Value | 19.17 | Record | Difference |
+|---|---|---|---|
+| Flat T, no gap, no junction core: foil Fz change with the sway (N) | -6.490 | -6.4899 | +0.0001 |
+| Flat T, no gap, no junction core: strut Fz; sum Fz (N) | -0.026; -231.403 | -0.0258; -231.4034 | +0.0002; -0.0004 |
+| Flat T, 1 mm, no junction core: strut Fz (N) | +104.4 | +104.4342 | +0.0342 |
+| Flat T, 1 mm, no junction core: change of the sum Fz (N) | -6.44 | -6.4405 | -0.0005 |
+| Flat T, 2 mm, no junction core: foil Fz change; strut Fz; sum Fz (N) | -56.326; +49.963; -231.251 | -56.3261; +49.9631; -231.2507 | -0.0001; +0.0001; +0.0003 |
+| Flat T, 2 mm, rule C: foil Fz change; strut Fz; sum Fz (N) | -6.692; +0.291; -231.289 | -6.6921; +0.2905; -231.2893 | -0.0001; -0.0005; -0.0003 |
+| Boat, no sway: front foil Fz; elevator Fz (N); total My (N m) | -595.689; 75.269; 10.741 | -595.6891; 75.2689; 10.7412 | -0.0001; -0.0001; +0.0002 |
+| Boat, sway 0.5: front foil Fz; its change (N) | -601.695; -6.006 | -601.6952; -6.0061 | -0.0002; -0.0001 |
+| Boat, sway 0.5: front strut Fy; Fz; Fz with no junction core (N) | -305.264; +0.223; +70.859 | -305.2636; +0.2229; +70.8589 | +0.0004; -0.0001; -0.0001 |
+| Boat, sway 0.5: rudder Fy; elevator Fz (N) | -192.912; 79.703 | -192.9123; 79.7026 | -0.0003; -0.0004 |
+| Boat, sway 0.5: total Fy; Fz (N); Mz (N m) | -499.651; -521.737; 178.508 | -499.6511; -521.7366; 178.5077 | -0.0001; +0.0004; -0.0003 |
+| MiniPOC, item 6: total Fx; Fz (N); My (N m) | 18.434; -1,552.905; 68.670 | 18.4344; -1,552.9048; 68.6702 | +0.0004; +0.0002; +0.0002 |
+| MiniPOC, item 6: rudder side force; front strut side force; elevator Fz (N) | 39.713; 21.664; -11.292 | 39.7135; 21.6631; -11.2921 | +0.0005; -0.0009; -0.0001 |
+| Kitefoil, item 6: total Fx; Fy; Fz (N); My (N m) | 2.8794; -0.2195; -206.1083; 19.8046 | 2.8794; -0.2195; -206.1083; 19.8046 | 0.0000 |
+| Rings: reference boat; MiniPOC; kitefoil | 160; 216; 195 | 160; 216; 195 | 0 |
+
+The largest difference is 0.034 N, on a value that 19.17 gives to one decimal; each other is
+below 0.001 N or N m (the limit of the plan: 0.05). 19.17 gives the strut Fz of 5 mm (+17.2 N)
+and the values of measure 1 (the mesh of 19.16); the record does not have these cases.
+
+**What item 12 shows in addition** (record item 12; the page computes each sentence).
+
+- Flat T: with rule C the strut Fz at the sway is +0.139 N at 1 mm and +0.290 N at 2 mm; the
+  change of the foil Fz differs from that of no gap by -0.079 N and -0.143 N. The sum Fz with the
+  sway differs between rule C and no junction core by at most 0.059 N over the three gaps; with
+  `wake_core` 0 by at most 0.599 N from rule C. The pair radius is 24.24 mm; the part of the
+  strut Fz of no junction core that stays with rule C (each less the value of no gap) is 0.00158
+  and 0.00633, and (gap / radius) squared is 0.00170 and 0.00681.
+- Reference boat: the front strut ends at z = 0.444 m and the middles of the front foil
+  segments on the junction line are at z = 0.4450 m to 0.4486 m (1.00 mm to 4.60 mm; over the
+  full root chord). The rudder foot and the elevator junction line are both at z = 0.4500 m.
+  The pair radius at the front junction is 24.26 mm (default) and 6.21 mm (fine). With no sway
+  rule C and no junction core differ by at most 4e-9 N or N m in the wrench of a part. At the
+  sway of 0.5 m/s the change of the front foil Fz, of the front strut Fz and of their sum is
+  -6.006, +0.223 and -5.783 N with rule C, -83.726, +70.859 and -12.867 N with no junction
+  core, -99.573, +73.409 and -26.164 N with `wake_core` 0 (default plan); -16.037, +3.796 and
+  -12.241 N, -75.458, +58.629 and -16.829 N, -77.736, +58.629 and -19.107 N (fine plan). So on
+  the reference boat the sum does not stay: it moves by 7.084 N (default) and 4.588 N (fine)
+  between rule C and no junction core, against at most 0.059 N on the flat T. Rule C, item 3 of
+  19.17 ("their sum, which the code has right, stays") was measured on the flat T only. The flat
+  T has no camber and the same chord on the strut and the foil; the reference boat has a
+  cambered root of 0.14 m under a strut of 0.10 m and a gap of 1.00 mm to 4.60 mm. No measure
+  separates these differences; the cause is not known.
+- Strut strips (12c): front strut Fy -301.862, -305.264, -303.688, -301.102 N and rudder Fy
+  -187.741, -192.912, -195.984, -197.956 N with 4, 8, 16 and 32 strips on the two struts. At
+  the default of rule B (8 strips) the front strut is +1.38 % and the rudder -2.55 % from the
+  value at 32 strips.
+
+**Bands as measured.** All bands are in `pixi run test-validation` (22 tests: the 19 bands, the
+march check of item 9 and the two tests of the junction); all pass and no band has a mark. Each
+band case is one lifting part: it has no junction end (rule A gives the tip width of before) and
+no pair (rule C takes the one-call path of before), so the band values are those of 19.16 bit
+for bit.
+
+**The record before and after** (before: the record of `eea297e`, which is the record of 19.16;
+after: this plan). A script compares the two files value by value (`compare_records.py`).
+
+- Items 1, 2, 3, 4, 5, 7 and 10: equal (largest relative difference 0).
+- Item 6, MiniPOC (rings 172 to 216): total Fx 19.200 to 18.434 N, Fz -1,555.73 to -1,552.90 N,
+  My 68.918 to 68.670 N m; rudder side force 48.491 to 39.713 N and Fz -0.176 to -0.003 N; front
+  strut side force 25.025 to 21.663 N and Fz -9.206 to -7.970 N; elevator Fz -11.151 to -11.292
+  N each; front foil Fz -1,514.663 to -1,514.373 N. Kitefoil (rings 195): Fx, Fz and My differ
+  by at most 3.9e-7 relative (2.8794 N, -206.1083 N, 19.8046 N m); total Fy -0.2352 to -0.2195
+  N and Mx -0.1055 to -0.0990 N m (the mast Fy -0.2367 to -0.2211 N: the mast now has the free
+  tip width at its two ends, rule A).
+- Item 8: each value within 8.5e-11 relative of the record before. Item 9: within 4.1e-12; the
+  march check passes (the largest one-step difference of the elevator Fz from 0.5 s and the
+  count of steps above 2 % are equal to the record before).
+- Item 11b: each value within 1.6e-10 relative of the record before; the rings are 21 more in
+  each case (160 at M 16, was 139): a strut in the plane of symmetry carries no load.
+- Item 11a: the kitefoil values with and without the core differ by at most 3.9e-7 relative in
+  Fx, Fz and My; at 8 times finer it has 1,508 rings (was 1,515). The MiniPOC (216, 424, 848 and 1,680 rings, were 172, 326, 646 and 1,276), with the
+  core: My 68.670, 68.203, 67.626, 66.990 N m (were 68.918, 67.963, 67.450, 67.036); Fz
+  -1,552.90, -1,562.02, -1,571.75, -1,569.86 N; drag 35.772 N (saved plan) to 37.312 N (8 times
+  finer). The saved plan is +2.51 %
+  in My from the strips 8 times finer (was +2.81 %) and +2.83 % from the value extrapolated
+  with an assumed order of 2 (was +3.02 %); its induced drag is 4.13 % below the strips 8 times
+  finer (was 5.97 %). The differences between the meshes are in order for the drag only (Fx,
+  Fz and My are not), with the core and with `wake_core` 0. With `wake_core` 0 the saved plan
+  is -1.26 % in My from the strips 8 times finer (was +1.48 %).
+- Item 12: new (above).
+
+**Step times and the cost of rule C.** Item 6 (1 worker): MiniPOC 92.7 to 143.0 ms, kitefoil
+78.6 to 83.6 ms (load average 6.3 at the start of the run before, 1.9 now). Not in the record
+(the same 40 steps, load average 0.9, two runs each): MiniPOC 141.0 and 141.7 ms with rule C,
+134.2 and 135.0 ms with the loads at `junction_core` 0; kitefoil 82.7 and 82.8 ms, 75.6 and
+75.7 ms. So the junction core costs about 5 % (MiniPOC) and 9 % (kitefoil) of a step. The rest
+of the change of the MiniPOC step (92.7 ms before, about 134.6 ms now with `junction_core` 0)
+comes with the mesh of rules A and B (216 rings, was 172) and with another load (6.3 before, 0.9
+now); the two are not measured apart. The
+second task measured a march of the reference boat of 100 steps with sway (not in the record):
+14.14 s with rule C and 13.58 s with `junction_core` 0, and a march of one rectangular wing (8 x
+16, 150 steps): 7.83 s and 7.92 s (the same floats). `pixi run test` takes 78.5 s.
+
+**Corrections of the plan found in the run.**
+
+1. The variants (a ruling after the second task). The plan says "`wake_core` 1 and 0" for the
+   sum test of the second task and for items 12a and 12b. The prototype numbers of 19.17
+   measure 2 for "the code" have the wake core on and the junction core off. `hs.Lattice
+   (wake_core=0.0)` turns off the two cores, and the flat T with a gap of 2 mm then gives
+   another sum: -230.708 N, against -231.251 N with the wake core only and -231.289 N with rule
+   C. So the sum test of the second task compares rule C with the wake core and the loads at
+   `junction_core` 0 (0.039 N), and item 12 has three variants. The expected numbers of 19.17
+   for "the code" are the variant "no junction core".
+2. The strut side force test (`test_the_strut_side_force_of_the_default_plan_is_near_the_fine_plan`).
+   The prototype value of the plan, -301.8 N, is 19.17 measure 4 at 27 strips. With rule A,
+   `least_strips` 32 gives 32 strips: -301.102 N (record item 12c). The default is 1.38 % from it
+   (the limit of the plan: 2 %, no source).
+3. The flat T test (`test_a_gap_of_2_mm_at_the_strut_foot_gives_the_loads_of_no_gap`): the
+   change of the foil Fz with the sway is -6.692 N at 2 mm and -6.549 N with no gap (the plan:
+   -6.69 N and -6.55 N), a difference of 0.143 N (limit 0.5 N, no source); strut Fz +0.290 N
+   (limit 1.0 N, no source).
+4. Texts that said the strut rule of before or "the leeway case" of 19.16 now say rules A, B and
+   C: two passages of README (the end rule of a strut and the strip layout), the leeway item of
+   the known limits (replaced by the limits of 19.17), the wake core paragraph (a bound segment
+   now has the junction core at load points), and two comments of
+   `tests/project/test_document.py`. A plan document of before 19.13 (`9ab845a`) still reads as
+   296 rings (MiniPOC) and 230 (kitefoil) with the code of now, all gates pass (not in the
+   record; a plan document keeps its strut values).
+5. `docs/interface.md` does not change: `scripts/interface_summary.py` covers the public package
+   only, and `bound_core` is in `hydrosandbox.solver.reference`.
+
+**What stays open** (the list of 19.17, with what the run adds).
+
+- Rules A, B and C wait for a decision of Denis. He said "ok do open items" on 2026-11-23 and
+  has not read the three rules. Rule C has no source; the 8 strips of rule B and the reading "a
+  strut is one half of a foil" are of this design.
+- Rule C needs a gap that is small against the pair radius. The record shows it: on the flat T
+  the part of the pair force that stays is near (gap / radius) squared (above); on the reference
+  boat the front strut Fz at a sway of 0.5 m/s is +0.223 N at the default plan (radius 24.26 mm)
+  and +3.796 N at the fine plan (6.21 mm), against +70.859 N and +58.629 N with no junction core.
+  The remedy is in the mesh (the foot of a strut on the mean surface of the foil), with the
+  junction gate that measures from the definition (19.12).
+- New: on the reference boat rule C does not keep the sum of the front foil and the front strut
+  (7.084 N at the default plan, 4.588 N at the fine plan; record item 12b). The cause is not
+  known (above).
+- Rule C also acts on pairs that are not at the junction line when the rings are small (19.17,
+  not in the record). The run adds nothing.
+- The change of the lift of a T-foil with the sway converges slowly in the strip count. The run
+  adds: the front foil of the reference boat changes by -6.006 N at the default plan and by
+  -16.037 N at the fine plan with rule C (record item 12b).
+- The rudder side force against the strip count of the struts: -2.55 % from 32 strips at the
+  default of 8 (record item 12c). On the MiniPOC the rudder side force is 39.71 N at the saved
+  plan (record item 6) and 39.51, 38.60 and 38.67 N with all strips 2, 4 and 8 times finer (not
+  in the record).
+- The MiniPOC elevators: -11.292 N at the saved plan (record item 6), -11.654, -12.324 and
+  -12.594 N with all strips 2, 4 and 8 times finer (not in the record): the saved plan is 10.3 %
+  below. The remedy of 19.17 (a larger `least_strips` on the front foil) is not applied.
+- The entry step, the core at the load points (19.16, correction 7, now with rule C), the core
+  as a model of the interaction, no core for the wake of a part on its own points, and the
+  result of a foil cut into parts: as 19.17.
+- Stage 2b after this plan, in this order (19.6, 19.16 and 19.17): the step function and the
+  state record of the reference, with a captive period at the start of a free flight
+  (`walree1999` §5.2, the entry step); the foot of a strut on the mean surface of the foil, with
+  the junction gate that measures from the definition; the Warp kernels against the reference
+  (with the junction core of rule C); the particle wake, the conversion and the regularised bound
+  vorticity; the particle-spacing study; the flow-step time of the MiniPOC. The record now has a
+  case with leeway (item 12b).
