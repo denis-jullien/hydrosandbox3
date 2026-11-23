@@ -163,29 +163,29 @@ def captive_solve(
     return CaptiveSolve(geometry, gamma, wake, out)
 
 
-def force_check(
+def force_check_differences(
     lay: Layout,
     geometry: Geometry,
     gamma: NDArray[np.float64],
     nu: NDArray[np.float64],
     part_wrench: NDArray[np.float64],
     density_kgm3: float,
-) -> str | None:
-    """The health line of the force check of a captive case, or None (design 19.19, decision
-    2). For each lifting part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]`
-    (`katz1991` §8.1.3) and `F_near` is the force of `part_wrench` (parts, 6). With `d` the unit
-    vector of `U`, `difference(part) = |F_near - (F_near . d) d - F_free| / scale`, with
-    `scale` the sum over the lifting parts of `|F_free(part)|`. The scale has no source: the
-    size of the sum of `F_free` of design 19.19 goes to zero where the forces of the parts
-    cancel (reference boat at a heave of -0.330 m/s: 0.18 N of about 160 N on each foil), a sum
-    of sizes does not. When the largest difference is above `FORCE_CHECK_LIMIT` (no source),
-    the line names that part: `"captive: the force of <part> differs from its free-stream
-    force by <x.xx> % of the sum of the part forces (limit 1 %)"`.
+) -> NDArray[np.float64] | None:
+    """The differences of the force check of a captive case (design 19.19, decision 2), one for
+    each lifting part (parts,), as fractions, or None when there is no check. For each lifting
+    part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]` (`katz1991` §3.11, Eq. 3.113)
+    and `F_near` is the force of `part_wrench` (parts, 6). With `d` the unit vector of `U`,
+    `difference(part) = |F_near - (F_near . d) d - F_free| / scale`, with `scale` the sum over
+    the lifting parts of `|F_free(part)|`. The scale has no source: the size of the sum of
+    `F_free` of design 19.19 goes to zero where the forces of the parts cancel (reference boat at
+    a heave of -0.330 m/s: 0.18 N of about 160 N on each foil), a sum of sizes does not.
 
     No check (None): one lifting part, a rotation rate (`nu[3:]` not all 0), or a scale of
-    `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a
-    load. It is not exact for a part: the velocity that the other parts induce along the flow
-    changes the force of a part. Internal: not in `hydrosandbox.__all__`."""
+    `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a load. It is
+    not exact for a part: the velocity that the other parts induce along the flow changes the
+    force of a part. `force_check` gives the health line; the record of stage 2a
+    (`scripts/validate_stage2a.py`, item 12) records the largest difference. Internal: not in
+    `hydrosandbox.__all__`."""
     if np.unique(lay.ring_part).size < 2 or np.any(nu[3:] != 0.0):
         return None
     onset = -np.asarray(nu[:3], dtype=np.float64)
@@ -196,7 +196,25 @@ def force_check(
     d = onset / np.linalg.norm(onset)
     near = np.asarray(part_wrench, dtype=np.float64)[:, :3]
     across = near - np.outer(near @ d, d)
-    difference = np.linalg.norm(across - free, axis=1) / scale
+    return np.linalg.norm(across - free, axis=1) / scale
+
+
+def force_check(
+    lay: Layout,
+    geometry: Geometry,
+    gamma: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    part_wrench: NDArray[np.float64],
+    density_kgm3: float,
+) -> str | None:
+    """The health line of the force check of a captive case, or None (design 19.19, decision
+    2): `force_check_differences`. When the largest difference is above `FORCE_CHECK_LIMIT` (no
+    source), the line names that part: `"captive: the force of <part> differs from its
+    free-stream force by <x.xx> % of the sum of the part forces (limit 1 %)"`. Else, or when
+    there is no check, None. Internal: not in `hydrosandbox.__all__`."""
+    difference = force_check_differences(lay, geometry, gamma, nu, part_wrench, density_kgm3)
+    if difference is None:
+        return None
     worst = int(np.argmax(difference))
     if not difference[worst] > FORCE_CHECK_LIMIT:
         return None

@@ -580,6 +580,9 @@ def test_no_force_check_for_one_part_a_rotation_rate_or_no_free_stream():
     with np.errstate(all="raise"):
         assert simulator.force_check(lay, solved.geometry, solved.gamma, np.zeros(6),
                                      solved.loads.part_wrench, 1025.0) is None
+        assert simulator.force_check_differences(lay, solved.geometry, solved.gamma,
+                                                 np.zeros(6), solved.loads.part_wrench,
+                                                 1025.0) is None
     # A T at incidence 0 with no sway (symmetric sections): the total free-stream force is near
     # zero.
     vessel, mesh = tee(0.002)
@@ -619,6 +622,32 @@ def test_the_force_check_with_no_junction_core():
         name, percent = _check_percent(line)
         assert name == part, line
         assert percent == pytest.approx(expected, abs=0.02), line
+
+
+def test_the_force_check_differences_give_the_value_below_the_limit():
+    # `force_check_differences` gives the difference of each part also below the limit (the
+    # record of stage 2a records the largest): the reference boat at the default plan with a
+    # sway of 0.5 m/s, 0.49 % on the front strut (`health_sum.log`), and no line. With no
+    # junction core the line gives the largest difference to two decimals.
+    vessel, mesh = _reference_mesh()
+    config = hs.Config(dt_s=0.005)
+    lay = hs.build(vessel, mesh, config).layout
+    nu = np.array([6.0, 0.5, 0.0, 0.0, 0.0, 0.0])
+    for core, part, expected in ((None, "front_strut", 0.49), (0.0, "front_foil", 6.69)):
+        solved = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
+                                         junction_core=core)
+        found = (lay, solved.geometry, solved.gamma, nu, solved.loads.part_wrench,
+                 config.density_kgm3)
+        difference = simulator.force_check_differences(*found)
+        assert difference is not None and difference.shape == (len(lay.part_names),)
+        worst = int(np.argmax(difference))
+        assert lay.part_names[worst] == part
+        assert 100.0 * difference[worst] == pytest.approx(expected, abs=0.02)
+        line = simulator.force_check(*found)
+        if difference[worst] > simulator.FORCE_CHECK_LIMIT:
+            assert _check_percent(line) == (part, round(100.0 * difference[worst], 2)), line
+        else:
+            assert line is None
 
 
 def test_no_force_check_line_where_the_part_forces_cancel():

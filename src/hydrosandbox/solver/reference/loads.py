@@ -24,10 +24,10 @@ two segments (`kernels.bound_core`). Design 19.19, decision 1 (no source): the m
 leading segment gets no junction core. The core acts at the load points only: the circulation
 does not change.
 
-The free-stream force of a part (`free_stream_force`; `katz1991` §8.1.3, the Kutta-Joukowski
-force of the free stream on the circulation of the trailing edge) is not a load: the force
-check of a captive case compares it with the near-field force of the part (design 19.19,
-decision 2).
+The free-stream force of a part (`free_stream_force`; `katz1991` §3.11, Eq. 3.113, the
+Kutta-Joukowski force of the free stream on the circulation of the trailing edge) is not a load:
+the force check of a captive case compares it with the near-field force of the part (design
+19.19, decision 2).
 
 Moments are about the body origin. All forces and moments are in body axes.
 """
@@ -249,9 +249,9 @@ def free_stream_force(
     with `U` = `onset_velocity` (3,), the fluid velocity relative to the body (`-nu[:3]` of a
     captive case), and `gamma` (R,) the circulation of the bound rings at `geometry` (the
     trailing-edge nodes `geometry.te_nodes`). It is the Kutta-Joukowski force of the free
-    stream on the circulation that each strip sheds (`katz1991` §8.1.3); it has no part along
-    `U`. It is not a load: the force check of a captive case uses it (design 19.19, decision
-    2).
+    stream on the circulation that each strip sheds (`katz1991` §3.11, Eq. 3.113, `F = rho
+    Q_inf x Gamma`); it has no part along `U`. It is not a load: the force check of a captive
+    case uses it (design 19.19, decision 2).
     """
     strength = np.asarray(gamma, dtype=np.float64)[layout.te_ring]
     side = geometry.te_nodes[:, 1] - geometry.te_nodes[:, 0]

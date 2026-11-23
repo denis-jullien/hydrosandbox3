@@ -1,11 +1,13 @@
 """The junction of a strut and a foil (design 19.17), through the public interface: the flat T
 with a gap of 2 mm against no gap (rule C), the side force of the front strut of the reference
-boat with sway against the strip count of the struts (rule B), and the sum of the "unequal" T
-with a gap of 2 mm against no gap (rule C). Record item 12 gives the same cases with more
-values."""
+boat with sway against the strip count of the struts (rule B), the sum of the "unequal" T
+with a gap of 2 mm against no gap (rule C), and a wing between two tip plates against the
+end-plate value of `hoerner1965` (rule C in the narrow form, design 19.19). Record item 12 gives
+the same cases with more values."""
 
+import numpy as np
 import pytest
-from helpers import tee
+from helpers import lone_wing, tee, tip_plates
 
 import hydrosandbox as hs
 
@@ -55,8 +57,9 @@ def _front_strut_fy(least_strips=None):
 def test_the_strut_side_force_of_the_default_plan_is_near_the_fine_plan():
     """Reference boat, surge 6 m/s and sway 0.5 m/s: the front strut Fy of the default plan
     (`least_strips` 8 on a strut, rule B) differs from that with `least_strips` 32 on the two
-    struts by less than 2 %. Record item 12c: -305.264 N against -301.102 N (32 strips), 1.38 %.
-    The limit of 2 % is a limit of the plan; it has no source."""
+    struts by less than 2 %. Record item 12c: -305.264 N against -301.273 N (32 strips), 1.32 %
+    (design 19.20: with the narrow rule C the side force at 32 strips is that of no junction
+    core). The limit of 2 % is a limit of the plan; it has no source."""
     default, fine = _front_strut_fy(), _front_strut_fy(32)
     assert abs(default - fine) < 0.02 * abs(fine), (default, fine)
 
@@ -78,3 +81,36 @@ def test_rule_c_keeps_the_sum_when_the_junction_segments_do_not_face_each_other(
     source."""
     no_gap, gap = _sum_change(0.0), _sum_change(0.002)
     assert abs(gap - no_gap) < 0.5, (gap, no_gap)
+
+
+PLATE_MOTION = {hs.flight.surge: 6.0, hs.flight.heave: 0.42}
+HOERNER_K = 1.9
+PLATE_HEIGHT_OVER_SPAN = 0.2 / 0.6
+
+
+def _drag_over_lift_squared(vessel, mesh):
+    """The drag over the lift squared (1/N) of `vessel` captive at `PLATE_MOTION`, default
+    `Lattice`: the drag is the force against the body velocity, the lift is the size of the force
+    across the body velocity."""
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    force = sim.captive(PLATE_MOTION).total_wrench_body[:3]
+    velocity = np.array([PLATE_MOTION[hs.flight.surge], 0.0, PLATE_MOTION[hs.flight.heave]])
+    along = velocity / np.linalg.norm(velocity)
+    drag = -float(force @ along)
+    lift = float(np.linalg.norm(force + drag * along))
+    return drag / lift**2
+
+
+def test_a_wing_between_tip_plates_has_the_end_plate_drag():
+    """Design 19.19, measure 1: a wing (span 0.6 m, chord 0.1 m, NACA 0012) between two tip
+    plates of 0.2 m, surge 6 m/s and heave 0.42 m/s, at 16 / 8 and 32 / 16 strips (wing / each
+    plate). The drag over the lift squared, against that of the wing alone (32 strips), is
+    within 3 % of `1 / (1 + k h / b)` = 0.6122 (`hoerner1965` chapter VII, equation 18, `k`
+    about 1.9, `h / b` = 1 / 3). Prototype (design 19.19): 0.6113 and 0.6148. Rule C of design
+    19.17 removed the thrust of the plates (drag +39 % at 32 / 16). The source gives `k` as
+    "about 1.9": the width of 3 % has no source."""
+    expected = 1.0 / (1.0 + HOERNER_K * PLATE_HEIGHT_OVER_SPAN)
+    alone = _drag_over_lift_squared(*lone_wing(32))
+    for wing_strips, plate_strips in ((16, 8), (32, 16)):
+        ratio = _drag_over_lift_squared(*tip_plates(wing_strips, plate_strips)) / alone
+        assert abs(ratio / expected - 1.0) < 0.03, (wing_strips, plate_strips, ratio, expected)

@@ -197,7 +197,15 @@ def test_item_12_runs_each_junction_case_in_the_three_variants():
             assert jobs["junction", "boat", plan, variant] == (script.junction_boat, (plan, variant))
     for n in (4, 8, 16, 32):
         assert jobs["junction", "strut_strips", str(n)] == (script.junction_strut_strips, (n,))
-    assert len(jobs) == 15 * 4 + 2 * 4 + 4
+    # 12d (design 19.19, measure 1): the tip plates in rule C and with no junction core, and the
+    # wing alone once (one part: no junction core).
+    assert script.TIP_PLATE_VARIANTS == ("rule_c", "no_junction_core")
+    for wing, plate in ((16, 8), (32, 16), (64, 32)):
+        for variant in script.TIP_PLATE_VARIANTS:
+            assert jobs["junction", "tip_plates", f"{wing}_{plate}", variant] == (
+                script.junction_tip_plates, (wing, plate, variant))
+    assert jobs["junction", "lone_wing", "32"] == (script.junction_lone_wing, (32,))
+    assert len(jobs) == 15 * 4 + 2 * 4 + 4 + 3 * 2 + 1
 
 
 def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
@@ -219,6 +227,13 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
         assert np.array_equal(found["parts"][part.name], result.loads.of(part).wrench_body)
     without = script._captive_parts(sim, config, motion, 0.0)
     assert without["parts"]["strut"][2] > 40.0          # the pair force of design 19.17
+    # The force check of the record is that of the simulator: the largest part difference of
+    # `force_check_differences` (flat T 2 mm: 0.22 % with rule C, 9.51 % with no junction core).
+    assert found["force_check"]["part"] == "strut"
+    assert 100.0 * found["force_check"]["difference"] == pytest.approx(0.22, abs=0.02)
+    assert without["force_check"]["part"] == "foil"
+    assert 100.0 * without["force_check"]["difference"] == pytest.approx(9.51, abs=0.02)
+    assert script._captive_parts(sim, config, motion, None) == found
 
 
 @pytest.mark.parametrize("gap_m, keywords", [
@@ -238,3 +253,26 @@ def test_the_tee_of_the_record_script_is_the_tee_of_the_tests(gap_m, keywords):
         expected = test_mesh.of(getattr(test_vessel.parts, name))
         assert np.array_equal(found.nodes, expected.nodes), name
         assert np.array_equal(found.ring_nodes, expected.ring_nodes), name
+
+
+def test_the_tip_plates_of_the_record_script_are_the_tip_plates_of_the_tests():
+    # Item 12d makes its own vessel (the script does not import from `tests`): the lattice
+    # corners of each part are equal to those of `helpers.tip_plates` and `helpers.lone_wing`,
+    # and `h / b` of the page is that of the plates.
+    import numpy as np
+    from helpers import lone_wing, tip_plates
+
+    from scripts import validate_stage2a as script
+
+    for (vessel, mesh), (test_vessel, test_mesh) in (
+            (script.tip_plates(16, 8), tip_plates(16, 8)),
+            (script.lone_wing(32), lone_wing(32))):
+        names = [part.name for part in vessel.lifting_parts()]
+        assert names == [part.name for part in test_vessel.lifting_parts()]
+        for name in names:
+            found = mesh.of(getattr(vessel.parts, name))
+            expected = test_mesh.of(getattr(test_vessel.parts, name))
+            assert np.array_equal(found.nodes, expected.nodes), name
+            assert np.array_equal(found.ring_nodes, expected.ring_nodes), name
+    assert script.TIP_PLATE_HEIGHT_M / script.TIP_PLATE_SPAN_M == pytest.approx(1.0 / 3.0)
+    assert script._hoerner_ratio() == pytest.approx(0.6122, abs=5e-5)
