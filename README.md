@@ -125,8 +125,11 @@ gap of 2 mm the strut Fz is +0.290 N with the core, and -0.026 N with no gap (re
 `hs.Lattice(wake_core=...)` sets `delta_v` for the wake core and for the junction core; 0 gives
 neither. A case of one lifting part has no pair and keeps its values bit for bit. This rule has
 no source: no source in the corpus gives a rule for the force at a junction of two lattices
-(design 19.17, measure 8). The reference is the flat T with no gap, where the foot segments are
-on the junction segments of the foil and the lattice gives no velocity from one on the other.
+(design 19.17, measure 8). One text of the corpus is on the cause (the velocity at the middle of
+a bound segment) and gives two remedies with a source that were not weighed against this rule
+(`navalhydro1990` §4.2; design 19.18, correction 10). The reference is the flat T with no gap,
+where the foot segments are on the junction segments of the foil and the lattice gives no
+velocity from one on the other.
 
 ```python
 import hydrosandbox as hs
@@ -228,15 +231,22 @@ What stage 2a is and is not:
     19.12). It is not done.
   - The sum of the strut Fz and the foil Fz. On the flat T its change with the sway differs
     between the core and no junction core by at most 0.059 N (record item 12a): there the
-    segments of the two junction lines face each other. Where they do not (a foil chord of 0.14 m
-    under a strut of 0.10 m with its leading edge 10 mm aft, as at the front junction of the
-    reference boat; or the flat T with the strut 10 mm aft), the force pair of the code before
-    the core does not cancel: its change of the sum moves by up to 3.835 N from the value with
-    the core and no gap, and the core keeps it within 0.263 N (record item 12a). On the reference
-    boat the change of the sum of the front foil and front strut Fz with a sway of 0.5 m/s is
-    -5.783 N with the core and -12.867 N with no junction core (record item 12b): a correction
-    by the core of an error of the code before (design 19.18). The boat has no case with no gap,
-    so this reading comes from the T cases.
+    chordwise nodes of the strut foot and of the foil junction line are in line. Record item 12a
+    moves the strut of the flat T along x (+10 to -25 mm). With no gap, no junction core gives a
+    saw tooth with the period of one ring against the place of the strut (-9.924 N to -3.657 N)
+    and the core gives a smooth change (-7.214 N to -4.791 N); the two agree within 0.092 N where
+    the nodes are in line and differ by 0.351 N to 2.710 N where they are not. With no gap there
+    is no force pair of the junction lines (the two lines are one line, and a load point on the
+    line of a segment gets no velocity from it): the error of the code before the core comes
+    from the bound segments of the other part that end on the junction line near a load point
+    (design 19.18; `walree1999` §5.2 names the effect, "some waviness" of the velocity near a
+    lattice, not the remedy). With a gap of 2 mm the core keeps the change of the sum within
+    0.283 N of the value with no gap at the same place; no junction core moves it by up to
+    9.464 N. On the reference boat the change of the sum of the front foil and front strut Fz
+    with a sway of 0.5 m/s is -5.783 N with the core and -12.867 N with no junction core (record
+    item 12b). The difference is read as the removal of this error. It is not checked: the boat
+    has no case with no gap, and its value with the core is not converged (-12.241 N with 64
+    strips on the foils and 32 on the struts).
   - The junction core also acts on pairs that are not at the junction line when the rings are
     small: on the flat T with no gap it moves the sum by 0.63 N at 64 strips (design 19.17; not
     in the record).
@@ -257,9 +267,24 @@ What stage 2a is and is not:
   - `MeshPlan.for_vessel` gives each part `tip_inset` 0.25, and the mesher puts the free tip
     width at free ends only (rule A): an end of a part that touches the mean surface of another
     lifting part is a junction end, with no free tip width and no short end rule. A strut gets
-    `least_strips` 8 (rule B: a strut on a foil is one half of a foil with its image in that foil;
-    the reading "one half" is of design 19.17). Rules A, B and C wait for a decision of Denis;
-    rule C has no source.
+    `least_strips` 8 (rule B; `walree1999` §3.2 and §3.4: 8 spanwise elements with 4 chordwise
+    for a rectangular, uncambered part; the struts of the MiniPOC and of the reference boat have 2
+    or 3 chordwise rings, so the source does not cover them fully; the reading "a strut on a foil
+    is one half of a foil with its image in that foil" is of design 19.17). Rules A, B and C wait
+    for a decision of Denis; rule C has no source.
+  - Rule A has two behaviours that no gate reports (design 19.18; not in the record, the probes
+    of the final review in `~/claude-scratch/2026-11-23/junction-loads/final-review/`,
+    `threshold_probe.py` and `ends_probe.py`). An end farther than 5 % of its end chord from the
+    mean surface of each other part is a free tip, with no message: on the flat T the strut Fy
+    with the core is -301.970 N at a gap of 2 mm, -297.128 N at 4 mm and -270.786 N at 5 mm (9 %
+    for 1 mm). So a strut that ends on the skin of a thick foil (half thickness 8.4 mm of a root
+    chord of 0.14 m at 12 %, against a limit of 5 mm) is a free tip, and an end on a pod or a
+    fuselage is a free tip: the kitefoil mast, whose foot is on the fuselage 44 mm above the
+    wing (mast Fy -0.2367 N before and -0.2211 N after, record item 6). And one point of the end
+    line within the limit makes a junction end: two foils in line with 3 mm between the trailing
+    edge of one and the leading edge of the other get four junction ends. The remedy belongs to
+    the next plan (the junction gate that measures from the definition, and a mesh report that
+    says which ends are junction ends); the rule is for Denis.
 - The flap by rotation of the normals gives too little effectiveness `d(alpha) / d(beta)`:
   -10.20 %, -5.41 %, -2.77 %, -1.40 % at 4, 8, 16 and 32 chordwise rings against
   `flap_effectiveness(0.25)` (`bisplinghoff1955` eq. 5-298; 2-D, flap of 0.25 chord, the hinge
@@ -302,7 +327,13 @@ part (not farther than `JUNCTION_FRACTION` times the chord of its end section). 
 gets no free tip width and no short end rule, so the foot of a strut stays at its section and
 the gate `junction_clearance` sees it. A strut on a foil is one half of a foil with its image in
 that foil, so it gets half the strips of a foil (rule B; the reading "one half" is of design
-19.17, and the two rules wait for a decision of Denis). A short end segment (a hard point near a
+19.17, and the two rules wait for a decision of Denis). The value 8 has a source for a
+rectangular part with 4 chordwise rings: `walree1999` §3.2, conclusions, "If 4 chordwise (N)
+vortex elements are selected, 8 spanwise vortex elements are required for the same accuracy",
+and §3.4, "Per foil part, 4 chordwise (N=4) and 8 spanwise (M=8) vortex elements were used". The
+struts of the MiniPOC and of the reference boat have 2 or 3 chordwise rings, so the source does
+not cover them fully, and a strut with two free ends (the kitefoil mast) also gets 8 (design
+19.18, correction 9). A short end segment (a hard point near a
 free tip, as the flap ends of the MiniPOC front foil) is shorter than
 `1 + tip_inset` strips of the next segment: its free tip width is `tip_inset` strips of the next
 segment and it is one strip of the rest; when the rest is narrower than 0.1 of the mean ring
@@ -323,7 +354,10 @@ plan is +2.5 % from the value with strips 8 times finer (68.67 against 66.99 N m
 document written before design 19.13 has no `least_strips`, and each part then gets 16, also a
 strut (`for_vessel` now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now)
 and the kitefoil plan as 230 (195), all gates pass, with the same plan id (not in the record,
-design 19.18). A plan document keeps the strut values that it has. Make such a plan again with
+design 19.18). A plan document keeps the strut values that it has. But a plan document written
+before rule A can give another mesh with the same plan id (an end with a `tip_inset` above
+0 that touches another part now has no free tip width), and a configuration with the same id
+gives other loads for a craft of two or more lifting parts (rule C). Make such a plan again with
 `MeshPlan.for_vessel`.
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
@@ -372,9 +406,10 @@ The record of stage 2a (values declared, no band) is `docs/validation/stage2a.md
 flap, the saved craft, a cross-check with Ptera Software, on the reference boat the default
 wake length and a part in the wake of another part, the spanwise strip count with and without
 the free tip width, the strips of the saved craft and of the reference boat (item 11), and the
-junction of a strut and a foil (item 12: T-foils of three shapes and the reference boat with
-sway). Items 9 and 11 also give the values with `wake_core` 0; item 12 gives the values with the
-junction core, with no junction core and with `wake_core` 0.
+junction of a strut and a foil (item 12: the flat T, the "unequal" T and the flat T with the
+strut at five more places along x, and the reference boat with sway). Items 9 and 11 also give
+the values with `wake_core` 0; item 12 gives the values with the junction core, with no
+junction core and with `wake_core` 0.
 `pixi run validate-2a --record` makes it again from runs (24 minutes with 12 processes, all
 items in one run; the 16-ring unsteady cases are the longest; the step times of item 6 come from
 `--items craft --workers 1`); `pixi run -e crosscheck crosscheck-ptera` makes the cross-check
