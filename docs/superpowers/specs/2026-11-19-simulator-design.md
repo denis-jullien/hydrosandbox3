@@ -2966,8 +2966,9 @@ The rules (D to F follow A to C of 19.17 and 19.19).
 - **Rule F, the foot snap.** Each node of a junction end moves along the span direction of its
   node line onto the lattice surface (the triangles of the node grid) of the other part, when
   the move is not more than `JUNCTION_FRACTION` of the end chord. A node with no surface under
-  it (a strut behind the foil) gets the move of the nearest node of the end that has one. All
-  arrays of the lattice are made again from the moved nodes; the gates see the moved lattice.
+  it (a strut behind the foil) gets the move of the nearest node of the end that has one. The
+  ring nodes and the collocation points are made again from the moved nodes; the normals stay (a
+  node moves in the surface of its part); the gates see the moved lattice.
   Reason: rule E needs the end on the lattice of the other part, and the false strut Fz of 19.18
   decreases (boat, narrow rule C: +0.22, +1.12, +3.80 N as defined, -0.01, -0.11, -0.47 N with
   the snap). The snap needs rule C: with no junction core a snapped foot on a cambered foil
