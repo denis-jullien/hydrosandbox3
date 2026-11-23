@@ -3127,9 +3127,22 @@ the code of `13bf745` in a work tree and on this code, `boat_dfz_13bf745.log` an
 | x4 (640 rings) | -0.95 | +3.04 | -5.55 | +3.21 | 83.15 | 83.58 |
 
 The boat does not converge as the T does: the far field moves by 6.4 N over the three plans
-(4.6 N before), the loads by 6.8 N (7.1 N before). This is the limit "cause 2 is general" of
-19.23: the elevator is at the z of the front foil, in its wake, and the wake core is the only
-guard there. At the default plan rule E moves the elevator Fz from 80.34 N to 77.73 N (-3.2 %;
+(4.6 N before), the loads by 6.8 N (7.1 N before). The change of Fz with the sway of each part
+(N, now; not in the record, the probe `boat_parts.py`, `boat_parts.log`, a copy of the probe of
+the task review):
+
+| Plan | Front foil, loads | Front foil, far field | Front strut, loads | Front strut, far field | Elevator, loads | Elevator, far field | Rudder, loads | Rudder, far field |
+|---|---|---|---|---|---|---|---|---|
+| default | -5.31 | -5.59 | +0.08 | +1.89 | +2.46 | +2.75 | -0.16 | 0.00 |
+| x2 | -4.73 | -5.46 | +0.03 | +1.90 | +8.77 | +8.99 | -0.21 | 0.00 |
+| x4 | -3.60 | -5.59 | -0.05 | +1.91 | +7.13 | +6.72 | -0.26 | 0.00 |
+
+The elevator has the spread: 6.31 N of the 6.78 N of the loads and 6.24 N of the 6.39 N of the
+far field. The front foil moves by 1.71 N in the loads and by 0.13 N in the far field; the
+front strut and the rudder by 0.14 N or less. The mechanism is not measured on the boat: the plans x2 and x4 also
+make the strips of the elevator finer, and no case separates the elevator from the junction. A
+possible cause, not measured, is the limit "cause 2 is general" of 19.23 (the elevator is at the
+z of the front foil, in its wake, and the wake core is the only guard there). At the default plan rule E moves the elevator Fz from 80.34 N to 77.73 N (-3.2 %;
 the record of `cad40fc`, before rule E, against now): the start of the wake of the strut foot
 moved 30.6 mm (4.4 mm across the flow), and the elevator is in the wake of the junction. With no
 sway nothing changes (the strut has no circulation). The front strut side force converges now
@@ -3255,8 +3268,12 @@ run test-cad`: 55 passed; lint and typecheck: no error.
   no weld. Not tested with a load case.
 - Cause 2 is general: a wake of one part that passes near the rings of another part (the
   elevator of the reference boat in the wake of the front foil) has no exact place; the wake
-  core of 19.15 is the only guard there. The reference boat shows it (above).
-- The mechanism of cause 2 is measured, not derived.
+  core of 19.15 is the only guard there.
+- The mechanism of cause 2 is measured on the T of 19.23 (the coefficients of seven placements),
+  not derived. It is not measured on the reference boat.
+- A gap, open: the change of the total Fz of the reference boat with a sway does not converge
+  with the strips (above: 6.8 N over the default plan, x2 and x4, loads); the elevator has the
+  spread; the cause is not measured.
 - The wake rule in a free wake (stage 2b, particles) is not designed: the rows next to a
   junction must keep the common line while they are rings.
 - A strip that gets a patch on its two sides (a junction on each side line of one strip) is not

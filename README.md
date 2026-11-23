@@ -337,9 +337,14 @@ What stage 2a is and is not:
     with the sway is -0.95, +5.43 and +3.04 N (far field) and -2.93, +3.85 and +3.21 N (loads)
     at the default plan and with 2 and 4 times the strips on the foils and on the struts (the
     loads at the default and the 4 times plan are in record item 12b; the rest is not in the
-    record, design 19.24). The cause is general (design 19.23, cause 2): a wake that passes near
-    the rings of another part (the elevator behind the front foil) has no exact place, and the
-    wake core is the only guard there. The mechanism of cause 2 is measured, not derived.
+    record, design 19.24). The elevator has the spread: its change is +2.46, +8.77 and +7.13 N
+    (loads), 6.31 N of the 6.78 N; the front foil moves by 1.71 N, the struts by 0.14 N or less
+    (not in the record, design 19.24). The cause is not measured on the boat: the finer plans
+    also make the strips of the elevator finer, and no case separates the elevator from the
+    junction. A possible cause is cause 2 of design 19.23: a wake that passes near the rings of
+    another part (the elevator behind the front foil) has no exact place, and the wake core is
+    the only guard there. The mechanism of cause 2 is measured on the T of design 19.23, not
+    derived; on the boat it is open.
   - A junction end that is beside the node lines of the other part after the snap (farther than
     `JUNCTION_FRACTION` of its end chord), a junction end with no lattice of another part under
     it, and a junction of two parts on different frames get no record and so no rule E. The
