@@ -515,3 +515,82 @@ def test_the_reference_boat_with_sway():
     assert total[1] == pytest.approx(-499.651, abs=0.05)
     assert total[2] == pytest.approx(-521.737, abs=0.05)
     assert total[5] == pytest.approx(178.508, abs=0.05)
+
+
+# Design 19.19, decision 2: the force check of a captive case (a health line; the limit of 1 %
+# has no source).
+
+FORCE_CHECK_START = "captive: the force of "
+MEASURED_TEE_PERCENT = 13.7
+"""The flat T with a gap of 2 mm and neither core: the force check of the foil, measured 13.658 %
+(the strut 13.537 %); the line gives one decimal."""
+
+
+def test_a_junction_with_the_core_gives_no_health_line():
+    # Design 19.19: the reference boat at the default plan with a sway of 0.5 m/s, 0.79 % with
+    # the narrow rule C (10.95 % with no junction core).
+    sim, _ = _reference_sim()
+    out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
+    assert out.health == ()
+
+
+def test_a_false_junction_force_gives_the_force_check_line():
+    # The flat T with a gap of 2 mm and neither core (`wake_core` 0): the pair force of the gap
+    # (design 19.17, measure 2) is not in the free-stream force. Prototype with the wake core and
+    # no junction core: 13.3 %; here neither core: 13.7 % (measured).
+    vessel, mesh = tee(0.002)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
+    out = sim.captive(TEE_MOTION)
+    assert len(out.health) == 1, out.health
+    line = out.health[0]
+    assert line.startswith(FORCE_CHECK_START), line
+    name = line[len(FORCE_CHECK_START):].split(" ")[0]
+    assert name in ("foil", "strut"), line
+    assert line.endswith(" % of the total (limit 1 %)"), line
+    percent = float(line.split(" by ")[1].split(" ")[0])
+    assert percent > 5.0, line
+    assert percent == pytest.approx(MEASURED_TEE_PERCENT, abs=0.1), line
+    # A second call on the same simulator gives the same line.
+    assert sim.captive(TEE_MOTION).health == out.health
+
+
+def test_no_force_check_for_one_part_a_rotation_rate_or_no_free_stream():
+    from helpers import lone_wing
+
+    wing, wing_mesh = lone_wing(16)
+    one = hs.build(wing, wing_mesh, hs.Config(dt_s=0.005))
+    assert one.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
+    sim, vessel = _reference_sim()
+    turn = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5, hs.flight.yaw_rate: 0.1})
+    assert turn.health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,)
+    # No free stream: a captive case refuses a speed of 0; the check of the solve at a body
+    # velocity of 0 gives no line (no division by zero).
+    with pytest.raises(hs.InvalidDefinition):
+        hs.Captive({hs.flight.surge: 0.0})
+    nu = np.array([6.0, 0.5, 0.0, 0.0, 0.0, 0.0])
+    lay = sim.layout
+    solved = simulator.captive_solve(lay, hs.Config(dt_s=0.005), nu, {},
+                                     simulator.largest_span_m(lay))
+    with np.errstate(all="raise"):
+        assert simulator.force_check(lay, solved.geometry, solved.gamma, np.zeros(6),
+                                     solved.loads.part_wrench, 1025.0) is None
+    # A T at incidence 0 with no sway (symmetric sections): the total free-stream force is near
+    # zero.
+    vessel, mesh = tee(0.002)
+    still = hs.build(vessel, mesh, hs.Config(dt_s=0.005)).captive({hs.flight.surge: 6.0})
+    assert still.health == ()
+
+
+def test_the_end_plate_thrust_stays():
+    # Design 19.19, measure 1: a wing between two tip plates, 32 / 16 strips. The drag (the
+    # force against the body velocity) with the narrow rule C is that of no junction core,
+    # 4.582 N; rule C of design 19.17 gave 6.362 N. The band of 0.005 N has no source (the
+    # expected numbers of design 19.19).
+    from helpers import tip_plates
+
+    vessel, mesh = tip_plates(32, 16)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    out = sim.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42})
+    velocity = np.array([6.0, 0.0, 0.42])
+    drag = -float(out.total_wrench_body[:3] @ velocity) / float(np.linalg.norm(velocity))
+    assert drag == pytest.approx(4.582, abs=0.005)

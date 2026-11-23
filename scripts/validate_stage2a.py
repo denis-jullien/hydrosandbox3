@@ -905,7 +905,8 @@ def _junction_line(
     lay = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S)).layout
     geometry = lay.geometry({})
     _, radius = bound_core(geometry.corners, lay.ring_part, lay.te_ring, geometry.seg_start,
-                           geometry.seg_end, lay.seg_plus, lay.seg_minus, WAKE_CORE)
+                           geometry.seg_end, lay.seg_plus, lay.seg_minus, lay.seg_chordwise,
+                           WAKE_CORE)
     middle = 0.5 * (geometry.seg_start + geometry.seg_end)
     seg_part = np.asarray(lay.ring_part)[lay.seg_plus]
     on_strut = seg_part == lay.part_names.index(strut)

@@ -278,7 +278,7 @@ def test_the_loads_of_two_parts_against_an_independent_sum():
 
     ring_radius, middle_radius = bound_core(geo.corners, lay.ring_part, lay.te_ring,
                                             geo.seg_start, geo.seg_end, lay.seg_plus,
-                                            lay.seg_minus, 1.0)
+                                            lay.seg_minus, lay.seg_chordwise, 1.0)
     seg_part = lay.ring_part[lay.seg_plus]
     middle = 0.5 * (geo.seg_start + geo.seg_end)
 
@@ -309,3 +309,109 @@ def test_a_negative_junction_core_is_refused():
             loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
                   1025.0, junction_core=bad)
         assert caught.value.data["field"] == "junction_core"
+
+
+# Design 19.19: the narrow rule C and the free-stream force of each part.
+
+
+def _captive(vessel, mesh, motion, junction_core):
+    """`captive_solve` of `(vessel, mesh)` at the body velocity `motion` (6,) with the default
+    configuration (wake core 1.0) and the loads at `junction_core`; the layout."""
+    from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+
+    config = hs.Config(dt_s=0.005)
+    lay = hs.build(vessel, mesh, config).layout
+    nu = np.asarray(motion, dtype=np.float64)
+    return captive_solve(lay, config, nu, {}, largest_span_m(lay),
+                         junction_core=junction_core), lay
+
+
+def _tee_solve(gap_m, motion, junction_core):
+    """`_captive` of `tee(gap_m)`."""
+    from helpers import tee
+
+    return _captive(*tee(gap_m), motion, junction_core)
+
+
+def test_a_leading_segment_gets_no_junction_core():
+    # Design 19.19, decision 1. With the junction core the loads sum the bound rings and the wake
+    # rings in two calls, with no junction core in one call: the floats of a leading segment
+    # differ by round-off only (the order of the sum). So the force of a leading segment is
+    # compared bit for bit with the same two calls with no junction core, made here. The flat T
+    # with a gap of 2 mm and a sway (no leading segment is in a core of rule C of design 19.17
+    # there; the core changes the chordwise segments at the gap) and the tip plates of design
+    # 19.19, measure 1 (rule C of design 19.17 changes the leading segments of the plates; with
+    # the narrow form no segment changes, design 19.19, measure 2).
+    from helpers import tee, tip_plates
+
+    from hydrosandbox.solver.reference.kernels import induced_velocity, straight_wake_core
+    from hydrosandbox.solver.reference.march import onset_of_body
+
+    for (vessel, mesh), motion, gap in ((tee(0.002), (6.0, 0.5, 0.2, 0.0, 0.0, 0.0), True),
+                                        (tip_plates(32, 16), (6.0, 0.0, 0.42, 0.0, 0.0, 0.0),
+                                         False)):
+        cored, lay = _captive(vessel, mesh, motion, 1.0)
+        plain, _ = _captive(vessel, mesh, motion, 0.0)
+        assert np.array_equal(cored.gamma, plain.gamma)
+        lead = ~lay.seg_chordwise
+        geo, gamma, wake = cored.geometry, cored.gamma, cored.wake
+        middle = 0.5 * (geo.seg_start + geo.seg_end)
+        seg_part = lay.ring_part[lay.seg_plus]
+        bound = induced_velocity(middle, geo.corners, gamma)
+        wake_part = induced_velocity(
+            middle, wake, gamma[lay.te_ring],
+            core_m=straight_wake_core(wake, lay.strip_part, 1.0), point_part=seg_part,
+            ring_part=lay.strip_part,
+        )
+        velocity = onset_of_body(np.asarray(motion), middle) + (bound + wake_part)
+        minus = np.where(lay.seg_minus >= 0, gamma[lay.seg_minus], 0.0)
+        net = gamma[lay.seg_plus] - minus
+        force = 1025.0 * np.cross(velocity, net[:, None] * (geo.seg_end - geo.seg_start))
+        assert np.array_equal(cored.loads.segment_force_n[lead], force[lead]), vessel.name
+        size = np.abs(plain.loads.segment_force_n).max()
+        np.testing.assert_allclose(cored.loads.segment_force_n[lead],
+                                   plain.loads.segment_force_n[lead], rtol=0.0, atol=1e-13 * size)
+        chordwise = lay.seg_chordwise
+        change = np.abs(cored.loads.segment_force_n[chordwise] - force[chordwise]).max()
+        assert (change > 1e-3) == gap, (vessel.name, change)
+
+
+def test_free_stream_force_of_one_wing_is_its_force_across_the_flow():
+    # katz1991 §8.1.3: the force of the free stream on the trailing-edge circulation. For one
+    # part it is the near-field force with its part along the flow removed (prototype: 0.04 %).
+    from helpers import lone_wing
+
+    from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+    from hydrosandbox.solver.reference.loads import free_stream_force
+
+    vessel, mesh = lone_wing(16)
+    config = hs.Config(dt_s=0.005)
+    lay = hs.build(vessel, mesh, config).layout
+    assert lay.ring_part.size == 16 * 4
+    nu = np.array([6.0, 0.0, 0.42, 0.0, 0.0, 0.0])
+    out = captive_solve(lay, config, nu, {}, largest_span_m(lay))
+    onset = -nu[:3]
+    free = free_stream_force(lay, out.geometry, out.gamma, onset, config.density_kgm3)
+    assert free.shape == (1, 3)
+    d = onset / np.linalg.norm(onset)
+    near = out.loads.part_wrench[0, :3]
+    across = near - (near @ d) * d
+    assert np.linalg.norm(across - free[0]) < 1e-3 * np.linalg.norm(free[0])
+    assert abs(free[0] @ d) < 1e-12 * np.linalg.norm(free[0])
+
+
+def test_free_stream_force_sums_the_strips_of_each_part():
+    from hydrosandbox.solver.reference.loads import free_stream_force
+
+    out, lay = _tee_solve(0.0, (6.0, 0.5, 0.0, 0.0, 0.0, 0.0), 1.0)
+    onset = np.array([-6.0, -0.5, 0.0])
+    free = free_stream_force(lay, out.geometry, out.gamma, onset, 1025.0)
+    assert free.shape == (2, 3)
+    strut = lay.part_names.index("strut")
+    # A vertical strut in a level flow: the trailing edge is along z, so U x s has no z part.
+    assert abs(free[strut, 2]) < 1e-9
+    assert abs(free[strut, 1]) > 1.0
+    side = out.geometry.te_nodes[:, 1] - out.geometry.te_nodes[:, 0]
+    every = 1025.0 * np.cross(onset, (out.gamma[lay.te_ring][:, None] * side).sum(axis=0))
+    np.testing.assert_allclose(free.sum(axis=0), every, rtol=0.0,
+                               atol=1e-12 * np.linalg.norm(every))

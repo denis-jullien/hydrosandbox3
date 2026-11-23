@@ -9,9 +9,12 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   downwash of the far end of a horseshoe of span b at the distance L is of the order (b / L)^2
   of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`. The
   trailing segments of the wake have the core of `Lattice.wake_core` at the points of the other
-  lifting parts (`kernels.straight_wake_core`, design 19.15). At the load points the bound
-  segments of the other lifting parts have the junction core of the same `Lattice.wake_core`
-  (`kernels.bound_core`, design 19.17, rule C; no source).
+  lifting parts (`kernels.straight_wake_core`, design 19.15). At the load points of the
+  chordwise bound segments the bound segments of the other lifting parts have the junction core
+  of the same `Lattice.wake_core` (`kernels.bound_core`, design 19.17, rule C, in the narrow
+  form of design 19.19, decision 1; no source). Then the force check (`force_check`, design
+  19.19, decision 2): a health line when the near-field force of a part across the flow differs
+  from its free-stream force by more than `FORCE_CHECK_LIMIT` of the total.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
   `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
@@ -43,7 +46,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake, straight_wake_core
-from hydrosandbox.solver.reference.loads import Loads, loads
+from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads
 from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
 from hydrosandbox.units import angle_rad
 
@@ -63,6 +66,18 @@ the reference boat and 1.33 spans of a part of one strip with two free tips at 0
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
 steady turn."""
+
+FORCE_CHECK_LIMIT = 0.01
+"""The largest difference of the force check of a captive case (`force_check`) with no health
+line, as a fraction of the size of the total free-stream force. No source: design 19.19,
+decision 2 takes 1 % from the values of the prototype (narrow rule C: 0.79 % or less on the
+reference boat at the default plan, 0.31 % on the flat T with a gap of 2 mm; no junction core:
+10.95 % and 13.3 %)."""
+
+FORCE_CHECK_FLOOR_N = 1e-9
+"""The force check needs a total free-stream force above this size in N (`force_check`): below
+it, the total is zero to round-off (for example symmetric sections at incidence 0) and the
+quotient has no meaning. A numerical guard of design 19.19, decision 2 (no source)."""
 
 
 # The document module is imported inside these two functions only: it imports the records of
@@ -143,6 +158,45 @@ def captive_solve(
         junction_core=factor if junction_core is None else junction_core,
     )
     return CaptiveSolve(geometry, gamma, wake, out)
+
+
+def force_check(
+    lay: Layout,
+    geometry: Geometry,
+    gamma: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    part_wrench: NDArray[np.float64],
+    density_kgm3: float,
+) -> str | None:
+    """The health line of the force check of a captive case, or None (design 19.19, decision
+    2). For each lifting part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]`
+    (`katz1991` §8.1.3) and `F_near` is the force of `part_wrench` (parts, 6). With `d` the unit
+    vector of `U`, `difference(part) = |F_near - (F_near . d) d - F_free| / |sum of F_free|`.
+    When the largest difference is above `FORCE_CHECK_LIMIT` (no source), the line names that
+    part: `"captive: the force of <part> differs from its free-stream force by <x> % of the
+    total (limit 1 %)"`.
+
+    No check (None): one lifting part, a rotation rate (`nu[3:]` not all 0), or a total
+    `F_free` of `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a
+    load. It is not exact for a part: the velocity that the other parts induce along the flow
+    changes the force of a part. Internal: not in `hydrosandbox.__all__`."""
+    if np.unique(lay.ring_part).size < 2 or np.any(nu[3:] != 0.0):
+        return None
+    onset = -np.asarray(nu[:3], dtype=np.float64)
+    free = free_stream_force(lay, geometry, gamma, onset, density_kgm3)
+    total = float(np.linalg.norm(free.sum(axis=0)))
+    if not total > FORCE_CHECK_FLOOR_N:
+        return None
+    d = onset / np.linalg.norm(onset)
+    near = np.asarray(part_wrench, dtype=np.float64)[:, :3]
+    across = near - np.outer(near @ d, d)
+    difference = np.linalg.norm(across - free, axis=1) / total
+    worst = int(np.argmax(difference))
+    if not difference[worst] > FORCE_CHECK_LIMIT:
+        return None
+    return (f"captive: the force of {lay.part_names[worst]} differs from its free-stream force "
+            f"by {100.0 * difference[worst]:.1f} % of the total (limit "
+            f"{100.0 * FORCE_CHECK_LIMIT:g} %)")
 
 
 def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator:
@@ -228,7 +282,9 @@ class Simulator:
     def captive(self, case: Captive | Mapping[Quantity, float]) -> Result:
         """The settled loads of `case` (module docstring). A mapping of flight quantities is a
         `Captive` case with no angles. A rotation rate gives the health line
-        `"captive: rotation rate with a straight wake"`."""
+        `"captive: rotation rate with a straight wake"`. Two or more lifting parts with no
+        rotation rate get the force check (`force_check`, design 19.19, decision 2): its line,
+        if any, comes after the lines before it."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
@@ -241,6 +297,9 @@ class Simulator:
         geometry, gamma, wake, out = captive_solve(lay, self._config, nu, angles, self._span_m)
         elapsed = time.perf_counter() - start
         health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
+        check = force_check(lay, geometry, gamma, nu, out.part_wrench, self._config.density_kgm3)
+        if check is not None:
+            health = (*health, check)
         return Result(
             time_s=None,
             total_wrench_body=out.total_wrench,

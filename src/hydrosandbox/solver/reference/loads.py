@@ -19,9 +19,15 @@ design with no source (the loads use the velocity field of the flow condition; d
 
 The junction core (design 19.17, rule C; no source, the reference is the flat T of design
 19.17): with `junction_core` above 0, a bound segment of a ring of another lifting part has the
-same core law at the middle of a bound segment, with the smaller of the radii of the two
-segments (`kernels.bound_core`). The core acts at the load points only: the circulation does not
-change.
+same core law at the middle of a chordwise bound segment, with the smaller of the radii of the
+two segments (`kernels.bound_core`). Design 19.19, decision 1 (no source): the middle of a
+leading segment gets no junction core. The core acts at the load points only: the circulation
+does not change.
+
+The free-stream force of a part (`free_stream_force`; `katz1991` §8.1.3, the Kutta-Joukowski
+force of the free stream on the circulation of the trailing edge) is not a load: the force
+check of a captive case compares it with the near-field force of the part (design 19.19,
+decision 2).
 
 Moments are about the body origin. All forces and moments are in body axes.
 """
@@ -105,7 +111,8 @@ def _induced(
     if junction_core > 0.0 and many:
         ring_core, point_core = bound_core(
             geometry.corners, layout.ring_part, layout.te_ring, geometry.seg_start,
-            geometry.seg_end, layout.seg_plus, layout.seg_minus, junction_core,
+            geometry.seg_end, layout.seg_plus, layout.seg_minus, layout.seg_chordwise,
+            junction_core,
         )
         bound = induced_velocity(
             middle, geometry.corners, strength, core_m=ring_core, point_part=seg_part,
@@ -169,8 +176,10 @@ def loads(
     of `kernels.induced_velocity` with the radii of `kernels.bound_core` at `geometry` (the
     radius of a pair is the smaller of the two segments), and the wake rings are in a second
     call. Else the bound rings and the wake rings are in one call, the bound rings with no
-    core. The core acts at the load points only. A value that is not a finite number of 0 or
-    more is refused (`InvalidGeometry`).
+    core. The core acts at the load points of the chordwise segments only (design 19.19,
+    decision 1; no source): a leading segment gets the velocity with no junction core, to the
+    round-off of the order of the sum. A value that is not a finite number of 0 or more is
+    refused (`InvalidGeometry`).
 
     Strip forces: a chordwise segment between two neighbour strips gives half its force to each
     of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
@@ -224,3 +233,28 @@ def loads(
         part_wrench=read_only(part_wrench, np.float64),
         total_wrench=read_only(part_wrench.sum(axis=0), np.float64),
     )
+
+
+def free_stream_force(
+    layout: Layout,
+    geometry: Geometry,
+    gamma: ArrayLike,
+    onset_velocity: ArrayLike,
+    density_kgm3: float,
+) -> NDArray[np.float64]:
+    """The free-stream force of each lifting part, body axes, N: (parts, 3) in the order of
+    `Layout.part_names`.
+
+    `rho * U x sum over the strips of the part of gamma[te_ring] * (te_node_1 - te_node_0)`,
+    with `U` = `onset_velocity` (3,), the fluid velocity relative to the body (`-nu[:3]` of a
+    captive case), and `gamma` (R,) the circulation of the bound rings at `geometry` (the
+    trailing-edge nodes `geometry.te_nodes`). It is the Kutta-Joukowski force of the free
+    stream on the circulation that each strip sheds (`katz1991` §8.1.3); it has no part along
+    `U`. It is not a load: the force check of a captive case uses it (design 19.19, decision
+    2).
+    """
+    strength = np.asarray(gamma, dtype=np.float64)[layout.te_ring]
+    side = geometry.te_nodes[:, 1] - geometry.te_nodes[:, 0]
+    shed = _sum_by(layout.strip_part, strength[:, None] * side, len(layout.part_names))
+    onset = np.asarray(onset_velocity, dtype=np.float64).reshape(3)
+    return float(density_kgm3) * np.cross(onset, shed)

@@ -528,8 +528,9 @@ def test_a_point_of_the_part_of_the_ring_gets_no_core_with_a_point_radius():
 def _two_strip_plate(widths=(0.2, 0.12), lengths=(0.1, 0.06, 0.1), te_x=-0.235):
     """The flat arrays of a plate of 2 strips of `widths` and 3 chordwise rows of rings of
     `lengths`, in the conventions of `Layout`: the corners, the ring parts, the trailing-edge
-    rings and the bound segments (the leading segment of each ring, then the chordwise segments
-    line by line; the segments of the last row end at the trailing-edge node at x = `te_x`)."""
+    rings, the bound segments (the leading segment of each ring, then the chordwise segments
+    line by line; the segments of the last row end at the trailing-edge node at x = `te_x`) and
+    `seg_chordwise` (False for the 6 leading segments, True for the 9 chordwise segments)."""
     y = np.concatenate(([0.0], np.cumsum(widths)))
     x = -np.concatenate(([0.0], np.cumsum(lengths)))
 
@@ -550,7 +551,7 @@ def _two_strip_plate(widths=(0.2, 0.12), lengths=(0.1, 0.06, 0.1), te_x=-0.235):
             plus.append(min(line, 1) * 3 + j)
             minus.append((line - 1) * 3 + j if 0 < line < 2 else -1)
     return (corners, np.zeros(6, dtype=np.int64), np.array([2, 5]), np.array(start),
-            np.array(end), np.array(plus), np.array(minus))
+            np.array(end), np.array(plus), np.array(minus), np.arange(15) >= 6)
 
 
 def test_the_bound_radii_of_a_plate():
@@ -570,12 +571,29 @@ def test_the_bound_radii_of_a_plate():
         expected[[2, 5], 2] = 0.0                       # the aft segment of a trailing-edge ring
         np.testing.assert_allclose(ring, expected, rtol=1e-12, atol=0.0)
         assert ring[0, 1] == ring[3, 3]
-        # each bound segment: the radius of the ring segment that it lies on
+        # each chordwise bound segment: the radius of the ring segment that it lies on; a
+        # leading segment: 0 (design 19.19, decision 1)
         side = [3, 3, 3, 3, 3, 3, 1, 1, 1]              # line 0, line 1, line 2 (the last)
         k = np.concatenate((np.zeros(6, dtype=np.int64), side))
-        np.testing.assert_array_equal(seg, ring[arrays[5], k])
+        np.testing.assert_array_equal(seg, np.where(arrays[7], ring[arrays[5], k], 0.0))
     ring, seg = bound_core(*arrays, 0.0)
     assert np.all(ring == 0.0) and np.all(seg == 0.0)
+
+
+def test_the_point_radius_of_a_leading_segment_is_zero():
+    # Design 19.19, decision 1: the junction core acts at the load point of a chordwise bound
+    # segment only. The radii of the rings do not change.
+    arrays = _two_strip_plate()
+    chordwise = arrays[7]
+    ring, seg = bound_core(*arrays, 1.0)
+    every_ring, every_seg = bound_core(*arrays[:7], np.ones(15, dtype=bool), 1.0)
+    np.testing.assert_array_equal(ring, every_ring)
+    assert np.all(seg[~chordwise] == 0.0)
+    # The values of before (design 19.17): half the strip width on line 0 (0.2 m), the smaller
+    # width on the line between the strips and the width of the second strip on line 2 (0.12 m).
+    np.testing.assert_allclose(seg[chordwise], [0.1] * 3 + [0.06] * 6, rtol=1e-12, atol=0.0)
+    np.testing.assert_array_equal(seg[chordwise], every_seg[chordwise])
+    assert np.all(every_seg[~chordwise] > 0.0)
 
 
 def test_point_core_with_no_core_is_refused():

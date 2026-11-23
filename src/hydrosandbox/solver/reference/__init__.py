@@ -16,7 +16,8 @@ must give the same values.
 | `wake_advance` | the core radii: `kernels.straight_wake_core` (steady);                  |
 |                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |
 
-`march.march` runs the six phases at each time step.
+`march.march` runs the six phases at each time step. `loads.free_stream_force` is not a phase:
+it gives the free-stream force of the force check of a captive case (design 19.19, decision 2).
 """
 
 from hydrosandbox.solver.reference.kernels import (
@@ -34,7 +35,7 @@ from hydrosandbox.solver.reference.kernels import (
     straight_wake,
     straight_wake_core,
 )
-from hydrosandbox.solver.reference.loads import Loads, loads
+from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads
 from hydrosandbox.solver.reference.march import (
     MarchInput,
     MarchOutput,
@@ -54,6 +55,7 @@ __all__ = [
     "assemble",
     "bound_core",
     "collocation_onset",
+    "free_stream_force",
     "induced_velocity",
     "loads",
     "march",

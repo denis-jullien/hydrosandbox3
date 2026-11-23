@@ -12,7 +12,9 @@ and `straight_wake_core` and `march_wake_core` make the radii of the wake rings.
 The junction core (design 19.17, rule C; no source, the reference is the flat T of design 19.17)
 uses the same core law at the load points only: `bound_core` makes the radii of the bound rings
 and of the bound segments, and `ring_velocity` and `induced_velocity` take a radius for each
-point (`point_core_m`): the radius of a pair is the smaller of the two.
+point (`point_core_m`): the radius of a pair is the smaller of the two. Design 19.19, decision
+1 (no source): the core acts at the load points of the chordwise bound segments only; a leading
+segment has the radius 0.
 """
 
 from __future__ import annotations
@@ -510,12 +512,13 @@ def bound_core(
     seg_end: ArrayLike,
     seg_plus: ArrayLike,
     seg_minus: ArrayLike,
+    seg_chordwise: ArrayLike,
     factor: float,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The junction core radii in m of the bound rings `corners` (R, 4, 3), segment k from
     corner k to corner k + 1: (R, 4), and of the bound segments `seg_start` -> `seg_end`
-    (M, 3) of the layout: (M,). `ring_part` (R,), `te_ring` (S,), `seg_plus` and `seg_minus`
-    (M,) as in `Layout`; `factor`: `delta_v` (`hs.Lattice.wake_core`).
+    (M, 3) of the layout: (M,). `ring_part` (R,), `te_ring` (S,), `seg_plus`, `seg_minus` and
+    `seg_chordwise` (M,) as in `Layout`; `factor`: `delta_v` (`hs.Lattice.wake_core`).
 
     Design 19.17, rule C, item 2 (no source; the reference is the flat T of design 19.17): the
     radius of a segment is `factor / 2` times the size of the ring across the segment, the
@@ -525,8 +528,10 @@ def bound_core(
     Segment 2 (the aft segment) of a trailing-edge ring gets 0: it cancels with the leading
     segment of the first wake row, which has no core (design 19.15, item 6). The radius of
     bound segment m is the radius of the segment of ring `seg_plus[m]` that it lies on (the
-    segment whose line is nearest to its middle). The core acts at the load points only
-    (`loads.loads`). A `factor` of 0 gives zeros.
+    segment whose line is nearest to its middle) when `seg_chordwise[m]` is True, else 0:
+    design 19.19, decision 1 (no source), the core acts at the load points of the chordwise
+    segments only, and a leading segment gets the velocity with no junction core. The core acts
+    at the load points only (`loads.loads`). A `factor` of 0 gives zeros.
     """
     ring = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
     part = np.asarray(ring_part, dtype=np.int64)
@@ -554,7 +559,7 @@ def bound_core(
     radius[plus[shared], k[shared]] = low
     radius[minus[shared], k_minus] = low
     radius[np.asarray(te_ring, dtype=np.int64), 2] = 0.0
-    return radius, radius[plus, k]
+    return radius, np.where(np.asarray(seg_chordwise, dtype=bool), radius[plus, k], 0.0)
 
 
 def solve(inverse: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:
