@@ -109,14 +109,14 @@ before), a value below 0 is refused, no upper limit is set, and the value is in 
 document (it changes the identity of a configuration). A configuration document written before
 this change has no `wake_core` and reads as 1.0 (format 1, no message).
 
-The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the foot of a strut and the junction
-line of its foil as two lines. When there is a gap between them, the bound rings of each part
-induce a velocity at the load points of the other part, and the force of each part on the other
-goes as 1 / gap. On the flat T of design 19.17 (record item 12a, sway 0.5 m/s, with no junction
-core) the strut Fz is +104.43 N at a gap of 1 mm and +49.96 N at 2 mm, and the foil gets the
-opposite force. The rule: at the middle (the load point) of a chordwise bound segment, a bound
-segment of a ring of another lifting part has the solid-body core of the wake core. At the load
-point of a leading (spanwise) segment no bound segment has a core. The radius of a segment is
+The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the
+foot of a strut and the junction line of its foil as two lines. When there is a gap between them,
+the bound rings of each part induce a velocity at the load points of the other part, and the force
+of each part on the other goes as 1 / gap. On the flat T of design 19.17 (record item 12a, sway 0.5
+m/s, with no junction core) the strut Fz is +104.43 N at a gap of 1 mm and +49.96 N at 2 mm, and the
+foil gets the opposite force. The rule: at the middle (the load point) of a chordwise bound segment,
+a bound segment of a ring of another lifting part has the solid-body core of the wake core. At the
+load point of a leading (spanwise) segment no bound segment has a core. The radius of a segment is
 `delta_v / 2` times the size of its ring across the segment (the mean length of its two neighbour
 segments). A line that two rings of one part share takes the smaller value, and the aft segment
 of a trailing-edge ring gets 0. The radius of a pair is the smaller of the radii of its two
@@ -141,20 +141,23 @@ the lattice gives no velocity from one on the other, and the end-plate value of 
 The force check (design 19.19, decision 2). After the loads of a captive case with two or more
 lifting parts and no rotation rate, the simulator compares, for each lifting part, its force
 across the flow with its free-stream force: the Kutta-Joukowski force of the free stream on the
-circulation of its trailing edge (`katz1991` §3.11, Eq. 3.113, `F = rho Q_inf x Gamma`, summed
-over the strips). The difference of a part is divided by the sum over the parts of the sizes of
-their free-stream forces (this scale has no source; the size of the sum is not used, because the
-forces of the parts can cancel). When the largest difference is above 1 % (no source), the result
-has the health line `"captive: the force of <part> differs from its free-stream force by <x.xx> %
-of the sum of the part forces (limit 1 %)"`. The check is a health line, not a load, and it does
-not change a value. It is not exact for a part: the velocity that the other parts induce along
-the flow changes the force of a part. It sees a false force pair at a junction: with no junction
-core the flat T with a gap of 2 mm gives 9.51 % (foil) and the reference boat with a sway of 0.5
-m/s gives 6.69 % (front foil); with the core they give 0.22 % and 0.49 % (record items 12a and
-12b). `hs.Lattice(wake_core=0.0)` turns off the two cores, so a captive case of two or more parts
-can then get the line (the flat T with a gap of 2 mm: 9.76 %, record item 12a). There is no
-check for one lifting part, for a rotation rate, or when each part has a free-stream force of
-zero (symmetric sections at incidence 0).
+circulation of its trailing edge (`katz1991` §3.11, Eq. 3.113, `F = rho Q_inf x Gamma` for a
+unit width, summed over the strips as in §8.1.3, Eq. 8.19). The difference of a part is divided
+by the sum over the parts of the sizes of their free-stream forces (this scale has no source; the
+size of the sum is not used, because the forces of the parts can cancel). When the largest
+difference is above 1 % (no source), the result has the health line `"captive: the force of <part>
+differs from its free-stream force by <x.xx> % of the sum of the part forces (limit 1 %)"`. The
+check is a health line, not a load, and it does not change a value. It is not exact for a part: the
+velocity that the other parts induce along the flow changes the force of a part. It sees a false
+force pair at a junction: with no junction core the flat T with a gap of 2 mm gives 9.51 % (foil)
+and the reference boat with a sway of 0.5 m/s gives 6.69 % (front foil); with the core they give
+0.22 % and 0.49 % (record items 12a and 12b). It does not see the error of chordwise nodes that
+are not in line at a junction with no gap (design 19.18): the T cases of record item 12a with no
+gap and no junction core give 0.20 % to 0.86 %, below the limit. `hs.Lattice(wake_core=0.0)`
+turns off the two cores, so a captive case of two or more parts can then get the line (the flat T
+with a gap of 2 mm: 9.76 %, record item 12a). There is no check for one lifting part, for a
+rotation rate, or when each part has a free-stream force of zero (symmetric sections at incidence
+0).
 
 ```python
 import hydrosandbox as hs
@@ -445,10 +448,11 @@ strut at five more places along x, the reference boat with sway, and a wing betw
 plates against the end-plate value of `hoerner1965`, item 12d). Items 9 and 11 also give the
 values with `wake_core` 0; item 12 gives the values with the junction core, with no junction core
 and with `wake_core` 0, and the force check of each case of 12a, 12b and 12d.
-`pixi run validate-2a --record` makes it again from runs (23 minutes with 12 processes, all
-items in one run; the 16-ring unsteady cases are the longest; the step times of item 6 come from
-`--items craft --workers 1`); `pixi run -e crosscheck crosscheck-ptera` makes the cross-check
-(4 minutes; a development-only pixi environment with Ptera Software).
+`pixi run validate-2a --record` makes it again from runs (23 minutes with 12 processes, not in
+the record: design 19.20; all items in one run; the 16-ring unsteady cases are the longest; the
+step times of item 6 come from `--items craft --workers 1`); `pixi run -e crosscheck
+crosscheck-ptera` makes the cross-check (4 minutes; a development-only pixi environment with Ptera
+Software).
 
 `hs.export.result(result, folder)` writes the lattice and the wake of the last step of a result
 to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).

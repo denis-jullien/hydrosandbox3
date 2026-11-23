@@ -380,7 +380,8 @@ def test_a_leading_segment_gets_no_junction_core():
 
 
 def test_free_stream_force_of_one_wing_is_its_force_across_the_flow():
-    # katz1991 §3.11, Eq. 3.113: the force of the free stream on the trailing-edge circulation.
+    # katz1991 §3.11, Eq. 3.113, summed over the span as in §8.1.3, Eq. 8.19: the force of the
+    # free stream on the trailing-edge circulation.
     # For one part it is the near-field force with its part along the flow removed (prototype:
     # 0.04 %).
     from helpers import lone_wing

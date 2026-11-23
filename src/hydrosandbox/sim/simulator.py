@@ -173,12 +173,13 @@ def force_check_differences(
 ) -> NDArray[np.float64] | None:
     """The differences of the force check of a captive case (design 19.19, decision 2), one for
     each lifting part (parts,), as fractions, or None when there is no check. For each lifting
-    part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]` (`katz1991` §3.11, Eq. 3.113)
-    and `F_near` is the force of `part_wrench` (parts, 6). With `d` the unit vector of `U`,
-    `difference(part) = |F_near - (F_near . d) d - F_free| / scale`, with `scale` the sum over
-    the lifting parts of `|F_free(part)|`. The scale has no source: the size of the sum of
-    `F_free` of design 19.19 goes to zero where the forces of the parts cancel (reference boat at
-    a heave of -0.330 m/s: 0.18 N of about 160 N on each foil), a sum of sizes does not.
+    part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]` (`katz1991` §3.11, Eq. 3.113,
+    summed over the strips as in §8.1.3, Eq. 8.19) and `F_near` is the force of `part_wrench`
+    (parts, 6). With `d` the unit vector of `U`, `difference(part) = |F_near - (F_near . d) d -
+    F_free| / scale`, with `scale` the sum over the lifting parts of `|F_free(part)|`. The scale
+    has no source: the size of the sum of `F_free` of design 19.19 goes to zero where the forces
+    of the parts cancel (reference boat at a heave of -0.330 m/s: 0.18 N of about 160 N on each
+    foil), a sum of sizes does not.
 
     No check (None): one lifting part, a rotation rate (`nu[3:]` not all 0), or a scale of
     `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a load. It is

@@ -2042,6 +2042,13 @@ def _check_value(case: dict[str, Any]) -> float | None:
     return None if check is None else 100.0 * check["difference"]
 
 
+def _check_percent(case: dict[str, Any]) -> str:
+    """Item 12: the largest part difference of the force check of `case` in percent, as text, or
+    "no check"."""
+    value = _check_value(case)
+    return "no check" if value is None else f"{value:.2f} %"
+
+
 def _check_cell(case: dict[str, Any]) -> str:
     """Item 12: the force check of `case` on the page: the largest part difference in percent
     and the part, or "no check"."""
@@ -2063,8 +2070,9 @@ def _check_lines(cases: dict[str, dict[str, Any]]) -> str:
 _CHECK_TEXT = (
     "The force check (design 19.19, decision 2; `force_check_differences` of the simulator): "
     "for each lifting part, the size of the difference between its near-field force across the "
-    "flow and its free-stream force (`katz1991` §3.11, Eq. 3.113, on the circulation of the "
-    "trailing edge), over the sum of the sizes of the free-stream forces of the parts. The "
+    "flow and its free-stream force (`katz1991` §3.11, Eq. 3.113, summed over the strips as in "
+    "§8.1.3, Eq. 8.19, on the circulation of the trailing edge), over the sum of the sizes of "
+    "the free-stream forces of the parts. The "
     "column gives the largest part difference. Above the limit of "
     f"{100.0 * FORCE_CHECK_LIMIT:g} % (no source) `Simulator.captive` gives a health line. The "
     "check is not exact for a part (the velocity that the other parts induce along the flow "
@@ -2155,12 +2163,12 @@ def _junction_tee_section(item: dict[str, Any]) -> list[str]:
                 if (value := _check_value(tee_cases[shape][g][variant][sway])) is not None}
 
     def check_range(variant: str) -> str:
-        values = checks(variant)
-        low, high = min(values, key=values.__getitem__), max(values, key=values.__getitem__)
-        return f"{values[low]:.2f} % in {low} to {values[high]:.2f} % in {high}"
+        found = checks(variant)
+        low, high = min(found, key=found.__getitem__), max(found, key=found.__getitem__)
+        return f"{found[low]:.2f} % in {low} to {found[high]:.2f} % in {high}"
 
     def check_of(shape: str, g: str) -> str:
-        return " | ".join(f"{_check_value(tee_cases[shape][g][variant][sway]):.2f} %"
+        return " | ".join(_check_percent(tee_cases[shape][g][variant][sway])
                           for variant in JUNCTION_VARIANTS)
 
     def lines_of(variant: str) -> str:
@@ -2348,7 +2356,7 @@ def _junction_boat_section(item: dict[str, Any]) -> list[str]:
         ("The force check (the column; see 12a): the largest part difference with a sway of "
          + ", ".join(sways[1:]) + " m/s, rule C | no junction core | `wake_core` 0: "
          + "; ".join(f"{plan_name} plan {s} m/s " + " | ".join(
-             f"{_check_value(boat[plan_name][v][s]):.2f} %" for v in JUNCTION_VARIANTS)
+             _check_percent(boat[plan_name][v][s]) for v in JUNCTION_VARIANTS)
              for plan_name in ("default", "fine") for s in sways[1:])
          + ". Cases with the health line: "
          + "; ".join(f"{_JUNCTION_LABELS[v]} " + _check_lines(

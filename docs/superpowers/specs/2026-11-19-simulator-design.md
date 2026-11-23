@@ -2625,9 +2625,9 @@ record `docs/validation/stage2a.md` is made again (`pixi run validate-2a --recor
 before; these two values are not in the record, `record.log`; item 6 again alone with
 `--items craft --workers 1`; item 7, the cross-check, is not run again). New in item 12: 12d, the
 wing between two tip plates of 19.19, measure 1 (16 / 8, 32 / 16 and 64 / 32 strips in the
-variants "rule C" and "no junction core", and the wing alone with 32 strips), and the force check of each case of 12a, 12b and 12d (the largest part difference and
-its part). The scripts and logs of this section are in
-`~/claude-scratch/2026-11-23/narrow-core/task2/` (not in the repository).
+variants "rule C" and "no junction core", and the wing alone with 32 strips), and the force check of
+each case of 12a, 12b and 12d (the largest part difference and its part). The scripts and logs of
+this section are in `~/claude-scratch/2026-11-23/narrow-core/task2/` (not in the repository).
 
 **The expected numbers of 19.19 against the record.** The force check values are those of the
 scale as built (correction 1); the controller gave them before the run, from
@@ -2672,21 +2672,24 @@ does not get the line (19.19 expected 1.26 % with the scale of the size of the t
    numerical guard). The values of 19.19, decision 2 with the old scale (0.51 % and 0.79 %,
    3.39 % and 10.95 %, 0.31 % and 13.3 %, 27.5 %, 0.46 % and 13.7 %, 1.26 %) are replaced by the
    values of the table above.
-2. The source of the free-stream force. 19.19 cites `katz1991` §8.1.3; that section applies the
-   2-D theorem with the free stream turned by the induced angle (Fig. 8.5, `F = rho q x Gamma`)
-   and then integrates the small-angle form (Eq. 8.19). The free-stream form is `katz1991` §3.11,
-   Eq. (3.113), `F = rho Q_inf x Gamma`, "the aerodynamic force per unit width" (corpus file
-   `hydrodynamics/lifting-line/katz1991/katz1991.md`, line 2484). The docstrings of
+2. The source of the free-stream force. 19.19 cites `katz1991` §8.1.3 only. The vector form
+   for a unit width is `katz1991` §3.11, Eq. (3.113), `F = rho Q_inf x Gamma`, "the aerodynamic
+   force per unit width" (corpus file `hydrodynamics/lifting-line/katz1991/katz1991.md`, line
+   2484). §8.1.3 gives the sum over the span with the free stream: with a small induced angle,
+   "the lift of the wing is given by an integration of the local two-dimensional lift (see Eq.
+   (3.113))", Eq. (8.19), `L = rho Q_inf int Gamma(y) dy` (line 5880); the section first turns
+   the free stream by the induced angle (Fig. 8.5, `F = rho q x Gamma`). `free_stream_force` is
+   Eq. 3.113 summed over the strips as in Eq. 8.19. The docstrings of
    `loads.free_stream_force` and of the force check, and the comment of the test of
-   `free_stream_force`, now cite §3.11, Eq. 3.113.
+   `free_stream_force`, now cite the two.
 3. The plan asks `np.array_equal` between the forces of the leading segments with and without
    the junction core. With the junction core the loads sum the bound rings and the wake rings in
    two calls, with `junction_core` 0 in one call; 77 of 288 leading-segment values of the flat T
    with a gap of 2 mm differ by up to 4.4e-16 N (the order of the sum; not in the record, the
    report of the first task `.superpowers/sdd/2026-11-23-narrow-junction-core/task-1-report.md`).
    The test (`test_a_leading_segment_gets_no_junction_core`) checks bit-equality against the
-   same two calls with no junction core, and agreement with the loads at `junction_core` 0 within 1e-13
-   of the largest force. It also has the tip plates (32 / 16), because on the flat T rule C of
+   same two calls with no junction core, and agreement with the loads at `junction_core` 0 within
+   1e-13 of the largest force. It also has the tip plates (32 / 16), because on the flat T rule C of
    19.17 gave no leading segment a core.
 4. "The reference boat at speed 0" cannot run: `hs.Captive` refuses a surge of 0. The test checks
    that refusal and calls the check with a body velocity of 0 on a solved boat (no line, no
@@ -2714,16 +2717,17 @@ does not get the line (19.19 expected 1.26 % with the scale of the size of the t
    - Item 11, the MiniPOC with strips 2, 4 and 8 times finer: total Fx -0.0016 N, -0.0004 N and
      -0.0019 N; Fz below 1e-5 N, +0.0129 N and -0.0010 N; My -0.0007, -0.0003 and -0.0008 N m
      (the saved plan: Fx +4e-5 N). On the page: the Fx of the saved plan is +5.72 % from the
-     extrapolated value (was +5.70 %), and the ratios of the drag differences are 2.3 to 6.2 (were 2.3 to
-     6.4). The kitefoil and the reference boat of item 11 move by less than 1e-6 N. The probe
+     extrapolated value (was +5.70 %), and the ratios of the drag differences are 2.3 to 6.2 (were
+     2.3 to 6.4). The kitefoil and the reference boat of item 11 move by less than 1e-6 N. The probe
      `probe_11.py` (`probe_11.log`; not in the record) gives each difference as the narrow rule
      against the rule of 19.17 at the same mesh.
-   - Item 12b, fine plan, rule C (64 strips on the foils, 32 on the struts): at a sway of 0.5 m/s
-     the elevator Fx moves by +0.897 N and its Fz by -0.574 N, the rudder Fy by +0.388 N and its
-     Mz by -0.335 N m, the total Fx by +1.005 N; at 0.25 m/s the elevator Fx by +0.255 N and the
-     rudder Fy by +0.192 N; with no sway 0.
-     The two banded numbers are met (table). The variants "no junction core" and "`wake_core` 0"
-     do not move.
+   - Item 12b, fine plan, rule C (64 strips on the foils, 32 on the struts). At a sway of 0.5
+     m/s the largest moves are, in order of size: total Fx +1.005 N, elevator Fx +0.897 N, total
+     Fz -0.642 N, elevator Fz -0.574 N, rudder Fy +0.388 N, rudder Mz -0.335 N m, total Mz -0.321
+     N m, total Fy +0.174 N, rudder Mx -0.172 N m, front strut Fy -0.151 N, front foil Fx +0.116
+     N; each other value moves by less than 0.1 N or N m. At 0.25 m/s the elevator Fx moves by
+     +0.255 N and the rudder Fy by +0.192 N; with no sway 0. The two banded numbers are met (table).
+     The variants "no junction core" and "`wake_core` 0" do not move.
 7. The record needs the force check value below the limit, and `force_check` gives a line only
    above it. The formula is in one internal function, `simulator.force_check_differences`
    (`force_check` calls it and makes the line; the record script calls it); not in
@@ -2745,7 +2749,7 @@ does not get the line (19.19 expected 1.26 % with the scale of the size of the t
   at 1 mm on the flat T), not the error of nodes that are not in line with no gap (19.18): the T
   cases with no gap and no junction core give 0.20 % to 0.86 % (the largest with the strut at
   -10 mm), below the limit, also where the change of the sum differs from rule C by up to 2.710 N
-  (strut at +10 mm, 0.68 %). It does not see the limit of rule C on the reference boat
+  (strut at +10 mm, 0.67 %). It does not see the limit of rule C on the reference boat
   at the fine plan (0.76 %; strut Fz +3.796 N against +58.629 N with no junction core).
 
 **The record before and after** (before: the record of `a522218`, which is the record of 19.18;
@@ -2756,9 +2760,9 @@ after: this plan; `compare.py`).
 - Item 6: within 3.6e-5 N (MiniPOC total Fx 18.43436 to 18.43439 N; elevator Fx 0.03997 to 0.03999
   N each). Step times (1 worker, load average 1.9 at the start, as the record before): MiniPOC
   149.7 ms (was 143.0 ms), kitefoil 88.1 ms (was 83.6 ms). A second run at load average 0.75
-  (not in the record; `craft_again.log`): 151.9 ms and 88.9 ms. A first run at load average 5.35
-  gave 148.5 ms and 85.5 ms. The step is a march, which has no force check, and the narrow rule
-  adds one `np.where` to the loads; the cause of the +5 % is not explained.
+  (not in the record; `craft_again.log`): 151.9 ms and 88.9 ms. The step is a march, which has
+  no force check, and the narrow rule adds one `np.where` to the loads; the cause of the +5 % is
+  not explained.
 - Item 11: correction 6.
 - Item 12a: equal (0); item 12b at the default plan: within 4.4e-9 N; item 12b at the fine plan
   and item 12c: correction 6. New: item 12d and the force check of each case of 12a, 12b and 12d
