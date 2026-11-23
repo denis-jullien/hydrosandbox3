@@ -467,7 +467,7 @@ The plan "default" of 12b with `least_strips` 4, 8, 16, 32 on the front strut an
 
 ### 12d. A wing between two tip plates
 
-Design 19.19, measure 1 (`tip_plates` of the record script): a wing of span 0.6 m, chord 0.1 m, NACA 0012, at z = 0.45 m, between two plates of 0.2 m (struts of chord 0.1 m, NACA 0012, the wing at their middle); 4 chordwise rings on each part, `hs.mesh_unchecked`. Surge 6 m/s, heave 0.42 m/s. The drag is the force against the body velocity, the lift the size of the force across it (N); the plate drag is the drag of the two plates (a negative value is a thrust). The ratio is the drag over the lift squared, over that of the wing alone; `hoerner1965` chapter VII, equation 18 gives `1 / (1 + k h / b)` = 0.6122 with `k` about 1.9 and `h / b` = 0.3333. Strips: wing / each plate.
+Design 19.19, measure 1 (`tip_plates` of the record script): a wing of span 0.6 m, chord 0.1 m, NACA 0012, at z = 0.45 m, between two plates of 0.2 m (struts of chord 0.1 m, NACA 0012, the wing at their middle); 4 chordwise rings on each part, `hs.mesh_unchecked`. Surge 6 m/s, heave 0.42 m/s. The drag is the force against the body velocity, the lift the size of the force across it (N); the plate drag is the drag of the two plates (a negative value is a thrust). The ratio is the drag over the lift squared, over that of the wing alone; `hoerner1965` chapter VII, equation 18 gives `1 / (1 + k h / b)` = 0.6122 with `k` about 1.9 and `h / b` = 0.3333. The comparison is a reading of the source: the equation takes the effective aspect ratio of the wing alone as `A` (design 19.20). Strips: wing / each plate.
 
 | Strips | Variant | Drag | Lift | Plate drag | Ratio | From hoerner1965 | Force check |
 |---|---|---|---|---|---|---|---|

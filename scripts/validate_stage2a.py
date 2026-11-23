@@ -2437,7 +2437,9 @@ def _junction_plates_section(item: dict[str, Any]) -> list[str]:
          "drag is the drag of the two plates (a negative value is a thrust). The ratio is the "
          "drag over the lift squared, over that of the wing alone; `hoerner1965` chapter VII, "
          f"equation 18 gives `1 / (1 + k h / b)` = {hoerner:.4f} with `k` about {HOERNER_K:g} "
-         f"and `h / b` = {TIP_PLATE_HEIGHT_M / TIP_PLATE_SPAN_M:.4f}. Strips: wing / each plate."),
+         f"and `h / b` = {TIP_PLATE_HEIGHT_M / TIP_PLATE_SPAN_M:.4f}. The comparison is a reading "
+         "of the source: the equation takes the effective aspect ratio of the wing alone as `A` "
+         "(design 19.20). Strips: wing / each plate."),
         "",
         *_table(("Strips", "Variant", "Drag", "Lift", "Plate drag", "Ratio",
                  "From hoerner1965", "Force check"), rows),

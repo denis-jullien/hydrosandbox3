@@ -13,8 +13,9 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   chordwise bound segments the bound segments of the other lifting parts have the junction core
   of the same `Lattice.wake_core` (`kernels.bound_core`, design 19.17, rule C, in the narrow
   form of design 19.19, decision 1; no source). Then the force check (`force_check`, design
-  19.19, decision 2): a health line when the near-field force of a part across the flow differs
-  from its free-stream force by more than `FORCE_CHECK_LIMIT` of the total.
+  19.19, decision 2; scale: design 19.20, correction 1): a health line when the near-field force
+  of a part across the flow differs from its free-stream force by more than `FORCE_CHECK_LIMIT`
+  of the sum over the lifting parts of the sizes of their free-stream forces.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
   `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
@@ -70,10 +71,20 @@ steady turn."""
 FORCE_CHECK_LIMIT = 0.01
 """The largest difference of the force check of a captive case (`force_check`) with no health
 line, as a fraction of the sum over the lifting parts of the sizes of their free-stream forces.
-No source: design 19.19, decision 2 takes 1 % from the values of the prototype. With the scale
-of the sum of the part sizes (a correction of the controller after the review; the scale has no
-source): narrow rule C, reference boat at the default plan with a sway of 0.5 m/s 0.49 %, flat
-T with a gap of 2 mm 0.22 %; no junction core 6.69 % and 9.51 %."""
+No source: design 19.19, decision 2 takes 1 % from the values of the prototype; the scale is
+design 19.20, correction 1 (no source). At the load level of the record (heave 0.2 m/s or none,
+sway up to 0.5 m/s): narrow rule C, reference boat at the default plan with a sway of 0.5 m/s
+0.49 %, flat T with a gap of 2 mm 0.22 %; no junction core 6.69 % and 9.51 %.
+
+The limit holds at that load level only (design 19.20). In a sound case the difference of a part
+is a real mutual force between two parts (the force of the velocity that the other part induces
+along the flow). It goes as the product of the two circulations, and the scale goes as their
+sum, so the percent increases with the load. Sound cases with a line (not in the record;
+`~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and `probe_check.log`):
+MiniPOC at an incidence of 5 and 8 degrees with a sway of 1 m/s 1.01 % and 1.43 %; two foils one
+chord apart with no junction, heave 0.8 m/s, 1.95 %. A false pair that it misses: MiniPOC with
+no junction core, 5 degrees, sway 0.5 m/s, 0.79 %. So a line at a large incidence with a large
+sway is not by itself a defect."""
 
 FORCE_CHECK_FLOOR_N = 1e-9
 """The force check needs a scale above this value in N (`force_check`). The scale is the sum
@@ -171,20 +182,20 @@ def force_check_differences(
     part_wrench: NDArray[np.float64],
     density_kgm3: float,
 ) -> NDArray[np.float64] | None:
-    """The differences of the force check of a captive case (design 19.19, decision 2), one for
-    each lifting part (parts,), as fractions, or None when there is no check. For each lifting
-    part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]` (`katz1991` §3.11, Eq. 3.113,
-    summed over the strips as in §8.1.3, Eq. 8.19) and `F_near` is the force of `part_wrench`
-    (parts, 6). With `d` the unit vector of `U`, `difference(part) = |F_near - (F_near . d) d -
-    F_free| / scale`, with `scale` the sum over the lifting parts of `|F_free(part)|`. The scale
-    has no source: the size of the sum of `F_free` of design 19.19 goes to zero where the forces
-    of the parts cancel (reference boat at a heave of -0.330 m/s: 0.18 N of about 160 N on each
-    foil), a sum of sizes does not.
+    """The differences of the force check of a captive case (design 19.19, decision 2; scale: design
+    19.20, correction 1), one for each lifting part (parts,), as fractions, or None when there is no
+    check. For each lifting part, `F_free` is `loads.free_stream_force` with `U = -nu[:3]`
+    (`katz1991` §3.11, Eq. 3.113, summed over the strips as in §8.1.3, Eq. 8.19) and `F_near` is the
+    force of `part_wrench` (parts, 6). With `d` the unit vector of `U`,
+    `difference(part) = |F_near - (F_near . d) d - F_free| / scale`, with `scale` the sum over
+    the lifting parts of `|F_free(part)|`. The scale has no source: the size of the sum of
+    `F_free` of design 19.19 goes to zero where the forces of the parts cancel (reference boat at
+    a heave of -0.330 m/s: 0.18 N of about 160 N on each foil), a sum of sizes does not.
 
     No check (None): one lifting part, a rotation rate (`nu[3:]` not all 0), or a scale of
-    `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a load. It is
-    not exact for a part: the velocity that the other parts induce along the flow changes the
-    force of a part. `force_check` gives the health line; the record of stage 2a
+    `FORCE_CHECK_FLOOR_N` or less (also a body velocity of 0). The check is not a load. It is not
+    exact for a part: the velocity that the other parts induce along the flow changes the force
+    of a part. `force_check` gives the health line; the record of stage 2a
     (`scripts/validate_stage2a.py`, item 12) records the largest difference. Internal: not in
     `hydrosandbox.__all__`."""
     if np.unique(lay.ring_part).size < 2 or np.any(nu[3:] != 0.0):
@@ -208,11 +219,12 @@ def force_check(
     part_wrench: NDArray[np.float64],
     density_kgm3: float,
 ) -> str | None:
-    """The health line of the force check of a captive case, or None (design 19.19, decision
-    2): `force_check_differences`. When the largest difference is above `FORCE_CHECK_LIMIT` (no
-    source), the line names that part: `"captive: the force of <part> differs from its
-    free-stream force by <x.xx> % of the sum of the part forces (limit 1 %)"`. Else, or when
-    there is no check, None. Internal: not in `hydrosandbox.__all__`."""
+    """The health line of the force check of a captive case, or None (design 19.19, decision 2;
+    scale and line text: design 19.20, correction 1): `force_check_differences`. When the largest
+    difference is above `FORCE_CHECK_LIMIT` (no source), the line names that part: `"captive: the
+    force of <part> differs from its free-stream force by <x.xx> % of the sum of the part forces
+    (limit 1 %)"`. Else, or when there is no check, None. Internal: not in
+    `hydrosandbox.__all__`."""
     difference = force_check_differences(lay, geometry, gamma, nu, part_wrench, density_kgm3)
     if difference is None:
         return None

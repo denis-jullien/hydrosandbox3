@@ -519,7 +519,7 @@ def test_the_reference_boat_with_sway():
 
 # Design 19.19, decision 2: the force check of a captive case (a health line; the limit of 1 %
 # has no source). The scale is the sum over the parts of the sizes of their free-stream forces
-# (a correction of the controller after the review; no source).
+# (design 19.20, correction 1; no source).
 
 FORCE_CHECK_START = "captive: the force of "
 FORCE_CHECK_END = " % of the sum of the part forces (limit 1 %)"
@@ -648,6 +648,25 @@ def test_the_force_check_differences_give_the_value_below_the_limit():
             assert _check_percent(line) == (part, round(100.0 * difference[worst], 2)), line
         else:
             assert line is None
+
+
+def test_no_force_check_line_with_a_joint_angle():
+    # `free_stream_force` reads the trailing-edge nodes moved by the joint angles. The reference
+    # boat with a yaw angle of 0.2 rad and no sway: no line (final review probe: rudder 0.29 %).
+    sim, vessel = _reference_sim()
+    angles = {vessel.parts.yaw.angle: 0.2}
+    out = sim.captive(hs.Captive({hs.flight.surge: 6.0}, angles))
+    assert out.health == ()
+    # The check runs with the moved geometry: the rudder has the largest difference.
+    lay, config = sim.layout, hs.Config(dt_s=0.005)
+    nu = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    solved = simulator.captive_solve(lay, config, nu, angles, simulator.largest_span_m(lay))
+    difference = simulator.force_check_differences(lay, solved.geometry, solved.gamma, nu,
+                                                   solved.loads.part_wrench, 1025.0)
+    assert difference is not None
+    worst = int(np.argmax(difference))
+    assert lay.part_names[worst] == "rudder"
+    assert 100.0 * difference[worst] == pytest.approx(0.29, abs=0.02)
 
 
 def test_no_force_check_line_where_the_part_forces_cancel():

@@ -108,7 +108,10 @@ def test_a_wing_between_tip_plates_has_the_end_plate_drag():
     within 3 % of `1 / (1 + k h / b)` = 0.6122 (`hoerner1965` chapter VII, equation 18, `k`
     about 1.9, `h / b` = 1 / 3). Prototype (design 19.19): 0.6113 and 0.6148. Rule C of design
     19.17 removed the thrust of the plates (drag +39 % at 32 / 16). The source gives `k` as
-    "about 1.9": the width of 3 % has no source."""
+    "about 1.9": the width of 3 % has no source. The comparison is a reading of the source: the
+    equation takes the effective aspect ratio of the wing alone as `A`; with the span efficiency
+    of the lattice wing alone (0.983) the same equation gives 0.608 (design 19.20; not in the
+    record). The two are inside the width."""
     expected = 1.0 / (1.0 + HOERNER_K * PLATE_HEIGHT_OVER_SPAN)
     alone = _drag_over_lift_squared(*lone_wing(32))
     for wing_strips, plate_strips in ((16, 8), (32, 16)):

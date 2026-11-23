@@ -13,8 +13,9 @@ The junction core (design 19.17, rule C; no source, the reference is the flat T 
 uses the same core law at the load points only: `bound_core` makes the radii of the bound rings
 and of the bound segments, and `ring_velocity` and `induced_velocity` take a radius for each
 point (`point_core_m`): the radius of a pair is the smaller of the two. Design 19.19, decision
-1 (no source): the core acts at the load points of the chordwise bound segments only; a leading
-segment has the radius 0.
+1 (no source): the core acts at the load points of the chordwise bound segments only. The point
+radius of a leading segment (its radius as a load point) is 0; its ring radius (as a source)
+does not change.
 """
 
 from __future__ import annotations
