@@ -17,7 +17,7 @@ the parts must be unique (the result is by part name; a `Vessel` makes sure of t
 - The first or the last section station of part A is a junction end when the smallest distance
   from the points of its line to the mean surface of another part B is not more than
   `JUNCTION_FRACTION` times the chord of that end section of A. The mean surface of B is the
-  triangles between the lines of its section stations, two triangles for each pair of
+  triangles between the lines of its section stations, two triangles for each cell of four
   neighbour points (the surface between two sections is ruled, `hydrosandbox.mesh.stations`).
   So an end is a junction end also where B has no section.
 """
@@ -35,10 +35,13 @@ from hydrosandbox.mesh.stations import mean_surface
 
 JUNCTION_FRACTION = 0.05
 """Two station lines touch when they are not farther apart than this fraction of the chord of the
-inner station. It is also the limit of the gate `junction_clearance` (`hydrosandbox.mesh.gates`
-imports it): the smallest distance from a collocation point to a ring edge or to a collocation
-point of another part, as a fraction of the ring chord. A first setting of a mesh guard, not
-physics, with no source in the corpus."""
+inner station. It is also the limit of a junction end (`junction_ends`): an end station is a
+junction end when one point of its line is not farther than this fraction of the chord of the
+end section from the mean surface of another part (one point of the line is enough). And it is
+the limit of the gate `junction_clearance` (`hydrosandbox.mesh.gates` imports it): the smallest
+distance from a collocation point to a ring edge or to a collocation point of another part, as a
+fraction of the ring chord. A first setting of a mesh guard, not physics, with no source in the
+corpus."""
 
 _CHORD_POINTS = 17
 """The count of points along the chord on the line of a station (design 19.13, item 1). A mesh

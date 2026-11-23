@@ -247,7 +247,9 @@ def test_one_part_and_no_junction_core_take_the_one_call(monkeypatch):
 def test_the_loads_of_two_parts_against_an_independent_sum():
     # The independent sum: `segment_velocity` of each bound ring segment with the pair radius
     # min(ring segment, segment of the middle) where the parts differ, else 0, and of each wake
-    # segment with its wake radius where the parts differ.
+    # segment with its wake radius where the parts differ. It takes the radii of the bound
+    # segments from `bound_core` (tested alone in `tests/solver/test_kernels.py`); the pair
+    # radius, the masks and the sum are made here.
     from helpers import small_reference_boat
 
     from hydrosandbox.solver.reference.kernels import (

@@ -175,9 +175,15 @@ def test_item_12_runs_each_junction_case_in_the_three_variants():
 
     assert script.JUNCTION_VARIANTS == ("rule_c", "no_junction_core", "no_core")
     jobs = {key: (function, args) for key, function, args in script.record_jobs(["junction"])}
+    # The places of the strut: the flat T with the strut leading edge at x = +10 to -25 mm (the
+    # flat T is the place 0 and is not made twice).
+    places = ("place_+10", "place_-5", "place_-10", "place_-12.5", "place_-25")
     shapes = {"flat": ((0.0, "0"), (0.001, "1"), (0.002, "2")),
-              "unequal": ((0.0, "0"), (0.002, "2")), "moved": ((0.0, "0"), (0.002, "2"))}
+              "unequal": ((0.0, "0"), (0.002, "2")),
+              **{place: ((0.0, "0"), (0.002, "2")) for place in places}}
     assert list(script.TEE_SHAPES) == list(shapes)
+    for place, x_m in zip(places, (0.01, -0.005, -0.01, -0.0125, -0.025), strict=True):
+        assert script.TEE_SHAPES[place][:3] == (0.1, 0.1, x_m)
     for shape, gaps in shapes.items():
         for gap, gap_mm in gaps:
             assert jobs["junction", "tee_line", shape, gap_mm] == (script.tee_junction_line,
@@ -191,7 +197,7 @@ def test_item_12_runs_each_junction_case_in_the_three_variants():
             assert jobs["junction", "boat", plan, variant] == (script.junction_boat, (plan, variant))
     for n in (4, 8, 16, 32):
         assert jobs["junction", "strut_strips", str(n)] == (script.junction_strut_strips, (n,))
-    assert len(jobs) == 7 * 4 + 2 * 4 + 4
+    assert len(jobs) == 15 * 4 + 2 * 4 + 4
 
 
 def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():

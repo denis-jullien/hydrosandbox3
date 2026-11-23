@@ -54,10 +54,15 @@ elements and 16 spanwise vortex elements" for cambered or flapped sections. Desi
 `MeshPlan.for_vessel` gives 16 to a foil and `STRUT_LEAST_STRIPS` to a strut."""
 
 STRUT_LEAST_STRIPS = 8
-"""The least strip count that `MeshPlan.for_vessel` gives to a strut (design 19.17, rule B).
-`walree1999` §3.2 asks for M = 16 across the span of a foil; a strut that stands on a foil is one
-half of a foil with its image in that foil. The reading "one half" is of design 19.17, not of
-the source."""
+"""The least strip count that `MeshPlan.for_vessel` gives to a strut (design 19.17, rule B; design
+19.18, correction 9). `walree1999` §3.2 conclusions: "If 4 chordwise (N) vortex elements are
+selected, 8 spanwise vortex elements are required for the same accuracy" (1 % in lift and 2 % in
+induced drag, for rectangular planforms with uncambered sections); §3.4: "Per foil part, 4
+chordwise (N=4) and 8 spanwise (M=8) vortex elements were used". Two limits: a strut can have
+fewer than 4 chordwise rings (2 and 3 on the struts of the MiniPOC and of the reference boat),
+and then the source does not cover it fully; and a strut with two free ends (rule A) also gets
+8. The reading of this design for a strut that stands on a foil: one half of a foil with its
+image in that foil."""
 
 
 # Span geometry of a lifting part

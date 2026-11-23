@@ -344,13 +344,17 @@ Design 19.17. The lattice has the foot of a strut and the junction line of its f
 
 ### 12a. T-foils
 
-The flat T of design 19.17, measure 2 (`tee` of the record script): foil NACA 0012, chord 0.1 m, span 0.8 m at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m; strut NACA 0012, chord 0.1 m, the same leading edge, from z = 0 to z = 0.45 m minus the gap; `hs.MeshPlan.for_vessel` with 4 chordwise rings on each part (16 strips on the foil, 8 on the strut, 96 rings), `hs.mesh_unchecked`. Two more shapes change the chords or the place of the strut along x, so that the chordwise nodes of the strut foot are not at the x of the nodes of the foil on the junction line, and the segments of the two junction lines do not face each other: "unequal" (the chords of the front junction of the reference boat) and "moved". All leading edges of the foil are at x = 0.
+The flat T of design 19.17, measure 2 (`tee` of the record script): foil NACA 0012, chord 0.1 m, span 0.8 m at z = 0.45 m, sections at y = -0.4, 0 and 0.4 m; strut NACA 0012, chord 0.1 m, the same leading edge, from z = 0 to z = 0.45 m minus the gap; `hs.MeshPlan.for_vessel` with 4 chordwise rings on each part (16 strips on the foil, 8 on the strut, 96 rings), `hs.mesh_unchecked`. The other shapes change the chords ("unequal": the chords of the front junction of the reference boat) or the place of the strut along x ("strut at x": the flat T with the strut leading edge at x), so that the chordwise nodes of the strut foot can be at other x than the nodes of the foil on the junction line. All leading edges of the foil are at x = 0.
 
 | Shape | Foil chord (m) | Strut chord (m) | Strut leading edge x (m) | Gaps (mm) |
 |---|---|---|---|---|
 | flat T | 0.1 | 0.1 | 0 | 0, 1, 2 |
 | unequal | 0.14 | 0.1 | -0.01 | 0, 2 |
-| moved | 0.1 | 0.1 | -0.01 | 0, 2 |
+| strut at +10 mm | 0.1 | 0.1 | 0.01 | 0, 2 |
+| strut at -5 mm | 0.1 | 0.1 | -0.005 | 0, 2 |
+| strut at -10 mm | 0.1 | 0.1 | -0.01 | 0, 2 |
+| strut at -12.5 mm | 0.1 | 0.1 | -0.0125 | 0, 2 |
+| strut at -25 mm | 0.1 | 0.1 | -0.025 | 0, 2 |
 
 Surge 6 m/s, heave 0.2 m/s, with no sway and with a sway of 0.5 m/s. With no gap the foot segments of the strut are on the junction line of the foil. In the flat T they are on the junction segments of the foil, and the lattice gives no velocity from one on the other (the cut-off of a point on a line): this case needs no rule and is the reference. Fz and Fy in N; the change is the value with the sway minus the value with no sway; the sum is the foil plus the strut.
 
@@ -371,16 +375,51 @@ Surge 6 m/s, heave 0.2 m/s, with no sway and with a sway of 0.5 m/s. With no gap
 |  | 2 | rule C | -284.867 | -291.101 | -6.234 | +0.297 | -305.164 | -290.804 | -5.937 |
 |  |  | no junction core | -284.867 | -347.780 | -62.913 | +53.340 | -304.885 | -294.441 | -9.573 |
 |  |  | `wake_core` 0 | -284.867 | -377.367 | -92.500 | +56.585 | -307.212 | -320.782 | -35.915 |
-| moved | 0 | rule C | -224.888 | -230.806 | -5.918 | -0.033 | -307.431 | -230.839 | -5.952 |
+| strut at +10 mm | 0 | rule C | -224.888 | -232.089 | -7.202 | -0.013 | -306.331 | -232.102 | -7.214 |
+|  |  | no junction core | -224.888 | -234.799 | -9.911 | -0.013 | -302.688 | -234.811 | -9.924 |
+|  |  | `wake_core` 0 | -224.888 | -235.224 | -10.336 | -0.012 | -304.356 | -235.236 | -10.349 |
+|  | 2 | rule C | -224.888 | -232.191 | -7.303 | +0.278 | -301.389 | -231.913 | -7.025 |
+|  |  | no junction core | -224.888 | -283.943 | -59.055 | +49.207 | -298.062 | -234.735 | -9.847 |
+|  |  | `wake_core` 0 | -224.888 | -287.350 | -62.462 | +51.408 | -299.251 | -235.942 | -11.054 |
+| strut at -5 mm | 0 | rule C | -224.888 | -231.131 | -6.243 | -0.030 | -307.488 | -231.161 | -6.273 |
+|  |  | no junction core | -224.888 | -229.873 | -4.985 | -0.030 | -308.207 | -229.903 | -5.015 |
+|  |  | `wake_core` 0 | -224.888 | -229.298 | -4.410 | -0.008 | -308.650 | -229.307 | -4.419 |
+|  | 2 | rule C | -224.888 | -231.240 | -6.352 | +0.293 | -302.318 | -230.947 | -6.060 |
+|  |  | no junction core | -224.888 | -278.713 | -53.826 | +48.725 | -302.938 | -229.989 | -5.101 |
+|  |  | `wake_core` 0 | -224.888 | -278.993 | -54.106 | +49.676 | -303.285 | -229.317 | -4.430 |
+| strut at -10 mm | 0 | rule C | -224.888 | -230.806 | -5.918 | -0.033 | -307.431 | -230.839 | -5.952 |
 |  |  | no junction core | -224.888 | -228.511 | -3.624 | -0.033 | -310.648 | -228.545 | -3.657 |
 |  |  | `wake_core` 0 | -224.888 | -228.034 | -3.146 | +0.015 | -310.809 | -228.019 | -3.131 |
 |  | 2 | rule C | -224.888 | -230.868 | -5.980 | +0.292 | -302.264 | -230.576 | -5.689 |
 |  |  | no junction core | -224.888 | -274.378 | -49.490 | +47.373 | -304.099 | -227.005 | -2.117 |
 |  |  | `wake_core` 0 | -224.888 | -274.388 | -49.500 | +48.359 | -304.233 | -226.029 | -1.141 |
+| strut at -12.5 mm | 0 | rule C | -224.888 | -230.638 | -5.751 | -0.035 | -307.265 | -230.673 | -5.785 |
+|  |  | no junction core | -224.888 | -230.989 | -6.101 | -0.035 | -307.265 | -231.024 | -6.136 |
+|  |  | `wake_core` 0 | -224.888 | -230.548 | -5.660 | +0.055 | -307.304 | -230.493 | -5.605 |
+|  | 2 | rule C | -224.888 | -230.680 | -5.792 | +0.290 | -302.116 | -230.390 | -5.502 |
+|  |  | no junction core | -224.888 | -270.554 | -45.666 | +48.994 | -302.116 | -221.560 | +3.328 |
+|  |  | `wake_core` 0 | -224.888 | -270.483 | -45.595 | +50.705 | -302.167 | -219.777 | +5.110 |
+| strut at -25 mm | 0 | rule C | -224.888 | -229.636 | -4.748 | -0.043 | -305.581 | -229.679 | -4.791 |
+|  |  | no junction core | -224.888 | -229.543 | -4.656 | -0.043 | -305.581 | -229.586 | -4.699 |
+|  |  | `wake_core` 0 | -224.888 | -229.285 | -4.397 | -13.158 | -338.457 | -242.443 | -17.555 |
+|  | 2 | rule C | -224.888 | -229.676 | -4.788 | +0.270 | -300.639 | -229.405 | -4.518 |
+|  |  | no junction core | -224.888 | -260.424 | -35.536 | +35.326 | -300.639 | -225.098 | -0.211 |
+|  |  | `wake_core` 0 | -224.888 | -260.291 | -35.403 | +48.656 | -306.740 | -211.635 | +13.253 |
 
 Flat T: with no gap and rule C the change of the foil Fz with the sway is -6.549 N. With a gap of 1 mm and 2 mm: with rule C the strut Fz is +0.139 N and +0.290 N, and the change of the foil Fz differs from that of no gap by -0.079 N and -0.143 N; with no junction core the strut Fz is +104.434 N and +49.963 N. The sum Fz with the sway differs between rule C and no junction core by at most 0.059 N over the gaps; with `wake_core` 0 the wake core is also off, and the sum differs from rule C by at most 0.599 N.
 
-The change of the sum Fz with the sway, rule C | no junction core: flat T: no gap -6.574 | -6.516 N, 1 mm -6.489 | -6.440 N, 2 mm -6.402 | -6.363 N; unequal: no gap -5.930 | -5.851 N, 2 mm -5.937 | -9.573 N; moved: no gap -5.952 | -3.657 N, 2 mm -5.689 | -2.117 N. With rule C the change of the sum differs from that of rule C with no gap of the same shape by at most 0.263 N; with no junction core by at most 3.835 N (with no gap included). With no junction core the sum stays only in the flat T, where the segments of the two junction lines face each other.
+The places of the strut: the change of the sum Fz with the sway (N) against the x of the strut leading edge (mm), with no gap and with a gap of 2 mm. The node offset is the largest x distance from a node of the strut foot (inside the chord of the foil) to the nearest node of the foil junction line: 0 when the nodes of the two lines are in line.
+
+| Strut leading edge x (mm) | Node offset (mm) | No gap, rule C | No gap, no junction core | No gap, `wake_core` 0 | 2 mm, rule C | 2 mm, no junction core | 2 mm, `wake_core` 0 |
+|---|---|---|---|---|---|---|---|
+| +10 | 10.00 | -7.214 | -9.924 | -10.349 | -7.025 | -9.847 | -11.054 |
+| 0 | 0.00 | -6.574 | -6.516 | -5.976 | -6.402 | -6.363 | -5.820 |
+| -5 | 5.00 | -6.273 | -5.015 | -4.419 | -6.060 | -5.101 | -4.430 |
+| -10 | 10.00 | -5.952 | -3.657 | -3.131 | -5.689 | -2.117 | -1.141 |
+| -12.5 | 12.50 | -5.785 | -6.136 | -5.605 | -5.502 | +3.328 | +5.110 |
+| -25 | 0.00 | -4.791 | -4.699 | -17.555 | -4.518 | -0.211 | +13.253 |
+
+With no gap, the change of the sum is -7.214 N to -4.791 N with rule C and -9.924 N to -3.657 N with no junction core over the places. Rule C and no junction core differ by at most 2.710 N (strut at +10 mm, node offset 10.00 mm); where the nodes are in line (strut at 0 mm and -25 mm) by at most 0.092 N, and where they are not by at least 0.351 N. With a gap of 2 mm the change of the sum differs from that of no gap at the same place by at most 0.283 N with rule C and by up to 9.464 N with no junction core. Unequal, rule C | no junction core: no gap -5.930 | -5.851 N; 2 mm -5.937 | -9.573 N; with rule C 0.007 N between a gap of 2 mm and no gap. Design 19.18 gives the reading of these values.
 
 The limit of design 19.17: rule C needs a gap that is small against the pair radius (the part of the pair force that stays goes as (gap / radius) squared: design 19.17, from the prototype; no source). Flat T, pair radius at the junction line (the smaller of the radius of the strut foot segments and of the foil segments on the line, at `wake_core` 1): 24.24 mm at a gap of 1 mm, 24.24 mm at a gap of 2 mm. The part of the strut Fz with no junction core that stays with rule C (each less the value of no gap) is 0.00158 and 0.00633; (gap / radius) squared is 0.00170 and 0.00681.
 

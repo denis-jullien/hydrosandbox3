@@ -30,8 +30,8 @@ the same radii. `wake_core` 0 gives no core.
 
 The junction core (design 19.17, rule C; no source, the reference is the flat T of design
 19.17): the loads of each step get `junction_core=wake_core`, and `loads.loads` makes the radii
-of the bound rings from the geometry of that step (a joint that turns a part moves its radii).
-The core acts at the load points only.
+of the bound rings from the geometry that they get (the geometry of that step). The core acts at
+the load points only.
 
 Wake ring corners: the corner order of `kernels.straight_wake`. The newest row is
 `[aft corner 3 now, aft corner 2 now, aft corner 2 of the last step, aft corner 3 of the last

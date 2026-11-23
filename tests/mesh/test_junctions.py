@@ -1,8 +1,9 @@
 # tests/mesh/test_junctions.py
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
-from helpers import tee
+from helpers import BODY_PART, tee
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, junction_ends, junction_stations
@@ -105,7 +106,15 @@ def test_a_foot_on_a_foil_with_no_section_there_is_a_junction_end():
     assert junction_stations(parts)["foil"] == ()
     strut = mesh.of(vessel.parts.strut)
     assert strut.eta[0] > 0.0 and strut.eta[-1] == 1.0          # the foot keeps its place
-    assert [g.part for g in mesh.report.results if g.name == "junction_clearance"] == ["foil", "strut"]
+    rows = {g.part: g for g in mesh.report.results if g.name == "junction_clearance"}
+    assert list(rows) == ["foil", "strut"]
+    # The row of the strut: the gate sees the foot as with a foil section at the strut.
+    _, with_section = tee(0.002)
+    before = next(g for g in with_section.report.results
+                  if g.name == "junction_clearance" and g.part == "strut")
+    assert rows["strut"].passed and "ring edge of foil" in rows["strut"].message
+    assert rows["strut"].value == pytest.approx(before.value, rel=1e-12)
+    assert rows["strut"].value < 2.0                             # about one ring chord from the foil
 
 
 def test_an_end_farther_than_the_fraction_of_its_chord_is_free():
@@ -114,6 +123,29 @@ def test_an_end_farther_than_the_fraction_of_its_chord_is_free():
     assert junction_ends(far.lifting_parts()) == {"foil": (False, False), "strut": (False, False)}
     near, _ = tee(0.004)
     assert junction_ends(near.lifting_parts()) == {"foil": (False, False), "strut": (False, True)}
+
+
+class _StrutBetweenTwoFoils(NamedTuple):
+    body: hs.RigidBody
+    top: hs.Foil
+    bottom: hs.Foil
+    strut: hs.Strut
+
+
+def test_a_strut_between_two_foils_has_two_junction_ends():
+    # The strut goes from the foil at z = 0 to the foil at z = 0.45 m: its two ends are junction
+    # ends, so it has no free tip width (eta 0 and 1) and gets `least_strips` 8 (rule B).
+    bottom = flat_foil("bottom")                                 # at z = 0.45 m
+    top = hs.Foil("top", sections=tuple(hs.Section((0.0, y_m, 0.0), CHORD, AF)
+                                        for y_m in (-0.4, 0.0, 0.4)))
+    vessel = hs.Vessel("two_foils", _StrutBetweenTwoFoils(BODY_PART, top, bottom, strut()))
+    ends = junction_ends(vessel.lifting_parts())
+    assert ends == {"top": (False, False), "bottom": (False, False), "s": (True, True)}
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    lat = hs.mesh_unchecked(vessel, plan).of(vessel.parts.strut)
+    assert lat.eta[0] == 0.0 and lat.eta[-1] == 1.0
+    assert lat.eta.size - 1 == 8
 
 
 def test_a_part_alone_has_two_free_ends():

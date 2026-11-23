@@ -1,5 +1,8 @@
-"""The junction of a strut and a foil (design 19.17): the flat T and the reference boat with sway,
-through the public interface. Record item 12 gives the same cases with more values."""
+"""The junction of a strut and a foil (design 19.17), through the public interface: the flat T
+with a gap of 2 mm against no gap (rule C), the side force of the front strut of the reference
+boat with sway against the strip count of the struts (rule B), and the sum of the "unequal" T
+with a gap of 2 mm against no gap (rule C). Record item 12 gives the same cases with more
+values."""
 
 import pytest
 from helpers import tee
@@ -27,9 +30,9 @@ def test_a_gap_of_2_mm_at_the_strut_foot_gives_the_loads_of_no_gap():
     """Flat T of design 19.17, measure 2, surge 6 m/s and heave 0.2 m/s. With a sway of 0.5 m/s
     and a gap of 2 mm, rule C (the junction core) gives about the loads of no gap: the strut Fz
     is below 1.0 N in size, and the change of the foil Fz with the sway differs from that of no
-    gap by less than 0.5 N. Prototype: strut Fz 0.29 N; change -6.69 N against -6.55 N. With no
-    junction core the strut Fz is about 50 N. The limits 1.0 N and 0.5 N are limits of the plan;
-    they have no source."""
+    gap by less than 0.5 N. Record item 12a: strut Fz +0.290 N; change -6.692 N against -6.549 N.
+    With no junction core the strut Fz is +49.963 N. The limits 1.0 N and 0.5 N are limits of the
+    plan; they have no source."""
     still, sway, _ = _tee_fz(0.0)
     still_gap, sway_gap, strut_gap = _tee_fz(0.002)
     assert abs(strut_gap) < 1.0, strut_gap
@@ -52,8 +55,8 @@ def _front_strut_fy(least_strips=None):
 def test_the_strut_side_force_of_the_default_plan_is_near_the_fine_plan():
     """Reference boat, surge 6 m/s and sway 0.5 m/s: the front strut Fy of the default plan
     (`least_strips` 8 on a strut, rule B) differs from that with `least_strips` 32 on the two
-    struts by less than 2 %. Prototype: -305.3 N against -301.8 N (27 strips), 1.2 %. The limit
-    of 2 % is a limit of the plan; it has no source."""
+    struts by less than 2 %. Record item 12c: -305.264 N against -301.102 N (32 strips), 1.38 %.
+    The limit of 2 % is a limit of the plan; it has no source."""
     default, fine = _front_strut_fy(), _front_strut_fy(32)
     assert abs(default - fine) < 0.02 * abs(fine), (default, fine)
 
@@ -67,10 +70,11 @@ def _sum_change(gap_m):
 
 
 def test_rule_c_keeps_the_sum_when_the_junction_segments_do_not_face_each_other():
-    """The "unequal" T of record item 12a (design 19.18): the chords of the front junction of
-    the reference boat, so the segments of the two junction lines do not face each other. With
+    """The "unequal" T of record item 12a (design 19.18, correction 7): the chords of the front
+    junction of the reference boat, so the nodes of the two junction lines are not in line. With
     rule C the change of the foil Fz plus the strut Fz with a sway of 0.5 m/s at a gap of 2 mm
-    differs from that of no gap by less than 0.5 N (prototype: 0.007 N; with no junction core
-    it differs by 3.7 N). The limit of 0.5 N is a limit of the plan; it has no source."""
+    differs from that of no gap by less than 0.5 N (record item 12a: 0.007 N; with no junction
+    core the two differ by 3.722 N). The limit of 0.5 N is a limit of the plan; it has no
+    source."""
     no_gap, gap = _sum_change(0.0), _sum_change(0.002)
     assert abs(gap - no_gap) < 0.5, (gap, no_gap)

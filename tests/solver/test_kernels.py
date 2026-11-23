@@ -525,13 +525,13 @@ def test_a_point_of_the_part_of_the_ring_gets_no_core_with_a_point_radius():
     np.testing.assert_allclose(cored, expected, rtol=0.0, atol=1e-12 * np.abs(cored).max())
 
 
-def _two_strip_plate(widths=(0.2, 0.12), length=0.1, te_x=-0.275):
-    """The flat arrays of a plate of 2 strips of `widths` and 3 chordwise rings of `length`, in
-    the conventions of `Layout`: the corners, the ring parts, the trailing-edge rings and the
-    bound segments (the leading segment of each ring, then the chordwise segments line by line;
-    the segments of the last row end at the trailing-edge node at x = `te_x`)."""
+def _two_strip_plate(widths=(0.2, 0.12), lengths=(0.1, 0.06, 0.1), te_x=-0.235):
+    """The flat arrays of a plate of 2 strips of `widths` and 3 chordwise rows of rings of
+    `lengths`, in the conventions of `Layout`: the corners, the ring parts, the trailing-edge
+    rings and the bound segments (the leading segment of each ring, then the chordwise segments
+    line by line; the segments of the last row end at the trailing-edge node at x = `te_x`)."""
     y = np.concatenate(([0.0], np.cumsum(widths)))
-    x = -length * np.arange(4)
+    x = -np.concatenate(([0.0], np.cumsum(lengths)))
 
     def node(i, j):
         return np.array([x[j], y[i], 0.0])
@@ -559,8 +559,11 @@ def test_the_bound_radii_of_a_plate():
         ring, seg = bound_core(*arrays, factor)
         half = 0.5 * factor
         expected = np.zeros((6, 4))
-        expected[:, 0] = half * 0.1                     # half the ring length
-        expected[:, 2] = half * 0.1                     # the leading segment of the next ring
+        # Half the ring length. A leading segment between two rows takes the smaller of the two
+        # rows (0.06 m): the aft segment of row 0 and the spanwise segments of rows 1 and 2 (the
+        # aft segment of a trailing-edge ring gets 0, below).
+        expected[:, 0] = half * np.tile([0.1, 0.06, 0.06], 2)
+        expected[:, 2] = half * 0.06
         expected[:3, 1] = expected[:3, 3] = half * 0.2  # half the strip width
         expected[3:, 1] = expected[3:, 3] = half * 0.12
         expected[:3, 1] = half * 0.12                   # the line between the strips: smaller

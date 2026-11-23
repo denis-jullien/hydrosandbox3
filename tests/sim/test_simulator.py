@@ -7,8 +7,11 @@ import pytest
 from helpers import tee
 
 import hydrosandbox as hs
+from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.sim import simulator
 from hydrosandbox.validation.wings import rectangular
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @cache
@@ -430,8 +433,6 @@ def test_the_elevator_load_of_the_reference_boat_holds_when_the_front_foil_strip
 
 # Design 19.17, rules A and B: the free tip width at free ends only, `least_strips` 8 for a strut.
 
-ROOT = Path(__file__).resolve().parents[2]
-
 
 def test_the_craft_have_the_rings_of_design_19_17():
     vessel, mesh = _reference_mesh()                       # hs.mesh: no gate fails
@@ -474,16 +475,21 @@ def test_a_strut_on_a_foil_with_a_gap_gets_the_loads_of_the_conformal_junction()
     assert strut[2] > 40.0, strut[2]
 
 
-def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core(monkeypatch):
-    # Design 19.17, rule C, item 3: the pair radius keeps the sum. Prototype: -231.289 N with the
-    # junction core, -231.251 N with no junction core and the wake core (the loads get
-    # `junction_core` 0 here). `wake_core` 0 also removes the wake core: -230.708 N.
+def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core():
+    # Design 19.17, rule C, item 3: the pair radius keeps the sum. This holds for the flat T,
+    # where the nodes of the two junction lines are in line; where they are not, the sum of no
+    # junction core moves with the place of the nodes (design 19.18, correction 7). Prototype:
+    # -231.289 N with the junction core, -231.251 N with no junction core and the wake core
+    # (`captive_solve` with `junction_core` 0). `wake_core` 0 also removes the wake core:
+    # -230.708 N.
     with_core = sum(part[2] for part in _tee_loads(0.002))
-    sim_module = importlib.import_module("hydrosandbox.sim.simulator")
-    real = sim_module.loads
-    monkeypatch.setattr(sim_module, "loads",
-                        lambda *args, **kwargs: real(*args, **{**kwargs, "junction_core": 0.0}))
-    without = sum(part[2] for part in _tee_loads(0.002))
+    vessel, mesh = tee(0.002)
+    config = hs.Config(dt_s=0.005)
+    lay = hs.build(vessel, mesh, config).layout
+    nu = np.array([TEE_MOTION.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
+    out = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
+                                  junction_core=0.0).loads
+    without = float(out.total_wrench[2])
     assert with_core == pytest.approx(-231.289, abs=0.05)
     assert without == pytest.approx(-231.251, abs=0.05)
     assert abs(with_core - without) < 0.1, (with_core, without)
