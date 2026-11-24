@@ -3380,3 +3380,120 @@ test`: 839 passed, 1 skipped; `pixi run test-validation`: 46 passed; lint and ty
   `kernels.add_patch`, which the captive solve and the march use, refuses a patch with a wake
   core and no `patch_core_m`, and a `patch_core_m` with no `point_part` or `strip_part`; the note
   of the foil end of an L on a cambered foil says that the strut is joined on that end.
+
+### 19.25 Decisions of 2026-11-24: the step function and the state record (Denis: "ok")
+
+Purpose: the reference solver gets one function for one flow step and one record for the state
+between two steps (19.10, "Shape of the reference"; 19.16, 19.18 and 19.20, "Stage 2b after this
+plan"). The Warp kernels of stage 2b and `advance` of stage 2c (section 6, rules 7, 8 and 13)
+then have one thing to match. No result changes and nothing public changes.
+
+**Measured before this plan: the elevator scatter** (the open gap of 19.24; probe of 2026-11-24
+on `main` at `83a598e`, scratch `~/claude-scratch/2026-11-24/elevator-probe/`, page
+`report.html`). Reference boat, captive, 6 m/s; "elevator dFz" is the elevator Fz with a sway of
+0.5 m/s minus the elevator Fz with no sway (far field); the meshes x1 to x8 multiply the least
+strip count of each part.
+
+- The cause is one trailing line: the line that starts at the common wake start of the front
+  strut and the front foil (rule E). With the sway its net circulation is 0.0331, 0.0298,
+  0.0279, 0.0256, 0.0241 and 0.0213 m^2/s at x1, x1.5, x2, x3, x4 and x8: not converged, and 3 to
+  11 times a line of the foil wake near it (0.0088 to 0.0019 m^2/s). The straight wake puts it
+  0.9 mm from the plane of the elevator; it crosses the elevator 60 mm to starboard of its
+  centre. Its core radius is in proportion to the strip width (19.15).
+- Parts left out (x1, x1.5, x2, x3, x4): whole boat +2.75, +9.07, +8.99, +7.59, +6.72 N; with no
+  front strut -1.75 to -2.14 N (converges); with no front foil +10.83 to +11.51 N; with no
+  rudder +4.53 to +10.96 N.
+- The elevator moved along z: at 20 mm and more the five meshes agree within 1 N (x4: 6.40 N
+  with 20 mm up, 6.81 N with 20 mm down); at 10 mm and less they do not.
+- The elevator moved along y in steps of 2.5 mm: on x1 the value goes between -1.9 and +13.9 N
+  with a period of 27.5 mm, the width of one elevator strip. About a straight line the scatter
+  is 3.8 N (rms) on x1, 1.1 N on x2 and 1.0 N on x4: it does not fall from x2 to x4. On x1 the
+  elevator load changes by 11 N between a sway of 0.50 and 0.55 m/s (the load is about 78 N).
+- `wake_core` 0, 0.25 and 0.5 give a spread of 17 to 57 N over the five meshes; 1 gives 6.3 N; 2
+  gives 1.8 N; 4 gives 0.3 N, with a value (5.9 N) below the two heights that converge.
+  `walree1999` §5.2 says of a larger value that "the induced velocity reduces too much".
+- Second finding, not examined: the loads and the far field of the elevator agree within 0.5 N
+  up to x4 and differ by 2.4 N at x6 and 5.5 N at x8.
+- Not measured: the limit of the circulation of the junction line; the height of a wake that
+  moves with the flow; other speeds and angles. No remedy is decided. The particle wake of
+  stage 2b gets a test from this probe: the sweep along y must give a smooth curve.
+
+**Approaches.**
+
+1. Taken: the step and its state in the reference, `march` as a loop over the step. Each phase
+   is a function on arrays, so each has a Warp twin, and a run can stop and go on.
+2. Not taken: keep the loop of `march` and add only a save and a restore of its local values.
+   It is less work, but the wake phase stays inside the loop and has no twin.
+3. Not taken: write the Warp step first and make the reference follow it. The Warp kernels then
+   have no oracle while they are written (19.8: the reference comes first).
+
+**Decisions.**
+
+1. **The state record, `FlowState`** (`hydrosandbox.solver.reference`): the count of steps done;
+   the wake rows and their circulation, the newest row first; the circulation, the start
+   corners (`JunctionWake.lead`), the geometry before the aft corners and the flap angles of
+   the last step done; the stored inverse with its key (the joint angles and the aft-corner
+   offsets); the mark "no wake, said once". A new state has no step done and no wake row.
+   `copy()` gives a snapshot that shares no array that a step writes.
+2. **The settings record, `FlowSettings`**: `dt_s`, `te_fraction`, `wake_length_m`,
+   `density_kgm3`, `wake_core`, checked when the record is made (the checks of `march` today).
+3. **The step function, `step(layout, settings, state, inputs)`**: one flow step, the six
+   phases of `march` in the same order and with the same arithmetic. `inputs` holds `nu` (6,),
+   the angles and the gust function of this step; the time is the step count of the state times
+   `dt_s`. It returns the circulation, the loads, the geometry of the step, the wake and the
+   patch as the fields need them, and the health texts of this step with no step number. The
+   state is written only when the step is done. A step that has a fault (a value that is not
+   finite, a singular matrix) returns the fault text and leaves the state as it was (section 6,
+   rule 13: "holds the last valid state").
+4. **One record for the wake of a step, `StepWake`**: the wake ring corners, their core radii
+   and parts (or none), the `JunctionWake` and the core radii of its patch (or none). The wake
+   phase makes it; the matrix (`kernels.add_patch`, `kernels.solve_steady`), the right side and
+   the loads take it, so one step cannot give two different wakes to its phases. The record
+   refuses a patch with a wake core and no patch core, and core radii with no parts; the two
+   guards of the pass before the merge (`kernels.add_patch`, `loads.loads`) go into it. The
+   captive solve makes the same record from the straight wake.
+5. **`loads` takes arrays**: the onset at the segment middles, (M, 3), in place of a function.
+   The caller makes it with the same function as before, so the values are the same.
+6. **`march` is a loop over `step`.** It takes an optional state and returns the state after
+   its last step done. A march of N steps and a march of N1 steps followed by a march of
+   N - N1 steps from the returned state give the same arrays, bit for bit. The health lines of
+   each march are made from its own steps: a range of steps with no forward motion that crosses
+   the cut gives one line in each part.
+7. **The wake buffer.** The state holds the wake rows as arrays of the rows that exist; the
+   reference has no fixed capacity. The fixed size of the device arrays, and what occurs when
+   they are full, are decisions of the plan of the Warp kernels.
+8. **The captive period** (19.17 and 19.20; `walree1999` §5.2, the entry step): decision 6 is
+   what it needs, a march with the motion held and then a run that goes on from that state. Its
+   public form comes with the free flight of stage 2c. `Simulator.captive`,
+   `Simulator.prescribed`, `hs.Config` and `Result` do not change.
+9. **The lean of a welded end is a value, not a gate.** `Junction` gets `lean_rad`: the largest
+   angle, over the nodes of the end, between the line from the node of the nearest hard point
+   to the end node before the foot snap and after it. The gate report gives it in degrees in
+   the text of the junction. No source gives a limit (19.24: 5 % of the end chord over the last
+   segment), so there is no limit and no gate. `Junction` is exported from `hydrosandbox`.
+10. **Small corrections** left by the review of the pass before the merge: the help text of
+    `--page` (the page of item 13f reads the meshes that the code makes); the docstring of
+    `_ratio_text`; the test style at `tests/solver/test_junction_loads.py` (three blank lines,
+    `not np.allclose` with `atol=0.0`); one short line of the README.
+
+**Proof.**
+
+- A probe runs on the commit before the plan and on the last commit: each march and each
+  captive case of a list (the reference boat with a sway, a heave and a flap motion; the
+  MiniPOC; the kitefoil; the five T shapes of item 13; a run with a gust; a run with steps of
+  no forward motion; a run with a wake shorter than one row). Each array of each `Result` is
+  equal bit for bit, at one thread count (another count gives other bits). A difference is
+  reported with its size; it is not accepted without a decision. A run that ends on a fault
+  cannot be made through the public interface: the tests of the march keep these cases.
+- `docs/validation/stage2a.json` and `tests/validation/data/stage2a_reference.json` are not made
+  again, and `pixi run test-validation` passes against them.
+- Tests: the march in two parts (decision 6), with a wake that is cut by `wake_length_m` and
+  with a junction; the state after a fault is equal to its copy before the step; `copy()`
+  shares no written array; `StepWake` refuses the two cases of decision 4; `lean_rad` of the
+  front strut of the reference boat and of a strut with no move (0).
+
+**Not in this plan.** The Warp kernels and the public `state` and `advance`. A captive case that
+marches until the loads settle (section 12). A remedy for the junction line. An L junction
+where the two ends move. Live tests of the bands of item 13. The shape of `Result`, the case
+mappings as tuples of pairs, one identity of the code in `made_by`, and the page maker of
+`scripts/validate_stage2a.py` in its own module (the carry-over of 19.12 to 19.20).
