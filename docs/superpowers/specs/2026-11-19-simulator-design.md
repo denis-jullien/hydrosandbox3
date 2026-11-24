@@ -3505,8 +3505,10 @@ branch `stage2b-step`: the wake record and `loads` with arrays (`0449b1c`), the 
 and the state record (`9c35aab`), the lean of a welded end and the small corrections (`b04e52b`,
 fix round `eee5a49`), and the results (this section). Sections 19.1 to 19.25 are not changed;
 this section gives each place where the build differs from 19.25. The scripts and logs of the
-last task are in `~/claude-scratch/2026-11-24/stage2b-step-sdd/task4/` (not in the repository);
-the ledger of the run is `~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/progress.md`.
+last task are in `~/claude-scratch/2026-11-24/stage2b-step-sdd/task4/` (not in the repository).
+The records of the run (ledger, task reports, reviews) are kept in
+`~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/` (ruling P5); the ledger is
+`progress.md` in that folder.
 
 **What was built** (the modules are in `hydrosandbox.solver.reference` unless a path is given).
 
@@ -3536,9 +3538,10 @@ the ledger of the run is `~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace
   - `straight_step_wake(layout, geometry, junction, nu, length_m, wake_core)`: the wake phase
     of the captive solve, the same `StepWake` from the straight wake.
   - `step(layout, settings, state, inputs)` (decision 3): returns `StepOutput` or `StepFault`.
-  - Moved from `march.py` with the same text and arithmetic: `onset_of_body`,
-    `collocation_onset`, `wake_advance`, `right_side`, `aft_corners`, `TE_FRACTION_RANGE`,
-    `NO_FORWARD_MOTION`, `check_wake_core`.
+  - Moved from `march.py` with the same arithmetic: `onset_of_body`, `collocation_onset`,
+    `wake_advance`, `right_side`, `aft_corners`, `TE_FRACTION_RANGE`, `NO_FORWARD_MOTION`,
+    `check_wake_core`. Two texts changed: the docstring of `TE_FRACTION_RANGE` names
+    `FlowSettings` in place of `march`, and `right_side` takes a `StepWake` (since `0449b1c`).
 - `march.py` keeps `MarchInput`, `MarchOutput` (new last field `state`) and
   `march(layout, inputs, settings, *, state=None)`, a loop over `step` (decision 6). `march`
   checks `nu` (N, 6) and the count of `angles` (owner `march`) and adds the step number of the
@@ -3566,12 +3569,14 @@ craft makers of `scripts/validate_stage2a.py`:
 
 It compares 334 fields: the total wrench, the health lines, the times, the wrench and the strip
 forces of each part, and the arrays of `Result.fields`. The base file is of `83a598e` at
-`OMP_NUM_THREADS=8`. Another thread count gives other bits: the controller of the run measured
-8 threads against 3 threads on the same code, 224 of 334 fields differ, the largest difference
-seen is of the order of 1e-13 N (a MiniPOC wrench). On `eee5a49` the probe at 8 threads gives
-`24 cases, 334 fields, 0 different` (also on `0449b1c`, `9c35aab` and `b04e52b`). The record
-files do not change: `git diff 83a598e -- docs/validation/stage2a.json tests/validation/data`
-prints nothing.
+`OMP_NUM_THREADS=8`. Two runs at 8 threads are bit-equal (0 different; the controller, at the
+start of the run: the ledger). Another thread count gives other bits: the base file (8 threads)
+against the code of `eee5a49` at 3 threads gives 224 of 334 fields different, the largest
+absolute difference 1.091e-11 N (the total wrench of the case "boat march short wake no core";
+`~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/threads.log`). On `eee5a49` the probe at 8
+threads gives `24 cases, 334 fields, 0 different` (also on `0449b1c`, `9c35aab` and `b04e52b`).
+The record files do not change: `git diff 83a598e -- docs/validation/stage2a.json
+tests/validation/data` prints nothing.
 
 **Tests.** New: `tests/solver/test_step_wake.py` (the refusals of `StepWake`) and
 `tests/solver/test_step.py` (34 tests in the two files): the march in two parts, with a wake
@@ -3585,32 +3590,59 @@ the lean, at end 0 and at end 1, with and without a node row at the hard point, 
 `pixi run test-cad`: 55 passed; lint and typecheck: no error.
 
 **Step time** (a measurement, no limit). The reference boat, default plan, surge 6 m/s, sway
-0.5 m/s, a march of 200 steps of 5 ms; `Result.step_time_s`, the mean wall time of one flow
-step; `OMP_NUM_THREADS=8`; the machine of the run; the runs in the order base, head, base, head,
-base, head (script `task4/step_time.py`, log `task4/step_time.log`):
+0.5 m/s, steps of 5 ms; `Result.step_time_s`, the mean wall time of one flow step;
+`OMP_NUM_THREADS=8`; the machine of the run. The base is a worktree of `83a598e`; the head is the
+code of `eee5a49`. The logs are in `~/claude-scratch/2026-11-24/stage2b-step-sdd/task4/`. The
+first series (`step_time.log`, script `step_time.py`): 200 steps, in the order base, head, base,
+head, base, head.
 
 | Tree | Run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Mean (ms) | Spread (ms) |
 |---|---|---|---|---|---|
 | `83a598e` (base) | 186.810 | 167.508 | 168.729 | 174.349 | 19.302 |
 | `eee5a49` (head) | 187.312 | 185.531 | 188.044 | 186.962 | 2.513 |
 
-The head mean is 12.6 ms above the base mean. This is less than the spread of the three base
-runs (19.3 ms), so no difference is measured. The three head runs are all above the two last
-base runs; the cause of the spread is not measured. The load average was 1.89 at the start and
-1.41 at the end. Each run did 200 steps with no health line. The timed part of
-`Simulator.prescribed` on the head also makes the `FlowSettings` record.
+The series of the controller of the run, after the first series (runs alternated, in pairs):
+
+| Log | Steps | Order | Base (ms) | Head (ms) |
+|---|---|---|---|---|
+| `step_time_controller.log` | 200 | base first, 6 pairs | 186.516, 170.948, 169.335, 170.527, 169.313, 169.033 | 186.266, 184.785, 187.425, 187.049, 184.953, 185.788 |
+| `step_time_reverse.log` | 200 | head first, 3 pairs | 180.79, 178.46, 180.71 | 190.50, 188.71, 189.74 |
+| `step_time_lengths.log` | 200 | base first, 2 pairs | 180.21, 176.72 | 190.20, 188.55 |
+| `step_time_lengths.log` | 150 | base first, 2 pairs | 173.11, 173.30 | 173.41, 172.70 |
+| `step_time_lengths.log` | 100 | base first, 2 pairs | 141.48, 140.13 | 147.28, 147.04 |
+
+- 200 steps, 14 pairs: the head is 184.8 to 190.5 ms in all 14 runs. The base is 167.5 to
+  180.8 ms in 12 runs, and 186.8 and 186.5 ms in the other 2. These 2 are the first base run of
+  `step_time.log` and of `step_time_controller.log`, each the first run of a series after a new
+  worktree was made. In the other 12 pairs the head is 9.0 to 19.3 ms (about 5 to 11 %) above
+  the base, in the two orders of the runs.
+- 150 steps: no difference is measured.
+- 100 steps: the head is 4 to 5 % above the base (5.8 and 6.9 ms).
+- A profile of 100 steps (cProfile, script `profile_step.py`, its lines in
+  `step_time_lengths.log`): 400 calls of `induced_velocity` and 1 inverse on the two trees;
+  14.902 s against 14.978 s; 732,064 against 735,189 function calls.
+- The wake has 3,793 rings at the end of each run of 100, 150 and 200 steps. The mean total
+  time of the march (`total` in `step_time_lengths.log`) of the base is 14.085 s, 25.985 s and
+  35.700 s at 100, 150 and 200 steps: 0.238 s for each step from 100 to 150 steps and 0.194 s
+  from 150 to 200. The head: 14.720 s, 25.965 s and 37.885 s: 0.225 s and 0.238 s. The time of
+  one step changes with the length of the run on the two trees while the wake has a constant
+  size.
+
+Thus these runs show no cost for each step of the new code, and the cause of the difference at
+200 steps is not measured.
 
 **Differences from 19.25**, each with its reason.
 
 - Decision 9, the point of the lean (ruling P4). Decision 9 says "the node of the nearest hard
-  point". The lattice has no node row at a free tip with a tip inset: the first row of a strut
-  is at eta 0.0303, so no row has a share of 0. There the lean is measured from the point where
-  the line through the two rows nearest to the hard point reaches a share of 0. The rows move
-  in proportion to their share, so this point gives the turn of the node lines of the segment.
-  With the first row as the point, the plan test (a strut at y 1 mm, 0.45 m long) gives 0.002292
-  rad and not atan2(0.001, 0.45) = 0.002222 rad (the eta and the two angles: report of Task 3
-  in the ledger folder). The point is exact for a straight last segment only. Where a row has
-  a share of 0 (a hard point with a node row, such as a kink), that row is the point
+  point". The lattice has no node row at a free tip with a tip inset: the first row is a quarter
+  strip from the tip (at eta 0.0303 on the strut of the plan test and on the reference front strut,
+  at their strip counts), so no row has a share of 0. There the lean is measured from the point
+  where the line through the two rows nearest to the hard point reaches a share of 0. The rows move
+  in proportion to their share, so this point gives the turn of the node lines of the segment. With
+  the first row as the point, the plan test (a strut at y 1 mm, 0.45 m long) gives 0.002292 rad and
+  not atan2(0.001, 0.45) = 0.002222 rad (the eta and the two angles: `task-3-report.md` in the
+  folder of the records of the run). The point is exact for a straight last segment only. Where a
+  row has a share of 0 (a hard point with a node row, such as a kink), that row is the point
   (`mesh/junctions.py`, `_lean`).
 - The angle is `atan2(|a x b|, a . b)` (ruling P3). Decision 9 gives the angle, not the formula.
   The ledger gives a round-off of about 1e-8 rad near 0 for `arccos` of a dot product, and the
@@ -3619,7 +3651,7 @@ base runs; the cause of the spread is not measured. The load average was 1.89 at
   its node lines only) and of the rudder 0.00 deg (no move). A lean above 0 comes from a side
   move of a weld: the tests use a strut with a foot moved 1 mm to the side.
 - The test of a fault in the loads. The plan asked for a surge of 1e200 m/s. That gives no
-  fault (report of Task 2): the first wake row starts about 1e197 m behind the trailing edge,
+  fault (`task-2-report.md`): the first wake row starts about 1e197 m behind the trailing edge,
   the cut drops each row, and the loads stay finite. The test uses a gust of 1e160 m/s with a
   surge of 7 m/s: the circulation is finite, the loads overflow, and the step made a new
   inverse before the fault.
@@ -3643,8 +3675,9 @@ base runs; the cause of the spread is not measured. The load average was 1.89 at
 
 - A state does not record the settings or the layout that made it. The key of the stored
   inverse is the joint angles and the aft-corner offsets only (`step.py`, `step`, the key test
-  before `assemble`), but the matrix also depends on `wake_core`: `kernels.add_patch` uses the
-  patch core of the `StepWake`. A march that goes on from a state with another `wake_core`
+  before `assemble`), but for a layout with a junction patch the matrix also depends on
+  `wake_core`: `kernels.add_patch` uses the patch core of the `StepWake` (with no patch it adds
+  nothing, and `assemble` has no core). A march that goes on from a state with another `wake_core`
   uses the stored inverse of the old value, with no message. Another `dt_s` gives a wrong time
   (`steps_done * dt_s`). No caller does this today. This is an item for the Warp step and for
   `advance` of stage 2c.
@@ -3667,8 +3700,8 @@ base runs; the cause of the spread is not measured. The load average was 1.89 at
     gives another point.
 - The list "Not in this plan" of 19.25 still holds.
 
-**Rulings of the controller in this run** (the ledger of the run,
-`~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/progress.md`):
+**Rulings of the controller in this run** (the ledger of the run, `progress.md` in
+`~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/`):
 
 - P1: Task 3 finds the two places of test style by their content, not by a line number.
 - P2: a test that the plan gives as a comment or in words gets real assertions; a test with no
@@ -3676,3 +3709,7 @@ base runs; the cause of the spread is not measured. The load average was 1.89 at
 - P3: `lean_rad` is `atan2(|a x b|, a . b)`, not `arccos`.
 - P4: with no node row at the nearest hard point, the point of the lean is where the line
   through the two rows nearest to it reaches a share of 0 (above).
+- P5: the records of the run are archived in the scratch folder named above; the workspace in
+  the repository is deleted after the final review.
+- P6: the minors of the review of Task 4 in the text of 19.26 and the README are corrected in
+  its fix round; they do not extend the loop if the re-review finds them still open.

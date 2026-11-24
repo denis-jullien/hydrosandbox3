@@ -289,7 +289,7 @@ What stage 2a is and is not:
   step. A step with a fault leaves the state as it was. The march is a loop over `step` and can
   go on from the state that it returns: a march of N steps and two marches of N1 and N - N1
   steps give the same values, bit for bit. Nothing public changes; a public state comes with
-  stage 2c (design 19.26).
+  stage 2c (design 19.25, decision 8 and "Not in this plan"; results in design 19.26).
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
