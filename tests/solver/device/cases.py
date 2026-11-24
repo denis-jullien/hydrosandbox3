@@ -621,3 +621,87 @@ def run_patch(gpu: Any, name: str, case: StepArrays, *, wake_core: float | None 
     patch = step_patch(dl, form, gpu)
     launch_patch(dl, form, geometry, factor, patch, gpu)
     return PatchRun(dl, inputs, geometry, form, patch)
+
+
+# The solve (task 5).
+
+HARSH_STEPS = 160
+"""The steps of `harsh_run`."""
+
+
+def harsh_surge(n: int) -> float:
+    """The surge (m/s) of step n of `harsh_run`: a rest (steps 0 to 3), a ramp to 10 m/s in 40
+    steps, a ramp down to 6 m/s, a stop (steps 90 to 95, a jump), a jump back to 6 m/s, then
+    6 m/s x (1 + 0.3 sin(2 pi 0.7 (n - 100) 0.02 s))."""
+    if n < 4:
+        return 0.0
+    if n < 44:
+        return 10.0 * (n - 4) / 40.0
+    if n < 90:
+        return 10.0 - 4.0 * (n - 44) / 46.0
+    if n < 96:
+        return 0.0
+    if n < 100:
+        return 6.0
+    return 6.0 * (1.0 + 0.3 * np.sin(2.0 * np.pi * 0.7 * (n - 100) * 0.005 * 4))
+
+
+def step_matrix(lay: Layout, settings: FlowSettings, state: FlowState,
+                angles: Mapping[Signal, float], nu: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The reference matrix (R, R) of the next step of `state` at `angles` and `nu`:
+    `assemble` with `add_patch` on the geometry and the wake of `march_wake` (`state` does not
+    change)."""
+    phase = march_wake(lay, settings, state, lay.geometry(angles), nu)
+    geometry = phase.geometry
+    matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
+    add_patch(matrix, geometry, lay.te_ring, phase.wake, point_part=lay.ring_part)
+    return matrix
+
+
+def rest_matrix(lay: Layout, settings: FlowSettings, speed_ms: float) -> NDArray[np.float64]:
+    """The reference matrix of the first step at zero joint angles for `nu = (speed_ms, 0, 0,
+    0, 0, 0)`: the matrix of `solve.group_inverse`."""
+    return step_matrix(lay, settings, FlowState.start(lay), {},
+                       np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0]))
+
+
+@dataclass(frozen=True, eq=False)
+class HarshSystem:
+    """The linear system of one step of `harsh_run`, in fp64: `surge` (m/s), `matrix` (R, R)
+    with the patch, `right` (R,) = `matrix @ gamma`, `gamma` (R,): the circulation of
+    `step.step`."""
+
+    surge: float
+    matrix: NDArray[np.float64]
+    right: NDArray[np.float64]
+    gamma: NDArray[np.float64]
+
+
+@functools.cache
+def harsh_run(name: str) -> tuple[HarshSystem, ...]:
+    """The systems of the `HARSH_STEPS` steps of the "harsh run" of the craft `name` (design
+    19.27, measurements; the function `dump` of `warp-recon/trajectory.py`, with the settings
+    of `craft`): the surge of `harsh_surge`, sway 0.5 sin(2 pi 1.3 t), heave 0.3 sin(2 pi 2.1 t
+    + 0.4), pitch rate 0.1 sin(2 pi 1.1 t), yaw rate 0.2 sin(2 pi 0.9 t), each joint 5 degrees
+    sin(2 pi t + 0.7 k), no flap angle. The right side is `matrix @ gamma` (as the script; the
+    reference right side to the round-off of fp64)."""
+    _, _, lay, settings = craft(name)
+    state = FlowState.start(lay)
+    found: list[HarshSystem] = []
+    for n in range(HARSH_STEPS):
+        t = n * settings.dt_s
+        surge = harsh_surge(n)
+        nu = np.array([surge, 0.5 * np.sin(2.0 * np.pi * 1.3 * t),
+                       0.3 * np.sin(2.0 * np.pi * 2.1 * t + 0.4), 0.0,
+                       0.1 * np.sin(2.0 * np.pi * 1.1 * t), 0.2 * np.sin(2.0 * np.pi * 0.9 * t)])
+        angles: dict[Signal, float] = {
+            signal: float(np.deg2rad(5.0) * np.sin(2.0 * np.pi * t + 0.7 * k))
+            for k, signal in enumerate(lay.joint_signals)
+        }
+        before = state.copy()
+        output = step(lay, settings, state, StepInput(nu, angles))
+        assert isinstance(output, StepOutput), output
+        matrix = step_matrix(lay, settings, before, angles, nu)
+        gamma = np.array(output.gamma)  # a copy: `output.gamma` can be an array of the state
+        found.append(HarshSystem(surge=surge, matrix=matrix, right=matrix @ gamma, gamma=gamma))
+    return tuple(found)
