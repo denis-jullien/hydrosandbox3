@@ -10,6 +10,10 @@ into `CHUNKS` fixed chunks, one thread for each (point, chunk) sums its rings in
 into an array of partial sums, and a second launch adds the partial sums of each point in the
 order of the chunks. The order of each sum is fixed, so each run gives the same bits.
 
+The own segments of a load point (ruling P9): at the segment middles against the bound rings,
+`launch_induced` gets `DeviceLayout.seg_own_ring` and `seg_own_side`, and the two ring segments
+on which a middle lies give nothing, by their index.
+
 `CUTOFF_SINE` (9e-5) is the fp32 guard of decision 8; its docstring in `_velocity_kernels`
 gives the measurement that sets it.
 """
@@ -72,7 +76,8 @@ def partial_sums(points: int, device: Any) -> wp.array:
 
 def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
                    corners: wp.array, gamma: wp.array, core: wp.array, ring_part: wp.array,
-                   count: int, out: wp.array, partial: wp.array, device: Any) -> None:
+                   count: int, out: wp.array, partial: wp.array, device: Any,
+                   own_ring: wp.array | None = None, own_side: wp.array | None = None) -> None:
     """The twin of `kernels.induced_velocity` into `out` (P,) vec3: the velocity at `points`
     (P,) vec3 of the rings 0 to `count - 1` of `corners` (Q, 4) vec3 with the circulation
     `gamma` (Q,) fp32.
@@ -86,7 +91,13 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     decision 4: a launch argument is not a device value). A ring that must give no velocity has
     a circulation of 0 and finite corners. `partial` (P, `CHUNKS`) vec3: the partial sums
     (`partial_sums`), written by the first launch and read by the second. Chunk c holds the
-    rings `c * chunk` to `(c + 1) * chunk - 1`, with `chunk = ceil(count / CHUNKS)`."""
+    rings `c * chunk` to `(c + 1) * chunk - 1`, with `chunk = ceil(count / CHUNKS)`.
+
+    `own_ring`, `own_side` (P, 2) int32, or None and None: the own segments of the points
+    (ruling P9). Segment `own_side[i, n]` of ring `own_ring[i, n]` gives no velocity at point i;
+    -1 and -1 for none. For the segment middles against the bound rings give
+    `DeviceLayout.seg_own_ring` and `seg_own_side`; for a sum over other rings (the wake, the
+    patch) or at other points give None (the kernel then gets NULL arrays: no allocation)."""
     size = points.shape[0]
     if not 0 <= count <= corners.shape[0]:
         raise ValueError(f"launch_induced: count {count} is not in 0 to {corners.shape[0]}")
@@ -101,9 +112,15 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     if partial.shape != (size, CHUNKS):
         raise ValueError(f"launch_induced: partial has the shape {partial.shape}, not "
                          f"{(size, CHUNKS)} (use partial_sums)")
+    if (own_ring is None) != (own_side is None):
+        raise ValueError("launch_induced: own_ring and own_side come together")
+    for name, array in (("own_ring", own_ring), ("own_side", own_side)):
+        if array is not None and array.shape != (size, 2):
+            raise ValueError(f"launch_induced: {name} has the shape {array.shape}, not "
+                             f"{(size, 2)}")
     chunk = max(1, -(-count // CHUNKS))
     wp.launch(induced_chunks, dim=(size, CHUNKS), device=device,
-              inputs=[points, point_part, point_core, corners, gamma, core, ring_part, count,
-                      chunk],
+              inputs=[points, point_part, point_core, own_ring, own_side, corners, gamma, core,
+                      ring_part, count, chunk],
               outputs=[partial])
     wp.launch(induced_total, dim=size, device=device, inputs=[partial], outputs=[out])

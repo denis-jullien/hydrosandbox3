@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
+from hydrosandbox.solver.device.arrays import device_layout, floats, ints, own_segments, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.velocity import (
     CHUNKS,
@@ -10,6 +10,7 @@ from hydrosandbox.solver.device.velocity import (
     launch_induced,
     launch_matrix,
     partial_sums,
+    segment,
 )
 from hydrosandbox.solver.reference import kernels
 from hydrosandbox.solver.reference.kernels import (
@@ -56,22 +57,34 @@ def run_matrix(gpu, name: str, case: StepArrays) -> np.ndarray:
 
 
 def run_induced(gpu, points, point_part, corners, gamma, ring_part, *, core=None,
-                point_core=None) -> np.ndarray:
+                point_core=None, own=None) -> np.ndarray:
     """`launch_induced` over all rings: the velocity (P, 3) at `points` (a device vec3 array
     or (P, 3) values) of the rings `corners` (Q, 4, 3) with `gamma` (Q,). `core` (Q, 4): the
-    ring radii (None: 0); `point_core` (P,): the point radii (None: `NO_POINT_CORE`)."""
+    ring radii (None: 0); `point_core` (P,): the point radii (None: `NO_POINT_CORE`); `own`:
+    None, or `(own_ring, own_side)` (P, 2) of the points, device arrays or values."""
     if not isinstance(points, wp.array):
         points = vec3s(points, gpu)
     count = len(gamma)
     size = points.shape[0]
     core_m = np.zeros((count, 4)) if core is None else np.asarray(core)
     radius = np.full(size, NO_POINT_CORE) if point_core is None else np.asarray(point_core)
+    own_ring = own_side = None
+    if own is not None:
+        own_ring, own_side = (value if isinstance(value, wp.array) else ints(value, gpu)
+                              for value in own)
     out = wp.zeros(size, dtype=wp.vec3, device=gpu)
     launch_induced(points, ints(point_part, gpu), floats(radius, gpu), vec3s(corners, gpu),
                    floats(gamma, gpu), wp.array(np.asarray(core_m, dtype=np.float32),
                                                 dtype=wp.vec4, device=gpu),
-                   ints(ring_part, gpu), count, out, partial_sums(size, gpu), gpu)
+                   ints(ring_part, gpu), count, out, partial_sums(size, gpu), gpu,
+                   own_ring=own_ring, own_side=own_side)
     return out.numpy()
+
+
+def own_of(name: str) -> tuple:
+    """`(own_ring, own_side)` (M, 2) of the segment middles of the craft `name` (ruling P9)."""
+    _, _, lay, _ = craft(name)
+    return own_segments(lay)
 
 
 @pytest.mark.gpu
@@ -91,14 +104,15 @@ def test_the_matrix_is_the_twin_of_assemble(gpu, name, state):
 @pytest.mark.parametrize("state", STATES)
 def test_the_velocity_of_the_bound_rings_at_the_segment_middles(gpu, name, state):
     # No core. Each middle is on the line of its own segment (two rings share it): the device
-    # cuts that pair off as the reference does. On the `WELDED` craft the band fails (ruling
-    # P6, the reason of the mark); the junction core of the loads is in the next tests.
+    # leaves those two ring segments out by their index (ruling P9), the reference cuts them
+    # off. On the `WELDED` craft the band fails (ruling P6, the reason of the mark); the
+    # junction core of the loads is in the next tests.
     case = reference_states(name)[state]
     _, _, lay, _ = craft(name)
     geometry = run_geometry(gpu, name, case)
     reference = induced_velocity(case.middle, case.phase.geometry.corners, case.gamma)
     device = run_induced(gpu, geometry.seg_middle, lay.ring_part[lay.seg_plus],
-                         geometry.corners.numpy(), case.gamma, lay.ring_part)
+                         geometry.corners.numpy(), case.gamma, lay.ring_part, own=own_of(name))
     assert np.all(np.isfinite(device))
     assert band_error(device, reference) <= KERNEL_BAND
 
@@ -151,7 +165,7 @@ def test_the_velocity_with_a_point_radius(gpu, name, state):
     device_geometry = run_geometry(gpu, name, case)
     device = run_induced(gpu, device_geometry.seg_middle, seg_part,
                          device_geometry.corners.numpy(), case.gamma, lay.ring_part,
-                         core=ring_core, point_core=point_core)
+                         core=ring_core, point_core=point_core, own=own_of(name))
     assert np.all(np.isfinite(device))
     assert band_error(device, reference) <= KERNEL_BAND
     if name in WELDED:
@@ -231,3 +245,126 @@ def test_a_triangle_at_a_point_on_its_edge_line(gpu):
     reference = ring_velocity(points, rings).sum(axis=1)
     assert np.all(np.isfinite(device))
     assert band_error(device, reference) <= KERNEL_BAND
+
+
+@wp.kernel
+def one_segment(
+    p: wp.array(dtype=wp.vec3),  # pyright: ignore[reportInvalidTypeForm]
+    a: wp.array(dtype=wp.vec3),  # pyright: ignore[reportInvalidTypeForm]
+    b: wp.array(dtype=wp.vec3),  # pyright: ignore[reportInvalidTypeForm]
+    out: wp.array(dtype=wp.vec3),  # pyright: ignore[reportInvalidTypeForm]
+):
+    i = wp.tid()
+    out[i] = segment(p[i], a[i], b[i], 0.0)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("length_m", [0.005, 0.03, 0.3])
+@pytest.mark.parametrize("kink_rad", [3e-4, 1e-3])
+def test_a_point_near_the_extension_of_a_segment(gpu, length_m, kink_rad):
+    # The middle of the next segment on a node line with a small kink: the foot of the point is
+    # on the extension of the segment, and r1 / |r1| and r2 / |r2| are almost equal. The inputs
+    # are fp32 values for the two laws, so the test is of the arithmetic of `segment`.
+    rng = np.random.default_rng(7)
+    count = 64
+    origin = rng.uniform(-0.5, 0.5, (count, 3))
+    e = rng.normal(size=(count, 3))
+    e /= np.linalg.norm(e, axis=1)[:, None]
+    q = rng.normal(size=(count, 3))
+    q -= np.sum(q * e, axis=1)[:, None] * e
+    q /= np.linalg.norm(q, axis=1)[:, None]
+    a = origin
+    b = origin + length_m * e
+    p = b + 0.5 * length_m * (np.cos(kink_rad) * e + np.sin(kink_rad) * q)
+    a, b, p = (x.astype(np.float32).astype(np.float64) for x in (a, b, p))
+    out = wp.zeros(count, dtype=wp.vec3, device=gpu)
+    wp.launch(one_segment, dim=count, device=gpu,
+              inputs=[vec3s(p, gpu), vec3s(a, gpu), vec3s(b, gpu)], outputs=[out])
+    device = out.numpy()
+    reference = np.array([segment_velocity(p[i:i + 1], a[i:i + 1], b[i:i + 1])[0, 0]
+                          for i in range(count)])
+    assert np.all(np.any(device != 0.0, axis=1))  # above the cut-off: the pairs are kept
+    # The band on the scale of the segment, 1 / (4 pi L): the value at a distance L. The true
+    # values here are 3e-4 to 1e-3 of it; their fp32 cross product `r1 x r2` of two near
+    # parallel vectors has a relative error of about 1e-7 / sine, which no form removes.
+    scale = 1.0 / (4.0 * np.pi * length_m)
+    assert np.max(np.abs(device - reference)) <= KERNEL_BAND * scale
+
+
+@pytest.mark.parametrize("name", CRAFT)
+def test_the_own_segments_of_a_bound_segment_are_on_its_line(name):
+    # Ruling P9, in fp64 on the layout: the two ring segments of the table are on the line of
+    # bound segment m (the distance of its middle is round-off, its foot between the ends), and
+    # no other segment of those two rings is.
+    _, _, lay, _ = craft(name)
+    own_ring, own_side = own_segments(lay)
+    middle = 0.5 * (lay.seg_start + lay.seg_end)
+    length = np.linalg.norm(lay.seg_end - lay.seg_start, axis=1)
+    assert np.array_equal(own_ring[:, 0], lay.seg_plus)
+    assert np.array_equal(own_ring[:, 1], np.where(lay.seg_minus >= 0, lay.seg_minus, -1))
+    assert np.array_equal(own_side[:, 1] < 0, lay.seg_minus < 0)
+    for n in range(2):
+        rows = np.flatnonzero(own_ring[:, n] >= 0)
+        ring = lay.corners[own_ring[rows, n]]
+        for k in range(4):
+            a, b = ring[:, k], ring[:, (k + 1) % 4]
+            r0 = b - a
+            r1 = middle[rows] - a
+            distance = np.linalg.norm(np.cross(r1, r0), axis=1) / np.linalg.norm(r0, axis=1)
+            t = np.sum(r1 * r0, axis=1) / np.sum(r0 * r0, axis=1)
+            mine = own_side[rows, n] == k
+            assert np.all(distance[mine] <= 1e-12 * length[rows][mine]), (n, k)
+            assert np.all((t[mine] > 0.0) & (t[mine] < 1.0)), (n, k)
+            assert np.all(distance[~mine] > 1e-3 * length[rows][~mine]), (n, k)
+
+
+@pytest.mark.gpu
+def test_the_own_segment_of_a_point_far_from_the_origin(gpu):
+    # Ruling P9 (the probe B of the review): 64 pairs of rings at |x| = 4 m that share a segment
+    # of 3 mm, and the fp32 middle of each shared segment as a point. The fp32 middle is off the
+    # line by its round-off (a sine up to about 3.5 ulp(4 m) / 3 mm = 2.8e-4, above
+    # CUTOFF_SINE). The reference at the exact middle cuts the shared segment off; on the
+    # device, the own indices leave it out. The oracle is the reference law at the fp32 middle
+    # with the two own segments left out by their index.
+    rng = np.random.default_rng(11)
+    pairs, length_m = 64, 0.003
+    centre = rng.normal(size=(pairs, 3))
+    centre *= 4.0 / np.linalg.norm(centre, axis=1)[:, None]
+    e = rng.normal(size=(pairs, 3))
+    e /= np.linalg.norm(e, axis=1)[:, None]
+    q = rng.normal(size=(pairs, 3))
+    q -= np.sum(q * e, axis=1)[:, None] * e
+    q /= np.linalg.norm(q, axis=1)[:, None]
+    a, b = centre, centre + length_m * e
+    width = length_m * q
+    # Ring 2 m: segment 0 runs a -> b; ring 2 m + 1: segment 0 runs b -> a (the shared line).
+    rings = np.empty((2 * pairs, 4, 3))
+    rings[0::2] = np.stack((a, b, b + width, a + width), axis=1)
+    rings[1::2] = np.stack((b, a, a - width, b - width), axis=1)
+    rings = rings.astype(np.float32).astype(np.float64)
+    gamma = np.tile([1.0, 0.4], pairs)
+    a32, b32 = rings[0::2, 0].astype(np.float32), rings[0::2, 1].astype(np.float32)
+    middle = ((a32 + b32) * np.float32(0.5)).astype(np.float64)
+    exact = 0.5 * (rings[0::2, 0] + rings[0::2, 1])
+    # The reference cuts the shared segment off at its exact middle.
+    assert not np.any(segment_velocity(exact, rings[0::2, 0], rings[0::2, 1])[
+        np.arange(pairs), np.arange(pairs)])
+    own_ring = np.stack((2 * np.arange(pairs), 2 * np.arange(pairs) + 1), axis=1)
+    own_side = np.zeros((pairs, 2), dtype=np.int64)
+    # The oracle: each ring segment at each point, the own segments left out, summed.
+    terms = segment_velocity(middle, rings.reshape(-1, 3),
+                             np.roll(rings, -1, axis=1).reshape(-1, 3)).reshape(
+        pairs, 2 * pairs, 4, 3)
+    for n in range(2):
+        terms[np.arange(pairs), own_ring[:, n], own_side[:, n]] = 0.0
+    oracle = np.einsum("pqkx,q->px", terms, gamma)
+    parts = np.zeros(pairs, dtype=np.int32)
+    ring_parts = np.zeros(2 * pairs, dtype=np.int32)
+    with_own = run_induced(gpu, middle, parts, rings, gamma, ring_parts,
+                           own=(own_ring, own_side))
+    without = run_induced(gpu, middle, parts, rings, gamma, ring_parts)
+    assert np.all(np.isfinite(with_own))
+    assert band_error(with_own, oracle) <= KERNEL_BAND
+    # Without the own indices the sine guard keeps some of the shared segments: the mechanism
+    # of the test.
+    assert band_error(without, oracle) > KERNEL_BAND

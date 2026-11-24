@@ -20,22 +20,35 @@ CUTOFF_SINE = wp.constant(9.0e-5)
 """The fp32 cut-off of decision 8: a pair with a sine of `|r1 x r2| / (|r1| |r2|)` at or below
 this value gives no velocity. Numerical guard, no source.
 
-The rule (ruling P7 of plan 2026-11-24-stage2b-warp-engine): the pairs are split by the foot
-of the point on the line of the segment. With the foot between the two ends, the reference cuts
-off a pair on the line and keeps the others, and this value separates the two sets. With the
-foot on the extension of the segment, the velocity goes to 0 with the sine, and in fp32 the
-term `r0 . (r1 / |r1| - r2 / |r2|)` cancels: the pairs at or below this value are cut off, the
-reference keeps some of them (an fp32 sine down to 0, collinear segments).
+The rule (rulings P7 and P9 of plan 2026-11-24-stage2b-warp-engine): the own segment of a load
+point (the ring segments on which a bound segment lies) is left out by its index, not by this
+value (`launch_induced`, `arrays.own_segments`): the fp32 sine of a middle on its own segment
+is the round-off of its position, about 3.5 ulp(|x|) / L, and it is not bounded by the craft.
+For the other pairs, the pairs are split by the foot of the point on the line of the segment.
+With the foot between the two ends, the reference cuts off a pair on the line (a node of one
+part on a line of another part, as a welded foot) and keeps the others, and this value
+separates the two sets. With the foot on the extension of the segment, the velocity goes to 0
+with the sine: the pairs at or below this value are cut off, and the reference keeps some of
+them (an fp32 sine down to 0, collinear segments). Above this value `segment` uses a form with
+no cancellation on the extension; the fp32 cross product of two near parallel vectors still has
+a relative error of about 1e-7 / sine (1e-7 of 1 / (4 pi L) in value).
 
 Measured on the seven craft and the two states of the device tests (task 2 of the plan), with
 the sine in fp32 as this kernel computes it on the device positions, for the pairs (collocation
-point, bound ring), (segment middle, bound ring) and (both kinds of point, wake ring). Foot
-between the ends: the pairs that the reference cuts off have a sine of 1.33e-5 at most (a
-segment middle on its own segment, MiniPOC: the fp32 middle is off the line by the round-off of
-its position); the pairs that it keeps have a sine of 6.1e-4 at least (a middle of the front
-foil 4.2e-6 m from a chordwise line of the strut, reference boat). `CUTOFF_SINE` is the
-geometric mean of the two values. Foot on the extension: the kept pairs that this value cuts
-off give 2.5e-6 of the largest output value at most."""
+point, bound ring), (segment middle, bound ring) and (both kinds of point, wake ring), the own
+pairs left out. Foot between the ends: the pairs that the reference cuts off have a sine of
+6.9e-7 at most (a middle of the rudder on an elevator line, boat; the T shapes with a flat
+foil 0); the pairs that it keeps have a sine of 6.1e-4 at least (a middle of the front foil
+4.2e-6 m from a chordwise line of the strut, boat). Before P9 the cut set held the own pairs,
+up to 1.33e-5 (MiniPOC), and this value is the geometric mean of 1.33e-5 and 6.1e-4; it is not
+changed. Foot on the extension: the cut pairs have a sine of 7.0e-6 at most, and the kept pairs
+that this value cuts off give 2.4e-6 of the largest output value at most.
+
+Validity: the guard protects the pairs that the reference cuts off between the ends and that are
+not own pairs, and the extension pairs. A real pair is cut when its sine `d (1 / x1 + 1 / x2)`
+(d: its distance to the line, x1 and x2: the distances of its foot to the ends) is below this
+value: the welded foot of the boat at 4.2e-6 m from a segment of 0.23 m in place of 33 mm would
+be cut; with the junction core the value lost is proportional to d."""
 
 FOUR_PI = wp.constant(4.0 * 3.141592653589793)
 """4 pi, the factor of Biot-Savart."""
@@ -45,7 +58,8 @@ FOUR_PI = wp.constant(4.0 * 3.141592653589793)
 def segment(p: wp.vec3, a: wp.vec3, b: wp.vec3, core_m: float) -> wp.vec3:
     """`kernels.segment_velocity` for one point `p` and one segment `a -> b` of unit
     circulation: Biot-Savart (katz1991 Eq. 10.115), `(r1 x r2) r0 . (r1 / |r1| - r2 / |r2|) /
-    (4 pi |r1 x r2|^2)`.
+    (4 pi |r1 x r2|^2)`, with the same quantity in a form with no fp32 cancellation when
+    `r1 . r2 > 0` (see the code).
 
     0 when the point is at an end, when the segment has no length, or when the pair is on the
     line (`CUTOFF_SINE`). With `core_m` above 0 and the distance to the line below `core_m`, the
@@ -71,8 +85,37 @@ def segment(p: wp.vec3, a: wp.vec3, b: wp.vec3, core_m: float) -> wp.vec3:
             along = a1 / wp.sqrt(a1 * a1 + radius_2) - a2 / wp.sqrt(a2 * a2 + radius_2)
             velocity = (along / (FOUR_PI * radius_2 * length)) * normal
         else:
-            along = wp.dot(r0, r1 / size_1 - r2 / size_2)
-            velocity = (along / (FOUR_PI * normal_2)) * normal
+            # `r0 . (r1 / |r1| - r2 / |r2|) / |r1 x r2|^2` in the form that does not cancel in
+            # fp32: with `r0 = r1 - r2` it is `(|r1| + |r2|) / (|r1| |r2| (|r1| |r2| + r1 . r2))`
+            # (no difference of near values when `r1 . r2 > 0`: the foot of the point is on the
+            # extension of the segment, or the point is far). Between the ends (`r1 . r2 <= 0`)
+            # that form cancels and the direct form does not.
+            dot_12 = wp.dot(r1, r2)
+            factor = 0.0
+            if dot_12 > 0.0:
+                product = size_1 * size_2
+                factor = (size_1 + size_2) / (product * (product + dot_12))
+            else:
+                factor = wp.dot(r0, r1 / size_1 - r2 / size_2) / normal_2
+            velocity = (factor / FOUR_PI) * normal
+    return velocity
+
+
+@wp.func
+def ring_without(p: wp.vec3, c0: wp.vec3, c1: wp.vec3, c2: wp.vec3, c3: wp.vec3,
+                 core: wp.vec4, skip: int) -> wp.vec3:
+    """`ring` with no velocity from its segment `skip` (0 to 3; -1: from each segment). Ruling
+    P9: the own segment of a load point is left out by its index."""
+    # The stubs of Warp 1.19 give a component of `vec4` as a scalar or a vector; it is a float.
+    velocity = wp.vec3(0.0)
+    if skip != 0:
+        velocity += segment(p, c0, c1, core[0])  # pyright: ignore[reportArgumentType]
+    if skip != 1:
+        velocity += segment(p, c1, c2, core[1])  # pyright: ignore[reportArgumentType]
+    if skip != 2:
+        velocity += segment(p, c2, c3, core[2])  # pyright: ignore[reportArgumentType]
+    if skip != 3:
+        velocity += segment(p, c3, c0, core[3])  # pyright: ignore[reportArgumentType]
     return velocity
 
 
@@ -81,12 +124,7 @@ def ring(p: wp.vec3, c0: wp.vec3, c1: wp.vec3, c2: wp.vec3, c3: wp.vec3,
          core: wp.vec4) -> wp.vec3:
     """`kernels.ring_velocity` for one point and one ring of unit circulation: the sum of its
     four segments, corner k to corner k + 1, segment k with the core radius `core[k]`."""
-    # The stubs of Warp 1.19 give a component of `vec4` as a scalar or a vector; it is a float.
-    velocity = segment(p, c0, c1, core[0])  # pyright: ignore[reportArgumentType]
-    velocity += segment(p, c1, c2, core[1])  # pyright: ignore[reportArgumentType]
-    velocity += segment(p, c2, c3, core[2])  # pyright: ignore[reportArgumentType]
-    velocity += segment(p, c3, c0, core[3])  # pyright: ignore[reportArgumentType]
-    return velocity
+    return ring_without(p, c0, c1, c2, c3, core, -1)
 
 
 @wp.kernel
@@ -112,6 +150,8 @@ def induced_chunks(
     points: wp.array(dtype=wp.vec3),
     point_part: wp.array(dtype=wp.int32),
     point_core: wp.array(dtype=wp.float32),
+    own_ring: wp.array2d(dtype=wp.int32),
+    own_side: wp.array2d(dtype=wp.int32),
     corners: wp.array2d(dtype=wp.vec3),
     gamma: wp.array(dtype=wp.float32),
     core: wp.array(dtype=wp.vec4),
@@ -126,11 +166,23 @@ def induced_chunks(
 
     The core rule of `kernels._ring_core`: the radii of ring j at point i are `core[j]` when the
     part of the point is not the part of the ring, else 0; each radius is then the smaller of it
-    and the radius of the point `point_core[i]`."""
+    and the radius of the point `point_core[i]`.
+
+    `own_ring`, `own_side` (P, 2), or NULL arrays (no own segments): segment `own_side[i, n]`
+    of ring `own_ring[i, n]` gives nothing at point i (ruling P9); -1 for none."""
     i, c = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
     p = points[i]
     part = point_part[i]
     limit = wp.vec4(point_core[i])
+    ring_a = -1
+    side_a = -1
+    ring_b = -1
+    side_b = -1
+    if own_ring.shape[0] > 0:
+        ring_a = own_ring[i, 0]
+        side_a = own_side[i, 0]
+        ring_b = own_ring[i, 1]
+        side_b = own_side[i, 1]
     total = wp.vec3(0.0)
     first = c * chunk
     last = wp.min(first + chunk, count)
@@ -139,8 +191,13 @@ def induced_chunks(
         if ring_part[j] != part:
             # The stubs of Warp 1.19 have no `min` of two `vec4`; Warp has it (per component).
             radius = wp.min(core[j], limit)  # pyright: ignore[reportCallIssue, reportArgumentType]
-        total += gamma[j] * ring(p, corners[j, 0], corners[j, 1], corners[j, 2], corners[j, 3],
-                                 radius)
+        skip = -1
+        if j == ring_a:
+            skip = side_a
+        if j == ring_b:
+            skip = side_b
+        total += gamma[j] * ring_without(p, corners[j, 0], corners[j, 1], corners[j, 2],
+                                         corners[j, 3], radius, skip)
     partial[i, c] = total
 
 
