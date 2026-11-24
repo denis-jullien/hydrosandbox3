@@ -3834,3 +3834,190 @@ in this branch; ruling P8; each is checked against the code of the fix wave).
   comment and the docstrings; no refusal of a state with other settings (a 2c decision).
 - P8: the nine design observations of the final review and its M2, M3 and M5 go into 19.26 as
   a list for the Warp plan and the 2c plan; no code change in this branch.
+
+### 19.27 Decisions of 2026-11-24: the Warp engine of the lattice step (Denis: "warp", "1", "ok 1")
+
+Purpose: the flow step of the reference (19.25, 19.26) gets a twin on the GPU, and the simulator
+can run a case on it. This is the first real-time engine: the vortex-ring lattice with the linear
+ring wake, the model of `walree1999`. The particle wake (9.3, 9.4) comes after it and adds to the
+two engines. Words of Denis: a public GPU engine; "gpu can be mandatory, no warp cpu (except if
+you need it for debug)".
+
+**Measured before this plan** (2026-11-24, `main` at `7095212`; scripts and logs in
+`~/claude-scratch/2026-11-24/warp-recon/`: `solve_spike.py`, `dump_systems.py`, `gpu_solve.py`,
+`inverse_table.py`; the check of this section by a builder with its two probes:
+`builder-check.md`, `builder_check_form.py`, `builder_check_rho.py`).
+
+- The second spike (19.1) found that the stored inverse of each rigid group with 2 iterations
+  gives a residual of 2e-7. That was before rule D (19.23): the aft corners of the trailing-edge
+  rings now follow the body velocity, so the matrix of a step differs from the stored one.
+  Measured on the systems of a reference step with a manoeuvre (surge +/- 30 %, sway, heave,
+  pitch and yaw rate) and each joint at 5 degrees and 1 Hz: the spectral radius of
+  `I - M A` is 0.06 to 0.09 near the stored speed (6 m/s) and 0.22 at 10 m/s (`M`: the inverse
+  stored at 6 m/s). The inverse of each group and the inverse of the whole matrix give the same
+  numbers: the groups are coupled through the wake, not through the bound rings (as in 19.1).
+- The solve of one step on the RTX 5060 Ti, fp32, Warp 1.19, in one captured graph; the error is
+  the largest difference of the circulation from the fp64 reference, over its largest value:
+
+  | Method | Boat, 160 rings | MiniPOC, 216 | Boat x 4 strips, 640 | Error |
+  |---|---|---|---|---|
+  | Stored inverse, 4 iterations | 0.10 ms | 0.10 ms | 0.54 ms | 4e-7 to 2e-6 at 4 and 6 m/s; 2e-5 at 10 m/s |
+  | Stored inverse, 8 iterations | 0.19 ms | 0.19 ms | 1.08 ms | 2e-7 to 2e-6 at 4, 6 and 10 m/s |
+  | Gauss-Jordan with no pivoting, 2 N + 3 launches | 0.41 ms | 0.62 ms | 4.9 ms | 6e-7 to 6e-6 |
+  | LAPACK on the host, with the transfers | 0.51 ms (p99 13 ms) | 0.72 ms (p99 3.8 ms) | 4.6 ms (p99 25 ms) | 1e-7 |
+
+- One stored inverse is not enough over all speeds. Straight ahead, zero joint angles, the
+  spectral radius of `I - M A` for an inverse stored at one speed (rows) and a step at another
+  speed (columns), reference boat / MiniPOC (`inverse_table.log`):
+
+  | Stored at | Step at 0 | 2 m/s | 4 m/s | 6 m/s | 10 m/s |
+  |---|---|---|---|---|---|
+  | 0 | 0 | 0.18 / 0.21 | 0.29 / 0.33 | 0.37 / 0.41 | 0.47 / 0.50 |
+  | 6 m/s | 0.59 / 0.69 | 0.30 / 0.33 | 0.12 / 0.13 | 0 | 0.16 / 0.16 |
+  | 10 m/s | 0.89 / 1.02 | 0.55 / 0.59 | 0.34 / 0.35 | 0.19 / 0.20 | 0 |
+
+  With the inverse stored at 6 m/s, a step with no forward motion (the aft corners are then on
+  the trailing-edge nodes) leaves an error of 6 % (boat) to 20 % (MiniPOC) after 8 iterations
+  (the builder check). With inverses stored at 0, 1, 3, 6 and 10 m/s and the nearest one by
+  surge, the largest radius over 0 to 12 m/s, with a sway of 0.5 m/s, a heave of 0.3 m/s and
+  pitch and yaw rates on top, is 0.098 (boat) and 0.106 (MiniPOC): 8 iterations then give 2e-8.
+- The patch of rule E has the most triangles when the aft corners are on the trailing-edge
+  nodes (`nu[0] <= 0`): boat 2 triangles (1 at the reference speed), MiniPOC 20 (16), the T
+  with the strut ahead 4 (2 at 10 m/s) (the builder check).
+- Warp 1.19 has no general dense solver for a kernel: its tile functions give a Cholesky
+  factorisation (symmetric matrices) and triangular solves; its iterative solvers test the
+  residual on the host.
+- `kernels.CUTOFF` (1e-12 of the segment length) and `junction.SAME_POINT_M` (1e-9 m) are below
+  the resolution of fp32 at the size of a craft (about 1e-7 m at 1 m).
+
+**Approaches.**
+
+1. Taken: the whole step on the device in one captured graph; each phase of `step.step` has a
+   kernel twin that is tested against its reference function; the state is in device arrays.
+2. Not taken: the host keeps the geometry, the wake and the junction logic in NumPy and the
+   device makes only the sums. About half the code, but arrays go between the host and the
+   device at each step, and the host times above have a p99 of 4 to 25 ms.
+3. Not taken: wait for the particle wake and write the twins one time. Section 9.3 keeps the
+   rings near the trailing edge, so the twins of the geometry, the matrix, the patch, the solve,
+   the right side and the loads stay (an estimate: four fifths of the code); and a GPU engine
+   with the ring wake lets stage 2c fly in real time if the particle wake is too slow at a low
+   speed (19.1: 4.3 ms at 6 m/s, about 8 ms at 4.5 m/s).
+
+**Decisions.**
+
+1. **The public form.** `hs.build(vessel, mesh, config, *, engine="reference", device=None)`.
+   `engine="warp"` runs `Simulator.captive` and `Simulator.prescribed` on the GPU; `device` is a
+   CUDA device name of Warp (None: `"cuda:0"`), and it is refused with the engine `"reference"`.
+   The default stays `"reference"` until the record of the validation is made with the GPU
+   engine. `Simulator.document()` and `Result.made_by` give the engine: `"reference-numpy"` or
+   `"warp-fp32"`; the identity of a simulator holds it. `Result` does not change.
+2. **The GPU is mandatory for the engine `"warp"`.** There is no Warp CPU device in the
+   product or in the tests. `hs.build` with `engine="warp"` and no CUDA device raises an error
+   that says so. `import hydrosandbox`, `hs.describe`, `hs.mesh` and the engine `"reference"`
+   need no GPU and do not start Warp. `warp-lang` (1.19 or later) becomes a dependency of the
+   package; only the package of the device engine imports it (the import boundary test).
+3. **Precision.** The device arrays are fp32 and int32. The layout, the mesh, the stored
+   inverses and the poses of the frame tree are made in fp64 on the host and then cast (section
+   12). All positions are in body axes.
+4. **One captured graph for a march step.** The phases of `step.step` in the same order. Before
+   each step the host writes one small array (the body velocity, the pose of each rigid group
+   from the frame tree, the flap angles, the gust values, the time). After it the host reads one
+   small array (the wrench of each part, the strip forces, the health flags, the residual of the
+   solve). The circulation and the wake are read only for the fields of a result.
+5. **The solve.** A table of stored inverses and 8 iterations `x <- x + M (b - A x)` from the
+   circulation of the last step. Each `M` holds the inverse of the own block of each rigid
+   group, made at build in fp64 at zero joint angles for a straight run at one speed. The own
+   block of a rigid group does not change when the group moves as a whole, so the joints do not
+   make a stored inverse old; the body velocity does (rule D). The speeds of the table go from 0
+   to the high end of `MeshPlan.speed_range_ms`: the build starts with 0, the low end, the
+   reference speed and the high end, and adds the middle of two neighbours while the spectral
+   radius of `I - M A` at that middle (with the inverse of each neighbour) is above 0.1. The
+   step takes the inverse of the speed nearest to the surge (0 for `nu[0] <= 0`). The relative
+   residual after the last iteration goes to the host; above a limit (bands below) the step
+   gives a health line. There is no fault "singular matrix" on this engine. The value 0.1 is a
+   numerical choice (8 iterations then gain 1e-8; the measured manoeuvre adds about 0.05).
+6. **The wake buffer.** A fixed count of rows: `ceil(wake_length_m / (v_low * dt_s)) + 1`, with
+   `v_low` the low end of `MeshPlan.speed_range_ms`. The rows are cut by `wake_length_m` as in
+   the reference (the count of live rows is a device value; each wake kernel runs over all rows
+   with a mask, so the cost of a step is constant). When all rows are live and a new row is
+   shed (a speed below the range, or a wake that a yaw or pitch rate bends so that its rows stay
+   near), the oldest row is dropped and the step gives a health line; the reference keeps that
+   row, so the two engines then differ. The count has no margin for the rates: no rule gives
+   one.
+7. **The junction patch.** The reference makes the patch of rule E with tests on a distance of
+   1e-9 m. The device cannot make these tests. So the form of each patch is made at build by
+   `junction.junction_wake` in fp64, at zero joint angles and with the aft corners on the
+   trailing-edge nodes (no forward motion): which strip sides get a patch, from which line of
+   the other part, with which points and which bound segments. An aft corner only moves aft
+   along its node line (rule D), so this form holds each point that a path can have at a
+   speed; the points that a speed leaves out are the ones that go to the aft corner below.
+   Rule E needs the two parts on one frame, so a joint does not change this form. At
+   each step the device makes the values: the common point, the start corners, the path (a
+   line point that is not behind the aft corner of the patched strip goes to that corner, so
+   its triangle has no area and gives no velocity) and the weights of the covered segments.
+   When the sign of the distance between the two aft corners on a junction line is not the sign
+   of the build, the step gives a health line.
+8. **Guards of the reference that fp32 cannot hold.** `kernels.CUTOFF`: on the device a pair is
+   on the line of a segment when the sine of the angle between the two vectors from its ends to
+   the point is below a value of some fp32 round-off units. `junction.SAME_POINT_M`: decision 7.
+   Each such guard is a numerical guard with no source; the plan lists each one with its value
+   and the measurement that set it.
+9. **Faults and the state.** The host tests the inputs of a step (as `step.step` does for `nu`
+   and the angles). The device sets a flag when the circulation or the loads are not finite.
+   The state of the device is written only when no flag is set (section 6, rule 13); a state
+   has a `copy()`.
+10. **The gust.** The sine gust of `Prescribed` (`hs.SineGust`) is a kernel. A Python function
+    for the water velocity is not possible on the device.
+11. **A captive case.** The geometry, the straight wake, the matrix with the wake columns and
+    the loads are device kernels. The solve of this one system is LAPACK on the host (fp64, from
+    the fp32 matrix): a captive case is one solve, so the host time does not matter.
+12. **Sums.** The sums over the strips and the parts use index lists made at build, in a fixed
+    order (the kernel rules of section 12: sums split over several threads, no kernel factory,
+    no closure constant, no tile function).
+13. **Tests need the GPU.** The tests of the device engine have the marker `gpu` and are in
+    `pixi run test`. A machine with no CUDA device fails them; it does not skip them.
+14. **The test solve of the build** (section 12: "The build reports the fp32 against fp64
+    difference of a test solve"). `hs.build` with the engine `"warp"` solves one captive case
+    (the reference speed, straight ahead, zero angles) on the two engines. The largest
+    difference of the circulation over its largest value is `Simulator.fp32_difference` (None
+    with the engine `"reference"`). It is not in the document of the simulator (a document
+    gives the same identity on each run). Above the band of the kernels (2e-5) each result of
+    that simulator gets a health line.
+15. **The fields of a result** of the engine `"warp"` hold the live wake rows only, and the
+    patch triangles that have an area, in the order of the reference. So a result has the same
+    form on the two engines.
+
+**Bands** (numerical, no source; hard as in section 13: a band that fails is reported, the
+code is not tuned to it).
+
+- Each kernel twin against its reference function, on the reference boat, the MiniPOC and the
+  five T shapes of record item 13, at a state after 40 steps of a manoeuvre and at a state with
+  no forward motion: the largest difference of each output is not more than 2e-5 of the largest
+  value of that output. The outputs are compared where they have one meaning on the two
+  engines: the geometry and the aft corners; the live wake rows and their core radii; the matrix
+  (with the patch in it); the right side; the circulation after the solve; the velocity at the
+  segment middles; the strip forces and the part wrenches. The patch arrays have another length
+  on the device (decision 7), so the patch is compared by the matrix and by the velocity that
+  it gives. (Measured so far: 2e-7 for the matrix and 4e-7 for the solve in the first spike,
+  2e-7 to 2e-6 for the solve above.)
+- The solve: the relative residual after 8 iterations is not more than 1e-5 on each step of the
+  cases of the next band; the health limit of decision 5 is this value.
+- A march on the two engines (the marches of the proof probe of 19.25: the boat with a sway, a
+  heave and a flap motion, a gust, a short wake, steps of no forward motion; the MiniPOC; the
+  five T shapes; 200 steps where the case allows it): each force component of each part is
+  within 1e-4 of the largest force magnitude of a part in that run, and each moment component
+  within 1e-4 of the largest moment magnitude. The health lines are equal except the lines of
+  decisions 5 to 7.
+- A captive case on the two engines (the captive cases of the same probe): the same band.
+
+**Record.** Item 14 of the stage 2a record, "the two engines": the differences of the bands
+above for each case, and the flow-step time of the MiniPOC and of the reference boat on the GPU
+(p50 and p99 of 1,000 steps at 4, 6 and 10 m/s, and the time of each phase). The time is for the
+ring wake. There is no pass value: the pass value of 19.1 (4 ms) is for the step with the
+particle wake and the image.
+
+**Not in this plan.** The particle wake, the conversion and the regularised bound vorticity
+(9.3, 9.4). The free surface and the image. The public `state` and `advance`, the rigid body
+(stage 2c). `trim` and `linearize`. The thick tier. A change of the default engine. A Warp twin
+of `loads.free_stream_force` (a diagnostic of the record). The remedy for the junction trailing
+line of 19.25.
