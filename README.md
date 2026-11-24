@@ -283,6 +283,13 @@ What stage 2a is and is not:
   141 ms in design 19.18); a step of the MiniPOC (216 rings) takes 146.3 ms and of the kitefoil
   85.3 ms (record item 6, one worker, load average 3.5 at the start; a step time is a state of
   the machine: design 19.20).
+- One flow step of the reference is one function, `step` of `hydrosandbox.solver.reference`
+  (design 19.25). It takes the settings (`FlowSettings`), the state between two steps
+  (`FlowState`: the wake rows, the last circulation, the stored inverse) and the inputs of the
+  step. A step with a fault leaves the state as it was. The march is a loop over `step` and can
+  go on from the state that it returns: a march of N steps and two marches of N1 and N - N1
+  steps give the same values, bit for bit. Nothing public changes; a public state comes with
+  stage 2c (design 19.26).
 - The wake of a march moves with the onset of the body motion (no roll-up). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part

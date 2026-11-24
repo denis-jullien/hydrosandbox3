@@ -3497,3 +3497,182 @@ marches until the loads settle (section 12). A remedy for the junction line. An 
 where the two ends move. Live tests of the bands of item 13. The shape of `Result`, the case
 mappings as tuples of pairs, one identity of the code in `made_by`, and the page maker of
 `scripts/validate_stage2a.py` in its own module (the carry-over of 19.12 to 19.20).
+
+### 19.26 Results of 19.25 (2026-11-24)
+
+The plan `docs/superpowers/plans/2026-11-24-stage2b-step.md` built 19.25 in four tasks on the
+branch `stage2b-step`: the wake record and `loads` with arrays (`0449b1c`), the step function
+and the state record (`9c35aab`), the lean of a welded end and the small corrections (`b04e52b`,
+fix round `eee5a49`), and the results (this section). Sections 19.1 to 19.25 are not changed;
+this section gives each place where the build differs from 19.25. The scripts and logs of the
+last task are in `~/claude-scratch/2026-11-24/stage2b-step-sdd/task4/` (not in the repository);
+the ledger of the run is `~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/progress.md`.
+
+**What was built** (the modules are in `hydrosandbox.solver.reference` unless a path is given).
+
+- `wake.py`: `StepWake(corners, core_m=None, part=None, junction=None, patch_core_m=None,
+  patch_part=None)` (decision 4), frozen. It stores each array as a read-only copy, and
+  `patched` is True for a junction with one patch triangle or more. It refuses a wrong shape,
+  core radii with no parts (and parts with no radii), patch radii with no `junction`, and a
+  patch with a wake core and no patch core (`InvalidGeometry`, with `field` and `value`).
+  `check_point_part(site, wake, point_part)` is the refusal of a consumer (not exported).
+- `kernels.py`: `add_patch(matrix, geometry, te_ring, wake, *, point_part=None)` and
+  `solve_steady(geometry, te_ring, onset, wake, *, point_part=None)` take a `StepWake`.
+- `loads.py`: `segment_middles(geometry)` gives the middles (M, 3) of the bound segments, the
+  load points. `loads(layout, geometry, gamma, gamma_rate, middle_onset, wake, wake_gamma,
+  density_kgm3, middle_velocity=None, *, junction_core=0.0)` takes the onset at these points as
+  an array and the wake as a `StepWake` (decision 5).
+- `step.py` (new):
+  - `FlowSettings(dt_s, te_fraction, wake_length_m, density_kgm3, wake_core)` (decision 2),
+    frozen, checked when it is made.
+  - `StepInput(nu, angles, gust=None)`: the inputs of one step.
+  - `FlowState` (decision 1): `steps_done`, `wake_rows`, `wake_row_gamma`, `gamma`, `lead`,
+    `moved`, `flap`, `inverse`, `inverse_key`, `no_wake_said`; `FlowState.start(layout)` and
+    `copy()`.
+  - `StepOutput(time_s, gamma, loads, geometry, wake, wake_gamma, patch_gamma, health)` and
+    `StepFault(time_s, health)`: the two results of a step.
+  - `WakePhase` and `march_wake(layout, settings, state, moved, nu)`: the wake phase of a march
+    step. It makes new arrays and does not write the state.
+  - `straight_step_wake(layout, geometry, junction, nu, length_m, wake_core)`: the wake phase
+    of the captive solve, the same `StepWake` from the straight wake.
+  - `step(layout, settings, state, inputs)` (decision 3): returns `StepOutput` or `StepFault`.
+  - Moved from `march.py` with the same text and arithmetic: `onset_of_body`,
+    `collocation_onset`, `wake_advance`, `right_side`, `aft_corners`, `TE_FRACTION_RANGE`,
+    `NO_FORWARD_MOTION`, `check_wake_core`.
+- `march.py` keeps `MarchInput`, `MarchOutput` (new last field `state`) and
+  `march(layout, inputs, settings, *, state=None)`, a loop over `step` (decision 6). `march`
+  checks `nu` (N, 6) and the count of `angles` (owner `march`) and adds the step number of the
+  state to each health text.
+- `hydrosandbox.sim.simulator`: `Simulator.prescribed` makes one `FlowSettings`;
+  `captive_solve` calls `straight_step_wake`; `CaptiveSolve.wake` is the `StepWake`.
+- `hydrosandbox.mesh.junctions`: `Junction.lean_rad`, after `moved_m` (decision 9). The text
+  of a junction in the gate report ends with `, lean <d> deg`. `hs.Junction` is exported
+  (`docs/interface.md` made again by `scripts/interface_summary.py`).
+- The small corrections of decision 10: the help text of `--page`, the docstring of
+  `_ratio_text`, the README line. In `tests/solver/test_junction_loads.py` the check
+  `not np.allclose(..., atol=0.0)` is now `np.max(np.abs(nodes - with_lead)) > 2.0` (measured
+  2.0089 N). The place with three blank lines was deleted with a guard test in `0449b1c`.
+
+**Proof.** `proof.py` of `~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/` runs 24 cases
+through the public interface (`hs.build`, `Simulator.captive`, `Simulator.prescribed`) and the
+craft makers of `scripts/validate_stage2a.py`:
+
+- The reference boat, default plan: two captive cases (sway, heave, flap and rake; a pitch
+  rate) and six marches (sway, heave, flap and a yaw step; rake held; a gust; steps with no
+  forward motion; a wake of 0.6 m with no core; a wake of 0.001 m, shorter than one row).
+- The MiniPOC and the kitefoil: captive, and a march of 40 steps.
+- The five T shapes of record item 13 at 32/16 x 4, and the strut 30 mm ahead with NACA 4412
+  at 16/8 x 8: captive, and a march of 30 steps.
+
+It compares 334 fields: the total wrench, the health lines, the times, the wrench and the strip
+forces of each part, and the arrays of `Result.fields`. The base file is of `83a598e` at
+`OMP_NUM_THREADS=8`. Another thread count gives other bits: the controller of the run measured
+8 threads against 3 threads on the same code, 224 of 334 fields differ, the largest difference
+seen is of the order of 1e-13 N (a MiniPOC wrench). On `eee5a49` the probe at 8 threads gives
+`24 cases, 334 fields, 0 different` (also on `0449b1c`, `9c35aab` and `b04e52b`). The record
+files do not change: `git diff 83a598e -- docs/validation/stage2a.json tests/validation/data`
+prints nothing.
+
+**Tests.** New: `tests/solver/test_step_wake.py` (the refusals of `StepWake`) and
+`tests/solver/test_step.py` (34 tests in the two files): the march in two parts, with a wake
+cut by `wake_length_m`, a junction with a patch, a joint angle that changes at the cut and a cut
+inside the steps with no forward motion; steps one by one against the march; a fault in `nu`
+and a fault in the loads; a march from a state with a fault; `copy()`; a march of no step; the
+health texts of a step; "no wake" said once for a state; the refusals of `FlowSettings`;
+`straight_step_wake` against the kernels. In `tests/mesh/test_junction_snap.py`: six tests of
+the lean, at end 0 and at end 1, with and without a node row at the hard point, and one test of
+`hs.Junction`. `pixi run test`: 878 passed, 1 skipped; `pixi run test-validation`: 46 passed;
+`pixi run test-cad`: 55 passed; lint and typecheck: no error.
+
+**Step time** (a measurement, no limit). The reference boat, default plan, surge 6 m/s, sway
+0.5 m/s, a march of 200 steps of 5 ms; `Result.step_time_s`, the mean wall time of one flow
+step; `OMP_NUM_THREADS=8`; the machine of the run; the runs in the order base, head, base, head,
+base, head (script `task4/step_time.py`, log `task4/step_time.log`):
+
+| Tree | Run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Mean (ms) | Spread (ms) |
+|---|---|---|---|---|---|
+| `83a598e` (base) | 186.810 | 167.508 | 168.729 | 174.349 | 19.302 |
+| `eee5a49` (head) | 187.312 | 185.531 | 188.044 | 186.962 | 2.513 |
+
+The head mean is 12.6 ms above the base mean. This is less than the spread of the three base
+runs (19.3 ms), so no difference is measured. The three head runs are all above the two last
+base runs; the cause of the spread is not measured. The load average was 1.89 at the start and
+1.41 at the end. Each run did 200 steps with no health line. The timed part of
+`Simulator.prescribed` on the head also makes the `FlowSettings` record.
+
+**Differences from 19.25**, each with its reason.
+
+- Decision 9, the point of the lean (ruling P4). Decision 9 says "the node of the nearest hard
+  point". The lattice has no node row at a free tip with a tip inset: the first row of a strut
+  is at eta 0.0303, so no row has a share of 0. There the lean is measured from the point where
+  the line through the two rows nearest to the hard point reaches a share of 0. The rows move
+  in proportion to their share, so this point gives the turn of the node lines of the segment.
+  With the first row as the point, the plan test (a strut at y 1 mm, 0.45 m long) gives 0.002292
+  rad and not atan2(0.001, 0.45) = 0.002222 rad (the eta and the two angles: report of Task 3
+  in the ledger folder). The point is exact for a straight last segment only. Where a row has
+  a share of 0 (a hard point with a node row, such as a kink), that row is the point
+  (`mesh/junctions.py`, `_lean`).
+- The angle is `atan2(|a x b|, a . b)` (ruling P3). Decision 9 gives the angle, not the formula.
+  The ledger gives a round-off of about 1e-8 rad near 0 for `arccos` of a dot product, and the
+  plan test of a strut with no lean asks for 1e-12 rad.
+- The reference boat: the lean of the front strut is 0.00 deg (its foot moves 4.340 mm along
+  its node lines only) and of the rudder 0.00 deg (no move). A lean above 0 comes from a side
+  move of a weld: the tests use a strut with a foot moved 1 mm to the side.
+- The test of a fault in the loads. The plan asked for a surge of 1e200 m/s. That gives no
+  fault (report of Task 2): the first wake row starts about 1e197 m behind the trailing edge,
+  the cut drops each row, and the loads stay finite. The test uses a gust of 1e160 m/s with a
+  surge of 7 m/s: the circulation is finite, the loads overflow, and the step made a new
+  inverse before the fault.
+  It asserts the fault text, that the state is equal to its copy before the step (the stored
+  inverse and its key too), and that the next valid step gives the values of a march of 6 steps
+  bit for bit (`tests/solver/test_step.py`).
+- `step` makes each array that it puts into the state read-only, and `FlowState.start` and
+  `copy()` give read-only arrays. 19.25 does not ask for this. NumPy then refuses a write in
+  place, and `StepOutput.gamma` and `wake_gamma`, which are arrays of the state, are safe to
+  give out. `copy()` shares `moved` (a frozen `Geometry` with read-only arrays).
+- The refusals of the settings have the owner `FlowSettings` in place of `march`, with the
+  site where the record is made. `FlowSettings` stores the checked values as floats.
+- The guards of decision 4. The owner in each refusal text of the record is `StepWake`. The
+  text of the patch guard is the text of the old guard of `kernels.add_patch` ("the loads put
+  the core of the wake on the patch"); the record now feeds the matrix and the loads. The part
+  of the old guard of `add_patch` on `point_part` cannot go into the record (the record has no
+  points): `check_point_part` of `wake.py` gives one refusal (`InvalidGeometry`, field
+  `point_part`) for its three consumers, `add_patch`, `solve_steady` and `step.right_side`.
+
+**Limits and not done.**
+
+- A state does not record the settings or the layout that made it. The key of the stored
+  inverse is the joint angles and the aft-corner offsets only (`step.py`, `step`, the key test
+  before `assemble`), but the matrix also depends on `wake_core`: `kernels.add_patch` uses the
+  patch core of the `StepWake`. A march that goes on from a state with another `wake_core`
+  uses the stored inverse of the old value, with no message. Another `dt_s` gives a wrong time
+  (`steps_done * dt_s`). No caller does this today. This is an item for the Warp step and for
+  `advance` of stage 2c.
+- `StepInput` has no shape check: a direct caller of `step` with a `nu` that is not (6,) gets a
+  NumPy error, not a refusal. `march` checks `nu` before it calls `step`.
+- The other minors of the reviews, put to later:
+  - `tests/solver/test_step_wake.py` has no case for `patch_part` with no `patch_core_m`, for
+    a `patch_part` of a wrong shape and for `corners` with a wrong count of dimensions, and no
+    test asserts the `value` of the refusal data.
+  - The test of a march of no step from a given state does not assert that the state is the
+    same object, the geometry and the empty patch arrays.
+  - The test that `copy()` shares no array leaves out the two arrays of `inverse_key`.
+  - In `march`, the branch `junction is None` is not used (a march step always has a junction);
+    it is there for the type of `StepWake.junction`.
+  - In the README, the paragraph that Task 3 made again puts "+3.7" and "%" on two lines.
+  - `test_the_lean_is_in_the_text_of_the_gate_report` repeats a part of another test.
+  - The docstring of `_lean` does not say that the extended point is a value for the report,
+    not a node. No test holds "the two rows nearest to the hard point" for a strut with a
+    gentle bend below `KINK_RAD`: there the rows are not on one line, and another pair of rows
+    gives another point.
+- The list "Not in this plan" of 19.25 still holds.
+
+**Rulings of the controller in this run** (the ledger of the run,
+`~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/progress.md`):
+
+- P1: Task 3 finds the two places of test style by their content, not by a line number.
+- P2: a test that the plan gives as a comment or in words gets real assertions; a test with no
+  assertion is a defect.
+- P3: `lean_rad` is `atan2(|a x b|, a . b)`, not `arccos`.
+- P4: with no node row at the nearest hard point, the point of the lean is where the line
+  through the two rows nearest to it reaches a share of 0 (above).
