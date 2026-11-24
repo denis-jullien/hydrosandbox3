@@ -36,6 +36,7 @@ from hydrosandbox.errors import (
     InvalidGeometry,
     LooksLikeDegrees,
     MissingKeys,
+    NoDevice,
     UnitMismatch,
     UnknownKeys,
 )
@@ -89,6 +90,7 @@ __all__ = [
     "Mesh",
     "MeshPlan",
     "MissingKeys",
+    "NoDevice",
     "Part",
     "PartDeviation",
     "PartPlan",

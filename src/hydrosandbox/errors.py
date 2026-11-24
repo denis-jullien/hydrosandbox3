@@ -64,6 +64,11 @@ class InvalidDefinition(HsError):
     """A definition is not valid for a reason that no other kind names."""
 
 
+class NoDevice(HsError):
+    """The GPU engine cannot start: there is no CUDA device, or the name is not that of a CUDA
+    device. The message names `engine="reference"`, the engine that needs no GPU."""
+
+
 def _plain(value: object) -> object:
     """A copy of `value` made of `None`, `bool`, `int`, `float`, `str`, lists and dictionaries."""
     if value is None or isinstance(value, bool | str):

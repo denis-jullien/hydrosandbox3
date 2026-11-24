@@ -7,6 +7,7 @@ FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol
              "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware"}
 ALLOWED_THIRD_PARTY = {"numpy"}
 KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
+DEVICE = "hydrosandbox.solver.device"  # the GPU engine: its modules alone import warp
 
 # Paths from this file, so that the test reads the package from any working folder.
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -53,6 +54,8 @@ def test_core_imports_only_numpy_and_stdlib():
             top = name.partition(".")[0]
             if top == "OCP" and module == KERNEL and in_function:
                 continue
+            if top == "warp" and module.startswith(DEVICE + "."):
+                continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
                 bad.append(f"{path}: {name}")
@@ -65,6 +68,21 @@ def test_only_the_kernel_imports_ocp_and_only_inside_its_functions():
     assert found, "no module imports OCP"
     assert {module for module, _ in found} == {KERNEL}, found
     assert all(in_function for _, in_function in found), found
+
+
+def test_only_the_device_package_imports_warp():
+    found = {module for module, path in _modules()
+             for name, _, _ in _imports(module, path) if name.partition(".")[0] == "warp"}
+    assert found, "no module imports warp"
+    assert all(module.startswith(DEVICE + ".") for module in found), found
+
+
+def test_import_hydrosandbox_does_not_import_warp():
+    # Design 19.27, decision 2: `import hydrosandbox` does not start Warp.
+    import subprocess
+
+    code = "import sys, hydrosandbox; assert 'warp' not in sys.modules, 'warp imported'"
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 # Added in the fix wave: the direction of the imports (design §5) and no private name across modules.

@@ -13,6 +13,7 @@ cadquery-ocp-novtk = ">=8.0.1,<9"  # CAD kernel OCP (Apache-2.0), imported by hy
 pytest = ">=9"
 basedpyright = ">=1.40.2"
 ruff = ">=0.14"
+warp-lang = ">=1.19"           # the GPU engine (NVIDIA Warp, CUDA), imported by hydrosandbox/solver/device only
 
 [tasks]
 test = "pytest -q"
