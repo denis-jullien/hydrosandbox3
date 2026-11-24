@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 import numpy as np
 import pytest
-from helpers import AF, BODY_PART, lone_wing, reference, tee
+from helpers import AF, BODY_PART, TeeParts, lone_wing, reference, tee
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.gates import GateReport
@@ -309,3 +309,47 @@ def test_the_lean_is_in_the_text_of_the_gate_report():
 def test_junction_is_a_public_name():
     _, mesh = reference()
     assert hs.Junction is type(mesh.junctions[0])
+
+
+def _strut_on_foil(points):
+    """The flat T foil (NACA 0012, y = -0.4, 0 and 0.4 m at z = 0.45 m) with a strut through the
+    leading-edge `points` (x, y, z), NACA 0012 of chord 0.1 m; `hs.mesh_unchecked` of the default
+    plan (dt 5 ms, 6 m/s, range 4 to 10 m/s)."""
+    foil_af = hs.Airfoil.naca4("0012")
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, foil_af)
+                                          for y_m in (-0.4, 0.0, 0.4)))
+    strut = hs.Strut("strut", sections=tuple(hs.Section(point, 0.1, AF) for point in points))
+    vessel = hs.Vessel("tee", TeeParts(BODY_PART, foil, strut))
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    return hs.mesh_unchecked(vessel, plan)
+
+
+def test_a_strut_that_ends_at_its_first_section_leans_by_the_same_rule():
+    # The strut runs from the foil (z 0.45, y 1 mm) up to z 0: its junction end is end 0.
+    mesh = _strut_on_foil([(0.0, 0.001, 0.45), (0.0, 0.0, 0.0)])
+    (record,) = mesh.junctions
+    assert record.end == 0
+    assert record.moved_m == pytest.approx(0.001)
+    assert record.lean_rad == pytest.approx(math.atan2(0.001, 0.45), rel=1e-6)
+
+
+def test_a_strut_with_a_kink_leans_over_the_segment_between_the_kink_and_the_foot():
+    # The leading edge line turns by 45 degrees at the middle section (more than KINK_RAD), so
+    # that section is a hard point with a node row. The last segment goes 0.2 m back in x and
+    # 0.25 m in z from it; the foot at y = 1 mm moves 1 mm in y, at a right angle to the segment.
+    mesh = _strut_on_foil([(0.0, 0.0, 0.0), (0.2, 0.0, 0.2), (0.0, 0.001, 0.45)])
+    (record,) = mesh.junctions
+    assert record.end == 1
+    assert record.moved_m == pytest.approx(0.001)
+    assert record.lean_rad == pytest.approx(math.atan2(0.001, math.hypot(0.2, 0.25)), rel=1e-6)
+
+
+def test_a_strut_with_a_kink_at_end_0_leans_over_the_segment_between_the_kink_and_the_foot():
+    # The strut of the test before, in the other order: the foot is the first section and the
+    # hard point (the kink, with a node row) is on the side of the last rows.
+    mesh = _strut_on_foil([(0.0, 0.001, 0.45), (0.2, 0.0, 0.2), (0.0, 0.0, 0.0)])
+    (record,) = mesh.junctions
+    assert record.end == 0
+    assert record.moved_m == pytest.approx(0.001)
+    assert record.lean_rad == pytest.approx(math.atan2(0.001, math.hypot(0.2, 0.25)), rel=1e-6)
