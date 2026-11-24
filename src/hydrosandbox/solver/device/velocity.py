@@ -4,9 +4,11 @@ points (design 19.27). The kernels and the functions `segment` and `ring` are in
 
 `launch_matrix` is the twin of `kernels.assemble`, `launch_induced` the twin of
 `kernels.induced_velocity` with the core inputs of `kernels._ring_core` (the wake core of
-design 19.15 and the junction core of design 19.17, rule C). One thread for each matrix entry
-and one thread for each point; a thread sums the rings in their order, so each run gives the
-same bits.
+design 19.15 and the junction core of design 19.17, rule C). One thread for each matrix entry.
+The sum over the rings is split over several threads (design section 12): the rings are cut
+into `CHUNKS` fixed chunks, one thread for each (point, chunk) sums its rings in their order
+into an array of partial sums, and a second launch adds the partial sums of each point in the
+order of the chunks. The order of each sum is fixed, so each run gives the same bits.
 
 `CUTOFF_SINE` (9e-5) is the fp32 guard of decision 8; its docstring in `_velocity_kernels`
 gives the measurement that sets it.
@@ -21,7 +23,8 @@ import warp as wp
 
 from hydrosandbox.solver.device._velocity_kernels import (
     CUTOFF_SINE,
-    induced,
+    induced_chunks,
+    induced_total,
     influence,
     ring,
     segment,
@@ -29,8 +32,15 @@ from hydrosandbox.solver.device._velocity_kernels import (
 from hydrosandbox.solver.device.arrays import DeviceLayout
 from hydrosandbox.solver.device.geometry import StepGeometry
 
-__all__ = ["CUTOFF_SINE", "NO_POINT_CORE", "launch_induced", "launch_matrix", "ring",
-           "segment"]
+__all__ = ["CHUNKS", "CUTOFF_SINE", "NO_POINT_CORE", "launch_induced", "launch_matrix",
+           "partial_sums", "ring", "segment"]
+
+CHUNKS = 128
+"""The count of chunks of the rings in `launch_induced` (one thread for each point and chunk).
+The fastest of 16, 32, 64 and 128 on the RTX 5060 Ti (plan 2026-11-24-stage2b-warp-engine,
+task 2, ruling P8): p50 0.092 ms for 160 points and 1,920 wake rings (boat), 0.228 ms for 216
+points and 8,000 rings (a full MiniPOC wake buffer); one thread for each point gave 2.59 ms and
+10.9 ms."""
 
 NO_POINT_CORE = math.inf
 """The point radius of `launch_induced` for a point with no radius of its own: the radius of a
@@ -52,9 +62,17 @@ def launch_matrix(dl: DeviceLayout, geometry: StepGeometry, matrix: wp.array,
               outputs=[matrix])
 
 
+def partial_sums(points: int, device: Any) -> wp.array:
+    """A new array of the partial sums of `launch_induced` for `points` points: (points,
+    `CHUNKS`) vec3. The caller makes it at build and gives it to each launch (no allocation in
+    a captured graph); one array can serve each launch with that count of points, one launch at
+    a time."""
+    return wp.zeros((points, CHUNKS), dtype=wp.vec3, device=device)
+
+
 def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
                    corners: wp.array, gamma: wp.array, core: wp.array, ring_part: wp.array,
-                   count: int, out: wp.array, device: Any) -> None:
+                   count: int, out: wp.array, partial: wp.array, device: Any) -> None:
     """The twin of `kernels.induced_velocity` into `out` (P,) vec3: the velocity at `points`
     (P,) vec3 of the rings 0 to `count - 1` of `corners` (Q, 4) vec3 with the circulation
     `gamma` (Q,) fp32.
@@ -66,7 +84,9 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
 
     `count` is a fixed Python int (the size of the ring array, known at build; design 19.27,
     decision 4: a launch argument is not a device value). A ring that must give no velocity has
-    a circulation of 0 and finite corners."""
+    a circulation of 0 and finite corners. `partial` (P, `CHUNKS`) vec3: the partial sums
+    (`partial_sums`), written by the first launch and read by the second. Chunk c holds the
+    rings `c * chunk` to `(c + 1) * chunk - 1`, with `chunk = ceil(count / CHUNKS)`."""
     size = points.shape[0]
     if not 0 <= count <= corners.shape[0]:
         raise ValueError(f"launch_induced: count {count} is not in 0 to {corners.shape[0]}")
@@ -78,6 +98,12 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
         if array.shape[0] != size:
             raise ValueError(f"launch_induced: {name} has {array.shape[0]} values, not the "
                              f"{size} points")
-    wp.launch(induced, dim=size, device=device,
-              inputs=[points, point_part, point_core, corners, gamma, core, ring_part, count],
-              outputs=[out])
+    if partial.shape != (size, CHUNKS):
+        raise ValueError(f"launch_induced: partial has the shape {partial.shape}, not "
+                         f"{(size, CHUNKS)} (use partial_sums)")
+    chunk = max(1, -(-count // CHUNKS))
+    wp.launch(induced_chunks, dim=(size, CHUNKS), device=device,
+              inputs=[points, point_part, point_core, corners, gamma, core, ring_part, count,
+                      chunk],
+              outputs=[partial])
+    wp.launch(induced_total, dim=size, device=device, inputs=[partial], outputs=[out])

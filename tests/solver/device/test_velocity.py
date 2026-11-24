@@ -4,7 +4,13 @@ import warp as wp
 
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
-from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, launch_matrix
+from hydrosandbox.solver.device.velocity import (
+    CHUNKS,
+    NO_POINT_CORE,
+    launch_induced,
+    launch_matrix,
+    partial_sums,
+)
 from hydrosandbox.solver.reference import kernels
 from hydrosandbox.solver.reference.kernels import (
     bound_core,
@@ -20,13 +26,20 @@ WELDED = ("boat", "minipoc", "t_ahead_4412", "t_behind_4412")
 on the node line of a foil): 4.2e-6 m (boat), 3.7e-4 m (MiniPOC), 1.4e-5 m and 6.3e-5 m (the
 T shapes with the 4412 foil). With no core the velocity there is of the order of 1 / d."""
 
+NO_CORE_FAILS = {
+    # The band error of the no-core velocity at the middles, manoeuvre / stop (task 2).
+    "boat": "1.9e-3 / 1.9e-3 (the foot 4.2e-6 m from the foil line)",
+    "minipoc": "5.8e-5 / 4.1e-5 (3.7e-4 m)",
+    "t_ahead_4412": "6.3e-4 / 6.4e-4 (1.4e-5 m)",
+    "t_behind_4412": "7.9e-5 / 7.9e-5 (6.3e-5 m)",
+}
+
 NO_CORE_CRAFT = [
     pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=(
-        "band fails from the fp32 positions, not from the kernel: with no core, a middle of one "
-        "part 4e-6 to 4e-4 m from a bound line of another part; band error 1.9e-3 boat, 5.8e-5 "
-        "MiniPOC, 6.4e-4 and 7.9e-5 T 4412; the fp64 law on the fp32 positions gives the same "
-        "error, the kernel arithmetic 3.4e-6 at most. The loads use the junction core there "
-        "(test_the_velocity_with_a_point_radius).")))
+        f"ruling P6: no kernel band for the no-core velocity at the middles of a craft with a "
+        f"welded foot; band error {NO_CORE_FAILS[name]}, from the fp32 positions (the fp64 law "
+        f"on the fp32 positions gives the same error); the loads use the junction core there "
+        f"(test_the_velocity_with_a_point_radius)")))
     if name in WELDED else name
     for name in CRAFT
 ]
@@ -57,7 +70,7 @@ def run_induced(gpu, points, point_part, corners, gamma, ring_part, *, core=None
     launch_induced(points, ints(point_part, gpu), floats(radius, gpu), vec3s(corners, gpu),
                    floats(gamma, gpu), wp.array(np.asarray(core_m, dtype=np.float32),
                                                 dtype=wp.vec4, device=gpu),
-                   ints(ring_part, gpu), count, out, gpu)
+                   ints(ring_part, gpu), count, out, partial_sums(size, gpu), gpu)
     return out.numpy()
 
 
@@ -78,8 +91,8 @@ def test_the_matrix_is_the_twin_of_assemble(gpu, name, state):
 @pytest.mark.parametrize("state", STATES)
 def test_the_velocity_of_the_bound_rings_at_the_segment_middles(gpu, name, state):
     # No core. Each middle is on the line of its own segment (two rings share it): the device
-    # cuts that pair off as the reference does. On the `WELDED` craft the band fails (the
-    # reason of the mark); the junction core of the loads is in the next tests.
+    # cuts that pair off as the reference does. On the `WELDED` craft the band fails (ruling
+    # P6, the reason of the mark); the junction core of the loads is in the next tests.
     case = reference_states(name)[state]
     _, _, lay, _ = craft(name)
     geometry = run_geometry(gpu, name, case)
@@ -149,15 +162,32 @@ def test_the_velocity_with_a_point_radius(gpu, name, state):
 
 @pytest.mark.gpu
 def test_each_run_gives_the_same_bits(gpu):
+    # The chunked sum (more rings than chunks, so each point sums several chunks): two runs into
+    # the same arrays of partial sums and of results give the same bits; the second run writes
+    # each value again (no sum on the last values).
     case = reference_states("boat")["manoeuvre"]
     _, _, lay, _ = craft("boat")
     wake = case.phase.wake
     assert wake.core_m is not None and wake.part is not None
     wake_gamma = case.phase.row_gamma.reshape(-1)
-    points = case.phase.geometry.collocation
-    first, second = (run_induced(gpu, points, lay.ring_part, wake.corners, wake_gamma,
-                                 wake.part, core=wake.core_m) for _ in range(2))
-    assert np.array_equal(first, second)
+    count = len(wake_gamma)
+    assert count > 4 * CHUNKS
+    points = vec3s(case.phase.geometry.collocation, gpu)
+    size = points.shape[0]
+    arguments = (points, ints(lay.ring_part, gpu), floats(np.full(size, NO_POINT_CORE), gpu),
+                 vec3s(wake.corners, gpu), floats(wake_gamma, gpu),
+                 wp.array(np.asarray(wake.core_m, dtype=np.float32), dtype=wp.vec4, device=gpu),
+                 ints(wake.part, gpu), count)
+    out = wp.zeros(size, dtype=wp.vec3, device=gpu)
+    partial = partial_sums(size, gpu)
+    launch_induced(*arguments, out, partial, gpu)
+    first = out.numpy().copy()
+    assert np.any(first)
+    launch_induced(*arguments, out, partial, gpu)
+    assert np.array_equal(first, out.numpy())
+    fresh = wp.zeros(size, dtype=wp.vec3, device=gpu)
+    launch_induced(*arguments, fresh, partial_sums(size, gpu), gpu)
+    assert np.array_equal(first, fresh.numpy())
     assert np.array_equal(run_matrix(gpu, "boat", case), run_matrix(gpu, "boat", case))
 
 

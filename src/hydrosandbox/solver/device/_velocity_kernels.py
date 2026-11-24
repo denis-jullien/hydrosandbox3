@@ -20,17 +20,22 @@ CUTOFF_SINE = wp.constant(9.0e-5)
 """The fp32 cut-off of decision 8: a pair with a sine of `|r1 x r2| / (|r1| |r2|)` at or below
 this value gives no velocity. Numerical guard, no source.
 
-Measured on the seven craft and the two states of the device tests (plan
-2026-11-24-stage2b-warp-engine, task 2), with the sine in fp32 as this kernel computes it on the
-device positions, for the pairs (collocation point, bound ring), (segment middle, bound ring)
-and (both kinds of point, wake ring). The pairs that the reference cuts off have a sine of
-1.33e-5 at most (a segment middle on its own segment, MiniPOC: the fp32 middle is off the line
-by the round-off of its position). The pairs that the reference keeps with the foot of the point
-between the two ends have a sine of 6.1e-4 at least (a middle of the front foil 4.2e-6 m from a
-chordwise line of the strut, reference boat). `CUTOFF_SINE` is the geometric mean of the two
-values. The reference also keeps pairs on the extension of a segment line with a sine down to 0
-(collinear segments): there the velocity goes to 0 with the sine, and the pairs that this value
-cuts off give 2.5e-6 of the largest output value at most."""
+The rule (ruling P7 of plan 2026-11-24-stage2b-warp-engine): the pairs are split by the foot
+of the point on the line of the segment. With the foot between the two ends, the reference cuts
+off a pair on the line and keeps the others, and this value separates the two sets. With the
+foot on the extension of the segment, the velocity goes to 0 with the sine, and in fp32 the
+term `r0 . (r1 / |r1| - r2 / |r2|)` cancels: the pairs at or below this value are cut off, the
+reference keeps some of them (an fp32 sine down to 0, collinear segments).
+
+Measured on the seven craft and the two states of the device tests (task 2 of the plan), with
+the sine in fp32 as this kernel computes it on the device positions, for the pairs (collocation
+point, bound ring), (segment middle, bound ring) and (both kinds of point, wake ring). Foot
+between the ends: the pairs that the reference cuts off have a sine of 1.33e-5 at most (a
+segment middle on its own segment, MiniPOC: the fp32 middle is off the line by the round-off of
+its position); the pairs that it keeps have a sine of 6.1e-4 at least (a middle of the front
+foil 4.2e-6 m from a chordwise line of the strut, reference boat). `CUTOFF_SINE` is the
+geometric mean of the two values. Foot on the extension: the kept pairs that this value cuts
+off give 2.5e-6 of the largest output value at most."""
 
 FOUR_PI = wp.constant(4.0 * 3.141592653589793)
 """4 pi, the factor of Biot-Savart."""
@@ -103,7 +108,7 @@ def influence(
 
 
 @wp.kernel
-def induced(
+def induced_chunks(
     points: wp.array(dtype=wp.vec3),
     point_part: wp.array(dtype=wp.int32),
     point_core: wp.array(dtype=wp.float32),
@@ -112,24 +117,38 @@ def induced(
     core: wp.array(dtype=wp.vec4),
     ring_part: wp.array(dtype=wp.int32),
     count: int,
-    velocity: wp.array(dtype=wp.vec3),
+    chunk: int,
+    partial: wp.array2d(dtype=wp.vec3),
 ):
-    """One thread for each point: the velocity of the rings 0 to `count - 1` with circulation
-    `gamma`, summed in the order of the rings (`kernels.induced_velocity`).
+    """One thread for each (point i, chunk c): `partial[i, c]`, the velocity at point i of the
+    rings `c * chunk` to `min((c + 1) * chunk, count) - 1` with circulation `gamma`, summed in
+    the order of the rings (`kernels.induced_velocity`). A chunk past `count` gives 0.
 
     The core rule of `kernels._ring_core`: the radii of ring j at point i are `core[j]` when the
     part of the point is not the part of the ring, else 0; each radius is then the smaller of it
     and the radius of the point `point_core[i]`."""
-    i = wp.tid()
+    i, c = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
     p = points[i]
     part = point_part[i]
     limit = wp.vec4(point_core[i])
     total = wp.vec3(0.0)
-    for j in range(count):
+    first = c * chunk
+    last = wp.min(first + chunk, count)
+    for j in range(first, last):
         radius = wp.vec4(0.0)
         if ring_part[j] != part:
             # The stubs of Warp 1.19 have no `min` of two `vec4`; Warp has it (per component).
             radius = wp.min(core[j], limit)  # pyright: ignore[reportCallIssue, reportArgumentType]
         total += gamma[j] * ring(p, corners[j, 0], corners[j, 1], corners[j, 2], corners[j, 3],
                                  radius)
+    partial[i, c] = total
+
+
+@wp.kernel
+def induced_total(partial: wp.array2d(dtype=wp.vec3), velocity: wp.array(dtype=wp.vec3)):
+    """One thread for each point: the sum of its partial sums in the order of the chunks."""
+    i = wp.tid()
+    total = wp.vec3(0.0)
+    for c in range(partial.shape[1]):
+        total += partial[i, c]
     velocity[i] = total
