@@ -16,7 +16,7 @@ numerical guard with no source). The docstring of `CUTOFF_SINE` gives the measur
 
 import warp as wp
 
-CUTOFF_SINE = wp.constant(9.0e-5)
+CUTOFF_SINE = wp.constant(6.6e-5)
 """The fp32 cut-off of decision 8: a pair with a sine of `|r1 x r2| / (|r1| |r2|)` at or below
 this value gives no velocity. Numerical guard, no source.
 
@@ -33,21 +33,25 @@ them (an fp32 sine down to 0, collinear segments). Above this value `segment` us
 no cancellation on the extension; the fp32 cross product of two near parallel vectors still has
 a relative error of about 1e-7 / sine (1e-7 of 1 / (4 pi L) in value).
 
-Measured on the seven craft and the two states of the device tests (task 2 of the plan), with
-the sine in fp32 as this kernel computes it on the device positions, for the pairs (collocation
-point, bound ring), (segment middle, bound ring) and (both kinds of point, wake ring), the own
-pairs left out. Foot between the ends: the pairs that the reference cuts off have a sine of
-6.9e-7 at most (a middle of the rudder on an elevator line, boat; the T shapes with a flat
-foil 0); the pairs that it keeps have a sine of 6.1e-4 at least (a middle of the front foil
-4.2e-6 m from a chordwise line of the strut, boat). Before P9 the cut set held the own pairs,
-up to 1.33e-5 (MiniPOC), and this value is the geometric mean of 1.33e-5 and 6.1e-4; it is not
-changed. Foot on the extension: the cut pairs have a sine of 7.0e-6 at most, and the kept pairs
-that this value cuts off give 2.4e-6 of the largest output value at most.
+Measured on the seven craft and the two states of the device tests (tasks 2 and 4 of the
+plan), with the sine in fp32 as this kernel computes it on the device positions, for the pairs
+(collocation point, bound ring), (segment middle, bound ring), (both kinds of point, wake ring)
+and (both kinds of point, patch triangle of the device form, the triangles with no area too),
+the own pairs left out. The value is the geometric mean of the largest sine of a pair that the
+reference cuts off (7.04e-6: a middle of the MiniPOC on the extension of a collinear bound
+segment) and the smallest sine of a pair that it keeps with the foot between the ends (6.14e-4:
+a middle of the front foil 4.2e-6 m from a chordwise line of the strut, boat), 6.58e-5, so a
+factor 9.3 from each set. Foot between the ends: the cut pairs have a sine of 6.9e-7 at most for
+the bound rings (a middle of the rudder on an elevator line, boat; the T shapes with a flat foil
+0) and 3.7e-6 for the patch (a middle of a bound segment of the other part under a path piece
+on the same line, MiniPOC); the kept pairs of the patch have a sine of 6.4e-3 at least. Foot on
+the extension: the kept pairs that this value cuts off give 1.1e-6 of the largest output value
+at most. Before task 4 the value was 9.0e-5 (with the own pairs in the cut set, 1.33e-5).
 
 Validity: the guard protects the pairs that the reference cuts off between the ends and that are
 not own pairs, and the extension pairs. A real pair is cut when its sine `d (1 / x1 + 1 / x2)`
 (d: its distance to the line, x1 and x2: the distances of its foot to the ends) is below this
-value: the welded foot of the boat at 4.2e-6 m from a segment of 0.23 m in place of 33 mm would
+value: the welded foot of the boat at 4.2e-6 m from a segment of 0.32 m in place of 33 mm would
 be cut; with the junction core the value lost is proportional to d."""
 
 FOUR_PI = wp.constant(4.0 * 3.141592653589793)

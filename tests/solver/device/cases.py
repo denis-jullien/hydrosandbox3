@@ -19,6 +19,7 @@ that follows.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -42,6 +43,16 @@ from hydrosandbox.solver.device.geometry import (
     step_inputs,
     write_inputs,
 )
+from hydrosandbox.solver.device.junction import (
+    COMMON,
+    OWN,
+    PatchForm,
+    PatchTables,
+    StepPatch,
+    launch_patch,
+    patch_form,
+    step_patch,
+)
 from hydrosandbox.solver.device.wake import (
     WakeBuffer,
     WakeScratch,
@@ -51,6 +62,7 @@ from hydrosandbox.solver.device.wake import (
     wake_scratch,
 )
 from hydrosandbox.solver.layout import Geometry, Layout, layout
+from hydrosandbox.solver.reference.junction import SAME_POINT_M
 from hydrosandbox.solver.reference.kernels import add_patch, assemble, solve
 from hydrosandbox.solver.reference.loads import (
     Loads,
@@ -376,25 +388,32 @@ class WakeRun:
 
 
 def run_wake(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings | None = None,
-             capacity: int | None = None) -> WakeRun:
+             capacity: int | None = None, patch: bool = False) -> WakeRun:
     """The wake phase of the step of `case` on the device: the reference state before the step
-    in a wake buffer, the device geometry of the step, the reference start corners of the step
-    (`case.phase.junction.lead`; task 4 makes them on the device) and of the last step, then
-    `launch_wake`. `settings` (None: those of `craft`) give the wake length and the core;
-    `capacity` (None: `capacity_of(name)`, with the settings of `craft`)."""
+    in a wake buffer, the device geometry of the step, the start corners of the step and those
+    of the last step, then `launch_wake`. The start corners of the step: the reference
+    `case.phase.junction.lead`, or with `patch` those of `launch_patch` on the device (task 4).
+    `settings` (None: those of `craft`) give the wake length and the core; `capacity` (None:
+    `capacity_of(name)`, with the settings of `craft`)."""
     _, _, lay, base = craft(name)
     settings = base if settings is None else settings
     capacity = capacity_of(name) if capacity is None else capacity
     dl, inputs, geometry = phase_one(gpu, name, case.nu, case.angles, case.last_angles,
                                      case.time_s, case.first)
+    if patch:
+        form = patch_form(lay, gpu)
+        values = step_patch(dl, form, gpu)
+        launch_patch(dl, form, geometry, settings.wake_core, values, gpu)
+        lead = values.lead
+    else:
+        lead = vec3s(case.phase.junction.lead, gpu)
     before = case.before
     state = wake_of(gpu, lay, before.wake_rows, before.wake_row_gamma, capacity)
     out = wake_buffer(dl, capacity, gpu)
     scratch = wake_scratch(dl, capacity, gpu)
     last_lead = np.zeros((dl.strips, 2, 3)) if before.lead is None else before.lead
-    launch_wake(dl, inputs, geometry, vec3s(case.phase.junction.lead, gpu),
-                vec3s(last_lead, gpu), floats(case.last_gamma, gpu), state, out,
-                settings.wake_length_m, settings.wake_core, scratch, gpu)
+    launch_wake(dl, inputs, geometry, lead, vec3s(last_lead, gpu), floats(case.last_gamma, gpu),
+                state, out, settings.wake_length_m, settings.wake_core, scratch, gpu)
     return WakeRun(dl, inputs, geometry, out, scratch)
 
 
@@ -467,3 +486,138 @@ def march_on_device(gpu: Any, name: str, steps: int, *, settings: FlowSettings |
                     settings.wake_core, scratch, gpu)
         yield record, WakeRun(dl, inputs, geometry, out, scratch)
         state, out = out, state
+
+
+# The junction patch (task 4).
+
+def layout_and_settings(name: str) -> tuple[Layout, FlowSettings]:
+    """`(layout, settings)` of the craft `name` (`craft`)."""
+    _, _, lay, settings = craft(name)
+    return lay, settings
+
+
+def with_aft(lay: Layout, geometry: Geometry, aft: NDArray[np.float64]) -> Geometry:
+    """`geometry` with the aft corners `aft` (S, 2, 3) in corners 3 (side 0) and 2 (side 1) of
+    each trailing-edge ring, as `march_wake` puts them."""
+    corners = geometry.corners.copy()
+    corners[lay.te_ring, 2] = aft[:, 1]
+    corners[lay.te_ring, 3] = aft[:, 0]
+    corners.setflags(write=False)
+    return dataclasses.replace(geometry, corners=corners)
+
+
+def rest_geometry(lay: Layout) -> Geometry:
+    """The geometry of the form of the patch: zero joint angles, the aft corners on the
+    trailing-edge nodes (`march_wake` with `nu[0] <= 0`)."""
+    geometry = lay.geometry({})
+    return with_aft(lay, geometry, geometry.te_nodes)
+
+
+def step_geometry_of(lay: Layout, settings: FlowSettings, nu: NDArray[np.float64],
+                     angles: Mapping[Signal, float]) -> Geometry:
+    """The reference geometry of a step at `nu` and `angles`, with the aft corners of rule D
+    (`aft_corners`; the trailing-edge nodes when `nu[0] <= 0`), as `march_wake` makes it."""
+    moved = lay.geometry(angles)
+    if nu[0] > 0.0:
+        aft = aft_corners(moved, lay.te_ring, nu, settings.dt_s, settings.te_fraction)
+    else:
+        aft = moved.te_nodes.copy()
+    return with_aft(lay, moved, aft)
+
+
+@dataclass(frozen=True, eq=False)
+class FormValues:
+    """The values of a patch form at one geometry, in fp64 (`form_values`). S strips, P
+    triangles, W weighted segments of the form.
+
+    - `lead` (S, 2, 3); `corners` (P, 4, 3); `weights` (W,).
+    - `flipped`: True when a gap of a line has not the sign of the build (by more than
+      `junction.SAME_POINT_M`).
+    """
+
+    lead: NDArray[np.float64]
+    corners: NDArray[np.float64]
+    weights: NDArray[np.float64]
+    flipped: bool
+
+
+def form_values(lay: Layout, tables: PatchTables, geometry: Geometry) -> FormValues:
+    """The rule of the device kernels of `junction` in fp64 on the host: the values of the
+    patch form `tables` at `geometry` (with the aft corners of the step). The oracle of the
+    claim of decision 7 (the form holds each patch of `junction_wake`) and of the reference
+    positions of the form triangles."""
+    te_ring = lay.te_ring
+    aft = geometry.corners[te_ring][:, [3, 2]]
+    lines = len(tables.line_sign)
+    common = np.zeros((lines, 3))
+    direction = np.zeros((lines, 3))
+    flipped = False
+    for line in range(lines):
+        strip_a, side_a, strip_b, side_b = (int(v) for v in tables.line_sides[line])
+        sign = int(tables.line_sign[line])
+        t = geometry.te_nodes[strip_b, side_b] - geometry.corners[te_ring[strip_b], side_b]
+        t /= np.linalg.norm(t)
+        gap = float((aft[strip_a, side_a] - aft[strip_b, side_b]) @ t)
+        if sign == 0:
+            flipped |= abs(gap) > SAME_POINT_M
+        else:
+            flipped |= sign * gap < -SAME_POINT_M
+        far_a = gap > 0.0 or (gap == 0.0 and sign > 0)
+        common[line] = aft[strip_a, side_a] if far_a else aft[strip_b, side_b]
+        direction[line] = t
+    lead = aft.copy()
+    code = tables.lead_line
+    lead[code >= 0] = common[code[code >= 0]]
+
+    corners = np.zeros((len(tables.tri_strip), 4, 3))
+    for p, (line, strip, side, apex_code) in enumerate(zip(
+            tables.tri_line, tables.tri_strip, tables.tri_side, tables.tri_apex, strict=True)):
+        own = aft[strip, side]
+        t = direction[line]
+        apex = aft[strip, 1 - side] if apex_code < 0 else common[apex_code]
+        path = []
+        for code in tables.tri_path[p]:
+            if code == OWN:
+                path.append(own)
+            elif code == COMMON:
+                path.append(common[line])
+            else:
+                point = geometry.corners[code, tables.line_donor_side[line]]
+                path.append(point if (point - own) @ t > 0.0 else own)
+        first = (apex, path[0]) if side == 1 else (path[0], apex)
+        corners[p] = np.stack((*first, path[1], path[1]))
+
+    weights = np.zeros(len(tables.seg_index))
+    for w, (m, strip, side, runs_aft) in enumerate(zip(
+            tables.seg_index, tables.seg_strip, tables.seg_side, tables.seg_runs_aft,
+            strict=True)):
+        start, end = geometry.seg_start[m], geometry.seg_end[m]
+        front, along = (start, end - start) if runs_aft else (end, start - end)
+        ratio = float((aft[strip, side] - front) @ along) / float(along @ along)
+        weights[w] = (1.0 - min(max(ratio, 0.0), 1.0)) * tables.seg_sign[w]
+    return FormValues(lead=lead, corners=corners, weights=weights, flipped=flipped)
+
+
+@dataclass(frozen=True, eq=False)
+class PatchRun:
+    """The patch of one step on the device (`run_patch`)."""
+
+    dl: DeviceLayout
+    inputs: StepInputs
+    geometry: StepGeometry
+    form: PatchForm
+    patch: StepPatch
+
+
+def run_patch(gpu: Any, name: str, case: StepArrays, *, wake_core: float | None = None
+              ) -> PatchRun:
+    """The patch of the step of `case` on the device: the geometry phase, then `launch_patch`
+    with the form of the craft. `wake_core` (None: that of the settings of `craft`)."""
+    lay, settings = layout_and_settings(name)
+    factor = settings.wake_core if wake_core is None else wake_core
+    dl, inputs, geometry = phase_one(gpu, name, case.nu, case.angles, case.last_angles,
+                                     case.time_s, case.first)
+    form = patch_form(lay, gpu)
+    patch = step_patch(dl, form, gpu)
+    launch_patch(dl, form, geometry, factor, patch, gpu)
+    return PatchRun(dl, inputs, geometry, form, patch)

@@ -14,7 +14,7 @@ The own segments of a load point (ruling P9): at the segment middles against the
 `launch_induced` gets `DeviceLayout.seg_own_ring` and `seg_own_side`, and the two ring segments
 on which a middle lies give nothing, by their index.
 
-`CUTOFF_SINE` (9e-5) is the fp32 guard of decision 8; its docstring in `_velocity_kernels`
+`CUTOFF_SINE` (6.6e-5) is the fp32 guard of decision 8; its docstring in `_velocity_kernels`
 gives the measurement that sets it.
 """
 
