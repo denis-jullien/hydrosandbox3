@@ -1,0 +1,263 @@
+# pyright: reportInvalidTypeForm=false
+# A Warp kernel takes its array types as calls (`wp.array(dtype=wp.vec3)`), which the type check
+# does not accept in an annotation. This rule is off in the kernel files of the device package
+# only; `wake.py` holds the typed launch functions. The stubs of Warp 1.19 do not type `wp.tid()`
+# by its count: each `k, s = wp.tid()` has a line-level ignore.
+"""The Warp kernels of the wake phase of the step (`wake`): the twins of the wake part of
+`march_wake` (`wake_advance`, the shed, the cut), of `kernels.march_wake_core`, of
+`kernels.straight_wake` and `straight_wake_core`, and of the last part of `right_side`
+(design 19.27, decision 6). fp32.
+
+The wake buffer has K rows of S rings; ring `k * S + s` is row k, strip s; row 0 is the newest.
+`live[0]` is the count of live rows; a ring of a row that is not live has corners 0,
+circulation 0 and radii 0 (ruling P1 of plan 2026-11-24-stage2b-warp-engine), so a kernel
+that runs over all K * S rings gets no velocity from it.
+
+`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0) (`geometry.StepInputs`).
+"""
+
+import warp as wp
+
+from hydrosandbox.solver.device._geometry_kernels import body_onset
+
+
+@wp.func
+def advance(point: wp.vec3, nu: wp.array(dtype=wp.float32), dt_s: float) -> wp.vec3:
+    """`wake_advance` for one point: the point moved by `dt_s` times the onset of the body."""
+    return point + dt_s * body_onset(nu, point)
+
+
+@wp.kernel
+def wake_shift(
+    state_corners: wp.array2d(dtype=wp.vec3),
+    state_gamma: wp.array(dtype=wp.float32),
+    state_live: wp.array(dtype=wp.int32),
+    lead: wp.array2d(dtype=wp.vec3),
+    last_lead: wp.array2d(dtype=wp.vec3),
+    last_gamma: wp.array(dtype=wp.float32),
+    te_ring: wp.array(dtype=wp.int32),
+    nu: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+    corners: wp.array2d(dtype=wp.vec3),
+    gamma: wp.array(dtype=wp.float32),
+    live: wp.array(dtype=wp.int32),
+    flags: wp.array(dtype=wp.int32),
+):
+    """One thread for each ring (row k, strip s) of the output buffer: the live rows of the
+    state moved by one step (`wake_advance`), one row aft when the step sheds a row, and the new
+    row 0 (`march_wake`): corners `lead[s, 0]`, `lead[s, 1]`, then `last_lead[s, 1]` and
+    `last_lead[s, 0]` moved, circulation `last_gamma[te_ring[s]]`. The step sheds a row when
+    `nu[0] > 0` and it is not the first step. A ring with no source row gets zeros.
+
+    Thread (0, 0) writes the count of rows before the cut into `live[0]` (at most K) and
+    `flags[0]`: 1 when the state had K live rows and the step shed a row (the oldest row went).
+    """
+    k, s = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    strips = lead.shape[0]
+    rows = corners.shape[0] // strips
+    dt_s = scalars[0]
+    held = state_live[0]
+    shed = 0
+    if nu[0] > 0.0 and scalars[3] == 0.0:
+        shed = 1
+    c0 = wp.vec3(0.0)
+    c1 = wp.vec3(0.0)
+    c2 = wp.vec3(0.0)
+    c3 = wp.vec3(0.0)
+    value = 0.0
+    if shed == 1 and k == 0:
+        c0 = lead[s, 0]
+        c1 = lead[s, 1]
+        c2 = advance(last_lead[s, 1], nu, dt_s)
+        c3 = advance(last_lead[s, 0], nu, dt_s)
+        value = last_gamma[te_ring[s]]
+    else:
+        source = k - shed
+        if source < held:
+            old = source * strips + s
+            c0 = advance(state_corners[old, 0], nu, dt_s)
+            c1 = advance(state_corners[old, 1], nu, dt_s)
+            c2 = advance(state_corners[old, 2], nu, dt_s)
+            c3 = advance(state_corners[old, 3], nu, dt_s)
+            value = state_gamma[old]
+    ring = k * strips + s
+    corners[ring, 0] = c0
+    corners[ring, 1] = c1
+    corners[ring, 2] = c2
+    corners[ring, 3] = c3
+    gamma[ring] = value
+    if k == 0 and s == 0:
+        count = held + shed
+        full = 0
+        if count > rows:
+            count = rows
+            full = 1
+        live[0] = count
+        flags[0] = full
+
+
+@wp.kernel
+def row_distance(
+    corners: wp.array2d(dtype=wp.vec3),
+    te_nodes: wp.array2d(dtype=wp.vec3),
+    live: wp.array(dtype=wp.int32),
+    distance: wp.array(dtype=wp.float32),
+):
+    """One thread for each row k below `live[0]`: `distance[k]`, the smallest distance of its
+    leading corners 0 and 1 to the trailing-edge nodes of their strip, sides 0 and 1
+    (`march_wake`), over the strips in their order. A row at or past `live[0]` gets 0 (not
+    read)."""
+    k = wp.tid()
+    strips = te_nodes.shape[0]
+    near = 0.0
+    if k < live[0]:
+        near = wp.length(corners[k * strips, 0] - te_nodes[0, 0])
+        for s in range(strips):
+            ring = k * strips + s
+            near = wp.min(near, wp.length(corners[ring, 0] - te_nodes[s, 0]))
+            near = wp.min(near, wp.length(corners[ring, 1] - te_nodes[s, 1]))
+    distance[k] = near
+
+
+@wp.kernel
+def live_rows(
+    distance: wp.array(dtype=wp.float32),
+    wake_length_m: float,
+    live: wp.array(dtype=wp.int32),
+    flags: wp.array(dtype=wp.int32),
+):
+    """One thread: the cut of `march_wake`. The first row k below `live[0]` with `distance[k] >
+    wake_length_m` is far; it and the rows behind it are not live, so `live[0]` becomes k. The
+    rows are read in their order. `flags[1]`: 1 when there was a row and the cut leaves none
+    (the text "no wake" of the reference)."""
+    count = live[0]
+    found = count
+    for k in range(count):
+        if found == count and distance[k] > wake_length_m:
+            found = k
+    live[0] = found
+    no_wake = 0
+    if count > 0 and found == 0:
+        no_wake = 1
+    flags[1] = no_wake
+
+
+@wp.func
+def width(corners: wp.array2d(dtype=wp.vec3), ring: int) -> float:
+    """`kernels._width_and_length`: the width `|c1 - c0|` of a wake ring."""
+    return wp.length(corners[ring, 1] - corners[ring, 0])
+
+
+@wp.func
+def length(corners: wp.array2d(dtype=wp.vec3), ring: int) -> float:
+    """`kernels._width_and_length`: the length of a wake ring, the mean of `|c2 - c1|` and
+    `|c3 - c0|`."""
+    return 0.5 * (wp.length(corners[ring, 2] - corners[ring, 1])
+                  + wp.length(corners[ring, 3] - corners[ring, 0]))
+
+
+@wp.kernel
+def wake_radii(
+    strip_part: wp.array(dtype=wp.int32),
+    factor: float,
+    spanwise: int,
+    live: wp.array(dtype=wp.int32),
+    corners: wp.array2d(dtype=wp.vec3),
+    gamma: wp.array(dtype=wp.float32),
+    core: wp.array(dtype=wp.vec4),
+):
+    """One thread for each ring (row k, strip s): its core radii (design 19.15, items 4 to 6),
+    or zeros for its corners, circulation and radii when row k is not live (`live[0]`).
+
+    The trailing segments 1 and 3 (`kernels._trailing_core`): `factor / 2` times the width of
+    the ring, or the smaller of the widths of the two strips on the line when the two strips
+    are of one part. With `spanwise` 1 (`kernels.march_wake_core`): segment 0 of row k > 0 gets
+    `factor / 2` times the smaller length of rows k and k - 1 (row 0: 0); segment 2 of row k the
+    smaller length of rows k and k + 1, the last live row its own length. With `spanwise` 0
+    (`kernels.straight_wake_core`): segments 0 and 2 get 0."""
+    k, s = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    strips = strip_part.shape[0]
+    count = live[0]
+    ring = k * strips + s
+    if k >= count:
+        zero = wp.vec3(0.0)
+        corners[ring, 0] = zero
+        corners[ring, 1] = zero
+        corners[ring, 2] = zero
+        corners[ring, 3] = zero
+        gamma[ring] = 0.0
+        core[ring] = wp.vec4(0.0)
+    else:
+        half = 0.5 * factor
+        own = width(corners, ring)
+        # Warp 1.19 reads the second operand of `and` only when the first is true.
+        next_width = own
+        if s + 1 < strips and strip_part[s + 1] == strip_part[s]:
+            next_width = wp.min(own, width(corners, ring + 1))
+        last_width = own
+        if s > 0 and strip_part[s - 1] == strip_part[s]:
+            last_width = wp.min(own, width(corners, ring - 1))
+        front = 0.0
+        back = 0.0
+        if spanwise == 1:
+            along = length(corners, ring)
+            if k > 0:
+                front = half * wp.min(along, length(corners, ring - strips))
+            back = half * along
+            if k + 1 < count:
+                back = half * wp.min(along, length(corners, ring + strips))
+        core[ring] = wp.vec4(front, half * next_width, back, half * last_width)
+
+
+@wp.kernel
+def straight_row(
+    lead: wp.array2d(dtype=wp.vec3),
+    nu: wp.array(dtype=wp.float32),
+    length_m: float,
+    corners: wp.array2d(dtype=wp.vec3),
+    gamma: wp.array(dtype=wp.float32),
+    live: wp.array(dtype=wp.int32),
+    flags: wp.array(dtype=wp.int32),
+):
+    """One thread for each ring (row k, strip s): `kernels.straight_wake` in row 0, from the
+    start corners `lead[s]` along the onset of the body velocity, `-nu[:3]` as a unit vector,
+    over `length_m`: corners `lead[s, 0]`, `lead[s, 1]`, `lead[s, 1] + step`, `lead[s, 0] +
+    step`. Zeros in the other rows; circulation 0 (the circulation of the row is that of the
+    trailing-edge rings, known after the solve). Thread (0, 0): `live[0]` 1, the flags 0. A
+    zero velocity gives a step of 0 (a ring of no length); the reference refuses it."""
+    k, s = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    strips = lead.shape[0]
+    ring = k * strips + s
+    c0 = wp.vec3(0.0)
+    c1 = wp.vec3(0.0)
+    c2 = wp.vec3(0.0)
+    c3 = wp.vec3(0.0)
+    if k == 0:
+        step = wp.normalize(-wp.vec3(nu[0], nu[1], nu[2])) * length_m
+        c0 = lead[s, 0]
+        c1 = lead[s, 1]
+        c2 = c1 + step
+        c3 = c0 + step
+    corners[ring, 0] = c0
+    corners[ring, 1] = c1
+    corners[ring, 2] = c2
+    corners[ring, 3] = c3
+    gamma[ring] = 0.0
+    if k == 0 and s == 0:
+        live[0] = 1
+        flags[0] = 0
+        flags[1] = 0
+
+
+@wp.kernel
+def right(
+    onset: wp.array(dtype=wp.vec3),
+    normals_kinematic: wp.array(dtype=wp.vec3),
+    velocity: wp.array(dtype=wp.vec3),
+    normals: wp.array(dtype=wp.vec3),
+    out: wp.array(dtype=wp.float32),
+):
+    """One thread for each collocation point: `right_side`, `-(onset . normals_kinematic +
+    wake velocity . normals)`."""
+    i = wp.tid()
+    out[i] = -(wp.dot(onset[i], normals_kinematic[i]) + wp.dot(velocity[i], normals[i]))

@@ -20,7 +20,7 @@ that follows.
 from __future__ import annotations
 
 import functools
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,13 +33,22 @@ import hydrosandbox as hs
 from hydrosandbox.handles import Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.simulator import default_wake_length_m
-from hydrosandbox.solver.device.arrays import device_layout
+from hydrosandbox.solver.device.arrays import DeviceLayout, device_layout, floats, vec3s
 from hydrosandbox.solver.device.geometry import (
     StepGeometry,
+    StepInputs,
     launch_geometry,
     step_geometry,
     step_inputs,
     write_inputs,
+)
+from hydrosandbox.solver.device.wake import (
+    WakeBuffer,
+    WakeScratch,
+    launch_wake,
+    wake_buffer,
+    wake_capacity,
+    wake_scratch,
 )
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.kernels import add_patch, assemble, solve
@@ -289,15 +298,172 @@ def reference_states(name: str) -> dict[str, StepArrays]:
     return found
 
 
+def phase_one(gpu: Any, name: str, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+              last_angles: Mapping[Signal, float], time_s: float, first: bool
+              ) -> tuple[DeviceLayout, StepInputs, StepGeometry]:
+    """`(device layout, inputs, geometry)` of one step of the craft `name` on the device: the
+    inputs of the step (`write_inputs`), then the geometry phase (`launch_geometry`)."""
+    _, _, lay, settings = craft(name)
+    dl = device_layout(lay, gpu)
+    inputs = step_inputs(dl, gpu)
+    write_inputs(inputs, lay, nu, angles, last_angles, settings, time_s, first)
+    out = step_geometry(dl, gpu)
+    launch_geometry(dl, inputs, out, gpu)
+    return dl, inputs, out
+
+
 def run_geometry(gpu: Any, name: str, case: StepArrays, *, first: bool | None = None
                  ) -> StepGeometry:
     """The geometry phase of the step of `case` on the device (`write_inputs` and
     `launch_geometry`). `first`: the first-step flag (None: that of `case`)."""
-    _, _, lay, settings = craft(name)
-    dl = device_layout(lay, gpu)
-    inputs = step_inputs(dl, gpu)
     flag = case.first if first is None else first
-    write_inputs(inputs, lay, case.nu, case.angles, case.last_angles, settings, case.time_s, flag)
-    out = step_geometry(dl, gpu)
-    launch_geometry(dl, inputs, out, gpu)
+    return phase_one(gpu, name, case.nu, case.angles, case.last_angles, case.time_s, flag)[2]
+
+
+# The wake on the device (task 3).
+
+def capacity_of(name: str, settings: FlowSettings | None = None) -> int:
+    """The row count of the wake buffer of the craft `name`: `wake_capacity` with the low speed
+    of its mesh plan, with `settings` (None: those of `craft`)."""
+    _, mesh, _, base = craft(name)
+    return wake_capacity(base if settings is None else settings, mesh.plan.speed_range_ms[0])
+
+
+def wake_of(gpu: Any, lay: Layout, rows: NDArray[np.float64], row_gamma: NDArray[np.float64],
+            capacity: int) -> WakeBuffer:
+    """A new wake buffer of `capacity` rows with the reference rows `rows` (N, S, 4, 3) and
+    their circulation `row_gamma` (N, S) in its first N rows (cast to fp32); the other rows
+    hold zeros. The radii are 0 (`launch_wake` makes them)."""
+    dl = device_layout(lay, gpu)
+    out = wake_buffer(dl, capacity, gpu)
+    count, strips = row_gamma.shape
+    corners = np.zeros((capacity, strips, 4, 3))
+    corners[:count] = rows
+    gamma = np.zeros((capacity, strips))
+    gamma[:count] = row_gamma
+    out.corners.assign(np.asarray(corners.reshape(-1, 4, 3), dtype=np.float32))
+    out.gamma.assign(np.asarray(gamma.reshape(-1), dtype=np.float32))
+    out.live.assign(np.array([count], dtype=np.int32))
     return out
+
+
+def rows_of(wake: WakeBuffer, live: int) -> NDArray[np.float32]:
+    """The corners (live, S, 4, 3) of the first `live` rows of `wake`."""
+    corners = np.asarray(wake.corners.numpy(), dtype=np.float32)
+    return corners.reshape(wake.capacity, wake.strips, 4, 3)[:live]
+
+
+def gamma_of(wake: WakeBuffer, live: int) -> NDArray[np.float32]:
+    """The circulation (live, S) of the first `live` rows of `wake`."""
+    gamma = np.asarray(wake.gamma.numpy(), dtype=np.float32)
+    return gamma.reshape(wake.capacity, -1)[:live]
+
+
+def core_of(wake: WakeBuffer, live: int) -> NDArray[np.float32]:
+    """The core radii (live * S, 4) of the rings of the first `live` rows of `wake`."""
+    return np.asarray(wake.core.numpy(), dtype=np.float32)[: live * wake.strips]
+
+
+@dataclass(frozen=True, eq=False)
+class WakeRun:
+    """One step of the wake phase on the device (`run_wake`, `march_on_device`)."""
+
+    dl: DeviceLayout
+    inputs: StepInputs
+    geometry: StepGeometry
+    wake: WakeBuffer
+    scratch: WakeScratch
+
+
+def run_wake(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings | None = None,
+             capacity: int | None = None) -> WakeRun:
+    """The wake phase of the step of `case` on the device: the reference state before the step
+    in a wake buffer, the device geometry of the step, the reference start corners of the step
+    (`case.phase.junction.lead`; task 4 makes them on the device) and of the last step, then
+    `launch_wake`. `settings` (None: those of `craft`) give the wake length and the core;
+    `capacity` (None: `capacity_of(name)`, with the settings of `craft`)."""
+    _, _, lay, base = craft(name)
+    settings = base if settings is None else settings
+    capacity = capacity_of(name) if capacity is None else capacity
+    dl, inputs, geometry = phase_one(gpu, name, case.nu, case.angles, case.last_angles,
+                                     case.time_s, case.first)
+    before = case.before
+    state = wake_of(gpu, lay, before.wake_rows, before.wake_row_gamma, capacity)
+    out = wake_buffer(dl, capacity, gpu)
+    scratch = wake_scratch(dl, capacity, gpu)
+    last_lead = np.zeros((dl.strips, 2, 3)) if before.lead is None else before.lead
+    launch_wake(dl, inputs, geometry, vec3s(case.phase.junction.lead, gpu),
+                vec3s(last_lead, gpu), floats(case.last_gamma, gpu), state, out,
+                settings.wake_length_m, settings.wake_core, scratch, gpu)
+    return WakeRun(dl, inputs, geometry, out, scratch)
+
+
+@dataclass(frozen=True, eq=False)
+class MarchStep:
+    """One step of a reference march (`reference_march`), in fp64. R rings, S strips.
+
+    - `nu` (6,), `angles`, `last_angles`, `time_s`, `first`: the inputs of the step.
+    - `last_lead` (S, 2, 3) or None (first step), `last_gamma` (R,): the start corners and the
+      circulation of the last step (the state before the step).
+    - `lead` (S, 2, 3): the start corners of the step (`JunctionWake.lead`).
+    - `rows` (N, S, 4, 3), `row_gamma` (N, S), `core` (N * S, 4): the wake rows after the step,
+      their circulation and their core radii (`march_wake`).
+    """
+
+    nu: NDArray[np.float64]
+    angles: Mapping[Signal, float]
+    last_angles: Mapping[Signal, float]
+    time_s: float
+    first: bool
+    last_lead: NDArray[np.float64] | None
+    last_gamma: NDArray[np.float64]
+    lead: NDArray[np.float64]
+    rows: NDArray[np.float64]
+    row_gamma: NDArray[np.float64]
+    core: NDArray[np.float64]
+
+
+@functools.cache
+def reference_march(name: str, steps: int) -> tuple[MarchStep, ...]:
+    """The first `steps` steps of the manoeuvre of `motion` on the reference (`step.step`) of
+    the craft `name`, with the settings of `craft`."""
+    _, _, lay, settings = craft(name)
+    state = FlowState.start(lay)
+    found: list[MarchStep] = []
+    for n in range(steps):
+        nu, angles = motion(lay, n * settings.dt_s, stop=False)
+        _, last_angles = motion(lay, (n - 1) * settings.dt_s, stop=False)
+        last_lead, last_gamma = state.lead, state.gamma
+        output = step(lay, settings, state, StepInput(nu, angles))
+        assert isinstance(output, StepOutput), output
+        assert state.lead is not None and output.wake.core_m is not None
+        found.append(MarchStep(
+            nu=nu, angles=angles, last_angles=last_angles, time_s=output.time_s, first=n == 0,
+            last_lead=last_lead, last_gamma=last_gamma, lead=state.lead, rows=state.wake_rows,
+            row_gamma=state.wake_row_gamma, core=output.wake.core_m))
+    return tuple(found)
+
+
+def march_on_device(gpu: Any, name: str, steps: int, *, settings: FlowSettings | None = None,
+                    capacity: int | None = None) -> Iterator[tuple[MarchStep, WakeRun]]:
+    """The wake phase of the steps of `reference_march(name, steps)` on the device, one after
+    the other: the rows stay on the device from step to step (two buffers, the output of a step
+    is the state of the next); the inputs, the start corners and the circulation of the last
+    step come from the reference step. Gives each reference step with the device run after
+    it. `settings`, `capacity`: as `run_wake`."""
+    _, _, lay, base = craft(name)
+    settings = base if settings is None else settings
+    capacity = capacity_of(name) if capacity is None else capacity
+    dl = device_layout(lay, gpu)
+    state, out = wake_buffer(dl, capacity, gpu), wake_buffer(dl, capacity, gpu)
+    scratch = wake_scratch(dl, capacity, gpu)
+    no_lead = np.zeros((dl.strips, 2, 3))
+    for record in reference_march(name, steps):
+        _, inputs, geometry = phase_one(gpu, name, record.nu, record.angles, record.last_angles,
+                                        record.time_s, record.first)
+        last_lead = no_lead if record.last_lead is None else record.last_lead
+        launch_wake(dl, inputs, geometry, vec3s(record.lead, gpu), vec3s(last_lead, gpu),
+                    floats(record.last_gamma, gpu), state, out, settings.wake_length_m,
+                    settings.wake_core, scratch, gpu)
+        yield record, WakeRun(dl, inputs, geometry, out, scratch)
+        state, out = out, state
