@@ -53,6 +53,7 @@ from hydrosandbox.solver.device.junction import (
     patch_form,
     step_patch,
 )
+from hydrosandbox.solver.device.loads import StepLoads, launch_loads, step_loads
 from hydrosandbox.solver.device.wake import (
     WakeBuffer,
     WakeScratch,
@@ -84,6 +85,7 @@ from hydrosandbox.solver.reference.step import (
     right_side,
     step,
 )
+from hydrosandbox.solver.reference.wake import StepWake
 
 ROOT = Path(__file__).resolve().parents[3]
 """The root of the repository (this file is `tests/solver/device/cases.py`)."""
@@ -378,13 +380,16 @@ def core_of(wake: WakeBuffer, live: int) -> NDArray[np.float32]:
 
 @dataclass(frozen=True, eq=False)
 class WakeRun:
-    """One step of the wake phase on the device (`run_wake`, `march_on_device`)."""
+    """One step of the wake phase on the device (`run_wake`, `march_on_device`). `form` and
+    `patch`: the patch of the step when `run_wake` made it on the device, else None."""
 
     dl: DeviceLayout
     inputs: StepInputs
     geometry: StepGeometry
     wake: WakeBuffer
     scratch: WakeScratch
+    form: PatchForm | None = None
+    patch: StepPatch | None = None
 
 
 def run_wake(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings | None = None,
@@ -400,6 +405,7 @@ def run_wake(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings | 
     capacity = capacity_of(name) if capacity is None else capacity
     dl, inputs, geometry = phase_one(gpu, name, case.nu, case.angles, case.last_angles,
                                      case.time_s, case.first)
+    form = values = None
     if patch:
         form = patch_form(lay, gpu)
         values = step_patch(dl, form, gpu)
@@ -414,7 +420,7 @@ def run_wake(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings | 
     last_lead = np.zeros((dl.strips, 2, 3)) if before.lead is None else before.lead
     launch_wake(dl, inputs, geometry, lead, vec3s(last_lead, gpu), floats(case.last_gamma, gpu),
                 state, out, settings.wake_length_m, settings.wake_core, scratch, gpu)
-    return WakeRun(dl, inputs, geometry, out, scratch)
+    return WakeRun(dl, inputs, geometry, out, scratch, form, values)
 
 
 @dataclass(frozen=True, eq=False)
@@ -705,3 +711,61 @@ def harsh_run(name: str) -> tuple[HarshSystem, ...]:
         gamma = np.array(output.gamma)  # a copy: `output.gamma` can be an array of the state
         found.append(HarshSystem(surge=surge, matrix=matrix, right=matrix @ gamma, gamma=gamma))
     return tuple(found)
+
+
+# The loads (task 6).
+
+@dataclass(frozen=True, eq=False)
+class LoadsRun:
+    """The loads of one step on the device (`run_loads`): the wake run of the step (with the
+    device patch) and the loads."""
+
+    run: WakeRun
+    loads: StepLoads
+
+
+def run_loads(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings | None = None,
+              gamma_rate: NDArray[np.float64] | None = None) -> LoadsRun:
+    """The loads of the step of `case` on the device: the geometry, the patch and the wake of
+    the step on the device (`run_wake` with the device patch), then `launch_loads` with the
+    reference circulation `case.gamma` and the rate `gamma_rate` (None: `case.gamma_rate`),
+    cast to fp32. `settings` (None: those of `craft`) give the wake core, the junction core
+    (`wake_core`, as `step.step`) and the density."""
+    _, _, _, base = craft(name)
+    settings = base if settings is None else settings
+    run = run_wake(gpu, name, case, settings=settings, patch=True)
+    assert run.form is not None and run.patch is not None
+    out = step_loads(run.dl, run.form, gpu)
+    rate = case.gamma_rate if gamma_rate is None else gamma_rate
+    launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, floats(case.gamma, gpu),
+                 floats(rate, gpu), settings.density_kgm3, settings.wake_core, out, gpu)
+    return LoadsRun(run, out)
+
+
+def reference_loads(name: str, case: StepArrays, *, wake_core: float | None = None,
+                    gamma_rate: NDArray[np.float64] | None = None
+                    ) -> tuple[NDArray[np.float64], Loads]:
+    """`(velocity at the segment middles (M, 3), Loads)` of the reference for the step of
+    `case`, with the circulation `case.gamma` and the rate `gamma_rate` (None:
+    `case.gamma_rate`). `wake_core` (None: that of `craft`): 0 gives the wake, the patch and the
+    bound rings with no core (`StepWake` with no radii, `junction_core` 0); else the wake of the
+    step as `march_wake` made it with the core of `craft`."""
+    _, _, lay, settings = craft(name)
+    factor = settings.wake_core if wake_core is None else wake_core
+    wake = case.phase.wake
+    if factor == 0.0:
+        wake = StepWake(wake.corners, junction=wake.junction)
+    else:
+        assert factor == settings.wake_core, "the reference states have the core of craft()"
+    geometry = case.phase.geometry
+    wake_gamma = case.phase.row_gamma.reshape(-1)
+    rate = case.gamma_rate if gamma_rate is None else gamma_rate
+    velocity = case.middle_onset + _induced(lay, geometry, case.middle, case.gamma, wake,
+                                            wake_gamma, factor)
+    if wake.junction is not None and wake.patched:
+        velocity += _from_patch(lay, case.middle, case.gamma, wake.junction, wake)
+    velocity -= case.middle_velocity
+    found = loads(lay, geometry, case.gamma, rate, case.middle_onset, wake, wake_gamma,
+                  settings.density_kgm3, middle_velocity=case.middle_velocity,
+                  junction_core=factor)
+    return velocity, found
