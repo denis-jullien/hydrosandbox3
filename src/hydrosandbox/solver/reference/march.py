@@ -142,6 +142,12 @@ def march(
     before it, and `health` gets the texts of that step, the fault text last (`"step <n>: fault,
     ..."`). The state is then the state after the last step done.
 
+    A given `state` must come from `layout` (not checked). The state does not keep the settings:
+    the time of a step is `steps_done * settings.dt_s`, so a march with another `dt_s` than the
+    steps before it gives times that are not the time that went by. A change of `wake_core`
+    makes the stored inverse again; a change of `te_fraction` or `dt_s` does so through the
+    aft-corner offsets (`FlowState`).
+
     Refused (`InvalidDefinition`, owner `march`): `nu` that is not (N, 6), `angles` with a
     length other than N. The settings are checked by `FlowSettings`.
     """

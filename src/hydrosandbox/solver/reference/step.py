@@ -16,8 +16,9 @@ One step has six phases, in this order (the phase table of `reference/__init__.p
    Eq. 13.142); rows that are too far are dropped.
 3. `assemble`: the influence matrix of the bound rings with the new aft corners (`katz1991` Eq.
    13.143a), with the patch triangles of the junctions (`kernels.add_patch`), and its inverse.
-   Used again when no joint angle and no aft corner changed. The aft corners are on the node
-   lines, so the chordwise bound segments of the last row are on the sides of their rings as
+   Used again while the joint angles, the aft corners and `wake_core` do not change (the core
+   radii of the patch come from `wake_core`). The aft corners are on the node lines, so the
+   chordwise bound segments of the last row are on the sides of their rings as
    `Layout.geometry` makes them.
 4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
 5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
@@ -211,11 +212,20 @@ class FlowState:
     - `moved`: the geometry of the last step done, before the aft corners, or None.
     - `flap` (F,): the flap angles of the last step done; zeros at the start.
     - `inverse` (R, R) and `inverse_key`, or None and None: the stored inverse of the matrix and
-      its key, the joint angles and the aft-corner offsets (S, 2, 3) of the step that made it.
+      its key, the joint angles, the aft-corner offsets (S, 2, 3) and the `wake_core` of the
+      step that made it. A step with another key makes the matrix and the inverse again.
     - `no_wake_said`: True when the health text "no wake" was given for this state.
 
     `step` writes the state only when a step is done, and puts new arrays in it: it does not
     write an array of the state in place. The arrays are read-only.
+
+    A state goes on only with the layout that made it. `step` does not check this: a state of
+    another layout with the same shapes gives values with no message. The state does not keep
+    the settings. The time of a step is `steps_done * dt_s`, so a step with another `dt_s` than
+    the steps before it gives a time that is not the time that went by. A change of `wake_core`
+    makes the inverse again (it is in the key). A change of `te_fraction` or `dt_s` changes the
+    aft-corner offsets when the trailing edge moves along its node line (`aft_corners`), and
+    then the inverse is made again too.
     """
 
     steps_done: int
@@ -226,7 +236,7 @@ class FlowState:
     moved: Geometry | None
     flap: NDArray[np.float64]
     inverse: NDArray[np.float64] | None
-    inverse_key: tuple[NDArray[np.float64], NDArray[np.float64]] | None
+    inverse_key: tuple[NDArray[np.float64], NDArray[np.float64], float] | None
     no_wake_said: bool
 
     @classmethod
@@ -260,7 +270,8 @@ class FlowState:
             inverse=None if self.inverse is None else _copied(self.inverse),
             inverse_key=(
                 None if self.inverse_key is None
-                else (_copied(self.inverse_key[0]), _copied(self.inverse_key[1]))
+                else (_copied(self.inverse_key[0]), _copied(self.inverse_key[1]),
+                      self.inverse_key[2])
             ),
             no_wake_said=self.no_wake_said,
         )
@@ -278,7 +289,8 @@ class StepOutput:
       trailing-edge ring of their strip at this step.
     - `health`: the health texts of the step, with no step number.
 
-    `gamma`, `wake_gamma` can be arrays of the state: they are read-only.
+    The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
+    `patch_gamma` is a copy.
     """
 
     time_s: float
@@ -536,6 +548,11 @@ def step(
     circulation, `gamma`, `lead`, `moved`, `flap`, the inverse and its key when the step made
     them again, `no_wake_said`. Then it returns `StepOutput`.
 
+    The stored inverse is used again when the joint angles, the aft-corner offsets and
+    `settings.wake_core` are those of its key (`FlowState`). `state` must come from `layout`
+    (not checked), and the time is `steps_done * settings.dt_s`: a step with another `dt_s`
+    than the steps before it gives a time that is not the time that went by.
+
     A fault writes nothing in `state` and returns `StepFault`, with the health texts of the step
     and the fault text last: `"fault, not a number in <what>"` for a value that is not finite in
     `nu`, in an angle, in `gamma` or in the loads (`nu`, `angles`, `gamma`, `the loads`), and
@@ -580,12 +597,15 @@ def step(
 
     # 3. assemble
     joints = np.array([float(angles.get(s, 0.0)) for s in layout.joint_signals])
-    # The key of the inverse: the joint angles and the aft-corner offsets. The patch of the
-    # junctions and its core radii are functions of the geometry of the step, so of the same
-    # inputs: the key stays right with the patch in the matrix.
+    # The key of the inverse: the joint angles, the aft-corner offsets and `wake_core`. The
+    # matrix holds the bound rings and the patch triangles of the junctions with their core
+    # radii. The geometry of the step and the patch come from the joint angles and the aft
+    # corners; the patch core radii come from `settings.wake_core` (`kernels.patch_core`). A state
+    # can go on with other settings, so `wake_core` is in the key.
     inverse, key = state.inverse, state.inverse_key
     if inverse is None or key is None or not (
         np.array_equal(joints, key[0]) and np.array_equal(phase.offset, key[1])
+        and settings.wake_core == key[2]
     ):
         matrix = assemble(step_geometry.collocation, step_geometry.normals, step_geometry.corners)
         add_patch(matrix, step_geometry, te_ring, wake, point_part=layout.ring_part)
@@ -593,7 +613,7 @@ def step(
             inverse = np.linalg.inv(matrix)
         except np.linalg.LinAlgError:
             return StepFault(time_s, (*health, "fault, singular matrix"))
-        key = (joints, phase.offset)
+        key = (joints, phase.offset, settings.wake_core)
 
     # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
     right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part)
@@ -621,7 +641,7 @@ def step(
     state.moved = moved
     state.flap = _frozen(flap)
     state.inverse = _frozen(inverse)
-    state.inverse_key = (_frozen(key[0]), _frozen(key[1]))
+    state.inverse_key = (_frozen(key[0]), _frozen(key[1]), key[2])
     state.no_wake_said = phase.no_wake_said
     return StepOutput(
         time_s=time_s,
@@ -630,6 +650,6 @@ def step(
         geometry=step_geometry,
         wake=wake,
         wake_gamma=_frozen(wake_gamma),
-        patch_gamma=gamma[te_ring[phase.junction.patch_strip]],
+        patch_gamma=_frozen(gamma[te_ring[phase.junction.patch_strip]]),
         health=tuple(health),
     )

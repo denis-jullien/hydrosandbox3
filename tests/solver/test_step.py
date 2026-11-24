@@ -179,6 +179,59 @@ def test_a_fault_in_the_loads_leaves_the_state_as_it_was(monkeypatch):
     assert np.array_equal(state.wake_rows.reshape(-1, 4, 3), whole.wake_corners)
 
 
+def test_another_wake_core_makes_the_inverse_again():
+    # With a junction patch the matrix holds the patch core radii, which come from `wake_core`.
+    # A state that goes on with another `wake_core` must not use the stored inverse: the step
+    # gives the values of the same step from a state with no stored inverse.
+    nu = np.array([6.0, 0.5, 0.2, 0.0, 0.0, 0.0])
+    other = dataclasses.replace(SETTINGS, wake_core=2.0)
+    state = FlowState.start(LAY)
+    for _ in range(5):
+        step(LAY, SETTINGS, state, StepInput(nu, {}))
+    fresh = state.copy()
+    fresh.inverse = fresh.inverse_key = None
+    kept = step(LAY, other, state, StepInput(nu, {}))
+    made = step(LAY, other, fresh, StepInput(nu, {}))
+    assert isinstance(kept, StepOutput) and isinstance(made, StepOutput)
+    assert np.array_equal(kept.gamma, made.gamma)
+    assert np.array_equal(kept.loads.part_wrench, made.loads.part_wrench)
+    assert state.inverse_key is not None and state.inverse_key[2] == 2.0
+    assert state.inverse is not None and fresh.inverse is not None
+    assert np.array_equal(state.inverse, fresh.inverse)
+
+
+def test_the_inverse_is_used_again_while_its_key_stays(monkeypatch):
+    # Constant nu and angles: the joint angles, the aft-corner offsets and `wake_core` stay, so
+    # only the first step and the first step with another `wake_core` assemble the matrix.
+    step_module = importlib.import_module("hydrosandbox.solver.reference.step")
+    real, made = step_module.assemble, []
+
+    def counted(*args):
+        made.append(1)
+        return real(*args)
+
+    monkeypatch.setattr(step_module, "assemble", counted)
+    nu = np.array([6.0, 0.5, 0.2, 0.0, 0.0, 0.0])
+    state = FlowState.start(LAY)
+    for _ in range(4):
+        step(LAY, SETTINGS, state, StepInput(nu, {}))
+    assert made == [1]
+    other = dataclasses.replace(SETTINGS, wake_core=2.0)
+    for _ in range(3):
+        step(LAY, other, state, StepInput(nu, {}))
+    assert made == [1, 1]
+
+
+def test_the_arrays_of_a_step_output_are_read_only():
+    state = FlowState.start(LAY)
+    for n, nu in enumerate(_nu(3)):
+        out = step(LAY, SETTINGS, state, StepInput(nu, {}))
+        assert isinstance(out, StepOutput)
+        assert out.patch_gamma.shape[0] > 0, n
+        for name in ("gamma", "wake_gamma", "patch_gamma"):
+            assert not getattr(out, name).flags.writeable, (n, name)
+
+
 def test_a_fault_in_a_march_from_a_state_gives_the_absolute_step_number():
     nu = _nu(8)
     first = march(LAY, MarchInput(nu[:5], ({},) * 5, None), SETTINGS)
@@ -197,6 +250,11 @@ def test_a_copy_shares_no_array_and_keeps_its_values():
     kept = state.copy()
     for name in ("wake_rows", "wake_row_gamma", "gamma", "lead", "flap", "inverse"):
         assert not np.shares_memory(getattr(state, name), getattr(kept, name)), name
+    assert state.inverse_key is not None and kept.inverse_key is not None
+    for index in (0, 1):                                    # the joint angles, the offsets
+        assert not np.shares_memory(state.inverse_key[index], kept.inverse_key[index]), index
+        assert np.array_equal(state.inverse_key[index], kept.inverse_key[index]), index
+    assert kept.inverse_key[2] == state.inverse_key[2] == SETTINGS.wake_core
     rest = MarchInput(nu[6:], ({},) * 6, None)
     a = march(LAY, rest, SETTINGS, state=state)
     assert kept.steps_done == 6

@@ -74,8 +74,9 @@ class StepWake:
         )
         if self.patched and core_m is not None and patch_core_m is None:
             raise _refused(
-                "a junction with a patch and a wake core but no patch_core_m; the loads put the "
-                "core of the wake on the patch: give patch_core_m (kernels.patch_core)",
+                "a junction with a patch and a wake core but no patch_core_m; the matrix and the "
+                "loads put the core of the wake on the patch: give patch_core_m "
+                "(kernels.patch_core)",
                 "patch_core_m", None,
             )
         object.__setattr__(self, "patch_core_m", patch_core_m)
