@@ -4030,5 +4030,5 @@ particle wake and the image.
 (9.3, 9.4). The free surface and the image. The public `state` and `advance`, the rigid body
 (stage 2c). `trim` and `linearize`. The thick tier. A record of the validation made with the
 GPU engine (item 14 compares the two engines; the bands of stage 2a stay on the reference). A
-Warp twin of `loads.free_stream_force` (a diagnostic of the record). The remedy for the junction trailing
-line of 19.25.
+Warp twin of `loads.free_stream_force` (a diagnostic of the record). The remedy for the
+junction trailing line of 19.25.
