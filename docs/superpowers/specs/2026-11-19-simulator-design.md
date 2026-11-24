@@ -3503,9 +3503,12 @@ mappings as tuples of pairs, one identity of the code in `made_by`, and the page
 The plan `docs/superpowers/plans/2026-11-24-stage2b-step.md` built 19.25 in four tasks on the
 branch `stage2b-step`: the wake record and `loads` with arrays (`0449b1c`), the step function
 and the state record (`9c35aab`), the lean of a welded end and the small corrections (`b04e52b`,
-fix round `eee5a49`), and the results (this section). Sections 19.1 to 19.25 are not changed;
-this section gives each place where the build differs from 19.25. The scripts and logs of the
-last task are in `~/claude-scratch/2026-11-24/stage2b-step-sdd/task4/` (not in the repository).
+fix round `eee5a49`), and the results (this section). A final review and one fix wave came
+after the four tasks (code: `2233f5a`). Sections 19.1 to 19.25 are not changed; this section
+gives each place where the build differs from 19.25. The scripts and logs of the last task are
+in `~/claude-scratch/2026-11-24/stage2b-step-sdd/task4/`, those of the final review in
+`final-review/` and those of the fix wave in `final-fix/` of the same folder (not in the
+repository).
 The records of the run (ledger, task reports, reviews) are kept in
 `~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/` (ruling P5); the ledger is
 `progress.md` in that folder.
@@ -3530,9 +3533,11 @@ The records of the run (ledger, task reports, reviews) are kept in
   - `StepInput(nu, angles, gust=None)`: the inputs of one step.
   - `FlowState` (decision 1): `steps_done`, `wake_rows`, `wake_row_gamma`, `gamma`, `lead`,
     `moved`, `flap`, `inverse`, `inverse_key`, `no_wake_said`; `FlowState.start(layout)` and
-    `copy()`.
+    `copy()`. `inverse_key` is the joint angles, the aft-corner offsets (S, 2, 3) and the
+    `wake_core` of the step that made the inverse (ruling P7).
   - `StepOutput(time_s, gamma, loads, geometry, wake, wake_gamma, patch_gamma, health)` and
-    `StepFault(time_s, health)`: the two results of a step.
+    `StepFault(time_s, health)`: the two results of a step. The arrays of `StepOutput` are
+    read-only.
   - `WakePhase` and `march_wake(layout, settings, state, moved, nu)`: the wake phase of a march
     step. It makes new arrays and does not write the state.
   - `straight_step_wake(layout, geometry, junction, nu, length_m, wake_core)`: the wake phase
@@ -3573,21 +3578,26 @@ forces of each part, and the arrays of `Result.fields`. The base file is of `83a
 start of the run: the ledger). Another thread count gives other bits: the base file (8 threads)
 against the code of `eee5a49` at 3 threads gives 224 of 334 fields different, the largest
 absolute difference 1.091e-11 N (the total wrench of the case "boat march short wake no core";
-`~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/threads.log`). On `eee5a49` the probe at 8
-threads gives `24 cases, 334 fields, 0 different` (also on `0449b1c`, `9c35aab` and `b04e52b`).
+`~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/threads.log`). On `2233f5a`, the last code
+commit (the fix wave), the probe at 8 threads gives `24 cases, 334 fields, 0 different`
+(`final-fix/proof.log`; also on `0449b1c`, `9c35aab`, `b04e52b` and `eee5a49`).
 The record files do not change: `git diff 83a598e -- docs/validation/stage2a.json
 tests/validation/data` prints nothing.
 
 **Tests.** New: `tests/solver/test_step_wake.py` (the refusals of `StepWake`) and
-`tests/solver/test_step.py` (34 tests in the two files): the march in two parts, with a wake
+`tests/solver/test_step.py` (37 tests in the two files): the march in two parts, with a wake
 cut by `wake_length_m`, a junction with a patch, a joint angle that changes at the cut and a cut
 inside the steps with no forward motion; steps one by one against the march; a fault in `nu`
-and a fault in the loads; a march from a state with a fault; `copy()`; a march of no step; the
-health texts of a step; "no wake" said once for a state; the refusals of `FlowSettings`;
-`straight_step_wake` against the kernels. In `tests/mesh/test_junction_snap.py`: six tests of
-the lean, at end 0 and at end 1, with and without a node row at the hard point, and one test of
-`hs.Junction`. `pixi run test`: 878 passed, 1 skipped; `pixi run test-validation`: 46 passed;
-`pixi run test-cad`: 55 passed; lint and typecheck: no error.
+and a fault in the loads; a march from a state with a fault; `copy()` (also the two arrays of
+`inverse_key`); a march of no step; the health texts of a step; "no wake" said once for a
+state; the refusals of `FlowSettings`; `straight_step_wake` against the kernels. The fix wave
+added three: a step with another `wake_core` from a state gives, bit for bit, the step from the
+same state with no stored inverse, and the key then holds the new value; the inverse is used
+again while its key stays (a count of the calls of `assemble`); the arrays of `StepOutput` are
+read-only. In `tests/mesh/test_junction_snap.py`: six tests of the lean, at end 0 and at end 1,
+with and without a node row at the hard point, and one test of `hs.Junction`. The runs of the
+fix wave (`final-fix/`): `pixi run test`: 881 passed, 1 skipped; `pixi run test-validation`: 46
+passed; `pixi run test-cad`: 55 passed; lint and typecheck: no error.
 
 **Step time** (a measurement, no limit). The reference boat, default plan, surge 6 m/s, sway
 0.5 m/s, steps of 5 ms; `Result.step_time_s`, the mean wall time of one flow step;
@@ -3612,24 +3622,68 @@ The series of the controller of the run, after the first series (runs alternated
 | `step_time_lengths.log` | 100 | base first, 2 pairs | 141.48, 140.13 | 147.28, 147.04 |
 
 - 200 steps, 14 pairs: the head is 184.8 to 190.5 ms in all 14 runs. The base is 167.5 to
-  180.8 ms in 12 runs, and 186.8 and 186.5 ms in the other 2. These 2 are the first base run of
-  `step_time.log` and of `step_time_controller.log`, each the first run of a series after a new
-  worktree was made. In the other 12 pairs the head is 9.0 to 19.3 ms (about 5 to 11 %) above
-  the base, in the two orders of the runs.
+  180.8 ms in 12 runs, and 186.8 and 186.5 ms in the other 2 (the first base run of
+  `step_time.log` and of `step_time_controller.log`). In the other 12 pairs the head is 9.0 to
+  19.3 ms (about 5 to 11 %) above the base, in the two orders of the runs.
 - 150 steps: no difference is measured.
 - 100 steps: the head is 4 to 5 % above the base (5.8 and 6.9 ms).
 - A profile of 100 steps (cProfile, script `profile_step.py`, its lines in
   `step_time_lengths.log`): 400 calls of `induced_velocity` and 1 inverse on the two trees;
   14.902 s against 14.978 s; 732,064 against 735,189 function calls.
-- The wake has 3,793 rings at the end of each run of 100, 150 and 200 steps. The mean total
-  time of the march (`total` in `step_time_lengths.log`) of the base is 14.085 s, 25.985 s and
-  35.700 s at 100, 150 and 200 steps: 0.238 s for each step from 100 to 150 steps and 0.194 s
-  from 150 to 200. The head: 14.720 s, 25.965 s and 37.885 s: 0.225 s and 0.238 s. The time of
-  one step changes with the length of the run on the two trees while the wake has a constant
-  size.
+- The logs give 3,793 wake rings at the end of each run of 100, 150 and 200 steps (the length
+  of `Result.fields.wake_gamma`, which holds the wake rings and then the patch triangles). The
+  mean total time of the march (`total` in `step_time_lengths.log`) of the base is 14.085 s,
+  25.985 s and 35.700 s at 100, 150 and 200 steps: 0.238 s for each step from 100 to 150 steps
+  and 0.194 s from 150 to 200. The head: 14.720 s, 25.965 s and 37.885 s: 0.225 s and 0.238 s.
+  These values are differences of the totals of different runs, not times of steps of one run.
 
-Thus these runs show no cost for each step of the new code, and the cause of the difference at
-200 steps is not measured.
+The final review measured the step time again (logs `per_step.log`, `per_step2.log` and
+`original_scripts.log` in `final-review/`): the same case, 200 steps, `OMP_NUM_THREADS=8`, a
+new worktree of `83a598e` (base) against `8d11779` (head), runs alternated in pairs, base first.
+`per_step.py` and `per_step2.py` also time each step; `per_step2.py` also reads the minor page
+faults and the system and user time of each step (`getrusage`). The mean of a run:
+
+| Log | Allocator | Pairs | Base (ms) | Head (ms) |
+|---|---|---|---|---|
+| `per_step.log` | default | 3 | 191.24, 188.37, 187.06 | 189.15, 186.48, 192.03 |
+| `original_scripts.log` (`steps_time.py` of Task 4) | default | 2 | 189.87, 194.60 | 190.67, 195.57 |
+| `per_step2.log` | default | 1 | 190.93 | 190.59 |
+| `per_step2.log` | `MALLOC_MMAP_THRESHOLD_=33554432 MALLOC_TRIM_THRESHOLD_=536870912` | 2 | 170.82, 168.28 | 168.11, 171.47 |
+
+- Today the two trees have the same step time. Head minus base is -2.1, -1.9, +5.0, +0.8, +1.0
+  and -0.3 ms in the six pairs with the default allocator, and -2.7 and +3.2 ms in the two
+  pairs with the two thresholds fixed: -2.7 to +5.0 ms in the 8 pairs.
+- A new worktree does not make a base run slow: the six base runs with the default allocator
+  after the new worktree of the final review are 187.1 to 194.6 ms.
+- The time of one step is constant when the wake is full. With the default allocator, steps 0
+  to 79 (the wake grows) have a mean of 128.3 to 131.2 ms on the two trees (`per_step.log`,
+  `per_step2.log`). In each run of `per_step.log`, the median of steps 100 to 149 and the median
+  of steps 150 to 199 are 223.0 to 233.7 ms and differ by 0.1 to 3.3 ms. The state has 79 wake
+  rows of 48 rings (3,792 rings) after step 79 and after each step that follows (steps numbered
+  from 0; `final-fix/wake_rows.log`). Thus the mean of a run grows with its length only because
+  the first 79 steps are shorter.
+- Two regimes, and the code revision does not select them (in `per_step2.log` the two trees
+  have the faults with the default allocator and no fault with the two thresholds fixed). With
+  the default allocator, each step from 100 to 199 has a median of 13,452 (base) and 13,789
+  (head) minor page faults and 20.0 and 21.0 ms of system time (`per_step2.log`). With the two
+  thresholds fixed there are 0 faults and 0.0 ms of system time, and the mean of a run is 168.1
+  to 171.5 ms on the two trees.
+- The march runs on one thread: with the default allocator a step from 100 to 199 has a median
+  of 208.8 ms (base) and 209.7 ms (head) of user time and 229.1 and 230.5 ms of wall time
+  (`per_step2.log`); user and system time together are about the wall time.
+- Measurement and reading. The base values of Task 4 (167.5 to 171.0 ms in 7 of the 14 runs at
+  200 steps) are near the values with no faults, and its head values (184.8 to 190.5 ms) are
+  near the values with faults. That the base runs of Task 4 were in the regime with no faults
+  is the reading of the final reviewer from these equal numbers; no log of Task 4 has a count of
+  faults. What put the base tree in that regime in those runs is not found, and the values
+  176.7 to 180.8 ms are not explained.
+- With the two allocator thresholds fixed the reference is about 10 % faster in this march
+  (168.1 to 171.5 ms against 186.5 to 195.6 ms); no change is made (outside the plan).
+
+Conclusion: no cost of the new code for each step is measured. The measured difference of one
+pair (`per_step2.log`, default allocator) is 337 page faults for each step (13,789 against
+13,452), about 0.5 ms at the 1.5 microseconds of system time for each fault of that log (20.0
+ms for 13,452 faults); this is inside the spread.
 
 **Differences from 19.25**, each with its reason.
 
@@ -3661,44 +3715,107 @@ Thus these runs show no cost for each step of the new code, and the cause of the
 - `step` makes each array that it puts into the state read-only, and `FlowState.start` and
   `copy()` give read-only arrays. 19.25 does not ask for this. NumPy then refuses a write in
   place, and `StepOutput.gamma` and `wake_gamma`, which are arrays of the state, are safe to
-  give out. `copy()` shares `moved` (a frozen `Geometry` with read-only arrays).
+  give out. `StepOutput.patch_gamma` is a copy and is read-only too (the fix wave: one rule for
+  the arrays of a step result). `copy()` shares `moved` (a frozen `Geometry` with read-only
+  arrays).
+- Decision 1 gives the key of the stored inverse as the joint angles and the aft-corner
+  offsets. The key also holds `wake_core` (ruling P7): with a junction patch the matrix holds
+  the core radii of the patch, which `kernels.patch_core` makes from `wake_core`, and a state
+  can go on with other settings.
 - The refusals of the settings have the owner `FlowSettings` in place of `march`, with the
   site where the record is made. `FlowSettings` stores the checked values as floats.
 - The guards of decision 4. The owner in each refusal text of the record is `StepWake`. The
-  text of the patch guard is the text of the old guard of `kernels.add_patch` ("the loads put
-  the core of the wake on the patch"); the record now feeds the matrix and the loads. The part
+  text of the patch guard is the text of the old guard of `kernels.add_patch` with "the matrix
+  and the loads put the core of the wake on the patch" in place of "the loads put ..." (the fix
+  wave): the record feeds the matrix and the loads. The part
   of the old guard of `add_patch` on `point_part` cannot go into the record (the record has no
   points): `check_point_part` of `wake.py` gives one refusal (`InvalidGeometry`, field
   `point_part`) for its three consumers, `add_patch`, `solve_steady` and `step.right_side`.
 
 **Limits and not done.**
 
-- A state does not record the settings or the layout that made it. The key of the stored
-  inverse is the joint angles and the aft-corner offsets only (`step.py`, `step`, the key test
-  before `assemble`), but for a layout with a junction patch the matrix also depends on
-  `wake_core`: `kernels.add_patch` uses the patch core of the `StepWake` (with no patch it adds
-  nothing, and `assemble` has no core). A march that goes on from a state with another `wake_core`
-  uses the stored inverse of the old value, with no message. Another `dt_s` gives a wrong time
-  (`steps_done * dt_s`). No caller does this today. This is an item for the Warp step and for
-  `advance` of stage 2c.
+- A state does not record the settings or the layout that made it (ruling P7). Since the fix
+  wave, `wake_core` is in the key of the stored inverse (`step.py`, `step`, the key test before
+  `assemble`): with a junction patch the matrix depends on `wake_core` through the patch core
+  radii (`kernels.add_patch`, `kernels.patch_core`), and a step with another `wake_core` makes
+  the matrix and the inverse again. The size of the defect that this closes, from the probe of
+  the final review (`final-review/probe_state.log`, probe 1; the T with the strut 30 mm ahead,
+  5 steps with `wake_core` 1.0, then one step with 2.0, against the same step from a copy of
+  the state with no stored inverse): a largest difference of `gamma` of 5.984e-03 m^2/s (the
+  largest `gamma` is 9.586e-02 m^2/s), a largest difference of the part wrench of 7.348 N, and
+  no health text. From 1.0 to 0.0 the difference was 0 on that mesh.
+- Still open (the docstrings of `FlowState`, `step` and `march` say it): a state of another
+  layout with the same shapes is accepted with no message (probe 2: a largest difference of
+  `gamma` of 9.233e-03 m^2/s against a new inverse); another `dt_s` gives a time that is not the
+  time that went by (`steps_done * dt_s`; probe 10: 4 steps of 5 ms, then one step of 2.5 ms,
+  gives `time_s` 0.01 s after 0.020 s). No caller does this today. The refusal of a state with
+  other settings or of another layout is left to the plan of stage 2c (ruling P7).
 - `StepInput` has no shape check: a direct caller of `step` with a `nu` that is not (6,) gets a
   NumPy error, not a refusal. `march` checks `nu` before it calls `step`.
-- The other minors of the reviews, put to later:
+- The fix wave closed the minors 2, 3, 6, 8, 12 and 13 of the triage of the final review (the
+  text of the patch guard, the key of the inverse, the arrays of `inverse_key` in the test of
+  `copy()`, the README line, the step-time text). The other minors of the reviews, put to
+  later:
   - `tests/solver/test_step_wake.py` has no case for `patch_part` with no `patch_core_m`, for
     a `patch_part` of a wrong shape and for `corners` with a wrong count of dimensions, and no
     test asserts the `value` of the refusal data.
   - The test of a march of no step from a given state does not assert that the state is the
     same object, the geometry and the empty patch arrays.
-  - The test that `copy()` shares no array leaves out the two arrays of `inverse_key`.
   - In `march`, the branch `junction is None` is not used (a march step always has a junction);
     it is there for the type of `StepWake.junction`.
-  - In the README, the paragraph that Task 3 made again puts "+3.7" and "%" on two lines.
   - `test_the_lean_is_in_the_text_of_the_gate_report` repeats a part of another test.
   - The docstring of `_lean` does not say that the extended point is a value for the report,
     not a node. No test holds "the two rows nearest to the hard point" for a strut with a
     gentle bend below `KINK_RAD`: there the rows are not on one line, and another pair of rows
     gives another point.
 - The list "Not in this plan" of 19.25 still holds.
+
+**For the Warp plan and for the plan of stage 2c** (observations of the final review; no change
+in this branch; ruling P8; each is checked against the code of the fix wave).
+
+1. Host values in the inputs (`step.py`, `StepInput`, `step`): `angles` is a mapping by
+   `Signal` and `gust` is a function. `step` calls the gust two times, at the collocation
+   points and at the segment middles. The twin needs the gust as arrays at these points or as
+   a kernel.
+2. Sizes that change with the data: the count of wake rows (`step.py`, `march_wake`: a row is
+   added, the cut drops rows), and the count of patch triangles and of weighted segments
+   (`junction.py`, `junction_wake`: a Python loop over the junction lines, the sign of `gap`,
+   a mask on the points of the path). They can change from one step to the next when `nu` or a
+   joint angle changes. The patch needs a decision as the wake buffer does (decision 7).
+3. The stored inverse does not help in free flight (`step.py`, `step` and `aft_corners`): the
+   key holds the aft-corner offsets, which change with `nu` (`dt_s * onset . t`). When `nu`
+   changes at each step, each step makes the matrix and the inverse again.
+4. Five fault exits between the phases (`step.py`, `step`: `nu`, the angles, a singular
+   matrix, `gamma`, the loads). On the device each is a read on the host; one test at the end
+   gives the same fault text only with one flag for each phase.
+5. The state is replaced, not written in place (`step.py`, `step`, the write at the end). The
+   newest row first comes from a new array of all rows at each step (`march_wake`,
+   `np.concatenate`). A ring buffer written in place needs two buffers or a late write to keep
+   "a fault leaves the state as it was".
+6. `FlowState.moved` is a whole `Geometry` (`step.py`); `step` reads only its `collocation`,
+   `seg_start` and `seg_end`.
+7. Three marks of "no step done" (`step.py`, `step` and `march_wake`): `steps_done == 0` (zero
+   `gamma_rate`), `moved is None` (zero point velocities and flap rates), `lead is None` (no
+   row shed). `FlowState.start` sets the three together and `FlowState` has no check. A state
+   made by hand (`sim.state(trim)` of 2c) must say which mark it sets.
+8. `StepFault` has no loads and the state does not keep the last loads (`step.py`). Rule 8 of
+   section 6 (`advance` always returns the same `Outputs`) then needs a carry in the state of
+   2c.
+9. `FlowState.copy()` copies the R x R inverse (`step.py`). No array of the state is written in
+   place, so a copy could share each array as it shares `moved`.
+10. M2: `hydrosandbox.solver.reference` exports the function `step` with the name of the module
+    `step.py` (`reference/__init__.py`). `import hydrosandbox.solver.reference.step as m` gives
+    the function (`final-review/probe_state.log`, probe 8), so the tests reach the module with
+    `importlib.import_module`. `march` has the same form. The Warp plan must not copy it.
+11. M3: three ways are left to give parts of a wake that do not belong together. `wake_gamma`
+    is not in `StepWake`, and no consumer checks its length against `wake.corners`
+    (`kernels.induced_velocity` only reshapes it). `straight_step_wake` (`step.py`) takes the
+    junction and the geometry that it comes from as two arguments. `StepWake` (`wake.py`)
+    accepts a patch core with no wake core (probe 11).
+12. M5: a march from a state that has a fault at its first step (`march.py`, `march`) gives
+    the wake of the state, an empty patch and `Layout.geometry()` at zero angles
+    (`MarchOutput` says it; probe 6). The caller of 2c must not read the fields of such an
+    output.
 
 **Rulings of the controller in this run** (the ledger of the run, `progress.md` in
 `~/claude-scratch/2026-11-24/stage2b-step-sdd/workspace/`):
@@ -3713,3 +3830,7 @@ Thus these runs show no cost for each step of the new code, and the cause of the
   the repository is deleted after the final review.
 - P6: the minors of the review of Task 4 in the text of 19.26 and the README are corrected in
   its fix round; they do not extend the loop if the re-review finds them still open.
+- P7: I1 of the final review in the narrow form: `wake_core` in the key of the inverse, the
+  comment and the docstrings; no refusal of a state with other settings (a 2c decision).
+- P8: the nine design observations of the final review and its M2, M3 and M5 go into 19.26 as
+  a list for the Warp plan and the 2c plan; no code change in this branch.

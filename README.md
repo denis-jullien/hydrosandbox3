@@ -561,15 +561,15 @@ the onset flow) of the saved plan is 4.2 % (MiniPOC) and 1.8 % (kitefoil) below 
 strips 8 times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is for one
 uncambered foil alone, not a property of a craft. On the kitefoil the differences between the four
 meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do not, with
-the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved plan is +3.7
-% from the value with strips 8 times finer (69.25 against 66.79 N m). A mesh plan document written
-before design 19.13 has no `least_strips`, and each part then gets 16, also a strut (`for_vessel`
-now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now) and the kitefoil plan
-as 230 (195), all gates pass, with the same plan id (not in the record, design 19.18). A plan
-document keeps the strut values that it has. But a plan document written before rule A can give
-another mesh with the same plan id (an end with a `tip_inset` above 0 that touches another part now
-has no free tip width), and a configuration with the same id gives other loads for a craft of two or
-more lifting parts (rule C). Make such a plan again with `MeshPlan.for_vessel`.
+the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved plan is
++3.7 % from the value with strips 8 times finer (69.25 against 66.79 N m). A mesh plan document
+written before design 19.13 has no `least_strips`, and each part then gets 16, also a strut
+(`for_vessel` now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now) and the
+kitefoil plan as 230 (195), all gates pass, with the same plan id (not in the record, design 19.18).
+A plan document keeps the strut values that it has. But a plan document written before rule A can
+give another mesh with the same plan id (an end with a `tip_inset` above 0 that touches another part
+now has no free tip width), and a configuration with the same id gives other loads for a craft of
+two or more lifting parts (rule C). Make such a plan again with `MeshPlan.for_vessel`.
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal
