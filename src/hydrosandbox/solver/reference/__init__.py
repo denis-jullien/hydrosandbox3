@@ -11,7 +11,8 @@ must give the same values.
 | `assemble`     | the patch of a junction: `kernels.add_patch` (design 19.23, rule E)     |
 | `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
 | `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
-| `loads`        | `loads.loads`, with `kernels.induced_velocity`                          |
+| `loads`        | `loads.loads`, with `kernels.induced_velocity`; the onset at the        |
+|                | segment middles (`loads.segment_middles`) is an array of the caller     |
 | `loads`        | the junction core radii: `kernels.bound_core`                           |
 | `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
 | `wake_advance` | the wake at a junction: `junction.junction_wake` (design 19.23, rule    |
@@ -20,6 +21,8 @@ must give the same values.
 | `wake_advance` | the core radii: `kernels.straight_wake_core` (steady);                  |
 |                | `kernels.patch_core` (the patch of a junction, design 19.23, rule E);   |
 |                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |
+| `wake_advance` | the wake of the step: `wake.StepWake` (design 19.25, decision 4), one   |
+|                | record for `assemble`, `right_side` and `loads`                         |
 
 `march.march` runs the six phases at each time step. `loads.free_stream_force` is not a phase:
 it gives the free-stream force of the force check (design 19.19, decision 2), a diagnostic
@@ -44,7 +47,7 @@ from hydrosandbox.solver.reference.kernels import (
     straight_wake,
     straight_wake_core,
 )
-from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads
+from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
 from hydrosandbox.solver.reference.march import (
     MarchInput,
     MarchOutput,
@@ -53,6 +56,7 @@ from hydrosandbox.solver.reference.march import (
     right_side,
     wake_advance,
 )
+from hydrosandbox.solver.reference.wake import StepWake
 
 __all__ = [
     "CUTOFF",
@@ -63,6 +67,7 @@ __all__ = [
     "Loads",
     "MarchInput",
     "MarchOutput",
+    "StepWake",
     "add_patch",
     "assemble",
     "bound_core",
@@ -76,6 +81,7 @@ __all__ = [
     "patch_core",
     "right_side",
     "ring_velocity",
+    "segment_middles",
     "segment_velocity",
     "solve",
     "solve_steady",

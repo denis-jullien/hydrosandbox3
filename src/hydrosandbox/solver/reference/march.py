@@ -51,9 +51,13 @@ The wake at a junction (design 19.23, rule E; `willis2006` §4.1): at each step 
 part that ends ahead starts at the common point of the junction line (`JunctionWake.lead`), so
 each row of the march starts there. The patch triangles of the step are in the matrix (as the
 trailing-edge ring is): they have the circulation of the trailing-edge ring of their strip at
-this step, not that of an older step as the wake rows. They are not on the right side. The same
-`JunctionWake` and the same core radii (`kernels.patch_core`, when `wake_core` is above 0) go
-into the matrix and into the loads of the step.
+this step, not that of an older step as the wake rows. They are not on the right side.
+
+One `StepWake` for each step (design 19.25, decision 4): the wake rows of the step, their core
+radii, the `JunctionWake` and the core radii of its patch (`kernels.patch_core`, when
+`wake_core` is above 0). The matrix, the right side and the loads of the step take it. The part
+of wake ring w is `layout.strip_part[w % S]`; the part of a patch triangle is the part of its
+strip.
 """
 
 from __future__ import annotations
@@ -79,7 +83,8 @@ from hydrosandbox.solver.reference.kernels import (
     patch_core,
     solve,
 )
-from hydrosandbox.solver.reference.loads import loads
+from hydrosandbox.solver.reference.loads import loads, segment_middles
+from hydrosandbox.solver.reference.wake import StepWake, check_point_part
 
 TE_FRACTION_RANGE = (0.2, 0.3)
 """`katz1991` §13.12: the aft edge of each trailing-edge ring is at 0.2 to 0.3 of the path that
@@ -174,27 +179,28 @@ def wake_advance(
 def right_side(
     geometry: Geometry,
     onset: NDArray[np.float64],
-    wake_corners: NDArray[np.float64],
+    wake: StepWake,
     wake_gamma: NDArray[np.float64],
     *,
-    core_m: NDArray[np.float64] | None = None,
     point_part: NDArray[np.int64] | None = None,
-    ring_part: NDArray[np.int64] | None = None,
 ) -> NDArray[np.float64]:
     """Phase `right_side` (`katz1991` Eq. 13.145): `-(onset . normals_kinematic + wake velocity
-    . normals)` at each collocation point, (R,). All wake rings are on the right side.
+    . normals)` at each collocation point, (R,). All wake rings of `wake` (`wake.corners`
+    (W, 4, 3), `wake_gamma` (W,)) are on the right side; the patch triangles of a junction are
+    in the matrix, not here.
 
-    The wake core (design 19.15): `core_m` (W, 4), the core radii of the wake rings
-    (`kernels.march_wake_core`); `point_part` (R,), the part of each collocation point;
-    `ring_part` (W,), the part of each wake ring. The three come together or not at all
-    (`kernels.induced_velocity`)."""
-    wake = induced_velocity(
-        geometry.collocation, wake_corners, wake_gamma, core_m=core_m, point_part=point_part,
-        ring_part=ring_part,
+    The wake core (design 19.15): `wake.core_m` (W, 4), the core radii of the wake rings
+    (`kernels.march_wake_core`), with `wake.part` (W,), the part of each wake ring;
+    `point_part` (R,), the part of each collocation point (`kernels.induced_velocity`). A wake
+    with core radii and no `point_part` is refused (`InvalidGeometry`)."""
+    check_point_part("right_side", wake, point_part)
+    velocity = induced_velocity(
+        geometry.collocation, wake.corners, wake_gamma, core_m=wake.core_m,
+        point_part=None if wake.core_m is None else point_part, ring_part=wake.part,
     )
     return -(
         np.sum(onset * geometry.normals_kinematic, axis=1)
-        + np.sum(wake * geometry.normals, axis=1)
+        + np.sum(velocity * geometry.normals, axis=1)
     )
 
 
@@ -467,11 +473,15 @@ def march(
         wake_corners = wake_rows.reshape(-1, 4, 3)
         wake_gamma = wake_row_gamma.reshape(-1)
         # The wake core: the radii of the rows of this step; wake ring w is of strip w % S.
-        wake_core_m = wake_part = patch_core_m = None
+        wake_core_m = wake_part = patch_core_m = patch_part = None
         if factor > 0.0:
             wake_core_m = march_wake_core(wake_rows, layout.strip_part, factor).reshape(-1, 4)
             wake_part = np.tile(layout.strip_part, len(wake_rows))
             patch_core_m = patch_core(junction, step_geometry.te_nodes, factor)
+            patch_part = layout.strip_part[junction.patch_strip]
+        # One wake for the matrix, the right side and the loads of this step.
+        wake = StepWake(wake_corners, core_m=wake_core_m, part=wake_part, junction=junction,
+                        patch_core_m=patch_core_m, patch_part=patch_part)
 
         # 3. assemble
         joints = np.array([float(angles.get(s, 0.0)) for s in layout.joint_signals])
@@ -481,9 +491,7 @@ def march(
         # inputs: the key stays right with the patch in the matrix.
         if key is None or not (np.array_equal(joints, key[0]) and np.array_equal(offset, key[1])):
             matrix = assemble(step_geometry.collocation, step_geometry.normals, corners)
-            add_patch(matrix, step_geometry, te_ring, junction,
-                      wake_has_core=wake_core_m is not None, patch_core_m=patch_core_m,
-                      point_part=layout.ring_part, strip_part=layout.strip_part)
+            add_patch(matrix, step_geometry, te_ring, wake, point_part=layout.ring_part)
             try:
                 inverse = np.linalg.inv(matrix)
             except np.linalg.LinAlgError:
@@ -492,10 +500,7 @@ def march(
             key = (joints, offset)
 
         # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
-        right = right_side(
-            step_geometry, onset, wake_corners, wake_gamma, core_m=wake_core_m,
-            point_part=None if wake_core_m is None else layout.ring_part, ring_part=wake_part,
-        )
+        right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part)
         gamma = solve(inverse, right)
         if _not_finite(gamma):
             health.append((n, "fault, not a number in gamma"))
@@ -505,10 +510,9 @@ def march(
         gamma_rate = np.zeros_like(gamma) if n == 0 else (gamma - last_gamma) / dt_s
         # A load that overflows is the fault line below, not a NumPy warning.
         with np.errstate(over="ignore", invalid="ignore"):
-            out = loads(layout, step_geometry, gamma, gamma_rate, onset_at, wake_corners,
-                        wake_gamma, density_kgm3, middle_velocity=middle_velocity,
-                        wake_core_m=wake_core_m, junction_core=factor, junction=junction,
-                        patch_core_m=patch_core_m)
+            out = loads(layout, step_geometry, gamma, gamma_rate,
+                        onset_at(segment_middles(step_geometry)), wake, wake_gamma,
+                        density_kgm3, middle_velocity=middle_velocity, junction_core=factor)
         if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
             health.append((n, "fault, not a number in the loads"))
             break

@@ -27,6 +27,7 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry
 from hydrosandbox.solver.reference.junction import JunctionWake
+from hydrosandbox.solver.reference.wake import StepWake, check_point_part
 
 CUTOFF = 1e-12
 """A segment gives no velocity at a point whose distance to its line, over the segment length,
@@ -592,56 +593,33 @@ def add_patch(
     matrix: NDArray[np.float64],
     geometry: Geometry,
     te_ring: ArrayLike,
-    patch: JunctionWake,
+    wake: StepWake,
     *,
-    wake_has_core: bool,
-    patch_core_m: ArrayLike | None = None,
     point_part: ArrayLike | None = None,
-    strip_part: ArrayLike | None = None,
 ) -> None:
-    """Add the patch triangles of a junction (design 19.23, rule E) to `matrix` (R, R) in
-    place. Each triangle of `patch` is a wake ring with the circulation of the trailing-edge
-    ring of its strip: its velocity at the collocation points of `geometry`, along
-    `geometry.normals`, is added to the column of `te_ring[patch.patch_strip]`.
+    """Add the patch triangles of the junction of `wake` (design 19.23, rule E) to `matrix`
+    (R, R) in place. Each triangle of `wake.junction` is a wake ring with the circulation of the
+    trailing-edge ring of its strip: its velocity at the collocation points of `geometry`, along
+    `geometry.normals`, is added to the column of `te_ring[patch_strip]`.
 
-    `patch_core_m` (P, 4) or None (no core): the core radii of the triangles (`patch_core`).
-    With it, `point_part` (R,) the part of each collocation point and `strip_part` (S,) the part
-    of each strip: the part of a triangle is `strip_part[patch.patch_strip]`
-    (`ring_velocity`). `solve_steady` and `march.march` use this function: the patch of the
-    matrix is the same in the two.
-
-    `wake_has_core`: True when the wake rings of the solve have a core. A patch (`patch_strip`
-    not empty) with `wake_has_core` and no `patch_core_m` is refused (`InvalidGeometry`): the
-    loads put the core on the patch (`loads.loads`), and the solve must have the same patch as
-    the loads. A `patch_core_m` with no `point_part` or no `strip_part` is refused
-    (`InvalidGeometry`, with the name of the missing argument). An empty patch adds nothing and
-    is not checked."""
-    if not len(patch.patch_strip):
+    `wake.patch_core_m` (P, 4) or None (no core): the core radii of the triangles
+    (`patch_core`), with `wake.patch_part` (P,), the part of each triangle (`ring_velocity`).
+    `point_part` (R,): the part of each collocation point. A wake with core radii and no
+    `point_part` is refused (`InvalidGeometry`, `check_point_part`). `StepWake` holds the
+    other checks: a patch with a wake core has a patch core. `solve_steady` and `march.march`
+    use this function: the patch of the matrix is the same in the two. A wake with no patch
+    (`StepWake.patched`) adds nothing."""
+    check_point_part("add_patch", wake, point_part)
+    junction = wake.junction
+    if junction is None or not wake.patched:
         return
-    if wake_has_core and patch_core_m is None:
-        raise InvalidGeometry(
-            "add_patch: a junction with a patch and a wake core but no patch_core_m; the loads "
-            "put the core of the wake on the patch: give patch_core_m (kernels.patch_core)",
-            data={"field": "patch_core_m", "value": None},
-        )
-    triangle_part = None
-    if patch_core_m is not None:
-        for name, value in (("point_part", point_part), ("strip_part", strip_part)):
-            if value is None:
-                raise InvalidGeometry(
-                    f"add_patch: patch_core_m is given and {name} is not; the core of the "
-                    "patch needs point_part (R,) and strip_part (S,) (the ring_part of "
-                    "solve_steady)",
-                    data={"field": name, "value": None},
-                )
-        triangle_part = np.asarray(strip_part, dtype=np.int64)[patch.patch_strip]
     velocity = ring_velocity(
-        geometry.collocation, patch.patch_corners, core_m=patch_core_m,
-        point_part=None if patch_core_m is None else point_part, ring_part=triangle_part,
+        geometry.collocation, junction.patch_corners, core_m=wake.patch_core_m,
+        point_part=None if wake.patch_core_m is None else point_part, ring_part=wake.patch_part,
     )
     triangles = np.einsum("ksx,kx->ks", velocity, geometry.normals)
     # `np.add.at`: a strip with more than one triangle adds each one.
-    column = np.asarray(te_ring, dtype=np.int64)[patch.patch_strip]
+    column = np.asarray(te_ring, dtype=np.int64)[junction.patch_strip]
     np.add.at(matrix.T, column, triangles.T)
 
 
@@ -649,41 +627,33 @@ def solve_steady(
     geometry: Geometry,
     te_ring: ArrayLike,
     onset: ArrayLike,
-    wake_corners: ArrayLike,
+    wake: StepWake,
     *,
-    core_m: ArrayLike | None = None,
     point_part: ArrayLike | None = None,
-    ring_part: ArrayLike | None = None,
-    patch: JunctionWake | None = None,
-    patch_core_m: ArrayLike | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
     `onset` (R, 3) is the fluid velocity relative to each collocation point without the
     induced part. Uses `geometry.normals` in the matrix and `geometry.normals_kinematic`
-    on the right-hand side.
+    on the right-hand side. `wake.corners` (S, 4, 3): one wake ring for each strip.
 
-    The wake core (design 19.15): `core_m` (S, 4), the core radii of the wake rings
-    (`straight_wake_core`); `point_part` (R,), the part of each collocation point; `ring_part`
-    (S,), the part of each wake ring. The three come together or not at all (`ring_velocity`).
-    The bound rings have no core.
+    The wake core (design 19.15): `wake.core_m` (S, 4), the core radii of the wake rings
+    (`straight_wake_core`), with `wake.part` (S,), the part of each wake ring; `point_part`
+    (R,), the part of each collocation point. A wake with core radii and no `point_part` is
+    refused (`InvalidGeometry`). The bound rings have no core.
 
-    The patch of a junction (design 19.23, rule E): the triangles of `patch` go into the matrix
-    with `add_patch`. `patch_core_m` (P, 4) or None: the core radii of the triangles
-    (`patch_core`); it comes with `core_m`, `point_part` and `ring_part`, and the part of a
-    triangle is `ring_part[patch_strip]`. A patch with `core_m` and no `patch_core_m` is
-    refused (`InvalidGeometry`, `add_patch`)."""
+    The patch of a junction (design 19.23, rule E): the triangles of `wake.junction` go into
+    the matrix with `add_patch`, with the core radii `wake.patch_core_m`."""
+    check_point_part("solve_steady", wake, point_part)
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
-        geometry.collocation, wake_corners, core_m=core_m, point_part=point_part,
-        ring_part=ring_part,
+        geometry.collocation, wake.corners, core_m=wake.core_m,
+        point_part=None if wake.core_m is None else point_part, ring_part=wake.part,
     )
-    wake = np.einsum("ksx,kx->ks", velocity, geometry.normals)
+    wake_normal = np.einsum("ksx,kx->ks", velocity, geometry.normals)
     # Add each wake column to the column of its trailing-edge ring. `np.add.at` adds each one
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
-    np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake.T)
-    if patch is not None:
-        add_patch(matrix, geometry, te_ring, patch, wake_has_core=core_m is not None,
-                  patch_core_m=patch_core_m, point_part=point_part, strip_part=ring_part)
+    np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake_normal.T)
+    add_patch(matrix, geometry, te_ring, wake, point_part=point_part)
     right = -np.sum(np.asarray(onset, dtype=np.float64) * geometry.normals_kinematic, axis=1)
     return np.linalg.solve(matrix, right)

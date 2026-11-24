@@ -18,6 +18,7 @@ from hydrosandbox.solver.reference.kernels import (
     straight_wake,
     straight_wake_core,
 )
+from hydrosandbox.solver.reference.wake import StepWake
 
 
 def test_long_segment_gives_the_line_vortex_velocity():
@@ -105,7 +106,7 @@ def test_two_dimensional_flat_plate_has_the_thin_airfoil_circulation():
         alpha, speed = np.deg2rad(2.0), 6.0
         onset = np.tile(-speed * np.array([np.cos(alpha), 0.0, np.sin(alpha)]), (len(lay.corners), 1))
         wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], np.array([-np.cos(alpha), 0.0, -np.sin(alpha)]), 1e4)
-        gamma = solve_steady(geo, lay.te_ring, onset, wake)
+        gamma = solve_steady(geo, lay.te_ring, onset, StepWake(wake))
         assert gamma[lay.te_ring[0]] == pytest.approx(np.pi * 0.1 * speed * np.sin(alpha), rel=2e-3)
         assert np.all(gamma > 0.0)
 
@@ -137,13 +138,14 @@ def test_steady_solve_adds_each_wake_ring_of_a_repeated_trailing_edge_ring():
     far = whole.copy()
     far[:, :2] = near[:, [3, 2]]
     te = np.concatenate((lay.te_ring, lay.te_ring))
-    np.testing.assert_allclose(solve_steady(geo, te, onset, np.concatenate((near, far))),
-                               solve_steady(geo, lay.te_ring, onset, whole), rtol=1e-10)
+    np.testing.assert_allclose(solve_steady(geo, te, onset, StepWake(np.concatenate((near, far)))),
+                               solve_steady(geo, lay.te_ring, onset, StepWake(whole)), rtol=1e-10)
 
 
 def test_steady_solve_of_a_symmetric_wing_is_symmetric():
     geo, lay, onset, direction = _plate_case(spanwise=12, alpha_deg=4.0)
-    gamma = solve_steady(geo, lay.te_ring, onset, straight_wake(geo.corners[lay.te_ring][:, [3, 2]], direction, 1e4))
+    wake = StepWake(straight_wake(geo.corners[lay.te_ring][:, [3, 2]], direction, 1e4))
+    gamma = solve_steady(geo, lay.te_ring, onset, wake)
     by_strip = gamma.reshape(12, 4)                 # strips from -y to +y, leading edge first
     np.testing.assert_allclose(by_strip, by_strip[::-1], rtol=1e-10)
     assert np.all(by_strip[:, -1] > 0.0)
@@ -165,7 +167,7 @@ def test_flap_angle_changes_the_right_side_only():
     gammas = []
     for geo in (base, turned):
         wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], np.array([-1.0, 0.0, 0.0]), 100.0)
-        gammas.append(solve_steady(geo, lay.te_ring, onset, wake))
+        gammas.append(solve_steady(geo, lay.te_ring, onset, StepWake(wake)))
     rows = lay.ring_flap == lay.flap_signals.index(flap)
     flapped = np.unique(lay.ring_strip[rows])
     assert np.all(gammas[1][rows] != gammas[0][rows])

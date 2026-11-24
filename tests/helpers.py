@@ -6,8 +6,9 @@ import numpy as np
 import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
-from hydrosandbox.solver.reference.loads import loads
+from hydrosandbox.solver.reference.loads import loads, segment_middles
 from hydrosandbox.solver.reference.march import MarchInput
+from hydrosandbox.solver.reference.wake import StepWake
 
 AF = hs.Airfoil.naca4("0012")
 SEC = (hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF))
@@ -170,15 +171,16 @@ def steady_plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms, alpha_rad
                  offset_x_m=0.0, wake_length_m=1e4):
     """The plate of `plate` in the steady onset flow of speed `speed_ms` at incidence
     `alpha_rad` (the fluid comes from ahead and from below: positive lift toward -z), with a
-    straight wake along the onset flow: `(layout, geometry, gamma, wake_corners, onset_at)`.
-    `onset_at(points) -> (P, 3)` is the uniform onset velocity."""
+    straight wake along the onset flow: `(layout, geometry, gamma, wake, onset_at)`, `wake` a
+    `StepWake` with no core. `onset_at(points) -> (P, 3)` is the uniform onset velocity."""
     geo, lay = plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms, offset_x_m)
     onset = -speed_ms * np.array([np.cos(alpha_rad), 0.0, np.sin(alpha_rad)])
 
     def onset_at(points):
         return np.tile(onset, (len(points), 1))
 
-    wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], onset / speed_ms, wake_length_m)
+    wake = StepWake(straight_wake(geo.corners[lay.te_ring][:, [3, 2]], onset / speed_ms,
+                                  wake_length_m))
     gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
     return lay, geo, gamma, wake, onset_at
 
@@ -188,7 +190,8 @@ def wrench_of_plate(offset_x_m):
     6 m/s, 4 degrees) with its quarter-chord line at x = `offset_x_m`."""
     lay, geo, gamma, wake, onset_at = steady_plate(6.0, 0.1, 4, 12, 6.0, np.deg2rad(4.0),
                                                    offset_x_m=offset_x_m)
-    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
+    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at(segment_middles(geo)), wake,
+                gamma[lay.te_ring], 1025.0)
     return out.total_wrench
 
 
@@ -221,9 +224,11 @@ def steady_wrench(lay, speed, alpha, wake_length_m=1e4):
     def onset_at(points):
         return np.tile(onset, (len(points), 1))
 
-    wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], onset / speed, wake_length_m)
+    wake = StepWake(straight_wake(geo.corners[lay.te_ring][:, [3, 2]], onset / speed,
+                                  wake_length_m))
     gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
-    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring], 1025.0)
+    out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at(segment_middles(geo)), wake,
+                gamma[lay.te_ring], 1025.0)
     return out.total_wrench
 
 

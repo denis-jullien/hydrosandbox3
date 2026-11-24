@@ -14,6 +14,7 @@ from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
 from hydrosandbox.solver.reference.loads import loads
 from hydrosandbox.solver.reference.march import MarchInput, collocation_onset, march
+from hydrosandbox.solver.reference.wake import StepWake
 
 # dt = c / (N U) for chord 0.1 m, 4 rings, 6 m/s (walree1999 eq. 5.2)
 DT = 0.1 / (4 * 6.0)
@@ -355,20 +356,21 @@ def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
 
 def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core(monkeypatch):
     # Design 19.15, item 6: the newest row has no core on its leading segment, also in a step
-    # that sheds no row. The spies keep the wake radii that the right side and the loads of each
-    # step get (item 3: the loads of a step use the radii of its right side).
+    # that sheds no row. The spies keep the wake that the right side and the loads of each step
+    # get (item 3: the loads of a step use the radii of its right side; design 19.25, decision
+    # 4: the two get the same `StepWake`).
     _, lay = small_reference_boat()
     march_module = importlib.import_module("hydrosandbox.solver.reference.march")
     real, real_loads = march_module.right_side, march_module.loads
-    radii, load_radii = [], []
+    wakes, load_wakes = [], []
 
-    def spy(*args, core_m, **kwargs):
-        radii.append(np.reshape(core_m, (-1, len(lay.te_ring), 4)))
-        return real(*args, core_m=core_m, **kwargs)
+    def spy(geometry, onset, wake, *args, **kwargs):
+        wakes.append(wake)
+        return real(geometry, onset, wake, *args, **kwargs)
 
-    def loads_spy(*args, wake_core_m=None, **kwargs):
-        load_radii.append(wake_core_m)
-        return real_loads(*args, wake_core_m=wake_core_m, **kwargs)
+    def loads_spy(*args, **kwargs):
+        load_wakes.append(args[5])
+        return real_loads(*args, **kwargs)
 
     monkeypatch.setattr(march_module, "right_side", spy)
     monkeypatch.setattr(march_module, "loads", loads_spy)
@@ -378,14 +380,14 @@ def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core(monkeypatch):
     assert out.health == ("steps 5 to 8: no forward motion, no wake shed",)
     assert out.part_wrench.shape[0] == 20
     assert np.all(np.isfinite(out.part_wrench)) and np.all(np.isfinite(out.gamma))
+    radii = [np.reshape(wake.core_m, (-1, len(lay.te_ring), 4)) for wake in wakes]
     rows = [len(core) for core in radii]
     assert len(radii) == 20 and rows[4:9] == [4] * 5       # steps 5 to 8 shed no row
     for core in radii[1:]:
         assert np.all(core[0, :, 0] == 0.0)                 # the leading segment of row 0
         assert np.all(core[0, :, 1] > 0.0) and np.all(core[1:, :, 0] > 0.0)
-    assert len(load_radii) == 20
-    for core, load_core in zip(radii, load_radii, strict=True):
-        assert load_core is not None and np.array_equal(np.reshape(load_core, core.shape), core)
+    assert len(load_wakes) == 20
+    assert all(load_wake is wake for wake, load_wake in zip(wakes, load_wakes, strict=True))
 
 
 def test_the_right_side_gives_the_wake_core_at_the_collocation_points_of_another_part():
@@ -406,9 +408,9 @@ def test_the_right_side_gives_the_wake_core_at_the_collocation_points_of_another
     wake = straight_wake(geo.corners[lay.te_ring][:, [3, 2]], velocity, 50.0)
     wake_gamma = np.linspace(0.1, 0.3, len(lay.te_ring))
     core = straight_wake_core(wake, lay.strip_part, 1.0)
-    cored = right_side(geo, onset, wake, wake_gamma, core_m=core, point_part=lay.ring_part,
-                       ring_part=lay.strip_part)
-    plain = right_side(geo, onset, wake, wake_gamma)
+    cored = right_side(geo, onset, StepWake(wake, core_m=core, part=lay.strip_part), wake_gamma,
+                       point_part=lay.ring_part)
+    plain = right_side(geo, onset, StepWake(wake), wake_gamma)
     start = wake.reshape(-1, 3)
     end = np.roll(wake, -1, axis=1).reshape(-1, 3)
     other = lay.ring_part[:, None] != np.repeat(lay.strip_part, 4)[None, :]

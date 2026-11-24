@@ -63,8 +63,9 @@ from hydrosandbox.solver.reference.kernels import (
     straight_wake,
     straight_wake_core,
 )
-from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads
+from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
 from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
+from hydrosandbox.solver.reference.wake import StepWake
 from hydrosandbox.units import angle_rad
 
 ENGINE = "reference-numpy"
@@ -142,12 +143,13 @@ def default_wake_length_m(layout: Layout) -> float:
 
 
 class CaptiveSolve(NamedTuple):
-    """The steady solve of a captive case (`captive_solve`). `junction`: the wake geometry of
-    the junctions (design 19.23, rule E); `wake` starts at `junction.lead`."""
+    """The steady solve of a captive case (`captive_solve`). `wake`: the straight wake of the
+    solve (design 19.25, decision 4), its rings start at `junction.lead`; `junction`: the wake
+    geometry of the junctions (design 19.23, rule E), the same as `wake.junction`."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]
-    wake: NDArray[np.float64]
+    wake: StepWake
     loads: Loads
     junction: JunctionWake
 
@@ -172,27 +174,28 @@ def captive_solve(
 
     At a junction (design 19.23, rule E; `willis2006` §4.1) the wake of the part that ends ahead
     starts at the common point (`junction_wake`), its patch triangles are in the matrix and in
-    the loads, with the core of `patch_core` when `wake_core` is above 0."""
+    the loads, with the core of `patch_core` when `wake_core` is above 0. One `StepWake` goes
+    to the matrix and to the loads (design 19.25, decision 4)."""
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
-    wake = straight_wake(junction.lead, -nu[:3], STRAIGHT_WAKE_SPANS * span_m)
+    corners = straight_wake(junction.lead, -nu[:3], STRAIGHT_WAKE_SPANS * span_m)
     factor = config.model.wake_core
-    wake_core_m, patch_core_m = None, None
+    wake_core_m = wake_part = patch_core_m = patch_part = None
     if factor > 0.0:
-        wake_core_m = straight_wake_core(wake, lay.strip_part, factor)
+        wake_core_m = straight_wake_core(corners, lay.strip_part, factor)
+        wake_part = lay.strip_part
         patch_core_m = patch_core(junction, geometry.te_nodes, factor)
+        patch_part = lay.strip_part[junction.patch_strip]
+    wake = StepWake(corners, core_m=wake_core_m, part=wake_part, junction=junction,
+                    patch_core_m=patch_core_m, patch_part=patch_part)
     gamma = solve_steady(
-        geometry, lay.te_ring, onset_at(geometry.collocation), wake, core_m=wake_core_m,
-        point_part=None if wake_core_m is None else lay.ring_part,
-        ring_part=None if wake_core_m is None else lay.strip_part,
-        patch=junction, patch_core_m=patch_core_m,
+        geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part
     )
     out = loads(
-        lay, geometry, gamma, np.zeros_like(gamma), onset_at, wake, gamma[lay.te_ring],
-        config.density_kgm3, wake_core_m=wake_core_m,
+        lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
+        gamma[lay.te_ring], config.density_kgm3,
         junction_core=factor if junction_core is None else junction_core,
-        junction=junction, patch_core_m=patch_core_m,
     )
     return CaptiveSolve(geometry, gamma, wake, out, junction)
 
@@ -351,7 +354,7 @@ class Simulator:
             step_time_s=elapsed,
             made_by=self._made_by(case),
             fields=self._fields(
-                geometry, gamma, wake, gamma[lay.te_ring], junction.patch_corners,
+                geometry, gamma, wake.corners, gamma[lay.te_ring], junction.patch_corners,
                 gamma[lay.te_ring[junction.patch_strip]],
             ),
         )

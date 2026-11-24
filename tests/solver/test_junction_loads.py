@@ -10,17 +10,11 @@ import pytest
 from helpers import AF, BODY_PART, lone_wing, tee, tip_plates
 
 import hydrosandbox as hs
-from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
-from hydrosandbox.solver.reference.kernels import (
-    add_patch,
-    assemble,
-    patch_core,
-    solve_steady,
-    straight_wake_core,
-)
-from hydrosandbox.solver.reference.loads import free_stream_force, loads
+from hydrosandbox.solver.reference.kernels import patch_core, solve_steady, straight_wake_core
+from hydrosandbox.solver.reference.loads import free_stream_force, loads, segment_middles
 from hydrosandbox.solver.reference.march import onset_of_body
+from hydrosandbox.solver.reference.wake import StepWake
 
 STILL = np.array([6.0, 0.0, 0.2, 0.0, 0.0, 0.0])
 SWAY = np.array([6.0, 0.5, 0.2, 0.0, 0.0, 0.0])
@@ -139,68 +133,38 @@ def test_free_stream_force_reads_the_lead():
     assert not np.allclose(nodes, with_lead, rtol=1e-6, atol=0.0)
 
 
-def test_loads_refuse_a_patch_with_no_core_when_the_wake_has_a_core():
-    # The solve puts the core on the patch when the wake has one (`patch_core`); loads with a
-    # wake core, a patch and no `patch_core_m` would not be the loads of that solve.
-    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
-    solved, sim = _solve(vessel, mesh, SWAY)
-    lay, geo = sim.layout, solved.geometry
-    core = straight_wake_core(solved.wake, lay.strip_part, 1.0)
-    args = (lay, geo, solved.gamma, np.zeros_like(solved.gamma),
-            lambda points: onset_of_body(SWAY, points), solved.wake,
-            solved.gamma[lay.te_ring], 1025.0)
-    with pytest.raises(InvalidGeometry, match="patch_core_m"):
-        loads(*args, wake_core_m=core, junction=solved.junction)
-    patch = patch_core(solved.junction, geo.te_nodes, 1.0)
-    loads(*args, wake_core_m=core, junction=solved.junction, patch_core_m=patch)
-    loads(*args, junction=solved.junction)
-
-
-
-def _patched_solve_args():
-    """The patched flat T of 16/8 x 4 at `SWAY`: `(solved, sim, args, parts, core)`. `args` are
-    the first arguments of `solve_steady`, `parts` the core arguments of the wake with a core of
-    1.0, `core` the core radii of the patch."""
+def _patched():
+    """The patched flat T of 16/8 x 4 at `SWAY`: `(solved, sim, args)`, `args` the first
+    arguments of `solve_steady` before the wake."""
     vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
     solved, sim = _solve(vessel, mesh, SWAY)
     lay, geo = sim.layout, solved.geometry
     assert len(solved.junction.patch_strip) > 0
-    args = (geo, lay.te_ring, onset_of_body(SWAY, geo.collocation), solved.wake)
-    parts = {"core_m": straight_wake_core(solved.wake, lay.strip_part, 1.0),
-             "point_part": lay.ring_part, "ring_part": lay.strip_part}
-    return solved, sim, args, parts, patch_core(solved.junction, geo.te_nodes, 1.0)
+    return solved, sim, (geo, lay.te_ring, onset_of_body(SWAY, geo.collocation))
 
 
-def test_the_solve_refuses_a_patch_with_no_core_when_the_wake_has_a_core():
-    # The loads put the core of `patch_core_m` on the patch when the wake has a core; a matrix
-    # with that patch and no core is not the matrix of those loads. The guard is in `add_patch`,
-    # which the captive solve and the march use.
-    solved, sim, args, parts, core = _patched_solve_args()
-    lay, geo = sim.layout, solved.geometry
-    with pytest.raises(InvalidGeometry, match="add_patch: .*no patch_core_m"):
-        solve_steady(*args, **parts, patch=solved.junction)
-    matrix = assemble(geo.collocation, geo.normals, geo.corners)
-    with pytest.raises(InvalidGeometry, match="add_patch: .*no patch_core_m"):
-        add_patch(matrix, geo, lay.te_ring, solved.junction, wake_has_core=True,
-                  point_part=lay.ring_part, strip_part=lay.strip_part)
-    gamma = solve_steady(*args, **parts, patch=solved.junction, patch_core_m=core)
+def test_the_captive_solve_gives_one_wake_to_the_solve_and_the_loads():
+    # Design 19.25, decision 4: the wake of the captive solve holds the straight wake, its core
+    # (core 1.0), the junction and the core of its patch; the solve and the loads of that one
+    # record are those of `captive_solve`.
+    solved, sim, args = _patched()
+    lay, geo, wake = sim.layout, solved.geometry, solved.wake
+    assert wake.junction is solved.junction and wake.patched
+    np.testing.assert_array_equal(wake.core_m, straight_wake_core(wake.corners, lay.strip_part, 1.0))
+    np.testing.assert_array_equal(wake.part, lay.strip_part)
+    np.testing.assert_array_equal(wake.patch_core_m, patch_core(solved.junction, geo.te_nodes, 1.0))
+    np.testing.assert_array_equal(wake.patch_part, lay.strip_part[solved.junction.patch_strip])
+    gamma = solve_steady(*args, wake, point_part=lay.ring_part)
     np.testing.assert_array_equal(gamma, solved.gamma)
-
-
-def test_the_patch_core_needs_the_parts():
-    # `patch_core_m` without `point_part` or `strip_part` is refused by `add_patch`, with the
-    # name of the missing argument.
-    solved, sim, args, _, core = _patched_solve_args()
-    lay, geo = sim.layout, solved.geometry
-    matrix = assemble(geo.collocation, geo.normals, geo.corners)
-    with pytest.raises(InvalidGeometry, match="add_patch: .*point_part"):
-        add_patch(matrix, geo, lay.te_ring, solved.junction, wake_has_core=True,
-                  patch_core_m=core, strip_part=lay.strip_part)
-    with pytest.raises(InvalidGeometry, match="add_patch: .*strip_part"):
-        add_patch(matrix, geo, lay.te_ring, solved.junction, wake_has_core=True,
-                  patch_core_m=core, point_part=lay.ring_part)
-    with pytest.raises(InvalidGeometry, match="add_patch: .*point_part"):
-        solve_steady(*args, patch=solved.junction, patch_core_m=core)
+    out = loads(lay, geo, gamma, np.zeros_like(gamma),
+                onset_of_body(SWAY, segment_middles(geo)), wake, gamma[lay.te_ring], 1025.0,
+                junction_core=1.0)
+    np.testing.assert_array_equal(out.part_wrench, solved.loads.part_wrench)
+    # The same patch with no core at all is legal for the loads too.
+    plain = StepWake(wake.corners, junction=solved.junction)
+    out = loads(lay, geo, gamma, np.zeros_like(gamma),
+                onset_of_body(SWAY, segment_middles(geo)), plain, gamma[lay.te_ring], 1025.0)
+    assert np.all(np.isfinite(out.part_wrench))
 
 
 def test_the_solve_takes_an_empty_patch_or_a_patch_with_no_core():
@@ -209,13 +173,13 @@ def test_the_solve_takes_an_empty_patch_or_a_patch_with_no_core():
     wing, wing_sim = _solve(vessel, mesh, SWAY)
     lay, geo = wing_sim.layout, wing.geometry
     assert len(wing.junction.patch_strip) == 0
-    core = straight_wake_core(wing.wake, lay.strip_part, 1.0)
-    gamma = solve_steady(geo, lay.te_ring, onset_of_body(SWAY, geo.collocation), wing.wake,
-                         core_m=core, point_part=lay.ring_part, ring_part=lay.strip_part,
-                         patch=wing.junction)
+    core = straight_wake_core(wing.wake.corners, lay.strip_part, 1.0)
+    wake = StepWake(wing.wake.corners, core_m=core, part=lay.strip_part, junction=wing.junction)
+    gamma = solve_steady(geo, lay.te_ring, onset_of_body(SWAY, geo.collocation), wake,
+                         point_part=lay.ring_part)
     assert np.all(np.isfinite(gamma))
-    solved, _, args, _, _ = _patched_solve_args()
-    gamma = solve_steady(*args, patch=solved.junction)
+    solved, _, args = _patched()
+    gamma = solve_steady(*args, StepWake(solved.wake.corners, junction=solved.junction))
     assert np.all(np.isfinite(gamma))
 
 
