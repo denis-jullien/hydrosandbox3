@@ -3841,11 +3841,12 @@ Purpose: the flow step of the reference (19.25, 19.26) gets a twin on the GPU, a
 can run a case on it. This is the first real-time engine: the vortex-ring lattice with the linear
 ring wake, the model of `walree1999`. The particle wake (9.3, 9.4) comes after it and adds to the
 two engines. Words of Denis: a public GPU engine; "gpu can be mandatory, no warp cpu (except if
-you need it for debug)"; "default should be gpu".
+you need it for debug)"; "default should be gpu"; for the solver, "do the better design".
 
 **Measured before this plan** (2026-11-24, `main` at `7095212`; scripts and logs in
 `~/claude-scratch/2026-11-24/warp-recon/`: `solve_spike.py`, `dump_systems.py`, `gpu_solve.py`,
-`inverse_table.py`; the check of this section by a builder with its two probes:
+`inverse_table.py`, `captive_solve.py`, `trajectory.py`, `candidates.py`, `gpu_candidates.py`,
+`jacobi.py`, `jacobi_gpu.py`; the check of this section by a builder with its two probes:
 `builder-check.md`, `builder_check_form.py`, `builder_check_rho.py`).
 
 - The second spike (19.1) found that the stored inverse of each rigid group with 2 iterations
@@ -3878,9 +3879,25 @@ you need it for debug)"; "default should be gpu".
 
   With the inverse stored at 6 m/s, a step with no forward motion (the aft corners are then on
   the trailing-edge nodes) leaves an error of 6 % (boat) to 20 % (MiniPOC) after 8 iterations
-  (the builder check). With inverses stored at 0, 1, 3, 6 and 10 m/s and the nearest one by
-  surge, the largest radius over 0 to 12 m/s, with a sway of 0.5 m/s, a heave of 0.3 m/s and
-  pitch and yaw rates on top, is 0.098 (boat) and 0.106 (MiniPOC): 8 iterations then give 2e-8.
+  of `x <- x + M (b - A x)` (the builder check).
+- Five solvers that can run in a captured graph, on the same systems. "Harsh run": 160 steps
+  with a rest, a ramp to 10 m/s in 0.2 s, a stop, a restart, a manoeuvre and joint motion; the
+  error is the largest one of the run in fp32 (`candidates.log`, `jacobi.log`). The times are
+  p50 on the GPU (`gpu_solve.log`, `gpu_candidates.log`, `jacobi_gpu.log`).
+
+  | Solver | Made at build | In the state | MiniPOC, 216 rings | Boat x 4, 640 rings | Error, harsh run |
+  |---|---|---|---|---|---|
+  | Bi-CGSTAB, 5 iterations, one stored inverse as preconditioner | 1 inverse | nothing | 0.34 ms | 1.61 ms | 7e-7 |
+  | Bi-CGSTAB, 3 iterations, the same preconditioner | 1 inverse | nothing | 0.21 ms | 1.00 ms | 4e-5 |
+  | Bi-CGSTAB, 12 iterations, diagonal preconditioner | nothing | nothing | not timed | not timed | 9e-7 |
+  | Jacobi-Richardson, damping 0.8, 36 iterations (the real-time profile of `fcs-sandbox2`) | nothing | nothing | 0.38 ms | 2.4 ms (error 3e-4); 120 iterations: 7.9 ms | 9e-6 |
+  | Stored inverses at 0, 1, 3, 6, 10 m/s, the nearest by surge, 8 iterations of `x <- x + M (b - A x)` | 5 inverses | nothing | 0.19 ms | 1.06 ms | 7e-7 |
+  | Inverse carried in the state, one Newton-Schulz refresh and 2 iterations each step | 1 inverse | an N x N matrix | 0.09 ms | 1.22 ms | 0.3 at a jump; 7e-7 with a restart from a stored inverse (2 restarts) |
+
+  The spectral radius of the Jacobi iteration is 0.69 to 0.75 at 160 and 216 rings and 0.88 to
+  0.91 at 640 rings. The table of stored inverses covers the speed only. The carried inverse
+  had the same weak point at jumps in `fcs-sandbox2`
+  (`docs/architecture/small_n_gpu_realtime_candidates.md`, lever E).
 - The patch of rule E has the most triangles when the aft corners are on the trailing-edge
   nodes (`nu[0] <= 0`): boat 2 triangles (1 at the reference speed), MiniPOC 20 (16), the T
   with the strut ahead 4 (2 at 10 m/s) (the builder check).
@@ -3927,18 +3944,26 @@ you need it for debug)"; "default should be gpu".
    from the frame tree, the flap angles, the gust values, the time). After it the host reads one
    small array (the wrench of each part, the strip forces, the health flags, the residual of the
    solve). The circulation and the wake are read only for the fields of a result.
-5. **The solve.** A table of stored inverses and 8 iterations `x <- x + M (b - A x)` from the
-   circulation of the last step. Each `M` holds the inverse of the own block of each rigid
-   group, made at build in fp64 at zero joint angles for a straight run at one speed. The own
-   block of a rigid group does not change when the group moves as a whole, so the joints do not
-   make a stored inverse old; the body velocity does (rule D). The speeds of the table go from 0
-   to the high end of `MeshPlan.speed_range_ms`: the build starts with 0, the low end, the
-   reference speed and the high end, and adds the middle of two neighbours while the spectral
-   radius of `I - M A` at that middle (with the inverse of each neighbour) is above 0.1. The
-   step takes the inverse of the speed nearest to the surge (0 for `nu[0] <= 0`). The relative
-   residual after the last iteration goes to the host; above a limit (bands below) the step
-   gives a health line. There is no fault "singular matrix" on this engine. The value 0.1 is a
-   numerical choice (8 iterations then gain 1e-8; the measured manoeuvre adds about 0.05).
+5. **The solve: Bi-CGSTAB with a stored inverse as the preconditioner.** Sources: `kelley1995`
+   §3.6 (Bi-CGSTAB; "A single iteration requires four scalar products"; "the iteration can
+   break down in steps 2b and 2e"); `ortega2010` §4.3 solves the system of an unsteady panel
+   method with a bi-conjugate gradient method that starts from the solution of the last time
+   step, so that "only a few solver iterations are needed". Here: 5 iterations, a fixed count,
+   from the circulation of the last step, with a right preconditioner `M`: the inverse of the
+   own block of each rigid group, made at build in fp64 at zero joint angles for a straight run
+   at the reference speed of the mesh plan. The own block of a rigid group does not change when
+   the group moves as a whole. (The table above used the inverse of the whole matrix; in the
+   test of the first bullet the inverse of each group gave the same spectral radius.) Each
+   scalar product is a sum in a fixed order, so a run gives the same bits again. A denominator
+   of zero (the two breakdowns of the source) gives a scalar of zero: that iteration then adds
+   nothing, with no branch on the host. The relative residual after the last iteration goes to
+   the host; above a limit (bands below) the step gives a health line. There is no fault
+   "singular matrix" on this engine. Why not the others of the table: the stored inverses at
+   several speeds are the fastest with no state, but the matrix will also change with the
+   deflection of a foil (stage 4) and with the height and the attitude through the image
+   (stage 5), and a table over the speed does not follow these; the Jacobi iteration needs
+   nothing from the build, but it slows down with the strip count; the carried inverse puts a
+   matrix in the state and needs a restart rule at each jump.
 6. **The wake buffer.** A fixed count of rows: `ceil(wake_length_m / (v_low * dt_s)) + 1`, with
    `v_low` the low end of `MeshPlan.speed_range_ms`. The rows are cut by `wake_length_m` as in
    the reference (the count of live rows is a device value; each wake kernel runs over all rows
@@ -3978,8 +4003,9 @@ you need it for debug)"; "default should be gpu".
     (`captive_solve.log`): the spectral radius of `I - M A` is 0.007 at an incidence of 2
     degrees, 0.02 at an incidence of 6 degrees with a leeway of 5 degrees, 0.035 at a leeway of
     10 degrees, and 0.06 (boat) and 0.03 (MiniPOC) with each joint at 15 degrees and a leeway of
-    5 degrees; the inverses of the groups give 0.04 to 0.08. The solve uses 8 iterations from
-    zero and the same residual line. There is no solve on the host in a case.
+    5 degrees; the inverses of the groups give 0.04 to 0.08. The solve is the solver of decision
+    5 with this inverse as the preconditioner, from zero, with the same residual line. There is
+    no solve on the host in a case.
 12. **Sums.** The sums over the strips and the parts use index lists made at build, in a fixed
     order (the kernel rules of section 12: sums split over several threads, no kernel factory,
     no closure constant, no tile function).
@@ -4009,8 +4035,8 @@ code is not tuned to it).
   on the device (decision 7), so the patch is compared by the matrix and by the velocity that
   it gives. (Measured so far: 2e-7 for the matrix and 4e-7 for the solve in the first spike,
   2e-7 to 2e-6 for the solve above.)
-- The solve: the relative residual after 8 iterations is not more than 1e-5 on each step of the
-  cases of the next band; the health limit of decision 5 is this value.
+- The solve: the relative residual after the 5 iterations is not more than 1e-5 on each step
+  of the cases of the next two bands; the health limit of decision 5 is this value.
 - A march on the two engines (the marches of the proof probe of 19.25: the boat with a sway, a
   heave and a flap motion, a gust, a short wake, steps of no forward motion; the MiniPOC; the
   five T shapes; 200 steps where the case allows it): each force component of each part is
