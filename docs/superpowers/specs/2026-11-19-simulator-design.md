@@ -3841,7 +3841,7 @@ Purpose: the flow step of the reference (19.25, 19.26) gets a twin on the GPU, a
 can run a case on it. This is the first real-time engine: the vortex-ring lattice with the linear
 ring wake, the model of `walree1999`. The particle wake (9.3, 9.4) comes after it and adds to the
 two engines. Words of Denis: a public GPU engine; "gpu can be mandatory, no warp cpu (except if
-you need it for debug)".
+you need it for debug)"; "default should be gpu".
 
 **Measured before this plan** (2026-11-24, `main` at `7095212`; scripts and logs in
 `~/claude-scratch/2026-11-24/warp-recon/`: `solve_spike.py`, `dump_systems.py`, `gpu_solve.py`,
@@ -3905,16 +3905,19 @@ you need it for debug)".
 
 **Decisions.**
 
-1. **The public form.** `hs.build(vessel, mesh, config, *, engine="reference", device=None)`.
-   `engine="warp"` runs `Simulator.captive` and `Simulator.prescribed` on the GPU; `device` is a
-   CUDA device name of Warp (None: `"cuda:0"`), and it is refused with the engine `"reference"`.
-   The default stays `"reference"` until the record of the validation is made with the GPU
-   engine. `Simulator.document()` and `Result.made_by` give the engine: `"reference-numpy"` or
-   `"warp-fp32"`; the identity of a simulator holds it. `Result` does not change.
+1. **The public form.** `hs.build(vessel, mesh, config, *, engine="warp", device=None)`. The
+   default engine is the GPU engine (Denis). `engine="warp"` runs `Simulator.captive` and
+   `Simulator.prescribed` on the GPU; `device` is a CUDA device name of Warp (None:
+   `"cuda:0"`). `engine="reference"` is the fp64 NumPy reference on the host, the oracle; a
+   `device` is refused with it. `Simulator.document()` and `Result.made_by` give the engine:
+   `"reference-numpy"` or `"warp-fp32"`; the identity of a simulator holds it. `Result` does not
+   change. The record of stage 2a, its script and each test that holds an fp64 value or a band
+   of the reference give `engine="reference"` in their call; their values do not change.
 2. **The GPU is mandatory for the engine `"warp"`.** There is no Warp CPU device in the
-   product or in the tests. `hs.build` with `engine="warp"` and no CUDA device raises an error
-   that says so. `import hydrosandbox`, `hs.describe`, `hs.mesh` and the engine `"reference"`
-   need no GPU and do not start Warp. `warp-lang` (1.19 or later) becomes a dependency of the
+   product or in the tests. `hs.build` with the engine `"warp"` (the default) and no CUDA
+   device raises an error that says so and that names `engine="reference"`. `import
+   hydrosandbox`, `hs.describe`, `hs.mesh` and the engine `"reference"` need no GPU and do not
+   start Warp. `warp-lang` (1.19 or later) becomes a dependency of the
    package; only the package of the device engine imports it (the import boundary test).
 3. **Precision.** The device arrays are fp32 and int32. The layout, the mesh, the stored
    inverses and the poses of the frame tree are made in fp64 on the host and then cast (section
@@ -3968,9 +3971,15 @@ you need it for debug)".
    has a `copy()`.
 10. **The gust.** The sine gust of `Prescribed` (`hs.SineGust`) is a kernel. A Python function
     for the water velocity is not possible on the device.
-11. **A captive case.** The geometry, the straight wake, the matrix with the wake columns and
-    the loads are device kernels. The solve of this one system is LAPACK on the host (fp64, from
-    the fp32 matrix): a captive case is one solve, so the host time does not matter.
+11. **A captive case** is solved on the device too, with the same iteration. Its matrix has the
+    columns of the straight wake in it; it changes with the direction of the wake and with the
+    joint angles, not with the speed. The stored inverse is that of the whole steady matrix at
+    zero joint angles for a straight run, made at build in fp64. Measured
+    (`captive_solve.log`): the spectral radius of `I - M A` is 0.007 at an incidence of 2
+    degrees, 0.02 at an incidence of 6 degrees with a leeway of 5 degrees, 0.035 at a leeway of
+    10 degrees, and 0.06 (boat) and 0.03 (MiniPOC) with each joint at 15 degrees and a leeway of
+    5 degrees; the inverses of the groups give 0.04 to 0.08. The solve uses 8 iterations from
+    zero and the same residual line. There is no solve on the host in a case.
 12. **Sums.** The sums over the strips and the parts use index lists made at build, in a fixed
     order (the kernel rules of section 12: sums split over several threads, no kernel factory,
     no closure constant, no tile function).
@@ -4008,7 +4017,8 @@ code is not tuned to it).
   within 1e-4 of the largest force magnitude of a part in that run, and each moment component
   within 1e-4 of the largest moment magnitude. The health lines are equal except the lines of
   decisions 5 to 7.
-- A captive case on the two engines (the captive cases of the same probe): the same band.
+- A captive case on the two engines (the captive cases of the same probe, and a case with a
+  leeway of 10 degrees and each joint at 15 degrees): the same band.
 
 **Record.** Item 14 of the stage 2a record, "the two engines": the differences of the bands
 above for each case, and the flow-step time of the MiniPOC and of the reference boat on the GPU
@@ -4018,6 +4028,7 @@ particle wake and the image.
 
 **Not in this plan.** The particle wake, the conversion and the regularised bound vorticity
 (9.3, 9.4). The free surface and the image. The public `state` and `advance`, the rigid body
-(stage 2c). `trim` and `linearize`. The thick tier. A change of the default engine. A Warp twin
-of `loads.free_stream_force` (a diagnostic of the record). The remedy for the junction trailing
+(stage 2c). `trim` and `linearize`. The thick tier. A record of the validation made with the
+GPU engine (item 14 compares the two engines; the bands of stage 2a stay on the reference). A
+Warp twin of `loads.free_stream_force` (a diagnostic of the record). The remedy for the junction trailing
 line of 19.25.
