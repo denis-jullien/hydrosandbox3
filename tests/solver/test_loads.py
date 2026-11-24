@@ -345,7 +345,7 @@ def test_a_leading_segment_gets_no_junction_core():
     from helpers import tee, tip_plates
 
     from hydrosandbox.solver.reference.kernels import induced_velocity, straight_wake_core
-    from hydrosandbox.solver.reference.march import onset_of_body
+    from hydrosandbox.solver.reference.step import onset_of_body
 
     for (vessel, mesh), motion, gap in ((tee(0.002), (6.0, 0.5, 0.2, 0.0, 0.0, 0.0), True),
                                         (tip_plates(32, 16), (6.0, 0.0, 0.42, 0.0, 0.0, 0.0),
@@ -437,7 +437,7 @@ def test_segment_middles_are_the_middles_of_the_bound_segments():
 def test_a_wake_with_a_core_and_no_point_part_is_refused_by_each_consumer():
     from hydrosandbox.solver.reference.junction import JunctionWake
     from hydrosandbox.solver.reference.kernels import add_patch, assemble, solve_steady
-    from hydrosandbox.solver.reference.march import right_side
+    from hydrosandbox.solver.reference.step import right_side
 
     lay, geo, gamma, wake, onset_at = _upper_plate()
     onset = onset_at(geo.collocation)

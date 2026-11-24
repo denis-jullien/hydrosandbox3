@@ -13,7 +13,7 @@ import hydrosandbox as hs
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver.reference.kernels import patch_core, solve_steady, straight_wake_core
 from hydrosandbox.solver.reference.loads import free_stream_force, loads, segment_middles
-from hydrosandbox.solver.reference.march import onset_of_body
+from hydrosandbox.solver.reference.step import onset_of_body
 from hydrosandbox.solver.reference.wake import StepWake
 
 STILL = np.array([6.0, 0.0, 0.2, 0.0, 0.0, 0.0])

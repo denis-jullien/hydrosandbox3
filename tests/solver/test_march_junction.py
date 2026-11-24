@@ -10,9 +10,10 @@ from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.junction import junction_wake
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
 from hydrosandbox.solver.reference.march import MarchInput, march
+from hydrosandbox.solver.reference.step import FlowSettings
 
-SETTINGS = {"dt_s": 0.005, "te_fraction": 0.2, "wake_length_m": 3.0, "density_kgm3": 1025.0,
-            "wake_core": WAKE_CORE}
+SETTINGS = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=3.0, density_kgm3=1025.0,
+                        wake_core=WAKE_CORE)
 SWAY = np.array([6.0, 0.5, 0.2, 0.0, 0.0, 0.0])
 NO_CORE_LINE = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
                 "core and are not valid (design 19.23)")
@@ -28,7 +29,7 @@ WING_LAST = [3.439557128127397, -0.014060867697465229, -145.0867700153806,
 
 def _march(lay, steps):
     nu = np.tile(SWAY, (steps, 1))
-    return march(lay, MarchInput(nu, ({},) * steps, None), **SETTINGS)
+    return march(lay, MarchInput(nu, ({},) * steps, None), SETTINGS)
 
 
 def _on_line(lay, line):

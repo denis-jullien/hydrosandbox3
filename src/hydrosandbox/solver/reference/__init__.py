@@ -6,27 +6,30 @@ must give the same values.
 
 | Phase          | Function                                                                |
 |----------------|-------------------------------------------------------------------------|
-| `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `march.collocation_onset` |
+| `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `step.collocation_onset`  |
 | `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity`            |
 | `assemble`     | the patch of a junction: `kernels.add_patch` (design 19.23, rule E)     |
-| `right_side`   | `march.right_side`, with `kernels.induced_velocity`                     |
+| `right_side`   | `step.right_side`, with `kernels.induced_velocity`                      |
 | `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`; the onset at the        |
 |                | segment middles (`loads.segment_middles`) is an array of the caller     |
 | `loads`        | the junction core radii: `kernels.bound_core`                           |
-| `wake_advance` | `kernels.straight_wake` (steady); `march.wake_advance`                  |
+| `wake_advance` | `step.straight_step_wake` (steady): `kernels.straight_wake`,            |
+|                | `kernels.straight_wake_core`, `kernels.patch_core`                      |
+| `wake_advance` | `step.march_wake` (march): `step.wake_advance`, `step.aft_corners`,     |
+|                | `kernels.march_wake_core`, `kernels.patch_core`; `delta_v`              |
+|                | `kernels.WAKE_CORE`                                                     |
 | `wake_advance` | the wake at a junction: `junction.junction_wake` (design 19.23, rule    |
-|                | E). The march calls it after `march.aft_corners`; the captive solve     |
+|                | E). The march calls it after `step.aft_corners`; the captive solve      |
 |                | (`hydrosandbox.sim.simulator.captive_solve`) after `Layout.geometry`    |
-| `wake_advance` | the core radii: `kernels.straight_wake_core` (steady);                  |
-|                | `kernels.patch_core` (the patch of a junction, design 19.23, rule E);   |
-|                | `kernels.march_wake_core` (march), `delta_v` `kernels.WAKE_CORE`        |
 | `wake_advance` | the wake of the step: `wake.StepWake` (design 19.25, decision 4), one   |
 |                | record for `assemble`, `right_side` and `loads`                         |
 
-`march.march` runs the six phases at each time step. `loads.free_stream_force` is not a phase:
-it gives the free-stream force of the force check (design 19.19, decision 2), a diagnostic
-value for the record of stage 2a with no limit and no health line (design 19.21).
+`step.step` runs the six phases of one time step, from a `step.FlowState` with the settings of
+`step.FlowSettings` (design 19.25); `march.march` is a loop over `step.step`.
+`loads.free_stream_force` is not a phase: it gives the free-stream force of the force check
+(design 19.19, decision 2), a diagnostic value for the record of stage 2a with no limit and no
+health line (design 19.21).
 """
 
 from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, junction_wake
@@ -48,12 +51,19 @@ from hydrosandbox.solver.reference.kernels import (
     straight_wake_core,
 )
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
-from hydrosandbox.solver.reference.march import (
-    MarchInput,
-    MarchOutput,
+from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
+from hydrosandbox.solver.reference.step import (
+    FlowSettings,
+    FlowState,
+    StepFault,
+    StepInput,
+    StepOutput,
+    WakePhase,
     collocation_onset,
-    march,
+    march_wake,
     right_side,
+    step,
+    straight_step_wake,
     wake_advance,
 )
 from hydrosandbox.solver.reference.wake import StepWake
@@ -63,11 +73,17 @@ __all__ = [
     "PAIRS_PER_CHUNK",
     "SAME_POINT_M",
     "WAKE_CORE",
+    "FlowSettings",
+    "FlowState",
     "JunctionWake",
     "Loads",
     "MarchInput",
     "MarchOutput",
+    "StepFault",
+    "StepInput",
+    "StepOutput",
     "StepWake",
+    "WakePhase",
     "add_patch",
     "assemble",
     "bound_core",
@@ -77,6 +93,7 @@ __all__ = [
     "junction_wake",
     "loads",
     "march",
+    "march_wake",
     "march_wake_core",
     "patch_core",
     "right_side",
@@ -85,6 +102,8 @@ __all__ = [
     "segment_velocity",
     "solve",
     "solve_steady",
+    "step",
+    "straight_step_wake",
     "straight_wake",
     "straight_wake_core",
     "wake_advance",

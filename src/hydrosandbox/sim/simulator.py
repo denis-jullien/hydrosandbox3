@@ -17,7 +17,7 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   stage 2a only. It is not a load and not a test of a junction, and no limit goes with it.
   At a junction (design 19.23, rule E; `willis2006` §4.1) the wakes of the two parts start at
   one point, and the part that ends ahead gets a patch of wake triangles along the lattice of
-  the other part (`captive_solve`; in the march at each step, `march.march`). The fields of a
+  the other part (`captive_solve`; in the march at each step, `step.step`). The fields of a
   captive and of a prescribed result list the wake rings and then the patch triangles with their
   circulation (in the march: those of the last step).
 - With `Lattice.wake_core` 0 on a mesh that has a snapped junction end (`Mesh.snapped_ends`,
@@ -27,9 +27,9 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   and with no core the loads there are not valid. The loads are computed as with any other
   setting; nothing is refused.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
-  then the time march (`march.march`, the ring wake of `katz1991` §13.12). The wake length is
-  `Lattice.wake_length_m`, or `default_wake_length_m` when it is None; the core of the wake
-  is `Lattice.wake_core`, and so is the junction core of the loads.
+  then the time march (`march.march`, a loop over `step.step`; the ring wake of `katz1991`
+  §13.12). The wake length is `Lattice.wake_length_m`, or `default_wake_length_m` when it is
+  None; the core of the wake is `Lattice.wake_core`, and so is the junction core of the loads.
 """
 
 from __future__ import annotations
@@ -57,14 +57,10 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
-from hydrosandbox.solver.reference.kernels import (
-    patch_core,
-    solve_steady,
-    straight_wake,
-    straight_wake_core,
-)
+from hydrosandbox.solver.reference.kernels import solve_steady
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
-from hydrosandbox.solver.reference.march import MarchInput, march, onset_of_body
+from hydrosandbox.solver.reference.march import MarchInput, march
+from hydrosandbox.solver.reference.step import FlowSettings, onset_of_body, straight_step_wake
 from hydrosandbox.solver.reference.wake import StepWake
 from hydrosandbox.units import angle_rad
 
@@ -174,21 +170,13 @@ def captive_solve(
 
     At a junction (design 19.23, rule E; `willis2006` §4.1) the wake of the part that ends ahead
     starts at the common point (`junction_wake`), its patch triangles are in the matrix and in
-    the loads, with the core of `patch_core` when `wake_core` is above 0. One `StepWake` goes
-    to the matrix and to the loads (design 19.25, decision 4)."""
+    the loads, with the core of `patch_core` when `wake_core` is above 0. One `StepWake` of
+    `straight_step_wake` goes to the matrix and to the loads (design 19.25, decision 4)."""
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
-    corners = straight_wake(junction.lead, -nu[:3], STRAIGHT_WAKE_SPANS * span_m)
     factor = config.model.wake_core
-    wake_core_m = wake_part = patch_core_m = patch_part = None
-    if factor > 0.0:
-        wake_core_m = straight_wake_core(corners, lay.strip_part, factor)
-        wake_part = lay.strip_part
-        patch_core_m = patch_core(junction, geometry.te_nodes, factor)
-        patch_part = lay.strip_part[junction.patch_strip]
-    wake = StepWake(corners, core_m=wake_core_m, part=wake_part, junction=junction,
-                    patch_core_m=patch_core_m, patch_part=patch_part)
+    wake = straight_step_wake(lay, geometry, junction, nu, STRAIGHT_WAKE_SPANS * span_m, factor)
     gamma = solve_steady(
         geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part
     )
@@ -395,15 +383,14 @@ class Simulator:
             else default_wake_length_m(lay)
         )
         start = time.perf_counter()
-        out = march(
-            lay,
-            MarchInput(nu, angles, gust),
+        settings = FlowSettings(
             dt_s=dt_s,
             te_fraction=model.te_fraction,
             wake_length_m=wake_length,
             density_kgm3=config.density_kgm3,
             wake_core=model.wake_core,
         )
+        out = march(lay, MarchInput(nu, angles, gust), settings)
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)
         gamma = out.gamma[-1] if done else np.zeros(len(lay.ring_part))

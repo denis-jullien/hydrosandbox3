@@ -1,12 +1,13 @@
 """Rule D of design 19.23: the aft corners of the trailing-edge rings of the march are on their
-node lines (`march.aft_corners`)."""
+node lines (`step.aft_corners`)."""
 
 import numpy as np
 import pytest
 from helpers import wing_layout as _wing_layout
 
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
-from hydrosandbox.solver.reference.march import MarchInput, aft_corners, march, onset_of_body
+from hydrosandbox.solver.reference.march import MarchInput, march
+from hydrosandbox.solver.reference.step import FlowSettings, aft_corners, onset_of_body
 
 DT = 0.005
 FRACTION = 0.25
@@ -44,8 +45,9 @@ def test_march_keeps_bound_segments():
     # on the sides of their rings as made: the march does not move them.
     lay = _wing_layout(6.0, 0.1, 4, 12)
     nu = np.array([[6.0, 0.5, 0.2, 0.0, 0.0, 0.0]])
-    out = march(lay, MarchInput(nu, ({},), None), dt_s=DT, te_fraction=FRACTION,
-                wake_length_m=3.0, density_kgm3=1025.0, wake_core=WAKE_CORE)
+    out = march(lay, MarchInput(nu, ({},), None),
+                FlowSettings(dt_s=DT, te_fraction=FRACTION, wake_length_m=3.0, density_kgm3=1025.0,
+                             wake_core=WAKE_CORE))
     still = lay.geometry()
     np.testing.assert_array_equal(out.geometry.seg_start, still.seg_start)
     np.testing.assert_array_equal(out.geometry.seg_end, still.seg_end)

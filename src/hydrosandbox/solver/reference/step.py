@@ -1,0 +1,635 @@
+"""One flow step of the reference solver, with the ring wake of `katz1991` §13.12, and the state
+between two steps (design 19.25, decisions 1 to 3 and 6 to 8).
+
+`step(layout, settings, state, inputs)` runs one step. `FlowSettings` holds the settings of a
+run, `FlowState` the state between two steps, `StepInput` the inputs of one step. `march.march`
+is a loop over `step`.
+
+One step has six phases, in this order (the phase table of `reference/__init__.py`):
+
+1. `geometry`: `Layout.geometry` at the angles of the step, and the onset at the collocation
+   points (`collocation_onset`).
+2. `wake_advance` (`march_wake`): the wake rings move with the onset of the body motion; the aft
+   corners of the trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule
+   D); the wake geometry at the junctions comes from them (`junction.junction_wake`, design
+   19.23 rule E); a new wake row is made from the start corners `JunctionWake.lead` (`katz1991`
+   Eq. 13.142); rows that are too far are dropped.
+3. `assemble`: the influence matrix of the bound rings with the new aft corners (`katz1991` Eq.
+   13.143a), with the patch triangles of the junctions (`kernels.add_patch`), and its inverse.
+   Used again when no joint angle and no aft corner changed. The aft corners are on the node
+   lines, so the chordwise bound segments of the last row are on the sides of their rings as
+   `Layout.geometry` makes them.
+4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
+5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
+6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69),
+   and the junctions of the step.
+
+Onset: the velocity of a point `r` of the body relative to the water is
+`nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
+
+The wake moves with the onset of the body motion only: no gust and no induced part (the linear
+wake of `walree1999`; roll-up is for the particle wake of stage 2b). The aft corners of the
+trailing-edge rings use the part of the same onset along the side of the last panel (from the
+front corner of the ring to the trailing-edge node, unit vector `t`): `te_node + te_fraction *
+max(0, dt_s * onset_of_body(te_node) . t) * t` (`aft_corners`). On the node line: design 19.23
+rule D, no source; the size `te_fraction` of the path is of `katz1991` §13.12.
+
+The wake core (design 19.15, `walree1999` §5.2): the wake segments have a solid-body core at
+the points of the other lifting parts (the collocation points of the right side and the segment
+middles of the loads). The radii come from `kernels.march_wake_core` on the wake rows of the
+step, after the rows of the step are made and cut; the right side and the loads of one step use
+the same radii. `wake_core` 0 gives no core.
+
+The junction core (design 19.17, rule C; no source, the reference is the flat T of design
+19.17): the loads of each step get `junction_core=wake_core`, and `loads.loads` makes the radii
+of the bound rings from the geometry that they get (the geometry of that step). The core acts at
+the load points only.
+
+Wake ring corners: the corner order of `kernels.straight_wake`. The newest row is
+`[lead 0 now, lead 1 now, lead 1 of the last step, lead 0 of the last step]` (the start
+corners of the last step after their move). With no patch, `lead` is `[aft corner 3, aft
+corner 2]`: then the leading segment of the row runs opposite to the aft segment of its
+trailing-edge ring, and its aft segment runs opposite to the leading segment of the older row
+behind it.
+
+The wake at a junction (design 19.23, rule E; `willis2006` §4.1): at each step the wake of the
+part that ends ahead starts at the common point of the junction line (`JunctionWake.lead`), so
+each row of the march starts there. The patch triangles of the step are in the matrix (as the
+trailing-edge ring is): they have the circulation of the trailing-edge ring of their strip at
+this step, not that of an older step as the wake rows. They are not on the right side.
+
+One `StepWake` for each step (design 19.25, decision 4): the wake rows of the step, their core
+radii, the `JunctionWake` and the core radii of its patch (`kernels.patch_core`, when
+`wake_core` is above 0). The matrix, the right side and the loads of the step take it. The part
+of wake ring w is `layout.strip_part[w % S]`; the part of a patch triangle is the part of its
+strip. The captive solve makes the same record from the straight wake (`straight_step_wake`).
+
+The state (design 19.25, decisions 1 and 7): `step` makes each value of the step in new arrays
+and writes them into the state only when the step is done (the loads are finite). A step with a
+fault writes nothing: the state stays the last valid state (section 6, rule 13). `step` does not
+write an array of the state in place; it puts new arrays in the state. The wake rows are the
+rows that exist; the reference has no fixed capacity.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from functools import partial
+from typing import NamedTuple
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox._checks import check_positive, check_real, refused
+from hydrosandbox._site import caller_site
+from hydrosandbox.handles import Signal
+from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
+from hydrosandbox.solver.reference.kernels import (
+    add_patch,
+    assemble,
+    induced_velocity,
+    march_wake_core,
+    patch_core,
+    solve,
+    straight_wake,
+    straight_wake_core,
+)
+from hydrosandbox.solver.reference.loads import Loads, loads, segment_middles
+from hydrosandbox.solver.reference.wake import StepWake, check_point_part
+
+TE_FRACTION_RANGE = (0.2, 0.3)
+"""`katz1991` §13.12: the aft edge of each trailing-edge ring is at 0.2 to 0.3 of the path that
+the trailing edge covered in the last step. `FlowSettings` and `hs.Lattice` refuse a value
+outside."""
+
+NO_FORWARD_MOTION = "no forward motion, no wake shed"
+"""The health text of a step with `nu[0] <= 0`."""
+
+
+def check_wake_core(owner: str, value: object, site: str) -> float:
+    """`value` as the core factor `delta_v` of design 19.15: a finite real number, 0 or more. A
+    value below 0 is refused (`InvalidDefinition`, with the field, the value and the site)."""
+    factor = check_real(owner, "wake_core", value, site)
+    if factor < 0.0:
+        raise refused(
+            owner,
+            f"wake_core={factor:g} is below 0; give 0 (no core) or more (walree1999 §5.2: "
+            "delta_v = 1.0)",
+            site,
+            field="wake_core",
+            value=factor,
+        )
+    return factor
+
+
+@dataclass(frozen=True)
+class FlowSettings:
+    """The settings of a run of steps (design 19.25, decision 2).
+
+    - `dt_s`: the time step, s.
+    - `te_fraction`: the part of the path of the trailing edge in one step at which the aft
+      corners of the trailing-edge rings are put, on the node line (design 19.23 rule D,
+      `aft_corners`); the size is `katz1991` §13.12 (0.2 to 0.3), the direction has no source.
+    - `wake_length_m`: a wake row is dropped when all its leading points are farther than
+      `wake_length_m` from their trailing-edge nodes; the rows behind it are dropped too.
+    - `density_kgm3`: the density of the water.
+    - `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
+      size of its wake element (design 19.15; `kernels.march_wake_core`), the core of the patch
+      triangles of a junction (`kernels.patch_core`, design 19.23 rule E) and the `junction_core`
+      of the loads (design 19.17, rule C). 0 gives no core.
+
+    Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
+    `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
+    outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more. The values are
+    stored as floats.
+    """
+
+    dt_s: float
+    te_fraction: float
+    wake_length_m: float
+    density_kgm3: float
+    wake_core: float
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        owner, site = "FlowSettings", self.declared_at
+        for label in ("dt_s", "wake_length_m", "density_kgm3"):
+            object.__setattr__(self, label, check_positive(owner, label, getattr(self, label),
+                                                           site))
+        fraction = check_real(owner, "te_fraction", self.te_fraction, site)
+        low, high = TE_FRACTION_RANGE
+        if not low <= fraction <= high:
+            raise refused(
+                owner,
+                f"te_fraction={fraction:g} is not inside {low:g} to {high:g} (katz1991 §13.12)",
+                site,
+                field="te_fraction",
+                value=fraction,
+            )
+        object.__setattr__(self, "te_fraction", fraction)
+        object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
+
+
+@dataclass(frozen=True, eq=False)
+class StepInput:
+    """The inputs of one step.
+
+    - `nu` (6,): the body velocities u, v, w (m/s) and p, q, r (rad/s).
+    - `angles`: the joint and flap angles (rad); a missing angle is 0.
+    - `gust`: `gust(points_body (P, 3), time_s) -> (P, 3)`, the velocity of the water in body
+      axes, or None.
+    """
+
+    nu: NDArray[np.float64]
+    angles: Mapping[Signal, float]
+    gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None = None
+
+
+def _frozen[T: np.generic](array: NDArray[T]) -> NDArray[T]:
+    """`array` itself, made read-only (no copy)."""
+    array.setflags(write=False)
+    return array
+
+
+def _copied[T: np.generic](array: NDArray[T]) -> NDArray[T]:
+    return _frozen(np.copy(array))
+
+
+@dataclass(eq=False)
+class FlowState:
+    """The state between two steps (design 19.25, decision 1). K wake rows, S strips, R rings,
+    F flaps.
+
+    - `steps_done`: the count of steps done. The time of the next step is `steps_done * dt_s`.
+    - `wake_rows` (K, S, 4, 3), `wake_row_gamma` (K, S): the wake rows and their circulation,
+      the newest row first.
+    - `gamma` (R,): the circulation of the last step done; zeros at the start.
+    - `lead` (S, 2, 3) or None: the start corners (`JunctionWake.lead`) of the last step done.
+    - `moved`: the geometry of the last step done, before the aft corners, or None.
+    - `flap` (F,): the flap angles of the last step done; zeros at the start.
+    - `inverse` (R, R) and `inverse_key`, or None and None: the stored inverse of the matrix and
+      its key, the joint angles and the aft-corner offsets (S, 2, 3) of the step that made it.
+    - `no_wake_said`: True when the health text "no wake" was given for this state.
+
+    `step` writes the state only when a step is done, and puts new arrays in it: it does not
+    write an array of the state in place. The arrays are read-only.
+    """
+
+    steps_done: int
+    wake_rows: NDArray[np.float64]
+    wake_row_gamma: NDArray[np.float64]
+    gamma: NDArray[np.float64]
+    lead: NDArray[np.float64] | None
+    moved: Geometry | None
+    flap: NDArray[np.float64]
+    inverse: NDArray[np.float64] | None
+    inverse_key: tuple[NDArray[np.float64], NDArray[np.float64]] | None
+    no_wake_said: bool
+
+    @classmethod
+    def start(cls, layout: Layout) -> FlowState:
+        """A new state of `layout`: no step done, no wake row, no stored inverse."""
+        strips = len(layout.te_ring)
+        return cls(
+            steps_done=0,
+            wake_rows=_frozen(np.zeros((0, strips, 4, 3))),
+            wake_row_gamma=_frozen(np.zeros((0, strips))),
+            gamma=_frozen(np.zeros(len(layout.ring_part))),
+            lead=None,
+            moved=None,
+            flap=_frozen(np.zeros(len(layout.flap_signals))),
+            inverse=None,
+            inverse_key=None,
+            no_wake_said=False,
+        )
+
+    def copy(self) -> FlowState:
+        """A snapshot: a new copy of each array; `moved` is shared (a `Geometry` is frozen and
+        its arrays are read-only)."""
+        return FlowState(
+            steps_done=self.steps_done,
+            wake_rows=_copied(self.wake_rows),
+            wake_row_gamma=_copied(self.wake_row_gamma),
+            gamma=_copied(self.gamma),
+            lead=None if self.lead is None else _copied(self.lead),
+            moved=self.moved,
+            flap=_copied(self.flap),
+            inverse=None if self.inverse is None else _copied(self.inverse),
+            inverse_key=(
+                None if self.inverse_key is None
+                else (_copied(self.inverse_key[0]), _copied(self.inverse_key[1]))
+            ),
+            no_wake_said=self.no_wake_said,
+        )
+
+
+@dataclass(frozen=True, eq=False)
+class StepOutput:
+    """The result of a step that is done. R rings, W wake rings, P patch triangles.
+
+    - `time_s`: `steps_done * dt_s` of the state before the step.
+    - `gamma` (R,), m^2/s. `loads`: `loads.loads` of the step.
+    - `geometry`: the geometry of the step, with the aft corners of the trailing-edge rings.
+    - `wake`: the `StepWake` of the step; `wake_gamma` (W,): the circulation of its rings.
+    - `patch_gamma` (P,): the circulation of the patch triangles of `wake.junction`, that of the
+      trailing-edge ring of their strip at this step.
+    - `health`: the health texts of the step, with no step number.
+
+    `gamma`, `wake_gamma` can be arrays of the state: they are read-only.
+    """
+
+    time_s: float
+    gamma: NDArray[np.float64]
+    loads: Loads
+    geometry: Geometry
+    wake: StepWake
+    wake_gamma: NDArray[np.float64]
+    patch_gamma: NDArray[np.float64]
+    health: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class StepFault:
+    """The result of a step with a fault: the state is as it was before the step.
+
+    - `time_s`: the time of the step.
+    - `health`: the texts of this step in order, the fault text last.
+    """
+
+    time_s: float
+    health: tuple[str, ...]
+
+
+class WakePhase(NamedTuple):
+    """The phase `wake_advance` of a march step (`march_wake`).
+
+    - `geometry`: `moved` with the aft corners of the step.
+    - `junction`: the wake geometry of the junctions (`junction.junction_wake`).
+    - `wake`: the `StepWake` of the step.
+    - `rows` (K, S, 4, 3), `row_gamma` (K, S): the wake rows of the step and their circulation.
+    - `offset` (S, 2, 3): the aft corners minus the trailing-edge nodes.
+    - `health`: the health texts of the phase, with no step number.
+    - `no_wake_said`: the mark "no wake, said once" after the phase.
+    """
+
+    geometry: Geometry
+    junction: JunctionWake
+    wake: StepWake
+    rows: NDArray[np.float64]
+    row_gamma: NDArray[np.float64]
+    offset: NDArray[np.float64]
+    health: tuple[str, ...]
+    no_wake_said: bool
+
+
+def onset_of_body(nu: NDArray[np.float64], points: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The onset of the body motion at `points` (..., 3): `-(nu[:3] + nu[3:] x points)`."""
+    return -(nu[:3] + np.cross(nu[3:], points))
+
+
+def collocation_onset(
+    geometry: Geometry,
+    onset: NDArray[np.float64],
+    point_velocity: NDArray[np.float64],
+    flap_rate: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Phase `geometry`: the fluid velocity relative to each collocation point (R, 3), without
+    the induced part.
+
+    `onset` (R, 3): the onset of the body motion plus the gust at the collocation points.
+    `point_velocity` (R, 3): the velocity of each collocation point relative to the body (the
+    motion of its group): it is subtracted. `flap_rate` (R,): the rate of the flap angle of the
+    ring, 0 for a ring with no flap.
+
+    Flap rule: a growing positive flap angle moves the surface behind the hinge toward the lower
+    side (`-normals`) at `flap_rate * flap_arm_m`. The water then meets the surface as if it
+    came from the lower side: the onset gets `+flap_rate * flap_arm_m` along
+    `normals_kinematic`, and the lift grows while the flap moves.
+    """
+    flap = (flap_rate * geometry.flap_arm_m)[:, None] * geometry.normals_kinematic
+    return onset - point_velocity + flap
+
+
+def wake_advance(
+    wake_corners: NDArray[np.float64], nu: NDArray[np.float64], dt_s: float
+) -> NDArray[np.float64]:
+    """Phase `wake_advance`: each wake point (..., 3) moved by `dt_s` times the onset of the body
+    motion at that point."""
+    return wake_corners + dt_s * onset_of_body(nu, wake_corners)
+
+
+def right_side(
+    geometry: Geometry,
+    onset: NDArray[np.float64],
+    wake: StepWake,
+    wake_gamma: NDArray[np.float64],
+    *,
+    point_part: NDArray[np.int64] | None = None,
+) -> NDArray[np.float64]:
+    """Phase `right_side` (`katz1991` Eq. 13.145): `-(onset . normals_kinematic + wake velocity
+    . normals)` at each collocation point, (R,). All wake rings of `wake` (`wake.corners`
+    (W, 4, 3), `wake_gamma` (W,)) are on the right side; the patch triangles of a junction are
+    in the matrix, not here.
+
+    The wake core (design 19.15): `wake.core_m` (W, 4), the core radii of the wake rings
+    (`kernels.march_wake_core`), with `wake.part` (W,), the part of each wake ring;
+    `point_part` (R,), the part of each collocation point (`kernels.induced_velocity`). A wake
+    with core radii and no `point_part` is refused (`InvalidGeometry`)."""
+    check_point_part("right_side", wake, point_part)
+    velocity = induced_velocity(
+        geometry.collocation, wake.corners, wake_gamma, core_m=wake.core_m,
+        point_part=None if wake.core_m is None else point_part, ring_part=wake.part,
+    )
+    return -(
+        np.sum(onset * geometry.normals_kinematic, axis=1)
+        + np.sum(velocity * geometry.normals, axis=1)
+    )
+
+
+def aft_corners(
+    geometry: Geometry,
+    te_ring: NDArray[np.int64],
+    nu: NDArray[np.float64],
+    dt_s: float,
+    te_fraction: float,
+) -> NDArray[np.float64]:
+    """Rule D of design 19.23: the aft corners (S, 2, 3) of the trailing-edge rings of a step,
+    in the order of `geometry.te_nodes`.
+
+    For strip s and side g: `t` is the unit vector from the front corner of the ring
+    (`geometry.corners[te_ring[s], g]`) to the trailing-edge node `geometry.te_nodes[s, g]`, the
+    direction of the side of the last panel. `path = dt_s * onset_of_body(nu, node)`. The aft
+    corner is `node + te_fraction * max(0, path . t) * t`: it is on the node line, and a path
+    with a negative part along `t` gives the node.
+
+    The size (`te_fraction` of the path of one step) is of `katz1991` §13.12. The direction
+    along the node line has no source (design 19.23, causes 2 and 3): an aft corner that moves
+    sideways off its node line makes a distance between the trailing line and the ring edges
+    next to it, and at a strut-foil junction the loads then do not converge with the mesh. On
+    the node line, the side of the ring is the line of the chordwise bound segment of the last
+    row.
+    """
+    nodes = geometry.te_nodes
+    side = nodes - geometry.corners[te_ring][:, :2]
+    t = side / np.linalg.norm(side, axis=-1, keepdims=True)
+    path = dt_s * onset_of_body(nu, nodes)
+    along = np.maximum(np.sum(path * t, axis=-1), 0.0)
+    return nodes + te_fraction * along[..., None] * t
+
+
+def march_wake(
+    layout: Layout,
+    settings: FlowSettings,
+    state: FlowState,
+    moved: Geometry,
+    nu: NDArray[np.float64],
+) -> WakePhase:
+    """Phase `wake_advance` of a march step (module docstring): the wake of `state` moved by one
+    step of `nu`, the aft corners of `moved` and the junction wake, a new row when the step
+    sheds one, the cut at `settings.wake_length_m`, the core radii and the `StepWake`. Makes new
+    arrays; `state` does not change.
+
+    A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
+    made, and `junction.junction_wake` is made with these aft corners, so at a junction the patch
+    and its start corners stay (design 19.23 rule E: the wake of the part that ends ahead starts
+    at the trailing-edge node of the other part on the line). The health gets
+    `NO_FORWARD_MOTION`. No row is shed while `state.lead` is None (the first step). The first
+    cut of all rows of a state (`wake_length_m` is shorter than one row) gives the health text
+    `"no wake, wake_length_m=<value> m is shorter than one wake row (said once for a run)"`."""
+    dt_s, te_ring = settings.dt_s, layout.te_ring
+    health: list[str] = []
+    no_wake_said = state.no_wake_said
+    forward = bool(nu[0] > 0.0)
+    wake_rows = wake_advance(state.wake_rows, nu, dt_s)
+    wake_row_gamma = state.wake_row_gamma
+    if forward:
+        aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction)
+    else:
+        aft = moved.te_nodes.copy()
+        health.append(NO_FORWARD_MOTION)
+    corners = moved.corners.copy()
+    corners[te_ring, 2] = aft[:, 1]
+    corners[te_ring, 3] = aft[:, 0]
+    corners.setflags(write=False)
+    step_geometry = dataclasses.replace(moved, corners=corners)
+    junction = junction_wake(layout, step_geometry)
+    lead = junction.lead
+    if forward and state.lead is not None:
+        behind = wake_advance(state.lead, nu, dt_s)
+        newest = np.stack((lead[:, 0], lead[:, 1], behind[:, 1], behind[:, 0]), axis=1)
+        wake_rows = np.concatenate((newest[None], wake_rows))
+        wake_row_gamma = np.concatenate((state.gamma[te_ring][None], wake_row_gamma))
+    distance = np.linalg.norm(wake_rows[:, :, :2] - moved.te_nodes[None], axis=-1)
+    far = np.flatnonzero(distance.min(axis=(1, 2)) > settings.wake_length_m)
+    if far.size:
+        if far[0] == 0 and not no_wake_said:
+            no_wake_said = True
+            health.append(f"no wake, wake_length_m={settings.wake_length_m:g} m is shorter than "
+                          "one wake row (said once for a run)")
+        wake_rows, wake_row_gamma = wake_rows[: far[0]], wake_row_gamma[: far[0]]
+    # The wake core: the radii of the rows of this step; wake ring w is of strip w % S.
+    factor = settings.wake_core
+    wake_core_m = wake_part = patch_core_m = patch_part = None
+    if factor > 0.0:
+        wake_core_m = march_wake_core(wake_rows, layout.strip_part, factor).reshape(-1, 4)
+        wake_part = np.tile(layout.strip_part, len(wake_rows))
+        patch_core_m = patch_core(junction, step_geometry.te_nodes, factor)
+        patch_part = layout.strip_part[junction.patch_strip]
+    # One wake for the matrix, the right side and the loads of this step.
+    wake = StepWake(wake_rows.reshape(-1, 4, 3), core_m=wake_core_m, part=wake_part,
+                    junction=junction, patch_core_m=patch_core_m, patch_part=patch_part)
+    return WakePhase(step_geometry, junction, wake, wake_rows, wake_row_gamma,
+                     aft - moved.te_nodes, tuple(health), no_wake_said)
+
+
+def straight_step_wake(
+    layout: Layout,
+    geometry: Geometry,
+    junction: JunctionWake,
+    nu: NDArray[np.float64],
+    length_m: float,
+    wake_core: float,
+) -> StepWake:
+    """Phase `wake_advance` of the captive solve: the straight wake (`kernels.straight_wake`)
+    of `length_m` from the start corners `junction.lead` along the onset of the body velocity
+    `nu` (6,), with the core radii of `kernels.straight_wake_core` and the core radii of the
+    patch of `junction` (`kernels.patch_core`) when `wake_core` is above 0, in one `StepWake`
+    (design 19.25, decision 4). `geometry`: the geometry that `junction` comes from."""
+    corners = straight_wake(junction.lead, -nu[:3], length_m)
+    wake_core_m = wake_part = patch_core_m = patch_part = None
+    if wake_core > 0.0:
+        wake_core_m = straight_wake_core(corners, layout.strip_part, wake_core)
+        wake_part = layout.strip_part
+        patch_core_m = patch_core(junction, geometry.te_nodes, wake_core)
+        patch_part = layout.strip_part[junction.patch_strip]
+    return StepWake(corners, core_m=wake_core_m, part=wake_part, junction=junction,
+                    patch_core_m=patch_core_m, patch_part=patch_part)
+
+
+def _not_finite(values: NDArray[np.float64]) -> bool:
+    return not bool(np.all(np.isfinite(values)))
+
+
+def _onset_at(
+    points: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None,
+    time_s: float,
+) -> NDArray[np.float64]:
+    """The onset of the body motion plus the gust at `points` (P, 3)."""
+    body = onset_of_body(nu, points)
+    if gust is None:
+        return body
+    return body + np.asarray(gust(points, time_s), dtype=np.float64).reshape(points.shape)
+
+
+def step(
+    layout: Layout, settings: FlowSettings, state: FlowState, inputs: StepInput
+) -> StepOutput | StepFault:
+    """One flow step (module docstring) at the time `state.steps_done * settings.dt_s`.
+
+    `gamma_rate` is zero at the first step of a state (`steps_done` 0). When the loads are
+    finite, the step writes `state`: `steps_done + 1`, the wake rows of the step and their
+    circulation, `gamma`, `lead`, `moved`, `flap`, the inverse and its key when the step made
+    them again, `no_wake_said`. Then it returns `StepOutput`.
+
+    A fault writes nothing in `state` and returns `StepFault`, with the health texts of the step
+    and the fault text last: `"fault, not a number in <what>"` for a value that is not finite in
+    `nu`, in an angle, in `gamma` or in the loads (`nu`, `angles`, `gamma`, `the loads`), and
+    `"fault, singular matrix"`. The health texts have no step number (`march.march` adds it).
+    """
+    dt_s, te_ring = settings.dt_s, layout.te_ring
+    time_s = state.steps_done * dt_s
+    nu = np.asarray(inputs.nu, dtype=np.float64)
+    angles = inputs.angles
+    if _not_finite(nu):
+        return StepFault(time_s, ("fault, not a number in nu",))
+    if _not_finite(np.array([float(v) for v in angles.values()], dtype=np.float64)):
+        return StepFault(time_s, ("fault, not a number in angles",))
+    onset_at = partial(_onset_at, nu=nu, gust=inputs.gust, time_s=time_s)
+
+    # 1. geometry
+    moved = layout.geometry(angles)
+    flap = np.array([float(angles.get(s, 0.0)) for s in layout.flap_signals])
+    if state.moved is None:
+        point_velocity = np.zeros_like(moved.collocation)
+        middle_velocity = np.zeros_like(moved.seg_start)
+        flap_rate = np.zeros_like(flap)
+    else:
+        last = state.moved
+        point_velocity = (moved.collocation - last.collocation) / dt_s
+        middle_velocity = (
+            moved.seg_start + moved.seg_end - last.seg_start - last.seg_end
+        ) / (2.0 * dt_s)
+        flap_rate = (flap - state.flap) / dt_s
+    onset = collocation_onset(
+        moved,
+        onset_at(moved.collocation),
+        point_velocity,
+        np.append(flap_rate, 0.0)[layout.ring_flap],
+    )
+
+    # 2. wake_advance (new arrays: the state changes only when the step is done)
+    phase = march_wake(layout, settings, state, moved, nu)
+    health = list(phase.health)
+    step_geometry, wake = phase.geometry, phase.wake
+    wake_gamma = phase.row_gamma.reshape(-1)
+
+    # 3. assemble
+    joints = np.array([float(angles.get(s, 0.0)) for s in layout.joint_signals])
+    # The key of the inverse: the joint angles and the aft-corner offsets. The patch of the
+    # junctions and its core radii are functions of the geometry of the step, so of the same
+    # inputs: the key stays right with the patch in the matrix.
+    inverse, key = state.inverse, state.inverse_key
+    if inverse is None or key is None or not (
+        np.array_equal(joints, key[0]) and np.array_equal(phase.offset, key[1])
+    ):
+        matrix = assemble(step_geometry.collocation, step_geometry.normals, step_geometry.corners)
+        add_patch(matrix, step_geometry, te_ring, wake, point_part=layout.ring_part)
+        try:
+            inverse = np.linalg.inv(matrix)
+        except np.linalg.LinAlgError:
+            return StepFault(time_s, (*health, "fault, singular matrix"))
+        key = (joints, phase.offset)
+
+    # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
+    right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part)
+    gamma = solve(inverse, right)
+    if _not_finite(gamma):
+        return StepFault(time_s, (*health, "fault, not a number in gamma"))
+
+    # 6. loads
+    gamma_rate = np.zeros_like(gamma) if state.steps_done == 0 else (gamma - state.gamma) / dt_s
+    # A load that overflows is the fault text below, not a NumPy warning.
+    with np.errstate(over="ignore", invalid="ignore"):
+        out = loads(layout, step_geometry, gamma, gamma_rate,
+                    onset_at(segment_middles(step_geometry)), wake, wake_gamma,
+                    settings.density_kgm3, middle_velocity=middle_velocity,
+                    junction_core=settings.wake_core)
+    if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
+        return StepFault(time_s, (*health, "fault, not a number in the loads"))
+
+    # The step is done: write the state.
+    state.steps_done += 1
+    state.wake_rows = _frozen(phase.rows)
+    state.wake_row_gamma = _frozen(phase.row_gamma)
+    state.gamma = _frozen(gamma)
+    state.lead = phase.junction.lead
+    state.moved = moved
+    state.flap = _frozen(flap)
+    state.inverse = _frozen(inverse)
+    state.inverse_key = (_frozen(key[0]), _frozen(key[1]))
+    state.no_wake_said = phase.no_wake_said
+    return StepOutput(
+        time_s=time_s,
+        gamma=gamma,
+        loads=out,
+        geometry=step_geometry,
+        wake=wake,
+        wake_gamma=_frozen(wake_gamma),
+        patch_gamma=gamma[te_ring[phase.junction.patch_strip]],
+        health=tuple(health),
+    )

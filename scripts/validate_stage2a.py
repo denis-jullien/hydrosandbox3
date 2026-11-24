@@ -56,6 +56,7 @@ from hydrosandbox.solver.reference.kernels import bound_core
 from hydrosandbox.solver.reference.loads import free_stream_force
 from hydrosandbox.solver.reference.march import MarchInput
 from hydrosandbox.solver.reference.march import march as solver_march
+from hydrosandbox.solver.reference.step import FlowSettings
 from hydrosandbox.validation import wings
 from hydrosandbox.validation.analytic import flap_effectiveness, theodorsen_lift, wagner
 from hydrosandbox.validation.measure import harmonic, lift_drag
@@ -705,10 +706,10 @@ def _flap_start(
     angles = tuple({vessel.parts.flap.angle: FLAP_ANGLE_RAD if n >= 1 else 0.0}
                    for n in range(steps))
     nu = np.tile([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
-    settings = {"dt_s": dt, "te_fraction": TE_FRACTION,
-                "wake_length_m": STAND_IN_WAKE_CHORDS * CHORD_M, "density_kgm3": DENSITY_KGM3,
-                "wake_core": config.model.wake_core}
-    runs = [solver_march(lay, MarchInput(nu[:n], angles[:n], None), **settings)
+    settings = FlowSettings(dt_s=dt, te_fraction=TE_FRACTION,
+                            wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M,
+                            density_kgm3=DENSITY_KGM3, wake_core=config.model.wake_core)
+    runs = [solver_march(lay, MarchInput(nu[:n], angles[:n], None), settings)
             for n in range(2, steps + 1)]
     out = runs[-1]
     march_lift = -out.part_wrench[:, :, 2].sum(axis=1)

@@ -585,7 +585,7 @@ def bound_core(
 
 def solve(inverse: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:
     """Phase `solve` of the march: `gamma = inverse @ right` (R,), with the stored inverse of the
-    matrix of `assemble` and the right-hand side of `march.right_side`."""
+    matrix of `assemble` and the right-hand side of `step.right_side`."""
     return np.asarray(inverse, dtype=np.float64) @ np.asarray(right, dtype=np.float64)
 
 
@@ -606,7 +606,7 @@ def add_patch(
     (`patch_core`), with `wake.patch_part` (P,), the part of each triangle (`ring_velocity`).
     `point_part` (R,): the part of each collocation point. A wake with core radii and no
     `point_part` is refused (`InvalidGeometry`, `check_point_part`). `StepWake` holds the
-    other checks: a patch with a wake core has a patch core. `solve_steady` and `march.march`
+    other checks: a patch with a wake core has a patch core. `solve_steady` and `step.step`
     use this function: the patch of the matrix is the same in the two. A wake with no patch
     (`StepWake.patched`) adds nothing."""
     check_point_part("add_patch", wake, point_part)

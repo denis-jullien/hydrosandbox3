@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from hydrosandbox._checks import check_positive, check_real, check_type, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
-from hydrosandbox.solver.reference.march import TE_FRACTION_RANGE, check_wake_core
+from hydrosandbox.solver.reference.step import TE_FRACTION_RANGE, check_wake_core
 
 
 @dataclass(frozen=True)

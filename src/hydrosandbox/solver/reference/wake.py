@@ -1,7 +1,7 @@
 """The wake of one flow step: `StepWake` (design 19.25, decision 4).
 
 The wake phase makes one `StepWake` for a step. The matrix (`kernels.add_patch`,
-`kernels.solve_steady`), the right side (`march.right_side`) and the loads (`loads.loads`) take
+`kernels.solve_steady`), the right side (`step.right_side`) and the loads (`loads.loads`) take
 it, so the phases of one step cannot get two different wakes. The record holds the checks of
 its arrays: a consumer does not check them again.
 

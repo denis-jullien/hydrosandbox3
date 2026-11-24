@@ -1,4 +1,5 @@
 import importlib
+import inspect
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -187,10 +188,10 @@ def test_a_march_fault_gives_the_steps_before_it_and_the_fault_line(monkeypatch)
     sim, _ = _reference_sim()
     real = simulator.march
 
-    def with_a_nan(layout, inputs, **settings):
+    def with_a_nan(layout, inputs, settings, **kwargs):
         nu = np.array(inputs.nu)
         nu[3, 2] = np.nan
-        return real(layout, type(inputs)(nu, inputs.angles, inputs.gust), **settings)
+        return real(layout, type(inputs)(nu, inputs.angles, inputs.gust), settings, **kwargs)
 
     monkeypatch.setattr(simulator, "march", with_a_nan)
     out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05))
@@ -391,7 +392,7 @@ def test_prescribed_gives_the_wake_core_of_the_configuration_to_the_march(monkey
     real, seen = sim_module.march, []
 
     def spy(*args, **kwargs):
-        seen.append(kwargs["wake_core"])
+        seen.append(inspect.signature(real).bind(*args, **kwargs).arguments["settings"].wake_core)
         return real(*args, **kwargs)
 
     monkeypatch.setattr(sim_module, "march", spy)
