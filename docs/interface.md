@@ -73,6 +73,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property kind: str`
   - `def pose(self, angle: float) -> Pose`
   - `def text(self) -> str`
+- `class Junction(part: str, end: int, other: str, line: int, moved_m: float, lean_rad: float)`
 - `class Lattice(te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, declared_at: str = <factory>)`
 - `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
 - `LiftingPart`: Union, `Foil | Strut`

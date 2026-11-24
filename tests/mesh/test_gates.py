@@ -167,8 +167,9 @@ def test_report_table_and_document():
     assert table[0].split() == ["gate", "part", "result", "value", "limit"] and len(table) == 35
     # Ruling R12 (design 19.23): one line for each junction record at the end of the table, and
     # the same texts in the document.
-    assert table[-2:] == ["junction: front_strut end 1 on front_foil line 8, moved 4.340 mm",
-                          "junction: rudder end 1 on elevator line 8, moved 0.000 mm"]
+    assert table[-2:] == [
+        "junction: front_strut end 1 on front_foil line 8, moved 4.340 mm, lean 0.00 deg",
+        "junction: rudder end 1 on elevator line 8, moved 0.000 mm, lean 0.00 deg"]
     assert doc["junctions"] == [line.removeprefix("junction: ") for line in table[-2:]]
 
 

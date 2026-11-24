@@ -13,7 +13,8 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   1 to 6 and 8 to 13 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
   the record page `docs/validation/stage2a.md` from the file.
-- `--page`: make the record page again from the record file only.
+- `--page`: make the record page again from the record file, and from the step ratios of the
+  20 T meshes that item 13f makes again in the script (`_ratio_text`; the file does not hold them).
 
 With no flag, the script runs all parts of `PARTS` and `--record`. In the two files the keys are
 sorted and each value has 12 significant digits, so a second run gives the same reference file.
@@ -2708,9 +2709,10 @@ def _band_result(value: float) -> str:
 def _ratio_text(chordwise: int, end: int) -> str:
     """Item 13, page: the smallest and the largest value of the gate `step_ratio`
     (`gates.step_ratios`: U dt / mean trailing ring chord) at the end `end` (0 low, 1 high) of
-    `BOAT_SPEED_RANGE_MS`, over the two parts of each mesh of `JUNCTION_WAKE_MESHES` with
-    `chordwise` rings and each shape of `JUNCTION_WAKE_SHAPES`. The meshes are made again
-    (`tee`): the record keeps the names of the failed gates only."""
+    the speed range of the plan of each mesh (`tee` sets it to `BOAT_SPEED_RANGE_MS`), over the two
+    parts of each mesh of `JUNCTION_WAKE_MESHES` with `chordwise` rings and each shape of
+    `JUNCTION_WAKE_SHAPES`. The meshes are made again (`tee`): the record keeps the names of the
+    failed gates only."""
     ratios = []
     for keywords in JUNCTION_WAKE_SHAPES.values():
         for foil_strips, strut_strips, rings in JUNCTION_WAKE_MESHES:
@@ -2964,7 +2966,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--items", nargs="+", choices=RECORD_ITEMS, default=list(RECORD_ITEMS),
                         help="the record items to run (default: all)")
     parser.add_argument("--page", action="store_true",
-                        help="make the record page again from the record file only")
+                        help="make the record page again from the record file and from the "
+                             "step ratios of the 20 T meshes of item 13f (the code makes them)")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2),
                         help="the processes of the record (default: half the CPUs)")
     args = parser.parse_args(argv)

@@ -516,15 +516,15 @@ of the other part (the triangles of its node grid as built), when the move is no
 can take the weld (a node line at a hard point of the strip layout of the other part, or one
 already at the foot within round-off; ruling R15 of the plan) when that line is not farther than
 the same limit (the weld). The hard points are the junction stations, the part ends, the flap
-ends and the kinks of the other part; each is fixed in the definition (ruling R18 of the plan).
-A node with no lattice under it (a strut that ends behind the trailing
-edge of the foil) gets the move of the nearest node that has one. The rows from the nearest hard
-point of the strip layout to the end move with the end in proportion to `eta`, so the strips keep
-one width. The ring nodes and the collocation points are made again from the moved nodes; then the
-ring nodes of the end row, except the one aft of the trailing edge, also go onto the lattice of the
-other part, so a ring edge of the foot ends on it. The normals stay. The gates see the moved
-lattice. `Mesh.junctions` holds a record of each welded junction end (the part, the end, the other
-part, the node line and the largest move), and `Mesh.junction_notes` tells each junction end that
+ends and the kinks of the other part; each is fixed in the definition (ruling R18 of the plan). A
+node with no lattice under it (a strut that ends behind the trailing edge of the foil) gets the move
+of the nearest node that has one. The rows from the nearest hard point of the strip layout to the
+end move with the end in proportion to `eta`, so the strips keep one width. The ring nodes and the
+collocation points are made again from the moved nodes; then the ring nodes of the end row, except
+the one aft of the trailing edge, also go onto the lattice of the other part, so a ring edge of the
+foot ends on it. The normals stay. The gates see the moved lattice. `Mesh.junctions` holds a record
+of each welded junction end (the part, the end, the other part, the node line, the largest move and
+the lean of the welded end, with no limit), and `Mesh.junction_notes` tells each junction end that
 has no record and why (no lattice under it, the other part on another frame, beside the node lines,
 or no node line that can take the weld). `Mesh.snapped_ends` lists each junction end that the snap
 moved, with a record or with a note only. The front strut foot of the reference boat moves 4.34 mm
@@ -540,30 +540,29 @@ vortex elements were used". The struts of the MiniPOC and of the reference boat 
 chordwise rings (not in the record), so the source does not cover them fully. A strut with two free
 ends (the kitefoil mast) also gets `least_strips` 8; this is a lower limit, and the mast has 11
 strips (design 19.18, correction 9). A short end segment (a hard point near a free tip, as the flap
-ends of the MiniPOC front foil) is shorter than `1 + tip_inset` strips of the next segment: its
-free tip width is `tip_inset` strips of the next segment and it is one strip of the rest; when the
-rest is narrower than 0.1 of the mean ring chord (`MIN_WIDTH_FRACTION`, the limit of the gate
-`ring_min_width`), the hard point is left out. The short end rule has no source. A flap that gets
-no strip is refused. `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION` are mesh guards with
-no source; `WIDTH_TOLERANCE` (1e-9, relative) is a numerical guard against round-off in the count
-and in the short end rule. On the wing of aspect ratio 6 with 8 chordwise rings, the lift at 16
-strips is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with
-strips of one width up to the tips (record item 10). The MiniPOC has 216 rings, the kitefoil 195
-and the reference boat 160 (71 before the layout). Captive at 2 degrees, the induced drag (the
-force along the onset flow) of the saved plan is 4.2 % (MiniPOC) and 1.8 % (kitefoil) below the
-value with strips 8 times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is
-for one uncambered foil alone, not a property of a craft. On the kitefoil the differences between
-the four meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do
-not, with the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved
-plan is +3.7 % from the value with strips 8 times finer (69.25 against 66.79 N m). A mesh plan
-document written before design 19.13 has no `least_strips`, and each part then gets 16, also a
-strut (`for_vessel` now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now)
-and the kitefoil plan as 230 (195), all gates pass, with the same plan id (not in the record,
-design 19.18). A plan document keeps the strut values that it has. But a plan document written
-before rule A can give another mesh with the same plan id (an end with a `tip_inset` above 0 that
-touches another part now has no free tip width), and a configuration with the same id gives other
-loads for a craft of two or more lifting parts (rule C). Make such a plan again with
-`MeshPlan.for_vessel`.
+ends of the MiniPOC front foil) is shorter than `1 + tip_inset` strips of the next segment: its free
+tip width is `tip_inset` strips of the next segment and it is one strip of the rest; when the rest
+is narrower than 0.1 of the mean ring chord (`MIN_WIDTH_FRACTION`, the limit of the gate
+`ring_min_width`), the hard point is left out. The short end rule has no source. A flap that gets no
+strip is refused. `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION` are mesh guards with no
+source; `WIDTH_TOLERANCE` (1e-9, relative) is a numerical guard against round-off in the count and
+in the short end rule. On the wing of aspect ratio 6 with 8 chordwise rings, the lift at 16 strips
+is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips
+of one width up to the tips (record item 10). The MiniPOC has 216 rings, the kitefoil 195 and the
+reference boat 160 (71 before the layout). Captive at 2 degrees, the induced drag (the force along
+the onset flow) of the saved plan is 4.2 % (MiniPOC) and 1.8 % (kitefoil) below the value with
+strips 8 times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is for one
+uncambered foil alone, not a property of a craft. On the kitefoil the differences between the four
+meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do not, with
+the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved plan is +3.7
+% from the value with strips 8 times finer (69.25 against 66.79 N m). A mesh plan document written
+before design 19.13 has no `least_strips`, and each part then gets 16, also a strut (`for_vessel`
+now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now) and the kitefoil plan
+as 230 (195), all gates pass, with the same plan id (not in the record, design 19.18). A plan
+document keeps the strut values that it has. But a plan document written before rule A can give
+another mesh with the same plan id (an end with a `tip_inset` above 0 that touches another part now
+has no free tip width), and a configuration with the same id gives other loads for a craft of two or
+more lifting parts (rule C). Make such a plan again with `MeshPlan.for_vessel`.
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal

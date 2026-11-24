@@ -74,13 +74,17 @@ class Junction:
     """The record of one junction (design 19.23, rules E and F). `part` is the part A with the
     junction end, `end` is 0 (its first section) or 1 (its last section), `other` is the part B
     that the end is on, `line` is the span node index of the node line of B that the end is on,
-    and `moved_m` is the largest move of a node of the end by the foot snap."""
+    `moved_m` is the largest move of a node of the end by the foot snap, and `lean_rad` is the
+    largest angle, over the nodes of the end row, between the line from the node at the nearest
+    hard point of the strip layout to the node of the end before the snap and the same line after
+    it (a value in the gate report; no limit, no gate; design 19.25, decision 9)."""
 
     part: str
     end: int
     other: str
     line: int
     moved_m: float
+    lean_rad: float
 
 
 def junction_stations(parts: Sequence[LiftingPart]) -> dict[str, tuple[float, ...]]:
@@ -222,10 +226,11 @@ def snap_junction_ends(
                     step[hit] = feet - points[hit]
                     welded = line
             step = step[_nearest_of(hit, len(points))]
+            share = _share(part, lat.eta, end, stations[part.name])
             if welded is not None:
                 moved_m = float(np.max(np.linalg.norm(step, axis=-1)))
-                records.append(Junction(part.name, end, other.name, welded, moved_m))
-            share = _share(part, lat.eta, end, stations[part.name])
+                lean_rad = _lean(built, row, share, step)
+                records.append(Junction(part.name, end, other.name, welded, moved_m, lean_rad))
             moves += share[:, None, None] * step[None, :, :]
             ring_snaps.append((row, surfaces[other.name], limit_m))
         if not ring_snaps:
@@ -269,6 +274,29 @@ def _nearest_of(hit: NDArray[np.int64], count: int) -> NDArray[np.int64]:
     """For each index from 0 to `count - 1`: the nearest index of `hit` (the lower one when two
     are equally near)."""
     return hit[np.argmin(np.abs(hit[None, :] - np.arange(count)[:, None]), axis=1)]
+
+
+def _lean(
+    built: NDArray[np.float64], row: int, share: NDArray[np.float64], step: NDArray[np.float64]
+) -> float:
+    """The largest angle (rad) over the nodes `j` of the end row `row` (0 or -1) of `built`
+    (rows by span index) between `built[row, j] - built[hard, j]` and the same vector with
+    `step[j]` added to the end. `hard` is the first row from the end whose `share` is 0 (to
+    round-off, `_BORDER`). The lattice has no row at a tip hard point (its first row is a quarter
+    of a strip from the tip). Then no row has a share of 0, and `built[hard]` is the point where
+    the share of the line through the two rows nearest to that hard point reaches 0 (the line
+    through them, extended). The angle is `atan2(|a x b|, a . b)`: no round-off near 0."""
+    zero = np.flatnonzero(share <= _BORDER)
+    if zero.size:
+        hard = built[zero[0] if row == 0 else zero[-1]]
+    else:
+        near, next_near = (-1, -2) if row == 0 else (0, 1)
+        weight = share[near] / (share[near] - share[next_near])
+        hard = built[near] + weight * (built[next_near] - built[near])
+    a = built[row] - hard
+    b = a + step
+    cross_norm = np.linalg.norm(np.cross(a, b), axis=-1)
+    return float(np.max(np.arctan2(cross_norm, np.sum(a * b, axis=-1))))
 
 
 def _share(

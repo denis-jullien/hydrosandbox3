@@ -4,6 +4,7 @@
 # onto its nearest node line; the rows to the nearest hard point move with the end (one strip
 # width); the ring nodes of the end row go onto the other lattice; the mesh keeps a record of
 # each welded junction.
+import math
 from pathlib import Path
 from typing import NamedTuple
 
@@ -266,8 +267,9 @@ def test_the_gate_report_tells_the_records_and_the_notes():
     # with one line for each junction record and one for each junction note.
     _, mesh = reference()
     lines = mesh.report.table().splitlines()
-    assert lines[-2:] == ["junction: front_strut end 1 on front_foil line 8, moved 4.340 mm",
-                          "junction: rudder end 1 on elevator line 8, moved 0.000 mm"]
+    assert lines[-1] == "junction: rudder end 1 on elevator line 8, moved 0.000 mm, lean 0.00 deg"
+    assert lines[-2] == (
+        "junction: front_strut end 1 on front_foil line 8, moved 4.340 mm, lean 0.00 deg")
     _, beside = tee(0.0, foil_chord_m=0.3, strut_y_m=0.008)
     assert beside.report.table().splitlines()[-1] == (
         "junction: strut end 1: beside the node lines of foil (8.000 mm), no wake rule")
@@ -276,3 +278,34 @@ def test_the_gate_report_tells_the_records_and_the_notes():
     table = wing.report.table()
     assert "junction:" not in table and wing.report.junctions == ()
     assert table == GateReport(wing.report.results).table()
+
+
+def test_a_strut_that_gets_longer_has_no_lean():
+    # The flat T with the strut 2 mm short of the foil (strut_end_z_m=0.448): the foot moves
+    # 2 mm along the span of the strut.
+    _, mesh = tee(0.002)
+    (record,) = mesh.junctions
+    assert record.moved_m == pytest.approx(0.002)
+    assert record.lean_rad == pytest.approx(0.0, abs=1e-12)
+
+
+def test_a_strut_beside_the_node_line_leans_by_its_side_move_over_its_last_segment():
+    # The strut at y = 1 mm: the weld moves the foot 1 mm to the node line of the foil at y = 0.
+    # The strut has one segment of 0.45 m (hard points at its two ends only).
+    _, mesh = tee(0.0, strut_y_m=0.001)
+    (record,) = mesh.junctions
+    assert record.moved_m == pytest.approx(0.001)
+    assert record.lean_rad == pytest.approx(math.atan2(0.001, 0.45), rel=1e-6)
+
+
+def test_the_lean_is_in_the_text_of_the_gate_report():
+    _, mesh = reference()
+    lines = mesh.report.table().splitlines()
+    assert lines[-1] == "junction: rudder end 1 on elevator line 8, moved 0.000 mm, lean 0.00 deg"
+    assert lines[-2].startswith(
+        "junction: front_strut end 1 on front_foil line 8, moved 4.340 mm, lean ")
+
+
+def test_junction_is_a_public_name():
+    _, mesh = reference()
+    assert hs.Junction is type(mesh.junctions[0])

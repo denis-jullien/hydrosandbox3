@@ -8,6 +8,7 @@ each lifting part that the report names.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -169,7 +170,8 @@ def mesh_unchecked(
         report=GateReport(
             tuple(results),
             tuple(
-                f"{j.part} end {j.end} on {j.other} line {j.line}, moved {j.moved_m * 1e3:.3f} mm"
+                f"{j.part} end {j.end} on {j.other} line {j.line}, moved {j.moved_m * 1e3:.3f} mm, "
+                f"lean {math.degrees(j.lean_rad):.2f} deg"
                 for j in records
             )
             + notes,
