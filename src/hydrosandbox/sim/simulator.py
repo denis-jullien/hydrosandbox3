@@ -383,6 +383,7 @@ class Simulator:
             wake_length_m=wake_length,
             density_kgm3=config.density_kgm3,
             wake_core=model.wake_core,
+            free_wake_m=None,
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
         from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine

@@ -452,7 +452,7 @@ def run_patch_geometry(gpu, lay):
     dl = device_layout(lay, gpu)
     inputs = step_inputs(dl, gpu)
     settings = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=1.0,
-                            density_kgm3=1025.0, wake_core=1.0)
+                            density_kgm3=1025.0, wake_core=1.0, free_wake_m=None)
     write_inputs(inputs, lay, np.array([6.0, 0, 0, 0, 0, 0]), {}, {}, settings, 0.0, True)
     out = step_geometry(dl, gpu)
     launch_geometry(dl, inputs, out, gpu)

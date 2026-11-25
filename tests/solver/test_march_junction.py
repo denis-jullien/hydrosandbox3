@@ -13,7 +13,7 @@ from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings
 
 SETTINGS = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=3.0, density_kgm3=1025.0,
-                        wake_core=WAKE_CORE)
+                        wake_core=WAKE_CORE, free_wake_m=None)
 SWAY = np.array([6.0, 0.5, 0.2, 0.0, 0.0, 0.0])
 NO_CORE_LINE = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
                 "core and are not valid (design 19.23)")

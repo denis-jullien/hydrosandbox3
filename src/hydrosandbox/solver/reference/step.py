@@ -75,6 +75,7 @@ rows that exist; the reference has no fixed capacity.
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
@@ -83,7 +84,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._checks import check_positive, check_real, refused
+from hydrosandbox._checks import check_positive, check_real, is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.layout import Geometry, Layout
@@ -126,6 +127,25 @@ def check_wake_core(owner: str, value: object, site: str) -> float:
     return factor
 
 
+def check_free_wake(owner: str, value: object, site: str) -> float | None:
+    """`value` as the free-wake length of design 19.31, rule 3: None, or a real number of 0 or
+    more that is finite or `math.inf`. Each other value is refused (`InvalidDefinition`, with the
+    field, the value and the site)."""
+    if value is None:
+        return None
+    number = float(value) if is_real(value) else math.nan  # type: ignore[arg-type]
+    if math.isnan(number) or number < 0.0:
+        raise refused(
+            owner,
+            f"free_wake_m={value!r} is not None, 0 or a length in m, or math.inf "
+            "(design 19.31, rule 3)",
+            site,
+            field="free_wake_m",
+            value=value,
+        )
+    return number
+
+
 @dataclass(frozen=True)
 class FlowSettings:
     """The settings of a run of steps (design 19.25, decision 2).
@@ -141,11 +161,17 @@ class FlowSettings:
       size of its wake element (design 19.15; `kernels.march_wake_core`), the core of the patch
       triangles of a junction (`kernels.patch_core`, design 19.23 rule E) and the `junction_core`
       of the loads (design 19.17, rule C). 0 gives no core.
+    - `free_wake_m`: which wake nodes move with the flow (design 19.31, rule 3). A node is free
+      while its body x is not less than the x of the aftmost trailing-edge node minus
+      `free_wake_m`. None: no node moves (the wake of design 19.25). 0: the nodes at the aftmost
+      trailing edge. A length in m: the nodes up to this distance behind it. `math.inf`: each
+      node. Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the limit has no
+      source.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
-    outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more. The values are
-    stored as floats.
+    outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more, `free_wake_m` that
+    is not None, 0 or a length in m, or `math.inf`. The values are stored as floats.
     """
 
     dt_s: float
@@ -153,6 +179,7 @@ class FlowSettings:
     wake_length_m: float
     density_kgm3: float
     wake_core: float
+    free_wake_m: float | None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -172,6 +199,7 @@ class FlowSettings:
             )
         object.__setattr__(self, "te_fraction", fraction)
         object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
+        object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
 
 
 @dataclass(frozen=True, eq=False)

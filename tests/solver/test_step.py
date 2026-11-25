@@ -4,6 +4,7 @@ a state."""
 
 import dataclasses
 import importlib
+import math
 
 import numpy as np
 import pytest
@@ -29,7 +30,7 @@ from hydrosandbox.solver.reference.step import (
 LAY = layout(*tee(0.0, strut_x_m=-0.03))
 
 SETTINGS = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=0.4, density_kgm3=1025.0,
-                        wake_core=1.0)   # 0.4 m: the wake is cut after about 13 rows at 6 m/s
+                        wake_core=1.0, free_wake_m=None)   # 0.4 m: the wake is cut after about 13 rows at 6 m/s
 STEPS = 40
 
 
@@ -338,3 +339,17 @@ def test_straight_step_wake_gives_the_arrays_of_the_kernels():
     assert np.array_equal(plain.corners, corners) and plain.junction is junction
     assert plain.core_m is None and plain.part is None
     assert plain.patch_core_m is None and plain.patch_part is None
+
+
+@pytest.mark.parametrize("value, kept", [(None, None), (0, 0.0), (0.4, 0.4), (math.inf, math.inf)])
+def test_free_wake_m_is_none_a_length_or_infinity(value, kept):
+    settings = dataclasses.replace(SETTINGS, free_wake_m=value)
+    assert settings.free_wake_m == kept
+    assert kept is None or isinstance(settings.free_wake_m, float)
+
+
+@pytest.mark.parametrize("bad", [-0.1, -math.inf, math.nan, True, "1"])
+def test_a_free_wake_m_that_is_not_a_length_is_refused(bad):
+    with pytest.raises(InvalidDefinition) as error:
+        dataclasses.replace(SETTINGS, free_wake_m=bad)
+    assert error.value.data["field"] == "free_wake_m"

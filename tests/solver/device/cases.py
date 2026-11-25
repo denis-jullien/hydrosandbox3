@@ -139,7 +139,7 @@ def craft(name: str) -> tuple[hs.Vessel[Any], Mesh, Layout, FlowSettings]:
     lay = layout(vessel, mesh)
     settings = FlowSettings(dt_s=mesh.plan.dt_s, te_fraction=0.2,
                             wake_length_m=default_wake_length_m(lay), density_kgm3=1025.0,
-                            wake_core=1.0)
+                            wake_core=1.0, free_wake_m=None)
     return vessel, mesh, lay, settings
 
 

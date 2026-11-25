@@ -61,7 +61,7 @@ def assert_not_live_rings_give_nothing(wake, live: int) -> None:
 
 def test_the_capacity_is_the_rows_of_the_lowest_speed_plus_one():
     settings = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=2.25, density_kgm3=1025.0,
-                            wake_core=1.0)
+                            wake_core=1.0, free_wake_m=None)
     assert wake_capacity(settings, 4.0) == 114          # ceil(2.25 / 0.02) + 1
     assert wake_capacity(settings, 10.0) == 46          # ceil(45) + 1
 

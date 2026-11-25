@@ -47,7 +47,7 @@ def test_march_keeps_bound_segments():
     nu = np.array([[6.0, 0.5, 0.2, 0.0, 0.0, 0.0]])
     out = march(lay, MarchInput(nu, ({},), None),
                 FlowSettings(dt_s=DT, te_fraction=FRACTION, wake_length_m=3.0, density_kgm3=1025.0,
-                             wake_core=WAKE_CORE))
+                             wake_core=WAKE_CORE, free_wake_m=None))
     still = lay.geometry()
     np.testing.assert_array_equal(out.geometry.seg_start, still.seg_start)
     np.testing.assert_array_equal(out.geometry.seg_end, still.seg_end)

@@ -874,7 +874,8 @@ def _flap_start(
     nu = np.tile([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
     settings = FlowSettings(dt_s=dt, te_fraction=TE_FRACTION,
                             wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M,
-                            density_kgm3=DENSITY_KGM3, wake_core=config.model.wake_core)
+                            density_kgm3=DENSITY_KGM3, wake_core=config.model.wake_core,
+                            free_wake_m=None)
     runs = [solver_march(lay, MarchInput(nu[:n], angles[:n], None), settings)
             for n in range(2, steps + 1)]
     out = runs[-1]

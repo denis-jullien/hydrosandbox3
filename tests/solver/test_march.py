@@ -22,10 +22,10 @@ from hydrosandbox.solver.reference.wake import StepWake
 # dt = c / (N U) for chord 0.1 m, 4 rings, 6 m/s (walree1999 eq. 5.2)
 DT = 0.1 / (4 * 6.0)
 SETTINGS = FlowSettings(dt_s=DT, te_fraction=0.25, wake_length_m=5.0, density_kgm3=1025.0,
-                        wake_core=WAKE_CORE)
+                        wake_core=WAKE_CORE, free_wake_m=None)
 SETTINGS_LONG = dataclasses.replace(SETTINGS, wake_length_m=20.0)
 SETTINGS_BOAT = FlowSettings(dt_s=0.005, te_fraction=0.25, wake_length_m=3.0, density_kgm3=1025.0,
-                             wake_core=WAKE_CORE)
+                             wake_core=WAKE_CORE, free_wake_m=None)
 
 
 def test_first_step_has_no_wake_and_second_step_sheds_the_last_circulation():
@@ -68,7 +68,8 @@ def test_lift_after_an_impulsive_start_grows_from_about_half_the_steady_lift():
     alpha, speed, rho = np.deg2rad(1.0), 6.0, 1025.0
     out = march(lay, _straight(8 * 10, speed, alpha),
                 FlowSettings(dt_s=0.1 / (8 * speed), te_fraction=0.25, wake_length_m=20.0,
-                             density_kgm3=rho, wake_core=WAKE_CORE))
+                             density_kgm3=rho, wake_core=WAKE_CORE,
+                             free_wake_m=None))
     lift = -out.part_wrench[:, 0, 2] * np.cos(alpha) + out.part_wrench[:, 0, 0] * np.sin(alpha)
     ratio = lift / (np.pi * rho * speed**2 * 0.1 * np.sin(alpha) * 200.0)
     assert 0.45 < ratio[4] < 0.75            # after half a chord of travel
@@ -205,7 +206,8 @@ def test_a_gust_changes_the_onset_on_the_foil_and_does_not_move_the_wake():
     lay = _wing_layout(2000.0, 0.1, 8, 1)
     speed, a, steps = 6.0, 0.01, 80
     settings = FlowSettings(dt_s=0.1 / (8 * speed), te_fraction=0.25, wake_length_m=20.0,
-                            density_kgm3=1025.0, wake_core=WAKE_CORE)
+                            density_kgm3=1025.0, wake_core=WAKE_CORE,
+                            free_wake_m=None)
     w = speed * np.sin(a)
 
     def gust(points, time_s):
