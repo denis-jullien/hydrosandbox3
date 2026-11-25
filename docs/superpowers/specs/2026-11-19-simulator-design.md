@@ -4058,3 +4058,387 @@ particle wake and the image.
 GPU engine (item 14 compares the two engines; the bands of stage 2a stay on the reference). A
 Warp twin of `loads.free_stream_force` (a diagnostic of the record). The remedy for the
 junction trailing line of 19.25.
+
+### 19.28 Results of 19.27 (2026-11-25)
+
+The plan `docs/superpowers/plans/2026-11-24-stage2b-warp-engine.md` built 19.27 in ten tasks on
+the branch `stage2b-warp`: the device layout and the geometry (`bd4b114`), the velocity kernels
+(`e1c02b6`, rulings `7f5a775`, fix round `54f9fd8`), the wake buffer (`0045ecb`), the junction
+patch (`9c3ce2b`), the solve (`7af5eec`), the loads (`c1ba5c8`), the graph of a step and the
+march (`19571e6`, fix round `3b6c68c`), the captive case (`872b583`, fix round `2123af8`), the
+public engine argument (`0c5dffe`, fix round `1968bf7`), and record item 14 with the texts (this
+section). Sections 19.1 to 19.27 are not changed; this section gives each place where the build
+differs from 19.27. The records of the run (ledger, task reports, reviews) are kept in
+`~/claude-scratch/2026-11-24/stage2b-warp-sdd/workspace/`; the ledger is `progress.md` in that
+folder. The scripts and logs of each task and review are in
+`~/claude-scratch/2026-11-24/stage2b-warp-sdd/` (`task1/` to `task10/`, `task1-review/` and the
+others, `controller/`), not in the repository.
+
+**What was built** (the modules are in `hydrosandbox.solver.device` unless a path is given; the
+kernels of a module `m.py` are in `_m_kernels.py`; the twins are in the module docstrings).
+
+| Module | Public names | Reference twin |
+|---|---|---|
+| `runtime.py` | `start(device)`, `DEFAULT_DEVICE` (`"cuda:0"`) | none: starts Warp one time; no CUDA device gives `NoDevice` |
+| `arrays.py` | `DeviceLayout`, `device_layout`, `own_segments`, `vec3s`, `floats`, `ints` | the arrays of `Layout`, cast last; `own_segments`: the rule of `kernels.bound_core` (ruling P9) |
+| `compare.py` | `KERNEL_BAND`, `RESIDUAL_BAND`, `RUN_BAND`, `band_error` | none (the bands) |
+| `geometry.py` | `StepInputs`, `StepGeometry`, `Gust`, `step_inputs`, `step_geometry`, `gust_values`, `write_inputs`, `launch_geometry` | `Layout.geometry`, the point and middle velocities of `step.step`, `collocation_onset`, the onset at the segment middles, `aft_corners`; the gust kernel: `sim.engines.gust_velocity` with `SineGust.velocity_ms` |
+| `velocity.py` | `launch_matrix`, `launch_induced`, `partial_sums`, `CHUNKS` | `kernels.assemble`; `kernels.induced_velocity` with the cores of `kernels._ring_core` |
+| `wake.py` | `WakeBuffer`, `WakeScratch`, `wake_capacity`, `wake_buffer`, `wake_scratch`, `launch_wake`, `launch_right_side`, `launch_straight_wake` | the wake part of `step.march_wake`; `step.right_side`; `kernels.straight_wake` and `straight_wake_core` |
+| `junction.py` | `PatchTables`, `patch_tables`, `PatchForm`, `patch_form`, `StepPatch`, `step_patch`, `launch_patch`, `launch_patch_columns`, `launch_patch_velocity`, `GAP_ROUND_OFF` | the form: `junction.junction_wake` in fp64 at build; `launch_patch`: `junction.junction_wake` and `kernels.patch_core`; `launch_patch_columns`: `kernels.add_patch`; `launch_patch_velocity`: `loads._from_patch` |
+| `solve.py` | `group_inverse`, `steady_inverse`, `Solver`, `make_solver`, `launch_solve`, `ITERATIONS` (5) | the circulation of `kernels.solve` (the stored inverse of the reference); Bi-CGSTAB of `kelley1995` §3.6 |
+| `loads.py` | `LoadTables`, `load_tables`, `StepLoads`, `step_loads`, `launch_loads` | `loads.loads` as `step.step` calls it, with `kernels.bound_core` |
+| `step.py` | `DeviceEngine` (`step`, `march`, `captive`, `new_state`, `copy_state`, `fields`, `state_values`), `DeviceState`, `DeviceStepOutput`, `DeviceStepFault`, `DeviceMarchOutput`, `DeviceCaptive`, `DeviceFields`, `step_health`, `march_lines`, the health texts | `step.step`, `march.march` and its rule of the lines of no forward motion |
+| `captive.py` | `CaptiveArrays`, `captive_arrays`, `check_wake_direction`, `launch_steady_matrix`, `launch_steady_right`, `launch_captive`, `launch_captive_again`, `launch_captive_loads`, `run_captive`, `CAPTIVE_SOLVES` (4) | `sim.simulator.captive_solve` (`solve_steady` with `straight_step_wake`) |
+| `sim/engines.py` | `EngineRun`, `ReferenceEngine`, `WarpEngine`, `fp32_test`, `gust_velocity`, `TEST_ANGLE_RAD` | the engine-neutral record of a case; `gust_velocity` was `simulator._gust_velocity` |
+
+- The public form (decisions 1, 2 and 14): `hs.build(vessel, mesh, config, *, engine="warp",
+  device=None)` with `engine: Literal["warp", "reference"]`; `Simulator.engine`;
+  `Simulator.fp32_difference` (None with `"reference"`; not in `document()`);
+  `made_by["engine"]` `"warp-fp32"` or `"reference-numpy"` (`simulator.ENGINES`); `hs.NoDevice`,
+  whose text names `engine="reference"` and the site of the call; `simulator.FP32_LINE`, the
+  line of each result of a GPU build whose test solve is above `KERNEL_BAND`. The record of stage
+  2a, its script and 58 calls of `hs.build` in the tests give `engine="reference"`
+  (`task-9-report.md`); their values do not change.
+- Record item 14 (this task): `scripts/validate_stage2a.py` (`engine_values`,
+  `engine_differences`, `engines_item`, `engines_timing`, `_engines_section`),
+  `docs/validation/stage2a.json` (key `engines`), section 14 of `docs/validation/stage2a.md`,
+  and `tests/validation/test_engines.py`.
+
+**Proof that the reference does not change.** No file of `src/hydrosandbox/solver/reference/`
+changed on the branch. The proof probe of 19.25 on the engine `"reference"` (a copy of
+`proof.py` with the argument) gave `24 cases, 334 fields, 0 different` at `0c5dffe` and
+`1968bf7` (`task9/proof_reference_compare.log`, `proof_reference_fix1_compare.log`). `pixi run
+validate-2a --record --items engines` made item 14 only: a script that loads the record file of
+`7095212` and the new one finds the 5,108 values outside item 14 equal and no key removed
+(`task10/compare_outside.log`); `tests/validation/data/stage2a_reference.json` does not change.
+A second run of the item gives the same file except 101 values under `engines/timing`
+(`task10/compare_second_run.log`).
+
+**The bands with the measured values.**
+
+The kernel band (2e-5 of the largest value of each output; the seven craft of the device tests,
+two states each): the largest error of each phase that the band asks, from the task reports.
+
+| Phase (task) | Largest error | Where | Source |
+|---|---|---|---|
+| Geometry (1) | 3.44e-7 (`flap_arm_m`); the other fields 2.4e-7 or less | boat, MiniPOC manoeuvre | `task-1-report.md` |
+| Matrix (2) | 4.89e-6 | MiniPOC stop | `task-2-report.md` |
+| Velocity with the wake core at the middles (2) | 1.35e-5 | MiniPOC stop | `task-2-report.md` |
+| Velocity with the junction core at the points (2) | 1.37e-5 | T ahead 4412 stop | `task-2-report.md` |
+| Wake rows, their circulation, core radii, right side (3) | 1.02e-7, 4.29e-8, 5.19e-6, 1.93e-6 | boat, T equal | `task-3-report.md` |
+| Start corners, matrix with the patch, patch velocity with the patch core, patch weights (4) | 1.12e-7, 4.89e-6, 1.37e-5, 1.99e-6 | MiniPOC, T ahead 4412 | `task-4-report.md` |
+| Circulation after the solve (5) | 4.81e-7 (harsh run: 1.18e-6) | MiniPOC manoeuvre (step 90 of the harsh run) | `task-5-report.md` |
+| Velocity at the middles, segment forces, strip forces, part forces, part moments, junction core radii (6) | 1.22e-5, 5.42e-6, 1.53e-6, 2.19e-7, 5.86e-7, 1.14e-6 | MiniPOC stop, T ahead 4412 stop, boat | `task-6-report.md` |
+| Steady matrix and circulation of a captive case (8) | 4.23e-6, 7.3e-6 | MiniPOC, leeway 10 deg, joints 15 deg | `task-8-report.md` |
+
+The residual band (1e-5): 4.54e-7 at most on the 14 states and 8.55e-7 on the harsh run
+(task 5); in item 14, 6.19e-7 at most over the steps of the twelve marches (MiniPOC)
+and 7.70e-7 in the captive cases (T equal).
+
+The run band (1e-4), record item 14 (`docs/validation/stage2a.md`, section 14; 200 steps for a
+march; the two cases with each joint at 15 degrees run on the engine of the simulator, because
+`Simulator.captive` refuses 15 degrees on the rake joints: boat 0.26 rad, MiniPOC -4 to 10
+degrees):
+
+| Case | Force | Moment | Residual | Solve runs |
+|---|---|---|---|---|
+| March, boat sway heave flap | 2.67e-6 | 5.36e-6 | 5.63e-7 | |
+| March, boat rake held | 5.52e-6 | 1.19e-5 | 4.94e-7 | |
+| March, boat gust | 2.23e-6 | 9.19e-6 | 5.39e-7 | |
+| March, boat stop and go | 1.57e-6 | 8.75e-6 | 5.82e-7 | |
+| March, boat short wake (`wake_core` 0; not asked, rulings P6 and P13) | 1.70e-3 | 1.66e-3 | 4.78e-7 | |
+| March, boat no wake | 1.16e-6 | 8.50e-7 | 1.70e-7 | |
+| March, MiniPOC | 1.29e-6 | 5.05e-6 | 6.19e-7 | |
+| March, T equal / ahead flat / ahead 4412 / behind flat / behind 4412 | 4.81e-7 / 4.87e-7 / 4.07e-7 / 4.04e-7 / 3.64e-7 | 8.00e-7 / 7.61e-7 / 9.00e-7 / 7.11e-7 / 8.41e-7 | 5.15e-7 or less | |
+| Captive, boat sway flap | 4.69e-8 | 8.03e-8 | 5.20e-7 | 1 |
+| Captive, boat pitch rate | 3.93e-8 | 5.00e-7 | 2.17e-7 | 1 |
+| Captive, boat leeway 10 deg joints 15 deg | 2.90e-7 | 2.86e-7 | 3.99e-7 | 1 |
+| Captive, MiniPOC | 4.83e-7 | 8.64e-7 | 6.03e-7 | 1 |
+| Captive, MiniPOC leeway 10 deg joints 15 deg | 6.49e-7 | 1.95e-6 | 4.63e-7 | 1 |
+| Captive, the five T shapes | 2.40e-7 or less | 4.19e-7 or less | 7.70e-7 or less | 1 |
+
+Each band holds for each case that asks it. Each case has the health lines of the reference and
+no line of the device. `Simulator.fp32_difference` (decision 14, the case of ruling P22) is
+3.08e-7 to 7.55e-7 on the seven craft (boat 4.22e-7, MiniPOC 7.55e-7; item 14d). The two live
+cases of `test_engines.py` (the march "boat rake held" and the captive hard case of the boat)
+are in the bands and within a factor of 10 of the recorded values (ruling P24).
+
+**The numerical guards of fp32** (decision 8; each is a numerical guard with no source).
+
+- `CUTOFF_SINE` = 6.6e-5 (`_velocity_kernels.py`; rulings P7, P11, P14). A pair (point,
+  segment) gives no velocity when `|r1 x r2| <= CUTOFF_SINE |r1| |r2|`. Measured on the seven
+  craft and the two states of the device tests, with the fp32 sine of the device positions, the
+  own pairs left out: the largest sine of a pair that the reference cuts off is 7.04e-6 (a
+  middle of the MiniPOC on the extension of a collinear bound segment), the smallest sine of a
+  pair that it keeps with the foot between the ends is 6.14e-4 (a middle of the front foil of
+  the boat 4.2e-6 m from a chordwise line of the strut). The value is their geometric mean
+  (6.575e-5), a factor 9.3 from each set. Between the ends the cut pairs have a sine of 6.9e-7
+  at most for the bound rings and 3.7e-6 for the patch; the kept pairs of the patch have
+  6.4e-3 at least. The kept pairs on the extension that this value cuts off give 1.1e-6 of the
+  largest output value at most (`task-4-report.md`, the docstring of `CUTOFF_SINE`). Before
+  task 4 the value was 9.0e-5.
+- The own segment of a load point by its index (ruling P9; `DeviceLayout.seg_own_ring`,
+  `seg_own_side`, made at build in fp64 by `arrays.own_segments`), not by the sine: the fp32
+  sine of a middle on its own segment is the round-off of its position, about 3.5 ulp(|x|) / L,
+  and is not bounded by the craft. A middle at |x| = 4 m on a segment of 3 mm gave a velocity of
+  7.9e3 with the sine alone and 1.4e-7 with the index (`task-2-report.md`, fix round 1).
+- The segment law with no cancellation on the extension of a segment (`segment` of
+  `_velocity_kernels.py`; the review of task 2, I1): when `r1 . r2 > 0` the factor
+  `r0 . (r1 / |r1| - r2 / |r2|) / |r1 x r2|^2` is computed as
+  `(|r1| + |r2|) / (|r1| |r2| (|r1| |r2| + r1 . r2))`, the same quantity. At a kink of 3e-4 rad
+  the error went from 7.8e-4 to 3e-8 of 1/(4 pi L) (commit `54f9fd8`).
+- `GAP_ROUND_OFF` = 1e-6 (`junction.py`; ruling P14 with the correction of the ledger): the
+  sign flag of a junction line is set when its gap has the other sign than at the build by more
+  than `GAP_ROUND_OFF * (|aft A| + |aft B|)`: a fraction of the two positions, not a length.
+  The measured fp32 error of the gap is 46 times below it (`task-4-report.md`).
+- The patch form made at zero aft offset (decision 7): `patch_tables` runs `junction_wake` in
+  fp64 at zero joint angles with the aft corners on the trailing-edge nodes. "The form only
+  shrinks" held in fp64 on 21,000 states (3,000 for each of the 7 craft; task 4), on about
+  22,000 more states of the review of task 4 (surge -6 to 25 m/s, rates to 20 rad/s, joints and
+  flaps to 60 degrees), and for the captive geometry on 2,821 states (task 8) and 2,156 more to
+  +/-45 degrees (the review of task 8).
+- `CHUNKS` = 128 (`velocity.py`, ruling P8): the sum over the rings in fixed chunks, then the
+  chunks in order, so a run gives the same bits again. The boat wake sum went from 2.50 ms (one
+  thread for each point) to 0.093 ms (commit `7f5a775`).
+- `CAPTIVE_SOLVES` = 4 (`captive.py`, ruling P19): two times the measured need (2 runs of 5
+  iterations up to a beam flow and for a pure heave).
+
+**Step times** (a measurement, no pass value; record item 14e). What the times are for: the
+ring wake of this engine, with no particle wake and no image; the pass value of 19.1 (4 ms) is
+for the step with the particle wake and the image. The machine: an RTX 5060 Ti, Warp 1.19.0,
+shared with the desktop; `nvidia-smi` gave 11,380 MiB free and a use of 1 % before the times and
+42 % after them; the load average (1 min) was 13.6 at the start of the times (the reference
+jobs of the item had just ended). The case: surge 4, 6 and 10 m/s, sway 0.5 m/s, heave 0.2
+m/s, no angle; `DeviceEngine.step` (the inputs written, the graph, the read of the output, which
+waits for the device), 1,000 steps after 200 (ms):
+
+| Craft (rings, wake rows) | Step p50 at 4 / 6 / 10 m/s | Step p99 at 4 / 6 / 10 m/s |
+|---|---|---|
+| Boat (160, 120) | 1.369 / 1.372 / 1.395 | 1.398 / 1.400 / 1.572 |
+| MiniPOC (216, 130) | 2.304 / 2.319 / 2.325 | 2.442 / 2.515 / 2.548 |
+
+The MiniPOC at 4 m/s is below the speed range of its plan (4.5 to 8 m/s): 1,069 of its 1,200
+steps have the line of a full wake buffer, at the same cost (each wake kernel runs over all
+rows). Each phase alone in its own graph, 300 launches on the state after 600 steps, the median
+at 6 m/s (ms), and the host part of a step:
+
+| Craft | Geometry | Patch | Wake | Matrix | Right side | Solve | Loads | Commit | Sum | Graph | Write inputs (poses) | Read output |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Boat | 0.014 | 0.013 | 0.038 | 0.015 | 0.141 | 0.338 | 0.301 | 0.018 | 0.878 | 0.836 | 0.480 (0.299) | 0.026 |
+| MiniPOC | 0.014 | 0.015 | 0.051 | 0.016 | 0.315 | 0.351 | 0.767 | 0.024 | 1.553 | 1.513 | 0.789 (0.601) | 0.027 |
+
+The host share of a step: the step p50 minus the graph is 0.54 ms (boat) and 0.81 ms (MiniPOC)
+at 6 m/s; the write of the inputs is most of it, and in it the poses from the frame tree in
+Python (0.30 and 0.60 ms; task 7 measured 0.29 and 0.56 ms); the rest of the write (the nine
+copies and the host arithmetic of the rates) is about 0.18 ms (task 7 measured about 0.09 ms for
+the nine copies alone, `task7/write_probe.py`). A captive solve takes 1.220 ms (boat) and
+1.532 ms (MiniPOC) with 1 run of the solve and 1.724 and 2.067 ms with 2 runs (a beam flow); a
+build takes 129.9 and 323.5 ms on the engine `"warp"` (with the test solve) and 13.0 and 100.0
+ms on the engine `"reference"`. Task 7 measured the step in the manoeuvre of the device tests
+(`task7/timing2.log`, p50 / p99): boat 1.392 / 1.529 ms, MiniPOC 2.315 / 2.370 ms.
+
+**Differences from 19.27**, each with its reason.
+
+- Decision 3 and the plan: the velocity of a point of a rigid group is `rotation_rate x0 +
+  position_rate`, with the rates `(R_n - R_n-1) / dt` and `(p_n - p_n-1) / dt` of the poses
+  made on the host in fp64 (ruling P5). The plan form, `(moved - last) / dt` of two fp32
+  positions on the device, gave an error of 1.3e-4 (point velocity) and 1.4e-4 (middle
+  velocity), above the kernel band, on the MiniPOC "stop" state (the ledger, task 1). The review
+  of task 1 found the two forms equal to 3e-13 in fp64. So `StepInputs` has `rotation_rate` and
+  `position_rate`, and the state keeps the angles and the poses of the last valid step on the
+  host.
+- Decision 4: the host writes nine small arrays before a step (`write_inputs`: `nu`, the
+  rotations, the positions, their two rates, the flap angles and their rates, the gust values,
+  the scalars), not one. It reads one array after it. The nine copies take about 0.09 ms
+  (`task-7-report.md`).
+- The plan said one thread for each point of a velocity sum; `launch_induced` sums the rings in
+  128 fixed chunks and then the chunks in order (ruling P8; decision 12 and section 12 ask for
+  sums split over several threads in a fixed order). Times above (the guards).
+- Decision 8 gives the sine cut-off as the guard of a pair on the line of a segment. Two more
+  rules are built: the own segment of a load point is left out by its index (ruling P9), and the
+  segment law has a form with no cancellation on the extension of a segment (the guards above).
+- Decision 5 cites `kelley1995` §3.6. In Algorithm 3.6.3 rho is updated in step 2g as
+  `rho = -omega r0 . t`; the device computes `rho = r0 . r` at each iteration (ruling P15). The
+  two are equal in exact arithmetic; in fp32 the update gave 1.2e-5 and the product 5.0e-7 on
+  the harsh run of the boat (`task-5-report.md`). An iteration still has four scalar products.
+- Decision 13 says that the tests of the device engine are in `pixi run test`. The comparisons
+  of the twelve marches over 200 steps and the harsh run of the solve are in
+  `tests/validation/test_device_runs.py` with the markers `validation_slow` and `gpu`, run by
+  `pixi run test-validation` (ruling P16): the twelve fp64 marches took about 416 s and made
+  `pixi run test` 10:40. The default run keeps the boat and the MiniPOC at 40 steps. Record item
+  14 and its band test (`tests/validation/test_engines.py`) are in the same tier.
+- Decision 11 says "the same iteration" and "the same residual line" for a captive case. A
+  captive solve runs the 5 iterations again from its last circulation while the residual is not
+  in the band, up to `CAPTIVE_SOLVES` = 4 runs, and reads the residual on the host between two
+  runs (ruling P19). Measured on the device (`2123af8`): a beam flow of the boat 2.9e-4 to
+  4.7e-7 and of the MiniPOC 4.1e-4 to 6.3e-7, a pure heave of the MiniPOC 6.5e-5 to 5.6e-7, each
+  in 2 runs. The limit of the solve is in "Limits" below (ruling P21).
+- Decision 14: the test solve of the build is a captive case at the reference speed with an
+  incidence of 2 degrees and a leeway of 2 degrees (`engines.TEST_ANGLE_RAD`, ruling P22), not
+  "straight ahead". Straight ahead, the circulation of a craft with symmetric sections is exactly
+  0 on the two engines, so the value showed nothing (0.0 on the three flat T shapes,
+  `task-9-report.md`). When the reference circulation is exactly 0 at each ring, the value is the
+  largest absolute circulation of the device (not infinity).
+- Decision 10: the gust on the device is the protocol `geometry.Gust` (the solver package does
+  not import `case`); `hs.SineGust` meets it. The phase `wave . shift + phase_rad` is made on
+  the host in fp64 and reduced modulo 2 pi; the device adds `wave . p` in fp32.
+  `DeviceEngine.march` takes the positions of the body origin of the steps of that call
+  (`shift_m`).
+- The length of the straight wake of a captive case is an argument of `DeviceEngine`
+  (`straight_wake_m`, given by `sim.engines.WarpEngine` as `STRAIGHT_WAKE_SPANS` times
+  `largest_span_m`): the solver package does not import `sim`.
+- Warp 1.19 (decision 2): there is no `wp.config.quiet`; `runtime.start` sets
+  `warp.config.log_level` to warnings and filters one `DeprecationWarning` of Warp on Python 3.14
+  (its `ctypes` records with `_pack_`). With no CUDA device Warp prints `Warp CUDA error 100: no
+  CUDA-capable device is detected ...` on stderr inside `wp.init()`, before `NoDevice`; no query
+  before `wp.get_device` removes it (`task-9-report.md`, ruling P23).
+- `simulator.py` and `engines.py` depend on each other: `engines` uses `captive_solve`,
+  `STRAIGHT_WAKE_SPANS` and `FP32_LINE` of `simulator`, and `Simulator.__init__` imports
+  `engines` inside the function.
+- Record (19.27): the hard captive case of the bands ("a leeway of 10 degrees and each joint at
+  15 degrees") runs in item 14 on the engine of the simulator, with the body velocities that
+  `Simulator.captive` makes: `Simulator.captive` refuses an angle outside the limits of its
+  servo, and 15 degrees is outside those of the rake joints. The cases of the device tests with
+  a surge of 0 (a beam flow, a pure heave) are not in item 14: `hs.Captive` refuses them. The
+  flow-step time is that of `DeviceEngine.step` (the private engine of the simulator), because a
+  `Result` gives only the mean time of a step.
+
+**Limits and not done.**
+
+- No core at a welded foot (rulings P6 and P13). With `wake_core` 0, on a craft with a welded
+  strut foot on a cambered foil (the boat, the MiniPOC, the two 4412 T shapes), the two engines
+  differ above the bands: the foot of the front strut of the boat is 4.2e-6 m from the foil
+  line, and the fp32 positions (about 1e-7 m) change that distance by some percent; the fp64
+  law on the same fp32 positions gives the same error. Measured: the velocity of the bound rings
+  at the segment middles, 1.93e-3 (boat), 5.84e-5 (MiniPOC), 6.4e-4 (T ahead 4412), 7.9e-5 (T
+  behind 4412) (`task-2-report.md`); the patch velocity, 8.8e-5 (boat) and 3.4e-4 (MiniPOC),
+  with a load point 2.3e-4 m and 7.9e-5 m from a path piece (`task-4-report.md`); the part
+  force, 1.6e-3 (boat), 1.9e-6 (MiniPOC), 1.1e-3 (T ahead 4412), 2.5e-5 (T behind 4412)
+  (`task-6-report.md`);
+  the march "boat short wake" of item 14 (table above). The reference gives this state the line
+  of `junction_without_core` (not valid). The tests keep each case as a strict expected failure
+  with its number; with the cores (the default) each band holds.
+- The captive limit of the GPU engine (rulings P19 to P21). The stored inverse of a straight run
+  is the preconditioner of each captive case (decision 11). When the flow meets a part at about
+  75 degrees or more from its straight run (the leeway or the incidence together with the joint
+  angles of that part), the solve does not converge with any count of runs: the result is wrong
+  and has the residual line. The review of task 9 measured on the reference boat at 6 m/s with
+  the aft yaw joint at 0.35 rad and the sway to port (`task-9-review.md`): leeway 70
+  degrees in band (6.0e-7); 75 degrees residual 8.7e-5, force difference 4.3e-5; 80 degrees
+  residual 2.3, difference 0.29; 85 degrees difference 1.25; 89.9 degrees difference 436; with
+  no joint angle each leeway up to 89.9 degrees in band on the boat and the MiniPOC (worst
+  1.3e-6). Item 14c gives the record of this limit. A flow from behind (surge 0 or less) is
+  refused by `hs.Captive` on the two engines; at the level of the engine it does not converge
+  either (`controller/captive_restart.log`: 120 and 180 degrees). Options that this plan does
+  not take (a decision of Denis): a table of stored inverses over the direction of the wake; a
+  preconditioner made for the direction of the case; the engine `"reference"` for such a case
+  (today the user gives it: the docstrings and the README say so).
+- The wake buffer (decision 6) has `ceil(wake_length_m / (v_low dt_s)) + 1` rows: boat 120,
+  MiniPOC 130 (item 14d). Below the low end of the speed range of the plan, or when a rate
+  keeps the rows near, the buffer is full: the oldest row is dropped and each such step has the
+  line `wake buffer full ...`; the reference keeps that row, so the two engines differ. Item 14e
+  shows it on the MiniPOC at 4 m/s (its range starts at 4.5 m/s).
+- A patch sign flip (decision 7): when the gap on a junction line has the other sign than at
+  the build, the device makes no patch on that line (its triangles have no area) and gives the
+  line `junction patch: an aft corner passed the other one`, where the reference patches the
+  other part. No case of the seven craft reaches it (the fp64 checks of tasks 4 and 8); the test
+  sets the flag by a wrapper of `launch_patch`.
+- The cut of a wake row by `wake_length_m` compares an fp32 distance: a row within about 1e-6 m
+  of the limit can be cut one step earlier or later than in the reference (the review of task
+  3). In the twelve marches of task 7 the live count of rows was that of the reference at each
+  of 2,207 steps.
+- The drift of the core radii (ruling P12): the fp32 round-off of the moves of the wake rows
+  takes the core radii of the oldest rows out of the kernel band after about 70 steps (2.2e-5 at
+  step 80 on the boat, `task-3-report.md`). The review of task 3 put the device rows into the
+  fp64 reference step at steps 60 to 150: the loads moved by 2.5e-7 of the scale of the run band
+  at most. No compensated move is built.
+- The sine cut-off depends on |position| / segment length for the pairs that are not own pairs:
+  a plate 37 m from the origin moved the device from the reference by 2.1e-5 (the review of task
+  6). Body-axis positions of the craft are some metres. On the donor line of a patch the margin
+  to the cut-off is 18 on the MiniPOC (the review of task 4): with the patch core no effect; with
+  `wake_core` 0 a craft with shorter donor segments can cross it.
+- The minors put to later by the reviews (the ledger, lines "minor (deferred"): test points
+  (the check of `last_angles` in `cases.py` compares the collocation only; no test with a ring
+  count of 0; `test_each_run_gives_the_same_bits` does not give the own indices; the flip test
+  does not assert that the weights are 0; the oracle of the block test of the solve; the
+  finiteness asserts of the no-core loads test are inside the expected failure; no test of the
+  in-band side at 70 degrees with a joint angle); texts (`velocity.py` docstring of the chunk
+  size; a collapsed patch triangle gives about 1e-7 of a velocity, not exactly 0; "0.32 m" should
+  be 0.31 m in `_velocity_kernels.py`; the limit of `GAP_ROUND_OFF` in its docstring; the
+  docstring of `march` on `shift_m`; a line of 101 characters in `_geometry_kernels.py`; one
+  line-level type ignore for the `wp.cross` stub); small code points (`flags[0]` is also set
+  when the reference cuts the dropped row in the same step; `near` computed two times in
+  `_wake_kernels.py`; no check of the corner shape in `velocity.py` and of `speed_low_ms` and
+  `dt_s` in `wake_capacity`; `DeviceEngine.captive` does not check that the angles are finite;
+  the assembly of `solve_steady` repeated in `solve.py`; a case with more runs makes its loads
+  one time for nothing, about 0.35 ms).
+- The suite times: `pixi run test` 3:24 (1355 passed, 1 skipped, 14 xfailed) and `pixi run
+  test-validation` 15:51 (120 passed, 2 xfailed: the no-core run band of `test_device_runs.py`
+  and of `test_engines.py`) at the end of this plan (`task10/test.log`, `validation.log`); 3:21
+  and 15:02 at task 9. `pixi run test-cad`: 55 passed in 2:00.
+- The list "Not in this plan" of 19.27 still holds.
+
+**Rulings of the controller in this run** (the ledger `progress.md` of the records named above;
+each line gives the ruling, not its reason):
+
+- P1: a wake ring that is not live has a circulation of 0 and finite corners; the ring count of
+  a launch is the fixed buffer size; the live count is a device value that the kernels read.
+- P2: a test that the plan gives as a comment, `...` or words gets real assertions.
+- P3: the device tests may call private helpers of the reference for intermediate values.
+- P4: one GPU test session at a time on this machine.
+- P5: the velocity of a point of a rigid group is `rotation_rate x0 + position_rate`, with the
+  two rates made on the host in fp64 from the poses of this step and of the last step.
+- P6: the kernel band is not asked of the velocity with no core at the segment middles of a
+  craft with a welded foot on a cambered foil (boat, MiniPOC, the two 4412 T shapes): strict
+  expected failures with their numbers.
+- P7: the fp32 cut-off splits the pairs by the foot of the point (between the ends of the
+  segment, or on its extension).
+- P8: `launch_induced` sums the rings in fixed chunks, then the chunks in order.
+- P9: the own segment of a load point is left out by its index, made at build in fp64.
+- P10: a single-pair test near the extension of a segment compares its error with
+  1/(4 pi L).
+- P11: `CUTOFF_SINE` stays 9e-5 until task 4 measures the patch pairs.
+- P12: no compensated move of the wake rows; the run band of task 7 tests the drift.
+- P13: P6 holds for the patch velocity with no core (boat, MiniPOC).
+- P14: `CUTOFF_SINE` is 6.6e-5; `GAP_ROUND_OFF` 1e-6 is a guard of the sign flag (a fraction of
+  `|aft A| + |aft B|`, the correction of the ledger).
+- P15: rho of Bi-CGSTAB is the scalar product `r0 . r` of each iteration.
+- P16: the twelve 200-step marches and the harsh run of the solve are validation tests
+  (`validation_slow`, `gpu`); the default run keeps a short form.
+- P17: three small test points of the review of task 7 go into its fix round.
+- P18: a captive case on the device has `PATCH_SIGN_LINE` too.
+- P19: a captive solve repeats the 5 iterations from its last circulation while the residual is
+  not in the band, at most 4 runs.
+- P20: a flow from behind is a known limit (corrected by P21).
+- P21: the known limit of a captive case is a flow that meets a part at about 75 degrees or more
+  from its straight run; a flow from behind is refused by `hs.Captive`.
+- P22: the test solve of the build is a captive case at the reference speed with an incidence
+  and a leeway of 2 degrees.
+- P23: four small points of the review of task 9 go into its fix round.
+- P24: the live test of item 14 asserts the bands and a factor of 10 to the record (not 2).
+
+**For the plan of the particle wake and for the plan of stage 2c** (what this engine gives and
+what is open; no change in this branch).
+
+1. The wake buffer (`wake.py`): K rows of S rings, row 0 the newest, the live count a device
+   value, each wake kernel over all K * S rings with a mask (cost constant with the speed). The
+   particle wake (9.3, 9.4) keeps rings near the trailing edge and converts the older rows: the
+   plan must say where the conversion reads the rows (a device kernel on the buffer, or the
+   host), and what happens to the count of decision 6 when the rows go to particles.
+2. The state (`DeviceState`): the device arrays of the last valid step (the wake buffer, the
+   circulation, the start corners, the ring corners, the patch triangles) and a host part
+   (`steps_done`, the mark "no wake, said once", the angles and the poses of the last valid
+   step). `copy()` makes new device arrays. A state goes on only with the engine that made it;
+   this is not checked. The public `state` and `advance` of stage 2c must say how a state is
+   made from a trim (19.26, item 7 of its list: the marks of "no step done"; here
+   `steps_done == 0` gives a zero rate of the circulation and zero pose rates) and what a fault
+   step returns (`DeviceStepFault` has no loads, as `StepFault`).
+3. The host share of a step: the whole step is about the graph plus the write of the inputs
+   (item 14e). The frame tree in Python makes the poses of one step (the state keeps the poses
+   of the last step). Stage 2c adds the rigid body on the host or on the device; the plan must
+   say where the poses are made.
+4. The default engine is `"warp"`. Record item 14 compares the two engines; the record of the
+   validation of stage 2a (items 1 to 13) stays made with the engine `"reference"`
+   (decision 1). A record of the validation made with the GPU engine is not done (19.27, "Not in
+   this plan").

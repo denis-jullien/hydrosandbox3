@@ -85,6 +85,23 @@ one test case on the two engines: `sim.fp32_difference`. On the GPU engine a cap
 whose flow meets a part at about 75 degrees or more from its straight run (the leeway or the
 incidence together with the joint angles of that part) does not converge: the result is wrong and
 has the health line `solve residual ... above 1e-05`. Give `engine="reference"` for such a case.
+
+Record item 14 (`docs/validation/stage2a.md`, section 14; design 19.28) compares the two engines
+on 12 marches of 200 steps and 15 captive cases. With the wake core the largest difference of a
+part load is 5.5e-6 of the largest part force and 1.2e-5 of the largest part moment, and the
+largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two limits:
+
+- With `wake_core` 0 at a welded strut foot (the boat) the engines differ by 1.7e-3: the
+  reference flags that state as not valid (`junction_without_core`).
+- A captive case past the limit above: the boat at 6 m/s with the yaw joint at 0.35 rad has a
+  residual of 8.7e-5 at a leeway of 75 degrees; at 85 degrees a part load differs by 1.25 times
+  the largest part force of the reference.
+
+A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image) takes 1.37 ms
+for the boat and 2.32 ms for the MiniPOC at 6 m/s (p50; p99 1.40 and 2.52 ms). This is the time
+of the real-time engine, with no pass value: the 4 ms of design 19.1 is for the step with the
+particle wake and the image.
+
 The simulator runs two kinds of case:
 
 - `hs.Captive`: body velocities and joint and flap angles that are held. One steady solve with a
