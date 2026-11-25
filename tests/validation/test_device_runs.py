@@ -1,0 +1,84 @@
+# tests/validation/test_device_runs.py
+"""The device engine against the fp64 reference over long runs (plan
+2026-11-24-stage2b-warp-engine, tasks 5 and 7; design 19.27, the bands; ruling P16: the long
+comparisons are validation tests, run by `pixi run test-validation`; they need the GPU).
+
+- The twelve marches of the proof probe of design 19.25 (`solver.device.runs.RUNS`), 200 steps
+  each: the run band (`RUN_BAND`) of the part forces and moments, the residual band at each step,
+  the steps and the health lines of the reference. The run with no core is a strict expected
+  failure of its band (ruling P6); its other checks hold.
+- The harsh run of the solve (task 5): 160 steps of the systems of a reference march with a rest,
+  a ramp to 10 m/s, a stop and a restart, each solved on the device from the circulation of the
+  step before.
+
+The short forms that stay in the default run are in `tests/solver/device/test_step.py`.
+"""
+
+from typing import Any
+
+import numpy as np
+import pytest
+import warp as wp
+from solver.device.cases import craft, harsh_run
+from solver.device.runs import (
+    NO_CORE_REASON,
+    NO_CORE_RUN,
+    RUNS,
+    check_run_band,
+    check_steps_and_health,
+)
+
+from hydrosandbox.solver.device import runtime
+from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, band_error
+from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
+
+pytestmark = [pytest.mark.validation_slow, pytest.mark.gpu]
+
+
+@pytest.fixture(scope="session")
+def gpu() -> Any:
+    """The device `"cuda:0"` of Warp (`runtime.start(None)`); no skip with no device (design
+    19.27, decision 13)."""
+    return runtime.start(None)
+
+
+RUN_PARAMS = [
+    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                               reason=NO_CORE_REASON))
+    if name == NO_CORE_RUN else name
+    for name in RUNS
+]
+
+
+@pytest.mark.parametrize("name", RUN_PARAMS)
+def test_a_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
+    check_run_band(name)
+
+
+@pytest.mark.parametrize("name", RUNS)
+def test_a_march_on_the_device_has_the_steps_and_the_health_of_the_reference(gpu, name):
+    check_steps_and_health(name)
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_solve_holds_the_band_over_the_harsh_run(gpu, name):
+    # Each step starts from the circulation of the step before on the device (`solver.x`: the
+    # warm start of a march).
+    _, mesh, lay, settings = craft(name)
+    systems = harsh_run(name)
+    solver = make_solver(group_inverse(lay, settings, mesh.plan.reference_speed_ms), gpu)
+    rings = solver.rings
+    matrix = wp.zeros((rings, rings), dtype=wp.float32, device=gpu)
+    right = wp.zeros(rings, dtype=wp.float32, device=gpu)
+    errors, residuals = [], []
+    for system in systems:
+        matrix.assign(np.asarray(system.matrix, dtype=np.float32))
+        right.assign(np.asarray(system.right, dtype=np.float32))
+        launch_solve(solver, matrix, right, solver.x, gpu)
+        errors.append(band_error(solver.x, system.gamma))
+        residuals.append(float(solver.residual.numpy()[0]))
+    worst_error, worst_residual = int(np.argmax(errors)), int(np.argmax(residuals))
+    assert errors[worst_error] <= KERNEL_BAND, (worst_error, errors[worst_error])
+    assert residuals[worst_residual] <= RESIDUAL_BAND, (worst_residual, residuals[worst_residual])
+    # The run has the stop of design 19.27 (nu[0] = 0 after 10 m/s and 6 m/s).
+    assert any(s.surge == 0.0 for s in systems[90:96])

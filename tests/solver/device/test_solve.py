@@ -14,7 +14,7 @@ from hydrosandbox.solver.device.solve import (
     make_solver,
 )
 
-from .cases import CRAFT, craft, harsh_run, layout_and_settings, reference_states, rest_matrix
+from .cases import CRAFT, craft, layout_and_settings, reference_states, rest_matrix
 
 
 @functools.cache
@@ -56,30 +56,6 @@ def test_the_solve_gives_the_circulation_of_the_reference(gpu, name, state):
     gamma = run_solve(gpu, solver, case.matrix, case.right, case.last_gamma)
     assert band_error(gamma, case.gamma) <= KERNEL_BAND
     assert residual_of(solver) <= RESIDUAL_BAND
-
-
-@pytest.mark.gpu
-@pytest.mark.parametrize("name", ["boat", "minipoc"])
-def test_the_solve_holds_the_band_over_the_harsh_run(gpu, name):
-    # Each step starts from the circulation of the step before on the device (`solver.x`: the
-    # warm start of a march).
-    systems = harsh_run(name)
-    solver = solver_of(gpu, name)
-    rings = solver.rings
-    matrix = wp.zeros((rings, rings), dtype=wp.float32, device=gpu)
-    right = wp.zeros(rings, dtype=wp.float32, device=gpu)
-    errors, residuals = [], []
-    for system in systems:
-        matrix.assign(np.asarray(system.matrix, dtype=np.float32))
-        right.assign(np.asarray(system.right, dtype=np.float32))
-        launch_solve(solver, matrix, right, solver.x, gpu)
-        errors.append(band_error(solver.x, system.gamma))
-        residuals.append(residual_of(solver))
-    worst_error, worst_residual = int(np.argmax(errors)), int(np.argmax(residuals))
-    assert errors[worst_error] <= KERNEL_BAND, (worst_error, errors[worst_error])
-    assert residuals[worst_residual] <= RESIDUAL_BAND, (worst_residual, residuals[worst_residual])
-    # The run has the stop of design 19.27 (nu[0] = 0 after 10 m/s and 6 m/s).
-    assert any(s.surge == 0.0 for s in systems[90:96])
 
 
 @pytest.mark.gpu

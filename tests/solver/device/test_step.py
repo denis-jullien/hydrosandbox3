@@ -2,36 +2,25 @@
 """The step graph, the state and the march on the device (task 7 of plan
 2026-11-24-stage2b-warp-engine; design 19.27, decisions 4 to 10 and 15).
 
-`RUNS` are the marches of the proof probe of design 19.25
-(`~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/proof.py`), made at the level of the engine:
-the layout and the settings of `cases.craft`, the arrays of `nu` and of the angles as
-`Simulator.prescribed` makes them from the laws of the probe. 200 steps where the motion law is
-defined for 200 steps (a held value, a sine, the samples that hold their last value); the run
-"boat no wake" keeps the 7 steps of the probe (the case is about the first steps).
+The comparison with the reference march in this file is the short form (ruling P16): two runs of
+`runs.RUNS`, 40 steps each. The twelve runs of 200 steps are in
+`tests/validation/test_device_runs.py` (marker `validation_slow`, `pixi run test-validation`).
 """
 
 from __future__ import annotations
 
 import dataclasses
-import functools
 import math
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from functools import partial
-from typing import Any
 
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-import hydrosandbox as hs
-from hydrosandbox.case.cases import BODY_VELOCITIES, SineGust
-from hydrosandbox.case.laws import law_values
+from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
 from hydrosandbox.sim.simulator import _gust_velocity  # ruling P3: the gust of the reference run
-from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.arrays import device_layout
-from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, RUN_BAND, band_error
+from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.geometry import (
     launch_geometry,
     step_geometry,
@@ -51,13 +40,11 @@ from hydrosandbox.solver.device.step import (
 )
 from hydrosandbox.solver.reference.march import (
     MarchInput,
-    MarchOutput,
     _stopped_ranges,  # ruling P3: the rule that `march_lines` copies
     march,
 )
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
-    FlowSettings,
     FlowState,
     StepFault,
     StepInput,
@@ -65,189 +52,23 @@ from hydrosandbox.solver.reference.step import (
 )
 
 from .cases import CRAFT, craft, first_step, motion
+from .runs import check_run_band, check_steps_and_health, engine_of
 
-Laws = Mapping[Any, Any]
-
-
-@dataclass(frozen=True)
-class Run:
-    """A march of the proof probe: the craft, the step count, the motion and the angle laws
-    (`angles(vessel)`), the gust, and the wake settings of the case (None: those of
-    `cases.craft`)."""
-
-    craft: str
-    steps: int
-    motion: Laws
-    angles: Callable[[Any], Laws] = lambda vessel: {}
-    gust: SineGust | None = None
-    wake_length_m: float | None = None
-    wake_core: float | None = None
-
-
-FL = hs.flight
-INCIDENCE = math.radians(2.0)  # `validate_stage2a.CRAFT_INCIDENCE_RAD`
-TEE_MOTION = {FL.surge: 6.0, FL.heave: 0.2, FL.sway: 0.5}
-
-RUNS: dict[str, Run] = {
-    "boat sway heave flap": Run(
-        "boat", 200,
-        {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0), FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
-        lambda v: {v.parts.flap_port.angle: hs.Sine(0.0, 0.1, 5.0),
-                   v.parts.yaw.angle: hs.Step(0.0, 0.05, at_s=0.1)}),
-    "boat rake held": Run("boat", 200, {FL.surge: 6.0, FL.sway: 0.5},
-                          lambda v: {v.parts.rake.angle: 0.03}),
-    "boat gust": Run("boat", 200, {FL.surge: 6.0, FL.sway: 0.3}, gust=SineGust(
-        amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0), phase_rad=0.5)),
-    "boat stop and go": Run("boat", 200, {
-        FL.surge: hs.Samples((0.0, 0.03, 0.035, 0.1, 0.105, 0.2), (6.0, 6.0, 0.0, 0.0, 6.0, 6.0)),
-        FL.heave: 0.2}),
-    "boat short wake": Run("boat", 200, {FL.surge: 6.0, FL.sway: 0.5}, wake_length_m=0.6,
-                           wake_core=0.0),
-    "boat no wake": Run("boat", 7, {FL.surge: 6.0}, wake_length_m=0.001),
-    "minipoc": Run("minipoc", 200, {FL.surge: 8.0 * math.cos(INCIDENCE),
-                                    FL.heave: 8.0 * math.sin(INCIDENCE)}),
-    "t_equal": Run("t_equal", 200, TEE_MOTION),
-    "t_ahead_flat": Run("t_ahead_flat", 200, TEE_MOTION),
-    "t_ahead_4412": Run("t_ahead_4412", 200, TEE_MOTION),
-    "t_behind_flat": Run("t_behind_flat", 200, TEE_MOTION),
-    "t_behind_4412": Run("t_behind_4412", 200, TEE_MOTION),
-}
-
-NO_CORE_RUN = "boat short wake"
-NO_CORE_FAILS = ("force 1.70e-3, moment 1.66e-3 of the largest part force and moment magnitude "
-                 "(task 7, 200 steps; 1.7e-3 from step 50 to 199)")
-
-
-def settings_of(run: Run) -> FlowSettings:
-    """The settings of the craft of `run` with the wake settings of the case."""
-    _, _, _, settings = craft(run.craft)
-    length = settings.wake_length_m if run.wake_length_m is None else run.wake_length_m
-    core = settings.wake_core if run.wake_core is None else run.wake_core
-    return dataclasses.replace(settings, wake_length_m=length, wake_core=core)
-
-
-@functools.cache
-def engine_of(name: str, settings: FlowSettings) -> DeviceEngine:
-    """One engine of the craft `name` with `settings` for the test session: the low speed and
-    the reference speed of its mesh plan."""
-    _, mesh, lay, _ = craft(name)
-    plan = mesh.plan
-    return DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms,
-                        runtime.start(None))
-
-
-@dataclass(frozen=True, eq=False)
-class MarchArrays:
-    """The inputs of a march as `Simulator.prescribed` makes them: `nu` (N, 6), the angles of
-    each step, and `shift` (N, 3), the body origin in the water axes (the trapezoid sum of the
-    body velocity)."""
-
-    nu: NDArray[np.float64]
-    angles: tuple[dict[Signal, float], ...]
-    shift: NDArray[np.float64]
-
-
-def march_arrays(run: Run) -> MarchArrays:
-    vessel, _, _, settings = craft(run.craft)
-    dt_s = settings.dt_s
-    time_s = np.asarray(np.arange(run.steps) * dt_s, dtype=np.float64)
-    nu = np.zeros((run.steps, 6))
-    for column, quantity in enumerate(BODY_VELOCITIES):
-        if quantity in run.motion:
-            nu[:, column] = law_values(run.motion[quantity], time_s)
-    values = {signal: law_values(law, time_s) for signal, law in run.angles(vessel).items()}
-    angles = tuple({signal: float(value[n]) for signal, value in values.items()}
-                   for n in range(run.steps))
-    shift = np.concatenate(
-        (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0)))
-    return MarchArrays(nu, angles, shift)
-
-
-@functools.cache
-def reference_run(name: str) -> MarchOutput:
-    """The reference march of `RUNS[name]` (one time for the session)."""
-    run = RUNS[name]
-    _, _, lay, _ = craft(run.craft)
-    settings = settings_of(run)
-    arrays = march_arrays(run)
-    gust = None
-    if run.gust is not None:
-        gust = partial(_gust_velocity, run.gust.velocity_ms, arrays.shift, settings.dt_s)
-    return march(lay, MarchInput(arrays.nu, arrays.angles, gust), settings)
-
-
-@functools.cache
-def device_run(name: str) -> DeviceMarchOutput:
-    """The device march of `RUNS[name]` (one time for the session)."""
-    run = RUNS[name]
-    arrays = march_arrays(run)
-    engine = engine_of(run.craft, settings_of(run))
-    return engine.march(arrays.nu, arrays.angles, run.gust, arrays.shift)
-
-
-def run_both(name: str) -> tuple[MarchOutput, DeviceMarchOutput]:
-    return reference_run(name), device_run(name)
-
-
-def force_magnitude(reference: MarchOutput) -> float:
-    """The largest force magnitude (3-norm) of a part over the run."""
-    return float(np.max(np.linalg.norm(reference.part_wrench[..., :3], axis=-1)))
-
-
-def moment_magnitude(reference: MarchOutput) -> float:
-    """The largest moment magnitude (3-norm) of a part over the run."""
-    return float(np.max(np.linalg.norm(reference.part_wrench[..., 3:], axis=-1)))
-
-
-DEVICE_LINES = ("solve residual", "wake buffer full", "junction patch")
-
-
-def without_device_lines(health: Sequence[str]) -> tuple[str, ...]:
-    """`health` with no line of decisions 5 to 7 (the texts after the step number)."""
-    return tuple(line for line in health
-                 if not line.split(": ", 1)[-1].startswith(DEVICE_LINES))
-
-
-def run_errors(name: str) -> tuple[float, float]:
-    """The largest force and moment difference of the run over the band scales (the largest
-    part force and moment magnitudes of the reference)."""
-    reference, device = run_both(name)
-    force = np.abs(device.part_wrench[..., :3] - reference.part_wrench[..., :3]).max()
-    moment = np.abs(device.part_wrench[..., 3:] - reference.part_wrench[..., 3:]).max()
-    return (float(force) / force_magnitude(reference),
-            float(moment) / moment_magnitude(reference))
-
-
-RUN_PARAMS = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=(
-        f"ruling P6: wake_core 0 on the boat (a welded strut foot on a cambered foil, 4.2e-6 m "
-        f"from the foil line): {NO_CORE_FAILS}; the reference says this state is not valid "
-        f"(junction_without_core) and the band holds with the cores (the other runs)")))
-    if name == NO_CORE_RUN else name
-    for name in RUNS
-]
+SHORT_RUNS = ("boat sway heave flap", "minipoc")
+SHORT_STEPS = 40
+"""The short form of the comparison with the reference march in the default run (ruling P16)."""
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("name", RUN_PARAMS)
-def test_a_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
-    force, moment = run_errors(name)
-    assert force <= RUN_BAND
-    assert moment <= RUN_BAND
+@pytest.mark.parametrize("name", SHORT_RUNS)
+def test_a_short_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
+    check_run_band(name, SHORT_STEPS)
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("name", RUNS)
-def test_a_march_on_the_device_has_the_steps_and_the_health_of_the_reference(gpu, name):
-    reference, device = run_both(name)
-    assert len(device.time_s) == len(reference.time_s) == RUNS[name].steps
-    assert np.array_equal(device.time_s, reference.time_s)
-    assert device.part_wrench.shape == reference.part_wrench.shape
-    assert device.strip_force_n.shape == reference.strip_force_n.shape
-    for array in (device.part_wrench, device.strip_force_n, device.residual):
-        assert np.all(np.isfinite(array))
-    assert device.residual.max() <= RESIDUAL_BAND
-    assert without_device_lines(device.health) == reference.health
+@pytest.mark.parametrize("name", SHORT_RUNS)
+def test_a_short_march_on_the_device_has_the_steps_and_the_health_of_the_reference(gpu, name):
+    check_steps_and_health(name, SHORT_STEPS)
 
 
 @pytest.mark.gpu
@@ -308,6 +129,23 @@ def same_step(found: DeviceStepOutput, expected: DeviceStepOutput) -> None:
     assert found.health == expected.health
 
 
+def same_march(found: DeviceMarchOutput, expected: DeviceMarchOutput) -> None:
+    """Two marches give the same bits: the times, the loads, the residuals, the health lines and
+    the fields at the end."""
+    for name in ("time_s", "part_wrench", "strip_force_n", "residual"):
+        assert np.array_equal(getattr(found, name), getattr(expected, name)), name
+    assert found.health == expected.health
+    for field in dataclasses.fields(found.fields):
+        assert np.array_equal(getattr(found.fields, field.name),
+                              getattr(expected.fields, field.name)), field.name
+
+
+def march_of(engine: DeviceEngine, inputs, state=None) -> DeviceMarchOutput:
+    """`engine.march` of the `(nu, angles)` pairs `inputs` from `state`."""
+    return engine.march(np.array([nu for nu, _ in inputs]), [angles for _, angles in inputs],
+                        state=state)
+
+
 HUGE = SineGust(amplitude_ms=(0.0, 0.0, 1e30), wavelength_m=2.0)
 """A gust whose loads are not finite in fp32 (fp32 overflows near 3.4e38)."""
 
@@ -315,7 +153,7 @@ HUGE = SineGust(amplitude_ms=(0.0, 0.0, 1e30), wavelength_m=2.0)
 @pytest.mark.gpu
 def test_a_fault_leaves_the_device_state_as_it_was(gpu):
     engine = boat_engine()
-    inputs = boat_inputs(6)
+    inputs = boat_inputs(16)
     state = engine.new_state()
     for nu, angles in inputs[:5]:
         assert isinstance(engine.step(state, nu, angles), DeviceStepOutput)
@@ -340,11 +178,11 @@ def test_a_fault_leaves_the_device_state_as_it_was(gpu):
     assert out.health[-1] == "fault, not a number in gamma"
     same_state(engine, state, saved)
 
-    valid = engine.step(state, nu, angles)
+    # The next valid step and 10 steps after it give the bits of a march that never had the
+    # faulted steps.
     clean = engine.new_state()
-    expected = [engine.step(clean, nu_n, angles_n) for nu_n, angles_n in inputs][-1]
-    assert isinstance(valid, DeviceStepOutput) and isinstance(expected, DeviceStepOutput)
-    same_step(valid, expected)
+    march_of(engine, inputs[:5], clean)
+    same_march(march_of(engine, inputs[5:], state), march_of(engine, inputs[5:], clean))
     same_state(engine, state, clean)
 
 
@@ -366,7 +204,7 @@ def test_a_device_fault_at_the_first_step_keeps_the_first_step(gpu):
     # Carried item 2: after a faulted first step, the next step is still a first step (no row
     # shed, no velocity of the points, gamma_rate 0).
     engine = boat_engine()
-    inputs = boat_inputs(3)
+    inputs = boat_inputs(11)
     state = engine.new_state()
     out = engine.step(state, *inputs[0], gust=HUGE)
     assert isinstance(out, DeviceStepFault)
@@ -560,8 +398,8 @@ def test_the_health_lines_of_a_step_are_in_the_order_of_the_brief():
 
 def test_the_lines_of_a_march_follow_the_rule_of_the_reference():
     # `march_lines` is the rule of the private `reference.march._stopped_ranges`: equal lines on
-    # each sequence of (step, text) pairs below and on the per-step texts of the twelve runs
-    # (the run tests compare the lines of the two engines).
+    # each sequence of (step, text) pairs below. (The run tests compare the march lines of the
+    # two engines, which come from the two functions.)
     other, full = "no wake, said", WAKE_FULL_LINE.format(rows=3)
     stop = NO_FORWARD_MOTION
     sequences = [
@@ -571,6 +409,10 @@ def test_the_lines_of_a_march_follow_the_rule_of_the_reference():
         [(3, stop), (4, full), (4, stop), (5, stop), (6, other)],
         [(1, other), (2, stop), (2, full), (3, stop), (7, stop), (8, full)],
         [(0, stop), (1, stop), (1, "fault, not a number in gamma")],
+        # Two ranges with exactly one step between them; a range that ends at the last step.
+        [(3, stop), (4, stop), (5, stop), (7, stop), (8, stop)],
+        [(3, stop), (4, stop), (5, full), (6, stop)],
+        [(0, other), (5, stop), (6, stop), (7, stop)],
     ]
     for pairs in sequences:
         assert march_lines(pairs) == _stopped_ranges(list(pairs))
@@ -587,8 +429,14 @@ def test_loads_that_are_not_finite_give_the_fault_of_the_loads(gpu):
     engine = engine_of("boat", dataclasses.replace(settings, density_kgm3=1e38))
     state = engine.new_state()
     before = state.copy()
-    nu, angles = boat_inputs(1)[0]
+    inputs = boat_inputs(10)
+    nu, angles = inputs[0]
     out = engine.step(state, nu * np.array([10.0, 1.0, 1.0, 1.0, 1.0, 1.0]), angles)
     assert isinstance(out, DeviceStepFault)
     assert out.health == ("fault, not a number in the loads",)
     same_state(engine, state, before)
+    # 10 steps of the manoeuvre (the loads are finite at 6 m/s) give the bits of a march that
+    # never had the faulted step.
+    after = march_of(engine, inputs, state)
+    assert len(after.time_s) == 10
+    same_march(after, march_of(engine, inputs, engine.new_state()))
