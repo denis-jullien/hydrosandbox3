@@ -31,8 +31,10 @@ arrays of the engine: the state of the last `step` lives there, and its own arra
 when the engine goes to another state (`DeviceEngine._load`).
 
 A captive case (`DeviceEngine.captive`, design 19.27, decision 11) is one steady solve with a
-straight wake (`captive`): a second graph with the work arrays of the march step and arrays of its
-own; it writes no array of a march state. Its health is the residual line only.
+straight wake (`captive`): three more graphs (the case with one run of the solve, one more run of
+the solve, the loads) with the work arrays of the march step and arrays of their own; it writes
+no array of a march state. Its health: `PATCH_SIGN_LINE`, then `RESIDUAL_LINE` (rulings P18 and
+P19 of plan 2026-11-24-stage2b-warp-engine).
 
 The health texts of a step, in this order: `NO_FORWARD_MOTION`, the "no wake" text of
 `march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `RESIDUAL_LINE`, a
@@ -42,8 +44,9 @@ fault texts) are made here with the same words; the tests compare them with the 
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -66,9 +69,13 @@ from hydrosandbox.solver.device._step_kernels import (
 )
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.captive import (
+    CAPTIVE_VALUES,
     captive_arrays,
     check_wake_direction,
     launch_captive,
+    launch_captive_again,
+    launch_captive_loads,
+    run_captive,
 )
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND
 from hydrosandbox.solver.device.geometry import (
@@ -296,16 +303,19 @@ class DeviceMarchOutput:
 @dataclass(frozen=True)
 class DeviceCaptive:
     """The result of `DeviceEngine.captive`: `part_wrench` (parts, 6) N and N m about the body
-    origin, `strip_force_n` (S, 3), the relative `residual` of the solve, the `health` texts
-    (the residual line or none), and the `fields`: the ring corners of the captive geometry
-    (the aft corners of the layout), the circulation, the straight wake (S rings, one for each
-    strip, with the circulation of its trailing-edge ring) and the patch triangles with an
-    area. The arrays are read-only."""
+    origin, `strip_force_n` (S, 3), the relative `residual` of the last run of the solve, the
+    `health` texts (`PATCH_SIGN_LINE` when a gap of the patch has not the sign of the build,
+    then `RESIDUAL_LINE` when the residual is not in the band after the last run; or none),
+    `solve_runs`: the count of runs of the solve (1 to `captive.CAPTIVE_SOLVES`, ruling P19),
+    and the `fields`: the ring corners of the captive geometry (the aft corners of the layout),
+    the circulation, the straight wake (S rings, one for each strip, with the circulation of
+    its trailing-edge ring) and the patch triangles with an area. The arrays are read-only."""
 
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
     residual: float
     health: tuple[str, ...]
+    solve_runs: int
     fields: DeviceFields
 
 
@@ -344,7 +354,7 @@ class DeviceEngine:
     the low speed `speed_low_ms` of the mesh plan, every work array, and the graph of one step;
     for a captive case, the arrays of `captive.captive_arrays` (the solver with the steady
     inverse of a straight wake of `straight_wake_m`: `STRAIGHT_WAKE_SPANS` times
-    `largest_span_m` in `Simulator.captive`) and a second graph. `graph` False runs the same
+    `largest_span_m` in `Simulator.captive`) and three more graphs. `graph` False runs the same
     launches one by one with no graph (for the test of the capture).
     """
 
@@ -379,14 +389,18 @@ class DeviceEngine:
         self._patch_ring = np.asarray(layout.te_ring)[np.asarray(form.tables.tri_strip)]
         self._commit_size = max(self.capacity * dl.strips, rings, dl.strips, form.triangles, 1)
         self._captive = captive_arrays(layout, settings, straight_wake_m, dl, device)
-        self._graph = self._captive_graph = None
+        self._graph = None
+        self._captive_graphs: tuple[Any, Any, Any] | None = None
         if graph:
             with wp.ScopedCapture(device=device) as capture:
                 self._launch()
             self._graph = capture.graph
-            with wp.ScopedCapture(device=device) as capture:
-                self._launch_captive()
-            self._captive_graph = capture.graph
+            graphs = []
+            for launch in self._captive_launches():
+                with wp.ScopedCapture(device=device) as capture:
+                    launch()
+                graphs.append(capture.graph)
+            self._captive_graphs = (graphs[0], graphs[1], graphs[2])
 
     # The state.
 
@@ -533,12 +547,24 @@ class DeviceEngine:
 
     # The captive case.
 
-    def _launch_captive(self) -> None:
-        """The launches of one captive case (`captive.launch_captive`) with the work arrays of
-        the march step."""
-        launch_captive(self._dl, self._form, self._settings, self._inputs, self._geometry,
-                       self._patch, self._matrix, self._right, self._loads, self._captive,
-                       self._device)
+    def _captive_launches(self) -> tuple[Callable[[], None], Callable[[], None],
+                                         Callable[[], None]]:
+        """The launches of a captive case with the work arrays of the march step:
+        `captive.launch_captive`, `launch_captive_again` and `launch_captive_loads`."""
+        dl, form, settings, device = self._dl, self._form, self._settings, self._device
+        geometry, patch, loads, arrays = self._geometry, self._patch, self._loads, self._captive
+
+        def first() -> None:
+            launch_captive(dl, form, settings, self._inputs, geometry, patch, self._matrix,
+                           self._right, loads, arrays, device)
+
+        def again() -> None:
+            launch_captive_again(self._matrix, self._right, arrays, device)
+
+        def last() -> None:
+            launch_captive_loads(dl, form, settings, geometry, patch, loads, arrays, device)
+
+        return first, again, last
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> DeviceCaptive:
         """The steady solve of a captive case (the twin of `sim.simulator.captive_solve`):
@@ -547,8 +573,11 @@ class DeviceEngine:
 
         Refused: `nu` that is not (6,) (`InvalidDefinition`, owner `DeviceEngine.captive`), and
         a wake direction `-nu[:3]` that is not finite or zero (`InvalidGeometry`, the text of
-        `kernels.straight_wake`). The health has `RESIDUAL_LINE` when the residual is above
-        `RESIDUAL_BAND` or not a number."""
+        `kernels.straight_wake`). The solve runs again from its last circulation while the
+        residual is not in `RESIDUAL_BAND`, up to `captive.CAPTIVE_SOLVES` runs
+        (`captive.run_captive`). The health has `PATCH_SIGN_LINE` when the sign flag of the
+        patch is set, and `RESIDUAL_LINE` when the last residual is above `RESIDUAL_BAND` or
+        not a number."""
         values = np.asarray(nu, dtype=np.float64)
         if values.shape != (6,):
             raise refused("DeviceEngine.captive", f"nu has the shape {values.shape}, give (6,)",
@@ -556,27 +585,30 @@ class DeviceEngine:
         check_wake_direction(values)
         write_inputs(self._inputs, self._layout, values, angles, {}, self._settings, 0.0, True,
                      layout_aft=True)
-        if self._captive_graph is None:
-            self._launch_captive()
+        if self._captive_graphs is None:
+            first, again, last = self._captive_launches()
         else:
-            wp.capture_launch(self._captive_graph)
+            first, again, last = (partial(wp.capture_launch, graph)
+                                  for graph in self._captive_graphs)
         arrays, dl = self._captive, self._dl
-        out = arrays.out.numpy().astype(np.float64)
+        out, runs = run_captive(first, again, last, arrays)
         wrench, strips = self._wrench_values, self._strip_values
-        residual = float(out[wrench + strips])
+        residual = float(out[-CAPTIVE_VALUES])
         gamma = arrays.solver.x.numpy()
         fields = _fields(self._geometry.corners.numpy(), gamma, arrays.wake.corners.numpy(),
                          arrays.wake.gamma.numpy(), self._patch.corners.numpy(),
                          self._patch_ring)
         health = step_health(self._settings, self.capacity, forward=True, no_wake=False,
-                             no_wake_said=False, wake_full=False, sign_flag=False,
-                             residual=residual, fault=0)
+                             no_wake_said=False, wake_full=False,
+                             sign_flag=bool(out[-CAPTIVE_VALUES + 1]), residual=residual,
+                             fault=0)
         return DeviceCaptive(
             part_wrench=read_only(out[:wrench].reshape(dl.parts, 6), np.float64),
             strip_force_n=read_only(out[wrench: wrench + strips].reshape(dl.strips, 3),
                                     np.float64),
             residual=residual,
             health=health,
+            solve_runs=runs,
             fields=fields,
         )
 

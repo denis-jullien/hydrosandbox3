@@ -32,8 +32,10 @@ from hydrosandbox.sim.simulator import (
     captive_solve,
     largest_span_m,
 )
+from hydrosandbox.solver.device import captive
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.captive import (
+    CAPTIVE_SOLVES,
     launch_steady_matrix,
     launch_steady_right,
 )
@@ -46,7 +48,12 @@ from hydrosandbox.solver.device.geometry import (
 )
 from hydrosandbox.solver.device.junction import launch_patch, patch_form, patch_tables, step_patch
 from hydrosandbox.solver.device.solve import steady_inverse
-from hydrosandbox.solver.device.step import RESIDUAL_LINE, DeviceCaptive, DeviceEngine
+from hydrosandbox.solver.device.step import (
+    PATCH_SIGN_LINE,
+    RESIDUAL_LINE,
+    DeviceCaptive,
+    DeviceEngine,
+)
 from hydrosandbox.solver.device.wake import launch_straight_wake, wake_buffer
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.junction import junction_wake
@@ -100,6 +107,17 @@ CAPTIVE: dict[str, Captive] = {
     **{name: Captive(name, TEE_MOTION) for name in CRAFT if name.startswith("t_")},
 }
 
+FAR: dict[str, Captive] = {
+    # Wake directions far from a straight run (ruling P19): 5 iterations with the stored inverse
+    # of a straight run do not hold the residual band; the captive solve runs them again.
+    "boat beam flow": Captive("boat", {FL.sway: 6.0}),
+    "minipoc beam flow": Captive("minipoc", {FL.sway: 6.0}),
+    "minipoc pure heave": Captive("minipoc", {FL.heave: 1.0}),
+}
+REVERSE = Captive("boat", {FL.surge: -6.0})
+"""A flow from behind: no count of runs converges (ruling P20, a known limit)."""
+ALL = {**CAPTIVE, **FAR}
+
 
 def nu_of(case: Captive) -> NDArray[np.float64]:
     """The body velocities (6,) of `case`, as `Simulator.captive` makes them."""
@@ -119,7 +137,7 @@ def straight_wake_m(lay: Layout) -> float:
 @functools.cache
 def reference_of(name: str) -> CaptiveSolve:
     """`captive_solve` of `CAPTIVE[name]` with the settings of `cases.craft` (one time)."""
-    case = CAPTIVE[name]
+    case = ALL[name]
     _, _, lay, settings = craft(case.craft)
     config = hs.Config(dt_s=settings.dt_s, density_kgm3=settings.density_kgm3,
                        model=hs.Lattice(wake_core=settings.wake_core))
@@ -128,14 +146,14 @@ def reference_of(name: str) -> CaptiveSolve:
 
 def engine_for(name: str) -> DeviceEngine:
     """The engine of the craft of `CAPTIVE[name]` (`runs.engine_of`, kept for the session)."""
-    craft_name = CAPTIVE[name].craft
+    craft_name = ALL[name].craft
     return engine_of(craft_name, craft(craft_name)[3])
 
 
 @functools.cache
 def device_of(name: str) -> DeviceCaptive:
-    """`DeviceEngine.captive` of `CAPTIVE[name]` (one time)."""
-    case = CAPTIVE[name]
+    """`DeviceEngine.captive` of `ALL[name]` (one time)."""
+    case = ALL[name]
     return engine_for(name).captive(nu_of(case), angles_of(case))
 
 
@@ -320,7 +338,58 @@ def test_a_captive_case_is_in_the_run_band_of_the_reference(gpu, name):
     assert moment <= RUN_BAND, moment
     assert device.residual <= RESIDUAL_BAND, device.residual
     assert band_error(device.fields.gamma, reference.gamma) <= KERNEL_BAND
+    # No residual line and no patch-sign line (the packed sign flag is 0; ruling P18), one run
+    # of the solve.
     assert device.health == ()
+    assert device.solve_runs == 1
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", FAR)
+def test_a_captive_case_far_from_a_straight_run_repeats_the_solve(gpu, name):
+    # Ruling P19: the solve runs again from its last circulation until the residual is in the
+    # band; the result is in the run band of the reference.
+    reference, device = reference_of(name), device_of(name)
+    force, moment = captive_errors(name)
+    assert force <= RUN_BAND, force
+    assert moment <= RUN_BAND, moment
+    assert device.residual <= RESIDUAL_BAND, device.residual
+    assert band_error(device.fields.gamma, reference.gamma) <= KERNEL_BAND
+    assert device.health == ()
+    assert 1 < device.solve_runs <= CAPTIVE_SOLVES
+
+
+@pytest.mark.gpu
+def test_a_flow_from_behind_gives_the_residual_line_after_the_last_run(gpu):
+    # Ruling P20: no count of runs converges for a flow from behind. The call returns after
+    # `CAPTIVE_SOLVES` runs with the residual line (its loads are not asserted).
+    out = engine_of("boat", craft("boat")[3]).captive(nu_of(REVERSE), {})
+    assert out.solve_runs == CAPTIVE_SOLVES
+    assert not out.residual <= RESIDUAL_BAND
+    assert out.health == (RESIDUAL_LINE.format(value=out.residual),)
+
+
+@pytest.mark.gpu
+def test_a_patch_sign_flag_gives_the_patch_sign_line(gpu, monkeypatch):
+    # Ruling P18. The flag cannot be reached on the seven craft (the fp64 checks above), so a
+    # test-only wrapper of `launch_patch` sets the device flag after each patch launch of an
+    # engine with no graph: the packed flag goes to the health of the captive result.
+    original = captive.launch_patch
+
+    def flagged(dl, form, geometry, wake_core, out, device):
+        original(dl, form, geometry, wake_core, out, device)
+        out.sign_flag.fill_(1)
+
+    monkeypatch.setattr(captive, "launch_patch", flagged)
+    name = "boat sway flap"
+    case = CAPTIVE[name]
+    _, mesh, lay, settings = craft("boat")
+    plan = mesh.plan
+    engine = DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, gpu,
+                          straight_wake_m=straight_wake_m(lay), graph=False)
+    out = engine.captive(nu_of(case), angles_of(case))
+    assert out.health == (PATCH_SIGN_LINE,)
+    assert np.array_equal(out.part_wrench, device_of(name).part_wrench)
 
 
 @pytest.mark.gpu
@@ -384,11 +453,12 @@ def marched(engine: DeviceEngine, inputs, state) -> Any:
 
 
 @pytest.mark.gpu
-def test_a_captive_solve_does_not_change_a_march_in_progress(gpu):
+@pytest.mark.parametrize("name", ["boat leeway 10 deg joints 15 deg", "boat beam flow"])
+def test_a_captive_solve_does_not_change_a_march_in_progress(gpu, name):
     # The boat: 12 steps of the manoeuvre, a captive solve, 12 more steps; the second part, the
-    # state and the fields are those of the same march with no captive solve, bit for bit.
-    name = "boat leeway 10 deg joints 15 deg"
-    case = CAPTIVE[name]
+    # state and the fields are those of the same march with no captive solve, bit for bit. The
+    # beam flow runs the solve more than one time (ruling P19).
+    case = ALL[name]
     engine = engine_for(name)
     _, _, lay, settings = craft("boat")
     inputs = [motion(lay, n * settings.dt_s, False) for n in range(24)]
@@ -401,6 +471,7 @@ def test_a_captive_solve_does_not_change_a_march_in_progress(gpu):
     before = engine.state_values(state)
     out = engine.captive(nu_of(case), angles_of(case))
     assert out.health == ()
+    assert (out.solve_runs > 1) == (name in FAR)
     after = engine.state_values(state)
     for key in before:
         assert np.array_equal(after[key], before[key]), key

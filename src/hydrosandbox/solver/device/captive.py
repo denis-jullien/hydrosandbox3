@@ -1,7 +1,7 @@
 """A captive case on the device (design 19.27, decision 11): the twin of
 `sim.simulator.captive_solve`, one steady solve with a straight wake. `DeviceEngine.captive`
-(`step`) writes the inputs, runs `launch_captive` (in a second captured graph) and reads the
-output.
+(`step`) writes the inputs and runs `run_captive` with the launches of this module (each in a
+captured graph of the engine).
 
 `launch_captive` makes, in this order:
 
@@ -23,7 +23,15 @@ output.
 7. the circulation of the straight wake rings, `gamma[te_ring]`;
 8. `loads.launch_loads` with `gamma_rate` 0, the straight wake, the patch and the junction core
    `wake_core` (`captive_solve`: no velocity of the segment middles from a motion);
-9. the packed output: the part wrenches, the strip forces and the residual.
+9. the packed output: the part wrenches, the strip forces, the residual and the sign flag of
+   the patch (`CAPTIVE_VALUES`).
+
+`run_captive` reads the packed output. When the residual is not in `RESIDUAL_BAND` (ruling P19 of
+plan 2026-11-24-stage2b-warp-engine: the stored inverse of a straight run holds the band only
+near a straight run), it runs the solve again from its last circulation (`launch_captive_again`,
+5 more iterations) and reads the residual, up to `CAPTIVE_SOLVES` runs in all; then it makes
+steps 7 to 9 again (`launch_captive_loads`). A case that is in the band after the first run has
+one launch and one read.
 
 The phases write the work arrays of the march step of the engine (`StepInputs`, `StepGeometry`,
 `StepPatch`, the matrix, the right side, `StepLoads`; a march step writes each of them before it
@@ -34,12 +42,13 @@ reads it) and the arrays of `CaptiveArrays`; no array of a march state. The kern
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 import warp as wp
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.device._captive_kernels import (
@@ -49,6 +58,7 @@ from hydrosandbox.solver.device._captive_kernels import (
     wake_columns,
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout
+from hydrosandbox.solver.device.compare import RESIDUAL_BAND
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs, launch_geometry
 from hydrosandbox.solver.device.junction import (
     PatchForm,
@@ -63,6 +73,17 @@ from hydrosandbox.solver.device.wake import WakeBuffer, launch_straight_wake, wa
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.step import FlowSettings
 
+CAPTIVE_SOLVES = 4
+"""The largest count of runs of the solve (`solve.ITERATIONS` iterations each) in a captive case
+(ruling P19). A numerical choice with no source: two times the measured need. On the host in
+fp32 the boat and the MiniPOC need 2 runs at a leeway of 80 degrees, in a beam flow (90 degrees)
+and in a pure heave; a flow from behind (120 and 180 degrees) does not converge with any count
+(ruling P20) and gets the residual line."""
+
+CAPTIVE_VALUES = 2
+"""The values after the loads in the packed output of a captive case: the residual of the solve
+and the sign flag of the patch (`captive_pack`)."""
+
 
 @dataclass(frozen=True, eq=False)
 class CaptiveArrays:
@@ -72,7 +93,7 @@ class CaptiveArrays:
     - `solver`: the solver of task 5 with the steady inverse as the preconditioner.
     - `wake`: a wake buffer of one row (S rings): the straight wake.
     - `zeros` (R,) fp32: zeros, the start of the solve and the rate of the circulation.
-    - `out` (parts * 6 + S * 3 + 1,) fp32: the packed output.
+    - `out` (parts * 6 + S * 3 + `CAPTIVE_VALUES`,) fp32: the packed output.
     - `length_m`: the length of the straight wake.
     """
 
@@ -95,7 +116,8 @@ def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: 
         solver=make_solver(steady_inverse(layout, settings, length), device),
         wake=wake_buffer(dl, 1, device),
         zeros=wp.zeros(dl.rings, dtype=wp.float32, device=device),
-        out=wp.zeros(dl.parts * 6 + dl.strips * 3 + 1, dtype=wp.float32, device=device),
+        out=wp.zeros(dl.parts * 6 + dl.strips * 3 + CAPTIVE_VALUES, dtype=wp.float32,
+                     device=device),
         length_m=length,
     )
 
@@ -145,22 +167,64 @@ def launch_steady_right(dl: DeviceLayout, geometry: StepGeometry, out: wp.array,
 def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, inputs: StepInputs,
                    geometry: StepGeometry, patch: StepPatch, matrix: wp.array, right: wp.array,
                    loads: StepLoads, arrays: CaptiveArrays, device: Any) -> None:
-    """The launches of one captive case (module docstring), from the inputs `inputs` (written
-    with `layout_aft`), into the work arrays `geometry`, `patch`, `matrix`, `right`, `loads` and
-    the arrays of `arrays`. `settings`: the wake core and the density. No launch size or
-    argument reads a device value: the launches can be in a captured graph."""
-    solver, wake = arrays.solver, arrays.wake
+    """The launches of one captive case (module docstring, steps 1 to 9, one run of the
+    solve), from the inputs `inputs` (written with `layout_aft`), into the work arrays
+    `geometry`, `patch`, `matrix`, `right`, `loads` and the arrays of `arrays`. `settings`: the
+    wake core and the density. No launch size or argument reads a device value: the launches
+    can be in a captured graph."""
+    wake = arrays.wake
     launch_geometry(dl, inputs, geometry, device)
     launch_patch(dl, form, geometry, settings.wake_core, patch, device)
     launch_straight_wake(dl, patch.lead, inputs.nu, arrays.length_m, settings.wake_core, wake,
                          device)
     launch_steady_matrix(dl, form, geometry, patch, wake, matrix, device)
     launch_steady_right(dl, geometry, right, device)
-    launch_solve(solver, matrix, right, arrays.zeros, device)
+    launch_solve(arrays.solver, matrix, right, arrays.zeros, device)
+    launch_captive_loads(dl, form, settings, geometry, patch, loads, arrays, device)
+
+
+def launch_captive_again(matrix: wp.array, right: wp.array, arrays: CaptiveArrays,
+                         device: Any) -> None:
+    """One more run of the solve of a captive case (ruling P19): `solve.launch_solve` from the
+    last circulation (`start` is `solver.x`) on the same matrix and right side."""
+    solver = arrays.solver
+    launch_solve(solver, matrix, right, solver.x, device)
+
+
+def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettings,
+                         geometry: StepGeometry, patch: StepPatch, loads: StepLoads,
+                         arrays: CaptiveArrays, device: Any) -> None:
+    """Steps 7 to 9 of a captive case (module docstring) from the circulation `solver.x`: the
+    circulation of the straight wake, the loads and the packed output."""
+    solver, wake = arrays.solver, arrays.wake
     wp.launch(wake_circulation, dim=dl.strips, device=device, inputs=[solver.x, dl.te_ring],
               outputs=[wake.gamma])
     launch_loads(dl, form, geometry, wake, patch, solver.x, arrays.zeros, settings.density_kgm3,
                  settings.wake_core, loads, device)
     wp.launch(captive_pack, dim=arrays.out.shape[0], device=device,
-              inputs=[loads.part_wrench, loads.strip_force, solver.residual],
+              inputs=[loads.part_wrench, loads.strip_force, solver.residual, patch.sign_flag],
               outputs=[arrays.out])
+
+
+def run_captive(first: Callable[[], None], again: Callable[[], None],
+                loads: Callable[[], None], arrays: CaptiveArrays
+                ) -> tuple[NDArray[np.float64], int]:
+    """Run a captive case (ruling P19) and give `(packed output (fp64), count of solve runs)`.
+    `first`, `again` and `loads` run `launch_captive`, `launch_captive_again` and
+    `launch_captive_loads` (in a graph or as plain launches).
+
+    `first`; read the output. While the residual is not `<= RESIDUAL_BAND` (also NaN) and the
+    count is below `CAPTIVE_SOLVES`: `again`, read the residual. After a second run: `loads`,
+    read the output. The loop ends at the count: a circulation that is not finite does not make
+    it run for ever."""
+    first()
+    out = arrays.out.numpy().astype(np.float64)
+    residual, runs = float(out[-CAPTIVE_VALUES]), 1
+    if residual <= RESIDUAL_BAND:
+        return out, runs
+    while runs < CAPTIVE_SOLVES and not residual <= RESIDUAL_BAND:
+        again()
+        runs += 1
+        residual = float(arrays.solver.residual.numpy()[0])
+    loads()
+    return arrays.out.numpy().astype(np.float64), runs
