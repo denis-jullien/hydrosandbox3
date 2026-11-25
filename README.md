@@ -24,7 +24,7 @@ pixi is the only package manager. Python is 3.14.
 
 ```bash
 pixi install
-pixi run test       # pytest, about 70 s
+pixi run test       # pytest; 3 min 27 s on an RTX 5060 Ti; needs a CUDA device
 pixi run test-cad   # the tests that open the real STEP file; about 120 s
 pixi run typecheck  # basedpyright
 pixi run lint       # ruff
@@ -32,6 +32,15 @@ pixi run lint       # ruff
 
 `pixi run test` does not run the slow CAD tests (marker `cad_slow`); `pixi run test-cad` runs
 them, with the other tests of `tests/cad/` and `tests/vessels/test_kitefoil.py`.
+
+443 of the 1,409 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
+they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
+tests (966 tests: 965 pass and 1 is skipped, measured with the device hidden by
+`CUDA_VISIBLE_DEVICES=""`):
+
+```bash
+pixi run pytest -m "not gpu and not cad_slow and not validation_slow"
+```
 
 The tests that read back the files and write the PNG pictures need `pvpython` (ParaView) on the
 path. If it is not there, these tests are skipped.
@@ -80,26 +89,41 @@ saved craft.
 the fp64 NumPy reference on the host (`engine="reference"`: the test oracle, no GPU). With the
 default engine and no CUDA device, `hs.build` raises `hs.NoDevice`. The two engines give a result
 of the same form. On the cases of the bands of design 19.27 (with the wake core) each part load
-of the GPU engine is within 1e-4 of the largest part load of the reference. A GPU build solves
-one test case on the two engines: `sim.fp32_difference`. Neither engine solves a captive case
-in which the flow is more than about 90 degrees from the straight run of a part, with the joint
-angle of the part counted with its sign. Measured on the reference boat with the aft yaw joint:
-in band at 91.5 degrees, not at 95.1. The loads of the reference are then 15 to 5e4 times those
-of a normal case, with no health line; the GPU result has the line `solve residual ... above
-1e-05`.
+of the GPU engine is within 1e-4 of the largest part load of the reference (for a small
+`wake_core` at a welded strut foot, see the limits below). A GPU build solves one test case on
+the two engines: `sim.fp32_difference`, the difference of the circulation.
+
+Neither engine solves a captive case or a prescribed march in which the flow is more than about 90
+degrees from the straight run of a part, with the joint angle of the part counted with its sign.
+Measured on the reference boat at 6 m/s with the aft yaw joint only (design 19.28, "Limits"). A
+captive case is in band at 91.5 degrees and not at 95.1: the loads of the reference are then far too
+large, with no health line, and the GPU result has the line `solve residual ... above 1e-05`. A
+march is in band up to 90.1 degrees; at 91.1 and 92.1 degrees the engines differ by 2.2e-4 and
+3.0e-4, and from about 93 degrees the loads grow step by step (at 95.1 degrees the largest part
+force is 3.9e21 N after 80 steps, against about 3.7e3 N with no joint angle). Neither engine gives a
+health line for such a march: on the GPU engine a line comes only when the fp32 values overflow and
+the march stops with a fault (at 100.1 and 105.1 degrees). A health line or a refusal for this state
+is a decision of Denis.
 
 Record item 14 (`docs/validation/stage2a.md`, section 14; design 19.28) compares the two engines
 on the 12 marches (200 steps) and the 10 captive cases of the bands. With the wake core the
 largest difference of a part load is 5.5e-6 of the largest part force and 1.2e-5 of the largest
 part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two limits:
 
-- With `wake_core` 0 at a welded strut foot (the boat) the engines differ by 1.7e-3: the
-  reference flags that state as not valid (`junction_without_core`).
-- The limit of a captive case above (9 cases in the record): the boat at 6 m/s, sway to port,
-  the yaw joint at +0.35 rad. At a leeway of 71 degrees (signed angle 91 degrees) the engines
-  agree. At 75 to 85 degrees (95 to 105 degrees) the largest part force of the reference is
-  16 to 2,200 times that with no joint angle, with no line; the GPU result has the residual
-  line. With the yaw joint at -0.35 rad each leeway to 85 degrees is in band.
+- A small wake core at a welded strut foot. With `wake_core` 0 the engines differ by 1.7e-3
+  (the boat), and the reference flags that state as not valid (`junction_without_core`). A small
+  core above 0 has no line: measured (a captive case and a march of 60 steps), in band at
+  `wake_core` 0.01 and above on the boat and on the T ahead with the 4412 foil, and above the
+  run band at 0.003 on the T (5.6e-4) and at 0.001 on the boat (3.1e-4). `sim.fp32_difference`
+  does not show it: it is of the circulation of the test solve (3.5e-7 on the boat while the
+  part loads differ by 1.7e-3).
+- The limit of the straight run above (9 captive cases in the record): the boat at 6 m/s, sway
+  to port, the yaw joint at +0.35 rad. At a leeway of 71 degrees (signed angle 91 degrees) the
+  engines agree. At 75 to 85 degrees (95 to 105 degrees) the largest part force of the
+  reference is 16 to 2,200 times that with no joint angle, with no line; the GPU result has the
+  residual line. (The probe of the controller gives up to 5.4e4 times with the yaw joint at
+  +0.2 rad and a signed angle of 100.5 degrees.) With the yaw joint at -0.35 rad each leeway to
+  85 degrees is in band. The record has no march of the limit; its numbers are in design 19.28.
 
 A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image) takes 1.39 ms
 for the boat and 2.32 ms for the MiniPOC at 6 m/s (p50; p99 1.42 and 2.39 ms). This is the time
@@ -522,7 +546,10 @@ make, so a change of the code that changes item 13 needs the item made again). A
 band is never tuned. When a band fails and the failure is known and accepted by Denis, its test
 gets a strict expected-failure mark with the reason and the measured value, so the validation
 suite is green and a new failure is visible; a marked band that starts to pass fails the suite
-until the mark is removed. A mark is added only on a decision of Denis; no band has a mark.
+until the mark is removed. The run of the plan of the GPU engine added 16 strict
+expected-failure marks for the no-core state at a welded strut foot (14 in `pixi run test`, 2 in
+`tests/validation`), by rulings P6 and P13 of that run (design 19.28). They wait for the
+decision of Denis.
 
 Strip layout (design 19.13). The sections of a lifting part give its shape; they are not ring
 edges. The mesher keeps a ring edge at each hard point only: the two ends of the part, each flap

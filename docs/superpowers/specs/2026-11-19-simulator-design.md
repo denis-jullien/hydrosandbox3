@@ -4164,6 +4164,24 @@ no line of the device. `Simulator.fp32_difference` (decision 14, the case of rul
 cases of `test_engines.py` (the march "boat rake held" and the captive hard case of the boat)
 are in the bands and within a factor of 10 of the recorded values (ruling P24).
 
+The final review of the plan ran the default engine through `hs.build` on eight craft that the
+device tests do not have, a captive case and a march of 40 to 100 steps against the reference
+(`final-review/probe-outputs.log`, `gpu_probe.py`, `breadth_probe.py`):
+
+| Craft | Rings | `fp32_difference` | Captive force / moment | March force / moment |
+|---|---|---|---|---|
+| Lone rectangular wing (no junction, a patch of size 0) | 48 | 2.5e-7 | 1.1e-7 / 3.2e-6 | 3.3e-7 / 5.0e-6 |
+| The same with a flap in motion | 48 | 2.5e-7 | 1.1e-7 / 3.4e-7 | 4.2e-7 / 1.7e-6 |
+| Kitefoil (saved craft, 3 parts) | 195 | 3.4e-7 | 1.8e-7 / 2.6e-7 | 7.0e-7 / 9.9e-7 |
+| Elliptic wing | 64 | 3.9e-7 | 5.4e-9 / 1.3e-5 | 3.9e-7 / 3.7e-6 |
+| Swept cambered wing with a root kink | 48 | 4.7e-7 | 1.4e-7 / 3.9e-7 | 3.8e-7 / 4.2e-7 |
+| T with a gap of 5 mm | 96 | 5.1e-7 | 2.9e-7 / 2.1e-7 | 2.4e-7 / 9.7e-7 |
+| T off centre, NACA 4412 | 96 | 3.9e-7 | 4.6e-8 / 4.1e-7 | 4.4e-7 / 1.1e-6 |
+| Wing with two tip plates | 80 | 2.9e-7 | 4.0e-7 / 2.6e-7 | 4.0e-7 / 7.9e-7 |
+
+Each case has the health of the reference and equal field shapes. `tests/sim/test_engine.py`
+keeps the lone wing (a captive case and 10 steps; ruling P30).
+
 **The numerical guards of fp32** (decision 8; each is a numerical guard with no source).
 
 - `CUTOFF_SINE` = 6.6e-5 (`_velocity_kernels.py`; rulings P7, P11, P14). A pair (point,
@@ -4191,7 +4209,18 @@ are in the bands and within a factor of 10 of the recorded values (ruling P24).
 - `GAP_ROUND_OFF` = 1e-6 (`junction.py`; ruling P14 with the correction of the ledger): the
   sign flag of a junction line is set when its gap has the other sign than at the build by more
   than `GAP_ROUND_OFF * (|aft A| + |aft B|)`: a fraction of the two positions, not a length.
-  The measured fp32 error of the gap is 46 times below it (`task-4-report.md`).
+  The measured fp32 error of the gap is 46 times below it (`task-4-report.md`). The docstring
+  gives the number and the limit (a line with no patch and an fp64 gap between `SAME_POINT_M`
+  and the guard: a small reference patch that the device does not make and does not flag; none
+  on the seven craft).
+- The donor corners of the patch path (`path_point`, `_junction_kernels.py`): a donor ring
+  corner is a path point when `(corner - own) . t > 0`, where the reference asks more than
+  `SAME_POINT_M` (1e-9 m). So a donor corner less than 1e-9 m ahead of the own aft corner along
+  the line can give a device triangle with a very small area (a sliver) where the reference has
+  a collapsed triangle, and in the fields a patch triangle "with an area" that the reference does
+  not have. No case of the checks shows it: on the 1,050 wide states of the review of task 4 the
+  set of collapsed triangles of the device was that of fp64 on each state (the final review,
+  M7).
 - The patch form made at zero aft offset (decision 7): `patch_tables` runs `junction_wake` in
   fp64 at zero joint angles with the aft corners on the trailing-edge nodes. "The form only
   shrinks" held in fp64 on 21,000 states (3,000 for each of the 7 craft; task 4), on about
@@ -4317,28 +4346,82 @@ tests (`task7/timing2.log`, p50 / p99): boat 1.392 / 1.529 ms, MiniPOC 2.315 / 2
   (`task-6-report.md`);
   the march "boat short wake" of item 14 (table above). The reference gives this state the line
   of `junction_without_core` (not valid). The tests keep each case as a strict expected failure
-  with its number; with the cores (the default) each band holds.
-- The limit of a captive case (rulings P19 to P21, corrected by P25). A captive case in which the
-  flow is more than about 90 degrees from the straight run of a part, with the joint angle of
-  the part counted with its sign, is not solved by either engine. The controller measured it on
-  the reference boat at 6 m/s, sway to port, with the aft yaw joint, through `hs.build` on the
-  two engines (`controller/limit_probe.log`). With the yaw angle +0.35 rad the two engines agree
-  up to a leeway of 71 degrees (signed angle 91.1 degrees); at 75 degrees (95.1) both give a
-  largest part force of 5.9e4 N; at 80 degrees the reference gives 1.28e6 N and the GPU engine
-  9.2e5 N; at 85 degrees 8.3e6 and 3.8e6 N. With +0.2 rad the engines agree up to 80 degrees
-  (91.5) and not at 85 degrees (96.5). With -0.35 and -0.2 rad, and with no joint angle, each
-  leeway up to 89 degrees is in band (3.7e3 N, no line). Past the limit the loads of the
-  reference are 15 to 5e4 times those of a normal case, and the reference gives no health line;
-  the GPU result has the solve-residual line after 4 runs of the solve. Record item 14c has nine
-  of these cases (the two results past the limit are not valid, so the record gives no
-  difference of them). A reading, not measured: past the limit the flow meets the part from
-  behind its trailing edge, the state that P20 named at the level of the engine. A reverse surge
-  does not converge on the device (`controller/captive_restart.log`: 120 and 180 degrees);
-  `hs.Captive` refuses a surge of 0 or less. The review of task 9 gave the first form of this
-  limit (P21: "about 75 degrees or more", "the engine `"reference"` solves it"); P25 corrects it.
-  Not taken in this plan (a decision of Denis): a health line or a refusal on the two engines
-  when the onset at a part is more than 90 degrees from its chord. A change of the reference is
-  outside this plan.
+  with its number; with the cores (the default) each band holds. Each failure has a passing twin
+  that asks finite values and each band error at most 3 times its number (ruling P28).
+
+  The state is a range of `wake_core`, not the value 0 only (the final review, `core_sweep.py`:
+  a captive case and a march of 60 steps through `hs.build`; the larger of the two largest part
+  force differences):
+
+  | `wake_core` | Boat | T ahead 4412 | Health line |
+  |---|---|---|---|
+  | 1 (default) to 0.1 | 1.5e-7 to 2.0e-6 | 9.2e-8 to 1.1e-6 | none |
+  | 0.03 | 2.1e-6 | 6.2e-6 | none |
+  | 0.01 | 1.3e-5 | 5.2e-5 | none |
+  | 0.003 | 6.3e-5 | 5.6e-4 | none |
+  | 0.001 | 3.1e-4 | 1.0e-3 | none |
+  | 0 | 1.7e-3 | 1.0e-3 | `junction_without_core` |
+
+  So the two engines are in the run band at `wake_core` 0.01 and above on the two craft, and
+  above it at 0.003 on the T (5.6e-4) and at 0.001 on the boat (3.1e-4), with no health line:
+  the line of `junction_without_core` is given at exactly 0 only. `Simulator.fp32_difference` is
+  of the circulation of the test solve (decision 14) and does not show this state: 3.5e-7 on
+  the boat and 4.1e-7 on the T at each `wake_core` from 0.03 to 0, also where the part loads
+  differ by 1.7e-3. Not taken in this plan (a decision of Denis, for the next plan): a test solve
+  of the build that also compares the part loads with the run band (the reference solve of the
+  build has them); it changes decision 14 and the values of item 14d.
+- The limit of the straight run, for a captive case and for a prescribed march (rulings P19 to P21,
+  corrected by P25; P27). A captive case or a prescribed march in which the flow is more than about
+  90 degrees from the straight run of a part, with the joint angle of the part counted with its
+  sign, is not solved by either engine. The controller measured it on the reference boat at 6 m/s,
+  sway to port, with the aft yaw joint, through `hs.build` on the two engines
+  (`controller/limit_probe.log`). With the yaw angle +0.35 rad the two engines agree up to a leeway
+  of 71 degrees (signed angle 91.1 degrees); at 75 degrees (95.1) both give a largest part force of
+  5.9e4 N; at 80 degrees the reference gives 1.28e6 N and the GPU engine 9.2e5 N; at 85 degrees
+  8.3e6 and 3.8e6 N. With +0.2 rad the engines agree up to 80 degrees (91.5) and not at 85 degrees
+  (96.5). With -0.35 and -0.2 rad, and with no joint angle, each leeway up to 89 degrees is in band
+  (3.7e3 N, no line). Past the limit the largest part force of the reference is 16 to 2,200 times
+  that with no joint angle in the three cases of record item 14c (the probe gives up to 5.4e4 times,
+  with +0.2 rad at a signed angle of 100.5 degrees), and the reference gives no health line; the GPU
+  result has the solve-residual line after 4 runs of the solve. Record item 14c has nine of these
+  cases (the two results past the limit are not valid, so the record gives no difference of them). A
+  reading, not measured: past the limit the flow meets the part from behind its trailing edge, the
+  state that P20 named at the level of the engine. A reverse surge does not converge on the device
+  (`controller/captive_restart.log`: 120 and 180 degrees); `hs.Captive` refuses a surge of 0 or
+  less. The review of task 9 gave the first form of this limit (P21: "about 75 degrees or more",
+  "the engine `"reference"` solves it"); P25 corrects it.
+
+  A prescribed march has the same limit (ruling P27; the final review, `march_limit.py` and
+  `march_limit2.py`: the same boat and joint, the yaw angle +0.35 rad held, `hs.Prescribed`
+  through `hs.build` on the two engines, 80 or 160 steps; "engines differ by": the largest
+  difference of a part force component over the largest part force of the reference):
+
+  | Signed angle | Largest part force (reference / GPU) | Engines differ by | Lines, reference / GPU |
+  |---|---|---|---|
+  | 80.1 to 90.1 deg, and 85 and 89 deg with no joint angle | 3.3e3 to 3.8e3 N, steady | 2.8e-6 or less | none / none |
+  | 91.1 deg | 3.6e3 N | 2.2e-4 in the first 40 steps, then 3.4e-5 | none / none |
+  | 92.1 deg | 2.4e4 N (6.5 times that at 91.1 deg), steady | 3.0e-4 | none / none |
+  | 93.1 deg | 3.2e10, 3.8e18, 7.8e26, 1.6e35 N in the four quarters of 160 steps | 4.9e-3 to 6.5e-3 | none / none |
+  | 95.1 deg | 1.9e12 N at 40 steps (this fix wave), 3.9e21 N at 80 steps (the captive case: 5.9e4 N) | 1.3e-4 (40 steps), 3.5e-4 (80 steps) | none / none |
+  | 100.1 deg | 8.9e89 N / the GPU march stops at step 33 (8.6e36 N before it) | | none / fault |
+  | 105.1 deg | 8.8e73 N / the GPU march stops at step 38 (5.5e36 N before it) | | none / fault |
+
+  In a march the solve converges (no residual line), so the line that a captive case gets on
+  the GPU engine is not there: from 92 degrees the default engine returns loads 6.5 to 4e31 times
+  a normal load with no line. On the GPU engine a line comes only when the fp32 values overflow:
+  the march stops with the lines `solve residual nan above 1e-05` and `fault, not a number in
+  gamma` (steps 33 and 38 at 100.1 and 105.1 degrees); the reference goes on with no line. At
+  91.1 degrees, inside the limit of a captive case, a march is out of the run band in its first
+  40 steps. A reading, not measured: the limit is of the trailing-edge wake when the flow meets
+  a part from behind its trailing edge, in a march too. `tests/sim/test_engine.py` pins a march
+  inside the limit (85 degrees, -0.35 rad, 40 steps: in band, force 7.4e-7) and records the gap
+  (75 degrees, +0.35 rad, 20 steps: 6.4e7 N on the two engines against 3.6e3 N with no joint
+  angle, no line on either engine; `final-fix/march_gap_probe.log`, the same values on two runs).
+
+  Not taken in this plan (a decision of Denis, first on his list, before the plan of stage 2c):
+  a health line or a refusal on the two engines, for a captive case and for a march, when the
+  onset at a part is more than 90 degrees from its chord. A change of the reference is outside
+  this plan.
 - The wake buffer (decision 6) has `ceil(wake_length_m / (v_low dt_s)) + 1` rows: boat 120,
   MiniPOC 130 (item 14d). Below the low end of the speed range of the plan, or when a rate
   keeps the rows near, the buffer is full: the oldest row is dropped and each such step has the
@@ -4378,28 +4461,52 @@ tests (`task7/timing2.log`, p50 / p99): boat 1.392 / 1.529 ms, MiniPOC 2.315 / 2
   - Task 4: a collapsed patch triangle gives about 1e-7 of a velocity, not exactly 0; the patch
     pairs on the donor line depend on the sine cut-off (above); the flip test does not assert
     that the weights are 0, and the graph test resets only the corners; "0.32 m" should be
-    0.31 m in `_velocity_kernels.py`; the docstring of `GAP_ROUND_OFF` does not give its limit.
-  - Task 5: the suite time; the oracle of the block test uses the call sequence of
-    `group_inverse`; no test of more iterations than `ITERATIONS` after convergence;
-    `test_solve.py` tests one constant only.
-  - Task 6: the finiteness asserts of the no-core loads test are inside the expected failure,
-    and that test covers the manoeuvre state only; the cut of P7 far from the origin (above).
+    0.31 m in `_velocity_kernels.py`; the docstring of `GAP_ROUND_OFF` does not give its limit
+    (done in the fix wave of the final review).
+  - Task 5: the suite time (done in the fix wave: the README gives it, ruling P29); the oracle of
+    the block test uses the call sequence of `group_inverse`; no test of more iterations than
+    `ITERATIONS` after convergence; `test_solve.py` tests one constant only.
+  - Task 6: the finiteness asserts of the no-core loads test are inside the expected failure (done
+    in the fix wave, ruling P28), and that test covers the manoeuvre state only; the cut of P7 far
+    from the origin (above).
   - Task 7: the docstring of `march` does not say that `shift_m[n]` is the row of step n of the
     call; a line of 101 characters in `_geometry_kernels.py`.
   - Task 8: `DeviceEngine.captive` does not check that the angles are finite; `solve.py`
     repeats the assembly of `solve_steady`; the bit-equality of the ten cases against the code
     before the fix is shown by a script only; the old text of `CAPTIVE_SOLVES` (now corrected);
     a case with more runs makes its loads one time for nothing (about 0.35 ms).
-  - Task 9: the import cycle of `engines` and `simulator` (above); no test of the in-band side
-    with a joint angle near the limit; the spy test cannot catch a device path that calls
-    `simulator.captive_solve` directly; the Warp text on stderr with no CUDA device.
+  - Task 9: the import cycle of `engines` and `simulator` (above); no test of the in-band side with
+    a joint angle near the limit (covered: the record cases at 90.1 and 91.1 degrees in
+    `test_engines.py`, and the march test of ruling P27); the spy test cannot catch a device path
+    that calls `simulator.captive_solve` directly; the Warp text on stderr with no CUDA device.
   - Task 10: `_phase_launches` of the record script copies the launch block of
     `DeviceEngine._launch`, and its bit-equal check sees the packed output only; two commits,
-    not one.
+    not one. The re-review: "15 to 5e4" beside "16 to 2,200" in the README and the two false
+    statements of `CAPTIVE_SOLVES` (done in the fix wave); `_limit_row` labels a case between
+    91.5 and 95 degrees "past the limit" (none is recorded); `INSIDE_DEG` and `PAST_DEG` of
+    `test_engines.py` are copies of the script constants with no tie; the page column "Signed
+    angle" is the aft value only.
+  - The final review (ruling P30), for the next plans: M3, move `captive_solve`, `CaptiveSolve`,
+    `STRAIGHT_WAKE_SPANS` and `largest_span_m` to `sim/captive.py` when stage 2c adds `state` and
+    `advance` (the import cycle); M4, one list of named phase launches on `DeviceEngine` that
+    `_launch` runs and the record script times (in place of the copy of task 10); M5, the places
+    of `StepInputs.scalars` and `gust` are bare numbers in three kernel files (`scalars[2]`,
+    `time_s`, is written and not read; `SCALARS` is 5 in `geometry.py` and 4 in `solve.py`; `OWN`
+    and `COMMON` are defined in `junction.py` and in `_junction_kernels.py`); M8, a GPU build can
+    raise an error that is not an `HsError` (the `ValueError` of `loads._partners`, an
+    out-of-memory error of Warp), and `Simulator.__init__` converts `NoDevice` only. Done in the
+    fix wave: M1 (the lone wing), M6 (the re-export of `ring`, `segment` and `CUTOFF_SINE` in
+    `velocity.py` deleted), M7 (the two guard texts above), M9 (texts and the marker `gpu` on the
+    live tests of `test_engines.py` only), M10 (a test ties the engine of a default build to
+    `runs.engine_of`); M2 is of the controller.
 - The suite times: `pixi run test` 3:24 (1355 passed, 1 skipped, 14 xfailed) and `pixi run
   test-validation` 15:51 (120 passed, 2 xfailed: the no-core run band of `test_device_runs.py`
   and of `test_engines.py`) at the end of this plan (`task10/test.log`, `validation.log`); 3:21
-  and 15:02 at task 9. `pixi run test-cad`: 55 passed in 2:00.
+  and 15:02 at task 9. `pixi run test-cad`: 55 passed in 2:00. After the fix wave of the final
+  review: `pixi run test` 3:27 (1394 passed, 1 skipped, 14 xfailed; `final-fix/test.log`); 443 of
+  its 1,409 tests have the marker `gpu`; with the device hidden (`CUDA_VISIBLE_DEVICES=""`)
+  `pytest -m "not gpu and not cad_slow and not validation_slow"` gives 965 passed and 1 skipped
+  in 2:25 (`final-fix/nogpu_suite.log`).
 - The list "Not in this plan" of 19.27 still holds.
 
 **Rulings of the controller in this run** (the ledger `progress.md` of the records named above;
@@ -4444,6 +4551,18 @@ each line gives the ruling, not its reason):
   a part, with its joint angle counted with its sign; it is a limit of the straight-wake model on
   the two engines, not of the device solve; the texts of P21 are corrected.
 - P26: the small text points of the review of task 10 go into its fix round.
+- P27: the limit of P25 is stated for a captive case and for a prescribed march, with the march
+  numbers of the final review; one test pins the in-band side of a march, one records the gap;
+  the record is not made again (the page text of 14c only).
+- P28: each of the three no-core tests of the device package becomes a strict expected failure
+  with `raises=AssertionError` on the kernel band and a passing test (finite values, each band
+  error at most 3 times its number).
+- P29: the README states the 16 strict marks of P6 and P13 as a fact that waits for Denis, and
+  gives the suite time, the GPU need and the command for a machine with no GPU.
+- P30: the minors M1, M6, M7, M9 and M10 of the final review go into its fix wave; M3, M4, M5
+  and M8 go to the next plan; M2 is of the controller.
+- A correction of the controller: a step with a residual above the band is committed with its
+  line; only a value that is not finite holds the state (decisions 5 and 9).
 
 **For the plan of the particle wake and for the plan of stage 2c** (what this engine gives and
 what is open; no change in this branch).
@@ -4469,3 +4588,31 @@ what is open; no change in this branch).
    validation of stage 2a (items 1 to 13) stays made with the engine `"reference"`
    (decision 1). A record of the validation made with the GPU engine is not done (19.27, "Not in
    this plan").
+5. A residual above the band does not hold the state. Only a value that is not finite does
+   (decisions 5 and 9; `find_fault` and `commit` of `_step_kernels.py`): a step whose solve did
+   not converge is committed with its line, and its circulation goes into the wake. `advance` of
+   stage 2c must say what it does with that line. A march past the limit of the straight run
+   has no line at all (the limits above).
+6. One engine has one `FlowSettings`. The wake length, the wake core and the density are launch
+   arguments of the captured graphs (`DeviceEngine._launch`), and the guards (`CUTOFF_SINE`,
+   `GAP_ROUND_OFF`) are constants of the kernels, so a change of them needs a new engine;
+   `dt_s` and `te_fraction` are device inputs (`StepInputs.scalars`). The reference takes the
+   settings at each step.
+7. The gust input holds one sine component (`geometry.GUST_VALUES` = 8: the amplitude, the wave
+   vector, the phase and on or off). A sea of N components (section 6: `hs.Sea.jonswap`) needs
+   another input layout and a loop in the gust kernel.
+8. The wake buffer has `ceil(wake_length_m / (v_low dt_s)) + 1` rows (`wake.wake_capacity`), with
+   no upper limit and no message, and each wake kernel runs over all rows: the cost and the
+   memory of a step grow as `wake_length_m / (v_low dt_s)`. A mesh plan with a low end of
+   0.1 m/s gives 40 times the rows of the boat (4 m/s).
+9. The device memory (`final-review/gpu_probe.py`): a process holds about 166 MiB of VRAM from its
+   first GPU build, and the probe saw no drop before it ended; each boat simulator adds about
+   1.7 MiB (21 simulators: 200 MiB). A `Simulator` has no `close()`. After `del` of the
+   simulators 7.4e6 of the 4.4e7 bytes in use of the pool of Warp (about one sixth) wait for
+   `gc.collect()`, and after it the process still holds 200 MiB. A long-lived process (the
+   real-time loop of stage 2c) must know it: the rule of this machine is that a process does not
+   hold VRAM while it is idle.
+10. `Simulator.fp32_difference` is of the circulation of the test solve only. It does not show a
+    difference of the loads at a welded strut foot with no core or a small core (3.5e-7 on the
+    boat where the part loads differ by 1.7e-3; the limits above). A test solve on the loads is
+    not taken (a decision of Denis).

@@ -38,12 +38,21 @@ is its fp32 twin, within the bands of design 19.27.
   buffer, the junction patch) come first, then the lines of the simulator. The build solves one
   test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of
   the kernels each result gets `FP32_LINE` as its last line.
-- The limit of a captive case (ruling P25 of plan 2026-11-24-stage2b-warp-engine): a captive
-  case in which the flow is more than about 90 degrees from the straight run of a part, with the
-  joint angle of the part counted with its sign, is not solved by either engine. Measured on the
-  reference boat with the aft yaw joint: in band at 91.5 degrees, not at 95.1. The loads of the
-  reference are then 15 to 5e4 times those of a normal case, and the reference gives no health
-  line. The result of the GPU engine has the line `"solve residual ... above 1e-05"`.
+- The limit of the straight run (rulings P25 and P27 of plan 2026-11-24-stage2b-warp-engine): a
+  captive case or a prescribed march in which the flow is more than about 90 degrees from the
+  straight run of a part, with the joint angle of the part counted with its sign, is not solved
+  by either engine. Measured on the reference boat at 6 m/s with the aft yaw joint only (design
+  19.28, "Limits"). A captive case is in band at 91.5 degrees and not at 95.1: the loads of the
+  reference are then 16 to 2,200 times those with no joint angle and the reference gives no
+  health line; the GPU result has the line `"solve residual ... above 1e-05"`. A march is in band
+  up to 90.1 degrees; at 91.1 and 92.1 degrees the engines differ by 2.2e-4 and 3.0e-4, and from
+  about 93 degrees the loads grow step by step (3.9e21 N after 80 steps at 95.1 degrees). Neither
+  engine gives a line for such a march: the solve converges, and the GPU engine gives a line
+  only when the fp32 values overflow and the march stops with a fault.
+- The wake core near 0 (rulings P6 and P13): at a welded strut foot the two engines differ above
+  the run band with `wake_core` 0 (the line of `junction_without_core`) and also with a small
+  core above 0 and no line (measured: in band at 0.01 and above; 5.6e-4 at 0.003 on the T ahead
+  with the 4412 foil, 3.1e-4 at 0.001 on the boat). `Simulator.fp32_difference` does not show it.
 """
 
 from __future__ import annotations
@@ -87,7 +96,9 @@ the host (design 19.27, decision 1)."""
 
 FP32_LINE = "fp32 test solve differs from fp64 by {value:.1e} (above 2e-05)"
 """The last health line of each result of a GPU simulator whose test solve of the build differs
-from the reference by more than the band of the kernels (design 19.27, decision 14)."""
+from the reference by more than the band of the kernels (design 19.27, decision 14). The value is
+of the circulation of the test solve only (`Simulator.fp32_difference`): it does not show a
+difference of the loads at a welded strut foot with no core or a small core."""
 
 STRAIGHT_WAKE_SPANS = 100.0
 """The length of the straight wake of a captive case, in spans (module docstring)."""
@@ -260,10 +271,11 @@ def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *,
     decision 1): `"warp"` (the default) runs the cases on the GPU in fp32, on the CUDA device
     `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64 NumPy reference
     on the host (the test oracle; no GPU). A GPU build solves one test case on the two engines
-    (`Simulator.fp32_difference`). Neither engine solves a captive case in which the flow is more
-    than about 90 degrees from the straight run of a part, with the joint angle of the part
-    counted with its sign (module docstring): the reference gives loads far too large with no
-    health line, the GPU engine has the line `"solve residual ... above 1e-05"`.
+    (`Simulator.fp32_difference`). Neither engine solves a captive case or a prescribed march in
+    which the flow is more than about 90 degrees from the straight run of a part, with the joint
+    angle of the part counted with its sign (module docstring): the reference gives loads far
+    too large with no health line; in a captive case the GPU engine has the line `"solve
+    residual ... above 1e-05"`, in a march it has no line until the fp32 values overflow.
 
     Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
     `config` of another type, an `engine` that is not `"warp"` or `"reference"`, a `device`
@@ -405,7 +417,12 @@ class Simulator:
         reference speed U of the mesh plan with an incidence and a leeway of 2 degrees (surge U,
         sway U tan(2 deg), heave U tan(2 deg); zero joint and flap angles; ruling P22) on the
         two engines; the largest difference of the circulation over its largest value
-        (`engines.fp32_test`). None with the engine `"reference"`. Not in `document()`."""
+        (`engines.fp32_test`). None with the engine `"reference"`. Not in `document()`.
+
+        The value is of the circulation only. It does not show a difference of the loads at a
+        welded strut foot: on the boat with `wake_core` 0 it is 3.5e-7 while the part loads of
+        the two engines differ by 1.7e-3, and with `wake_core` 0.001 (no health line) it is
+        3.5e-7 while they differ by 3.1e-4 (module docstring)."""
         return self._engine.fp32_difference
 
     def document(self) -> dict[str, Any]:
@@ -427,10 +444,10 @@ class Simulator:
         of `junction_without_core`. There is no health line from the force check (design 19.21;
         `force_check_differences` is a diagnostic for the record only). Neither engine solves a
         case in which the flow is more than about 90 degrees from the straight run of a part,
-        with the joint angle of the part counted with its sign (ruling P25; measured on the
-        reference boat with the aft yaw joint: in band at 91.5 degrees, not at 95.1). The loads
-        of the reference are then 15 to 5e4 times those of a normal case, with no health line;
-        the GPU result has the line `"solve residual ... above 1e-05"`."""
+        with the joint angle of the part counted with its sign (rulings P25 and P27; measured on
+        the reference boat with the aft yaw joint: in band at 91.5 degrees, not at 95.1). The
+        loads of the reference are then 16 to 2,200 times those with no joint angle, with no
+        health line; the GPU result has the line `"solve residual ... above 1e-05"`."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
@@ -445,7 +462,12 @@ class Simulator:
         """The loads of `case` in time (module docstring). `health` is the health of the march;
         a march that stops on a fault gives the steps before it (`time_s` is then shorter than
         the case) and the fault line. With `wake_core` 0 and a junction the line of
-        `junction_without_core` comes after the lines of the march."""
+        `junction_without_core` comes after the lines of the march. Neither engine solves a march
+        in which the flow is more than about 90 degrees from the straight run of a part, with the
+        joint angle of the part counted with its sign (rulings P25 and P27; module docstring):
+        the loads grow step by step with no health line on either engine; the GPU engine gives
+        the fault line only when the fp32 values overflow (measured on the reference boat with
+        the aft yaw joint at +0.35 rad: steps 33 and 38 at 100.1 and 105.1 degrees)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         dt_s = self._config.dt_s
         # `+ 1e-9`: a quotient just below an integer in floating point (0.29 / 0.0025 gives

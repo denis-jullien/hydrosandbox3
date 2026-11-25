@@ -56,8 +56,14 @@ GAP_ROUND_OFF = 1e-6
 """The fp32 guard of the sign of a gap (design 19.27, decision 8; numerical guard, no source):
 `sign_flag` is set when the gap of a line has the other sign than at the build by more than
 `GAP_ROUND_OFF * (|aft A| + |aft B|)` (about 8 fp32 units of the size of the two positions), and
-for a line with no patch (a gap of 0 at the build) when the gap is larger than that. The
-measurement is in the report of task 4 of plan 2026-11-24-stage2b-warp-engine."""
+for a line with no patch (a gap of 0 at the build) when the gap is larger than that. Measured on
+the seven craft of the device tests, two states each: the fp32 gap differs from the fp64 gap by
+0.18 fp32 units of `|aft A| + |aft B|` at most, 46 times below the guard; the smallest gap of a
+patched line at the build is 3.0e-2 m (2.96e-2 m on the T ahead with the 4412 foil). The limit:
+on a line with no patch, an fp64 gap between `SAME_POINT_M` (1e-9 m) and the guard (about 1e-6
+m on these craft) gives a small patch in the reference that the device does not make and does
+not flag (a difference of `lead` of 1e-6 m at most); on the seven craft the fp64 gap of these
+lines stays exactly 0."""
 
 
 @dataclass(frozen=True, eq=False)

@@ -80,12 +80,15 @@ less than about 90 degrees from the straight run of each part (the joint angle o
 counted with its sign), 2 runs are enough on the boat and the MiniPOC up to a beam flow of the
 craft with no joint angle and for a pure heave (on the host in fp32:
 `controller/captive_restart.log` of the run records of plan 2026-11-24-stage2b-warp-engine; on
-the device: `test_captive.py`, `FAR`). The boat with the aft yaw joint at +/-0.35 rad is in band
-up to a signed angle of 91.5 degrees (ruling P25, `controller/limit_probe.log`; record item 14
-gives the count of runs of each case). Above about 90
-degrees no count converges and the case gets the residual line; the reference does not solve
-that state either (ruling P25). At the level of this engine a reverse surge (120 and 180
-degrees) does not converge (`captive_restart.log`); `hs.Captive` refuses a surge of 0 or less."""
+the device: `test_captive.py`, `FAR`). The boat at 6 m/s with the aft yaw joint (ruling P25,
+`controller/limit_probe.log`; record item 14 gives the count of runs of each case): with +0.35
+rad it is in band up to a signed angle of 91.1 degrees and not at 95.1; with +0.2 rad in band at
+91.5 and not at 96.5; with -0.35 rad each leeway up to 89 degrees is in band. Past the limit the
+4 runs do not bring the residual into the band and the case gets the residual line; the
+reference does not solve that state either (ruling P25): at 95.1 degrees the largest part force
+of the two engines is the same to 4 digits (5.865e4 N). At the level of this engine a reverse
+surge (120 and 180 degrees) does not converge (`captive_restart.log`); `hs.Captive` refuses a
+surge of 0 or less."""
 
 CAPTIVE_VALUES = 2
 """The values after the loads in the packed output of a captive case: the residual of the solve
