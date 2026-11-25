@@ -367,3 +367,65 @@ def test_the_tip_plates_of_the_record_script_are_the_tip_plates_of_the_tests():
             assert np.array_equal(found.ring_nodes, expected.ring_nodes), name
     assert script.TIP_PLATE_HEIGHT_M / script.TIP_PLATE_SPAN_M == pytest.approx(1.0 / 3.0)
     assert script._hoerner_ratio() == pytest.approx(0.6122, abs=5e-5)
+
+
+def test_item_14_runs_each_case_on_the_reference_in_a_job():
+    # Item 14 (design 19.27, "Record"): one job for each march and each captive case gives the
+    # values of the reference; the GPU part runs in the process of the record after the jobs.
+    from scripts import validate_stage2a as script
+
+    jobs = {key: (function, args) for key, function, args in script.record_jobs(["engines"])}
+    assert len(jobs) == 12 + 15
+    for name in script.ENGINE_MARCHES:
+        assert jobs["engines", "march", name] == (script.engine_values,
+                                                  ("march", name, "reference"))
+    for name in script.ENGINE_CAPTIVE:
+        assert jobs["engines", "captive", name] == (script.engine_values,
+                                                    ("captive", name, "reference"))
+    assert sum(case.band == "limit" for case in script.ENGINE_CAPTIVE.values()) == 5
+
+
+def test_the_bands_of_the_page_of_item_14_are_those_of_the_device_package():
+    from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
+    from scripts import validate_stage2a as script
+
+    assert script.ENGINE_RUN_BAND == RUN_BAND
+    assert script.ENGINE_RESIDUAL_BAND == RESIDUAL_BAND
+
+
+def test_the_cases_of_item_14_are_those_of_the_device_tests():
+    # The script does not import from `tests`: its craft, marches and captive cases are equal to
+    # those of `tests/solver/device/cases.py`, `runs.py` and `test_captive.py` (`CAPTIVE`).
+    import numpy as np
+    from solver.device.cases import craft
+    from solver.device.runs import RUNS
+    from solver.device.test_captive import CAPTIVE
+
+    from scripts import validate_stage2a as script
+
+    assert script.ENGINE_CRAFT == ("boat", "minipoc", "t_equal", "t_ahead_flat", "t_ahead_4412",
+                                   "t_behind_flat", "t_behind_4412")
+    for name in script.ENGINE_CRAFT:
+        vessel, mesh = script._engine_craft(name)
+        test_vessel, test_mesh, lay, settings = craft(name)
+        assert mesh.plan.dt_s == settings.dt_s, name
+        names = [part.name for part in vessel.lifting_parts()]
+        assert names == [part.name for part in test_vessel.lifting_parts()], name
+        for part, test_part in zip(vessel.lifting_parts(), test_vessel.lifting_parts(),
+                                   strict=True):
+            assert np.array_equal(mesh.of(part).nodes, test_mesh.of(test_part).nodes), name
+    assert list(script.ENGINE_MARCHES) == list(RUNS)
+    for name, run in RUNS.items():
+        found = script.ENGINE_MARCHES[name]
+        vessel = craft(run.craft)[0]
+        assert (found.craft, script.ENGINE_STEPS, found.motion, found.gust) == (
+            run.craft, run.steps, dict(run.motion), run.gust), name
+        assert found.angles(vessel.parts) == run.angles(vessel), name
+        assert (found.wake_length_m, found.wake_core) == (run.wake_length_m, run.wake_core), name
+    band = {name: case for name, case in script.ENGINE_CAPTIVE.items() if case.band == "run"}
+    assert list(band) == list(CAPTIVE)
+    for name, case in CAPTIVE.items():
+        found = band[name]
+        vessel, _, lay, _ = craft(case.craft)
+        assert (found.craft, found.motion) == (case.craft, dict(case.motion)), name
+        assert found.angles(vessel.parts, lay) == case.angles(vessel, lay), name

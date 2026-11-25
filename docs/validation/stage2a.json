@@ -401,6 +401,674 @@
       "wake_length_m": 1.55151515152
     }
   },
+  "engines": {
+    "captive": {
+      "boat leeway 10 deg joints 15 deg": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 2.89982280415e-07,
+        "force_scale_n": 664.522874092,
+        "moment": 2.85514319696e-07,
+        "moment_scale_nm": 480.115050564,
+        "other_lines_equal": true,
+        "past_servo": true,
+        "residual": 3.98915204869e-07,
+        "solve_runs": 1
+      },
+      "boat pitch rate": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 3.92964392609e-08,
+        "force_scale_n": 620.263872835,
+        "moment": 5.00310366037e-07,
+        "moment_scale_nm": 57.0300360783,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 2.17200778252e-07,
+        "solve_runs": 1
+      },
+      "boat sway flap": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 4.68653603827e-08,
+        "force_scale_n": 971.980777209,
+        "moment": 8.03046634398e-08,
+        "moment_scale_nm": 183.510013898,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 5.20463629528e-07,
+        "solve_runs": 1
+      },
+      "leeway 70 deg yaw 0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 5.99217597769e-07,
+        "force_scale_n": 3560.70490056,
+        "moment": 9.58624915068e-07,
+        "moment_scale_nm": 1879.05904688,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 4.83791097849e-07,
+        "solve_runs": 2
+      },
+      "leeway 75 deg yaw 0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "device_lines": [
+          "solve residual 8.7e-05 above 1e-05"
+        ],
+        "force": 4.2690893888e-05,
+        "force_scale_n": 58646.2741037,
+        "moment": 6.17254892244e-05,
+        "moment_scale_nm": 37916.628369,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 8.65631809575e-05,
+        "solve_runs": 4
+      },
+      "leeway 80 deg yaw 0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "device_lines": [
+          "solve residual 2.3e+00 above 1e-05"
+        ],
+        "force": 0.291182673992,
+        "force_scale_n": 1275509.56629,
+        "moment": 0.312042688827,
+        "moment_scale_nm": 1135206.35984,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 2.2526473999,
+        "solve_runs": 4
+      },
+      "leeway 85 deg no joint angle": {
+        "band": "limit",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 5.88121917854e-07,
+        "force_scale_n": 3766.09231111,
+        "moment": 1.15331987772e-06,
+        "moment_scale_nm": 1315.87872789,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 5.00491978528e-07,
+        "solve_runs": 2
+      },
+      "leeway 85 deg yaw 0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "device_lines": [
+          "solve residual 1.0e+02 above 1e-05"
+        ],
+        "force": 1.25414247557,
+        "force_scale_n": 8345507.75139,
+        "moment": 1.32789702056,
+        "moment_scale_nm": 7470075.98921,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 99.5021820068,
+        "solve_runs": 4
+      },
+      "minipoc": {
+        "band": "run",
+        "craft": "minipoc",
+        "device_lines": [],
+        "force": 4.83429974821e-07,
+        "force_scale_n": 2692.30627036,
+        "moment": 8.63728544865e-07,
+        "moment_scale_nm": 152.230371354,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 6.02951558903e-07,
+        "solve_runs": 1
+      },
+      "minipoc leeway 10 deg joints 15 deg": {
+        "band": "run",
+        "craft": "minipoc",
+        "device_lines": [],
+        "force": 6.48770393095e-07,
+        "force_scale_n": 2773.68026279,
+        "moment": 1.95065935114e-06,
+        "moment_scale_nm": 533.815825014,
+        "other_lines_equal": true,
+        "past_servo": true,
+        "residual": 4.63439334908e-07,
+        "solve_runs": 1
+      },
+      "t_ahead_4412": {
+        "band": "run",
+        "craft": "t_ahead_4412",
+        "device_lines": [],
+        "force": 1.09543475538e-07,
+        "force_scale_n": 745.367271764,
+        "moment": 2.01834208949e-07,
+        "moment_scale_nm": 77.0690862937,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 6.67722872549e-07,
+        "solve_runs": 1
+      },
+      "t_ahead_flat": {
+        "band": "run",
+        "craft": "t_ahead_flat",
+        "device_lines": [],
+        "force": 2.40202260065e-07,
+        "force_scale_n": 305.100828333,
+        "moment": 4.18925678671e-07,
+        "moment_scale_nm": 76.1997102343,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 6.06927301305e-07,
+        "solve_runs": 1
+      },
+      "t_behind_4412": {
+        "band": "run",
+        "craft": "t_behind_4412",
+        "device_lines": [],
+        "force": 6.81409601589e-08,
+        "force_scale_n": 744.129348589,
+        "moment": 9.99756838687e-08,
+        "moment_scale_nm": 75.7695853446,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 6.01738122441e-07,
+        "solve_runs": 1
+      },
+      "t_behind_flat": {
+        "band": "run",
+        "craft": "t_behind_flat",
+        "device_lines": [],
+        "force": 6.54029153684e-08,
+        "force_scale_n": 304.921695356,
+        "moment": 2.64484378522e-07,
+        "moment_scale_nm": 74.5352809977,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 5.7192244185e-07,
+        "solve_runs": 1
+      },
+      "t_equal": {
+        "band": "run",
+        "craft": "t_equal",
+        "device_lines": [],
+        "force": 1.00060820339e-07,
+        "force_scale_n": 310.248309673,
+        "moment": 1.4608054484e-07,
+        "moment_scale_nm": 76.6838582377,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "residual": 7.70373446812e-07,
+        "solve_runs": 1
+      }
+    },
+    "crafts": {
+      "boat": {
+        "dt_s": 0.005,
+        "fp32_difference": 4.22269385214e-07,
+        "rings": 160,
+        "speed_range_ms": [
+          4.0,
+          10.0
+        ],
+        "strips": 48,
+        "timing_health": {
+          "10": {
+            "lines": [],
+            "steps_with_lines": 0
+          },
+          "4": {
+            "lines": [],
+            "steps_with_lines": 0
+          },
+          "6": {
+            "lines": [],
+            "steps_with_lines": 0
+          }
+        },
+        "wake_rows": 120
+      },
+      "minipoc": {
+        "dt_s": 0.005,
+        "fp32_difference": 7.54730401129e-07,
+        "rings": 216,
+        "speed_range_ms": [
+          4.5,
+          8.0
+        ],
+        "strips": 82,
+        "timing_health": {
+          "10": {
+            "lines": [],
+            "steps_with_lines": 0
+          },
+          "4": {
+            "lines": [
+              "wake buffer full (130 rows), the oldest row is dropped"
+            ],
+            "steps_with_lines": 1069
+          },
+          "6": {
+            "lines": [],
+            "steps_with_lines": 0
+          }
+        },
+        "wake_rows": 130
+      },
+      "t_ahead_4412": {
+        "dt_s": 0.005,
+        "fp32_difference": 4.82073019998e-07,
+        "rings": 192,
+        "speed_range_ms": [
+          4.0,
+          10.0
+        ],
+        "strips": 48,
+        "wake_rows": 82
+      },
+      "t_ahead_flat": {
+        "dt_s": 0.005,
+        "fp32_difference": 3.13106801611e-07,
+        "rings": 192,
+        "speed_range_ms": [
+          4.0,
+          10.0
+        ],
+        "strips": 48,
+        "wake_rows": 82
+      },
+      "t_behind_4412": {
+        "dt_s": 0.005,
+        "fp32_difference": 4.50725748812e-07,
+        "rings": 192,
+        "speed_range_ms": [
+          4.0,
+          10.0
+        ],
+        "strips": 48,
+        "wake_rows": 82
+      },
+      "t_behind_flat": {
+        "dt_s": 0.005,
+        "fp32_difference": 3.95054271394e-07,
+        "rings": 192,
+        "speed_range_ms": [
+          4.0,
+          10.0
+        ],
+        "strips": 48,
+        "wake_rows": 82
+      },
+      "t_equal": {
+        "dt_s": 0.005,
+        "fp32_difference": 3.08454157126e-07,
+        "rings": 192,
+        "speed_range_ms": [
+          4.0,
+          10.0
+        ],
+        "strips": 48,
+        "wake_rows": 80
+      }
+    },
+    "march": {
+      "boat gust": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 2.23139420881e-06,
+        "force_scale_n": 712.177052945,
+        "moment": 9.19262910414e-06,
+        "moment_scale_nm": 161.24704897,
+        "other_lines_equal": true,
+        "residual": 5.38793415217e-07,
+        "steps": 200
+      },
+      "boat no wake": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 1.15567917888e-06,
+        "force_scale_n": 199.192295923,
+        "moment": 8.50137487138e-07,
+        "moment_scale_nm": 24.0189947236,
+        "other_lines_equal": true,
+        "residual": 1.70042127934e-07,
+        "steps": 200
+      },
+      "boat rake held": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 5.51650040918e-06,
+        "force_scale_n": 601.28476674,
+        "moment": 1.19307333997e-05,
+        "moment_scale_nm": 252.108123081,
+        "other_lines_equal": true,
+        "residual": 4.93794971135e-07,
+        "steps": 200
+      },
+      "boat short wake": {
+        "band": "no_core",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 0.00169701030702,
+        "force_scale_n": 13294.8437218,
+        "moment": 0.0016631083132,
+        "moment_scale_nm": 826.101385255,
+        "other_lines_equal": true,
+        "residual": 4.77735795812e-07,
+        "steps": 200
+      },
+      "boat stop and go": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 1.57424608099e-06,
+        "force_scale_n": 856.808519788,
+        "moment": 8.75031709723e-06,
+        "moment_scale_nm": 134.631903605,
+        "other_lines_equal": true,
+        "residual": 5.81856795634e-07,
+        "steps": 200
+      },
+      "boat sway heave flap": {
+        "band": "run",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 2.67061504377e-06,
+        "force_scale_n": 1239.19556942,
+        "moment": 5.35722693077e-06,
+        "moment_scale_nm": 561.522433761,
+        "other_lines_equal": true,
+        "residual": 5.63384219276e-07,
+        "steps": 200
+      },
+      "minipoc": {
+        "band": "run",
+        "craft": "minipoc",
+        "device_lines": [],
+        "force": 1.2870771744e-06,
+        "force_scale_n": 2688.38222792,
+        "moment": 5.04956850438e-06,
+        "moment_scale_nm": 248.756810856,
+        "other_lines_equal": true,
+        "residual": 6.19005220415e-07,
+        "steps": 200
+      },
+      "t_ahead_4412": {
+        "band": "run",
+        "craft": "t_ahead_4412",
+        "device_lines": [],
+        "force": 4.06846098843e-07,
+        "force_scale_n": 743.492113379,
+        "moment": 9.00348256029e-07,
+        "moment_scale_nm": 76.9496649001,
+        "other_lines_equal": true,
+        "residual": 4.6221467187e-07,
+        "steps": 200
+      },
+      "t_ahead_flat": {
+        "band": "run",
+        "craft": "t_ahead_flat",
+        "device_lines": [],
+        "force": 4.87267771718e-07,
+        "force_scale_n": 304.627772885,
+        "moment": 7.61486396101e-07,
+        "moment_scale_nm": 76.0757142942,
+        "other_lines_equal": true,
+        "residual": 3.73522567543e-07,
+        "steps": 200
+      },
+      "t_behind_4412": {
+        "band": "run",
+        "craft": "t_behind_4412",
+        "device_lines": [],
+        "force": 3.63826089164e-07,
+        "force_scale_n": 742.23947326,
+        "moment": 8.41180854164e-07,
+        "moment_scale_nm": 75.6312026041,
+        "other_lines_equal": true,
+        "residual": 5.1539643664e-07,
+        "steps": 200
+      },
+      "t_behind_flat": {
+        "band": "run",
+        "craft": "t_behind_flat",
+        "device_lines": [],
+        "force": 4.04107110595e-07,
+        "force_scale_n": 304.447392551,
+        "moment": 7.10861626242e-07,
+        "moment_scale_nm": 74.4134517579,
+        "other_lines_equal": true,
+        "residual": 3.94648679958e-07,
+        "steps": 200
+      },
+      "t_equal": {
+        "band": "run",
+        "craft": "t_equal",
+        "device_lines": [],
+        "force": 4.80741549081e-07,
+        "force_scale_n": 309.758779495,
+        "moment": 8.00212223902e-07,
+        "moment_scale_nm": 76.559122996,
+        "other_lines_equal": true,
+        "residual": 4.32790670857e-07,
+        "steps": 200
+      }
+    },
+    "settings": {
+      "beam_flow": [
+        0.0,
+        6.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "builds": 5,
+      "joint_rad": 0.261799387799,
+      "leeway_rad": 0.174532925199,
+      "limit_yaw_rad": 0.35,
+      "minipoc_ms": 8.0,
+      "phase_step": 600,
+      "repeats": 300,
+      "steps": 200,
+      "tee_mesh": [
+        32,
+        16,
+        4
+      ],
+      "tee_shapes": {
+        "t_ahead_4412": {
+          "foil_airfoil": "4412",
+          "strut_x_m": -0.03
+        },
+        "t_ahead_flat": {
+          "strut_x_m": -0.03
+        },
+        "t_behind_4412": {
+          "foil_airfoil": "4412",
+          "strut_x_m": 0.03
+        },
+        "t_behind_flat": {
+          "strut_x_m": 0.03
+        },
+        "t_equal": {}
+      },
+      "timed_steps": 1000,
+      "timing_heave_ms": 0.2,
+      "timing_speeds_ms": [
+        4.0,
+        6.0,
+        10.0
+      ],
+      "timing_sway_ms": 0.5,
+      "warm_steps": 200
+    },
+    "timing": {
+      "build": {
+        "boat": {
+          "reference_ms": 12.954485137,
+          "warp_ms": 129.883981077
+        },
+        "minipoc": {
+          "reference_ms": 100.028363988,
+          "warp_ms": 323.52132583
+        }
+      },
+      "captive": {
+        "boat": {
+          "one_run": {
+            "p50_ms": 1.21966691222,
+            "solve_runs": 1
+          },
+          "two_runs": {
+            "p50_ms": 1.72418146394,
+            "solve_runs": 2
+          }
+        },
+        "minipoc": {
+          "one_run": {
+            "p50_ms": 1.53207953554,
+            "solve_runs": 1
+          },
+          "two_runs": {
+            "p50_ms": 2.0670844242,
+            "solve_runs": 2
+          }
+        }
+      },
+      "device": "NVIDIA GeForce RTX 5060 Ti",
+      "gpu_after": "memory.free 11379 MiB, utilization.gpu 42 %",
+      "gpu_before": "memory.free 11380 MiB, utilization.gpu 1 %",
+      "load_average_1min_before": 13.6235351562,
+      "step": {
+        "boat": {
+          "10": {
+            "mean_ms": 1.4020813948,
+            "p50_ms": 1.39506859705,
+            "p99_ms": 1.57222802518,
+            "phases_ms": {
+              "commit": 0.01918990165,
+              "geometry": 0.0136699527502,
+              "graph": 0.8568034973,
+              "loads": 0.324278022163,
+              "matrix": 0.0144799705595,
+              "patch": 0.0134101137519,
+              "poses": 0.304052955471,
+              "read output": 0.0250900629908,
+              "right side": 0.140020856634,
+              "solve": 0.338968471624,
+              "wake": 0.0365199521184,
+              "write inputs": 0.475834938698
+            }
+          },
+          "4": {
+            "mean_ms": 1.37007870595,
+            "p50_ms": 1.36921845842,
+            "p99_ms": 1.39751966344,
+            "phases_ms": {
+              "commit": 0.0181898940355,
+              "geometry": 0.0136198941618,
+              "graph": 0.834597973153,
+              "loads": 0.300643034279,
+              "matrix": 0.0146999955177,
+              "patch": 0.0133397988975,
+              "poses": 0.301138032228,
+              "read output": 0.0249301083386,
+              "right side": 0.13700092677,
+              "solve": 0.337988021784,
+              "wake": 0.0402755104005,
+              "write inputs": 0.477798981592
+            }
+          },
+          "6": {
+            "mean_ms": 1.37271366129,
+            "p50_ms": 1.37219799217,
+            "p99_ms": 1.40028698137,
+            "phases_ms": {
+              "commit": 0.01813005656,
+              "geometry": 0.0136098824441,
+              "graph": 0.836112885736,
+              "loads": 0.300503103063,
+              "matrix": 0.0148098915815,
+              "patch": 0.0133300200105,
+              "poses": 0.298817525618,
+              "read output": 0.0256604980677,
+              "right side": 0.141401542351,
+              "solve": 0.338413519785,
+              "wake": 0.0381399877369,
+              "write inputs": 0.479699578136
+            }
+          }
+        },
+        "minipoc": {
+          "10": {
+            "mean_ms": 2.33433214063,
+            "p50_ms": 2.32542736921,
+            "p99_ms": 2.54805722507,
+            "phases_ms": {
+              "commit": 0.0236800406128,
+              "geometry": 0.0138999894261,
+              "graph": 1.52909953613,
+              "loads": 0.775792403147,
+              "matrix": 0.0160200288519,
+              "patch": 0.0148809049278,
+              "poses": 0.54000550881,
+              "read output": 0.0254550250247,
+              "right side": 0.323963002302,
+              "solve": 0.35101803951,
+              "wake": 0.0517410226166,
+              "write inputs": 0.729617080651
+            }
+          },
+          "4": {
+            "mean_ms": 2.31024750392,
+            "p50_ms": 2.30379693676,
+            "p99_ms": 2.44211320067,
+            "phases_ms": {
+              "commit": 0.0236653722823,
+              "geometry": 0.0138700706884,
+              "graph": 1.49515888188,
+              "loads": 0.758772483096,
+              "matrix": 0.016069971025,
+              "patch": 0.014875549823,
+              "poses": 0.581406056881,
+              "read output": 0.0253000762314,
+              "right side": 0.305937952362,
+              "solve": 0.351408496499,
+              "wake": 0.0516199506819,
+              "write inputs": 0.756067456678
+            }
+          },
+          "6": {
+            "mean_ms": 2.32651434187,
+            "p50_ms": 2.3185024038,
+            "p99_ms": 2.51476809382,
+            "phases_ms": {
+              "commit": 0.0237254425883,
+              "geometry": 0.0138204777613,
+              "graph": 1.51278998237,
+              "loads": 0.767047400586,
+              "matrix": 0.016100006178,
+              "patch": 0.014889985323,
+              "poses": 0.601051026024,
+              "read output": 0.0267151044682,
+              "right side": 0.315043376759,
+              "solve": 0.351173453964,
+              "wake": 0.0510055106133,
+              "write inputs": 0.789197860286
+            }
+          }
+        }
+      },
+      "warp": "1.19.0"
+    }
+  },
   "first_order": {
     "0.2": {
       "16": {

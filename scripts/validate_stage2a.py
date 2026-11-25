@@ -10,9 +10,11 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   each case the file holds its settings, the identities of its vessel and mesh plan, the version
   of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
-  1 to 6 and 8 to 13 in `docs/validation/stage2a.json`. The file keeps the items that the run does
+  1 to 6 and 8 to 14 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
-  the record page `docs/validation/stage2a.md` from the file.
+  the record page `docs/validation/stage2a.md` from the file. Item 14 (`engines`) needs a CUDA
+  device: its jobs run the reference engine, and then this process runs the GPU engine and the
+  times (`engines_item`).
 - `--page`: make the record page again from the record file, and from the step ratios of the
   20 T meshes that item 13f makes again in the script (`_ratio_text`; the file does not hold them).
 
@@ -36,6 +38,7 @@ import time
 import traceback
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -329,10 +332,152 @@ minus the smallest march-end dFz over the four meshes. `JUNCTION_WAKE_PROTOTYPE_
 far-field dFz of the prototype of design 19.23 on the four meshes (for the page only; the foot
 snap of the prototype is not that of the code on the cambered foil)."""
 
+
+def _no_angles(*_: Any) -> dict[Any, Any]:
+    return {}
+
+
+class EngineMarch(NamedTuple):
+    """Item 14: a march of `ENGINE_STEPS` steps: the craft (`ENGINE_CRAFT`), the motion (laws of
+    `hs.flight` quantities), the angle laws of the parts (`angles(vessel.parts)`), the gust, and
+    the wake settings of the case (None: the defaults of `hs.Lattice`)."""
+
+    craft: str
+    motion: dict[Any, Any]
+    angles: Callable[[Any], dict[Any, Any]] = _no_angles
+    gust: hs.SineGust | None = None
+    wake_length_m: float | None = None
+    wake_core: float | None = None
+
+
+class EngineCaptive(NamedTuple):
+    """Item 14: a captive case: the craft, the body velocities, the band (`"run"`: the run band
+    and the residual band; `"limit"`: ruling P21, no band), the angles
+    (`angles(vessel.parts, layout)`), and `past_servo`: True when an angle is outside the limits
+    of its servo, which `Simulator.captive` refuses; such a case runs on the engine of the
+    simulator (`engine_values`)."""
+
+    craft: str
+    motion: dict[Any, float]
+    band: str
+    angles: Callable[[Any, Layout], dict[Any, float]] = _no_angles
+    past_servo: bool = False
+
+
+def _each_joint(_: Any, lay: Layout) -> dict[Any, float]:
+    return dict.fromkeys(lay.joint_signals, ENGINE_JOINT_RAD)
+
+
+def _leeway(leeway_deg: float, yaw_rad: float) -> EngineCaptive:
+    """Item 14: the reference boat at `BOAT_SPEED_MS` with a leeway of `leeway_deg` (sway to
+    port) and the aft yaw joint at `yaw_rad`."""
+    leeway = math.radians(leeway_deg)
+    motion = {hs.flight.surge: BOAT_SPEED_MS * math.cos(leeway),
+              hs.flight.sway: -BOAT_SPEED_MS * math.sin(leeway)}
+    return EngineCaptive("boat", motion, "limit",
+                         lambda parts, _: {parts.yaw.angle: yaw_rad} if yaw_rad else {})
+
+
+ENGINE_STEPS = 200
+ENGINE_TEE_MESH = (32, 16, 4)
+ENGINE_TEE_SHAPES: dict[str, dict[str, Any]] = {
+    "t_equal": {}, "t_ahead_flat": {"strut_x_m": -0.03},
+    "t_ahead_4412": {"strut_x_m": -0.03, "foil_airfoil": "4412"},
+    "t_behind_flat": {"strut_x_m": 0.03},
+    "t_behind_4412": {"strut_x_m": 0.03, "foil_airfoil": "4412"}}
+ENGINE_CRAFT = ("boat", "minipoc", *ENGINE_TEE_SHAPES)
+ENGINE_MINIPOC_MS = 8.0
+ENGINE_LEEWAY_RAD = math.radians(10.0)
+ENGINE_JOINT_RAD = math.radians(15.0)
+ENGINE_LIMIT_YAW_RAD = 0.35
+ENGINE_NO_CORE_RUN = "boat short wake"
+_MINIPOC_MOTION = {hs.flight.surge: ENGINE_MINIPOC_MS * math.cos(CRAFT_INCIDENCE_RAD),
+                   hs.flight.heave: ENGINE_MINIPOC_MS * math.sin(CRAFT_INCIDENCE_RAD)}
+_TEE_MOTION = {hs.flight.surge: BOAT_SPEED_MS, hs.flight.heave: TEE_HEAVE_MS,
+               hs.flight.sway: JUNCTION_WAKE_SWAY_MS}
+ENGINE_MARCHES: dict[str, EngineMarch] = {
+    "boat sway heave flap": EngineMarch(
+        "boat", {hs.flight.surge: 6.0, hs.flight.sway: hs.Sine(0.0, 0.5, 4.0),
+                 hs.flight.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
+        lambda p: {p.flap_port.angle: hs.Sine(0.0, 0.1, 5.0),
+                   p.yaw.angle: hs.Step(0.0, 0.05, at_s=0.1)}),
+    "boat rake held": EngineMarch("boat", {hs.flight.surge: 6.0, hs.flight.sway: 0.5},
+                                  lambda p: {p.rake.angle: 0.03}),
+    "boat gust": EngineMarch("boat", {hs.flight.surge: 6.0, hs.flight.sway: 0.3}, gust=hs.SineGust(
+        amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0), phase_rad=0.5)),
+    "boat stop and go": EngineMarch("boat", {
+        hs.flight.surge: hs.Samples((0.0, 0.03, 0.035, 0.1, 0.105, 0.2),
+                                    (6.0, 6.0, 0.0, 0.0, 6.0, 6.0)),
+        hs.flight.heave: 0.2}),
+    ENGINE_NO_CORE_RUN: EngineMarch("boat", {hs.flight.surge: 6.0, hs.flight.sway: 0.5},
+                                    wake_length_m=0.6, wake_core=NO_CORE),
+    "boat no wake": EngineMarch("boat", {hs.flight.surge: 6.0}, wake_length_m=0.001),
+    "minipoc": EngineMarch("minipoc", _MINIPOC_MOTION),
+    **{shape: EngineMarch(shape, _TEE_MOTION) for shape in ENGINE_TEE_SHAPES},
+}
+ENGINE_CAPTIVE: dict[str, EngineCaptive] = {
+    "boat sway flap": EngineCaptive(
+        "boat", {hs.flight.surge: 6.0, hs.flight.sway: 0.5, hs.flight.heave: 0.2}, "run",
+        lambda p, _: {p.flap_port.angle: 0.05, p.rake.angle: 0.02}),
+    "boat pitch rate": EngineCaptive("boat", {hs.flight.surge: 6.0, hs.flight.pitch_rate: 0.1},
+                                     "run"),
+    "boat leeway 10 deg joints 15 deg": EngineCaptive(
+        "boat", {hs.flight.surge: 6.0, hs.flight.sway: 6.0 * math.tan(ENGINE_LEEWAY_RAD)}, "run",
+        _each_joint, past_servo=True),
+    "minipoc": EngineCaptive("minipoc", _MINIPOC_MOTION, "run"),
+    "minipoc leeway 10 deg joints 15 deg": EngineCaptive(
+        "minipoc", {**_MINIPOC_MOTION, hs.flight.sway:
+                    _MINIPOC_MOTION[hs.flight.surge] * math.tan(ENGINE_LEEWAY_RAD)}, "run",
+        _each_joint, past_servo=True),
+    **{shape: EngineCaptive(shape, _TEE_MOTION, "run") for shape in ENGINE_TEE_SHAPES},
+    **{f"leeway {leeway:g} deg yaw {ENGINE_LIMIT_YAW_RAD:g} rad":
+       _leeway(leeway, ENGINE_LIMIT_YAW_RAD) for leeway in (70.0, 75.0, 80.0, 85.0)},
+    "leeway 85 deg no joint angle": _leeway(85.0, 0.0),
+}
+ENGINE_TIMING_CRAFT = ("minipoc", "boat")
+ENGINE_TIMING_SPEEDS_MS = (4.0, 6.0, 10.0)
+ENGINE_TIMING_SWAY_MS = 0.5
+ENGINE_TIMING_HEAVE_MS = 0.2
+ENGINE_WARM_STEPS = 200
+ENGINE_TIMED_STEPS = 1000
+ENGINE_PHASE_STEP = 600
+ENGINE_REPEATS = 300
+ENGINE_BUILDS = 5
+ENGINE_BEAM_FLOW = (0.0, BOAT_SPEED_MS, 0.0, 0.0, 0.0, 0.0)
+"""Item 14: the two engines (design 19.27, "Record"; plan 2026-11-24-stage2b-warp-engine, task
+10). Each case runs through `hs.build` with the engine `"reference"` and the engine `"warp"`.
+
+- `ENGINE_MARCHES`: the twelve marches of `tests/solver/device/runs.py` (`RUNS`, the marches of
+  the proof probe of design 19.25), `ENGINE_STEPS` steps each. The craft of `ENGINE_CRAFT`: the
+  reference boat with the default plan, the saved MiniPOC, and the T shapes of
+  `ENGINE_TEE_SHAPES` (the keywords of `tee`) with no gap at `ENGINE_TEE_MESH` (foil strips,
+  strut strips, chordwise rings); `hs.Config(dt_s)` of the mesh plan, `hs.Lattice` with the wake
+  settings of the case. `ENGINE_NO_CORE_RUN` has `wake_core` 0: outside the band by rulings P6
+  and P13 (the reference says that this state is not valid).
+- `ENGINE_CAPTIVE`: the captive cases of `tests/solver/device/test_captive.py` (`CAPTIVE`;
+  band `"run"`), and the cases of the limit of ruling P21 (band `"limit"`, no band): the boat
+  at `BOAT_SPEED_MS` with a leeway of 70 to 85 degrees (sway to port) and the aft yaw joint at
+  `ENGINE_LIMIT_YAW_RAD` (its servo limit), and a leeway of 85 degrees with no joint angle. The
+  cases of `FAR` of that test file have a surge of 0, which `hs.Captive` refuses: they are not
+  in the record.
+- For each case: the largest force (moment) difference of a part component over the largest
+  part force (moment) magnitude of the reference, the largest relative residual of the solve,
+  the health lines that only the device result has, and whether the other lines are those of
+  the reference; for a captive case the count of solve runs (ruling P19). For each craft:
+  `Simulator.fp32_difference` of a GPU build (decision 14, the case of ruling P22).
+- The flow-step time on the GPU (no pass value: the pass value of design 19.1 is for the step
+  with the particle wake and the image; this is the ring wake, no particle wake, no image): for
+  each craft of `ENGINE_TIMING_CRAFT` and each surge of `ENGINE_TIMING_SPEEDS_MS`, with a sway of
+  `ENGINE_TIMING_SWAY_MS` and a heave of `ENGINE_TIMING_HEAVE_MS`, `ENGINE_TIMED_STEPS` steps of
+  `DeviceEngine.step` after `ENGINE_WARM_STEPS` steps; the time of each phase, each launched
+  alone in its own graph `ENGINE_REPEATS` times on the state after `ENGINE_PHASE_STEP` steps; a
+  captive solve with 1 run and with 2 runs (the beam flow `ENGINE_BEAM_FLOW` at the level of the
+  engine); a build with each engine (`ENGINE_BUILDS` builds after one)."""
+
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
                 "craft", "default_wake", "wake_crossing", "spanwise", "layout", "junction",
-                "junction_wake")
-"""The items of the record, in the order of their numbers (1 to 6, 8 to 13). The cross-check
+                "junction_wake", "engines")
+"""The items of the record, in the order of their numbers (1 to 6, 8 to 14). The cross-check
 (`crosscheck`, item 7) is written by `scripts/crosscheck_ptera.py`."""
 
 
@@ -1291,7 +1436,383 @@ def junction_wake_bands(item: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return bands
 
 
-type Job = tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
+type Engine = Literal["warp", "reference"]
+_ENGINES: tuple[Engine, Engine] = ("warp", "reference")
+
+
+def _engine_craft(name: str) -> tuple[hs.Vessel[Any], hs.Mesh]:
+    """Item 14: the craft `name` of `ENGINE_CRAFT` and its mesh (the craft of
+    `tests/solver/device/cases.py`)."""
+    if name == "boat":
+        vessel = hs.reference_boat()
+        plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
+                                      speed_range_ms=BOAT_SPEED_RANGE_MS)
+        return vessel, hs.mesh(vessel, plan)
+    if name == "minipoc":
+        project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+        return project.vessel, hs.mesh(project.vessel, project.plan,
+                                       import_report=project.import_report)
+    foil_strips, strut_strips, chordwise = ENGINE_TEE_MESH
+    return tee(0.0, foil_strips=foil_strips, strut_strips=strut_strips, chordwise=chordwise,
+               **ENGINE_TEE_SHAPES[name])
+
+
+def _engine_simulator(name: str, engine: Engine, wake_length_m: float | None = None,
+                      wake_core: float | None = None
+                      ) -> tuple[hs.Vessel[Any], hs.Simulator, float]:
+    """Item 14: the vessel, the simulator on `engine` and the time step of the craft `name`:
+    `hs.Config` with the time step of the mesh plan and `hs.Lattice` with the wake settings
+    (None: the defaults)."""
+    vessel, mesh = _engine_craft(name)
+    core = WAKE_CORE if wake_core is None else wake_core
+    config = hs.Config(dt_s=mesh.plan.dt_s,
+                       model=hs.Lattice(wake_length_m=wake_length_m, wake_core=core))
+    return vessel, hs.build(vessel, mesh, config, engine=engine), mesh.plan.dt_s
+
+
+def _device_engine(sim: hs.Simulator) -> Any:
+    """Item 14: the `DeviceEngine` of a simulator on the engine `"warp"` (an internal of
+    `sim.engines.WarpEngine`: the residual of the solve, the count of solve runs and the phases
+    of a step are not public)."""
+    from hydrosandbox.sim.engines import WarpEngine
+
+    engine = sim._engine
+    if not isinstance(engine, WarpEngine):
+        raise TypeError(f"the simulator has the engine {sim.engine!r}, not 'warp'")
+    return engine._engine
+
+
+def _kept(engine: Any, method: str) -> list[Any]:
+    """Item 14: wrap the method `method` of the `DeviceEngine` `engine` so that each call keeps
+    its output in the list that this function returns."""
+    outputs: list[Any] = []
+    real = getattr(engine, method)
+
+    def kept(*args: Any, **kwargs: Any) -> Any:
+        outputs.append(real(*args, **kwargs))
+        return outputs[-1]
+
+    setattr(engine, method, kept)
+    return outputs
+
+
+def engine_values(group: str, name: str, engine: Engine) -> dict[str, Any]:
+    """Item 14: the case `name` of `group` (`"march"`: `ENGINE_MARCHES`, `"captive"`:
+    `ENGINE_CAPTIVE`) through `hs.build` on `engine`: the wrench of each lifting part (steps,
+    parts, 6) or (parts, 6) from `Result.loads`, the health lines, and the steps of a march. On
+    `"warp"` also the largest relative residual of the solve and, for a captive case, the count
+    of solve runs, from the output of the `DeviceEngine` of the same call (a `Result` has
+    neither; the sum of its part wrenches must be the total of the result bit for bit).
+
+    A captive case with `past_servo` runs on the engine of the simulator with the body
+    velocities of `Simulator.captive` (the call that `Simulator.captive` makes after its
+    checks): its wrench is that of the engine record (`EngineRun.part_wrench`, the parts of the
+    layout) and its health the lines of the engine and of its build (no rate, so no line of the
+    case; the core is on, so no junction line)."""
+    if group not in ("march", "captive"):
+        raise ValueError(f"group {group!r} is not 'march' or 'captive'")
+    values: dict[str, Any] = {}
+    if group == "march":
+        run = ENGINE_MARCHES[name]
+        vessel, sim, dt_s = _engine_simulator(run.craft, engine, run.wake_length_m,
+                                              run.wake_core)
+        outputs = _kept(_device_engine(sim), "march") if engine == "warp" else []
+        result = sim.prescribed(hs.Prescribed(run.motion, run.angles(vessel.parts),
+                                              duration_s=(ENGINE_STEPS - 1) * dt_s,
+                                              gust=run.gust))
+        values["steps"] = 0 if result.time_s is None else len(result.time_s)
+    else:
+        captive = ENGINE_CAPTIVE[name]
+        vessel, sim, _ = _engine_simulator(captive.craft, engine)
+        outputs = _kept(_device_engine(sim), "captive") if engine == "warp" else []
+        angles = captive.angles(vessel.parts, sim.layout)
+        if captive.past_servo:
+            nu = np.array([float(captive.motion.get(q, 0.0)) for q in BODY_VELOCITIES])
+            result = sim._engine.captive(nu, angles)
+        else:
+            result = sim.captive(hs.Captive(captive.motion, angles))
+    if isinstance(result, hs.Result):
+        wrench = np.stack([np.asarray(result.loads.of(part).wrench_body)
+                           for part in vessel.lifting_parts()], axis=-2)
+        health, total = list(result.health), result.total_wrench_body
+    else:
+        wrench, total = result.part_wrench, result.part_wrench.sum(axis=-2)
+        health = [*result.health, *sim._engine.health]
+    values.update(part_wrench=np.asarray(wrench), health=health)
+    if engine == "warp":
+        (out,) = outputs
+        if not np.array_equal(np.asarray(out.part_wrench).sum(axis=-2), total):
+            raise RuntimeError(f"{group}/{name}: the kept output is not that of the result")
+        values["residual"] = float(np.max(out.residual))
+        if group == "captive":
+            values["solve_runs"] = int(out.solve_runs)
+    return values
+
+
+def engine_differences(reference: dict[str, Any], device: dict[str, Any]) -> dict[str, Any]:
+    """Item 14: the values of a case from `engine_values` on the two engines: `force`
+    (`moment`), the largest difference of a force (moment) component of a part over the
+    largest part force (moment) magnitude of the reference (`force_scale_n`,
+    `moment_scale_nm`), over all steps of a march; `residual` of the device; `device_lines`,
+    the health lines of the device that the reference does not have, and `other_lines_equal`,
+    whether the other lines are those of the reference; `steps` and `solve_runs` of the device
+    where they exist."""
+    ref = np.asarray(reference["part_wrench"], dtype=np.float64)
+    dev = np.asarray(device["part_wrench"], dtype=np.float64)
+    if ref.shape != dev.shape:
+        raise RuntimeError(f"the device gives the shape {dev.shape}, the reference {ref.shape}")
+    force_scale = float(np.max(np.linalg.norm(ref[..., :3], axis=-1)))
+    moment_scale = float(np.max(np.linalg.norm(ref[..., 3:], axis=-1)))
+    lines = [line for line in device["health"] if line not in reference["health"]]
+    values = {
+        "force": float(np.max(np.abs(dev[..., :3] - ref[..., :3]))) / force_scale,
+        "moment": float(np.max(np.abs(dev[..., 3:] - ref[..., 3:]))) / moment_scale,
+        "force_scale_n": force_scale, "moment_scale_nm": moment_scale,
+        "residual": device["residual"], "device_lines": lines,
+        "other_lines_equal": ([line for line in device["health"] if line not in lines]
+                              == list(reference["health"])),
+    }
+    values.update({key: device[key] for key in ("steps", "solve_runs") if key in device})
+    return values
+
+
+def _p50_ms(call: Callable[[], Any], repeats: int) -> float:
+    """The median wall time of `repeats` calls of `call` (ms), after one call."""
+    call()
+    times = []
+    for _ in range(repeats):
+        start = time.perf_counter()
+        call()
+        times.append(time.perf_counter() - start)
+    return float(np.percentile(times, 50)) * 1e3
+
+
+def _phase_launches(engine: Any) -> dict[str, Callable[[], None]]:
+    """Item 14: the launches of one march step of the `DeviceEngine` `engine`, by phase, with
+    the calls of `DeviceEngine._launch` in its order (`_step_timing` checks that they give the
+    output of the graph bit for bit). "matrix" has the patch columns, "loads" the rate of the
+    circulation, "commit" the fault flag and the packed output."""
+    import warp as wp
+
+    from hydrosandbox.solver.device._step_kernels import circulation_rate, commit, find_fault, pack
+    from hydrosandbox.solver.device.geometry import launch_geometry
+    from hydrosandbox.solver.device.junction import launch_patch, launch_patch_columns
+    from hydrosandbox.solver.device.loads import launch_loads
+    from hydrosandbox.solver.device.solve import launch_solve
+    from hydrosandbox.solver.device.velocity import launch_matrix
+    from hydrosandbox.solver.device.wake import launch_right_side, launch_wake
+
+    e = engine
+    dl, form, device, settings = e._dl, e._form, e._device, e._settings
+    inputs, geometry, patch, wake = e._inputs, e._geometry, e._patch, e._wake
+    state, solver, loads = e._resident_arrays, e._solver, e._loads
+
+    def matrix() -> None:
+        launch_matrix(dl, geometry, e._matrix, device)
+        launch_patch_columns(dl, form, geometry, patch, e._matrix, device)
+
+    def loads_phase() -> None:
+        wp.launch(circulation_rate, dim=dl.rings, device=device,
+                  inputs=[solver.x, state.gamma, inputs.scalars], outputs=[e._rate])
+        launch_loads(dl, form, geometry, wake, patch, solver.x, e._rate, settings.density_kgm3,
+                     settings.wake_core, loads, device)
+
+    def commit_phase() -> None:
+        wp.launch(find_fault, dim=1, device=device,
+                  inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[e._fault])
+        wp.launch(pack, dim=e._out.shape[0], device=device,
+                  inputs=[loads.part_wrench, loads.strip_force, solver.residual, e._fault,
+                          wake.flags, patch.sign_flag], outputs=[e._out])
+        wp.launch(commit, dim=e._commit_size, device=device,
+                  inputs=[e._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
+                          patch.lead, geometry.corners, patch.corners],
+                  outputs=[state.wake.corners, state.wake.gamma, state.wake.core,
+                           state.wake.live, state.gamma, state.lead, state.corners,
+                           state.patch])
+
+    return {
+        "geometry": partial(launch_geometry, dl, inputs, geometry, device),
+        "patch": partial(launch_patch, dl, form, geometry, settings.wake_core, patch, device),
+        "wake": partial(launch_wake, dl, inputs, geometry, patch.lead, state.lead, state.gamma,
+                        state.wake, wake, settings.wake_length_m, settings.wake_core,
+                        e._scratch, device),
+        "matrix": matrix,
+        "right side": partial(launch_right_side, dl, geometry, wake, e._right, e._scratch,
+                              device),
+        "solve": partial(launch_solve, solver, e._matrix, e._right, state.gamma, device),
+        "loads": loads_phase,
+        "commit": commit_phase,
+    }
+
+
+def _graph_call(graph: Any, device: Any) -> None:
+    import warp as wp
+
+    wp.capture_launch(graph)
+    wp.synchronize_device(device)
+
+
+def _step_timing(engine: Any, lay: Layout, speed_ms: float
+                 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Item 14: the times of the march step of the `DeviceEngine` `engine` at the surge
+    `speed_ms` (ms), and its health lines (no time: they are the same on each run).
+
+    `ENGINE_WARM_STEPS` steps, then `ENGINE_TIMED_STEPS` steps: the median, the 99th percentile
+    and the mean of the wall time of `DeviceEngine.step` (the inputs written, the graph, the read
+    of the output, which waits for the device). On the state after `ENGINE_PHASE_STEP` steps,
+    with the inputs of the next step: the median of `ENGINE_REPEATS` launches of each phase of
+    `_phase_launches`, each captured alone in a graph, with a device synchronisation; of the
+    graph of the whole step; of the write of the inputs (`write_inputs`: the poses from the frame
+    tree, nine copies to the device); of the poses alone; of the read of the output."""
+    import warp as wp
+
+    from hydrosandbox.solver.device.geometry import _poses, write_inputs
+
+    device, settings = engine._device, engine._settings
+    nu = np.array([speed_ms, ENGINE_TIMING_SWAY_MS, ENGINE_TIMING_HEAVE_MS, 0.0, 0.0, 0.0])
+    state, kept = engine.new_state(), None
+    times, lines, with_lines = [], set(), 0
+    for n in range(ENGINE_WARM_STEPS + ENGINE_TIMED_STEPS):
+        if n == ENGINE_PHASE_STEP:
+            kept = engine.copy_state(state)
+            wp.synchronize_device(device)
+        start = time.perf_counter()
+        out = engine.step(state, nu, {})
+        times.append(time.perf_counter() - start)
+        if not hasattr(out, "part_wrench"):
+            raise RuntimeError(f"step {n} at {speed_ms:g} m/s has a fault: {out.health}")
+        lines.update(out.health)
+        with_lines += bool(out.health)
+    if kept is None:
+        raise RuntimeError("no state after ENGINE_PHASE_STEP steps")
+    at = kept
+
+    def write() -> None:
+        write_inputs(engine._inputs, lay, nu, {}, at.last_angles, settings,
+                     at.steps_done * settings.dt_s, False, last_poses=at.last_poses)
+        wp.synchronize_device(device)
+
+    launches = _phase_launches(engine)
+    engine.step(engine.copy_state(at), nu, {})
+    expected = engine._out.numpy().copy()
+    engine._load(engine.copy_state(at))
+    write()
+    for launch in launches.values():
+        launch()
+    if not np.array_equal(engine._out.numpy(), expected):
+        raise RuntimeError("the launches by phase do not give the output of the graph")
+    engine._load(engine.copy_state(at))
+    write()
+    phases: dict[str, float] = {}
+    for name, launch in launches.items():
+        with wp.ScopedCapture(device=device) as capture:
+            launch()
+        phases[name] = _p50_ms(partial(_graph_call, capture.graph, device), ENGINE_REPEATS)
+    phases["graph"] = _p50_ms(partial(_graph_call, engine._graph, device), ENGINE_REPEATS)
+    phases["write inputs"] = _p50_ms(write, ENGINE_REPEATS)
+    phases["poses"] = _p50_ms(partial(_poses, lay, {}), ENGINE_REPEATS)
+    phases["read output"] = _p50_ms(engine._out.numpy, ENGINE_REPEATS)
+    steps_ms = np.array(times[ENGINE_WARM_STEPS:]) * 1e3
+    return ({"p50_ms": float(np.percentile(steps_ms, 50)),
+             "p99_ms": float(np.percentile(steps_ms, 99)), "mean_ms": float(steps_ms.mean()),
+             "phases_ms": phases},
+            {"steps_with_lines": with_lines, "lines": sorted(lines)})
+
+
+def _gpu_state() -> str:
+    """The line of `nvidia-smi --query-gpu=memory.free,utilization.gpu --format=csv,noheader`
+    (the GPU is shared with the desktop and other jobs)."""
+    import subprocess
+
+    command = ["nvidia-smi", "--query-gpu=memory.free,utilization.gpu", "--format=csv,noheader"]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"not read: {error}"
+    return f"memory.free {done.stdout.strip().replace(', ', ', utilization.gpu ')}"
+
+
+def engines_timing() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Item 14: the times on the GPU (module constants of item 14; a state of the machine, no
+    pass value), and the health lines of each timed march by craft and speed."""
+    import warp as wp
+
+    timing: dict[str, Any] = {"gpu_before": _gpu_state(),
+                              "load_average_1min_before": os.getloadavg()[0],
+                              "warp": wp.config.version, "step": {}, "captive": {}, "build": {}}
+    health: dict[str, dict[str, Any]] = {}
+    for craft in ENGINE_TIMING_CRAFT:
+        vessel, mesh = _engine_craft(craft)
+        config = hs.Config(dt_s=mesh.plan.dt_s)
+        timing["build"][craft] = {f"{engine}_ms": _p50_ms(
+            partial(hs.build, vessel, mesh, config, engine=engine), ENGINE_BUILDS)
+            for engine in _ENGINES}
+        sim = hs.build(vessel, mesh, config)
+        engine = _device_engine(sim)
+        timing["device"] = engine._device.name
+        timing["step"][craft], health[craft] = {}, {}
+        for speed in ENGINE_TIMING_SPEEDS_MS:
+            key = f"{speed:g}"
+            timing["step"][craft][key], health[craft][key] = _step_timing(engine, sim.layout,
+                                                                          speed)
+        captive = {}
+        for key, nu in (("one_run", (BOAT_SPEED_MS, ENGINE_TIMING_SWAY_MS,
+                                     ENGINE_TIMING_HEAVE_MS, 0.0, 0.0, 0.0)),
+                        ("two_runs", ENGINE_BEAM_FLOW)):
+            body = np.array(nu)
+            captive[key] = {"solve_runs": engine.captive(body, {}).solve_runs,
+                            "p50_ms": _p50_ms(partial(engine.captive, body, {}),
+                                              ENGINE_REPEATS)}
+        timing["captive"][craft] = captive
+    timing["gpu_after"] = _gpu_state()
+    return timing, health
+
+
+def engine_settings() -> dict[str, Any]:
+    """Item 14: the settings of the item (the constants of item 14)."""
+    return {"steps": ENGINE_STEPS, "tee_mesh": list(ENGINE_TEE_MESH),
+            "tee_shapes": ENGINE_TEE_SHAPES, "minipoc_ms": ENGINE_MINIPOC_MS,
+            "leeway_rad": ENGINE_LEEWAY_RAD, "joint_rad": ENGINE_JOINT_RAD,
+            "limit_yaw_rad": ENGINE_LIMIT_YAW_RAD,
+            "timing_speeds_ms": list(ENGINE_TIMING_SPEEDS_MS),
+            "timing_sway_ms": ENGINE_TIMING_SWAY_MS, "timing_heave_ms": ENGINE_TIMING_HEAVE_MS,
+            "warm_steps": ENGINE_WARM_STEPS, "timed_steps": ENGINE_TIMED_STEPS,
+            "phase_step": ENGINE_PHASE_STEP, "repeats": ENGINE_REPEATS, "builds": ENGINE_BUILDS,
+            "beam_flow": list(ENGINE_BEAM_FLOW)}
+
+
+def engines_item(reference: dict[str, Any]) -> dict[str, Any]:
+    """Item 14 from `reference`, the values of the reference engine of each case (the jobs of
+    `record_jobs`, `engine_values`): the cases on the engine `"warp"` and their differences, the
+    test solve of each craft, and the times. It runs in one process after the jobs: one process
+    holds the device, and no other case runs while the times are taken."""
+    item: dict[str, Any] = {"settings": engine_settings(), "march": {}, "captive": {},
+                            "crafts": {}}
+    for group, cases in (("march", ENGINE_MARCHES), ("captive", ENGINE_CAPTIVE)):
+        for name, case in cases.items():
+            values = engine_differences(reference[group][name],
+                                        engine_values(group, name, "warp"))
+            if isinstance(case, EngineCaptive):
+                values.update(band=case.band, past_servo=case.past_servo)
+            else:
+                values["band"] = "no_core" if name == ENGINE_NO_CORE_RUN else "run"
+            item[group][name] = {"craft": case.craft, **values}
+            print(f"engines/{group}/{name}: force {values['force']:.2e}, moment "
+                  f"{values['moment']:.2e}, residual {values['residual']:.2e}", flush=True)
+    for craft in ENGINE_CRAFT:
+        _, sim, dt_s = _engine_simulator(craft, "warp")
+        lay = sim.layout
+        item["crafts"][craft] = {
+            "rings": len(lay.ring_part), "strips": len(lay.strip_part), "dt_s": dt_s,
+            "speed_range_ms": list(_engine_craft(craft)[1].plan.speed_range_ms),
+            "wake_rows": _device_engine(sim).capacity, "fp32_difference": sim.fp32_difference}
+    item["timing"], health = engines_timing()
+    for craft, by_speed in health.items():
+        item["crafts"][craft]["timing_health"] = by_speed
+    return item
+
+
+type Job =tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
 
 
 def record_jobs(items: Sequence[str]) -> list[Job]:
@@ -1366,6 +1887,12 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
                 jobs += [(("junction_wake", shape, key, "march", f"{sway:g}"),
                           junction_wake_march, (shape, key, f"{sway:g}"))
                          for sway in (0.0, JUNCTION_WAKE_SWAY_MS)]
+    if "engines" in items:
+        # The reference values only; `run_record` makes the rest of the item (`engines_item`).
+        jobs += [(("engines", "march", name), engine_values, ("march", name, "reference"))
+                 for name in ENGINE_MARCHES]
+        jobs += [(("engines", "captive", name), engine_values, ("captive", name, "reference"))
+                 for name in ENGINE_CAPTIVE]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -1377,6 +1904,8 @@ def _cost(job: Job) -> float:
         return float(key[2]) ** 2
     if key[0] in ("default_wake", "wake_crossing") and key[1] != "captive":
         return 64.0  # 301 steps of the reference boat
+    if key[0] == "engines" and key[1] == "march":
+        return 100.0  # 200 steps
     if key[0] == "junction_wake" and key[3] == "march":
         foil, strut, chordwise = (int(value) for value in key[2].split("_"))
         return ((foil + strut) * chordwise / 24.0) ** 2  # 141 steps; 16/8 x 4 gives 16
@@ -1463,6 +1992,15 @@ def run_record(items: Sequence[str], workers: int) -> list[str]:
             place[key[-1]] = values
     for item in {name.split("/")[0] for name in failed}:
         del made[item]
+    if "engines" in made:
+        # Item 14 on the GPU, in this process, after the jobs (`engines_item`).
+        try:
+            made["engines"] = engines_item(made["engines"])
+        except Exception as error:  # noqa: BLE001 - each failed case is named at the end
+            failed.append("engines/warp")
+            print(f"engines/warp: FAILED: {type(error).__name__}: {error}", flush=True)
+            traceback.print_exception(error)
+            del made["engines"]
     for values in made.get("craft", {}).values():
         values["step_time_conditions"] = {
             "workers": workers, "items_of_the_run": list(items),
@@ -2836,6 +3374,191 @@ def _junction_wake_section(record: dict[str, Any]) -> list[str]:
     return lines
 
 
+ENGINE_RUN_BAND = 1e-4
+ENGINE_RESIDUAL_BAND = 1e-5
+"""Item 14, page: `RUN_BAND` and `RESIDUAL_BAND` of `hydrosandbox.solver.device.compare` (the
+page is made with no import of the device package; `test_reference_script.py` checks the two
+values)."""
+
+_PHASES = ("geometry", "patch", "wake", "matrix", "right side", "solve", "loads", "commit")
+
+
+def _lines_cell(lines: list[str]) -> str:
+    return "none" if not lines else "; ".join(f"`{line}`" for line in lines)
+
+
+def _engine_band(case: dict[str, Any]) -> str:
+    """Item 14, page: the result of the run band and the residual band of a case."""
+    holds = (case["force"] <= ENGINE_RUN_BAND and case["moment"] <= ENGINE_RUN_BAND
+             and case["residual"] <= ENGINE_RESIDUAL_BAND)
+    if case["band"] == "no_core":
+        return "not asked (rulings P6, P13): " + ("holds" if holds else "outside")
+    if case["band"] == "limit":
+        return "no band (ruling P21): " + ("inside" if holds else "outside")
+    return "holds" if holds else "FAILS"
+
+
+def _engines_section(record: dict[str, Any]) -> list[str]:
+    item = record["engines"]
+    settings, timing, crafts = item["settings"], item["timing"], item["crafts"]
+
+    def row(name: str, case: dict[str, Any], *extra: str) -> list[str]:
+        return [name, case["craft"], f"{case['force']:.2e}", f"{case['moment']:.2e}",
+                f"{case['force_scale_n']:.4g}", f"{case['moment_scale_nm']:.4g}",
+                f"{case['residual']:.2e}", *extra, _lines_cell(case["device_lines"]),
+                "yes" if case["other_lines_equal"] else "NO", _engine_band(case)]
+
+    columns = ("Force", "Moment", "Force scale (N)", "Moment scale (N m)", "Residual")
+    tail = ("Device lines", "Other lines equal", "Band")
+    marches = [row(name, case) for name, case in item["march"].items()]
+    captive = [row(name + (" (*)" if case["past_servo"] else ""), case, str(case["solve_runs"]))
+               for name, case in item["captive"].items() if case["band"] != "limit"]
+    limit = [row(name, case, str(case["solve_runs"]))
+             for name, case in item["captive"].items() if case["band"] == "limit"]
+    failed = [name for name, case in [*item["march"].items(), *item["captive"].items()]
+              if _engine_band(case) == "FAILS"]
+    lines = [
+        "## 14. The two engines",
+        "",
+        ("Design 19.27 (\"Bands\", \"Record\"). Each case runs through `hs.build` with the engine "
+         "`\"reference\"` (fp64 NumPy on the host, the oracle) and with the engine `\"warp\"` "
+         "(fp32 on the GPU): the marches of `tests/solver/device/runs.py` "
+         f"({settings['steps']} steps each) and the captive cases of "
+         "`tests/solver/device/test_captive.py` (`CAPTIVE`). The craft: the reference boat with "
+         "the default plan, the saved MiniPOC at "
+         f"{settings['minipoc_ms']:g} m/s with an incidence of 2 deg, and the five T shapes of "
+         "the proof probe of design 19.25 with no gap at "
+         f"{_wake_mesh_label('_'.join(str(n) for n in settings['tee_mesh']))} (surge 6, heave "
+         "0.2, sway 0.5 m/s); `hs.Config` with the time step of the mesh plan. Force (moment) "
+         "is the largest difference of a force (moment) component of a part, over all steps of "
+         "a march, over the largest part force (moment) magnitude of the reference (the scale "
+         "columns). Residual is the largest relative residual |b - A x| / |b| of the solve on "
+         "the GPU (each step of a march; the last run of a captive case). Device lines are the "
+         "health lines of the GPU result that the reference result does not have; \"other lines "
+         "equal\" says whether its other lines are those of the reference. The bands (design "
+         f"19.27; hard, no source): {ENGINE_RUN_BAND:g} for the force and the moment, "
+         f"{ENGINE_RESIDUAL_BAND:g} for the residual. `tests/validation/test_engines.py` checks "
+         "the bands on this record."),
+        "",
+        "### 14a. Marches",
+        "",
+        *_table(("Run", "Craft", *columns, *tail), marches),
+        "",
+        ("`boat short wake` has `wake_core` 0 (a wake of 0.6 m): the reference gives the line "
+         "of `junction_without_core` (this state is not valid), and rulings P6 and P13 of plan "
+         "2026-11-24-stage2b-warp-engine do not ask the run band of it (the welded foot of the "
+         "front strut is 4.2e-6 m from the foil line, and with no core the fp32 positions change "
+         "the velocity there). `test_engines.py` keeps its run band as a strict expected "
+         "failure."),
+        "",
+        "### 14b. Captive cases",
+        "",
+        *_table(("Case", "Craft", *columns, "Solve runs", *tail), captive),
+        "",
+        ("(*) `Simulator.captive` refuses an angle outside the limits of its servo, and 15 deg is "
+         "outside the limits of the rake joints (boat 0.26 rad, MiniPOC -4 to 10 deg). These "
+         "cases run on the engine of the simulator with the body velocities that "
+         "`Simulator.captive` makes (the call after its checks), as in the device tests."),
+        "",
+        ("Each band holds for each march and captive case that asks it." if not failed else
+         "A band fails for: " + ", ".join(failed) + ". The band is not changed and the code is "
+         "not tuned."),
+        "",
+        "### 14c. The limit of ruling P21 (no band)",
+        "",
+        ("The reference boat at 6 m/s with a leeway (sway to port) and the aft yaw joint at "
+         f"{settings['limit_yaw_rad']:g} rad (its servo limit), and with no joint angle. A captive "
+         "case on the GPU repeats the solve from its last circulation up to 4 runs (ruling P19). "
+         "Where the flow meets a part at about 75 deg or more from its straight run, the solve "
+         "does not converge: the result is wrong and has the residual line; the engine "
+         "`\"reference\"` solves the case."),
+        "",
+        *_table(("Case", "Craft", *columns, "Solve runs", *tail), limit),
+        "",
+        "### 14d. The test solve of a GPU build",
+        "",
+        ("`Simulator.fp32_difference` (design 19.27, decision 14; the case of ruling P22: the "
+         "reference speed of the plan, an incidence and a leeway of 2 deg): the largest "
+         "difference of the circulation over its largest value. Above 2e-05 each result of the "
+         "simulator gets a health line. Wake rows: the rows of the wake buffer of the GPU "
+         "engine (decision 6)."),
+        "",
+        *_table(("Craft", "Rings", "Strips", "dt (ms)", "Wake rows", "fp32_difference"),
+                [[name, str(c["rings"]), str(c["strips"]), f"{c['dt_s'] * 1e3:g}",
+                  str(c["wake_rows"]), f"{c['fp32_difference']:.2e}"]
+                 for name, c in crafts.items()]),
+        "",
+    ]
+    speeds = [f"{speed:g}" for speed in settings["timing_speeds_ms"]]
+    step_rows, phase_rows = [], []
+    for craft, by_speed in timing["step"].items():
+        for speed in speeds:
+            case, health = by_speed[speed], crafts[craft]["timing_health"][speed]
+            phases = case["phases_ms"]
+            said = ("none" if not health["lines"] else
+                    f"{health['steps_with_lines']} steps: " + _lines_cell(health["lines"]))
+            step_rows.append([craft, speed, f"{case['p50_ms']:.3f}", f"{case['p99_ms']:.3f}",
+                              f"{case['mean_ms']:.3f}", said])
+            phase_rows.append([craft, speed, *(f"{phases[name]:.3f}" for name in _PHASES),
+                               f"{sum(phases[name] for name in _PHASES):.3f}",
+                               f"{phases['graph']:.3f}", f"{phases['write inputs']:.3f}",
+                               f"{phases['poses']:.3f}", f"{phases['read output']:.3f}"])
+    other_rows = [[craft, f"{timing['captive'][craft]['one_run']['p50_ms']:.3f}",
+                   f"{timing['captive'][craft]['two_runs']['p50_ms']:.3f}",
+                   f"{timing['build'][craft]['warp_ms']:.1f}",
+                   f"{timing['build'][craft]['reference_ms']:.1f}"]
+                  for craft in timing["captive"]]
+    lines += [
+        "### 14e. The flow-step time on the GPU",
+        "",
+        ("Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, "
+         "4 ms, is for the step with the particle wake and the image). A state of the machine: "
+         f"{timing['device']}, Warp {timing['warp']}, shared with the desktop; before the "
+         f"times `nvidia-smi` gave {timing['gpu_before']}, after them {timing['gpu_after']}; "
+         f"load average (1 min) {timing['load_average_1min_before']:.1f} at the start. The "
+         "case: a `prescribed` motion with the surge of the table, a sway of "
+         f"{settings['timing_sway_ms']:g} m/s and a heave of {settings['timing_heave_ms']:g} "
+         "m/s, no angle, the default `hs.Lattice`; the speed range of the plan: "
+         + ", ".join(f"{craft} {crafts[craft]['speed_range_ms'][0]:g} to "
+                     f"{crafts[craft]['speed_range_ms'][1]:g} m/s" for craft in timing["step"])
+         + " (below it the wake buffer is full and drops its oldest row, design 19.27, decision "
+         "6). The step is `DeviceEngine.step`: the inputs written "
+         "from the host, the graph of the step, the read of the output, which waits for the "
+         "device. p50, p99 and mean of the wall time of "
+         f"{settings['timed_steps']} steps after {settings['warm_steps']} steps (ms); the health "
+         "column gives the lines of the run."),
+        "",
+        *_table(("Craft", "Surge (m/s)", "Step p50", "Step p99", "Step mean", "Health"),
+                step_rows),
+        "",
+        ("Each phase column is the median of "
+         f"{settings['repeats']} launches of one phase alone, in its own graph, with a device "
+         "synchronisation, on the state after "
+         f"{settings['phase_step']} steps with the inputs of the next step (ms). \"matrix\" has "
+         "the columns of the junction patch, \"loads\" the rate of the circulation, \"commit\" "
+         "the fault flag and the packed output. \"sum\" is the sum of the eight phases; "
+         "\"graph\" is the graph of the whole step. The host part of a step: \"write inputs\" "
+         "(`write_inputs`: the poses of one step from the frame tree in fp64 and nine copies to "
+         "the device), \"poses\" (the frame tree alone), \"read output\" (one copy from the "
+         "device)."),
+        "",
+        *_table(("Craft", "Surge (m/s)", *_PHASES, "sum", "graph", "write inputs", "poses",
+                 "read output"), phase_rows),
+        "",
+        ("A captive solve (`DeviceEngine.captive`, the whole call with the reads of the output "
+         f"and the fields; the median of {settings['repeats']} calls) with 1 run of the solve "
+         "(surge 6, sway 0.5, heave 0.2 m/s) and with 2 runs (a beam flow of 6 m/s at the "
+         "level of the engine: `hs.Captive` refuses a surge of 0), and a build (`hs.build`, the "
+         f"median of {settings['builds']} builds after one; a GPU build solves the test case "
+         "on the two engines) (ms):"),
+        "",
+        *_table(("Craft", "Captive, 1 run", "Captive, 2 runs", "Build, warp",
+                 "Build, reference"), other_rows),
+        "",
+    ]
+    return lines
+
+
 def _working_resolution(record: dict[str, Any]) -> list[str]:
     """The paragraph on the measured error of 2, 3 and 4 chordwise rings (no judgement)."""
 
@@ -2928,13 +3651,14 @@ def page(record: dict[str, Any]) -> str:
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6 and 8 to 13; `pixi run -e crosscheck crosscheck-ptera`, "
+        "validate-2a`, items 1 to 6 and 8 to 14; `pixi run -e crosscheck crosscheck-ptera`, "
         "item 7). Do not edit this file; `tests/validation/test_record_page.py` checks that it "
         "is current."),
         "",
         ("Fields of the record file that measure the machine, not the solver: `step_time_s` "
         "and `step_time_conditions` of item 6 (a wall time, the worker count and the load "
-        "average at the start of the run). A second run gives other values for these fields."),
+        "average at the start of the run), and `timing` of item 14 (the times on the GPU and "
+        "the state of the GPU). A second run gives other values for these fields."),
         "",
         ("Values declared, no band (design 19.2 and 19.7, \"Records with no band\"). "
         f"hydrosandbox {record.get('version', '?')}. Unless a section says otherwise: 6 m/s, "
@@ -2952,7 +3676,8 @@ def page(record: dict[str, Any]) -> str:
                           ("wake_crossing", _wake_crossing_section),
                           ("spanwise", _spanwise_section), ("layout", _layout_section),
                           ("junction", _junction_section),
-                          ("junction_wake", _junction_wake_section)):
+                          ("junction_wake", _junction_wake_section),
+                          ("engines", _engines_section)):
         if item in record:
             lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:
