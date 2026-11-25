@@ -1,0 +1,113 @@
+{
+  "about": [
+    "The numbers of NACA Report 651 (silverstein1939, measured, and the lifting-line values of its authors) and NACA Report 648 (silverstein1938, computed by the authors) that tests/validation/test_free_wake_wing.py uses (design 19.31, tests 1 and 2).",
+    "Read from the 300 dpi page images on 2026-11-25; each number, its figure and its reading uncertainty are in ~/claude-scratch/2026-11-25/free-wake-design/naca-data.md (sections A.2.1, A.2.5, B.2.1). The reading uncertainty is that of the reading of the chart, not that of the faired line of the report.",
+    "Axes of the reports: origin at the quarter-chord point of the root section; x behind it along the free stream, in semispans; z normal to the relative wind, positive up, in semispans; the downwash angle is positive for flow that goes down.",
+    "R651 (text, Apparatus and methods): 'Angles of pitch and yaw are accurate to within about +-0.25 deg.'"
+  ],
+  "fig_18": [
+    {
+      "figure": "R651 Fig. 18",
+      "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6, no jet-boundary correction necessary",
+      "cl": 1.09,
+      "quantity": "largest downwash angle in the plane of symmetry, deg",
+      "columns": ["x_semispan", "authors_deg", "measured_deg"],
+      "points": [[0.4, 7.62, 8.06], [0.6, 6.63, 6.93], [0.8, 5.99, 6.31], [1.0, 5.54, 5.99], [1.2, 5.22, 5.82], [1.4, 5.05, 5.72], [1.6, 5.0, 5.70]],
+      "authors_reading_uncertainty_deg": [0.15, 0.1, 0.1, 0.1, 0.1, 0.15, 0.15],
+      "measured_reading_uncertainty_deg": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+      "notes": "Chart: +-0.1 deg; +-0.15 deg where the line touches a grid line or the other curve. The pixel columns are 0.012 semispan aft of the nominal x. The measured line is a faired dashed line with no data symbols."
+    },
+    {
+      "figure": "R651 Fig. 18",
+      "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6, no jet-boundary correction necessary",
+      "cl": 0.74,
+      "quantity": "largest downwash angle in the plane of symmetry, deg",
+      "columns": ["x_semispan", "authors_deg", "measured_deg"],
+      "points": [[0.4, 5.16, 5.79], [0.6, 4.54, 4.90], [0.8, 4.07, 4.31], [1.0, 3.75, 3.93], [1.2, 3.54, 3.77], [1.4, 3.43, 3.68], [1.6, 3.40, 3.68]],
+      "authors_reading_uncertainty_deg": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+      "measured_reading_uncertainty_deg": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+      "notes": "Chart: +-0.1 deg. The pixel columns are 0.012 semispan aft of the nominal x."
+    },
+    {
+      "figure": "R651 Fig. 18",
+      "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6, no jet-boundary correction necessary",
+      "cl": 0.25,
+      "quantity": "largest downwash angle in the plane of symmetry, deg",
+      "columns": ["x_semispan", "authors_deg", "measured_deg"],
+      "points": [[0.4, 1.91, 2.4], [0.6, 1.56, 1.98], [0.8, 1.38, 1.65], [1.0, 1.29, 1.47], [1.2, 1.26, 1.26], [1.4, 1.23, 1.23], [1.6, 1.27, 1.27]],
+      "authors_reading_uncertainty_deg": [0.1, 0.1, 0.1, 0.1, 0.15, 0.15, 0.15],
+      "measured_reading_uncertainty_deg": [0.15, 0.1, 0.1, 0.1, 0.15, 0.15, 0.15],
+      "notes": "Chart: +-0.1 deg; +-0.15 deg where the line touches a grid line or the other curve (from x = 1.2 the two lines touch). The pixel columns are 0.012 semispan aft of the nominal x."
+    },
+    {
+      "figure": "R651 Fig. 18",
+      "wing": "2- by 12-foot rectangular Clark Y, aspect ratio 6, jet-boundary correction applied",
+      "cl": 1.16,
+      "quantity": "largest downwash angle in the plane of symmetry, deg",
+      "columns": ["x_semispan", "authors_deg", "measured_deg"],
+      "points": [[0.4, 8.23, 7.76], [0.6, 7.09, 7.09], [0.8, 6.46, 6.46], [1.0, 5.93, 6.19], [1.2, 5.56, 5.98], [1.4, 5.37, 5.84], [1.6, 5.29, 5.82]],
+      "authors_reading_uncertainty_deg": [0.1, 0.1, 0.15, 0.1, 0.1, 0.1, 0.1],
+      "measured_reading_uncertainty_deg": [0.1, 0.15, 0.15, 0.1, 0.1, 0.1, 0.1],
+      "notes": "Chart: +-0.1 deg; +-0.15 deg where the line touches a grid line or the other curve. The pixel columns are 0.012 semispan aft of the nominal x. Fig. 21 of the same report gives 5.9 deg at x = 0.8 (6.46 here) and Fig. 19(b) less than 6.1 deg at x = 1.0 (6.19 here): the report does not explain this."
+    },
+    {
+      "figure": "R651 Fig. 18",
+      "wing": "2- by 12-foot rectangular Clark Y, aspect ratio 6, jet-boundary correction applied",
+      "cl": 0.64,
+      "quantity": "largest downwash angle in the plane of symmetry, deg",
+      "columns": ["x_semispan", "authors_deg", "measured_deg"],
+      "points": [[0.4, 4.54, 4.4], [0.6, 3.92, 3.92], [0.8, 3.49, 3.73], [1.0, 3.22, 3.64], [1.2, 3.05, 3.60], [1.6, 2.99, 3.58]],
+      "authors_reading_uncertainty_deg": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+      "measured_reading_uncertainty_deg": [0.15, 0.15, 0.1, 0.1, 0.1, 0.1],
+      "notes": "Chart: +-0.1 deg; +-0.15 deg where the line touches a grid line or the other curve. The pixel columns are 0.012 semispan aft of the nominal x. No measured value at x = 1.4: a gap of the dashed line is at this column."
+    }
+  ],
+  "fig_20": [
+    {
+      "figure": "R651 Fig. 20(c)",
+      "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6",
+      "cl": 1.09,
+      "alpha_deg": 9.2,
+      "quantity": "measured wake centre in the plane of symmetry (middle of the two q/q0 = 0.95 contours, or of the two 0.85 contours where they exist), z in semispans from the quarter-chord point, positive up",
+      "columns": ["x_semispan", "z_semispan"],
+      "points": [[0.52, -0.076], [0.62, -0.086], [0.72, -0.099], [0.83, -0.111], [0.93, -0.125], [1.03, -0.139], [1.13, -0.150], [1.23, -0.164], [1.32, -0.176], [1.42, -0.188], [1.52, -0.199], [1.62, -0.212]],
+      "reading_uncertainty_semispan": 0.005,
+      "first_point_reading_uncertainty_semispan": 0.01,
+      "notes": "The report takes the centre of the viscous wake as the centre line of the trailing vortex sheet. Trailing edge (derived, 0.75 c behind the pivot at alpha): x = 0.25 cos(alpha), z = -0.25 sin(alpha) semispans."
+    },
+    {
+      "figure": "R651 Fig. 20(b)",
+      "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6",
+      "cl": 0.74,
+      "alpha_deg": 3.2,
+      "quantity": "measured wake centre in the plane of symmetry (middle of the two q/q0 = 0.95 contours, or of the two 0.85 contours where they exist), z in semispans from the quarter-chord point, positive up",
+      "columns": ["x_semispan", "z_semispan"],
+      "points": [[0.52, -0.035], [0.62, -0.046], [0.72, -0.057], [0.82, -0.067], [0.92, -0.078], [1.02, -0.085], [1.12, -0.095], [1.22, -0.104], [1.32, -0.112], [1.42, -0.122], [1.52, -0.130], [1.62, -0.138]],
+      "reading_uncertainty_semispan": 0.005,
+      "first_point_reading_uncertainty_semispan": 0.01,
+      "notes": "The report takes the centre of the viscous wake as the centre line of the trailing vortex sheet. Trailing edge (derived, 0.75 c behind the pivot at alpha): x = 0.25 cos(alpha), z = -0.25 sin(alpha) semispans."
+    },
+    {
+      "figure": "R651 Fig. 20(a)",
+      "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6",
+      "cl": 0.25,
+      "alpha_deg": -3.8,
+      "quantity": "measured wake centre in the plane of symmetry (middle of the two q/q0 = 0.95 contours, or of the two 0.85 contours where they exist), z in semispans from the quarter-chord point, positive up",
+      "columns": ["x_semispan", "z_semispan"],
+      "points": [[0.61, -0.001], [0.71, -0.004], [0.81, -0.010], [0.92, -0.013], [1.02, -0.018], [1.12, -0.024], [1.22, -0.028], [1.32, -0.031], [1.42, -0.035], [1.52, -0.040], [1.62, -0.045]],
+      "reading_uncertainty_semispan": 0.008,
+      "first_point_reading_uncertainty_semispan": 0.01,
+      "notes": "+-0.008 in this panel: a contour is on the zero grid line. The report takes the centre of the viscous wake as the centre line of the trailing vortex sheet. Trailing edge (derived, 0.75 c behind the pivot at alpha): x = 0.25 cos(alpha), z = -0.25 sin(alpha) semispans."
+    }
+  ],
+  "r648_fig_1": {
+    "figure": "R648 Fig. 1, top row, third column",
+    "wing": "rectangular wing with rounded tips, aspect ratio 6, plain; computed by the authors (lifting line, the sheet follows the downwash of the flat sheet)",
+    "cl": 1.0,
+    "quantity": "displacement h of the centre line of the sheet below its origin at the trailing edge, normal to the relative wind, positive down, for C_L = 1",
+    "columns": ["x_percent_semispan", "h_percent_semispan"],
+    "points": [[34.9, 1.6], [50.5, 3.5], [64.9, 5.1], [80.4, 6.5], [100.6, 8.2], [120.3, 9.8], [140.5, 11.7], [160.2, 13.2]],
+    "reading_uncertainty_x_percent_semispan": 0.5,
+    "reading_uncertainty_h_percent_semispan": 0.3
+  }
+}
