@@ -94,6 +94,12 @@ CRAFT = ("boat", "minipoc", "t_equal", "t_ahead_flat", "t_ahead_4412", "t_behind
          "t_behind_4412")
 STATES = ("manoeuvre", "stop")
 
+NO_CORE_GUARD = 3.0
+"""The no-core cases of rulings P6 and P13 (a strict expected failure of the kernel band): each
+band error is at most this factor times its measured value in the reason of the mark. A guard
+on a known state against a silent break (a value that is not finite, a launch error, an error
+of 0.5 in place of 1.9e-3), not a band (ruling P28)."""
+
 TEE_SHAPES: dict[str, dict[str, Any]] = {
     # The keywords of `helpers.tee` for the T shapes of the proof probe of design 19.25.
     "t_equal": {},

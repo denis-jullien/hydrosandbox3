@@ -16,9 +16,13 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
-from hydrosandbox.sim.engines import gust_velocity  # the gust of the reference run
+from hydrosandbox.sim.engines import (
+    WarpEngine,
+    gust_velocity,  # the gust of the reference run
+)
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
@@ -70,6 +74,25 @@ def test_a_short_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, na
 @pytest.mark.parametrize("name", SHORT_RUNS)
 def test_a_short_march_on_the_device_has_the_steps_and_the_health_of_the_reference(gpu, name):
     check_steps_and_health(name, SHORT_STEPS)
+
+
+@pytest.mark.gpu
+def test_the_engine_of_a_default_build_is_the_engine_of_the_device_tests(gpu):
+    # Ruling P30 (final review, M10): `runs.engine_of` makes its `DeviceEngine` with its own
+    # copy of the arguments of `engines.WarpEngine`. The engine of a default `hs.build` of the
+    # boat has the same settings, the same wake capacity (the low speed of the plan), the same
+    # preconditioner (the reference speed of the plan) and the same straight wake of a captive
+    # case (its length and its steady inverse).
+    vessel, mesh, _, settings = craft("boat")
+    warp = hs.build(vessel, mesh, hs.Config(dt_s=mesh.plan.dt_s))._engine
+    assert isinstance(warp, WarpEngine)
+    built, tested = warp._engine, engine_of("boat", settings)
+    assert built._settings == tested._settings == settings
+    assert built.capacity == tested.capacity
+    assert built._captive.length_m == tested._captive.length_m
+    pairs = ((built._solver, tested._solver), (built._captive.solver, tested._captive.solver))
+    for a, b in pairs:
+        np.testing.assert_array_equal(a.preconditioner.numpy(), b.preconditioner.numpy())
 
 
 @pytest.mark.gpu

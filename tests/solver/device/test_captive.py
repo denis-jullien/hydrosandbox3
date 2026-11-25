@@ -115,7 +115,11 @@ FAR: dict[str, Captive] = {
     "minipoc pure heave": Captive("minipoc", {FL.heave: 1.0}),
 }
 REVERSE = Captive("boat", {FL.surge: -6.0})
-"""A flow from behind: no count of runs converges (ruling P20, a known limit)."""
+"""A flow from behind: the solve does not converge (ruling P20, a known limit; measured up to 8
+runs of 5 iterations, `controller/captive_restart.log`). Ruling P25 gives the limit of the
+simulator: a flow more than about 90 degrees from the straight run of a part, with its joint
+angle counted with its sign, is solved by neither engine; `hs.Captive` refuses a surge of 0 or
+less, so this case is of the engine only."""
 ALL = {**CAPTIVE, **FAR}
 
 
@@ -361,8 +365,8 @@ def test_a_captive_case_far_from_a_straight_run_repeats_the_solve(gpu, name):
 
 @pytest.mark.gpu
 def test_a_flow_from_behind_gives_the_residual_line_after_the_last_run(gpu):
-    # Ruling P20: no count of runs converges for a flow from behind. The call returns after
-    # `CAPTIVE_SOLVES` runs with the residual line (its loads are not asserted).
+    # Rulings P20 and P25: a flow from behind does not converge (`REVERSE`). The call returns
+    # after `CAPTIVE_SOLVES` runs with the residual line (its loads are not asserted).
     out = engine_of("boat", craft("boat")[3]).captive(nu_of(REVERSE), {})
     assert out.solve_runs == CAPTIVE_SOLVES
     assert not out.residual <= RESIDUAL_BAND

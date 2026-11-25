@@ -1,6 +1,6 @@
 """The induced velocity on the device: the matrix of the bound rings and the velocity of rings at
 points (design 19.27). The kernels and the functions `segment` and `ring` are in
-`_velocity_kernels`; later kernels call `segment` and `ring` too.
+`_velocity_kernels`; the kernels of the other modules import `segment` and `ring` from there.
 
 `launch_matrix` is the twin of `kernels.assemble`, `launch_induced` the twin of
 `kernels.induced_velocity` with the core inputs of `kernels._ring_core` (the wake core of
@@ -25,19 +25,11 @@ from typing import Any
 
 import warp as wp
 
-from hydrosandbox.solver.device._velocity_kernels import (
-    CUTOFF_SINE,
-    induced_chunks,
-    induced_total,
-    influence,
-    ring,
-    segment,
-)
+from hydrosandbox.solver.device._velocity_kernels import induced_chunks, induced_total, influence
 from hydrosandbox.solver.device.arrays import DeviceLayout
 from hydrosandbox.solver.device.geometry import StepGeometry
 
-__all__ = ["CHUNKS", "CUTOFF_SINE", "NO_POINT_CORE", "launch_induced", "launch_matrix",
-           "partial_sums", "ring", "segment"]
+__all__ = ["CHUNKS", "NO_POINT_CORE", "launch_induced", "launch_matrix", "partial_sums"]
 
 CHUNKS = 128
 """The count of chunks of the rings in `launch_induced` (one thread for each point and chunk).

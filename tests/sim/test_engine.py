@@ -17,8 +17,10 @@ import pytest
 from helpers import tee
 
 import hydrosandbox as hs
+from hydrosandbox.handles import Quantity
 from hydrosandbox.sim import engines, simulator
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
+from hydrosandbox.validation import wings
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -122,11 +124,12 @@ def test_a_device_that_is_not_a_cuda_device_names_the_reference_engine_and_the_s
     assert f"{__file__}:" in error.value.message
 
 
-def _same_form(device: hs.Result, reference: hs.Result, vessel) -> None:
+def _same_form(device: hs.Result, reference: hs.Result, vessel, strips: int | None = None
+               ) -> None:
     """The arrays of the two results have the same shapes, their health is the same and their
     loads are within `RUN_BAND`. The wake fields can differ by one row at the end of the wake
     (an fp32 cut of a row at `wake_length_m`, carried item 4): the count of wake rings may
-    differ by the strips of one row."""
+    differ by the strips of one row (`strips`; None: those of the reference boat)."""
     if reference.time_s is None:
         assert device.time_s is None
     else:
@@ -148,8 +151,8 @@ def _same_form(device: hs.Result, reference: hs.Result, vessel) -> None:
     f, g = device.fields, reference.fields
     assert f.corners.shape == g.corners.shape and f.gamma.shape == g.gamma.shape
     assert np.array_equal(f.ring_part, g.ring_part) and f.part_names == g.part_names
-    strips = len(_reference_boat().layout.te_ring)
-    assert abs(len(f.wake_gamma) - len(g.wake_gamma)) in (0, strips)
+    row = len(_reference_boat().layout.te_ring) if strips is None else strips
+    assert abs(len(f.wake_gamma) - len(g.wake_gamma)) in (0, row)
     assert f.wake_corners.shape[1:] == g.wake_corners.shape[1:] == (4, 3)
     assert len(f.wake_corners) == len(f.wake_gamma)
 
@@ -297,6 +300,18 @@ def test_the_gpu_engine_runs_no_reference_function_after_its_build(gpu, monkeypa
     assert run.time_s is not None and len(run.time_s) == 3
 
 
+def _leeway(degrees: float) -> dict[Quantity, float]:
+    """The body velocities of the boat at 6 m/s with a leeway of `degrees` (sway to port)."""
+    leeway = math.radians(degrees)
+    return {FL.surge: 6.0 * math.cos(leeway), FL.sway: -6.0 * math.sin(leeway)}
+
+
+def _largest_force(result: hs.Result, vessel) -> float:
+    """The largest part force magnitude of `result` (N), over its steps."""
+    return max(float(np.linalg.norm(result.loads.of(part).wrench_body[..., :3], axis=-1).max())
+               for part in vessel.lifting_parts())
+
+
 @pytest.mark.gpu
 def test_a_flow_at_a_part_far_from_its_straight_run_gives_the_residual_line(gpu):
     # Ruling P25: a captive case in which the flow is more than about 90 degrees from the
@@ -306,8 +321,7 @@ def test_a_flow_at_a_part_far_from_its_straight_run_gives_the_residual_line(gpu)
     # +0.35 rad (its servo limit; signed angle 105 degrees): the GPU result has the residual line.
     vessel, _, _ = _boat()
     yaw = vessel.parts.yaw.angle
-    leeway = math.radians(85.0)
-    motion = {FL.surge: 6.0 * math.cos(leeway), FL.sway: -6.0 * math.sin(leeway)}
+    motion = _leeway(85.0)
     far = hs.Captive(motion, {yaw: 0.35})
     device, reference = _device_boat().captive(far), _reference_boat().captive(far)
     assert len(device.health) == 1 and device.health[0].startswith("solve residual ")
@@ -317,12 +331,7 @@ def test_a_flow_at_a_part_far_from_its_straight_run_gives_the_residual_line(gpu)
     # (measured 8.3e6 N against 3.8e3 N). A change of the reference is a decision of Denis.
     straight = hs.Captive(motion)
     normal = _reference_boat().captive(straight)
-
-    def largest_force(result: hs.Result) -> float:
-        return max(float(np.linalg.norm(result.loads.of(part).wrench_body[:3]))
-                   for part in vessel.lifting_parts())
-
-    assert largest_force(reference) > 100.0 * largest_force(normal)
+    assert _largest_force(reference, vessel) > 100.0 * _largest_force(normal, vessel)
     assert reference.health == ()
     # The other sign of the yaw angle (signed angle 65 degrees) and no joint angle (85 degrees)
     # are in the run band on the two engines with no line.
@@ -330,6 +339,71 @@ def test_a_flow_at_a_part_far_from_its_straight_run_gives_the_residual_line(gpu)
     _same_form(_device_boat().captive(other), _reference_boat().captive(other), vessel)
     assert _device_boat().captive(other).health == ()
     _same_form(_device_boat().captive(straight), normal, vessel)
+
+
+@pytest.mark.gpu
+def test_a_march_inside_the_limit_is_in_the_run_band(gpu):
+    # Ruling P27: the limit of ruling P25 is also a limit of a prescribed march. Inside it: the
+    # boat at 6 m/s with a leeway of 85 degrees and the aft yaw joint held at -0.35 rad (signed
+    # angle 64.9 degrees), 40 steps: in the run band on the two engines with no line (measured:
+    # force 7.4e-7, moment 2.0e-6).
+    vessel, _, _ = _boat()
+    case = hs.Prescribed(_leeway(85.0), {vessel.parts.yaw.angle: -0.35}, duration_s=39 * 0.005)
+    device, reference = _device_boat().prescribed(case), _reference_boat().prescribed(case)
+    assert device.time_s is not None and len(device.time_s) == 40
+    _same_form(device, reference, vessel)
+    assert device.health == ()
+
+
+GAP_STEPS = 20
+"""The steps of the march past the limit (ruling P27): at a signed angle of 95.1 degrees the
+largest part force is 2.6e3 N after 5 steps, 7.0e5 N after 10 and 6.4e7 N after 20 on the two
+engines (`final-fix/march_gap_probe.log` of the run records; the same values on two runs)."""
+
+
+@pytest.mark.gpu
+def test_a_march_past_the_limit_has_no_line_on_either_engine(gpu):
+    # A known gap of the two engines (rulings P25 and P27). The boat at 6 m/s with a leeway of
+    # 75 degrees and the aft yaw joint held at +0.35 rad (signed angle 95.1 degrees): the loads
+    # grow step by step (3.9e21 N after 80 steps) and neither engine gives a health line; the
+    # solve converges, so the GPU engine has no residual line either. The remedy (a health line
+    # or a refusal on the two engines for a captive case and a march) is a decision of Denis;
+    # this test changes when it lands.
+    vessel, _, _ = _boat()
+    duration = (GAP_STEPS - 1) * 0.005
+    case = hs.Prescribed(_leeway(75.0), {vessel.parts.yaw.angle: 0.35}, duration_s=duration)
+    straight = hs.Prescribed(_leeway(75.0), duration_s=duration)
+    for sim in (_device_boat(), _reference_boat()):
+        normal, far = sim.prescribed(straight), sim.prescribed(case)
+        assert far.time_s is not None and len(far.time_s) == GAP_STEPS, sim.engine
+        assert _largest_force(far, vessel) > 100.0 * _largest_force(normal, vessel), sim.engine
+        assert far.health == () and normal.health == (), sim.engine
+
+
+@pytest.mark.gpu
+def test_a_craft_with_no_junction_has_the_same_form_on_the_two_engines(gpu):
+    # Ruling P30 (final review, M1): the seven craft of the device tests each have a junction.
+    # A lone rectangular wing has none (a patch of size 0, one part): a captive case at an
+    # incidence of 4 degrees and a march of 10 steps with a heave, on the default engine and on
+    # the reference.
+    vessel, plan = wings.rectangular(aspect_ratio=6.0, chord_m=0.2, chordwise=4, spanwise=12,
+                                     speed_ms=6.0)
+    mesh = hs.mesh(vessel, plan)
+    config = hs.Config(dt_s=plan.dt_s)
+    device, reference = hs.build(vessel, mesh, config), hs.build(vessel, mesh, config,
+                                                                  engine="reference")
+    assert device.engine == "warp" and device.layout.junction_line.shape[0] == 0
+    strips = len(reference.layout.te_ring)
+    alpha = math.radians(4.0)
+    surge, heave = 6.0 * math.cos(alpha), 6.0 * math.sin(alpha)
+    captive = hs.Captive({FL.surge: surge, FL.heave: heave})
+    _same_form(device.captive(captive), reference.captive(captive), vessel, strips)
+    march = hs.Prescribed({FL.surge: surge, FL.heave: hs.Sine(heave, 0.2, 3.0)},
+                          duration_s=9 * plan.dt_s)
+    run, oracle = device.prescribed(march), reference.prescribed(march)
+    assert run.time_s is not None and len(run.time_s) == 10
+    _same_form(run, oracle, vessel, strips)
+    assert run.health == ()
 
 
 def test_the_reference_engine_runs_the_reference_functions(monkeypatch):

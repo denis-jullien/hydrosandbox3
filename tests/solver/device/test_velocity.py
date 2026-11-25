@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 import warp as wp
 
+from hydrosandbox.solver.device._velocity_kernels import segment
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, own_segments, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.velocity import (
@@ -10,7 +11,6 @@ from hydrosandbox.solver.device.velocity import (
     launch_induced,
     launch_matrix,
     partial_sums,
-    segment,
 )
 from hydrosandbox.solver.reference import kernels
 from hydrosandbox.solver.reference.kernels import (
@@ -20,7 +20,15 @@ from hydrosandbox.solver.reference.kernels import (
     segment_velocity,
 )
 
-from .cases import CRAFT, STATES, StepArrays, craft, reference_states, run_geometry
+from .cases import (
+    CRAFT,
+    NO_CORE_GUARD,
+    STATES,
+    StepArrays,
+    craft,
+    reference_states,
+    run_geometry,
+)
 
 WELDED = ("boat", "minipoc", "t_ahead_4412", "t_behind_4412")
 """The craft with a segment middle of one part near a bound line of another part (a strut foot
@@ -28,22 +36,37 @@ on the node line of a foil): 4.2e-6 m (boat), 3.7e-4 m (MiniPOC), 1.4e-5 m and 6
 T shapes with the 4412 foil). With no core the velocity there is of the order of 1 / d."""
 
 NO_CORE_FAILS = {
-    # The band error of the no-core velocity at the middles, manoeuvre / stop (task 2).
-    "boat": "1.9e-3 / 1.9e-3 (the foot 4.2e-6 m from the foil line)",
-    "minipoc": "5.8e-5 / 4.1e-5 (3.7e-4 m)",
-    "t_ahead_4412": "6.3e-4 / 6.4e-4 (1.4e-5 m)",
-    "t_behind_4412": "7.9e-5 / 7.9e-5 (6.3e-5 m)",
+    # The band error of the no-core velocity at the middles (task 2), and the distance of the
+    # foot from the foil line.
+    ("boat", "manoeuvre"): (1.9e-3, "4.2e-6 m"),
+    ("boat", "stop"): (1.9e-3, "4.2e-6 m"),
+    ("minipoc", "manoeuvre"): (5.8e-5, "3.7e-4 m"),
+    ("minipoc", "stop"): (4.1e-5, "3.7e-4 m"),
+    ("t_ahead_4412", "manoeuvre"): (6.3e-4, "1.4e-5 m"),
+    ("t_ahead_4412", "stop"): (6.4e-4, "1.4e-5 m"),
+    ("t_behind_4412", "manoeuvre"): (7.9e-5, "6.3e-5 m"),
+    ("t_behind_4412", "stop"): (7.9e-5, "6.3e-5 m"),
 }
 
-NO_CORE_CRAFT = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=(
+
+def no_core_reason(name: str, state: str) -> str:
+    """The reason of the strict expected failure of the no-core case `(name, state)`."""
+    error, distance = NO_CORE_FAILS[name, state]
+    return (
         f"ruling P6: no kernel band for the no-core velocity at the middles of a craft with a "
-        f"welded foot; band error {NO_CORE_FAILS[name]}, from the fp32 positions (the fp64 law "
-        f"on the fp32 positions gives the same error); the loads use the junction core there "
-        f"(test_the_velocity_with_a_point_radius)")))
-    if name in WELDED else name
-    for name in CRAFT
+        f"welded foot; band error {error:.1e} (the foot {distance} from the foil line), from "
+        f"the fp32 positions (the fp64 law on the fp32 positions gives the same error); the "
+        f"loads use the junction core there (test_the_velocity_with_a_point_radius)")
+
+
+NO_CORE_CASES = [
+    pytest.param(name, state, marks=pytest.mark.xfail(
+        strict=True, raises=AssertionError, reason=no_core_reason(name, state)))
+    if (name, state) in NO_CORE_FAILS else pytest.param(name, state)
+    for name in CRAFT for state in STATES
 ]
+"""Each craft and state. The `NO_CORE_FAILS` cases are strict expected failures of the kernel
+band, for an `AssertionError` only (a setup error, such as no CUDA device, stays an error)."""
 
 
 def run_matrix(gpu, name: str, case: StepArrays) -> np.ndarray:
@@ -99,22 +122,42 @@ def test_the_matrix_is_the_twin_of_assemble(gpu, name, state):
     assert band_error(device, reference) <= KERNEL_BAND
 
 
-@pytest.mark.gpu
-@pytest.mark.parametrize("name", NO_CORE_CRAFT)
-@pytest.mark.parametrize("state", STATES)
-def test_the_velocity_of_the_bound_rings_at_the_segment_middles(gpu, name, state):
-    # No core. Each middle is on the line of its own segment (two rings share it): the device
-    # leaves those two ring segments out by their index (ruling P9), the reference cuts them
-    # off. On the `WELDED` craft the band fails (ruling P6, the reason of the mark); the
-    # junction core of the loads is in the next tests.
+def bound_rings_at_the_middles(gpu, name: str, state: str) -> tuple[np.ndarray, float]:
+    """The velocity of the bound rings at the segment middles with no core on the device (M, 3)
+    and its band error against the reference. Each middle is on the line of its own segment (two
+    rings share it): the device leaves those two ring segments out by their index (ruling P9),
+    the reference cuts them off."""
     case = reference_states(name)[state]
     _, _, lay, _ = craft(name)
     geometry = run_geometry(gpu, name, case)
     reference = induced_velocity(case.middle, case.phase.geometry.corners, case.gamma)
     device = run_induced(gpu, geometry.seg_middle, lay.ring_part[lay.seg_plus],
                          geometry.corners.numpy(), case.gamma, lay.ring_part, own=own_of(name))
+    return device, band_error(device, reference)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize(("name", "state"), NO_CORE_CASES)
+def test_the_velocity_of_the_bound_rings_at_the_segment_middles(gpu, name, state):
+    # No core. On the `WELDED` craft the band fails (ruling P6, the reason of the mark); the
+    # next test holds those cases near their known error. The junction core of the loads is in
+    # the tests that follow.
+    _, error = bound_rings_at_the_middles(gpu, name, state)
+    assert error <= KERNEL_BAND
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", CRAFT)
+@pytest.mark.parametrize("state", STATES)
+def test_the_no_core_velocity_at_the_middles_is_finite_and_near_its_known_error(gpu, name,
+                                                                                 state):
+    # Ruling P28: the cases of the expected failure above are finite and their band error is at
+    # most `NO_CORE_GUARD` times the error in the reason of the mark; the other cases are in the
+    # kernel band.
+    device, error = bound_rings_at_the_middles(gpu, name, state)
     assert np.all(np.isfinite(device))
-    assert band_error(device, reference) <= KERNEL_BAND
+    known = NO_CORE_FAILS.get((name, state))
+    assert error <= (KERNEL_BAND if known is None else NO_CORE_GUARD * known[0]), error
 
 
 @pytest.mark.gpu

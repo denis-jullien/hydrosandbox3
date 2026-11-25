@@ -6,22 +6,19 @@ import pytest
 import warp as wp
 from helpers import plate
 
+from hydrosandbox.solver.device._velocity_kernels import CUTOFF_SINE
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.geometry import step_geometry
 from hydrosandbox.solver.device.junction import patch_form, step_patch
-from hydrosandbox.solver.device.loads import launch_loads, step_loads
-from hydrosandbox.solver.device.velocity import (
-    CUTOFF_SINE,
-    NO_POINT_CORE,
-    launch_induced,
-    partial_sums,
-)
+from hydrosandbox.solver.device.loads import StepLoads, launch_loads, step_loads
+from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
 from hydrosandbox.solver.device.wake import wake_buffer
 from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity, segment_velocity
 
 from .cases import (
     CRAFT,
+    NO_CORE_GUARD,
     STATES,
     craft,
     reference_loads,
@@ -33,23 +30,34 @@ NO_CORE_FAILS = {
     # Rulings P6 and P13: the band errors of the loads with no core (wake_core 0, junction_core
     # 0), manoeuvre state (task 6): the velocity at the middles, the strip forces, the part
     # forces, the part moments; and the distance of the load point that sets them.
-    "boat": "1.9e-3, 1.8e-3, 1.6e-3, 1.6e-3 (the strut foot 4.2e-6 m from the foil line)",
-    "minipoc": "2.4e-4, 2.6e-5, 1.9e-6, 2.3e-5 (a rudder middle 7.9e-5 m from the path of the "
-               "elevator patch; the foot 3.7e-4 m from the foil line)",
-    "t_ahead_4412": "6.3e-4, 7.5e-4, 1.1e-3, 9.0e-4 (the foot 1.4e-5 m from the foil line)",
-    "t_behind_4412": "7.9e-5, 3.2e-5, 2.5e-5, 3.7e-5 (the foot 6.3e-5 m from the foil line)",
+    "boat": ((1.9e-3, 1.8e-3, 1.6e-3, 1.6e-3), "the strut foot 4.2e-6 m from the foil line"),
+    "minipoc": ((2.4e-4, 2.6e-5, 1.9e-6, 2.3e-5),
+                ("a rudder middle 7.9e-5 m from the path of the elevator patch; the foot "
+                 "3.7e-4 m from the foil line")),
+    "t_ahead_4412": ((6.3e-4, 7.5e-4, 1.1e-3, 9.0e-4), "the foot 1.4e-5 m from the foil line"),
+    "t_behind_4412": ((7.9e-5, 3.2e-5, 2.5e-5, 3.7e-5), "the foot 6.3e-5 m from the foil line"),
 }
 
-NO_CORE_CRAFT = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=(
+
+def no_core_reason(name: str) -> str:
+    """The reason of the strict expected failure of the no-core loads of the craft `name`."""
+    errors, where = NO_CORE_FAILS[name]
+    return (
         f"ruling P6: no kernel band for the loads with no core on a craft with a welded "
-        f"junction; band errors {NO_CORE_FAILS[name]}, from the fp32 positions (the fp64 law on "
-        f"the fp32 positions gives the same error, tasks 2 and 4); with the cores (the state "
-        f"that the simulator uses) the band holds (test_the_strip_forces_and_the_part_wrenches)"
-    )))
+        f"junction; band errors {', '.join(f'{error:.1e}' for error in errors)} ({where}), from "
+        f"the fp32 positions (the fp64 law on the fp32 positions gives the same error, tasks 2 "
+        f"and 4); with the cores (the state that the simulator uses) the band holds "
+        f"(test_the_strip_forces_and_the_part_wrenches)")
+
+
+NO_CORE_CRAFT = [
+    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                               reason=no_core_reason(name)))
     if name in NO_CORE_FAILS else name
     for name in CRAFT
 ]
+"""Each craft. The `NO_CORE_FAILS` craft are strict expected failures of the kernel band, for an
+`AssertionError` only (a setup error, such as no CUDA device, stays an error)."""
 
 
 def wrench_errors(found: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
@@ -108,24 +116,43 @@ def test_the_junction_core_radii_are_those_of_bound_core(gpu, name, state):
     assert np.all(out.point_core.numpy()[~lay.seg_chordwise] == 0.0)
 
 
-@pytest.mark.gpu
-@pytest.mark.parametrize("name", NO_CORE_CRAFT)
-def test_the_loads_with_no_core(gpu, name):
-    # wake_core 0 and junction_core 0: no core on the wake, the patch and the bound rings. The
-    # reference loads with the same settings, the same circulation and the same wake rows. The
-    # craft with a welded junction are the strict expected failures of `NO_CORE_FAILS`.
+def loads_with_no_core(gpu, name: str) -> tuple[StepLoads, tuple[float, float, float, float]]:
+    """The device loads with no core (wake_core 0 and junction_core 0: no core on the wake, the
+    patch and the bound rings) in the manoeuvre state, and their band errors against the
+    reference loads with the same settings, the same circulation and the same wake rows: the
+    velocity at the middles, the strip forces, the part forces, the part moments."""
     case = reference_states(name)["manoeuvre"]
     _, _, _, settings = craft(name)
     out = run_loads(gpu, name, case, settings=dataclasses.replace(settings, wake_core=0.0)).loads
     velocity, reference = reference_loads(name, case, wake_core=0.0)
+    force, moment = wrench_errors(out.part_wrench.numpy(), reference.part_wrench)
+    return out, (band_error(out.velocity, velocity),
+                 band_error(out.strip_force, reference.strip_force_n), force, moment)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NO_CORE_CRAFT)
+def test_the_loads_with_no_core(gpu, name):
+    # The craft with a welded junction are the strict expected failures of `NO_CORE_FAILS`; the
+    # next test holds them near their known errors.
+    _, errors = loads_with_no_core(gpu, name)
+    assert max(errors) <= KERNEL_BAND
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", CRAFT)
+def test_the_no_core_loads_are_finite_and_near_their_known_errors(gpu, name):
+    # Ruling P28: the craft of the expected failure above have finite loads and each band error
+    # is at most `NO_CORE_GUARD` times its value in the reason of the mark; the other craft are
+    # in the kernel band. No ring has a core.
+    out, errors = loads_with_no_core(gpu, name)
     for array in (out.velocity, out.strip_force, out.part_wrench):
         assert np.all(np.isfinite(array.numpy()))
     assert np.all(out.ring_core.numpy() == 0.0)
-    assert band_error(out.velocity, velocity) <= KERNEL_BAND
-    assert band_error(out.strip_force, reference.strip_force_n) <= KERNEL_BAND
-    force, moment = wrench_errors(out.part_wrench.numpy(), reference.part_wrench)
-    assert force <= KERNEL_BAND
-    assert moment <= KERNEL_BAND
+    known = NO_CORE_FAILS.get(name)
+    limits = (KERNEL_BAND,) * 4 if known is None else tuple(NO_CORE_GUARD * e for e in known[0])
+    for error, limit in zip(errors, limits, strict=True):
+        assert error <= limit, (errors, limits)
 
 
 @pytest.mark.gpu

@@ -10,15 +10,20 @@ march and one live captive case on the two engines through `hs.build`.
   of the solve within `RESIDUAL_BAND`, no line of the device engine, and the other health lines
   of the reference. The march with no core is a strict expected failure of its run band
   (rulings P6 and P13); its other checks hold.
-- The cases of the limit of the straight wake (ruling P25): a captive case in which the flow is
-  more than about 90 degrees from the straight run of a part, with the joint angle of the part
-  counted with its sign, is not solved by either engine. Inside the limit (a signed angle below
-  91.5 degrees) the two engines agree in the bands. Past it (above 95 degrees) the GPU result has
-  the residual line, and the reference gives loads far above those of a normal case with NO
-  health line: a known gap of the reference, which the test records as a gap.
+- The cases of the limit (rulings P25 and P27): a captive case or a prescribed march in which the
+  flow is more than about 90 degrees from the straight run of a part, with the joint angle of
+  the part counted with its sign, is not solved by either engine. The record has captive cases
+  only. Inside the limit (a signed angle below 91.5 degrees) the two engines agree in the bands.
+  Past it (above 95 degrees) the GPU result has the residual line, and the reference gives loads
+  far above those of a normal case with NO health line: a known gap of the reference, which the
+  test records as a gap. A march past the limit has loads that grow step by step and no line on
+  either engine (the GPU engine gives a line only when the fp32 overflow gives a fault): design
+  19.28 and `tests/sim/test_engine.py`.
 - The test solve of each GPU build (`Simulator.fp32_difference`) within `KERNEL_BAND`.
 - The step times are a measurement of the machine with no pass value: the test asserts only that
   they are in the record.
+
+The tests that read the record need no GPU; the live test has the marker `gpu`.
 """
 
 import functools
@@ -29,7 +34,7 @@ import pytest
 
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, RUN_BAND
 
-pytestmark = [pytest.mark.validation_slow, pytest.mark.gpu]
+pytestmark = pytest.mark.validation_slow
 
 RECORD = Path(__file__).parents[2] / "docs" / "validation" / "stage2a.json"
 
@@ -192,6 +197,7 @@ def test_item_14_has_the_step_times_with_no_pass_value():
         assert set(timing["build"][craft]) == {"warp_ms", "reference_ms"}
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize("group, name", [("march", "boat rake held"),
                                          ("captive", "boat sway flap")])
 def test_a_live_case_on_the_two_engines_gives_the_recorded_differences(gpu, group, name):
