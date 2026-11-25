@@ -142,10 +142,11 @@ part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two
   -0.35 rad each leeway to 85 degrees is in band with no line. The numbers of a march are in
   design 19.28.
 
-A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image) takes 1.38 ms
-for the boat and 2.33 ms for the MiniPOC at 6 m/s (p50; p99 1.49 and 2.47 ms). This is the time
-of the real-time engine, with no pass value: the 4 ms of design 19.1 is for the step with the
-particle wake and the image.
+A flow step on the GPU (RTX 5060 Ti; the ring wake with `free_wake_m=None`, no particle wake,
+no image) takes 1.38 ms for the boat and 2.33 ms for the MiniPOC at 6 m/s (p50; p99 1.49 and
+2.47 ms). With the default free wake it takes 1.96 ms and 3.86 ms (the free wake, below). This is
+the time of the real-time engine, with no pass value: the 4 ms of design 19.1 is for the step
+with the particle wake and the image.
 
 The simulator runs two kinds of case:
 
@@ -157,8 +158,9 @@ The simulator runs two kinds of case:
   `hs.Step`, `hs.Samples`, or a number) for a duration, with an optional frozen gust
   (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step
   of `dt_s` (the time step of the mesh plan). The aft corners of the trailing-edge rings are on
-  their node lines (rule D, below). The fields list the wake rings and then the patch triangles
-  of the last step.
+  their node lines (rule D, below). By default the free wake nodes move with the flow after the
+  loads of each step (the free wake, below). The fields list the wake rings and then the patch
+  triangles of the last step.
 
 The wake core (design 19.15). A wake segment has the solid-body vortex core of `walree1999` §5.2
 at the points of the other lifting parts: when such a point is nearer to the line of the segment
@@ -187,6 +189,100 @@ junction (<part> on <other>, ...): the loads at the junction have no core and ar
 is set, and the value is in the configuration document (it changes the identity of a configuration).
 A configuration document written before this change has no `wake_core` and reads as 1.0 (format 1,
 no message).
+
+The free wake (design 19.31). In a march, after the loads of each step, each free wake node (a
+corner of a wake ring, or a start corner of the wake) moves by `dt * v`. `v` is the velocity at
+the node that the bound rings, the wake rings and the patch triangles of rule E (below) induce
+with the circulation of the step (`katz1991` §13.12, Eq. 13.153 and 13.154: "each vortex must
+move with the local stream velocity"). The circulation of a wake ring does not change. The next
+step then moves each node with the body motion, as before. So the sheet of a front foil sinks
+with its own downwash, and its place at an aft foil changes (the prototype of design 19.31: on
+the reference boat at 6 m/s the front sheet is 28.7 mm below the elevator, against 0.6 mm with
+no free node; on the kitefoil it now goes through the stabiliser) (`godo2023` §2.5.2:
+"A minor vertical convection of the wake might hence have significant effects on the induced
+velocities on downstream hydrofoils"). The time scheme is explicit, one velocity for each step
+(`katz1991`). The corners of one node get one displacement, so the rings stay closed and the
+rows next to a junction keep the common line of rule E (a test on each engine). A wake node that
+is not finite stops the march with the fault `"fault, not a number in the wake"`, and the state
+is not written.
+
+`hs.Lattice(free_wake_m=0.0)` sets which nodes are free. A node is free while its body x is not
+less than the x of the aftmost trailing-edge node of the lifting parts minus `free_wake_m`. The
+values: 0 (the default: the nodes ahead of the aftmost trailing edge), a length in m (the nodes
+up to that length behind it), `math.inf` (each node), or None (no node moves: the wake of design
+19.25, the results of before bit for bit). A node that is no longer free keeps its place and
+moves with the body motion only. A limit on the free length has a source (`godo2023` §2.5.2
+deforms "only the upstream section of the wake"; `willis2006` §5.2.3 computes no induced
+velocity for the far wake); the place of the limit at the aftmost trailing edge has no source.
+It is measured (the prototype of design 19.31, reference boat at 6 m/s): the elevator Fz is
+74.31 N with the nodes free for 0.4 m behind each trailing edge, 72.811 N to the elevator
+trailing edge and 72.794 N with each node free, against 75.77 N with no free node. The default
+0 is the decision of Denis: an aft foil gets the full effect of the sheet ahead of it, and a
+craft of one lifting part with a straight trailing edge has no free node (the lone wings of the
+bands keep their values). A value below 0 or not a number is refused. In a configuration
+document `free_wake_m` is a number, `null` (None) or the text `"inf"` (JSON has no infinity).
+
+The core at a wake node. `katz1991` §14.1: "an artificial vortex core (or cut-off distance)
+must be defined". The form is the solid-body core of the wake core above (`walree1999` §5.2),
+at each wake node, also at the nodes of the same part. A wake segment and a patch edge have the
+radius of the wake core; a bound segment has `wake_core / 2` times the size of its ring across
+the segment. These two radii at a wake node have no source (the size rule of `walree1999` §5.2
+put on a bound ring; on the MiniPOC elevators the bound core changes the load from -21.8 N to
+-18.3 N, design 19.31). `wake_core=0` gives no core here too.
+
+What the tests of design 19.31 measure (the default tests and `pixi run test-validation`):
+
+- A lone flat rectangular wing, aspect ratio 6, 4 x 24 rings, 10 degrees, each node free,
+  against NACA Report 651 (`silverstein1939`, measured): the largest downwash angle in the plane
+  of symmetry from 0.6 to 1.6 semispans behind the quarter-chord point is within 0.409, 0.296,
+  0.425, 0.189 and 0.473 deg of the measured curves for the five lift coefficients (band 0.5
+  deg; the report gives its angles as "accurate to within about ±0.25°", and two of its figures
+  differ by up to 0.5 deg for one case). From 0.62 to 1.62 semispans the sheet sinks by 9.275
+  percent of the semispan for C_L = 1, against 9.798 measured (-5.3 %; band 10 %). The slope of
+  the sheet over the tangent of its downwash is 1.032 from 0.5 to 2 chords and 1.011 from 2 to 4
+  chords behind the trailing edge (band 0.95 to 1.05), and 1.124 in the first half chord (a
+  record). Half the time step changes the height at 3 chords by -2.29 % (a record).
+- The two engines agree in the run band (1e-4) on short free marches of the reference boat, the
+  MiniPOC and the kitefoil: the largest error is under 6e-6 of the largest part force or
+  moment, but for one march with a stop (the limits below).
+- A flow step on the GPU (RTX 5060 Ti, p50): the reference boat 1.39 ms with `free_wake_m=None`,
+  1.96 ms with the default and 3.73 ms with `math.inf`; the MiniPOC 2.33, 3.86 and 11.01 ms. The
+  budget of design 19.1 is 4 ms (with the particle wake and the image); this is not a pass
+  value.
+
+The numbers of the craft with the free wake (the reference boat, the kitefoil and the MiniPOC)
+come in record item 15 (task 8 of plan 2026-11-25-free-ring-wake). Until then design 19.31
+gives the values of its prototype (reference boat elevator Fz -3.9 %, kitefoil stabiliser Fz
++6.7 %).
+
+The limits of the free wake:
+
+- The load of an aft foil in the tip roll-up of a front foil is not settled. The MiniPOC
+  elevators reach as far out as the tips of the front foil; their load changes with each choice
+  of the design (-18.30 N with no free node, -18.32 N with the rule, -21.80 N with no bound core
+  at the wake nodes), and the corpus has no measurement of this case (design 19.31, "The
+  MiniPOC"). It has no accuracy claim until our own CFD validation.
+- The time scheme is of first order: at `dt = c / (4 U)` the sheet is about 5 % too low at 3
+  chords.
+- A captive case keeps a straight wake for each value of `free_wake_m`. So for a craft with an
+  aft foil in the sheet of a front foil a captive result is not the steady state of a march
+  (reference boat elevator Fz: 3.9 %). A steady free wake is a later design.
+- The gust does not move the wake.
+- The model sheet behind the lone wing is 0.04 to 0.06 chord lower than the measured wake
+  centre of NACA Report 651; the cause is known in part only.
+- With no forward motion (body surge 0 or less) the free nodes near a trailing edge move
+  forward onto the foil, and the loads are then not smooth. The reference boat in a stop with a
+  heave of 0.2 m/s: the front foil Fz is -213, +724 and -61 N at three steps in a row, against a
+  steady 24 N with `free_wake_m=None`, and the two engines differ by 8.5e-5 (force) and
+  1.19e-4 (moment) there, above the run band of 1e-4 (a strict expected failure). Design 19.31 has no rule for a free node that enters a
+  lattice; this waits for a decision of Denis. `free_wake_m=None` gives the wake of before.
+
+The identity of a configuration leaves out a field at its default value. So a default
+configuration has the identity of before, but its march results change on a craft with two or
+more lifting parts or with a trailing edge that is not straight. A configuration document written before this change has no `free_wake_m`
+and reads as the default 0, the free wake (format 1, no message). Give
+`hs.Lattice(free_wake_m=None)` for the results of before. Each number of record items 1 to 14
+in this README (in the sections above and below) is made with `free_wake_m=None`.
 
 The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the
 foot of a strut and the junction line of its foil as two lines. When there is a gap between them,
@@ -363,7 +459,9 @@ What stage 2a is and is not:
   go on from the state that it returns: a march of N steps and two marches of N1 and N - N1
   steps give the same values, bit for bit. Nothing public changes; a public state comes with
   stage 2c (design 19.25, decision 8 and "Not in this plan"; results in design 19.26).
-- The wake of a march moves with the onset of the body motion (no roll-up). Unless
+- The wake of a march moves with the onset of the body motion. With the default free wake its
+  free nodes also move with the flow (the free wake, above); with `free_wake_m=None` they do not
+  (no roll-up and no sinking). Unless
   `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
@@ -371,8 +469,10 @@ What stage 2a is and is not:
   part of one strip with two free tips). On the reference boat (surge 6 m/s, heave 0.1
   m/s; default wake 2.37 m) the settled march differs from `captive` by +1.31 % on the elevator
   Fz, -3.21 % on the total pitch moment and -0.24 % on the total Fz; with a wake of 8 m by
-  +0.02 %, -0.05 % and -0.01 % (record item 8). A captive case with a rotation rate keeps a
-  straight wake and says so in `health`. A gust needs a motion with no rotation.
+  +0.02 %, -0.05 % and -0.01 % (record item 8, `free_wake_m=None`; with the free wake the
+  elevator Fz of the march is about 3.9 % lower, and a captive case keeps a straight wake: see the
+  limits of the free wake). A captive case with a rotation rate keeps a straight wake and says
+  so in `health`. A gust needs a motion with no rotation.
 - A part in the wake of another part. On the reference boat in heave `Sine(0.1, 0.3, 2 Hz)` at
   6 m/s, measured from 0.5 s, the elevator Fz has one-step differences up to 0.37 N on an
   amplitude of 158.8 N, at no step above 2 % of the amplitude; with `wake_core` 0, up to 57.8 N
@@ -455,8 +555,9 @@ What stage 2a is and is not:
     setting; record item 12b, below). A simulator with `wake_core` 0 on a mesh with a snapped
     junction end (a record or a note only) gives the health line of the wake core paragraph
     above, and computes the loads as before.
-  - The wake rule of a free wake (stage 2b) is not designed: the rows next to a junction must
-    keep the common line while they are rings.
+  - The free wake (design 19.31, rule 5) gives the corners of one node one displacement, and
+    two wake lines that start at one point of a junction get the same velocity bit for bit, so
+    the rows next to a junction keep the common line while they move (a test on each engine).
 
   The limits of design 19.17:
   - The junction core needs a gap that is small against the pair radius: the part of the pair
@@ -556,7 +657,7 @@ What stage 2a is and is not:
 
 ## Validation
 
-`pixi run test-validation` (about 17 min) computes each reference result in the session
+`pixi run test-validation` (about 25 min) computes each reference result in the session
 (`--oracle live`; it does not read the store of the default suite). It runs the seven slow
 marches of the reference (marker `reference_slow`) and the bands of stage 2a (marker
 `validation_slow`; design section
@@ -570,6 +671,17 @@ until the mark is removed. The run of the plan of the GPU engine added 16 strict
 expected-failure marks for the no-core state at a welded strut foot (14 in `pixi run test`, 2 in
 `tests/validation`), by rulings P6 and P13 of that run (design 19.28). They wait for the
 decision of Denis.
+
+The tier also runs tests 1 to 3 of the free wake on the reference (design 19.31: the lone wing
+against NACA Report 651, `tests/validation/test_free_wake_wing.py`, about 7 minutes; the values
+are in the free wake paragraphs of "Run a case"). The plan of the free wake added two strict
+expected-failure marks that wait for Denis: the slope ratio of the sheet at each node from 0.5
+chord (1.0775 at 0.54 chord; the test of the design on intervals passes; ruling R5), and the run
+band of the boat in a stop with the free wake (`pixi run test`; ruling R7, the limit of the free
+wake with no forward motion). The bands of 19.7 and 19.11 run with the default free wake
+(design 19.31, test 7): their wings have one lifting part with a straight trailing edge, so no
+node is free and their values do not change (measured: no free node in any band march; the
+steady bands are captive cases).
 
 Strip layout (design 19.13). The sections of a lifting part give its shape; they are not ring
 edges. The mesher keeps a ring edge at each hard point only: the two ends of the part, each flap
