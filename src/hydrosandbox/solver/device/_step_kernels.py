@@ -62,29 +62,48 @@ def find_fault(
 
 
 @wp.kernel
-def find_wake_fault(
+def clear_wake_flag(flag: wp.array(dtype=wp.int32)):
+    """One thread: `flag[0] = 0`, before `find_wake_flag`."""
+    flag[0] = 0
+
+
+@wp.kernel
+def find_wake_flag(
     corners: wp.array2d(dtype=wp.vec3),
     live: wp.array(dtype=wp.int32),
     lead: wp.array2d(dtype=wp.vec3),
-    fault: wp.array(dtype=wp.int32),
+    flag: wp.array(dtype=wp.int32),
 ):
-    """One thread: the fault of the phase `wake_free` (`free_wake.WAKE_FAULT`, design 19.31,
-    rule 8). When `fault[0]` is 0, it becomes 3 when a corner of a live wake row (the rings 0
-    to `live[0] * S - 1`) or a start corner of `lead` (S, 2) is not finite. An earlier fault
-    stays."""
-    if fault[0] != 0:
-        return
+    """One thread for each wake ring of the buffer (K * S) and one for each strip of `lead`
+    (S, 2): the value check of the phase `wake_free` (design 19.31, rule 8). Thread `i < K * S`
+    checks the four corners of ring i when its row is live (`i < live[0] * S`); a ring of a row
+    that is not live checks nothing. Thread `K * S + s` checks `lead[s, 0]` and `lead[s, 1]`. A
+    thread that finds a value that is not finite sets `flag[0]` to 1 (an atomic max: no race)."""
+    i = wp.tid()
     strips = lead.shape[0]
-    code = wp.int32(0)  # a dynamic variable: the loops change it
-    for i in range(live[0] * strips):
-        for k in range(4):
-            if not wp.isfinite(corners[i, k]):
-                code = 3
-    for s in range(strips):
+    rings = corners.shape[0]
+    bad = wp.int32(0)  # a dynamic variable: the loops change it
+    if i < rings:
+        if i < live[0] * strips:
+            for k in range(4):
+                if not wp.isfinite(corners[i, k]):
+                    bad = 1
+    else:
+        s = i - rings
         for g in range(2):
             if not wp.isfinite(lead[s, g]):
-                code = 3
-    fault[0] = code
+                bad = 1
+    if bad == 1:
+        wp.atomic_max(flag, 0, 1)
+
+
+@wp.kernel
+def merge_wake_fault(flag: wp.array(dtype=wp.int32), fault: wp.array(dtype=wp.int32)):
+    """One thread: the fault of the phase `wake_free` (`free_wake.WAKE_FAULT`). When `fault[0]`
+    is 0 and `flag[0]` is set (`find_wake_flag`), `fault[0]` becomes 3. An earlier fault
+    stays."""
+    if fault[0] == 0 and flag[0] != 0:
+        fault[0] = 3
 
 
 @wp.kernel

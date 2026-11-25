@@ -73,7 +73,8 @@ STOP_AND_GO = {
     FL.heave: 0.2}
 KITEFOIL_SPEED_MS = 5.0
 """The speed of the kitefoil run: the high end of the speed range of its mesh plan (3 to 5
-m/s). The prototype of design 19.31 marched it at 6 m/s, outside that range."""
+m/s). The plan range decides (ruling of task 6): the prototype of design 19.31 marched it at
+6 m/s, outside that range."""
 
 RUNS: dict[str, Run] = {
     "boat sway heave flap": Run(
@@ -122,6 +123,20 @@ NO_CORE_REASON = (
     f"the foil line): {NO_CORE_FAILS}; the reference says this state is not valid "
     f"(junction_without_core) and the band holds with the cores (the other runs)")
 """The reason of the strict expected failure of the run band of `NO_CORE_RUN`."""
+
+
+STOP_FREE_RUN = "boat free stop and go"
+STOP_FREE_ERRORS = (8.5e-5, 1.189e-4)
+"""The force and the moment error of `STOP_FREE_RUN` (`run_errors`, task 6, 40 steps)."""
+STOP_FREE_REASON = (
+    f"ruling R7 of plan 2026-11-25-free-ring-wake: force {STOP_FREE_ERRORS[0]:.1e}, moment "
+    f"{STOP_FREE_ERRORS[1]:.3e} of the largest part force and moment magnitude (40 steps; first "
+    f"outside the band at step 16, front foil): in the stop the free wake nodes near the "
+    f"trailing edge move forward onto the front foil, 2 mm above it; the free nodes are the same "
+    f"on the two engines; the fp32 differences of the node places grow in the solve, which only "
+    f"the heave onset drives; the same motion with free_wake_m=None is in the band. Waits for "
+    f"Denis (ruling R7 of plan 2026-11-25-free-ring-wake)")
+"""The reason of the strict expected failure of the run band of `STOP_FREE_RUN`."""
 
 
 def settings_of(run: Run) -> FlowSettings:

@@ -65,10 +65,13 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 
-from .cases import CRAFT, craft, first_step, motion
+from .cases import CRAFT, NO_CORE_GUARD, craft, first_step, motion
 from .runs import (
     FREE_RUNS,
     RUNS,
+    STOP_FREE_ERRORS,
+    STOP_FREE_REASON,
+    STOP_FREE_RUN,
     TEE_MOTION,
     Run,
     check_run_band,
@@ -77,6 +80,7 @@ from .runs import (
     engine_of,
     march_arrays,
     reference_run,
+    run_errors,
     settings_of,
 )
 
@@ -538,10 +542,30 @@ def test_loads_that_are_not_finite_give_the_fault_of_the_loads(gpu):
 
 # The free wake (design 19.31, test 8).
 
+FREE_PARAMS = [
+    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                               reason=STOP_FREE_REASON))
+    if name == STOP_FREE_RUN else name
+    for name in FREE_RUNS
+]
+"""The free runs; the run band of `STOP_FREE_RUN` is a strict expected failure (ruling R7)."""
+
+
 @pytest.mark.gpu
-@pytest.mark.parametrize("name", FREE_RUNS)
+@pytest.mark.parametrize("name", FREE_PARAMS)
 def test_a_free_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
     check_run_band(name)
+
+
+@pytest.mark.gpu
+def test_the_free_stop_and_go_march_is_finite_and_near_its_known_error(gpu):
+    # Ruling R7: the run of the expected failure above has finite values, the steps and the
+    # health of the reference, and errors of at most `NO_CORE_GUARD` times the values of the
+    # reason of the mark.
+    check_steps_and_health(STOP_FREE_RUN)
+    force, moment = run_errors(STOP_FREE_RUN)
+    assert force <= NO_CORE_GUARD * STOP_FREE_ERRORS[0], force
+    assert moment <= NO_CORE_GUARD * STOP_FREE_ERRORS[1], moment
 
 
 @pytest.mark.gpu

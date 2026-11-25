@@ -1,6 +1,6 @@
 """The phase `wake_free` on the device (design 19.31, rules 1 and 3 to 6, 8): the twin of
-`free_wake.wake_free`. The kernels are in `_free_kernels`; `find_wake_fault` is in
-`_step_kernels`.
+`free_wake.wake_free`. The kernels are in `_free_kernels`; those of the fault check
+(`clear_wake_flag`, `find_wake_flag`, `merge_wake_fault`) are in `_step_kernels`.
 
 After the loads of a step, each free wake node moves by `dt_s` times the induced velocity at
 the node: of the wake rings, of the patch triangles and of the bound rings of the step
@@ -27,7 +27,11 @@ from hydrosandbox.solver.device._free_kernels import (
     node_points,
     wake_node_radii,
 )
-from hydrosandbox.solver.device._step_kernels import find_wake_fault
+from hydrosandbox.solver.device._step_kernels import (
+    clear_wake_flag,
+    find_wake_flag,
+    merge_wake_fault,
+)
 from hydrosandbox.solver.device.arrays import DeviceLayout, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
@@ -58,6 +62,8 @@ class FreeWake:
     - `wake_core` (K * S,) vec4: the radii of the wake rings at a node (`node_wake_core`).
     - `limit` (1,) fp32: the smallest x of a free node.
     - `lead` (S, 2) vec3: the start corners after the move.
+    - `fault_flag` (1,) int32: the scratch flag of `launch_wake_fault` (1: a value that is not
+      finite).
     """
 
     strip_line: wp.array
@@ -74,6 +80,7 @@ class FreeWake:
     wake_core: wp.array
     limit: wp.array
     lead: wp.array
+    fault_flag: wp.array
     lines: int
     nodes: int
 
@@ -105,6 +112,7 @@ def free_wake(layout: Layout, dl: DeviceLayout, capacity: int, device: Any) -> F
         wake_core=wp.zeros(capacity * dl.strips, dtype=wp.vec4, device=device),
         limit=wp.zeros(1, dtype=wp.float32, device=device),
         lead=wp.zeros((dl.strips, 2), dtype=wp.vec3, device=device),
+        fault_flag=wp.zeros(1, dtype=wp.int32, device=device),
         lines=lines,
         nodes=nodes,
     )
@@ -192,11 +200,16 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
 def launch_wake_fault(free: FreeWake, wake: WakeBuffer, fault: wp.array, device: Any) -> None:
     """The fault of the phase `wake_free` (rule 8, `free_wake.WAKE_FAULT`): `fault[0]` (1,)
     int32 becomes 3 when it is 0 and a corner of a live row of `wake` or a value of `free.lead`
-    is not finite. An earlier fault stays. One launch of one thread."""
+    is not finite. An earlier fault stays. Three launches: `clear_wake_flag` (one thread) clears
+    `free.fault_flag`, `find_wake_flag` (one thread for each wake ring and for each strip) sets
+    it, `merge_wake_fault` (one thread) writes the fault."""
     if fault.shape[0] != 1:
         raise ValueError(f"launch_wake_fault: fault has {fault.shape[0]} values, not 1")
     if free.lead.shape != (wake.strips, 2):
         raise ValueError(f"launch_wake_fault: free.lead has the shape {free.lead.shape}, not "
                          f"{(wake.strips, 2)}")
-    wp.launch(find_wake_fault, dim=1, device=device,
-              inputs=[wake.corners, wake.live, free.lead], outputs=[fault])
+    wp.launch(clear_wake_flag, dim=1, device=device, inputs=[], outputs=[free.fault_flag])
+    wp.launch(find_wake_flag, dim=wake.corners.shape[0] + wake.strips, device=device,
+              inputs=[wake.corners, wake.live, free.lead], outputs=[free.fault_flag])
+    wp.launch(merge_wake_fault, dim=1, device=device, inputs=[free.fault_flag],
+              outputs=[fault])

@@ -132,7 +132,7 @@ FAULT_LINE = "fault, not a number in {what}"
 (`free_wake.WAKE_FAULT`)."""
 FAULTS = ("gamma", "the loads", "the wake")
 """The `what` of the fault text of the device fault flag 1 to 3 (`_step_kernels.find_fault`,
-`_step_kernels.find_wake_fault`)."""
+`_step_kernels.merge_wake_fault`)."""
 
 OUTPUT_VALUES = 5
 """The values after the loads in the packed output: the residual, the fault, the two wake
