@@ -4693,3 +4693,112 @@ re-review of the Warp plan left (`final-rereview.md` of its run records: m1, m3 
 **Not done.** No refusal of such a case. No line between stall and 90 degrees (above). No line
 for a small `wake_core` above 0 at a welded strut foot, and no test solve of the build on the
 loads (19.28, "Limits"): they wait for a decision of Denis.
+
+### 19.30 The default tests keep the reference results in a store (2026-11-25)
+
+Purpose: the free-wake prototype ran on NumPy at seconds for each step. Words of Denis on it:
+"we should remove the cpu only testing from default test suite once we have a working warp
+implemenetaion?". The GPU engine works (19.28), so this is done now, before the free wake.
+
+**Measured first** (`pixi run test` on main at b9b5351, 235 s; the time inside the code of
+`solver/reference` and of `solver/device`, outermost call, with `sys.monitoring`):
+
+| Part | Time | Share |
+|---|---|---|
+| Reference solver (NumPy) | 130 s | 59 % |
+| GPU engine, the 444 GPU tests | 5 s | 2 % |
+| The rest (CAD 19 s, pictures 8 s, the MiniPOC project 6 s, meshing, the command line) | 86 s | 39 % |
+
+Of the 130 s, about 98 s are marches that give the arrays that the GPU must match
+(`tests/solver/device/`, `tests/sim/test_engine.py`) and about 31 s are tests of the reference
+itself. 32 tests have 115 s of it; the other 859 tests that enter the reference have 14 s.
+
+**Approaches.**
+
+- A. Move each test that runs the reference to the validation tier. About 80 s, and the
+  default suite no longer compares the GPU with the reference at all.
+- B. Keep the comparisons and keep the reference results in a store on disk that follows the
+  source files. **Taken (Denis: "B").**
+- C. Commit stored values. The arrays are 3 to 5 MB for each craft (44 MB in all), so only
+  small values could be committed and the comparisons of each GPU module would leave the
+  default suite, as in A; it also needs a record command and a check for stale values.
+
+**The rule.** `tests/oracle.py`, `stored(function)`: the function computes its value one time
+and writes it to a file; a later session reads the file when its key holds. The key is a hash
+of (a) the names and the bytes of each file that a reference result can depend on: all of
+`src/hydrosandbox` but `solver/device`, `vessels/minipoc/project`, `tests/helpers.py`,
+`tests/oracle.py`, `tests/solver/device/cases.py` and `runs.py`, `pixi.lock`, with the versions
+of Python and NumPy; (b) the bytes of the source file of the function; (c) the arguments. The
+list (a) is wide on purpose: a file too many costs one slow run, a file too few gives a stale
+oracle. A path of the list that is not there is an error. One file for each function and set of
+arguments, so the store does not grow with each change of the code (a file of a function or of
+arguments that no test uses any more stays until `pytest --cache-clear`). The files are in the
+cache directory of pytest (`.pytest_cache/d/hs-oracle`, not in git).
+
+Three guards, from the review of this change:
+
+- The stamp is made when `tests/oracle.py` is imported (the first import of `conftest.py`,
+  before the package), and the hash of the source file of a function when its module is
+  imported. Before a value is written they are made again; when one differs, the value is not
+  written. Without this, a key file edited while a session runs gave a value of the old code
+  under the key of the new file, read by each later session (shown by a probe of the review).
+- The first line of a file has the key and the hash of the value bytes. A file with other
+  bytes is not read (the review: a block of zeros in a file was read as a value in 45 of 100
+  cases).
+- `pytest --oracle check` (`pixi run test-oracle`, the default suite) computes each value and
+  compares it with its file, field by field and bit by bit; a difference is an error that
+  names the place. This is the check of the store that does not depend on the key. Run it
+  before a merge of a change of the reference. `pytest --oracle live` reads and writes no
+  file; the validation tier runs so, but it computes other values than the default suite (its
+  runs have 200 steps), so it is not that check.
+
+The end of a session says the counts: values read, computed, compared, not written.
+
+**Stored:** `reference_states`, `first_step` and `reference_march` of `cases.py`,
+`reference_run` of `runs.py`, the 150-step march of the fields test of `test_step.py`, and the
+four reference marches of `tests/sim/test_engine.py` (a `Result` holds read-only mappings that
+`pickle` does not take: its fields are stored and the result is made again from them). 24
+values, 44 MB.
+
+**Moved:** the marker `reference_slow` ("marches the fp64 reference solver for more than about
+1 s") on seven tests: four of `tests/solver/test_march.py`, two of `tests/solver/test_step.py`,
+one of `tests/sim/test_simulator.py` (21 s). `pixi run test-validation` runs them with the
+bands.
+
+**Results** (same machine, same day):
+
+| Run | Before | After |
+|---|---|---|
+| `pixi run test`, no change of the reference | 235 s | 95 to 108 s |
+| `pixi run test`, first run after a change of a key file | 235 s | 217 to 226 s |
+| Time inside the reference solver | 130 s | 20 s |
+| Tests | 1409 passed, 14 xfailed | 1418 passed, 14 xfailed (16 new tests of the store, 7 moved) |
+| `pixi run test-validation` | 126 passed, 2 xfailed | 133 passed, 2 xfailed, 16 min 58 s |
+| `pixi run test-oracle` | | 220 s; the 24 stored values are those of a new session bit for bit |
+
+The first run of `pixi run test-oracle` found one field that is not a result: the wall time
+`step_time_s` of the four stored results of `tests/sim/test_engine.py`. It is stored as 0.
+
+**Not as first said, and why.** The words to Denis for B were "the reference's own tests move
+to the validation tier, and the simulator behaviour tests move to the GPU engine", for about
+90 s. Measured: `tests/sim/test_simulator.py` on the GPU engine takes 12.9 s against 10.1 s on
+the reference (the build of a GPU simulator costs more than a march of 11 steps), and 4 of its
+41 tests are tests of the reference engine. So that file stays on the reference. Of the
+reference's own tests only those above about 1 s moved; the others (46 tests of the march and
+the step, 4 s) stay as guards in the default suite, as `tests/solver/test_unsteady_guard.py`
+does for the unsteady bands.
+
+**Limits.**
+
+- The first run after a change of the reference, of the mesher, of the definition or of the
+  helpers is as slow as before. This is the state of each run while the free wake is written
+  in the reference; it is fast again for the work on the GPU twin.
+- The key does not see what is outside its list: an environment variable, the linear algebra
+  library when `pixi.lock` does not change, a helper of a later stored function in a file that
+  is not in the list. `pixi run test-oracle` finds such a case; nothing runs it by itself.
+- The seven `reference_slow` tests need no GPU, but `pixi run test-validation` has GPU tests.
+  On a machine with no GPU: `pixi run pytest -m reference_slow`.
+- About 87 s of the 108 s are not the flow solver (CAD 19 to 26 s, pictures 8 s, the MiniPOC
+  project 6 s).
+  Not touched here.
+- The files are read with `pickle`: only this module writes them.

@@ -21,10 +21,11 @@ packages = ["src/hydrosandbox"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
-addopts = '-m "not cad_slow and not validation_slow"'
+addopts = '-m "not cad_slow and not validation_slow and not reference_slow"'
 markers = [
     "cad_slow: needs more than a few seconds of CAD kernel time; run by `pixi run test-cad`",
     "validation_slow: a band of the flow solver; run by `pixi run test-validation`",
+    "reference_slow: marches the fp64 reference solver for more than about 1 s; run by `pixi run test-validation`",
     "gpu: needs a CUDA device (the Warp engine); part of `pixi run test`, fails with no device",
 ]
 

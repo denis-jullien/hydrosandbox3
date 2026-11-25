@@ -10,7 +10,9 @@ design 19.25 at 32/16 strips x 4 chordwise rings.
 intermediate array of the step that follows (`StepArrays`). Each array comes from the reference
 functions on a copy of the state before the step, in the order of `step.step`. The test
 `test_the_reference_arrays_are_those_of_the_step` makes sure that they give the `gamma` and the
-loads of `step.step` bit for bit. The results are kept for the test session.
+loads of `step.step` bit for bit. The results of `reference_states`, `first_step` and
+`reference_march` are kept in the store of `tests/oracle.py` (design 19.30): a session reads
+them from a file when no file of the reference changed, and computes them with `--oracle live`.
 
 State "manoeuvre": 40 steps of the motion law of `motion`, and the step that follows at its
 time. State "stop": the same run with `nu[0] = 0` in the last 3 steps of the 40 and in the step
@@ -29,6 +31,7 @@ from typing import Any
 import numpy as np
 from helpers import tee
 from numpy.typing import NDArray
+from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.handles import Signal
@@ -301,7 +304,7 @@ def _march(lay: Layout, settings: FlowSettings, state: FlowState, steps: range,
         assert isinstance(output, StepOutput), output
 
 
-@functools.cache
+@stored
 def reference_states(name: str) -> dict[str, StepArrays]:
     """`{"manoeuvre": StepArrays, "stop": StepArrays}` of the craft `name` (module docstring).
     The two runs share their first `STEPS - STOP_STEPS` steps."""
@@ -318,7 +321,7 @@ def reference_states(name: str) -> dict[str, StepArrays]:
     return found
 
 
-@functools.cache
+@stored
 def first_step(name: str) -> StepArrays:
     """The arrays of the first step of a new state (`FlowState.start`) of the craft `name`, at
     the time 0 of the motion law of `motion`: no velocity of the points, `gamma_rate` 0, no row
@@ -464,7 +467,7 @@ class MarchStep:
     core: NDArray[np.float64]
 
 
-@functools.cache
+@stored
 def reference_march(name: str, steps: int) -> tuple[MarchStep, ...]:
     """The first `steps` steps of the manoeuvre of `motion` on the reference (`step.step`) of
     the craft `name`, with the settings of `craft`."""

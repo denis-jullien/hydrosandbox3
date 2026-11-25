@@ -163,6 +163,7 @@ def test_fields_of_a_settled_result_are_the_steady_rings_and_the_straight_wake()
         fields.gamma[0] = 1.0
 
 
+@pytest.mark.reference_slow
 def test_a_long_gust_acts_as_the_heave_of_the_same_velocity():
     # A vertical gust of very long wavelength is a uniform water velocity (0, 0, -0.2): the onset
     # of a heave of +0.2 m/s. The wake differs (the gust does not move it), so not to round-off.

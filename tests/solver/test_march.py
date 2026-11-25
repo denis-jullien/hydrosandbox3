@@ -45,6 +45,7 @@ def test_wake_rows_keep_their_circulation_and_move_with_the_onset():
     assert out.wake_corners[-strips:, :, 0].min() < lay.te_nodes[:, :, 0].min() - 4 * 6.0 * DT
 
 
+@pytest.mark.reference_slow
 def test_impulsive_start_settles_to_the_steady_solution():
     # The march must go to the straight-wake steady solve. A guard, not a band: in 2-D the
     # Wagner function is 1.2 % below 1 after 80 chords (bisplinghoff1955 eq. 5-372 at s = 160)
@@ -127,6 +128,7 @@ def test_wake_longer_than_the_limit_is_dropped():
     assert out.wake_corners[:, :, 0].min() > lay.te_nodes[:, :, 0].min() - 0.3 - 2 * 6.0 * DT
 
 
+@pytest.mark.reference_slow
 def test_a_flap_step_gives_more_lift_and_a_moved_leg_changes_its_own_load():
     # A positive flap angle moves the trailing edge down: more lift, Fz more negative.
     vessel, mesh = _reference()
@@ -255,6 +257,7 @@ def test_a_yaw_rate_moves_the_wake_as_water_that_stays_still():
     np.testing.assert_allclose(moved[:, 2], start[:, 2], rtol=0.0, atol=1e-15)
 
 
+@pytest.mark.reference_slow
 def test_a_yaw_ramp_of_the_aft_leg_adds_side_force_from_the_motion_of_the_rudder(monkeypatch):
     # Rule: a growing yaw angle (about +z at the pivot x = -0.83 m) moves the rudder, which is
     # aft of the pivot, toward port (-y). The water meets its port face faster, so the side
@@ -330,6 +333,7 @@ def test_march_output_arrays_are_read_only():
 # Stage 2b, the wake core (design 19.15).
 
 
+@pytest.mark.reference_slow
 def test_wake_core_zero_is_the_march_with_no_core(monkeypatch):
     vessel, lay = small_reference_boat()
     elevator = lay.part_names.index(vessel.parts.elevator.name)

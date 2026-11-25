@@ -5,16 +5,20 @@ the fp64 oracle, and a result has the same form on the two engines.
 The tests that run the GPU engine have the marker `gpu`: with no CUDA device they fail, they do
 not skip (decision 13)."""
 
+import dataclasses
 import math
 import os
 import subprocess
 import sys
+from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 from helpers import tee
+from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.handles import Quantity
@@ -161,14 +165,7 @@ def _same_form(device: hs.Result, reference: hs.Result, vessel, strips: int | No
 def test_a_result_has_the_same_form_on_the_two_engines(gpu):
     vessel, _, _ = _boat()
     p = vessel.parts
-    case = hs.Prescribed(
-        {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0), FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
-        {p.flap_port.angle: hs.Sine(0.0, 0.1, 5.0)},
-        duration_s=39 * 0.005,
-        gust=hs.SineGust(amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0),
-                         phase_rad=0.5),
-    )
-    device, reference = _device_boat().prescribed(case), _reference_boat().prescribed(case)
+    device, reference = _device_boat().prescribed(_marches()["form"]), _reference_march("form")
     assert device.time_s is not None and len(device.time_s) == 40
     _same_form(device, reference, vessel)
     captive = hs.Captive({FL.surge: 6.0, FL.sway: 0.5, FL.heave: 0.2},
@@ -353,8 +350,8 @@ def test_a_march_inside_90_degrees_is_in_the_run_band(gpu):
     # aft yaw joint held at -0.35 rad (64.9 degrees at the aft parts), 40 steps: in the run
     # band on the two engines with no line (measured: force 7.4e-7, moment 2.0e-6).
     vessel, _, _ = _boat()
-    case = hs.Prescribed(_leeway(85.0), {vessel.parts.yaw.angle: -0.35}, duration_s=39 * 0.005)
-    device, reference = _device_boat().prescribed(case), _reference_boat().prescribed(case)
+    device = _device_boat().prescribed(_marches()["inside"])
+    reference = _reference_march("inside")
     assert device.time_s is not None and len(device.time_s) == 40
     _same_form(device, reference, vessel)
     assert device.health == ()
@@ -366,6 +363,51 @@ after 5 steps, 7.0e5 N after 10 and 6.4e7 N after 20 on the two engines
 (`final-fix/march_gap_probe.log` of the run records of the Warp plan; equal on two runs)."""
 
 
+def _marches() -> dict[str, hs.Prescribed]:
+    """The marches of the reference boat that the two engines run.
+
+    - "form": a sway and a heave sine, a flap sine and a gust, 40 steps.
+    - "inside": 6 m/s with a leeway of 85 degrees and the aft yaw joint held at -0.35 rad
+      (64.9 degrees at the aft parts), 40 steps.
+    - "past": a leeway of 75 degrees and the yaw joint held at +0.35 rad (95.1 degrees at the
+      aft parts), `PAST_STEPS` steps. "past straight": the same leeway with no joint angle.
+    """
+    vessel, _, _ = _boat()
+    p = vessel.parts
+    past_s = (PAST_STEPS - 1) * 0.005
+    return {
+        "form": hs.Prescribed(
+            {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0),
+             FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
+            {p.flap_port.angle: hs.Sine(0.0, 0.1, 5.0)},
+            duration_s=39 * 0.005,
+            gust=hs.SineGust(amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0,
+                             along=(2.0, 0.0, 0.0), phase_rad=0.5),
+        ),
+        "inside": hs.Prescribed(_leeway(85.0), {p.yaw.angle: -0.35}, duration_s=39 * 0.005),
+        "past": hs.Prescribed(_leeway(75.0), {p.yaw.angle: 0.35}, duration_s=past_s),
+        "past straight": hs.Prescribed(_leeway(75.0), duration_s=past_s),
+    }
+
+
+@stored
+def _reference_values(name: str) -> dict[str, Any]:
+    """The fields of the result of the march `name` of `_marches` on the reference engine
+    (kept in the store of `tests/oracle.py`). A `Result` holds read-only mappings, which
+    `pickle` does not take: they are stored as dictionaries. `step_time_s` is 0: a wall time
+    is not a result of the reference (`pytest --oracle check` compares each field)."""
+    result = _reference_boat().prescribed(_marches()[name])
+    values = {field.name: getattr(result, field.name) for field in dataclasses.fields(result)}
+    values["step_time_s"] = 0.0
+    return {key: dict(value) if isinstance(value, Mapping) else value
+            for key, value in values.items()}
+
+
+def _reference_march(name: str) -> hs.Result:
+    """The result of the march `name` of `_marches` on the reference engine."""
+    return hs.Result(**_reference_values(name))
+
+
 @pytest.mark.gpu
 def test_a_march_past_90_degrees_has_the_flow_line_on_the_two_engines(gpu):
     # Design 19.29. The boat at 6 m/s with a leeway of 75 degrees and the aft yaw joint held
@@ -373,15 +415,15 @@ def test_a_march_past_90_degrees_has_the_flow_line_on_the_two_engines(gpu):
     # 80 steps), the solve converges, and the engines give no line of their own. The simulator
     # gives the line of `sim.validity` for each step; the run goes on (design 6, rule 13).
     vessel, _, _ = _boat()
-    duration = (PAST_STEPS - 1) * 0.005
-    case = hs.Prescribed(_leeway(75.0), {vessel.parts.yaw.angle: 0.35}, duration_s=duration)
-    straight = hs.Prescribed(_leeway(75.0), duration_s=duration)
-    for sim in (_device_boat(), _reference_boat()):
-        normal, far = sim.prescribed(straight), sim.prescribed(case)
-        assert far.time_s is not None and len(far.time_s) == PAST_STEPS, sim.engine
-        assert _largest_force(far, vessel) > 100.0 * _largest_force(normal, vessel), sim.engine
-        assert far.health == (f"steps 0 to {PAST_STEPS - 1}: {FLOW_LINE}",), sim.engine
-        assert normal.health == (), sim.engine
+    cases = _marches()
+    device = _device_boat()
+    runs = {"warp": (device.prescribed(cases["past straight"]), device.prescribed(cases["past"])),
+            "reference": (_reference_march("past straight"), _reference_march("past"))}
+    for engine, (normal, far) in runs.items():
+        assert far.time_s is not None and len(far.time_s) == PAST_STEPS, engine
+        assert _largest_force(far, vessel) > 100.0 * _largest_force(normal, vessel), engine
+        assert far.health == (f"steps 0 to {PAST_STEPS - 1}: {FLOW_LINE}",), engine
+        assert normal.health == (), engine
 
 
 @pytest.mark.gpu

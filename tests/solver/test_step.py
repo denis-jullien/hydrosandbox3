@@ -53,6 +53,7 @@ def test_the_tee_has_a_patch_and_the_wake_is_cut():
     assert 0 < rows < STEPS - 4
 
 
+@pytest.mark.reference_slow
 def test_a_march_in_two_parts_equals_one_march():
     nu = _nu(STEPS)
     whole = march(LAY, MarchInput(nu, ({},) * STEPS, None), SETTINGS)
@@ -98,6 +99,7 @@ def test_a_joint_angle_that_changes_at_the_cut_makes_the_inverse_again():
     assert not np.array_equal(kept.inverse, second.state.inverse)
 
 
+@pytest.mark.reference_slow
 def test_steps_one_by_one_equal_the_march():
     nu = _nu(STEPS)
     whole = march(LAY, MarchInput(nu, ({},) * STEPS, None), SETTINGS)

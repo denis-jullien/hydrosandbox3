@@ -15,6 +15,7 @@ import math
 import numpy as np
 import pytest
 from numpy.typing import NDArray
+from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
@@ -45,6 +46,7 @@ from hydrosandbox.solver.device.step import (
 )
 from hydrosandbox.solver.reference.march import (
     MarchInput,
+    MarchOutput,
     _stopped_ranges,  # ruling P3: the rule that `march_lines` copies
     march,
 )
@@ -349,17 +351,32 @@ def test_the_gust_kernel_is_the_twin_of_sine_gust(gpu):
     assert band_error(with_gust_middle - plain_middle, expected_middle) <= KERNEL_BAND
 
 
+FIELDS_STEPS = 150
+
+
+def _fields_inputs() -> tuple[np.ndarray, tuple[dict, ...]]:
+    """The boat at 6 m/s with a sway and a heave, `FIELDS_STEPS` steps, no joint angle."""
+    nu = np.tile([6.0, 0.5, 0.2, 0.0, 0.0, 0.0], (FIELDS_STEPS, 1))
+    return nu, tuple({} for _ in range(FIELDS_STEPS))
+
+
+@stored
+def _fields_reference() -> MarchOutput:
+    """The reference march of `_fields_inputs` (kept in the store of `tests/oracle.py`)."""
+    _, _, lay, settings = craft("boat")
+    nu, angles = _fields_inputs()
+    return march(lay, MarchInput(nu, angles, None), settings)
+
+
 @pytest.mark.gpu
 def test_the_fields_hold_the_live_rows_and_the_triangles_with_an_area(gpu):
     # The boat at 6 m/s with a sway and a heave: one patch triangle with an area (the reference
     # has one); the live wake rows of the reference, newest first (one row at the end may differ:
     # the cut in fp32, carried item 12). The circulation of the patch is compared on the scale of
     # the bound circulation.
-    _, _, lay, settings = craft("boat")
-    steps = 150
-    nu = np.tile([6.0, 0.5, 0.2, 0.0, 0.0, 0.0], (steps, 1))
-    angles = tuple({} for _ in range(steps))
-    reference = march(lay, MarchInput(nu, angles, None), settings)
+    _, _, lay, _ = craft("boat")
+    nu, angles = _fields_inputs()
+    reference = _fields_reference()
     device = boat_engine().march(nu, angles).fields
     assert len(reference.patch_gamma) == 1
     assert len(device.patch_gamma) == len(reference.patch_gamma)

@@ -6,7 +6,8 @@ form, 40 steps of two runs) and `tests/validation/test_device_runs.py` (the twel
 steps) use them.
 
 `RUNS` are the marches of `~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/proof.py`, made at
-the level of the engine: the layout and the settings of `cases.craft`, the arrays of `nu` and of
+the level of the engine (the reference march of a run is kept in the store of
+`tests/oracle.py`, design 19.30): the layout and the settings of `cases.craft`, the arrays of `nu` and of
 the angles as `Simulator.prescribed` makes them from the laws of the probe, 200 steps (each law
 of the probe is defined for 200 steps: a held value, a sine, a step, the samples of "stop and
 go" that hold their last value).
@@ -24,6 +25,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES, SineGust
@@ -148,9 +150,9 @@ def run_of(name: str, steps: int | None = None) -> Run:
     return run if steps is None else dataclasses.replace(run, steps=steps)
 
 
-@functools.cache
+@stored
 def reference_run(name: str, steps: int | None = None) -> MarchOutput:
-    """The reference march of `run_of(name, steps)` (one time for the session)."""
+    """The reference march of `run_of(name, steps)` (kept in the store of `tests/oracle.py`)."""
     run = run_of(name, steps)
     _, _, lay, _ = craft(run.craft)
     settings = settings_of(run)

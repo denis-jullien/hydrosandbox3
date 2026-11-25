@@ -24,7 +24,8 @@ pixi is the only package manager. Python is 3.14.
 
 ```bash
 pixi install
-pixi run test       # pytest; 3 min 27 s on an RTX 5060 Ti; needs a CUDA device
+pixi run test       # pytest; about 1 min 40 s on an RTX 5060 Ti (about 3 min 40 s after a
+                    # change of the reference solver, see below); needs a CUDA device
 pixi run test-cad   # the tests that open the real STEP file; about 120 s
 pixi run typecheck  # basedpyright
 pixi run lint       # ruff
@@ -33,14 +34,28 @@ pixi run lint       # ruff
 `pixi run test` does not run the slow CAD tests (marker `cad_slow`); `pixi run test-cad` runs
 them, with the other tests of `tests/cad/` and `tests/vessels/test_kitefoil.py`.
 
-443 of the 1,409 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
+444 of the 1,433 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
 they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
-tests (966 tests: 965 pass and 1 is skipped, measured with the device hidden by
+tests (989 tests: 988 pass and 1 is skipped, measured with the device hidden by
 `CUDA_VISIBLE_DEVICES=""`):
 
 ```bash
-pixi run pytest -m "not gpu and not cad_slow and not validation_slow"
+pixi run pytest -m "not gpu and not cad_slow and not validation_slow and not reference_slow"
 ```
+
+The fp64 reference solver is the oracle of the GPU tests, and a march of it costs seconds. The
+default suite keeps the results of these marches in the cache directory of pytest
+(`.pytest_cache/d/hs-oracle`, 44 MB, not in git; `tests/oracle.py`, design 19.30). A result is
+read only when no file that it can depend on changed: the package without the GPU engine, the
+saved craft and the helpers of the tests, `pixi.lock`. After such a change the next run computes
+the results again, with no command to give, and the last line of the run says how many
+results it read and computed. `pixi run test-oracle` (the default suite with
+`--oracle check`, about 3 min 40 s) computes each result and compares it with its file bit by
+bit: run it before a merge of a change of the reference solver. `pytest --oracle live` reads
+and writes no file, and `pytest --cache-clear` removes the files.
+The seven tests that march the reference for more than about 1 s have the marker
+`reference_slow` and run with `pixi run test-validation` (they need no GPU:
+`pixi run pytest -m reference_slow`).
 
 The tests that read back the files and write the PNG pictures need `pvpython` (ParaView) on the
 path. If it is not there, these tests are skipped.
@@ -541,7 +556,10 @@ What stage 2a is and is not:
 
 ## Validation
 
-`pixi run test-validation` runs the bands of stage 2a (marker `validation_slow`; design section
+`pixi run test-validation` (about 17 min) computes each reference result in the session
+(`--oracle live`; it does not read the store of the default suite). It runs the seven slow
+marches of the reference (marker `reference_slow`) and the bands of stage 2a (marker
+`validation_slow`; design section
 19.7, approved by Denis on 2026-11-21, as amended by sections 19.11 and 19.13 on 2026-11-22), and
 the three bands of record item 13 (design 19.23; they read the record, which takes an hour to
 make, so a change of the code that changes item 13 needs the item made again). A
