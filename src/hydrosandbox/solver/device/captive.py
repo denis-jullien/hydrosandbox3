@@ -85,8 +85,10 @@ the device: `test_captive.py`, `FAR`). The boat at 6 m/s with the aft yaw joint 
 rad it is in band up to a signed angle of 91.1 degrees and not at 95.1; with +0.2 rad in band at
 91.5 and not at 96.5; with -0.35 rad each leeway up to 89 degrees is in band. Past the limit the
 4 runs do not bring the residual into the band and the case gets the residual line; the
-reference does not solve that state either (ruling P25): at 95.1 degrees the largest part force
-of the two engines is the same to 4 digits (5.865e4 N). At the level of this engine a reverse
+reference gives the same wrong loads there (at 95.1 degrees the largest part force of the two
+engines is the same to 4 digits, 5.865e4 N). The simulator gives its own health line for a flow
+more than 90 degrees from the chord of a part, on the two engines (`sim.validity`, design
+19.29). At the level of this engine a reverse
 surge (120 and 180 degrees) does not converge (`captive_restart.log`); `hs.Captive` refuses a
 surge of 0 or less."""
 

@@ -352,7 +352,7 @@ class EngineMarch(NamedTuple):
 
 class EngineCaptive(NamedTuple):
     """Item 14: a captive case: the craft, the body velocities, the band (`"run"`: the run band
-    and the residual band; `"limit"`: a case of the limit of ruling P25, recorded with
+    and the residual band; `"limit"`: a case near or past 90 degrees (design 19.29), recorded with
     `engine_limit`), the angles (`angles(vessel.parts, layout)`), `past_servo`: True when an
     angle is outside the limits of its servo, which `Simulator.captive` refuses (such a case runs
     on the engine of the simulator, `engine_values`), and for a limit case `signed_deg`: the
@@ -468,14 +468,15 @@ ENGINE_BEAM_FLOW = (0.0, BOAT_SPEED_MS, 0.0, 0.0, 0.0, 0.0)
   settings of the case. `ENGINE_NO_CORE_RUN` has `wake_core` 0: outside the band by rulings P6
   and P13 (the reference says that this state is not valid).
 - `ENGINE_CAPTIVE`: the captive cases of `tests/solver/device/test_captive.py` (`CAPTIVE`;
-  band `"run"`), and the cases of the limit of ruling P25 (band `"limit"`): the boat at
+  band `"run"`), and the cases near and past 90 degrees (band `"limit"`): the boat at
   `BOAT_SPEED_MS` with the leeway (sway to port) and the aft yaw angle of `ENGINE_LIMIT_CASES`
-  (0.35 rad is the servo limit of the yaw joint). A captive case in which the flow is more than
-  about 90 degrees from the straight run of a part, with the joint angle of the part counted
-  with its sign, is not solved by either engine, and neither is a prescribed march (rulings P25
-  and P27; measured with this joint: in band at 91.5 degrees, not at 95.1). A limit case with a
-  signed angle (`EngineCaptive.signed_deg`) below `ENGINE_INSIDE_DEG` is inside the limit; above
-  `ENGINE_PAST_DEG` it is past the limit (`engine_limit`). The cases of `FAR` of that test file
+  (0.35 rad is the servo limit of the yaw joint). When the flow is more than 90 degrees from the
+  chord of a part, with its joint angle counted with its sign, the part is outside the lattice
+  model and the simulator gives the health line of `sim.validity` on the two engines (design
+  19.29). Measured with this joint: the engines agree in the bands at 91.5 degrees, not at
+  95.1. A limit case with a signed angle (`EngineCaptive.signed_deg`) below `ENGINE_INSIDE_DEG`
+  is inside the limit; above `ENGINE_PAST_DEG` it is past the limit (`engine_limit`).
+  The cases of `FAR` of that test file
   have a surge of 0, which `hs.Captive` refuses: they are not in the record.
 - For each case: the largest force (moment) difference of a part component over the largest
   part force (moment) magnitude of the reference, the largest relative residual of the solve,
@@ -1812,7 +1813,7 @@ def engine_settings() -> dict[str, Any]:
 
 def engine_limit(case: EngineCaptive, reference: dict[str, Any], device: dict[str, Any]
                  ) -> dict[str, Any]:
-    """Item 14: the values of a limit case (ruling P25) from `engine_values` on the two engines.
+    """Item 14: the values of a limit case (design 19.29) from `engine_values` on the two engines.
     `signed_deg`; for each engine the largest part force and moment magnitude (N, N m), the
     ratio of its largest force to `normal_force_n` (the largest part force of the reference at
     the same leeway with no joint angle), and its health lines; the residual and the solve runs
@@ -3460,7 +3461,7 @@ def _engine_band(case: dict[str, Any]) -> str:
     if case["band"] == "no_core":
         return "not asked (rulings P6, P13): " + ("holds" if holds else "outside")
     if case["band"] == "limit":
-        return "inside the limit (P25): " + ("holds" if holds else "FAILS")
+        return "the engines agree in the bands: " + ("yes" if holds else "NO")
     return "holds" if holds else "FAILS"
 
 
@@ -3475,7 +3476,7 @@ def _limit_row(name: str, case: dict[str, Any]) -> list[str]:
             _lines_cell(case["reference_health"]), _lines_cell(case["warp_health"]),
             f"{case['force']:.2e}" if inside else "not valid",
             f"{case['moment']:.2e}" if inside else "not valid",
-            _engine_band(case) if inside else "past the limit: not solved by either engine"]
+            _engine_band(case) if inside else "past 95 deg: the loads have no value"]
 
 
 def _engines_section(record: dict[str, Any]) -> list[str]:
@@ -3548,32 +3549,32 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          "A band fails for: " + ", ".join(failed) + ". The band is not changed and the code is "
          "not tuned."),
         "",
-        "### 14c. The limit of the straight wake (rulings P25 and P27)",
+        "### 14c. A flow near and past 90 deg from the chord of a part (design 19.29)",
         "",
-        ("A captive case or a prescribed march in which the flow is more than about 90 deg from "
-         "the straight run of a part, with the joint angle of the part counted with its sign, is "
-         "not solved by either engine. The record has captive cases only. The cases: the "
-         f"reference boat at {settings['limit_speed_ms']:g} m/s with a leeway (sway to port) and "
-         "the aft yaw joint at an angle (0.35 rad is its servo limit). The signed angle is the "
-         f"leeway plus the yaw angle. Below {settings['inside_deg']:g} deg a case is inside the "
-         f"limit: the two engines agree in the bands. Above {settings['past_deg']:g} deg a case "
-         f"is past the limit: the largest part force of the reference is {min(past):,.0f} to "
+        ("The wake of the lattice leaves the trailing edge. When the flow is more than 90 deg "
+         "from the chord of a part, with its joint angle counted with its sign, the part moves "
+         "trailing edge first and is outside the lattice model: the simulator gives the health "
+         "line \"flow from the trailing edge of <parts>: outside the lattice model\" on the two "
+         "engines, in a captive case and for each run of such steps of a march (design 19.29). "
+         "The record has captive cases only. The cases: the reference boat at "
+         f"{settings['limit_speed_ms']:g} m/s with a leeway (sway to port) and the aft yaw joint "
+         "at an angle (0.35 rad is its servo limit). The signed angle is the leeway plus the "
+         f"yaw angle, the angle at the aft parts. Below {settings['inside_deg']:g} deg the two "
+         f"engines still agree in the bands. Above {settings['past_deg']:g} deg the loads have "
+         f"no value: the largest part force of the reference is {min(past):,.0f} to "
          f"{max(past):,.0f} times the normal force in the cases below (the probe of the "
-         "controller, `controller/limit_probe.log` of the run records, gives up to 5.4e4 with "
-         "the yaw joint at +0.2 rad and a signed angle of 100.5 deg), and the reference gives no "
-         "health line; the GPU result has the solve-residual line after "
-         f"{settings['captive_solves']} runs of the solve (ruling P19). Past the limit the two "
-         "results are not valid, so the record gives no difference of them (\"not valid\"). "
-         "Normal force: the largest part force of the reference at the same leeway with no "
-         "joint angle; the ratios are the largest part force of each engine over it."),
+         "controller, `controller/limit_probe.log` of the run records of the Warp plan, gives "
+         "up to 5.4e4 with the yaw joint at +0.2 rad and a signed angle of 100.5 deg), and the "
+         "GPU result has the solve-residual line too, after "
+         f"{settings['captive_solves']} runs of the solve. The record gives no difference of "
+         "two such results (\"not valid\"). Normal force: the largest part force of the "
+         "reference at the same leeway with no joint angle; the ratios are the largest part "
+         "force of each engine over it."),
         "",
-        ("A prescribed march past the limit (not in the record; design 19.28, \"Limits\", from "
-         "the probes of the final review of the plan): the loads grow step by step (at 95.1 deg "
-         "the largest part force is 3.9e21 N after 80 steps) and neither engine gives a health "
-         "line, because the solve converges; the GPU engine gives a line only when the fp32 "
-         "values overflow and the march stops with a fault (at 100.1 and 105.1 deg, at steps 33 "
-         "and 38). The remedy, a health line or a refusal on the two engines, is a decision of "
-         "Denis."),
+        ("A prescribed march past 90 deg (not in the record; design 19.28, \"Limits\"): the "
+         "loads grow step by step (at 95.1 deg the largest part force is 3.9e21 N after 80 "
+         "steps), and a GPU march stops with a fault when its fp32 values overflow (at 100.1 "
+         "and 105.1 deg, at steps 33 and 38). Each such step has the line of the simulator."),
         "",
         *_table(("Case", "Signed angle (deg)", "Limit", "Largest force, reference (N)",
                  "Largest force, GPU (N)", "Normal force (N)", "Ratio, reference",

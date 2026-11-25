@@ -1,0 +1,167 @@
+"""The health line of a part that moves trailing edge first (design 19.29): the wake of the
+lattice leaves the trailing edge, so a strip whose trailing edge goes ahead of its leading edge
+is outside the model. The simulator makes the line for the two engines; these tests use the
+reference engine (no GPU)."""
+
+import math
+from functools import cache
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.sim.validity import ChordCheck, captive_line, march_lines
+
+FL = hs.flight
+SPEED_MS = 6.0
+YAW_RAD = 0.35
+
+
+def _boat():
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    return vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005)
+
+
+@cache
+def _sim() -> hs.Simulator:
+    vessel, mesh, config = _boat()
+    return hs.build(vessel, mesh, config, engine="reference")
+
+
+def _leeway(degrees: float) -> dict:
+    """The boat at `SPEED_MS` with a leeway of `degrees` (sway to port)."""
+    angle = math.radians(degrees)
+    return {FL.surge: SPEED_MS * math.cos(angle), FL.sway: -SPEED_MS * math.sin(angle)}
+
+
+def _nu(degrees: float) -> np.ndarray:
+    angle = math.radians(degrees)
+    return np.array([SPEED_MS * math.cos(angle), -SPEED_MS * math.sin(angle), 0, 0, 0, 0.0])
+
+
+def _flow_lines(result: hs.Result) -> list[str]:
+    return [line for line in result.health if "trailing edge" in line]
+
+
+def test_a_straight_run_has_no_part_that_moves_trailing_edge_first():
+    check = ChordCheck(_sim().layout)
+    assert check.parts(np.array([SPEED_MS, 0, 0, 0, 0, 0.0]), {}) == ()
+    assert check.parts(np.zeros(6), {}) == ()
+
+
+def test_a_reverse_run_names_each_lifting_part_in_layout_order():
+    sim = _sim()
+    check = ChordCheck(sim.layout)
+    assert check.parts(np.array([-1.0, 0, 0, 0, 0, 0.0]), {}) == sim.layout.part_names
+
+
+@pytest.mark.parametrize(("leeway_deg", "yaw_rad", "flagged"), [
+    (89.0, 0.0, False),
+    (85.0, -YAW_RAD, False),
+    (69.0, YAW_RAD, False),   # 89.05 degrees from the chord of the parts on the yaw joint
+    (71.0, YAW_RAD, True),    # 91.05 degrees
+    (85.0, YAW_RAD, True),
+])
+def test_the_joint_angle_counts_with_its_sign(leeway_deg, yaw_rad, flagged):
+    vessel, _, _ = _boat()
+    check = ChordCheck(_sim().layout)
+    parts = check.parts(_nu(leeway_deg), {vessel.parts.yaw.angle: yaw_rad})
+    assert bool(parts) is flagged
+    if flagged:
+        # Only parts on the yaw joint: the forward parts meet the flow at the leeway itself.
+        assert "front_foil" not in parts and "front_strut" not in parts
+
+
+def test_a_yaw_rate_with_no_speed_moves_the_starboard_side_trailing_edge_first():
+    # A pure yaw rate, bow to starboard (r > 0 about +z, down): a point at y > 0 goes astern
+    # (velocity -r y along x), a point at y < 0 goes ahead.
+    lay = _sim().layout
+    flags = ChordCheck(lay).strips(np.array([0, 0, 0, 0, 0, 1.0]), {})
+    y = lay.te_nodes.mean(axis=1)[:, 1]
+    assert np.any(y > 0.05) and np.any(y < -0.05)
+    assert np.all(flags[y > 0.05]) and not np.any(flags[y < -0.05])
+    other = ChordCheck(lay).strips(np.array([0, 0, 0, 0, 0, -1.0]), {})
+    assert np.all(other[y < -0.05]) and not np.any(other[y > 0.05])
+
+
+def test_each_strip_agrees_with_the_moved_arrays_of_the_layout():
+    # The same test from `Layout.geometry` (the arrays that the engines move): the chord from
+    # the leading corners of the first ring of the strip to its trailing-edge nodes, and the
+    # velocity of the trailing-edge middle, with joint angles, rates and all body velocities.
+    vessel, _, _ = _boat()
+    lay = _sim().layout
+    check = ChordCheck(lay)
+    first = np.array([np.flatnonzero((lay.ring_strip == s) & (lay.ring_chord_index == 0))[0]
+                      for s in range(len(lay.te_ring))])
+    random = np.random.default_rng(7)
+    seen = set()
+    for _ in range(40):
+        nu = random.normal(size=6) * np.array([3.0, 3.0, 1.0, 0.5, 0.5, 2.0])
+        angles = {vessel.parts.yaw.angle: float(random.uniform(-0.35, 0.35)),
+                  vessel.parts.rake.angle: float(random.uniform(-0.2, 0.2))}
+        moved = lay.geometry(angles)
+        trailing = moved.te_nodes.mean(axis=1)
+        chord = trailing - moved.corners[first, :2].mean(axis=1)
+        expected = np.einsum("si,si->s", nu[:3] + np.cross(nu[3:], trailing), chord) > 0.0
+        np.testing.assert_array_equal(check.strips(nu, angles), expected)
+        seen.update(expected.tolist())
+    assert seen == {True, False}
+
+
+def test_a_march_keeps_no_poses_after_it():
+    # One frame tree for each set of joint angles of a march, kept for that march only.
+    vessel, _, _ = _boat()
+    check = ChordCheck(_sim().layout)
+    nu = np.tile(np.array([SPEED_MS, 0, 0, 0, 0, 0.0]), (5, 1))
+    angles = [{vessel.parts.yaw.angle: 0.01 * n} for n in range(5)]
+    assert check.steps(nu, angles) == ((),) * 5
+    assert not any(isinstance(value, dict) for value in vars(check).values())
+
+
+def test_a_captive_case_past_90_degrees_has_the_line_and_names_the_parts():
+    vessel, _, _ = _boat()
+    result = _sim().captive(hs.Captive(_leeway(85.0), {vessel.parts.yaw.angle: YAW_RAD}))
+    lines = _flow_lines(result)
+    assert len(lines) == 1
+    assert lines[0].startswith("flow from the trailing edge of ")
+    assert lines[0].endswith(": outside the lattice model")
+    assert "rudder" in lines[0] and "elevator" in lines[0] and "front_foil" not in lines[0]
+
+
+def test_a_captive_case_inside_90_degrees_has_no_line():
+    vessel, _, _ = _boat()
+    sim = _sim()
+    assert _flow_lines(sim.captive(hs.Captive(_leeway(89.0)))) == []
+    other = hs.Captive(_leeway(85.0), {vessel.parts.yaw.angle: -YAW_RAD})
+    assert _flow_lines(sim.captive(other)) == []
+
+
+def test_a_march_gives_one_line_for_each_run_of_steps():
+    # The yaw joint steps from -0.35 rad to +0.35 rad between step 4 and step 5 of 8 at a
+    # leeway of 85 degrees: the first steps are inside 90 degrees, the last steps are past it.
+    vessel, _, config = _boat()
+    steps = 8
+    yaw = hs.Step(-YAW_RAD, YAW_RAD, 4.5 * config.dt_s)
+    case = hs.Prescribed(_leeway(85.0), {vessel.parts.yaw.angle: yaw},
+                         duration_s=(steps - 1) * config.dt_s)
+    result = _sim().prescribed(case)
+    assert result.time_s is not None and len(result.time_s) == steps
+    lines = _flow_lines(result)
+    assert len(lines) == 1
+    assert lines[0].startswith("steps 5 to 7: flow from the trailing edge of ")
+    assert lines[0].endswith(": outside the lattice model")
+    assert "rudder" in lines[0] and "elevator" in lines[0]
+
+
+def test_the_lines_of_a_march_follow_the_runs_of_equal_parts():
+    assert march_lines([(), (), ()]) == ()
+    assert march_lines([(), ("a",), ("a",), (), ("a", "b"), ("a", "b"), ("a",)]) == (
+        "steps 1 to 2: flow from the trailing edge of a: outside the lattice model",
+        "steps 4 to 5: flow from the trailing edge of a, b: outside the lattice model",
+        "step 6: flow from the trailing edge of a: outside the lattice model",
+    )
+    assert captive_line(()) == ()
+    assert captive_line(("a", "b")) == (
+        "flow from the trailing edge of a, b: outside the lattice model",)

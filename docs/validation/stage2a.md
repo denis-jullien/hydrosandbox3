@@ -590,23 +590,23 @@ Design 19.27 ("Bands", "Record"). Each case runs through `hs.build` with the eng
 
 Each band holds for each march and captive case that asks it.
 
-### 14c. The limit of the straight wake (rulings P25 and P27)
+### 14c. A flow near and past 90 deg from the chord of a part (design 19.29)
 
-A captive case or a prescribed march in which the flow is more than about 90 deg from the straight run of a part, with the joint angle of the part counted with its sign, is not solved by either engine. The record has captive cases only. The cases: the reference boat at 6 m/s with a leeway (sway to port) and the aft yaw joint at an angle (0.35 rad is its servo limit). The signed angle is the leeway plus the yaw angle. Below 91.5 deg a case is inside the limit: the two engines agree in the bands. Above 95 deg a case is past the limit: the largest part force of the reference is 16 to 2,200 times the normal force in the cases below (the probe of the controller, `controller/limit_probe.log` of the run records, gives up to 5.4e4 with the yaw joint at +0.2 rad and a signed angle of 100.5 deg), and the reference gives no health line; the GPU result has the solve-residual line after 4 runs of the solve (ruling P19). Past the limit the two results are not valid, so the record gives no difference of them ("not valid"). Normal force: the largest part force of the reference at the same leeway with no joint angle; the ratios are the largest part force of each engine over it.
+The wake of the lattice leaves the trailing edge. When the flow is more than 90 deg from the chord of a part, with its joint angle counted with its sign, the part moves trailing edge first and is outside the lattice model: the simulator gives the health line "flow from the trailing edge of <parts>: outside the lattice model" on the two engines, in a captive case and for each run of such steps of a march (design 19.29). The record has captive cases only. The cases: the reference boat at 6 m/s with a leeway (sway to port) and the aft yaw joint at an angle (0.35 rad is its servo limit). The signed angle is the leeway plus the yaw angle, the angle at the aft parts. Below 91.5 deg the two engines still agree in the bands. Above 95 deg the loads have no value: the largest part force of the reference is 16 to 2,200 times the normal force in the cases below (the probe of the controller, `controller/limit_probe.log` of the run records of the Warp plan, gives up to 5.4e4 with the yaw joint at +0.2 rad and a signed angle of 100.5 deg), and the GPU result has the solve-residual line too, after 4 runs of the solve. The record gives no difference of two such results ("not valid"). Normal force: the largest part force of the reference at the same leeway with no joint angle; the ratios are the largest part force of each engine over it.
 
-A prescribed march past the limit (not in the record; design 19.28, "Limits", from the probes of the final review of the plan): the loads grow step by step (at 95.1 deg the largest part force is 3.9e21 N after 80 steps) and neither engine gives a health line, because the solve converges; the GPU engine gives a line only when the fp32 values overflow and the march stops with a fault (at 100.1 and 105.1 deg, at steps 33 and 38). The remedy, a health line or a refusal on the two engines, is a decision of Denis.
+A prescribed march past 90 deg (not in the record; design 19.28, "Limits"): the loads grow step by step (at 95.1 deg the largest part force is 3.9e21 N after 80 steps), and a GPU march stops with a fault when its fp32 values overflow (at 100.1 and 105.1 deg, at steps 33 and 38). Each such step has the line of the simulator.
 
 | Case | Signed angle (deg) | Limit | Largest force, reference (N) | Largest force, GPU (N) | Normal force (N) | Ratio, reference | Ratio, GPU | Largest moment, reference (N m) | Largest moment, GPU (N m) | Residual | Solve runs | Reference lines | GPU lines | Force | Moment | Result |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| leeway 70 deg yaw +0.35 rad | 90.1 | inside | 3561 | 3561 | 3553 | 1 | 1 | 1879 | 1879 | 4.84e-07 | 2 | none | none | 5.99e-07 | 9.59e-07 | inside the limit (P25): holds |
-| leeway 71 deg yaw +0.35 rad | 91.1 | inside | 3584 | 3584 | 3577 | 1 | 1 | 1850 | 1850 | 8.55e-07 | 2 | none | none | 7.83e-07 | 1.50e-06 | inside the limit (P25): holds |
-| leeway 75 deg yaw +0.35 rad | 95.1 | past | 5.865e+04 | 5.865e+04 | 3664 | 16 | 16 | 3.792e+04 | 3.791e+04 | 8.66e-05 | 4 | none | `solve residual 8.7e-05 above 1e-05` | not valid | not valid | past the limit: not solved by either engine |
-| leeway 75 deg yaw -0.35 rad | 54.9 | inside | 3651 | 3651 | 3664 | 0.996 | 0.996 | 1182 | 1182 | 6.99e-06 | 1 | none | none | 1.09e-06 | 2.47e-06 | inside the limit (P25): holds |
-| leeway 80 deg yaw +0.35 rad | 100.1 | past | 1.276e+06 | 9.205e+05 | 3736 | 341 | 246 | 1.135e+06 | 7.499e+05 | 2.25e+00 | 4 | none | `solve residual 2.3e+00 above 1e-05` | not valid | not valid | past the limit: not solved by either engine |
-| leeway 80 deg yaw -0.35 rad | 59.9 | inside | 3724 | 3724 | 3736 | 0.997 | 0.997 | 1136 | 1136 | 7.40e-06 | 1 | none | none | 9.86e-07 | 1.40e-06 | inside the limit (P25): holds |
-| leeway 85 deg no joint angle | 85.0 | inside | 3766 | 3766 | 3766 | 1 | 1 | 1316 | 1316 | 5.00e-07 | 2 | none | none | 5.88e-07 | 1.15e-06 | inside the limit (P25): holds |
-| leeway 85 deg yaw +0.35 rad | 105.1 | past | 8.346e+06 | 3.764e+06 | 3766 | 2.22e+03 | 999 | 7.47e+06 | 3.853e+06 | 9.95e+01 | 4 | none | `solve residual 1.0e+02 above 1e-05` | not valid | not valid | past the limit: not solved by either engine |
-| leeway 85 deg yaw -0.35 rad | 64.9 | inside | 3756 | 3756 | 3766 | 0.997 | 0.997 | 1072 | 1072 | 4.29e-07 | 2 | none | none | 4.48e-07 | 5.76e-07 | inside the limit (P25): holds |
+| leeway 70 deg yaw +0.35 rad | 90.1 | inside | 3561 | 3561 | 3553 | 1 | 1 | 1879 | 1879 | 4.84e-07 | 2 | `flow from the trailing edge of elevator, rudder: outside the lattice model` | `flow from the trailing edge of elevator, rudder: outside the lattice model` | 5.99e-07 | 9.59e-07 | the engines agree in the bands: yes |
+| leeway 71 deg yaw +0.35 rad | 91.1 | inside | 3584 | 3584 | 3577 | 1 | 1 | 1850 | 1850 | 8.55e-07 | 2 | `flow from the trailing edge of elevator, rudder: outside the lattice model` | `flow from the trailing edge of elevator, rudder: outside the lattice model` | 7.83e-07 | 1.50e-06 | the engines agree in the bands: yes |
+| leeway 75 deg yaw +0.35 rad | 95.1 | past | 5.865e+04 | 5.865e+04 | 3664 | 16 | 16 | 3.792e+04 | 3.791e+04 | 8.66e-05 | 4 | `flow from the trailing edge of elevator, rudder: outside the lattice model` | `solve residual 8.7e-05 above 1e-05`; `flow from the trailing edge of elevator, rudder: outside the lattice model` | not valid | not valid | past 95 deg: the loads have no value |
+| leeway 75 deg yaw -0.35 rad | 54.9 | inside | 3651 | 3651 | 3664 | 0.996 | 0.996 | 1182 | 1182 | 6.99e-06 | 1 | none | none | 1.09e-06 | 2.47e-06 | the engines agree in the bands: yes |
+| leeway 80 deg yaw +0.35 rad | 100.1 | past | 1.276e+06 | 9.205e+05 | 3736 | 341 | 246 | 1.135e+06 | 7.499e+05 | 2.25e+00 | 4 | `flow from the trailing edge of elevator, rudder: outside the lattice model` | `solve residual 2.3e+00 above 1e-05`; `flow from the trailing edge of elevator, rudder: outside the lattice model` | not valid | not valid | past 95 deg: the loads have no value |
+| leeway 80 deg yaw -0.35 rad | 59.9 | inside | 3724 | 3724 | 3736 | 0.997 | 0.997 | 1136 | 1136 | 7.40e-06 | 1 | none | none | 9.86e-07 | 1.40e-06 | the engines agree in the bands: yes |
+| leeway 85 deg no joint angle | 85.0 | inside | 3766 | 3766 | 3766 | 1 | 1 | 1316 | 1316 | 5.00e-07 | 2 | none | none | 5.88e-07 | 1.15e-06 | the engines agree in the bands: yes |
+| leeway 85 deg yaw +0.35 rad | 105.1 | past | 8.346e+06 | 3.764e+06 | 3766 | 2.22e+03 | 999 | 7.47e+06 | 3.853e+06 | 9.95e+01 | 4 | `flow from the trailing edge of elevator, rudder: outside the lattice model` | `solve residual 1.0e+02 above 1e-05`; `flow from the trailing edge of elevator, rudder: outside the lattice model` | not valid | not valid | past 95 deg: the loads have no value |
+| leeway 85 deg yaw -0.35 rad | 64.9 | inside | 3756 | 3756 | 3766 | 0.997 | 0.997 | 1072 | 1072 | 4.29e-07 | 2 | none | none | 4.48e-07 | 5.76e-07 | the engines agree in the bands: yes |
 
 ### 14d. The test solve of a GPU build
 
@@ -624,34 +624,34 @@ A prescribed march past the limit (not in the record; design 19.28, "Limits", fr
 
 ### 14e. The flow-step time on the GPU
 
-Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11376 MiB, utilization.gpu 0 %, after them memory.free 11373 MiB, utilization.gpu 55 %; load average (1 min) 16.1 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, the default `hs.Lattice`; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
+Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11380 MiB, utilization.gpu 0 %, after them memory.free 10661 MiB, utilization.gpu 55 %; load average (1 min) 13.0 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, the default `hs.Lattice`; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
 
 | Craft | Surge (m/s) | Step p50 | Step p99 | Step mean | Health |
 |---|---|---|---|---|---|
-| boat | 4 | 1.382 | 1.412 | 1.383 | none |
-| boat | 6 | 1.388 | 1.419 | 1.389 | none |
-| boat | 10 | 1.402 | 1.438 | 1.403 | none |
-| minipoc | 4 | 2.303 | 2.408 | 2.306 | 1069 steps: `wake buffer full (130 rows), the oldest row is dropped` |
-| minipoc | 6 | 2.324 | 2.392 | 2.326 | none |
-| minipoc | 10 | 2.338 | 2.412 | 2.340 | none |
+| boat | 4 | 1.381 | 1.408 | 1.382 | none |
+| boat | 6 | 1.381 | 1.490 | 1.385 | none |
+| boat | 10 | 1.410 | 1.448 | 1.411 | none |
+| minipoc | 4 | 2.300 | 2.530 | 2.306 | 1069 steps: `wake buffer full (130 rows), the oldest row is dropped` |
+| minipoc | 6 | 2.329 | 2.471 | 2.338 | none |
+| minipoc | 10 | 2.336 | 2.408 | 2.339 | none |
 
 Each phase column is the median of 300 launches of one phase alone, in its own graph, with a device synchronisation, on the state after 600 steps with the inputs of the next step (ms). "matrix" has the columns of the junction patch, "loads" the rate of the circulation, "commit" the fault flag and the packed output. "sum" is the sum of the eight phases; "graph" is the graph of the whole step. The host part of a step: "write inputs" (`write_inputs`: the poses of one step from the frame tree in fp64 and nine copies to the device), "poses" (the frame tree alone), "read output" (one copy from the device).
 
 | Craft | Surge (m/s) | geometry | patch | wake | matrix | right side | solve | loads | commit | sum | graph | write inputs | poses | read output |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| boat | 4 | 0.014 | 0.013 | 0.041 | 0.015 | 0.137 | 0.338 | 0.301 | 0.018 | 0.875 | 0.834 | 0.481 | 0.306 | 0.025 |
-| boat | 6 | 0.014 | 0.013 | 0.038 | 0.015 | 0.141 | 0.338 | 0.300 | 0.018 | 0.877 | 0.836 | 0.484 | 0.306 | 0.025 |
-| boat | 10 | 0.013 | 0.013 | 0.036 | 0.014 | 0.140 | 0.338 | 0.324 | 0.018 | 0.897 | 0.856 | 0.483 | 0.305 | 0.025 |
-| minipoc | 4 | 0.014 | 0.015 | 0.051 | 0.016 | 0.305 | 0.350 | 0.758 | 0.024 | 1.533 | 1.495 | 0.742 | 0.551 | 0.025 |
-| minipoc | 6 | 0.014 | 0.015 | 0.051 | 0.016 | 0.315 | 0.350 | 0.767 | 0.024 | 1.551 | 1.514 | 0.736 | 0.548 | 0.026 |
-| minipoc | 10 | 0.014 | 0.015 | 0.052 | 0.016 | 0.323 | 0.350 | 0.775 | 0.024 | 1.568 | 1.528 | 0.736 | 0.545 | 0.026 |
+| boat | 4 | 0.014 | 0.013 | 0.040 | 0.015 | 0.137 | 0.338 | 0.302 | 0.018 | 0.877 | 0.838 | 0.493 | 0.313 | 0.025 |
+| boat | 6 | 0.014 | 0.013 | 0.038 | 0.015 | 0.142 | 0.338 | 0.301 | 0.018 | 0.879 | 0.836 | 0.499 | 0.314 | 0.026 |
+| boat | 10 | 0.014 | 0.013 | 0.036 | 0.014 | 0.140 | 0.338 | 0.324 | 0.018 | 0.898 | 0.856 | 0.496 | 0.310 | 0.025 |
+| minipoc | 4 | 0.013 | 0.014 | 0.051 | 0.015 | 0.307 | 0.352 | 0.762 | 0.024 | 1.536 | 1.500 | 0.736 | 0.552 | 0.025 |
+| minipoc | 6 | 0.014 | 0.015 | 0.051 | 0.016 | 0.317 | 0.352 | 0.771 | 0.024 | 1.559 | 1.519 | 0.774 | 0.578 | 0.026 |
+| minipoc | 10 | 0.014 | 0.015 | 0.052 | 0.016 | 0.325 | 0.351 | 0.779 | 0.024 | 1.575 | 1.536 | 0.734 | 0.544 | 0.026 |
 
 A captive solve (`DeviceEngine.captive`, the whole call with the reads of the output and the fields; the median of 300 calls) with 1 run of the solve (surge 6, sway 0.5, heave 0.2 m/s) and with 2 runs (a beam flow of 6 m/s at the level of the engine: `hs.Captive` refuses a surge of 0), and a build (`hs.build`, the median of 5 builds after one; a GPU build solves the test case on the two engines) (ms):
 
 | Craft | Captive, 1 run | Captive, 2 runs | Build, warp | Build, reference |
 |---|---|---|---|---|
-| boat | 1.239 | 1.744 | 128.9 | 13.2 |
-| minipoc | 1.552 | 2.084 | 335.0 | 102.0 |
+| boat | 1.232 | 1.734 | 210.2 | 13.1 |
+| minipoc | 1.534 | 2.080 | 325.3 | 100.4 |
 
 ## What the record says about the working resolution
 

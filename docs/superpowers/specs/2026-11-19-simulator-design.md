@@ -4616,3 +4616,80 @@ what is open; no change in this branch).
     difference of the loads at a welded strut foot with no core or a small core (3.5e-7 on the
     boat where the part loads differ by 1.7e-3; the limits above). A test solve on the loads is
     not taken (a decision of Denis).
+
+### 19.29 A part that moves trailing edge first: a health line (2026-11-25)
+
+Purpose: 19.28 ("Limits") left one state with no line: a flow more than about 90 degrees from a
+part. Words of Denis on it: "90 flow it's normal we don't get something right no ? way past
+lifting surfaces validity?", then "yes" to a health line at the limit of the model itself. So
+this section does not make that state right. It makes it said.
+
+**The rule.** For each strip of a lifting part, at each captive case and each step of a march:
+the chord (from the middle of the leading corners of its first ring, a quarter of a panel aft
+of the leading edge, to the middle of its trailing-edge nodes, moved by the joint angles) and
+the velocity of the middle of its trailing edge from the body velocities. When that velocity
+has a positive component along the chord, the trailing edge goes ahead of the leading edge:
+the flow is more than 90 degrees from the chord. The result then has
+the line `flow from the trailing edge of <parts>: outside the lattice model`; a march has one
+line `steps <first> to <last>: ...` for each run of steps with the same parts. The run goes on
+(section 6, rule 13).
+
+**Why 90 degrees, and what it is not.** The lattice sheds its wake from the trailing edge with
+the steady Kutta condition. `walree1999` (wake model) takes the criteria of `katz1991` for that
+condition; two of them: the angle of attack does not exceed the stall angle, and the velocity
+normal to the surface at the trailing edge is small against the speed of advance. The 90
+degrees of this rule
+is not one of these criteria and is not a measured threshold: it is the point where the edge
+that sheds the wake is no longer the downstream edge. The model is not valid long before
+(stall). A line for an incidence past stall needs a stall angle for each section: it comes with
+the section tables of stage 3 and is not in this section. **Gap until then:** between stall and
+90 degrees a result has no line.
+
+**Where.** `hydrosandbox.sim.validity` (`ChordCheck`, `captive_line`, `march_lines`), called by
+`Simulator.captive` and `Simulator.prescribed`. The check is on the host in fp64 and is the same
+for the two engines: no file of `solver/reference` or `solver/device` changes. Order of the
+health: the lines of the engine, the rotation-rate line of a captive case, this line, the line
+of `junction_without_core`, the fp32 line. Not counted: the rate of a joint, a flap angle, a
+gust. No tolerance: at 90 degrees exactly the sign of a round-off decides. The chord of the
+rule differs from the line of the true leading edge to the trailing edge by up to 0.7 degrees
+on a cambered section (the review of this change: 0.5 degrees on the boat front foil).
+
+**What follows from the rule (each one measured or tested).**
+
+- The reference boat at 6 m/s with the aft yaw joint at +0.35 rad: no line at a leeway of 69
+  degrees (89.05 degrees at the aft parts), the line for the elevator and the rudder at 71
+  degrees (91.05). No line with -0.35 rad at a leeway of 85 degrees, and none with no joint
+  angle at 89 degrees (`tests/sim/test_validity.py`). Each bad case of 19.28 is above 90
+  degrees (a march from 92.1 degrees, a captive case from 95.1), so each one has the line.
+- The cases at 90.1 and 91.1 degrees of record item 14c are in the bands and have the line:
+  the line says "outside the model", not "wrong numbers".
+- A step with no forward speed and another body velocity can have the line: in the march "boat
+  stop and go" of the proof probe of 19.25, steps 7 to 20 have `no forward motion, no wake
+  shed` and now also the line for the front foil. This is the one difference of the 24 cases
+  of that probe on the reference engine (334 fields, 1 different: that health).
+- With no forward speed each strip is within about 1 degree of 90 degrees, so the parts in the
+  line follow the sign of a small angle: in a heave at no speed the line names the front foil
+  for one sign of the heave and the front strut for the other, and a heave sine of 200 steps
+  gives 11 lines (the review of this change, `review/probe3.py` and `probe4.py` in
+  `~/claude-scratch/2026-11-25/trailing-edge-line/`). The line is true there, the list of
+  parts has no meaning, and the engine line `no forward motion, no wake shed` is on the same
+  steps. With a surge of 0.01 m/s there is no line. To leave the line out of the steps with no
+  forward motion is not taken (a decision of Denis).
+- The cost is one frame tree for each new set of joint angles. Measured on the host for a
+  march of 200 steps (reference engine build, 2026-11-25, machine under load): with held
+  joints 0.05 ms a step (boat) and 0.03 ms (MiniPOC); with each joint in motion 0.38 ms (boat)
+  and 0.62 ms (MiniPOC), against a GPU flow step of 1.39 and 2.32 ms (19.28). It is outside
+  the step time of a result. The real-time loop of stage 2c has the poses of the step already
+  and must use them, not make them a second time.
+
+**Changed with it.** The two tests of `tests/sim/test_engine.py` that recorded "no line" as a
+known gap now assert the line on the two engines. The limit cases of record item 14 were made
+again (their health has the line; items 1 to 13 and the band values of item 14 do not change).
+The texts of the README, of `sim/simulator.py` and of `solver/device/captive.py` say the line
+in place of "not solved by either engine, no line". Three of the text defects that the last
+re-review of the Warp plan left (`final-rereview.md` of its run records: m1, m3 and the range
+"15 to 5e4") are gone with these sentences; the column label and "4e31 times" of 19.28 stay.
+
+**Not done.** No refusal of such a case. No line between stall and 90 degrees (above). No line
+for a small `wake_core` above 0 at a welded strut foot, and no test solve of the build on the
+loads (19.28, "Limits"): they wait for a decision of Denis.

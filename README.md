@@ -93,17 +93,17 @@ of the GPU engine is within 1e-4 of the largest part load of the reference (for 
 `wake_core` at a welded strut foot, see the limits below). A GPU build solves one test case on
 the two engines: `sim.fp32_difference`, the difference of the circulation.
 
-Neither engine solves a captive case or a prescribed march in which the flow is more than about 90
-degrees from the straight run of a part, with the joint angle of the part counted with its sign.
-Measured on the reference boat at 6 m/s with the aft yaw joint only (design 19.28, "Limits"). A
-captive case is in band at 91.5 degrees and not at 95.1: the loads of the reference are then far too
-large, with no health line, and the GPU result has the line `solve residual ... above 1e-05`. A
-march is in band up to 90.1 degrees; at 91.1 and 92.1 degrees the engines differ by 2.2e-4 and
-3.0e-4, and from about 93 degrees the loads grow step by step (at 95.1 degrees the largest part
-force is 3.9e21 N after 80 steps, against about 3.7e3 N with no joint angle). Neither engine gives a
-health line for such a march: on the GPU engine a line comes only when the fp32 values overflow and
-the march stops with a fault (at 100.1 and 105.1 degrees). A health line or a refusal for this state
-is a decision of Denis.
+A part that moves trailing edge first is outside the lattice model: the wake of the lattice
+leaves the trailing edge, so the model does not hold when the flow is more than 90 degrees from
+the chord of a part (with its joint angles counted). The result then has the health line `flow
+from the trailing edge of <parts>: outside the lattice model`, in a captive case and for each
+run of such steps of a march, on the two engines (design 19.29). The run goes on. The loads
+have no value in that state. Measured on the reference boat at 6 m/s with the aft yaw joint at
++0.35 rad (design 19.28, "Limits"): a captive case at 95 to 105 degrees gives loads 16 to 2,200
+times those with no joint angle on the reference, and the loads of a march grow step by step
+from about 93 degrees (at 95.1 degrees the largest part force is 3.9e21 N after 80 steps,
+against about 3.7e3 N). The stall angle, which
+comes far before 90 degrees, has no line yet: it needs the section tables of stage 3.
 
 Record item 14 (`docs/validation/stage2a.md`, section 14; design 19.28) compares the two engines
 on the 12 marches (200 steps) and the 10 captive cases of the bands. With the wake core the
@@ -117,16 +117,18 @@ part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two
   run band at 0.003 on the T (5.6e-4) and at 0.001 on the boat (3.1e-4). `sim.fp32_difference`
   does not show it: it is of the circulation of the test solve (3.5e-7 on the boat while the
   part loads differ by 1.7e-3).
-- The limit of the straight run above (9 captive cases in the record): the boat at 6 m/s, sway
-  to port, the yaw joint at +0.35 rad. At a leeway of 71 degrees (signed angle 91 degrees) the
-  engines agree. At 75 to 85 degrees (95 to 105 degrees) the largest part force of the
-  reference is 16 to 2,200 times that with no joint angle, with no line; the GPU result has the
-  residual line. (The probe of the controller gives up to 5.4e4 times with the yaw joint at
-  +0.2 rad and a signed angle of 100.5 degrees.) With the yaw joint at -0.35 rad each leeway to
-  85 degrees is in band. The record has no march of the limit; its numbers are in design 19.28.
+- A flow more than 90 degrees from the chord of a part (above; 9 captive cases in the record):
+  the boat at 6 m/s, sway to port, the yaw joint at +0.35 rad. At a leeway of 70 and 71
+  degrees (90.1 and 91.1 degrees at the aft parts) the engines agree and the result has the
+  line of the simulator. At 75 to 85 degrees (95 to 105 degrees) the largest part force of the
+  reference is 16 to 2,200 times that with no joint angle (the GPU engine: 16 to 1,000 times);
+  the result has the same line, and the GPU result has the residual line too. (A probe with
+  the yaw joint at +0.2 rad gives up to 5.4e4 times at 100.5 degrees.) With the yaw joint at
+  -0.35 rad each leeway to 85 degrees is in band with no line. The numbers of a march are in
+  design 19.28.
 
-A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image) takes 1.39 ms
-for the boat and 2.32 ms for the MiniPOC at 6 m/s (p50; p99 1.42 and 2.39 ms). This is the time
+A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image) takes 1.38 ms
+for the boat and 2.33 ms for the MiniPOC at 6 m/s (p50; p99 1.49 and 2.47 ms). This is the time
 of the real-time engine, with no pass value: the 4 ms of design 19.1 is for the step with the
 particle wake and the image.
 

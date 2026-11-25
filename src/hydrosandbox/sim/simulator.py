@@ -38,17 +38,20 @@ is its fp32 twin, within the bands of design 19.27.
   buffer, the junction patch) come first, then the lines of the simulator. The build solves one
   test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of
   the kernels each result gets `FP32_LINE` as its last line.
-- The limit of the straight run (rulings P25 and P27 of plan 2026-11-24-stage2b-warp-engine): a
-  captive case or a prescribed march in which the flow is more than about 90 degrees from the
-  straight run of a part, with the joint angle of the part counted with its sign, is not solved
-  by either engine. Measured on the reference boat at 6 m/s with the aft yaw joint only (design
-  19.28, "Limits"). A captive case is in band at 91.5 degrees and not at 95.1: the loads of the
-  reference are then 16 to 2,200 times those with no joint angle and the reference gives no
-  health line; the GPU result has the line `"solve residual ... above 1e-05"`. A march is in band
-  up to 90.1 degrees; at 91.1 and 92.1 degrees the engines differ by 2.2e-4 and 3.0e-4, and from
-  about 93 degrees the loads grow step by step (3.9e21 N after 80 steps at 95.1 degrees). Neither
-  engine gives a line for such a march: the solve converges, and the GPU engine gives a line
-  only when the fp32 values overflow and the march stops with a fault.
+- A part that moves trailing edge first (design 19.29, `sim.validity`): when the trailing edge
+  of a strip goes ahead of its leading edge, the flow is more than 90 degrees from the chord,
+  with the joint angles counted, and the lattice model does not hold (its wake leaves the
+  trailing edge). The result of a captive case then has the health line `"flow from the
+  trailing edge of <parts>: outside the lattice model"`, and a march has it for each run of
+  such steps, on the two engines. The run goes on (design section 6, rule 13). Measured on the
+  reference boat at 6 m/s with the aft yaw joint at +0.35 rad (design 19.28, "Limits"): near
+  90 degrees the loads are still the normal ones (a captive case to 91.5 degrees, a march to
+  91.1). At 95 to 105 degrees a captive case gives loads 16 to 2,200 times those with no joint
+  angle on the reference. A march is steady at 6.5 times the normal load at 92.1 degrees, and
+  from about 93 degrees its loads grow step by step (3.9e21 N after 80 steps at 95.1
+  degrees). Two lines of the GPU engine can come with it: the solve of a captive
+  case does not converge there (`"solve residual ... above 1e-05"`), and a march stops with
+  a fault when its fp32 values overflow.
 - The wake core near 0 (rulings P6 and P13): at a welded strut foot the two engines differ above
   the run band with `wake_core` 0 (the line of `junction_without_core`) and also with a small
   core above 0 and no line (measured: in band at 0.01 and above; 5.6e-4 at 0.003 on the T ahead
@@ -78,6 +81,7 @@ from hydrosandbox.errors import LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
+from hydrosandbox.sim.validity import ChordCheck, captive_line, march_lines
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import solve_steady
@@ -271,11 +275,9 @@ def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *,
     decision 1): `"warp"` (the default) runs the cases on the GPU in fp32, on the CUDA device
     `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64 NumPy reference
     on the host (the test oracle; no GPU). A GPU build solves one test case on the two engines
-    (`Simulator.fp32_difference`). Neither engine solves a captive case or a prescribed march in
-    which the flow is more than about 90 degrees from the straight run of a part, with the joint
-    angle of the part counted with its sign (module docstring): the reference gives loads far
-    too large with no health line; in a captive case the GPU engine has the line `"solve
-    residual ... above 1e-05"`, in a march it has no line until the fp32 values overflow.
+    (`Simulator.fp32_difference`). A captive case or a march in which a part moves trailing edge
+    first (the flow more than 90 degrees from its chord) is outside the lattice model: the
+    result has the health line of `sim.validity` on the two engines (module docstring).
 
     Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
     `config` of another type, an `engine` that is not `"warp"` or `"reference"`, a `device`
@@ -361,6 +363,7 @@ class Simulator:
         lay = self._layout
         span_m = largest_span_m(lay)
         self._junction_health = junction_without_core(mesh, config)
+        self._chord_check = ChordCheck(lay)
         # The limits of a servo bound its angle only: a joint or a flap that another signal of
         # the servo drives (for example `servo.rate`) has no limits to check.
         self._limits: dict[Signal, tuple[float, float]] = {}
@@ -442,12 +445,13 @@ class Simulator:
         `Captive` case with no angles. A rotation rate gives the health line
         `"captive: rotation rate with a straight wake"`, and `wake_core` 0 with a junction the line
         of `junction_without_core`. There is no health line from the force check (design 19.21;
-        `force_check_differences` is a diagnostic for the record only). Neither engine solves a
-        case in which the flow is more than about 90 degrees from the straight run of a part,
-        with the joint angle of the part counted with its sign (rulings P25 and P27; measured on
-        the reference boat with the aft yaw joint: in band at 91.5 degrees, not at 95.1). The
-        loads of the reference are then 16 to 2,200 times those with no joint angle, with no
-        health line; the GPU result has the line `"solve residual ... above 1e-05"`."""
+        `force_check_differences` is a diagnostic for the record only). A part that moves trailing
+        edge first (the flow more than 90 degrees from its chord, with the joint angles
+        counted) gives the line `"flow from the trailing edge of <parts>: outside the lattice
+        model"` (`sim.validity`, design 19.29; module docstring): the loads have no value
+        then (measured on the reference boat with the yaw joint at +0.35 rad, at 95 to 105
+        degrees: 16 to 2,200 times those of a normal case on the reference), and the GPU
+        result has the line `"solve residual ... above 1e-05"` too."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
@@ -456,18 +460,21 @@ class Simulator:
         )
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
         lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
+        lines += captive_line(self._chord_check.parts(nu, angles))
         return self._result(case, self._engine.captive(nu, angles), lines)
 
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;
         a march that stops on a fault gives the steps before it (`time_s` is then shorter than
         the case) and the fault line. With `wake_core` 0 and a junction the line of
-        `junction_without_core` comes after the lines of the march. Neither engine solves a march
-        in which the flow is more than about 90 degrees from the straight run of a part, with the
-        joint angle of the part counted with its sign (rulings P25 and P27; module docstring):
-        the loads grow step by step with no health line on either engine; the GPU engine gives
-        the fault line only when the fp32 values overflow (measured on the reference boat with
-        the aft yaw joint at +0.35 rad: steps 33 and 38 at 100.1 and 105.1 degrees)."""
+        `junction_without_core` comes after the lines of the march. Each run of steps in which
+        a part moves trailing edge first (the flow more than 90 degrees from its chord, with
+        the joint angles counted) gives the line `"steps <first> to <last>: flow from the
+        trailing edge of <parts>: outside the lattice model"` (`sim.validity`, design 19.29;
+        module docstring), after the lines of the march. The march goes on; its loads have no
+        value in those steps and can grow step by step (measured on the reference boat: a GPU
+        march stops with a fault at steps 33 and 38 at 100.1 and 105.1 degrees, when the fp32
+        values overflow)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         dt_s = self._config.dt_s
         # `+ 1e-9`: a quotient just below an integer in floating point (0.29 / 0.0025 gives
@@ -490,7 +497,11 @@ class Simulator:
             shift = np.concatenate(
                 (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
             )
-        return self._result(case, self._engine.prescribed(nu, angles, case.gust, shift), ())
+        run = self._engine.prescribed(nu, angles, case.gust, shift)
+        # The steps that the march made: a march that stops on a fault has fewer.
+        done = len(run.time_s) if run.time_s is not None else steps
+        lines = march_lines(self._chord_check.steps(nu[:done], angles[:done]))
+        return self._result(case, run, lines)
 
     def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...]
                 ) -> Result:

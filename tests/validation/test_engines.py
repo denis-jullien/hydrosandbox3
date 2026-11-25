@@ -10,15 +10,14 @@ march and one live captive case on the two engines through `hs.build`.
   of the solve within `RESIDUAL_BAND`, no line of the device engine, and the other health lines
   of the reference. The march with no core is a strict expected failure of its run band
   (rulings P6 and P13); its other checks hold.
-- The cases of the limit (rulings P25 and P27): a captive case or a prescribed march in which the
-  flow is more than about 90 degrees from the straight run of a part, with the joint angle of
-  the part counted with its sign, is not solved by either engine. The record has captive cases
-  only. Inside the limit (a signed angle below 91.5 degrees) the two engines agree in the bands.
-  Past it (above 95 degrees) the GPU result has the residual line, and the reference gives loads
-  far above those of a normal case with NO health line: a known gap of the reference, which the
-  test records as a gap. A march past the limit has loads that grow step by step and no line on
-  either engine (the GPU engine gives a line only when the fp32 overflow gives a fault): design
-  19.28 and `tests/sim/test_engine.py`.
+- The cases of a flow near and past 90 degrees from the chord of a part (design 19.28,
+  "Limits"; design 19.29): captive cases of the boat with the aft yaw joint. The simulator
+  gives the line "flow from the trailing edge of <parts>: outside the lattice model" on the
+  two engines when the angle at the aft parts (the leeway plus the yaw angle) is above 90
+  degrees. Below 91.5 degrees the two engines still agree in the bands. Above 95 degrees the
+  loads of the two engines are far above those of a normal case (the record has no difference
+  of two such results), and the GPU result has the residual line too. The numbers of a march
+  are in design 19.28; `tests/sim/test_engine.py` has a march on the two engines.
 - The test solve of each GPU build (`Simulator.fp32_difference`) within `KERNEL_BAND`.
 - The step times are a measurement of the machine with no pass value: the test asserts only that
   they are in the record.
@@ -57,20 +56,23 @@ LIMIT = ("leeway 70 deg yaw +0.35 rad", "leeway 71 deg yaw +0.35 rad",
          "leeway 85 deg yaw +0.35 rad", "leeway 75 deg yaw -0.35 rad",
          "leeway 80 deg yaw -0.35 rad", "leeway 85 deg yaw -0.35 rad",
          "leeway 85 deg no joint angle")
-"""The cases of the limit of ruling P25: the reference boat at 6 m/s with a leeway (sway to
+"""The cases near and past 90 degrees: the reference boat at 6 m/s with a leeway (sway to
 port) and the aft yaw joint at +/-0.35 rad (its servo limit) or at 0."""
 INSIDE_DEG = 91.5
 PAST_DEG = 95.0
-"""Ruling P25 (`controller/limit_probe.log`): in band at a signed angle of 91.5 degrees, not at
-95.1 degrees."""
+"""Measured (`controller/limit_probe.log` of the run records of plan
+2026-11-24-stage2b-warp-engine): the engines agree in the bands at 91.5 degrees, not at 95.1."""
 INSIDE = ("leeway 70 deg yaw +0.35 rad", "leeway 71 deg yaw +0.35 rad",
           "leeway 75 deg yaw -0.35 rad", "leeway 80 deg yaw -0.35 rad",
           "leeway 85 deg yaw -0.35 rad", "leeway 85 deg no joint angle")
 PAST = ("leeway 75 deg yaw +0.35 rad", "leeway 80 deg yaw +0.35 rad",
         "leeway 85 deg yaw +0.35 rad")
-GAP_RATIO = 10.0
-"""Past the limit the largest part force of the reference is more than this factor above the
-normal force (measured: 15 to 5e4)."""
+FLOW_LINE = "flow from the trailing edge of elevator, rudder: outside the lattice model"
+"""The line of `sim.validity` (design 19.29) for the parts on the aft yaw joint: in the health
+of the two engines when the angle at the aft parts is above 90 degrees."""
+FAR_RATIO = 10.0
+"""Above 95 degrees the largest part force of the reference is more than this factor above the
+normal force (the record: 16 to 2,200)."""
 CRAFT = ("boat", "minipoc", "t_equal", "t_ahead_flat", "t_ahead_4412", "t_behind_flat",
          "t_behind_4412")
 TIMED = ("minipoc", "boat")
@@ -147,30 +149,37 @@ def test_item_14_has_limit_cases_on_both_sides_of_the_limit():
 
 
 @pytest.mark.parametrize("name", INSIDE)
-def test_item_14_a_case_inside_the_limit_is_in_the_bands(name):
-    # Ruling P25: below a signed angle of 91.5 degrees the two engines agree.
+def test_item_14_a_case_below_91_5_degrees_is_in_the_bands(name):
+    # Below 91.5 degrees at the aft parts the two engines agree. Above 90 degrees (the cases
+    # at 90.1 and 91.1 degrees) the two results have the line of the simulator (design 19.29).
     case = _item()["captive"][name]
     assert case["limit"] == "inside"
     assert case["force"] <= RUN_BAND, case["force"]
     assert case["moment"] <= RUN_BAND, case["moment"]
     assert case["residual"] <= RESIDUAL_BAND, case["residual"]
     assert case["device_lines"] == [] and case["other_lines_equal"]
-    assert case["warp_health"] == case["reference_health"] == []
+    lines = [FLOW_LINE] if case["signed_deg"] > 90.0 else []
+    assert case["warp_health"] == case["reference_health"] == lines
+
+
+def test_item_14_has_cases_inside_the_bands_on_the_two_sides_of_90_degrees():
+    angles = [_item()["captive"][name]["signed_deg"] for name in INSIDE]
+    assert min(angles) < 90.0 < max(angles)
 
 
 @pytest.mark.parametrize("name", PAST)
-def test_item_14_a_case_past_the_limit_has_the_residual_line_and_the_reference_gap(name):
-    # Ruling P25: above 95 degrees neither engine solves the case. The GPU result has the
-    # residual line. The reference loads are far above those of a normal case and the reference
-    # gives no health line: a known gap of the reference (no health line for this state); a
-    # change of the reference is a decision of Denis. Past the limit the record has no
-    # difference of the two results (they are not valid).
+def test_item_14_a_case_above_95_degrees_has_the_flow_line_on_the_two_engines(name):
+    # Above 95 degrees the loads have no value: the largest part force of the reference is far
+    # above that of a normal case. The two results have the line of the simulator (design
+    # 19.29); the GPU solve does not converge, so its result has the residual line first. The
+    # record has no difference of two such results.
     case = _item()["captive"][name]
     assert case["limit"] == "past"
-    assert any(line.startswith("solve residual ") for line in case["warp_health"])
+    assert case["reference_health"] == [FLOW_LINE]
+    assert len(case["warp_health"]) == 2 and case["warp_health"][1] == FLOW_LINE
+    assert case["warp_health"][0].startswith("solve residual ")
     assert case["residual"] > RESIDUAL_BAND
-    assert case["reference_force_ratio"] > GAP_RATIO, case["reference_force_ratio"]
-    assert case["reference_health"] == []
+    assert case["reference_force_ratio"] > FAR_RATIO, case["reference_force_ratio"]
     assert "force" not in case and "moment" not in case
 
 

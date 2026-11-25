@@ -312,41 +312,46 @@ def _largest_force(result: hs.Result, vessel) -> float:
                for part in vessel.lifting_parts())
 
 
+FLOW_LINE = "flow from the trailing edge of elevator, rudder: outside the lattice model"
+"""The health line of design 19.29 for the two parts on the aft yaw joint of the reference
+boat (`sim.validity`), the same text on the two engines."""
+
+
 @pytest.mark.gpu
-def test_a_flow_at_a_part_far_from_its_straight_run_gives_the_residual_line(gpu):
-    # Ruling P25: a captive case in which the flow is more than about 90 degrees from the
-    # straight run of a part, with the joint angle of the part counted with its sign, is not
-    # solved by either engine (measured: in band at 91.5 degrees, not at 95.1). The reference
-    # boat at 6 m/s with a leeway of 85 degrees (sway to port) and the aft yaw joint at
-    # +0.35 rad (its servo limit; signed angle 105 degrees): the GPU result has the residual line.
+def test_a_captive_case_past_90_degrees_has_the_flow_line_on_the_two_engines(gpu):
+    # Design 19.29: when the flow is more than 90 degrees from the chord of a part, with the
+    # joint angle counted with its sign, the result has the line of `sim.validity` on the two
+    # engines. The reference boat at 6 m/s with a leeway of 85 degrees (sway to port) and the
+    # aft yaw joint at +0.35 rad (its servo limit; 105 degrees at the aft parts).
     vessel, _, _ = _boat()
     yaw = vessel.parts.yaw.angle
     motion = _leeway(85.0)
     far = hs.Captive(motion, {yaw: 0.35})
     device, reference = _device_boat().captive(far), _reference_boat().captive(far)
-    assert len(device.health) == 1 and device.health[0].startswith("solve residual ")
+    assert reference.health == (FLOW_LINE,)
+    # The GPU solve does not converge there (design 19.28): its residual line comes first.
+    assert len(device.health) == 2 and device.health[1] == FLOW_LINE
+    assert device.health[0].startswith("solve residual ")
     assert device.health[0].endswith(" above 1e-05")
-    # A known gap of the reference (ruling P25): it gives no health line for this state, and its
-    # largest part force is more than 100 times that of the same leeway with no joint angle
-    # (measured 8.3e6 N against 3.8e3 N). A change of the reference is a decision of Denis.
+    # Why the line is there: the largest part force of the reference is more than 100 times
+    # that of the same leeway with no joint angle (measured 8.3e6 N against 3.8e3 N).
     straight = hs.Captive(motion)
     normal = _reference_boat().captive(straight)
     assert _largest_force(reference, vessel) > 100.0 * _largest_force(normal, vessel)
-    assert reference.health == ()
-    # The other sign of the yaw angle (signed angle 65 degrees) and no joint angle (85 degrees)
-    # are in the run band on the two engines with no line.
+    # The other sign of the yaw angle (65 degrees) and no joint angle (85 degrees) are in the
+    # run band on the two engines with no line.
     other = hs.Captive(motion, {yaw: -0.35})
     _same_form(_device_boat().captive(other), _reference_boat().captive(other), vessel)
     assert _device_boat().captive(other).health == ()
     _same_form(_device_boat().captive(straight), normal, vessel)
+    assert normal.health == ()
 
 
 @pytest.mark.gpu
-def test_a_march_inside_the_limit_is_in_the_run_band(gpu):
-    # Ruling P27: the limit of ruling P25 is also a limit of a prescribed march. Inside it: the
-    # boat at 6 m/s with a leeway of 85 degrees and the aft yaw joint held at -0.35 rad (signed
-    # angle 64.9 degrees), 40 steps: in the run band on the two engines with no line (measured:
-    # force 7.4e-7, moment 2.0e-6).
+def test_a_march_inside_90_degrees_is_in_the_run_band(gpu):
+    # Inside 90 degrees (design 19.29): the boat at 6 m/s with a leeway of 85 degrees and the
+    # aft yaw joint held at -0.35 rad (64.9 degrees at the aft parts), 40 steps: in the run
+    # band on the two engines with no line (measured: force 7.4e-7, moment 2.0e-6).
     vessel, _, _ = _boat()
     case = hs.Prescribed(_leeway(85.0), {vessel.parts.yaw.angle: -0.35}, duration_s=39 * 0.005)
     device, reference = _device_boat().prescribed(case), _reference_boat().prescribed(case)
@@ -355,29 +360,44 @@ def test_a_march_inside_the_limit_is_in_the_run_band(gpu):
     assert device.health == ()
 
 
-GAP_STEPS = 20
-"""The steps of the march past the limit (ruling P27): at a signed angle of 95.1 degrees the
-largest part force is 2.6e3 N after 5 steps, 7.0e5 N after 10 and 6.4e7 N after 20 on the two
-engines (`final-fix/march_gap_probe.log` of the run records; the same values on two runs)."""
+PAST_STEPS = 20
+"""The steps of the march past 90 degrees: at 95.1 degrees the largest part force is 2.6e3 N
+after 5 steps, 7.0e5 N after 10 and 6.4e7 N after 20 on the two engines
+(`final-fix/march_gap_probe.log` of the run records of the Warp plan; equal on two runs)."""
 
 
 @pytest.mark.gpu
-def test_a_march_past_the_limit_has_no_line_on_either_engine(gpu):
-    # A known gap of the two engines (rulings P25 and P27). The boat at 6 m/s with a leeway of
-    # 75 degrees and the aft yaw joint held at +0.35 rad (signed angle 95.1 degrees): the loads
-    # grow step by step (3.9e21 N after 80 steps) and neither engine gives a health line; the
-    # solve converges, so the GPU engine has no residual line either. The remedy (a health line
-    # or a refusal on the two engines for a captive case and a march) is a decision of Denis;
-    # this test changes when it lands.
+def test_a_march_past_90_degrees_has_the_flow_line_on_the_two_engines(gpu):
+    # Design 19.29. The boat at 6 m/s with a leeway of 75 degrees and the aft yaw joint held
+    # at +0.35 rad (95.1 degrees at the aft parts): the loads grow step by step (3.9e21 N after
+    # 80 steps), the solve converges, and the engines give no line of their own. The simulator
+    # gives the line of `sim.validity` for each step; the run goes on (design 6, rule 13).
     vessel, _, _ = _boat()
-    duration = (GAP_STEPS - 1) * 0.005
+    duration = (PAST_STEPS - 1) * 0.005
     case = hs.Prescribed(_leeway(75.0), {vessel.parts.yaw.angle: 0.35}, duration_s=duration)
     straight = hs.Prescribed(_leeway(75.0), duration_s=duration)
     for sim in (_device_boat(), _reference_boat()):
         normal, far = sim.prescribed(straight), sim.prescribed(case)
-        assert far.time_s is not None and len(far.time_s) == GAP_STEPS, sim.engine
+        assert far.time_s is not None and len(far.time_s) == PAST_STEPS, sim.engine
         assert _largest_force(far, vessel) > 100.0 * _largest_force(normal, vessel), sim.engine
-        assert far.health == () and normal.health == (), sim.engine
+        assert far.health == (f"steps 0 to {PAST_STEPS - 1}: {FLOW_LINE}",), sim.engine
+        assert normal.health == (), sim.engine
+
+
+@pytest.mark.gpu
+def test_a_march_that_stops_on_a_fault_has_the_flow_line_for_the_steps_it_made(gpu):
+    # Design 19.29 with design 19.28 ("Limits"): at 100.1 degrees at the aft parts (a leeway of
+    # 80 degrees, the yaw joint at +0.35 rad) the fp32 values of the GPU march overflow and the
+    # march stops with a fault (measured: step 33). The line of the simulator is for the steps
+    # that the march made, after the lines of the engine.
+    vessel, _, _ = _boat()
+    case = hs.Prescribed(_leeway(80.0), {vessel.parts.yaw.angle: 0.35}, duration_s=59 * 0.005)
+    result = _device_boat().prescribed(case)
+    assert result.time_s is not None
+    made = len(result.time_s)
+    assert 5 < made < 60
+    assert any("fault" in line for line in result.health[:-1])
+    assert result.health[-1] == f"steps 0 to {made - 1}: {FLOW_LINE}"
 
 
 @pytest.mark.gpu
