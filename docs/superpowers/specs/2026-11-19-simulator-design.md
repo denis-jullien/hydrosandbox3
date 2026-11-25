@@ -4802,3 +4802,289 @@ does for the unsteady bands.
   project 6 s).
   Not touched here.
 - The files are read with `pickle`: only this module writes them.
+
+### 19.31 The free ring wake (2026-11-25; approved by Denis)
+
+**Approval (2026-11-25).** Denis approved this section ("ok, as recommended") with these four
+decisions:
+
+1. The free wake is on by default (`free_wake_m=0.0`). The loads of a craft with two foils
+   change (boat elevator -3.9 %).
+2. The bands of tests 1 and 2 are 0.5 deg and 10 %. The height of the sheet is a record with
+   no band.
+3. The bound core at the wake nodes stays (rule 4), with no source for its radius. The load of
+   the MiniPOC elevators is an open item for the CFD validation.
+4. The captive solve keeps a straight wake. A steady free wake is a later design.
+
+Purpose, in the words of Denis: "my main interest is front to back interaction" (the wake of
+the front foil on the aft foil). He chose the free ring wake ("yes" to approach B below) with a
+throwaway prototype first. This section is the design that the prototype gives. It replaces 9.3
+and 9.4 for the lifting surfaces of the real-time tier.
+
+**The fault of today.** The wake rows of a march stay where the trailing edge shed them
+(19.25: "no gust and no induced part"). This is the "curved" sheet of `walree1999` §5.2. The
+downwash of the foil does not move its own sheet, so the sheet of the front foil stays at the
+height of its trailing edge. Our craft have the foils at one height: the sheet goes through
+the elevator. `godo2023` §2.5.2 names the case: "Hydrofoil vessels typically have all
+hydrofoils in the same horizontal plane [...] A minor vertical convection of the wake might
+hence have significant effects on the induced velocities on downstream hydrofoils, as it alters
+the wake trajectory into a path underneath rather than straight onto the latter."
+
+**Approaches.**
+
+- A. The wake of today, with the wake core of 19.15 to keep the loads finite. The sheet is in
+  the wrong place by 20 to 35 mm at the elevator (measured below).
+- B. A free ring wake: the corner points of the wake rings move with the local induced velocity
+  (`katz1991` §13.12, "Vortex wake rollup"; `walree1999` §5.2 "rolled-up"). The rings, the
+  circulation rule, the junction rule and the core stay. **Taken (Denis: "yes").**
+- C. The particle wake of 9.3 (`alvarez2024`). It has a new kernel, a conversion rule, a core
+  law, a removal rule and a gap at the cut end (9.3). It stays the option for a propeller and
+  for the thick tier. Not for this work.
+
+**What the prototype measured.** The prototype is NumPy on top of `reference.step` (not in the
+repository; `~/claude-scratch/2026-11-25/free-wake-proto/` and `free-wake-design/`, with a
+page of the results, `report.html`). "Today" is the wake of 19.25; "free" is the rule below,
+with the nodes free for 1.2 m behind each trailing edge (more than rule 3 frees). The runs of
+the boat had the first form of the bound core (rule 4, third item); on the boat the forms agree
+to 0.01 %.
+
+| Case | Today | Free |
+|---|---|---|
+| Reference boat, 6 m/s: height of the front sheet below the elevator | 0.6 mm | 28.7 mm |
+| Reference boat: elevator Fz | 75.77 N | 72.81 N (-3.9 %) |
+| Reference boat: front foil Fz | -594.90 N | -594.77 N |
+| Reference boat, mesh x2: change of the elevator Fz | +1.0 % | -0.1 % |
+| Reference boat, sway 0.5 m/s, elevator moved 0 to 30 mm to the side: scatter of the sway effect about a line | 6.5 N | 1.3 N |
+| The same, -60 to +60 mm (22 points): the sway effect is a line, 0.13 N/mm | not run | scatter 1.2 N |
+| Reference boat, 800 steps: drift of the elevator Fz in the last 100 steps | 0.0000 N | 0.0000 N |
+| Reference boat, heave 20 mm at 2 Hz: elevator Fz amplitude | 132.3 N | 128.6 N (-2.8 %), phase +0.5 deg, as smooth |
+| Reference boat, heave 10 mm at 6 Hz (the lift of the front foil changes by 68 %): step-to-step roughness of the elevator Fz | 3.1 N | 5.7 N (amplitude 122 N) |
+| Kitefoil, 6 m/s, 2 deg: stabiliser Fz | 72.20 N | 77.03 N (+6.7 %) |
+| Kitefoil: height of the front sheet at the stabiliser | -26.6 mm | +2.0 mm (the sheet goes through the stabiliser) |
+| MiniPOC, 8 m/s, 2 deg: elevator Fz (each) | -18.30 N | -18.32 N (see "The MiniPOC" below) |
+| MiniPOC: height of the front sheet at the elevators | -13.1 mm | +22.2 mm (-10 to +45) |
+| Lone wing, aspect ratio 6, 10 deg: lift coefficient | 0.7496 | 0.7489 (-0.1 %) |
+
+The 6 Hz case: the sheet sinks by about 9 to 47 mm as the lift changes, and the elevator meets
+it one time in each period. `walree1999` §5.2 reports the same for a fore-aft pair in heave
+("differences ... for the force amplitudes ... especially for the lift force"). It is a record,
+not a pass value.
+
+**Against NACA Report 651 and 648** (`silverstein1939`, `silverstein1938`; the numbers of the
+reports are in `~/claude-scratch/2026-11-25/free-wake-design/naca-data.md`, read from the page
+images). A flat rectangular wing of aspect ratio 6, 4 x 24 rings, each node free. x is the
+distance behind the quarter-chord point in semispans (1 semispan = 3 chords); the aft foil of a
+craft is at 0.6 to 1.6.
+
+- Largest downwash angle in the plane of symmetry, x = 0.6 to 1.6, against the measured
+  curves of R651 Fig. 18: the model is within 0.41, 0.30 and 0.42 deg (5 by 30 in wing, C_L
+  1.09, 0.74, 0.25) and 0.19 and 0.47 deg (2 by 12 ft wing, C_L 1.16, 0.64). The lifting-line
+  calculation of the report is within 0.70, 0.36, 0.42, 0.53, 0.59 deg. The report gives its
+  angles as "accurate to within about ±0.25°", and two of its figures differ by up to 0.5 deg
+  for one case.
+- Height of the sheet centre below the trailing edge for C_L = 1, percent of the semispan:
+
+  | x | 0.35 | 0.65 | 1.0 | 1.6 |
+  |---|---|---|---|---|
+  | R648 Fig. 1 (computed by the authors, lifting line, `h = ∫ tan ε dx`) | 1.6 | 5.1 | 8.2 | 13.2 |
+  | Model, free wake | 1.9 | 5.7 | 9.2 | 14.5 |
+  | R651 Fig. 20, measured wake centre, part that changes with the lift (C_L 1.09 minus 0.25) | | 3.4 (x 0.62) | 7.5 | 13.2 |
+
+  The measured line is the centre of the viscous wake (the least dynamic pressure), which the
+  report takes as the sheet. Its three curves are about 1.1 deg steeper than its own downwash
+  at each lift (cause not stated), so only the part that changes with the lift is compared.
+  From x = 0.62 to 1.62 the sheet sinks by 9.8 (measured), 9.3 (model) and 8.4 (R648) percent
+  of the semispan for C_L = 1. The model sheet is 1.4 to 2.1 percent of the semispan (0.04 to
+  0.06 chord) lower than the measured wake centre; the difference is there at the first
+  measured station, 0.8 chord behind the trailing edge. About 0.4 percent of the semispan of
+  it is the time scheme (rule 2); the cause of the rest is not known.
+- The displacement is in proportion to the lift (5 and 10 deg: 0.3 % apart). R651 concludes:
+  "The rolling-up of the trailing vortex sheet may be neglected, but the vertical displacement
+  of the vortex sheet requires consideration." The model has the two.
+
+**The rule.** In the march only, on the two engines.
+
+1. **What moves.** A wake node is a corner point of a wake ring, or a start corner of the wake
+   (`FlowState.lead`). After the loads of step n, each free node moves by `dt * v`, with `v`
+   the induced velocity at the node of the bound rings, the wake rings and the patch triangles
+   of step n with the circulation of step n (`katz1991` Eq. 13.153 and 13.154: "each vortex
+   must move with the local stream velocity"). Step n + 1 then moves each wake node with the
+   body motion as today. The circulation of a wake ring does not change (`katz1991` §13.12
+   takes the stretching as small, and so do we).
+2. **Time scheme.** Explicit, one evaluation for each step, at the node (`katz1991`; DUST,
+   Ptera, vortexje, OpenVOGEL do the same). Its error is of first order in the time step. On
+   the lone wing the slope of the sheet is 1.10 times the downwash in the first half chord,
+   1.03 to 2 chords and 1.01 behind; the height at 3 chords is 5 % more than the limit of a
+   small time step (2.7 % with half the step). On the boat this is 1.2 mm of the 28.7 mm and
+   0.2 % of the elevator load.
+   **Looked at and not taken:** the velocity midway between the node and the next node
+   downstream (`godo2023` §2.5.2). It removes that error at no cost (slope ratio 0.98 to 1.01,
+   the same height at the two time steps; boat elevator 72.95 N, kitefoil stabiliser 76.92 N).
+   But on the MiniPOC the wake lines near the tip of the front foil then do not settle (they
+   move by 8 mm in 10 steps) and the elevator load moves between -33 and -41 N with no end in
+   500 steps. At a node the segments of its own line give no velocity; at the midway point they
+   do, and the tip roll-up of a lattice with narrow tip strips is then not stable.
+   `walree1999` §5.2: "The wake sheet tends to become chaotic at strongly deformed edges."
+   The predictor-corrector of `marten2015` (two evaluations) was not tried.
+3. **Which nodes are free.** A node is free while its body x is not less than the x of the
+   aftmost trailing-edge node of the lifting parts minus `free_wake_m`. `free_wake_m` is a new
+   setting of `hs.Lattice`: 0 (the default), a length, `math.inf` (each node is free), or None
+   (no node moves: the wake of 19.25). A node that is no longer free keeps its place and moves
+   with the body motion only. Sources: `godo2023` §2.5.2 deforms "only the upstream section of
+   the wake, typically limited to 5–15 chord lengths"; `willis2006` §5.2.3 computes no induced
+   velocity for the far wake. The place of the limit (the aftmost trailing edge) has no source;
+   it is measured: elevator Fz of the reference boat 74.31 N (free 0.4 m behind each trailing
+   edge), 73.44 (0.6), 72.89 (0.72, the leading edge of the elevator), 72.811 (0.80, its
+   trailing edge), 72.809 (0.9), 72.812 (1.2), 72.794 (each node). On the lone wing a limit at
+   4 or 8 chords leaves the sheet ahead of it as it is (4 digits). A second reason: the far
+   end of a wake that is all free rolls up at the cut (node speeds of 3 to 12 m/s there, more
+   with a smaller core).
+4. **The core at a wake node.** `katz1991` §14.1: "an artificial vortex core (or cut-off
+   distance) must be defined". The form is the solid-body core of 19.15 (`walree1999` §5.2).
+   The cores act at each wake node: no rule of "the other part" here, and no radius of the
+   point. `wake_core=0` is no core at all, also for the free wake (as today; legal, and
+   against `katz1991` §14.1).
+   - A wake segment and a patch edge have the radius of 19.15, also at the nodes of their own
+     part. (`walree1999` uses no core for its own roll-up and reports chaos far behind.)
+     Measured: wake core 0.5, 1 and 2 give the same sheet behind the lone wing (4 digits) and
+     the same elevator load of the boat but for 2 (-0.5 %).
+   - A bound segment has the radius `wake_core / 2` times the size of its ring across the
+     segment (the chord of the ring for a spanwise segment, the width for a chordwise one), on
+     each bound segment, also the aft segment of a trailing-edge ring. The principle is
+     `alvarez2024a` §II.B (9.4: a wake point near a surface must meet a smooth field); the
+     radius is the size rule of `walree1999` §5.2 put on a bound ring, with no source for that
+     use. Measured against no bound core: boat elevator 16.601 against 16.603 N (2 deg),
+     kitefoil stabiliser 77.03 against 76.99 N, MiniPOC elevator -18.32 against -21.80 N.
+   - The leading segment of the newest wake row lies on the aft segment of its trailing-edge
+     ring. At a wake node it gets the radius of that bound segment, so the two cancel as they
+     do with no core (19.15, item 6). The prototype had the core on the bound one only at
+     first: two wake nodes of the kitefoil front wing that pass 3 mm from the stabiliser
+     trailing edge got 3.4 m/s; with the same radius on the two the largest node speed there is
+     0.75 m/s and the stabiliser load is the same (77.03 against 77.02 N).
+   - The radii of 19.17, rule C (`kernels.bound_core`) are not used here: with them the MiniPOC
+     elevator is at -21.8 N, as with no bound core.
+   - The load points and the collocation points keep the rules of 19.15 and 19.17 as they are.
+5. **One velocity for one node.** A node is known from the layout: a node line (a
+   trailing-edge node of the lattice, which neighbour strips of one part share) and a row. The
+   corners of a node get one displacement. Two lines of two parts that start at one place (a
+   junction, rule E of 19.23) are two nodes with the same coordinates: the velocity is the same
+   function of the place with the same order of the sum, so they get the same bits. The
+   requirement, and a test on each engine: corners that have equal bits before the move have
+   equal bits after it (the rings stay closed and joined).
+6. **The start corners.** `lead` of step n moves as the other nodes (it is the aft edge of the
+   row that step n + 1 sheds), also on a step that shed no row.
+7. **Not changed.** The newest row, rule D and rule E, the cut at `wake_length_m`, the wake
+   capacity of the device, the matrix and its key, the right side, the loads, the health lines,
+   the captive solve (a straight wake). The gust does not move the wake (as today).
+8. **Faults.** A wake node that is not finite is a `StepFault` ("fault, not a number in the
+   wake"); the state is not written.
+
+**The step.** A seventh phase `wake_free` after `loads`: the node velocities and the new
+places of `wake_rows` and `lead`, written to the state with the other results of the step.
+`StepOutput.wake` stays the wake that the solve of the step used.
+
+**The interface.** `hs.Lattice(free_wake_m=0.0)`; `FlowSettings.free_wake_m`. With None the
+results are those of today, bit for bit. With the default a craft of one lifting part with a
+straight trailing edge has no free node, so its results do not change either.
+
+**The MiniPOC: an aft foil in the tip roll-up, not settled.** The elevators of the MiniPOC
+reach as far out as the tips of the front foil (y to 0.52 m, both), so their outer part is in
+the tip roll-up of the front sheet, and their inner part is behind a strut junction. Their
+load is small (18 N each; the front foil has 2,685 N) and it changes with each choice of this
+design: -18.30 N (today), -18.32 N (the rule), -21.80 N (no bound core at the wake nodes), -33
+to -41 N and not steady (velocity midway). `morch1992` §3.5.3 found the same for a rear foil
+behind the rolled-up sheets of two front foils: "the inflow angle changes with more than 5
+degrees over a short length of the rear foil span", it grows as the smoothing parameter gets
+smaller, and "we can do no better than guess" its size. There is no measurement in the corpus
+to judge this case. It is a case for our own CFD validation; until then the load of an aft
+foil in a tip roll-up has no accuracy claim. The sinking of the sheet (the boat, the kitefoil,
+the NACA wings) does not depend on these choices.
+
+**Cost on the GPU, measured** (the existing kernel `launch_induced` at the node count, RTX
+5060 Ti, p50; a step of today is 1.38 ms for the boat and 2.33 ms for the MiniPOC, and the
+budget of 19.1 is 4 ms):
+
+| Nodes x rings | Time |
+|---|---|
+| 2,050 x 3,952 (boat, 6 m/s, free for 1.2 m behind each trailing edge) | 0.98 ms |
+| 2,635 x 6,202 (MiniPOC, the same) | 1.84 ms |
+| 4,050 x 3,952 (boat, each node free) | 1.94 ms |
+| 8,300 x 8,216 (MiniPOC, a full wake buffer, each node free) | 6.89 ms |
+
+With rule 3 at its default the free nodes are those of the front parts over the craft length:
+about 800 on the boat at 6 m/s. The time is to be measured on the twin; it is not a pass value.
+
+**Tests and bands** (for approval; a band is hard, a failure is reported and not tuned).
+
+The wing of tests 1 to 3 is that of the prototype (`wing.py`, `naca_compare.py` in the scratch
+directory; they become a script of the validation tier and a data file of the NACA numbers
+with the figure and the reading uncertainty of each): a flat rectangular foil, aspect ratio 6,
+4 x 24 rings of one size, 6 m/s, `dt = c / (4 U)`, 10 deg, a wake of 20 chords, 35 chords of
+travel, `free_wake_m=inf`. The downwash is that of the bound rings, the wake rings and a
+straight extension of the last wake row, in wind axes. The values for another lift coefficient
+are in proportion (one run; the prototype at 5 deg agrees to 0.3 %).
+
+1. Against R651 Fig. 18 (measured): the largest downwash angle in the plane of symmetry at
+   x = 0.6 to 1.6 semispans for the five lift coefficients within 0.5 deg (the difference
+   between two figures of the report for one case; prototype: 0.47 deg at worst, at one of 29
+   points; the next is 0.42).
+2. Against R651 Fig. 20 (measured): the sinking of the sheet centre from x = 0.62 to 1.62 for
+   C_L = 1 (the part that changes with the lift) within 10 % of 9.8 percent of the semispan
+   (prototype: 9.3, -5 %). The height itself is a record (prototype: 1.4 to 2.1 percent of the
+   semispan too low), with no band, because its cause is not all known.
+3. The sheet follows its downwash: the slope of the centre line over the tangent of the
+   downwash on it is 0.95 to 1.05 from 0.5 chord behind the trailing edge (prototype: 1.03 and
+   1.01). Record: the same ratio in the first half chord (1.10) and the change of the height
+   at 3 chords with half the time step (2.3 %).
+4. `free_wake_m=None` gives the results of today, bit for bit. The proof is made one time:
+   the 24 stored values of 19.30 are copied before the first edit of the reference and
+   compared (`oracle.difference`) with the values of the new code at `free_wake_m=None`. The
+   lasting test: with None no wake node moves but with the body motion.
+5. The reference boat: elevator Fz within 0.1 % for `free_wake_m` 0, 0.4 and `inf` (prototype
+   0.03 %); mesh x2 changes the elevator Fz by less than 0.5 % (0.1 %); 800 steps with no
+   drift and no health line.
+6. The side-shift sweep of the boat (sway 0.5 m/s, -60 to +60 mm): scatter about a line under
+   2 N (1.2 N).
+7. The bands of 19.7 and 19.11 (Wagner, the lone wings) hold with the default; measured, not
+   assumed.
+8. The two engines: the node velocity in the kernel band; marches with the free wake in the
+   run band. The kitefoil (the sheet goes through the stabiliser) and the MiniPOC are the hard
+   cases: their differences are measured and reported.
+9. Records with no band: the two heave cases above, the MiniPOC elevator load, the step time
+   of the boat and the MiniPOC on the GPU, the largest node speed of each craft.
+
+The tandem tests of `walree1999` §3.3 (9.9) are near the free surface: they wait for stage 2c.
+
+**Order of the work.** The reference first (the oracle), then the Warp twin, as 19.8. While
+the reference changes, each default test run computes the stored results again (19.30).
+
+**Which engine runs which test** (the writer's call). A free step of the NumPy reference costs
+seconds (about 3 million ring sums for 800 nodes), so:
+
+- The stored cases of 19.30 and the engine bands of 19.27 test other things (stop steps, a
+  gust, a short wake, no core): they take `free_wake_m=None` and keep their values.
+- New stored cases compare the two engines with the free wake on short marches (40 steps or
+  less) of the boat, the MiniPOC and the kitefoil.
+- Tests 1 to 3 run on the reference in the validation tier (about 15 minutes). Tests 5 and 6,
+  the 800 steps and the records of test 9 run on the GPU engine, after test 8 holds.
+
+**No source, said plainly.** The radius of the bound core at a wake node (rule 4; it changes
+the MiniPOC elevator load from -21.8 to -18.3 N); the place of the free limit (rule 3); the
+wake core at the nodes of the same part with the radius of 19.15 (rule 4; a core is required
+by `katz1991`, its size is ours). Each has its measured effect above.
+
+**Limits and open items.**
+
+- The load of an aft foil in the tip roll-up of a front foil is not settled (the MiniPOC,
+  above).
+- The time scheme is of first order: the sheet is 5 % too low at 3 chords at `dt = c / (4 U)`.
+- The captive solve keeps a straight wake. For a craft with an aft foil in the sheet of a front
+  foil, a captive result is not the steady state of a march (boat elevator: 3.9 %). A steady
+  free wake for the captive solve (the displaced sheet of R651, `h = ∫ tan ε dx`) is a later
+  design.
+- The gust does not move the wake.
+- The model sheet is 0.04 to 0.06 chord lower than the measured wake centre of R651 from the
+  first chord behind the trailing edge on; the cause is known in part only.
+- Not run in the prototype: joints in motion, a turn (yaw rate), rule 3 in the form of this
+  section (the prototype frees a length behind each trailing edge), rule 6 on a step that shed
+  no row (the prototype does not move the start corners on the first step), fp32.
