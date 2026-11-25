@@ -352,16 +352,18 @@ class EngineMarch(NamedTuple):
 
 class EngineCaptive(NamedTuple):
     """Item 14: a captive case: the craft, the body velocities, the band (`"run"`: the run band
-    and the residual band; `"limit"`: ruling P21, no band), the angles
-    (`angles(vessel.parts, layout)`), and `past_servo`: True when an angle is outside the limits
-    of its servo, which `Simulator.captive` refuses; such a case runs on the engine of the
-    simulator (`engine_values`)."""
+    and the residual band; `"limit"`: a case of the limit of ruling P25, recorded with
+    `engine_limit`), the angles (`angles(vessel.parts, layout)`), `past_servo`: True when an
+    angle is outside the limits of its servo, which `Simulator.captive` refuses (such a case runs
+    on the engine of the simulator, `engine_values`), and for a limit case `signed_deg`: the
+    leeway plus the yaw angle of the aft parts, with its sign (degrees)."""
 
     craft: str
     motion: dict[Any, float]
     band: str
     angles: Callable[[Any, Layout], dict[Any, float]] = _no_angles
     past_servo: bool = False
+    signed_deg: float | None = None
 
 
 def _each_joint(_: Any, lay: Layout) -> dict[Any, float]:
@@ -372,10 +374,20 @@ def _leeway(leeway_deg: float, yaw_rad: float) -> EngineCaptive:
     """Item 14: the reference boat at `BOAT_SPEED_MS` with a leeway of `leeway_deg` (sway to
     port) and the aft yaw joint at `yaw_rad`."""
     leeway = math.radians(leeway_deg)
-    motion = {hs.flight.surge: BOAT_SPEED_MS * math.cos(leeway),
-              hs.flight.sway: -BOAT_SPEED_MS * math.sin(leeway)}
-    return EngineCaptive("boat", motion, "limit",
-                         lambda parts, _: {parts.yaw.angle: yaw_rad} if yaw_rad else {})
+    return EngineCaptive("boat", _leeway_motion(leeway_deg), "limit",
+                         lambda parts, _: {parts.yaw.angle: yaw_rad} if yaw_rad else {},
+                         signed_deg=math.degrees(leeway + yaw_rad))
+
+
+def _leeway_motion(leeway_deg: float) -> dict[Any, float]:
+    leeway = math.radians(leeway_deg)
+    return {hs.flight.surge: BOAT_SPEED_MS * math.cos(leeway),
+            hs.flight.sway: -BOAT_SPEED_MS * math.sin(leeway)}
+
+
+def _limit_name(leeway_deg: float, yaw_rad: float) -> str:
+    joint = f"yaw {yaw_rad:+g} rad" if yaw_rad else "no joint angle"
+    return f"leeway {leeway_deg:g} deg {joint}"
 
 
 ENGINE_STEPS = 200
@@ -389,8 +401,11 @@ ENGINE_CRAFT = ("boat", "minipoc", *ENGINE_TEE_SHAPES)
 ENGINE_MINIPOC_MS = 8.0
 ENGINE_LEEWAY_RAD = math.radians(10.0)
 ENGINE_JOINT_RAD = math.radians(15.0)
-ENGINE_LIMIT_YAW_RAD = 0.35
 ENGINE_NO_CORE_RUN = "boat short wake"
+ENGINE_LIMIT_CASES = ((70.0, 0.35), (71.0, 0.35), (75.0, 0.35), (80.0, 0.35), (85.0, 0.35),
+                      (75.0, -0.35), (80.0, -0.35), (85.0, -0.35), (85.0, 0.0))
+ENGINE_INSIDE_DEG = 91.5
+ENGINE_PAST_DEG = 95.0
 _MINIPOC_MOTION = {hs.flight.surge: ENGINE_MINIPOC_MS * math.cos(CRAFT_INCIDENCE_RAD),
                    hs.flight.heave: ENGINE_MINIPOC_MS * math.sin(CRAFT_INCIDENCE_RAD)}
 _TEE_MOTION = {hs.flight.surge: BOAT_SPEED_MS, hs.flight.heave: TEE_HEAVE_MS,
@@ -430,9 +445,7 @@ ENGINE_CAPTIVE: dict[str, EngineCaptive] = {
                     _MINIPOC_MOTION[hs.flight.surge] * math.tan(ENGINE_LEEWAY_RAD)}, "run",
         _each_joint, past_servo=True),
     **{shape: EngineCaptive(shape, _TEE_MOTION, "run") for shape in ENGINE_TEE_SHAPES},
-    **{f"leeway {leeway:g} deg yaw {ENGINE_LIMIT_YAW_RAD:g} rad":
-       _leeway(leeway, ENGINE_LIMIT_YAW_RAD) for leeway in (70.0, 75.0, 80.0, 85.0)},
-    "leeway 85 deg no joint angle": _leeway(85.0, 0.0),
+    **{_limit_name(leeway, yaw): _leeway(leeway, yaw) for leeway, yaw in ENGINE_LIMIT_CASES},
 }
 ENGINE_TIMING_CRAFT = ("minipoc", "boat")
 ENGINE_TIMING_SPEEDS_MS = (4.0, 6.0, 10.0)
@@ -455,11 +468,15 @@ ENGINE_BEAM_FLOW = (0.0, BOAT_SPEED_MS, 0.0, 0.0, 0.0, 0.0)
   settings of the case. `ENGINE_NO_CORE_RUN` has `wake_core` 0: outside the band by rulings P6
   and P13 (the reference says that this state is not valid).
 - `ENGINE_CAPTIVE`: the captive cases of `tests/solver/device/test_captive.py` (`CAPTIVE`;
-  band `"run"`), and the cases of the limit of ruling P21 (band `"limit"`, no band): the boat
-  at `BOAT_SPEED_MS` with a leeway of 70 to 85 degrees (sway to port) and the aft yaw joint at
-  `ENGINE_LIMIT_YAW_RAD` (its servo limit), and a leeway of 85 degrees with no joint angle. The
-  cases of `FAR` of that test file have a surge of 0, which `hs.Captive` refuses: they are not
-  in the record.
+  band `"run"`), and the cases of the limit of ruling P25 (band `"limit"`): the boat at
+  `BOAT_SPEED_MS` with the leeway (sway to port) and the aft yaw angle of `ENGINE_LIMIT_CASES`
+  (0.35 rad is the servo limit of the yaw joint). A captive case in which the flow is more than
+  about 90 degrees from the straight run of a part, with the joint angle of the part counted
+  with its sign, is not solved by either engine (measured with this joint: in band at 91.5
+  degrees, not at 95.1). A limit case with a signed angle (`EngineCaptive.signed_deg`) below
+  `ENGINE_INSIDE_DEG` is inside the limit; above `ENGINE_PAST_DEG` it is past the limit
+  (`engine_limit`). The cases of `FAR` of that test file have a surge of 0, which `hs.Captive`
+  refuses: they are not in the record.
 - For each case: the largest force (moment) difference of a part component over the largest
   part force (moment) magnitude of the reference, the largest relative residual of the solve,
   the health lines that only the device result has, and whether the other lines are those of
@@ -1531,6 +1548,11 @@ def engine_values(group: str, name: str, engine: Engine) -> dict[str, Any]:
             result = sim._engine.captive(nu, angles)
         else:
             result = sim.captive(hs.Captive(captive.motion, angles))
+        if captive.band == "limit" and engine == "reference":
+            normal = sim.captive(hs.Captive(captive.motion)).loads
+            values["normal_force_n"] = max(
+                float(np.linalg.norm(normal.of(part).wrench_body[:3]))
+                for part in vessel.lifting_parts())
     if isinstance(result, hs.Result):
         wrench = np.stack([np.asarray(result.loads.of(part).wrench_body)
                            for part in vessel.lifting_parts()], axis=-2)
@@ -1769,16 +1791,52 @@ def engines_timing() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
 
 
 def engine_settings() -> dict[str, Any]:
-    """Item 14: the settings of the item (the constants of item 14)."""
-    return {"steps": ENGINE_STEPS, "tee_mesh": list(ENGINE_TEE_MESH),
+    """Item 14: the settings of the item (the constants of item 14, and `CAPTIVE_SOLVES` of the
+    device package for the page)."""
+    from hydrosandbox.solver.device.captive import CAPTIVE_SOLVES
+
+    return {"captive_solves": CAPTIVE_SOLVES, "limit_speed_ms": BOAT_SPEED_MS,
+            "tee_motion_ms": [_TEE_MOTION[q] for q in (hs.flight.surge, hs.flight.heave,
+                                                       hs.flight.sway)],
+            "steps": ENGINE_STEPS, "tee_mesh": list(ENGINE_TEE_MESH),
             "tee_shapes": ENGINE_TEE_SHAPES, "minipoc_ms": ENGINE_MINIPOC_MS,
             "leeway_rad": ENGINE_LEEWAY_RAD, "joint_rad": ENGINE_JOINT_RAD,
-            "limit_yaw_rad": ENGINE_LIMIT_YAW_RAD,
+            "limit_cases": [list(case) for case in ENGINE_LIMIT_CASES],
+            "inside_deg": ENGINE_INSIDE_DEG, "past_deg": ENGINE_PAST_DEG,
             "timing_speeds_ms": list(ENGINE_TIMING_SPEEDS_MS),
             "timing_sway_ms": ENGINE_TIMING_SWAY_MS, "timing_heave_ms": ENGINE_TIMING_HEAVE_MS,
             "warm_steps": ENGINE_WARM_STEPS, "timed_steps": ENGINE_TIMED_STEPS,
             "phase_step": ENGINE_PHASE_STEP, "repeats": ENGINE_REPEATS, "builds": ENGINE_BUILDS,
             "beam_flow": list(ENGINE_BEAM_FLOW)}
+
+
+def engine_limit(case: EngineCaptive, reference: dict[str, Any], device: dict[str, Any]
+                 ) -> dict[str, Any]:
+    """Item 14: the values of a limit case (ruling P25) from `engine_values` on the two engines.
+    `signed_deg`; for each engine the largest part force and moment magnitude (N, N m), the
+    ratio of its largest force to `normal_force_n` (the largest part force of the reference at
+    the same leeway with no joint angle), and its health lines; the residual and the solve runs
+    of the device; `limit`: `"inside"` (`signed_deg` below `ENGINE_INSIDE_DEG`), `"past"` (above
+    `ENGINE_PAST_DEG`) or `"between"`. Only an `"inside"` case gets the differences of
+    `engine_differences`: past the limit the two results are not valid, so a difference of
+    them has no meaning and the keys are absent."""
+    signed = float(case.signed_deg if case.signed_deg is not None else math.nan)
+    limit = ("inside" if signed < ENGINE_INSIDE_DEG else
+             "past" if signed > ENGINE_PAST_DEG else "between")
+    values: dict[str, Any] = {"signed_deg": signed, "limit": limit,
+                              "normal_force_n": reference["normal_force_n"],
+                              "residual": device["residual"], "solve_runs": device["solve_runs"]}
+    for engine, run in (("reference", reference), ("warp", device)):
+        wrench = np.asarray(run["part_wrench"], dtype=np.float64)
+        force = float(np.max(np.linalg.norm(wrench[..., :3], axis=-1)))
+        values.update({f"{engine}_force_n": force,
+                       f"{engine}_moment_nm": float(np.max(np.linalg.norm(wrench[..., 3:],
+                                                                          axis=-1))),
+                       f"{engine}_force_ratio": force / reference["normal_force_n"],
+                       f"{engine}_health": list(run["health"])})
+    if limit == "inside":
+        values.update(engine_differences(reference, device))
+    return values
 
 
 def engines_item(reference: dict[str, Any]) -> dict[str, Any]:
@@ -1790,8 +1848,16 @@ def engines_item(reference: dict[str, Any]) -> dict[str, Any]:
                             "crafts": {}}
     for group, cases in (("march", ENGINE_MARCHES), ("captive", ENGINE_CAPTIVE)):
         for name, case in cases.items():
-            values = engine_differences(reference[group][name],
-                                        engine_values(group, name, "warp"))
+            device = engine_values(group, name, "warp")
+            if isinstance(case, EngineCaptive) and case.band == "limit":
+                values = engine_limit(case, reference[group][name], device)
+                item[group][name] = {"craft": case.craft, "band": case.band,
+                                     "past_servo": case.past_servo, **values}
+                print(f"engines/{group}/{name}: {values['limit']}, force reference "
+                      f"{values['reference_force_n']:.4g} N, warp {values['warp_force_n']:.4g} "
+                      f"N, residual {values['residual']:.2e}", flush=True)
+                continue
+            values = engine_differences(reference[group][name], device)
             if isinstance(case, EngineCaptive):
                 values.update(band=case.band, past_servo=case.past_servo)
             else:
@@ -1812,7 +1878,7 @@ def engines_item(reference: dict[str, Any]) -> dict[str, Any]:
     return item
 
 
-type Job =tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
+type Job = tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
 
 
 def record_jobs(items: Sequence[str]) -> list[Job]:
@@ -3394,8 +3460,22 @@ def _engine_band(case: dict[str, Any]) -> str:
     if case["band"] == "no_core":
         return "not asked (rulings P6, P13): " + ("holds" if holds else "outside")
     if case["band"] == "limit":
-        return "no band (ruling P21): " + ("inside" if holds else "outside")
+        return "inside the limit (P25): " + ("holds" if holds else "FAILS")
     return "holds" if holds else "FAILS"
+
+
+def _limit_row(name: str, case: dict[str, Any]) -> list[str]:
+    """Item 14, page: the row of a limit case (`engine_limit`)."""
+    inside = "force" in case
+    return [name, f"{case['signed_deg']:.1f}", case["limit"],
+            f"{case['reference_force_n']:.4g}", f"{case['warp_force_n']:.4g}",
+            f"{case['normal_force_n']:.4g}", f"{case['reference_force_ratio']:.3g}",
+            f"{case['warp_force_ratio']:.3g}", f"{case['reference_moment_nm']:.4g}",
+            f"{case['warp_moment_nm']:.4g}", f"{case['residual']:.2e}", str(case["solve_runs"]),
+            _lines_cell(case["reference_health"]), _lines_cell(case["warp_health"]),
+            f"{case['force']:.2e}" if inside else "not valid",
+            f"{case['moment']:.2e}" if inside else "not valid",
+            _engine_band(case) if inside else "past the limit: not solved by either engine"]
 
 
 def _engines_section(record: dict[str, Any]) -> list[str]:
@@ -3413,10 +3493,11 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
     marches = [row(name, case) for name, case in item["march"].items()]
     captive = [row(name + (" (*)" if case["past_servo"] else ""), case, str(case["solve_runs"]))
                for name, case in item["captive"].items() if case["band"] != "limit"]
-    limit = [row(name, case, str(case["solve_runs"]))
-             for name, case in item["captive"].items() if case["band"] == "limit"]
+    limit = [_limit_row(name, case) for name, case in item["captive"].items()
+             if case["band"] == "limit"]
     failed = [name for name, case in [*item["march"].items(), *item["captive"].items()]
-              if _engine_band(case) == "FAILS"]
+              if "force" in case and _engine_band(case).endswith("FAILS")]
+    surge, heave, sway = settings["tee_motion_ms"]
     lines = [
         "## 14. The two engines",
         "",
@@ -3428,16 +3509,17 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          "the default plan, the saved MiniPOC at "
          f"{settings['minipoc_ms']:g} m/s with an incidence of 2 deg, and the five T shapes of "
          "the proof probe of design 19.25 with no gap at "
-         f"{_wake_mesh_label('_'.join(str(n) for n in settings['tee_mesh']))} (surge 6, heave "
-         "0.2, sway 0.5 m/s); `hs.Config` with the time step of the mesh plan. Force (moment) "
-         "is the largest difference of a force (moment) component of a part, over all steps of "
-         "a march, over the largest part force (moment) magnitude of the reference (the scale "
-         "columns). Residual is the largest relative residual |b - A x| / |b| of the solve on "
-         "the GPU (each step of a march; the last run of a captive case). Device lines are the "
-         "health lines of the GPU result that the reference result does not have; \"other lines "
-         "equal\" says whether its other lines are those of the reference. The bands (design "
-         f"19.27; hard, no source): {ENGINE_RUN_BAND:g} for the force and the moment, "
-         f"{ENGINE_RESIDUAL_BAND:g} for the residual. `tests/validation/test_engines.py` checks "
+         f"{_wake_mesh_label('_'.join(str(n) for n in settings['tee_mesh']))} (surge {surge:g}, "
+         f"heave {heave:g}, sway {sway:g} m/s); `hs.Config` with the time step of the mesh "
+         "plan. Force (moment) is the largest difference of a force (moment) component of a "
+         "part, over all steps of a march, over the largest part force (moment) magnitude of "
+         "the reference (the scale columns). Residual is the largest relative residual "
+         "|b - A x| / |b| of the solve on the GPU (each step of a march; the last run of a "
+         "captive case). Device lines are the health lines of the GPU result that the "
+         "reference result does not have; \"other lines equal\" says whether its other lines "
+         "are those of the reference. The bands (design 19.27; hard, no source): "
+         f"{ENGINE_RUN_BAND:g} for the force and the moment, {ENGINE_RESIDUAL_BAND:g} for the "
+         "residual. `tests/validation/test_engines.py` checks "
          "the bands on this record."),
         "",
         "### 14a. Marches",
@@ -3464,16 +3546,28 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          "A band fails for: " + ", ".join(failed) + ". The band is not changed and the code is "
          "not tuned."),
         "",
-        "### 14c. The limit of ruling P21 (no band)",
+        "### 14c. The limit of the straight wake (ruling P25)",
         "",
-        ("The reference boat at 6 m/s with a leeway (sway to port) and the aft yaw joint at "
-         f"{settings['limit_yaw_rad']:g} rad (its servo limit), and with no joint angle. A captive "
-         "case on the GPU repeats the solve from its last circulation up to 4 runs (ruling P19). "
-         "Where the flow meets a part at about 75 deg or more from its straight run, the solve "
-         "does not converge: the result is wrong and has the residual line; the engine "
-         "`\"reference\"` solves the case."),
+        ("A captive case in which the flow is more than about 90 deg from the straight run of a "
+         "part, with the joint angle of the part counted with its sign, is not solved by either "
+         "engine. The cases: the reference boat at "
+         f"{settings['limit_speed_ms']:g} m/s with a leeway (sway to port) and the aft yaw joint "
+         "at an angle (0.35 rad is its servo limit). The signed angle is the leeway plus the yaw "
+         f"angle. Below {settings['inside_deg']:g} deg a case is inside the limit: the two "
+         f"engines agree in the bands. Above {settings['past_deg']:g} deg a case is past the "
+         "limit: the loads of the reference are 15 to 5e4 times those of a normal case (ruling "
+         "P25, `controller/limit_probe.log` of the run records), and the reference gives no "
+         "health line; the GPU result has the solve-residual line after "
+         f"{settings['captive_solves']} runs of the solve (ruling P19). Past the limit the two "
+         "results are not valid, so the record gives no difference of them (\"not valid\"). "
+         "Normal force: the largest part force of the reference at the same leeway with no "
+         "joint angle; the ratios are the largest part force of each engine over it."),
         "",
-        *_table(("Case", "Craft", *columns, "Solve runs", *tail), limit),
+        *_table(("Case", "Signed angle (deg)", "Limit", "Largest force, reference (N)",
+                 "Largest force, GPU (N)", "Normal force (N)", "Ratio, reference",
+                 "Ratio, GPU", "Largest moment, reference (N m)", "Largest moment, GPU (N m)",
+                 "Residual", "Solve runs", "Reference lines", "GPU lines", "Force", "Moment",
+                 "Result"), limit),
         "",
         "### 14d. The test solve of a GPU build",
         "",
@@ -3516,7 +3610,7 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          f"{timing['device']}, Warp {timing['warp']}, shared with the desktop; before the "
          f"times `nvidia-smi` gave {timing['gpu_before']}, after them {timing['gpu_after']}; "
          f"load average (1 min) {timing['load_average_1min_before']:.1f} at the start. The "
-         "case: a `prescribed` motion with the surge of the table, a sway of "
+         "case: constant body velocities, the surge of the table, a sway of "
          f"{settings['timing_sway_ms']:g} m/s and a heave of {settings['timing_heave_ms']:g} "
          "m/s, no angle, the default `hs.Lattice`; the speed range of the plan: "
          + ", ".join(f"{craft} {crafts[craft]['speed_range_ms'][0]:g} to "

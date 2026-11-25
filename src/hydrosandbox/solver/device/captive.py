@@ -75,15 +75,17 @@ from hydrosandbox.solver.reference.step import FlowSettings
 
 CAPTIVE_SOLVES = 4
 """The largest count of runs of the solve (`solve.ITERATIONS` iterations each) in a captive case
-(ruling P19). A numerical choice with no source: two times the measured need. With no joint
-angle, 2 runs are enough up to a beam flow (90 degrees) and for a pure heave on the boat and the
-MiniPOC (on the host in fp32: `controller/captive_restart.log` of the run records of plan
-2026-11-24-stage2b-warp-engine; on the device: `test_captive.py`, `FAR`). A flow that meets a
-part at about 75 degrees or more from its straight run, with a joint angle, does not converge
-with any count (ruling P21; the review of task 9: the boat at 6 m/s with the aft yaw joint at
-0.35 rad, residual 8.7e-5 at a leeway of 75 degrees, 2.3 at 80 degrees) and gets the residual
-line. At the level of this engine a flow from behind (120 and 180 degrees) does not converge
-either (`captive_restart.log`); `hs.Captive` refuses a surge of 0 or less."""
+(ruling P19). A numerical choice with no source: two times the measured need. When the flow is
+less than about 90 degrees from the straight run of each part (the joint angle of the part
+counted with its sign), 2 runs are enough on the boat and the MiniPOC up to a beam flow of the
+craft with no joint angle and for a pure heave (on the host in fp32:
+`controller/captive_restart.log` of the run records of plan 2026-11-24-stage2b-warp-engine; on
+the device: `test_captive.py`, `FAR`). The boat with the aft yaw joint at +/-0.35 rad is in band
+up to a signed angle of 91.5 degrees (ruling P25, `controller/limit_probe.log`; record item 14
+gives the count of runs of each case). Above about 90
+degrees no count converges and the case gets the residual line; the reference does not solve
+that state either (ruling P25). At the level of this engine a reverse surge (120 and 180
+degrees) does not converge (`captive_restart.log`); `hs.Captive` refuses a surge of 0 or less."""
 
 CAPTIVE_VALUES = 2
 """The values after the loads in the packed output of a captive case: the residual of the solve

@@ -4098,7 +4098,7 @@ kernels of a module `m.py` are in `_m_kernels.py`; the twins are in the module d
   `made_by["engine"]` `"warp-fp32"` or `"reference-numpy"` (`simulator.ENGINES`); `hs.NoDevice`,
   whose text names `engine="reference"` and the site of the call; `simulator.FP32_LINE`, the
   line of each result of a GPU build whose test solve is above `KERNEL_BAND`. The record of stage
-  2a, its script and 58 calls of `hs.build` in the tests give `engine="reference"`
+  2a, its script and 58 calls of `hs.build` in the tests and scripts give `engine="reference"`
   (`task-9-report.md`); their values do not change.
 - Record item 14 (this task): `scripts/validate_stage2a.py` (`engine_values`,
   `engine_differences`, `engines_item`, `engines_timing`, `_engines_section`),
@@ -4207,16 +4207,16 @@ are in the bands and within a factor of 10 of the recorded values (ruling P24).
 **Step times** (a measurement, no pass value; record item 14e). What the times are for: the
 ring wake of this engine, with no particle wake and no image; the pass value of 19.1 (4 ms) is
 for the step with the particle wake and the image. The machine: an RTX 5060 Ti, Warp 1.19.0,
-shared with the desktop; `nvidia-smi` gave 11,380 MiB free and a use of 1 % before the times and
-42 % after them; the load average (1 min) was 13.6 at the start of the times (the reference
+shared with the desktop; `nvidia-smi` gave 11,376 MiB free and a use of 0 % before the times and
+55 % after them; the load average (1 min) was 16.1 at the start of the times (the reference
 jobs of the item had just ended). The case: surge 4, 6 and 10 m/s, sway 0.5 m/s, heave 0.2
 m/s, no angle; `DeviceEngine.step` (the inputs written, the graph, the read of the output, which
 waits for the device), 1,000 steps after 200 (ms):
 
 | Craft (rings, wake rows) | Step p50 at 4 / 6 / 10 m/s | Step p99 at 4 / 6 / 10 m/s |
 |---|---|---|
-| Boat (160, 120) | 1.369 / 1.372 / 1.395 | 1.398 / 1.400 / 1.572 |
-| MiniPOC (216, 130) | 2.304 / 2.319 / 2.325 | 2.442 / 2.515 / 2.548 |
+| Boat (160, 120) | 1.382 / 1.388 / 1.402 | 1.412 / 1.419 / 1.438 |
+| MiniPOC (216, 130) | 2.303 / 2.324 / 2.338 | 2.408 / 2.392 / 2.412 |
 
 The MiniPOC at 4 m/s is below the speed range of its plan (4.5 to 8 m/s): 1,069 of its 1,200
 steps have the line of a full wake buffer, at the same cost (each wake kernel runs over all
@@ -4225,18 +4225,17 @@ at 6 m/s (ms), and the host part of a step:
 
 | Craft | Geometry | Patch | Wake | Matrix | Right side | Solve | Loads | Commit | Sum | Graph | Write inputs (poses) | Read output |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Boat | 0.014 | 0.013 | 0.038 | 0.015 | 0.141 | 0.338 | 0.301 | 0.018 | 0.878 | 0.836 | 0.480 (0.299) | 0.026 |
-| MiniPOC | 0.014 | 0.015 | 0.051 | 0.016 | 0.315 | 0.351 | 0.767 | 0.024 | 1.553 | 1.513 | 0.789 (0.601) | 0.027 |
+| Boat | 0.014 | 0.013 | 0.038 | 0.015 | 0.141 | 0.338 | 0.300 | 0.018 | 0.877 | 0.836 | 0.484 (0.306) | 0.025 |
+| MiniPOC | 0.014 | 0.015 | 0.051 | 0.016 | 0.315 | 0.350 | 0.767 | 0.024 | 1.551 | 1.514 | 0.736 (0.548) | 0.026 |
 
-The host share of a step: the step p50 minus the graph is 0.54 ms (boat) and 0.81 ms (MiniPOC)
-at 6 m/s; the write of the inputs is most of it, and in it the poses from the frame tree in
-Python (0.30 and 0.60 ms; task 7 measured 0.29 and 0.56 ms); the rest of the write (the nine
-copies and the host arithmetic of the rates) is about 0.18 ms (task 7 measured about 0.09 ms for
-the nine copies alone, `task7/write_probe.py`). A captive solve takes 1.220 ms (boat) and
-1.532 ms (MiniPOC) with 1 run of the solve and 1.724 and 2.067 ms with 2 runs (a beam flow); a
-build takes 129.9 and 323.5 ms on the engine `"warp"` (with the test solve) and 13.0 and 100.0
-ms on the engine `"reference"`. Task 7 measured the step in the manoeuvre of the device tests
-(`task7/timing2.log`, p50 / p99): boat 1.392 / 1.529 ms, MiniPOC 2.315 / 2.370 ms.
+The host share of a step: the step p50 minus the graph is 0.55 ms (boat) and 0.81 ms (MiniPOC)
+at 6 m/s. The write of the inputs is most of it. In the write, the poses from the frame tree in
+Python take 0.31 and 0.55 ms (task 7 measured 0.29 and 0.56 ms); the rest of the write (the nine
+copies and the host arithmetic of the rates) takes about 0.18 ms. A captive solve takes 1.239 ms
+(boat) and 1.552 ms (MiniPOC) with 1 run of the solve and 1.744 and 2.084 ms with 2 runs (a beam
+flow). A build takes 128.9 and 335.0 ms on the engine `"warp"` (with the test solve) and 13.2
+and 102.0 ms on the engine `"reference"`. Task 7 measured the step in the manoeuvre of the device
+tests (`task7/timing2.log`, p50 / p99): boat 1.392 / 1.529 ms, MiniPOC 2.315 / 2.370 ms.
 
 **Differences from 19.27**, each with its reason.
 
@@ -4250,8 +4249,8 @@ ms on the engine `"reference"`. Task 7 measured the step in the manoeuvre of the
   host.
 - Decision 4: the host writes nine small arrays before a step (`write_inputs`: `nu`, the
   rotations, the positions, their two rates, the flap angles and their rates, the gust values,
-  the scalars), not one. It reads one array after it. The nine copies take about 0.09 ms
-  (`task-7-report.md`).
+  the scalars), not one. It reads one array after it. The write without the poses takes about
+  0.18 ms (item 14e).
 - The plan said one thread for each point of a velocity sum; `launch_induced` sums the rings in
   128 fixed chunks and then the chunks in order (ruling P8; decision 12 and section 12 ask for
   sums split over several threads in a fixed order). Times above (the guards).
@@ -4273,7 +4272,7 @@ ms on the engine `"reference"`. Task 7 measured the step in the manoeuvre of the
   in the band, up to `CAPTIVE_SOLVES` = 4 runs, and reads the residual on the host between two
   runs (ruling P19). Measured on the device (`2123af8`): a beam flow of the boat 2.9e-4 to
   4.7e-7 and of the MiniPOC 4.1e-4 to 6.3e-7, a pure heave of the MiniPOC 6.5e-5 to 5.6e-7, each
-  in 2 runs. The limit of the solve is in "Limits" below (ruling P21).
+  in 2 runs. The limit of a captive case is in "Limits" below (ruling P25).
 - Decision 14: the test solve of the build is a captive case at the reference speed with an
   incidence of 2 degrees and a leeway of 2 degrees (`engines.TEST_ANGLE_RAD`, ruling P22), not
   "straight ahead". Straight ahead, the circulation of a craft with symmetric sections is exactly
@@ -4319,21 +4318,27 @@ ms on the engine `"reference"`. Task 7 measured the step in the manoeuvre of the
   the march "boat short wake" of item 14 (table above). The reference gives this state the line
   of `junction_without_core` (not valid). The tests keep each case as a strict expected failure
   with its number; with the cores (the default) each band holds.
-- The captive limit of the GPU engine (rulings P19 to P21). The stored inverse of a straight run
-  is the preconditioner of each captive case (decision 11). When the flow meets a part at about
-  75 degrees or more from its straight run (the leeway or the incidence together with the joint
-  angles of that part), the solve does not converge with any count of runs: the result is wrong
-  and has the residual line. The review of task 9 measured on the reference boat at 6 m/s with
-  the aft yaw joint at 0.35 rad and the sway to port (`task-9-review.md`): leeway 70
-  degrees in band (6.0e-7); 75 degrees residual 8.7e-5, force difference 4.3e-5; 80 degrees
-  residual 2.3, difference 0.29; 85 degrees difference 1.25; 89.9 degrees difference 436; with
-  no joint angle each leeway up to 89.9 degrees in band on the boat and the MiniPOC (worst
-  1.3e-6). Item 14c gives the record of this limit. A flow from behind (surge 0 or less) is
-  refused by `hs.Captive` on the two engines; at the level of the engine it does not converge
-  either (`controller/captive_restart.log`: 120 and 180 degrees). Options that this plan does
-  not take (a decision of Denis): a table of stored inverses over the direction of the wake; a
-  preconditioner made for the direction of the case; the engine `"reference"` for such a case
-  (today the user gives it: the docstrings and the README say so).
+- The limit of a captive case (rulings P19 to P21, corrected by P25). A captive case in which the
+  flow is more than about 90 degrees from the straight run of a part, with the joint angle of
+  the part counted with its sign, is not solved by either engine. The controller measured it on
+  the reference boat at 6 m/s, sway to port, with the aft yaw joint, through `hs.build` on the
+  two engines (`controller/limit_probe.log`). With the yaw angle +0.35 rad the two engines agree
+  up to a leeway of 71 degrees (signed angle 91.1 degrees); at 75 degrees (95.1) both give a
+  largest part force of 5.9e4 N; at 80 degrees the reference gives 1.28e6 N and the GPU engine
+  9.2e5 N; at 85 degrees 8.3e6 and 3.8e6 N. With +0.2 rad the engines agree up to 80 degrees
+  (91.5) and not at 85 degrees (96.5). With -0.35 and -0.2 rad, and with no joint angle, each
+  leeway up to 89 degrees is in band (3.7e3 N, no line). Past the limit the loads of the
+  reference are 15 to 5e4 times those of a normal case, and the reference gives no health line;
+  the GPU result has the solve-residual line after 4 runs of the solve. Record item 14c has nine
+  of these cases (the two results past the limit are not valid, so the record gives no
+  difference of them). A reading, not measured: past the limit the flow meets the part from
+  behind its trailing edge, the state that P20 named at the level of the engine. A reverse surge
+  does not converge on the device (`controller/captive_restart.log`: 120 and 180 degrees);
+  `hs.Captive` refuses a surge of 0 or less. The review of task 9 gave the first form of this
+  limit (P21: "about 75 degrees or more", "the engine `"reference"` solves it"); P25 corrects it.
+  Not taken in this plan (a decision of Denis): a health line or a refusal on the two engines
+  when the onset at a part is more than 90 degrees from its chord. A change of the reference is
+  outside this plan.
 - The wake buffer (decision 6) has `ceil(wake_length_m / (v_low dt_s)) + 1` rows: boat 120,
   MiniPOC 130 (item 14d). Below the low end of the speed range of the plan, or when a rate
   keeps the rows near, the buffer is full: the oldest row is dropped and each such step has the
@@ -4358,21 +4363,39 @@ ms on the engine `"reference"`. Task 7 measured the step in the manoeuvre of the
   6). Body-axis positions of the craft are some metres. On the donor line of a patch the margin
   to the cut-off is 18 on the MiniPOC (the review of task 4): with the patch core no effect; with
   `wake_core` 0 a craft with shorter donor segments can cross it.
-- The minors put to later by the reviews (the ledger, lines "minor (deferred"): test points
-  (the check of `last_angles` in `cases.py` compares the collocation only; no test with a ring
-  count of 0; `test_each_run_gives_the_same_bits` does not give the own indices; the flip test
-  does not assert that the weights are 0; the oracle of the block test of the solve; the
-  finiteness asserts of the no-core loads test are inside the expected failure; no test of the
-  in-band side at 70 degrees with a joint angle); texts (`velocity.py` docstring of the chunk
-  size; a collapsed patch triangle gives about 1e-7 of a velocity, not exactly 0; "0.32 m" should
-  be 0.31 m in `_velocity_kernels.py`; the limit of `GAP_ROUND_OFF` in its docstring; the
-  docstring of `march` on `shift_m`; a line of 101 characters in `_geometry_kernels.py`; one
-  line-level type ignore for the `wp.cross` stub); small code points (`flags[0]` is also set
-  when the reference cuts the dropped row in the same step; `near` computed two times in
-  `_wake_kernels.py`; no check of the corner shape in `velocity.py` and of `speed_low_ms` and
-  `dt_s` in `wake_capacity`; `DeviceEngine.captive` does not check that the angles are finite;
-  the assembly of `solve_steady` repeated in `solve.py`; a case with more runs makes its loads
-  one time for nothing, about 0.35 ms).
+- The minors put to later by the reviews (each line "minor (deferred" of the ledger):
+  - Task 1: the check of `last_angles` in `cases.py` compares the collocation only; one
+    line-level type ignore for the `wp.cross` stub; the reference states add 59 s to
+    `pixi run test`.
+  - Task 2: no check of the corner shape in `velocity.py`, and its docstring omits the
+    `max(1, ...)` of the chunk size; no test with a ring count of 0 or below the ring array; a
+    real pair between the ends is cut when the weld offset of 4.2e-6 m is on a segment about 7
+    times longer (0.23 m); the bands are close (1.12e-5 and 1.35e-5 of 2e-5);
+    `test_each_run_gives_the_same_bits` does not give the own indices.
+  - Task 3: `flags[0]` is also set when the reference cuts the dropped row in the same step; the
+    no-wake test of `test_wake.py` has no comment on its inputs; `near` is computed two times in
+    `_wake_kernels.py`; `wake_capacity` has no check of `speed_low_ms` and `dt_s`.
+  - Task 4: a collapsed patch triangle gives about 1e-7 of a velocity, not exactly 0; the patch
+    pairs on the donor line depend on the sine cut-off (above); the flip test does not assert
+    that the weights are 0, and the graph test resets only the corners; "0.32 m" should be
+    0.31 m in `_velocity_kernels.py`; the docstring of `GAP_ROUND_OFF` does not give its limit.
+  - Task 5: the suite time; the oracle of the block test uses the call sequence of
+    `group_inverse`; no test of more iterations than `ITERATIONS` after convergence;
+    `test_solve.py` tests one constant only.
+  - Task 6: the finiteness asserts of the no-core loads test are inside the expected failure,
+    and that test covers the manoeuvre state only; the cut of P7 far from the origin (above).
+  - Task 7: the docstring of `march` does not say that `shift_m[n]` is the row of step n of the
+    call; a line of 101 characters in `_geometry_kernels.py`.
+  - Task 8: `DeviceEngine.captive` does not check that the angles are finite; `solve.py`
+    repeats the assembly of `solve_steady`; the bit-equality of the ten cases against the code
+    before the fix is shown by a script only; the old text of `CAPTIVE_SOLVES` (now corrected);
+    a case with more runs makes its loads one time for nothing (about 0.35 ms).
+  - Task 9: the import cycle of `engines` and `simulator` (above); no test of the in-band side
+    with a joint angle near the limit; the spy test cannot catch a device path that calls
+    `simulator.captive_solve` directly; the Warp text on stderr with no CUDA device.
+  - Task 10: `_phase_launches` of the record script copies the launch block of
+    `DeviceEngine._launch`, and its bit-equal check sees the packed output only; two commits,
+    not one.
 - The suite times: `pixi run test` 3:24 (1355 passed, 1 skipped, 14 xfailed) and `pixi run
   test-validation` 15:51 (120 passed, 2 xfailed: the no-core run band of `test_device_runs.py`
   and of `test_engines.py`) at the end of this plan (`task10/test.log`, `validation.log`); 3:21
@@ -4412,11 +4435,15 @@ each line gives the ruling, not its reason):
   not in the band, at most 4 runs.
 - P20: a flow from behind is a known limit (corrected by P21).
 - P21: the known limit of a captive case is a flow that meets a part at about 75 degrees or more
-  from its straight run; a flow from behind is refused by `hs.Captive`.
+  from its straight run; `hs.Captive` refuses a flow from behind (corrected by P25).
 - P22: the test solve of the build is a captive case at the reference speed with an incidence
   and a leeway of 2 degrees.
 - P23: four small points of the review of task 9 go into its fix round.
 - P24: the live test of item 14 asserts the bands and a factor of 10 to the record (not 2).
+- P25: the limit of a captive case is a flow more than about 90 degrees from the straight run of
+  a part, with its joint angle counted with its sign; it is a limit of the straight-wake model on
+  the two engines, not of the device solve; the texts of P21 are corrected.
+- P26: the small text points of the review of task 10 go into its fix round.
 
 **For the plan of the particle wake and for the plan of stage 2c** (what this engine gives and
 what is open; no change in this branch).

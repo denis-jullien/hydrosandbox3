@@ -375,14 +375,22 @@ def test_item_14_runs_each_case_on_the_reference_in_a_job():
     from scripts import validate_stage2a as script
 
     jobs = {key: (function, args) for key, function, args in script.record_jobs(["engines"])}
-    assert len(jobs) == 12 + 15
+    assert len(jobs) == 12 + 10 + 9
     for name in script.ENGINE_MARCHES:
         assert jobs["engines", "march", name] == (script.engine_values,
                                                   ("march", name, "reference"))
     for name in script.ENGINE_CAPTIVE:
         assert jobs["engines", "captive", name] == (script.engine_values,
                                                     ("captive", name, "reference"))
-    assert sum(case.band == "limit" for case in script.ENGINE_CAPTIVE.values()) == 5
+    # Ruling P25: the limit cases, with the signed angle (leeway + yaw) of each.
+    limit = {name: case.signed_deg for name, case in script.ENGINE_CAPTIVE.items()
+             if case.band == "limit"}
+    assert limit == pytest.approx({
+        "leeway 70 deg yaw +0.35 rad": 90.05, "leeway 71 deg yaw +0.35 rad": 91.05,
+        "leeway 75 deg yaw +0.35 rad": 95.05, "leeway 80 deg yaw +0.35 rad": 100.05,
+        "leeway 85 deg yaw +0.35 rad": 105.05, "leeway 75 deg yaw -0.35 rad": 54.95,
+        "leeway 80 deg yaw -0.35 rad": 59.95, "leeway 85 deg yaw -0.35 rad": 64.95,
+        "leeway 85 deg no joint angle": 85.0}, abs=0.01)
 
 
 def test_the_bands_of_the_page_of_item_14_are_those_of_the_device_package():

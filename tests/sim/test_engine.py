@@ -299,22 +299,37 @@ def test_the_gpu_engine_runs_no_reference_function_after_its_build(gpu, monkeypa
 
 @pytest.mark.gpu
 def test_a_flow_at_a_part_far_from_its_straight_run_gives_the_residual_line(gpu):
-    # Ruling P21: the known limit of a captive case on the GPU engine is a flow that meets a part
-    # at about 75 degrees or more from its straight run (the leeway together with the joint
-    # angles). The reference boat at 6 m/s with a leeway of 85 degrees (sway to port) and the aft
-    # yaw joint at 0.35 rad (its servo limit): the GPU result has the residual line; the
-    # reference has no line and finite loads. The same leeway with no joint angle is in band.
+    # Ruling P25: a captive case in which the flow is more than about 90 degrees from the
+    # straight run of a part, with the joint angle of the part counted with its sign, is not
+    # solved by either engine (measured: in band at 91.5 degrees, not at 95.1). The reference
+    # boat at 6 m/s with a leeway of 85 degrees (sway to port) and the aft yaw joint at
+    # +0.35 rad (its servo limit; signed angle 105 degrees): the GPU result has the residual line.
     vessel, _, _ = _boat()
+    yaw = vessel.parts.yaw.angle
     leeway = math.radians(85.0)
     motion = {FL.surge: 6.0 * math.cos(leeway), FL.sway: -6.0 * math.sin(leeway)}
-    far = hs.Captive(motion, {vessel.parts.yaw.angle: 0.35})
+    far = hs.Captive(motion, {yaw: 0.35})
     device, reference = _device_boat().captive(far), _reference_boat().captive(far)
     assert len(device.health) == 1 and device.health[0].startswith("solve residual ")
     assert device.health[0].endswith(" above 1e-05")
-    assert reference.health == ()
-    assert np.all(np.isfinite(reference.total_wrench_body))
+    # A known gap of the reference (ruling P25): it gives no health line for this state, and its
+    # largest part force is more than 100 times that of the same leeway with no joint angle
+    # (measured 8.3e6 N against 3.8e3 N). A change of the reference is a decision of Denis.
     straight = hs.Captive(motion)
-    _same_form(_device_boat().captive(straight), _reference_boat().captive(straight), vessel)
+    normal = _reference_boat().captive(straight)
+
+    def largest_force(result: hs.Result) -> float:
+        return max(float(np.linalg.norm(result.loads.of(part).wrench_body[:3]))
+                   for part in vessel.lifting_parts())
+
+    assert largest_force(reference) > 100.0 * largest_force(normal)
+    assert reference.health == ()
+    # The other sign of the yaw angle (signed angle 65 degrees) and no joint angle (85 degrees)
+    # are in the run band on the two engines with no line.
+    other = hs.Captive(motion, {yaw: -0.35})
+    _same_form(_device_boat().captive(other), _reference_boat().captive(other), vessel)
+    assert _device_boat().captive(other).health == ()
+    _same_form(_device_boat().captive(straight), normal, vessel)
 
 
 def test_the_reference_engine_runs_the_reference_functions(monkeypatch):

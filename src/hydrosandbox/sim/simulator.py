@@ -37,12 +37,13 @@ is its fp32 twin, within the bands of design 19.27.
 - The GPU engine (design 19.27): the health lines of the engine (the solve residual, the wake
   buffer, the junction patch) come first, then the lines of the simulator. The build solves one
   test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of
-  the kernels each result gets `FP32_LINE` as its last line. The known limit of a captive case
-  on the GPU engine (ruling P21 of plan 2026-11-24-stage2b-warp-engine): when the flow meets a
-  part at about 75 degrees or more from its straight run (the leeway or the incidence of the
-  craft together with the joint angles of that part), the solve does not converge; the result
-  is wrong and has the health line `"solve residual ... above 1e-05"`. The engine `"reference"`
-  solves such a case.
+  the kernels each result gets `FP32_LINE` as its last line.
+- The limit of a captive case (ruling P25 of plan 2026-11-24-stage2b-warp-engine): a captive
+  case in which the flow is more than about 90 degrees from the straight run of a part, with the
+  joint angle of the part counted with its sign, is not solved by either engine. Measured on the
+  reference boat with the aft yaw joint: in band at 91.5 degrees, not at 95.1. The loads of the
+  reference are then 15 to 5e4 times those of a normal case, and the reference gives no health
+  line. The result of the GPU engine has the line `"solve residual ... above 1e-05"`.
 """
 
 from __future__ import annotations
@@ -259,10 +260,10 @@ def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *,
     decision 1): `"warp"` (the default) runs the cases on the GPU in fp32, on the CUDA device
     `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64 NumPy reference
     on the host (the test oracle; no GPU). A GPU build solves one test case on the two engines
-    (`Simulator.fp32_difference`). On the GPU engine a captive case whose flow meets a part at
-    about 75 degrees or more from its straight run (the leeway or the incidence together with the
-    joint angles of that part) does not converge: the result is wrong and has the health line
-    `"solve residual ... above 1e-05"`; give `engine="reference"` for such a case.
+    (`Simulator.fp32_difference`). Neither engine solves a captive case in which the flow is more
+    than about 90 degrees from the straight run of a part, with the joint angle of the part
+    counted with its sign (module docstring): the reference gives loads far too large with no
+    health line, the GPU engine has the line `"solve residual ... above 1e-05"`.
 
     Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
     `config` of another type, an `engine` that is not `"warp"` or `"reference"`, a `device`
@@ -424,11 +425,12 @@ class Simulator:
         `Captive` case with no angles. A rotation rate gives the health line
         `"captive: rotation rate with a straight wake"`, and `wake_core` 0 with a junction the line
         of `junction_without_core`. There is no health line from the force check (design 19.21;
-        `force_check_differences` is a diagnostic for the record only). On the GPU engine a
-        flow that meets a part at about 75 degrees or more from its straight run (the leeway or
-        the incidence together with the joint angles of that part) does not converge: the result
-        is wrong and has the health line `"solve residual ... above 1e-05"`; give
-        `engine="reference"` to `hs.build` for such a case."""
+        `force_check_differences` is a diagnostic for the record only). Neither engine solves a
+        case in which the flow is more than about 90 degrees from the straight run of a part,
+        with the joint angle of the part counted with its sign (ruling P25; measured on the
+        reference boat with the aft yaw joint: in band at 91.5 degrees, not at 95.1). The loads
+        of the reference are then 15 to 5e4 times those of a normal case, with no health line;
+        the GPU result has the line `"solve residual ... above 1e-05"`."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)

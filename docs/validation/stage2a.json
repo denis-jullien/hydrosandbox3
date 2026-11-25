@@ -442,48 +442,141 @@
         "residual": 5.20463629528e-07,
         "solve_runs": 1
       },
-      "leeway 70 deg yaw 0.35 rad": {
+      "leeway 70 deg yaw +0.35 rad": {
         "band": "limit",
         "craft": "boat",
         "device_lines": [],
         "force": 5.99217597769e-07,
         "force_scale_n": 3560.70490056,
+        "limit": "inside",
         "moment": 9.58624915068e-07,
         "moment_scale_nm": 1879.05904688,
+        "normal_force_n": 3553.21502681,
         "other_lines_equal": true,
         "past_servo": false,
+        "reference_force_n": 3560.70490056,
+        "reference_force_ratio": 1.00210791458,
+        "reference_health": [],
+        "reference_moment_nm": 1879.05904688,
         "residual": 4.83791097849e-07,
-        "solve_runs": 2
+        "signed_deg": 90.0535228296,
+        "solve_runs": 2,
+        "warp_force_n": 3560.70516813,
+        "warp_force_ratio": 1.00210798988,
+        "warp_health": [],
+        "warp_moment_nm": 1879.05727304
       },
-      "leeway 75 deg yaw 0.35 rad": {
+      "leeway 71 deg yaw +0.35 rad": {
         "band": "limit",
         "craft": "boat",
-        "device_lines": [
+        "device_lines": [],
+        "force": 7.83160248866e-07,
+        "force_scale_n": 3584.47767433,
+        "limit": "inside",
+        "moment": 1.50152520155e-06,
+        "moment_scale_nm": 1849.60265138,
+        "normal_force_n": 3577.21030697,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "reference_force_n": 3584.47767433,
+        "reference_force_ratio": 1.00203157397,
+        "reference_health": [],
+        "reference_moment_nm": 1849.60265138,
+        "residual": 8.55212476836e-07,
+        "signed_deg": 91.0535228296,
+        "solve_runs": 2,
+        "warp_force_n": 3584.47745205,
+        "warp_force_ratio": 1.00203151183,
+        "warp_health": [],
+        "warp_moment_nm": 1849.59973448
+      },
+      "leeway 75 deg yaw +0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "limit": "past",
+        "normal_force_n": 3664.43578886,
+        "past_servo": false,
+        "reference_force_n": 58646.2741037,
+        "reference_force_ratio": 16.004175672,
+        "reference_health": [],
+        "reference_moment_nm": 37916.628369,
+        "residual": 8.65631809575e-05,
+        "signed_deg": 95.0535228296,
+        "solve_runs": 4,
+        "warp_force_n": 58645.647858,
+        "warp_force_ratio": 16.0040047738,
+        "warp_health": [
           "solve residual 8.7e-05 above 1e-05"
         ],
-        "force": 4.2690893888e-05,
-        "force_scale_n": 58646.2741037,
-        "moment": 6.17254892244e-05,
-        "moment_scale_nm": 37916.628369,
-        "other_lines_equal": true,
-        "past_servo": false,
-        "residual": 8.65631809575e-05,
-        "solve_runs": 4
+        "warp_moment_nm": 37914.7533115
       },
-      "leeway 80 deg yaw 0.35 rad": {
+      "leeway 75 deg yaw -0.35 rad": {
         "band": "limit",
         "craft": "boat",
-        "device_lines": [
-          "solve residual 2.3e+00 above 1e-05"
-        ],
-        "force": 0.291182673992,
-        "force_scale_n": 1275509.56629,
-        "moment": 0.312042688827,
-        "moment_scale_nm": 1135206.35984,
+        "device_lines": [],
+        "force": 1.08508004274e-06,
+        "force_scale_n": 3651.36744078,
+        "limit": "inside",
+        "moment": 2.46605044234e-06,
+        "moment_scale_nm": 1182.31915882,
+        "normal_force_n": 3664.43578886,
         "other_lines_equal": true,
         "past_servo": false,
+        "reference_force_n": 3651.36744078,
+        "reference_force_ratio": 0.996433735279,
+        "reference_health": [],
+        "reference_moment_nm": 1182.31915882,
+        "residual": 6.98677695254e-06,
+        "signed_deg": 54.9464771704,
+        "solve_runs": 1,
+        "warp_force_n": 3651.36626831,
+        "warp_force_ratio": 0.996433415319,
+        "warp_health": [],
+        "warp_moment_nm": 1182.31966888
+      },
+      "leeway 80 deg yaw +0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "limit": "past",
+        "normal_force_n": 3736.3254351,
+        "past_servo": false,
+        "reference_force_n": 1275509.56629,
+        "reference_force_ratio": 341.380746524,
+        "reference_health": [],
+        "reference_moment_nm": 1135206.35984,
         "residual": 2.2526473999,
-        "solve_runs": 4
+        "signed_deg": 100.05352283,
+        "solve_runs": 4,
+        "warp_force_n": 920477.745609,
+        "warp_force_ratio": 246.359093071,
+        "warp_health": [
+          "solve residual 2.3e+00 above 1e-05"
+        ],
+        "warp_moment_nm": 749896.879716
+      },
+      "leeway 80 deg yaw -0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 9.85948019995e-07,
+        "force_scale_n": 3724.30020788,
+        "limit": "inside",
+        "moment": 1.40406623437e-06,
+        "moment_scale_nm": 1136.30350211,
+        "normal_force_n": 3736.3254351,
+        "other_lines_equal": true,
+        "past_servo": false,
+        "reference_force_n": 3724.30020788,
+        "reference_force_ratio": 0.99678153645,
+        "reference_health": [],
+        "reference_moment_nm": 1136.30350211,
+        "residual": 7.39941879146e-06,
+        "signed_deg": 59.9464771704,
+        "solve_runs": 1,
+        "warp_force_n": 3724.3018553,
+        "warp_force_ratio": 0.99678197737,
+        "warp_health": [],
+        "warp_moment_nm": 1136.3036351
       },
       "leeway 85 deg no joint angle": {
         "band": "limit",
@@ -491,27 +584,67 @@
         "device_lines": [],
         "force": 5.88121917854e-07,
         "force_scale_n": 3766.09231111,
+        "limit": "inside",
         "moment": 1.15331987772e-06,
         "moment_scale_nm": 1315.87872789,
+        "normal_force_n": 3766.09231111,
         "other_lines_equal": true,
         "past_servo": false,
+        "reference_force_n": 3766.09231111,
+        "reference_force_ratio": 1.0,
+        "reference_health": [],
+        "reference_moment_nm": 1315.87872789,
         "residual": 5.00491978528e-07,
-        "solve_runs": 2
+        "signed_deg": 85.0,
+        "solve_runs": 2,
+        "warp_force_n": 3766.09187161,
+        "warp_force_ratio": 0.999999883302,
+        "warp_health": [],
+        "warp_moment_nm": 1315.87714454
       },
-      "leeway 85 deg yaw 0.35 rad": {
+      "leeway 85 deg yaw +0.35 rad": {
         "band": "limit",
         "craft": "boat",
-        "device_lines": [
+        "limit": "past",
+        "normal_force_n": 3766.09231111,
+        "past_servo": false,
+        "reference_force_n": 8345507.75139,
+        "reference_force_ratio": 2215.95942478,
+        "reference_health": [],
+        "reference_moment_nm": 7470075.98921,
+        "residual": 99.5021820068,
+        "signed_deg": 105.05352283,
+        "solve_runs": 4,
+        "warp_force_n": 3763901.57098,
+        "warp_force_ratio": 999.418298876,
+        "warp_health": [
           "solve residual 1.0e+02 above 1e-05"
         ],
-        "force": 1.25414247557,
-        "force_scale_n": 8345507.75139,
-        "moment": 1.32789702056,
-        "moment_scale_nm": 7470075.98921,
+        "warp_moment_nm": 3853260.75057
+      },
+      "leeway 85 deg yaw -0.35 rad": {
+        "band": "limit",
+        "craft": "boat",
+        "device_lines": [],
+        "force": 4.48416570595e-07,
+        "force_scale_n": 3755.70062958,
+        "limit": "inside",
+        "moment": 5.76449285366e-07,
+        "moment_scale_nm": 1071.75416272,
+        "normal_force_n": 3766.09231111,
         "other_lines_equal": true,
         "past_servo": false,
-        "residual": 99.5021820068,
-        "solve_runs": 4
+        "reference_force_n": 3755.70062958,
+        "reference_force_ratio": 0.997240725751,
+        "reference_health": [],
+        "reference_moment_nm": 1071.75416272,
+        "residual": 4.28820953857e-07,
+        "signed_deg": 64.9464771704,
+        "solve_runs": 2,
+        "warp_force_n": 3755.70075934,
+        "warp_force_ratio": 0.997240760207,
+        "warp_health": [],
+        "warp_moment_nm": 1071.75330193
       },
       "minipoc": {
         "band": "run",
@@ -870,10 +1003,51 @@
         0.0
       ],
       "builds": 5,
+      "captive_solves": 4,
+      "inside_deg": 91.5,
       "joint_rad": 0.261799387799,
       "leeway_rad": 0.174532925199,
-      "limit_yaw_rad": 0.35,
+      "limit_cases": [
+        [
+          70.0,
+          0.35
+        ],
+        [
+          71.0,
+          0.35
+        ],
+        [
+          75.0,
+          0.35
+        ],
+        [
+          80.0,
+          0.35
+        ],
+        [
+          85.0,
+          0.35
+        ],
+        [
+          75.0,
+          -0.35
+        ],
+        [
+          80.0,
+          -0.35
+        ],
+        [
+          85.0,
+          -0.35
+        ],
+        [
+          85.0,
+          0.0
+        ]
+      ],
+      "limit_speed_ms": 6.0,
       "minipoc_ms": 8.0,
+      "past_deg": 95.0,
       "phase_step": 600,
       "repeats": 300,
       "steps": 200,
@@ -881,6 +1055,11 @@
         32,
         16,
         4
+      ],
+      "tee_motion_ms": [
+        6.0,
+        0.2,
+        0.5
       ],
       "tee_shapes": {
         "t_ahead_4412": {
@@ -912,156 +1091,156 @@
     "timing": {
       "build": {
         "boat": {
-          "reference_ms": 12.954485137,
-          "warp_ms": 129.883981077
+          "reference_ms": 13.1677458994,
+          "warp_ms": 128.922173055
         },
         "minipoc": {
-          "reference_ms": 100.028363988,
-          "warp_ms": 323.52132583
+          "reference_ms": 101.999836043,
+          "warp_ms": 335.036813049
         }
       },
       "captive": {
         "boat": {
           "one_run": {
-            "p50_ms": 1.21966691222,
+            "p50_ms": 1.23923644423,
             "solve_runs": 1
           },
           "two_runs": {
-            "p50_ms": 1.72418146394,
+            "p50_ms": 1.7441570526,
             "solve_runs": 2
           }
         },
         "minipoc": {
           "one_run": {
-            "p50_ms": 1.53207953554,
+            "p50_ms": 1.55195989646,
             "solve_runs": 1
           },
           "two_runs": {
-            "p50_ms": 2.0670844242,
+            "p50_ms": 2.08353495691,
             "solve_runs": 2
           }
         }
       },
       "device": "NVIDIA GeForce RTX 5060 Ti",
-      "gpu_after": "memory.free 11379 MiB, utilization.gpu 42 %",
-      "gpu_before": "memory.free 11380 MiB, utilization.gpu 1 %",
-      "load_average_1min_before": 13.6235351562,
+      "gpu_after": "memory.free 11373 MiB, utilization.gpu 55 %",
+      "gpu_before": "memory.free 11376 MiB, utilization.gpu 0 %",
+      "load_average_1min_before": 16.0805664062,
       "step": {
         "boat": {
           "10": {
-            "mean_ms": 1.4020813948,
-            "p50_ms": 1.39506859705,
-            "p99_ms": 1.57222802518,
+            "mean_ms": 1.4032715084,
+            "p50_ms": 1.40185840428,
+            "p99_ms": 1.43838982331,
             "phases_ms": {
-              "commit": 0.01918990165,
-              "geometry": 0.0136699527502,
-              "graph": 0.8568034973,
-              "loads": 0.324278022163,
-              "matrix": 0.0144799705595,
-              "patch": 0.0134101137519,
-              "poses": 0.304052955471,
-              "read output": 0.0250900629908,
-              "right side": 0.140020856634,
-              "solve": 0.338968471624,
-              "wake": 0.0365199521184,
-              "write inputs": 0.475834938698
+              "commit": 0.0180655624717,
+              "geometry": 0.0134999863803,
+              "graph": 0.855834106915,
+              "loads": 0.323898042552,
+              "matrix": 0.0143500510603,
+              "patch": 0.0133200082928,
+              "poses": 0.304608023725,
+              "read output": 0.0247249845415,
+              "right side": 0.139606534503,
+              "solve": 0.337528646924,
+              "wake": 0.0364009756595,
+              "write inputs": 0.483069568872
             }
           },
           "4": {
-            "mean_ms": 1.37007870595,
-            "p50_ms": 1.36921845842,
-            "p99_ms": 1.39751966344,
+            "mean_ms": 1.38296674867,
+            "p50_ms": 1.38212845195,
+            "p99_ms": 1.41162956599,
             "phases_ms": {
-              "commit": 0.0181898940355,
-              "geometry": 0.0136198941618,
-              "graph": 0.834597973153,
-              "loads": 0.300643034279,
-              "matrix": 0.0146999955177,
-              "patch": 0.0133397988975,
-              "poses": 0.301138032228,
-              "read output": 0.0249301083386,
-              "right side": 0.13700092677,
-              "solve": 0.337988021784,
-              "wake": 0.0402755104005,
-              "write inputs": 0.477798981592
+              "commit": 0.0180500792339,
+              "geometry": 0.0135605223477,
+              "graph": 0.834423000924,
+              "loads": 0.300508108921,
+              "matrix": 0.0146701931953,
+              "patch": 0.01330091618,
+              "poses": 0.306103029288,
+              "read output": 0.0252004247159,
+              "right side": 0.136916060001,
+              "solve": 0.337538076565,
+              "wake": 0.0407909974456,
+              "write inputs": 0.481329625472
             }
           },
           "6": {
-            "mean_ms": 1.37271366129,
-            "p50_ms": 1.37219799217,
-            "p99_ms": 1.40028698137,
+            "mean_ms": 1.38853558805,
+            "p50_ms": 1.38790847268,
+            "p99_ms": 1.41903654439,
             "phases_ms": {
-              "commit": 0.01813005656,
-              "geometry": 0.0136098824441,
-              "graph": 0.836112885736,
-              "loads": 0.300503103063,
-              "matrix": 0.0148098915815,
+              "commit": 0.0180799979717,
+              "geometry": 0.0135600566864,
+              "graph": 0.835913000628,
+              "loads": 0.300177489407,
+              "matrix": 0.0146304955706,
               "patch": 0.0133300200105,
-              "poses": 0.298817525618,
-              "read output": 0.0256604980677,
-              "right side": 0.141401542351,
-              "solve": 0.338413519785,
-              "wake": 0.0381399877369,
-              "write inputs": 0.479699578136
+              "poses": 0.305983005092,
+              "read output": 0.024915440008,
+              "right side": 0.140925985761,
+              "solve": 0.337737961672,
+              "wake": 0.0380610581487,
+              "write inputs": 0.484153977595
             }
           }
         },
         "minipoc": {
           "10": {
-            "mean_ms": 2.33433214063,
-            "p50_ms": 2.32542736921,
-            "p99_ms": 2.54805722507,
+            "mean_ms": 2.34046572982,
+            "p50_ms": 2.33832746744,
+            "p99_ms": 2.41232523927,
             "phases_ms": {
-              "commit": 0.0236800406128,
-              "geometry": 0.0138999894261,
-              "graph": 1.52909953613,
-              "loads": 0.775792403147,
-              "matrix": 0.0160200288519,
-              "patch": 0.0148809049278,
-              "poses": 0.54000550881,
-              "read output": 0.0254550250247,
-              "right side": 0.323963002302,
-              "solve": 0.35101803951,
-              "wake": 0.0517410226166,
-              "write inputs": 0.729617080651
+              "commit": 0.0236249761656,
+              "geometry": 0.0137654133141,
+              "graph": 1.52827438433,
+              "loads": 0.774842454121,
+              "matrix": 0.0159854535013,
+              "patch": 0.0147600658238,
+              "poses": 0.545435003005,
+              "read output": 0.0264454865828,
+              "right side": 0.32284297049,
+              "solve": 0.350108952262,
+              "wake": 0.05172053352,
+              "write inputs": 0.736317015253
             }
           },
           "4": {
-            "mean_ms": 2.31024750392,
-            "p50_ms": 2.30379693676,
-            "p99_ms": 2.44211320067,
+            "mean_ms": 2.30642879056,
+            "p50_ms": 2.3033170728,
+            "p99_ms": 2.40805797977,
             "phases_ms": {
-              "commit": 0.0236653722823,
-              "geometry": 0.0138700706884,
-              "graph": 1.49515888188,
-              "loads": 0.758772483096,
-              "matrix": 0.016069971025,
-              "patch": 0.014875549823,
-              "poses": 0.581406056881,
-              "read output": 0.0253000762314,
-              "right side": 0.305937952362,
-              "solve": 0.351408496499,
-              "wake": 0.0516199506819,
-              "write inputs": 0.756067456678
+              "commit": 0.0236500054598,
+              "geometry": 0.0137900933623,
+              "graph": 1.49483396672,
+              "loads": 0.757646979764,
+              "matrix": 0.0159000046551,
+              "patch": 0.0147700775415,
+              "poses": 0.551275559701,
+              "read output": 0.0253150938079,
+              "right side": 0.30528800562,
+              "solve": 0.350209069438,
+              "wake": 0.0513904960826,
+              "write inputs": 0.742246978916
             }
           },
           "6": {
-            "mean_ms": 2.32651434187,
-            "p50_ms": 2.3185024038,
-            "p99_ms": 2.51476809382,
+            "mean_ms": 2.32594619808,
+            "p50_ms": 2.32423201669,
+            "p99_ms": 2.39222046221,
             "phases_ms": {
-              "commit": 0.0237254425883,
-              "geometry": 0.0138204777613,
-              "graph": 1.51278998237,
-              "loads": 0.767047400586,
-              "matrix": 0.016100006178,
-              "patch": 0.014889985323,
-              "poses": 0.601051026024,
-              "read output": 0.0267151044682,
-              "right side": 0.315043376759,
-              "solve": 0.351173453964,
-              "wake": 0.0510055106133,
-              "write inputs": 0.789197860286
+              "commit": 0.0235999468714,
+              "geometry": 0.013770069927,
+              "graph": 1.51386391371,
+              "loads": 0.767092918977,
+              "matrix": 0.0159500632435,
+              "patch": 0.0147500541061,
+              "poses": 0.547734904103,
+              "read output": 0.0263354741037,
+              "right side": 0.314712990075,
+              "solve": 0.350412912667,
+              "wake": 0.0507900258526,
+              "write inputs": 0.736317015253
             }
           }
         }
