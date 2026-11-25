@@ -18,7 +18,11 @@ from numpy.typing import NDArray
 
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
-from hydrosandbox.sim.simulator import _gust_velocity  # ruling P3: the gust of the reference run
+from hydrosandbox.sim.simulator import (
+    STRAIGHT_WAKE_SPANS,
+    _gust_velocity,  # ruling P3: the gust of the reference run
+    largest_span_m,
+)
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.geometry import (
@@ -364,6 +368,7 @@ def test_the_graph_gives_the_bits_of_the_launches_with_no_graph(gpu):
     nu = np.array([value[0] for value in inputs])
     angles = [value[1] for value in inputs]
     runs = [DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, gpu,
+                         straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay),
                          graph=graph).march(nu, angles) for graph in (True, False)]
     for name in ("part_wrench", "strip_force_n", "residual"):
         assert np.array_equal(getattr(runs[0], name), getattr(runs[1], name)), name

@@ -12,9 +12,12 @@ does not start Warp (`tests/test_import_boundary.py`). Import the modules by the
 - `velocity`: the matrix of the bound rings and the velocity of rings at points.
 - `junction`: the junction patch (its form at build, its values at each step).
 - `wake`: the wake buffer, the wake phase and the right side.
-- `solve`: Bi-CGSTAB with the group inverse as the preconditioner.
+- `solve`: Bi-CGSTAB with the group inverse (a march) or the steady inverse (a captive case) as
+  the preconditioner.
 - `loads`: the loads of a step.
-- `step`: `DeviceEngine`, one captured graph for a march step, the device state and the march.
+- `step`: `DeviceEngine`, one captured graph for a march step, the device state and the march;
+  `DeviceEngine.captive`, a captive case.
+- `captive`: the launches of a captive case (the steady solve with a straight wake).
 
 Each phase has its kernels in a module of its own (`_geometry_kernels`): a Warp kernel has
 annotations that are calls, and the type check turns off one rule in these files only.

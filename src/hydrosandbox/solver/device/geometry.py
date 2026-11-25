@@ -9,6 +9,10 @@ and middle velocities of `step.step`, of `collocation_onset`, of the onset at th
 middles (with the gust) and of `aft_corners` with the aft corners put in the trailing-edge rings
 (`march_wake`). The kernels are in `_geometry_kernels`.
 
+A captive case (`captive_solve`) uses the geometry of `Layout.geometry`: the aft corners are the
+corners of the layout behind the trailing edge, not those of rule D. `write_inputs` with
+`layout_aft` sets the switch of `StepInputs.scalars` that keeps them.
+
 The velocity of the points of a rigid group is `rotation_rate x0 + position_rate` (`x0`: the
 point at zero joint angles), with the rates of its pose `(pose - last pose) / dt_s` made in fp64
 on the host. This is `(moved - last) / dt_s` of the reference, with no difference of two fp32
@@ -50,8 +54,9 @@ from hydrosandbox.units import angle_rad
 GUST_VALUES = 8
 """`StepInputs.gust`: amplitude (3, m/s), wave vector `2 pi along / wavelength` (3, rad/m), phase
 `wave . shift + phase_rad` modulo 2 pi (rad), on (1.0) or off (0.0)."""
-SCALARS = 4
-"""`StepInputs.scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0)."""
+SCALARS = 5
+"""`StepInputs.scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft
+corners of the layout (1.0, a captive case) or of rule D (0.0, a march step)."""
 
 
 class Gust(Protocol):
@@ -84,7 +89,8 @@ class StepInputs:
     - `flap` (F + 1,) fp32: the flap angles (rad), the last value 0. `flap_rate` (F + 1,) fp32:
       their rate (rad/s), 0 at the first step, the last value 0.
     - `gust` (`GUST_VALUES`,) fp32: the gust of the step (`gust_values`).
-    - `scalars` (4,) fp32: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0).
+    - `scalars` (5,) fp32: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the
+      aft corners of the layout (1.0) or of rule D (0.0).
     """
 
     nu: wp.array
@@ -101,8 +107,8 @@ class StepInputs:
 @dataclass(frozen=True, eq=False)
 class StepGeometry:
     """The geometry of one step on the device: the twin of `Geometry`, with the aft corners of
-    rule D in the corners, and the onsets and the velocities of phase 1. R rings, S strips, M
-    bound segments.
+    rule D in the corners (in a captive case, those of the layout), and the onsets and the
+    velocities of phase 1. R rings, S strips, M bound segments.
 
     - `corners` (R, 4) vec3: moved by the joints, with the aft corners of the step in corners 2
       and 3 of each trailing-edge ring (`march_wake`).
@@ -225,6 +231,7 @@ def write_inputs(
     gust: Gust | None = None,
     shift_m: ArrayLike | None = None,
     last_poses: Poses | None = None,
+    layout_aft: bool = False,
 ) -> Poses:
     """Write the inputs of one step into `inputs` (host side).
 
@@ -235,8 +242,10 @@ def write_inputs(
     step (`step.step`: the state has no last geometry). `gust` and `shift_m`: the gust of the
     step and the body origin in the water axes (`gust_values`; None: no gust). `last_poses`:
     the poses of `last_angles` when the caller has them (None: made from `last_angles`; the
-    frame tree takes 0.3 ms on the boat and 0.56 ms on the MiniPOC for one set of poses). Gives
-    the poses of `angles`."""
+    frame tree takes 0.3 ms on the boat and 0.56 ms on the MiniPOC for one set of poses).
+    `layout_aft`: True keeps the aft corners of the layout in the trailing-edge rings (a captive
+    case, `captive_solve`); False makes those of rule D (a march step). Gives the poses of
+    `angles`."""
     rotation, position = _poses(layout, angles)
     flap = _flaps(layout, angles)
     if first:
@@ -257,7 +266,7 @@ def write_inputs(
     inputs.flap_rate.assign(_fp32(np.append(flap_rate, 0.0)))
     inputs.gust.assign(_fp32(gust_values(gust, shift_m)))
     inputs.scalars.assign(_fp32([settings.dt_s, settings.te_fraction, time_s,
-                                 1.0 if first else 0.0]))
+                                 1.0 if first else 0.0, 1.0 if layout_aft else 0.0]))
     return rotation, position
 
 

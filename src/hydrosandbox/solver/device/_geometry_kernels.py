@@ -6,7 +6,8 @@
 point and middle velocities and the onsets of `step.step`, of `collocation_onset` and of
 `aft_corners` (design 19.27). fp32; the inputs are the arrays of `geometry.StepInputs`.
 
-`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0). `flap` and
+`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft corners of
+the layout (1.0, a captive case) or of rule D (0.0). `flap` and
 `flap_rate` (F + 1,) have a zero last value: a ring with no flap (`ring_flap` -1) reads it, with
 the zero row of `hinge_point` and `hinge_axis`.
 
@@ -179,7 +180,9 @@ def strip_geometry(
     """One thread for each strip, after `ring_geometry`: its trailing-edge nodes moved by the
     group of its trailing-edge ring, the aft corners of rule D (`aft_corner`) from the moved
     front corners of that ring, and the aft corners put in corners 2 and 3 of the ring (side 1
-    in corner 2, side 0 in corner 3; `march_wake`)."""
+    in corner 2, side 0 in corner 3; `march_wake`). With `scalars[4]` 1 (a captive case) the
+    aft corners are the moved corners 3 and 2 of the ring (`Layout.geometry`, as
+    `junction_wake` reads them), and the ring keeps them."""
     s = wp.tid()
     ring = te_ring[s]
     g = ring_group[ring]
@@ -187,8 +190,11 @@ def strip_geometry(
     shift = position[g]
     node_0 = wp.mul(turn, base_te_nodes[s, 0]) + shift
     node_1 = wp.mul(turn, base_te_nodes[s, 1]) + shift
-    aft_0 = aft_corner(node_0, corners[ring, 0], nu, scalars[0], scalars[1])
-    aft_1 = aft_corner(node_1, corners[ring, 1], nu, scalars[0], scalars[1])
+    aft_0 = corners[ring, 3]
+    aft_1 = corners[ring, 2]
+    if scalars[4] == 0.0:
+        aft_0 = aft_corner(node_0, corners[ring, 0], nu, scalars[0], scalars[1])
+        aft_1 = aft_corner(node_1, corners[ring, 1], nu, scalars[0], scalars[1])
     te_nodes[s, 0] = node_0
     te_nodes[s, 1] = node_1
     aft[s, 0] = aft_0

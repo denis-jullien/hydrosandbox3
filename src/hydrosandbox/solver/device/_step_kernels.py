@@ -5,7 +5,8 @@
 """The Warp kernels of the step graph (`step`): the rate of the circulation, the fault flag, the
 packed output of a step and the commit of the state (design 19.27, decisions 4 and 9). fp32.
 
-`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0) (`geometry.StepInputs`).
+`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft corners of
+the layout (1.0) or of rule D (0.0) (`geometry.StepInputs`).
 """
 
 import warp as wp

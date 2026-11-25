@@ -3,6 +3,10 @@ decision 5): Bi-CGSTAB (`kelley1995` §3.6, Algorithm 3.6.3) with a fixed count 
 `ITERATIONS` iterations from the circulation of the last step, with a right preconditioner `M`
 (`group_inverse`, made at build). The kernels are in `_solve_kernels`.
 
+A captive case (decision 11) uses the same solver, from zero, with another preconditioner:
+`steady_inverse`, the inverse of the whole steady matrix (the straight wake in the columns of the
+trailing-edge rings) at zero joint angles for a straight run, made at build.
+
 The iteration, with the right preconditioner (the source iterates on `A M`; the unknown here is
 the circulation itself):
 
@@ -49,8 +53,14 @@ from hydrosandbox.solver.device._solve_kernels import (
     update,
 )
 from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.reference.kernels import add_patch, assemble
-from hydrosandbox.solver.reference.step import FlowSettings, FlowState, march_wake
+from hydrosandbox.solver.reference.junction import junction_wake
+from hydrosandbox.solver.reference.kernels import add_patch, assemble, ring_velocity
+from hydrosandbox.solver.reference.step import (
+    FlowSettings,
+    FlowState,
+    march_wake,
+    straight_step_wake,
+)
 
 ITERATIONS = 5
 """The fixed count of Bi-CGSTAB iterations of a step (design 19.27, decision 5)."""
@@ -77,6 +87,31 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float
         own = np.flatnonzero(layout.ring_group == group)
         inverse[np.ix_(own, own)] = np.linalg.inv(matrix[np.ix_(own, own)])
     return inverse
+
+
+def steady_inverse(layout: Layout, settings: FlowSettings, length_m: float
+                   ) -> NDArray[np.float64]:
+    """The preconditioner of a captive case (design 19.27, decision 11), on the host in fp64:
+    (R, R), the inverse of the whole steady matrix of `kernels.solve_steady` as
+    `captive_solve` makes it at zero joint angles for `nu = (1, 0, 0, 0, 0, 0)`. The matrix:
+    the bound rings (`assemble`), plus the velocity of the straight wake ring of each strip
+    (`straight_step_wake`, `length_m` long, the wake core of `settings.wake_core` at the points
+    of another part) along the normals, added to the column of its trailing-edge ring, plus the
+    patch (`add_patch`). The geometry is `Layout.geometry` (the aft corners of the layout). The
+    direction of the wake, not the speed, sets this matrix. `length_m`: the length of the
+    straight wake of `Simulator.captive` (`STRAIGHT_WAKE_SPANS` times `largest_span_m`; the
+    solver does not import the simulator)."""
+    nu = np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    geometry = layout.geometry({})
+    junction = junction_wake(layout, geometry)
+    wake = straight_step_wake(layout, geometry, junction, nu, length_m, settings.wake_core)
+    matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
+    velocity = ring_velocity(geometry.collocation, wake.corners, core_m=wake.core_m,
+                             point_part=None if wake.core_m is None else layout.ring_part,
+                             ring_part=wake.part)
+    np.add.at(matrix.T, layout.te_ring, np.einsum("ksx,kx->ks", velocity, geometry.normals).T)
+    add_patch(matrix, geometry, layout.te_ring, wake, point_part=layout.ring_part)
+    return np.linalg.inv(matrix)
 
 
 @dataclass(frozen=True, eq=False)

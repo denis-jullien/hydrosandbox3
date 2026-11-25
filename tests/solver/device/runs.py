@@ -29,7 +29,11 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES, SineGust
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.handles import Signal
-from hydrosandbox.sim.simulator import _gust_velocity  # ruling P3: the gust of the reference run
+from hydrosandbox.sim.simulator import (
+    STRAIGHT_WAKE_SPANS,
+    _gust_velocity,  # ruling P3: the gust of the reference run
+    largest_span_m,
+)
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceMarchOutput
@@ -106,11 +110,12 @@ def settings_of(run: Run) -> FlowSettings:
 @functools.cache
 def engine_of(name: str, settings: FlowSettings) -> DeviceEngine:
     """One engine of the craft `name` with `settings` for the test session: the low speed and
-    the reference speed of its mesh plan."""
+    the reference speed of its mesh plan, the straight wake of `Simulator.captive`."""
     _, mesh, lay, _ = craft(name)
     plan = mesh.plan
     return DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms,
-                        runtime.start(None))
+                        runtime.start(None),
+                        straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
 
 
 @dataclass(frozen=True, eq=False)

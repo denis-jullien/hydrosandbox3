@@ -13,7 +13,8 @@ The wake buffer has K rows of S rings; ring `k * S + s` is row k, strip s; row 0
 circulation 0 and radii 0 (ruling P1 of plan 2026-11-24-stage2b-warp-engine), so a kernel
 that runs over all K * S rings gets no velocity from it.
 
-`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0) (`geometry.StepInputs`).
+`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft corners of
+the layout (1.0) or of rule D (0.0) (`geometry.StepInputs`).
 """
 
 import warp as wp
