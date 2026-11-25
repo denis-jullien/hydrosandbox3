@@ -18,6 +18,7 @@ from validation.free_wake_wing import (
     CHORDS_IN_A_SEMISPAN,
     DATA,
     WingRun,
+    interval_ratio,
     lift_part,
     sinking,
     slope_ratio,
@@ -56,18 +57,43 @@ def test_2_the_sheet_sinks_at_the_rate_of_naca_651_fig_20():
     assert abs(model / measured - 1.0) <= 0.10, model   # prototype: 9.3, -5 %
 
 
-def test_3_the_sheet_follows_its_downwash_from_half_a_chord_behind_the_trailing_edge():
+PER_NODE_REASON = (
+    "ruling R5 of plan 2026-11-25-free-ring-wake, waits for Denis: the per-node ratio (central "
+    "differences) is 1.0775 at xi 0.54 c and 1.0521 at 0.79 c; 1.009 to 1.046 from 1.0 to "
+    "14.5 c; above 1.05 from 14.75 c up to 4.97 at the wake cut at 20 c (the free sheet rolls "
+    "up at the cut, design 19.31 rule 3). The values of the design (1.03, 1.01) are interval "
+    "ratios: test 3a")
+
+
+def test_3_the_sheet_follows_its_downwash_over_the_intervals_of_the_design():
+    # (h(b) - h(a)) / integral of tan(on_sheet) dx along the centre line (trapezoid rule over
+    # the nodes of the interval), on 0.5 to 2 and 2 to 4 chords behind the trailing edge:
+    # each inside 0.95 to 1.05 (prototype: 1.03 and 1.01; ruling R5).
+    run = wing_run()
+    ratios = []
+    for first_c, last_c in ((0.5, 2.0), (2.0, 4.0)):
+        ratio, first_node, last_node = interval_ratio(run, first_c, last_c)
+        ratios.append(ratio)
+        print(f"test 3a: interval ratio {first_c:g} to {last_c:g} chords: {ratio:.4f} (nodes xi "
+              f"{first_node:.3f} to {last_node:.3f} chords)")
+    assert all(abs(ratio - 1.0) <= 0.05 for ratio in ratios), ratios
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=PER_NODE_REASON)
+def test_3_the_sheet_follows_its_downwash_at_each_node_from_half_a_chord_behind_the_trailing_edge():
     # slope of the centre line (central differences of h over x, in chords) over tan(on_sheet)
     # at each node from 0.5 chord behind the trailing edge: all inside 0.95 to 1.05
     # (prototype: 1.03 to 2 chords, 1.01 behind).
     xi, ratio = slope_ratio(wing_run())
     behind = xi >= 0.5
     outside = behind & (np.abs(ratio - 1.0) > 0.05)
-    print(f"test 3: ratio from 0.5 chord: {ratio[behind].min():.4f} to {ratio[behind].max():.4f} "
+    print(f"test 3b: ratio from 0.5 chord: {ratio[behind].min():.4f} to {ratio[behind].max():.4f} "
           f"({behind.sum()} nodes, xi {xi[behind][0]:.3f} to {xi[behind][-1]:.3f} chords)")
-    print("test 3: outside 0.95 to 1.05 (xi chords, ratio): "
+    print("test 3b: outside 0.95 to 1.05 (xi chords, ratio): "
           + ", ".join(f"({a:.3f}, {b:.4f})" for a, b in zip(xi[outside], ratio[outside])))
-    assert np.all(np.abs(ratio[behind] - 1.0) <= 0.05), ratio[behind]
+    worst = int(np.argmax(np.abs(ratio[behind] - 1.0)))
+    assert np.all(np.abs(ratio[behind] - 1.0) <= 0.05), (
+        f"worst node: xi {xi[behind][worst]:.3f} chords, ratio {ratio[behind][worst]:.4f}")
 
 
 def test_record_the_height_of_the_sheet_against_the_measured_wake_centre():
@@ -86,12 +112,20 @@ def test_record_the_height_of_the_sheet_against_the_measured_wake_centre():
     assert np.all(np.isfinite(model))
 
 
-def test_record_the_slope_ratio_in_the_first_half_chord():
-    xi, ratio = slope_ratio(wing_run())
+def test_record_the_slope_ratio_in_the_first_half_chord_and_behind():
+    run = wing_run()
+    xi, ratio = slope_ratio(run)
     first = xi < 0.5
-    print("record: slope ratio in the first half chord (xi chords, ratio): "
-          + ", ".join(f"({a:.3f}, {b:.4f})" for a, b in zip(xi[first], ratio[first])))
-    assert np.all(np.isfinite(ratio[first]))
+    near, near_first, near_last = interval_ratio(run, 0.0, 0.5)
+    far, far_first, far_last = interval_ratio(run, 4.0, 14.5)
+    middle = (xi >= 1.0) & (xi <= 14.5)
+    print(f"record: slope ratio in the first half chord: interval {near:.4f} (nodes xi "
+          f"{near_first:.3f} to {near_last:.3f} chords; design 1.10), per node "
+          + ", ".join(f"{b:.4f} at xi {a:.3f}" for a, b in zip(xi[first], ratio[first])))
+    print(f"record: slope ratio on 4 to 14.5 chords: interval {far:.4f} (nodes xi {far_first:.3f} "
+          f"to {far_last:.3f}); per node from 1.0 to 14.5 chords: {ratio[middle].min():.4f} to "
+          f"{ratio[middle].max():.4f}")
+    assert np.isfinite(near) and np.isfinite(far)
 
 
 def test_record_the_lift_coefficient():

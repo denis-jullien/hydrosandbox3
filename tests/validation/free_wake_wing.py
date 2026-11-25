@@ -165,6 +165,22 @@ def slope_ratio(run: WingRun) -> tuple[NDArray[np.float64], NDArray[np.float64]]
     return xi, slope / np.tan(np.radians(run.on_sheet[1:-1]))
 
 
+def interval_ratio(run: WingRun, first_c: float, last_c: float) -> tuple[float, float, float]:
+    """`(ratio, xi of the first node, xi of the last node)` on the interval of the centre line
+    from `first_c` to `last_c` chords behind the trailing edge (the nodes with xi in this
+    closed interval). The ratio is `(h(b) - h(a)) / integral of tan(on_sheet) dx`, a and b the
+    first and the last node of the interval. The integral is the trapezoid rule over the nodes
+    of the interval. The chord limits, not node numbers, set the interval: the code is the
+    same for each mesh."""
+    x, h = run.sheet[:, 0], run.sheet[:, 1]
+    xi = x * CHORDS_IN_A_SEMISPAN - TE_BEHIND_QUARTER_CHORD
+    inside = (xi >= first_c) & (xi <= last_c)
+    tangent = np.tan(np.radians(run.on_sheet[inside]))
+    integral = float(np.trapezoid(tangent, x[inside]))
+    rise = float(h[inside][-1] - h[inside][0])
+    return rise / integral, float(xi[inside][0]), float(xi[inside][-1])
+
+
 def measured_h(panel: dict[str, Any]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """`(x, h)` of a panel of R651 Fig. 20: h in semispans below the trailing edge,
     `h = -0.25 sin(alpha) - z` (z positive up from the quarter-chord point)."""
