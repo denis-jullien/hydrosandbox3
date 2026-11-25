@@ -6,7 +6,7 @@ velocity, the pose of each rigid group from the frame tree and its rate (made in
 cast), the flap angles and their rate, and the scalars of the step. `launch_geometry` then
 makes the arrays of `StepGeometry` on the device: the twin of `Layout.geometry`, of the point
 and middle velocities of `step.step`, of `collocation_onset`, of the onset at the segment
-middles and of `aft_corners` with the aft corners put in the trailing-edge rings
+middles (with the gust) and of `aft_corners` with the aft corners put in the trailing-edge rings
 (`march_wake`). The kernels are in `_geometry_kernels`.
 
 The velocity of the points of a rigid group is `rotation_rate x0 + position_rate` (`x0`: the
@@ -15,13 +15,22 @@ on the host. This is `(moved - last) / dt_s` of the reference, with no differenc
 positions: in fp32 that difference has an error of about 1e-7 m / dt_s, 1.3e-4 of the largest
 point velocity of the reference boat in the manoeuvre of the tests (above the kernel band).
 
-The gust is 0 here: `StepInputs.gust` and `shift` are kept for the gust kernel of a later task.
+The gust (`hs.SineGust`, design 19.27, decision 10; the solver does not import `case`, so the
+gust is the protocol `Gust`, which `hs.SineGust` meets): the water velocity at a body point `p` is
+`amplitude * cos(wave . (p + shift) + phase_rad)`, `shift` the body origin in the water axes at
+the step (`sim.simulator._gust_velocity`). The host makes `wave . shift + phase_rad` in fp64 and
+reduces it modulo 2 pi (`gust_values`); the device adds `wave . p` in fp32. So the fp32 error of
+the phase does not grow with the distance that the body went (at 6 m/s for 600 s, `shift` is
+3.6 km, and an fp32 `shift` would have an error of 2.4e-4 m). `StepInputs.scalars` holds the
+time of the step, which no kernel reads.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 import warp as wp
@@ -39,9 +48,29 @@ from hydrosandbox.solver.reference.step import FlowSettings
 from hydrosandbox.units import angle_rad
 
 GUST_VALUES = 8
-"""`StepInputs.gust`: amplitude (3), wave vector 2 pi along / wavelength (3), phase, on/off."""
+"""`StepInputs.gust`: amplitude (3, m/s), wave vector `2 pi along / wavelength` (3, rad/m), phase
+`wave . shift + phase_rad` modulo 2 pi (rad), on (1.0) or off (0.0)."""
 SCALARS = 4
 """`StepInputs.scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0)."""
+
+
+class Gust(Protocol):
+    """A frozen sinusoidal gust, as `hs.SineGust` (the solver does not import `case`): the water
+    velocity `amplitude_ms * cos(2 pi (X . along) / wavelength_m + phase_rad)` at the point X of
+    the water axes, `along` used as a unit vector."""
+
+    @property
+    def amplitude_ms(self) -> Sequence[float]: ...
+    @property
+    def wavelength_m(self) -> float: ...
+    @property
+    def along(self) -> Sequence[float]: ...
+    @property
+    def phase_rad(self) -> float: ...
+
+
+Poses = tuple[NDArray[np.float64], NDArray[np.float64]]
+"""The rotation (G, 3, 3) and the position (G, 3) of each rigid group, fp64, read-only."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -54,8 +83,7 @@ class StepInputs:
       `(pose - last pose) / dt_s`, 0 at the first step.
     - `flap` (F + 1,) fp32: the flap angles (rad), the last value 0. `flap_rate` (F + 1,) fp32:
       their rate (rad/s), 0 at the first step, the last value 0.
-    - `gust` (8,) fp32 and `shift` (1,) vec3 (the body origin in the water axes): 0, kept for
-      the gust kernel of a later task.
+    - `gust` (`GUST_VALUES`,) fp32: the gust of the step (`gust_values`).
     - `scalars` (4,) fp32: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0).
     """
 
@@ -67,7 +95,6 @@ class StepInputs:
     flap: wp.array
     flap_rate: wp.array
     gust: wp.array
-    shift: wp.array
     scalars: wp.array
 
 
@@ -82,8 +109,8 @@ class StepGeometry:
     - `collocation`, `normals`, `normals_kinematic` (R,) vec3; `flap_arm_m` (R,) fp32.
     - `te_nodes` (S, 2) vec3; `aft` (S, 2) vec3: the aft corners `[side 0, side 1]`.
     - `seg_start`, `seg_end`, `seg_middle` (M,) vec3.
-    - `onset` (R,) vec3: `collocation_onset`. `middle_onset` (M,) vec3: the onset of the body
-      at the segment middles.
+    - `onset` (R,) vec3: `collocation_onset`, with the gust. `middle_onset` (M,) vec3: the onset
+      of the body and the gust at the segment middles.
     - `point_velocity` (R,) vec3, `middle_velocity` (M,) vec3: the velocity of the collocation
       points and of the segment middles relative to the body.
     """
@@ -115,7 +142,6 @@ def step_inputs(dl: DeviceLayout, device: wp.Device) -> StepInputs:
         flap=wp.zeros(dl.flaps + 1, dtype=wp.float32, device=device),
         flap_rate=wp.zeros(dl.flaps + 1, dtype=wp.float32, device=device),
         gust=wp.zeros(GUST_VALUES, dtype=wp.float32, device=device),
-        shift=wp.zeros(1, dtype=wp.vec3, device=device),
         scalars=wp.zeros(SCALARS, dtype=wp.float32, device=device),
     )
 
@@ -149,14 +175,15 @@ def _fp32(values: ArrayLike) -> NDArray[np.float32]:
     return np.ascontiguousarray(values, dtype=np.float32)
 
 
-def _poses(layout: Layout, angles: Mapping[Signal, float]
-           ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """The rotation (G, 3, 3) and the position (G, 3) of each rigid group at `angles`, fp64, as
-    `Layout.geometry` makes them (a missing joint angle is 0)."""
+def _poses(layout: Layout, angles: Mapping[Signal, float]) -> Poses:
+    """The `Poses` of each rigid group at `angles`, as `Layout.geometry` makes them (a missing
+    joint angle is 0)."""
     joints = {signal: float(angles.get(signal, 0.0)) for signal in layout.joint_signals}
     poses = [layout.frames.motion(frame, joints) for frame in layout.group_frames]
     rotation = np.array([pose.rotation for pose in poses], dtype=np.float64).reshape(-1, 3, 3)
     position = np.array([pose.position_m for pose in poses], dtype=np.float64).reshape(-1, 3)
+    rotation.setflags(write=False)
+    position.setflags(write=False)
     return rotation, position
 
 
@@ -165,6 +192,24 @@ def _flaps(layout: Layout, angles: Mapping[Signal, float]) -> NDArray[np.float64
     1.6 rad, as `Layout.geometry`)."""
     return np.array([angle_rad(float(angles.get(signal, 0.0)), str(signal))
                      for signal in layout.flap_signals], dtype=np.float64)
+
+
+def gust_values(gust: Gust | None, shift_m: ArrayLike | None) -> NDArray[np.float64]:
+    """The values of `StepInputs.gust` (`GUST_VALUES`,) in fp64 for the gust `gust` (None: off,
+    all 0) with the body origin at `shift_m` (3,) in the water axes (None: at the origin):
+    `amplitude_ms`, `wave = 2 pi along / wavelength_m` (`along` as a unit vector, as
+    `SineGust.velocity_ms`), `(wave . shift_m + phase_rad) mod 2 pi`, 1."""
+    values = np.zeros(GUST_VALUES)
+    if gust is None:
+        return values
+    shift = np.zeros(3) if shift_m is None else np.asarray(shift_m, dtype=np.float64).reshape(3)
+    unit = np.array(gust.along, dtype=np.float64) / math.hypot(*gust.along)
+    wave = 2.0 * np.pi * unit / gust.wavelength_m
+    values[:3] = gust.amplitude_ms
+    values[3:6] = wave
+    values[6] = math.fmod(float(wave @ shift) + gust.phase_rad, 2.0 * np.pi)
+    values[7] = 1.0
+    return values
 
 
 def write_inputs(
@@ -176,21 +221,30 @@ def write_inputs(
     settings: FlowSettings,
     time_s: float,
     first: bool,
-) -> None:
+    *,
+    gust: Gust | None = None,
+    shift_m: ArrayLike | None = None,
+    last_poses: Poses | None = None,
+) -> Poses:
     """Write the inputs of one step into `inputs` (host side).
 
     `angles`: the joint and flap angles of the step; `last_angles`: those of the last step done
     (not read at the `first` step). The pose of each rigid group is `layout.frames.motion(frame,
     joint angles)` in fp64, as `Layout.geometry` makes it, then cast. The rates of the poses and
     of the flap angles are `(value - last value) / dt_s` in fp64, then cast; 0 at the `first`
-    step (`step.step`: the state has no last geometry). `gust` and `shift` are not written."""
+    step (`step.step`: the state has no last geometry). `gust` and `shift_m`: the gust of the
+    step and the body origin in the water axes (`gust_values`; None: no gust). `last_poses`:
+    the poses of `last_angles` when the caller has them (None: made from `last_angles`; the
+    frame tree takes 0.3 ms on the boat and 0.56 ms on the MiniPOC for one set of poses). Gives
+    the poses of `angles`."""
     rotation, position = _poses(layout, angles)
     flap = _flaps(layout, angles)
     if first:
         rotation_rate, position_rate = np.zeros_like(rotation), np.zeros_like(position)
         flap_rate = np.zeros_like(flap)
     else:
-        last_rotation, last_position = _poses(layout, last_angles)
+        last_rotation, last_position = (_poses(layout, last_angles) if last_poses is None
+                                         else last_poses)
         rotation_rate = (rotation - last_rotation) / settings.dt_s
         position_rate = (position - last_position) / settings.dt_s
         flap_rate = (flap - _flaps(layout, last_angles)) / settings.dt_s
@@ -201,8 +255,10 @@ def write_inputs(
     inputs.position_rate.assign(_fp32(position_rate))
     inputs.flap.assign(_fp32(np.append(flap, 0.0)))
     inputs.flap_rate.assign(_fp32(np.append(flap_rate, 0.0)))
+    inputs.gust.assign(_fp32(gust_values(gust, shift_m)))
     inputs.scalars.assign(_fp32([settings.dt_s, settings.te_fraction, time_s,
                                  1.0 if first else 0.0]))
+    return rotation, position
 
 
 def launch_geometry(dl: DeviceLayout, inputs: StepInputs, out: StepGeometry,
@@ -214,14 +270,15 @@ def launch_geometry(dl: DeviceLayout, inputs: StepInputs, out: StepGeometry,
         ring_geometry, dim=dl.rings, device=device,
         inputs=[dl.corners, dl.collocation, dl.normals, dl.ring_group, dl.ring_flap,
                 dl.hinge_point, dl.hinge_axis, inputs.rotation, inputs.position, inputs.flap,
-                inputs.flap_rate, inputs.rotation_rate, inputs.position_rate, inputs.nu],
+                inputs.flap_rate, inputs.rotation_rate, inputs.position_rate, inputs.nu,
+                inputs.gust],
         outputs=[out.corners, out.collocation, out.normals, out.normals_kinematic,
                  out.flap_arm_m, out.point_velocity, out.onset],
     )
     wp.launch(
         segment_geometry, dim=dl.segments, device=device,
         inputs=[dl.seg_start, dl.seg_end, dl.seg_group, inputs.rotation, inputs.position,
-                inputs.rotation_rate, inputs.position_rate, inputs.nu],
+                inputs.rotation_rate, inputs.position_rate, inputs.nu, inputs.gust],
         outputs=[out.seg_start, out.seg_end, out.seg_middle, out.middle_onset,
                  out.middle_velocity],
     )

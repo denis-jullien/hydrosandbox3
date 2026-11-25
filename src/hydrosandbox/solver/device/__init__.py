@@ -7,7 +7,14 @@ does not start Warp (`tests/test_import_boundary.py`). Import the modules by the
 - `runtime`: `start(device)` starts Warp one time and gives the CUDA device.
 - `arrays`: `DeviceLayout`, the constant arrays of a `Layout` on the device.
 - `compare`: the bands of the twins and `band_error`.
-- `geometry`: the inputs of a step and phase 1 (the geometry and the aft corners).
+- `geometry`: the inputs of a step (with the gust) and phase 1 (the geometry and the aft
+  corners).
+- `velocity`: the matrix of the bound rings and the velocity of rings at points.
+- `junction`: the junction patch (its form at build, its values at each step).
+- `wake`: the wake buffer, the wake phase and the right side.
+- `solve`: Bi-CGSTAB with the group inverse as the preconditioner.
+- `loads`: the loads of a step.
+- `step`: `DeviceEngine`, one captured graph for a march step, the device state and the march.
 
 Each phase has its kernels in a module of its own (`_geometry_kernels`): a Warp kernel has
 annotations that are calls, and the type check turns off one rule in these files only.

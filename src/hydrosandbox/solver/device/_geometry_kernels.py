@@ -14,6 +14,10 @@ The velocity of a point of a rigid group, `(moved - last) / dt_s` in the referen
 `rotation_rate x0 + position_rate` here, with `x0` the point at zero joint angles and the two
 rates `(pose - last pose) / dt_s` made in fp64 on the host (`geometry.write_inputs`): the same
 value, with no difference of two fp32 positions.
+
+The onset at the collocation points and at the segment middles holds the gust (`gust_velocity`,
+`geometry.GUST_VALUES`), as `step.step` adds it there (`_onset_at`). The wake moves with the
+onset of the body only (`advance`).
 """
 
 import warp as wp
@@ -26,6 +30,20 @@ def body_onset(nu: wp.array(dtype=wp.float32), point: wp.vec3) -> wp.vec3:
     angular = wp.vec3(nu[3], nu[4], nu[5])
     # The stubs of Warp 1.19 do not give `vec3` as a `Vector` of `cross`; the kernel compiles.
     return -(linear + wp.cross(angular, point))  # pyright: ignore[reportArgumentType]
+
+
+@wp.func
+def gust_velocity(gust: wp.array(dtype=wp.float32), point: wp.vec3) -> wp.vec3:
+    """The twin of `sim.simulator._gust_velocity` with `SineGust.velocity_ms` at the body point
+    `point`: `amplitude * cos(wave . point + phase)` (`geometry.GUST_VALUES`: the phase holds
+    `wave . shift + phase_rad`, made on the host in fp64); 0 when the gust is off."""
+    velocity = wp.vec3(0.0)
+    if gust[7] != 0.0:
+        wave = wp.vec3(gust[3], gust[4], gust[5])
+        # The stubs of Warp 1.19: `dot` takes `vec3` here.
+        phase = wp.dot(wave, point) + gust[6]  # pyright: ignore[reportCallIssue, reportArgumentType]
+        velocity = wp.vec3(gust[0], gust[1], gust[2]) * wp.cos(phase)
+    return velocity
 
 
 @wp.kernel
@@ -44,6 +62,7 @@ def ring_geometry(
     rotation_rate: wp.array(dtype=wp.mat33),
     position_rate: wp.array(dtype=wp.vec3),
     nu: wp.array(dtype=wp.float32),
+    gust: wp.array(dtype=wp.float32),
     corners: wp.array2d(dtype=wp.vec3),
     collocation: wp.array(dtype=wp.vec3),
     normals: wp.array(dtype=wp.vec3),
@@ -55,7 +74,7 @@ def ring_geometry(
     """One thread for each ring: its corners, collocation point and normals moved by its group,
     the flap rotation of its kinematic normal (Rodrigues) and its flap arm (`Layout.geometry`);
     the velocity of its collocation point (module docstring; zero at the first step); and
-    `collocation_onset` with the onset of the body (no gust)."""
+    `collocation_onset` with the onset of the body and the gust at the point."""
     r = wp.tid()
     g = ring_group[r]
     turn = rotation[g]
@@ -89,7 +108,8 @@ def ring_geometry(
     normals_kinematic[r] = kinematic
     flap_arm_m[r] = length
     point_velocity[r] = velocity
-    onset[r] = body_onset(nu, point) - velocity + (flap_rate[row] * length) * kinematic
+    onset[r] = (body_onset(nu, point) + gust_velocity(gust, point) - velocity
+                + (flap_rate[row] * length) * kinematic)
 
 
 @wp.kernel
@@ -102,6 +122,7 @@ def segment_geometry(
     rotation_rate: wp.array(dtype=wp.mat33),
     position_rate: wp.array(dtype=wp.vec3),
     nu: wp.array(dtype=wp.float32),
+    gust: wp.array(dtype=wp.float32),
     seg_start: wp.array(dtype=wp.vec3),
     seg_end: wp.array(dtype=wp.vec3),
     seg_middle: wp.array(dtype=wp.vec3),
@@ -109,7 +130,7 @@ def segment_geometry(
     middle_velocity: wp.array(dtype=wp.vec3),
 ):
     """One thread for each bound segment: its ends moved by its group (`Layout.geometry`), its
-    middle (`loads.segment_middles`), the onset of the body there (no gust), and the velocity of
+    middle (`loads.segment_middles`), the onset of the body and the gust there, and the velocity of
     the middle (module docstring; the reference: `(start + end - last start - last end) /
     (2 dt_s)`), zero at the first step."""
     m = wp.tid()
@@ -123,7 +144,7 @@ def segment_geometry(
     seg_start[m] = start
     seg_end[m] = end
     seg_middle[m] = middle
-    middle_onset[m] = body_onset(nu, middle)
+    middle_onset[m] = body_onset(nu, middle) + gust_velocity(gust, middle)
     middle_velocity[m] = velocity
 
 

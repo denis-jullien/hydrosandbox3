@@ -1,0 +1,144 @@
+# pyright: reportInvalidTypeForm=false
+# A Warp kernel takes its array types as calls (`wp.array(dtype=wp.float32)`), which the type
+# check does not accept in an annotation. This rule is off in the kernel files of the device
+# package only; `step.py` holds the typed launch functions.
+"""The Warp kernels of the step graph (`step`): the rate of the circulation, the fault flag, the
+packed output of a step and the commit of the state (design 19.27, decisions 4 and 9). fp32.
+
+`scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0) (`geometry.StepInputs`).
+"""
+
+import warp as wp
+
+# The places of the values after the loads in the packed output (`step.OUTPUT_VALUES`).
+RESIDUAL = wp.constant(0)
+FAULT = wp.constant(1)
+WAKE_FULL = wp.constant(2)
+NO_WAKE = wp.constant(3)
+SIGN_FLAG = wp.constant(4)
+
+
+@wp.kernel
+def circulation_rate(
+    gamma: wp.array(dtype=wp.float32),
+    last_gamma: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+    rate: wp.array(dtype=wp.float32),
+):
+    """One thread for each ring: `gamma_rate` of `step.step`, 0 at the first step, else
+    `(gamma - last gamma) / dt_s` (a backward difference, `walree1999` eq. 4.69)."""
+    i = wp.tid()
+    value = wp.float32(0.0)
+    if scalars[3] == 0.0:
+        value = (gamma[i] - last_gamma[i]) / scalars[0]
+    rate[i] = value
+
+
+@wp.kernel
+def find_fault(
+    gamma: wp.array(dtype=wp.float32),
+    strip_force: wp.array(dtype=wp.vec3),
+    part_wrench: wp.array2d(dtype=wp.float32),
+    fault: wp.array(dtype=wp.int32),
+):
+    """One thread: the fault of the step, in the order of `step.step`. `fault[0]` is 1 when a
+    value of the circulation is not finite, else 2 when a value of the strip forces or of the
+    part wrenches is not finite, else 0."""
+    code = wp.int32(0)  # a dynamic variable: the loops change it
+    for i in range(gamma.shape[0]):
+        if not wp.isfinite(gamma[i]):
+            code = 1
+    if code == 0:
+        for s in range(strip_force.shape[0]):
+            if not wp.isfinite(strip_force[s]):
+                code = 2
+        for p in range(part_wrench.shape[0]):
+            for k in range(6):
+                if not wp.isfinite(part_wrench[p, k]):
+                    code = 2
+    fault[0] = code
+
+
+@wp.kernel
+def pack(
+    part_wrench: wp.array2d(dtype=wp.float32),
+    strip_force: wp.array(dtype=wp.vec3),
+    residual: wp.array(dtype=wp.float32),
+    fault: wp.array(dtype=wp.int32),
+    wake_flags: wp.array(dtype=wp.int32),
+    sign_flag: wp.array(dtype=wp.int32),
+    out: wp.array(dtype=wp.float32),
+):
+    """One thread for each value of the packed output of a step: the part wrenches (parts, 6)
+    by row, the strip forces (S, 3) by row, then the residual of the solve, the fault, the two
+    wake flags and the sign flag of the patch (the integers are exact in fp32)."""
+    i = wp.tid()
+    wrench = part_wrench.shape[0] * 6
+    strips = strip_force.shape[0] * 3
+    if i < wrench:
+        # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+        out[i] = part_wrench[i // 6, i % 6]  # pyright: ignore[reportOperatorIssue]
+    elif i < wrench + strips:
+        j = i - wrench
+        out[i] = strip_force[j // 3][j % 3]
+    else:
+        k = i - wrench - strips
+        value = wp.float32(0.0)
+        if k == RESIDUAL:
+            value = residual[0]
+        elif k == FAULT:
+            value = wp.float32(fault[0])
+        elif k == WAKE_FULL:
+            value = wp.float32(wake_flags[0])
+        elif k == NO_WAKE:
+            value = wp.float32(wake_flags[1])
+        elif k == SIGN_FLAG:
+            value = wp.float32(sign_flag[0])
+        out[i] = value
+
+
+@wp.kernel
+def commit(
+    fault: wp.array(dtype=wp.int32),
+    wake_corners: wp.array2d(dtype=wp.vec3),
+    wake_gamma: wp.array(dtype=wp.float32),
+    wake_core: wp.array(dtype=wp.vec4),
+    wake_live: wp.array(dtype=wp.int32),
+    gamma: wp.array(dtype=wp.float32),
+    lead: wp.array2d(dtype=wp.vec3),
+    corners: wp.array2d(dtype=wp.vec3),
+    patch: wp.array2d(dtype=wp.vec3),
+    state_wake_corners: wp.array2d(dtype=wp.vec3),
+    state_wake_gamma: wp.array(dtype=wp.float32),
+    state_wake_core: wp.array(dtype=wp.vec4),
+    state_wake_live: wp.array(dtype=wp.int32),
+    state_gamma: wp.array(dtype=wp.float32),
+    state_lead: wp.array2d(dtype=wp.vec3),
+    state_corners: wp.array2d(dtype=wp.vec3),
+    state_patch: wp.array2d(dtype=wp.vec3),
+):
+    """One thread for each index up to the largest of the arrays: when `fault[0]` is 0, the
+    values of the step go into the state (section 6, rule 13): the wake rows of the step (all K
+    * S rings: corners, circulation, radii, and the live count), the circulation, the start
+    corners, the ring corners with the aft corners, and the patch triangles. With a fault the
+    state keeps its values."""
+    i = wp.tid()
+    if fault[0] != 0:
+        return
+    if i < wake_gamma.shape[0]:
+        for k in range(4):
+            state_wake_corners[i, k] = wake_corners[i, k]
+        state_wake_gamma[i] = wake_gamma[i]
+        state_wake_core[i] = wake_core[i]
+    if i < gamma.shape[0]:
+        state_gamma[i] = gamma[i]
+        for k in range(4):
+            state_corners[i, k] = corners[i, k]
+    if i < lead.shape[0]:
+        state_lead[i, 0] = lead[i, 0]
+        state_lead[i, 1] = lead[i, 1]
+    if i < patch.shape[0]:
+        for k in range(4):
+            state_patch[i, k] = patch[i, k]
+    if i == 0:
+        state_wake_live[0] = wake_live[0]

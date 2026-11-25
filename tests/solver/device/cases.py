@@ -312,6 +312,16 @@ def reference_states(name: str) -> dict[str, StepArrays]:
     return found
 
 
+@functools.cache
+def first_step(name: str) -> StepArrays:
+    """The arrays of the first step of a new state (`FlowState.start`) of the craft `name`, at
+    the time 0 of the motion law of `motion`: no velocity of the points, `gamma_rate` 0, no row
+    shed (carried item 3 of task 7)."""
+    _, _, lay, settings = craft(name)
+    nu, angles = motion(lay, 0.0, stop=False)
+    return step_arrays(lay, settings, FlowState.start(lay), nu, angles, {})
+
+
 def phase_one(gpu: Any, name: str, nu: NDArray[np.float64], angles: Mapping[Signal, float],
               last_angles: Mapping[Signal, float], time_s: float, first: bool
               ) -> tuple[DeviceLayout, StepInputs, StepGeometry]:

@@ -1,0 +1,547 @@
+"""The flow step on the device: one captured graph for a march step, the state on the device and
+the march (design 19.27, decisions 4 to 10 and 15). The twin of `reference.step.step` and
+`reference.march.march`.
+
+`DeviceEngine` makes at build every array of the step (no allocation in the graph) and captures
+the launches of one march step in one graph, in the order of `step.step`:
+
+1. `geometry.launch_geometry`: the geometry at the angles of the step, the aft corners of rule D
+   (in `StepGeometry.aft` and in the trailing-edge rings: one fp32 source), the onsets with the
+   gust;
+2. `junction.launch_patch`: the patch of the step from these aft corners, and the start corners
+   of the wakes (`StepPatch.lead`);
+3. `wake.launch_wake`: the wake rows of the state moved, a new row from the start corners of
+   the step and of the last step, the cut, the core radii (`march_wake`);
+4. `velocity.launch_matrix` and `junction.launch_patch_columns`: the matrix with the patch;
+5. `wake.launch_right_side`;
+6. `solve.launch_solve`, from the circulation of the last valid step (the state);
+7. the rate of the circulation (0 at the first step);
+8. `loads.launch_loads`;
+9. the fault flag (`gamma`, then the loads, not finite), the packed output, and the commit: the
+   values of the step go into the state only when the flag is 0 (section 6, rule 13).
+
+The host writes the inputs of the step before the launch (`geometry.write_inputs`) and reads one
+array after it: the part wrenches, the strip forces, the residual of the solve and the flags.
+
+The state (`DeviceState`): on the device, the wake buffer, the circulation, the start corners,
+the ring corners and the patch triangles of the last valid step; on the host, the count of steps
+done, the mark "no wake, said once" and the angles of the last valid step (the rates of the
+poses are made on the host from them, ruling P5). The graph reads and writes one set of state
+arrays of the engine: the state of the last `step` lives there, and its own arrays get the values
+when the engine goes to another state (`DeviceEngine._load`).
+
+The health texts of a step, in this order: `NO_FORWARD_MOTION`, the "no wake" text of
+`march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `RESIDUAL_LINE`, a
+fault text last. The texts of the reference that are not constants there (the "no wake" and the
+fault texts) are made here with the same words; the tests compare them with the reference.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import warp as wp
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox._checks import refused
+from hydrosandbox._site import caller_site
+from hydrosandbox.handles import Signal
+from hydrosandbox.solver.device._step_kernels import (
+    FAULT,
+    NO_WAKE,
+    RESIDUAL,
+    SIGN_FLAG,
+    WAKE_FULL,
+    circulation_rate,
+    commit,
+    find_fault,
+    pack,
+)
+from hydrosandbox.solver.device.arrays import device_layout
+from hydrosandbox.solver.device.compare import RESIDUAL_BAND
+from hydrosandbox.solver.device.geometry import (
+    Gust,
+    Poses,
+    launch_geometry,
+    step_geometry,
+    step_inputs,
+    write_inputs,
+)
+from hydrosandbox.solver.device.junction import (
+    launch_patch,
+    launch_patch_columns,
+    patch_form,
+    step_patch,
+)
+from hydrosandbox.solver.device.loads import launch_loads, step_loads
+from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
+from hydrosandbox.solver.device.velocity import launch_matrix
+from hydrosandbox.solver.device.wake import (
+    WakeBuffer,
+    launch_right_side,
+    launch_wake,
+    wake_buffer,
+    wake_capacity,
+    wake_scratch,
+)
+from hydrosandbox.solver.layout import Layout, read_only
+from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
+
+RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
+"""The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
+not a number."""
+WAKE_FULL_LINE = "wake buffer full ({rows} rows), the oldest row is dropped"
+"""The health line of a step that shed a row into a full wake buffer (decision 6)."""
+PATCH_SIGN_LINE = "junction patch: an aft corner passed the other one"
+"""The health line of a step whose patch has a gap with the other sign than the form (decision
+7): the device then makes no patch on that line, the reference patches the other part."""
+NO_WAKE_LINE = ("no wake, wake_length_m={length:g} m is shorter than one wake row (said once "
+                "for a run)")
+"""The text of `march_wake` when the cut leaves no row (one time for a state)."""
+FAULT_LINE = "fault, not a number in {what}"
+"""The fault texts of `step.step`: `what` is `nu`, `angles`, `gamma` or `the loads`."""
+FAULTS = ("gamma", "the loads")
+"""The `what` of the fault text of the device fault flag 1 and 2 (`_step_kernels.find_fault`)."""
+
+OUTPUT_VALUES = 5
+"""The values after the loads in the packed output: the residual, the fault, the two wake
+flags and the sign flag of the patch (`_step_kernels.RESIDUAL` to `SIGN_FLAG`)."""
+
+
+def step_health(
+    settings: FlowSettings,
+    capacity: int,
+    *,
+    forward: bool,
+    no_wake: bool,
+    no_wake_said: bool,
+    wake_full: bool,
+    sign_flag: bool,
+    residual: float,
+    fault: int,
+) -> tuple[str, ...]:
+    """The health texts of one device step, with no step number, in the order of the module
+    docstring. `forward`: `nu[0] > 0`. `no_wake`: the cut left no row (`WakeBuffer.flags[1]`);
+    its text comes when the state has not said it (`no_wake_said`). `wake_full`, `sign_flag`:
+    the flags of decisions 6 and 7. A `residual` that is not `<= RESIDUAL_BAND` (also NaN)
+    gives `RESIDUAL_LINE`. `fault`: the flag of `FAULTS` (0: none)."""
+    lines: list[str] = []
+    if not forward:
+        lines.append(NO_FORWARD_MOTION)
+    if no_wake and not no_wake_said:
+        lines.append(NO_WAKE_LINE.format(length=settings.wake_length_m))
+    if wake_full:
+        lines.append(WAKE_FULL_LINE.format(rows=capacity))
+    if sign_flag:
+        lines.append(PATCH_SIGN_LINE)
+    if not residual <= RESIDUAL_BAND:
+        lines.append(RESIDUAL_LINE.format(value=residual))
+    if fault:
+        lines.append(FAULT_LINE.format(what=FAULTS[fault - 1]))
+    return tuple(lines)
+
+
+def march_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
+    """The health lines of a march from the `(step number, text)` pairs in step order, with
+    the rule of `reference.march` (its function is private there): consecutive steps with the
+    text `NO_FORWARD_MOTION` (with no other line between them) give one line `"steps <first> to
+    <last>: ..."`; another text gives `"step <n>: <text>"`."""
+    lines: list[str] = []
+    run: list[int] = []
+
+    def close() -> None:
+        if run:
+            steps = f"step {run[0]}" if len(run) == 1 else f"steps {run[0]} to {run[-1]}"
+            lines.append(f"{steps}: {NO_FORWARD_MOTION}")
+            run.clear()
+
+    for number, text in health:
+        if text == NO_FORWARD_MOTION and (not run or number == run[-1] + 1):
+            run.append(number)
+            continue
+        close()
+        if text == NO_FORWARD_MOTION:
+            run.append(number)
+        else:
+            lines.append(f"step {number}: {text}")
+    close()
+    return tuple(lines)
+
+
+@dataclass(frozen=True, eq=False)
+class _StateArrays:
+    """The device arrays of a state: the wake buffer (`WakeBuffer.flags` is not used), the
+    circulation (R,), the start corners (S, 2), the ring corners (R, 4) and the patch triangles
+    (P, 4) of the last valid step."""
+
+    wake: WakeBuffer
+    gamma: wp.array
+    lead: wp.array
+    corners: wp.array
+    patch: wp.array
+
+    def copy_into(self, other: _StateArrays) -> None:
+        """Copy each array into the same array of `other` (on the stream of the device)."""
+        for source, target in zip(self._arrays(), other._arrays(), strict=True):
+            wp.copy(target, source)
+
+    def _arrays(self) -> tuple[wp.array, ...]:
+        wake = self.wake
+        return (wake.corners, wake.gamma, wake.core, wake.live, self.gamma, self.lead,
+                self.corners, self.patch)
+
+
+class DeviceState:
+    """The state of a march on the device between two steps (module docstring).
+
+    - `steps_done`: the count of steps done; the time of the next step is `steps_done * dt_s`.
+    - `no_wake_said`: True when the "no wake" text was given for this state.
+    - `last_angles`: the joint and flap angles of the last valid step ({} before the first);
+      `last_poses`: the poses of the rigid groups at these angles (None before the first).
+
+    Make one with `DeviceEngine.new_state`. A state goes on only with the engine that made it
+    (not checked). A step with a fault changes nothing of the state.
+    """
+
+    def __init__(self, engine: DeviceEngine, arrays: _StateArrays, steps_done: int,
+                 no_wake_said: bool, last_angles: Mapping[Signal, float],
+                 last_poses: Poses | None) -> None:
+        self._engine = engine
+        self._arrays = arrays
+        self.steps_done = steps_done
+        self.no_wake_said = no_wake_said
+        self.last_angles: dict[Signal, float] = dict(last_angles)
+        self.last_poses = last_poses
+
+    def copy(self) -> DeviceState:
+        """A new state with new device arrays that hold the values of this one, and a copy of
+        the host part."""
+        return self._engine.copy_state(self)
+
+
+@dataclass(frozen=True)
+class DeviceStepOutput:
+    """The host values of a step that is done: `time_s` (`steps_done * dt_s` before the step),
+    `part_wrench` (parts, 6) N and N m about the body origin, `strip_force_n` (S, 3), the
+    relative `residual` of the solve, and the `health` texts (no step number)."""
+
+    time_s: float
+    part_wrench: NDArray[np.float64]
+    strip_force_n: NDArray[np.float64]
+    residual: float
+    health: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeviceStepFault:
+    """A step with a fault: the state is as it was before the step. `health`: the texts of the
+    step, the fault text last."""
+
+    time_s: float
+    health: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeviceFields:
+    """The host fp64 arrays of the last valid step of a state (design 19.27, decision 15). R
+    rings, W live wake rings, P patch triangles with an area.
+
+    - `corners` (R, 4, 3): the ring corners, with the aft corners of the step in the
+      trailing-edge rings (the layout corners before the first step); `gamma` (R,).
+    - `wake_corners` (W, 4, 3), `wake_gamma` (W,): the live wake rows, the newest row first, one
+      ring for each strip in a row (the order of the reference).
+    - `patch_corners` (P, 4, 3), `patch_gamma` (P,): the patch triangles whose two path corners
+      are not the same point (bit for bit), in the order of the form, and the circulation of the
+      trailing-edge ring of their strip.
+
+    The arrays are read-only.
+    """
+
+    corners: NDArray[np.float64]
+    gamma: NDArray[np.float64]
+    wake_corners: NDArray[np.float64]
+    wake_gamma: NDArray[np.float64]
+    patch_corners: NDArray[np.float64]
+    patch_gamma: NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class DeviceMarchOutput:
+    """The result of `DeviceEngine.march`: K steps done in this call. `time_s` (K,),
+    `part_wrench` (K, parts, 6), `strip_force_n` (K, S, 3), `residual` (K,); `health`: one line
+    for each event with its step number (`march_lines`); `state`: the state
+    after the march; `fields`: the fields of that state. The arrays are read-only."""
+
+    time_s: NDArray[np.float64]
+    part_wrench: NDArray[np.float64]
+    strip_force_n: NDArray[np.float64]
+    residual: NDArray[np.float64]
+    health: tuple[str, ...]
+    state: DeviceState
+    fields: DeviceFields
+
+
+def _not_finite(values: ArrayLike) -> bool:
+    return not bool(np.all(np.isfinite(np.asarray(values, dtype=np.float64))))
+
+
+class DeviceEngine:
+    """The march step of `layout` with `settings` on the CUDA device `device` (module
+    docstring).
+
+    Build: the device layout, the patch form, the solver with the group inverse of the reference
+    speed `reference_speed_ms` (`solve.group_inverse`), the wake buffers of `wake_capacity` with
+    the low speed `speed_low_ms` of the mesh plan, every work array, and the graph of one step.
+    `graph` False runs the same launches one by one with no graph (for the test of the capture).
+    """
+
+    def __init__(self, layout: Layout, settings: FlowSettings, speed_low_ms: float,
+                 reference_speed_ms: float, device: Any, *, graph: bool = True) -> None:
+        self._layout = layout
+        self._settings = settings
+        self._device = device
+        dl = device_layout(layout, device)
+        form = patch_form(layout, device)
+        self._dl, self._form = dl, form
+        self.capacity = wake_capacity(settings, speed_low_ms)
+        self._solver = make_solver(group_inverse(layout, settings, reference_speed_ms), device)
+        self._inputs = step_inputs(dl, device)
+        self._geometry = step_geometry(dl, device)
+        self._patch = step_patch(dl, form, device)
+        self._wake = wake_buffer(dl, self.capacity, device)
+        self._scratch = wake_scratch(dl, self.capacity, device)
+        rings = dl.rings
+        self._matrix = wp.zeros((rings, rings), dtype=wp.float32, device=device)
+        self._right = wp.zeros(rings, dtype=wp.float32, device=device)
+        self._rate = wp.zeros(rings, dtype=wp.float32, device=device)
+        self._loads = step_loads(dl, form, device)
+        self._fault = wp.zeros(1, dtype=wp.int32, device=device)
+        self._wrench_values = dl.parts * 6
+        self._strip_values = dl.strips * 3
+        self._out = wp.zeros(self._wrench_values + self._strip_values + OUTPUT_VALUES,
+                             dtype=wp.float32, device=device)
+        self._resident_arrays = self._new_arrays()
+        self._resident: DeviceState | None = None
+        self._patch_ring = np.asarray(layout.te_ring)[np.asarray(form.tables.tri_strip)]
+        self._commit_size = max(self.capacity * dl.strips, rings, dl.strips, form.triangles, 1)
+        self._graph = None
+        if graph:
+            with wp.ScopedCapture(device=device) as capture:
+                self._launch()
+            self._graph = capture.graph
+
+    # The state.
+
+    def _new_arrays(self) -> _StateArrays:
+        dl, device = self._dl, self._device
+        return _StateArrays(
+            wake=wake_buffer(dl, self.capacity, device),
+            gamma=wp.zeros(dl.rings, dtype=wp.float32, device=device),
+            lead=wp.zeros((dl.strips, 2), dtype=wp.vec3, device=device),
+            corners=wp.clone(dl.corners),
+            patch=wp.zeros((self._form.triangles, 4), dtype=wp.vec3, device=device),
+        )
+
+    def new_state(self) -> DeviceState:
+        """A new state: no step done, no wake row, a circulation of 0, the corners of the
+        layout."""
+        return DeviceState(self, self._new_arrays(), 0, False, {}, None)
+
+    def _current(self, state: DeviceState) -> _StateArrays:
+        """The arrays that hold the values of `state` now."""
+        return self._resident_arrays if self._resident is state else state._arrays
+
+    def _load(self, state: DeviceState) -> None:
+        """Make `state` the state of the graph: the values of the state that was there go back
+        to its own arrays, and those of `state` go to the arrays of the graph."""
+        if self._resident is state:
+            return
+        if self._resident is not None:
+            self._resident_arrays.copy_into(self._resident._arrays)
+        state._arrays.copy_into(self._resident_arrays)
+        self._resident = state
+
+    def copy_state(self, state: DeviceState) -> DeviceState:
+        """A copy of `state` (`DeviceState.copy`)."""
+        arrays = self._new_arrays()
+        self._current(state).copy_into(arrays)
+        return DeviceState(self, arrays, state.steps_done, state.no_wake_said, state.last_angles,
+                           state.last_poses)
+
+    def state_values(self, state: DeviceState) -> dict[str, NDArray[Any]]:
+        """Host copies of the device arrays of `state` (for a check): the wake buffer (corners,
+        circulation, radii, live rows), the circulation, the start corners, the ring corners and
+        the patch triangles."""
+        arrays = self._current(state)
+        wake = arrays.wake
+        return {"wake_corners": wake.corners.numpy(), "wake_gamma": wake.gamma.numpy(),
+                "wake_core": wake.core.numpy(), "wake_live": wake.live.numpy(),
+                "gamma": arrays.gamma.numpy(), "lead": arrays.lead.numpy(),
+                "corners": arrays.corners.numpy(), "patch": arrays.patch.numpy()}
+
+    # The step.
+
+    def _launch(self) -> None:
+        """The launches of one march step (module docstring), with the state arrays of the
+        graph."""
+        dl, form, device, settings = self._dl, self._form, self._device, self._settings
+        inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
+        state, solver, loads = self._resident_arrays, self._solver, self._loads
+        launch_geometry(dl, inputs, geometry, device)
+        launch_patch(dl, form, geometry, settings.wake_core, patch, device)
+        launch_wake(dl, inputs, geometry, patch.lead, state.lead, state.gamma, state.wake, wake,
+                    settings.wake_length_m, settings.wake_core, self._scratch, device)
+        launch_matrix(dl, geometry, self._matrix, device)
+        launch_patch_columns(dl, form, geometry, patch, self._matrix, device)
+        launch_right_side(dl, geometry, wake, self._right, self._scratch, device)
+        launch_solve(solver, self._matrix, self._right, state.gamma, device)
+        wp.launch(circulation_rate, dim=dl.rings, device=device,
+                  inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
+        launch_loads(dl, form, geometry, wake, patch, solver.x, self._rate,
+                     settings.density_kgm3, settings.wake_core, loads, device)
+        wp.launch(find_fault, dim=1, device=device,
+                  inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[self._fault])
+        wp.launch(pack, dim=self._out.shape[0], device=device,
+                  inputs=[loads.part_wrench, loads.strip_force, solver.residual, self._fault,
+                          wake.flags, patch.sign_flag],
+                  outputs=[self._out])
+        wp.launch(commit, dim=self._commit_size, device=device,
+                  inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
+                          patch.lead, geometry.corners, patch.corners],
+                  outputs=[state.wake.corners, state.wake.gamma, state.wake.core,
+                           state.wake.live, state.gamma, state.lead, state.corners,
+                           state.patch])
+
+    def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+             gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None
+             ) -> DeviceStepOutput | DeviceStepFault:
+        """One march step of `state` at the time `state.steps_done * dt_s`: `nu` (6,), the
+        joint and flap angles `angles` (a missing angle is 0), the gust `gust` with the body
+        origin at `shift_m` (3,) in the water axes (None: at the origin).
+
+        A value of `nu` or of `angles` that is not finite gives `DeviceStepFault` with no
+        launch. Else the graph runs; a circulation or a load that is not finite gives
+        `DeviceStepFault` (the device state is not written). A step that is done writes the
+        state (the device arrays in the graph; on the host `steps_done + 1`, the angles, the
+        mark "no wake, said once") and gives `DeviceStepOutput`."""
+        settings = self._settings
+        time_s = state.steps_done * settings.dt_s
+        values = np.asarray(nu, dtype=np.float64)
+        if _not_finite(values):
+            return DeviceStepFault(time_s, (FAULT_LINE.format(what="nu"),))
+        if _not_finite([float(v) for v in angles.values()]):
+            return DeviceStepFault(time_s, (FAULT_LINE.format(what="angles"),))
+        self._load(state)
+        poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
+                             settings, time_s, state.steps_done == 0, gust=gust,
+                             shift_m=shift_m, last_poses=state.last_poses)
+        if self._graph is None:
+            self._launch()
+        else:
+            wp.capture_launch(self._graph)
+        out = self._out.numpy().astype(np.float64)
+        after = out[self._wrench_values + self._strip_values:]
+        residual = float(after[RESIDUAL])
+        fault = int(after[FAULT])
+        no_wake = bool(after[NO_WAKE])
+        health = step_health(
+            settings, self.capacity, forward=bool(values.reshape(6)[0] > 0.0), no_wake=no_wake,
+            no_wake_said=state.no_wake_said, wake_full=bool(after[WAKE_FULL]),
+            sign_flag=bool(after[SIGN_FLAG]), residual=residual, fault=fault)
+        if fault:
+            return DeviceStepFault(time_s, health)
+        state.steps_done += 1
+        state.no_wake_said = state.no_wake_said or no_wake
+        state.last_angles = dict(angles)
+        state.last_poses = poses
+        dl = self._dl
+        return DeviceStepOutput(
+            time_s=time_s,
+            part_wrench=read_only(out[: self._wrench_values].reshape(dl.parts, 6), np.float64),
+            strip_force_n=read_only(
+                out[self._wrench_values: self._wrench_values + self._strip_values].reshape(
+                    dl.strips, 3), np.float64),
+            residual=residual,
+            health=health,
+        )
+
+    def fields(self, state: DeviceState) -> DeviceFields:
+        """The fields of the last valid step of `state` (`DeviceFields`), host fp64."""
+        arrays = self._current(state)
+        strips = self._dl.strips
+        live = int(arrays.wake.live.numpy()[0])
+        gamma = arrays.gamma.numpy().astype(np.float64)
+        wake_corners = arrays.wake.corners.numpy()[: live * strips].astype(np.float64)
+        wake_gamma = arrays.wake.gamma.numpy()[: live * strips].astype(np.float64)
+        patch = arrays.patch.numpy().astype(np.float64).reshape(-1, 4, 3)
+        area = ~(np.all(patch[:, 2] == patch[:, 0], axis=-1)
+                 | np.all(patch[:, 2] == patch[:, 1], axis=-1))
+        return DeviceFields(
+            corners=read_only(arrays.corners.numpy().astype(np.float64), np.float64),
+            gamma=read_only(gamma, np.float64),
+            wake_corners=read_only(wake_corners.reshape(-1, 4, 3), np.float64),
+            wake_gamma=read_only(wake_gamma, np.float64),
+            patch_corners=read_only(patch[area], np.float64),
+            patch_gamma=read_only(gamma[self._patch_ring[area]], np.float64),
+        )
+
+    # The march.
+
+    def march(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
+              gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
+              state: DeviceState | None = None) -> DeviceMarchOutput:
+        """March the N steps of `nu` (N, 6) and `angles` (N mappings) from `state` (None:
+        `new_state()`), with the gust `gust` and the body origin `shift_m` (N, 3) in the water
+        axes at each step (None: at the origin). The twin of `reference.march.march`: the health
+        texts get the step number of the state, consecutive steps with no forward motion give one
+        line, a fault stops the march (its texts are the last lines; the state is that after the
+        last step done).
+
+        Refused (`InvalidDefinition`, owner `DeviceEngine.march`): `nu` that is not (N, 6),
+        `angles` with a length other than N, `shift_m` that is not (N, 3)."""
+        site, owner = caller_site(), "DeviceEngine.march"
+        values = np.asarray(nu, dtype=np.float64)
+        if values.ndim != 2 or values.shape[1] != 6:
+            raise refused(owner, f"nu has the shape {values.shape}, give (N, 6)", site,
+                          field="nu", value=list(values.shape))
+        steps = len(values)
+        if len(angles) != steps:
+            raise refused(owner, f"angles has {len(angles)} steps and nu has {steps}: give one "
+                          "mapping of angles for each step", site, field="angles",
+                          value=len(angles), steps=steps)
+        shift = None if shift_m is None else np.asarray(shift_m, dtype=np.float64)
+        if shift is not None and shift.shape != (steps, 3):
+            raise refused(owner, f"shift_m has the shape {shift.shape}, give ({steps}, 3)", site,
+                          field="shift_m", value=list(shift.shape))
+        if state is None:
+            state = self.new_state()
+        times: list[float] = []
+        wrenches: list[NDArray[np.float64]] = []
+        strip_forces: list[NDArray[np.float64]] = []
+        residuals: list[float] = []
+        health: list[tuple[int, str]] = []
+        for n in range(steps):
+            number = state.steps_done
+            out = self.step(state, values[n], angles[n], gust,
+                            None if shift is None else shift[n])
+            health.extend((number, text) for text in out.health)
+            if isinstance(out, DeviceStepFault):
+                break
+            times.append(out.time_s)
+            wrenches.append(out.part_wrench)
+            strip_forces.append(out.strip_force_n)
+            residuals.append(out.residual)
+        done, dl = len(times), self._dl
+        return DeviceMarchOutput(
+            time_s=read_only(times, np.float64),
+            part_wrench=read_only(np.reshape(wrenches, (done, dl.parts, 6)), np.float64),
+            strip_force_n=read_only(np.reshape(strip_forces, (done, dl.strips, 3)), np.float64),
+            residual=read_only(residuals, np.float64),
+            health=march_lines(health),
+            state=state,
+            fields=self.fields(state),
+        )
+
