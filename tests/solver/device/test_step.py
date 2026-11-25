@@ -107,12 +107,14 @@ def test_the_engine_of_a_default_build_is_the_engine_of_the_device_tests(gpu):
     # copy of the arguments of `engines.WarpEngine`. The engine of a default `hs.build` of the
     # boat has the same settings, the same wake capacity (the low speed of the plan), the same
     # preconditioner (the reference speed of the plan) and the same straight wake of a captive
-    # case (its length and its steady inverse).
+    # case (its length and its steady inverse). The settings of the device tests have
+    # `free_wake_m` None; the default build has 0, the free wake (design 19.31).
     vessel, mesh, _, settings = craft("boat")
     warp = hs.build(vessel, mesh, hs.Config(dt_s=mesh.plan.dt_s))._engine
     assert isinstance(warp, WarpEngine)
-    built, tested = warp._engine, engine_of("boat", settings)
-    assert built._settings == tested._settings == settings
+    free = dataclasses.replace(settings, free_wake_m=0.0)
+    built, tested = warp._engine, engine_of("boat", free)
+    assert built._settings == tested._settings == free
     assert built.capacity == tested.capacity
     assert built._captive.length_m == tested._captive.length_m
     pairs = ((built._solver, tested._solver), (built._captive.solver, tested._captive.solver))
@@ -538,6 +540,39 @@ def test_loads_that_are_not_finite_give_the_fault_of_the_loads(gpu):
     after = march_of(engine, inputs, state)
     assert len(after.time_s) == 10
     same_march(after, march_of(engine, inputs, engine.new_state()))
+
+
+@pytest.mark.gpu
+def test_a_fault_leaves_the_state_of_the_free_wake_as_it_was(gpu):
+    # The settings of the run "boat free" (`free_wake_m` 0), with the density of the test above
+    # so that a surge of 60 m/s gives the fault of the loads. After 6 steps the free nodes have
+    # moved. A step with the fault of the loads and a step with the fault of gamma (the gust
+    # `HUGE`) leave the state with the values of before (the moved wake nodes and the start
+    # corners included), and a march from that state gives the bits of the same march from a
+    # copy made before the faults (design 19.31, rule 8: the state is not written).
+    free = dataclasses.replace(settings_of(RUNS["boat free"]), density_kgm3=1e38)
+    engine = engine_of("boat", free)
+    inputs = boat_inputs(16)
+    state = engine.new_state()
+    march_of(engine, inputs[:6], state)
+    saved = state.copy()
+    nu, angles = inputs[6]
+    out = engine.step(state, nu * np.array([10.0, 1.0, 1.0, 1.0, 1.0, 1.0]), angles)
+    assert isinstance(out, DeviceStepFault)
+    assert out.health == ("fault, not a number in the loads",)
+    same_state(engine, state, saved)
+    out = engine.step(state, nu, angles, gust=HUGE)
+    assert isinstance(out, DeviceStepFault)
+    assert out.health[-1] == "fault, not a number in gamma"
+    same_state(engine, state, saved)
+    after = march_of(engine, inputs[6:], state)
+    assert len(after.time_s) == 10
+    same_march(after, march_of(engine, inputs[6:], saved))
+    # The free wake moved the wake: the corners are not those of the same march with None.
+    fixed = engine_of("boat", dataclasses.replace(free, free_wake_m=None))
+    straight = march_of(fixed, inputs)
+    assert straight.fields.wake_corners.shape == after.fields.wake_corners.shape
+    assert not np.array_equal(straight.fields.wake_corners, after.fields.wake_corners)
 
 
 # The free wake (design 19.31, test 8).

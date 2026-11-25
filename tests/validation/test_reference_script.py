@@ -422,10 +422,14 @@ def test_the_cases_of_item_14_are_those_of_the_device_tests():
         for part, test_part in zip(vessel.lifting_parts(), test_vessel.lifting_parts(),
                                    strict=True):
             assert np.array_equal(mesh.of(part).nodes, test_mesh.of(test_part).nodes), name
-    # The runs of the free wake (`runs.FREE_RUNS`) are not in the script.
+    # The runs of the free wake (`runs.FREE_RUNS`) are not in the script. The runs of the probe
+    # and record items 1 to 14 have no free wake (design 19.31; task 7 of plan
+    # 2026-11-25-free-ring-wake).
+    assert script.FREE_WAKE_M is None
     assert list(script.ENGINE_MARCHES) == list(PROBE_RUNS)
     for name in PROBE_RUNS:
         run = RUNS[name]
+        assert run.free_wake_m is None, name
         found = script.ENGINE_MARCHES[name]
         vessel = craft(run.craft)[0]
         assert (found.craft, script.ENGINE_STEPS, found.motion, found.gust) == (

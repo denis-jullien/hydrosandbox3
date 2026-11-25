@@ -34,6 +34,8 @@ is its fp32 twin, within the bands of design 19.27.
   then the time march (`march.march`, a loop over `step.step`; the ring wake of `katz1991`
   §13.12). The wake length is `Lattice.wake_length_m`, or `default_wake_length_m` when it is
   None; the core of the wake is `Lattice.wake_core`, and so is the junction core of the loads.
+  The free wake nodes of `Lattice.free_wake_m` (design 19.31; default 0) move with the flow
+  after the loads of each step. A captive case keeps a straight wake for each value.
 - The GPU engine (design 19.27): the health lines of the engine (the solve residual, the wake
   buffer, the junction patch) come first, then the lines of the simulator. The build solves one
   test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of
@@ -383,7 +385,7 @@ class Simulator:
             wake_length_m=wake_length,
             density_kgm3=config.density_kgm3,
             wake_core=model.wake_core,
-            free_wake_m=None,
+            free_wake_m=model.free_wake_m,
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
         from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine

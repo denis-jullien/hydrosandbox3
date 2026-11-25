@@ -3,8 +3,8 @@
 2026-11-24-stage2b-warp-engine, tasks 5 and 7; design 19.27, the bands; ruling P16: the long
 comparisons are validation tests, run by `pixi run test-validation`; they need the GPU).
 
-- The twelve marches of the proof probe of design 19.25 (`solver.device.runs.RUNS`), 200 steps
-  each: the run band (`RUN_BAND`) of the part forces and moments, the residual band at each step,
+- The twelve marches of the proof probe of design 19.25 (`solver.device.runs.PROBE_RUNS`), 200
+  steps each: the run band (`RUN_BAND`) of the part forces and moments, the residual band at each step,
   the steps and the health lines of the reference. The run with no core is a strict expected
   failure of its band (ruling P6); its other checks hold.
 - The run `"boat free"` of the free wake (design 19.31, test 8) at 200 steps: the run band. The

@@ -2,15 +2,17 @@
 """The marches of the proof probe of design 19.25 on the two engines (task 7 of plan
 2026-11-24-stage2b-warp-engine): the runs, the two marches of a run (kept for the test session),
 and the checks of the run band and of the health. `tests/solver/device/test_step.py` (the short
-form, 40 steps of two runs) and `tests/validation/test_device_runs.py` (the twelve runs, 200
+form: 40 steps of two runs of the probe, and the five free runs at their own step counts) and
+`tests/validation/test_device_runs.py` (the twelve runs of the probe and `"boat free"`, 200
 steps) use them.
 
 `RUNS` are the marches of `~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/proof.py`, made at
 the level of the engine (the reference march of a run is kept in the store of
 `tests/oracle.py`, design 19.30): the layout and the settings of `cases.craft`, the arrays of `nu` and of
-the angles as `Simulator.prescribed` makes them from the laws of the probe, 200 steps (each law
-of the probe is defined for 200 steps: a held value, a sine, a step, the samples of "stop and
-go" that hold their last value).
+the angles as `Simulator.prescribed` makes them from the laws of the probe. The twelve runs of
+the probe (`PROBE_RUNS`) have 200 steps (each law of the probe is defined for 200 steps: a held
+value, a sine, a step, the samples of "stop and go" that hold their last value); the free runs
+have 40 steps or less.
 
 `FREE_RUNS` are five short marches with the free wake (design 19.31, test 8; task 6 of plan
 2026-11-25-free-ring-wake), 40 steps or less: the boat, the MiniPOC and the kitefoil. The
@@ -132,10 +134,13 @@ STOP_FREE_REASON = (
     f"ruling R7 of plan 2026-11-25-free-ring-wake: force {STOP_FREE_ERRORS[0]:.1e}, moment "
     f"{STOP_FREE_ERRORS[1]:.3e} of the largest part force and moment magnitude (40 steps; first "
     f"outside the band at step 16, front foil): in the stop the free wake nodes near the "
-    f"trailing edge move forward onto the front foil, 2 mm above it; the free nodes are the same "
-    f"on the two engines; the fp32 differences of the node places grow in the solve, which only "
-    f"the heave onset drives; the same motion with free_wake_m=None is in the band. Waits for "
-    f"Denis (ruling R7 of plan 2026-11-25-free-ring-wake)")
+    f"trailing edge move forward onto the front foil, 2 mm above it, and at step 15 a node "
+    f"comes within 0.16 mm of a bound segment; the reference itself is not smooth there (front "
+    f"foil Fz -213, +724, -61 N at steps 15 to 17, against a steady 24 N with free_wake_m=None); "
+    f"design 19.31 has no rule for a free node that enters a lattice; the free nodes are the "
+    f"same on the two engines; the fp32 differences of the node places grow in the solve, which "
+    f"only the heave onset drives; the same motion with free_wake_m=None is in the band. Waits "
+    f"for Denis (ruling R7 of plan 2026-11-25-free-ring-wake)")
 """The reason of the strict expected failure of the run band of `STOP_FREE_RUN`."""
 
 

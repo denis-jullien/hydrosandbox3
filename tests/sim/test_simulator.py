@@ -1,4 +1,6 @@
 import inspect
+import json
+import math
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -400,6 +402,92 @@ def test_prescribed_gives_the_wake_core_of_the_configuration_to_the_march(monkey
     for factor in (0.0, 1.5):
         hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=factor)), engine="reference").prescribed(case)
     assert seen == [0.0, 1.5]
+
+
+# The free wake (design 19.31; task 7 of plan 2026-11-25-free-ring-wake).
+
+
+def test_lattice_free_wake_m_is_0_by_default_and_refuses_a_value_that_is_not_a_length():
+    assert hs.Lattice().free_wake_m == 0.0
+    assert hs.Lattice(free_wake_m=None).free_wake_m is None
+    assert hs.Lattice(free_wake_m=math.inf).free_wake_m == math.inf
+    with pytest.raises(hs.InvalidDefinition, match="free_wake_m"):
+        hs.Lattice(free_wake_m=-1.0)
+    # Added: the owner, the field, the value and the site of the refusal.
+    for bad in (-1.0, math.nan, "inf"):
+        with pytest.raises(hs.InvalidDefinition) as caught:
+            hs.Lattice(free_wake_m=bad)  # pyright: ignore[reportArgumentType]
+        assert caught.value.data["field"] == "free_wake_m"
+        assert caught.value.message.startswith("Lattice")
+        assert "test_simulator.py" in caught.value.message
+    assert isinstance(hs.Lattice(free_wake_m=1).free_wake_m, float)
+
+
+@pytest.mark.parametrize("value", [0.0, 0.4, math.inf, None])
+def test_free_wake_m_goes_through_a_document(value):
+    config = hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=value))
+    text = json.dumps(hs.to_document(config), allow_nan=False)
+    assert hs.from_document(json.loads(text)) == config
+
+
+def test_a_document_with_no_free_wake_m_reads_as_the_default():
+    doc = hs.to_document(hs.Config(dt_s=0.005))
+    del doc["model"]["free_wake_m"]
+    assert hs.from_document(doc).model.free_wake_m == 0.0
+
+
+def test_free_wake_m_inf_is_the_text_inf_in_a_document():
+    # Added: JSON has no infinity, so `math.inf` is the text "inf"; a number and None are as they
+    # are; another text is refused by the check of `Lattice`.
+    docs = {value: hs.to_document(hs.Lattice(free_wake_m=value)) for value in (math.inf, 0.4, None)}
+    assert [doc["free_wake_m"] for doc in docs.values()] == ["inf", 0.4, None]
+    bad = {**docs[0.4], "free_wake_m": "infinity"}
+    with pytest.raises(hs.InvalidDefinition) as caught:
+        hs.from_document(bad)
+    assert caught.value.data["field"] == "free_wake_m"
+
+
+def test_two_configurations_that_differ_in_free_wake_m_only_have_different_identities():
+    # None against the default, on the reference boat (as the test of wake_core).
+    vessel, mesh = _reference_mesh()
+    free = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
+    fixed = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=None)), engine="reference")
+    assert free.id != fixed.id
+    assert "free_wake_m" in " ".join(hs.compare(free.document(), fixed.document()))
+    # The identity leaves out a field at its default: the default has the identity of before.
+    same = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=0.0)), engine="reference")
+    assert same.id == free.id
+
+
+def test_prescribed_gives_free_wake_m_to_the_march(monkeypatch):
+    # As test_prescribed_gives_the_wake_core_of_the_configuration_to_the_march: the settings
+    # that `march` gets have the free_wake_m of the configuration.
+    real, seen = engines.march, []
+
+    def spy(*args, **kwargs):
+        seen.append(inspect.signature(real).bind(*args, **kwargs).arguments["settings"].free_wake_m)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(engines, "march", spy)
+    vessel, mesh = _reference_mesh()
+    case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.005)
+    for value in (0.4, None):
+        hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=value)), engine="reference").prescribed(case)
+    hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference").prescribed(case)
+    assert seen == [0.4, None, 0.0]
+
+
+def test_a_captive_case_does_not_change_with_free_wake_m():
+    # Reference boat, reference engine: the part wrenches of a captive case with free_wake_m=None
+    # and with the default have the same bytes (design 19.31, rule 7: the captive solve keeps a
+    # straight wake).
+    vessel, mesh = _reference_mesh()
+    motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
+    results = [hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=value)), engine="reference").captive(motion)
+               for value in (None, 0.0, math.inf)]
+    for other in results[1:]:
+        for part in vessel.lifting_parts():
+            assert other.loads.of(part).wrench_body.tobytes() == results[0].loads.of(part).wrench_body.tobytes()
 
 
 # The settings of the reference boat case of `scripts/validate_stage2a.py` (`BOAT_DT_S`,

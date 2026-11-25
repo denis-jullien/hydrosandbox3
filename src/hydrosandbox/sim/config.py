@@ -7,7 +7,11 @@ from dataclasses import dataclass, field
 from hydrosandbox._checks import check_positive, check_real, check_type, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
-from hydrosandbox.solver.reference.step import TE_FRACTION_RANGE, check_wake_core
+from hydrosandbox.solver.reference.step import (
+    TE_FRACTION_RANGE,
+    check_free_wake,
+    check_wake_core,
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,21 @@ class Lattice:
       does not change. Default 1.0, the practical value of the source (`kernels.WAKE_CORE`);
       the source also says: "For a larger delta_v value the induced velocity reduces too
       much". 0 gives neither core; a value below 0 is refused. No upper limit is set.
+    - `free_wake_m`: the free wake of design 19.31. In a march, after the loads of each step, a
+      free wake node moves by `dt * v`, with `v` the velocity at the node that the bound rings,
+      the wake rings and the patch triangles induce (`katz1991` §13.12, "each vortex must move
+      with the local stream velocity"). A node is free while its body x is not less than the x
+      of the aftmost trailing-edge node of the lifting parts minus `free_wake_m` (design 19.31,
+      rule 3). The values: 0 (the default), a length in m, `math.inf` (each node is free), or
+      None (no node moves: the wake of design 19.25). With 0 the wake of a front part is free
+      up to the trailing edge of the aftmost part, so an aft foil gets the full effect of the
+      sheet that sinks ahead of it (the prototype of design 19.31, a settled march at 6 m/s: the
+      elevator Fz of the reference boat is 72.81 N with the nodes free to the elevator
+      trailing edge, 72.79 N with each node free, 75.77 N with no free node). A limit on the
+      free length has a source (`godo2023` §2.5.2, `willis2006` §5.2.3); the place of the
+      limit at the aftmost trailing edge has no source. A craft of one lifting part with a
+      straight trailing edge has no free node at 0. A captive case keeps a straight wake for
+      each value. A value that is not None, a number of 0 or more, or `math.inf` is refused.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage
@@ -49,6 +68,7 @@ class Lattice:
     te_fraction: float = 0.2
     wake_length_m: float | None = None
     wake_core: float = WAKE_CORE
+    free_wake_m: float | None = 0.0
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -69,6 +89,7 @@ class Lattice:
             length = check_positive(owner, "wake_length_m", self.wake_length_m, site)
             object.__setattr__(self, "wake_length_m", length)
         object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
+        object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
 
 
 @dataclass(frozen=True)

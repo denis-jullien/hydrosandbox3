@@ -78,6 +78,20 @@ TE_FRACTION = hs.Lattice().te_fraction
 `hs.Lattice` (design 19.3 and 19.10). The runs use it and the settings of the two files record
 it, so the recorded value is the value of the run."""
 
+FREE_WAKE_M = None
+"""The free wake of record items 1 to 14: None, no wake node moves (the wake of design 19.25).
+These items are the record of that wake, so each configuration and each `FlowSettings` of this
+script has `free_wake_m=FREE_WAKE_M` and its values do not change with the default of
+`hs.Lattice` (0, the free wake of design 19.31).
+
+A captive case keeps a straight wake for each value, so `steady_coefficients` gives the same
+bytes with each value."""
+
+BAND_FREE_WAKE_M = hs.Lattice().free_wake_m
+"""The free wake of the bands on the oscillating wing (`oscillating_harmonics`, design 19.11,
+item 2): the default of `hs.Lattice`. Design 19.31, test 7: the bands of 19.7 and 19.11 hold
+with the default."""
+
 WAKE_CORE = hs.Lattice().wake_core
 NO_CORE = 0.0
 NO_CORE_SUFFIX = "_no_core"
@@ -109,7 +123,8 @@ def steady_coefficients(
     to and along the velocity of the body origin (`lift_drag`), over `0.5 rho U^2 area_m2`.
     """
     mesh = hs.mesh(vessel, plan)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3),
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
+                                           model=hs.Lattice(free_wake_m=FREE_WAKE_M)),
                    engine="reference")
     surge = SPEED_MS * math.cos(incidence_rad)
     heave = SPEED_MS * math.sin(incidence_rad)
@@ -200,7 +215,8 @@ BOAT_SPEED_MS = 6.0
 BOAT_SPEED_RANGE_MS = (4.0, 10.0)
 BOAT_DURATION_S = 1.5
 """Items 8 and 9: the reference boat, `hs.MeshPlan.for_vessel` at dt 5 ms, 6 m/s, 4 to 10 m/s,
-`hs.mesh`, `hs.Config(dt_s=0.005)` with the wake length and the wake core of the case, 1.5 s."""
+`hs.mesh`, `hs.Config(dt_s=0.005)` with the wake length and the wake core of the case and
+`FREE_WAKE_M`, 1.5 s."""
 
 DEFAULT_WAKE_HEAVE_MS = 0.1
 LONG_WAKE_M = 8.0
@@ -517,13 +533,16 @@ def march(
     wake_length_m: float | None,
     te_fraction: float = TE_FRACTION,
     unchecked: bool = False,
+    free_wake_m: float | None = FREE_WAKE_M,
 ) -> hs.Result:
     """The result of `case`. `wake_length_m` None: the default of `hs.Lattice`. `unchecked`: the
-    mesh is `hs.mesh_unchecked` (the 2-D stand-in), else `hs.mesh`. A march that stops early
-    raises `RuntimeError` with its health lines."""
+    mesh is `hs.mesh_unchecked` (the 2-D stand-in), else `hs.mesh`. `free_wake_m`: that of
+    `hs.Lattice` (`FREE_WAKE_M` for the record, `BAND_FREE_WAKE_M` for the bands). A march that
+    stops early raises `RuntimeError` with its health lines."""
     mesh = (hs.mesh_unchecked if unchecked else hs.mesh)(vessel, plan)
     config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
-                       model=hs.Lattice(te_fraction=te_fraction, wake_length_m=wake_length_m))
+                       model=hs.Lattice(te_fraction=te_fraction, wake_length_m=wake_length_m,
+                                        free_wake_m=free_wake_m))
     result = hs.build(vessel, mesh, config, engine="reference").prescribed(case)
     if result.time_s is None or len(result.time_s) != step_count(case.duration_s, plan.dt_s):
         raise RuntimeError(f"the march stopped early: {result.health}")
@@ -583,31 +602,33 @@ class Oscillation(NamedTuple):
 
 
 def heave_run(
-    chordwise: int, camber_ratio: float, incidence_rad: float, *, wake_length_m: float | None
+    chordwise: int, camber_ratio: float, incidence_rad: float, *, wake_length_m: float | None,
+    free_wake_m: float | None = FREE_WAKE_M,
 ) -> Oscillation:
     """Heave at k = 0.20 on the wing of `record_wing`. Body velocities: surge `U cos(a)`, heave
     `U sin(a) + U tan(1 deg) sin(w t)`. The body does not turn. `flight_nu` is the mean velocity
     `(U cos(a), 0, U sin(a), 0, 0, 0)` at each step. `wake_length_m` None: the default of
-    `hs.Lattice`."""
+    `hs.Lattice`. `free_wake_m`: as `march`."""
     vessel, plan = record_wing(chordwise, camber_ratio)
     frequency = omega_rad_s(RECORD_K) / (2.0 * math.pi)
     heave = hs.Sine(SPEED_MS * math.sin(incidence_rad),
                     SPEED_MS * math.tan(HEAVE_ANGLE_RAD), frequency)
     motion = {hs.flight.surge: SPEED_MS * math.cos(incidence_rad), hs.flight.heave: heave}
     result = march(vessel, plan, hs.Prescribed(motion, duration_s=PERIODS / frequency),
-                   wake_length_m=wake_length_m)
+                   wake_length_m=wake_length_m, free_wake_m=free_wake_m)
     assert result.time_s is not None
     mean = [SPEED_MS * math.cos(incidence_rad), 0.0, SPEED_MS * math.sin(incidence_rad), 0, 0, 0]
     return Oscillation(result.time_s, result.total_wrench_body,
                        np.tile(mean, (len(result.time_s), 1)), frequency)
 
 
-def pitch_run(chordwise: int, *, wake_length_m: float | None) -> Oscillation:
+def pitch_run(chordwise: int, *, wake_length_m: float | None,
+              free_wake_m: float | None = FREE_WAKE_M) -> Oscillation:
     """Pitch at k = 0.20 on the flat wing of `record_wing`, about the quarter chord (the body
     origin), `theta = 4 deg + 1 deg sin(w t)`. The body origin moves at U on a straight path:
     surge `U cos(theta)`, heave `U sin(theta)`, pitch rate `theta'`, as Samples at the step
     times. `flight_nu` is the velocity of the body origin at each step. `wake_length_m` None:
-    the default of `hs.Lattice`."""
+    the default of `hs.Lattice`. `free_wake_m`: as `march`."""
     vessel, plan = record_wing(chordwise, 0.0)
     omega = omega_rad_s(RECORD_K)
     frequency = omega / (2.0 * math.pi)
@@ -620,7 +641,7 @@ def pitch_run(chordwise: int, *, wake_length_m: float | None) -> Oscillation:
               for quantity, values in ((hs.flight.surge, surge), (hs.flight.heave, heave),
                                        (hs.flight.pitch_rate, rate))}
     result = march(vessel, plan, hs.Prescribed(motion, duration_s=duration_s),
-                   wake_length_m=wake_length_m)
+                   wake_length_m=wake_length_m, free_wake_m=free_wake_m)
     assert result.time_s is not None and np.array_equal(result.time_s, time_s)
     zero = np.zeros_like(time_s)
     return Oscillation(time_s, result.total_wrench_body,
@@ -659,11 +680,14 @@ def oscillating_harmonics(motion: Motion, chordwise: int,
     `heave_run` (flat wing, mean incidence 4 degrees) or `pitch_run` (`motion` "heave" or
     "pitch"). `lift`: `lift_drag` normal to `flight_nu` (heave: the mean flight path; pitch: the
     velocity of the body origin). `force_x`: the body x force. `wake_length_m` None: the
-    default of `hs.Lattice`. A `motion` that is not in `MOTIONS` raises `ValueError`."""
+    default of `hs.Lattice`. The free wake is `BAND_FREE_WAKE_M`, the default of `hs.Lattice`.
+    A `motion` that is not in `MOTIONS` raises `ValueError`."""
     if motion not in MOTIONS:
         raise ValueError(f"motion {motion!r} is not one of {', '.join(MOTIONS)}")
-    run = (heave_run(chordwise, 0.0, RECORD_INCIDENCE_RAD, wake_length_m=wake_length_m)
-           if motion == "heave" else pitch_run(chordwise, wake_length_m=wake_length_m))
+    run = (heave_run(chordwise, 0.0, RECORD_INCIDENCE_RAD, wake_length_m=wake_length_m,
+                     free_wake_m=BAND_FREE_WAKE_M)
+           if motion == "heave" else pitch_run(chordwise, wake_length_m=wake_length_m,
+                                               free_wake_m=BAND_FREE_WAKE_M))
     lift, _ = lift_drag(run.wrench_body, run.flight_nu)
     return {"lift": harmonic(run.time_s, lift, run.frequency_hz),
             "force_x": harmonic(run.time_s, run.wrench_body[:, 0], run.frequency_hz)}
@@ -675,7 +699,8 @@ def oscillating_settings() -> dict[str, Any]:
     the chordwise count."""
     vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
     layout = hs.build(vessel, hs.mesh(vessel, plan),
-                      hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3),
+                      hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
+                                model=hs.Lattice(free_wake_m=FREE_WAKE_M)),
                       engine="reference").layout
     return {
         "aspect_ratio": RECORD_ASPECT_RATIO, "chordwise": OSCILLATING_FINER,
@@ -806,7 +831,8 @@ def _flap_lift(chordwise: int, flap_rad: float, incidence_rad: float) -> float:
     """The steady lift of the 2-D stand-in with the flap (captive, `hs.mesh_unchecked`)."""
     vessel, plan = stand_in(chordwise, flap=True)
     sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan),
-                   hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3), engine="reference")
+                   hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
+                             model=hs.Lattice(free_wake_m=FREE_WAKE_M)), engine="reference")
     velocity = np.array([SPEED_MS * math.cos(incidence_rad), 0.0,
                          SPEED_MS * math.sin(incidence_rad), 0.0, 0.0, 0.0])
     result = sim.captive(hs.Captive({hs.flight.surge: float(velocity[0]),
@@ -865,7 +891,8 @@ def _flap_start(
     lift over the steady lift, its added-mass part (`rho dgamma/dt A n`, `loads.loads`), the sum
     of the bound circulation and of the wake circulation at each step from step 1. The march
     must give the lift of the `prescribed` run (`lift`, steps 0 to `FLAP_START_STEPS`)."""
-    config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3)
+    config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
+                       model=hs.Lattice(free_wake_m=FREE_WAKE_M))
     sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config, engine="reference")
     lay, dt = sim.layout, plan.dt_s
     steps = FLAP_START_STEPS + 1
@@ -875,7 +902,7 @@ def _flap_start(
     settings = FlowSettings(dt_s=dt, te_fraction=TE_FRACTION,
                             wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M,
                             density_kgm3=DENSITY_KGM3, wake_core=config.model.wake_core,
-                            free_wake_m=None)
+                            free_wake_m=FREE_WAKE_M)
     runs = [solver_march(lay, MarchInput(nu[:n], angles[:n], None), settings)
             for n in range(2, steps + 1)]
     out = runs[-1]
@@ -912,7 +939,8 @@ def _craft_case(
                           least_strips=old.least_strips * factor)
     make = hs.mesh if factor == 1 else hs.mesh_unchecked
     mesh = make(project.vessel, plan, import_report=project.import_report)
-    config = hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=wake_core))
+    config = hs.Config(dt_s=plan.dt_s,
+                       model=hs.Lattice(wake_core=wake_core, free_wake_m=FREE_WAKE_M))
     sim = hs.build(project.vessel, mesh, config, engine="reference")
     motion = {hs.flight.surge: speed_ms * math.cos(CRAFT_INCIDENCE_RAD),
               hs.flight.heave: speed_ms * math.sin(CRAFT_INCIDENCE_RAD)}
@@ -968,7 +996,8 @@ def _reference_simulator(
     """Items 8 and 9: the simulator of the reference boat with the wake length `wake_length_m`
     (None: the default of `hs.Lattice`) and the wake core `wake_core`."""
     mesh, vessel = _reference_mesh()
-    model = hs.Lattice(wake_length_m=wake_length_m, wake_core=wake_core)
+    model = hs.Lattice(wake_length_m=wake_length_m, wake_core=wake_core,
+                       free_wake_m=FREE_WAKE_M)
     config = hs.Config(dt_s=BOAT_DT_S, model=model)
     return hs.build(vessel, mesh, config, engine="reference"), vessel
 
@@ -979,7 +1008,8 @@ def layout_boat(front_strips: int, elevator_strips: int, wake_core: float) -> di
     wake core `wake_core`: the rings, the strips of the two foils, the front foil Fz and the
     values of `_pitch_values`."""
     mesh, vessel = _reference_mesh(front_strips, elevator_strips)
-    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=wake_core))
+    config = hs.Config(dt_s=BOAT_DT_S,
+                       model=hs.Lattice(wake_core=wake_core, free_wake_m=FREE_WAKE_M))
     sim = hs.build(vessel, mesh, config, engine="reference")
     result = sim.captive(hs.Captive({hs.flight.surge: BOAT_SPEED_MS}))
     p = vessel.parts
@@ -1138,7 +1168,7 @@ def _junction_case(
     "rule C" and "`wake_core` 0" are the solve of `Simulator.captive` with the junction core
     of the configuration; "no junction core" has the loads at `junction_core` 0."""
     core = NO_CORE if variant == JUNCTION_NO_CORE else WAKE_CORE
-    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=core))
+    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=core, free_wake_m=FREE_WAKE_M))
     sim = hs.build(vessel, mesh, config, engine="reference")
     return _captive_parts(sim, config, motion,
                           0.0 if variant == JUNCTION_WAKE_CORE_ONLY else None)
@@ -1155,7 +1185,8 @@ def _junction_line(
     middles, the x of their ends (the chordwise nodes of the two lines, increasing) and their
     radii of rule C at `WAKE_CORE` (`bound_core`); the strips of each lifting part and the
     rings."""
-    lay = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S), engine="reference").layout
+    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(free_wake_m=FREE_WAKE_M))
+    lay = hs.build(vessel, mesh, config, engine="reference").layout
     geometry = lay.geometry({})
     _, radius = bound_core(geometry.corners, lay.ring_part, lay.te_ring, geometry.seg_start,
                            geometry.seg_end, lay.seg_plus, lay.seg_minus, lay.seg_chordwise,
@@ -1352,7 +1383,7 @@ def _wake_tee(shape: str, mesh_key: str) -> tuple[hs.Vessel[TeeParts], hs.Mesh, 
     foil_strips, strut_strips, chordwise = (int(value) for value in mesh_key.split("_"))
     vessel, mesh = tee(0.0, foil_strips=foil_strips, strut_strips=strut_strips,
                        chordwise=chordwise, **JUNCTION_WAKE_SHAPES[shape])
-    model = hs.Lattice(wake_length_m=JUNCTION_WAKE_LENGTH_M)
+    model = hs.Lattice(wake_length_m=JUNCTION_WAKE_LENGTH_M, free_wake_m=FREE_WAKE_M)
     return vessel, mesh, hs.Config(dt_s=BOAT_DT_S, model=model)
 
 
@@ -1485,7 +1516,8 @@ def _engine_simulator(name: str, engine: Engine, wake_length_m: float | None = N
     vessel, mesh = _engine_craft(name)
     core = WAKE_CORE if wake_core is None else wake_core
     config = hs.Config(dt_s=mesh.plan.dt_s,
-                       model=hs.Lattice(wake_length_m=wake_length_m, wake_core=core))
+                       model=hs.Lattice(wake_length_m=wake_length_m, wake_core=core,
+                                        free_wake_m=FREE_WAKE_M))
     return vessel, hs.build(vessel, mesh, config, engine=engine), mesh.plan.dt_s
 
 
@@ -1767,7 +1799,7 @@ def engines_timing() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     health: dict[str, dict[str, Any]] = {}
     for craft in ENGINE_TIMING_CRAFT:
         vessel, mesh = _engine_craft(craft)
-        config = hs.Config(dt_s=mesh.plan.dt_s)
+        config = hs.Config(dt_s=mesh.plan.dt_s, model=hs.Lattice(free_wake_m=FREE_WAKE_M))
         timing["build"][craft] = {f"{engine}_ms": _p50_ms(
             partial(hs.build, vessel, mesh, config, engine=engine), ENGINE_BUILDS)
             for engine in _ENGINES}

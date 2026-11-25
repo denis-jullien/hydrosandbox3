@@ -75,7 +75,9 @@ def test_no_junction_march_is_unchanged():
 
 def test_prescribed_fields_list_the_patch_after_the_wake():
     vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)), engine="reference")
+    # `free_wake_m=None`: the march of `SETTINGS` (design 19.31, "Which engine runs which test").
+    model = hs.Lattice(wake_length_m=3.0, free_wake_m=None)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=model), engine="reference")
     result = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.sway: 0.5,
                                            hs.flight.heave: 0.2}, duration_s=0.01))
     out = _march(sim.layout, 3)

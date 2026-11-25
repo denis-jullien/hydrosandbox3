@@ -16,6 +16,10 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 - A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
   `"parts"`, `"frames"` and `"declared_at"`.
 
+`Lattice.free_wake_m` is a number, `null` (None) or the text `"inf"` (`math.inf`; JSON has no
+infinity). A configuration document with no `free_wake_m` (written before design 19.31) reads
+as the default 0: the free wake.
+
 `declared_at` is written. `from_document` gives it back to each record; a record with no
 `declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
 
@@ -37,6 +41,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import math
 from collections import namedtuple
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
@@ -62,6 +67,9 @@ binding document, a configuration document and a case document that this version
 reads. A change of the default value of a record field needs a new format: a document without
 the field, and the identity of each document with the field at its default, then mean another
 value."""
+
+_INF = "inf"
+"""`Lattice.free_wake_m` `math.inf` in a document (JSON has no infinity)."""
 
 _SITE = "declared_at"
 _NO_SITE = "document"
@@ -160,6 +168,8 @@ def to_document(obj: object) -> dict[str, Any]:
         doc["format"] = FORMAT_VERSION
     for item in dataclasses.fields(cast(Any, obj)):
         doc[item.name] = _value(getattr(obj, item.name))
+    if kind is Lattice and doc["free_wake_m"] == math.inf:
+        doc["free_wake_m"] = _INF  # JSON has no infinity
     return doc
 
 
@@ -236,6 +246,8 @@ def _decode(doc: object, path: str) -> Any:
     _keys(record, path, required, optional)
     given = [item.name for item in fields if item.name in record]
     values = {name: _plain(record[name], _child(path, name)) for name in given}
+    if cls is Lattice and values.get("free_wake_m") == _INF:
+        values["free_wake_m"] = math.inf
     if _SITE in names:
         values[_SITE] = _site(record, path)
     return _built(path, lambda: cls(**values))

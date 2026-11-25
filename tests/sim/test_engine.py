@@ -42,10 +42,16 @@ BUILD_BOAT = (
 
 @cache
 def _boat():
-    vessel = hs.reference_boat()
+    vessel = hs.reference_boat()  # on line 45: the `declared_at` in the stored values of before (design 19.31, test 4)
+    # The configuration of the tests of this file that are not tests of the free wake:
+    # `free_wake_m=None` (the wake of design 19.25). Their reference marches are stored cases of
+    # design 19.30 and test other things (the form of a result, the health lines, a flow past 90
+    # degrees), so they keep their values (design 19.31, "Which engine runs which test"; task 7
+    # of plan 2026-11-25-free-ring-wake).
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
                                   speed_range_ms=(4.0, 10.0))
-    return vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005)
+    return vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005,
+                                                    model=hs.Lattice(free_wake_m=None))
 
 
 @cache
@@ -406,6 +412,47 @@ def _reference_values(name: str) -> dict[str, Any]:
 def _reference_march(name: str) -> hs.Result:
     """The result of the march `name` of `_marches` on the reference engine."""
     return hs.Result(**_reference_values(name))
+
+
+FREE_CONFIGS = {"default": hs.Config(dt_s=0.005),
+                "no free wake": hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=None))}
+"""The configurations of `_surge_values`: the default (the free wake, `free_wake_m` 0) and the
+wake of design 19.25 (`free_wake_m` None)."""
+
+SURGE = hs.Prescribed({FL.surge: 6.0}, duration_s=19 * 0.005)
+"""The march of `_surge_values`: 6 m/s, 20 steps."""
+
+
+@stored
+def _surge_values(config: str) -> dict[str, Any]:
+    """The fields of the result of `SURGE` on the reference boat with the configuration
+    `FREE_CONFIGS[config]` on the reference engine (kept in the store of `tests/oracle.py`), as
+    `_reference_values`."""
+    vessel, mesh, _ = _boat()
+    result = hs.build(vessel, mesh, FREE_CONFIGS[config], engine="reference").prescribed(SURGE)
+    values = {field.name: getattr(result, field.name) for field in dataclasses.fields(result)}
+    values["step_time_s"] = 0.0
+    return {key: dict(value) if isinstance(value, Mapping) else value
+            for key, value in values.items()}
+
+
+@pytest.mark.gpu
+def test_a_default_build_marches_the_free_wake_on_the_two_engines(gpu):
+    # Design 19.31 (the interface; decision 1 of Denis): the free wake is on by default. The
+    # reference boat with the default configuration, 6 m/s, 20 steps: the two engines agree in
+    # the run band, and the elevator Fz of the last step is not that of `free_wake_m=None`.
+    vessel, mesh, _ = _boat()
+    assert FREE_CONFIGS["default"].model.free_wake_m == 0.0
+    device = hs.build(vessel, mesh, FREE_CONFIGS["default"]).prescribed(SURGE)
+    reference = hs.Result(**_surge_values("default"))
+    fixed = hs.Result(**_surge_values("no free wake"))
+    assert device.time_s is not None and len(device.time_s) == 20
+    _same_form(device, reference, vessel)
+    assert device.health == reference.health == ()
+    elevator = vessel.parts.elevator
+    free_fz = reference.loads.of(elevator).wrench_body[-1, 2]
+    fixed_fz = fixed.loads.of(elevator).wrench_body[-1, 2]
+    assert abs(free_fz - fixed_fz) > 1e-3, (free_fz, fixed_fz)
 
 
 @pytest.mark.gpu

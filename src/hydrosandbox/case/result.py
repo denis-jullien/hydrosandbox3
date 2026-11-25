@@ -33,7 +33,10 @@ class Fields:
       each ring in `part_names`.
     - `wake_corners` (W, 4, 3), `wake_gamma` (W,).
 
-    For a settled result: the steady `gamma` and the straight wake rings.
+    For a settled result: the steady `gamma` and the straight wake rings (a captive case keeps a
+    straight wake for each `Lattice.free_wake_m`). For a march: the wake rows of the state after
+    the last step. With the free wake (`Lattice.free_wake_m` not None, design 19.31) these rows
+    are after the free move of the last step, not the rows that the solve of that step used.
     """
 
     corners: NDArray[np.float64]
