@@ -2,8 +2,9 @@
 # A Warp kernel takes its array types as calls (`wp.array(dtype=wp.float32)`), which the type
 # check does not accept in an annotation. This rule is off in the kernel files of the device
 # package only; `step.py` holds the typed launch functions.
-"""The Warp kernels of the step graph (`step`): the rate of the circulation, the fault flag, the
-packed output of a step and the commit of the state (design 19.27, decisions 4 and 9). fp32.
+"""The Warp kernels of the step graph (`step`): the rate of the circulation, the fault flags
+(of the step and of the free wake), the packed output of a step and the commit of the state
+(design 19.27, decisions 4 and 9; design 19.31, rule 8). fp32.
 
 `scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft corners of
 the layout (1.0) or of rule D (0.0) (`geometry.StepInputs`).
@@ -57,6 +58,32 @@ def find_fault(
             for k in range(6):
                 if not wp.isfinite(part_wrench[p, k]):
                     code = 2
+    fault[0] = code
+
+
+@wp.kernel
+def find_wake_fault(
+    corners: wp.array2d(dtype=wp.vec3),
+    live: wp.array(dtype=wp.int32),
+    lead: wp.array2d(dtype=wp.vec3),
+    fault: wp.array(dtype=wp.int32),
+):
+    """One thread: the fault of the phase `wake_free` (`free_wake.WAKE_FAULT`, design 19.31,
+    rule 8). When `fault[0]` is 0, it becomes 3 when a corner of a live wake row (the rings 0
+    to `live[0] * S - 1`) or a start corner of `lead` (S, 2) is not finite. An earlier fault
+    stays."""
+    if fault[0] != 0:
+        return
+    strips = lead.shape[0]
+    code = wp.int32(0)  # a dynamic variable: the loops change it
+    for i in range(live[0] * strips):
+        for k in range(4):
+            if not wp.isfinite(corners[i, k]):
+                code = 3
+    for s in range(strips):
+        for g in range(2):
+            if not wp.isfinite(lead[s, g]):
+                code = 3
     fault[0] = code
 
 

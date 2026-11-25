@@ -80,11 +80,12 @@ def run_matrix(gpu, name: str, case: StepArrays) -> np.ndarray:
 
 
 def run_induced(gpu, points, point_part, corners, gamma, ring_part, *, core=None,
-                point_core=None, own=None) -> np.ndarray:
+                point_core=None, own=None, active=None) -> np.ndarray:
     """`launch_induced` over all rings: the velocity (P, 3) at `points` (a device vec3 array
     or (P, 3) values) of the rings `corners` (Q, 4, 3) with `gamma` (Q,). `core` (Q, 4): the
     ring radii (None: 0); `point_core` (P,): the point radii (None: `NO_POINT_CORE`); `own`:
-    None, or `(own_ring, own_side)` (P, 2) of the points, device arrays or values."""
+    None, or `(own_ring, own_side)` (P, 2) of the points, device arrays or values; `active`
+    (P,): None, or 1 for a point with a velocity and 0 for a point with none."""
     if not isinstance(points, wp.array):
         points = vec3s(points, gpu)
     count = len(gamma)
@@ -100,7 +101,8 @@ def run_induced(gpu, points, point_part, corners, gamma, ring_part, *, core=None
                    floats(gamma, gpu), wp.array(np.asarray(core_m, dtype=np.float32),
                                                 dtype=wp.vec4, device=gpu),
                    ints(ring_part, gpu), count, out, partial_sums(size, gpu), gpu,
-                   own_ring=own_ring, own_side=own_side)
+                   own_ring=own_ring, own_side=own_side,
+                   active=None if active is None else ints(active, gpu))
     return out.numpy()
 
 
@@ -246,6 +248,28 @@ def test_each_run_gives_the_same_bits(gpu):
     launch_induced(*arguments, fresh, partial_sums(size, gpu), gpu)
     assert np.array_equal(first, fresh.numpy())
     assert np.array_equal(run_matrix(gpu, "boat", case), run_matrix(gpu, "boat", case))
+
+
+@pytest.mark.gpu
+def test_a_point_that_is_not_active_gets_no_velocity_and_the_others_keep_their_bits(gpu):
+    # The wake rings of the boat state "manoeuvre" with their radii at 40 collocation points;
+    # active = [1, 0, 1, 0, ...]. A point that is not active gets exactly 0; an active point
+    # gets the bits of the launch with no `active` (the free wake of design 19.31).
+    case = reference_states("boat")["manoeuvre"]
+    _, _, lay, _ = craft("boat")
+    wake = case.phase.wake
+    assert wake.core_m is not None and wake.part is not None
+    wake_gamma = case.phase.row_gamma.reshape(-1)
+    points = case.phase.geometry.collocation[:40]
+    parts = lay.ring_part[:40]
+    active = np.arange(40) % 2 == 0
+    every = run_induced(gpu, points, parts, wake.corners, wake_gamma, wake.part,
+                        core=wake.core_m)
+    some = run_induced(gpu, points, parts, wake.corners, wake_gamma, wake.part,
+                       core=wake.core_m, active=active.astype(np.int32))
+    assert np.all(np.any(every != 0.0, axis=1))
+    assert np.array_equal(some[~active].view(np.uint32), np.zeros((20, 3), dtype=np.uint32))
+    assert np.array_equal(some[active].view(np.uint32), every[active].view(np.uint32))
 
 
 @pytest.mark.gpu

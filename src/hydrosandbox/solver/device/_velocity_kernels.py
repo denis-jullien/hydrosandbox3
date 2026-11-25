@@ -156,6 +156,7 @@ def induced_chunks(
     point_core: wp.array(dtype=wp.float32),
     own_ring: wp.array2d(dtype=wp.int32),
     own_side: wp.array2d(dtype=wp.int32),
+    active: wp.array(dtype=wp.int32),
     corners: wp.array2d(dtype=wp.vec3),
     gamma: wp.array(dtype=wp.float32),
     core: wp.array(dtype=wp.vec4),
@@ -173,8 +174,15 @@ def induced_chunks(
     and the radius of the point `point_core[i]`.
 
     `own_ring`, `own_side` (P, 2), or NULL arrays (no own segments): segment `own_side[i, n]`
-    of ring `own_ring[i, n]` gives nothing at point i (ruling P9); -1 for none."""
+    of ring `own_ring[i, n]` gives nothing at point i (ruling P9); -1 for none.
+
+    `active` (P,), or a NULL array (each point is active): a point with `active[i]` 0 gets 0 in
+    each chunk and its thread does no sum (the free nodes of design 19.31)."""
     i, c = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    # Warp 1.19 reads the second operand of `and` only when the first is true (a NULL array).
+    if active.shape[0] > 0 and active[i] == 0:
+        partial[i, c] = wp.vec3(0.0)
+        return
     p = points[i]
     part = point_part[i]
     limit = wp.vec4(point_core[i])

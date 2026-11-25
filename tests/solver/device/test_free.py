@@ -1,0 +1,291 @@
+# tests/solver/device/test_free.py
+"""The phase `wake_free` on the device (design 19.31, task 5 of plan 2026-11-25-free-ring-wake):
+the kernels of `free` one by one against the reference functions of `free_wake`, on the state
+"manoeuvre" of three craft. The stored reference states have `free_wake_m` None; the tests give
+the reference functions an explicit `free_wake_m`."""
+
+import dataclasses
+import math
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import pytest
+
+from hydrosandbox.solver.device.arrays import floats, ints
+from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
+from hydrosandbox.solver.device.free import FreeWake, free_wake, launch_free, launch_wake_fault
+from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.reference.free_wake import (
+    bound_node_core,
+    free_nodes,
+    node_lines,
+    node_velocity,
+    node_wake_core,
+    wake_free,
+    wake_nodes,
+)
+from hydrosandbox.solver.reference.step import FlowSettings
+
+from .cases import (
+    PatchRun,
+    StepArrays,
+    capacity_of,
+    craft,
+    reference_states,
+    rows_of,
+    run_patch,
+    wake_of,
+)
+
+NAMES = ("boat", "minipoc", "t_ahead_4412")
+"""The craft of the tests: the boat (a junction of a strut and a foil), the MiniPOC and a T
+shape with a cambered foil."""
+
+LIMIT_MARGIN_M = 1e-6
+"""Test 1: a node whose x is this near the limit of the free nodes is not compared (the fp32
+places of the device against the fp64 places of the reference)."""
+
+
+@dataclass(frozen=True, eq=False)
+class FreeRun:
+    """One state "manoeuvre" on the device for the phase `wake_free`: the patch run of the step
+    (geometry, form, patch), the wake rows of the reference in a buffer (with the radii of the
+    reference), the circulation and the free-wake arrays. `rows` (fp32 corners, K * S, 4) and
+    `lead`: the values before a launch (`reset` writes them again)."""
+
+    name: str
+    lay: Layout
+    settings: FlowSettings
+    case: StepArrays
+    run: PatchRun
+    wake: Any
+    gamma: Any
+    free: FreeWake
+    rows: np.ndarray
+    lead: np.ndarray
+
+    @property
+    def live(self) -> int:
+        return len(self.case.phase.rows)
+
+    def reset(self) -> None:
+        """The wake corners and the start corners of before the launch."""
+        self.wake.corners.assign(self.rows)
+        self.run.patch.lead.assign(self.lead)
+
+    def launch(self, gpu, free_wake_m: float) -> None:
+        """`reset`, then `launch_free` with `free_wake_m`."""
+        self.reset()
+        launch_free(self.run.dl, self.run.form, self.free, self.run.inputs, self.run.geometry,
+                    self.run.patch, self.wake, self.gamma, free_wake_m, self.settings.wake_core,
+                    gpu)
+
+    def existing(self) -> np.ndarray:
+        """The device indices of the nodes that exist, in the order of the reference node list
+        (`wake_nodes`): the wake nodes (j <= live), then the lead nodes."""
+        lines, capacity = self.free.lines, self.wake.capacity
+        wake = np.arange((self.live + 1) * lines) if self.live else np.arange(0)
+        return np.concatenate((wake, (capacity + 1) * lines + np.arange(lines)))
+
+    def reference_points(self) -> np.ndarray:
+        phase = self.case.phase
+        return wake_nodes(self.lay.strip_line, phase.rows, phase.junction.lead)
+
+    def reference_velocity(self, points: np.ndarray) -> np.ndarray:
+        phase = self.case.phase
+        return node_velocity(points, self.lay, phase.geometry, self.case.gamma, phase.wake,
+                             phase.row_gamma.reshape(-1), self.settings.wake_core)
+
+
+def free_run(gpu, name: str) -> FreeRun:
+    """The state "manoeuvre" of the craft `name` on the device, before `launch_free`.
+
+    The wake rows are the fp32 values of the reference rows, but for corners 0 and 1 of row 0:
+    these are the start corners of the device patch (`StepPatch.lead`), as `wake.launch_wake`
+    writes them. A patch triangle has its corners on the same device values (`launch_patch`),
+    so a node at a corner of a triangle is at that corner, as in the reference. (The fp32 of
+    the reference start corners is up to 9 ulp from the device start corners: a node 1e-8 m
+    from the end of a patch segment with no core gets a velocity of the order of 1e5 m/s.)"""
+    case = reference_states(name)["manoeuvre"]
+    _, _, lay, settings = craft(name)
+    run = run_patch(gpu, name, case)
+    capacity = capacity_of(name)
+    phase = case.phase
+    wake = wake_of(gpu, lay, phase.rows, phase.row_gamma, capacity)
+    strips = wake.strips
+    rows = wake.corners.numpy().copy()
+    lead = run.patch.lead.numpy().copy()
+    if len(phase.rows):
+        rows[:strips, :2] = lead
+        wake.corners.assign(rows)
+    assert phase.wake.core_m is not None
+    core = np.zeros((wake.corners.shape[0], 4))
+    core[: len(phase.wake.core_m)] = phase.wake.core_m
+    wake.core.assign(np.asarray(core, dtype=np.float32))
+    free = free_wake(lay, run.dl, capacity, gpu)
+    return FreeRun(name=name, lay=lay, settings=settings, case=case, run=run, wake=wake,
+                   gamma=floats(case.gamma, gpu), free=free, rows=rows, lead=lead)
+
+
+def corner_nodes(strip_line: np.ndarray, live: int, lines: int) -> np.ndarray:
+    """The node (live, S, 4) of each corner of the live rows (the rule of `moved_wake`)."""
+    row = np.arange(live)[:, None, None] + np.array([0, 0, 1, 1])
+    return row * lines + strip_line[:, [0, 1, 1, 0]][None]
+
+
+def as_bits(values: np.ndarray) -> np.ndarray:
+    return np.ascontiguousarray(values, dtype=np.float32).view(np.uint32)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_the_node_points_are_those_of_the_reference(gpu, name):
+    found = free_run(gpu, name)
+    free, lines = found.free, found.free.lines
+    line_strip, line_side = node_lines(found.lay.strip_line)
+    assert lines == len(line_strip)
+    existing = found.existing()
+    others = np.setdiff1d(np.arange(free.nodes), existing)
+    reference = found.reference_points()
+    assert found.live >= 2
+    # The nodes on the start corners: the nodes (0, l) and the lead nodes. The other nodes:
+    # (j, l) for j = 1 to live.
+    start = np.concatenate((np.arange(lines), np.arange(len(existing) - lines, len(existing))))
+    other = np.arange(lines, len(existing) - lines)
+    te_nodes = found.case.phase.geometry.te_nodes
+    for free_wake_m in (0.0, 0.4, math.inf):
+        found.launch(gpu, free_wake_m)
+        points = free.points.numpy()
+        # The other nodes come from the fp32 wake corners: the fp32 values of the reference.
+        assert np.array_equal(points[existing[other]], np.float32(reference[other]))
+        # The start nodes come from the start corners of the device patch (ruling R1).
+        lead = found.run.patch.lead.numpy()[line_strip, line_side]
+        assert np.array_equal(points[existing[start]], np.concatenate((lead, lead)))
+        assert band_error(points[existing[start]], reference[start]) <= KERNEL_BAND
+        # A node that does not exist has the point 0 and is not active.
+        active = free.active.numpy()
+        assert not np.any(points[others])
+        assert not np.any(active[others])
+        expected = free_nodes(reference, te_nodes, free_wake_m)
+        limit = float(te_nodes[..., 0].min()) - free_wake_m
+        far = np.abs(reference[:, 0] - limit) > LIMIT_MARGIN_M
+        assert np.array_equal(active[existing][far] == 1, expected[far]), free_wake_m
+        assert set(np.unique(active)) <= {0, 1}
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_the_radii_at_a_node_are_those_of_the_reference(gpu, name):
+    found = free_run(gpu, name)
+    found.launch(gpu, math.inf)
+    phase, factor = found.case.phase, found.settings.wake_core
+    assert phase.wake.core_m is not None
+    bound = bound_node_core(phase.geometry.corners, factor)
+    error = band_error(found.free.bound_core.numpy(), bound)
+    assert error <= KERNEL_BAND, error
+    rings = found.live * found.wake.strips
+    expected = node_wake_core(phase.wake.core_m, bound, found.lay.te_ring)
+    wake_core = found.free.wake_core.numpy()
+    error = band_error(wake_core[:rings], expected)
+    assert error <= KERNEL_BAND, error
+    # The rings that are not live have no radii.
+    assert not np.any(wake_core[rings:])
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_the_node_velocity_is_in_the_kernel_band(gpu, name):
+    # Design 19.31, test 8: the wake rings, the patch triangles and the bound rings at each node
+    # (`free_wake_m` infinity: each node that exists is active).
+    found = free_run(gpu, name)
+    found.launch(gpu, math.inf)
+    existing = found.existing()
+    free = found.free
+    assert np.all(free.active.numpy()[existing] == 1)
+    velocity = (free.velocity.numpy() + free.bound_velocity.numpy())[existing]
+    reference = found.reference_velocity(found.reference_points())
+    assert np.all(np.isfinite(velocity))
+    error = band_error(velocity, reference)
+    assert error <= KERNEL_BAND, error
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_the_moved_corners_are_those_of_the_reference(gpu, name):
+    found = free_run(gpu, name)
+    found.launch(gpu, math.inf)
+    phase, settings = found.case.phase, found.settings
+    free_settings = dataclasses.replace(settings, free_wake_m=math.inf)
+    rows, lead = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
+                            phase.wake, phase.rows, phase.row_gamma, phase.junction.lead)
+    dt_s = settings.dt_s
+    speed = float(np.abs(found.reference_velocity(found.reference_points())).max())
+    coordinate = max(float(np.abs(rows).max()) if len(rows) else 0.0, float(np.abs(lead).max()))
+    spacing = float(np.spacing(np.float32(coordinate)))
+    difference = max(
+        float(np.abs(rows_of(found.wake, found.live) - rows).max()) if len(rows) else 0.0,
+        float(np.abs(found.free.lead.numpy() - lead).max()),
+    )
+    assert difference / dt_s <= KERNEL_BAND * speed + spacing / dt_s, (
+        difference / dt_s / speed, spacing / dt_s / speed)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_a_node_that_is_not_free_keeps_its_bits(gpu, name):
+    found = free_run(gpu, name)
+    found.launch(gpu, 0.0)
+    free, live, lines = found.free, found.live, found.free.lines
+    active = free.active.numpy()
+    strips, capacity = found.wake.strips, found.wake.capacity
+    before = found.rows.reshape(capacity, strips, 4, 3)
+    after = found.wake.corners.numpy().reshape(capacity, strips, 4, 3)
+    node = corner_nodes(found.lay.strip_line, live, lines)
+    kept = active[node] == 0
+    assert np.any(kept)
+    assert np.array_equal(as_bits(after[:live][kept]), as_bits(before[:live][kept]))
+    # The rows that are not live do not change.
+    assert np.array_equal(as_bits(after[live:]), as_bits(before[live:]))
+    lead_node = (capacity + 1) * lines + found.lay.strip_line
+    lead_kept = active[lead_node] == 0
+    assert np.array_equal(as_bits(free.lead.numpy()[lead_kept]), as_bits(found.lead[lead_kept]))
+    # The other corners move (the kernel writes the active nodes).
+    moved = ~kept
+    if np.any(moved):
+        assert not np.array_equal(after[:live][moved], before[:live][moved])
+
+
+@pytest.mark.gpu
+def test_a_wake_corner_that_is_not_finite_sets_fault_3_and_keeps_an_earlier_fault(gpu):
+    found = free_run(gpu, "boat")
+    found.launch(gpu, math.inf)
+    free, wake = found.free, found.wake
+    strips, live = wake.strips, found.live
+    assert 0 < live < wake.capacity
+
+    def fault_after(start: int) -> int:
+        fault = ints([start], gpu)
+        launch_wake_fault(free, wake, fault, gpu)
+        return int(fault.numpy()[0])
+
+    moved = wake.corners.numpy().copy()
+    assert fault_after(0) == 0
+    broken = moved.copy()
+    broken[(live - 1) * strips + 3, 2] = np.nan       # the last live row
+    wake.corners.assign(broken)
+    assert fault_after(0) == 3
+    assert fault_after(1) == 1
+    broken = moved.copy()
+    broken[live * strips + 1, 0] = np.nan              # the first row that is not live
+    wake.corners.assign(broken)
+    assert fault_after(0) == 0
+    wake.corners.assign(moved)
+    lead = free.lead.numpy().copy()
+    lead[2, 1, 0] = np.inf
+    free.lead.assign(lead)
+    assert fault_after(0) == 3
+    assert fault_after(2) == 2
+    lead[2, 1, 0] = 0.0
+    free.lead.assign(lead)
+    assert fault_after(0) == 0
