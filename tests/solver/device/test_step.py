@@ -5,6 +5,10 @@
 The comparison with the reference march in this file is the short form (ruling P16): two runs of
 `runs.RUNS`, 40 steps each. The twelve runs of 200 steps are in
 `tests/validation/test_device_runs.py` (marker `validation_slow`, `pixi run test-validation`).
+
+The free wake (design 19.31, test 8; task 6 of plan 2026-11-25-free-ring-wake): the five runs of
+`runs.FREE_RUNS` at their own step counts, the move of the wake, the joined rings, and the bit
+tests of the graph with the settings of `"boat free"`.
 """
 
 from __future__ import annotations
@@ -44,6 +48,8 @@ from hydrosandbox.solver.device.step import (
     march_lines,
     step_health,
 )
+from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.reference.free_wake import WAKE_FAULT
 from hydrosandbox.solver.reference.march import (
     MarchInput,
     MarchOutput,
@@ -52,6 +58,7 @@ from hydrosandbox.solver.reference.march import (
 )
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
+    FlowSettings,
     FlowState,
     StepFault,
     StepInput,
@@ -59,7 +66,19 @@ from hydrosandbox.solver.reference.step import (
 )
 
 from .cases import CRAFT, craft, first_step, motion
-from .runs import check_run_band, check_steps_and_health, engine_of
+from .runs import (
+    FREE_RUNS,
+    RUNS,
+    TEE_MOTION,
+    Run,
+    check_run_band,
+    check_steps_and_health,
+    device_run,
+    engine_of,
+    march_arrays,
+    reference_run,
+    settings_of,
+)
 
 SHORT_RUNS = ("boat sway heave flap", "minipoc")
 SHORT_STEPS = 40
@@ -244,10 +263,23 @@ def test_a_device_fault_at_the_first_step_keeps_the_first_step(gpu):
     same_state(engine, state, clean)
 
 
+def free_boat_engine() -> DeviceEngine:
+    """The engine of the boat with the settings of the run `"boat free"` (`free_wake_m` 0)."""
+    return engine_of("boat", settings_of(RUNS["boat free"]))
+
+
 @pytest.mark.gpu
 def test_a_march_in_two_parts_equals_one_march(gpu):
+    march_in_two_parts(boat_engine())
+
+
+@pytest.mark.gpu
+def test_a_free_march_in_two_parts_equals_one_march(gpu):
+    march_in_two_parts(free_boat_engine())
+
+
+def march_in_two_parts(engine: DeviceEngine) -> None:
     # The boat, 40 steps cut at 1, 11 and 25, with 3 steps of no forward motion from step 10.
-    engine = boat_engine()
     inputs = boat_inputs(40, stop=range(10, 13))
     nu = np.array([value[0] for value in inputs])
     angles = [value[1] for value in inputs]
@@ -270,7 +302,15 @@ def test_a_march_in_two_parts_equals_one_march(gpu):
 
 @pytest.mark.gpu
 def test_two_marches_give_the_same_bits(gpu):
-    engine = boat_engine()
+    two_marches(boat_engine())
+
+
+@pytest.mark.gpu
+def test_two_free_marches_give_the_same_bits(gpu):
+    two_marches(free_boat_engine())
+
+
+def two_marches(engine: DeviceEngine) -> None:
     inputs = boat_inputs(30, stop=range(20, 23))
     nu = np.array([value[0] for value in inputs])
     angles = [value[1] for value in inputs]
@@ -399,7 +439,19 @@ def test_the_fields_hold_the_live_rows_and_the_triangles_with_an_area(gpu):
 def test_the_graph_gives_the_bits_of_the_launches_with_no_graph(gpu):
     # Carried item 15: one captured graph against the same launches one by one, over a march
     # with steps of no forward motion.
-    _, mesh, lay, settings = craft("minipoc")
+    _, _, _, settings = craft("minipoc")
+    graph_and_no_graph(gpu, "minipoc", settings)
+
+
+@pytest.mark.gpu
+def test_the_graph_gives_the_bits_of_the_launches_with_no_graph_with_the_free_wake(gpu):
+    graph_and_no_graph(gpu, "boat", settings_of(RUNS["boat free"]))
+
+
+def graph_and_no_graph(gpu, craft_name: str, settings: FlowSettings) -> None:
+    """One captured graph against the same launches one by one, with `settings`, over 24 steps
+    of the manoeuvre of `cases.motion` with no forward motion at steps 12 to 14."""
+    _, mesh, lay, _ = craft(craft_name)
     plan = mesh.plan
     inputs = [motion(lay, n * settings.dt_s, n in range(12, 15)) for n in range(24)]
     nu = np.array([value[0] for value in inputs])
@@ -482,3 +534,99 @@ def test_loads_that_are_not_finite_give_the_fault_of_the_loads(gpu):
     after = march_of(engine, inputs, state)
     assert len(after.time_s) == 10
     same_march(after, march_of(engine, inputs, engine.new_state()))
+
+
+# The free wake (design 19.31, test 8).
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", FREE_RUNS)
+def test_a_free_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
+    check_run_band(name)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", FREE_RUNS)
+def test_a_free_march_on_the_device_has_the_steps_and_the_health_of_the_reference(gpu, name):
+    check_steps_and_health(name)
+
+
+MOVE_M = 1e-3
+"""Test of the move: the free wake moves one wake corner at least by more than this."""
+WAKE_TOLERANCE_M = 1e-4
+"""Test of the move: the device wake corners against those of the reference."""
+
+
+@pytest.mark.gpu
+def test_the_free_wake_moves_the_wake_on_the_device(gpu):
+    # `"boat free"` against the device march of the same motion with no free wake, and against
+    # the reference march of the run. The row count can differ by one row (the cut in fp32,
+    # carried item 12).
+    name = "boat free"
+    run = RUNS[name]
+    arrays = march_arrays(run)
+    fixed = engine_of("boat", dataclasses.replace(settings_of(run), free_wake_m=None)).march(
+        arrays.nu, arrays.angles, run.gust, arrays.shift).fields.wake_corners
+    free = device_run(name).fields.wake_corners
+    reference = reference_run(name).wake_corners
+    strips = len(craft("boat")[2].te_ring)
+    rings = min(len(free), len(fixed))
+    assert rings > 0
+    assert np.abs(free[:rings] - fixed[:rings]).max() > MOVE_M
+    assert abs(len(free) - len(reference)) <= strips
+    rings = min(len(free), len(reference))
+    assert np.abs(free[:rings] - reference[:rings]).max() <= WAKE_TOLERANCE_M
+
+
+def joined(lay: Layout, values: dict[str, NDArray]) -> None:
+    """The rings of the live rows of a device state are joined, bit for bit: in each row, the
+    corners of the strip sides of one node line (`Layout.strip_line`); corners 3 and 2 of row k
+    and corners 0 and 1 of row k + 1; corners 0 and 1 of row 0 and the start corners."""
+    strips = len(lay.te_ring)
+    live = int(values["wake_live"][0])
+    assert live >= 2
+    bits = np.ascontiguousarray(values["wake_corners"], dtype=np.float32).view(np.uint32)
+    rows = bits.reshape(-1, strips, 4, 3)[:live]
+    lead = np.ascontiguousarray(values["lead"], dtype=np.float32).view(np.uint32)
+    line = np.asarray(lay.strip_line)
+    for number in np.unique(line):
+        strip, side = np.nonzero(line == number)
+        if len(strip) < 2:
+            continue
+        # The leading nodes (corners 0 and 1) and the trailing nodes (corners 3 and 2).
+        leading = rows[:, strip, side]
+        trailing = rows[:, strip, 3 - side]
+        assert np.all(leading == leading[:, :1]), number
+        assert np.all(trailing == trailing[:, :1]), number
+    assert np.array_equal(rows[:-1, :, 3], rows[1:, :, 0])
+    assert np.array_equal(rows[:-1, :, 2], rows[1:, :, 1])
+    assert np.array_equal(rows[0, :, :2], lead)
+
+
+@pytest.mark.gpu
+def test_the_rings_stay_joined_on_the_device(gpu):
+    out = device_run("boat free all")
+    lay = craft("boat")[2]
+    engine = engine_of("boat", settings_of(RUNS["boat free all"]))
+    joined(lay, engine.state_values(out.state))
+    # A T shape with a cambered foil, each node free, 20 steps.
+    run = Run("t_ahead_4412", 20, TEE_MOTION, free_wake_m=math.inf)
+    arrays = march_arrays(run)
+    engine = engine_of(run.craft, settings_of(run))
+    out = engine.march(arrays.nu, arrays.angles, None, arrays.shift)
+    assert len(out.time_s) == run.steps
+    joined(craft(run.craft)[2], engine.state_values(out.state))
+
+
+def test_the_text_of_a_wake_fault_is_that_of_the_reference():
+    settings = craft("boat")[3]
+    lines = step_health(settings, 120, forward=True, no_wake=False, no_wake_said=False,
+                        wake_full=False, sign_flag=False, residual=1e-7, fault=3)
+    assert lines[-1] == WAKE_FAULT
+
+
+@pytest.mark.gpu
+def test_with_none_no_array_of_the_free_wake_is_made(gpu):
+    _, _, _, settings = craft("boat")
+    assert settings.free_wake_m is None
+    assert engine_of("boat", settings)._free is None
+    assert free_boat_engine()._free is not None

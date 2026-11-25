@@ -49,12 +49,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 """The root of the repository (this file is `tests/oracle.py`)."""
 
-KEY_PATHS = ("src/hydrosandbox", "vessels/minipoc/project", "tests/helpers.py",
-             "tests/oracle.py", "tests/solver/device/cases.py", "tests/solver/device/runs.py",
-             "pixi.lock")
+KEY_PATHS = ("src/hydrosandbox", "vessels/minipoc/project", "vessels/kitefoil/project",
+             "tests/helpers.py", "tests/oracle.py", "tests/solver/device/cases.py",
+             "tests/solver/device/runs.py", "pixi.lock")
 """The files and the directories (each file below them) of the stamp: the package, the saved
-craft of the tests, the helpers that make the craft and the runs, and the versions of the
-environment."""
+craft of the tests (the MiniPOC and the kitefoil), the helpers that make the craft and the runs,
+and the versions of the environment."""
 
 NOT_KEY = ("src/hydrosandbox/solver/device",)
 """Directories that no reference result depends on: the GPU engine."""

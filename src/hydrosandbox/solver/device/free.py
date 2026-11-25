@@ -114,6 +114,9 @@ def _check(dl: DeviceLayout, free: FreeWake, wake: WakeBuffer, site: str) -> Non
     if wake.strips != dl.strips or free.strip_line.shape != (dl.strips, 2):
         raise ValueError(f"{site}: the buffer has {wake.strips} strips and the free wake "
                          f"{free.strip_line.shape[0]}, not {dl.strips}")
+    if free.bound_core.shape[0] != dl.rings:
+        raise ValueError(f"{site}: the free wake has {free.bound_core.shape[0]} bound rings, not "
+                         f"{dl.rings}")
     if free.nodes != (wake.capacity + 2) * free.lines or (
             free.wake_core.shape[0] != wake.corners.shape[0]):
         raise ValueError(f"{site}: the free wake is not that of a buffer of {wake.capacity} "

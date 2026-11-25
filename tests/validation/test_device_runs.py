@@ -7,6 +7,8 @@ comparisons are validation tests, run by `pixi run test-validation`; they need t
   each: the run band (`RUN_BAND`) of the part forces and moments, the residual band at each step,
   the steps and the health lines of the reference. The run with no core is a strict expected
   failure of its band (ruling P6); its other checks hold.
+- The run `"boat free"` of the free wake (design 19.31, test 8) at 200 steps: the run band. The
+  five free runs at their own step counts are in the default run (`test_step.py`), not here.
 - The harsh run of the solve (task 5): 160 steps of the systems of a reference march with a rest,
   a ramp to 10 m/s, a stop and a restart, each solved on the device from the circulation of the
   step before.
@@ -21,7 +23,7 @@ from solver.device.cases import craft, harsh_run
 from solver.device.runs import (
     NO_CORE_REASON,
     NO_CORE_RUN,
-    RUNS,
+    PROBE_RUNS,
     check_run_band,
     check_steps_and_health,
 )
@@ -36,8 +38,10 @@ RUN_PARAMS = [
     pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
                                                reason=NO_CORE_REASON))
     if name == NO_CORE_RUN else name
-    for name in RUNS
+    for name in PROBE_RUNS
 ]
+FREE_LONG_STEPS = 200
+"""The steps of the long form of the run `"boat free"`."""
 
 
 @pytest.mark.parametrize("name", RUN_PARAMS)
@@ -45,9 +49,13 @@ def test_a_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
     check_run_band(name)
 
 
-@pytest.mark.parametrize("name", RUNS)
+@pytest.mark.parametrize("name", PROBE_RUNS)
 def test_a_march_on_the_device_has_the_steps_and_the_health_of_the_reference(gpu, name):
     check_steps_and_health(name)
+
+
+def test_a_long_free_march_on_the_device_is_in_the_run_band_of_the_reference(gpu):
+    check_run_band("boat free", FREE_LONG_STEPS)
 
 
 @pytest.mark.parametrize("name", ["boat", "minipoc"])

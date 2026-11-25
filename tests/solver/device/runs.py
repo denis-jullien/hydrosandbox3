@@ -11,6 +11,10 @@ the level of the engine (the reference march of a run is kept in the store of
 the angles as `Simulator.prescribed` makes them from the laws of the probe, 200 steps (each law
 of the probe is defined for 200 steps: a held value, a sine, a step, the samples of "stop and
 go" that hold their last value).
+
+`FREE_RUNS` are five short marches with the free wake (design 19.31, test 8; task 6 of plan
+2026-11-25-free-ring-wake), 40 steps or less: the boat, the MiniPOC and the kitefoil. The
+default run (`test_step.py`) compares them at their own step counts.
 """
 
 from __future__ import annotations
@@ -48,7 +52,8 @@ Laws = Mapping[Any, Any]
 class Run:
     """A march of the proof probe: the craft, the step count, the motion and the angle laws
     (`angles(vessel)`), the gust, and the wake settings of the case (None: those of
-    `cases.craft`)."""
+    `cases.craft`). `free_wake_m`: the free wake of design 19.31 (`FlowSettings.free_wake_m`;
+    None: no free wake, as `cases.craft`)."""
 
     craft: str
     steps: int
@@ -57,11 +62,18 @@ class Run:
     gust: SineGust | None = None
     wake_length_m: float | None = None
     wake_core: float | None = None
+    free_wake_m: float | None = None
 
 
 FL = hs.flight
 INCIDENCE = math.radians(2.0)  # `validate_stage2a.CRAFT_INCIDENCE_RAD`
 TEE_MOTION = {FL.surge: 6.0, FL.heave: 0.2, FL.sway: 0.5}
+STOP_AND_GO = {
+    FL.surge: hs.Samples((0.0, 0.03, 0.035, 0.1, 0.105, 0.2), (6.0, 6.0, 0.0, 0.0, 6.0, 6.0)),
+    FL.heave: 0.2}
+KITEFOIL_SPEED_MS = 5.0
+"""The speed of the kitefoil run: the high end of the speed range of its mesh plan (3 to 5
+m/s). The prototype of design 19.31 marched it at 6 m/s, outside that range."""
 
 RUNS: dict[str, Run] = {
     "boat sway heave flap": Run(
@@ -73,9 +85,7 @@ RUNS: dict[str, Run] = {
                           lambda v: {v.parts.rake.angle: 0.03}),
     "boat gust": Run("boat", 200, {FL.surge: 6.0, FL.sway: 0.3}, gust=SineGust(
         amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0), phase_rad=0.5)),
-    "boat stop and go": Run("boat", 200, {
-        FL.surge: hs.Samples((0.0, 0.03, 0.035, 0.1, 0.105, 0.2), (6.0, 6.0, 0.0, 0.0, 6.0, 6.0)),
-        FL.heave: 0.2}),
+    "boat stop and go": Run("boat", 200, STOP_AND_GO),
     "boat short wake": Run("boat", 200, {FL.surge: 6.0, FL.sway: 0.5}, wake_length_m=0.6,
                            wake_core=0.0),
     "boat no wake": Run("boat", 200, {FL.surge: 6.0}, wake_length_m=0.001),
@@ -86,7 +96,23 @@ RUNS: dict[str, Run] = {
     "t_ahead_4412": Run("t_ahead_4412", 200, TEE_MOTION),
     "t_behind_flat": Run("t_behind_flat", 200, TEE_MOTION),
     "t_behind_4412": Run("t_behind_4412", 200, TEE_MOTION),
+    # The free wake (design 19.31, test 8): short marches, 40 steps or less.
+    "boat free": Run("boat", 40, TEE_MOTION, free_wake_m=0.0),
+    "boat free all": Run("boat", 20, TEE_MOTION, free_wake_m=math.inf),
+    "boat free stop and go": Run("boat", 40, STOP_AND_GO, free_wake_m=0.0),
+    "minipoc free": Run("minipoc", 40, {FL.surge: 8.0 * math.cos(INCIDENCE),
+                                        FL.heave: 8.0 * math.sin(INCIDENCE)}, free_wake_m=0.0),
+    "kitefoil free": Run("kitefoil", 40, {FL.surge: KITEFOIL_SPEED_MS * math.cos(INCIDENCE),
+                                          FL.heave: KITEFOIL_SPEED_MS * math.sin(INCIDENCE)},
+                         free_wake_m=0.0),
 }
+
+FREE_RUNS = ("boat free", "boat free all", "boat free stop and go", "minipoc free",
+             "kitefoil free")
+"""The runs with the free wake (design 19.31, test 8)."""
+PROBE_RUNS = tuple(name for name in RUNS if name not in FREE_RUNS)
+"""The twelve runs of the proof probe of design 19.25 (`scripts/validate_stage2a.py` has the same
+marches)."""
 
 NO_CORE_RUN = "boat short wake"
 NO_CORE_FAILS = ("force 1.70e-3, moment 1.66e-3 of the largest part force and moment magnitude "
@@ -103,7 +129,8 @@ def settings_of(run: Run) -> FlowSettings:
     _, _, _, settings = craft(run.craft)
     length = settings.wake_length_m if run.wake_length_m is None else run.wake_length_m
     core = settings.wake_core if run.wake_core is None else run.wake_core
-    return dataclasses.replace(settings, wake_length_m=length, wake_core=core)
+    return dataclasses.replace(settings, wake_length_m=length, wake_core=core,
+                               free_wake_m=run.free_wake_m)
 
 
 @functools.cache

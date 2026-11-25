@@ -406,7 +406,7 @@ def test_the_cases_of_item_14_are_those_of_the_device_tests():
     # those of `tests/solver/device/cases.py`, `runs.py` and `test_captive.py` (`CAPTIVE`).
     import numpy as np
     from solver.device.cases import craft
-    from solver.device.runs import RUNS
+    from solver.device.runs import PROBE_RUNS, RUNS
     from solver.device.test_captive import CAPTIVE
 
     from scripts import validate_stage2a as script
@@ -422,8 +422,10 @@ def test_the_cases_of_item_14_are_those_of_the_device_tests():
         for part, test_part in zip(vessel.lifting_parts(), test_vessel.lifting_parts(),
                                    strict=True):
             assert np.array_equal(mesh.of(part).nodes, test_mesh.of(test_part).nodes), name
-    assert list(script.ENGINE_MARCHES) == list(RUNS)
-    for name, run in RUNS.items():
+    # The runs of the free wake (`runs.FREE_RUNS`) are not in the script.
+    assert list(script.ENGINE_MARCHES) == list(PROBE_RUNS)
+    for name in PROBE_RUNS:
+        run = RUNS[name]
         found = script.ENGINE_MARCHES[name]
         vessel = craft(run.craft)[0]
         assert (found.craft, script.ENGINE_STEPS, found.motion, found.gust) == (

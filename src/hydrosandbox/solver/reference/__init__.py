@@ -26,7 +26,9 @@ must give the same values.
 |                | record for `assemble`, `right_side` and `loads`                         |
 | `wake_free`    | `free_wake.wake_free` (march, `free_wake_m` not None; design 19.31),    |
 |                | with `free_wake.wake_nodes`, `free_wake.free_nodes`,                    |
-|                | `free_wake.node_velocity` and `free_wake.moved_wake`                    |
+|                | `free_wake.node_velocity` and `free_wake.moved_wake`. The Warp twin:    |
+|                | `hydrosandbox.solver.device.free.launch_free` (with                     |
+|                | `launch_wake_fault` for the fault of rule 8)                            |
 
 `step.step` runs the seven phases of one time step, from a `step.FlowState` with the settings of
 `step.FlowSettings` (design 19.25); `march.march` is a loop over `step.step`.

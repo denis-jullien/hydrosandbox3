@@ -17,8 +17,17 @@ the launches of one march step in one graph, in the order of `step.step`:
 6. `solve.launch_solve`, from the circulation of the last valid step (the state);
 7. the rate of the circulation (0 at the first step);
 8. `loads.launch_loads`;
-9. the fault flag (`gamma`, then the loads, not finite), the packed output, and the commit: the
-   values of the step go into the state only when the flag is 0 (section 6, rule 13).
+9. the fault flag of the step (`gamma`, then the loads, not finite);
+10. the free wake (design 19.31), only when `settings.free_wake_m` is not None:
+    `free.launch_free` moves the free nodes of the work wake buffer with the circulation of the
+    step and writes the moved start corners into `FreeWake.lead`; then `free.launch_wake_fault`
+    (the wake, not finite). With a fault of the step the phase runs too (no branch on a device
+    value), and the commit writes nothing;
+11. the packed output, and the commit: the values of the step go into the state only when the
+    flag is 0 (section 6, rule 13). The start corners of the state are `FreeWake.lead` with the
+    free wake, else `StepPatch.lead`.
+
+The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
 The host writes the inputs of the step before the launch (`geometry.write_inputs`) and reads one
 array after it: the part wrenches, the strip forces, the residual of the solve and the flags.
@@ -78,6 +87,7 @@ from hydrosandbox.solver.device.captive import (
     run_captive,
 )
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND
+from hydrosandbox.solver.device.free import FreeWake, free_wake, launch_free, launch_wake_fault
 from hydrosandbox.solver.device.geometry import (
     Gust,
     Poses,
@@ -118,9 +128,11 @@ NO_WAKE_LINE = ("no wake, wake_length_m={length:g} m is shorter than one wake ro
                 "for a run)")
 """The text of `march_wake` when the cut leaves no row (one time for a state)."""
 FAULT_LINE = "fault, not a number in {what}"
-"""The fault texts of `step.step`: `what` is `nu`, `angles`, `gamma` or `the loads`."""
-FAULTS = ("gamma", "the loads")
-"""The `what` of the fault text of the device fault flag 1 and 2 (`_step_kernels.find_fault`)."""
+"""The fault texts of `step.step`: `what` is `nu`, `angles`, `gamma`, `the loads` or `the wake`
+(`free_wake.WAKE_FAULT`)."""
+FAULTS = ("gamma", "the loads", "the wake")
+"""The `what` of the fault text of the device fault flag 1 to 3 (`_step_kernels.find_fault`,
+`_step_kernels.find_wake_fault`)."""
 
 OUTPUT_VALUES = 5
 """The values after the loads in the packed output: the residual, the fault, the two wake
@@ -191,7 +203,9 @@ def march_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
 class _StateArrays:
     """The device arrays of a state: the wake buffer (`WakeBuffer.flags` is not used), the
     circulation (R,), the start corners (S, 2), the ring corners (R, 4) and the patch triangles
-    (P, 4) of the last valid step."""
+    (P, 4) of the last valid step. With a free wake, the wake corners and the start corners are
+    those after the move; `wake.core` holds the radii of the wake that the solve of the step
+    used."""
 
     wake: WakeBuffer
     gamma: wp.array
@@ -268,7 +282,8 @@ class DeviceFields:
     - `corners` (R, 4, 3): the ring corners, with the aft corners of the step in the
       trailing-edge rings (the layout corners before the first step); `gamma` (R,).
     - `wake_corners` (W, 4, 3), `wake_gamma` (W,): the live wake rows, the newest row first, one
-      ring for each strip in a row (the order of the reference).
+      ring for each strip in a row (the order of the reference). With a free wake: the rows
+      after the move of the last valid step, as `MarchOutput.wake_corners`.
     - `patch_corners` (P, 4, 3), `patch_gamma` (P,): the patch triangles whose two path corners
       are not the same point (bit for bit), in the order of the form, and the circulation of the
       trailing-edge ring of their strip.
@@ -351,8 +366,9 @@ class DeviceEngine:
 
     Build: the device layout, the patch form, the solver with the group inverse of the reference
     speed `reference_speed_ms` (`solve.group_inverse`), the wake buffers of `wake_capacity` with
-    the low speed `speed_low_ms` of the mesh plan, every work array, and the graph of one step;
-    for a captive case, the arrays of `captive.captive_arrays` (the solver with the steady
+    the low speed `speed_low_ms` of the mesh plan, every work array (with `settings.free_wake_m`
+    not None, the arrays of `free.free_wake` in `_free`; else `_free` is None), and the graph of
+    one step; for a captive case, the arrays of `captive.captive_arrays` (the solver with the steady
     inverse of a straight wake of `straight_wake_m`: `STRAIGHT_WAKE_SPANS` times
     `largest_span_m` in `Simulator.captive`) and three more graphs. `graph` False runs the same
     launches one by one with no graph (for the test of the capture).
@@ -380,6 +396,10 @@ class DeviceEngine:
         self._rate = wp.zeros(rings, dtype=wp.float32, device=device)
         self._loads = step_loads(dl, form, device)
         self._fault = wp.zeros(1, dtype=wp.int32, device=device)
+        # The arrays of the free wake (design 19.31): none with `free_wake_m` None.
+        self._free: FreeWake | None = None
+        if settings.free_wake_m is not None:
+            self._free = free_wake(layout, dl, self.capacity, device)
         self._wrench_values = dl.parts * 6
         self._strip_values = dl.strips * 3
         self._out = wp.zeros(self._wrench_values + self._strip_values + OUTPUT_VALUES,
@@ -473,13 +493,23 @@ class DeviceEngine:
                      settings.density_kgm3, settings.wake_core, loads, device)
         wp.launch(find_fault, dim=1, device=device,
                   inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[self._fault])
+        lead = patch.lead
+        free = self._free
+        if free is not None and settings.free_wake_m is not None:
+            # The free wake moves the work rows in place and writes the start corners into
+            # `free.lead`. `launch_wake` copied `patch.lead` into corners 0 and 1 of row 0, so
+            # node (0, l) and lead node l have the same bits.
+            launch_free(dl, form, free, inputs, geometry, patch, wake, solver.x,
+                        settings.free_wake_m, settings.wake_core, device)
+            launch_wake_fault(free, wake, self._fault, device)
+            lead = free.lead
         wp.launch(pack, dim=self._out.shape[0], device=device,
                   inputs=[loads.part_wrench, loads.strip_force, solver.residual, self._fault,
                           wake.flags, patch.sign_flag],
                   outputs=[self._out])
         wp.launch(commit, dim=self._commit_size, device=device,
                   inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
-                          patch.lead, geometry.corners, patch.corners],
+                          lead, geometry.corners, patch.corners],
                   outputs=[state.wake.corners, state.wake.gamma, state.wake.core,
                            state.wake.live, state.gamma, state.lead, state.corners,
                            state.patch])
@@ -492,10 +522,11 @@ class DeviceEngine:
         origin at `shift_m` (3,) in the water axes (None: at the origin).
 
         A value of `nu` or of `angles` that is not finite gives `DeviceStepFault` with no
-        launch. Else the graph runs; a circulation or a load that is not finite gives
-        `DeviceStepFault` (the device state is not written). A step that is done writes the
-        state (the device arrays in the graph; on the host `steps_done + 1`, the angles, the
-        mark "no wake, said once") and gives `DeviceStepOutput`."""
+        launch. Else the graph runs; a circulation, a load or (with the free wake) a moved wake
+        node that is not finite gives `DeviceStepFault` (the device state is not written). A
+        step that is done writes the state (the device arrays in the graph; on the host
+        `steps_done + 1`, the angles, the mark "no wake, said once") and gives
+        `DeviceStepOutput`."""
         settings = self._settings
         time_s = state.steps_done * settings.dt_s
         values = np.asarray(nu, dtype=np.float64)

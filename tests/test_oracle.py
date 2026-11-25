@@ -257,7 +257,8 @@ def test_the_stamp_of_the_repository_has_the_reference_and_the_helpers():
     for name in ("src/hydrosandbox/solver/reference/step.py", "src/hydrosandbox/solver/layout.py",
                  "src/hydrosandbox/mesh/mesh.py", "tests/helpers.py", "tests/oracle.py",
                  "tests/solver/device/cases.py", "tests/solver/device/runs.py",
-                 "vessels/minipoc/project/vessel.json", "pixi.lock"):
+                 "vessels/minipoc/project/vessel.json", "vessels/kitefoil/project/vessel.json",
+                 "pixi.lock"):
         assert name in names, name
     assert not [name for name in names if "/solver/device/" in name and name.startswith("src/")]
     assert not [name for name in names if "__pycache__" in name]

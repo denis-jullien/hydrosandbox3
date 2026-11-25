@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import warp as wp
 
 from hydrosandbox.solver.device.arrays import floats, ints
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
@@ -98,8 +99,10 @@ class FreeRun:
                              phase.row_gamma.reshape(-1), self.settings.wake_core)
 
 
-def free_run(gpu, name: str) -> FreeRun:
-    """The state "manoeuvre" of the craft `name` on the device, before `launch_free`.
+def free_run(gpu, name: str, wake_core: float | None = None) -> FreeRun:
+    """The state "manoeuvre" of the craft `name` on the device, before `launch_free`, with the
+    settings of `craft` (`wake_core` None) or with that `wake_core` (the patch of the step and
+    `launch_free` use it; the wake rows keep the radii of the reference state).
 
     The wake rows are the fp32 values of the reference rows, but for corners 0 and 1 of row 0:
     these are the start corners of the device patch (`StepPatch.lead`), as `wake.launch_wake`
@@ -109,7 +112,9 @@ def free_run(gpu, name: str) -> FreeRun:
     from the end of a patch segment with no core gets a velocity of the order of 1e5 m/s.)"""
     case = reference_states(name)["manoeuvre"]
     _, _, lay, settings = craft(name)
-    run = run_patch(gpu, name, case)
+    if wake_core is not None:
+        settings = dataclasses.replace(settings, wake_core=wake_core)
+    run = run_patch(gpu, name, case, wake_core=wake_core)
     capacity = capacity_of(name)
     phase = case.phase
     wake = wake_of(gpu, lay, phase.rows, phase.row_gamma, capacity)
@@ -178,19 +183,23 @@ def test_the_node_points_are_those_of_the_reference(gpu, name):
 @pytest.mark.parametrize("name", NAMES)
 def test_the_radii_at_a_node_are_those_of_the_reference(gpu, name):
     found = free_run(gpu, name)
+    rings = found.live * found.wake.strips
+    # Radii in the rows that are not live: `wake_node_radii` copies them (no ring reads them).
+    held = found.wake.core.numpy().copy()
+    held[rings:] = 0.25 + np.arange(held[rings:].size, dtype=np.float32).reshape(-1, 4)
+    found.wake.core.assign(held)
     found.launch(gpu, math.inf)
     phase, factor = found.case.phase, found.settings.wake_core
     assert phase.wake.core_m is not None
     bound = bound_node_core(phase.geometry.corners, factor)
     error = band_error(found.free.bound_core.numpy(), bound)
     assert error <= KERNEL_BAND, error
-    rings = found.live * found.wake.strips
     expected = node_wake_core(phase.wake.core_m, bound, found.lay.te_ring)
     wake_core = found.free.wake_core.numpy()
     error = band_error(wake_core[:rings], expected)
     assert error <= KERNEL_BAND, error
-    # The rings that are not live have no radii.
-    assert not np.any(wake_core[rings:])
+    # The rings that are not live get the radii of the buffer, bit for bit.
+    assert np.array_equal(as_bits(wake_core[rings:]), as_bits(held[rings:]))
 
 
 @pytest.mark.gpu
@@ -202,6 +211,30 @@ def test_the_node_velocity_is_in_the_kernel_band(gpu, name):
     found.launch(gpu, math.inf)
     existing = found.existing()
     free = found.free
+    assert np.all(free.active.numpy()[existing] == 1)
+    velocity = (free.velocity.numpy() + free.bound_velocity.numpy())[existing]
+    reference = found.reference_velocity(found.reference_points())
+    assert np.all(np.isfinite(velocity))
+    error = band_error(velocity, reference)
+    assert error <= KERNEL_BAND, error
+
+
+NO_CORE_NAME = "t_ahead_4412"
+"""The craft of the test with no core: the T shape with a cambered foil (no junction core issue
+of rulings P6 and P13)."""
+
+
+@pytest.mark.gpu
+def test_the_node_velocity_with_no_core_is_in_the_kernel_band(gpu):
+    # `wake_core` 0: each radius is 0 (the wake rings, the bound rings and the patch triangles),
+    # and the velocity is that of `node_velocity(..., wake_core=0.0)`.
+    found = free_run(gpu, NO_CORE_NAME, wake_core=0.0)
+    found.launch(gpu, math.inf)
+    free = found.free
+    assert not np.any(free.bound_core.numpy())
+    assert not np.any(free.wake_core.numpy())
+    assert not np.any(found.run.patch.core.numpy())
+    existing = found.existing()
     assert np.all(free.active.numpy()[existing] == 1)
     velocity = (free.velocity.numpy() + free.bound_velocity.numpy())[existing]
     reference = found.reference_velocity(found.reference_points())
@@ -289,3 +322,14 @@ def test_a_wake_corner_that_is_not_finite_sets_fault_3_and_keeps_an_earlier_faul
     lead[2, 1, 0] = 0.0
     free.lead.assign(lead)
     assert fault_after(0) == 0
+
+
+@pytest.mark.gpu
+def test_launch_free_refuses_a_free_wake_of_another_ring_count(gpu):
+    found = free_run(gpu, "boat")
+    run = found.run
+    other = dataclasses.replace(
+        found.free, bound_core=wp.zeros(run.dl.rings + 1, dtype=wp.vec4, device=gpu))
+    with pytest.raises(ValueError, match="bound rings"):
+        launch_free(run.dl, run.form, other, run.inputs, run.geometry, run.patch, found.wake,
+                    found.gamma, 0.0, found.settings.wake_core, gpu)

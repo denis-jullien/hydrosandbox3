@@ -120,7 +120,8 @@ STOP_STEPS = 3
 
 @functools.cache
 def craft(name: str) -> tuple[hs.Vessel[Any], Mesh, Layout, FlowSettings]:
-    """`(vessel, mesh, layout, settings)` of the craft `name` (one of `CRAFT`). The settings:
+    """`(vessel, mesh, layout, settings)` of the craft `name` (one of `CRAFT`, or `"kitefoil"`:
+    the saved kitefoil, for the free-wake run of `runs.RUNS` only). The settings:
     `dt_s` of the mesh plan, `te_fraction` 0.2, the default wake length of the simulator, the
     density of sea water, `wake_core` 1."""
     if name == "boat":
@@ -128,14 +129,14 @@ def craft(name: str) -> tuple[hs.Vessel[Any], Mesh, Layout, FlowSettings]:
         plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
                                       speed_range_ms=(4.0, 10.0))
         mesh = hs.mesh(vessel, plan)
-    elif name == "minipoc":
-        project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    elif name in ("minipoc", "kitefoil"):
+        project = hs.Project.load(ROOT / "vessels" / name / "project")
         vessel = project.vessel
         mesh = hs.mesh(vessel, project.plan, import_report=project.import_report)
     elif name in TEE_SHAPES:
         vessel, mesh = tee(0.0, foil_strips=32, strut_strips=16, chordwise=4, **TEE_SHAPES[name])
     else:
-        raise KeyError(f"no craft {name!r}; give one of {CRAFT}")
+        raise KeyError(f"no craft {name!r}; give one of {(*CRAFT, 'kitefoil')}")
     lay = layout(vessel, mesh)
     settings = FlowSettings(dt_s=mesh.plan.dt_s, te_fraction=0.2,
                             wake_length_m=default_wake_length_m(lay), density_kgm3=1025.0,
