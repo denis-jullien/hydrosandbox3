@@ -5,7 +5,7 @@ between two steps (design 19.25, decisions 1 to 3 and 6 to 8).
 run, `FlowState` the state between two steps, `StepInput` the inputs of one step. `march.march`
 is a loop over `step`.
 
-One step has six phases, in this order (the phase table of `reference/__init__.py`):
+One step has seven phases, in this order (the phase table of `reference/__init__.py`):
 
 1. `geometry`: `Layout.geometry` at the angles of the step, and the onset at the collocation
    points (`collocation_onset`).
@@ -24,16 +24,23 @@ One step has six phases, in this order (the phase table of `reference/__init__.p
 5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
 6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69),
    and the junctions of the step.
+7. `wake_free` (`free_wake.wake_free`, design 19.31), only when `FlowSettings.free_wake_m` is
+   not None: each free wake node of the step (the corners of the wake rows and the start
+   corners `lead`) moves by `dt_s` times the induced velocity at the node of the bound rings,
+   the wake rings and the patch triangles of the step (`katz1991` Eq. 13.153). The state gets
+   the moved rows and start corners; the loads of the step do not change.
 
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
 
-The wake moves with the onset of the body motion only: no gust and no induced part (the linear
-wake of `walree1999`; roll-up is for the particle wake of stage 2b). The aft corners of the
-trailing-edge rings use the part of the same onset along the side of the last panel (from the
-front corner of the ring to the trailing-edge node, unit vector `t`): `te_node + te_fraction *
-max(0, dt_s * onset_of_body(te_node) . t) * t` (`aft_corners`). On the node line: design 19.23
-rule D, no source; the size `te_fraction` of the path is of `katz1991` §13.12.
+In phase `wake_advance` the wake moves with the onset of the body motion only: no gust and no
+induced part. With `free_wake_m` None this is the full move of the wake (the linear wake of
+`walree1999`); with a value, phase `wake_free` adds the induced part at the free nodes (design
+19.31). The gust does not move the wake. The aft corners of the trailing-edge rings use the
+part of the same onset along the side of the last panel (from the front corner of the ring to
+the trailing-edge node, unit vector `t`): `te_node + te_fraction * max(0, dt_s *
+onset_of_body(te_node) . t) * t` (`aft_corners`). On the node line: design 19.23 rule D, no
+source; the size `te_fraction` of the path is of `katz1991` §13.12.
 
 The wake core (design 19.15, `walree1999` §5.2): the wake segments have a solid-body core at
 the points of the other lifting parts (the collocation points of the right side and the segment
@@ -48,10 +55,10 @@ the load points only.
 
 Wake ring corners: the corner order of `kernels.straight_wake`. The newest row is
 `[lead 0 now, lead 1 now, lead 1 of the last step, lead 0 of the last step]` (the start
-corners of the last step after their move). With no patch, `lead` is `[aft corner 3, aft
-corner 2]`: then the leading segment of the row runs opposite to the aft segment of its
-trailing-edge ring, and its aft segment runs opposite to the leading segment of the older row
-behind it.
+corners of the last step after their move: phase `wake_free` of the last step, then
+`wake_advance`). With no patch, `lead` is `[aft corner 3, aft corner 2]`: then the leading
+segment of the row runs opposite to the aft segment of its trailing-edge ring, and its aft
+segment runs opposite to the leading segment of the older row behind it.
 
 The wake at a junction (design 19.23, rule E; `willis2006` §4.1): at each step the wake of the
 part that ends ahead starts at the common point of the junction line (`JunctionWake.lead`), so
@@ -66,10 +73,11 @@ of wake ring w is `layout.strip_part[w % S]`; the part of a patch triangle is th
 strip. The captive solve makes the same record from the straight wake (`straight_step_wake`).
 
 The state (design 19.25, decisions 1 and 7): `step` makes each value of the step in new arrays
-and writes them into the state only when the step is done (the loads are finite). A step with a
-fault writes nothing: the state stays the last valid state (section 6, rule 13). `step` does not
-write an array of the state in place; it puts new arrays in the state. The wake rows are the
-rows that exist; the reference has no fixed capacity.
+and writes them into the state only when the step is done (the loads and, with `free_wake_m`
+not None, the moved wake nodes are finite). A step with a fault writes nothing: the state stays
+the last valid state (section 6, rule 13). `step` does not write an array of the state in
+place; it puts new arrays in the state. The wake rows are the rows that exist; the reference
+has no fixed capacity.
 """
 
 from __future__ import annotations
@@ -88,6 +96,7 @@ from hydrosandbox._checks import check_positive, check_real, is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
     add_patch,
@@ -234,9 +243,11 @@ class FlowState:
 
     - `steps_done`: the count of steps done. The time of the next step is `steps_done * dt_s`.
     - `wake_rows` (K, S, 4, 3), `wake_row_gamma` (K, S): the wake rows and their circulation,
-      the newest row first.
+      the newest row first. The rows are after the free move of the last step done (phase
+      `wake_free`; with `free_wake_m` None, the rows that the solve of that step used).
     - `gamma` (R,): the circulation of the last step done; zeros at the start.
-    - `lead` (S, 2, 3) or None: the start corners (`JunctionWake.lead`) of the last step done.
+    - `lead` (S, 2, 3) or None: the start corners (`JunctionWake.lead`) of the last step done,
+      after the free move of that step (with `free_wake_m` None, as the step made them).
     - `moved`: the geometry of the last step done, before the aft corners, or None.
     - `flap` (F,): the flap angles of the last step done; zeros at the start.
     - `inverse` (R, R) and `inverse_key`, or None and None: the stored inverse of the matrix and
@@ -312,7 +323,8 @@ class StepOutput:
     - `time_s`: `steps_done * dt_s` of the state before the step.
     - `gamma` (R,), m^2/s. `loads`: `loads.loads` of the step.
     - `geometry`: the geometry of the step, with the aft corners of the trailing-edge rings.
-    - `wake`: the `StepWake` of the step; `wake_gamma` (W,): the circulation of its rings.
+    - `wake`: the `StepWake` of the step, the wake that the solve of the step used (before
+      phase `wake_free`); `wake_gamma` (W,): the circulation of its rings.
     - `patch_gamma` (P,): the circulation of the patch triangles of `wake.junction`, that of the
       trailing-edge ring of their strip at this step.
     - `health`: the health texts of the step, with no step number.
@@ -571,10 +583,13 @@ def step(
 ) -> StepOutput | StepFault:
     """One flow step (module docstring) at the time `state.steps_done * settings.dt_s`.
 
-    `gamma_rate` is zero at the first step of a state (`steps_done` 0). When the loads are
-    finite, the step writes `state`: `steps_done + 1`, the wake rows of the step and their
-    circulation, `gamma`, `lead`, `moved`, `flap`, the inverse and its key when the step made
-    them again, `no_wake_said`. Then it returns `StepOutput`.
+    `gamma_rate` is zero at the first step of a state (`steps_done` 0). With
+    `settings.free_wake_m` not None, phase `wake_free` then moves the free wake nodes (the
+    rows and `lead`) in new arrays; with None it is not called. When the loads and the moved
+    nodes are finite, the step writes `state`: `steps_done + 1`, the wake rows of the step
+    (after `wake_free`) and their circulation, `gamma`, `lead` (after `wake_free`), `moved`,
+    `flap`, the inverse and its key when the step made them again, `no_wake_said`. Then it
+    returns `StepOutput`.
 
     The stored inverse is used again when the joint angles, the aft-corner offsets and
     `settings.wake_core` are those of its key (`FlowState`). `state` must come from `layout`
@@ -583,7 +598,8 @@ def step(
 
     A fault writes nothing in `state` and returns `StepFault`, with the health texts of the step
     and the fault text last: `"fault, not a number in <what>"` for a value that is not finite in
-    `nu`, in an angle, in `gamma` or in the loads (`nu`, `angles`, `gamma`, `the loads`), and
+    `nu`, in an angle, in `gamma`, in the loads or in a moved wake node (`nu`, `angles`,
+    `gamma`, `the loads`, `the wake`: `free_wake.WAKE_FAULT`, design 19.31 rule 8), and
     `"fault, singular matrix"`. The health texts have no step number (`march.march` adds it).
     """
     dt_s, te_ring = settings.dt_s, layout.te_ring
@@ -660,12 +676,22 @@ def step(
     if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
         return StepFault(time_s, (*health, "fault, not a number in the loads"))
 
+    # 7. wake_free (design 19.31): the free nodes move, in new arrays. None: no call.
+    rows, lead = phase.rows, phase.junction.lead
+    if settings.free_wake_m is not None:
+        # A node that overflows is the fault text below, not a NumPy warning.
+        with np.errstate(over="ignore", invalid="ignore"):
+            rows, lead = wake_free(layout, settings, step_geometry, gamma, wake, phase.rows,
+                                   phase.row_gamma, phase.junction.lead)
+        if _not_finite(rows) or _not_finite(lead):
+            return StepFault(time_s, (*health, WAKE_FAULT))
+
     # The step is done: write the state.
     state.steps_done += 1
-    state.wake_rows = _frozen(phase.rows)
+    state.wake_rows = _frozen(rows)
     state.wake_row_gamma = _frozen(phase.row_gamma)
     state.gamma = _frozen(gamma)
-    state.lead = phase.junction.lead
+    state.lead = _frozen(lead)
     state.moved = moved
     state.flap = _frozen(flap)
     state.inverse = _frozen(inverse)

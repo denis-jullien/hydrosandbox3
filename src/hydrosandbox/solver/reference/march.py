@@ -52,7 +52,9 @@ class MarchOutput:
     - `gamma` (K, R), m^2/s. `part_wrench` (K, parts, 6), N and N m about the body origin.
       `strip_force_n` (K, S, 3).
     - `wake_corners` (W, 4, 3), `wake_gamma` (W,): the wake of the state after the march, by
-      row, the newest row first; in a row, one ring for each strip.
+      row, the newest row first; in a row, one ring for each strip. With `free_wake_m` not
+      None, the rows are after the free move of the last step (phase `wake_free`), not the
+      rows that the solve of that step used.
     - `patch_corners` (P, 4, 3), `patch_gamma` (P,): the patch triangles of the junctions at the
       last step done in this call (`JunctionWake.patch_corners`, design 19.23 rule E) and their
       circulation, that of the trailing-edge ring of their strip at that step. Empty with no

@@ -1,14 +1,17 @@
-"""The reference functions of a wake node (design 19.31, rules 3 to 5): the node list from the
-layout, the move of the corners of a node, the core radii at a wake node, the node velocity and
-the free nodes."""
+"""The free ring wake of the reference (design 19.31): the functions of a wake node (rules 3 to
+5: the node list from the layout, the move of the corners of a node, the core radii at a wake
+node, the node velocity and the free nodes) and the phase `wake_free` of the step."""
 
+import dataclasses
 import math
 
 import numpy as np
 import pytest
-from helpers import plate, small_reference_boat
+from helpers import plate, small_reference_boat, tee
 
 from hydrosandbox.errors import InvalidGeometry
+from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.reference import free_wake
 from hydrosandbox.solver.reference.free_wake import (
     bound_node_core,
     free_nodes,
@@ -19,9 +22,12 @@ from hydrosandbox.solver.reference.free_wake import (
     wake_nodes,
 )
 from hydrosandbox.solver.reference.kernels import induced_velocity
+from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
+    NO_FORWARD_MOTION,
     FlowSettings,
     FlowState,
+    StepFault,
     StepInput,
     StepOutput,
     step,
@@ -93,23 +99,25 @@ def test_the_node_list_has_each_node_one_time_and_moved_wake_moves_each_corner_o
     strip_line, rows, lead = two_strips
     points = wake_nodes(strip_line, rows, lead)
     assert points.shape == (12, 3)
+    every = np.ones(12, dtype=bool)
     shift = np.zeros((12, 3))
     shift[1 * 3 + 1] = (0.0, 0.0, 0.01)   # wake node (1, middle line)
-    new_rows, new_lead = moved_wake(strip_line, rows, lead, shift)
+    new_rows, new_lead = moved_wake(strip_line, rows, lead, shift, every)
     moved = np.argwhere(np.any(new_rows != rows, axis=-1))
     assert {tuple(i) for i in moved} == {(1, 0, 1), (1, 1, 0), (0, 0, 2), (0, 1, 3)}
     np.testing.assert_array_equal(new_lead, lead)
-    back_rows, back_lead = moved_wake(strip_line, rows, lead, np.zeros((12, 3)))
+    back_rows, back_lead = moved_wake(strip_line, rows, lead, np.zeros((12, 3)), every)
     assert back_rows.tobytes() == rows.tobytes() and back_lead.tobytes() == lead.tobytes()
     # Each corner is at the place of its node: the node places put on zero corners give the
     # rows and the start corners again.
-    at_rows, at_lead = moved_wake(strip_line, np.zeros_like(rows), np.zeros_like(lead), points)
+    at_rows, at_lead = moved_wake(strip_line, np.zeros_like(rows), np.zeros_like(lead), points,
+                                  every)
     np.testing.assert_array_equal(at_rows, rows)
     np.testing.assert_array_equal(at_lead, lead)
     # A shift of a lead node moves the start corners of that line only.
     shift = np.zeros((12, 3))
     shift[3 * 3 + 2] = (0.0, 0.01, 0.0)   # lead node of the last line
-    new_rows, new_lead = moved_wake(strip_line, rows, lead, shift)
+    new_rows, new_lead = moved_wake(strip_line, rows, lead, shift, every)
     np.testing.assert_array_equal(new_rows, rows)
     assert np.argwhere(np.any(new_lead != lead, axis=-1)).tolist() == [[1, 1]]
 
@@ -119,7 +127,8 @@ def test_with_no_row_the_node_list_is_the_start_corners(two_strips):
     points = wake_nodes(strip_line, rows[:0], lead)
     assert points.shape == (3, 3)
     np.testing.assert_array_equal(points, [lead[0, 0], lead[0, 1], lead[1, 1]])
-    new_rows, new_lead = moved_wake(strip_line, rows[:0], lead, np.ones((3, 3)))
+    new_rows, new_lead = moved_wake(strip_line, rows[:0], lead, np.ones((3, 3)),
+                                    np.ones(3, dtype=bool))
     assert new_rows.shape == (0, 2, 4, 3)
     np.testing.assert_array_equal(new_lead, lead + 1.0)
 
@@ -148,7 +157,8 @@ def test_the_cores_act_at_each_node_and_change_the_velocity_near_a_segment(boat)
     args = (lay, geometry, out.gamma, out.wake, out.wake_gamma)
     with_core = node_velocity(points, *args, 1.0)
     no_core = node_velocity(points, *args, 0.0)
-    assert np.linalg.norm(with_core[0]) < np.linalg.norm(no_core[0])
+    # Measured: 0.349 against 4.49 m/s.
+    assert np.linalg.norm(with_core[0]) < 0.5 * np.linalg.norm(no_core[0])
     np.testing.assert_allclose(with_core[1], no_core[1], rtol=1e-9)
 
 
@@ -169,8 +179,9 @@ def test_two_equal_places_get_the_same_bits(boat):
 def test_the_node_velocity_needs_the_wake_core_radii_when_wake_core_is_above_0(boat):
     lay, out, nodes = boat
     wake = StepWake(out.wake.corners)
-    with pytest.raises(InvalidGeometry):
+    with pytest.raises(InvalidGeometry) as error:
         node_velocity(nodes, lay, out.geometry, out.gamma, wake, out.wake_gamma, 1.0)
+    assert error.value.data["field"] == "core_m"
 
 
 def test_a_node_is_free_up_to_the_aftmost_trailing_edge_node_minus_the_length():
@@ -179,3 +190,238 @@ def test_a_node_is_free_up_to_the_aftmost_trailing_edge_node_minus_the_length():
     assert free_nodes(x, te, 0.0).tolist() == [True, True, False, False, False]
     assert free_nodes(x, te, 0.4).tolist() == [True, True, True, True, False]
     assert free_nodes(x, te, math.inf).tolist() == [True] * 5
+
+
+def test_a_node_that_is_not_free_keeps_its_bits_also_a_minus_zero(two_strips):
+    # Ruling R4 (design 19.31, rule 3): "A node that is no longer free keeps its place".
+    strip_line, rows, lead = two_strips
+    rows = rows.copy()
+    rows[1, 0, 1, 2] = -0.0          # wake node (1, line 1): corner 1 of strip 0 in row 1
+    rows[1, 1, 0, 2] = -0.0          # the same node: corner 0 of strip 1 in row 1
+    rows[0, 0, 2, 2] = -0.0          # the same node: corner 2 of strip 0 in row 0
+    rows[0, 1, 3, 2] = -0.0          # the same node: corner 3 of strip 1 in row 0
+    free = np.ones(12, dtype=bool)
+    free[1 * 3 + 1] = False
+    shift = np.full((12, 3), 0.0)
+    new_rows, new_lead = moved_wake(strip_line, rows, lead, shift, free)
+    assert np.signbit(new_rows[1, 0, 1, 2]) and np.signbit(new_rows[1, 1, 0, 2])
+    assert np.signbit(new_rows[0, 0, 2, 2]) and np.signbit(new_rows[0, 1, 3, 2])
+    assert new_rows.tobytes() != (rows + shift[0]).tobytes()   # p + 0.0 is +0.0
+    # Each other corner is `p + shift`; the fixed corners are the bits of before.
+    shift = np.full((12, 3), 0.25)
+    new_rows, new_lead = moved_wake(strip_line, rows, lead, shift, free)
+    fixed = np.zeros(rows.shape[:3], dtype=bool)
+    fixed[1, 0, 1] = fixed[1, 1, 0] = fixed[0, 0, 2] = fixed[0, 1, 3] = True
+    assert new_rows[fixed].tobytes() == rows[fixed].tobytes()
+    assert new_rows[~fixed].tobytes() == (rows[~fixed] + 0.25).tobytes()
+    assert new_lead.tobytes() == (lead + 0.25).tobytes()
+    assert not np.shares_memory(new_rows, rows) and not np.shares_memory(new_lead, lead)
+
+
+def test_moved_wake_refuses_a_shift_or_a_free_mask_that_is_not_of_the_node_count(two_strips):
+    strip_line, rows, lead = two_strips
+    for shift, free, field in ((np.zeros((11, 3)), np.ones(12, dtype=bool), "shift"),
+                               (np.zeros((12, 3)), np.ones(13, dtype=bool), "free")):
+        with pytest.raises(InvalidGeometry) as error:
+            moved_wake(strip_line, rows, lead, shift, free)
+        assert error.value.data["field"] == field
+
+
+def test_the_newest_wake_segment_and_the_aft_bound_segment_have_one_core_at_a_point_near_them(
+    boat,
+):
+    # Rule 4, third item: near the leading segment of the newest wake row (on the aft segment of
+    # a trailing-edge ring) the two segments cancel as with no core (design 19.15, item 6).
+    lay, out, _ = boat
+    geometry, wake = out.geometry, out.wake
+    strip = 2                                         # front foil, no patch at this strip
+    ring = lay.te_ring[strip]
+    aft = np.stack((geometry.corners[ring, 3], geometry.corners[ring, 2]))
+    assert wake.junction.lead[strip].tobytes() == aft.tobytes()
+    bound = bound_node_core(geometry.corners, 1.0)
+    middle = 0.5 * (geometry.corners[ring, 2] + geometry.corners[ring, 3])
+    point = (middle + 0.1 * bound[ring, 2] * geometry.normals[ring])[None]
+    v = node_velocity(point, lay, geometry, out.gamma, wake, out.wake_gamma, 1.0)
+    # The same sum with `wake.core_m` as it is (radius 0 on that wake segment).
+    outside = np.full(1, -1)
+    patch = wake.junction
+    unchanged = (
+        induced_velocity(point, wake.corners, out.wake_gamma, core_m=wake.core_m,
+                         point_part=outside, ring_part=wake.part)
+        + induced_velocity(point, patch.patch_corners,
+                           out.gamma[lay.te_ring[patch.patch_strip]], core_m=wake.patch_core_m,
+                           point_part=outside, ring_part=wake.patch_part)
+        + induced_velocity(point, geometry.corners, out.gamma, core_m=bound,
+                           point_part=outside, ring_part=lay.ring_part)
+    )
+    # Measured: 0.65 against 15.8 m/s.
+    assert np.linalg.norm(v) < 0.1 * np.linalg.norm(unchanged)
+
+
+# The phase `wake_free` of the step (design 19.31, rules 1, 3, 5, 6, 8 and "The step").
+
+BOAT = small_reference_boat()
+
+
+def run(lay, free_wake_m, steps, nu=NU, wake_core=1.0):
+    """`(output, rows after, lead after)` of each of `steps` steps from a new state, with
+    `free_wake_m` and `wake_core`; `nu` (6,) for each step, or (steps, 6)."""
+    settings = dataclasses.replace(SETTINGS, free_wake_m=free_wake_m, wake_core=wake_core)
+    state = FlowState.start(lay)
+    velocities = np.broadcast_to(nu, (steps, 6))
+    result = []
+    for n in range(steps):
+        out = step(lay, settings, state, StepInput(velocities[n], {}))
+        assert isinstance(out, StepOutput), out
+        result.append((out, state.wake_rows, state.lead))
+    return result
+
+
+def _nodes_moved(lay, out, settings):
+    """The rows and the start corners of `out` moved by `dt * node_velocity` at each node."""
+    rows = out.wake.corners.reshape(-1, len(lay.te_ring), 4, 3)
+    lead = out.wake.junction.lead
+    points = wake_nodes(lay.strip_line, rows, lead)
+    v = node_velocity(points, lay, out.geometry, out.gamma, out.wake, out.wake_gamma,
+                      settings.wake_core)
+    return moved_wake(lay.strip_line, rows, lead, settings.dt_s * v,
+                      np.ones(len(points), dtype=bool))
+
+
+def test_with_none_the_state_holds_the_wake_that_the_solve_used():
+    _, lay = BOAT
+    for out, rows, lead in run(lay, None, 6):
+        assert rows.reshape(-1, 4, 3).tobytes() == out.wake.corners.tobytes()
+        assert lead.tobytes() == out.wake.junction.lead.tobytes()
+
+
+def test_a_lone_wing_with_a_straight_trailing_edge_has_no_free_node_at_0():
+    _, lay = plate(6.0, 0.1, 4, 8)
+    for (a, rows_a, lead_a), (b, rows_b, lead_b) in zip(
+        run(lay, None, 8), run(lay, 0.0, 8), strict=True
+    ):
+        assert a.loads.part_wrench.tobytes() == b.loads.part_wrench.tobytes()
+        assert rows_a.tobytes() == rows_b.tobytes() and lead_a.tobytes() == lead_b.tobytes()
+
+
+def test_at_0_the_nodes_ahead_of_the_aftmost_trailing_edge_move_and_the_others_do_not():
+    _, lay = BOAT
+    out, rows, _ = run(lay, 0.0, 12)[-1]
+    limit = out.geometry.te_nodes[..., 0].min()
+    before = out.wake.corners.reshape(-1, 3)
+    after = rows.reshape(-1, 3)
+    behind = before[:, 0] < limit
+    assert behind.any()
+    assert before[behind].tobytes() == after[behind].tobytes()
+    assert np.any(np.any(before[~behind] != after[~behind], axis=-1))
+
+
+def test_with_infinity_each_node_moves_by_dt_times_its_velocity():
+    _, lay = BOAT
+    settings = dataclasses.replace(SETTINGS, free_wake_m=math.inf)
+    out, rows, lead = run(lay, math.inf, 6)[-1]
+    expected_rows, expected_lead = _nodes_moved(lay, out, settings)
+    assert rows.tobytes() == expected_rows.tobytes()
+    assert lead.tobytes() == expected_lead.tobytes()
+    assert rows.tobytes() != out.wake.corners.tobytes()
+
+
+@pytest.mark.parametrize("craft", ["boat", "tee"])
+def test_corners_with_equal_bits_before_the_move_have_equal_bits_after_it(craft):
+    if craft == "boat":
+        _, lay = BOAT
+    else:
+        vessel, mesh = tee(0.0)
+        lay = layout(vessel, mesh)
+    for out, rows, lead in run(lay, math.inf, 8):
+        before = np.concatenate((out.wake.corners.reshape(-1, 3),
+                                 out.wake.junction.lead.reshape(-1, 3)))
+        after = np.concatenate((rows.reshape(-1, 3), lead.reshape(-1, 3)))
+        assert after.tobytes() != before.tobytes()                # the nodes moved
+        _, group = np.unique(before, axis=0, return_inverse=True)
+        group = group.reshape(-1)
+        assert len(np.unique(group)) < len(group)          # some corners share a node
+        _, after_group = np.unique(after, axis=0, return_inverse=True)
+        after_group = after_group.reshape(-1)
+        # Each group of before has one value after the move.
+        first = np.full(group.max() + 1, -1)
+        first[group] = after_group
+        assert np.array_equal(first[group], after_group)
+
+
+def test_the_start_corners_move_also_when_no_row_is_shed():
+    _, lay = BOAT
+    settings = dataclasses.replace(SETTINGS, free_wake_m=math.inf)
+    stop = NU.copy()
+    stop[0] = 0.0
+    result = run(lay, math.inf, 6, nu=np.stack((NU, NU, NU, NU, NU, stop)))
+    for index in (0, 5):                     # the first step, and a step with nu[0] = 0
+        out, _, lead = result[index]
+        if index == 5:
+            assert NO_FORWARD_MOTION in out.health
+            assert len(out.wake.corners) == len(result[4][1].reshape(-1, 4, 3))
+        before = out.wake.junction.lead
+        assert lead.tobytes() != before.tobytes()
+        _, expected_lead = _nodes_moved(lay, out, settings)
+        assert lead.tobytes() == expected_lead.tobytes()
+    # At the first step there is no row: the nodes are the start corners only.
+    out, _, lead = result[0]
+    assert len(out.wake.corners) == 0
+    v = node_velocity(wake_nodes(lay.strip_line, np.zeros((0, len(lay.te_ring), 4, 3)),
+                                 out.wake.junction.lead),
+                      lay, out.geometry, out.gamma, out.wake, out.wake_gamma, 1.0)
+    line_strip, line_side = node_lines(lay.strip_line)
+    at_line = out.wake.junction.lead[line_strip, line_side] + SETTINGS.dt_s * v
+    np.testing.assert_array_equal(lead[line_strip, line_side], at_line)
+
+
+def test_a_new_row_is_closed_on_the_row_behind_it():
+    _, lay = BOAT
+    for out, rows, _ in run(lay, math.inf, 6)[1:]:
+        if len(rows) < 2:
+            continue
+        assert rows[0][:, 3].tobytes() == rows[1][:, 0].tobytes()
+        assert rows[0][:, 2].tobytes() == rows[1][:, 1].tobytes()
+        assert rows.tobytes() != out.wake.corners.tobytes()
+
+
+def test_a_wake_node_that_is_not_finite_is_a_fault_and_the_state_keeps_its_values(monkeypatch):
+    _, lay = BOAT
+    settings = dataclasses.replace(SETTINGS, free_wake_m=math.inf)
+    state = FlowState.start(lay)
+    for _ in range(3):
+        assert isinstance(step(lay, settings, state, StepInput(NU, {})), StepOutput)
+    before = (state.steps_done, state.wake_rows, state.lead, state.gamma)
+    monkeypatch.setattr(free_wake, "node_velocity",
+                        lambda *a, **k: np.full((len(a[0]), 3), np.nan))
+    out = step(lay, settings, state, StepInput(NU, {}))
+    assert isinstance(out, StepFault)
+    assert out.health[-1] == "fault, not a number in the wake" == free_wake.WAKE_FAULT
+    assert state.steps_done == before[0]
+    assert state.wake_rows is before[1] and state.lead is before[2] and state.gamma is before[3]
+
+
+def test_a_march_in_two_parts_equals_one_march_with_the_free_wake():
+    _, lay = BOAT
+    settings = dataclasses.replace(SETTINGS, free_wake_m=0.0)
+    whole = march(lay, MarchInput(np.tile(NU, (10, 1)), ({},) * 10, None), settings)
+    first = march(lay, MarchInput(np.tile(NU, (4, 1)), ({},) * 4, None), settings)
+    second = march(lay, MarchInput(np.tile(NU, (6, 1)), ({},) * 6, None), settings,
+                   state=first.state)
+    assert whole.part_wrench.tobytes() == np.concatenate(
+        (first.part_wrench, second.part_wrench)).tobytes()
+    assert whole.gamma.tobytes() == np.concatenate((first.gamma, second.gamma)).tobytes()
+    assert whole.wake_corners.tobytes() == second.wake_corners.tobytes()
+    fixed = march(lay, MarchInput(np.tile(NU, (10, 1)), ({},) * 10, None),
+                  dataclasses.replace(settings, free_wake_m=None))
+    assert whole.wake_corners.tobytes() != fixed.wake_corners.tobytes()   # the nodes moved
+
+
+def test_wake_core_0_with_the_free_wake_is_finite_on_a_lone_wing():
+    _, lay = plate(6.0, 0.1, 4, 8)
+    alpha = math.radians(5.0)
+    nu = np.array([6.0 * math.cos(alpha), 0.0, 6.0 * math.sin(alpha), 0.0, 0.0, 0.0])
+    for out, rows, lead in run(lay, math.inf, 12, nu=nu, wake_core=0.0):
+        assert np.all(np.isfinite(out.loads.part_wrench))
+        assert np.all(np.isfinite(rows)) and np.all(np.isfinite(lead))
+        assert lead.tobytes() != out.wake.junction.lead.tobytes()         # the nodes moved

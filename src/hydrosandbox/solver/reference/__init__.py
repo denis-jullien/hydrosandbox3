@@ -24,14 +24,18 @@ must give the same values.
 |                | (`hydrosandbox.sim.simulator.captive_solve`) after `Layout.geometry`    |
 | `wake_advance` | the wake of the step: `wake.StepWake` (design 19.25, decision 4), one   |
 |                | record for `assemble`, `right_side` and `loads`                         |
+| `wake_free`    | `free_wake.wake_free` (march, `free_wake_m` not None; design 19.31),    |
+|                | with `free_wake.wake_nodes`, `free_wake.free_nodes`,                    |
+|                | `free_wake.node_velocity` and `free_wake.moved_wake`                    |
 
-`step.step` runs the six phases of one time step, from a `step.FlowState` with the settings of
+`step.step` runs the seven phases of one time step, from a `step.FlowState` with the settings of
 `step.FlowSettings` (design 19.25); `march.march` is a loop over `step.step`.
 `loads.free_stream_force` is not a phase: it gives the free-stream force of the force check
 (design 19.19, decision 2), a diagnostic value for the record of stage 2a with no limit and no
 health line (design 19.21).
 """
 
+from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
 from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
@@ -73,6 +77,7 @@ __all__ = [
     "PAIRS_PER_CHUNK",
     "SAME_POINT_M",
     "WAKE_CORE",
+    "WAKE_FAULT",
     "FlowSettings",
     "FlowState",
     "JunctionWake",
@@ -107,4 +112,5 @@ __all__ = [
     "straight_wake",
     "straight_wake_core",
     "wake_advance",
+    "wake_free",
 ]

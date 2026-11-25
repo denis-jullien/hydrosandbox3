@@ -1,4 +1,5 @@
-"""The functions of a wake node of the free ring wake (design 19.31, rules 3 to 5).
+"""The free ring wake of the reference (design 19.31): the functions of a wake node (rules 3 to
+5) and the phase `wake_free` of the step (`wake_free`, rules 1, 6 and 8).
 
 K wake rows, S strips, L node lines, R bound rings, W = K * S wake rings, N nodes.
 
@@ -33,9 +34,18 @@ act at each wake node: no rule of "the other part", no radius of the point.
 Which nodes are free (rule 3, `free_nodes`): a node is free while its body x is not less than
 the x of the aftmost trailing-edge node minus `free_wake_m`. Sources: `godo2023` §2.5.2,
 `willis2006` §5.2.3. The place of the limit (the aftmost trailing edge) has no source.
+
+The phase `wake_free` (rule 1, "The step"): after the loads of a step, each free node moves by
+`dt_s` times its velocity, with the geometry, the wake and the circulation of that step
+(`katz1991` Eq. 13.153 and 13.154). One evaluation for each step, at the node (rule 2). The
+start corners move as the other nodes, also on a step that shed no row (rule 6). The
+circulation of a wake ring does not change. A node that is not finite after the move is the
+fault `WAKE_FAULT` (rule 8).
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -44,6 +54,13 @@ from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry, Layout
 from hydrosandbox.solver.reference.kernels import induced_velocity
 from hydrosandbox.solver.reference.wake import StepWake
+
+if TYPE_CHECKING:
+    from hydrosandbox.solver.reference.step import FlowSettings
+
+WAKE_FAULT = "fault, not a number in the wake"
+"""The fault text of a step with a wake node that is not finite after the move (design 19.31,
+rule 8)."""
 
 
 def node_lines(strip_line: ArrayLike) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
@@ -73,25 +90,40 @@ def wake_nodes(strip_line: ArrayLike, rows: ArrayLike, lead: ArrayLike) -> NDArr
 
 
 def moved_wake(
-    strip_line: ArrayLike, rows: ArrayLike, lead: ArrayLike, shift: ArrayLike
+    strip_line: ArrayLike, rows: ArrayLike, lead: ArrayLike, shift: ArrayLike, free: ArrayLike
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """New `rows` (K, S, 4, 3) and `lead` (S, 2, 3): each corner plus the `shift` (N, 3) of its
-    node (the node list of `wake_nodes`). Corner 0 of row k is node `(k, line[s, 0])`, corner 1
-    `(k, line[s, 1])`, corner 2 `(k + 1, line[s, 1])`, corner 3 `(k + 1, line[s, 0])`; start
-    corner `lead[s, g]` is lead node `line[s, g]`, with `line = strip_line`. So the corners of
-    one node get one displacement (rule 5). Makes new arrays."""
+    """New `rows` (K, S, 4, 3) and `lead` (S, 2, 3): each corner of a free node (`free` (N,)
+    bool) plus the `shift` (N, 3) of its node (the node list of `wake_nodes`). Each corner of a
+    node that is not free keeps its bits, also a -0.0 (rule 3: "A node that is no longer free
+    keeps its place"; `p + 0.0` would make it +0.0). Corner 0 of row k is node
+    `(k, line[s, 0])`, corner 1 `(k, line[s, 1])`, corner 2 `(k + 1, line[s, 1])`, corner 3
+    `(k + 1, line[s, 0])`; start corner `lead[s, g]` is lead node `line[s, g]`, with
+    `line = strip_line`. So the corners of one node get one displacement (rule 5). Makes new
+    arrays. A `shift` or a `free` whose first size is not N is refused (`InvalidGeometry`)."""
     line = np.asarray(strip_line, dtype=np.int64)
     wake = np.asarray(rows, dtype=np.float64)
     start = np.asarray(lead, dtype=np.float64)
     move = np.asarray(shift, dtype=np.float64)
+    mask = np.asarray(free, dtype=np.bool_)
     count = len(node_lines(line)[0])
     rows_count = len(wake)
     first_lead = (rows_count + 1) * count if rows_count else 0
+    nodes = first_lead + count
+    for name, array, shape in (("shift", move, (nodes, 3)), ("free", mask, (nodes,))):
+        if array.shape != shape:
+            raise InvalidGeometry(
+                f"moved wake: {name} has the shape {array.shape}, not {shape} (one for each "
+                "wake node, design 19.31 rule 5)",
+                data={"field": name, "value": list(array.shape)},
+            )
     # The node of each corner (K, S, 4): the row of the node times L, plus the node line.
     row = np.arange(rows_count, dtype=np.int64)[:, None, None] + np.array([0, 0, 1, 1])
     side = line[:, [0, 1, 1, 0]]
     node = row * count + side[None]
-    return wake + move[node], start + move[first_lead + line]
+    start_node = first_lead + line
+    new_rows = np.where(mask[node][..., None], wake + move[node], wake)
+    new_lead = np.where(mask[start_node][..., None], start + move[start_node], start)
+    return new_rows, new_lead
 
 
 def bound_node_core(corners: ArrayLike, factor: float) -> NDArray[np.float64]:
@@ -198,3 +230,41 @@ def free_nodes(points: ArrayLike, te_nodes: ArrayLike, free_wake_m: float) -> ND
     x = np.asarray(points, dtype=np.float64)[:, 0]
     aftmost = float(np.asarray(te_nodes, dtype=np.float64)[..., 0].min())
     return x >= aftmost - float(free_wake_m)
+
+
+def wake_free(
+    layout: Layout,
+    settings: FlowSettings,
+    geometry: Geometry,
+    gamma: ArrayLike,
+    wake: StepWake,
+    rows: ArrayLike,
+    row_gamma: ArrayLike,
+    lead: ArrayLike,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Phase `wake_free` (module docstring): the moved `rows` (K, S, 4, 3) and `lead` (S, 2, 3)
+    of a step, in new arrays.
+
+    `geometry`: the geometry of the step, with the aft corners. `gamma` (R,): the circulation
+    of the step. `wake`: the `StepWake` of the step, with the rings of `rows`; `row_gamma`
+    (K, S): their circulation. `lead`: the start corners of the step (`JunctionWake.lead`).
+
+    The nodes are `wake_nodes`, the free nodes `free_nodes` with `settings.free_wake_m` (None:
+    no node is free). The velocity is computed at the free nodes only (`node_velocity`, with
+    `settings.wake_core`); a free node moves by `settings.dt_s` times it (`moved_wake`), and
+    each other node keeps its bits. The values are not checked here: `step` checks that they
+    are finite (rule 8).
+    """
+    line = layout.strip_line
+    points = wake_nodes(line, rows, lead)
+    if settings.free_wake_m is None:
+        free = np.zeros(len(points), dtype=np.bool_)
+    else:
+        free = free_nodes(points, geometry.te_nodes, settings.free_wake_m)
+    shift = np.zeros_like(points)
+    if np.any(free):
+        velocity = node_velocity(points[free], layout, geometry, gamma, wake,
+                                 np.asarray(row_gamma, dtype=np.float64).reshape(-1),
+                                 settings.wake_core)
+        shift[free] = settings.dt_s * velocity
+    return moved_wake(line, rows, lead, shift, free)
