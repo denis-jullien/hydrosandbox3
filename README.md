@@ -81,10 +81,11 @@ the fp64 NumPy reference on the host (`engine="reference"`: the test oracle, no 
 default engine and no CUDA device, `hs.build` raises `hs.NoDevice`. The two engines give a result
 of the same form. On the cases of the bands of design 19.27 (with the wake core) each part load
 of the GPU engine is within 1e-4 of the largest part load of the reference. A GPU build solves
-one test case on the two engines: `sim.fp32_difference`. On the GPU engine a
-captive case with the flow from behind the craft does not converge (the result has the line of
-the solve residual); give `engine="reference"` for such a case. The simulator runs two kinds of
-case:
+one test case on the two engines: `sim.fp32_difference`. On the GPU engine a captive case
+whose flow meets a part at about 75 degrees or more from its straight run (the leeway or the
+incidence together with the joint angles of that part) does not converge: the result is wrong and
+has the health line `solve residual ... above 1e-05`. Give `engine="reference"` for such a case.
+The simulator runs two kinds of case:
 
 - `hs.Captive`: body velocities and joint and flap angles that are held. One steady solve with a
   straight wake along the onset flow (100 lattice spans long). A mapping of flight quantities is

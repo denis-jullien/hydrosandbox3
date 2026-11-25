@@ -17,6 +17,7 @@ solve of a captive case of `simulator`.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -37,6 +38,10 @@ from hydrosandbox.sim.simulator import (
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings
+
+TEST_ANGLE_RAD = math.radians(2.0)
+"""The incidence and the leeway of the test solve of a GPU build (`fp32_test`, ruling P22): the
+incidence of record item 6 of stage 2a. A test input, not physics."""
 
 
 @dataclass(frozen=True)
@@ -212,15 +217,27 @@ def fp32_test(lay: Layout, config: Config, span_m: float, speed_ms: float,
               device_captive: Callable[[NDArray[np.float64], Mapping[Signal, float]], EngineRun]
               ) -> float:
     """The test solve of the build of a GPU engine (design 19.27, decision 14; section 12: "The
-    build reports the fp32 against fp64 difference of a test solve"): one captive case at
-    `speed_ms` (the reference speed of the mesh plan) straight ahead with zero angles, with
-    `captive_solve` and with `device_captive`; the `band_error` of the circulation of the device
-    against that of the reference."""
+    build reports the fp32 against fp64 difference of a test solve"; the case of ruling P22 of
+    plan 2026-11-24-stage2b-warp-engine): one captive case with `captive_solve` and with
+    `device_captive`, at surge `U = speed_ms` (the reference speed of the mesh plan), sway
+    `U tan(TEST_ANGLE_RAD)` and heave `U tan(TEST_ANGLE_RAD)` (an incidence and a leeway of 2
+    degrees, so that a craft with symmetric sections has a circulation), no rate, zero joint and
+    flap angles. The value is the `band_error` of the circulation of the device against that of
+    the reference.
+
+    When the reference circulation is exactly 0 at each ring, there is no scale: the value is
+    then the largest absolute circulation of the device in m^2/s. So a device round-off near 0
+    gives a small value and no line, and a device circulation where the reference has none gives
+    a large value and the line (`band_error` would give infinity for each of the two)."""
     from hydrosandbox.solver.device import compare
 
-    nu = np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
+    side = speed_ms * math.tan(TEST_ANGLE_RAD)
+    nu = np.array([speed_ms, side, side, 0.0, 0.0, 0.0])
     reference = captive_solve(lay, config, nu, {}, span_m)
-    return compare.band_error(device_captive(nu, {}).gamma, reference.gamma)
+    device = np.asarray(device_captive(nu, {}).gamma, dtype=np.float64)
+    if not np.any(reference.gamma != 0.0):
+        return float(np.max(np.abs(device), initial=0.0))
+    return compare.band_error(device, reference.gamma)
 
 
 def gust_velocity(

@@ -20,3 +20,5 @@ def typed_surface() -> None:
     hs.Servo("s", time_constant_s=0.05, limits_rad=0.35)  # expect-error[reportArgumentType]
     hs.FrameTree().revolute("j", at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=p.rake.command)  # expect-error[reportArgumentType]
     hs.Captive({"surge": 6.0})  # expect-error[reportArgumentType]
+    mesh = hs.mesh(v, plan)
+    hs.build(v, mesh, hs.Config(dt_s=0.005), engine="wrap")  # expect-error[reportArgumentType]

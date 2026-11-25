@@ -1,4 +1,3 @@
-# tests/sim/test_engine.py
 """The public engine argument of `hs.build` (design 19.27, decisions 1, 2, 14 and 15; task 9 of
 plan 2026-11-24-stage2b-warp-engine): the GPU engine `"warp"` is the default, `"reference"` is
 the fp64 oracle, and a result has the same form on the two engines.
@@ -6,19 +5,22 @@ the fp64 oracle, and a result has the same form on the two engines.
 The tests that run the GPU engine have the marker `gpu`: with no CUDA device they fail, they do
 not skip (decision 13)."""
 
+import math
 import os
 import subprocess
 import sys
 from functools import cache
-from typing import Any
+from pathlib import Path
 
 import numpy as np
 import pytest
+from helpers import tee
 
 import hydrosandbox as hs
 from hydrosandbox.sim import engines, simulator
-from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
+
+ROOT = Path(__file__).resolve().parents[2]
 
 FL = hs.flight
 
@@ -30,13 +32,6 @@ BUILD_BOAT = (
     "config = hs.Config(dt_s=0.005)\n"
 )
 """The reference boat of the tests, as code for a subprocess."""
-
-
-@pytest.fixture(scope="session")
-def gpu() -> Any:
-    """The device `"cuda:0"` of Warp (`runtime.start(None)`); no skip with no device (design
-    19.27, decision 13)."""
-    return runtime.start(None)
 
 
 @cache
@@ -95,7 +90,7 @@ def test_the_two_engines_have_two_identities(gpu):
 def test_an_unknown_engine_is_refused():
     vessel, mesh, config = _boat()
     with pytest.raises(hs.InvalidDefinition) as error:
-        hs.build(vessel, mesh, config, engine="numpy")  # the engine call of this test
+        hs.build(vessel, mesh, config, engine="numpy")  # pyright: ignore[reportArgumentType]
     message = error.value.message
     assert "'numpy'" in message and '"warp"' in message and '"reference"' in message
     assert error.value.data["field"] == "engine" and error.value.data["value"] == "numpy"
@@ -109,6 +104,11 @@ def test_a_device_with_the_reference_engine_is_refused():
     assert "device" in error.value.message and 'engine="warp"' in error.value.message
     assert error.value.data["field"] == "device"
     assert str(error.value.data["site"]).startswith(f"{__file__}:")
+    with pytest.raises(hs.InvalidDefinition) as other:
+        hs.build(vessel, mesh, config, device=0)  # pyright: ignore[reportArgumentType]
+    assert other.value.message.startswith("build: device=0 is int, give the name of a CUDA "
+                                          'device as a text (for example "cuda:0")')
+    assert other.value.data["field"] == "device" and other.value.data["value"] == 0
 
 
 @pytest.mark.gpu
@@ -190,9 +190,75 @@ def test_the_simulator_gives_its_health_lines_on_the_gpu_engine(gpu):
 
 @pytest.mark.gpu
 def test_the_build_reports_the_fp32_difference(gpu):
-    difference = _device_boat().fp32_difference
-    assert difference is not None and 0.0 < difference <= KERNEL_BAND
+    # Ruling P22: the test case has an incidence and a leeway of 2 degrees, so a craft with
+    # symmetric sections (the flat T, exactly 0 straight ahead) has a circulation to compare.
+    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    minipoc = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+    flat_tee, tee_mesh = tee(0.0)
+    sims = {"boat": _device_boat(),
+            "minipoc": hs.build(project.vessel, minipoc, hs.Config(dt_s=project.plan.dt_s)),
+            "flat T": hs.build(flat_tee, tee_mesh, hs.Config(dt_s=tee_mesh.plan.dt_s))}
+    for name, sim in sims.items():
+        difference = sim.fp32_difference
+        assert difference is not None and 0.0 < difference <= KERNEL_BAND, (name, difference)
     assert _device_boat().captive({FL.surge: 6.0}).health == ()
+
+
+def _run_of(gamma):
+    """An `EngineRun` of a captive case with the circulation `gamma` and nothing else (a test
+    stand-in of the device side of `engines.fp32_test`)."""
+    rings = len(gamma)
+    return engines.EngineRun(None, np.zeros((4, 6)), np.zeros((1, 3)), (), 0.0,
+                             np.zeros((rings, 4, 3)), np.asarray(gamma, dtype=np.float64),
+                             np.zeros((0, 4, 3)), np.zeros(0), np.zeros((0, 4, 3)), np.zeros(0))
+
+
+def test_the_test_solve_is_at_an_incidence_and_a_leeway_of_2_degrees(monkeypatch):
+    # Ruling P22: surge U, sway U tan(2 deg), heave U tan(2 deg), U the reference speed of the
+    # mesh plan; no angle. The device side is a test function that gets the same fp64 solve, so
+    # no GPU is needed and the difference is 0.
+    lay, config = _reference_boat().layout, hs.Config(dt_s=0.005)
+    span = simulator.largest_span_m(lay)
+    real, seen = engines.captive_solve, []
+
+    def spy(lay, config, nu, angles, span_m, **kwargs):
+        seen.append(("reference", np.array(nu), dict(angles)))
+        return real(lay, config, nu, angles, span_m, **kwargs)
+
+    def device(nu, angles):
+        seen.append(("device", np.array(nu), dict(angles)))
+        return _run_of(real(lay, config, nu, angles, span).gamma)
+
+    monkeypatch.setattr(engines, "captive_solve", spy)
+    assert engines.fp32_test(lay, config, span, 6.0, device) == 0.0
+    tan = 6.0 * math.tan(math.radians(2.0))
+    assert [name for name, _, _ in seen] == ["reference", "device"]
+    for _, nu, angles in seen:
+        np.testing.assert_array_equal(nu, [6.0, tan, tan, 0.0, 0.0, 0.0])
+        assert angles == {}
+
+
+def test_a_test_solve_with_a_reference_of_zeros_gives_no_false_line(monkeypatch):
+    # Ruling P22: a reference circulation of exactly 0 has no scale. Then the value is the
+    # largest absolute device circulation in m^2/s: a device round-off gives a small value and
+    # no line, a real circulation gives a large value and the line.
+    lay, config = _reference_boat().layout, hs.Config(dt_s=0.005)
+    span = simulator.largest_span_m(lay)
+    rings = len(lay.ring_part)
+    real = engines.captive_solve
+
+    def zeros(*args, **kwargs):
+        solved = real(*args, **kwargs)
+        return solved._replace(gamma=np.zeros_like(solved.gamma))
+
+    monkeypatch.setattr(engines, "captive_solve", zeros)
+
+    def test(gamma):
+        return engines.fp32_test(lay, config, span, 6.0, lambda nu, angles: _run_of(gamma))
+
+    assert test(np.zeros(rings)) == 0.0
+    assert test(np.full(rings, -3e-9)) == 3e-9
+    assert test(np.linspace(0.0, 0.2, rings)) == pytest.approx(0.2)
 
 
 @pytest.mark.gpu
@@ -215,9 +281,45 @@ def test_an_fp32_difference_above_the_band_gives_a_last_health_line(gpu, monkeyp
     assert run.health == (*junction, fp32)
 
 
+@pytest.mark.gpu
+def test_the_gpu_engine_runs_no_reference_function_after_its_build(gpu, monkeypatch):
+    # Ruling P23: after the build (whose test solve runs one reference captive solve), a
+    # captive and a prescribed case of the GPU engine call neither `captive_solve` nor `march`.
+    sim = _device_boat()
+
+    def refused(*args, **kwargs):
+        raise AssertionError("a reference function ran on the GPU engine")
+
+    monkeypatch.setattr(engines, "captive_solve", refused)
+    monkeypatch.setattr(engines, "march", refused)
+    assert sim.captive({FL.surge: 6.0}).made_by["engine"] == "warp-fp32"
+    run = sim.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.01))
+    assert run.time_s is not None and len(run.time_s) == 3
+
+
+@pytest.mark.gpu
+def test_a_flow_at_a_part_far_from_its_straight_run_gives_the_residual_line(gpu):
+    # Ruling P21: the known limit of a captive case on the GPU engine is a flow that meets a part
+    # at about 75 degrees or more from its straight run (the leeway together with the joint
+    # angles). The reference boat at 6 m/s with a leeway of 85 degrees (sway to port) and the aft
+    # yaw joint at 0.35 rad (its servo limit): the GPU result has the residual line; the
+    # reference has no line and finite loads. The same leeway with no joint angle is in band.
+    vessel, _, _ = _boat()
+    leeway = math.radians(85.0)
+    motion = {FL.surge: 6.0 * math.cos(leeway), FL.sway: -6.0 * math.sin(leeway)}
+    far = hs.Captive(motion, {vessel.parts.yaw.angle: 0.35})
+    device, reference = _device_boat().captive(far), _reference_boat().captive(far)
+    assert len(device.health) == 1 and device.health[0].startswith("solve residual ")
+    assert device.health[0].endswith(" above 1e-05")
+    assert reference.health == ()
+    assert np.all(np.isfinite(reference.total_wrench_body))
+    straight = hs.Captive(motion)
+    _same_form(_device_boat().captive(straight), _reference_boat().captive(straight), vessel)
+
+
 def test_the_reference_engine_runs_the_reference_functions(monkeypatch):
-    # The reference path calls `captive_solve` and `march`; the GPU path does not (it has its
-    # own test above). A spy counts the calls.
+    # The reference path calls `captive_solve` and `march`; the GPU path does not (the test
+    # above). A spy counts the calls.
     seen = []
     real_solve, real_march = engines.captive_solve, engines.march
 

@@ -14,8 +14,6 @@ comparisons are validation tests, run by `pixi run test-validation`; they need t
 The short forms that stay in the default run are in `tests/solver/device/test_step.py`.
 """
 
-from typing import Any
-
 import numpy as np
 import pytest
 import warp as wp
@@ -28,18 +26,10 @@ from solver.device.runs import (
     check_steps_and_health,
 )
 
-from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, band_error
 from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
 
 pytestmark = [pytest.mark.validation_slow, pytest.mark.gpu]
-
-
-@pytest.fixture(scope="session")
-def gpu() -> Any:
-    """The device `"cuda:0"` of Warp (`runtime.start(None)`); no skip with no device (design
-    19.27, decision 13)."""
-    return runtime.start(None)
 
 
 RUN_PARAMS = [

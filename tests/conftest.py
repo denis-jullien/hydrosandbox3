@@ -1,6 +1,5 @@
-# tests/solver/device/conftest.py
-"""The fixture of the device tests: the CUDA device of Warp. With no CUDA device the tests that
-take it fail with `hs.NoDevice`; they do not skip (design 19.27, decision 13)."""
+"""The fixture of the GPU tests (marker `gpu`): the CUDA device of Warp. With no CUDA device the
+tests that take it fail with `hs.NoDevice`; they do not skip (design 19.27, decision 13)."""
 
 from typing import Any
 

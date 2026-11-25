@@ -37,10 +37,12 @@ is its fp32 twin, within the bands of design 19.27.
 - The GPU engine (design 19.27): the health lines of the engine (the solve residual, the wake
   buffer, the junction patch) come first, then the lines of the simulator. The build solves one
   test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of
-  the kernels each result gets `FP32_LINE` as its last line. A captive case with the flow from
-  behind the craft (a wake direction more than about 90 degrees from aft) does not converge on
-  the GPU engine: the result is wrong and has the residual line (ruling P20 of plan
-  2026-11-24-stage2b-warp-engine); the engine `"reference"` solves it.
+  the kernels each result gets `FP32_LINE` as its last line. The known limit of a captive case
+  on the GPU engine (ruling P21 of plan 2026-11-24-stage2b-warp-engine): when the flow meets a
+  part at about 75 degrees or more from its straight run (the leeway or the incidence of the
+  craft together with the joint angles of that part), the solve does not converge; the result
+  is wrong and has the health line `"solve residual ... above 1e-05"`. The engine `"reference"`
+  solves such a case.
 """
 
 from __future__ import annotations
@@ -49,7 +51,7 @@ import math
 from collections.abc import Mapping
 from functools import partial
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -251,22 +253,23 @@ def force_check_differences(
     return np.linalg.norm(across - free, axis=1) / scale
 
 
-def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: str = "warp",
-          device: str | None = None) -> Simulator:
+def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *,
+          engine: Literal["warp", "reference"] = "warp", device: str | None = None) -> Simulator:
     """The simulator of `vessel` with `mesh` and `config` on the engine `engine` (design 19.27,
     decision 1): `"warp"` (the default) runs the cases on the GPU in fp32, on the CUDA device
     `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64 NumPy reference
     on the host (the test oracle; no GPU). A GPU build solves one test case on the two engines
-    (`Simulator.fp32_difference`). On the GPU engine a captive case with the flow from behind
-    the craft (a wake direction more than about 90 degrees from aft) does not converge: the
-    result is wrong and has the residual line; give `engine="reference"` for such a case.
+    (`Simulator.fp32_difference`). On the GPU engine a captive case whose flow meets a part at
+    about 75 degrees or more from its straight run (the leeway or the incidence together with the
+    joint angles of that part) does not converge: the result is wrong and has the health line
+    `"solve residual ... above 1e-05"`; give `engine="reference"` for such a case.
 
     Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
     `config` of another type, an `engine` that is not `"warp"` or `"reference"`, a `device`
-    with `engine="reference"`, and a mesh that was not made for `vessel`; a `config.dt_s` that
-    differs from the `dt_s` of the mesh plan (with the site of the config). With `"warp"` and
-    no CUDA device, or a `device` that is not one: `NoDevice`, which names `engine="reference"`.
-    A mesh of `hs.mesh_unchecked` is accepted.
+    that is not a text or that comes with `engine="reference"`, and a mesh that was not made for
+    `vessel`; a `config.dt_s` that differs from the `dt_s` of the mesh plan (with the site of the
+    config). With `"warp"` and no CUDA device, or a `device` that is not one: `NoDevice`, which
+    names `engine="reference"`. A mesh of `hs.mesh_unchecked` is accepted.
     """
     return Simulator(vessel, mesh, config, engine=engine, device=device)
 
@@ -282,8 +285,9 @@ class Simulator:
     build (None with the engine `"reference"`).
     """
 
-    def __init__(self, vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: str = "warp",
-                 device: str | None = None) -> None:
+    def __init__(self, vessel: Vessel[Any], mesh: Mesh, config: Config, *,
+                 engine: Literal["warp", "reference"] = "warp", device: str | None = None
+                 ) -> None:
         site = caller_site()
         check_type("build", "vessel", vessel, Vessel, site)
         check_type("build", "mesh", mesh, Mesh, site)
@@ -297,7 +301,16 @@ class Simulator:
                 field="engine",
                 value=engine,
             )
-        if device is not None and (engine == "reference" or not isinstance(device, str)):
+        if device is not None and not isinstance(device, str):
+            raise refused(
+                "build",
+                f"device={device!r} is {type(device).__name__}, give the name of a CUDA device "
+                'as a text (for example "cuda:0") with engine="warp", or no device',
+                site,
+                field="device",
+                value=device,
+            )
+        if device is not None and engine == "reference":
             raise refused(
                 "build",
                 f'device={device!r} is the name of a CUDA device for engine="warp"; give a '
@@ -388,9 +401,10 @@ class Simulator:
     @property
     def fp32_difference(self) -> float | None:
         """The test solve of a GPU build (design 19.27, decision 14): one captive case at the
-        reference speed of the mesh plan, straight ahead, zero angles, on the two engines; the
-        largest difference of the circulation over its largest value. None with the engine
-        `"reference"`. Not in `document()`."""
+        reference speed U of the mesh plan with an incidence and a leeway of 2 degrees (surge U,
+        sway U tan(2 deg), heave U tan(2 deg); zero joint and flap angles; ruling P22) on the
+        two engines; the largest difference of the circulation over its largest value
+        (`engines.fp32_test`). None with the engine `"reference"`. Not in `document()`."""
         return self._engine.fp32_difference
 
     def document(self) -> dict[str, Any]:
@@ -411,9 +425,10 @@ class Simulator:
         `"captive: rotation rate with a straight wake"`, and `wake_core` 0 with a junction the line
         of `junction_without_core`. There is no health line from the force check (design 19.21;
         `force_check_differences` is a diagnostic for the record only). On the GPU engine a
-        flow from behind the craft (a wake direction more than about 90 degrees from aft) does
-        not converge: the result is wrong and has the residual line; give `engine="reference"`
-        to `hs.build` for such a case."""
+        flow that meets a part at about 75 degrees or more from its straight run (the leeway or
+        the incidence together with the joint angles of that part) does not converge: the result
+        is wrong and has the health line `"solve residual ... above 1e-05"`; give
+        `engine="reference"` to `hs.build` for such a case."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
