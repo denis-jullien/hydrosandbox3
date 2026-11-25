@@ -41,7 +41,7 @@ TEE_WRENCH = [26.764770252590182, -307.3594850672361, -231.46207415148407,
 def _solve(vessel, mesh, nu, config=None, angles=None):
     """`captive_solve` of `(vessel, mesh)` at `nu`, the simulator and the configuration."""
     config = hs.Config(dt_s=0.005) if config is None else config
-    sim = hs.build(vessel, mesh, config)
+    sim = hs.build(vessel, mesh, config, engine="reference")
     lay = sim.layout
     return captive_solve(lay, config, nu, angles or {}, largest_span_m(lay)), sim
 

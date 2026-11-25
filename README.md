@@ -75,7 +75,16 @@ saved craft.
 
 ## Run a case
 
-`hs.build` joins a vessel, its mesh and a configuration. The simulator runs two kinds of case:
+`hs.build` joins a vessel, its mesh and a configuration. It runs the cases on the GPU engine
+(`engine="warp"`, the default: fp32 on a CUDA device, `device="cuda:0"` when not given), or on
+the fp64 NumPy reference on the host (`engine="reference"`: the test oracle, no GPU). With the
+default engine and no CUDA device, `hs.build` raises `hs.NoDevice`. The two engines give a result
+of the same form. On the cases of the bands of design 19.27 (with the wake core) each part load
+of the GPU engine is within 1e-4 of the largest part load of the reference. A GPU build solves
+one test case on the two engines: `sim.fp32_difference`. On the GPU engine a
+captive case with the flow from behind the craft does not converge (the result has the line of
+the solve residual); give `engine="reference"` for such a case. The simulator runs two kinds of
+case:
 
 - `hs.Captive`: body velocities and joint and flap angles that are held. One steady solve with a
   straight wake along the onset flow (100 lattice spans long). A mapping of flight quantities is
@@ -276,8 +285,9 @@ What stage 2a is and is not:
   `position` or `q` is refused; give the body velocities (`surge`, `sway`, `heave`) and the
   rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
 - No viscous effect: no friction drag and no stall. The drag is the induced drag only.
-- The engine is the fp64 NumPy reference (`made_by["engine"]` is `"reference-numpy"`): the test
-  oracle, not a real-time engine. A flow step of the reference boat (160 rings) takes about
+- `made_by["engine"]` is `"warp-fp32"` for the GPU engine and `"reference-numpy"` for the fp64
+  NumPy reference: the test oracle, not a real-time engine. A flow step of the reference boat
+  (160 rings) on the reference takes about
   0.15 s (a march of 100 steps with a sway of 0.5 m/s: 145.9 ms a step, the best of two runs,
   not in the record, the probe `~/claude-scratch/2026-11-23/junction-wake-sdd/task6/boat_step.py`;
   141 ms in design 19.18); a step of the MiniPOC (216 rings) takes 146.3 ms and of the kitefoil

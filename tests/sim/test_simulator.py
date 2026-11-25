@@ -1,4 +1,3 @@
-import importlib
 import inspect
 from functools import cache
 from pathlib import Path
@@ -10,7 +9,7 @@ from helpers import tee
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
-from hydrosandbox.sim import simulator
+from hydrosandbox.sim import engines, simulator
 from hydrosandbox.validation.wings import rectangular
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,13 +24,13 @@ def _reference_mesh():
 
 def _reference_sim(density_kgm3=1025.0):
     vessel, mesh = _reference_mesh()
-    return hs.build(vessel, mesh, hs.Config(dt_s=0.005, density_kgm3=density_kgm3)), vessel
+    return hs.build(vessel, mesh, hs.Config(dt_s=0.005, density_kgm3=density_kgm3), engine="reference"), vessel
 
 
 def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
     # (a) Surge only: the drag opposes the motion (CLAUDE.md), the cambered front foil lifts.
     level = sim.captive({hs.flight.surge: 6.0})
     assert level.total_wrench_body[0] < 0.0 and level.total_wrench_body[2] < 0.0
@@ -71,7 +70,7 @@ def test_time_step_of_the_plan_and_of_the_configuration_must_agree():
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     with pytest.raises(hs.InvalidDefinition, match="0.005") as error:
-        hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.004))
+        hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.004), engine="reference")
     assert "0.004" in str(error.value)
 
 
@@ -186,14 +185,14 @@ def test_gust_velocity_follows_its_definition():
 
 def test_a_march_fault_gives_the_steps_before_it_and_the_fault_line(monkeypatch):
     sim, _ = _reference_sim()
-    real = simulator.march
+    real = engines.march
 
     def with_a_nan(layout, inputs, settings, **kwargs):
         nu = np.array(inputs.nu)
         nu[3, 2] = np.nan
         return real(layout, type(inputs)(nu, inputs.angles, inputs.gust), settings, **kwargs)
 
-    monkeypatch.setattr(simulator, "march", with_a_nan)
+    monkeypatch.setattr(engines, "march", with_a_nan)
     out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05))
     assert out.time_s is not None and out.time_s.shape == (3,) and out.total_wrench_body.shape == (3, 6)
     assert "step 3: fault" in out.health[-1]
@@ -203,9 +202,9 @@ def test_build_refuses_a_mesh_of_another_vessel_and_accepts_an_unchecked_mesh():
     vessel, mesh = _reference_mesh()
     other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
     with pytest.raises(hs.InvalidDefinition, match="vessel"):
-        hs.build(other, mesh, hs.Config(dt_s=0.005))
+        hs.build(other, mesh, hs.Config(dt_s=0.005), engine="reference")
     unchecked = hs.mesh_unchecked(vessel, mesh.plan)
-    assert hs.build(vessel, unchecked, hs.Config(dt_s=0.005)).id == hs.build(vessel, mesh, hs.Config(dt_s=0.005)).id
+    assert hs.build(vessel, unchecked, hs.Config(dt_s=0.005), engine="reference").id == hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference").id
 
 
 def test_result_document_has_the_parts_by_name_and_the_made_by():
@@ -237,7 +236,7 @@ def _boat_with_a_rate_joint():
                        rudder=hs.Strut("rudder", sections=p.rudder.sections, frame=yaw))
     boat = hs.Vessel("rate_joint", parts, frames=frames)
     plan = hs.MeshPlan.for_vessel(boat, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    return hs.build(boat, hs.mesh(boat, plan), hs.Config(dt_s=0.005)), boat
+    return hs.build(boat, hs.mesh(boat, plan), hs.Config(dt_s=0.005), engine="reference"), boat
 
 
 def test_only_a_servo_angle_has_the_limits_of_its_servo_and_each_angle_is_in_radians():
@@ -266,12 +265,12 @@ def test_build_names_the_site_of_its_call_and_refuses_wrong_types():
     config = hs.Config(dt_s=0.005)
     other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
     with pytest.raises(hs.InvalidDefinition) as error:
-        hs.build(other, mesh, config)  # the build call of this test
+        hs.build(other, mesh, config, engine="reference")  # the build call of this test
     assert error.value.data["site"] == f"{__file__}:{_line_of('# the build call of this test')}"
     with pytest.raises(hs.InvalidDefinition, match="vessel"):
-        hs.build(mesh, mesh, config)  # pyright: ignore[reportArgumentType]
+        hs.build(mesh, mesh, config, engine="reference")  # pyright: ignore[reportArgumentType]
     with pytest.raises(hs.InvalidDefinition, match="mesh"):
-        hs.build(vessel, vessel, config)  # pyright: ignore[reportArgumentType]
+        hs.build(vessel, vessel, config, engine="reference")  # pyright: ignore[reportArgumentType]
 
 
 def _line_of(text):
@@ -283,8 +282,8 @@ def _line_of(text):
 def test_the_wake_length_of_the_configuration_reaches_the_march():
     vessel, mesh = _reference_mesh()
     case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05)
-    default_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
-    short_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=0.1)))
+    default_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
+    short_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=0.1)), engine="reference")
     default, short = default_sim.prescribed(case), short_sim.prescribed(case)
     strips = len(default_sim.layout.te_ring)
     # 11 steps shed 10 rows, 0.03 m apart: all inside 2 lattice spans (1.552 m); 0.1 m keeps 3 or 4.
@@ -312,7 +311,7 @@ def test_the_default_wake_of_a_single_wing_is_two_lattice_spans():
     # of a strip at each tip). The newest row starts te_fraction U dt behind the trailing edge,
     # so the row k (newest 0) starts at (k + 0.2) 0.025 m: 2 spans (1.152 m) keep the rows 0 to 45.
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=12, speed_ms=6.0)
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s), engine="reference")
     assert simulator.default_wake_length_m(sim.layout) == pytest.approx(1.152, rel=1e-12)
     run = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=59 * plan.dt_s))
     assert run.time_s is not None and len(run.time_s) == 60            # 59 rows shed
@@ -363,8 +362,8 @@ def test_lattice_wake_core_is_delta_v_of_the_source_and_refuses_a_value_below_ze
 
 def test_two_configurations_that_differ_in_wake_core_only_have_different_identities():
     vessel, mesh = _reference_mesh()
-    with_core = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
-    without = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
+    with_core = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
+    without = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)), engine="reference")
     assert with_core.id != without.id
     assert "wake_core" in " ".join(hs.compare(with_core.document(), without.document()))
 
@@ -377,7 +376,7 @@ def test_one_part_gives_the_same_result_for_each_wake_core():
     motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.3}
     captive, prescribed = [], []
     for factor in (0.0, 1.0, 2.0):
-        sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=factor)))
+        sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=factor)), engine="reference")
         captive.append(sim.captive(motion))
         prescribed.append(sim.prescribed(hs.Prescribed(motion, duration_s=19 * plan.dt_s)))
     assert prescribed[0].time_s is not None and len(prescribed[0].time_s) == 20
@@ -388,18 +387,17 @@ def test_one_part_gives_the_same_result_for_each_wake_core():
 
 
 def test_prescribed_gives_the_wake_core_of_the_configuration_to_the_march(monkeypatch):
-    sim_module = importlib.import_module("hydrosandbox.sim.simulator")
-    real, seen = sim_module.march, []
+    real, seen = engines.march, []
 
     def spy(*args, **kwargs):
         seen.append(inspect.signature(real).bind(*args, **kwargs).arguments["settings"].wake_core)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(sim_module, "march", spy)
+    monkeypatch.setattr(engines, "march", spy)
     vessel, mesh = _reference_mesh()
     case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.005)
     for factor in (0.0, 1.5):
-        hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=factor))).prescribed(case)
+        hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=factor)), engine="reference").prescribed(case)
     assert seen == [0.0, 1.5]
 
 
@@ -417,7 +415,7 @@ def _elevator_fx_fz(front_strips, wake_core):
     plan = plan.with_(vessel.parts.front_foil, least_strips=front_strips)
     plan = plan.with_(vessel.parts.elevator, least_strips=16)
     config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=wake_core))
-    sim = hs.build(vessel, hs.mesh(vessel, plan), config)
+    sim = hs.build(vessel, hs.mesh(vessel, plan), config, engine="reference")
     out = sim.captive({hs.flight.surge: BOAT_SPEED_MS})
     wrench = out.loads.of(vessel.parts.elevator).wrench_body
     return float(wrench[0]), float(wrench[2])
@@ -466,7 +464,7 @@ TEE_MOTION = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
 
 def _tee_loads(gap_m, wake_core=1.0):
     vessel, mesh = tee(gap_m)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=wake_core)))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=wake_core)), engine="reference")
     out = sim.captive(TEE_MOTION)
     return (out.loads.of(vessel.parts.foil).wrench_body,
             out.loads.of(vessel.parts.strut).wrench_body)
@@ -498,7 +496,7 @@ def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core():
     with_core = sum(part[2] for part in _tee_loads(0.002))
     vessel, mesh = tee(0.002)
     config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config).layout
+    lay = hs.build(vessel, mesh, config, engine="reference").layout
     nu = np.array([TEE_MOTION.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
     out = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
                                   junction_core=0.0).loads
@@ -551,7 +549,7 @@ def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction
     """The part and the percent of the largest difference of `force_check_differences` of the
     captive solve of `motion` (a mapping of flight quantities), or None when there is no check."""
     config = config or hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config).layout
+    lay = hs.build(vessel, mesh, config, engine="reference").layout
     nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
     solved = simulator.captive_solve(lay, config, nu, angles or {}, simulator.largest_span_m(lay),
                                      junction_core=junction_core)
@@ -580,7 +578,7 @@ def test_the_force_check_gives_no_health_line():
     sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
     vessel, mesh = _reference_mesh()
     config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
-    assert hs.build(vessel, mesh, config).captive(sway).health == (BOAT_JUNCTION_LINE,)
+    assert hs.build(vessel, mesh, config, engine="reference").captive(sway).health == (BOAT_JUNCTION_LINE,)
     found = _largest_difference(vessel, mesh, sway, config=config)
     assert found is not None and found[0] == "front_foil"
     assert found[1] == pytest.approx(MEASURED_BOAT_PERCENT, abs=0.02)
@@ -595,7 +593,7 @@ def test_wake_core_0_with_a_junction_gives_a_health_line():
     from helpers import lone_wing
 
     vessel, mesh = _reference_mesh()
-    plain = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
+    plain = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)), engine="reference")
     sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
     assert plain.captive(sway).health == (BOAT_JUNCTION_LINE,)
     turn = {**sway, hs.flight.yaw_rate: 0.1}
@@ -607,12 +605,12 @@ def test_wake_core_0_with_a_junction_gives_a_health_line():
     assert sim.captive(sway).health == ()
     assert sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02)).health == ()
     wing, wing_mesh = lone_wing(16)
-    lone = hs.build(wing, wing_mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)))
+    lone = hs.build(wing, wing_mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)), engine="reference")
     assert lone.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
     assert lone.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02)).health == ()
     tee_vessel, tee_mesh = tee(0.002)
     on_tee = hs.build(tee_vessel, tee_mesh, hs.Config(dt_s=0.005,
-                                                      model=hs.Lattice(wake_core=0.0)))
+                                                      model=hs.Lattice(wake_core=0.0)), engine="reference")
     tee_line = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
                 "core and are not valid (design 19.23)")
     assert on_tee.captive(TEE_MOTION).health == (tee_line,)
@@ -650,12 +648,12 @@ def test_wake_core_0_with_a_snapped_end_and_no_record_gives_the_health_line():
     no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
     line = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
             "core and are not valid (design 19.23)")
-    sim = hs.build(vessel, mesh, no_core)
+    sim = hs.build(vessel, mesh, no_core, engine="reference")
     assert sim.captive(TEE_MOTION).health == (line,)
     assert sim.prescribed(hs.Prescribed(TEE_MOTION, duration_s=0.01)).health == (line,)
-    assert hs.build(vessel, mesh, hs.Config(dt_s=0.005)).captive(TEE_MOTION).health == ()
+    assert hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference").captive(TEE_MOTION).health == ()
     wing, wing_mesh = lone_wing(16)
-    lone = hs.build(wing, wing_mesh, no_core)
+    lone = hs.build(wing, wing_mesh, no_core, engine="reference")
     assert lone.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
 
 
@@ -697,7 +695,7 @@ def test_the_end_plate_thrust_stays():
     from helpers import tip_plates
 
     vessel, mesh = tip_plates(32, 16)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42})
     velocity = np.array([6.0, 0.0, 0.42])
     drag = -float(out.total_wrench_body[:3] @ velocity) / float(np.linalg.norm(velocity))

@@ -75,7 +75,7 @@ def test_no_junction_march_is_unchanged():
 
 def test_prescribed_fields_list_the_patch_after_the_wake():
     vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)), engine="reference")
     result = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.sway: 0.5,
                                            hs.flight.heave: 0.2}, duration_s=0.01))
     out = _march(sim.layout, 3)
@@ -92,7 +92,7 @@ def test_wake_core_zero_march_is_finite_on_the_tee():
     # line of ruling R11.
     vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=16, strut_strips=8)
     config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0, wake_core=0.0))
-    result = hs.build(vessel, mesh, config).prescribed(
+    result = hs.build(vessel, mesh, config, engine="reference").prescribed(
         hs.Prescribed({hs.flight.surge: 6.0, hs.flight.sway: 0.5, hs.flight.heave: 0.2},
                       duration_s=0.05))
     assert np.all(np.isfinite(result.total_wrench_body))

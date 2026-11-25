@@ -18,11 +18,8 @@ from numpy.typing import NDArray
 
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
-from hydrosandbox.sim.simulator import (
-    STRAIGHT_WAKE_SPANS,
-    _gust_velocity,  # ruling P3: the gust of the reference run
-    largest_span_m,
-)
+from hydrosandbox.sim.engines import gust_velocity  # the gust of the reference run
+from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.geometry import (
@@ -304,7 +301,7 @@ def test_a_speed_below_the_range_gives_the_wake_full_line(gpu):
 @pytest.mark.gpu
 def test_the_gust_kernel_is_the_twin_of_sine_gust(gpu):
     # The onset with a gust minus the onset with none, at the collocation points and at the
-    # segment middles, against `_gust_velocity` of the simulator, at a body origin 4 km away.
+    # segment middles, against `engines.gust_velocity`, at a body origin 4 km away.
     _, _, lay, settings = craft("boat")
     case = first_step("boat")
     gust = SineGust(amplitude_ms=(0.3, -0.2, 0.5), wavelength_m=1.7, along=(1.0, 0.4, -0.2),
@@ -323,8 +320,8 @@ def test_the_gust_kernel_is_the_twin_of_sine_gust(gpu):
                        out.collocation.numpy().astype(np.float64),
                        out.seg_middle.numpy().astype(np.float64)))
     (plain, plain_middle, _, _), (with_gust, with_gust_middle, points, middles) = onsets
-    expected = _gust_velocity(gust.velocity_ms, shift[None], settings.dt_s, points, 0.0)
-    expected_middle = _gust_velocity(gust.velocity_ms, shift[None], settings.dt_s, middles, 0.0)
+    expected = gust_velocity(gust.velocity_ms, shift[None], settings.dt_s, points, 0.0)
+    expected_middle = gust_velocity(gust.velocity_ms, shift[None], settings.dt_s, middles, 0.0)
     assert band_error(with_gust - plain, expected) <= KERNEL_BAND
     assert band_error(with_gust_middle - plain_middle, expected_middle) <= KERNEL_BAND
 

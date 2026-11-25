@@ -106,7 +106,8 @@ def steady_coefficients(
     to and along the velocity of the body origin (`lift_drag`), over `0.5 rho U^2 area_m2`.
     """
     mesh = hs.mesh(vessel, plan)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3),
+                   engine="reference")
     surge = SPEED_MS * math.cos(incidence_rad)
     heave = SPEED_MS * math.sin(incidence_rad)
     result = sim.captive(hs.Captive({hs.flight.surge: surge, hs.flight.heave: heave}))
@@ -360,7 +361,7 @@ def march(
     mesh = (hs.mesh_unchecked if unchecked else hs.mesh)(vessel, plan)
     config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
                        model=hs.Lattice(te_fraction=te_fraction, wake_length_m=wake_length_m))
-    result = hs.build(vessel, mesh, config).prescribed(case)
+    result = hs.build(vessel, mesh, config, engine="reference").prescribed(case)
     if result.time_s is None or len(result.time_s) != step_count(case.duration_s, plan.dt_s):
         raise RuntimeError(f"the march stopped early: {result.health}")
     return result
@@ -511,7 +512,8 @@ def oscillating_settings() -> dict[str, Any]:
     the chordwise count."""
     vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
     layout = hs.build(vessel, hs.mesh(vessel, plan),
-                      hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3)).layout
+                      hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3),
+                      engine="reference").layout
     return {
         "aspect_ratio": RECORD_ASPECT_RATIO, "chordwise": OSCILLATING_FINER,
         "spanwise": RECORD_SPANWISE, "tip_inset": plan.of(vessel.parts.wing).tip_inset,
@@ -641,7 +643,7 @@ def _flap_lift(chordwise: int, flap_rad: float, incidence_rad: float) -> float:
     """The steady lift of the 2-D stand-in with the flap (captive, `hs.mesh_unchecked`)."""
     vessel, plan = stand_in(chordwise, flap=True)
     sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan),
-                   hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3))
+                   hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3), engine="reference")
     velocity = np.array([SPEED_MS * math.cos(incidence_rad), 0.0,
                          SPEED_MS * math.sin(incidence_rad), 0.0, 0.0, 0.0])
     result = sim.captive(hs.Captive({hs.flight.surge: float(velocity[0]),
@@ -701,7 +703,7 @@ def _flap_start(
     of the bound circulation and of the wake circulation at each step from step 1. The march
     must give the lift of the `prescribed` run (`lift`, steps 0 to `FLAP_START_STEPS`)."""
     config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3)
-    sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config)
+    sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config, engine="reference")
     lay, dt = sim.layout, plan.dt_s
     steps = FLAP_START_STEPS + 1
     angles = tuple({vessel.parts.flap.angle: FLAP_ANGLE_RAD if n >= 1 else 0.0}
@@ -747,7 +749,7 @@ def _craft_case(
     make = hs.mesh if factor == 1 else hs.mesh_unchecked
     mesh = make(project.vessel, plan, import_report=project.import_report)
     config = hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=wake_core))
-    sim = hs.build(project.vessel, mesh, config)
+    sim = hs.build(project.vessel, mesh, config, engine="reference")
     motion = {hs.flight.surge: speed_ms * math.cos(CRAFT_INCIDENCE_RAD),
               hs.flight.heave: speed_ms * math.sin(CRAFT_INCIDENCE_RAD)}
     return project, sim, motion, sim.captive(hs.Captive(motion)), mesh
@@ -803,7 +805,8 @@ def _reference_simulator(
     (None: the default of `hs.Lattice`) and the wake core `wake_core`."""
     mesh, vessel = _reference_mesh()
     model = hs.Lattice(wake_length_m=wake_length_m, wake_core=wake_core)
-    return hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S, model=model)), vessel
+    config = hs.Config(dt_s=BOAT_DT_S, model=model)
+    return hs.build(vessel, mesh, config, engine="reference"), vessel
 
 
 def layout_boat(front_strips: int, elevator_strips: int, wake_core: float) -> dict[str, Any]:
@@ -813,7 +816,8 @@ def layout_boat(front_strips: int, elevator_strips: int, wake_core: float) -> di
     values of `_pitch_values`."""
     mesh, vessel = _reference_mesh(front_strips, elevator_strips)
     config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=wake_core))
-    result = hs.build(vessel, mesh, config).captive(hs.Captive({hs.flight.surge: BOAT_SPEED_MS}))
+    sim = hs.build(vessel, mesh, config, engine="reference")
+    result = sim.captive(hs.Captive({hs.flight.surge: BOAT_SPEED_MS}))
     p = vessel.parts
     return {"rings": int(result.fields.gamma.size),
             "front_foil_strips": int(mesh.of(p.front_foil).collocation.shape[0]),
@@ -971,7 +975,7 @@ def _junction_case(
     of the configuration; "no junction core" has the loads at `junction_core` 0."""
     core = NO_CORE if variant == JUNCTION_NO_CORE else WAKE_CORE
     config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=core))
-    sim = hs.build(vessel, mesh, config)
+    sim = hs.build(vessel, mesh, config, engine="reference")
     return _captive_parts(sim, config, motion,
                           0.0 if variant == JUNCTION_WAKE_CORE_ONLY else None)
 
@@ -987,7 +991,7 @@ def _junction_line(
     middles, the x of their ends (the chordwise nodes of the two lines, increasing) and their
     radii of rule C at `WAKE_CORE` (`bound_core`); the strips of each lifting part and the
     rings."""
-    lay = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S)).layout
+    lay = hs.build(vessel, mesh, hs.Config(dt_s=BOAT_DT_S), engine="reference").layout
     geometry = lay.geometry({})
     _, radius = bound_core(geometry.corners, lay.ring_part, lay.te_ring, geometry.seg_start,
                            geometry.seg_end, lay.seg_plus, lay.seg_minus, lay.seg_chordwise,
@@ -1215,7 +1219,7 @@ def junction_wake_captive(shape: str, mesh_key: str) -> dict[str, Any]:
     corners of the wake, `junction.lead`), the sum of `junction_sum` and the count of patch
     triangles; the rings, the strips and the failed gates of the mesh."""
     vessel, mesh, config = _wake_tee(shape, mesh_key)
-    lay = hs.build(vessel, mesh, config).layout
+    lay = hs.build(vessel, mesh, config, engine="reference").layout
     strut = lay.part_names.index("strut")
     cases: dict[str, Any] = {}
     for sway in (0.0, JUNCTION_WAKE_SWAY_MS):
@@ -1241,7 +1245,7 @@ def junction_wake_march(shape: str, mesh_key: str, sway: str) -> dict[str, Any]:
     with the sway `sway` (m/s, as text): the total wrench and the strut wrench at the last step,
     the steps and the health."""
     vessel, mesh, config = _wake_tee(shape, mesh_key)
-    sim = hs.build(vessel, mesh, config)
+    sim = hs.build(vessel, mesh, config, engine="reference")
     case = hs.Prescribed(_wake_motion(float(sway)), duration_s=JUNCTION_WAKE_DURATION_S)
     result = sim.prescribed(case)
     steps = step_count(case.duration_s, BOAT_DT_S)

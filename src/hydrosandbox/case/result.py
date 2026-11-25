@@ -116,9 +116,10 @@ class Result:
     - `_part_loads`: `PartLoads` by part name, in the order of the lifting parts. Private: read
       them with `loads.of(part)`, the part object is the key.
     - `health`: one line for each event of the run.
-    - `step_time_s`: the mean wall time of one flow step.
+    - `step_time_s`: the mean wall time of one flow step (on the GPU engine with a device
+      synchronisation after each step).
     - `made_by`: the identities of the vessel, the mesh plan, the configuration and the case,
-      the engine (`"reference-numpy"`) and the hydrosandbox version.
+      the engine (`"warp-fp32"` or `"reference-numpy"`) and the hydrosandbox version.
     - `fields`: the lattice and the wake of the last step.
     """
 

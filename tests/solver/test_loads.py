@@ -320,7 +320,7 @@ def _captive(vessel, mesh, motion, junction_core):
     from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 
     config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config).layout
+    lay = hs.build(vessel, mesh, config, engine="reference").layout
     nu = np.asarray(motion, dtype=np.float64)
     return captive_solve(lay, config, nu, {}, largest_span_m(lay),
                          junction_core=junction_core), lay
@@ -391,7 +391,7 @@ def test_free_stream_force_of_one_wing_is_its_force_across_the_flow():
 
     vessel, mesh = lone_wing(16)
     config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config).layout
+    lay = hs.build(vessel, mesh, config, engine="reference").layout
     assert lay.ring_part.size == 16 * 4
     nu = np.array([6.0, 0.0, 0.42, 0.0, 0.0, 0.0])
     out = captive_solve(lay, config, nu, {}, largest_span_m(lay))

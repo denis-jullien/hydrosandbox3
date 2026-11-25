@@ -22,7 +22,7 @@ point velocity of the reference boat in the manoeuvre of the tests (above the ke
 The gust (`hs.SineGust`, design 19.27, decision 10; the solver does not import `case`, so the
 gust is the protocol `Gust`, which `hs.SineGust` meets): the water velocity at a body point `p` is
 `amplitude * cos(wave . (p + shift) + phase_rad)`, `shift` the body origin in the water axes at
-the step (`sim.simulator._gust_velocity`). The host makes `wave . shift + phase_rad` in fp64 and
+the step (`sim.engines.gust_velocity`). The host makes `wave . shift + phase_rad` in fp64 and
 reduces it modulo 2 pi (`gust_values`); the device adds `wave . p` in fp32. So the fp32 error of
 the phase does not grow with the distance that the body went (at 6 m/s for 600 s, `shift` is
 3.6 km, and an fp32 `shift` would have an error of 2.4e-4 m). `StepInputs.scalars` holds the

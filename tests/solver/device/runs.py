@@ -29,11 +29,8 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES, SineGust
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.handles import Signal
-from hydrosandbox.sim.simulator import (
-    STRAIGHT_WAKE_SPANS,
-    _gust_velocity,  # ruling P3: the gust of the reference run
-    largest_span_m,
-)
+from hydrosandbox.sim.engines import gust_velocity  # the gust of the reference run
+from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceMarchOutput
@@ -160,7 +157,7 @@ def reference_run(name: str, steps: int | None = None) -> MarchOutput:
     arrays = march_arrays(run)
     gust = None
     if run.gust is not None:
-        gust = partial(_gust_velocity, run.gust.velocity_ms, arrays.shift, settings.dt_s)
+        gust = partial(gust_velocity, run.gust.velocity_ms, arrays.shift, settings.dt_s)
     return march(lay, MarchInput(arrays.nu, arrays.angles, gust), settings)
 
 

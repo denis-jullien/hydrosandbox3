@@ -29,7 +29,7 @@ TEE_SWAY = {**TEE_STILL, hs.flight.sway: 0.5}
 def _tee_fz(gap_m):
     """Foil Fz with no sway, foil Fz and strut Fz with a sway of 0.5 m/s (N), default `Lattice`."""
     vessel, mesh = tee(gap_m)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
     still = sim.captive(TEE_STILL).loads
     sway = sim.captive(TEE_SWAY).loads
     p = vessel.parts
@@ -69,7 +69,7 @@ def _sway_dfz(foil_strips, strut_strips, shape=None):
         vessel, mesh = tee(0.0, foil_chord_m=foil_chord_m, strut_chord_m=strut_chord_m,
                            strut_x_m=strut_x_m, foil_strips=foil_strips,
                            strut_strips=strut_strips)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)), engine="reference")
     march, captive = [], []
     for motion in (TEE_STILL, TEE_SWAY):
         march.append(sim.prescribed(hs.Prescribed(motion, duration_s=0.7)).total_wrench_body[-1, 2])
@@ -107,7 +107,7 @@ def _unequal(shape, foil_strips, strut_strips):
     vessel, mesh = tee(0.0, foil_chord_m=foil_chord_m, strut_chord_m=strut_chord_m,
                        strut_x_m=strut_x_m, foil_strips=foil_strips, strut_strips=strut_strips)
     config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config).layout
+    lay = hs.build(vessel, mesh, config, engine="reference").layout
     strut = lay.part_names.index("strut")
     far, near = [], []
     for motion in (TEE_STILL, TEE_SWAY):
@@ -223,7 +223,7 @@ def _front_strut_fy(least_strips=None):
     if least_strips is not None:
         for strut in (vessel.parts.front_strut, vessel.parts.rudder):
             plan = plan.with_(strut, least_strips=least_strips)
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
     return out.loads.of(vessel.parts.front_strut).wrench_body[1]
 
@@ -242,7 +242,7 @@ def _sum_change(gap_m):
     """The change of the foil Fz plus the strut Fz with the sway (N) of the "unequal" T: foil
     chord 0.14 m, strut chord 0.10 m with its leading edge 10 mm aft."""
     vessel, mesh = tee(gap_m, foil_chord_m=0.14, strut_chord_m=0.1, strut_x_m=-0.01)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
     return sim.captive(TEE_SWAY).total_wrench_body[2] - sim.captive(TEE_STILL).total_wrench_body[2]
 
 
@@ -266,7 +266,7 @@ def _drag_over_lift_squared(vessel, mesh):
     """The drag over the lift squared (1/N) of `vessel` captive at `PLATE_MOTION`, default
     `Lattice`: the drag is the force against the body velocity, the lift is the size of the force
     across the body velocity."""
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005))
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
     force = sim.captive(PLATE_MOTION).total_wrench_body[:3]
     velocity = np.array([PLATE_MOTION[hs.flight.surge], 0.0, PLATE_MOTION[hs.flight.heave]])
     along = velocity / np.linalg.norm(velocity)

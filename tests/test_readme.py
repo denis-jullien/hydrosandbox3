@@ -4,6 +4,8 @@ import re
 import tempfile
 from pathlib import Path
 
+import pytest
+
 import hydrosandbox as hs
 
 ROOT = Path(__file__).parents[1]
@@ -15,6 +17,7 @@ def python_blocks(text: str) -> list[str]:
     return BLOCK.findall(text)
 
 
+@pytest.mark.gpu  # the README builds on the default engine, the GPU (design 19.27, decision 1)
 def test_readme_python_blocks_run(tmp_path, monkeypatch, capsys):
     blocks = python_blocks((ROOT / "README.md").read_text())
     assert blocks, "README.md has no python block"

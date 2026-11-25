@@ -1,0 +1,236 @@
+"""The two engines of the simulator (design 19.27, decision 1). Internal: `hs.build` makes one.
+
+Each engine has the same two methods, `captive(nu, angles)` and `prescribed(nu, angles, gust,
+shift)`, and gives the same record, `EngineRun`: the host arrays from which `Simulator` makes a
+`Result`. So the code that makes a `Result` is the same for the two engines.
+
+- `ReferenceEngine` (`"reference"`): the fp64 NumPy reference on the host, the test oracle:
+  `simulator.captive_solve` and `reference.march.march`.
+- `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
+  fp32 on a CUDA device. It imports the device package inside its functions, so `import
+  hydrosandbox` and the engine `"reference"` do not import Warp (decision 2). Its build solves
+  one test case on the two engines (decision 14, `fp32_test`).
+
+`simulator` imports this module inside `Simulator.__init__`: this module uses the reference
+solve of a captive case of `simulator`.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from functools import partial
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox.case.cases import SineGust
+from hydrosandbox.handles import Signal
+from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.sim.config import Config
+from hydrosandbox.sim.simulator import (
+    FP32_LINE,
+    STRAIGHT_WAKE_SPANS,
+    captive_solve,
+)
+from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.reference.march import MarchInput, march
+from hydrosandbox.solver.reference.step import FlowSettings
+
+
+@dataclass(frozen=True)
+class EngineRun:
+    """The host fp64 values of a case on an engine. A settled case (`time_s` None) has the
+    shapes (parts, 6) and (S, 3); a case in time K steps: `time_s` (K,), (K, parts, 6) and
+    (K, S, 3).
+
+    - `part_wrench`: N and N m about the body origin; `strip_force_n`.
+    - `health`: the lines of the engine (the simulator adds its own lines after them).
+    - `step_time_s`: the mean wall time of one flow step (on the GPU with a device
+      synchronisation after each step: the read of the output of a step).
+    - The fields of the last step: `corners` (R, 4, 3), `gamma` (R,), the wake rings
+      `wake_corners` (W, 4, 3) and `wake_gamma` (W,), the patch triangles `patch_corners`
+      (P, 4, 3) and `patch_gamma` (P,).
+    """
+
+    time_s: NDArray[np.float64] | None
+    part_wrench: NDArray[np.float64]
+    strip_force_n: NDArray[np.float64]
+    health: tuple[str, ...]
+    step_time_s: float
+    corners: NDArray[np.float64]
+    gamma: NDArray[np.float64]
+    wake_corners: NDArray[np.float64]
+    wake_gamma: NDArray[np.float64]
+    patch_corners: NDArray[np.float64]
+    patch_gamma: NDArray[np.float64]
+
+
+class ReferenceEngine:
+    """The fp64 NumPy reference: `captive_solve` for a captive case, `march` for a case in time,
+    with the settings `settings` of the simulator. `span_m`: `largest_span_m` of `lay`."""
+
+    fp32_difference: float | None = None
+    """No test solve: the reference is the oracle."""
+    health: tuple[str, ...] = ()
+    """The lines that each result of this engine gets last: none."""
+
+    def __init__(self, lay: Layout, config: Config, settings: FlowSettings, span_m: float
+                 ) -> None:
+        self._layout = lay
+        self._config = config
+        self._settings = settings
+        self._span_m = span_m
+
+    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
+        """The steady solve of the body velocities `nu` (6,) at `angles`
+        (`simulator.captive_solve`)."""
+        lay = self._layout
+        start = time.perf_counter()
+        geometry, gamma, wake, out, junction = captive_solve(
+            lay, self._config, nu, angles, self._span_m
+        )
+        elapsed = time.perf_counter() - start
+        return EngineRun(
+            time_s=None,
+            part_wrench=out.part_wrench,
+            strip_force_n=out.strip_force_n,
+            health=(),
+            step_time_s=elapsed,
+            corners=geometry.corners,
+            gamma=gamma,
+            wake_corners=wake.corners,
+            wake_gamma=gamma[lay.te_ring],
+            patch_corners=junction.patch_corners,
+            patch_gamma=gamma[lay.te_ring[junction.patch_strip]],
+        )
+
+    def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
+                   gust: SineGust | None, shift: NDArray[np.float64] | None) -> EngineRun:
+        """The march of the steps of `nu` (N, 6) and `angles` (N mappings), with the gust `gust`
+        and the body origin `shift` (N, 3) in the water axes at each step (None with no gust)."""
+        lay, settings = self._layout, self._settings
+        water = None
+        if gust is not None and shift is not None:
+            water = partial(gust_velocity, gust.velocity_ms, shift, settings.dt_s)
+        start = time.perf_counter()
+        out = march(lay, MarchInput(nu, tuple(angles), water), settings)
+        done = len(out.time_s)
+        elapsed = (time.perf_counter() - start) / max(done, 1)
+        gamma = out.gamma[-1] if done else np.zeros(len(lay.ring_part))
+        return EngineRun(
+            time_s=out.time_s,
+            part_wrench=out.part_wrench,
+            strip_force_n=out.strip_force_n,
+            health=out.health,
+            step_time_s=elapsed,
+            corners=out.geometry.corners,
+            gamma=gamma,
+            wake_corners=out.wake_corners,
+            wake_gamma=out.wake_gamma,
+            patch_corners=out.patch_corners,
+            patch_gamma=out.patch_gamma,
+        )
+
+
+class WarpEngine:
+    """The GPU engine on the CUDA device `device` (None: `"cuda:0"`): one `DeviceEngine` of
+    `lay` with `settings`, the low end of `plan.speed_range_ms` and `plan.reference_speed_ms`,
+    and a straight wake of `STRAIGHT_WAKE_SPANS` times `span_m` for a captive case.
+
+    No CUDA device, or a name that is not one: `NoDevice` (`runtime.start`). The build then
+    solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
+    `KERNEL_BAND` the line `FP32_LINE` in `health`, which each result gets last."""
+
+    def __init__(self, lay: Layout, config: Config, plan: MeshPlan, settings: FlowSettings,
+                 span_m: float, device: str | None) -> None:
+        from hydrosandbox.solver.device import runtime
+        from hydrosandbox.solver.device.compare import KERNEL_BAND
+        from hydrosandbox.solver.device.step import DeviceEngine
+
+        cuda = runtime.start(device)
+        self._engine = DeviceEngine(
+            lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, cuda,
+            straight_wake_m=STRAIGHT_WAKE_SPANS * span_m,
+        )
+        self.fp32_difference: float | None = fp32_test(
+            lay, config, span_m, plan.reference_speed_ms, self.captive
+        )
+        difference = self.fp32_difference
+        self.health: tuple[str, ...] = (
+            () if difference <= KERNEL_BAND else (FP32_LINE.format(value=difference),)
+        )
+
+    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
+        """The steady solve on the device (`DeviceEngine.captive`). The time is that of the
+        whole call, with the reads of the output and of the fields."""
+        start = time.perf_counter()
+        out = self._engine.captive(nu, angles)
+        elapsed = time.perf_counter() - start
+        fields = out.fields
+        return EngineRun(
+            time_s=None,
+            part_wrench=out.part_wrench,
+            strip_force_n=out.strip_force_n,
+            health=out.health,
+            step_time_s=elapsed,
+            corners=fields.corners,
+            gamma=fields.gamma,
+            wake_corners=fields.wake_corners,
+            wake_gamma=fields.wake_gamma,
+            patch_corners=fields.patch_corners,
+            patch_gamma=fields.patch_gamma,
+        )
+
+    def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
+                   gust: SineGust | None, shift: NDArray[np.float64] | None) -> EngineRun:
+        """The march on the device from a new state (`DeviceEngine.march`). Each step reads its
+        output, a device synchronisation, so the mean time of a step is the time of the march
+        over its steps."""
+        start = time.perf_counter()
+        out = self._engine.march(nu, angles, gust, shift)
+        done = len(out.time_s)
+        elapsed = (time.perf_counter() - start) / max(done, 1)
+        fields = out.fields
+        return EngineRun(
+            time_s=out.time_s,
+            part_wrench=out.part_wrench,
+            strip_force_n=out.strip_force_n,
+            health=out.health,
+            step_time_s=elapsed,
+            corners=fields.corners,
+            gamma=fields.gamma,
+            wake_corners=fields.wake_corners,
+            wake_gamma=fields.wake_gamma,
+            patch_corners=fields.patch_corners,
+            patch_gamma=fields.patch_gamma,
+        )
+
+
+def fp32_test(lay: Layout, config: Config, span_m: float, speed_ms: float,
+              device_captive: Callable[[NDArray[np.float64], Mapping[Signal, float]], EngineRun]
+              ) -> float:
+    """The test solve of the build of a GPU engine (design 19.27, decision 14; section 12: "The
+    build reports the fp32 against fp64 difference of a test solve"): one captive case at
+    `speed_ms` (the reference speed of the mesh plan) straight ahead with zero angles, with
+    `captive_solve` and with `device_captive`; the `band_error` of the circulation of the device
+    against that of the reference."""
+    from hydrosandbox.solver.device import compare
+
+    nu = np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
+    reference = captive_solve(lay, config, nu, {}, span_m)
+    return compare.band_error(device_captive(nu, {}).gamma, reference.gamma)
+
+
+def gust_velocity(
+    velocity_ms: Callable[[NDArray[np.float64]], NDArray[np.float64]],
+    shift: NDArray[np.float64],
+    dt_s: float,
+    points: NDArray[np.float64],
+    time_s: float,
+) -> NDArray[np.float64]:
+    """The gust at the body points `points` (P, 3) at the step time `time_s` for the reference
+    march: the water velocity at the points moved by the position of the body origin in the
+    water axes at that step (`shift` (N, 3), row n at the step n of the march)."""
+    return velocity_ms(points + shift[round(time_s / dt_s)])

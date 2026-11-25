@@ -218,7 +218,7 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
 
     vessel, mesh = script.tee(0.002)
     config = hs.Config(dt_s=script.BOAT_DT_S)
-    sim = hs.build(vessel, mesh, config)
+    sim = hs.build(vessel, mesh, config, engine="reference")
     motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
     found = script._captive_parts(sim, config, motion, config.model.wake_core)
     result = sim.captive(hs.Captive(motion))
@@ -259,12 +259,12 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     case = script._junction_case(boat, boat_mesh, sway, script.JUNCTION_NO_CORE)
     assert case["force_check"]["part"] == "front_foil"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(1093.09, abs=0.02)
-    health = hs.build(boat, boat_mesh, neither).captive(hs.Captive(sway)).health
+    health = hs.build(boat, boat_mesh, neither, engine="reference").captive(hs.Captive(sway)).health
     assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
     case = script._junction_case(vessel, mesh, motion, script.JUNCTION_NO_CORE)
     assert case["force_check"]["part"] == "strut"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(0.20, abs=0.02)
-    health = hs.build(vessel, mesh, neither).captive(hs.Captive(motion)).health
+    health = hs.build(vessel, mesh, neither, engine="reference").captive(hs.Captive(motion)).health
     assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
 
 

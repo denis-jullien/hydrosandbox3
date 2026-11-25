@@ -85,6 +85,21 @@ def test_import_hydrosandbox_does_not_import_warp():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
+def test_a_build_with_the_reference_engine_does_not_import_warp():
+    # Design 19.27, decision 2: the engine "reference" needs no GPU and does not start Warp.
+    import subprocess
+
+    code = ("import sys, hydrosandbox as hs\n"
+            "vessel = hs.reference_boat()\n"
+            "plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, "
+            "speed_range_ms=(4.0, 10.0))\n"
+            "sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), "
+            "engine='reference')\n"
+            "sim.captive({hs.flight.surge: 6.0})\n"
+            "assert 'warp' not in sys.modules, 'warp imported'\n")
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
 # Added in the fix wave: the direction of the imports (design §5) and no private name across modules.
 
 LAYERS = {

@@ -16,7 +16,7 @@ def _result():
     vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
                                   speed_range_ms=(4.0, 10.0))
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s), engine="reference")
     case = hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=5 * plan.dt_s)
     return sim.prescribed(case)
 

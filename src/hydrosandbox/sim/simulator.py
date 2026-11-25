@@ -1,7 +1,11 @@
 """`hs.build` and the simulator: a vessel, its mesh and a configuration that run cases.
 
-Stage 2a runs in unbounded water and has no viscous effect. The engine is the fp64 NumPy
-reference (`hydrosandbox.solver.reference`); each result says so in `made_by["engine"]`.
+Stage 2a runs in unbounded water and has no viscous effect. There are two engines (design 19.27,
+decision 1; `hydrosandbox.sim.engines`): `"warp"`, the default, the GPU engine in fp32 on a CUDA
+device (`hydrosandbox.solver.device`), and `"reference"`, the fp64 NumPy reference on the host
+(`hydrosandbox.solver.reference`), the test oracle. Each result gives its engine in
+`made_by["engine"]` (`ENGINES`). The text below is the model of the two engines; the GPU engine
+is its fp32 twin, within the bands of design 19.27.
 
 - `captive`: one steady solve (`katz1991` §12.3) with a straight wake along the onset flow at
   the body origin, of 100 times the largest span of the lattice of a lifting part
@@ -30,15 +34,22 @@ reference (`hydrosandbox.solver.reference`); each result says so in `made_by["en
   then the time march (`march.march`, a loop over `step.step`; the ring wake of `katz1991`
   §13.12). The wake length is `Lattice.wake_length_m`, or `default_wake_length_m` when it is
   None; the core of the wake is `Lattice.wake_core`, and so is the junction core of the loads.
+- The GPU engine (design 19.27): the health lines of the engine (the solve residual, the wake
+  buffer, the junction patch) come first, then the lines of the simulator. The build solves one
+  test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of
+  the kernels each result gets `FP32_LINE` as its last line. A captive case with the flow from
+  behind the craft (a wake direction more than about 90 degrees from aft) does not converge on
+  the GPU engine: the result is wrong and has the residual line (ruling P20 of plan
+  2026-11-24-stage2b-warp-engine); the engine `"reference"` solves it.
 """
 
 from __future__ import annotations
 
 import math
-import time
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from functools import partial
-from typing import Any, NamedTuple
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -51,7 +62,7 @@ from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, Result
 from hydrosandbox.definition.parts import Servo
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.errors import LooksLikeDegrees, UnknownKeys, nearest
+from hydrosandbox.errors import LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
@@ -59,13 +70,21 @@ from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import solve_steady
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
-from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings, onset_of_body, straight_step_wake
 from hydrosandbox.solver.reference.wake import StepWake
 from hydrosandbox.units import angle_rad
 
-ENGINE = "reference-numpy"
-"""The engine of stage 2a: the fp64 NumPy reference."""
+if TYPE_CHECKING:
+    from hydrosandbox.sim.engines import EngineRun, ReferenceEngine, WarpEngine
+
+ENGINES = MappingProxyType({"warp": "warp-fp32", "reference": "reference-numpy"})
+"""The engines of `hs.build` and their names in `Simulator.document()` and `Result.made_by`:
+`"warp"`, the GPU engine in fp32 (the default), and `"reference"`, the fp64 NumPy reference on
+the host (design 19.27, decision 1)."""
+
+FP32_LINE = "fp32 test solve differs from fp64 by {value:.1e} (above 2e-05)"
+"""The last health line of each result of a GPU simulator whose test solve of the build differs
+from the reference by more than the band of the kernels (design 19.27, decision 14)."""
 
 STRAIGHT_WAKE_SPANS = 100.0
 """The length of the straight wake of a captive case, in spans (module docstring)."""
@@ -232,29 +251,61 @@ def force_check_differences(
     return np.linalg.norm(across - free, axis=1) / scale
 
 
-def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator:
-    """The simulator of `vessel` with `mesh` and `config`.
+def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: str = "warp",
+          device: str | None = None) -> Simulator:
+    """The simulator of `vessel` with `mesh` and `config` on the engine `engine` (design 19.27,
+    decision 1): `"warp"` (the default) runs the cases on the GPU in fp32, on the CUDA device
+    `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64 NumPy reference
+    on the host (the test oracle; no GPU). A GPU build solves one test case on the two engines
+    (`Simulator.fp32_difference`). On the GPU engine a captive case with the flow from behind
+    the craft (a wake direction more than about 90 degrees from aft) does not converge: the
+    result is wrong and has the residual line; give `engine="reference"` for such a case.
 
-    Refused (`InvalidDefinition`): a `vessel`, a `mesh` or a `config` of another type, a mesh
-    that was not made for `vessel` (with the site of this call), and a `config.dt_s` that
-    differs from the `dt_s` of the mesh plan (with the site of the config). A mesh of
-    `hs.mesh_unchecked` is accepted.
+    Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
+    `config` of another type, an `engine` that is not `"warp"` or `"reference"`, a `device`
+    with `engine="reference"`, and a mesh that was not made for `vessel`; a `config.dt_s` that
+    differs from the `dt_s` of the mesh plan (with the site of the config). With `"warp"` and
+    no CUDA device, or a `device` that is not one: `NoDevice`, which names `engine="reference"`.
+    A mesh of `hs.mesh_unchecked` is accepted.
     """
-    return Simulator(vessel, mesh, config)
+    return Simulator(vessel, mesh, config, engine=engine, device=device)
 
 
 class Simulator:
-    """A vessel, its mesh and a configuration that run cases. Make it with `hs.build`.
+    """A vessel, its mesh and a configuration that run cases on an engine. Make it with
+    `hs.build`.
 
     `id` is the identity of `document()`: the documents of the vessel, the mesh plan and the
-    configuration, and the engine. `layout` holds the flat arrays of the lifting parts.
+    configuration, and the engine (its name in `ENGINES`; the device name is not in it, so two
+    GPUs give the same identity). `layout` holds the flat arrays of the lifting parts. `engine`
+    is `"warp"` or `"reference"`; `fp32_difference` is the difference of the test solve of a GPU
+    build (None with the engine `"reference"`).
     """
 
-    def __init__(self, vessel: Vessel[Any], mesh: Mesh, config: Config) -> None:
+    def __init__(self, vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: str = "warp",
+                 device: str | None = None) -> None:
         site = caller_site()
         check_type("build", "vessel", vessel, Vessel, site)
         check_type("build", "mesh", mesh, Mesh, site)
         check_type("build", "config", config, Config, site)
+        if not isinstance(engine, str) or engine not in ENGINES:
+            raise refused(
+                "build",
+                f'engine={engine!r} is not an engine; give "warp" (the GPU, the default) or '
+                '"reference" (the fp64 NumPy reference on the host)',
+                site,
+                field="engine",
+                value=engine,
+            )
+        if device is not None and (engine == "reference" or not isinstance(device, str)):
+            raise refused(
+                "build",
+                f'device={device!r} is the name of a CUDA device for engine="warp"; give a '
+                'device name with engine="warp", or no device',
+                site,
+                field="device",
+                value=device,
+            )
         if mesh.vessel_id != vessel.id:
             raise refused(
                 "build",
@@ -279,9 +330,10 @@ class Simulator:
         self._vessel = vessel
         self._mesh = mesh
         self._config = config
+        self._engine_name = engine
         self._layout = layout(vessel, mesh)
         lay = self._layout
-        self._span_m = largest_span_m(lay)
+        span_m = largest_span_m(lay)
         self._junction_health = junction_without_core(mesh, config)
         # The limits of a servo bound its angle only: a joint or a flap that another signal of
         # the servo drives (for example `servo.rate`) has no limits to check.
@@ -290,6 +342,32 @@ class Simulator:
             owner = vessel.part(signal.part) if signal.part in vessel.part_names() else None
             if isinstance(owner, Servo) and signal == owner.angle:
                 self._limits[signal] = owner.limits_rad
+        model = config.model
+        wake_length = (
+            model.wake_length_m
+            if model.wake_length_m is not None
+            else default_wake_length_m(lay)
+        )
+        settings = FlowSettings(
+            dt_s=config.dt_s,
+            te_fraction=model.te_fraction,
+            wake_length_m=wake_length,
+            density_kgm3=config.density_kgm3,
+            wake_core=model.wake_core,
+        )
+        # The engine module uses `captive_solve` of this module, so it is imported here.
+        from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
+
+        self._engine: ReferenceEngine | WarpEngine
+        if engine == "reference":
+            self._engine = ReferenceEngine(lay, config, settings, span_m)
+        else:
+            try:
+                self._engine = WarpEngine(lay, config, mesh.plan, settings, span_m, device)
+            except NoDevice as error:
+                raise NoDevice(
+                    f"build: {error.message}, declared at {site}", data={**error.data, "site": site}
+                ) from None
         self._id = _identity(self.document())
 
     @property
@@ -302,15 +380,29 @@ class Simulator:
         """The flat arrays of the lifting parts (`hydrosandbox.solver.layout`)."""
         return self._layout
 
+    @property
+    def engine(self) -> str:
+        """The engine of the cases: `"warp"` (the GPU) or `"reference"` (`ENGINES`)."""
+        return self._engine_name
+
+    @property
+    def fp32_difference(self) -> float | None:
+        """The test solve of a GPU build (design 19.27, decision 14): one captive case at the
+        reference speed of the mesh plan, straight ahead, zero angles, on the two engines; the
+        largest difference of the circulation over its largest value. None with the engine
+        `"reference"`. Not in `document()`."""
+        return self._engine.fp32_difference
+
     def document(self) -> dict[str, Any]:
         """`type`, the documents of the vessel, the mesh plan and the configuration, and the
-        engine. `hs.compare` of two documents says what changed between two builds."""
+        engine (`ENGINES`). `hs.compare` of two documents says what changed between two
+        builds."""
         return {
             "type": "Simulator",
             "vessel": _document_of(self._vessel),
             "mesh_plan": _document_of(self._mesh.plan),
             "config": _document_of(self._config),
-            "engine": ENGINE,
+            "engine": ENGINES[self._engine_name],
         }
 
     def captive(self, case: Captive | Mapping[Quantity, float]) -> Result:
@@ -318,43 +410,27 @@ class Simulator:
         `Captive` case with no angles. A rotation rate gives the health line
         `"captive: rotation rate with a straight wake"`, and `wake_core` 0 with a junction the line
         of `junction_without_core`. There is no health line from the force check (design 19.21;
-        `force_check_differences` is a diagnostic for the record only)."""
+        `force_check_differences` is a diagnostic for the record only). On the GPU engine a
+        flow from behind the craft (a wake direction more than about 90 degrees from aft) does
+        not converge: the result is wrong and has the residual line; give `engine="reference"`
+        to `hs.build` for such a case."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
         self._check_angles(
             {signal: np.array([value]) for signal, value in angles.items()}, case.declared_at
         )
-        start = time.perf_counter()
-        lay = self._layout
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
-        geometry, gamma, wake, out, junction = captive_solve(
-            lay, self._config, nu, angles, self._span_m
-        )
-        elapsed = time.perf_counter() - start
-        health = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
-        health += self._junction_health
-        return Result(
-            time_s=None,
-            total_wrench_body=out.total_wrench,
-            _part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
-            health=health,
-            step_time_s=elapsed,
-            made_by=self._made_by(case),
-            fields=self._fields(
-                geometry, gamma, wake.corners, gamma[lay.te_ring], junction.patch_corners,
-                gamma[lay.te_ring[junction.patch_strip]],
-            ),
-        )
+        lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
+        return self._result(case, self._engine.captive(nu, angles), lines)
 
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;
         a march that stops on a fault gives the steps before it (`time_s` is then shorter than
         the case) and the fault line. With `wake_core` 0 and a junction the line of
-        `junction_without_core` comes last."""
+        `junction_without_core` comes after the lines of the march."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
-        config, lay = self._config, self._layout
-        dt_s = config.dt_s
+        dt_s = self._config.dt_s
         # `+ 1e-9`: a quotient just below an integer in floating point (0.29 / 0.0025 gives
         # 115.99999999999999) must count that step. The round-off of the quotient is of the
         # order 1e-16 of its value, far below 1e-9 for any step count of a run, and a true
@@ -368,41 +444,28 @@ class Simulator:
         angles = tuple(
             {signal: float(value[n]) for signal, value in values.items()} for n in range(steps)
         )
-        gust = None
+        shift = None
         if case.gust is not None:
             # The body origin in the water axes: the trapezoid sum of the body velocity (no
             # rotation, so the body axes stay the water axes).
             shift = np.concatenate(
                 (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
             )
-            gust = partial(_gust_velocity, case.gust.velocity_ms, shift, dt_s)
-        model = config.model
-        wake_length = (
-            model.wake_length_m
-            if model.wake_length_m is not None
-            else default_wake_length_m(lay)
-        )
-        start = time.perf_counter()
-        settings = FlowSettings(
-            dt_s=dt_s,
-            te_fraction=model.te_fraction,
-            wake_length_m=wake_length,
-            density_kgm3=config.density_kgm3,
-            wake_core=model.wake_core,
-        )
-        out = march(lay, MarchInput(nu, angles, gust), settings)
-        done = len(out.time_s)
-        elapsed = (time.perf_counter() - start) / max(done, 1)
-        gamma = out.gamma[-1] if done else np.zeros(len(lay.ring_part))
+        return self._result(case, self._engine.prescribed(nu, angles, case.gust, shift), ())
+
+    def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...]
+                ) -> Result:
+        """The `Result` of `case` from the values `run` of the engine. The health: the lines
+        of the engine, `lines` of the case, the line of `junction_without_core`, and the line of
+        the test solve of the build (`FP32_LINE`) last."""
         return Result(
-            time_s=out.time_s,
-            total_wrench_body=out.part_wrench.sum(axis=1),
-            _part_loads=self._part_loads(out.part_wrench, out.strip_force_n),
-            health=out.health + self._junction_health,
-            step_time_s=elapsed,
+            time_s=run.time_s,
+            total_wrench_body=run.part_wrench.sum(axis=-2),
+            _part_loads=self._part_loads(run.part_wrench, run.strip_force_n),
+            health=run.health + lines + self._junction_health + self._engine.health,
+            step_time_s=run.step_time_s,
             made_by=self._made_by(case),
-            fields=self._fields(out.geometry, gamma, out.wake_corners, out.wake_gamma,
-                                out.patch_corners, out.patch_gamma),
+            fields=self._fields(run),
         )
 
     def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -490,41 +553,20 @@ class Simulator:
             "mesh_plan": self._mesh.plan.id,
             "config": _identity(_document_of(self._config)),
             "case": _identity(_document_of(case)),
-            "engine": ENGINE,
+            "engine": ENGINES[self._engine_name],
             "version": __version__,
         }
 
-    def _fields(
-        self,
-        geometry: Geometry,
-        gamma: NDArray[np.float64],
-        wake_corners: NDArray[np.float64],
-        wake_gamma: NDArray[np.float64],
-        patch_corners: NDArray[np.float64],
-        patch_gamma: NDArray[np.float64],
-    ) -> Fields:
-        """The fields of a result: the wake rings, then the patch triangles of the junctions
-        (`patch_corners` (P, 4, 3), `patch_gamma` (P,); design 19.23, rule E; P may be 0)."""
+    def _fields(self, run: EngineRun) -> Fields:
+        """The fields of a result: the rings, then the wake rings and the patch triangles of the
+        junctions after them (`patch_corners` (P, 4, 3), `patch_gamma` (P,); design 19.23, rule
+        E; P may be 0). The same form on the two engines (design 19.27, decision 15)."""
         lay = self._layout
-        wake_corners = np.concatenate((wake_corners, patch_corners))
-        wake_gamma = np.concatenate((wake_gamma, patch_gamma))
         return Fields(
-            corners=geometry.corners,
-            gamma=gamma,
+            corners=run.corners,
+            gamma=run.gamma,
             ring_part=lay.ring_part,
             part_names=lay.part_names,
-            wake_corners=wake_corners,
-            wake_gamma=wake_gamma,
+            wake_corners=np.concatenate((run.wake_corners, run.patch_corners)),
+            wake_gamma=np.concatenate((run.wake_gamma, run.patch_gamma)),
         )
-
-
-def _gust_velocity(
-    velocity_ms: Callable[[NDArray[np.float64]], NDArray[np.float64]],
-    shift: NDArray[np.float64],
-    dt_s: float,
-    points: NDArray[np.float64],
-    time_s: float,
-) -> NDArray[np.float64]:
-    """The gust at the body points `points` (P, 3) at the step time `time_s`: the water velocity
-    at the points moved by the position of the body origin in the water axes at that step."""
-    return velocity_ms(points + shift[round(time_s / dt_s)])

@@ -35,7 +35,7 @@ def body_onset(nu: wp.array(dtype=wp.float32), point: wp.vec3) -> wp.vec3:
 
 @wp.func
 def gust_velocity(gust: wp.array(dtype=wp.float32), point: wp.vec3) -> wp.vec3:
-    """The twin of `sim.simulator._gust_velocity` with `SineGust.velocity_ms` at the body point
+    """The twin of `sim.engines.gust_velocity` with `SineGust.velocity_ms` at the body point
     `point`: `amplitude * cos(wave . point + phase)` (`geometry.GUST_VALUES`: the phase holds
     `wave . shift + phase_rad`, made on the host in fp64); 0 when the gust is off."""
     velocity = wp.vec3(0.0)

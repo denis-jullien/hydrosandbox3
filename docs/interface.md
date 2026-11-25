@@ -132,9 +132,11 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property speed: Signal`
   - `property command: Control`
 - `class Signal(part: str, name: str, unit: str | None = None)`
-- `class Simulator(vessel: Vessel[Any], mesh: Mesh, config: Config)`
+- `class Simulator(vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: str = 'warp', device: str | None = None)`
   - `property id: str`
   - `property layout: Layout`
+  - `property engine: str`
+  - `property fp32_difference: float | None`
   - `def document(self) -> dict[str, Any]`
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
   - `def prescribed(self, case: Prescribed) -> Result`
@@ -166,7 +168,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def part(self, name: str) -> Part`
   - `def resolve(self, text: str) -> Handle`
 - `__version__`: str, `'0.1.0'`
-- `def build(vessel: Vessel[Any], mesh: Mesh, config: Config) -> Simulator`
+- `def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: str = 'warp', device: str | None = None) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
 - `def compare(old: object, new: object) -> list[str]`
 - `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None, import_report: ImportReport | None = None) -> Description`

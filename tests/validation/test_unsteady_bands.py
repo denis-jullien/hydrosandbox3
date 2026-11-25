@@ -94,7 +94,7 @@ def _run(case: hs.Prescribed) -> tuple[NDArray[np.float64], NDArray[np.float64]]
     vessel, plan = _stand_in()
     config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
                        model=hs.Lattice(te_fraction=0.2, wake_length_m=75.0 * CHORD_M))
-    result = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config).prescribed(case)
+    result = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config, engine="reference").prescribed(case)
     assert result.time_s is not None and len(result.time_s) == _steps(case.duration_s), (
         result.health)
     return result.time_s, result.total_wrench_body

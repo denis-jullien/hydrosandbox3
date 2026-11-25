@@ -1,0 +1,261 @@
+# tests/sim/test_engine.py
+"""The public engine argument of `hs.build` (design 19.27, decisions 1, 2, 14 and 15; task 9 of
+plan 2026-11-24-stage2b-warp-engine): the GPU engine `"warp"` is the default, `"reference"` is
+the fp64 oracle, and a result has the same form on the two engines.
+
+The tests that run the GPU engine have the marker `gpu`: with no CUDA device they fail, they do
+not skip (decision 13)."""
+
+import os
+import subprocess
+import sys
+from functools import cache
+from typing import Any
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.sim import engines, simulator
+from hydrosandbox.solver.device import runtime
+from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
+
+FL = hs.flight
+
+BUILD_BOAT = (
+    "vessel = hs.reference_boat()\n"
+    "plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, "
+    "speed_range_ms=(4.0, 10.0))\n"
+    "mesh = hs.mesh(vessel, plan)\n"
+    "config = hs.Config(dt_s=0.005)\n"
+)
+"""The reference boat of the tests, as code for a subprocess."""
+
+
+@pytest.fixture(scope="session")
+def gpu() -> Any:
+    """The device `"cuda:0"` of Warp (`runtime.start(None)`); no skip with no device (design
+    19.27, decision 13)."""
+    return runtime.start(None)
+
+
+@cache
+def _boat():
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    return vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005)
+
+
+@cache
+def _device_boat() -> hs.Simulator:
+    vessel, mesh, config = _boat()
+    return hs.build(vessel, mesh, config)
+
+
+@cache
+def _reference_boat() -> hs.Simulator:
+    vessel, mesh, config = _boat()
+    return hs.build(vessel, mesh, config, engine="reference")
+
+
+@pytest.mark.gpu
+def test_the_default_engine_is_the_gpu(gpu):
+    sim = _device_boat()
+    assert sim.engine == "warp" and sim.document()["engine"] == "warp-fp32"
+    out = sim.captive({FL.surge: 6.0, FL.heave: 0.2})
+    assert out.made_by["engine"] == "warp-fp32"
+    run = sim.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.02))
+    assert run.made_by["engine"] == "warp-fp32"
+    assert out.step_time_s > 0.0 and run.step_time_s > 0.0
+
+
+def test_the_reference_engine_is_the_oracle():
+    sim = _reference_boat()
+    assert sim.engine == "reference" and sim.fp32_difference is None
+    assert sim.document()["engine"] == "reference-numpy"
+    assert sim.captive({FL.surge: 6.0}).made_by["engine"] == "reference-numpy"
+    assert simulator.ENGINES == {"warp": "warp-fp32", "reference": "reference-numpy"}
+
+
+@pytest.mark.gpu
+def test_the_two_engines_have_two_identities(gpu):
+    vessel, mesh, config = _boat()
+    device, reference = _device_boat(), _reference_boat()
+    assert device.id != reference.id
+    assert "engine" in " ".join(hs.compare(reference.document(), device.document()))
+    # The device name is not in the document: two GPUs give the same identity.
+    named = hs.build(vessel, mesh, config, device="cuda:0")
+    assert named.id == device.id and named.document() == device.document()
+    assert "cuda" not in str(device.document())
+    # `fp32_difference` is not in the document (a document gives the same identity each run).
+    assert "fp32" not in str(device.document()).replace("warp-fp32", "")
+
+
+def test_an_unknown_engine_is_refused():
+    vessel, mesh, config = _boat()
+    with pytest.raises(hs.InvalidDefinition) as error:
+        hs.build(vessel, mesh, config, engine="numpy")  # the engine call of this test
+    message = error.value.message
+    assert "'numpy'" in message and '"warp"' in message and '"reference"' in message
+    assert error.value.data["field"] == "engine" and error.value.data["value"] == "numpy"
+    assert str(error.value.data["site"]).startswith(f"{__file__}:")
+
+
+def test_a_device_with_the_reference_engine_is_refused():
+    vessel, mesh, config = _boat()
+    with pytest.raises(hs.InvalidDefinition) as error:
+        hs.build(vessel, mesh, config, engine="reference", device="cuda:0")
+    assert "device" in error.value.message and 'engine="warp"' in error.value.message
+    assert error.value.data["field"] == "device"
+    assert str(error.value.data["site"]).startswith(f"{__file__}:")
+
+
+@pytest.mark.gpu
+def test_a_device_that_is_not_a_cuda_device_names_the_reference_engine_and_the_site(gpu):
+    vessel, mesh, config = _boat()
+    with pytest.raises(hs.NoDevice) as error:
+        hs.build(vessel, mesh, config, device="cpu")
+    assert 'engine="reference"' in error.value.message
+    assert error.value.data["device"] == "cpu"
+    assert str(error.value.data["site"]).startswith(f"{__file__}:")
+    assert f"{__file__}:" in error.value.message
+
+
+def _same_form(device: hs.Result, reference: hs.Result, vessel) -> None:
+    """The arrays of the two results have the same shapes, their health is the same and their
+    loads are within `RUN_BAND`. The wake fields can differ by one row at the end of the wake
+    (an fp32 cut of a row at `wake_length_m`, carried item 4): the count of wake rings may
+    differ by the strips of one row."""
+    if reference.time_s is None:
+        assert device.time_s is None
+    else:
+        assert device.time_s is not None
+        np.testing.assert_array_equal(device.time_s, reference.time_s)
+    assert device.total_wrench_body.shape == reference.total_wrench_body.shape
+    assert device.health == reference.health
+    forces, moments = [], []
+    for part in vessel.lifting_parts():
+        a, b = device.loads.of(part), reference.loads.of(part)
+        assert a.wrench_body.shape == b.wrench_body.shape
+        assert a.strip_force_n.shape == b.strip_force_n.shape
+        forces.append((a.wrench_body[..., :3], b.wrench_body[..., :3]))
+        moments.append((a.wrench_body[..., 3:], b.wrench_body[..., 3:]))
+    for pairs in (forces, moments):
+        scale = max(float(np.linalg.norm(b, axis=-1).max()) for _, b in pairs)
+        error = max(float(np.abs(a - b).max()) for a, b in pairs) / scale
+        assert error <= RUN_BAND, error
+    f, g = device.fields, reference.fields
+    assert f.corners.shape == g.corners.shape and f.gamma.shape == g.gamma.shape
+    assert np.array_equal(f.ring_part, g.ring_part) and f.part_names == g.part_names
+    strips = len(_reference_boat().layout.te_ring)
+    assert abs(len(f.wake_gamma) - len(g.wake_gamma)) in (0, strips)
+    assert f.wake_corners.shape[1:] == g.wake_corners.shape[1:] == (4, 3)
+    assert len(f.wake_corners) == len(f.wake_gamma)
+
+
+@pytest.mark.gpu
+def test_a_result_has_the_same_form_on_the_two_engines(gpu):
+    vessel, _, _ = _boat()
+    p = vessel.parts
+    case = hs.Prescribed(
+        {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0), FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
+        {p.flap_port.angle: hs.Sine(0.0, 0.1, 5.0)},
+        duration_s=39 * 0.005,
+        gust=hs.SineGust(amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0),
+                         phase_rad=0.5),
+    )
+    device, reference = _device_boat().prescribed(case), _reference_boat().prescribed(case)
+    assert device.time_s is not None and len(device.time_s) == 40
+    _same_form(device, reference, vessel)
+    captive = hs.Captive({FL.surge: 6.0, FL.sway: 0.5, FL.heave: 0.2},
+                         {p.flap_port.angle: 0.05, p.rake.angle: 0.02})
+    _same_form(_device_boat().captive(captive), _reference_boat().captive(captive), vessel)
+
+
+@pytest.mark.gpu
+def test_the_simulator_gives_its_health_lines_on_the_gpu_engine(gpu):
+    # Carried item 3: the rotation line of a captive case and the junction line of `wake_core` 0
+    # come from the simulator on the two engines, after the lines of the engine.
+    vessel, mesh, _ = _boat()
+    turn = {FL.surge: 6.0, FL.sway: 0.5, FL.yaw_rate: 0.1}
+    assert _device_boat().captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,)
+    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    line = simulator.junction_without_core(mesh, no_core)
+    assert len(line) == 1
+    plain = hs.build(vessel, mesh, no_core)
+    assert plain.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE, *line)
+    assert plain.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.02)).health == line
+
+
+@pytest.mark.gpu
+def test_the_build_reports_the_fp32_difference(gpu):
+    difference = _device_boat().fp32_difference
+    assert difference is not None and 0.0 < difference <= KERNEL_BAND
+    assert _device_boat().captive({FL.surge: 6.0}).health == ()
+
+
+@pytest.mark.gpu
+def test_an_fp32_difference_above_the_band_gives_a_last_health_line(gpu, monkeypatch):
+    # Decision 14: above `KERNEL_BAND` each result of the simulator gets `FP32_LINE` last. The
+    # difference is made large by a test value of `band_error`.
+    from hydrosandbox.solver.device import compare
+
+    monkeypatch.setattr(compare, "band_error", lambda device, reference: 3e-4)
+    vessel, mesh, _ = _boat()
+    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    sim = hs.build(vessel, mesh, no_core)
+    assert sim.fp32_difference == 3e-4
+    fp32 = simulator.FP32_LINE.format(value=3e-4)
+    assert fp32 == "fp32 test solve differs from fp64 by 3.0e-04 (above 2e-05)"
+    junction = simulator.junction_without_core(mesh, no_core)
+    turn = {FL.surge: 6.0, FL.yaw_rate: 0.1}
+    assert sim.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE, *junction, fp32)
+    run = sim.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.01))
+    assert run.health == (*junction, fp32)
+
+
+def test_the_reference_engine_runs_the_reference_functions(monkeypatch):
+    # The reference path calls `captive_solve` and `march`; the GPU path does not (it has its
+    # own test above). A spy counts the calls.
+    seen = []
+    real_solve, real_march = engines.captive_solve, engines.march
+
+    def solve(*args, **kwargs):
+        seen.append("captive_solve")
+        return real_solve(*args, **kwargs)
+
+    def march(*args, **kwargs):
+        seen.append("march")
+        return real_march(*args, **kwargs)
+
+    monkeypatch.setattr(engines, "captive_solve", solve)
+    monkeypatch.setattr(engines, "march", march)
+    sim = _reference_boat()
+    sim.captive({FL.surge: 6.0})
+    sim.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.005))
+    assert seen == ["captive_solve", "march"]
+
+
+def test_with_no_cuda_device_the_default_build_names_the_reference_engine():
+    # Review focus 5 (design 19.27, decision 2): with the device hidden, the default build raises
+    # `NoDevice` that names `engine="reference"` and the site of the call; the reference engine,
+    # `hs.describe` and `hs.mesh` work.
+    code = ("import sys\n"
+            "import hydrosandbox as hs\n" + BUILD_BOAT +
+            "try:\n"
+            "    hs.build(vessel, mesh, config)\n"
+            "except hs.NoDevice as error:\n"
+            "    assert 'engine=\"reference\"' in str(error), str(error)\n"
+            "    assert error.data['cuda_devices'] == [], error.data\n"
+            "    assert error.data['site'].startswith('<string>:'), error.data\n"
+            "else:\n"
+            "    raise SystemExit(1)\n"
+            "sim = hs.build(vessel, mesh, config, engine='reference')\n"
+            "assert sim.captive({hs.flight.surge: 6.0}).total_wrench_body[2] < 0.0\n"
+            "print(str(hs.describe(vessel, plan))[:10])\n")
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="")
+    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                          check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip()
