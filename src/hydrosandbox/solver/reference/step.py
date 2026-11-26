@@ -13,7 +13,8 @@ One step has seven phases, in this order (the phase table of `reference/__init__
    corners of the trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule
    D); the wake geometry at the junctions comes from them (`junction.junction_wake`, design
    19.23 rule E); a new wake row is made from the start corners `JunctionWake.lead` (`katz1991`
-   Eq. 13.142); rows that are too far are dropped.
+   Eq. 13.142); rows that are too far are dropped, and the last live row is cut at
+   `wake_length_m` (`cut_last_row`, design 19.33).
 3. `assemble`: the influence matrix of the bound rings with the new aft corners (`katz1991` Eq.
    13.143a), with the patch triangles of the junctions (`kernels.add_patch`), and its inverse.
    Used again while the joint angles, the aft corners and `wake_core` do not change (the core
@@ -166,7 +167,9 @@ class FlowSettings:
       corners of the trailing-edge rings are put, on the node line (design 19.23 rule D,
       `aft_corners`); the size is `katz1991` §13.12 (0.2 to 0.3), the direction has no source.
     - `wake_length_m`: a wake row is dropped when all its leading points are farther than
-      `wake_length_m` from their trailing-edge nodes; the rows behind it are dropped too.
+      `wake_length_m` from their trailing-edge nodes; the rows behind it are dropped too. Then
+      the last live row is cut: the wake ends at `wake_length_m` on its nearest line
+      (`cut_last_row`, design 19.33).
     - `density_kgm3`: the density of the water.
     - `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
       size of its wake element (design 19.15; `kernels.march_wake_core`), the core of the patch
@@ -477,6 +480,55 @@ def aft_corners(
     return nodes + te_fraction * along[..., None] * t
 
 
+def cut_fraction(
+    last_row: NDArray[np.float64], te_nodes: NDArray[np.float64], wake_length_m: float
+) -> float:
+    """The cut fraction `t` of the last live wake row (design 19.33): `last_row` (S, 4, 3),
+    `te_nodes` (S, 2, 3).
+
+    For strip `s` and side `g` (side 0: corners 0 and 3; side 1: corners 1 and 2): `p` is the
+    leading node minus `te_nodes[s, g]`, `q` the aft node minus it, `d = q - p`, `L =
+    wake_length_m`. The fraction `f(s, g)` is 1 when `|q| <= L`, 0 when `|p| > L`, else the
+    root in [0, 1] of `|p + f d| = L`, in the form with no cancellation. `t` is the largest
+    `f(s, g)`: the line that is nearest to its trailing edge gives it. The place of the cut
+    inside a row, the nearest line and the one fraction for the row have no source. The cut of
+    the wake at a distance is of design 9.3 (`alvarez2024a` §IV.A) and `shaler2023` §2.1."""
+    lead = last_row[:, [0, 1]] - te_nodes
+    aft = last_row[:, [3, 2]] - te_nodes
+    d = aft - lead
+    a = np.sum(d * d, axis=-1)
+    b = 2.0 * np.sum(lead * d, axis=-1)
+    c = np.sum(lead * lead, axis=-1) - wake_length_m * wake_length_m
+    denominator = b + np.sqrt(np.maximum(b * b - 4.0 * a * c, 0.0))
+    positive = denominator > 0.0
+    root = np.clip(-2.0 * c / np.where(positive, denominator, 1.0), 0.0, 1.0)
+    root = np.where(positive, root, 0.0)
+    fraction = np.where(np.linalg.norm(aft, axis=-1) <= wake_length_m, 1.0,
+                        np.where(np.linalg.norm(lead, axis=-1) > wake_length_m, 0.0, root))
+    return float(fraction.max())
+
+
+def cut_last_row(
+    wake_rows: NDArray[np.float64], te_nodes: NDArray[np.float64], wake_length_m: float
+) -> NDArray[np.float64]:
+    """The wake rows (K, S, 4, 3) with the last live row cut at `wake_length_m` (design 19.33).
+
+    With `t = cut_fraction(...)`: when K is 0 or `t` is 1, the result is `wake_rows` itself.
+    Else it is a new array: each aft corner (2 and 3) of row K - 1 is `lead + t * (aft -
+    lead)`, with one `t` for the row. So two lines with equal bits keep equal bits. Each other
+    row keeps its bits. The wake then ends at `wake_length_m` on its nearest line."""
+    if len(wake_rows) == 0:
+        return wake_rows
+    fraction = cut_fraction(wake_rows[-1], te_nodes, wake_length_m)
+    if fraction >= 1.0:
+        return wake_rows
+    cut = wake_rows.copy()
+    last = cut[-1]
+    last[:, 3] = last[:, 0] + fraction * (last[:, 3] - last[:, 0])
+    last[:, 2] = last[:, 1] + fraction * (last[:, 2] - last[:, 1])
+    return cut
+
+
 def march_wake(
     layout: Layout,
     settings: FlowSettings,
@@ -486,8 +538,8 @@ def march_wake(
 ) -> WakePhase:
     """Phase `wake_advance` of a march step (module docstring): the wake of `state` moved by one
     step of `nu`, the aft corners of `moved` and the junction wake, a new row when the step
-    sheds one, the cut at `settings.wake_length_m`, the core radii and the `StepWake`. Makes new
-    arrays; `state` does not change.
+    sheds one, the cut at `settings.wake_length_m` (the rows, then the last live row), the core
+    radii and the `StepWake`. Makes new arrays; `state` does not change.
 
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
     made, and `junction.junction_wake` is made with these aft corners, so at a junction the patch
@@ -527,6 +579,7 @@ def march_wake(
             health.append(f"no wake, wake_length_m={settings.wake_length_m:g} m is shorter than "
                           "one wake row (said once for a run)")
         wake_rows, wake_row_gamma = wake_rows[: far[0]], wake_row_gamma[: far[0]]
+    wake_rows = cut_last_row(wake_rows, moved.te_nodes, settings.wake_length_m)
     # The wake core: the radii of the rows of this step; wake ring w is of strip w % S.
     factor = settings.wake_core
     wake_core_m = wake_part = patch_core_m = patch_part = None
