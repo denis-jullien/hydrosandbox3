@@ -18,7 +18,7 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 `Lattice.free_wake_m` is a number, `null` (None) or the text `"inf"` (`math.inf`; JSON has no
 infinity). A configuration document with no `free_wake_m` (written before design 19.31) reads
-as the default 0: the free wake.
+as None: no wake node moves, the behaviour of before the field (`_ABSENT`).
 
 `declared_at` is written. `from_document` gives it back to each record; a record with no
 `declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
@@ -27,9 +27,11 @@ The document rule (so that a field added later breaks no saved file and changes 
 
 - `to_document` writes every field: a file says all it knows.
 - On read, a field that has a default in its record is optional; a missing one takes the
-  default. A field with no default is required (`MissingKeys`). An unknown field is refused.
-- `identity` does not read a field that is at its default value. `compare` gives no line for a
-  field that is missing on one side and at its default value on the other.
+  default, or the value of `_ABSENT` when the field is in that table.
+  A field with no default is required (`MissingKeys`). An unknown field is refused.
+- `identity` does not read a field that is at its default value (for a field of `_ABSENT`: at
+  the value of that table). `compare` gives no line for a field that is missing on one side and
+  at that value on the other.
 
 Paths name a place in a document: `parts[body].mass_kg`. A list of records that each have a
 different `name` is indexed by the name; a list of joints by the frame name; the plans of a
@@ -66,11 +68,17 @@ FORMAT_VERSION = 1
 binding document, a configuration document and a case document that this version writes and
 reads. A change of the default value of a record field needs a new format: a document without
 the field, and the identity of each document with the field at its default, then mean another
-value. An exception: `Lattice.free_wake_m` came in with the default 0.0 (the free wake; before,
-no wake node moved, as None now) and kept format 1, so a document with no field and the
-identity of a default configuration now mean the free wake. This is a decision of the plan of
-design 19.31 that waits for Denis. `Lattice.wake_core` came in the same way (commit 8b47c13:
-a document with no field reads as 1.0, the core, in format 1)."""
+value. A new field keeps the format when a document with no field means the behaviour of before
+the field (`_ABSENT`). `Lattice.free_wake_m`: None. Its default is 0.0 (the free wake), so the
+identity of a default configuration is a new one. `Lattice.wake_core` came in with a default
+that is not the behaviour of before (commit 8b47c13: a document with no field reads as 1.0, the
+core, in format 1). This stays as it is. Its question is open and waits for Denis."""
+
+_ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({("Lattice", "free_wake_m"): None})
+"""The value that a document with no such field means: the behaviour of before the field. The
+key is the record type and the field. `from_document` gives this value to a missing field, and
+`identity` and `compare` leave a field out when it has this value (in place of the dataclass
+default)."""
 
 _INF = "inf"
 """`Lattice.free_wake_m` `math.inf` in a document (JSON has no infinity)."""
@@ -250,6 +258,9 @@ def _decode(doc: object, path: str) -> Any:
     _keys(record, path, required, optional)
     given = [item.name for item in fields if item.name in record]
     values = {name: _plain(record[name], _child(path, name)) for name in given}
+    for (type_name, name), absent in _ABSENT.items():
+        if type_name == kind and name not in record:
+            values[name] = absent
     if cls is Lattice and values.get("free_wake_m") == _INF:
         values["free_wake_m"] = math.inf
     if _SITE in names:
@@ -516,17 +527,38 @@ def _number(value: float) -> str:
     return str(int(rounded)) if rounded.is_integer() else text
 
 
+def _before(value: Any) -> Any:
+    """`value` (plain data) with each field of `_ABSENT` set to its value in a record. The
+    default of a field that holds a record is read this way: the default `Config.model` is the
+    behaviour of before the field, so a configuration with `free_wake_m=None` keeps its identity
+    and a default configuration (the free wake) does not."""
+    if isinstance(value, list):
+        return [_before(item) for item in cast(list[Any], value)]
+    if isinstance(value, Mapping):
+        record = {key: _before(item) for key, item in cast(Mapping[str, Any], value).items()}
+        for (type_name, name), absent in _ABSENT.items():
+            if record.get("type") == type_name and name in record:
+                record[name] = absent
+        return record
+    return value
+
+
 def _default_texts(kind: object) -> Mapping[str, str]:
     """The canonical text of the default of each field of the record type `kind` that has a
-    plain default (not `declared_at`); empty for a type that is not a record."""
+    plain default (not `declared_at`); for a field of `_ABSENT`, the text of that value. Empty
+    for a type that is not a record."""
     cls = _RECORDS.get(kind) if isinstance(kind, str) else None
     if cls is None:
         return {}
-    return {
-        item.name: _canonical(_value(item.default))
+    texts = {
+        item.name: _canonical(_before(_value(item.default)))
         for item in dataclasses.fields(cls)
         if item.name != _SITE and item.default is not dataclasses.MISSING
     }
+    for (type_name, name), absent in _ABSENT.items():
+        if type_name == kind:
+            texts[name] = _canonical(_value(absent))
+    return texts
 
 
 def _canonical(value: object) -> str:
@@ -562,8 +594,9 @@ def identity(doc: Mapping[str, Any]) -> str:
 
     The canonical text has the keys sorted and each float with 9 significant digits; a float
     with an integer value is the integer. `declared_at` (at all depths), the top-level `format`
-    and each record field at its default value are not part of it. So a document without an
-    optional field and the same document with the field at its default have one identity.
+    and each record field at its default value are not part of it (for a field of `_ABSENT`: the
+    value of that table, None for `free_wake_m`). So a document without an optional field and the
+    same document with the field at that value have one identity.
     """
     body = {key: value for key, value in doc.items() if key != "format"}
     return hashlib.sha256(_canonical(body).encode()).hexdigest()[:16]

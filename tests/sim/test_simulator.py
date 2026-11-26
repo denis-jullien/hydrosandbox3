@@ -433,10 +433,22 @@ def test_free_wake_m_goes_through_a_document(value):
     assert hs.from_document(json.loads(text)) == config
 
 
-def test_a_document_with_no_free_wake_m_reads_as_the_default():
+def test_a_document_with_no_free_wake_m_reads_as_none():
+    # No field means the behaviour of before the field: no wake node moves (`_ABSENT`).
     doc = hs.to_document(hs.Config(dt_s=0.005))
     del doc["model"]["free_wake_m"]
-    assert hs.from_document(doc).model.free_wake_m == 0.0
+    assert hs.from_document(doc).model.free_wake_m is None
+
+
+def test_the_identity_leaves_out_free_wake_m_when_it_is_none():
+    config_none = hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=None))
+    doc = hs.to_document(config_none)
+    assert doc["model"]["free_wake_m"] is None
+    bare = hs.to_document(config_none)
+    del bare["model"]["free_wake_m"]
+    assert hs.identity(doc) == hs.identity(bare)
+    # The identity of a default configuration before design 19.31 (measured before the change).
+    assert hs.identity(doc) == "6a33447ef23a8ee0"
 
 
 def test_free_wake_m_inf_is_the_text_inf_in_a_document():
@@ -457,9 +469,14 @@ def test_two_configurations_that_differ_in_free_wake_m_only_have_different_ident
     fixed = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=None)), engine="reference")
     assert free.id != fixed.id
     assert "free_wake_m" in " ".join(hs.compare(free.document(), fixed.document()))
-    # The identity leaves out a field at its default: the default has the identity of before.
+    # The default is the free wake (0.0): it has its own identity, not the one of None.
     same = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=0.0)), engine="reference")
     assert same.id == free.id
+    assert same.id != fixed.id
+    # A document of None and a document with no field are one configuration: no line.
+    bare = fixed.document()
+    del bare["config"]["model"]["free_wake_m"]
+    assert hs.compare(fixed.document(), bare) == []
 
 
 def test_prescribed_gives_free_wake_m_to_the_march(monkeypatch):
