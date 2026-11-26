@@ -30,17 +30,18 @@ pytestmark = pytest.mark.validation_slow
 
 def test_1_the_largest_downwash_is_within_half_a_degree_of_naca_651_fig_18():
     run, worst = wing_run(), 0.0
+    peak = dict(zip(run.peak[:, 0].tolist(), run.peak[:, 1].tolist()))   # at each data x
     for series in DATA["fig_18"]:                       # five lift coefficients
         worst_of_series = 0.0
         for x, _authors, measured in series["points"]:
             if 0.6 <= x <= 1.6:                         # 29 points
-                model = np.interp(x, run.peak[:, 0], run.peak[:, 1]) / run.cl * series["cl"]
+                model = peak[x] / run.cl * series["cl"]
                 worst = max(worst, abs(model - measured))
                 worst_of_series = max(worst_of_series, abs(model - measured))
                 print(f"test 1: {series['wing'][:9]} C_L {series['cl']:.2f} x {x:.1f}: measured "
                       f"{measured:.2f} model {model:.3f} difference {model - measured:+.3f} deg")
         print(f"test 1: {series['wing'][:9]} C_L {series['cl']:.2f}: worst {worst_of_series:.3f}")
-    assert worst <= 0.5, worst                          # prototype: 0.47
+    assert worst <= 0.5, worst          # prototype 0.47 between stations; 0.479 at each data x
 
 
 def test_2_the_sheet_sinks_at_the_rate_of_naca_651_fig_20():
@@ -59,7 +60,7 @@ def test_2_the_sheet_sinks_at_the_rate_of_naca_651_fig_20():
 
 PER_NODE_REASON = (
     "ruling R5 of plan 2026-11-25-free-ring-wake, waits for Denis: the per-node ratio (central "
-    "differences) is 1.0775 at xi 0.54 c and 1.0521 at 0.79 c; 1.009 to 1.046 from 1.0 to "
+    "differences) is 1.0775 at xi 0.54 c and 1.0521 at 0.79 c; 1.0087 to 1.0425 from 1.0 to "
     "14.5 c; above 1.05 from 14.75 c up to 4.97 at the wake cut at 20 c (the free sheet rolls "
     "up at the cut, design 19.31 rule 3). The values of the design (1.03, 1.01) are interval "
     "ratios: test 3a")

@@ -8,6 +8,9 @@
   "fig_18": [
     {
       "figure": "R651 Fig. 18",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 10 (page 14 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.1",
       "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6, no jet-boundary correction necessary",
       "cl": 1.09,
       "quantity": "largest downwash angle in the plane of symmetry, deg",
@@ -19,6 +22,9 @@
     },
     {
       "figure": "R651 Fig. 18",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 10 (page 14 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.1",
       "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6, no jet-boundary correction necessary",
       "cl": 0.74,
       "quantity": "largest downwash angle in the plane of symmetry, deg",
@@ -30,6 +36,9 @@
     },
     {
       "figure": "R651 Fig. 18",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 10 (page 14 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.1",
       "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6, no jet-boundary correction necessary",
       "cl": 0.25,
       "quantity": "largest downwash angle in the plane of symmetry, deg",
@@ -41,6 +50,9 @@
     },
     {
       "figure": "R651 Fig. 18",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 10 (page 14 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.1",
       "wing": "2- by 12-foot rectangular Clark Y, aspect ratio 6, jet-boundary correction applied",
       "cl": 1.16,
       "quantity": "largest downwash angle in the plane of symmetry, deg",
@@ -52,6 +64,9 @@
     },
     {
       "figure": "R651 Fig. 18",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 10 (page 14 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.1",
       "wing": "2- by 12-foot rectangular Clark Y, aspect ratio 6, jet-boundary correction applied",
       "cl": 0.64,
       "quantity": "largest downwash angle in the plane of symmetry, deg",
@@ -65,6 +80,9 @@
   "fig_20": [
     {
       "figure": "R651 Fig. 20(c)",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 11 (page 15 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.5",
       "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6",
       "cl": 1.09,
       "alpha_deg": 9.2,
@@ -77,6 +95,9 @@
     },
     {
       "figure": "R651 Fig. 20(b)",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 11 (page 15 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.5",
       "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6",
       "cl": 0.74,
       "alpha_deg": 3.2,
@@ -89,6 +110,9 @@
     },
     {
       "figure": "R651 Fig. 20(a)",
+      "report": "NACA Report 651, Silverstein, Katzoff and Bullivant, 1939 (corpus silverstein1939)",
+      "page": "report page 11 (page 15 of the PDF)",
+      "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section A.2.5",
       "wing": "5- by 30-inch rectangular Clark Y, aspect ratio 6",
       "cl": 0.25,
       "alpha_deg": -3.8,
@@ -102,6 +126,9 @@
   ],
   "r648_fig_1": {
     "figure": "R648 Fig. 1, top row, third column",
+    "report": "NACA Report 648, Silverstein and Katzoff, 1939 (corpus silverstein1938)",
+    "page": "report page 3 (page 5 of the PDF)",
+    "reading": "~/claude-scratch/2026-11-25/free-wake-design/naca-data.md, section B.2.1",
     "wing": "rectangular wing with rounded tips, aspect ratio 6, plain; computed by the authors (lifting line, the sheet follows the downwash of the flat sheet)",
     "cl": 1.0,
     "quantity": "displacement h of the centre line of the sheet below its origin at the trailing edge, normal to the relative wind, positive down, for C_L = 1",

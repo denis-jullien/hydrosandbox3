@@ -53,8 +53,10 @@ TRAVEL_CHORDS = 35.0
 CHORDS_IN_A_SEMISPAN = 0.5 * ASPECT_RATIO
 TE_BEHIND_QUARTER_CHORD = 0.75
 """The trailing edge in chords behind the quarter-chord point."""
-STATIONS = (0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 4.5, 6.0)
-"""The stations of the largest downwash, in chords behind the quarter-chord point."""
+STATIONS = tuple(sorted({point[0] for series in DATA["fig_18"] for point in series["points"]}))
+"""The stations of the largest downwash: each x of R651 Fig. 18, in semispans behind the
+quarter-chord point. Test 1 reads the model at these x; it does not interpolate between
+stations."""
 ZETA = np.linspace(-1.5, 1.5, 121)
 """The points of a downwash profile along n, in chords from the level of the trailing edge."""
 
@@ -67,8 +69,8 @@ class WingRun:
     - `sheet` (P, 2): the centre line of the sheet (the node line of the plane of symmetry),
       sorted by x: x in semispans behind the quarter-chord point, h in semispans below the
       trailing edge (along n).
-    - `peak` (8, 2): x in semispans, and the largest downwash angle (deg) on the line along n
-      at this x (`STATIONS`, `ZETA`).
+    - `peak` (len(STATIONS), 2): x in semispans, and the largest downwash angle (deg) on the
+      line along n at this x (`STATIONS`, `ZETA`).
     - `on_sheet` (P,): the downwash angle (deg) at each node of `sheet`.
     - `seconds`: the time of the march.
     """
@@ -121,13 +123,15 @@ def wing_result(force_n: NDArray[np.float64], bound_corners: NDArray[np.float64]
     # The quarter-chord point is the body origin; zeta is measured from the level of the
     # trailing edge along n.
     level = (te_mid @ n_dir) * n_dir
-    peak = [(station / CHORDS_IN_A_SEMISPAN,
-             float(downwash(station * CHORD_M * s_dir + ZETA[:, None] * CHORD_M * n_dir
-                            + level).max()))
+    peak = [(station, float(downwash(station * CHORDS_IN_A_SEMISPAN * CHORD_M * s_dir
+                                     + ZETA[:, None] * CHORD_M * n_dir + level).max()))
             for station in STATIONS]
     on_sheet = downwash(te_mid + (xi[:, None] * s_dir + h[:, None] * n_dir) * CHORD_M)
 
     order = np.argsort(xi)
+    # An approximation of the prototype: x puts the trailing edge 0.75 c (0.25 semispan) behind
+    # the quarter-chord point along the wind. Along the wind it is 0.75 c cos(alpha), 0.2462
+    # semispan at 10 deg. The x of the sheet is thus 0.0038 semispan too large.
     x = (xi + TE_BEHIND_QUARTER_CHORD) / CHORDS_IN_A_SEMISPAN
     sheet = np.stack((x[order], h[order] / CHORDS_IN_A_SEMISPAN), axis=1)
     return WingRun(cl, sheet, np.array(peak), on_sheet[order], seconds)
@@ -148,7 +152,11 @@ def wing_run(chordwise: int = 4) -> WingRun:
                   settings)
     last = step(lay, settings, first.state, StepInput(nu, {}))
     seconds = time.perf_counter() - start
-    assert not first.health and isinstance(last, StepOutput) and not last.health
+    if first.health or not isinstance(last, StepOutput) or last.health:
+        # Not an AssertionError: the strict expected failure of test 3b must not take a bad
+        # march as its own failure.
+        raise RuntimeError(f"the march of the wing is not healthy: {first.health}, "
+                           f"{last.health}")
     return wing_result(np.asarray(last.loads.part_wrench).sum(axis=0)[:3],
                        np.asarray(last.geometry.corners), np.asarray(last.gamma),
                        np.asarray(last.geometry.te_nodes), np.asarray(last.wake.corners),

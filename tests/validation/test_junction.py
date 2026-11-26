@@ -156,7 +156,13 @@ def test_march_end_agrees_with_captive_unequal_chords(shape):
     0.5 m/s at the end of a march of 0.7 s is within 1.5 N of that of the captive solve, both
     from the loads. Prototype (`te_fraction` 0.25): strut ahead -5.80 against -5.59 N and -5.73
     against -5.52 N; strut behind -7.92 against -8.04 N and -8.06 against -8.24 N. The limit of
-    1.5 N has no source (design 19.23)."""
+    1.5 N has no source (design 19.23).
+
+    This test marches the default free wake (`hs.Lattice().free_wake_m`, design 19.31; 32 and 64
+    nodes are free), but record item 13 is made with `free_wake_m=None`: the march values of
+    this test are not those of the record (task 7 of plan 2026-11-25-free-ring-wake: march
+    minus captive 0.1876 / 0.2016 N strut ahead, 0.1404 / 0.2631 N strut behind, against
+    0.2263 / 0.2490 N and 0.0997 / 0.0529 N with None)."""
     for foil_strips, strut_strips in ((16, 8), (32, 16)):
         march, captive = _sway_dfz(foil_strips, strut_strips, shape)
         assert abs(march - captive) <= 1.5, (shape, foil_strips, strut_strips, march, captive)
