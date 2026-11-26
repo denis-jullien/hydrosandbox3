@@ -18,6 +18,7 @@ import math
 
 import numpy as np
 import pytest
+from helpers import plate
 from numpy.typing import NDArray
 from oracle import stored
 
@@ -65,13 +66,10 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 
-from .cases import CRAFT, NO_CORE_GUARD, craft, first_step, motion
+from .cases import CRAFT, craft, first_step, motion
 from .runs import (
     FREE_RUNS,
     RUNS,
-    STOP_FREE_ERRORS,
-    STOP_FREE_REASON,
-    STOP_FREE_RUN,
     TEE_MOTION,
     Run,
     check_run_band,
@@ -80,7 +78,6 @@ from .runs import (
     engine_of,
     march_arrays,
     reference_run,
-    run_errors,
     settings_of,
 )
 
@@ -577,30 +574,38 @@ def test_a_fault_leaves_the_state_of_the_free_wake_as_it_was(gpu):
 
 # The free wake (design 19.31, test 8).
 
-FREE_PARAMS = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
-                                               reason=STOP_FREE_REASON))
-    if name == STOP_FREE_RUN else name
-    for name in FREE_RUNS
-]
-"""The free runs; the run band of `STOP_FREE_RUN` is a strict expected failure (ruling R7)."""
-
-
 @pytest.mark.gpu
-@pytest.mark.parametrize("name", FREE_PARAMS)
+@pytest.mark.parametrize("name", FREE_RUNS)
 def test_a_free_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
+    # Rule 9 (design 19.31, amendment 1): `"boat free stop and go"` is a plain member.
     check_run_band(name)
 
 
+LONE_SETTINGS = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=3.0,
+                             density_kgm3=1025.0, wake_core=1.0, free_wake_m=0.0)
+"""The settings of the lone wing of the test of the default against None."""
+
+
 @pytest.mark.gpu
-def test_the_free_stop_and_go_march_is_finite_and_near_its_known_error(gpu):
-    # Ruling R7: the run of the expected failure above has finite values, the steps and the
-    # health of the reference, and errors of at most `NO_CORE_GUARD` times the values of the
-    # reason of the mark.
-    check_steps_and_health(STOP_FREE_RUN)
-    force, moment = run_errors(STOP_FREE_RUN)
-    assert force <= NO_CORE_GUARD * STOP_FREE_ERRORS[0], force
-    assert moment <= NO_CORE_GUARD * STOP_FREE_ERRORS[1], moment
+def test_a_lone_wing_with_the_default_is_bit_equal_to_none_on_the_device(gpu):
+    # Amendment 1, A3: a lone wing with a straight trailing edge has no free node with any
+    # `nu[0]`: forward, stop (0 and -0.0) and reverse steps give the bits of None.
+    _, lay = plate(6.0, 0.1, 4, 8)
+    forward = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
+    stop, minus_zero, reverse = forward.copy(), forward.copy(), forward.copy()
+    stop[0], minus_zero[0], reverse[0] = 0.0, -0.0, -1.0
+    nus = np.array([forward] * 5 + [stop] * 2 + [minus_zero] + [reverse] * 3 + [forward] * 4)
+    marches, values = [], []
+    for free_wake_m in (0.0, None):
+        engine = DeviceEngine(lay, dataclasses.replace(LONE_SETTINGS, free_wake_m=free_wake_m),
+                              5.9, 6.0, gpu,
+                              straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+        marches.append(engine.march(nus, [{}] * len(nus)))
+        values.append(engine.state_values(marches[-1].state))
+    default, none = marches
+    assert default.part_wrench.tobytes() == none.part_wrench.tobytes()
+    for key in ("wake_corners", "lead"):
+        assert values[0][key].tobytes() == values[1][key].tobytes(), key
 
 
 @pytest.mark.gpu

@@ -139,23 +139,6 @@ NO_CORE_REASON = (
 """The reason of the strict expected failure of the run band of `NO_CORE_RUN`."""
 
 
-STOP_FREE_RUN = "boat free stop and go"
-STOP_FREE_ERRORS = (8.5e-5, 1.189e-4)
-"""The force and the moment error of `STOP_FREE_RUN` (`run_errors`, task 6, 40 steps)."""
-STOP_FREE_REASON = (
-    f"ruling R7 of plan 2026-11-25-free-ring-wake: force {STOP_FREE_ERRORS[0]:.1e}, moment "
-    f"{STOP_FREE_ERRORS[1]:.3e} of the largest part force and moment magnitude (40 steps; first "
-    f"outside the band at step 16, front foil): in the stop the free wake nodes near the "
-    f"trailing edge move forward onto the front foil, 2 mm above it, and at step 15 a node "
-    f"comes within 0.16 mm of a bound segment; the reference itself is not smooth there (front "
-    f"foil Fz -213, +724, -61 N at steps 15 to 17, against a steady 24 N with free_wake_m=None); "
-    f"design 19.31 has no rule for a free node that enters a lattice; the free nodes are the "
-    f"same on the two engines; the fp32 differences of the node places grow in the solve, which "
-    f"only the heave onset drives; the same motion with free_wake_m=None is in the band. Waits "
-    f"for Denis (ruling R7 of plan 2026-11-25-free-ring-wake)")
-"""The reason of the strict expected failure of the run band of `STOP_FREE_RUN`."""
-
-
 def settings_of(run: Run) -> FlowSettings:
     """The settings of the craft of `run` with the wake settings of the case."""
     _, _, _, settings = craft(run.craft)

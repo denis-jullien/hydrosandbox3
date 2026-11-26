@@ -60,7 +60,8 @@ class FreeWake:
     - `partial` (N, `CHUNKS`) vec3: the partial sums of `launch_induced`.
     - `bound_core` (R,) vec4: the radii of the bound rings at a node (`bound_node_core`).
     - `wake_core` (K * S,) vec4: the radii of the wake rings at a node (`node_wake_core`).
-    - `limit` (1,) fp32: the smallest x of a free node.
+    - `limit` (1,) fp32: the smallest x of a free node (plus infinity on a step with no
+      forward motion, rule 9).
     - `lead` (S, 2) vec3: the start corners after the move.
     - `fault_flag` (1,) int32: the scratch flag of `launch_wake_fault` (1: a value that is not
       finite).
@@ -145,7 +146,8 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     `patch.core`).
 
     The launches, in this order:
-    1. `free_limit` (one thread): `free.limit`.
+    1. `free_limit` (one thread): `free.limit`. With `inputs.nu[0] <= 0` (no forward motion;
+       the rule has no source) the limit is plus infinity: no node is active (rule 9).
     2. `node_points` (one thread for each node): `free.points`, `free.active`.
     3. `bound_radii` (one thread for each bound ring), `wake_node_radii` (one thread for each
        wake ring): `free.bound_core`, `free.wake_core`.
@@ -168,8 +170,8 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
         raise ValueError(f"{site}: patch.lead has the shape {patch.lead.shape}, not "
                          f"{(dl.strips, 2)}")
     rows, strips, lines = wake.capacity, dl.strips, free.lines
-    wp.launch(free_limit, dim=1, device=device, inputs=[geometry.te_nodes, float(free_wake_m)],
-              outputs=[free.limit])
+    wp.launch(free_limit, dim=1, device=device,
+              inputs=[geometry.te_nodes, inputs.nu, float(free_wake_m)], outputs=[free.limit])
     wp.launch(node_points, dim=free.nodes, device=device,
               inputs=[wake.corners, wake.live, patch.lead, free.line_strip, free.line_side,
                       free.limit],

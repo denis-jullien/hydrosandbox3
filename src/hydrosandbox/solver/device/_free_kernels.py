@@ -22,12 +22,18 @@ import warp as wp
 @wp.kernel
 def free_limit(
     te_nodes: wp.array2d(dtype=wp.vec3),
+    nu: wp.array(dtype=wp.float32),
     free_wake_m: float,
     limit: wp.array(dtype=wp.float32),
 ):
-    """One thread: the twin of the limit of `free_wake.free_nodes`. `limit[0]` is the smallest
-    x of the trailing-edge nodes (the aftmost node, +x forward) minus `free_wake_m` (infinity
-    gives minus infinity: each node is free)."""
+    """One thread: the twin of the limit of `free_wake.free_nodes`, with rule 9 (design 19.31,
+    amendment 1). `limit[0]` is the smallest x of the trailing-edge nodes (the aftmost node, +x
+    forward) minus `free_wake_m` (infinity gives minus infinity: each node is free). When
+    `nu[0] > 0.0` is false (no forward motion: no source), `limit[0]` is plus infinity and no
+    node is active. The test is the one of the wake kernels."""
+    if not nu[0] > 0.0:
+        limit[0] = wp.inf
+        return
     low = te_nodes[0, 0][0]
     for s in range(te_nodes.shape[0]):
         low = wp.min(low, wp.min(te_nodes[s, 0][0], te_nodes[s, 1][0]))

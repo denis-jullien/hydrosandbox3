@@ -413,3 +413,32 @@ def test_launch_free_refuses_a_free_wake_of_another_ring_count(gpu):
     with pytest.raises(ValueError, match="bound rings"):
         launch_free(run.dl, run.form, other, run.inputs, run.geometry, run.patch, found.wake,
                     found.gamma, 0.0, found.settings.wake_core, gpu)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("free_wake_m", [0.0, math.inf])
+@pytest.mark.parametrize("surge", [0.0, -0.0, -1.0])
+def test_no_corner_changes_when_the_step_has_no_forward_motion(gpu, surge, free_wake_m):
+    # Rule 9 (design 19.31, amendment 1): with `nu[0] <= 0` the step has no source, so no node
+    # is active and each corner keeps its bits.
+    found = free_run(gpu, "boat")
+    nu = found.run.inputs.nu.numpy()
+    nu[0] = surge
+    found.run.inputs.nu.assign(nu)
+    found.launch(gpu, free_wake_m)
+    assert not np.any(found.free.active.numpy())
+    assert np.array_equal(as_bits(found.wake.corners.numpy()), as_bits(found.rows))
+    assert np.array_equal(as_bits(found.free.lead.numpy()), as_bits(found.lead))
+
+
+@pytest.mark.gpu
+def test_the_limit_with_forward_motion_is_the_limit_of_before(gpu):
+    found = free_run(gpu, "boat")
+    nu = found.run.inputs.nu.numpy()
+    nu[0] = 6.0
+    found.run.inputs.nu.assign(nu)
+    te_nodes = found.run.geometry.te_nodes.numpy()
+    for free_wake_m in (0.0, 0.4):
+        found.launch(gpu, free_wake_m)
+        assert found.free.limit.numpy()[0] == np.float32(te_nodes[..., 0].min()
+                                                         - np.float32(free_wake_m))
