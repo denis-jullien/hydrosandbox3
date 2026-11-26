@@ -5975,11 +5975,28 @@ out: another job used the GPU). That is about +0.03 ms on the boat and +0.02 to 
 MiniPOC. Record item 15e (GPU utilisation 72 % before the times and 99 % after): boat 1.98 ms,
 MiniPOC 3.90 ms with the default; the budget is 4 ms (design 19.1).
 
-*Records made again.* Of the record items, only item 15 (`free_wake`) was made again. The sum
-of the times of the items with a cut wake is more than 120 minutes (item 13, `junction_wake`,
-alone is about 474 minutes of job time in the log of the last full record, 2026-11-26). The other items that reach
-`L` keep their values and are not made again; the three bands of item 13 read the record of
-before. Task 3 report lists the items.
+*Records made again.* The full record was made again (`validate_stage2a.py --record`, 12 workers,
+70 min of wall time, GPU free memory 10.8 GB, no failed case), then the page. Items with no cut
+wake (craft with 40 steps, te_fraction, first_order, flap, junction, layout, spanwise) have no
+change but run times. Items whose marches reach `L` changed; the number of changed values and
+the largest change of each, against the record at 06b7851 (item 15 was already made again at
+that head):
+
+| Item | Changed values | Largest change |
+|---|---|---|
+| 1 resolution (heave, pitch) | 20 | 0.00018 N (amplitude), 2.4e-5 relative |
+| 2 camber (heave) | 10 | 0.00020 N, 7.2e-5 relative |
+| 5 step_ratio | 6 | 0.0021 relative (amplitude difference), 6e-5 deg |
+| 8 default_wake | 9 | 0.145 N (Fz of the wake of 2 lattice spans; 0.6 % relative in its moment); default wake Fz 47.770 to 47.774 N, My -17.025 to -17.021 N m (+1.31 to +1.32 %, -3.21 to -3.23 % from captive) |
+| 9 wake_crossing | 12 | 0.418 N (elevator amplitude with the 0.5 m wake: 134.71 to 134.29 N); default wake 0.001 N or less |
+| 13 junction_wake | 480 | 0.0106 N in a total (64/32 x 4, sway 0.5); the largest relative change (111) is of a value near zero; the three bands of item 13 hold (`tests/validation/test_junction.py` passes with the new record) |
+| 14 engines | 36 (and run times) | 8.06 N in the force scale of "boat short wake" (the known no-core case); run errors at or below 1.2e-5 for the holding runs; "boat short wake" 1.697e-3 (was 1.697e-3) |
+| 15 free_wake | none (made again before) | |
+
+The record step times of items 6, 14 and 15 are run times of the machine and not values of the
+solver. Item 15 (made on a GPU at 72 % to 99 % use by another job): boat 1.98 ms and MiniPOC
+3.90 ms with the default free wake. The 4 ms budget of 19.1 is close for the MiniPOC with a
+loaded GPU.
 
 *What the tasks found that 19.33 did not say.*
 
@@ -5991,5 +6008,8 @@ before. Task 3 report lists the items.
   and with 400 steps at the first speed. So the reading of 19.33 "it is the start of the march"
   is not confirmed. It is still not checked.
 - The far wake (-1.69 N) stays an open question for Denis.
+- Lone wing, test 3b of 19.31 (a record with no band): the ratio of the slope of the sheet at the
+  last node near the cut went from 4.97 to 9.84, and the nodes from 79 to 80. The cut row is
+  short at the last node. No band reads it.
 - Not measured: a march with a change of the speed in time. The kitefoil and the MiniPOC are in
   item 15 and in the free runs now; a turn is in the run "boat free turn" (40 steps, no cut).

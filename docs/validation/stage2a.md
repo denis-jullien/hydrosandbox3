@@ -10,7 +10,7 @@ Values declared, no band (design 19.2 and 19.7, "Records with no band"). hydrosa
 
 Rectangular wing of aspect ratio 6, 16 strips of one width, free tip width 0.25 of a strip (`walree1999` §2.5; design 19.11, item 1a), chordwise N = 2, 3, 4, 8, 16, `dt = c / (N U)`, wake 30 chords, `hs.mesh` (the gates pass). Steady: captive at an incidence of 4 degrees (`lift_drag`, on the area 6 c^2). Heave: k = 0.20, body heave velocity `U sin(4 deg) + U tan(1 deg) sin(w t)`, surge `U cos(4 deg)`; the body does not turn, so the lift is `-Fz` of the body. Pitch: k = 0.20, `theta = 4 deg + 1 deg sin(w t)` about the quarter chord (the body origin); the lift is `lift_drag` (normal to the velocity of the body origin, which stays on the flight path). First harmonic of the last of 3 periods; the phase is against the motion law `sin(w t)`.
 
-Each value is compared with the 16-ring value and with the value extrapolated to 1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation is an assumption: first-order convergence in 1/N. Table 3b shows first order for the 2-D heave case at `te_fraction` 0.25 only; at 0.2 (the setting of items 1 and 2) the error falls faster than first order. In item 1 the change of the lift amplitude from N = 2 to 4, 4 to 8 and 8 to 16 is: heave 1.9445, 0.8947, 0.3859 N (ratios 2.17, 2.32); pitch 1.7266, 0.8383, 0.3708 N (ratios 2.06, 2.26). A ratio of 2 is first order, 4 second order.
+Each value is compared with the 16-ring value and with the value extrapolated to 1/N -> 0 from N = 8 and 16 (`2 v(16) - v(8)`). The extrapolation is an assumption: first-order convergence in 1/N. Table 3b shows first order for the 2-D heave case at `te_fraction` 0.25 only; at 0.2 (the setting of items 1 and 2) the error falls faster than first order. In item 1 the change of the lift amplitude from N = 2 to 4, 4 to 8 and 8 to 16 is: heave 1.9444, 0.8947, 0.3858 N (ratios 2.17, 2.32); pitch 1.7265, 0.8383, 0.3707 N (ratios 2.06, 2.26). A ratio of 2 is first order, 4 second order.
 
 | Quantity | N | Value | From N = 16 | From extrapolated |
 |---|---|---|---|---|
@@ -26,21 +26,21 @@ Each value is compared with the 16-ring value and with the value extrapolated to
 |  | 8 | 0.00463933 | -0.04 % | -0.07 % |
 |  | 16 | 0.00464103 | +0.00 % | -0.04 % |
 |  | extrapolated | 0.00464273 |  |  |
-| heave lift amplitude | 2 | 75.6931 N | +4.45 % | +5.01 % |
-|  | 3 | 74.3844 N | +2.64 % | +3.19 % |
+| heave lift amplitude | 2 | 75.693 N | +4.45 % | +5.01 % |
+|  | 3 | 74.3843 N | +2.64 % | +3.19 % |
 |  | 4 | 73.7486 N | +1.77 % | +2.31 % |
 |  | 8 | 72.8539 N | +0.53 % | +1.07 % |
 |  | 16 | 72.4681 N | +0.00 % | +0.54 % |
 |  | extrapolated | 72.0822 N |  |  |
-| heave lift phase | 2 | 2.68762 deg | +3.00 deg | +3.40 deg |
+| heave lift phase | 2 | 2.6876 deg | +3.00 deg | +3.40 deg |
 |  | 3 | 1.55522 deg | +1.87 deg | +2.27 deg |
-|  | 4 | 0.964177 deg | +1.28 deg | +1.68 deg |
-|  | 8 | 0.0812166 deg | +0.40 deg | +0.79 deg |
-|  | 16 | -0.314935 deg | +0.00 deg | +0.40 deg |
-|  | extrapolated | -0.711087 deg |  |  |
-| pitch lift amplitude | 2 | 77.7508 N | +3.92 % | +4.44 % |
-|  | 3 | 76.6027 N | +2.39 % | +2.90 % |
-|  | 4 | 76.0242 N | +1.62 % | +2.12 % |
+|  | 4 | 0.964174 deg | +1.28 deg | +1.68 deg |
+|  | 8 | 0.0812186 deg | +0.40 deg | +0.79 deg |
+|  | 16 | -0.314932 deg | +0.00 deg | +0.40 deg |
+|  | extrapolated | -0.711083 deg |  |  |
+| pitch lift amplitude | 2 | 77.7506 N | +3.92 % | +4.44 % |
+|  | 3 | 76.6025 N | +2.39 % | +2.90 % |
+|  | 4 | 76.0241 N | +1.62 % | +2.12 % |
 |  | 8 | 75.1859 N | +0.50 % | +1.00 % |
 |  | 16 | 74.8151 N | +0.00 % | +0.50 % |
 |  | extrapolated | 74.4444 N |  |  |
@@ -64,17 +64,17 @@ The same wing (16 strips, free tip width 0.25) with the parabolic camber line f/
 |  | 16 | 0.218685 | +0.00 % | +0.00 % |
 |  | 32 | 0.218683 | +0.00 % | +0.00 % |
 |  | extrapolated | 0.218682 |  |  |
-| heave lift amplitude | 2 | 75.6572 N | +4.53 % | +5.10 % |
-|  | 3 | 74.3272 N | +2.69 % | +3.26 % |
-|  | 4 | 73.6825 N | +1.80 % | +2.36 % |
-|  | 8 | 72.7747 N | +0.55 % | +1.10 % |
+| heave lift amplitude | 2 | 75.657 N | +4.53 % | +5.10 % |
+|  | 3 | 74.3271 N | +2.69 % | +3.26 % |
+|  | 4 | 73.6824 N | +1.80 % | +2.36 % |
+|  | 8 | 72.7746 N | +0.55 % | +1.10 % |
 |  | 16 | 72.379 N | +0.00 % | +0.55 % |
 |  | extrapolated | 71.9834 N |  |  |
-| heave lift phase | 2 | 2.67234 deg | +3.00 deg | +3.40 deg |
-|  | 3 | 1.53571 deg | +1.87 deg | +2.26 deg |
-|  | 4 | 0.943219 deg | +1.27 deg | +1.67 deg |
-|  | 8 | 0.0615799 deg | +0.39 deg | +0.79 deg |
-|  | 16 | -0.331015 deg | +0.00 deg | +0.39 deg |
+| heave lift phase | 2 | 2.6723 deg | +3.00 deg | +3.40 deg |
+|  | 3 | 1.53569 deg | +1.87 deg | +2.26 deg |
+|  | 4 | 0.943207 deg | +1.27 deg | +1.67 deg |
+|  | 8 | 0.0615755 deg | +0.39 deg | +0.79 deg |
+|  | 16 | -0.331017 deg | +0.00 deg | +0.39 deg |
 |  | extrapolated | -0.72361 deg |  |  |
 
 ## 3. First wake ring fraction
@@ -145,9 +145,9 @@ At the step of the jump the flap rate (2 degrees in one step) is in the boundary
 
 `hs.Project.load("vessels/<craft>/project")`, `hs.mesh` with its import report, `hs.Config(dt_s=project.plan.dt_s)`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
 
-### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 83.8 ms
+### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 340.3 ms
 
-Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 7.3 at the start of the run.
+Step time measured in a run of the items resolution, camber, te_fraction, first_order, step_ratio, flap, craft, default_wake, wake_crossing, spanwise, layout, junction, junction_wake, engines, free_wake with 12 worker process(es), at a load average (1 min) of 2.1 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
@@ -156,9 +156,9 @@ Step time measured in a run of the items craft with 1 worker process(es), at a l
 | stabiliser | -0.004842 | 0.0008573 | 31.99 | -0.0001475 | 15.82 | -0.0004588 |
 | total | 2.879 | -0.2195 | -206.1 | -0.099 | 19.8 | -0.01069 |
 
-### minipoc: 6 m/s, dt 5 ms, 216 rings, step time 143.4 ms
+### minipoc: 6 m/s, dt 5 ms, 216 rings, step time 610.1 ms
 
-Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 7.3 at the start of the run.
+Step time measured in a run of the items resolution, camber, te_fraction, first_order, step_ratio, flap, craft, default_wake, wake_crossing, spanwise, layout, junction, junction_wake, engines, free_wake with 12 worker process(es), at a load average (1 min) of 2.1 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
@@ -235,9 +235,9 @@ Wing position up `A sin(w t)`, `A = U tan(1 deg) / w`, about the mean incidence 
 
 | Wake | Length | Elevator Fz (N) | Total My (N m) | Total Fz (N) |
 |---|---|---|---|---|
-| 2 lattice spans (the rule before the fix wave) | 1.552 m | 49.836 (+5.69 %) | -15.170 (-13.75 %) | -674.594 (-0.73 %) |
-| default | 2.372 m | 47.770 (+1.31 %) | -17.025 (-3.21 %) | -677.953 (-0.24 %) |
-| 8 m | 8 m | 47.163 (+0.02 %) | -17.581 (-0.05 %) | -679.483 (-0.01 %) |
+| 2 lattice spans (the rule before the fix wave) | 1.552 m | 49.938 (+5.90 %) | -15.080 (-14.27 %) | -674.450 (-0.75 %) |
+| default | 2.372 m | 47.774 (+1.32 %) | -17.021 (-3.23 %) | -677.945 (-0.24 %) |
+| 8 m | 8 m | 47.163 (+0.02 %) | -17.580 (-0.05 %) | -679.483 (-0.01 %) |
 | captive | 100 lattice spans, straight | 47.154 | -17.589 | -679.568 |
 
 ## 9. A part in the wake of another part, reference boat
@@ -250,8 +250,8 @@ The elevator of the reference boat is in the plane of the trailing edge of the f
 | default (reaches the elevator) | 2.372 m | front foil | 368.46 N | 0.73 N | 0 of 201 | none |
 | default, `wake_core` 0 | 2.372 m | elevator | 153.53 N | 57.80 N | 12 of 201 | wake_core 0 with a junction (front_strut on front_foil, rudder on elevator): the loads at the junction have no core and are not valid (design 19.23) |
 | default, `wake_core` 0 | 2.372 m | front foil | 368.41 N | 0.73 N | 0 of 201 | wake_core 0 with a junction (front_strut on front_foil, rudder on elevator): the loads at the junction have no core and are not valid (design 19.23) |
-| short (does not reach it) | 0.5 m | elevator | 134.71 N | 0.27 N | 0 of 201 | none |
-| short (does not reach it) | 0.5 m | front foil | 370.85 N | 0.73 N | 0 of 201 | none |
+| short (does not reach it) | 0.5 m | elevator | 134.29 N | 0.27 N | 0 of 201 | none |
+| short (does not reach it) | 0.5 m | front foil | 370.72 N | 0.73 N | 0 of 201 | none |
 
 ## 10. Spanwise strip count
 
@@ -491,46 +491,46 @@ Design 19.23, rules D (the aft corners of the march on their node lines), E (one
 
 | Mesh | Rings | Patch triangles | Captive dFz, far field | Prototype, far field | Captive dFz, loads | March dFz, loads | March minus captive | Strut Fy, sway 0.5 | Strut Fz, sway 0.5 | Sum of cause 1 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 16/8 x 4 | 96 | 0 | -5.854 | -5.85 | -6.574 | -6.587 | -0.013 | -307.096 | -0.026 | -0.0275 |
-| 32/16 x 4 | 192 | 0 | -5.902 | -5.90 | -6.810 | -6.841 | -0.031 | -309.616 | +0.014 | -0.0140 |
-| 64/32 x 4 | 384 | 0 | -5.638 | -5.64 | -6.755 | -6.788 | -0.033 | -310.752 | +0.023 | -0.0068 |
-| 64/32 x 8 | 768 | 0 | -6.395 | -6.40 | -7.281 | -6.701 | +0.580 | -310.286 | +0.049 | -0.0077 |
+| 16/8 x 4 | 96 | 0 | -5.854 | -5.85 | -6.574 | -6.586 | -0.011 | -307.096 | -0.026 | -0.0275 |
+| 32/16 x 4 | 192 | 0 | -5.902 | -5.90 | -6.810 | -6.840 | -0.030 | -309.616 | +0.014 | -0.0140 |
+| 64/32 x 4 | 384 | 0 | -5.638 | -5.64 | -6.755 | -6.787 | -0.032 | -310.752 | +0.023 | -0.0068 |
+| 64/32 x 8 | 768 | 0 | -6.395 | -6.40 | -7.281 | -6.700 | +0.581 | -310.286 | +0.049 | -0.0077 |
 
 ### 13b. Strut 30 mm ahead, flat
 
 | Mesh | Rings | Patch triangles | Captive dFz, far field | Prototype, far field | Captive dFz, loads | March dFz, loads | March minus captive | Strut Fy, sway 0.5 | Strut Fz, sway 0.5 | Sum of cause 1 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 16/8 x 4 | 96 | 1 | -4.034 | -4.03 | -5.594 | -5.821 | -0.226 | -310.334 | -0.024 | -0.0337 |
-| 32/16 x 4 | 192 | 1 | -3.868 | -3.87 | -5.525 | -5.774 | -0.249 | -312.834 | +0.009 | -0.0289 |
-| 64/32 x 4 | 384 | 1 | -3.948 | -3.95 | -5.370 | -5.561 | -0.191 | -314.035 | +0.018 | -0.0255 |
-| 64/32 x 8 | 768 | 2 | -4.401 | -4.40 | -5.909 | -5.930 | -0.021 | -313.392 | +0.064 | -0.0282 |
+| 16/8 x 4 | 96 | 1 | -4.034 | -4.03 | -5.594 | -5.819 | -0.224 | -310.334 | -0.024 | -0.0337 |
+| 32/16 x 4 | 192 | 1 | -3.868 | -3.87 | -5.525 | -5.772 | -0.247 | -312.834 | +0.009 | -0.0289 |
+| 64/32 x 4 | 384 | 1 | -3.948 | -3.95 | -5.370 | -5.560 | -0.189 | -314.035 | +0.018 | -0.0255 |
+| 64/32 x 8 | 768 | 2 | -4.401 | -4.40 | -5.909 | -5.929 | -0.019 | -313.392 | +0.064 | -0.0282 |
 
 ### 13c. Strut 30 mm ahead, NACA 4412
 
 | Mesh | Rings | Patch triangles | Captive dFz, far field | Prototype, far field | Captive dFz, loads | March dFz, loads | March minus captive | Strut Fy, sway 0.5 | Strut Fz, sway 0.5 | Sum of cause 1 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 16/8 x 4 | 96 | 1 | -3.661 | -3.52 | -5.214 | -5.411 | -0.196 | -316.302 | +0.099 | -0.0331 |
-| 32/16 x 4 | 192 | 1 | -3.592 | -3.53 | -5.433 | -5.652 | -0.219 | -318.760 | +0.151 | -0.0278 |
-| 64/32 x 4 | 384 | 1 | -3.782 | -3.82 | -6.005 | -6.124 | -0.118 | -318.436 | +0.403 | -0.0237 |
-| 64/32 x 8 | 768 | 2 | -4.110 | -4.21 | -5.819 | -5.895 | -0.076 | -319.464 | +0.204 | -0.0274 |
+| 16/8 x 4 | 96 | 1 | -3.661 | -3.52 | -5.214 | -5.404 | -0.190 | -316.302 | +0.099 | -0.0331 |
+| 32/16 x 4 | 192 | 1 | -3.592 | -3.53 | -5.433 | -5.646 | -0.213 | -318.760 | +0.151 | -0.0278 |
+| 64/32 x 4 | 384 | 1 | -3.782 | -3.82 | -6.005 | -6.118 | -0.112 | -318.436 | +0.403 | -0.0237 |
+| 64/32 x 8 | 768 | 2 | -4.110 | -4.21 | -5.819 | -5.889 | -0.069 | -319.464 | +0.204 | -0.0274 |
 
 ### 13d. Strut 30 mm behind, flat
 
 | Mesh | Rings | Patch triangles | Captive dFz, far field | Prototype, far field | Captive dFz, loads | March dFz, loads | March minus captive | Strut Fy, sway 0.5 | Strut Fz, sway 0.5 | Sum of cause 1 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 16/8 x 4 | 96 | 2 | -7.611 | -7.61 | -8.036 | -8.135 | -0.100 | -364.632 | -0.774 | -0.0348 |
-| 32/16 x 4 | 192 | 2 | -7.963 | -7.96 | -8.240 | -8.293 | -0.053 | -365.552 | -0.840 | -0.0192 |
-| 64/32 x 4 | 384 | 2 | -8.209 | -8.21 | -8.362 | -8.413 | -0.051 | -366.738 | -0.847 | -0.0115 |
-| 64/32 x 8 | 768 | 4 | -8.775 | -8.78 | -9.243 | -8.637 | +0.606 | -365.723 | -1.045 | -0.0078 |
+| 16/8 x 4 | 96 | 2 | -7.611 | -7.61 | -8.036 | -8.134 | -0.098 | -364.632 | -0.774 | -0.0348 |
+| 32/16 x 4 | 192 | 2 | -7.963 | -7.96 | -8.240 | -8.291 | -0.052 | -365.552 | -0.840 | -0.0192 |
+| 64/32 x 4 | 384 | 2 | -8.209 | -8.21 | -8.362 | -8.412 | -0.050 | -366.738 | -0.847 | -0.0115 |
+| 64/32 x 8 | 768 | 4 | -8.775 | -8.78 | -9.243 | -8.636 | +0.608 | -365.723 | -1.045 | -0.0078 |
 
 ### 13e. Strut 30 mm behind, NACA 4412
 
 | Mesh | Rings | Patch triangles | Captive dFz, far field | Prototype, far field | Captive dFz, loads | March dFz, loads | March minus captive | Strut Fy, sway 0.5 | Strut Fz, sway 0.5 | Sum of cause 1 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 16/8 x 4 | 96 | 2 | -7.553 | -7.59 | -7.980 | -8.103 | -0.123 | -370.640 | -0.687 | -0.0333 |
-| 32/16 x 4 | 192 | 2 | -7.779 | -7.93 | -8.086 | -8.173 | -0.087 | -370.185 | -0.630 | -0.0175 |
-| 64/32 x 4 | 384 | 2 | -7.702 | -8.07 | -8.094 | -8.199 | -0.106 | -368.747 | -0.272 | -0.0093 |
-| 64/32 x 8 | 768 | 4 | -8.549 | -8.64 | -9.088 | -8.280 | +0.808 | -371.811 | -0.823 | -0.0081 |
+| 16/8 x 4 | 96 | 2 | -7.553 | -7.59 | -7.980 | -8.099 | -0.119 | -370.640 | -0.687 | -0.0333 |
+| 32/16 x 4 | 192 | 2 | -7.779 | -7.93 | -8.086 | -8.169 | -0.083 | -370.185 | -0.630 | -0.0175 |
+| 64/32 x 4 | 384 | 2 | -7.702 | -8.07 | -8.094 | -8.195 | -0.102 | -368.747 | -0.272 | -0.0093 |
+| 64/32 x 8 | 768 | 4 | -8.549 | -8.64 | -9.088 | -8.276 | +0.812 | -371.811 | -0.823 | -0.0081 |
 
 ### 13f. The bands
 
@@ -538,11 +538,11 @@ The bands of design 19.23 (hard, first settings with no source, 1.5 N each): ban
 
 | Shape | Band 1 | Result | Band 2, largest | Result | Band 3 | Result |
 |---|---|---|---|---|---|---|
-| equal chords, flat | 0.757 | holds | 0.580 (64/32 x 8) | holds | 0.254 | holds |
-| strut 30 mm ahead, flat | 0.533 | holds | 0.249 (32/16 x 4) | holds | 0.369 | holds |
-| strut 30 mm ahead, NACA 4412 | 0.518 | holds | 0.219 (32/16 x 4) | holds | 0.713 | holds |
-| strut 30 mm behind, flat | 1.164 | holds | 0.606 (64/32 x 8) | holds | 0.502 | holds |
-| strut 30 mm behind, NACA 4412 | 0.996 | holds | 0.808 (64/32 x 8) | holds | 0.177 | holds |
+| equal chords, flat | 0.757 | holds | 0.581 (64/32 x 8) | holds | 0.254 | holds |
+| strut 30 mm ahead, flat | 0.533 | holds | 0.247 (32/16 x 4) | holds | 0.369 | holds |
+| strut 30 mm ahead, NACA 4412 | 0.518 | holds | 0.213 (32/16 x 4) | holds | 0.713 | holds |
+| strut 30 mm behind, flat | 1.164 | holds | 0.608 (64/32 x 8) | holds | 0.502 | holds |
+| strut 30 mm behind, NACA 4412 | 0.996 | holds | 0.812 (64/32 x 8) | holds | 0.177 | holds |
 
 Each band holds for each shape.
 
@@ -559,15 +559,15 @@ Design 19.27 ("Bands", "Record"). Each case runs through `hs.build` with the eng
 | boat gust | boat | 2.23e-06 | 9.19e-06 | 712.2 | 161.2 | 5.39e-07 | none | yes | holds |
 | boat no wake | boat | 1.16e-06 | 8.50e-07 | 199.2 | 24.02 | 1.70e-07 | none | yes | holds |
 | boat rake held | boat | 5.52e-06 | 1.19e-05 | 601.3 | 252.1 | 4.94e-07 | none | yes | holds |
-| boat short wake | boat | 1.70e-03 | 1.66e-03 | 1.329e+04 | 826.1 | 4.78e-07 | none | yes | not asked (rulings P6, P13): outside |
+| boat short wake | boat | 1.70e-03 | 1.66e-03 | 1.329e+04 | 825.6 | 4.82e-07 | none | yes | not asked (rulings P6, P13): outside |
 | boat stop and go | boat | 1.57e-06 | 8.75e-06 | 856.8 | 134.6 | 5.82e-07 | none | yes | holds |
-| boat sway heave flap | boat | 2.67e-06 | 5.36e-06 | 1239 | 561.5 | 5.63e-07 | none | yes | holds |
+| boat sway heave flap | boat | 2.67e-06 | 5.36e-06 | 1239 | 561.5 | 5.78e-07 | none | yes | holds |
 | minipoc | minipoc | 1.29e-06 | 5.05e-06 | 2688 | 248.8 | 6.19e-07 | none | yes | holds |
-| t_ahead_4412 | t_ahead_4412 | 4.07e-07 | 9.00e-07 | 743.5 | 76.95 | 4.62e-07 | none | yes | holds |
-| t_ahead_flat | t_ahead_flat | 4.87e-07 | 7.61e-07 | 304.6 | 76.08 | 3.74e-07 | none | yes | holds |
-| t_behind_4412 | t_behind_4412 | 3.64e-07 | 8.41e-07 | 742.2 | 75.63 | 5.15e-07 | none | yes | holds |
-| t_behind_flat | t_behind_flat | 4.04e-07 | 7.11e-07 | 304.4 | 74.41 | 3.95e-07 | none | yes | holds |
-| t_equal | t_equal | 4.81e-07 | 8.00e-07 | 309.8 | 76.56 | 4.33e-07 | none | yes | holds |
+| t_ahead_4412 | t_ahead_4412 | 4.73e-07 | 1.08e-06 | 743.4 | 76.95 | 4.62e-07 | none | yes | holds |
+| t_ahead_flat | t_ahead_flat | 4.14e-07 | 7.62e-07 | 304.6 | 76.07 | 3.74e-07 | none | yes | holds |
+| t_behind_4412 | t_behind_4412 | 3.75e-07 | 1.02e-06 | 742.2 | 75.63 | 5.15e-07 | none | yes | holds |
+| t_behind_flat | t_behind_flat | 5.45e-07 | 6.49e-07 | 304.4 | 74.41 | 3.95e-07 | none | yes | holds |
+| t_equal | t_equal | 5.25e-07 | 8.00e-07 | 309.7 | 76.55 | 4.33e-07 | none | yes | holds |
 
 `boat short wake` has `wake_core` 0 (a wake of 0.6 m): the reference gives the line of `junction_without_core` (this state is not valid), and rulings P6 and P13 of plan 2026-11-24-stage2b-warp-engine do not ask the run band of it (the welded foot of the front strut is 4.2e-6 m from the foil line, and with no core the fp32 positions change the velocity there). `test_engines.py` keeps its run band as a strict expected failure.
 
@@ -624,34 +624,34 @@ A prescribed march past 90 deg (not in the record; design 19.28, "Limits"): the 
 
 ### 14e. The flow-step time on the GPU
 
-Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11734 MiB, utilization.gpu 0 %, after them memory.free 11732 MiB, utilization.gpu 55 %; load average (1 min) 23.7 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, `hs.Lattice(free_wake_m=None)` with the other fields at their defaults; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
+Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11612 MiB, utilization.gpu 1 %, after them memory.free 11611 MiB, utilization.gpu 55 %; load average (1 min) 22.8 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, `hs.Lattice(free_wake_m=None)` with the other fields at their defaults; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
 
 | Craft | Surge (m/s) | Step p50 | Step p99 | Step mean | Health |
 |---|---|---|---|---|---|
-| boat | 4 | 1.378 | 1.492 | 1.382 | none |
-| boat | 6 | 1.382 | 1.517 | 1.387 | none |
-| boat | 10 | 1.403 | 1.488 | 1.408 | none |
-| minipoc | 4 | 2.306 | 2.398 | 2.309 | 1069 steps: `wake buffer full (130 rows), the oldest row is dropped` |
-| minipoc | 6 | 2.316 | 2.380 | 2.320 | none |
-| minipoc | 10 | 2.334 | 2.709 | 2.349 | none |
+| boat | 4 | 1.409 | 1.519 | 1.413 | none |
+| boat | 6 | 1.407 | 1.772 | 1.420 | none |
+| boat | 10 | 1.421 | 1.611 | 1.429 | none |
+| minipoc | 4 | 2.342 | 2.416 | 2.345 | 1069 steps: `wake buffer full (130 rows), the oldest row is dropped` |
+| minipoc | 6 | 2.366 | 2.397 | 2.367 | none |
+| minipoc | 10 | 2.388 | 2.889 | 2.408 | none |
 
 Each phase column is the median of 300 launches of one phase alone, in its own graph, with a device synchronisation, on the state after 600 steps with the inputs of the next step (ms). "matrix" has the columns of the junction patch, "loads" the rate of the circulation, "commit" the fault flag and the packed output. "sum" is the sum of the eight phases; "graph" is the graph of the whole step. The host part of a step: "write inputs" (`write_inputs`: the poses of one step from the frame tree in fp64 and nine copies to the device), "poses" (the frame tree alone), "read output" (one copy from the device).
 
 | Craft | Surge (m/s) | geometry | patch | wake | matrix | right side | solve | loads | commit | sum | graph | write inputs | poses | read output |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| boat | 4 | 0.014 | 0.013 | 0.040 | 0.015 | 0.137 | 0.337 | 0.301 | 0.018 | 0.875 | 0.833 | 0.487 | 0.303 | 0.025 |
-| boat | 6 | 0.014 | 0.013 | 0.038 | 0.015 | 0.141 | 0.337 | 0.301 | 0.018 | 0.877 | 0.835 | 0.486 | 0.307 | 0.025 |
-| boat | 10 | 0.014 | 0.013 | 0.036 | 0.014 | 0.140 | 0.337 | 0.324 | 0.018 | 0.896 | 0.854 | 0.482 | 0.304 | 0.025 |
-| minipoc | 4 | 0.014 | 0.015 | 0.052 | 0.016 | 0.306 | 0.351 | 0.760 | 0.024 | 1.537 | 1.495 | 0.724 | 0.540 | 0.026 |
-| minipoc | 6 | 0.014 | 0.015 | 0.051 | 0.016 | 0.315 | 0.351 | 0.769 | 0.024 | 1.555 | 1.513 | 0.727 | 0.545 | 0.026 |
-| minipoc | 10 | 0.014 | 0.015 | 0.052 | 0.016 | 0.324 | 0.351 | 0.777 | 0.024 | 1.572 | 1.532 | 0.726 | 0.536 | 0.026 |
+| boat | 4 | 0.014 | 0.013 | 0.064 | 0.015 | 0.136 | 0.338 | 0.304 | 0.018 | 0.902 | 0.862 | 0.476 | 0.300 | 0.025 |
+| boat | 6 | 0.014 | 0.013 | 0.061 | 0.014 | 0.142 | 0.339 | 0.301 | 0.018 | 0.902 | 0.861 | 0.477 | 0.299 | 0.025 |
+| boat | 10 | 0.014 | 0.013 | 0.060 | 0.014 | 0.140 | 0.338 | 0.323 | 0.018 | 0.920 | 0.878 | 0.483 | 0.297 | 0.025 |
+| minipoc | 4 | 0.014 | 0.015 | 0.076 | 0.016 | 0.306 | 0.352 | 0.759 | 0.023 | 1.560 | 1.520 | 0.728 | 0.543 | 0.025 |
+| minipoc | 6 | 0.014 | 0.015 | 0.089 | 0.016 | 0.315 | 0.352 | 0.769 | 0.024 | 1.593 | 1.553 | 0.745 | 0.550 | 0.025 |
+| minipoc | 10 | 0.014 | 0.015 | 0.090 | 0.016 | 0.324 | 0.352 | 0.777 | 0.024 | 1.610 | 1.569 | 0.734 | 0.542 | 0.026 |
 
 A captive solve (`DeviceEngine.captive`, the whole call with the reads of the output and the fields; the median of 300 calls) with 1 run of the solve (surge 6, sway 0.5, heave 0.2 m/s) and with 2 runs (a beam flow of 6 m/s at the level of the engine: `hs.Captive` refuses a surge of 0), and a build (`hs.build`, the median of 5 builds after one; a GPU build solves the test case on the two engines) (ms):
 
 | Craft | Captive, 1 run | Captive, 2 runs | Build, warp | Build, reference |
 |---|---|---|---|---|
-| boat | 1.224 | 1.730 | 130.5 | 13.2 |
-| minipoc | 1.522 | 2.071 | 314.3 | 101.6 |
+| boat | 1.233 | 1.733 | 158.0 | 13.1 |
+| minipoc | 1.532 | 2.067 | 331.6 | 102.0 |
 
 ## 15. The free ring wake
 
@@ -697,7 +697,7 @@ Surge 6 m/s and the heave of the row, 300 steps. The first harmonic of the eleva
 
 ### 15c. Tests 1 to 3: the lone wing against NACA Reports 651 and 648
 
-The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 10 deg, `free_wake_m=math.inf`, the reference engine). The values for another lift coefficient are in proportion. C_L 0.74885; march 71 s. Test 1: the model at each x of R651 Fig. 18 minus the measured largest downwash (deg), band 0.5 deg:
+The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 10 deg, `free_wake_m=math.inf`, the reference engine). The values for another lift coefficient are in proportion. C_L 0.74885; march 297 s. Test 1: the model at each x of R651 Fig. 18 minus the measured largest downwash (deg), band 0.5 deg:
 
 | Wing | C_L | Model minus measured at x (semispans) | Largest |
 |---|---|---|---|
@@ -713,7 +713,7 @@ The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 
 - Test 3b, a record with no band (amendment 1: the interval form is test 3): the ratio at each node from 0.5 chord is 1.0085 to 9.8369 (80 nodes); outside 0.95 to 1.05 near the wing: 1.0776 at xi 0.540 c, 1.0523 at xi 0.787 c; and 23 nodes from xi 14.751 c to the cut at 20 c (up to 9.8369).
 - Record: the ratio in the first half chord, interval 1.1240 (design 1.10), per node 1.1407 at xi 0.293; interval 4 to 14.5 chords 1.0180; per node from 1.0 to 14.5 chords 1.0085 to 1.0458.
 - Record: h of the model sheet minus the measured wake centre for C_L 1 (percent of the semispan) at x 0.62: +2.05, 1.02: +1.87, 1.62: +1.52; against R648 Fig. 1 (model, R648) at x 0.349: 1.93 (1.6), 0.505: 4.07 (3.5), 0.649: 5.71 (5.1), 0.804: 7.31 (6.5), 1.006: 9.25 (8.2), 1.203: 11.04 (9.8), 1.405: 12.82 (11.7), 1.602: 14.52 (13.2).
-- Record: h / (c C_L) at 3 chords behind the quarter-chord point 0.2758 (dt c / (4 U)), 0.2694 with 8 rings (dt c / (8 U)), change -2.30 % (prototype 2.3 %); C_L with 8 rings 0.74930; march 388 s.
+- Record: h / (c C_L) at 3 chords behind the quarter-chord point 0.2758 (dt c / (4 U)), 0.2694 with 8 rings (dt c / (8 U)), change -2.30 % (prototype 2.3 %); C_L with 8 rings 0.74930; march 2812 s.
 
 ### 15d. Tests 5 and 6: the reference boat
 
@@ -724,12 +724,12 @@ The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 
 
 ### 15e. The step time on the GPU
 
-The method of task 6 of the plan: the p50 of the wall time of 200 calls of `DeviceEngine.step` with its read of the output (ms); boat surge 6, sway 0.5, heave 0.2 m/s; MiniPOC 8 m/s at 2 deg. The budget of design 19.1 is 4 ms (not a pass value). A state of the machine: Warp 1.19.0; before the times `nvidia-smi` gave memory.free 10069 MiB, utilization.gpu 72 %, after them memory.free 10007 MiB, utilization.gpu 99 %.
+The method of task 6 of the plan: the p50 of the wall time of 200 calls of `DeviceEngine.step` with its read of the output (ms); boat surge 6, sway 0.5, heave 0.2 m/s; MiniPOC 8 m/s at 2 deg. The budget of design 19.1 is 4 ms (not a pass value). A state of the machine: Warp 1.19.0; before the times `nvidia-smi` gave memory.free 11471 MiB, utilization.gpu 72 %, after them memory.free 11471 MiB, utilization.gpu 92 %.
 
 | Craft | free_wake_m None | 0 | inf | Wake rows | Live rows at the end |
 |---|---|---|---|---|---|
-| boat | 1.41 | 1.98 | 3.77 | 120 | 79 |
-| minipoc | 2.38 | 3.90 | 11.26 | 130 | 73 |
+| boat | 1.41 | 1.97 | 3.76 | 120 | 79 |
+| minipoc | 2.36 | 3.87 | 11.09 | 130 | 73 |
 
 Amendment 1 of design 19.31 (part E), made again on an idle GPU (0 %, the same method, 3 runs of 200 steps, with the default `free_wake_m`). Tree 0f937ee, before the rule 9 kernel: the p50 of the MiniPOC is 3.815, 3.821 and 3.807 ms (p90 3.85 to 3.86), and that of the boat 1.929, 1.945 and 1.937 ms. Tree 5c4b2f1, the head with rule 9, the CPU load average 3.7 from other sessions: the p50 of the MiniPOC is 2.38 to 2.40 ms with None and 3.88 to 3.89 ms with the default (p90 4.00 to 4.13 ms), and that of the boat with the default is 1.97 to 2.00 ms. None is slower by the same share as the default (about 3 to 5 %), so the difference is the machine load, not the rule 9 kernel. With a loaded CPU the p90 of the MiniPOC with the default passes the 4 ms of the budget. The thin margin of the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. These values are not in the record file.
 Amendment 2 of design 19.31 (the weight in place of the switch). The ramp ahead of the limit adds no node to the set of the switch: 724 active nodes on the boat and 890 on the MiniPOC (the ramp behind the limit, built first and dropped, had 854 and 1088). Measured in turn with the switch, 4 pairs, the machine under load from another job: the boat p50 is 2.077 to 2.231 ms with the weight and 2.107 to 2.149 ms with the switch, and the MiniPOC 4.201 to 4.786 ms against 4.290 to 4.336 ms (the last pair had a load peak). No added cost is seen. These values are not in the record file.

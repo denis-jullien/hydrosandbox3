@@ -597,8 +597,8 @@ What stage 2a is and is not:
   `wake_length_m` on its nearest line (design 19.33), so the settled loads are continuous when
   the speed changes the count of live rows. The place of the cut inside a row, the nearest line
   and one fraction for the row have no source. On the reference boat (surge 6 m/s, heave 0.1
-  m/s; default wake 2.37 m) the settled march differs from `captive` by +1.31 % on the elevator
-  Fz, -3.21 % on the total pitch moment and -0.24 % on the total Fz; with a wake of 8 m by
+  m/s; default wake 2.37 m) the settled march differs from `captive` by +1.32 % on the elevator
+  Fz, -3.23 % on the total pitch moment and -0.24 % on the total Fz; with a wake of 8 m by
   +0.02 %, -0.05 % and -0.01 % (record item 8, `free_wake_m=None`; with the free wake the
   elevator Fz of the march is 3.67 % lower, record item 15, and a captive case keeps a
   straight wake: see the limits of the free wake). A captive case with a rotation rate keeps a
