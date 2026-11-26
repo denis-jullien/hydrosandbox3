@@ -14,7 +14,7 @@
 
 - Body axes: +x forward, +y starboard, +z down. A wake goes to -x. "Behind the limit" is a smaller x.
 - No new physics. Each rule of this plan is a rule of amendment 2. If the code needs a rule that the amendment does not give, stop and report it; do not make one.
-- The weight, exactly: `x_lim` = the smallest x of the trailing-edge nodes minus `free_wake_m`; `L = 2 * nu[0] * dt_s`. `weight = 1` when `x >= x_lim`; `weight = 0` when `x <= x_lim - L`; else `weight = (x - (x_lim - L)) / L`. Write it by these three cases (a comparison first), so that a node at or ahead of the limit has the weight 1 exactly. `free_wake_m=inf`: each weight is 1. A step with `nu[0] <= 0` has no free node (rule 9): each weight is 0. A node that does not exist has the weight 0.
+- The weight, exactly (the ramp AHEAD of the limit; Denis chose it on 2026-11-26 after Tasks 1 and 2 built the ramp behind the limit; Task 4 makes the change): `x_lim` = the smallest x of the trailing-edge nodes minus `free_wake_m`; `L = 2 * nu[0] * dt_s`. `weight = 0` when `x <= x_lim`; `weight = 1` when `x >= x_lim + L`; else `weight = (x - x_lim) / L`. Write it by these three cases in this order (a comparison first), so that a node at or behind the limit has the weight 0 exactly and a node at or ahead of `x_lim + L` has the weight 1 exactly. `free_wake_m=inf`: each weight is 1. A step with `nu[0] <= 0` has no free node (rule 9): each weight is 0. A node that does not exist has the weight 0. (The text of Tasks 1 and 2 below gives the first form, the ramp behind the limit: weight 1 for `x >= x_lim`, 0 for `x <= x_lim - L`. It is kept as the record of what they built.)
 - A node moves by `weight * dt_s * v`. A node with the weight 0 keeps its bits (also a -0.0). The velocity is computed at the nodes with a weight above 0 only.
 - `free_wake_m=None` and `free_wake_m=math.inf` give the results of before this plan, bit for bit, on the two engines (with `inf`: `1.0 * value` must be written so that the bits are those of before; check it against the stored values).
 - Bands are hard: `KERNEL_BAND` 2e-5, `RESIDUAL_BAND` 1e-5, `RUN_BAND` 1e-4 (`solver/device/compare.py`); 0.002 N and 0.002 N m for the tests C1 and C2 below. A band that fails is not tuned: the test becomes a strict expected failure with the measured value in its reason, and the task report lists it for Denis.
@@ -117,6 +117,8 @@
 
 ### Task 3: The record, the values of the craft tests, the texts
 
+Task 3 runs after Task 4.
+
 **Files:**
 - Modify: `tests/validation/test_free_wake_craft.py`, `free_wake_craft.py` (only where a pinned value or a comment gives a value that changed)
 - Modify: `scripts/validate_stage2a.py` (texts of item 15 that give a value by hand), `docs/validation/stage2a.json` and `stage2a.md` (item 15 made again), `tests/validation/test_record_page.py`
@@ -130,11 +132,49 @@
 
 - [ ] **Step 2: Record item 15.** Read how `scripts/validate_stage2a.py` selects items (its options and `--page`). Make item 15 again with the new code and keep items 1 to 14 as they are: if the script can run one item, run item 15 only (the wing cases use `inf` and must give the values of before: check that they did); if it cannot, report it and do NOT start a full run of more than 90 minutes: make the craft part of item 15 again with the functions of the script from a short driver in the scratch directory, write the values into the json through the script's own writer, and say exactly what you did. Then `--page`. Report each value of item 15 that changed, before and after.
 
-- [ ] **Step 3: The texts.** `README.md` and the docstring of `free_wake_m`: rule 3 with the weight (a node behind the limit moves with a weight from 1 to 0 over two wake rows; no source); each number that changed, from the record or from a task report of this plan (name the source of each in your report); the limit "the wake of the aftmost part does not move with 0" becomes "its first two rows move in part". `grep` for each sentence that says a node is free or not by a switch and correct it.
+- [ ] **Step 3: The texts.** `README.md` and the docstring of `free_wake_m`: rule 3 with the weight (a node less than two wake rows ahead of the limit moves with a weight from 0 at the limit to 1; no source); each number that changed, from the record or from a task report of this plan (name the source of each in your report); the limit "the wake of the aftmost part does not move with 0" stays true. `grep` for each sentence that says a node is free or not by a switch and correct it.
 
-- [ ] **Step 4: The design.** Add "**Results of amendment 2 (2026-11-26).**" after the block of amendment 2: a table of C1 to C5 with the measured values and "holds" or "strict expected failure"; the values of the switch from Task 2 Step 0; the step time before and after with the count of active nodes; each value of 19.31 that changed; what the tasks found that the amendment did not say. Do not edit the rules, the amendment text or section 19.32.
+- [ ] **Step 4: The design.** Add "**Results of amendment 2 (2026-11-26).**" after the block of amendment 2: a table of C1 to C5 with the measured values and "holds" or "strict expected failure"; the values of the switch from Task 2 Step 0; the step time before and after with the count of active nodes; each value of 19.31 that changed; what the tasks found that the amendment did not say (the speed sweep C2 is not smooth with each setting: the wake cut at `wake_length_m` is a second switch, with the measured jumps; it waits for Denis). The values are those of the ramp ahead (Task 4); give the values of the ramp behind (Tasks 1 and 2) in one more column where a task report has them. Do not edit the rules, the amendment text or section 19.32.
 
 - [ ] **Step 5: Run** `pixi run test`, `pixi run test-oracle`, the record page test, typecheck, lint. Report each summary line. Commit.
+
+---
+
+### Task 4: The ramp ahead of the limit (runs before Task 3)
+
+Denis chose the ramp ahead of the limit on 2026-11-26 (design 19.31, amendment 2, "Change of the ramp"). Tasks 1 and 2 built the ramp behind the limit. This task changes the two formulas and puts back each test that the first form made weaker.
+
+**Files:**
+- Modify: `src/hydrosandbox/solver/reference/free_wake.py` (`node_weights`, the module docstring), `step.py` and `__init__.py` (docstrings that describe the ramp)
+- Modify: `src/hydrosandbox/solver/device/_free_kernels.py` (`node_points`: the three cases; the docstrings of `free_limit` and `node_points`), `free.py` (docstrings)
+- Test: `tests/solver/test_free_wake.py`, `tests/solver/device/test_free.py`, `tests/solver/device/test_step.py`, `tests/sim/test_simulator.py`, `tests/validation/test_free_wake_craft.py`, `free_wake_craft.py`
+
+**Interfaces:**
+- Consumes: Tasks 1 and 2 (the weight arrays, `limit` (2,), the sweep helpers). No signature changes.
+- Produces: `node_weights` and `node_points` give the weight of the Global Constraints: 0 for `x <= x_lim`, 1 for `x >= x_lim + L`, `(x - x_lim) / L` between. `limit[0]` and `limit[1]` keep their meaning (`x_lim`, `L`). With `L == 0.0`: 0 at and behind the limit, 1 ahead of it.
+
+- [ ] **Step 1: Change the weight tests to the new rule, and see them fail.**
+
+1. `tests/solver/test_free_wake.py`, `test_the_weight_is_zero_at_the_limit_one_ahead_of_the_ramp_and_linear_between` (in place of `test_the_weight_is_one_at_the_limit_...`): aftmost x at -0.9, `free_wake_m=0.0`, `row_m=0.03` (L = 0.06). Points with x = -0.5, -0.84, -0.855, -0.87, -0.885, -0.9, -1.0 give the weights 1, 1 (exactly `1.0`), 0.75, 0.5, 0.25, 0 (exactly `0.0`), 0 (the middle three within 1e-12). With `free_wake_m=0.4` the same pattern 0.4 m farther aft. With `math.inf` each weight is exactly 1.0.
+2. `test_a_ramp_of_length_zero_is_the_switch`: `row_m=0.0`: 0 at and behind the limit, 1 ahead of it, all finite.
+3. `tests/solver/device/test_free.py`, the test of the device weight against `node_weights`: the same assertions with the new rule; assert (no `if`) that the state has one node or more with a weight strictly between 0 and 1 for 0.0 and for 0.4.
+4. The tests of a node in the ramp (reference test 4 of Task 1, device test 4 of Task 2) and the tests of rule 5 with a node in the ramp keep their assertions: check that their states still have a node in the ramp (the ramp is now ahead of the limit: a node of the sheet of a front part within two rows of the aftmost trailing edge). If a state has none, choose a state that has one; do not drop the assertion.
+
+- [ ] **Step 2: Put back the tests of the lone wing.** With the ramp ahead no node behind the aftmost trailing edge moves, so a lone wing with a straight trailing edge and the default has the bits of `None` again (19.31 interface sentence; test A3 of amendment 1). Tasks 1 and 2 made these tests weaker; put each back in its form of commit bee2b59 (`git show bee2b59:<file>`), and list each in the report:
+   - `tests/solver/test_free_wake.py`: `test_a_lone_wing_with_a_straight_trailing_edge_at_0_moves_only_the_ramp_nodes_in_forward_motion`, `test_at_0_the_nodes_ahead_of_the_ramp_move_and_the_others_do_not`, `test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reverse` (their names and bodies of bee2b59, adapted only where a signature changed; in the second, a node at or behind the limit keeps its bytes, a node at or ahead of `x_lim + L` moves by `dt_s * v`).
+   - `tests/solver/device/test_step.py`: the device test A3 of the lone wing (bits of `None` on each step, with the stop steps, the `-0.0` step and the reverse steps of bee2b59; no `print`).
+   - `tests/sim/test_simulator.py::test_one_part_gives_the_same_result_for_each_wake_core`: without `free_wake_m=None`, as at bee2b59.
+   Run them now: those that need the bits of `None` must fail with the ramp behind.
+
+- [ ] **Step 3: Implement** the three cases on the reference (`node_weights`) and on the device (`node_points`), and correct each docstring and comment that says where the ramp is (`grep -rn "x_lim - L\|behind it\|behind the limit\|at and ahead of the limit" src tests`). The ramp and its length have no source: the texts keep "no source".
+
+- [ ] **Step 4: Run** the tests of the two files, `pixi run pytest tests/solver/device -q`, then `pixi run test`. Expected: pass. Report the force and moment error of each free run (`run_errors`).
+
+- [ ] **Step 5: The sweeps.** Run the reference rake sweep (`test_the_settled_load_is_smooth_in_the_rake`, about 17 minutes; log in the scratch directory) and the GPU tests C1 and C2. Expected: the rake sweeps within 0.002 N and 0.002 N m (the prototype of the ramp ahead on the reference: 0.00003 N and 0.00002 N m). C2 stays a strict expected failure (its cause is the wake cut, not the free limit): put the new measured values in its reason and in the guard twin (3 times the measured value); do not change the band. Report each distance.
+
+- [ ] **Step 6: `inf` and None did not change; the cost.** The stored reference runs against `store-before` (`tests/oracle.py`, `difference`) and the device wrenches against `~/claude-scratch/2026-11-26/smooth-limit/device-before/`: `boat free all` and each run with None have no difference (bytes). The runs with 0.0: report the largest change of a part force of each from the switch. `pixi run test-oracle` passes. The step time: p50 of 200 calls of `DeviceEngine.step` with the default for the boat and the MiniPOC, with the count of active nodes of each (the measurement of Task 2 Step 5: use its script in the scratch directory if it is there; before, with the switch: boat 1.96 ms and 724 nodes, MiniPOC 3.83 ms and 890 nodes; with the ramp behind: 2.01 ms and 854, 4.05 ms and 1088). Expected: no more active nodes than with the switch. A record, not a pass value.
+
+- [ ] **Step 7: Commit** (typecheck and lint clean; read the LAST line of each).
 
 ---
 

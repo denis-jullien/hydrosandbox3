@@ -5452,8 +5452,8 @@ engines), and the jump is 5 times the trim tolerance of 19.32. For a flight it i
 
 - The limit is as before: `x_lim` = the x of the aftmost trailing-edge node minus
   `free_wake_m`.
-- A node moves by `weight * dt * v` (rule 1). The weight is 1 for `x >= x_lim`, 0 for
-  `x <= x_lim - L`, and `(x - (x_lim - L)) / L` between them. `L` is the length of two wake
+- A node moves by `weight * dt * v` (rule 1). The weight is 0 for `x <= x_lim`, 1 for
+  `x >= x_lim + L`, and `(x - x_lim) / L` between them. `L` is the length of two wake
   rows, `2 * nu[0] * dt_s` (rule 9: a step with `nu[0] <= 0` has no free node).
 - The velocity is computed at the nodes with a weight above 0.
 - `free_wake_m=inf`: each weight is 1 (no limit), as before. `None`: no node moves, as before.
@@ -5461,21 +5461,35 @@ engines), and the jump is 5 times the trim tolerance of 19.32. For a flight it i
   get equal weights.
 - The other rules do not change.
 
-The ramp is behind the limit, so each node that is free today stays free in full: the sheet
-of a front foil at the aft foil does not change its rule. The first two rows of the wake of
-the aftmost part now move in part.
+The ramp is ahead of the limit. No node behind the limit moves, as with the switch: with 0
+the wake of the aftmost part does not move, and a lone wing with a straight trailing edge has
+the bits of `None`. The sheet of a front foil moves in part over its last two rows before the
+limit.
 
-*Measured* (a prototype on the fp64 reference, scratch `trim-probe/ramp_proto.py`, `L` = 0.06
-m; the boat at its trim pitch, rake from -0.74 to -0.64 deg in steps of 0.01 deg, each point
-120 steps of one running march):
+*Change of the ramp (2026-11-26; Denis chose it: "ahead").* The first text of this amendment
+had the ramp behind the limit (weight 1 for `x >= x_lim`, 0 for `x <= x_lim - L`), and tasks 1
+and 2 of the plan built that form. Measured with it on the GPU engine: the count of active
+nodes goes from 724 to 854 (boat) and from 890 to 1088 (MiniPOC); the MiniPOC step goes from
+3.83 to 4.05 ms (p50; the budget is 4 ms); a lone wing with the default no longer has the bits
+of `None` (a difference of 5.9e-5 of the load). The ramp ahead adds no node to the set of the
+switch (free with the switch: `x >= x_lim`; with a weight above 0 here: `x > x_lim`). Its
+cost: the boat elevator Fz moves by +0.15 % from the value of the switch, away from the value
+with each node free (which is 0.23 % below the switch in test 5). The free wake changes this
+load by 3.7 %. Denis chose the ramp ahead from these numbers and the table below. Not measured
+at the time of the choice: the GPU engine with the ramp ahead.
 
-| | Switch (as built) | Weight |
-|---|---|---|
-| Change of the vertical force between two neighbour points | -0.4653 N, and -0.4274 N at the jump | -0.4650 N, each of the ten |
-| Largest distance of the vertical force from a parabola | 0.0175 N | 0.00001 N |
-| The same for the pitch moment | 0.0133 N m | 0.00001 N m |
-| Elevator Fz at a rake of -0.69 deg | 71.812 N | 71.781 N (-0.04 %) |
-| Front foil Fz | -753.8559 N | -753.8514 N |
+*Measured* (prototypes on the fp64 reference, scratch `trim-probe/ramp_proto.py` and
+`ramp_ahead_proto.py`, `L` = 0.06 m; the boat at its trim pitch, rake from -0.74 to -0.64 deg
+in steps of 0.01 deg, each point 120 steps of one running march):
+
+| | Switch (as built) | Weight, ramp behind (first text) | Weight, ramp ahead (the rule) |
+|---|---|---|---|
+| Change of the vertical force between two neighbour points | -0.4653 N, and -0.4274 N at the jump | -0.4650 N, each of the ten | not printed |
+| Largest distance of the vertical force from a parabola | 0.0175 N | 0.00001 N | 0.00003 N |
+| The same for the pitch moment | 0.0133 N m | 0.00001 N m | 0.00002 N m |
+| Elevator Fz at a rake of -0.69 deg | 71.812 N | 71.781 N (-0.04 %) | 71.916 N (+0.15 %) |
+| Front foil Fz | -753.8559 N | -753.8514 N | -753.8507 N |
+| Total Fz, total My | not printed | -682.0705 N, 3.7270 N m | -681.9344 N, 3.8475 N m |
 
 *No source.* The place of the limit has none (rule 3); the ramp and its length of two rows
 have none. A weight that is continuous in the place of the node makes the move of a node, and
@@ -5486,7 +5500,8 @@ steep change in place of the jump.
 step time (two more rows of nodes are active: the writer's estimate is 0.1 ms on the MiniPOC,
 which is at 3.85 ms of the 4 ms); the loads over a sweep of the speed (the speed sets the row
 length, so the switch acts there too; by the same reason the weight makes them smooth); the
-MiniPOC and the kitefoil.
+MiniPOC and the kitefoil. (Task 2 measured the speed sweep after this text: it is not smooth,
+with each setting, and the cause is not the free limit. See the results of amendment 2.)
 
 *Tests and bands* (a band is hard):
 
