@@ -5826,3 +5826,108 @@ pycontrol, a code and not a corpus source.
 **Not in this design** (the second design of stage 2c): the rigid body, the added mass,
 `state`, `command`, `advance`, the servo dynamics, the wake start of a turning joint, the mass
 of a moving part in motion, joint loads, the A and B matrices, the flight.
+
+### 19.33 The exact wake cut (2026-11-26; Denis: "ok exact cut")
+
+*The fault.* The march cuts the wake by rows (`march_wake`; device `row_distance`,
+`live_rows`): the first row whose leading nodes are all farther than `wake_length_m` from their
+trailing-edge nodes goes, with the rows behind it. So the wake ends between `wake_length_m` and
+`wake_length_m` plus one row. A row has the length `nu[0] * dt_s`. When the speed changes, the
+count of live rows changes by one at some speeds, and the end of the wake jumps by one row
+(0.03 m at 2.37 m on the boat). The far end of the wake acts as a starting vortex, so the
+settled loads make a step. Test C2 of amendment 2 of 19.31 found it: the boat at its trim, the
+speed from 6.00 to 6.25 m/s in steps of 0.01 m/s; steps of 0.053 to 0.057 N in the vertical
+force where the count goes 79, 78, 77, 76; the distance from a polynomial of degree 3 is
+0.0283 N (band 0.002 N), with `free_wake_m` None and `inf` too. The surge column of
+`linearize` (19.32) must not cross such a step, and a flight with a changing speed gets this
+noise.
+
+*The rule.* The rows are chosen as before. Then the last live row is cut:
+
+1. For each strip `s` and side `g` of the last live row: `a` is its leading node minus the
+   trailing-edge node `te_nodes[s, g]`, `b` is its aft node minus that trailing-edge node, and
+   `L` is `wake_length_m`. The fraction `f(s, g)` is 1 when `|b| <= L` (the line does not reach
+   `L`); 0 when `|a| > L`; else the root `t` in [0, 1] of `|a + t (b - a)| = L` (the place
+   where the line crosses `L`).
+2. The cut fraction of the row is `t`, the largest `f(s, g)`. The line that is nearest to its
+   trailing edge gives it. This is the line that keeps the row live in the rule of before.
+3. When `t < 1`, each aft node of the last live row becomes `lead + t (aft - lead)`, with one
+   `t` for the row. When `t = 1` the row keeps its bits. Each other row keeps its bits.
+4. The step uses the cut rows for the matrix, the right side, the loads and the free wake. The
+   core radii (19.15) come from the cut rows. The state keeps the cut rows.
+5. Two lines with equal bits in their leading and aft nodes have equal bits after the cut (one
+   `t` for the row). So the wake lines of two parts that share a place at a junction (19.23,
+   rule E) stay together.
+6. A last row of zero length (`t = 0`) is legal and gives finite values.
+7. No new setting. A march whose wake does not reach `wake_length_m` is not cut, and its
+   results do not change by one bit.
+
+The wake then ends at `wake_length_m` on its nearest line, at each speed. A row that goes has
+no length at that time, so the loads are continuous when the count of rows changes. The device
+note of 19.28 (an fp32 distance can cut a row one step before or after the reference) then has
+no effect on the loads above the round-off.
+
+*Approaches.* Denis chose the exact cut from these numbers (prototypes on the fp64 reference,
+scratch `~/claude-scratch/2026-11-26/wake-cut/cut_proto.py`; the sweep of C2 with 250 steps at
+the first speed and 120 at each other):
+
+| | As built | Exact cut (the rule) | Far wake |
+|---|---|---|---|
+| Vertical force, largest distance from the polynomial | 0.0283 N | 0.0016 N | 0.0016 N |
+| Pitch moment, the same | 0.0127 N m | 0.0014 N m | 0.0014 N m |
+| The same from 6.07 m/s on (the start of the march left out) | not computed | 0.00013 N, 0.00012 N m | not computed |
+| Change of the vertical force of the boat | | +0.002 to +0.053 N | -1.69 N (0.25 %) |
+| Change of the elevator Fz at 6.00 m/s | | +0.003 N | -0.65 N (1 %) |
+| Change of the pitch moment | | +0.001 to +0.024 N m | -0.59 N m |
+
+- A cut for each line on its own (each line ends at `L` from its own trailing-edge node) was
+  measured first: the same distances (0.0016 N, 0.0014 N m), 0.0015 N from the rule in the
+  vertical force. Not taken: two lines that share a place at a junction would end at two
+  places.
+- The far wake (the aft nodes of the last row put 50 m behind its leading nodes, straight
+  lines; a stand-in for semi-infinite lines, `nsh1993`, the rudder model with a near field of
+  finite segments and a semi-infinite vortex behind it) removes the step too, and it removes the
+  error of the cut itself: 1.69 N of 686 N, 1 % of the elevator load. It needs rules for the
+  direction of the far lines in a turn and for their circulation in unsteady motion, and each
+  march value of the record changes. Not taken now. It stays an open question for Denis.
+- A longer wake keeps the step (0.0125 to 0.0138 N with 1.5 times the length, measured on the
+  GPU engine) and costs step time. A fixed count of rows makes the wake length a function of
+  the speed. Not taken.
+
+The distance of 0.0016 N is at the first speeds of the sweep (6.00 to 6.04 m/s). The writer
+reads it as the start of the march (250 steps); this is not checked.
+
+*Sources.* The cut of the wake at a distance: design 9.3 (`alvarez2024a` §IV.A), and
+`shaler2023` §2.1 ("the root and tip vortices are truncated after a specific distance
+downstream"). The place of the cut inside a row, the choice of the nearest line and one
+fraction for the row: no source. They make the rule of before exact; they add no physics.
+
+*Not measured.* The GPU engine with the rule; the step time (the writer expects no change: two
+small launches); the MiniPOC and the kitefoil; a turn; a march with `free_wake_m=inf`; a
+change of the speed in time.
+
+*Tests and bands* (a band is hard):
+
+- E1. Reference, on a marched state of the boat with a cut wake: the aft node of the nearest
+  line is at `L` from its trailing-edge node within 1e-12 m; each other aft node of the last
+  row is at `L` or farther; `t` is in [0, 1]; each row but the last has the bytes that the
+  rule of before gives.
+- E2. Reference and device, on a craft with a junction and a patch: aft nodes with equal bits
+  before the cut have equal bits after it.
+- E3. Each engine: a state whose last row has the length zero gives finite loads and no
+  health line of a fault.
+- E4. Device against reference: the cut fraction and the cut nodes within `KERNEL_BAND`; the
+  march runs of 19.28 and the free runs of 19.31 stay in `RUN_BAND`.
+- E5. A march whose wake does not reach `L`: each stored result of before, bit for bit, on the
+  two engines. The plan lists these runs.
+- E6. C2 on the GPU engine holds its band (0.002 N, 0.002 N m). Its strict mark and its guard
+  twin go away. The sweep of C1 holds its band.
+- E7. The tests of 19.25, 19.28 and 19.31 hold with their bands. A pinned value of a march
+  with a cut wake changes; each new value is reported. The record items whose marches reach
+  `L` are made again.
+- Records with no band: the step time of the boat and of the MiniPOC before and after, measured
+  in turn; the value of C2 on the reference (the table above).
+
+*What changes for a user.* No setting changes. The loads of a long march change by up to
+0.06 N on the boat. The limit "the settled load makes a step when the speed changes the count
+of wake rows" (README, 19.31 results of amendment 2) goes away.
