@@ -134,7 +134,8 @@ SPEEDS_MS = tuple(float(u) for u in np.arange(6.0, 6.2501, 0.01))
 """Test C2: the speed sweep, 6.00 to 6.25 m/s in steps of 0.01 m/s."""
 
 
-def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angle_of: Any
+def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angle_of: Any,
+          wake_length_m: float | None = None, live: list[int] | None = None
           ) -> NDArray[np.float64]:
     """The settled vertical force and pitch moment (points, 2) of the sum of the part wrenches
     of the boat on the GPU engine, in one running march: `nu_of(point)` gives the body velocity
@@ -144,9 +145,11 @@ def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angl
 
     A running march with an input that changes is not in the `Simulator` interface:
     `sim._engine._engine` is the `DeviceEngine`. This is the only place of the tests that
-    reaches it."""
+    reaches it. `wake_length_m`: the wake length in m (None: the default). `live`: a list that
+    gets the count of live wake rows after the last step of each point."""
     vessel, mesh = boat()
-    config = hs.Config(dt_s=DT_S, model=hs.Lattice(free_wake_m=free_wake_m))
+    config = hs.Config(dt_s=DT_S, model=hs.Lattice(free_wake_m=free_wake_m,
+                                                  wake_length_m=wake_length_m))
     sim = hs.build(vessel, mesh, config)
     engine = sim._engine._engine  # pyright: ignore[reportAttributeAccessIssue]
     state = engine.new_state()
@@ -158,6 +161,8 @@ def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angl
             assert isinstance(out, DeviceStepOutput), out
             wrench.append(np.asarray(out.part_wrench).sum(axis=0))
         values.append(np.array(wrench)[-SETTLED_STEPS:].mean(axis=0)[[2, 4]])
+        if live is not None:
+            live.append(int(engine.state_values(state)["wake_live"][0]))
     return np.array(values)
 
 
@@ -169,13 +174,14 @@ def rake_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
                  lambda rake, vessel: {vessel.parts.rake.angle: float(np.radians(rake))})
 
 
-def speed_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
+def speed_sweep(free_wake_m: float | None = 0.0, wake_length_m: float | None = None,
+                live: list[int] | None = None) -> NDArray[np.float64]:
     """Test C2: `sweep` over `SPEEDS_MS` at the trim pitch and rake."""
     rake = float(np.radians(TRIM_RAKE_DEG))
     return sweep(free_wake_m, SPEEDS_MS,
                  lambda u: np.array([u * np.cos(TRIM_PITCH_RAD), 0.0, u * np.sin(TRIM_PITCH_RAD),
                                      0.0, 0.0, 0.0]),
-                 lambda _, vessel: {vessel.parts.rake.angle: rake})
+                 lambda _, vessel: {vessel.parts.rake.angle: rake}, wake_length_m, live)
 
 
 def distance_from_fit(points: tuple[float, ...], values: NDArray[np.float64], degree: int
