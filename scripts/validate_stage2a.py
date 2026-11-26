@@ -4117,8 +4117,9 @@ def _free_wake_section(record: dict[str, Any]) -> list[str]:
          "and `tests/validation/test_free_wake_craft.py` (tests 5 and 6); this item gives their "
          "values again. The GPU engine (`hs.build`) with `hs.Lattice(free_wake_m=None)` (no node "
          f"moves, the wake of design 19.25) and with `free_wake_m={settings['default_m']:g}` "
-         "(the default: a node is free while its body x is not less than that of the aftmost "
-         "trailing-edge node, rule 3). The prototype freed the nodes for 1.2 m behind each "
+         "(the default: a node moves by a weight, 0 at and behind the limit, the x of the "
+         "aftmost trailing-edge node, 1 two wake rows ahead of it, linear between; rule 3 with "
+         "amendment 2). The prototype freed the nodes for 1.2 m behind each "
          "trailing edge; its values are those of the table \"What the prototype measured\" of "
          "19.31. Items 1 to 14 are made with `free_wake_m=None`; the finer values of the bands "
          "on the oscillating wing (`--unsteady`, not in this record) are made with the default, "
@@ -4285,6 +4286,13 @@ def _free_boat_lines(item: dict[str, Any], default: str) -> list[str]:
          "loaded CPU the p90 of the MiniPOC with the default passes the 4 ms of the budget. "
          "The thin margin of the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. "
          "These values are not in the record file."),
+        ("Amendment 2 of design 19.31 (the weight in place of the switch). The ramp ahead of the "
+         "limit adds no node to the set of the switch: 724 active nodes on the boat and 890 on "
+         "the MiniPOC (the ramp behind the limit, built first and dropped, had 854 and 1088). "
+         "Measured in turn with the switch, 4 pairs, the machine under load from another job: "
+         "the boat p50 is 2.077 to 2.231 ms with the weight and 2.107 to 2.149 ms with the "
+         "switch, and the MiniPOC 4.201 to 4.786 ms against 4.290 to 4.336 ms (the last pair "
+         "had a load peak). No added cost is seen. These values are not in the record file."),
         "",
     ]
 

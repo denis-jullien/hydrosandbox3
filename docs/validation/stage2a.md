@@ -655,7 +655,7 @@ A captive solve (`DeviceEngine.captive`, the whole call with the reads of the ou
 
 ## 15. The free ring wake
 
-Design 19.31 (plan 2026-11-25-free-ring-wake, task 8). Records with no pass value: the tests of the bands are `tests/validation/test_free_wake_wing.py` (tests 1 to 3) and `tests/validation/test_free_wake_craft.py` (tests 5 and 6); this item gives their values again. The GPU engine (`hs.build`) with `hs.Lattice(free_wake_m=None)` (no node moves, the wake of design 19.25) and with `free_wake_m=0` (the default: a node is free while its body x is not less than that of the aftmost trailing-edge node, rule 3). The prototype freed the nodes for 1.2 m behind each trailing edge; its values are those of the table "What the prototype measured" of 19.31. Items 1 to 14 are made with `free_wake_m=None`; the finer values of the bands on the oscillating wing (`--unsteady`, not in this record) are made with the default, and they are the values of None bit for bit (no node of that wing is free, design 19.31, test 7).
+Design 19.31 (plan 2026-11-25-free-ring-wake, task 8). Records with no pass value: the tests of the bands are `tests/validation/test_free_wake_wing.py` (tests 1 to 3) and `tests/validation/test_free_wake_craft.py` (tests 5 and 6); this item gives their values again. The GPU engine (`hs.build`) with `hs.Lattice(free_wake_m=None)` (no node moves, the wake of design 19.25) and with `free_wake_m=0` (the default: a node moves by a weight, 0 at and behind the limit, the x of the aftmost trailing-edge node, 1 two wake rows ahead of it, linear between; rule 3 with amendment 2). The prototype freed the nodes for 1.2 m behind each trailing edge; its values are those of the table "What the prototype measured" of 19.31. Items 1 to 14 are made with `free_wake_m=None`; the finer values of the bands on the oscillating wing (`--unsteady`, not in this record) are made with the default, and they are the values of None bit for bit (no node of that wing is free, design 19.31, test 7).
 
 ### 15a. The table of the prototype, made again
 
@@ -663,18 +663,18 @@ The boat: the reference boat with the plan of item 14 (dt 5 ms), surge 6 m/s, 30
 
 | Case | free_wake_m None | free_wake_m 0 | Prototype, today | Prototype, free |
 |---|---|---|---|---|
-| Boat 6 m/s: height of the front sheet below the elevator (mm) | +0.6 (+0.6 to +0.6, 9 lines) | +28.5 (+28.0 to +29.0, 9 lines) | 0.6 | 28.7 |
-| Boat: elevator Fz (N) | 75.77 | 72.96 (-3.71 %) | 75.77 | 72.81 (-3.9 %) |
+| Boat 6 m/s: height of the front sheet below the elevator (mm) | +0.6 (+0.6 to +0.6, 9 lines) | +28.1 (+27.8 to +28.5, 9 lines) | 0.6 | 28.7 |
+| Boat: elevator Fz (N) | 75.77 | 72.99 (-3.67 %) | 75.77 | 72.81 (-3.9 %) |
 | Boat: front foil Fz (N) | -594.89 | -594.76 | -594.90 | -594.77 |
-| Boat, mesh x2: change of the elevator Fz | +1.00 % | -0.12 % | +1.0 % | -0.1 % |
-| Kitefoil 5 m/s, 2 deg: stabiliser Fz (N) | 50.11 | 53.55 (+6.86 %) | — | — |
-| Kitefoil 5 m/s, 2 deg: height of the front sheet at the stabiliser (mm) | -26.7 (-28.5 to -24.4, 9 lines) | +1.6 (-1.4 to +3.9, 9 lines) | — | — |
-| Kitefoil 6 m/s, 2 deg: stabiliser Fz (N) | 72.20 | 77.11 (+6.80 %) | 72.20 | 77.03 (+6.7 %) |
-| Kitefoil 6 m/s, 2 deg: height of the front sheet at the stabiliser (mm) | -26.6 (-28.4 to -24.3, 9 lines) | +1.9 (-1.5 to +4.7, 9 lines) | -26.6 | +2.0 |
-| MiniPOC 8 m/s, 2 deg: elevator_port Fz (N), not settled (design 19.31) | -18.30 | -18.14 | -18.30 | -18.32 |
-| MiniPOC: height of the front sheet at elevator_port (mm) | -13.1 (-16.2 to -12.4, 6 lines) | +22.2 (-9.9 to +45.4, 6 lines) | -13.1 | +22.2 (-10 to +45) |
-| MiniPOC 8 m/s, 2 deg: elevator_stbd Fz (N), not settled (design 19.31) | -18.30 | -18.14 | -18.30 | -18.32 |
-| MiniPOC: height of the front sheet at elevator_stbd (mm) | -13.2 (-16.2 to -12.4, 5 lines) | +27.2 (-9.9 to +45.4, 5 lines) | -13.1 | +22.2 (-10 to +45) |
+| Boat, mesh x2: change of the elevator Fz | +1.00 % | -0.13 % | +1.0 % | -0.1 % |
+| Kitefoil 5 m/s, 2 deg: stabiliser Fz (N) | 50.11 | 53.54 (+6.84 %) | — | — |
+| Kitefoil 5 m/s, 2 deg: height of the front sheet at the stabiliser (mm) | -26.7 (-28.5 to -24.4, 9 lines) | +1.2 (-1.5 to +2.8, 9 lines) | — | — |
+| Kitefoil 6 m/s, 2 deg: stabiliser Fz (N) | 72.20 | 77.12 (+6.81 %) | 72.20 | 77.03 (+6.7 %) |
+| Kitefoil 6 m/s, 2 deg: height of the front sheet at the stabiliser (mm) | -26.6 (-28.4 to -24.3, 9 lines) | +1.2 (-1.5 to +2.8, 9 lines) | -26.6 | +2.0 |
+| MiniPOC 8 m/s, 2 deg: elevator_port Fz (N), not settled (design 19.31) | -18.30 | -18.31 | -18.30 | -18.32 |
+| MiniPOC: height of the front sheet at elevator_port (mm) | -13.1 (-16.2 to -12.4, 6 lines) | +21.6 (-10.9 to +44.8, 6 lines) | -13.1 | +22.2 (-10 to +45) |
+| MiniPOC 8 m/s, 2 deg: elevator_stbd Fz (N), not settled (design 19.31) | -18.30 | -18.31 | -18.30 | -18.32 |
+| MiniPOC: height of the front sheet at elevator_stbd (mm) | -13.2 (-16.2 to -12.4, 5 lines) | +26.4 (-10.9 to +44.8, 5 lines) | -13.1 | +22.2 (-10 to +45) |
 
 The largest node speed (m/s) with the default: the largest speed of a free node over all steps, and at the last step (design 19.31, test 9), and the health lines of the march:
 
@@ -692,12 +692,12 @@ Surge 6 m/s and the heave of the row, 300 steps. The first harmonic of the eleva
 
 | Heave | Amplitude, None (N) | Amplitude, 0 (N) | Phase (deg) | Roughness, None | Roughness, 0 | Mean, None | Mean, 0 | Largest node speed | Prototype |
 |---|---|---|---|---|---|---|---|---|---|
-| 20 mm at 2 Hz | 132.31 | 128.72 (-2.71 %) | +0.50 | 0.38 | 0.36 | 74.79 | 73.62 | 0.744 | 128.6 (-2.8 %), phase +0.5 deg |
-| 10 mm at 6 Hz | 125.43 | 121.81 (-2.88 %) | +6.36 (not a clean value: 33 steps a period for 33.3) | 3.13 | 5.62 | 77.05 | 70.63 | 0.934 | 5.7 (amplitude 122) |
+| 20 mm at 2 Hz | 132.31 | 128.71 (-2.72 %) | +0.52 | 0.38 | 0.36 | 74.79 | 73.68 | 0.744 | 128.6 (-2.8 %), phase +0.5 deg |
+| 10 mm at 6 Hz | 125.43 | 122.03 (-2.71 %) | +6.32 (not a clean value: 33 steps a period for 33.3) | 3.13 | 5.53 | 77.05 | 70.39 | 0.933 | 5.7 (amplitude 122) |
 
 ### 15c. Tests 1 to 3: the lone wing against NACA Reports 651 and 648
 
-The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 10 deg, `free_wake_m=math.inf`, the reference engine). The values for another lift coefficient are in proportion. C_L 0.74886; march 265 s. Test 1: the model at each x of R651 Fig. 18 minus the measured largest downwash (deg), band 0.5 deg:
+The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 10 deg, `free_wake_m=math.inf`, the reference engine). The values for another lift coefficient are in proportion. C_L 0.74886; march 66 s. Test 1: the model at each x of R651 Fig. 18 minus the measured largest downwash (deg), band 0.5 deg:
 
 | Wing | C_L | Model minus measured at x (semispans) | Largest |
 |---|---|---|---|
@@ -713,25 +713,26 @@ The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 
 - Test 3b, a record with no band (amendment 1: the interval form is test 3): the ratio at each node from 0.5 chord is 1.0087 to 4.9680 (79 nodes); outside 0.95 to 1.05 near the wing: 1.0775 at xi 0.540 c, 1.0521 at xi 0.787 c; and 22 nodes from xi 14.752 c to the cut at 20 c (up to 4.9680).
 - Record: the ratio in the first half chord, interval 1.1239 (design 1.10), per node 1.1406 at xi 0.293; interval 4 to 14.5 chords 1.0170; per node from 1.0 to 14.5 chords 1.0087 to 1.0425.
 - Record: h of the model sheet minus the measured wake centre for C_L 1 (percent of the semispan) at x 0.62: +2.05, 1.02: +1.87, 1.62: +1.52; against R648 Fig. 1 (model, R648) at x 0.349: 1.93 (1.6), 0.505: 4.07 (3.5), 0.649: 5.71 (5.1), 0.804: 7.31 (6.5), 1.006: 9.25 (8.2), 1.203: 11.04 (9.8), 1.405: 12.82 (11.7), 1.602: 14.52 (13.2).
-- Record: h / (c C_L) at 3 chords behind the quarter-chord point 0.2757 (dt c / (4 U)), 0.2694 with 8 rings (dt c / (8 U)), change -2.29 % (prototype 2.3 %); C_L with 8 rings 0.74931; march 2707 s.
+- Record: h / (c C_L) at 3 chords behind the quarter-chord point 0.2757 (dt c / (4 U)), 0.2694 with 8 rings (dt c / (8 U)), change -2.29 % (prototype 2.3 %); C_L with 8 rings 0.74931; march 368 s.
 
 ### 15d. Tests 5 and 6: the reference boat
 
-- Test 5, the free limit: elevator Fz 72.959 N with 0, 72.820 N with 0.4, 72.794 N with inf; 0.4 against `inf`: +0.04 % (the test, band 0.1 %). The value at 0 is a record and a limit: +0.23 % from `inf` (rule 3 at 0 leaves the wake of the aftmost lifting part fixed; the guard of the test is 0.5 %, no source).
-- Test 5, mesh x2: elevator Fz 72.870 N against 72.959 N, -0.12 % (band 0.5 %; prototype -0.1 %).
-- Test 5, 800 steps: the change of the least-squares line of the elevator Fz in the last 100 steps is +0.000003 N (limit 0.01 N, a guard against a regression, no source; prototype 0.0000 N); health lines: none.
-- Test 6: sway 0.5 m/s, the elevator and the rudder moved -60 to +60 mm: the sway effect (N) -60 mm -1.410, -50 mm 1.221, -40 mm 1.158, -30 mm 3.356, -20 mm 4.444, -10 mm 3.933, +0 mm 7.234, +10 mm 7.382, +20 mm 7.922, +30 mm 10.551, +40 mm 9.869, +50 mm 12.156, +60 mm 14.149; line 0.1181 N/mm; the largest distance from the line 1.192 N (band 2 N; prototype 1.2 N, 0.13 N/mm).
+- Test 5, the free limit: elevator Fz 72.991 N with 0, 72.821 N with 0.4, 72.794 N with inf; 0.4 against `inf`: +0.04 % (the test, band 0.1 %). The value at 0 is a record and a limit: +0.27 % from `inf` (rule 3 at 0 leaves the wake of the aftmost lifting part fixed; the guard of the test is 0.5 %, no source).
+- Test 5, mesh x2: elevator Fz 72.899 N against 72.991 N, -0.13 % (band 0.5 %; prototype -0.1 %).
+- Test 5, 800 steps: the change of the least-squares line of the elevator Fz in the last 100 steps is -0.000003 N (limit 0.01 N, a guard against a regression, no source; prototype 0.0000 N); health lines: none.
+- Test 6: sway 0.5 m/s, the elevator and the rudder moved -60 to +60 mm: the sway effect (N) -60 mm -1.449, -50 mm 1.177, -40 mm 1.078, -30 mm 3.343, -20 mm 4.408, -10 mm 3.935, +0 mm 7.239, +10 mm 7.348, +20 mm 7.933, +30 mm 10.548, +40 mm 9.833, +50 mm 12.181, +60 mm 14.140; line 0.1185 N/mm; the largest distance from the line 1.193 N (band 2 N; prototype 1.2 N, 0.13 N/mm).
 
 ### 15e. The step time on the GPU
 
-The method of task 6 of the plan: the p50 of the wall time of 200 calls of `DeviceEngine.step` with its read of the output (ms); boat surge 6, sway 0.5, heave 0.2 m/s; MiniPOC 8 m/s at 2 deg. The budget of design 19.1 is 4 ms (not a pass value). A state of the machine: Warp 1.19.0; before the times `nvidia-smi` gave memory.free 11604 MiB, utilization.gpu 71 %, after them memory.free 11603 MiB, utilization.gpu 92 %.
+The method of task 6 of the plan: the p50 of the wall time of 200 calls of `DeviceEngine.step` with its read of the output (ms); boat surge 6, sway 0.5, heave 0.2 m/s; MiniPOC 8 m/s at 2 deg. The budget of design 19.1 is 4 ms (not a pass value). A state of the machine: Warp 1.19.0; before the times `nvidia-smi` gave memory.free 11496 MiB, utilization.gpu 71 %, after them memory.free 11463 MiB, utilization.gpu 91 %.
 
 | Craft | free_wake_m None | 0 | inf | Wake rows | Live rows at the end |
 |---|---|---|---|---|---|
-| boat | 1.41 | 1.96 | 3.73 | 120 | 79 |
-| minipoc | 2.32 | 3.85 | 11.05 | 130 | 73 |
+| boat | 1.38 | 1.94 | 3.72 | 120 | 79 |
+| minipoc | 2.34 | 3.84 | 11.00 | 130 | 73 |
 
 Amendment 1 of design 19.31 (part E), made again on an idle GPU (0 %, the same method, 3 runs of 200 steps, with the default `free_wake_m`). Tree 0f937ee, before the rule 9 kernel: the p50 of the MiniPOC is 3.815, 3.821 and 3.807 ms (p90 3.85 to 3.86), and that of the boat 1.929, 1.945 and 1.937 ms. Tree 5c4b2f1, the head with rule 9, the CPU load average 3.7 from other sessions: the p50 of the MiniPOC is 2.38 to 2.40 ms with None and 3.88 to 3.89 ms with the default (p90 4.00 to 4.13 ms), and that of the boat with the default is 1.97 to 2.00 ms. None is slower by the same share as the default (about 3 to 5 %), so the difference is the machine load, not the rule 9 kernel. With a loaded CPU the p90 of the MiniPOC with the default passes the 4 ms of the budget. The thin margin of the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. These values are not in the record file.
+Amendment 2 of design 19.31 (the weight in place of the switch). The ramp ahead of the limit adds no node to the set of the switch: 724 active nodes on the boat and 890 on the MiniPOC (the ramp behind the limit, built first and dropped, had 854 and 1088). Measured in turn with the switch, 4 pairs, the machine under load from another job: the boat p50 is 2.077 to 2.231 ms with the weight and 2.107 to 2.149 ms with the switch, and the MiniPOC 4.201 to 4.786 ms against 4.290 to 4.336 ms (the last pair had a load peak). No added cost is seen. These values are not in the record file.
 
 ## What the record says about the working resolution
 

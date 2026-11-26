@@ -5519,6 +5519,71 @@ with each setting, and the cause is not the free limit. See the results of amend
 - Records with no band: the step time of the boat and of the MiniPOC before and after; the
   elevator Fz of the boat with 0, 0.4 and `inf`.
 
+**Results of amendment 2 (2026-11-26).** Plan 2026-11-26-free-wake-smooth-limit, tasks 1 to 4
+(branch `free-wake-smooth-limit`). The rules and the amendment text are not changed: where a
+sentence of them is no longer true, this block says what changed. The values are those of the
+task reports of the plan, of the tests and of record item 15. Tasks 1 and 2 built the ramp
+behind the limit; Denis chose the ramp ahead ("ahead", 2026-11-26) and task 4 built it. Both
+forms are in the table. A band that fails is not tuned.
+
+| Item | Switch (as built) | Ramp behind | Ramp ahead (the rule) | Band | Result |
+|---|---|---|---|---|---|
+| C1. Rake sweep, reference, Fz and My from the parabola | 0.0175 N, 0.0133 N m | 1.5e-5 N, 1.1e-5 N m | 0.00003 N, 0.00002 N m | 0.002 | holds |
+| C1. The same, GPU engine | 0.01739 N, 0.01335 N m | 0.00012 N, 0.00009 N m | 0.00020 N, 0.00006 N m | 0.002 | holds |
+| C2. Speed sweep 6.00 to 6.25 m/s, GPU engine, Fz and My from a cubic | 0.02624 N, 0.01660 N m | 0.02803 N, 0.01211 N m | 0.02833 N, 0.01269 N m | 0.002 | strict expected failure (below) |
+| C3. Weight on the device against the reference; run errors of the five free runs | | 5e-7 to 2e-6 | force 3.8e-7 to 2.5e-6, moment 1.0e-6 to 1.2e-5 | kernel 2e-5; run 1e-4 | holds |
+| C4. `None` and `inf` against the results of before | | equal bytes | equal bytes (reference store, device wrenches) | bits | holds |
+| C5. Tests 1 to 9 of 19.31 and A1 to A3 of amendment 1 | | | `pixi run test-validation`: 150 passed, 3 xfailed; the 3 are the two of before and C2 | bands | holds, with the new values below |
+
+*Step time and nodes* (record, no band). Active nodes: boat 724 and MiniPOC 890 with the
+switch and with the ramp ahead; 854 and 1088 with the ramp behind. Step p50 with the ramp
+behind (task 2): boat 1.96 to 2.01 ms, MiniPOC 3.83 to 4.05 ms. The coordinator measured the
+switch (commit bee2b59) and the ramp ahead (756dc88) in turn, 4 pairs, with the machine under
+load from another job (load average 5 to 10): boat p50 2.107, 2.112, 2.126, 2.149 ms (switch)
+against 2.077, 2.107, 2.112, 2.231 ms (ahead); MiniPOC 4.317, 4.328, 4.290, 4.336 ms (switch)
+against 4.221, 4.232, 4.201, 4.786 ms (ahead; the last pair had a load peak). The ramp ahead
+adds no cost. On an idle machine the switch gave 1.96 ms (boat) and 3.83 ms (MiniPOC); the ramp
+ahead was not measured on an idle machine.
+
+*Values of 19.31 that changed* (record item 15, the GPU engine, made again with the ramp ahead
+of the limit; the wing cases use `inf` and are bit-equal to before):
+
+| Value | Before | After |
+|---|---|---|
+| Test 5, boat elevator Fz with 0 | 72.959 N | 72.991 N (+0.27 % from `inf`; was +0.23 %) |
+| Test 5, with 0.4 and `inf` | 72.820 N, 72.794 N | 72.821 N, 72.794 N (0.04 %, holds) |
+| Test 5, mesh x2 | -0.12 % | -0.13 % (band 0.5 %, holds) |
+| Test 5, 800 steps, trend of the last 100 steps | +0.000003 N | -0.000003 N (guard 0.01 N, no health line) |
+| Test 6, largest distance from the sway line | 1.19 N | 1.19 N (1.1926; band 2 N, holds) |
+| Boat, front sheet below the elevator | 28.5 mm | 28.1 mm |
+| Boat, elevator Fz against None | 72.96 N (-3.71 %) | 72.99 N (-3.67 %) |
+| Kitefoil 5 m/s, stabiliser Fz | 53.55 N (+6.86 %) | 53.54 N (+6.84 %) |
+| Kitefoil 6 m/s, stabiliser Fz | 77.11 N (+6.80 %) | 77.12 N (+6.81 %) |
+| MiniPOC elevator Fz | -18.14 N | -18.31 N (None -18.30 N) |
+| Boat in heave, 2 Hz amplitude; 6 Hz roughness | 128.72 N; 5.62 N | 128.71 N; 5.53 N |
+| Part force of the 0.0 runs, change from the switch | | boat free 2.349 N, boat free turn 2.382 N, kitefoil free 1.046 N, minipoc free 0.290 N, stop and go 0.00004 N |
+
+*What the tasks found that the amendment did not say.*
+
+- C2 is a strict expected failure with each setting. The sentence of the amendment "by the same
+  reason the weight makes them smooth" was wrong for the speed sweep. The sawtooth is the same
+  with `None` (0.0285 N) and with `inf` (0.0252 N with the ramp behind), so it is not the free
+  limit. The cause, measured in the fix round of task 2: the wake is cut at `wake_length_m`
+  (19.25). The 3 jumps of Fz (0.053, 0.055 and 0.057 N, between 6.06 and 6.07, 6.14 and 6.15,
+  6.22 and 6.23 m/s) are at the 3 points where the count of live wake rows drops 79 to 78 to 77
+  to 76. With a wake 1.5 times as long (3.557 m) there are 5 jumps of 0.012 to 0.014 N, at the
+  5 changes of the count. It is a second switch, not a matter of the free wake. It is not
+  proved that this is the physical cause (no sweep with a fixed row count). The test has a
+  guard twin at 3 times the measured value. It waits for Denis.
+- A lone wing with a straight trailing edge: with the ramp behind, the default differed from
+  `None` by 5.9e-5 of the load, and the tests A1 to A3 of amendment 1 had to change. With the
+  ramp ahead it has the bits of `None` again, and the tests are as they were before this plan.
+- The ramp ahead moves the boat elevator Fz by +0.15 % from the switch on the reference
+  prototype; with the default on the GPU engine the value is 72.991 N (the value of test 5 with
+  0 went from +0.23 % to +0.27 % above `inf`).
+- Not measured: the loads over a speed sweep with a fixed count of live rows; the step time of
+  the ramp ahead on an idle machine.
+
 ### 19.32 Trim and `linearize` on the settled march (2026-11-26; approved by Denis)
 
 *Built after amendment 2 of 19.31 (the smooth free limit).*

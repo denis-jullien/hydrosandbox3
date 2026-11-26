@@ -46,19 +46,22 @@ class Lattice:
     - `free_wake_m`: the free wake of design 19.31. In a march, after the loads of each step, a
       free wake node moves by `dt * v`, with `v` the velocity at the node that the bound rings,
       the wake rings and the patch triangles induce (`katz1991` §13.12, "each vortex must move
-      with the local stream velocity"). A node is free while its body x is not less than the x
-      of the aftmost trailing-edge node of the lifting parts minus `free_wake_m` (design 19.31,
-      rule 3). The values: 0 (the default), a length in m, `math.inf` (each node is free), or
+      with the local stream velocity"). The limit is the x of the aftmost trailing-edge node of
+      the lifting parts minus `free_wake_m` (design 19.31, rule 3). A node moves by `weight *
+      dt * v`: the weight is 0 at and behind the limit, 1 two wake rows or more ahead of it, and
+      linear between (design 19.31, amendment 2; the ramp has no source).
+      The values: 0 (the default), a length in m, `math.inf` (each node is free), or
       None (no node moves: the wake of design 19.25). With 0 the wake of a front part is free
       up to the trailing edge of the aftmost part, so an aft foil gets the full effect of the
       sheet that sinks ahead of it (record item 15 of stage 2a, the GPU engine, a settled
-      march at 6 m/s: the elevator Fz of the reference boat is 72.959 N with 0, 72.820 N with
+      march at 6 m/s: the elevator Fz of the reference boat is 72.991 N with 0, 72.821 N with
       0.4, 72.794 N with `math.inf` and 75.77 N with None). A limit on the free length has a
       source (`godo2023` §2.5.2, `willis2006` §5.2.3); the place of the limit at the aftmost
-      trailing edge has no source. With 0 a node is free only when it is at or ahead of the
+      trailing edge has no source. With 0 a node moves only when it is ahead of the
       aftmost trailing-edge node of the craft (one x for the whole craft): in forward motion
       a craft with each trailing-edge node at one body x has no free node, but the inner span
-      of a swept wing alone has free nodes. On a step with `nu[0] <= 0` no node is free, with
+      of a swept wing alone has free nodes. The wake of the aftmost part does not move.
+      On a step with `nu[0] <= 0` no node is free, with
       each value (rule 9 of design 19.31, amendment 1; no source: a fall back to the wake of
       design 19.25). Limit: after a reverse that leaves wake nodes ahead of the aftmost
       trailing edge, the first forward steps have free nodes, also on a lone wing (7.151 N of

@@ -145,8 +145,8 @@ part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two
 
 A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image; p50 of 200
 steps, record item 15e) takes 1.41 ms for the boat (surge 6, sway 0.5, heave 0.2 m/s) and
-2.32 ms for the MiniPOC (8 m/s at 2 deg) with `free_wake_m=None`, 1.96 ms and 3.85 ms with the
-default free wake, and 3.73 ms and 11.05 ms with `math.inf` (the free wake, below). Record item
+2.32 ms for the MiniPOC (8 m/s at 2 deg) with `free_wake_m=None`, 1.94 ms and 3.84 ms with the
+default free wake, and 3.72 ms and 11.00 ms with `math.inf` (the free wake, below). Record item
 14e gives the time of each phase with `free_wake_m=None`. This is the time of the real-time
 engine, with no pass value: the 4 ms of design 19.1 is for the step with the particle wake and
 the image.
@@ -209,9 +209,12 @@ rows next to a junction keep the common line of rule E (a test on each engine). 
 is not finite stops the march with the fault `"fault, not a number in the wake"`, and the state
 is not written.
 
-`hs.Lattice(free_wake_m=0.0)` sets which nodes are free. A node is free while its body x is not
-less than the x of the aftmost trailing-edge node of the lifting parts minus `free_wake_m`. The
-values: 0 (the default: the nodes ahead of the aftmost trailing edge), a length in m (the nodes
+`hs.Lattice(free_wake_m=0.0)` sets which nodes are free. The limit `x_lim` is the x of the
+aftmost trailing-edge node of the lifting parts minus `free_wake_m`. A node moves by `weight *
+dt * v`. The weight is 0 for a node at or behind the limit (`x <= x_lim`), 1 for a node two
+wake rows or more ahead of it (`x >= x_lim + L`, `L = 2 * nu[0] * dt`), and `(x - x_lim) / L`
+between them. So the load does not jump when a joint angle moves the limit by a small length.
+The ramp and its length have no source. The values: 0 (the default: the nodes ahead of the aftmost trailing edge), a length in m (the nodes
 up to that length behind it), `math.inf` (each node), or None (no node moves: the wake of design
 19.25, the results of before bit for bit). A node that is no longer free keeps its place and
 moves with the body motion only. A limit on the free length has a source (`godo2023` §2.5.2
@@ -220,13 +223,15 @@ velocity for the far wake); the place of the limit at the aftmost trailing edge 
 It is measured on the reference boat at 6 m/s. The prototype of design 19.31 (its form of the
 limit, a length behind each trailing edge): the elevator Fz is 74.31 N with the nodes free for
 0.4 m behind each trailing edge, 72.811 N to the elevator trailing edge and 72.794 N with each
-node free, against 75.77 N with no free node. The simulator (rule 3, record item 15): 72.959 N
-with 0, 72.820 N with 0.4 and 72.794 N with `math.inf`, against 75.77 N with None. The default
+node free, against 75.77 N with no free node. The simulator (rule 3, record item 15): 72.991 N
+with 0, 72.821 N with 0.4 and 72.794 N with `math.inf`, against 75.77 N with None. The default
 0 is the decision of Denis: an aft foil gets the full effect of the sheet ahead of it. With 0 a
-node is free only when it is at or ahead of the aftmost trailing-edge node of the craft (one x
-for the whole craft), so in forward motion a craft with each trailing-edge node at one body x
-has no free node (the lone rectangular wings of the bands keep their values), but the inner
-span of a swept wing alone has free nodes. Limit: this holds with no earlier reverse. After a
+node moves only when it is ahead of the aftmost trailing-edge node of the craft (one x for the
+whole craft), and it moves with the full step two rows ahead of it. So in forward motion a
+craft with each trailing-edge node at one body x has no free node and no node in the ramp (the
+lone rectangular wings of the bands keep their values, and have the bits of `None`), but the
+inner span of a swept wing alone has free nodes. The wake of the aftmost part does not move
+with 0. Limit: this holds with no earlier reverse. After a
 reverse that leaves wake nodes ahead of the aftmost trailing edge, the first forward steps have
 free nodes, also on a lone wing (see the limits below). On a step with no forward motion (`nu[0] <= 0`) no
 node is free, with each value (rule 9, the limits below). A value below 0 or not a
@@ -257,22 +262,22 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   test 3, amendment 1). Half the time step changes the height at 3 chords by
   -2.29 % (a record).
 - The reference boat at 6 m/s on the GPU engine (`tests/validation/test_free_wake_craft.py`):
-  the elevator Fz is 72.959 N with `free_wake_m` 0, 72.820 N with 0.4 and 72.794 N with
-  `math.inf`. Test 5 compares 0.4 with `math.inf`: 0.04 %, band 0.1 %. The value at 0 is 0.23 %
+  the elevator Fz is 72.991 N with `free_wake_m` 0, 72.821 N with 0.4 and 72.794 N with
+  `math.inf`. Test 5 compares 0.4 with `math.inf`: 0.04 %, band 0.1 %. The value at 0 is 0.27 %
   above that at `math.inf` (a record and a limit of the default: with 0 no node of the elevator
   wake is free, because rule 3 takes one x for the craft; the guard of the test is 0.5 %, no
-  source). Twice the strips change the elevator Fz by -0.12 % (band 0.5 %). In 800 steps the
-  elevator Fz has a trend of +0.000003 N in the last 100 steps (limit 0.01 N, a guard against a
+  source). Twice the strips change the elevator Fz by -0.13 % (band 0.5 %). In 800 steps the
+  elevator Fz has a trend of -0.000003 N in the last 100 steps (limit 0.01 N, a guard against a
   regression, no source) and no health line. With a sway of 0.5 m/s and the aft T-foil moved
   -60 to +60 mm along y, the sway effect on the elevator is a line of 0.118 N/mm; the largest
   distance from the line is 1.19 N (band 2 N).
 - The two engines agree in the run band (1e-4) on short free marches of the reference boat, the
   MiniPOC and the kitefoil (one boat march with joints in motion, a yaw rate and a pitch rate):
-  the largest error is under 6e-6 of the largest part force or moment; the march with a stop is
+  the largest run error is 2.5e-6 (force) and 1.2e-5 (moment) with the weight; the march with a stop is
   2.5e-6 (force) and 1.2e-5 (moment) with rule 9 (the limits below).
-- A flow step on the GPU (above): with the default the MiniPOC step is 3.85 ms, under the 4 ms
-  budget of design 19.1 by a thin margin; with `math.inf` it is 11.05 ms. The GPU was shared
-  for that record: `nvidia-smi` gave a utilization of 71 % before the times and 92 % after
+- A flow step on the GPU (above): with the default the MiniPOC step is 3.84 ms, under the 4 ms
+  budget of design 19.1 by a thin margin; with `math.inf` it is 11.00 ms. The GPU was shared
+  for that record: `nvidia-smi` gave a utilization of 71 % before the times and 91 % after
   them (record item 15e). Two records on an idle GPU (0 %, the same method, 3 runs of 200
   steps). Tree 0f937ee, before the rule 9 kernel: the MiniPOC p50 with the default is 3.815,
   3.821 and 3.807 ms (p90 3.85 to 3.86), and the boat 1.929, 1.945 and 1.937 ms. Tree 5c4b2f1,
@@ -281,23 +286,29 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   boat p50 with the default is 1.97 to 2.00 ms. None is slower by the same share as the
   default (about 3 to 5 %), so the difference is the machine load, not the rule 9 kernel. With
   a loaded CPU the p90 of the MiniPOC with the default passes the 4 ms of the budget. So the
-  thin margin is real: it is not an effect of a busy GPU. This is not a pass value.
+  thin margin is real: it is not an effect of a busy GPU. This is not a pass value. With
+  the weight (amendment 2 of design 19.31) the ramp is ahead of the limit and no node is added
+  to the set of the switch (724 active nodes on the boat, 890 on the MiniPOC). Measured in
+  turn with the switch, 4 pairs, with the machine under load from another job: boat p50 2.077
+  to 2.231 ms against 2.107 to 2.149 ms, MiniPOC 4.201 to 4.786 ms against 4.290 to 4.336 ms
+  (the last pair had a load peak). No added cost is seen. The ramp behind the limit, which
+  was built first and dropped, had 854 and 1088 active nodes and 4.05 ms on the MiniPOC.
 
 Record item 15 (`docs/validation/stage2a.md`, the GPU engine, `free_wake_m=None` against the
 default) gives the numbers of the craft:
 
-- The reference boat at 6 m/s: the front sheet is 28.5 mm below the elevator (0.6 mm with
-  None); the elevator Fz is 72.96 N against 75.77 N (-3.71 %), the front foil Fz -594.76 N
-  against -594.89 N. Twice the strips change the elevator Fz by -0.12 % (+1.00 % with None).
+- The reference boat at 6 m/s: the front sheet is 28.1 mm below the elevator (0.6 mm with
+  None); the elevator Fz is 72.99 N against 75.77 N (-3.67 %), the front foil Fz -594.76 N
+  against -594.89 N. Twice the strips change the elevator Fz by -0.13 % (+1.00 % with None).
 - The kitefoil at 5 m/s and 2 deg (the top of the speed range of its plan): the front sheet goes
-  through the stabiliser (+1.6 mm, -26.7 mm with None) and the stabiliser Fz is 53.55 N against
-  50.11 N (+6.86 %). At 6 m/s, the speed of the prototype: 77.11 N against 72.20 N (+6.80 %).
-- The MiniPOC at 8 m/s and 2 deg: each elevator Fz is -18.14 N against -18.30 N; the sheet is
-  -10 to +45 mm below the trailing edge of an elevator. This load is not settled (the limits
+  through the stabiliser (+1.2 mm, -26.7 mm with None) and the stabiliser Fz is 53.54 N against
+  50.11 N (+6.84 %). At 6 m/s, the speed of the prototype: 77.12 N against 72.20 N (+6.81 %).
+- The MiniPOC at 8 m/s and 2 deg: each elevator Fz is -18.31 N against -18.30 N; the sheet is
+  -11 to +45 mm below the trailing edge of an elevator. This load is not settled (the limits
   below).
-- The boat in heave: 20 mm at 2 Hz, the elevator Fz amplitude is 128.72 N against 132.31 N
-  (-2.71 %, phase +0.5 deg, the same roughness); 10 mm at 6 Hz, the roughness from step to step
-  is 5.62 N against 3.13 N (amplitude 121.81 N). Records, not pass values.
+- The boat in heave: 20 mm at 2 Hz, the elevator Fz amplitude is 128.71 N against 132.31 N
+  (-2.72 %, phase +0.5 deg, the same roughness); 10 mm at 6 Hz, the roughness from step to step
+  is 5.53 N against 3.13 N (amplitude 122.03 N). Records, not pass values.
 - The largest node speed: 0.51 m/s on the boat, 0.58 m/s on the kitefoil, 3.50 m/s on the
   MiniPOC.
 
@@ -305,7 +316,7 @@ The limits of the free wake:
 
 - The load of an aft foil in the tip roll-up of a front foil is not settled. The MiniPOC
   elevators reach as far out as the tips of the front foil; their load changes with each choice
-  of the design (-18.30 N with no free node and -18.14 N with the default, record item 15; in
+  of the design (-18.30 N with no free node and -18.31 N with the default, record item 15; in
   the prototype -18.32 N with its form of the limit and -21.80 N with no bound core at the wake
   nodes), and the corpus has no measurement of this case (design 19.31, "The
   MiniPOC"). It has no accuracy claim until our own CFD validation.
@@ -314,9 +325,9 @@ The limits of the free wake:
 - With the default 0 the wake of the aftmost part does not move when the trailing edge of that
   part is at one body x: rule 3 takes one x, that of the aftmost trailing edge, for the whole
   craft. On the boat each trailing-edge node of the elevator and the rudder is at x = -0.930 m,
-  so their wake does not move, and the elevator Fz is 0.23 % above that with each node free
-  (72.959 N against 72.794 N). This is a stated limit of the default, a record and no band.
-  Test 5 compares 0.4 with `math.inf` (72.820 and 72.794 N, 0.04 %, band 0.1 %), and the
+  so their wake does not move, and the elevator Fz is 0.27 % above that with each node free
+  (72.991 N against 72.794 N). This is a stated limit of the default, a record and no band.
+  Test 5 compares 0.4 with `math.inf` (72.821 and 72.794 N, 0.04 %, band 0.1 %), and the
   value at 0 has a guard of 0.5 % with no source.
 - A point 1e-8 m from the end of a patch edge with no core gets a very large velocity (75,520 m/s
   on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe

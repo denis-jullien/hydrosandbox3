@@ -61,7 +61,7 @@ def limit_fz() -> dict[float, float]:
 
 def test_5_the_elevator_load_is_the_same_for_a_free_length_of_0_4_and_each_node_free():
     # Amendment 1, part B: the pair for which "a longer free wake changes nothing" holds with
-    # rule 3. Measured 72.820 and 72.794 N: 0.04 %. Band 0.1 % (design 19.31, test 5).
+    # rule 3. Measured 72.821 and 72.794 N: 0.04 %. Band 0.1 % (design 19.31, test 5).
     fz = limit_fz()
     print(f"test 5: elevator Fz by free_wake_m: {fz}")
     assert abs(fz[0.4] - fz[math.inf]) <= 1e-3 * abs(fz[math.inf]), fz
@@ -72,7 +72,7 @@ def test_5_the_default_free_length_is_near_its_recorded_limit():
 
     Rule 3 at 0 gives this.
 
-    The value at 0 was 72.959 N, 0.23 % above the value at `inf` (72.794 N). The 0.5 % is a guard
+    The value at 0 is 72.991 N, 0.27 % above the value at `inf` (72.794 N). The 0.5 % is a guard
     against a regression, not a band of the design (no source).
     """
     fz = limit_fz()
