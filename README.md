@@ -217,15 +217,22 @@ up to that length behind it), `math.inf` (each node), or None (no node moves: th
 moves with the body motion only. A limit on the free length has a source (`godo2023` §2.5.2
 deforms "only the upstream section of the wake"; `willis2006` §5.2.3 computes no induced
 velocity for the far wake); the place of the limit at the aftmost trailing edge has no source.
-It is measured (the prototype of design 19.31, reference boat at 6 m/s): the elevator Fz is
-74.31 N with the nodes free for 0.4 m behind each trailing edge, 72.811 N to the elevator
-trailing edge and 72.794 N with each node free, against 75.77 N with no free node. The default
+It is measured on the reference boat at 6 m/s. The prototype of design 19.31 (its form of the
+limit, a length behind each trailing edge): the elevator Fz is 74.31 N with the nodes free for
+0.4 m behind each trailing edge, 72.811 N to the elevator trailing edge and 72.794 N with each
+node free, against 75.77 N with no free node. The simulator (rule 3, record item 15): 72.959 N
+with 0, 72.820 N with 0.4 and 72.794 N with `math.inf`, against 75.77 N with None. The default
 0 is the decision of Denis: an aft foil gets the full effect of the sheet ahead of it. With 0 a
 node is free only when it is at or ahead of the aftmost trailing-edge node of the craft (one x
-for the whole craft), so a craft with each trailing-edge node at one body x has no free node
-(the lone rectangular wings of the bands keep their values), but the inner span of a swept wing
-alone has free nodes. A value below 0 or not a number is refused. In a configuration
-document `free_wake_m` is a number, `null` (None) or the text `"inf"` (JSON has no infinity).
+for the whole craft), so in forward motion a craft with each trailing-edge node at one body x
+has no free node (the lone rectangular wings of the bands keep their values), but the inner
+span of a swept wing alone has free nodes. In a stop or in reverse, rule D (below) can put the
+start corners of the wake on the trailing-edge nodes, on the limit, and then a lone wing has
+free nodes: on a lone wing (`tests/helpers.py`, `lone_wing(16)`, the reference engine) the Fz
+of the first step after 10 stop steps is 4.47 N away from that with None (-232.44 N), and in
+10 steps at -1 m/s it is up to 153.9 N away (the limits below). A value below 0 or not a
+number is refused. In a configuration document `free_wake_m` is a number, `null` (None) or
+the text `"inf"` (JSON has no infinity).
 
 The core at a wake node. `katz1991` §14.1: "an artificial vortex core (or cut-off distance)
 must be defined". The form is the solid-body core of the wake core above (`walree1999` §5.2),
@@ -233,7 +240,7 @@ at each wake node, also at the nodes of the same part. A wake segment and a patc
 radius of the wake core; a bound segment has `wake_core / 2` times the size of its ring across
 the segment. These two radii at a wake node have no source (the size rule of `walree1999` §5.2
 put on a bound ring; on the MiniPOC elevators the bound core changes the load from -21.8 N to
--18.3 N, design 19.31). `wake_core=0` gives no core here too.
+-18.3 N in the prototype of design 19.31). `wake_core=0` gives no core here too.
 
 What the tests of design 19.31 measure (the default tests and `pixi run test-validation`):
 
@@ -260,10 +267,13 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   -60 to +60 mm along y, the sway effect on the elevator is a line of 0.118 N/mm; the largest
   distance from the line is 1.19 N (band 2 N).
 - The two engines agree in the run band (1e-4) on short free marches of the reference boat, the
-  MiniPOC and the kitefoil: the largest error is under 6e-6 of the largest part force or
-  moment, but for one march with a stop (the limits below).
-- A flow step on the GPU (above): with the default the MiniPOC is under the 4 ms budget of
-  design 19.1, with `math.inf` it is not. This is not a pass value.
+  MiniPOC and the kitefoil (one boat march with joints in motion, a yaw rate and a pitch rate):
+  the largest error is under 6e-6 of the largest part force or moment, but for one march with
+  a stop (the limits below).
+- A flow step on the GPU (above): with the default the MiniPOC step is 3.85 ms, under the 4 ms
+  budget of design 19.1 by a thin margin; with `math.inf` it is 11.05 ms. The GPU was shared:
+  `nvidia-smi` gave a utilization of 71 % before the times and 92 % after them (record item
+  15e). This is not a pass value.
 
 Record item 15 (`docs/validation/stage2a.md`, the GPU engine, `free_wake_m=None` against the
 default) gives the numbers of the craft:
@@ -287,8 +297,9 @@ The limits of the free wake:
 
 - The load of an aft foil in the tip roll-up of a front foil is not settled. The MiniPOC
   elevators reach as far out as the tips of the front foil; their load changes with each choice
-  of the design (-18.30 N with no free node, -18.32 N with the rule, -21.80 N with no bound core
-  at the wake nodes), and the corpus has no measurement of this case (design 19.31, "The
+  of the design (-18.30 N with no free node and -18.14 N with the default, record item 15; in
+  the prototype -18.32 N with its form of the limit and -21.80 N with no bound core at the wake
+  nodes), and the corpus has no measurement of this case (design 19.31, "The
   MiniPOC"). It has no accuracy claim until our own CFD validation.
 - The time scheme is of first order: at `dt = c / (4 U)` the sheet is about 5 % too low at 3
   chords.
@@ -301,10 +312,12 @@ The limits of the free wake:
   on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe
   there; the engine copies the patch corners into row 0 of the wake bit for bit.
 - With `wake_core=0` the node velocity of the MiniPOC on the device differs from the reference
-  by 2.72e-5, above the kernel band of 2e-5 (a record; no test on it).
+  by 2.72e-5, above the kernel band of 2e-5 (a strict expected failure that waits for Denis;
+  the cause is not examined).
 - A captive case keeps a straight wake for each value of `free_wake_m`. So for a craft with an
   aft foil in the sheet of a front foil a captive result is not the steady state of a march
-  (reference boat elevator Fz: 3.9 %). A steady free wake is a later design.
+  (reference boat elevator Fz: -3.71 % from the march with None to that with the default,
+  record item 15). A steady free wake is a later design.
 - The gust does not move the wake.
 - The model sheet behind the lone wing is 0.04 to 0.06 chord lower than the measured wake
   centre of NACA Report 651; the cause is known in part only.
@@ -312,9 +325,13 @@ The limits of the free wake:
   forward onto the foil, and the loads are then not smooth. The reference boat in a stop with a
   heave of 0.2 m/s: the front foil Fz is -213, +724 and -61 N at three steps in a row, against a
   steady 24 N with `free_wake_m=None`. The two engines differ there by 8.5e-5 (force, inside
-  the run band of 1e-4) and 1.19e-4 (moment, above it; a strict expected failure). Design 19.31
-  has no rule for a free node that enters a lattice; this waits for a decision of Denis.
-  `free_wake_m=None` gives the wake of before.
+  the run band of 1e-4) and 1.19e-4 (moment, above it; a strict expected failure). A lone wing
+  with a straight trailing edge also has free nodes in a stop or in reverse (above). Design
+  19.31 has no rule for a free node that enters a lattice; this waits for a decision of Denis.
+  The health of this march at the level of `hs.build` also has the line of design 19.29,
+  "steps 7 to 20: flow from the trailing edge of front_foil: outside the lattice model", with
+  `free_wake_m=None` and with the default, on the two engines. `free_wake_m=None` gives the
+  wake of before.
 - A part that moves trailing edge first (more than 90 degrees from its chord, design 19.29),
   with the default free wake. Measured on the GPU engine, the reference boat at 6 m/s with the
   aft yaw joint at +0.35 rad: at 95.1 degrees at the aft parts (a leeway of 75 degrees) the
@@ -327,9 +344,10 @@ The limits of the free wake:
 
 The identity of a configuration leaves out a field at its default value. So a default
 configuration has the identity of before, but its march results change on a craft that has a
-wake node at or ahead of its aftmost trailing-edge node (a craft with two or more lifting parts
-at different x, or a swept trailing edge). A configuration document written before this change
-has no `free_wake_m` and reads as the default 0, the free wake (format 1, no message). Give
+wake node at or ahead of its aftmost trailing-edge node (in forward motion: a craft with two or
+more lifting parts at different x, or a swept trailing edge; in a stop or in reverse also a
+lone wing with a straight trailing edge, above). A configuration document written before this
+change has no `free_wake_m` and reads as the default 0, the free wake (format 1, no message). Give
 `hs.Lattice(free_wake_m=None)` for the results of before. Each number of record items 1 to 14
 in this README (in the sections above and below) is made with `free_wake_m=None`. These tests
 also take `free_wake_m=None` (design 19.31, "Results of the run"): the stored cases of design
@@ -501,12 +519,15 @@ What stage 2a is and is not:
 - No viscous effect: no friction drag and no stall. The drag is the induced drag only.
 - `made_by["engine"]` is `"warp-fp32"` for the GPU engine and `"reference-numpy"` for the fp64
   NumPy reference: the test oracle, not a real-time engine. A flow step of the reference boat
-  (160 rings) on the reference takes about
-  0.15 s (a march of 100 steps with a sway of 0.5 m/s: 145.9 ms a step, the best of two runs,
-  not in the record, the probe `~/claude-scratch/2026-11-23/junction-wake-sdd/task6/boat_step.py`;
-  141 ms in design 19.18); a step of the MiniPOC (216 rings) takes 146.3 ms and of the kitefoil
-  85.3 ms (record item 6, one worker, load average 3.5 at the start; a step time is a state of
-  the machine: design 19.20).
+  (160 rings) on the reference with `free_wake_m=None` takes about 0.15 s (a march of 100 steps
+  with a sway of 0.5 m/s: 145.9 ms a step, the best of two runs, not in the record, the probe
+  `~/claude-scratch/2026-11-23/junction-wake-sdd/task6/boat_step.py`; 141 ms in design 19.18);
+  a step of the MiniPOC (216 rings) takes 146.3 ms and of the kitefoil 85.3 ms (record item 6,
+  `free_wake_m=None`, one worker, load average 3.5 at the start; a step time is a state of the
+  machine: design 19.20). With the default free wake a step of the reference boat takes more
+  than twice as long: one measure, not in the record, a march of 120 steps with a sway of 0.5
+  m/s, 380 ms a step against 163 ms with None (load average 1.0 at the start; the probe
+  `~/claude-scratch/2026-11-26/free-wake-review/probe_reftime.py`).
 - One flow step of the reference is one function, `step` of `hydrosandbox.solver.reference`
   (design 19.25). It takes the settings (`FlowSettings`), the state between two steps
   (`FlowState`: the wake rows, the last circulation, the stored inverse) and the inputs of the
@@ -525,9 +546,9 @@ What stage 2a is and is not:
   m/s; default wake 2.37 m) the settled march differs from `captive` by +1.31 % on the elevator
   Fz, -3.21 % on the total pitch moment and -0.24 % on the total Fz; with a wake of 8 m by
   +0.02 %, -0.05 % and -0.01 % (record item 8, `free_wake_m=None`; with the free wake the
-  elevator Fz of the march is about 3.9 % lower, and a captive case keeps a straight wake: see the
-  limits of the free wake). A captive case with a rotation rate keeps a straight wake and says
-  so in `health`. A gust needs a motion with no rotation.
+  elevator Fz of the march is 3.71 % lower, record item 15, and a captive case keeps a
+  straight wake: see the limits of the free wake). A captive case with a rotation rate keeps a
+  straight wake and says so in `health`. A gust needs a motion with no rotation.
 - A part in the wake of another part. On the reference boat in heave `Sine(0.1, 0.3, 2 Hz)` at
   6 m/s, measured from 0.5 s, the elevator Fz has one-step differences up to 0.37 N on an
   amplitude of 158.8 N, at no step above 2 % of the amplitude; with `wake_core` 0, up to 57.8 N

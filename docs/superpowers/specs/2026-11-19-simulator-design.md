@@ -5106,9 +5106,10 @@ test is a strict expected failure with the measured value, and it waits for Deni
 | 5. Boat, mesh x2: change of the elevator Fz | -0.12 % | 0.5 % | holds |
 | 5. Boat, 800 steps: trend of the elevator Fz in the last 100 steps; health | +0.000003 N; no line | 0.01 N (a number of the plan, no source); no line | holds |
 | 6. Boat, sway 0.5 m/s, aft T-foil -60 to +60 mm: largest distance from the line | 1.19 N (line 0.118 N/mm) | 2 N | holds |
-| 7. The bands of 19.7 and 19.11 with the default | no free node in any band march (task 7, a probe of `free_nodes`): the values of before; validation tier 141 passed | the bands | holds |
+| 7. The bands of 19.7 and 19.11 with the default | no free node in any band march (task 7, a probe of `free_nodes`): the values of before; validation tier 141 passed in task 7, 145 passed and 4 strict expected failures at the end of task 8, 146 passed and 4 strict expected failures after the fix of the final review | the bands | holds |
 | 8. Node velocity, device against reference | boat 1.3e-6, MiniPOC 6.7e-6, `t_ahead_4412` 2.4e-6 | 2e-5 | holds |
-| 8. Free marches, force and moment error (`runs.FREE_RUNS`) | `boat free` 2.1e-6, 5.9e-6 (40 and 200 steps); `boat free all` 3.8e-7, 1.0e-6; `minipoc free` 1.2e-6, 5.9e-6; `kitefoil free` (5 m/s) 6.2e-7, 2.0e-6 | 1e-4 | holds |
+| 8. Free marches, force and moment error (`runs.FREE_RUNS`) | `boat free` 2.1e-6, 5.9e-6 (40 and 200 steps); `boat free all` 3.8e-7, 1.0e-6; `minipoc free` 1.2e-6, 5.9e-6; `kitefoil free` (5 m/s) 6.2e-7, 2.0e-6; `boat free turn` (final review: joints in motion, a yaw rate and a pitch rate, 40 steps) 6.4e-7, 8.9e-7 | 1e-4 | holds |
+| 8. Node velocity with `wake_core` 0, device against reference | `t_ahead_4412` 2.66e-6; MiniPOC 2.72e-5 | 2e-5 | MiniPOC: strict expected failure (final review) |
 | 8. `boat free stop and go` | force 8.5e-5 (inside), moment 1.189e-4 (above) | 1e-4 | strict expected failure (ruling R7) |
 
 Each strict expected failure of the plan, for the list of Denis:
@@ -5127,6 +5128,9 @@ Each strict expected failure of the plan, for the list of Denis:
   same values (72.9593 N at 0, 72.8205 N at 0.4, 300 steps). The 0.03 % of the prototype was
   with its form of the limit, a length behind each trailing edge, so the elevator wake was free
   there.
+- The node velocity of the MiniPOC with `wake_core` 0, kernel band (final review): band error
+  2.72e-5 (2.7223e-5 measured again) against 2e-5 in the state "manoeuvre" with each node free.
+  The cause is not examined.
 
 The tests that take `free_wake_m=None` (the writer's call above, and task 7): the stored cases
 of 19.30 (`tests/solver/device/cases.py`, `runs.PROBE_RUNS`, the stored results of
@@ -5179,8 +5183,8 @@ What the run found that this section did not say:
   are safe there. In the engine the start corners of row 0 are a bit-equal copy of the patch
   corners.
 - The node velocity of the MiniPOC with `wake_core=0` differs from the reference by 2.72e-5,
-  above the kernel band of 2e-5 (recorded; no test on it; the no-core test of the kernels uses
-  `t_ahead_4412`, 2.66e-6).
+  above the kernel band of 2e-5 (a strict expected failure since the final review, with a
+  passing twin; `t_ahead_4412` is in the band, 2.66e-6).
 - The step time: with the default the MiniPOC step is 3.85 ms after the fault check of the
   wake became parallel (ruling R8; it was 4.77 ms with one thread). With `inf` the step is
   11.05 ms; `launch_free` alone was 5.1 ms in task 5 (3,738 active nodes); the parts of the
@@ -5192,9 +5196,31 @@ What the run found that this section did not say:
   1.1239 (the interval form, nodes at 0.048 to 0.293 chord) and 1.1406 (the one node at 0.293
   chord) with 4 rings; with 8 rings the interval value is 1.0662.
 - "With the default a craft of one lifting part with a straight trailing edge has no free
-  node" (the interface, above) is true only when each trailing-edge node is at one body x. Rule
-  3 takes one x for the craft: on a swept wing alone the inner span is ahead of the aftmost
-  trailing-edge node, so its nodes there are free.
+  node" (the interface, above) is true only in forward motion and when each trailing-edge node
+  is at one body x. Rule 3 takes one x for the craft: on a swept wing alone the inner span is
+  ahead of the aftmost trailing-edge node, so its nodes there are free.
+- A lone wing gets free nodes in a stop or in reverse (final review). With no forward motion,
+  or a flow from behind, rule D (19.23) can put the start corners at the trailing-edge nodes,
+  on the inclusive limit of rule 3, so they are free. A flat plate of 4 x 8 rings on the
+  reference (`step`, surge 6 m/s, heave 0.3 m/s): bit-equal to None in forward motion; after 3
+  stop steps 9 of 54 nodes are free, and the Fz of the first step after the stop is -225.84 N
+  against -229.39 N with None. Lone wing
+  of `helpers.lone_wing(16)` at the level of `hs.build`, reference: 10 stop steps give 4.47 N
+  of difference at the first step after them (Fz -232.44 N with None); 10 steps at -1 m/s give
+  up to 153.9 N. The two engines agree in the run band in these marches (stop: force 4.3e-7,
+  moment 7.4e-7; reverse: 9.9e-6, 8.9e-6). Part of the open item on no forward motion; no rule
+  is added.
+- The six fields of `made_by` of a default march are the same before and after the change of
+  the default (ruling R9), also `made_by["version"]` (0.1.0), while the loads change. The
+  reference boat, `hs.Config(dt_s=0.005)`, surge 6, heave 0.2, sway 0.5 m/s, 40 steps, on main
+  (858b6b9) and on this branch: `vessel`, `mesh_plan`, `config` (6a33447ef23a8ee0), `case`,
+  `engine` and `version` equal; the elevator Fz of the last step 26.907 N on main against
+  25.157 N on this branch (GPU engine; the reference 26.907 and 25.157 N).
+- In `boat free stop and go` (`runs.STOP_AND_GO`, 40 steps) steps 7 to 20 also carry the line
+  of 19.29, "flow from the trailing edge of front_foil: outside the lattice model", at the
+  level of `hs.build`, with None and with the default, on the two engines. The run of
+  `runs.FREE_RUNS` does not show it: it is a line of the simulator (`sim.validity`), not of
+  `march`.
 - Rule 3 at 0 leaves the wake of the aftmost part fixed (test 5 above). The measured place of
   the limit in rule 3 (74.31 N at 0.4, 72.811 N at 0.80) is of the prototype form; with rule 3
   the boat gives 72.959 N at 0, 72.820 N at 0.4, 72.794 N with each node free.

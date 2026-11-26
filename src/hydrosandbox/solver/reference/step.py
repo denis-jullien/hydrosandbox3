@@ -172,10 +172,10 @@ class FlowSettings:
       of the loads (design 19.17, rule C). 0 gives no core.
     - `free_wake_m`: which wake nodes move with the flow (design 19.31, rule 3). A node is free
       while its body x is not less than the x of the aftmost trailing-edge node minus
-      `free_wake_m`. None: no node moves (the wake of design 19.25). 0: the nodes at the aftmost
-      trailing edge. A length in m: the nodes up to this distance behind it. `math.inf`: each
-      node. Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the limit has no
-      source.
+      `free_wake_m`. None: no node moves (the wake of design 19.25). 0: the nodes at or ahead of
+      the aftmost trailing edge. A length in m: the nodes up to this distance behind it.
+      `math.inf`: each node. Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the
+      limit has no source.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`

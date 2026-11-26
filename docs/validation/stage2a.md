@@ -4,7 +4,7 @@ Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi
 
 Fields of the record file that measure the machine, not the solver: `step_time_s` and `step_time_conditions` of item 6 (a wall time, the worker count and the load average at the start of the run), `timing` of items 14 and 15 (the times on the GPU and the state of the GPU), and `seconds` of the wing of item 15 (the time of a march). A second run gives other values for these fields.
 
-Values declared, no band (design 19.2 and 19.7, "Records with no band"). hydrosandbox 0.1.0. Unless a section says otherwise: 6 m/s, chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 and `wake_core` 1 (the defaults of `hs.Lattice`).
+Values declared, no band (design 19.2 and 19.7, "Records with no band"). hydrosandbox 0.1.0. Unless a section says otherwise: 6 m/s, chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 and `wake_core` 1 (the defaults of `hs.Lattice`). Items 1 to 14 are made with `free_wake_m=None` (no wake node moves, the wake of design 19.25), not with the default of `hs.Lattice` (0, the free wake of design 19.31); item 15 compares the two.
 
 ## 1. Chordwise ring count, flat wing
 
@@ -624,7 +624,7 @@ A prescribed march past 90 deg (not in the record; design 19.28, "Limits"): the 
 
 ### 14e. The flow-step time on the GPU
 
-Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11734 MiB, utilization.gpu 0 %, after them memory.free 11732 MiB, utilization.gpu 55 %; load average (1 min) 23.7 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, the default `hs.Lattice`; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
+Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11734 MiB, utilization.gpu 0 %, after them memory.free 11732 MiB, utilization.gpu 55 %; load average (1 min) 23.7 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, `hs.Lattice(free_wake_m=None)` with the other fields at their defaults; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
 
 | Craft | Surge (m/s) | Step p50 | Step p99 | Step mean | Health |
 |---|---|---|---|---|---|
@@ -655,7 +655,7 @@ A captive solve (`DeviceEngine.captive`, the whole call with the reads of the ou
 
 ## 15. The free ring wake
 
-Design 19.31 (plan 2026-11-25-free-ring-wake, task 8). Records with no pass value: the tests of the bands are `tests/validation/test_free_wake_wing.py` (tests 1 to 3) and `tests/validation/test_free_wake_craft.py` (tests 5 and 6); this item gives their values again. The GPU engine (`hs.build`) with `hs.Lattice(free_wake_m=None)` (no node moves, the wake of design 19.25) and with `free_wake_m=0` (the default: a node is free while its body x is not less than that of the aftmost trailing-edge node, rule 3). The prototype freed the nodes for 1.2 m behind each trailing edge; its values are those of the table "What the prototype measured" of 19.31. Items 1 to 14 are made with `free_wake_m=None`.
+Design 19.31 (plan 2026-11-25-free-ring-wake, task 8). Records with no pass value: the tests of the bands are `tests/validation/test_free_wake_wing.py` (tests 1 to 3) and `tests/validation/test_free_wake_craft.py` (tests 5 and 6); this item gives their values again. The GPU engine (`hs.build`) with `hs.Lattice(free_wake_m=None)` (no node moves, the wake of design 19.25) and with `free_wake_m=0` (the default: a node is free while its body x is not less than that of the aftmost trailing-edge node, rule 3). The prototype freed the nodes for 1.2 m behind each trailing edge; its values are those of the table "What the prototype measured" of 19.31. Items 1 to 14 are made with `free_wake_m=None`; the finer values of the bands on the oscillating wing (`--unsteady`, not in this record) are made with the default, and they are the values of None bit for bit (no node of that wing is free, design 19.31, test 7).
 
 ### 15a. The table of the prototype, made again
 

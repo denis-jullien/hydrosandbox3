@@ -51,15 +51,18 @@ class Lattice:
       rule 3). The values: 0 (the default), a length in m, `math.inf` (each node is free), or
       None (no node moves: the wake of design 19.25). With 0 the wake of a front part is free
       up to the trailing edge of the aftmost part, so an aft foil gets the full effect of the
-      sheet that sinks ahead of it (the prototype of design 19.31, a settled march at 6 m/s: the
-      elevator Fz of the reference boat is 72.81 N with the nodes free to the elevator
-      trailing edge, 72.79 N with each node free, 75.77 N with no free node). A limit on the
-      free length has a source (`godo2023` §2.5.2, `willis2006` §5.2.3); the place of the
-      limit at the aftmost trailing edge has no source. With 0 a node is free only when it is
-      at or ahead of the aftmost trailing-edge node of the craft (one x for the whole craft):
+      sheet that sinks ahead of it (record item 15 of stage 2a, the GPU engine, a settled
+      march at 6 m/s: the elevator Fz of the reference boat is 72.959 N with 0, 72.820 N with
+      0.4, 72.794 N with `math.inf` and 75.77 N with None). A limit on the free length has a
+      source (`godo2023` §2.5.2, `willis2006` §5.2.3); the place of the limit at the aftmost
+      trailing edge has no source. With 0 a node is free only when it is at or ahead of the
+      aftmost trailing-edge node of the craft (one x for the whole craft): in forward motion
       a craft with each trailing-edge node at one body x has no free node, but the inner span
-      of a swept wing alone has free nodes. A captive case keeps a straight wake for each
-      value. A value that is not None, a number of 0 or more, or `math.inf` is refused.
+      of a swept wing alone has free nodes. In a stop or in reverse, rule D of design 19.23
+      can put the start corners of the wake on the trailing-edge nodes, on the limit, so such
+      a craft can have free nodes (a lone wing: design 19.31, "Results of the run"). A
+      captive case keeps a straight wake for each value. A value that is not None, a number of
+      0 or more, or `math.inf` is refused.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage

@@ -3970,7 +3970,8 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          f"load average (1 min) {timing['load_average_1min_before']:.1f} at the start. The "
          "case: constant body velocities, the surge of the table, a sway of "
          f"{settings['timing_sway_ms']:g} m/s and a heave of {settings['timing_heave_ms']:g} "
-         "m/s, no angle, the default `hs.Lattice`; the speed range of the plan: "
+         "m/s, no angle, `hs.Lattice(free_wake_m=None)` with the other fields at their "
+         "defaults; the speed range of the plan: "
          + ", ".join(f"{craft} {crafts[craft]['speed_range_ms'][0]:g} to "
                      f"{crafts[craft]['speed_range_ms'][1]:g} m/s" for craft in timing["step"])
          + " (below it the wake buffer is full and drops its oldest row, design 19.27, decision "
@@ -4119,7 +4120,10 @@ def _free_wake_section(record: dict[str, Any]) -> list[str]:
          "(the default: a node is free while its body x is not less than that of the aftmost "
          "trailing-edge node, rule 3). The prototype freed the nodes for 1.2 m behind each "
          "trailing edge; its values are those of the table \"What the prototype measured\" of "
-         "19.31. Items 1 to 14 are made with `free_wake_m=None`."),
+         "19.31. Items 1 to 14 are made with `free_wake_m=None`; the finer values of the bands "
+         "on the oscillating wing (`--unsteady`, not in this record) are made with the default, "
+         "and they are the values of None bit for bit (no node of that wing is free, design "
+         "19.31, test 7)."),
         "",
         "### 15a. The table of the prototype, made again",
         "",
@@ -4377,7 +4381,9 @@ def page(record: dict[str, Any]) -> str:
         ("Values declared, no band (design 19.2 and 19.7, \"Records with no band\"). "
         f"hydrosandbox {record.get('version', '?')}. Unless a section says otherwise: 6 m/s, "
         "chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 and `wake_core` 1 (the defaults of "
-        "`hs.Lattice`)."),
+        "`hs.Lattice`). Items 1 to 14 are made with `free_wake_m=None` (no wake node moves, the "
+        "wake of design 19.25), not with the default of `hs.Lattice` (0, the free wake of "
+        "design 19.31); item 15 compares the two."),
         "",
     ]
     for item, section in (("resolution", _resolution_section), ("camber", _camber_section),

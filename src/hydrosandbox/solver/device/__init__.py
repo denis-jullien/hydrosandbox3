@@ -15,6 +15,8 @@ does not start Warp (`tests/test_import_boundary.py`). Import the modules by the
 - `solve`: Bi-CGSTAB with the group inverse (a march) or the steady inverse (a captive case) as
   the preconditioner.
 - `loads`: the loads of a step.
+- `free`: the free wake (design 19.31): `FreeWake`, the node arrays, and the phase `wake_free`
+  after the loads.
 - `step`: `DeviceEngine`, one captured graph for a march step, the device state and the march;
   `DeviceEngine.captive`, a captive case.
 - `captive`: the launches of a captive case (the steady solve with a straight wake).
