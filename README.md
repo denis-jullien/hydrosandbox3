@@ -115,9 +115,10 @@ from the trailing edge of <parts>: outside the lattice model`, in a captive case
 run of such steps of a march, on the two engines (design 19.29). The run goes on. The loads
 have no value in that state. Measured on the reference boat at 6 m/s with the aft yaw joint at
 +0.35 rad (design 19.28, "Limits"): a captive case at 95 to 105 degrees gives loads 16 to 2,200
-times those with no joint angle on the reference, and the loads of a march grow step by step
-from about 93 degrees (at 95.1 degrees the largest part force is 3.9e21 N after 80 steps,
-against about 3.7e3 N). The stall angle, which
+times those with no joint angle on the reference, and with `free_wake_m=None` the loads of a
+march grow step by step from about 93 degrees (at 95.1 degrees the largest part force is 3.9e21
+N after 80 steps, against about 3.7e3 N). With the default free wake this was not seen (the
+limits of the free wake, below). The stall angle, which
 comes far before 90 degrees, has no line yet: it needs the section tables of stage 3.
 
 Record item 14 (`docs/validation/stage2a.md`, section 14; design 19.28) compares the two engines
@@ -217,9 +218,11 @@ velocity for the far wake); the place of the limit at the aftmost trailing edge 
 It is measured (the prototype of design 19.31, reference boat at 6 m/s): the elevator Fz is
 74.31 N with the nodes free for 0.4 m behind each trailing edge, 72.811 N to the elevator
 trailing edge and 72.794 N with each node free, against 75.77 N with no free node. The default
-0 is the decision of Denis: an aft foil gets the full effect of the sheet ahead of it, and a
-craft of one lifting part with a straight trailing edge has no free node (the lone wings of the
-bands keep their values). A value below 0 or not a number is refused. In a configuration
+0 is the decision of Denis: an aft foil gets the full effect of the sheet ahead of it. With 0 a
+node is free only when it is at or ahead of the aftmost trailing-edge node of the craft (one x
+for the whole craft), so a craft with each trailing-edge node at one body x has no free node
+(the lone rectangular wings of the bands keep their values), but the inner span of a swept wing
+alone has free nodes. A value below 0 or not a number is refused. In a configuration
 document `free_wake_m` is a number, `null` (None) or the text `"inf"` (JSON has no infinity).
 
 The core at a wake node. `katz1991` §14.1: "an artificial vortex core (or cut-off distance)
@@ -273,14 +276,25 @@ The limits of the free wake:
 - With no forward motion (body surge 0 or less) the free nodes near a trailing edge move
   forward onto the foil, and the loads are then not smooth. The reference boat in a stop with a
   heave of 0.2 m/s: the front foil Fz is -213, +724 and -61 N at three steps in a row, against a
-  steady 24 N with `free_wake_m=None`, and the two engines differ by 8.5e-5 (force) and
-  1.19e-4 (moment) there, above the run band of 1e-4 (a strict expected failure). Design 19.31 has no rule for a free node that enters a
-  lattice; this waits for a decision of Denis. `free_wake_m=None` gives the wake of before.
+  steady 24 N with `free_wake_m=None`. The two engines differ there by 8.5e-5 (force, inside
+  the run band of 1e-4) and 1.19e-4 (moment, above it; a strict expected failure). Design 19.31
+  has no rule for a free node that enters a lattice; this waits for a decision of Denis.
+  `free_wake_m=None` gives the wake of before.
+- A part that moves trailing edge first (more than 90 degrees from its chord, design 19.29),
+  with the default free wake. Measured on the GPU engine, the reference boat at 6 m/s with the
+  aft yaw joint at +0.35 rad: at 95.1 degrees at the aft parts (a leeway of 75 degrees) the
+  largest part force after 20 steps is 3198.6 N, against 3203.1 N with no joint angle, so the
+  loads do not grow as they do with `free_wake_m=None`; at 100.1 degrees (a leeway of 80
+  degrees) the march makes 60 of 60 steps with no fault, where with None it stops on a fault.
+  The cause is not examined. The health line of design 19.29 still comes, and the result past
+  90 degrees is not valid with either value. This is an open item for Denis, with the open
+  decision of the Warp run on the flow past 90 degrees; no rule is added.
 
 The identity of a configuration leaves out a field at its default value. So a default
-configuration has the identity of before, but its march results change on a craft with two or
-more lifting parts or with a trailing edge that is not straight. A configuration document written before this change has no `free_wake_m`
-and reads as the default 0, the free wake (format 1, no message). Give
+configuration has the identity of before, but its march results change on a craft that has a
+wake node at or ahead of its aftmost trailing-edge node (a craft with two or more lifting parts
+at different x, or a swept trailing edge). A configuration document written before this change
+has no `free_wake_m` and reads as the default 0, the free wake (format 1, no message). Give
 `hs.Lattice(free_wake_m=None)` for the results of before. Each number of record items 1 to 14
 in this README (in the sections above and below) is made with `free_wake_m=None`.
 
@@ -679,7 +693,7 @@ expected-failure marks that wait for Denis: the slope ratio of the sheet at each
 chord (1.0775 at 0.54 chord; the test of the design on intervals passes; ruling R5), and the run
 band of the boat in a stop with the free wake (`pixi run test`; ruling R7, the limit of the free
 wake with no forward motion). The bands of 19.7 and 19.11 run with the default free wake
-(design 19.31, test 7): their wings have one lifting part with a straight trailing edge, so no
+(design 19.31, test 7): their wings march with each trailing-edge node at one body x, so no
 node is free and their values do not change (measured: no free node in any band march; the
 steady bands are captive cases).
 

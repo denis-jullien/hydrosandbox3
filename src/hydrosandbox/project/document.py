@@ -66,7 +66,11 @@ FORMAT_VERSION = 1
 binding document, a configuration document and a case document that this version writes and
 reads. A change of the default value of a record field needs a new format: a document without
 the field, and the identity of each document with the field at its default, then mean another
-value."""
+value. An exception: `Lattice.free_wake_m` came in with the default 0.0 (the free wake; before,
+no wake node moved, as None now) and kept format 1, so a document with no field and the
+identity of a default configuration now mean the free wake. This is a decision of the plan of
+design 19.31 that waits for Denis. `Lattice.wake_core` came in the same way (commit 8b47c13:
+a document with no field reads as 1.0, the core, in format 1)."""
 
 _INF = "inf"
 """`Lattice.free_wake_m` `math.inf` in a document (JSON has no infinity)."""

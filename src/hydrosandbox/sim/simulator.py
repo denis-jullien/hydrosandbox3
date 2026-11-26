@@ -49,11 +49,13 @@ is its fp32 twin, within the bands of design 19.27.
   reference boat at 6 m/s with the aft yaw joint at +0.35 rad (design 19.28, "Limits"): near
   90 degrees the loads are still the normal ones (a captive case to 91.5 degrees, a march to
   91.1). At 95 to 105 degrees a captive case gives loads 16 to 2,200 times those with no joint
-  angle on the reference. A march is steady at 6.5 times the normal load at 92.1 degrees, and
-  from about 93 degrees its loads grow step by step (3.9e21 N after 80 steps at 95.1
-  degrees). Two lines of the GPU engine can come with it: the solve of a captive
-  case does not converge there (`"solve residual ... above 1e-05"`), and a march stops with
-  a fault when its fp32 values overflow.
+  angle on the reference. With `free_wake_m=None` a march is steady at 6.5 times the normal
+  load at 92.1 degrees, and from about 93 degrees its loads grow step by step (3.9e21 N after
+  80 steps at 95.1 degrees). Two lines of the GPU engine can come with it: the solve of a
+  captive case does not converge there (`"solve residual ... above 1e-05"`), and with
+  `free_wake_m=None` a march stops with a fault when its fp32 values overflow. With the
+  default free wake these marches were not seen to grow or to stop (README, the limits of the
+  free wake; the cause is not examined); the result is not valid with either value.
 - The wake core near 0 (rulings P6 and P13): at a welded strut foot the two engines differ above
   the run band with `wake_core` 0 (the line of `junction_without_core`) and also with a small
   core above 0 and no line (measured: in band at 0.01 and above; 5.6e-4 at 0.003 on the T ahead

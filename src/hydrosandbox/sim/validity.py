@@ -11,9 +11,10 @@ far before 90 degrees, needs the section tables of stage 3 (design section 11.2 
 
 Measured on the reference boat with the aft yaw joint at +0.35 rad (design 19.28, "Limits"):
 at 90.1 and 91.1 degrees the loads are still the normal ones; at 95 to 105 degrees a captive
-case gives loads 16 to 2,200 times those of a normal case on the reference, and from about 93
-degrees the loads of a march grow step by step. The run goes on (design section 6, rule 13);
-the line says that the result is outside the model.
+case gives loads 16 to 2,200 times those of a normal case on the reference, and with
+`free_wake_m=None` from about 93 degrees the loads of a march grow step by step (with the
+default free wake this was not seen; README, the limits of the free wake). The run goes on
+(design section 6, rule 13); the line says that the result is outside the model.
 
 The check is on the host, in fp64, the same for the two engines. For each strip: the chord from
 the middle of the leading corners of its first ring (a quarter of a panel aft of the leading

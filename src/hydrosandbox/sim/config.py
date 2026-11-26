@@ -55,9 +55,11 @@ class Lattice:
       elevator Fz of the reference boat is 72.81 N with the nodes free to the elevator
       trailing edge, 72.79 N with each node free, 75.77 N with no free node). A limit on the
       free length has a source (`godo2023` §2.5.2, `willis2006` §5.2.3); the place of the
-      limit at the aftmost trailing edge has no source. A craft of one lifting part with a
-      straight trailing edge has no free node at 0. A captive case keeps a straight wake for
-      each value. A value that is not None, a number of 0 or more, or `math.inf` is refused.
+      limit at the aftmost trailing edge has no source. With 0 a node is free only when it is
+      at or ahead of the aftmost trailing-edge node of the craft (one x for the whole craft):
+      a craft with each trailing-edge node at one body x has no free node, but the inner span
+      of a swept wing alone has free nodes. A captive case keeps a straight wake for each
+      value. A value that is not None, a number of 0 or more, or `math.inf` is refused.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage

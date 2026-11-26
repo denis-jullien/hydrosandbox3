@@ -417,7 +417,10 @@ def test_lattice_free_wake_m_is_0_by_default_and_refuses_a_value_that_is_not_a_l
     for bad in (-1.0, math.nan, "inf"):
         with pytest.raises(hs.InvalidDefinition) as caught:
             hs.Lattice(free_wake_m=bad)  # pyright: ignore[reportArgumentType]
-        assert caught.value.data["field"] == "free_wake_m"
+        data = caught.value.data
+        assert data["owner"] == "Lattice" and data["field"] == "free_wake_m"
+        assert data["value"] is bad                         # the value as given (also nan)
+        assert str(data["site"]).startswith(f"{__file__}:")
         assert caught.value.message.startswith("Lattice")
         assert "test_simulator.py" in caught.value.message
     assert isinstance(hs.Lattice(free_wake_m=1).free_wake_m, float)
