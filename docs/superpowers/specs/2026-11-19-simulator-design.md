@@ -5233,3 +5233,133 @@ foil (the MiniPOC elevators: -18.14 N with the default, not settled), the captiv
 straight wake (the march with the default moves the boat elevator Fz by -3.71 % from the wake
 of before), and the first-order time scheme (half the time step changes the height at 3
 chords by -2.29 %).
+
+**Amendment 1 (2026-11-26; approved by Denis).** Denis said "ok" to the recommendations on
+the open decisions of the run above, and "ok" to this block. It is the text of the three that
+change a rule, a test or a contract, with the measurements made for it; the code comes with
+plan 2026-11-26-free-wake-amendment. The probe is in the scratch directory (`free-wake-amend/probe_stop_rule.py`, not
+in the repository).
+
+*A. A new rule 9: no free node on a step with no forward motion.*
+
+9. **No forward motion.** On a step with `nu[0] <= 0` no node is free. This is the test that
+   the march has today for "no forward motion" (19.23, 19.25: no row is shed, the health line
+   `NO_FORWARD_MOTION`); no new threshold. Phase `wake_free` moves nothing on that step: the
+   wake rows and the start corners after the step are those of the same step with
+   `free_wake_m=None`, bit for bit. The places that the nodes got in the steps before stay.
+   Rule 6 keeps its other case (the first step, which sheds no row in forward motion).
+
+The reason is a limit of the method, not physics. A wake that is shed at speed keeps its
+circulation when the craft stops, so its nodes move with the induced velocity and nothing
+carries them away; they go into the bound lattice, and a lattice has no rule for a wake node
+that goes through a surface. The remedy with a source is a core (`katz1991` §14.1), and the
+core radius at a bound ring has no source (rule 4). **The switch has no source** (searched:
+`katz1991` §13.12, `birdphd2021` §6.2.4, `walree1999`, `willis2006a` give no rule for a free
+wake with no forward speed). It is a fall back to the wake of 19.25 on the steps where the
+free wake is not usable.
+
+Measured on the reference (fp64), the boat, `runs.STOP_AND_GO` (surge 6 m/s, heave 0.2 m/s, a
+stop in steps 7 to 20, 40 steps); "rule" is a step with `free_wake_m=None` on each step with
+`nu[0] <= 0`:
+
+| | None | Default as built | Default with rule 9 |
+|---|---|---|---|
+| Front foil Fz in the stop, steps 8 to 20 | 3.6 to 24.5 N | -213.0 to +724.3 N | -13.2 to +25.2 N |
+| Front foil Fz, first step after the stop (21) | -809.2 N | -921.1 N | -804.7 N |
+| Front foil Fz, step 23 | -759.1 N | -764.0 N | -762.8 N |
+| Elevator Fz in the stop, steps 8 to 20 | 0.72 to 2.09 N | 0.73 to 2.11 N | 0.71 to 2.09 N |
+| GPU engine against the reference, force; moment (band 1e-4) | (stored run, in the band) | 8.5e-5; 1.19e-4 | 2.5e-6; 1.2e-5 |
+
+The GPU value with the rule is from the probe (the engine with plain launches and no call of
+`launch_free` on the stop steps), not from a built kernel.
+
+What rule 9 does not do:
+
+- **Reverse.** With surge -1 m/s in steps 7 to 20 the loads are not smooth with any of the
+  three (front foil Fz: None -1385 to +3500 N; as built -171 to +553 N; with rule 9 -1365 to
+  +2437 N). The march moves the wake forward through the foil; this is the limit of 19.25 and
+  the health line of 19.29, not a matter of the free wake. With rule 9 the two engines agree
+  there (4.5e-5; 4.2e-5); as built the force error is 7.6e-4, above the band.
+- **A slow forward speed.** With `nu[0] > 0` the nodes are free at each speed. A hold at 0.3
+  m/s in steps 7 to 20 gives no spike (front foil Fz within 14.0 N of None, largest at step 9);
+  at 1.0 m/s within 2.7 N. Only a hold of 14 steps (70 ms) is measured. A long time at a speed
+  that is small against the induced velocity of a wake shed at a high speed is not measured:
+  a limit.
+- The loads in a stop have no accuracy claim with either wake (the line of 19.29 comes at the
+  level of `hs.build`).
+
+Tests of rule 9 (a band is hard):
+
+- A1. On each engine: after a step with `nu[0] <= 0` and the default, the wake rows and the
+  start corners have the bits of the same step from the same state with `free_wake_m=None`.
+- A2. `boat free stop and go` is in the run band of 1e-4. Its strict expected failure (ruling
+  R7) and the passing twin go away.
+- A3. A lone wing with a straight trailing edge, a march with stop steps and reverse steps, the
+  default: each result has the bits of the march with None. So the sentence of the interface
+  ("a craft of one lifting part with a straight trailing edge has no free node") holds again
+  for each `nu[0]`; the swept wing stays the exception.
+- Record, no band: the front foil Fz of the reference in the stop (the table above).
+
+*B. Test 5 and the default of rule 3.*
+
+Rule 3 and its default of 0 stay. The reason: with 0 the wake of each front part is free up to
+the aftmost trailing edge with no length for each craft; a rule for each part needs a length
+(0.8 m on the boat) and more free nodes, and the MiniPOC step is at 3.85 ms of 4 ms with 0.
+
+- Test 5, first part, becomes: boat elevator Fz within 0.1 % for `free_wake_m` 0.4 and `inf`
+  (measured 72.820 and 72.794 N: 0.04 %). The band and its claim ("a longer free wake changes
+  nothing") stay; the pair is the one for which the claim holds with rule 3. This changes what
+  a hard band compares: it is the decision of Denis, not a tuned band.
+- The value at 0 is a record and a limit: 72.959 N, 0.23 % from each node free, because rule 3
+  at 0 leaves the wake of the aftmost lifting part fixed. The effect of the free wake on this
+  load is -3.71 %.
+- The strict expected failure of test 5 and its twin go away.
+- The numbers in rule 3 ("74.31 N at 0.4 ... 72.811 at 0.80") are of the prototype form (a
+  length behind each trailing edge). With rule 3: 72.959 N (0), 72.820 N (0.4), 72.794 N
+  (`inf`). The step time at 0.4 is not measured.
+
+*C. Test 3.*
+
+- The interval form (3a: 1.0323 and 1.0111, band 0.95 to 1.05) is test 3; the numbers of this
+  section were interval ratios. The form at each node (3b) and its strict expected failure go
+  away. Its values stay in the results above as a record (1.0775 at 0.54 c; above 1.05 from
+  14.75 c to the cut).
+- The record of the first half chord is 1.124 with 4 rings along the chord (1.066 with 8),
+  not the 1.10 of rule 2 and test 3.
+
+*D. The identity and the document.*
+
+The fault: `identity` leaves out each field at its default, and `free_wake_m` came in with a
+default (0, the free wake) that is not the behaviour of before. So a default configuration has
+one identity (6a33447ef23a8ee0) for two behaviours: boat elevator Fz 26.907 N on 858b6b9 and
+25.157 N now, with the six fields of `made_by` equal.
+
+- A document with no `free_wake_m` means None (no node moves): the behaviour when the document
+  was written. `from_document` gives None for it (today: 0).
+- `identity` leaves out `free_wake_m` when it is None, and writes it for each other value, 0
+  also. So a configuration with None has the identity of before 19.31 (the default
+  configuration with None: 6a33447ef23a8ee0), and the default configuration (`hs.Lattice()`,
+  0) gets a new identity.
+- `to_document` writes the field always (as today). `hs.Lattice()` stays at 0.
+- Format 1 stays, with no exception: each document of before reads as it was made, so no
+  document needs a change. The rule for the docstring of `FORMAT_VERSION`: a new field keeps
+  the format when a document with no field means the behaviour of before the field.
+- Cost: the stored results of 19.30 that carry `made_by.config` get that field again (the 4
+  values of ruling R10 go back to the identity of before; each number stays bit-equal); one
+  run of `pixi run test-oracle`. The tests `test_a_document_with_no_free_wake_m_reads_as_the_
+  default` and `test_two_configurations_that_differ_in_free_wake_m_only_have_different_
+  identities` change to the rule above.
+- Not changed, and the same question: `Lattice.wake_core` (commit 8b47c13) came in with the
+  default 1 and a document with no field reads as 1. It waits for Denis.
+
+*E. Small items, with the "ok" of Denis.*
+
+- `scripts/crosscheck_ptera.py` (record item 7) sets `free_wake_m=None`, as record items 1 to
+  14.
+- The limit of 0.01 N on the trend of the 800 steps is a guard against a regression (measured
+  +0.000003 N), not a value with a source; the text of the test says so.
+- The step time of the MiniPOC with the default (3.85 ms, measured with the GPU 71 to 92 %
+  busy) is measured again on an idle GPU. A record, not a pass value.
+- Kept as built: record items 1 to 14 with None, the text `"inf"`, the strict expected failure
+  of the MiniPOC node velocity with no core (2.72e-5), the open item on a flow more than 90
+  degrees from a part.
