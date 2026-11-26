@@ -710,16 +710,16 @@ The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 
 - Test 1: largest 0.479 deg (band 0.5 deg; prototype 0.47 between stations).
 - Test 2: the sheet sinks from x 0.62 to 1.62 by 9.275 % of the semispan for C_L 1 against 9.798 measured (R651 Fig. 20, C_L 1.09 minus 0.25), ratio 0.9466 (band 0.90 to 1.10; prototype 9.3).
 - Test 3a: the interval ratio (h(b) - h(a)) over the integral of tan(downwash) is 1.0323 on 0.5 to 2 chords behind the trailing edge and 1.0111 on 2 to 4 chords (band 0.95 to 1.05; prototype 1.03, 1.01).
-- Test 3b (strict expected failure, ruling R5): the ratio at each node from 0.5 chord is 1.0087 to 4.9680 (79 nodes); outside 0.95 to 1.05 near the wing: 1.0775 at xi 0.540 c, 1.0521 at xi 0.787 c; and 22 nodes from xi 14.752 c to the cut at 20 c (up to 4.9680).
+- Test 3b, a record with no band (amendment 1: the interval form is test 3): the ratio at each node from 0.5 chord is 1.0087 to 4.9680 (79 nodes); outside 0.95 to 1.05 near the wing: 1.0775 at xi 0.540 c, 1.0521 at xi 0.787 c; and 22 nodes from xi 14.752 c to the cut at 20 c (up to 4.9680).
 - Record: the ratio in the first half chord, interval 1.1239 (design 1.10), per node 1.1406 at xi 0.293; interval 4 to 14.5 chords 1.0170; per node from 1.0 to 14.5 chords 1.0087 to 1.0425.
 - Record: h of the model sheet minus the measured wake centre for C_L 1 (percent of the semispan) at x 0.62: +2.05, 1.02: +1.87, 1.62: +1.52; against R648 Fig. 1 (model, R648) at x 0.349: 1.93 (1.6), 0.505: 4.07 (3.5), 0.649: 5.71 (5.1), 0.804: 7.31 (6.5), 1.006: 9.25 (8.2), 1.203: 11.04 (9.8), 1.405: 12.82 (11.7), 1.602: 14.52 (13.2).
 - Record: h / (c C_L) at 3 chords behind the quarter-chord point 0.2757 (dt c / (4 U)), 0.2694 with 8 rings (dt c / (8 U)), change -2.29 % (prototype 2.3 %); C_L with 8 rings 0.74931; march 2707 s.
 
 ### 15d. Tests 5 and 6: the reference boat
 
-- Test 5, the free limit: elevator Fz 72.959 N with 0, 72.820 N with 0.4, 72.794 N with inf; the largest minus the smallest is 0.165 N, 0.23 % of the value at 0 (band 0.1 %; prototype 0.03 % with its form of the limit).
+- Test 5, the free limit: elevator Fz 72.959 N with 0, 72.820 N with 0.4, 72.794 N with inf; 0.4 against `inf`: +0.04 % (the test, band 0.1 %). The value at 0 is a record and a limit: +0.23 % from `inf` (rule 3 at 0 leaves the wake of the aftmost lifting part fixed; the guard of the test is 0.5 %, no source).
 - Test 5, mesh x2: elevator Fz 72.870 N against 72.959 N, -0.12 % (band 0.5 %; prototype -0.1 %).
-- Test 5, 800 steps: the change of the least-squares line of the elevator Fz in the last 100 steps is +0.000003 N (limit 0.01 N, a number of the plan with no source; prototype 0.0000 N); health lines: none.
+- Test 5, 800 steps: the change of the least-squares line of the elevator Fz in the last 100 steps is +0.000003 N (limit 0.01 N, a guard against a regression, no source; prototype 0.0000 N); health lines: none.
 - Test 6: sway 0.5 m/s, the elevator and the rudder moved -60 to +60 mm: the sway effect (N) -60 mm -1.410, -50 mm 1.221, -40 mm 1.158, -30 mm 3.356, -20 mm 4.444, -10 mm 3.933, +0 mm 7.234, +10 mm 7.382, +20 mm 7.922, +30 mm 10.551, +40 mm 9.869, +50 mm 12.156, +60 mm 14.149; line 0.1181 N/mm; the largest distance from the line 1.192 N (band 2 N; prototype 1.2 N, 0.13 N/mm).
 
 ### 15e. The step time on the GPU
@@ -730,6 +730,8 @@ The method of task 6 of the plan: the p50 of the wall time of 200 calls of `Devi
 |---|---|---|---|---|---|
 | boat | 1.41 | 1.96 | 3.73 | 120 | 79 |
 | minipoc | 2.32 | 3.85 | 11.05 | 130 | 73 |
+
+Amendment 1 of design 19.31 (part E), made again on an idle GPU (0 %, the same method, 3 runs of 200 steps, with the default `free_wake_m`): the p50 of the MiniPOC is 3.815, 3.821 and 3.807 ms, and that of the boat 1.929, 1.945 and 1.937 ms. The thin margin of the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. These values are not in the record file.
 
 ## What the record says about the working resolution
 

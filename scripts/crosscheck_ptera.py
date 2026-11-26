@@ -234,7 +234,8 @@ def ours_forces(
     steps = IMPULSIVE_STEPS if heave is None else HEAVE_STEPS
     wake_m = (TRAVEL_CHORDS + 5.0 if heave is None else WAKE_CHORDS) * CHORD_M
     config = hs.Config(dt_s=DT_S, density_kgm3=DENSITY_KGM3,
-                       model=hs.Lattice(te_fraction=te_fraction, wake_length_m=wake_m))
+                       model=hs.Lattice(te_fraction=te_fraction, wake_length_m=wake_m,
+                                        free_wake_m=None))
     sim = hs.build(vessel, hs.mesh(vessel, plan), config, engine="reference")
     surge, mean_heave = float(MEAN_VELOCITY[0]), float(MEAN_VELOCITY[2])
     time_s = np.arange(steps) * DT_S

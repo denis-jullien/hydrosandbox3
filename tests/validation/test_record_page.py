@@ -43,3 +43,13 @@ def test_record_item_15_has_each_case_of_the_free_wake():
         times = item["timing"]["step"][craft]
         assert set(times) == {"none", "0", "inf"}, craft
         assert all(case["p50_ms"] > 0.0 for case in times.values()), craft
+
+
+def test_the_page_says_what_amendment_1_of_design_19_31_says_of_tests_3_and_5():
+    # Test 3b is a record with no band; test 5 compares 0.4 with `inf`, and the value at 0 is
+    # a record and a limit.
+    text = RECORD_PAGE.read_text()
+    assert "Test 3b, a record with no band (amendment 1: the interval form is test 3)" in text
+    assert "0.4 against `inf`: +0.04 % (the test, band 0.1 %)" in text
+    assert "The value at 0 is a record and a limit: +0.23 % from `inf`" in text
+    assert "strict expected failure, ruling R5" not in text

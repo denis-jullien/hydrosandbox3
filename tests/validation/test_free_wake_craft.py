@@ -10,7 +10,6 @@ import math
 
 import numpy as np
 import pytest
-from solver.device.cases import NO_CORE_GUARD
 from validation.free_wake_craft import (
     ELEVATOR,
     FL,
@@ -47,19 +46,6 @@ def test_the_boat_of_the_tests_is_the_reference_boat_node_for_node():
     assert moved.parts.front_foil == reference.parts.front_foil
 
 
-LIMIT_REASON = (
-    "waits for Denis (task 8 of plan 2026-11-25-free-ring-wake): elevator Fz 72.959 N with "
-    "free_wake_m 0, 72.820 N with 0.4 and 72.794 N with inf (GPU, 300 steps); the largest minus "
-    "the smallest is 0.165 N, 0.23 % of the value at 0 (band 0.1 %). 0.4 and inf are 0.04 % "
-    "apart. With 0 no node of the elevator wake is free (rule 3 takes one x for the craft: the "
-    "aftmost trailing edge is that of the elevator); the prototype freed a length behind each "
-    "trailing edge, so its 0.03 % had the elevator wake free")
-
-
-LIMIT_SPREAD = 0.165 / 72.959
-"""The spread of the elevator Fz in `LIMIT_REASON` over the value at 0 (0.23 %)."""
-
-
 @functools.cache
 def limit_fz() -> dict[float, float]:
     """The settled elevator Fz (300 steps) with `free_wake_m` 0, 0.4 and `math.inf`."""
@@ -67,20 +53,24 @@ def limit_fz() -> dict[float, float]:
             for m in (0.0, 0.4, math.inf)}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=LIMIT_REASON)
-def test_5_the_elevator_load_does_not_change_with_a_longer_free_wake():
+def test_the_elevator_load_is_the_same_for_a_free_length_of_0_4_and_each_node_free():
+    # Amendment 1, part B: the pair for which "a longer free wake changes nothing" holds with
+    # rule 3. Measured 72.820 and 72.794 N: 0.04 %. Band 0.1 % (design 19.31, test 5).
     fz = limit_fz()
     print(f"test 5: elevator Fz by free_wake_m: {fz}")
-    assert max(fz.values()) - min(fz.values()) <= 1e-3 * abs(fz[0.0]), fz      # prototype 0.03 %
+    assert abs(fz[0.4] - fz[math.inf]) <= 1e-3 * abs(fz[math.inf]), fz
 
 
-def test_5_the_free_limit_is_finite_and_near_its_known_spread():
-    # The run of the expected failure above has finite values, and its spread is at most
-    # `NO_CORE_GUARD` times the spread of the reason of the mark.
+def test_the_default_free_length_is_near_its_recorded_limit():
+    """A record and a limit of the default: rule 3 at 0 leaves the wake of the aftmost lifting part fixed.
+
+    The value at 0 was 72.959 N, 0.23 % above the value at `inf` (72.794 N). The 0.5 % is a guard
+    against a regression, not a band of the design (no source).
+    """
     fz = limit_fz()
-    assert all(math.isfinite(value) for value in fz.values()), fz
-    spread = (max(fz.values()) - min(fz.values())) / abs(fz[0.0])
-    assert spread <= NO_CORE_GUARD * LIMIT_SPREAD, (spread, fz)
+    spread = (fz[0.0] - fz[math.inf]) / abs(fz[math.inf])
+    print(f"test 5: elevator Fz at 0 {fz[0.0]:.3f} N, at inf {fz[math.inf]:.3f} N: {100.0 * spread:+.3f} %")
+    assert 0.0 < spread <= 5e-3, (spread, fz)
 
 
 def test_5_twice_the_strips_changes_the_elevator_load_by_less_than_half_a_percent():
@@ -96,8 +86,8 @@ def test_5_800_steps_have_no_drift_and_no_health_line():
     trend = np.polyfit(np.arange(100), fz, 1)[0] * 100
     print(f"test 5: 800 steps, elevator Fz {fz[-1]:.4f} N, trend in the last 100 steps "
           f"{trend:+.6f} N ({drift(fz):+.6f})")
-    # 0.01 N is a number of the plan, with no source: 19.31 says "no drift", the prototype gave
-    # 0.0000 N in fp64, and 0.01 N is the run band (1e-4) on the elevator Fz of 72.8 N.
+    # 0.01 N is a guard against a regression (measured +0.000003 N), no source: 19.31 says
+    # "no drift".
     assert abs(trend) <= 0.01, trend                    # N in 100 steps; prototype 0.0000 N
     assert result.health == ()
 

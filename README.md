@@ -226,11 +226,8 @@ with 0, 72.820 N with 0.4 and 72.794 N with `math.inf`, against 75.77 N with Non
 node is free only when it is at or ahead of the aftmost trailing-edge node of the craft (one x
 for the whole craft), so in forward motion a craft with each trailing-edge node at one body x
 has no free node (the lone rectangular wings of the bands keep their values), but the inner
-span of a swept wing alone has free nodes. In a stop or in reverse, rule D (below) can put the
-start corners of the wake on the trailing-edge nodes, on the limit, and then a lone wing has
-free nodes: on a lone wing (`tests/helpers.py`, `lone_wing(16)`, the reference engine) the Fz
-of the first step after 10 stop steps is 4.47 N away from that with None (-232.44 N), and in
-10 steps at -1 m/s it is up to 153.9 N away (the limits below). A value below 0 or not a
+span of a swept wing alone has free nodes. On a step with no forward motion (`nu[0] <= 0`) no
+node is free, with each value (rule 9, the limits below). A value below 0 or not a
 number is refused. In a configuration document `free_wake_m` is a number, `null` (None) or
 the text `"inf"` (JSON has no infinity).
 
@@ -254,26 +251,30 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   sheet over the tangent of its downwash is 1.032 from 0.5 to 2 chords and 1.011 from 2 to 4 chords
   behind the trailing edge (band 0.95 to 1.05), and 1.124 in the first half chord (a record; design
   19.31 states 1.10). At each node from 0.5 chord it is 1.0775 at 0.54 chord and 1.0521 at 0.79
-  chord (a strict expected failure, ruling R5). Half the time step changes the height at 3 chords by
+  chord, and above 1.05 from 14.75 chords to the cut (a record with no band: the interval form is
+  test 3, amendment 1). Half the time step changes the height at 3 chords by
   -2.29 % (a record).
 - The reference boat at 6 m/s on the GPU engine (`tests/validation/test_free_wake_craft.py`):
   the elevator Fz is 72.959 N with `free_wake_m` 0, 72.820 N with 0.4 and 72.794 N with
-  `math.inf`. The spread is 0.23 % of the value at 0, outside the band of 0.1 % of the design
-  (a strict expected failure that waits for Denis: with 0 no node of the elevator wake is free,
-  because rule 3 takes one x for the craft; the prototype freed a length behind each trailing
-  edge). Twice the strips change the elevator Fz by -0.12 % (band 0.5 %). In 800 steps the
-  elevator Fz has a trend of +0.000003 N in the last 100 steps (limit 0.01 N, a number of the
-  plan with no source) and no health line. With a sway of 0.5 m/s and the aft T-foil moved
+  `math.inf`. Test 5 compares 0.4 with `math.inf`: 0.04 %, band 0.1 %. The value at 0 is 0.23 %
+  above that at `math.inf` (a record and a limit of the default: with 0 no node of the elevator
+  wake is free, because rule 3 takes one x for the craft; the guard of the test is 0.5 %, no
+  source). Twice the strips change the elevator Fz by -0.12 % (band 0.5 %). In 800 steps the
+  elevator Fz has a trend of +0.000003 N in the last 100 steps (limit 0.01 N, a guard against a
+  regression, no source) and no health line. With a sway of 0.5 m/s and the aft T-foil moved
   -60 to +60 mm along y, the sway effect on the elevator is a line of 0.118 N/mm; the largest
   distance from the line is 1.19 N (band 2 N).
 - The two engines agree in the run band (1e-4) on short free marches of the reference boat, the
   MiniPOC and the kitefoil (one boat march with joints in motion, a yaw rate and a pitch rate):
-  the largest error is under 6e-6 of the largest part force or moment, but for one march with
-  a stop (the limits below).
+  the largest error is under 6e-6 of the largest part force or moment; the march with a stop is
+  2.5e-6 (force) and 1.2e-5 (moment) with rule 9 (the limits below).
 - A flow step on the GPU (above): with the default the MiniPOC step is 3.85 ms, under the 4 ms
-  budget of design 19.1 by a thin margin; with `math.inf` it is 11.05 ms. The GPU was shared:
-  `nvidia-smi` gave a utilization of 71 % before the times and 92 % after them (record item
-  15e). This is not a pass value.
+  budget of design 19.1 by a thin margin; with `math.inf` it is 11.05 ms. The GPU was shared
+  for that record: `nvidia-smi` gave a utilization of 71 % before the times and 92 % after
+  them (record item 15e). On an idle GPU (0 %, the same method, 3 runs of 200 steps) the
+  MiniPOC p50 with the default is 3.815, 3.821 and 3.807 ms, and the boat 1.929, 1.945 and
+  1.937 ms. So the thin margin is real: it is not an effect of a busy GPU. This is not a pass
+  value.
 
 Record item 15 (`docs/validation/stage2a.md`, the GPU engine, `free_wake_m=None` against the
 default) gives the numbers of the craft:
@@ -307,7 +308,9 @@ The limits of the free wake:
   part is at one body x: rule 3 takes one x, that of the aftmost trailing edge, for the whole
   craft. On the boat each trailing-edge node of the elevator and the rudder is at x = -0.930 m,
   so their wake does not move, and the elevator Fz is 0.23 % above that with each node free
-  (test 5 asks 0.1 %; a strict expected failure that waits for Denis).
+  (72.959 N against 72.794 N). This is a stated limit of the default, a record and no band.
+  Test 5 compares 0.4 with `math.inf` (72.820 and 72.794 N, 0.04 %, band 0.1 %), and the
+  value at 0 has a guard of 0.5 % with no source.
 - A point 1e-8 m from the end of a patch edge with no core gets a very large velocity (75,520 m/s
   on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe
   there; the engine copies the patch corners into row 0 of the wake bit for bit.
@@ -321,17 +324,27 @@ The limits of the free wake:
 - The gust does not move the wake.
 - The model sheet behind the lone wing is 0.04 to 0.06 chord lower than the measured wake
   centre of NACA Report 651; the cause is known in part only.
-- With no forward motion (body surge 0 or less) the free nodes near a trailing edge move
-  forward onto the foil, and the loads are then not smooth. The reference boat in a stop with a
-  heave of 0.2 m/s: the front foil Fz is -213, +724 and -61 N at three steps in a row, against a
-  steady 24 N with `free_wake_m=None`. The two engines differ there by 8.5e-5 (force, inside
-  the run band of 1e-4) and 1.19e-4 (moment, above it; a strict expected failure). A lone wing
-  with a straight trailing edge also has free nodes in a stop or in reverse (above). Design
-  19.31 has no rule for a free node that enters a lattice; this waits for a decision of Denis.
-  The health of this march at the level of `hs.build` also has the line of design 19.29,
-  "steps 7 to 20: flow from the trailing edge of front_foil: outside the lattice model", with
-  `free_wake_m=None` and with the default, on the two engines. `free_wake_m=None` gives the
-  wake of before.
+- No forward motion (rule 9, design 19.31, amendment 1). On a step with `nu[0] <= 0` (body
+  surge 0 or less) no node is free: the wake rows and the start corners after the step are
+  those of the same step with `free_wake_m=None`, bit for bit, on the two engines, and the
+  places that the nodes got in the steps before stay. A wake that is shed at speed keeps its
+  circulation, so with no forward motion nothing carries its nodes away and they go into the
+  bound lattice; the lattice has no rule for that. The switch has no source: it is a fall
+  back to the wake of design 19.25 on the steps where the free wake is not usable. The
+  reference boat in a stop with a heave of 0.2 m/s (steps 7 to 20, 40 steps): the front foil
+  Fz is -13.2 to +25.2 N in the stop (it was -213.0 to +724.3 N before rule 9; 3.6 to 24.5 N
+  with `free_wake_m=None`), and the two engines agree to 2.5e-6 (force) and 1.2e-5 (moment),
+  inside the run band of 1e-4. A lone wing with a straight trailing edge has the bits of
+  `free_wake_m=None` in a stop and in reverse. The loads in a stop have no accuracy claim with
+  either wake (the health line of design 19.29 comes, at the level of `hs.build`, with `None`
+  and with the default: "steps 7 to 20: flow from the trailing edge of front_foil: outside the
+  lattice model"). Reverse is not valid with either wake: with surge -1 m/s in steps 7 to 20
+  the front foil Fz is -1365 to +2437 N with rule 9 (-1385 to +3500 N with None); the march
+  moves the wake forward through the foil (the limit of design 19.25). A long time at a slow
+  forward speed is not measured: with `nu[0] > 0` the nodes are free at each speed, a hold of
+  14 steps (70 ms) at 0.3 m/s gives a front foil Fz within 14.0 N of None and at 1.0 m/s within
+  2.7 N, and a long hold at a speed that is small against the induced velocity of a wake shed
+  at a high speed has no measurement.
 - A part that moves trailing edge first (more than 90 degrees from its chord, design 19.29),
   with the default free wake. Measured on the GPU engine, the reference boat at 6 m/s with the
   aft yaw joint at +0.35 rad: at 95.1 degrees at the aft parts (a leeway of 75 degrees) the
@@ -342,12 +355,17 @@ The limits of the free wake:
   90 degrees is not valid with either value. This is an open item for Denis, with the open
   decision of the Warp run on the flow past 90 degrees; no rule is added.
 
-The identity of a configuration leaves out a field at its default value. So a default
-configuration has the identity of before, but its march results change on a craft that has a
-wake node at or ahead of its aftmost trailing-edge node (in forward motion: a craft with two or
-more lifting parts at different x, or a swept trailing edge; in a stop or in reverse also a
-lone wing with a straight trailing edge, above). A configuration document written before this
-change has no `free_wake_m` and reads as the default 0, the free wake (format 1, no message). Give
+The identity of a configuration leaves out a field at its default value, but for `free_wake_m`:
+it leaves out `free_wake_m` when it is None (the behaviour of before the free wake) and writes
+it for each other value, also 0. So a configuration with `free_wake_m=None` has the identity of
+before (6a33447ef23a8ee0 for the default configuration with None), and the default
+configuration (`hs.Lattice()`, 0) has a new identity (4b843c6a3ffa92bc): its march results
+change on a craft that has a wake node at or ahead of its aftmost trailing-edge node (in
+forward motion: a craft with two or more lifting parts at different x, or a swept trailing
+edge). A configuration document written before this change has no `free_wake_m` and reads as
+None, the behaviour of when it was written (format 1, no message); a `Config` document with no
+`model` reads as the default `Lattice` with `free_wake_m` None. A document written now always
+has the field. Give
 `hs.Lattice(free_wake_m=None)` for the results of before. Each number of record items 1 to 14
 in this README (in the sections above and below) is made with `free_wake_m=None`. These tests
 also take `free_wake_m=None` (design 19.31, "Results of the run"): the stored cases of design
@@ -752,11 +770,10 @@ The tier also runs tests 1 to 3 of the free wake on the reference (design 19.31:
 against NACA Report 651, `tests/validation/test_free_wake_wing.py`, about 8 minutes) and tests
 5 and 6 on the GPU engine (the reference boat, `tests/validation/test_free_wake_craft.py`, about
 30 s); the values are in the free wake paragraphs of "Run a case" and in record item 15. The
-plan of the free wake added three strict expected-failure marks that wait for Denis: the slope
-ratio of the sheet at each node from 0.5 chord (1.0775 at 0.54 chord; the test of the design on
-intervals passes; ruling R5), the run band of the boat in a stop with the free wake (`pixi run
-test`; ruling R7, the limit of the free wake with no forward motion), and the free limit of
-test 5 (0.23 % against 0.1 %). The bands of 19.7 and 19.11 run with the default free wake
+plan of the free wake added four strict expected-failure marks. Amendment 1 (design 19.31)
+removed three of them (the fourth stays: the node velocity of the MiniPOC with no core): the slope ratio of the sheet at each node (test 3 is the interval form),
+the run band of the boat in a stop (rule 9), and the free limit of test 5 (0.4 against `inf`).
+The bands of 19.7 and 19.11 run with the default free wake
 (design 19.31, test 7): their wings march with each trailing-edge node at one body x, so no
 node is free and their values do not change (measured: no free node in any band march; the
 steady bands are captive cases).

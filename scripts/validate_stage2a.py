@@ -4205,9 +4205,10 @@ def _free_wing_lines(wing: dict[str, Any]) -> list[str]:
          f"{intervals['0.5_2'][0]:.4f} on 0.5 to 2 chords behind the trailing edge and "
          f"{intervals['2_4'][0]:.4f} on 2 to 4 chords (band 0.95 to 1.05; prototype 1.03, "
          "1.01)."),
-        (f"- Test 3b (strict expected failure, ruling R5): the ratio at each node from 0.5 chord "
-         f"is {per_node['from_half_chord'][0]:.4f} to {per_node['from_half_chord'][1]:.4f} "
-         f"({per_node['nodes_from_half_chord']} nodes); outside 0.95 to 1.05 near the wing: "
+        (f"- Test 3b, a record with no band (amendment 1: the interval form is test 3): the "
+         f"ratio at each node from 0.5 chord is {per_node['from_half_chord'][0]:.4f} to "
+         f"{per_node['from_half_chord'][1]:.4f} ({per_node['nodes_from_half_chord']} nodes); "
+         "outside 0.95 to 1.05 near the wing: "
          + ", ".join(f"{ratio:.4f} at xi {xi:.3f} c" for xi, ratio in near) + far_text),
         (f"- Record: the ratio in the first half chord, interval {intervals['0_0.5'][0]:.4f} "
          f"(design 1.10), per node {first}; interval 4 to 14.5 chords "
@@ -4233,7 +4234,6 @@ def _free_boat_lines(item: dict[str, Any], default: str) -> list[str]:
     """Item 15, page: tests 5 and 6 and the step times."""
     test_5, test_6, timing = item["test_5"], item["test_6"], item["timing"]
     fz = test_5["elevator_fz_n"]
-    spread = max(fz.values()) - min(fz.values())
     long = test_5["long"]
     step_rows = [[craft, *(f"{timing['step'][craft][key]['p50_ms']:.2f}"
                           for key in ("none", "0", "inf")),
@@ -4245,14 +4245,15 @@ def _free_boat_lines(item: dict[str, Any], default: str) -> list[str]:
         "",
         ("- Test 5, the free limit: elevator Fz " + ", ".join(
             f"{value:.3f} N with {key}" for key, value in fz.items())
-         + f"; the largest minus the smallest is {spread:.3f} N, "
-         f"{100.0 * spread / abs(fz['0']):.2f} % of the value at 0 (band 0.1 %; prototype "
-         "0.03 % with its form of the limit)."),
+         + f"; 0.4 against `inf`: {_pct(fz['0.4'] / fz['inf'] - 1.0)} (the test, band 0.1 %). The "
+         f"value at 0 is a record and a limit: {_pct(fz['0'] / fz['inf'] - 1.0)} from `inf` "
+         "(rule 3 at 0 leaves the wake of the aftmost lifting part fixed; the guard of the test "
+         "is 0.5 %, no source)."),
         (f"- Test 5, mesh x2: elevator Fz {test_5['mesh_x2_fz_n']:.3f} N against {fz['0']:.3f} "
          f"N, {_pct(test_5['mesh_x2_fz_n'] / fz['0'] - 1.0)} (band 0.5 %; prototype -0.1 %)."),
         (f"- Test 5, {long['steps']} steps: the change of the least-squares line of the "
-         f"elevator Fz in the last 100 steps is {long['trend_n']:+.6f} N (limit 0.01 N, a number "
-         "of the plan with no source; prototype 0.0000 N); health lines: "
+         f"elevator Fz in the last 100 steps is {long['trend_n']:+.6f} N (limit 0.01 N, a guard "
+         "against a regression, no source; prototype 0.0000 N); health lines: "
          f"{_lines_cell(long['health'])}."),
         ("- Test 6: sway 0.5 m/s, the elevator and the rudder moved -60 to +60 mm: the sway "
          "effect (N) " + ", ".join(
@@ -4272,6 +4273,12 @@ def _free_boat_lines(item: dict[str, Any], default: str) -> list[str]:
         "",
         *_table(("Craft", "free_wake_m None", "0", "inf", "Wake rows", "Live rows at the end"),
                 step_rows),
+        "",
+        ("Amendment 1 of design 19.31 (part E), made again on an idle GPU (0 %, the same method, "
+         "3 runs of 200 steps, with the default `free_wake_m`): the p50 of the MiniPOC is 3.815, "
+         "3.821 and 3.807 ms, and that of the boat 1.929, 1.945 and 1.937 ms. The thin margin of "
+         "the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. These values are "
+         "not in the record file."),
         "",
     ]
 

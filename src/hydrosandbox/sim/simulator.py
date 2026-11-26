@@ -35,7 +35,8 @@ is its fp32 twin, within the bands of design 19.27.
   §13.12). The wake length is `Lattice.wake_length_m`, or `default_wake_length_m` when it is
   None; the core of the wake is `Lattice.wake_core`, and so is the junction core of the loads.
   The free wake nodes of `Lattice.free_wake_m` (design 19.31; default 0) move with the flow
-  after the loads of each step. A captive case keeps a straight wake for each value.
+  after the loads of each step, but not on a step with `nu[0] <= 0` (rule 9: no free node with
+  no forward motion). A captive case keeps a straight wake for each value.
 - The GPU engine (design 19.27): the health lines of the engine (the solve residual, the wake
   buffer, the junction patch) come first, then the lines of the simulator. The build solves one
   test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of

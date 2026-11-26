@@ -5363,3 +5363,61 @@ one identity (6a33447ef23a8ee0) for two behaviours: boat elevator Fz 26.907 N on
 - Kept as built: record items 1 to 14 with None, the text `"inf"`, the strict expected failure
   of the MiniPOC node velocity with no core (2.72e-5), the open item on a flow more than 90
   degrees from a part.
+
+**Results of amendment 1 (2026-11-26).** Plan 2026-11-26-free-wake-amendment, tasks 1 to 4
+(branch `free-wake-amendment`). The rules, the results of the run above and the amendment text
+are not changed: where a sentence of them is no longer true, this block says what changed. The
+values are those of the task reports of the plan and of the tests. A band that fails is not
+tuned; none failed.
+
+| Item | Measured | Band | Result |
+|---|---|---|---|
+| A1. After a step with `nu[0] <= 0` (0, -0, -1) and the default: wake rows and start corners equal to those of the same step with `free_wake_m=None` | bit-equal on the reference (task 1) and on the device (task 2); the first step after a stop has free nodes again | bits | holds |
+| A2. `boat free stop and go`, GPU engine against the reference | force 2.5e-6, moment 1.2e-5 (as built: 8.5e-5 and 1.19e-4; with rule 9 on the reference only: 0.835 and 0.552) | 1e-4 | holds; its strict expected failure and its twin are removed |
+| A3. A lone wing with a straight trailing edge, the default, a march with stop steps and reverse steps | the bits of the march with None, on each engine | bits | holds |
+| A. Forward marches | the five forward free runs (`boat free`, `boat free all`, `minipoc free`, `kitefoil free`, `boat free turn`) bit-equal to the store of before (165 fields, task 1; the device, task 2) | bits | holds |
+| A. Boat step time, p50, default | 1.938 ms before, 1.934 ms after (one graph, no launch size from a device value) | no band | record |
+| 5. Boat elevator Fz, 0.4 against `inf` | 72.820 and 72.794 N: 0.04 % | 0.1 % | holds (the test of part B) |
+| 5. The value at 0 against `inf` | 72.959 N: +0.23 % (guard 0.5 %, no source) | record and limit | record |
+| 5. Boat, mesh x2; 800 steps | -0.12 %; trend +0.000003 N, no health line (guard 0.01 N, no source) | 0.5 %; guard | holds |
+| 3. Slope over tan(downwash), interval form, 0.5 to 2 and 2 to 4 chords | 1.0323, 1.0111 | 0.95 to 1.05 | holds |
+| 3b. The same at each node from 0.5 chord | 1.0775 at 0.54 c; above 1.05 from 14.75 c to 4.97 at the cut | none | record (`slope_ratio` stays for record item 15) |
+| D. Identity | `free_wake_m=None`: 6a33447ef23a8ee0, the identity of before the free wake; default configuration (0): 4b843c6a3ffa92bc; a document with no `free_wake_m` reads as None; a `Config` document with no `model` reads as the default `Lattice` with None | | holds (task 3) |
+| E. MiniPOC step time, p50, default, idle GPU (0 %), 3 runs of 200 steps | 3.815, 3.821, 3.807 ms (p90 3.85 to 3.86); boat 1.929, 1.945, 1.937 ms; None: 2.309, 2.313, 2.321 ms (MiniPOC) and 1.374, 1.378, 1.383 ms (boat) | no band | record: the thin margin to 4 ms is real, it is not an effect of a busy GPU (the 3.85 ms above was made with the GPU 71 to 92 % busy) |
+| E. `scripts/crosscheck_ptera.py` | gets `free_wake_m=None`; not run (needs the Ptera environment) | | done |
+
+Strict expected failures, before and after the plan:
+
+| Suite | Before (main 923f9d4) | After |
+|---|---|---|
+| `pixi run test` (default) | 1508 passed, 16 xfailed | 1525 passed, 1 skipped, 15 xfailed; `boat free stop and go` is gone |
+| `pixi run test-validation` | 146 passed, 4 xfailed | 147 passed, 2 xfailed; test 3b and test 5 are gone, with the twin of test 5 |
+| `pixi run test-oracle` | | 1525 passed, 1 skipped, 15 xfailed |
+
+The strict expected failures that stay: the no-core cases of rulings P6 and P13, and the node
+velocity of the MiniPOC with `wake_core` 0 (2.72e-5). Test 3b is now a record with no band, and
+test 5 compares 0.4 with `inf`: this changes what a hard band compares, by the decision of
+Denis, and no band is tuned.
+
+What the tasks found that the amendment did not say:
+
+- A document with no `free_wake_m` is not enough for part D. The default of `Config.model` is
+  `Lattice()` (0): without a second rule the default `Config` kept the old identity and a
+  configuration with None got another one (616dbd01cb590e82). Task 3 reads the default of a
+  field that holds a record with each absent field at its table value (`_before`, one table
+  `_ABSENT`). A `Config` document with no `model` then reads as the default `Lattice` with None.
+- The stored values with `made_by.config` change as the amendment says: 6 files of the store,
+  `made_by.config` only, each number bit-equal (None configurations go back to 6a33447ef23a8ee0,
+  where they had 38c33ae4bc828107; one default configuration has 4b843c6a3ffa92bc). Only
+  `boat free stop and go` of the reference changes in numbers (rule 9).
+- A test of rule 6 (task 1) asserted that the start corners move on a step with `nu[0] = 0`.
+  It now checks the first forward step only: rule 9 is the rule of a step with no forward
+  motion.
+- The README and the docstring of `Lattice.free_wake_m` said that a lone wing has free nodes in
+  a stop. That is not true with rule 9; the texts and one test comment say rule 9.
+- The health line of 19.29 on `boat free stop and go` (steps 7 to 20) is not changed by rule 9.
+  The loads in a stop have no accuracy claim with either wake; reverse is not valid with either
+  wake; a long time at a slow forward speed is not measured (see rule 9 above).
+- Not changed, and waiting for Denis: `Lattice.wake_core` (default 1; a document with no field
+  reads as 1), the open item on a flow more than 90 degrees from a part, the effect of the
+  default on the MiniPOC elevators, and the time scheme of the first order.

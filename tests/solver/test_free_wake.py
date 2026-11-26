@@ -296,10 +296,8 @@ def test_with_none_the_state_holds_the_wake_that_the_solve_used():
 
 
 def test_a_lone_wing_with_a_straight_trailing_edge_has_no_free_node_at_0_in_forward_motion():
-    # In forward motion only. In a stop or in reverse the start corners of this wake are on the
-    # trailing-edge nodes (rule D of design 19.23), on the limit, and they are free: 9 of 54
-    # nodes after 3 stop steps (final review of plan 2026-11-25-free-ring-wake, finding 1; no
-    # rule for this, ruling R7).
+    # In forward motion. With no forward motion no node is free with each value (rule 9 of
+    # design 19.31, amendment 1: the tests of rule 9 below).
     _, lay = plate(6.0, 0.1, 4, 8)
     for (a, rows_a, lead_a), (b, rows_b, lead_b) in zip(
         run(lay, None, 8), run(lay, 0.0, 8), strict=True

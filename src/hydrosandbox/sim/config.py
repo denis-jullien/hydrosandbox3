@@ -58,9 +58,11 @@ class Lattice:
       trailing edge has no source. With 0 a node is free only when it is at or ahead of the
       aftmost trailing-edge node of the craft (one x for the whole craft): in forward motion
       a craft with each trailing-edge node at one body x has no free node, but the inner span
-      of a swept wing alone has free nodes. In a stop or in reverse, rule D of design 19.23
-      can put the start corners of the wake on the trailing-edge nodes, on the limit, so such
-      a craft can have free nodes (a lone wing: design 19.31, "Results of the run"). A
+      of a swept wing alone has free nodes. On a step with `nu[0] <= 0` no node is free, with
+      each value (rule 9 of design 19.31, amendment 1; no source: a fall back to the wake of
+      design 19.25). A document with no `free_wake_m` reads as None (the behaviour when it was
+      written); `identity` leaves the field out when it is None and writes it for each other
+      value, 0 also, so the default configuration has its own identity. A
       captive case keeps a straight wake for each value. A value that is not None, a number of
       0 or more, or `math.inf` is refused.
     """

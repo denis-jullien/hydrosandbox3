@@ -98,11 +98,10 @@ CRAFT = ("boat", "minipoc", "t_equal", "t_ahead_flat", "t_ahead_4412", "t_behind
 STATES = ("manoeuvre", "stop")
 
 NO_CORE_GUARD = 3.0
-"""The no-core cases of rulings P6 and P13 (a strict expected failure of the kernel band), the
-free stop-and-go run of ruling R7 (of the run band), the no-core node velocity of the MiniPOC
-(`test_free.py`) and test 5 of the free limit (`tests/validation/test_free_wake_craft.py`): each
-band error is at most this factor times its measured value in the reason of the mark. A guard
-on a known state against a silent break (a value that is not finite, a launch error, an error
+"""The no-core cases of rulings P6 and P13 (a strict expected failure of the kernel band) and the
+no-core node velocity of the MiniPOC (`test_free.py`): each band error is at most this factor
+times its measured value in the reason of the mark. A guard on a known state against a silent
+break (a value that is not finite, a launch error, an error
 of 0.5 in place of 1.9e-3), not a band (ruling P28)."""
 
 TEE_SHAPES: dict[str, dict[str, Any]] = {
