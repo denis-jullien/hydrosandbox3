@@ -5088,3 +5088,121 @@ by `katz1991`, its size is ours). Each has its measured effect above.
 - Not run in the prototype: joints in motion, a turn (yaw rate), rule 3 in the form of this
   section (the prototype frees a length behind each trailing edge), rule 6 on a step that shed
   no row (the prototype does not move the start corners on the first step), fp32.
+
+**Results of the run (2026-11-26).** Plan 2026-11-25-free-ring-wake, tasks 1 to 8 (branch
+`free-wake-design`). The rules above are not changed. The values are those of the task reports
+of the plan, of record item 15 (`docs/validation/stage2a.md`, section 15; the GPU engine with
+`free_wake_m=None` against the default) and of the tests. A band that fails is not tuned: its
+test is a strict expected failure with the measured value, and it waits for Denis.
+
+| Test | Measured | Band | Result |
+|---|---|---|---|
+| 1. Largest downwash against R651 Fig. 18, each x of the report from 0.6 to 1.6 | 0.418, 0.344, 0.441, 0.199, 0.479 deg | 0.5 deg | holds |
+| 2. Sinking of the sheet from x 0.62 to 1.62, C_L 1 | 9.275 against 9.798 % of the semispan (-5.3 %) | 10 % | holds |
+| 3a. Slope over tan(downwash), interval form, 0.5 to 2 and 2 to 4 chords | 1.0323, 1.0111 | 0.95 to 1.05 | holds |
+| 3b. The same at each node from 0.5 chord | 1.0775 at 0.54 c, 1.0521 at 0.79 c; 1.0087 to 1.0425 from 1.0 to 14.5 c; above 1.05 from 14.75 c to 4.97 at the cut at 20 c | 0.95 to 1.05 | strict expected failure (ruling R5) |
+| 4. `free_wake_m=None` gives the results of before | the 24 stored values of 19.30 bit-equal (task 3); after the default changed, 20 equal and 4 equal but for `made_by.config` (task 7, ruling R10) | bit for bit | holds |
+| 5. Boat elevator Fz with `free_wake_m` 0, 0.4, `inf` | 72.959, 72.820, 72.794 N: 0.23 % (0.4 and `inf`: 0.04 %) | 0.1 % | strict expected failure (task 8) |
+| 5. Boat, mesh x2: change of the elevator Fz | -0.12 % | 0.5 % | holds |
+| 5. Boat, 800 steps: trend of the elevator Fz in the last 100 steps; health | +0.000003 N; no line | 0.01 N (a number of the plan, no source); no line | holds |
+| 6. Boat, sway 0.5 m/s, aft T-foil -60 to +60 mm: largest distance from the line | 1.19 N (line 0.118 N/mm) | 2 N | holds |
+| 7. The bands of 19.7 and 19.11 with the default | no free node in any band march (task 7, a probe of `free_nodes`): the values of before; validation tier 141 passed | the bands | holds |
+| 8. Node velocity, device against reference | boat 1.3e-6, MiniPOC 6.7e-6, `t_ahead_4412` 2.4e-6 | 2e-5 | holds |
+| 8. Free marches, force and moment error (`runs.FREE_RUNS`) | `boat free` 2.1e-6, 5.9e-6 (40 and 200 steps); `boat free all` 3.8e-7, 1.0e-6; `minipoc free` 1.2e-6, 5.9e-6; `kitefoil free` (5 m/s) 6.2e-7, 2.0e-6 | 1e-4 | holds |
+| 8. `boat free stop and go` | force 8.5e-5 (inside), moment 1.189e-4 (above) | 1e-4 | strict expected failure (ruling R7) |
+
+Each strict expected failure of the plan, for the list of Denis:
+
+- Test 3b (ruling R5): the numbers of this section for test 3 (1.03, 1.01) are interval ratios;
+  the per-node form of the plan fails near the wing (1.0775, 1.0521) and at the cut, where the
+  sheet that is all free rolls up.
+- `boat free stop and go`, run band (ruling R7): in the stop (steps 7 to 20, surge 0, heave
+  0.2 m/s) the free nodes near the trailing edge of the front foil move forward over the foil
+  (15.6 mm ahead of the trailing edge at step 20); at step 15 a wake node is 0.16 mm from a
+  bound segment. The reference itself is not smooth: front foil Fz -46, -213, +724, -61 N at
+  steps 14 to 17, against a steady 24 N with None. The two engines agree on the node places to
+  0.01 mm; the solve amplifies their fp32 round-off.
+- Test 5, the free limit (task 8): with 0 no node of the elevator wake is free (rule 3 takes
+  one x for the craft, and the elevator has the aftmost trailing edge). The reference gives the
+  same values (72.9593 N at 0, 72.8205 N at 0.4, 300 steps). The 0.03 % of the prototype was
+  with its form of the limit, a length behind each trailing edge, so the elevator wake was free
+  there.
+
+The tests that take `free_wake_m=None` (the writer's call above, and task 7): the stored cases
+of 19.30 (`tests/solver/device/cases.py`, `runs.PROBE_RUNS`, the stored results of
+`tests/sim/test_engine.py` through `_boat()`, which also feeds its tests of a march past 90
+degrees and of a march that stops on a fault); `tests/solver/test_march_junction.py::
+test_prescribed_fields_list_the_patch_after_the_wake` (a test of the interface against
+`march` with None); record items 1 to 14 (`FREE_WAKE_M` of `scripts/validate_stage2a.py`) and
+the tests that read them (`test_wake_core.py`, `test_engines.py`). The bands on the oscillating
+wing and band 2 of item 13 in `tests/validation/test_junction.py` keep the default (no free
+node in the first; in the second 32 and 64 free nodes, march minus captive 0.14 to 0.26 N
+against the band of 1.5 N, where record item 13 is made with None).
+
+Record item 15 (no band), the table of the prototype made again on the GPU engine
+(None against the default; prototype today and free in brackets):
+
+| Case | None | Default |
+|---|---|---|
+| Boat 6 m/s: front sheet below the elevator | 0.6 mm (0.6) | 28.5 mm (28.7) |
+| Boat: elevator Fz | 75.77 N (75.77) | 72.96 N, -3.71 % (72.81, -3.9 %) |
+| Boat: front foil Fz | -594.89 N (-594.90) | -594.76 N (-594.77) |
+| Boat, mesh x2: change of the elevator Fz | +1.00 % (+1.0 %) | -0.12 % (-0.1 %) |
+| Kitefoil 5 m/s, 2 deg (top of the speed range of its plan): stabiliser Fz; front sheet at the stabiliser | 50.11 N; -26.7 mm | 53.55 N, +6.86 %; +1.6 mm |
+| Kitefoil 6 m/s, 2 deg (the prototype; no line): stabiliser Fz; sheet | 72.20 N (72.20); -26.6 mm (-26.6) | 77.11 N, +6.80 % (77.03, +6.7 %); +1.9 mm (+2.0) |
+| MiniPOC 8 m/s, 2 deg: each elevator Fz, not settled | -18.30 N (-18.30) | -18.14 N (-18.32) |
+| MiniPOC: front sheet at the port elevator | -13.1 mm (-13.1) | +22.2 mm, -9.9 to +45.4 (+22.2, -10 to +45) |
+| Boat, heave 20 mm at 2 Hz: elevator Fz amplitude | 132.31 N (132.3) | 128.72 N, -2.71 %, phase +0.50 deg, roughness 0.36 against 0.38 N (128.6, -2.8 %, +0.5 deg) |
+| Boat, heave 10 mm at 6 Hz: roughness of the elevator Fz | 3.13 N (3.1) | 5.62 N, amplitude 121.81 N (5.7, 122) |
+| Largest node speed | | boat 0.51, kitefoil 0.58 (5 m/s) and 0.68 (6 m/s), MiniPOC 3.50 m/s |
+| Step time on the GPU, p50 (boat; MiniPOC) | 1.41; 2.32 ms | 1.96; 3.85 ms (`inf`: 3.73; 11.05 ms) |
+
+The step times are those of the method of task 6 (200 calls of `DeviceEngine.step`; record
+item 15e); the budget of 19.1 is 4 ms: the MiniPOC is under it at 0 and far above it at `inf`.
+Not a pass value. The heave records use the method of the prototype; at 6 Hz the period is
+33.3 steps and the analysis takes 33, so the phase there (+6.4 deg) is not a clean value.
+
+What the run found that this section did not say:
+
+- With no forward motion the free nodes near a trailing edge drift onto the foil, and the
+  loads are not smooth (the stop above). Rule 6 moves the start corners also on a step that
+  sheds no row. This section has no rule for a free node that enters a lattice. Open; it waits
+  for Denis; no rule is added.
+- A march past 90 degrees (19.29) with the default free wake does not grow and does not stop on
+  a fault on the GPU engine: at 95.1 degrees at the aft parts the largest part force after 20
+  steps is 3198.6 N against 3203.1 N with no joint angle; at 100.1 degrees the march makes 60 of
+  60 steps. With None it grows (19.28) and stops on an fp32 fault. The cause is not examined.
+  The health line of 19.29 still comes; the result is not valid with either value. Open, with
+  the open decision of the Warp run on the flow past 90 degrees.
+- A point 1e-8 m from the end of a patch edge with no core gets a very large velocity (the
+  device gave 75,520 m/s where the reference gives 0, ruling R6): only corners with equal bits
+  are safe there. In the engine the start corners of row 0 are a bit-equal copy of the patch
+  corners.
+- The node velocity of the MiniPOC with `wake_core=0` differs from the reference by 2.72e-5,
+  above the kernel band of 2e-5 (recorded; no test on it; the no-core test of the kernels uses
+  `t_ahead_4412`, 2.66e-6).
+- The step time: with the default the MiniPOC step is 3.85 ms after the fault check of the
+  wake became parallel (ruling R8; it was 4.77 ms with one thread). With `inf` the sum of the
+  wake rings at the nodes is most of the 11.05 ms.
+- The identity of a default configuration and the document format 1 are kept (ruling R9): a
+  document with no `free_wake_m` reads as the default 0, so the march results of a default
+  configuration change with the same identity. This waits for Denis.
+- Test 3 and rule 2 give 1.10 for the slope ratio in the first half chord. The run gives
+  1.1239 (the interval form, nodes at 0.048 to 0.293 chord) and 1.1406 (the one node at 0.293
+  chord) with 4 rings; with 8 rings the interval value is 1.0662.
+- "With the default a craft of one lifting part with a straight trailing edge has no free
+  node" (the interface, above) is true only when each trailing-edge node is at one body x. Rule
+  3 takes one x for the craft: on a swept wing alone the inner span is ahead of the aftmost
+  trailing-edge node, so its nodes there are free.
+- Rule 3 at 0 leaves the wake of the aftmost part fixed (test 5 above). The measured place of
+  the limit in rule 3 (74.31 N at 0.4, 72.811 N at 0.80) is of the prototype form; with rule 3
+  the boat gives 72.959 N at 0, 72.820 N at 0.4, 72.794 N with each node free.
+- The kitefoil runs at 5 m/s, the top of the speed range of its plan (3 to 5 m/s); the
+  prototype ran it at 6 m/s. At 6 m/s the simulator gives no line, and the values agree with
+  the prototype.
+
+The open items of this section stay open: the load of an aft foil in the tip roll-up of a front
+foil (the MiniPOC elevators: -18.14 N with the default, not settled), the captive solve with a
+straight wake (the march with the default moves the boat elevator Fz by -3.71 % from the wake
+of before), and the first-order time scheme (half the time step changes the height at 3
+chords by -2.29 %).

@@ -143,11 +143,13 @@ part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two
   -0.35 rad each leeway to 85 degrees is in band with no line. The numbers of a march are in
   design 19.28.
 
-A flow step on the GPU (RTX 5060 Ti; the ring wake with `free_wake_m=None`, no particle wake,
-no image) takes 1.38 ms for the boat and 2.33 ms for the MiniPOC at 6 m/s (p50; p99 1.49 and
-2.47 ms). With the default free wake it takes 1.96 ms and 3.86 ms (the free wake, below). This is
-the time of the real-time engine, with no pass value: the 4 ms of design 19.1 is for the step
-with the particle wake and the image.
+A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image; p50 of 200
+steps, record item 15e) takes 1.41 ms for the boat (surge 6, sway 0.5, heave 0.2 m/s) and
+2.32 ms for the MiniPOC (8 m/s at 2 deg) with `free_wake_m=None`, 1.96 ms and 3.85 ms with the
+default free wake, and 3.73 ms and 11.05 ms with `math.inf` (the free wake, below). Record item
+14e gives the time of each phase with `free_wake_m=None`. This is the time of the real-time
+engine, with no pass value: the 4 ms of design 19.1 is for the step with the particle wake and
+the image.
 
 The simulator runs two kinds of case:
 
@@ -235,28 +237,50 @@ put on a bound ring; on the MiniPOC elevators the bound core changes the load fr
 
 What the tests of design 19.31 measure (the default tests and `pixi run test-validation`):
 
-- A lone flat rectangular wing, aspect ratio 6, 4 x 24 rings, 10 degrees, each node free,
-  against NACA Report 651 (`silverstein1939`, measured): the largest downwash angle in the plane
-  of symmetry from 0.6 to 1.6 semispans behind the quarter-chord point is within 0.409, 0.296,
-  0.425, 0.189 and 0.473 deg of the measured curves for the five lift coefficients (band 0.5
+- A lone flat rectangular wing, aspect ratio 6, 4 x 24 rings, 10 degrees, each node free, against
+  NACA Report 651 (`silverstein1939`, measured): the largest downwash angle in the plane of symmetry
+  at each x of the report from 0.6 to 1.6 semispans behind the quarter-chord point is within 0.418,
+  0.344, 0.441, 0.199 and 0.479 deg of the measured curves for the five lift coefficients (band 0.5
   deg; the report gives its angles as "accurate to within about ±0.25°", and two of its figures
   differ by up to 0.5 deg for one case). From 0.62 to 1.62 semispans the sheet sinks by 9.275
-  percent of the semispan for C_L = 1, against 9.798 measured (-5.3 %; band 10 %). The slope of
-  the sheet over the tangent of its downwash is 1.032 from 0.5 to 2 chords and 1.011 from 2 to 4
-  chords behind the trailing edge (band 0.95 to 1.05), and 1.124 in the first half chord (a
-  record). Half the time step changes the height at 3 chords by -2.29 % (a record).
+  percent of the semispan for C_L = 1, against 9.798 measured (-5.3 %; band 10 %). The slope of the
+  sheet over the tangent of its downwash is 1.032 from 0.5 to 2 chords and 1.011 from 2 to 4 chords
+  behind the trailing edge (band 0.95 to 1.05), and 1.124 in the first half chord (a record). At
+  each node from 0.5 chord it is 1.0775 at 0.54 chord and 1.0521 at 0.79 chord (a strict expected
+  failure, ruling R5). Half the time step changes the height at 3 chords by -2.29 % (a record).
+- The reference boat at 6 m/s on the GPU engine (`tests/validation/test_free_wake_craft.py`):
+  the elevator Fz is 72.959 N with `free_wake_m` 0, 72.820 N with 0.4 and 72.794 N with
+  `math.inf`. The spread is 0.23 % of the value at 0, outside the band of 0.1 % of the design
+  (a strict expected failure that waits for Denis: with 0 no node of the elevator wake is free,
+  because rule 3 takes one x for the craft; the prototype freed a length behind each trailing
+  edge). Twice the strips change the elevator Fz by -0.12 % (band 0.5 %). In 800 steps the
+  elevator Fz has a trend of +0.000003 N in the last 100 steps (limit 0.01 N, a number of the
+  plan with no source) and no health line. With a sway of 0.5 m/s and the aft T-foil moved
+  -60 to +60 mm along y, the sway effect on the elevator is a line of 0.118 N/mm; the largest
+  distance from the line is 1.19 N (band 2 N).
 - The two engines agree in the run band (1e-4) on short free marches of the reference boat, the
   MiniPOC and the kitefoil: the largest error is under 6e-6 of the largest part force or
   moment, but for one march with a stop (the limits below).
-- A flow step on the GPU (RTX 5060 Ti, p50): the reference boat 1.39 ms with `free_wake_m=None`,
-  1.96 ms with the default and 3.73 ms with `math.inf`; the MiniPOC 2.33, 3.86 and 11.01 ms. The
-  budget of design 19.1 is 4 ms (with the particle wake and the image); this is not a pass
-  value.
+- A flow step on the GPU (above): with the default the MiniPOC is under the 4 ms budget of
+  design 19.1, with `math.inf` it is not. This is not a pass value.
 
-The numbers of the craft with the free wake (the reference boat, the kitefoil and the MiniPOC)
-come in record item 15 (task 8 of plan 2026-11-25-free-ring-wake). Until then design 19.31
-gives the values of its prototype (reference boat elevator Fz -3.9 %, kitefoil stabiliser Fz
-+6.7 %).
+Record item 15 (`docs/validation/stage2a.md`, the GPU engine, `free_wake_m=None` against the
+default) gives the numbers of the craft:
+
+- The reference boat at 6 m/s: the front sheet is 28.5 mm below the elevator (0.6 mm with
+  None); the elevator Fz is 72.96 N against 75.77 N (-3.71 %), the front foil Fz -594.76 N
+  against -594.89 N. Twice the strips change the elevator Fz by -0.12 % (+1.00 % with None).
+- The kitefoil at 5 m/s and 2 deg (the top of the speed range of its plan): the front sheet goes
+  through the stabiliser (+1.6 mm, -26.7 mm with None) and the stabiliser Fz is 53.55 N against
+  50.11 N (+6.86 %). At 6 m/s, the speed of the prototype: 77.11 N against 72.20 N (+6.80 %).
+- The MiniPOC at 8 m/s and 2 deg: each elevator Fz is -18.14 N against -18.30 N; the sheet is
+  -10 to +45 mm below the trailing edge of an elevator. This load is not settled (the limits
+  below).
+- The boat in heave: 20 mm at 2 Hz, the elevator Fz amplitude is 128.72 N against 132.31 N
+  (-2.71 %, phase +0.5 deg, the same roughness); 10 mm at 6 Hz, the roughness from step to step
+  is 5.62 N against 3.13 N (amplitude 121.81 N). Records, not pass values.
+- The largest node speed: 0.51 m/s on the boat, 0.58 m/s on the kitefoil, 3.50 m/s on the
+  MiniPOC.
 
 The limits of the free wake:
 
@@ -267,6 +291,10 @@ The limits of the free wake:
   MiniPOC"). It has no accuracy claim until our own CFD validation.
 - The time scheme is of first order: at `dt = c / (4 U)` the sheet is about 5 % too low at 3
   chords.
+- With the default 0 the wake of the aftmost part (the elevator of the boat) does not move: rule
+  3 takes one x, that of the aftmost trailing edge, for the whole craft. On the boat the
+  elevator Fz is then 0.23 % above that with each node free (test 5 asks 0.1 %; a strict
+  expected failure that waits for Denis).
 - A captive case keeps a straight wake for each value of `free_wake_m`. So for a craft with an
   aft foil in the sheet of a front foil a captive result is not the steady state of a march
   (reference boat elevator Fz: 3.9 %). A steady free wake is a later design.
@@ -687,12 +715,14 @@ expected-failure marks for the no-core state at a welded strut foot (14 in `pixi
 decision of Denis.
 
 The tier also runs tests 1 to 3 of the free wake on the reference (design 19.31: the lone wing
-against NACA Report 651, `tests/validation/test_free_wake_wing.py`, about 7 minutes; the values
-are in the free wake paragraphs of "Run a case"). The plan of the free wake added two strict
-expected-failure marks that wait for Denis: the slope ratio of the sheet at each node from 0.5
-chord (1.0775 at 0.54 chord; the test of the design on intervals passes; ruling R5), and the run
-band of the boat in a stop with the free wake (`pixi run test`; ruling R7, the limit of the free
-wake with no forward motion). The bands of 19.7 and 19.11 run with the default free wake
+against NACA Report 651, `tests/validation/test_free_wake_wing.py`, about 8 minutes) and tests
+5 and 6 on the GPU engine (the reference boat, `tests/validation/test_free_wake_craft.py`, about
+30 s); the values are in the free wake paragraphs of "Run a case" and in record item 15. The
+plan of the free wake added three strict expected-failure marks that wait for Denis: the slope
+ratio of the sheet at each node from 0.5 chord (1.0775 at 0.54 chord; the test of the design on
+intervals passes; ruling R5), the run band of the boat in a stop with the free wake (`pixi run
+test`; ruling R7, the limit of the free wake with no forward motion), and the free limit of
+test 5 (0.23 % against 0.1 %). The bands of 19.7 and 19.11 run with the default free wake
 (design 19.31, test 7): their wings march with each trailing-edge node at one body x, so no
 node is free and their values do not change (measured: no free node in any band march; the
 steady bands are captive cases).
@@ -822,20 +852,21 @@ so the band measures the chordwise count only: a wake twice as long (2.33 m) cha
 amplitude of the force along x of the 8 x 16 heave case by +0.34 % and of the lift by +0.10 %
 (with rule D; not in the record, the probe above; design 19.12 gave +0.34 % and +0.11 %).
 
-The record of stage 2a (values declared, no band, except item 13) is
-`docs/validation/stage2a.md`: the error of 2 to 16 chordwise rings (flat and cambered), the
-first wake ring fraction, the time step, the flap, the saved craft, a cross-check with Ptera
-Software, on the reference boat the default wake length and a part in the wake of another part,
-the spanwise strip count with and without the free tip width, the strips of the saved craft and
-of the reference boat (item 11), the junction of a strut and a foil (item 12: the flat T, the
-"unequal" T and the flat T with the strut at five more places along x, the reference boat with
-sway, and a wing between two tip plates against the end-plate value of `hoerner1965`, item 12d),
-and the wakes at a junction (item 13: five T shapes on four meshes, captive and march, with the
-three hard bands of design 19.23 that `tests/validation/test_junction.py` checks on the record).
-Items 9 and 11 also give the values with `wake_core` 0; item 12 gives the values with the
-junction core, with no junction core and with `wake_core` 0 (controls: with the foot snap these
-two give very large loads on a cambered foil, see the limits), and the force check of each case
-of 12a, 12b and 12d.
+The record of stage 2a (values declared, no band, except item 13) is `docs/validation/stage2a.md`:
+the error of 2 to 16 chordwise rings (flat and cambered), the first wake ring fraction, the time
+step, the flap, the saved craft, a cross-check with Ptera Software, on the reference boat the
+default wake length and a part in the wake of another part, the spanwise strip count with and
+without the free tip width, the strips of the saved craft and of the reference boat (item 11), the
+junction of a strut and a foil (item 12: the flat T, the "unequal" T and the flat T with the strut
+at five more places along x, the reference boat with sway, and a wing between two tip plates against
+the end-plate value of `hoerner1965`, item 12d), and the wakes at a junction (item 13: five T shapes
+on four meshes, captive and march, with the three hard bands of design 19.23 that
+`tests/validation/test_junction.py` checks on the record), the two engines (item 14) and the free
+ring wake (item 15: the table of the prototype of design 19.31 made again on the GPU engine, the
+boat in heave, the values of tests 1 to 3, 5 and 6, the node speeds and the step times). Items 9 and
+11 also give the values with `wake_core` 0; item 12 gives the values with the junction core, with no
+junction core and with `wake_core` 0 (controls: with the foot snap these two give very large loads
+on a cambered foil, see the limits), and the force check of each case of 12a, 12b and 12d.
 `pixi run validate-2a --record` makes it again from runs (not in the record, design 19.24: item
 13 alone takes 61 minutes with 12 processes, its 40 marches are the longest cases, a march of the
 64/32 x 8 T takes about 47 minutes under that load; the other items take 48 minutes with 8
