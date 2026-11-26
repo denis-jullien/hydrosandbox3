@@ -23,6 +23,8 @@ import numpy as np
 import warp as wp
 
 from hydrosandbox.solver.device._wake_kernels import (
+    cut_fraction,
+    cut_row,
     live_rows,
     right,
     row_distance,
@@ -82,12 +84,14 @@ class WakeScratch:
 
     - `distance` (K,) fp32: the smallest distance of the leading corners of each row to the
       trailing-edge nodes.
+    - `fraction` (1,) fp32: the cut fraction `t` of the last live row (design 19.33).
     - `point_core` (R,) fp32: `NO_POINT_CORE` for each collocation point.
     - `velocity` (R,) vec3: the wake velocity at the collocation points.
     - `partial` (R, `velocity.CHUNKS`) vec3: the partial sums of `launch_induced`.
     """
 
     distance: wp.array
+    fraction: wp.array
     point_core: wp.array
     velocity: wp.array
     partial: wp.array
@@ -115,6 +119,7 @@ def wake_scratch(dl: DeviceLayout, capacity: int, device: Any) -> WakeScratch:
     """New work arrays for buffers of `capacity` rows of the layout `dl`."""
     return WakeScratch(
         distance=wp.zeros(capacity, dtype=wp.float32, device=device),
+        fraction=wp.ones(1, dtype=wp.float32, device=device),
         point_core=wp.full(dl.rings, NO_POINT_CORE, dtype=wp.float32, device=device),
         velocity=wp.zeros(dl.rings, dtype=wp.vec3, device=device),
         partial=partial_sums(dl.rings, device),
@@ -147,11 +152,14 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
     2. The cut: the first row whose leading corners are all farther than `wake_length_m` from
        their trailing-edge nodes (`geometry.te_nodes`) and the rows behind it are not live;
        `out.flags[1]` is 1 when the cut leaves no row.
-    3. The core radii of the live rows (`kernels.march_wake_core`, `wake_core`: `delta_v`, 0
+    3. The cut of the last live row at `wake_length_m` (design 19.33): one fraction `t` for the
+       row into `scratch.fraction`, then the aft corners of the row become `lead + t * (aft -
+       lead)` when `t < 1`.
+    4. The core radii of the live rows (`kernels.march_wake_core`, `wake_core`: `delta_v`, 0
        gives no core); zeros in the rows that are not live.
 
     `out` must not be `state_wake`. `scratch.distance` holds the distance of each row (step 2).
-    Four launches; no launch size or argument reads a device value."""
+    Six launches; no launch size or argument reads a device value."""
     site = "launch_wake"
     if out is state_wake:
         raise ValueError(f"{site}: out is state_wake; give two buffers")
@@ -173,6 +181,11 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
               inputs=[out.corners, geometry.te_nodes, out.live], outputs=[scratch.distance])
     wp.launch(live_rows, dim=1, device=device, inputs=[scratch.distance, float(wake_length_m)],
               outputs=[out.live, out.flags])
+    wp.launch(cut_fraction, dim=1, device=device,
+              inputs=[out.corners, geometry.te_nodes, out.live, float(wake_length_m)],
+              outputs=[scratch.fraction])
+    wp.launch(cut_row, dim=strips, device=device,
+              inputs=[strips, out.live, scratch.fraction], outputs=[out.corners])
     wp.launch(wake_radii, dim=(rows, strips), device=device,
               inputs=[dl.strip_part, float(wake_core), 1, out.live],
               outputs=[out.corners, out.gamma, out.core])

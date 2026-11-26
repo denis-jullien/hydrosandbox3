@@ -113,12 +113,6 @@ def test_6_the_sway_effect_on_the_elevator_is_a_line_of_the_side_shift():
     assert largest < 2.0, (largest, effects)
 
 
-@functools.cache
-def c2_distances() -> tuple[float, float]:
-    """The distances of the C2 sweep from the cubic (one sweep for the two tests)."""
-    return distance_from_fit(SPEEDS_MS, speed_sweep(), 3)
-
-
 def test_c1_the_settled_load_is_smooth_in_the_rake():
     # Amendment 2, test C1 on the GPU engine: the boat at its trim pitch and 6 m/s, the rake from
     # -0.74 to -0.64 deg in steps of 0.01 deg in one running march (400 steps at the first
@@ -132,46 +126,13 @@ def test_c1_the_settled_load_is_smooth_in_the_rake():
     assert moment <= 0.002, moment
 
 
-C2_FZ_N, C2_MY_NM = 0.02833, 0.01269
-"""The measured distances of the C2 sweep from the cubic (N, N m): the weight with the ramp ahead
-of the limit, on the GPU engine."""
-C2_GUARD_FACTOR = 3.0
-"""The guard of the passing twin of C2: each distance is at most this factor times its measured
-value. No source; a guard against a silent change, not a band of the design."""
-
-C2_REASON = (
-    f"waits for Denis (tasks 2 and 4 of plan 2026-11-26-free-wake-smooth-limit): C2 band "
-    "0.002 N and "
-    f"0.002 N m not met: {C2_FZ_N} N and {C2_MY_NM} N m from the cubic (the switch gave 0.02624 "
-    "N and 0.01660 N m; the ramp behind the limit 0.02803 N and 0.01211 N m). The same sweep "
-    "with free_wake_m None gives 0.02845 N and 0.01290 N m and "
-    "with inf 0.02519 N and 0.01154 N m, so the free limit is not the cause. Measured: the "
-    "settled Fz has a jump of 0.053, 0.055 and 0.057 N between the points 6.06 and 6.07, 6.14 "
-    "and 6.15, 6.22 and 6.23 m/s, and at each of them the count of live wake rows (engine state "
-    "`wake_live`) drops by one (79 to 78, 78 to 77, 77 to 76); with the wake length 1.5 times the "
-    "default (3.557 m) the jumps (0.012 to 0.014 N) move to the five points where the live "
-    "count changes there (between points 2 and 3, 7 and 8, 12 and 13, 17 and 18, 23 and 24). "
-    "Not proved: that the end of the wake is the physical cause (no sweep with a fixed row "
-    "count was run); the fix is a decision of Denis")
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=C2_REASON)
 def test_c2_the_settled_load_is_smooth_in_the_speed():
     # Amendment 2, test C2 on the GPU engine: the boat at its trim (pitch 1.1672874 deg, rake
     # -0.5972456 deg), the speed from 6.00 to 6.25 m/s in steps of 0.01 m/s, one running march.
     # The vertical force and the pitch moment are within 0.002 N and 0.002 N m of a polynomial
-    # of degree 3 in the speed. The switch gave 0.0262 N and 0.0166 N m.
-    force, moment = c2_distances()
+    # of degree 3 in the speed. The switch gave 0.0262 N and 0.0166 N m; the exact wake cut
+    # (design 19.33) gives 0.0015 N and 0.0014 N m.
+    force, moment = distance_from_fit(SPEEDS_MS, speed_sweep(), 3)
     print(f"C2: off the cubic Fz {force:.5f} N, My {moment:.5f} N m")
     assert force <= 0.002, force
     assert moment <= 0.002, moment
-
-
-def test_c2_the_distances_stay_near_their_measured_values():
-    # The passing twin of the strict expected failure above (`C2_REASON`): a guard on the
-    # known state against a silent change, not a band of the design. Each distance is finite
-    # and at most `C2_GUARD_FACTOR` times its measured value.
-    force, moment = c2_distances()
-    assert np.isfinite(force) and np.isfinite(moment)
-    assert force <= C2_GUARD_FACTOR * C2_FZ_N, force
-    assert moment <= C2_GUARD_FACTOR * C2_MY_NM, moment

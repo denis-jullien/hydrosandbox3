@@ -143,6 +143,69 @@ def live_rows(
     flags[1] = no_wake
 
 
+@wp.kernel
+def cut_fraction(
+    corners: wp.array2d(dtype=wp.vec3),
+    te_nodes: wp.array2d(dtype=wp.vec3),
+    live: wp.array(dtype=wp.int32),
+    wake_length_m: float,
+    fraction: wp.array(dtype=wp.float32),
+):
+    """One thread: the cut fraction `t` of the last live row `live[0] - 1` (design 19.33,
+    `step.cut_fraction`), into `fraction[0]`; 1.0 when `live[0]` is 0. For each strip and side
+    (side 0: corners 0 and 3; side 1: corners 1 and 2), `p` is the leading node and `q` the aft
+    node, each minus the trailing-edge node, `d = q - p`. The value is 1 when `|q| <= L`, 0
+    when `|p| > L`, else the root of `|p + t d| = L` in the form with no cancellation (0 when
+    the denominator is not above 0), limited to [0, 1]. `t` is the largest value over the
+    strips and the two sides. The place of the cut inside a row, the nearest line and the one
+    fraction have no source."""
+    strips = te_nodes.shape[0]
+    count = live[0]
+    best = float(1.0)  # noqa: UP018  (Warp: a dynamic variable)
+    if count >= 1:
+        best = float(0.0)  # noqa: UP018  (Warp: a dynamic variable)
+        base = (count - 1) * strips
+        for s in range(strips):
+            for g in range(2):
+                ring = base + s
+                node = te_nodes[s, g]
+                p = corners[ring, g] - node
+                q = corners[ring, 3 - g] - node
+                value = float(0.0)  # noqa: UP018  (Warp: a dynamic variable)
+                if wp.length(q) <= wake_length_m:
+                    value = 1.0
+                elif wp.length(p) <= wake_length_m:
+                    d = q - p
+                    a = wp.dot(d, d)
+                    b = 2.0 * wp.dot(p, d)
+                    c = wp.dot(p, p) - wake_length_m * wake_length_m
+                    denominator = b + wp.sqrt(wp.max(b * b - 4.0 * a * c, 0.0))
+                    if denominator > 0.0:
+                        value = wp.clamp(-2.0 * c / denominator, 0.0, 1.0)
+                best = wp.max(best, value)
+    fraction[0] = best
+
+
+@wp.kernel
+def cut_row(
+    strips: int,
+    live: wp.array(dtype=wp.int32),
+    fraction: wp.array(dtype=wp.float32),
+    corners: wp.array2d(dtype=wp.vec3),
+):
+    """One thread for each strip (`strips`: S): the cut of the last live row (design 19.33,
+    `step.cut_last_row`). When `live[0] >= 1` and `fraction[0] < 1.0`, the aft corners 3 and 2
+    of ring `(live[0] - 1) * S + s` become `c0 + t * (c3 - c0)` and `c1 + t * (c2 - c1)`, with
+    one `t` for the row. Else there is no write, so the row keeps its bits."""
+    s = wp.tid()
+    count = live[0]
+    t = fraction[0]
+    if count >= 1 and t < 1.0:
+        ring = (count - 1) * strips + s
+        corners[ring, 3] = corners[ring, 0] + t * (corners[ring, 3] - corners[ring, 0])
+        corners[ring, 2] = corners[ring, 1] + t * (corners[ring, 2] - corners[ring, 1])
+
+
 @wp.func
 def width(corners: wp.array2d(dtype=wp.vec3), ring: int) -> float:
     """`kernels._width_and_length`: the width `|c1 - c0|` of a wake ring."""
