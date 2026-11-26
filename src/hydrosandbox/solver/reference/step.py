@@ -27,9 +27,9 @@ One step has seven phases, in this order (the phase table of `reference/__init__
 7. `wake_free` (`free_wake.wake_free`, design 19.31), only when `FlowSettings.free_wake_m` is
    not None and `nu[0] > 0` (rule 9 of amendment 1: no node is free on a step with no forward
    motion; no source). Then each free wake node of the step (the corners of the wake rows and
-   the start corners `lead`) moves by `dt_s` times the induced velocity at the node of the bound rings,
-   the wake rings and the patch triangles of the step (`katz1991` Eq. 13.153). The state gets
-   the moved rows and start corners; the loads of the step do not change.
+   the start corners `lead`) moves by `dt_s` times the induced velocity at the node of the
+   bound rings, the wake rings and the patch triangles of the step (`katz1991` Eq. 13.153). The
+   state gets the moved rows and start corners; the loads of the step do not change.
 
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
@@ -589,9 +589,10 @@ def step(
     `settings.free_wake_m` not None, phase `wake_free` then moves the free wake nodes (the
     rows and `lead`) in new arrays; with None, or with `nu[0] <= 0` (rule 9 of amendment 1,
     no source), it is not called and the state keeps the rows and `lead` of the wake phase.
-    When the loads and the moved nodes are finite, the step writes `state`: `steps_done + 1`, the wake rows of the step
-    (after `wake_free`) and their circulation, `gamma`, `lead` (after `wake_free`), `moved`,
-    `flap`, the inverse and its key when the step made them again, `no_wake_said`. Then it
+    When the loads and the moved nodes are finite, the step writes `state`: `steps_done + 1`,
+    the wake rows of the step (after `wake_free`) and their circulation, `gamma`, `lead` (after
+    `wake_free`), `moved`, `flap`, the inverse and its key when the step made them again,
+    `no_wake_said`. Then it
     returns `StepOutput`.
 
     The stored inverse is used again when the joint angles, the aft-corner offsets and

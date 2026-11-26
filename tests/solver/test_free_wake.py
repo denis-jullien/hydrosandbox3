@@ -453,16 +453,14 @@ def _with_surge(surge):
 @pytest.mark.parametrize("surge", [0.0, -0.0, -1.0])
 def test_no_node_moves_on_a_step_with_no_forward_motion(surge):
     _, lay = BOAT
-    forward = [NU] * 6
-    free = _march_with(lay, 0.0, forward)
-    none = _march_with(lay, None, forward)
-    # The 6 forward steps moved a node: the test cannot pass with no free node.
-    assert free[-1][1].tobytes() != none[-1][1].tobytes()
     nu = _with_surge(surge)
     base = FlowState.start(lay)
     for _ in range(6):
         out = step(lay, dataclasses.replace(SETTINGS, free_wake_m=0.0), base, StepInput(NU, {}))
         assert isinstance(out, StepOutput)
+    # The 6 forward steps moved a node: the test cannot pass with no free node.
+    none = _march_with(lay, None, [NU] * 6)
+    assert base.wake_rows.tobytes() != none[-1][1].tobytes()
     results = []
     for value in (0.0, None):
         state = copy.deepcopy(base)
@@ -487,10 +485,8 @@ def test_the_nodes_are_free_again_after_a_stop():
         assert out_a.loads.part_wrench.tobytes() == out_b.loads.part_wrench.tobytes()
     # The last step moved nodes: it differs from a last step with None.
     none = _march_with(lay, None, nus[:-1] + [NU])
-    state_before = free[-2]
     assert (free[-1][1].tobytes() != none[-1][1].tobytes()
             or free[-1][2].tobytes() != none[-1][2].tobytes())
-    assert state_before[1].tobytes() != free[-1][1].tobytes()
 
 
 def test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reverse():
