@@ -682,7 +682,7 @@ def step(
 
     # 7. wake_free (design 19.31): the free nodes move, in new arrays. None: no call.
     rows, lead = phase.rows, phase.junction.lead
-    if settings.free_wake_m is not None and bool(inputs.nu[0] > 0.0):
+    if settings.free_wake_m is not None and bool(nu[0] > 0.0):
         # A node that overflows is the fault text below, not a NumPy warning.
         with np.errstate(over="ignore", invalid="ignore"):
             rows, lead = wake_free(layout, settings, step_geometry, gamma, wake, phase.rows,

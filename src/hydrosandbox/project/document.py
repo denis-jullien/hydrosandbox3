@@ -617,7 +617,8 @@ def compare(old: object, new: object) -> list[str]:
     Numbers compare and print as in `identity` (`parts[body].mass_kg: 70 -> 73`). A key or a
     named list item on one side only gives `path: added` or `path: removed`. `compare` follows
     the document rule as `identity` does: a record field that is missing on one side and at its
-    default value on the other is not a difference. `declared_at` and the top-level `format`
+    default value on the other is not a difference (for a field of `_ABSENT`: at the value of
+    that table). `declared_at` and the top-level `format`
     are not compared. So two documents with one identity give no line. Mapping keys come in
     sorted order; named list items in the order of `old`, then the new names.
     """

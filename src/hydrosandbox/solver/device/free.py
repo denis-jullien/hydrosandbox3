@@ -135,8 +135,9 @@ def _check(dl: DeviceLayout, free: FreeWake, wake: WakeBuffer, site: str) -> Non
 def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepInputs,
                 geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer, gamma: wp.array,
                 free_wake_m: float, wake_core: float, device: Any) -> None:
-    """The twin of `free_wake.wake_free`: moves the corners of the live rows of `wake` in place
-    and writes the moved start corners into `free.lead`.
+    """The twin of `free_wake.wake_free` and of rule 9 in `step`: moves the corners of the live
+    rows of `wake` in place and writes the moved start corners into `free.lead`. Rule 9 (no
+    node moves with `nu[0] <= 0`) is in this launch on the device.
 
     `geometry`: the geometry of the step, with the aft corners. `patch`: the patch of the step
     (its start corners `lead`, its triangles and their radii). `gamma` (R,) fp32: the

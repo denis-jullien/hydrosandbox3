@@ -53,7 +53,7 @@ def limit_fz() -> dict[float, float]:
             for m in (0.0, 0.4, math.inf)}
 
 
-def test_the_elevator_load_is_the_same_for_a_free_length_of_0_4_and_each_node_free():
+def test_5_the_elevator_load_is_the_same_for_a_free_length_of_0_4_and_each_node_free():
     # Amendment 1, part B: the pair for which "a longer free wake changes nothing" holds with
     # rule 3. Measured 72.820 and 72.794 N: 0.04 %. Band 0.1 % (design 19.31, test 5).
     fz = limit_fz()
@@ -61,8 +61,10 @@ def test_the_elevator_load_is_the_same_for_a_free_length_of_0_4_and_each_node_fr
     assert abs(fz[0.4] - fz[math.inf]) <= 1e-3 * abs(fz[math.inf]), fz
 
 
-def test_the_default_free_length_is_near_its_recorded_limit():
-    """A record and a limit of the default: rule 3 at 0 leaves the wake of the aftmost lifting part fixed.
+def test_5_the_default_free_length_is_near_its_recorded_limit():
+    """A record and a limit of the default: the wake of the aftmost lifting part stays fixed.
+
+    Rule 3 at 0 gives this.
 
     The value at 0 was 72.959 N, 0.23 % above the value at `inf` (72.794 N). The 0.5 % is a guard
     against a regression, not a band of the design (no source).

@@ -4275,10 +4275,16 @@ def _free_boat_lines(item: dict[str, Any], default: str) -> list[str]:
                 step_rows),
         "",
         ("Amendment 1 of design 19.31 (part E), made again on an idle GPU (0 %, the same method, "
-         "3 runs of 200 steps, with the default `free_wake_m`): the p50 of the MiniPOC is 3.815, "
-         "3.821 and 3.807 ms, and that of the boat 1.929, 1.945 and 1.937 ms. The thin margin of "
-         "the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. These values are "
-         "not in the record file."),
+         "3 runs of 200 steps, with the default `free_wake_m`). Tree 0f937ee, before the rule 9 "
+         "kernel: the p50 of the MiniPOC is 3.815, 3.821 and 3.807 ms (p90 3.85 to 3.86), and "
+         "that of the boat 1.929, 1.945 and 1.937 ms. Tree 5c4b2f1, the head with rule 9, the CPU "
+         "load average 3.7 from other sessions: the p50 of the MiniPOC is 2.38 to 2.40 ms with "
+         "None and 3.88 to 3.89 ms with the default (p90 4.00 to 4.13 ms), and that of the boat "
+         "with the default is 1.97 to 2.00 ms. None is slower by the same share as the default "
+         "(about 3 to 5 %), so the difference is the machine load, not the rule 9 kernel. With a "
+         "loaded CPU the p90 of the MiniPOC with the default passes the 4 ms of the budget. "
+         "The thin margin of the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. "
+         "These values are not in the record file."),
         "",
     ]
 

@@ -588,8 +588,11 @@ LONE_SETTINGS = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=3.0,
 
 @pytest.mark.gpu
 def test_a_lone_wing_with_the_default_is_bit_equal_to_none_on_the_device(gpu):
-    # Amendment 1, A3: a lone wing with a straight trailing edge has no free node with any
-    # `nu[0]`: forward, stop (0 and -0.0) and reverse steps give the bits of None.
+    # Amendment 1, A3: a lone wing with a straight trailing edge has no free node on a step
+    # with `nu[0] <= 0`: forward, stop (0 and -0.0) and short reverse give the bits of None.
+    # The test passes because the reverse is short (3 steps at -1 m/s: 15 mm, under the about
+    # 36 mm that the first forward step takes back). It does not show the bits of None after
+    # a longer reverse: wake nodes ahead of the trailing edge are free by rule 3 (ruling A2).
     _, lay = plate(6.0, 0.1, 4, 8)
     forward = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
     stop, minus_zero, reverse = forward.copy(), forward.copy(), forward.copy()

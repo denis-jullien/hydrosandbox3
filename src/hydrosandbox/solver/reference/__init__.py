@@ -24,7 +24,8 @@ must give the same values.
 |                | (`hydrosandbox.sim.simulator.captive_solve`) after `Layout.geometry`    |
 | `wake_advance` | the wake of the step: `wake.StepWake` (design 19.25, decision 4), one   |
 |                | record for `assemble`, `right_side` and `loads`                         |
-| `wake_free`    | `free_wake.wake_free` (march, `free_wake_m` not None; design 19.31),    |
+| `wake_free`    | `free_wake.wake_free` (march, `free_wake_m` not None and `nu[0] > 0`    |
+|                | in `step`: rule 9; design 19.31),                                       |
 |                | with `free_wake.wake_nodes`, `free_wake.free_nodes`,                    |
 |                | `free_wake.node_velocity` and `free_wake.moved_wake`. The Warp twin:    |
 |                | `hydrosandbox.solver.device.free.launch_free` (with                     |

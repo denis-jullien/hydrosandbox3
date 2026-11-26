@@ -41,9 +41,9 @@ step does not call `wake_free` then. This rule has no source.
 The phase `wake_free` (rule 1, "The step"): after the loads of a step, each free node moves by
 `dt_s` times its velocity, with the geometry, the wake and the circulation of that step
 (`katz1991` Eq. 13.153 and 13.154). One evaluation for each step, at the node (rule 2). The
-start corners move as the other nodes, also on a step that shed no row (rule 6). The
-circulation of a wake ring does not change. A node that is not finite after the move is the
-fault `WAKE_FAULT` (rule 8).
+start corners move as the other nodes. This is true on the first step in forward motion, a
+step that shed no row (rule 6). The circulation of a wake ring does not change. A node that
+is not finite after the move is the fault `WAKE_FAULT` (rule 8).
 """
 
 from __future__ import annotations

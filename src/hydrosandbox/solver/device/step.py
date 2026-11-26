@@ -22,7 +22,11 @@ the launches of one march step in one graph, in the order of `step.step`:
     `free.launch_free` moves the free nodes of the work wake buffer with the circulation of the
     step and writes the moved start corners into `FreeWake.lead`; then `free.launch_wake_fault`
     (the wake, not finite). With a fault of the step the phase runs too (no branch on a device
-    value), and the commit writes nothing;
+    value), and the commit writes nothing. Rule 9 (no forward motion, `nu[0] <= 0`) is in the
+    launch `free_limit`: no node is active, with no branch on the host. `launch_wake_fault` is
+    in the graph for each step, also a step with no forward motion, where the reference makes
+    no check of the rows. A wake corner that is not finite with finite loads is not reachable
+    there, so the state after such a step is that of None;
 11. the packed output, and the commit: the values of the step go into the state only when the
     flag is 0 (section 6, rule 13). The start corners of the state are `FreeWake.lead` with the
     free wake, else `StepPatch.lead`.

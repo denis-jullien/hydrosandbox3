@@ -5374,7 +5374,7 @@ tuned; none failed.
 |---|---|---|---|
 | A1. After a step with `nu[0] <= 0` (0, -0, -1) and the default: wake rows and start corners equal to those of the same step with `free_wake_m=None` | bit-equal on the reference (task 1) and on the device (task 2); the first step after a stop has free nodes again | bits | holds |
 | A2. `boat free stop and go`, GPU engine against the reference | force 2.5e-6, moment 1.2e-5 (as built: 8.5e-5 and 1.19e-4; with rule 9 on the reference only: 0.835 and 0.552) | 1e-4 | holds; its strict expected failure and its twin are removed |
-| A3. A lone wing with a straight trailing edge, the default, a march with stop steps and reverse steps | the bits of the march with None, on each engine | bits | holds |
+| A3. A lone wing with a straight trailing edge, the default, a march with stop steps and a short reverse (3 steps at -1 m/s, 15 mm) | the bits of the march with None, on each engine | bits | holds on each step with `nu[0] <= 0`, in forward motion, after a stop and after a short reverse; not after a long reverse (limit below) |
 | A. Forward marches | the five forward free runs (`boat free`, `boat free all`, `minipoc free`, `kitefoil free`, `boat free turn`) bit-equal to the store of before (165 fields, task 1; the device, task 2) | bits | holds |
 | A. Boat step time, p50, default | 1.938 ms before, 1.934 ms after (one graph, no launch size from a device value) | no band | record |
 | 5. Boat elevator Fz, 0.4 against `inf` | 72.820 and 72.794 N: 0.04 % | 0.1 % | holds (the test of part B) |
@@ -5382,8 +5382,10 @@ tuned; none failed.
 | 5. Boat, mesh x2; 800 steps | -0.12 %; trend +0.000003 N, no health line (guard 0.01 N, no source) | 0.5 %; guard | holds |
 | 3. Slope over tan(downwash), interval form, 0.5 to 2 and 2 to 4 chords | 1.0323, 1.0111 | 0.95 to 1.05 | holds |
 | 3b. The same at each node from 0.5 chord | 1.0775 at 0.54 c; above 1.05 from 14.75 c to 4.97 at the cut | none | record (`slope_ratio` stays for record item 15) |
-| D. Identity | `free_wake_m=None`: 6a33447ef23a8ee0, the identity of before the free wake; default configuration (0): 4b843c6a3ffa92bc; a document with no `free_wake_m` reads as None; a `Config` document with no `model` reads as the default `Lattice` with None | | holds (task 3) |
-| E. MiniPOC step time, p50, default, idle GPU (0 %), 3 runs of 200 steps | 3.815, 3.821, 3.807 ms (p90 3.85 to 3.86); boat 1.929, 1.945, 1.937 ms; None: 2.309, 2.313, 2.321 ms (MiniPOC) and 1.374, 1.378, 1.383 ms (boat) | no band | record: the thin margin to 4 ms is real, it is not an effect of a busy GPU (the 3.85 ms above was made with the GPU 71 to 92 % busy) |
+| D. Identity | `hs.Config(dt_s=0.005, ...)` with `free_wake_m=None`: 6a33447ef23a8ee0, the identity of before the free wake; default configuration (0): 4b843c6a3ffa92bc; a document with no `free_wake_m` reads as None; a `Config` document with no `model` reads as the default `Lattice` with None | | holds (task 3) |
+| E. MiniPOC step time, p50, default, GPU 0 %, 3 runs of 200 steps, tree 0f937ee (before the rule 9 kernel) | 3.815, 3.821, 3.807 ms (p90 3.85 to 3.86); boat 1.929, 1.945, 1.937 ms; None: 2.309, 2.313, 2.321 ms (MiniPOC) and 1.374, 1.378, 1.383 ms (boat) | no band | record: the thin margin to 4 ms is real, it is not an effect of a busy GPU (the 3.85 ms above was made with the GPU 71 to 92 % busy) |
+| E. The same, tree 5c4b2f1 (the head, with rule 9), GPU 0 %, CPU load average 3.7 from other sessions | MiniPOC None p50 2.38 to 2.40 ms; default p50 3.88 to 3.89 ms, p90 4.00 to 4.13 ms; boat default p50 1.97 to 2.00 ms | no band | record: None is slower by the same share as the default (about 3 to 5 %), so the difference is the machine load, not the rule 9 kernel; with a loaded CPU the p90 of the MiniPOC with the default passes the 4 ms of the budget |
+| Record. Front foil Fz of the reference in the stop (heave 0.2 m/s), the built rule 9, tree 5c4b2f1 | steps 8 to 20: -13.23 to +25.22 N; step 21: -804.66 N; step 23: -762.76 N; elevator 0.71 to 2.09 N; the reference with the built rule gives the values of the probe bit for bit; built GPU engine against the reference: 2.53e-6 and 1.20e-5 (stop), 4.46e-5 and 4.16e-5 (reverse, surge -1 m/s) | no band | record |
 | E. `scripts/crosscheck_ptera.py` | gets `free_wake_m=None`; not run (needs the Ptera environment) | | done |
 
 Strict expected failures, before and after the plan:
@@ -5418,6 +5420,15 @@ What the tasks found that the amendment did not say:
 - The health line of 19.29 on `boat free stop and go` (steps 7 to 20) is not changed by rule 9.
   The loads in a stop have no accuracy claim with either wake; reverse is not valid with either
   wake; a long time at a slow forward speed is not measured (see rule 9 above).
+- Part A of the amendment says that the interface sentence "holds again for each `nu[0]`". This
+  is more than rule 9 gives. A lone wing with the default has the bits of None on each step with
+  `nu[0] <= 0`, in forward motion, and after a stop or a short reverse. It has not after a
+  reverse that leaves wake nodes ahead of the trailing edge: the march moves the wake forward
+  through the foil, and a node ahead of the aftmost trailing edge is free by rule 3. Measured
+  on a lone plate, the default against None, on the two engines: 7.151 N of 229 N after 10
+  steps at -1 m/s; 98.875 N after 3 steps at -6 m/s. Test A3 passes because its reverse is 15
+  mm. This is a stated limit by ruling A2 of the plan; a rule would have no source; it waits
+  for Denis.
 - Not changed, and waiting for Denis: `Lattice.wake_core` (default 1; a document with no field
   reads as 1), the open item on a flow more than 90 degrees from a part, the effect of the
   default on the MiniPOC elevators, and the time scheme of the first order.

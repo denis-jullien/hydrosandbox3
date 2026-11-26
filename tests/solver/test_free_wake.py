@@ -481,13 +481,29 @@ def test_the_nodes_are_free_again_after_a_stop():
         assert rows_a.tobytes() == rows_b.tobytes()
         assert lead_a.tobytes() == lead_b.tobytes()
         assert out_a.loads.part_wrench.tobytes() == out_b.loads.part_wrench.tobytes()
-    # The last step moved nodes: it differs from a last step with None.
-    none = _march_with(lay, None, nus[:-1] + [NU])
-    assert (free[-1][1].tobytes() != none[-1][1].tobytes()
-            or free[-1][2].tobytes() != none[-1][2].tobytes())
+    # Strong form: from the state after the stop steps, one forward step with the default
+    # moves nodes, and one with None does not. A march with no free node after the stop fails.
+    state = FlowState.start(lay)
+    for nu in nus[:9]:
+        out = step(lay, dataclasses.replace(SETTINGS, free_wake_m=0.0), state,
+                   StepInput(nu, {}))
+        assert isinstance(out, StepOutput), out
+    after = []
+    for value in (0.0, None):
+        copied = copy.deepcopy(state)
+        out = step(lay, dataclasses.replace(SETTINGS, free_wake_m=value), copied,
+                   StepInput(NU, {}))
+        assert isinstance(out, StepOutput), out
+        after.append(copied)
+    assert after[0].wake_rows.tobytes() != after[1].wake_rows.tobytes()
+    assert after[0].lead.tobytes() != after[1].lead.tobytes()
 
 
 def test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reverse():
+    # This test passes because the reverse is short (3 steps at -1 m/s: 15 mm, under the
+    # about 36 mm that the first forward step takes back). It does not show the bits of None
+    # after a longer reverse: a wake node ahead of the trailing edge is free by rule 3, also
+    # on a lone wing (10 steps at -1 m/s: 7.151 N of 229 N; ruling A2, a stated limit).
     _, lay = plate(6.0, 0.1, 4, 8)
     forward = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
     stop = forward.copy()
