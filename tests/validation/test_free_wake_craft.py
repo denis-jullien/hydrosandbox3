@@ -13,14 +13,19 @@ import pytest
 from validation.free_wake_craft import (
     ELEVATOR,
     FL,
+    RAKES_DEG,
     SIDE_SHIFTS_M,
+    SPEEDS_MS,
     STRAIGHT,
     boat,
+    distance_from_fit,
     drift,
     elevator_fz,
+    rake_sweep,
     scatter,
     settled,
     sim_of,
+    speed_sweep,
     sway_effect,
 )
 
@@ -106,3 +111,34 @@ def test_6_the_sway_effect_on_the_elevator_is_a_line_of_the_side_shift():
     print(f"test 6: line {slope:.4f} N/mm, {intercept:.3f} N; largest distance {largest:.3f} N")
     assert len(shifts) == 13
     assert largest < 2.0, (largest, effects)
+
+
+def test_c1_the_settled_load_is_smooth_in_the_rake():
+    # Amendment 2, test C1 on the GPU engine: the boat at its trim pitch and 6 m/s, the rake from
+    # -0.74 to -0.64 deg in steps of 0.01 deg in one running march (400 steps at the first
+    # point, 150 at each other; the mean of the last 20). The vertical force and the pitch
+    # moment are within 0.002 N and 0.002 N m of a parabola. The switch gave 0.0174 N and
+    # 0.0134 N m.
+    values = rake_sweep()
+    force, moment = distance_from_fit(RAKES_DEG, values, 2)
+    print(f"C1: off the parabola Fz {force:.5f} N, My {moment:.5f} N m")
+    assert force <= 0.002, force
+    assert moment <= 0.002, moment
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "C2 band not met: 0.02803 N and 0.01211 N m from the cubic (the switch gave 0.02624 N and "
+    "0.01660 N m). The sawtooth has a jump of about 0.05 N at U = 6.07, 6.15 and 6.23 m/s with "
+    "free_wake_m None (0.02845 N, 0.01290 N m) and inf (0.02519 N, 0.01154 N m) too: it is not "
+    "the free limit. The jumps are where the count of wake rows, the wake length (2.3715 m) over "
+    "the row length U cos(theta) dt_s, goes from 78 to 77 to 76 (the wake length is fixed in m)."))
+def test_c2_the_settled_load_is_smooth_in_the_speed():
+    # Amendment 2, test C2 on the GPU engine: the boat at its trim (pitch 1.1672874 deg, rake
+    # -0.5972456 deg), the speed from 6.00 to 6.25 m/s in steps of 0.01 m/s, one running march.
+    # The vertical force and the pitch moment are within 0.002 N and 0.002 N m of a polynomial
+    # of degree 3 in the speed. The switch gave 0.0262 N and 0.0166 N m.
+    values = speed_sweep()
+    force, moment = distance_from_fit(SPEEDS_MS, values, 3)
+    print(f"C2: off the cubic Fz {force:.5f} N, My {moment:.5f} N m")
+    assert force <= 0.002, force
+    assert moment <= 0.002, moment

@@ -51,7 +51,10 @@ class FreeWake:
     - `line_strip`, `line_side` (L,) int32: the first strip side of each node line
       (`free_wake.node_lines`).
     - `points` (N,) vec3: the place of each node (0 for a node that does not exist).
-    - `active` (N,) int32: 1 for a free node that exists, else 0.
+    - `weight` (N,) fp32: the weight of each node (design 19.31, rule 3 with amendment 2): 1 at
+      and ahead of the limit, 0 at and behind the limit minus the ramp length, linear between;
+      0 for a node that does not exist.
+    - `active` (N,) int32: 1 for a node with a weight above 0, else 0.
     - `point_part` (N,) int32, all -1: no ring has the part of a node, so each pair has its core
       (rule 4).
     - `point_core` (N,) fp32, all `NO_POINT_CORE`: a node has no radius of its own.
@@ -60,8 +63,9 @@ class FreeWake:
     - `partial` (N, `CHUNKS`) vec3: the partial sums of `launch_induced`.
     - `bound_core` (R,) vec4: the radii of the bound rings at a node (`bound_node_core`).
     - `wake_core` (K * S,) vec4: the radii of the wake rings at a node (`node_wake_core`).
-    - `limit` (1,) fp32: the smallest x of a free node (plus infinity on a step with no
-      forward motion, rule 9).
+    - `limit` (2,) fp32: `limit[0]` is the x of the limit (the smallest x of the trailing-edge
+      nodes minus `free_wake_m`; plus infinity on a step with no forward motion, rule 9);
+      `limit[1]` is the ramp length `L = 2 * nu[0] * dt_s` (0 with no forward motion).
     - `lead` (S, 2) vec3: the start corners after the move.
     - `fault_flag` (1,) int32: the scratch flag of `launch_wake_fault` (1: a value that is not
       finite).
@@ -71,6 +75,7 @@ class FreeWake:
     line_strip: wp.array
     line_side: wp.array
     points: wp.array
+    weight: wp.array
     active: wp.array
     point_part: wp.array
     point_core: wp.array
@@ -103,6 +108,7 @@ def free_wake(layout: Layout, dl: DeviceLayout, capacity: int, device: Any) -> F
         line_strip=ints(line_strip, device),
         line_side=ints(line_side, device),
         points=wp.zeros(nodes, dtype=wp.vec3, device=device),
+        weight=wp.zeros(nodes, dtype=wp.float32, device=device),
         active=wp.zeros(nodes, dtype=wp.int32, device=device),
         point_part=wp.full(nodes, -1, dtype=wp.int32, device=device),
         point_core=wp.full(nodes, NO_POINT_CORE, dtype=wp.float32, device=device),
@@ -111,7 +117,7 @@ def free_wake(layout: Layout, dl: DeviceLayout, capacity: int, device: Any) -> F
         partial=partial_sums(nodes, device),
         bound_core=wp.zeros(dl.rings, dtype=wp.vec4, device=device),
         wake_core=wp.zeros(capacity * dl.strips, dtype=wp.vec4, device=device),
-        limit=wp.zeros(1, dtype=wp.float32, device=device),
+        limit=wp.zeros(2, dtype=wp.float32, device=device),
         lead=wp.zeros((dl.strips, 2), dtype=wp.vec3, device=device),
         fault_flag=wp.zeros(1, dtype=wp.int32, device=device),
         lines=lines,
@@ -147,9 +153,11 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     `patch.core`).
 
     The launches, in this order:
-    1. `free_limit` (one thread): `free.limit`. With `inputs.nu[0] <= 0` (no forward motion;
-       the rule has no source) the limit is plus infinity: no node is active (rule 9).
-    2. `node_points` (one thread for each node): `free.points`, `free.active`.
+    1. `free_limit` (one thread): `free.limit`, the limit and the ramp length. With
+       `inputs.nu[0] <= 0` (no forward motion; the rule has no source) the limit is plus
+       infinity and the length is 0: each weight is 0 (rule 9).
+    2. `node_points` (one thread for each node): `free.points`, `free.weight`, `free.active`
+       (1 when the weight is above 0).
     3. `bound_radii` (one thread for each bound ring), `wake_node_radii` (one thread for each
        wake ring): `free.bound_core`, `free.wake_core`.
     4. The velocity at the active nodes: the wake rings (`launch_induced`), the patch triangles
@@ -157,7 +165,8 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
        (`launch_induced`) into `free.bound_velocity`.
     5. `displace` (one thread for each wake ring), `displace_lead` (one thread for each strip).
 
-    A corner of a node that is not active keeps its bits. No launch size and no launch argument
+    A corner moves by its weight times `dt_s` times the velocity. A corner of a node that is not
+    active keeps its bits. No launch size and no launch argument
     reads a device value."""
     site = "launch_free"
     _check(dl, free, wake, site)
@@ -172,11 +181,12 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
                          f"{(dl.strips, 2)}")
     rows, strips, lines = wake.capacity, dl.strips, free.lines
     wp.launch(free_limit, dim=1, device=device,
-              inputs=[geometry.te_nodes, inputs.nu, float(free_wake_m)], outputs=[free.limit])
+              inputs=[geometry.te_nodes, inputs.nu, inputs.scalars, float(free_wake_m)],
+              outputs=[free.limit])
     wp.launch(node_points, dim=free.nodes, device=device,
               inputs=[wake.corners, wake.live, patch.lead, free.line_strip, free.line_side,
                       free.limit],
-              outputs=[free.points, free.active])
+              outputs=[free.points, free.weight, free.active])
     wp.launch(bound_radii, dim=dl.rings, device=device,
               inputs=[geometry.corners, float(wake_core)], outputs=[free.bound_core])
     wp.launch(wake_node_radii, dim=rows * strips, device=device,
@@ -191,12 +201,12 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
                    free.bound_core, dl.ring_part, dl.rings, free.bound_velocity, free.partial,
                    device, active=free.active)
     wp.launch(displace, dim=(rows, strips), device=device,
-              inputs=[free.strip_line, lines, wake.live, free.active, free.velocity,
+              inputs=[free.strip_line, lines, wake.live, free.active, free.weight, free.velocity,
                       free.bound_velocity, inputs.scalars],
               outputs=[wake.corners])
     wp.launch(displace_lead, dim=strips, device=device,
-              inputs=[free.strip_line, (rows + 1) * lines, free.active, free.velocity,
-                      free.bound_velocity, inputs.scalars, patch.lead],
+              inputs=[free.strip_line, (rows + 1) * lines, free.active, free.weight,
+                      free.velocity, free.bound_velocity, inputs.scalars, patch.lead],
               outputs=[free.lead])
 
 

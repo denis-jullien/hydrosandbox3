@@ -22,6 +22,7 @@ from hydrosandbox.solver.reference.free_wake import (
     node_lines,
     node_velocity,
     node_wake_core,
+    node_weights,
     wake_free,
     wake_nodes,
 )
@@ -89,6 +90,11 @@ class FreeRun:
         wake = np.arange((self.live + 1) * lines) if self.live else np.arange(0)
         return np.concatenate((wake, (capacity + 1) * lines + np.arange(lines)))
 
+    @property
+    def row_m(self) -> float:
+        """`nu[0] * dt_s` of the step: the length of one wake row (the ramp has two)."""
+        return float(self.run.inputs.nu.numpy()[0]) * self.settings.dt_s
+
     def reference_points(self) -> np.ndarray:
         phase = self.case.phase
         return wake_nodes(self.lay.strip_line, phase.rows, phase.junction.lead)
@@ -133,6 +139,20 @@ def free_run(gpu, name: str, wake_core: float | None = None) -> FreeRun:
                    gamma=floats(case.gamma, gpu), free=free, rows=rows, lead=lead)
 
 
+def reference_weights(found: FreeRun, free_wake_m: float) -> tuple[np.ndarray, np.ndarray]:
+    """After a launch: the weights of the reference (`node_weights`) at the fp32 points of the
+    device, for the nodes that exist (the order of `FreeRun.existing`), with the device
+    trailing-edge nodes; and the mask of the nodes that are within `LIMIT_MARGIN_M` of the limit
+    or of the end of the ramp (the fp32 places of the device against the fp64 values)."""
+    te_nodes = found.run.geometry.te_nodes.numpy().astype(np.float64)
+    x = found.free.points.numpy()[found.existing()].astype(np.float64)
+    weight = node_weights(x, te_nodes, free_wake_m, found.row_m)
+    limit = float(te_nodes[..., 0].min()) - free_wake_m
+    low = limit - 2.0 * found.row_m
+    near = (np.abs(x[:, 0] - limit) <= LIMIT_MARGIN_M) | (np.abs(x[:, 0] - low) <= LIMIT_MARGIN_M)
+    return weight, near
+
+
 def corner_nodes(strip_line: np.ndarray, live: int, lines: int) -> np.ndarray:
     """The node (live, S, 4) of each corner of the live rows (the rule of `moved_wake`)."""
     row = np.arange(live)[:, None, None] + np.array([0, 0, 1, 1])
@@ -158,7 +178,6 @@ def test_the_node_points_are_those_of_the_reference(gpu, name):
     # (j, l) for j = 1 to live.
     start = np.concatenate((np.arange(lines), np.arange(len(existing) - lines, len(existing))))
     other = np.arange(lines, len(existing) - lines)
-    te_nodes = found.case.phase.geometry.te_nodes
     for free_wake_m in (0.0, 0.4, math.inf):
         found.launch(gpu, free_wake_m)
         points = free.points.numpy()
@@ -172,12 +191,125 @@ def test_the_node_points_are_those_of_the_reference(gpu, name):
         active = free.active.numpy()
         assert not np.any(points[others])
         assert not np.any(active[others])
-        limit = float(te_nodes[..., 0].min()) - free_wake_m
-        # The device has the switch until task 2 of the plan of amendment 2: x not less than the limit.
-        expected = reference[:, 0] >= limit
-        far = np.abs(reference[:, 0] - limit) > LIMIT_MARGIN_M
-        assert np.array_equal(active[existing][far] == 1, expected[far]), free_wake_m
+        # A node is active when its weight is above 0 (amendment 2).
+        weight, near = reference_weights(found, free_wake_m)
+        assert np.array_equal(active[existing][~near] == 1, weight[~near] > 0.0), free_wake_m
         assert set(np.unique(active)) <= {0, 1}
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_the_device_weight_is_the_weight_of_the_reference(gpu, name):
+    # Amendment 2, test C3: bit-equal where the reference gives 0 or 1, in the kernel band
+    # between them; `active` is `weight > 0`; a node that does not exist has the weight 0.
+    found = free_run(gpu, name)
+    free = found.free
+    existing = found.existing()
+    others = np.setdiff1d(np.arange(free.nodes), existing)
+    for free_wake_m in (0.0, 0.4, math.inf):
+        found.launch(gpu, free_wake_m)
+        weight, near = reference_weights(found, free_wake_m)
+        device = free.weight.numpy()
+        assert device.dtype == np.float32
+        assert np.all(np.isfinite(device)), free_wake_m
+        assert not np.any(device[others]), free_wake_m
+        far = ~near
+        edge = (weight == 0.0) | (weight == 1.0)
+        both = far & edge
+        assert np.array_equal(as_bits(device[existing][both]), as_bits(weight[both])), free_wake_m
+        ramp = far & ~edge
+        if np.any(ramp):
+            assert band_error(device[existing][ramp], weight[ramp]) <= KERNEL_BAND, free_wake_m
+        assert np.array_equal(free.active.numpy() == 1, device > 0.0), free_wake_m
+        if free_wake_m != math.inf:
+            assert np.any(weight[far] > 0.0) and np.any((weight > 0.0) & (weight < 1.0)), (
+                "the state has no node in the ramp", free_wake_m)
+        else:
+            assert np.all(as_bits(device[existing]) == as_bits(np.ones(len(existing))))
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("free_wake_m", [0.0, 0.4])
+def test_a_node_at_the_limit_has_the_weight_1_and_a_node_at_the_end_of_the_ramp_the_weight_0(
+        gpu, free_wake_m):
+    # Review focus 1: the comparisons come first. The nodes of row 1 are put at the fp32 limit
+    # `x_lim`, at `x_lim - L` (the fp32 values of the kernel), and at the next fp32 value above
+    # and below each.
+    found = free_run(gpu, "boat")
+    free, strips = found.free, found.wake.strips
+    assert found.live >= 2
+    found.reset()
+    te_x = found.run.geometry.te_nodes.numpy()[..., 0].min()
+    high = np.float32(te_x - np.float32(free_wake_m))
+    length = np.float32(2.0) * found.run.inputs.nu.numpy()[0] * found.run.inputs.scalars.numpy()[0]
+    low = np.float32(high - length)
+    wanted = [high, np.nextafter(high, np.float32(-1e9)), np.nextafter(high, np.float32(1e9)),
+              low, np.nextafter(low, np.float32(-1e9)), np.nextafter(low, np.float32(1e9))]
+    corners = found.wake.corners.numpy().copy()
+    line_strip, line_side = node_lines(found.lay.strip_line)
+    for line, x in enumerate(wanted):                     # node (1, line)
+        corners[strips + line_strip[line], line_side[line], 0] = x
+    found.wake.corners.assign(corners)
+    launch_free(found.run.dl, found.run.form, free, found.run.inputs, found.run.geometry,
+                found.run.patch, found.wake, found.gamma, free_wake_m, found.settings.wake_core,
+                gpu)
+    weight = free.weight.numpy()
+    got = [float(weight[free.lines + line]) for line in range(len(wanted))]
+    assert got[0] == 1.0 and got[2] == 1.0, got
+    assert got[3] == 0.0 and got[4] == 0.0, got
+    assert 0.0 < got[1] < 1.0 and 0.0 < got[5] < 1.0, got
+    assert got[1] > 1.0 - 1e-3 and got[5] < 1e-3, got
+
+
+@pytest.mark.gpu
+def test_a_small_forward_speed_gives_finite_weights(gpu):
+    # Amendment 2, review focus 3: with `nu[0]` 1e-30 the ramp length is 1e-32 in fp32 and the
+    # limit minus the length is the limit: each weight is 0 or 1 and finite.
+    found = free_run(gpu, "boat")
+    nu = found.run.inputs.nu.numpy()
+    nu[0] = 1e-30
+    found.run.inputs.nu.assign(nu)
+    for free_wake_m in (0.0, 0.4, math.inf):
+        found.launch(gpu, free_wake_m)
+        weight = found.free.weight.numpy()
+        assert np.all(np.isfinite(weight)), free_wake_m
+        assert np.all((weight == 0.0) | (weight == 1.0)), free_wake_m
+        assert np.any(weight == 1.0), free_wake_m
+        assert np.all(np.isfinite(found.wake.corners.numpy())), free_wake_m
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_a_corner_in_the_ramp_moves_by_its_weight(gpu, name):
+    # Amendment 2: a corner whose node has a weight between 0 and 1 moves by `weight * dt_s *
+    # (velocity + bound velocity)`: the move of the reference (`wake_free`) at the kernel band.
+    found = free_run(gpu, name)
+    phase, settings = found.case.phase, found.settings
+    existing, live, lines = found.existing(), found.live, found.free.lines
+    dt_s = settings.dt_s
+    speed = float(np.abs(found.reference_velocity(found.reference_points())).max())
+    nodes = corner_nodes(found.lay.strip_line, live, lines)
+    before = found.rows.reshape(found.wake.capacity, found.wake.strips, 4, 3)[:live]
+    for free_wake_m in (0.0, 0.4):
+        found.launch(gpu, free_wake_m)
+        weight, _ = reference_weights(found, free_wake_m)
+        by_node = np.zeros(found.free.nodes)
+        by_node[existing] = weight
+        ramp_row = (by_node[nodes] > 0.0) & (by_node[nodes] < 1.0)
+        assert np.any(ramp_row), (name, free_wake_m)
+        free_settings = dataclasses.replace(settings, free_wake_m=free_wake_m)
+        rows, lead = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
+                               phase.wake, phase.rows, phase.row_gamma, phase.junction.lead,
+                               found.row_m)
+        spacing = float(np.spacing(np.float32(max(float(np.abs(rows).max()),
+                                                   float(np.abs(lead).max())))))
+        tolerance = KERNEL_BAND * speed + spacing / dt_s
+        difference = np.abs(rows_of(found.wake, live) - rows).max(axis=-1) / dt_s
+        assert difference.max() <= tolerance, (free_wake_m, difference.max(), tolerance)
+        assert np.abs(found.free.lead.numpy() - lead).max() / dt_s <= tolerance, free_wake_m
+        # The test can fail: a ramp corner moves by more than the tolerance.
+        moved = np.abs(rows - before).max(axis=-1) / dt_s
+        assert moved[ramp_row].max() > 10.0 * tolerance, (free_wake_m, moved[ramp_row].max())
 
 
 @pytest.mark.gpu
@@ -294,7 +426,7 @@ def test_the_moved_corners_are_those_of_the_reference(gpu, name):
     phase, settings = found.case.phase, found.settings
     free_settings = dataclasses.replace(settings, free_wake_m=math.inf)
     rows, lead = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
-                            phase.wake, phase.rows, phase.row_gamma, phase.junction.lead, 0.0)   # inf: the ramp length is not used
+                            phase.wake, phase.rows, phase.row_gamma, phase.junction.lead, found.row_m)
     dt_s = settings.dt_s
     speed = float(np.abs(found.reference_velocity(found.reference_points())).max())
     coordinate = max(float(np.abs(rows).max()) if len(rows) else 0.0, float(np.abs(lead).max()))
@@ -361,6 +493,9 @@ def test_corners_with_equal_bits_before_the_move_have_equal_bits_after_it(gpu, n
             .reshape(-1, 3),
             as_bits(found.free.lead.numpy()).reshape(-1, 3)))
         assert not np.array_equal(after, before), free_wake_m          # the nodes moved
+        if free_wake_m == 0.0:
+            weight = found.free.weight.numpy()
+            assert np.any((weight > 0.0) & (weight < 1.0))            # a node is in the ramp
         _, after_group = np.unique(after, axis=0, return_inverse=True)
         after_group = after_group.reshape(-1)
         # Each group of before has one value after the move.
@@ -427,6 +562,7 @@ def test_no_corner_changes_when_the_step_has_no_forward_motion(gpu, surge, free_
     found.run.inputs.nu.assign(nu)
     found.launch(gpu, free_wake_m)
     assert not np.any(found.free.active.numpy())
+    assert not np.any(found.free.weight.numpy())
     assert np.array_equal(as_bits(found.wake.corners.numpy()), as_bits(found.rows))
     assert np.array_equal(as_bits(found.free.lead.numpy()), as_bits(found.lead))
 

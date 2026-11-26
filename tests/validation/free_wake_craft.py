@@ -17,6 +17,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
+from hydrosandbox.solver.device.step import DeviceStepOutput
 
 FL = hs.flight
 DT_S = 0.005
@@ -118,3 +119,70 @@ def scatter(shifts_m: NDArray[np.float64], effects: NDArray[np.float64]
     distance = np.abs(np.asarray(effects) - (slope * shift_mm + intercept))
     return float(slope), float(intercept), float(distance.max())
 
+
+
+TRIM_PITCH_RAD = float(np.radians(1.1672874))
+TRIM_RAKE_DEG = -0.5972456
+"""The trim of the boat at 6 m/s (design 19.32): pitch and rake, used by tests C1 and C2."""
+SWEEP_FIRST_STEPS = 400
+SWEEP_STEPS = 150
+"""A sweep is one running march: 400 steps at the first point, 150 at each other point."""
+RAKES_DEG = tuple(float(r) for r in np.arange(-0.74, -0.6399, 0.01))
+"""Test C1: the rake sweep, -0.74 to -0.64 deg in steps of 0.01 deg (the jump of the switch is
+at -0.69 deg)."""
+SPEEDS_MS = tuple(float(u) for u in np.arange(6.0, 6.2501, 0.01))
+"""Test C2: the speed sweep, 6.00 to 6.25 m/s in steps of 0.01 m/s."""
+
+
+def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angle_of: Any
+          ) -> NDArray[np.float64]:
+    """The settled vertical force and pitch moment (points, 2) of the sum of the part wrenches
+    of the boat on the GPU engine, in one running march: `nu_of(point)` gives the body velocity
+    (6,) and `angle_of(point, vessel)` the joint angles of a point. The first point has
+    `SWEEP_FIRST_STEPS` steps, each other point `SWEEP_STEPS`; the mean of the last
+    `SETTLED_STEPS` steps is the value.
+
+    A running march with an input that changes is not in the `Simulator` interface:
+    `sim._engine._engine` is the `DeviceEngine`. This is the only place of the tests that
+    reaches it."""
+    vessel, mesh = boat()
+    config = hs.Config(dt_s=DT_S, model=hs.Lattice(free_wake_m=free_wake_m))
+    sim = hs.build(vessel, mesh, config)
+    engine = sim._engine._engine  # pyright: ignore[reportAttributeAccessIssue]
+    state = engine.new_state()
+    values = []
+    for k, point in enumerate(points):
+        wrench = []
+        for _ in range(SWEEP_FIRST_STEPS if k == 0 else SWEEP_STEPS):
+            out = engine.step(state, nu_of(point), angle_of(point, vessel))
+            assert isinstance(out, DeviceStepOutput), out
+            wrench.append(np.asarray(out.part_wrench).sum(axis=0))
+        values.append(np.array(wrench)[-SETTLED_STEPS:].mean(axis=0)[[2, 4]])
+    return np.array(values)
+
+
+def rake_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
+    """Test C1: `sweep` over `RAKES_DEG` at the trim pitch and 6 m/s."""
+    nu = np.array([SPEED_MS * np.cos(TRIM_PITCH_RAD), 0.0, SPEED_MS * np.sin(TRIM_PITCH_RAD),
+                   0.0, 0.0, 0.0])
+    return sweep(free_wake_m, RAKES_DEG, lambda _: nu,
+                 lambda rake, vessel: {vessel.parts.rake.angle: float(np.radians(rake))})
+
+
+def speed_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
+    """Test C2: `sweep` over `SPEEDS_MS` at the trim pitch and rake."""
+    rake = float(np.radians(TRIM_RAKE_DEG))
+    return sweep(free_wake_m, SPEEDS_MS,
+                 lambda u: np.array([u * np.cos(TRIM_PITCH_RAD), 0.0, u * np.sin(TRIM_PITCH_RAD),
+                                     0.0, 0.0, 0.0]),
+                 lambda _, vessel: {vessel.parts.rake.angle: rake})
+
+
+def distance_from_fit(points: tuple[float, ...], values: NDArray[np.float64], degree: int
+                      ) -> tuple[float, float]:
+    """The largest distance of the force column and of the moment column of `values` from their
+    least-squares polynomial of `degree` in `points`."""
+    x = np.asarray(points)
+    force, moment = (float(np.abs(values[:, c] - np.polyval(np.polyfit(x, values[:, c], degree),
+                                                            x)).max()) for c in (0, 1))
+    return force, moment

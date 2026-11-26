@@ -23,22 +23,27 @@ import warp as wp
 def free_limit(
     te_nodes: wp.array2d(dtype=wp.vec3),
     nu: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
     free_wake_m: float,
     limit: wp.array(dtype=wp.float32),
 ):
-    """One thread: the twin of the limit of `free_wake.free_nodes`, with rule 9 (design 19.31,
-    amendment 1). `limit[0]` is the smallest x of the trailing-edge nodes (the aftmost node, +x
-    forward) minus `free_wake_m` (infinity gives minus infinity: each node is free). When
-    `nu[0] > 0.0` is false (no forward motion: no source), `limit[0]` is plus infinity and no
-    node is active. The test is the one of the wake kernels."""
+    """One thread: the limit and the ramp length of the weight (design 19.31, rule 3 with the
+    weight of amendment 2, and rule 9 of amendment 1). `limit[0]` is the smallest x of the
+    trailing-edge nodes (the aftmost node, +x forward) minus `free_wake_m` (infinity gives minus
+    infinity: each node has the weight 1). `limit[1]` is the ramp length `L = 2 * nu[0] *
+    dt_s`, two wake rows (`dt_s = scalars[0]`). When `nu[0] > 0.0` is false (no forward motion:
+    no source), `limit[0]` is plus infinity and `limit[1]` is 0: no node has a weight above 0.
+    The test is the one of the wake kernels."""
     if not nu[0] > 0.0:
         limit[0] = wp.inf
+        limit[1] = 0.0
         return
     low = te_nodes[0, 0][0]
     for s in range(te_nodes.shape[0]):
         low = wp.min(low, wp.min(te_nodes[s, 0][0], te_nodes[s, 1][0]))
     # The stubs of Warp 1.19 give a component of `vec3` as a scalar or a vector; it is a float.
     limit[0] = low - free_wake_m  # pyright: ignore[reportOperatorIssue]
+    limit[1] = 2.0 * nu[0] * scalars[0]
 
 
 @wp.kernel
@@ -50,16 +55,23 @@ def node_points(
     line_side: wp.array(dtype=wp.int32),
     limit: wp.array(dtype=wp.float32),
     points: wp.array(dtype=wp.vec3),
+    weight: wp.array(dtype=wp.float32),
     active: wp.array(dtype=wp.int32),
 ):
-    """One thread for each node n: the twin of `free_wake.wake_nodes` and `free_nodes`.
+    """One thread for each node n: the twin of `free_wake.wake_nodes` and `node_weights`.
 
     The node line l has its first strip side `(line_strip[l], line_side[l])`. Node `(j, l)`
     with `j < live[0]` is corner `line_side[l]` of ring `j * S + line_strip[l]`; node
     `(live[0], l)` is corner `3 - line_side[l]` of the last live row. Lead node l is the start
     corner `lead[line_strip[l], line_side[l]]` (`StepPatch.lead`). `points[n]` gets the place
-    (0 when the node does not exist); `active[n]` is 1 when the node exists and its x is not
-    below `limit[0]`, else 0."""
+    (0 when the node does not exist).
+
+    `weight[n]` is 0 when the node does not exist. Else, with `x` the x of the node, `x_lim =
+    limit[0]` and `L = limit[1]`: 1 when `x >= x_lim`; 0 when `x <= x_lim - L`; else `(x -
+    (x_lim - L)) / L`. The comparisons come first, so a node at the limit has the weight 1
+    exactly, and with `x_lim` minus infinity each weight is 1 (no `inf - inf`). With `L` 0 the
+    last case does not occur. The ramp has no source. `active[n]` is 1 when `weight[n]` is
+    above 0, else 0."""
     n = wp.tid()
     lines = line_strip.shape[0]
     strips = lead.shape[0]
@@ -80,10 +92,24 @@ def node_points(
         else:
             point = corners[(count - 1) * strips + s, 3 - g]
         exists = 1
+    w = 0.0
+    if exists == 1:
+        x = point[0]
+        high = limit[0]
+        length = limit[1]
+        low = high - length
+        if x >= high:
+            w = 1.0
+        elif x <= low:
+            w = 0.0
+        elif length > 0.0:
+            # `x` is above `low` and below `high`: the quotient is in (0, 1], up to round-off.
+            w = wp.min((x - low) / length, 1.0)
     flag = 0
-    if exists == 1 and point[0] >= limit[0]:
+    if w > 0.0:
         flag = 1
     points[n] = point
+    weight[n] = w
     active[n] = flag
 
 
@@ -136,6 +162,7 @@ def displace(
     lines: int,
     live: wp.array(dtype=wp.int32),
     active: wp.array(dtype=wp.int32),
+    weight: wp.array(dtype=wp.float32),
     velocity: wp.array(dtype=wp.vec3),
     bound_velocity: wp.array(dtype=wp.vec3),
     scalars: wp.array(dtype=wp.float32),
@@ -143,9 +170,11 @@ def displace(
 ):
     """One thread for each wake ring (row k, strip s): the twin of `free_wake.moved_wake` on
     the rows. For a live row (`k < live[0]`), each corner whose node is active gets `corner +
-    dt_s * (velocity[node] + bound_velocity[node])`; each other corner keeps its bits. Corner 0
-    is node `(k, strip_line[s, 0])`, corner 1 `(k, strip_line[s, 1])`, corner 2 `(k + 1,
-    strip_line[s, 1])`, corner 3 `(k + 1, strip_line[s, 0])`."""
+    (weight[node] * dt_s) * (velocity[node] + bound_velocity[node])`; each other corner keeps
+    its bits. With the weight 1.0 the product `weight * dt_s` is `dt_s`, so the move has the
+    bits of the move without a weight. Corner 0 is node `(k, strip_line[s, 0])`, corner 1 `(k,
+    strip_line[s, 1])`, corner 2 `(k + 1, strip_line[s, 1])`, corner 3 `(k + 1,
+    strip_line[s, 0])`."""
     k, s = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
     if k >= live[0]:
         return
@@ -156,16 +185,20 @@ def displace(
     side_1 = strip_line[s, 1]
     node = k * lines + side_0
     if active[node] != 0:
-        corners[ring, 0] = corners[ring, 0] + dt_s * (velocity[node] + bound_velocity[node])
+        step = weight[node] * dt_s
+        corners[ring, 0] = corners[ring, 0] + step * (velocity[node] + bound_velocity[node])
     node = k * lines + side_1
     if active[node] != 0:
-        corners[ring, 1] = corners[ring, 1] + dt_s * (velocity[node] + bound_velocity[node])
+        step = weight[node] * dt_s
+        corners[ring, 1] = corners[ring, 1] + step * (velocity[node] + bound_velocity[node])
     node = (k + 1) * lines + side_1
     if active[node] != 0:
-        corners[ring, 2] = corners[ring, 2] + dt_s * (velocity[node] + bound_velocity[node])
+        step = weight[node] * dt_s
+        corners[ring, 2] = corners[ring, 2] + step * (velocity[node] + bound_velocity[node])
     node = (k + 1) * lines + side_0
     if active[node] != 0:
-        corners[ring, 3] = corners[ring, 3] + dt_s * (velocity[node] + bound_velocity[node])
+        step = weight[node] * dt_s
+        corners[ring, 3] = corners[ring, 3] + step * (velocity[node] + bound_velocity[node])
 
 
 @wp.kernel
@@ -173,6 +206,7 @@ def displace_lead(
     strip_line: wp.array2d(dtype=wp.int32),
     first_lead: int,
     active: wp.array(dtype=wp.int32),
+    weight: wp.array(dtype=wp.float32),
     velocity: wp.array(dtype=wp.vec3),
     bound_velocity: wp.array(dtype=wp.vec3),
     scalars: wp.array(dtype=wp.float32),
@@ -181,13 +215,14 @@ def displace_lead(
 ):
     """One thread for each strip s: the twin of `free_wake.moved_wake` on the start corners.
     Start corner `lead[s, g]` is lead node `first_lead + strip_line[s, g]`; `out[s, g]` gets
-    `lead[s, g] + dt_s * (velocity[node] + bound_velocity[node])` when the node is active,
-    else `lead[s, g]`."""
+    `lead[s, g] + (weight[node] * dt_s) * (velocity[node] + bound_velocity[node])` when the
+    node is active, else `lead[s, g]`."""
     s = wp.tid()
     dt_s = scalars[0]
     for g in range(2):
         node = first_lead + strip_line[s, g]
         point = lead[s, g]
         if active[node] != 0:
-            point = point + dt_s * (velocity[node] + bound_velocity[node])
+            step = weight[node] * dt_s
+            point = point + step * (velocity[node] + bound_velocity[node])
         out[s, g] = point
