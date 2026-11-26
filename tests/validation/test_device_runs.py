@@ -8,7 +8,7 @@ comparisons are validation tests, run by `pixi run test-validation`; they need t
   the steps and the health lines of the reference. The run with no core is a strict expected
   failure of its band (ruling P6); its other checks hold.
 - The run `"boat free"` of the free wake (design 19.31, test 8) at 200 steps: the run band. The
-  five free runs at their own step counts are in the default run (`test_step.py`), not here.
+  six free runs at their own step counts are in the default run (`test_step.py`), not here.
 - The harsh run of the solve (task 5): 160 steps of the systems of a reference march with a rest,
   a ramp to 10 m/s, a stop and a restart, each solved on the device from the circulation of the
   step before.

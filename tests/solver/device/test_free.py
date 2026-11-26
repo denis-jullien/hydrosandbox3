@@ -29,6 +29,7 @@ from hydrosandbox.solver.reference.free_wake import (
 from hydrosandbox.solver.reference.step import FlowSettings
 
 from .cases import (
+    NO_CORE_GUARD,
     PatchRun,
     StepArrays,
     capacity_of,
@@ -219,16 +220,38 @@ def test_the_node_velocity_is_in_the_kernel_band(gpu, name):
     assert error <= KERNEL_BAND, error
 
 
-NO_CORE_NAME = "t_ahead_4412"
-"""The craft of the test with no core: the T shape with a cambered foil (no junction core issue
-of rulings P6 and P13)."""
+NO_CORE_MINIPOC = 2.72e-5
+"""The band error of the node velocity of the MiniPOC with `wake_core` 0 (task 6 of plan
+2026-11-25-free-ring-wake; measured again in the fix of its final review: 2.7223e-5)."""
+
+NO_CORE_NAMES = ("t_ahead_4412", "minipoc")
+"""The craft of the tests with no core: the T shape with a cambered foil and the MiniPOC."""
+
+NO_CORE_FAILS = {"minipoc": NO_CORE_MINIPOC}
+"""The band error of the node velocity with no core that is outside the kernel band."""
+
+NO_CORE_REASON = (
+    f"waits for Denis (final review of plan 2026-11-25-free-ring-wake, finding 4): the node "
+    f"velocity of the MiniPOC with wake_core 0 (state \"manoeuvre\", each node free) has the band "
+    f"error {NO_CORE_MINIPOC:.2e} against the kernel band {KERNEL_BAND:.0e}; the cause is not "
+    f"examined. The no-core cases of rulings P6 and P13 are strict expected failures too")
+"""The reason of the strict expected failure of the MiniPOC in `NO_CORE_PARAMS`."""
+
+NO_CORE_PARAMS = [
+    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                               reason=NO_CORE_REASON))
+    if name in NO_CORE_FAILS else name
+    for name in NO_CORE_NAMES
+]
+"""The craft of the tests with no core; the MiniPOC is a strict expected failure of the kernel
+band, for an `AssertionError` only."""
 
 
-@pytest.mark.gpu
-def test_the_node_velocity_with_no_core_is_in_the_kernel_band(gpu):
-    # `wake_core` 0: each radius is 0 (the wake rings, the bound rings and the patch triangles),
-    # and the velocity is that of `node_velocity(..., wake_core=0.0)`.
-    found = free_run(gpu, NO_CORE_NAME, wake_core=0.0)
+def no_core_velocity(gpu, name: str) -> tuple[np.ndarray, float]:
+    """The node velocity of the craft `name` on the device with `wake_core` 0 and each node
+    free, and its band error against `node_velocity(..., wake_core=0.0)`. Each radius is 0 (the
+    wake rings, the bound rings and the patch triangles)."""
+    found = free_run(gpu, name, wake_core=0.0)
     found.launch(gpu, math.inf)
     free = found.free
     assert not np.any(free.bound_core.numpy())
@@ -238,9 +261,29 @@ def test_the_node_velocity_with_no_core_is_in_the_kernel_band(gpu):
     assert np.all(free.active.numpy()[existing] == 1)
     velocity = (free.velocity.numpy() + free.bound_velocity.numpy())[existing]
     reference = found.reference_velocity(found.reference_points())
+    return velocity, band_error(velocity, reference)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NO_CORE_PARAMS)
+def test_the_node_velocity_with_no_core_is_in_the_kernel_band(gpu, name):
+    # The MiniPOC fails the band (the reason of the mark); the next test holds it near its
+    # known error.
+    velocity, error = no_core_velocity(gpu, name)
     assert np.all(np.isfinite(velocity))
-    error = band_error(velocity, reference)
     assert error <= KERNEL_BAND, error
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NO_CORE_NAMES)
+def test_the_node_velocity_with_no_core_is_finite_and_near_its_known_error(gpu, name):
+    # The case of the expected failure above is finite and its band error is at most
+    # `NO_CORE_GUARD` times the error in the reason of the mark; the other craft are in the
+    # kernel band.
+    velocity, error = no_core_velocity(gpu, name)
+    assert np.all(np.isfinite(velocity))
+    known = NO_CORE_FAILS.get(name)
+    assert error <= (KERNEL_BAND if known is None else NO_CORE_GUARD * known), error
 
 
 @pytest.mark.gpu
@@ -287,6 +330,43 @@ def test_a_node_that_is_not_free_keeps_its_bits(gpu, name):
     moved = ~kept
     if np.any(moved):
         assert not np.array_equal(after[:live][moved], before[:live][moved])
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", NAMES)
+def test_corners_with_equal_bits_before_the_move_have_equal_bits_after_it(gpu, name):
+    # Design 19.31, rule 5 (the reference test of the same name in
+    # `tests/solver/test_free_wake.py`): the corners of one node get one displacement, also
+    # where two node lines of two parts start at one place (a junction). The corners of the
+    # live rows and the start corners, as bits.
+    found = free_run(gpu, name)
+    strips, live, capacity = found.wake.strips, found.live, found.wake.capacity
+    line = np.asarray(found.lay.strip_line)
+    # The node line of each corner: corners 0 to 3 of a ring are on the strip sides 0, 1, 1, 0.
+    corner_line = np.concatenate((
+        np.broadcast_to(line[:, [0, 1, 1, 0]], (live, strips, 4)).reshape(-1), line.reshape(-1)))
+    before = np.concatenate((
+        as_bits(found.rows).reshape(capacity, strips, 4, 3)[:live].reshape(-1, 3),
+        as_bits(found.lead).reshape(-1, 3)))
+    _, group = np.unique(before, axis=0, return_inverse=True)
+    group = group.reshape(-1)
+    assert len(np.unique(group)) < len(group)                    # some corners share a node
+    # Some groups have corners of two node lines or more (a junction).
+    lines_of_group = np.bincount(np.unique(np.stack((group, corner_line), axis=1), axis=0)[:, 0])
+    assert np.any(lines_of_group > 1)
+    for free_wake_m in (0.0, math.inf):
+        found.launch(gpu, free_wake_m)
+        after = np.concatenate((
+            as_bits(found.wake.corners.numpy()).reshape(capacity, strips, 4, 3)[:live]
+            .reshape(-1, 3),
+            as_bits(found.free.lead.numpy()).reshape(-1, 3)))
+        assert not np.array_equal(after, before), free_wake_m          # the nodes moved
+        _, after_group = np.unique(after, axis=0, return_inverse=True)
+        after_group = after_group.reshape(-1)
+        # Each group of before has one value after the move.
+        first = np.full(group.max() + 1, -1)
+        first[group] = after_group
+        assert np.array_equal(first[group], after_group), free_wake_m
 
 
 @pytest.mark.gpu

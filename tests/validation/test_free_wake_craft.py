@@ -5,10 +5,12 @@ wake of `hs.Lattice(free_wake_m=...)`. The craft and the settled loads are in
 19.31, "Tests and bands"); its test is a strict expected failure with the measured value.
 """
 
+import functools
 import math
 
 import numpy as np
 import pytest
+from solver.device.cases import NO_CORE_GUARD
 from validation.free_wake_craft import (
     ELEVATOR,
     FL,
@@ -54,11 +56,31 @@ LIMIT_REASON = (
     "trailing edge, so its 0.03 % had the elevator wake free")
 
 
+LIMIT_SPREAD = 0.165 / 72.959
+"""The spread of the elevator Fz in `LIMIT_REASON` over the value at 0 (0.23 %)."""
+
+
+@functools.cache
+def limit_fz() -> dict[float, float]:
+    """The settled elevator Fz (300 steps) with `free_wake_m` 0, 0.4 and `math.inf`."""
+    return {m: float(settled(sim_of(free_wake_m=m), STRAIGHT, 300)[ELEVATOR, 2])
+            for m in (0.0, 0.4, math.inf)}
+
+
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=LIMIT_REASON)
 def test_5_the_elevator_load_does_not_change_with_a_longer_free_wake():
-    fz = {m: settled(sim_of(free_wake_m=m), STRAIGHT, 300)[ELEVATOR, 2] for m in (0.0, 0.4, math.inf)}
+    fz = limit_fz()
     print(f"test 5: elevator Fz by free_wake_m: {fz}")
     assert max(fz.values()) - min(fz.values()) <= 1e-3 * abs(fz[0.0]), fz      # prototype 0.03 %
+
+
+def test_5_the_free_limit_is_finite_and_near_its_known_spread():
+    # The run of the expected failure above has finite values, and its spread is at most
+    # `NO_CORE_GUARD` times the spread of the reason of the mark.
+    fz = limit_fz()
+    assert all(math.isfinite(value) for value in fz.values()), fz
+    spread = (max(fz.values()) - min(fz.values())) / abs(fz[0.0])
+    assert spread <= NO_CORE_GUARD * LIMIT_SPREAD, (spread, fz)
 
 
 def test_5_twice_the_strips_changes_the_elevator_load_by_less_than_half_a_percent():

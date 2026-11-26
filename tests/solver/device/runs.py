@@ -2,7 +2,7 @@
 """The marches of the proof probe of design 19.25 on the two engines (task 7 of plan
 2026-11-24-stage2b-warp-engine): the runs, the two marches of a run (kept for the test session),
 and the checks of the run band and of the health. `tests/solver/device/test_step.py` (the short
-form: 40 steps of two runs of the probe, and the five free runs at their own step counts) and
+form: 40 steps of two runs of the probe, and the six free runs at their own step counts) and
 `tests/validation/test_device_runs.py` (the twelve runs of the probe and `"boat free"`, 200
 steps) use them.
 
@@ -14,9 +14,10 @@ the probe (`PROBE_RUNS`) have 200 steps (each law of the probe is defined for 20
 value, a sine, a step, the samples of "stop and go" that hold their last value); the free runs
 have 40 steps or less.
 
-`FREE_RUNS` are five short marches with the free wake (design 19.31, test 8; task 6 of plan
-2026-11-25-free-ring-wake), 40 steps or less: the boat, the MiniPOC and the kitefoil. The
-default run (`test_step.py`) compares them at their own step counts.
+`FREE_RUNS` are six short marches with the free wake (design 19.31, test 8; task 6 of plan
+2026-11-25-free-ring-wake and its final review), 40 steps or less: the boat (one march with
+joints in motion and rotation rates), the MiniPOC and the kitefoil. The default run
+(`test_step.py`) compares them at their own step counts.
 """
 
 from __future__ import annotations
@@ -108,10 +109,21 @@ RUNS: dict[str, Run] = {
     "kitefoil free": Run("kitefoil", 40, {FL.surge: KITEFOIL_SPEED_MS * math.cos(INCIDENCE),
                                           FL.heave: KITEFOIL_SPEED_MS * math.sin(INCIDENCE)},
                          free_wake_m=0.0),
+    # The default free wake with joints in motion and rotation rates (final review of plan
+    # 2026-11-25-free-ring-wake, finding 6): the laws of "boat sway heave flap", a step of the
+    # rake, a yaw rate and a pitch rate.
+    "boat free turn": Run(
+        "boat", 40,
+        {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0), FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4),
+         FL.yaw_rate: hs.Sine(0.0, 0.4, 3.0), FL.pitch_rate: hs.Sine(0.0, 0.2, 5.0)},
+        lambda v: {v.parts.flap_port.angle: hs.Sine(0.0, 0.1, 5.0),
+                   v.parts.yaw.angle: hs.Step(0.0, 0.05, at_s=0.1),
+                   v.parts.rake.angle: hs.Step(0.0, 0.02, at_s=0.05)},
+        free_wake_m=0.0),
 }
 
 FREE_RUNS = ("boat free", "boat free all", "boat free stop and go", "minipoc free",
-             "kitefoil free")
+             "kitefoil free", "boat free turn")
 """The runs with the free wake (design 19.31, test 8)."""
 PROBE_RUNS = tuple(name for name in RUNS if name not in FREE_RUNS)
 """The twelve runs of the proof probe of design 19.25 (`scripts/validate_stage2a.py` has the same
