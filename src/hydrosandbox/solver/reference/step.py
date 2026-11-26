@@ -173,9 +173,9 @@ class FlowSettings:
       triangles of a junction (`kernels.patch_core`, design 19.23 rule E) and the `junction_core`
       of the loads (design 19.17, rule C). 0 gives no core.
     - `free_wake_m`: which wake nodes move with the flow (design 19.31, rule 3). A node moves
-      by its weight times the step. The weight is 1 for a node whose body x is not less than the
-      x of the aftmost trailing-edge node minus `free_wake_m`, and falls linearly to 0 over two
-      wake rows (`2 * nu[0] * dt_s`) behind that limit (amendment 2; the ramp has no source).
+      by its weight times the step. The weight is 0 for a node whose body x is not more than the
+      x of the aftmost trailing-edge node minus `free_wake_m`, and rises linearly to 1 over two
+      wake rows (`2 * nu[0] * dt_s`) ahead of that limit (amendment 2; the ramp has no source).
       None: no node moves (the wake of design 19.25). 0: the limit is the aftmost trailing
       edge. A length in m: the limit is this distance behind it. `math.inf`: each weight is 1.
       On a step with `nu[0] <= 0` no node is free, with each value (rule 9 of amendment 1; no

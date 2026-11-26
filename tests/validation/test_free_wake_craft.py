@@ -133,18 +133,21 @@ def test_c1_the_settled_load_is_smooth_in_the_rake():
     assert moment <= 0.002, moment
 
 
-C2_FZ_N, C2_MY_NM = 0.02803, 0.01211
-"""The measured distances of the C2 sweep from the cubic (N, N m), the weight on the GPU engine."""
+C2_FZ_N, C2_MY_NM = 0.02833, 0.01269
+"""The measured distances of the C2 sweep from the cubic (N, N m): the weight with the ramp ahead
+of the limit, on the GPU engine."""
 
 C2_REASON = (
-    f"waits for Denis (task 2 of plan 2026-11-26-free-wake-smooth-limit): C2 band 0.002 N and "
+    f"waits for Denis (tasks 2 and 4 of plan 2026-11-26-free-wake-smooth-limit): C2 band "
+    "0.002 N and "
     f"0.002 N m not met: {C2_FZ_N} N and {C2_MY_NM} N m from the cubic (the switch gave 0.02624 "
-    "N and 0.01660 N m). The same sweep with free_wake_m None gives 0.02845 N and 0.01290 N m and "
+    "N and 0.01660 N m; the ramp behind the limit 0.02803 N and 0.01211 N m). The same sweep "
+    "with free_wake_m None gives 0.02845 N and 0.01290 N m and "
     "with inf 0.02519 N and 0.01154 N m, so the free limit is not the cause. Measured: the "
     "settled Fz has a jump of 0.053, 0.055 and 0.057 N between the points 6.06 and 6.07, 6.14 "
     "and 6.15, 6.22 and 6.23 m/s, and at each of them the count of live wake rows (engine state "
     "`wake_live`) drops by one (79 to 78, 78 to 77, 77 to 76); with the wake length 1.5 times the "
-    "default (3.557 m) the jumps (0.0125 to 0.0138 N) move to the five points where the live "
+    "default (3.557 m) the jumps (0.012 to 0.014 N) move to the five points where the live "
     "count changes there (between points 2 and 3, 7 and 8, 12 and 13, 17 and 18, 23 and 24). "
     "Not proved: that the end of the wake is the physical cause (no sweep with a fixed row "
     "count was run); the fix (a wake length that follows the row length, or a range between two "

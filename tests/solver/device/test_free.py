@@ -148,8 +148,8 @@ def reference_weights(found: FreeRun, free_wake_m: float) -> tuple[np.ndarray, n
     x = found.free.points.numpy()[found.existing()].astype(np.float64)
     weight = node_weights(x, te_nodes, free_wake_m, found.row_m)
     limit = float(te_nodes[..., 0].min()) - free_wake_m
-    low = limit - 2.0 * found.row_m
-    near = (np.abs(x[:, 0] - limit) <= LIMIT_MARGIN_M) | (np.abs(x[:, 0] - low) <= LIMIT_MARGIN_M)
+    high = limit + 2.0 * found.row_m
+    near = (np.abs(x[:, 0] - limit) <= LIMIT_MARGIN_M) | (np.abs(x[:, 0] - high) <= LIMIT_MARGIN_M)
     return weight, near
 
 
@@ -218,33 +218,32 @@ def test_the_device_weight_is_the_weight_of_the_reference(gpu, name):
         both = far & edge
         assert np.array_equal(as_bits(device[existing][both]), as_bits(weight[both])), free_wake_m
         ramp = far & ~edge
-        if np.any(ramp):
-            assert band_error(device[existing][ramp], weight[ramp]) <= KERNEL_BAND, free_wake_m
-        assert np.array_equal(free.active.numpy() == 1, device > 0.0), free_wake_m
         if free_wake_m != math.inf:
-            assert np.any(weight[far] > 0.0) and np.any((weight > 0.0) & (weight < 1.0)), (
-                "the state has no node in the ramp", free_wake_m)
+            # The state has a node with a weight between 0 and 1 (ahead of the limit).
+            assert np.any(ramp), ("the state has no node in the ramp", free_wake_m)
+            assert band_error(device[existing][ramp], weight[ramp]) <= KERNEL_BAND, free_wake_m
         else:
             assert np.all(as_bits(device[existing]) == as_bits(np.ones(len(existing))))
+        assert np.array_equal(free.active.numpy() == 1, device > 0.0), free_wake_m
 
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("free_wake_m", [0.0, 0.4])
-def test_a_node_at_the_limit_has_the_weight_1_and_a_node_at_the_end_of_the_ramp_the_weight_0(
+def test_a_node_at_the_limit_has_the_weight_0_and_a_node_at_the_end_of_the_ramp_the_weight_1(
         gpu, free_wake_m):
     # Review focus 1: the comparisons come first. The nodes of row 1 are put at the fp32 limit
-    # `x_lim`, at `x_lim - L` (the fp32 values of the kernel), and at the next fp32 value above
+    # `x_lim`, at `x_lim + L` (the fp32 values of the kernel), and at the next fp32 value above
     # and below each.
     found = free_run(gpu, "boat")
     free, strips = found.free, found.wake.strips
     assert found.live >= 2
     found.reset()
     te_x = found.run.geometry.te_nodes.numpy()[..., 0].min()
-    high = np.float32(te_x - np.float32(free_wake_m))
+    low = np.float32(te_x - np.float32(free_wake_m))
     length = np.float32(2.0) * found.run.inputs.nu.numpy()[0] * found.run.inputs.scalars.numpy()[0]
-    low = np.float32(high - length)
-    wanted = [high, np.nextafter(high, np.float32(-1e9)), np.nextafter(high, np.float32(1e9)),
-              low, np.nextafter(low, np.float32(-1e9)), np.nextafter(low, np.float32(1e9))]
+    high = np.float32(low + length)
+    wanted = [low, np.nextafter(low, np.float32(-1e9)), np.nextafter(low, np.float32(1e9)),
+              high, np.nextafter(high, np.float32(-1e9)), np.nextafter(high, np.float32(1e9))]
     corners = found.wake.corners.numpy().copy()
     line_strip, line_side = node_lines(found.lay.strip_line)
     for line, x in enumerate(wanted):                     # node (1, line)
@@ -255,16 +254,16 @@ def test_a_node_at_the_limit_has_the_weight_1_and_a_node_at_the_end_of_the_ramp_
                 gpu)
     weight = free.weight.numpy()
     got = [float(weight[free.lines + line]) for line in range(len(wanted))]
-    assert got[0] == 1.0 and got[2] == 1.0, got
-    assert got[3] == 0.0 and got[4] == 0.0, got
-    assert 0.0 < got[1] < 1.0 and 0.0 < got[5] < 1.0, got
-    assert got[1] > 1.0 - 1e-3 and got[5] < 1e-3, got
+    assert got[0] == 0.0 and got[1] == 0.0, got                 # `low` and the value below it
+    assert got[3] == 1.0 and got[5] == 1.0, got                 # `high` and the value above it
+    assert 0.0 < got[2] < 1.0 and 0.0 < got[4] <= 1.0, got
+    assert got[2] < 1e-3 and got[4] > 1.0 - 1e-3, got
 
 
 @pytest.mark.gpu
 def test_a_small_forward_speed_gives_finite_weights(gpu):
     # Amendment 2, review focus 3: with `nu[0]` 1e-30 the ramp length is 1e-32 in fp32 and the
-    # limit minus the length is the limit: each weight is 0 or 1 and finite.
+    # limit plus the length is the limit: each weight is 0 or 1 and finite.
     found = free_run(gpu, "boat")
     nu = found.run.inputs.nu.numpy()
     nu[0] = 1e-30

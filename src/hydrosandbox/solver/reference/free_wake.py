@@ -32,9 +32,9 @@ act at each wake node: no rule of "the other part", no radius of the point.
 - `wake_core` 0 gives no core at all.
 
 The weight of a node (rule 3 with the weight, amendment 2, `node_weights`): the limit is the x
-of the aftmost trailing-edge node minus `free_wake_m`. The weight is 1 at and ahead of the
-limit, falls linearly to 0 over `L = 2 * nu[0] * dt_s` (two wake rows) behind it, and is 0
-farther aft. A node with a weight above 0 is free. Sources of the limit: `godo2023` §2.5.2,
+of the aftmost trailing-edge node minus `free_wake_m`. The weight is 0 at and behind the
+limit, rises linearly to 1 over `L = 2 * nu[0] * dt_s` (two wake rows) ahead of it, and is 1
+farther forward. A node with a weight above 0 is free. Sources of the limit: `godo2023` §2.5.2,
 `willis2006` §5.2.3. The place of the limit (the aftmost trailing edge), the ramp and its length
 have no source.
 
@@ -236,22 +236,24 @@ def node_weights(
 
     The limit is `x_lim`: the x of the aftmost trailing-edge node of `te_nodes` (S, 2, 3) minus
     `free_wake_m` (0, a length in m, or `math.inf`). The ramp has the length `L = 2 * row_m`,
-    two wake rows (`row_m` is `nu[0] * dt_s`). The weight is 1 for `x >= x_lim`, 0 for
-    `x <= x_lim - L`, and `(x - (x_lim - L)) / L` between them. The comparison comes first, so
-    a node at the limit has the weight 1 exactly. With `L` 0 the weight is 1 at and ahead of the
-    limit and 0 behind it. With `math.inf` each weight is 1. Sources of the limit:
+    two wake rows (`row_m` is `nu[0] * dt_s`). The weight is 0 for `x <= x_lim`, 1 for
+    `x >= x_lim + L`, and `(x - x_lim) / L` between them. The comparisons come first, so a node
+    at or behind the limit has the weight 0 exactly and a node at or ahead of `x_lim + L` has
+    the weight 1 exactly. With `L` 0 the weight is 0 at and behind the limit and 1 ahead of it.
+    With `math.inf` each weight is 1. Sources of the limit:
     `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the limit, the ramp and its length
     have no source."""
     x = np.asarray(points, dtype=np.float64)[:, 0]
     aftmost = float(np.asarray(te_nodes, dtype=np.float64)[..., 0].min())
     limit = aftmost - float(free_wake_m)
     length = 2.0 * float(row_m)
-    low = limit - length
+    high = limit + length
     weight = np.zeros(len(x), dtype=np.float64)
-    ramp = (x > low) & (x < limit)
+    ramp = (x > limit) & (x < high)
     if length > 0.0:
-        weight[ramp] = (x[ramp] - low) / length
-    weight[x >= limit] = 1.0
+        weight[ramp] = (x[ramp] - limit) / length
+    weight[x >= high] = 1.0
+    weight[x <= limit] = 0.0
     return weight
 
 

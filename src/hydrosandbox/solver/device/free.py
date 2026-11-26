@@ -51,8 +51,8 @@ class FreeWake:
     - `line_strip`, `line_side` (L,) int32: the first strip side of each node line
       (`free_wake.node_lines`).
     - `points` (N,) vec3: the place of each node (0 for a node that does not exist).
-    - `weight` (N,) fp32: the weight of each node (design 19.31, rule 3 with amendment 2): 1 at
-      and ahead of the limit, 0 at and behind the limit minus the ramp length, linear between;
+    - `weight` (N,) fp32: the weight of each node (design 19.31, rule 3 with amendment 2): 0 at
+      and behind the limit, 1 at and ahead of the limit plus the ramp length, linear between;
       0 for a node that does not exist.
     - `active` (N,) int32: 1 for a node with a weight above 0, else 0.
     - `point_part` (N,) int32, all -1: no ring has the part of a node, so each pair has its core

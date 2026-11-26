@@ -186,22 +186,22 @@ def test_the_node_velocity_needs_the_wake_core_radii_when_wake_core_is_above_0(b
     assert error.value.data["field"] == "core_m"
 
 
-def test_the_weight_is_one_at_the_limit_zero_behind_the_ramp_and_linear_between():
+def test_the_weight_is_zero_at_the_limit_one_ahead_of_the_ramp_and_linear_between():
     te = np.array([[[-0.1, -1.0, 0.0], [-0.1, 0.0, 0.0]], [[-0.9, 0.0, 0.0], [-0.9, 1.0, 0.0]]])
-    xs = np.array([-0.5, -0.9, -0.915, -0.93, -0.945, -0.96, -1.0])
+    xs = np.array([-0.5, -0.84, -0.855, -0.87, -0.885, -0.9, -1.0])
     x = np.zeros((len(xs), 3))
     x[:, 0] = xs
     expected = np.array([1.0, 1.0, 0.75, 0.5, 0.25, 0.0, 0.0])
-    # L = 2 * 0.03 = 0.06 m.
+    # L = 2 * 0.03 = 0.06 m. The ramp is ahead of the limit: x from -0.9 to -0.84.
     weight = node_weights(x, te, 0.0, 0.03)
     assert weight.dtype == np.float64
-    assert weight[[0, 1]].tolist() == [1.0, 1.0]        # at the limit: exactly 1
-    assert weight[[5, 6]].tolist() == [0.0, 0.0]
+    assert weight[[0, 1]].tolist() == [1.0, 1.0]        # at and ahead of x_lim + L: exactly 1
+    assert weight[[5, 6]].tolist() == [0.0, 0.0]        # at and behind the limit: exactly 0
     assert np.allclose(weight[2:5], expected[2:5], rtol=0.0, atol=1e-12)
     # The same pattern 0.4 m farther aft.
     x[:, 0] = xs - 0.4
     weight = node_weights(x, te, 0.4, 0.03)
-    assert weight[[0, 1]].tolist() == [1.0, 1.0]
+    assert np.allclose(weight[[0, 1]], 1.0, rtol=0.0, atol=1e-12)
     assert weight[6] == 0.0
     assert np.allclose(weight[2:6], expected[2:6], rtol=0.0, atol=1e-12)   # x + 0.4 rounds
     assert node_weights(x, te, math.inf, 0.03).tolist() == [1.0] * len(xs)
@@ -210,8 +210,8 @@ def test_the_weight_is_one_at_the_limit_zero_behind_the_ramp_and_linear_between(
 def test_a_ramp_of_length_zero_is_the_switch():
     te = np.array([[[-0.1, -1.0, 0.0], [-0.1, 0.0, 0.0]], [[-0.9, 0.0, 0.0], [-0.9, 1.0, 0.0]]])
     x = np.zeros((5, 3))
-    x[:, 0] = [0.0, -0.9, -0.9001, -1.3, -5.0]
-    for free_wake_m, expected in ((0.0, [1, 1, 0, 0, 0]), (0.4, [1, 1, 1, 1, 0]),
+    x[:, 0] = [0.0, -0.8999, -0.9, -1.3, -5.0]
+    for free_wake_m, expected in ((0.0, [1, 1, 0, 0, 0]), (0.4, [1, 1, 1, 0, 0]),
                                   (math.inf, [1] * 5)):
         weight = node_weights(x, te, free_wake_m, 0.0)
         assert np.all(np.isfinite(weight))
@@ -321,32 +321,32 @@ def test_with_none_the_state_holds_the_wake_that_the_solve_used():
         assert lead.tobytes() == out.wake.junction.lead.tobytes()
 
 
-def test_a_lone_wing_with_a_straight_trailing_edge_at_0_moves_only_the_ramp_nodes_in_forward_motion():
-    # With the switch no node was free here. With the weight (amendment 2) the nodes of the
-    # first two rows move in part: the loads differ from those of None, by 6e-5 of the load at
-    # most (measured 5.9e-5; the band is 1e-4). With no forward motion no node is free with
-    # each value (rule 9 of design 19.31, amendment 1: the tests of rule 9 below).
+def test_a_lone_wing_with_a_straight_trailing_edge_has_no_free_node_at_0_in_forward_motion():
+    # In forward motion. With no forward motion no node is free with each value (rule 9 of
+    # design 19.31, amendment 1: the tests of rule 9 below). With the ramp ahead of the limit
+    # (amendment 2) no node behind the aftmost trailing edge moves, so the bits are those of None.
     _, lay = plate(6.0, 0.1, 4, 8)
-    differs = False
-    for (a, rows_a, _), (b, rows_b, _) in zip(run(lay, None, 8), run(lay, 0.0, 8), strict=True):
-        scale = np.abs(a.loads.part_wrench).max()
-        distance = np.abs(a.loads.part_wrench - b.loads.part_wrench).max()
-        assert distance <= 1e-4 * scale
-        differs |= a.loads.part_wrench.tobytes() != b.loads.part_wrench.tobytes()
-    assert differs
+    for (a, rows_a, lead_a), (b, rows_b, lead_b) in zip(
+        run(lay, None, 8), run(lay, 0.0, 8), strict=True
+    ):
+        assert a.loads.part_wrench.tobytes() == b.loads.part_wrench.tobytes()
+        assert rows_a.tobytes() == rows_b.tobytes() and lead_a.tobytes() == lead_b.tobytes()
 
 
-def test_at_0_the_nodes_ahead_of_the_ramp_move_and_the_others_do_not():
+def test_at_0_a_node_at_or_behind_the_limit_keeps_its_bytes_and_one_ahead_of_the_ramp_moves():
     _, lay = BOAT
     out, rows, _ = run(lay, 0.0, 12)[-1]
-    # The ramp is 2 * nu[0] * dt_s long behind the aftmost trailing-edge node.
-    limit = out.geometry.te_nodes[..., 0].min() - 2.0 * NU[0] * SETTINGS.dt_s
+    # The ramp is 2 * nu[0] * dt_s long ahead of the aftmost trailing-edge node.
+    limit = out.geometry.te_nodes[..., 0].min()
+    length = 2.0 * NU[0] * SETTINGS.dt_s
     before = out.wake.corners.reshape(-1, 3)
     after = rows.reshape(-1, 3)
     behind = before[:, 0] <= limit
     assert behind.any()
     assert before[behind].tobytes() == after[behind].tobytes()
-    assert np.any(np.any(before[~behind] != after[~behind], axis=-1))
+    ahead = before[:, 0] >= limit + length
+    assert ahead.any()
+    assert np.any(np.any(before[ahead] != after[ahead], axis=-1))
 
 
 def test_with_infinity_each_node_moves_by_dt_times_its_velocity():
@@ -359,16 +359,21 @@ def test_with_infinity_each_node_moves_by_dt_times_its_velocity():
     assert rows.tobytes() != out.wake.corners.tobytes()
 
 
-@pytest.mark.parametrize("free_wake_m", [math.inf, 0.0])
-@pytest.mark.parametrize("craft", ["boat", "tee"])
-def test_corners_with_equal_bits_before_the_move_have_equal_bits_after_it(craft, free_wake_m):
+# The wake of the front part reaches the ramp (within two rows ahead of the aftmost trailing edge,
+# 0.82 m of the boat, 27 rows of 0.03 m) after 28 steps; the tee has one trailing-edge x, so it
+# has no node in the ramp.
+@pytest.mark.parametrize(("craft", "free_wake_m", "steps"),
+                         [("boat", math.inf, 8), ("tee", math.inf, 8), ("boat", 0.0, 30)])
+def test_corners_with_equal_bits_before_the_move_have_equal_bits_after_it(
+    craft, free_wake_m, steps
+):
     if craft == "boat":
         _, lay = BOAT
     else:
         vessel, mesh = tee(0.0)
         lay = layout(vessel, mesh)
     in_ramp = False
-    for out, rows, lead in run(lay, free_wake_m, 8):
+    for out, rows, lead in run(lay, free_wake_m, steps):
         before = np.concatenate((out.wake.corners.reshape(-1, 3),
                                  out.wake.junction.lead.reshape(-1, 3)))
         after = np.concatenate((rows.reshape(-1, 3), lead.reshape(-1, 3)))
@@ -392,7 +397,7 @@ def test_corners_with_equal_bits_before_the_move_have_equal_bits_after_it(craft,
 def test_a_node_in_the_ramp_moves_by_its_weight():
     _, lay = BOAT
     settings = dataclasses.replace(SETTINGS, free_wake_m=0.0)
-    out, _, _ = run(lay, 0.0, 12)[-1]
+    out, _, _ = run(lay, 0.0, 30)[-1]      # 30 steps: the wake of the front part is in the ramp
     row_m = NU[0] * settings.dt_s
     rows = out.wake.corners.reshape(-1, len(lay.te_ring), 4, 3)
     lead = out.wake.junction.lead
@@ -561,11 +566,10 @@ def test_the_nodes_are_free_again_after_a_stop():
 
 
 def test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reverse():
-    # The forward steps move the ramp nodes (amendment 2), so the reference is the march with
-    # None on the steps with no forward motion (rule 9 made by hand, `stop_none`). A node
-    # ahead of the trailing edge is free by rule 3, also on a lone wing: after a longer reverse
-    # the loads differ from None (10 steps at -1 m/s: 7.151 N of 229 N with the switch; ruling
-    # A2, a stated limit).
+    # This test passes because the reverse is short (3 steps at -1 m/s: 15 mm, under the
+    # about 36 mm that the first forward step takes back). It does not show the bits of None
+    # after a longer reverse: a wake node ahead of the trailing edge is free by rule 3, also
+    # on a lone wing (10 steps at -1 m/s: 7.151 N of 229 N; ruling A2, a stated limit).
     _, lay = plate(6.0, 0.1, 4, 8)
     forward = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
     stop = forward.copy()
@@ -574,7 +578,7 @@ def test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reve
     reverse[0] = -1.0
     nus = [forward] * 5 + [stop] * 3 + [reverse] * 3 + [forward] * 4
     a = _march_with(lay, 0.0, nus)
-    b = _march_with(lay, 0.0, nus, stop_none=True)
+    b = _march_with(lay, None, nus)
     for (out_a, _, _), (out_b, _, _) in zip(a, b, strict=True):
         assert out_a.loads.part_wrench.tobytes() == out_b.loads.part_wrench.tobytes()
     assert a[-1][1].tobytes() == b[-1][1].tobytes()
@@ -615,4 +619,5 @@ def test_the_settled_load_is_smooth_in_the_rake():
     for column in (0, 1):
         fit = np.polyval(np.polyfit(rakes, loads[:, column], 2), rakes)
         distance.append(float(np.abs(loads[:, column] - fit).max()))
+    print(f"C1 reference: off the parabola Fz {distance[0]:.5f} N, My {distance[1]:.5f} N m")
     assert max(distance) < 0.002, f"Fz {distance[0]:.5f} N, My {distance[1]:.5f} N m from a parabola"

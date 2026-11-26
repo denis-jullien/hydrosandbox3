@@ -67,11 +67,11 @@ def node_points(
     (0 when the node does not exist).
 
     `weight[n]` is 0 when the node does not exist. Else, with `x` the x of the node, `x_lim =
-    limit[0]` and `L = limit[1]`: 1 when `x >= x_lim`; 0 when `x <= x_lim - L`; else `(x -
-    (x_lim - L)) / L`. The comparisons come first, so a node at the limit has the weight 1
-    exactly, and with `x_lim` minus infinity each weight is 1 (no `inf - inf`). With `L` 0 the
-    last case does not occur. The ramp has no source. `active[n]` is 1 when `weight[n]` is
-    above 0, else 0."""
+    limit[0]` and `L = limit[1]`: 0 when `x <= x_lim`; 1 when `x >= x_lim + L`; else `(x -
+    x_lim) / L`. The comparisons come first, so a node at or behind the limit has the weight 0
+    exactly. With `x_lim` minus infinity each weight is 1 (no `inf - inf`). With `x_lim` plus
+    infinity each weight is 0. With `L` 0 the last case does not occur. The ramp has no
+    source. `active[n]` is 1 when `weight[n]` is above 0, else 0."""
     n = wp.tid()
     lines = line_strip.shape[0]
     strips = lead.shape[0]
@@ -95,15 +95,15 @@ def node_points(
     w = 0.0
     if exists == 1:
         x = point[0]
-        high = limit[0]
+        low = limit[0]
         length = limit[1]
-        low = high - length
-        if x >= high:
-            w = 1.0
-        elif x <= low:
+        high = low + length
+        if x <= low:
             w = 0.0
+        elif x >= high:
+            w = 1.0
         elif length > 0.0:
-            # `x` is above `low` and below `high`: the quotient is in (0, 1], up to round-off.
+            # `x` is above `low` and below `high`: the quotient is in [0, 1], up to round-off.
             w = wp.min((x - low) / length, 1.0)
     flag = 0
     if w > 0.0:

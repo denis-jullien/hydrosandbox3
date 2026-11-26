@@ -587,32 +587,28 @@ LONE_SETTINGS = FlowSettings(dt_s=0.005, te_fraction=0.2, wake_length_m=3.0,
 
 
 @pytest.mark.gpu
-def test_a_lone_wing_with_the_default_moves_its_ramp_nodes_and_not_those_of_none_on_the_device(
-        gpu):
-    # Amendment 1, A3, with amendment 2: with the switch a lone wing with a straight trailing
-    # edge had no free node, and the default had the bits of None on the device. With the weight
-    # the nodes of the first two rows move in part on each forward step, so the default has not
-    # the bits of None after the first step. Rule 9 on the device is in
-    # `test_free.py::test_no_corner_changes_when_the_step_has_no_forward_motion` (the reference
-    # twin makes the stop steps with None by hand; the device has no such march). Here: step 0
-    # (no wake row yet) has the bits of None, and the forward steps after it differ. The size
-    # of the difference is a record (no band): 1.2e-4 of the load in the 5 steps.
+def test_a_lone_wing_with_the_default_is_bit_equal_to_none_on_the_device(gpu):
+    # Amendment 1, A3: a lone wing with a straight trailing edge has no free node on a step
+    # with `nu[0] <= 0`: forward, stop (0 and -0.0) and short reverse give the bits of None.
+    # The test passes because the reverse is short (3 steps at -1 m/s: 15 mm, under the about
+    # 36 mm that the first forward step takes back). It does not show the bits of None after
+    # a longer reverse: wake nodes ahead of the trailing edge are free by rule 3 (ruling A2).
     _, lay = plate(6.0, 0.1, 4, 8)
     forward = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
-    nus = np.array([forward] * 5)
-    marches = []
+    stop, minus_zero, reverse = forward.copy(), forward.copy(), forward.copy()
+    stop[0], minus_zero[0], reverse[0] = 0.0, -0.0, -1.0
+    nus = np.array([forward] * 5 + [stop] * 2 + [minus_zero] + [reverse] * 3 + [forward] * 4)
+    marches, values = [], []
     for free_wake_m in (0.0, None):
         engine = DeviceEngine(lay, dataclasses.replace(LONE_SETTINGS, free_wake_m=free_wake_m),
                               5.9, 6.0, gpu,
                               straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
         marches.append(engine.march(nus, [{}] * len(nus)))
-    default, none = (np.asarray(march.part_wrench) for march in marches)
-    assert default[0].tobytes() == none[0].tobytes()
-    assert default[1:].tobytes() != none[1:].tobytes()
-    scale = np.abs(none).max()
-    distance = np.abs(default - none).max() / scale
-    print(f"lone wing, 5 forward steps: default against None {distance:.2e} of the load")
-    assert np.isfinite(distance)
+        values.append(engine.state_values(marches[-1].state))
+    default, none = marches
+    assert default.part_wrench.tobytes() == none.part_wrench.tobytes()
+    for key in ("wake_corners", "lead"):
+        assert values[0][key].tobytes() == values[1][key].tobytes(), key
 
 
 @pytest.mark.gpu

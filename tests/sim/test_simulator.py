@@ -374,16 +374,13 @@ def test_two_configurations_that_differ_in_wake_core_only_have_different_identit
 
 def test_one_part_gives_the_same_result_for_each_wake_core():
     # Design 19.15, item 3: the wake of a part has no core on its own points, so a lifting part
-    # alone gives the same floats for each delta_v. The free wake is off (None): with the weight
-    # of design 19.31, amendment 2, the first two rows of a lone wing move, and the core of the
-    # wake acts at a wake node (rule 4).
+    # alone gives the same floats for each delta_v.
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=8, speed_ms=6.0)
     mesh = hs.mesh(vessel, plan)
     motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.3}
     captive, prescribed = [], []
     for factor in (0.0, 1.0, 2.0):
-        sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=factor, free_wake_m=None)),
-                       engine="reference")
+        sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=factor)), engine="reference")
         captive.append(sim.captive(motion))
         prescribed.append(sim.prescribed(hs.Prescribed(motion, duration_s=19 * plan.dt_s)))
     assert prescribed[0].time_s is not None and len(prescribed[0].time_s) == 20
