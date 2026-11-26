@@ -261,6 +261,11 @@ def _decode(doc: object, path: str) -> Any:
     for (type_name, name), absent in _ABSENT.items():
         if type_name == kind and name not in record:
             values[name] = absent
+    for item in fields:  # a missing record field reads as its default with `_ABSENT` applied
+        if item.name not in record and dataclasses.is_dataclass(item.default):
+            plain = _value(item.default)
+            if _before(plain) != plain:
+                values[item.name] = _decode(_before(plain), _child(path, item.name))
     if cls is Lattice and values.get("free_wake_m") == _INF:
         values["free_wake_m"] = math.inf
     if _SITE in names:

@@ -1,3 +1,4 @@
+import dataclasses
 import inspect
 import json
 import math
@@ -449,6 +450,24 @@ def test_the_identity_leaves_out_free_wake_m_when_it_is_none():
     assert hs.identity(doc) == hs.identity(bare)
     # The identity of a default configuration before design 19.31 (measured before the change).
     assert hs.identity(doc) == "6a33447ef23a8ee0"
+
+
+def test_a_config_document_with_no_model_reads_as_none_and_keeps_its_identity():
+    doc = hs.to_document(hs.Config(dt_s=0.005))
+    del doc["model"]
+    model = hs.from_document(doc).model
+    assert model.free_wake_m is None
+    assert dataclasses.replace(model, free_wake_m=0.0) == hs.Lattice()
+    assert hs.identity(doc) == "6a33447ef23a8ee0"
+    assert hs.identity(doc) == hs.identity(hs.to_document(hs.from_document(doc)))
+
+
+def test_the_identity_of_a_document_is_the_identity_of_its_read_value_written_again():
+    default = hs.to_document(hs.Config(dt_s=0.005))
+    no_field = hs.to_document(hs.Config(dt_s=0.005))
+    del no_field["model"]["free_wake_m"]
+    for doc in (default, no_field):
+        assert hs.identity(doc) == hs.identity(hs.to_document(hs.from_document(doc)))
 
 
 def test_free_wake_m_inf_is_the_text_inf_in_a_document():
