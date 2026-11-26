@@ -10,7 +10,6 @@ import math
 
 import numpy as np
 import pytest
-from solver.device.cases import NO_CORE_GUARD
 from validation.free_wake_craft import (
     ELEVATOR,
     FL,
@@ -136,6 +135,9 @@ def test_c1_the_settled_load_is_smooth_in_the_rake():
 C2_FZ_N, C2_MY_NM = 0.02833, 0.01269
 """The measured distances of the C2 sweep from the cubic (N, N m): the weight with the ramp ahead
 of the limit, on the GPU engine."""
+C2_GUARD_FACTOR = 3.0
+"""The guard of the passing twin of C2: each distance is at most this factor times its measured
+value. No source; a guard against a silent change, not a band of the design."""
 
 C2_REASON = (
     f"waits for Denis (tasks 2 and 4 of plan 2026-11-26-free-wake-smooth-limit): C2 band "
@@ -150,8 +152,7 @@ C2_REASON = (
     "default (3.557 m) the jumps (0.012 to 0.014 N) move to the five points where the live "
     "count changes there (between points 2 and 3, 7 and 8, 12 and 13, 17 and 18, 23 and 24). "
     "Not proved: that the end of the wake is the physical cause (no sweep with a fixed row "
-    "count was run); the fix (a wake length that follows the row length, or a range between two "
-    "row-count steps) is a decision of Denis")
+    "count was run); the fix is a decision of Denis")
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=C2_REASON)
@@ -169,8 +170,8 @@ def test_c2_the_settled_load_is_smooth_in_the_speed():
 def test_c2_the_distances_stay_near_their_measured_values():
     # The passing twin of the strict expected failure above (`C2_REASON`): a guard on the
     # known state against a silent change, not a band of the design. Each distance is finite
-    # and at most `NO_CORE_GUARD` times its measured value.
+    # and at most `C2_GUARD_FACTOR` times its measured value.
     force, moment = c2_distances()
     assert np.isfinite(force) and np.isfinite(moment)
-    assert force <= NO_CORE_GUARD * C2_FZ_N, force
-    assert moment <= NO_CORE_GUARD * C2_MY_NM, moment
+    assert force <= C2_GUARD_FACTOR * C2_FZ_N, force
+    assert moment <= C2_GUARD_FACTOR * C2_MY_NM, moment

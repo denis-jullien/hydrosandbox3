@@ -5531,14 +5531,14 @@ forms are in the table. A band that fails is not tuned.
 | C1. Rake sweep, reference, Fz and My from the parabola | 0.0175 N, 0.0133 N m | 1.5e-5 N, 1.1e-5 N m | 0.00003 N, 0.00002 N m | 0.002 | holds |
 | C1. The same, GPU engine | 0.01739 N, 0.01335 N m | 0.00012 N, 0.00009 N m | 0.00020 N, 0.00006 N m | 0.002 | holds |
 | C2. Speed sweep 6.00 to 6.25 m/s, GPU engine, Fz and My from a cubic | 0.02624 N, 0.01660 N m | 0.02803 N, 0.01211 N m | 0.02833 N, 0.01269 N m | 0.002 | strict expected failure (below) |
-| C3. Weight on the device against the reference; run errors of the five free runs | | 5e-7 to 2e-6 | force 3.8e-7 to 2.5e-6, moment 1.0e-6 to 1.2e-5 | kernel 2e-5; run 1e-4 | holds |
+| C3. Weight on the device against the reference; run errors of the six free runs | | 5e-7 to 2e-6 | force 3.8e-7 to 2.5e-6, moment 1.0e-6 to 1.2e-5 | kernel 2e-5; run 1e-4 | holds; a node within `LIMIT_MARGIN_M` (1e-6 m) of `x_lim` or of `x_lim + L` is not compared |
 | C4. `None` and `inf` against the results of before | | equal bytes | equal bytes (reference store, device wrenches) | bits | holds |
 | C5. Tests 1 to 9 of 19.31 and A1 to A3 of amendment 1 | | | `pixi run test-validation`: 150 passed, 3 xfailed; the 3 are the two of before and C2 | bands | holds, with the new values below |
 
 *Step time and nodes* (record, no band). Active nodes: boat 724 and MiniPOC 890 with the
-switch and with the ramp ahead; 854 and 1088 with the ramp behind. Step p50 (task 2, same
-machine state): with the switch boat 1.96 ms and MiniPOC 3.82 to 3.86 ms; with the ramp behind
-boat 2.01 to 2.02 ms and MiniPOC 4.05 ms. The coordinator measured the
+switch and with the ramp ahead; 854 and 1088 with the ramp behind. Step p50 (task 2, load
+average 2.2 to 2.9): with the switch boat 1.96 to 1.97 ms and MiniPOC 3.82 to 3.86 ms; with the
+ramp behind boat 2.01 to 2.02 ms and MiniPOC 4.05 to 4.06 ms. The coordinator measured the
 switch (commit bee2b59) and the ramp ahead (756dc88) in turn, 4 pairs, with the machine under
 load from another job (load average 5 to 10): boat p50 2.107, 2.112, 2.126, 2.149 ms (switch)
 against 2.077, 2.107, 2.112, 2.231 ms (ahead); MiniPOC 4.317, 4.328, 4.290, 4.336 ms (switch)
@@ -5563,6 +5563,8 @@ of the limit; the wing cases use `inf` and are bit-equal to before):
 | MiniPOC elevator Fz | -18.14 N | -18.31 N (None -18.30 N) |
 | Boat in heave, 2 Hz amplitude; 6 Hz roughness | 128.72 N; 5.62 N | 128.71 N; 5.53 N |
 | Part force of the 0.0 runs, change from the switch | | boat free 2.349 N, boat free turn 2.382 N, kitefoil free 1.046 N, minipoc free 0.290 N, stop and go 0.00004 N |
+| Lone wing, default against `None`, after a reverse (largest Fz difference; plate AR 6, 10 steps at -1 m/s; 3 steps at -6 m/s) | 7.151 N; 98.875 N (switch) | 1.611 N; 87.644 N (reference and device, head; the same to 3 decimals; the nodes ahead of the trailing edge after the reverse are in the ramp) |
+| Boat past 90 degrees, GPU engine, default: largest part force after 20 steps at 95.1 degrees (3203.1 N with no joint angle; 60 of 60 steps at 100.1 degrees) | 3198.6 N | 3198.8 N (60 of 60 steps, no fault; the hold runs at 0.3, 1.0 and -1.0 m/s are equal to before: 14.0 N, 2.7 N, -1365 to +2437 N) |
 
 *What the tasks found that the amendment did not say.*
 

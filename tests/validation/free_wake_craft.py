@@ -120,7 +120,6 @@ def scatter(shifts_m: NDArray[np.float64], effects: NDArray[np.float64]
     return float(slope), float(intercept), float(distance.max())
 
 
-
 TRIM_PITCH_RAD = float(np.radians(1.1672874))
 TRIM_RAKE_DEG = -0.5972456
 """The trim of the boat at 6 m/s (design 19.32): pitch and rake, used by tests C1 and C2."""

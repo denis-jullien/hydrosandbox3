@@ -30,9 +30,9 @@
 
 ## Review Focus
 
-1. A node exactly at the limit (the start corners of the aftmost part, `x == x_lim`): the weight is 1 on the two engines, also when `x_lim - L` rounds in fp32. Tests: Task 1 test 1, Task 2 test 1.
-2. A node within fp32 round-off of `x_lim - L`: free with a weight near 0 on one engine and not free on the other. Expected: its move is below the kernel band, and the run band holds. Tests: Task 2 tests 1 and 4.
-3. `nu[0]` small and positive: `L` is small, a node can go from weight 1 to weight 0 in one step. Expected: finite values, no division by zero when `L` rounds to 0 in fp32 (a node behind the limit then has the weight 0). Tests: Task 1 test 2, Task 2 test 2.
+1. A node exactly at `x_lim` (the start corners of the aftmost part, `x == x_lim`) has the weight 0, and a node exactly at `x_lim + L` has the weight 1, on the two engines, also when `x_lim + L` rounds in fp32. Tests: reference `test_the_weight_is_zero_at_the_limit_one_ahead_of_the_ramp_and_linear_between`; device `test_a_node_at_the_limit_has_the_weight_0_and_a_node_at_the_end_of_the_ramp_the_weight_1`.
+2. A node within fp32 round-off of `x_lim` or of `x_lim + L`: its weight is 0 or 1 on one engine and a value near it on the other. Expected: its move is below the kernel band, and the run band holds (`LIMIT_MARGIN_M` in `test_free.py`: such a node is not compared). Tests: device `test_the_device_weight_is_the_weight_of_the_reference`, `test_a_corner_in_the_ramp_moves_by_its_weight` and the device test of item 1.
+3. `nu[0]` small and positive: `L` is small, a node can go from weight 0 to weight 1 in one step. Expected: finite values, no division by zero when `L` rounds to 0 in fp32 (`x > x_lim` and `L > 0` are tested before the quotient). Tests: reference `test_a_ramp_of_length_zero_is_the_switch`; device `test_a_small_forward_speed_gives_finite_weights`.
 4. Two node lines of two parts that start at one place (a junction): equal bits before the move give equal bits after it (rule 5), with a weight between 0 and 1. Tests: the tests of rule 5 that exist, run with a state that has nodes in the ramp (Task 1 test 3, Task 2 test 3).
 5. A march with `free_wake_m=inf` or None must not change by one bit. Tests: Task 1 step 5, Task 2 step 6.
 

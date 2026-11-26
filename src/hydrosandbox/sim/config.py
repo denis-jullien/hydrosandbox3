@@ -60,17 +60,18 @@ class Lattice:
       trailing edge has no source. With 0 a node moves only when it is ahead of the
       aftmost trailing-edge node of the craft (one x for the whole craft): in forward motion
       a craft with each trailing-edge node at one body x has no free node, but the inner span
-      of a swept wing alone has free nodes. The wake of the aftmost part does not move.
+      of a swept wing alone has free nodes. When its trailing edge is at one body x, the wake of
+      the aftmost part does not move.
       On a step with `nu[0] <= 0` no node is free, with
       each value (rule 9 of design 19.31, amendment 1; no source: a fall back to the wake of
       design 19.25). Limit: after a reverse that leaves wake nodes ahead of the aftmost
-      trailing edge, the first forward steps have free nodes, also on a lone wing (7.151 N of
-      229 N after 10 steps at -1 m/s; 98.875 N after 3 steps at -6 m/s). Reverse is not valid
-      with either wake; a rule here has no source. A document with no `free_wake_m` reads as
-      None (the behaviour when it was written); `identity` leaves the field out when it is
-      None and writes it for each other value, 0 also, so the default configuration has its
-      own identity. A captive case keeps a straight wake for each value. A value that is not
-      None, a number of 0 or more, or `math.inf` is refused.
+      trailing edge, the first forward steps have free nodes, also on a lone wing (1.611 N of
+      229 N after 10 steps at -1 m/s; 87.644 N after 3 steps at -6 m/s, on each engine).
+      Reverse is not valid with either wake; a rule here has no source. A document with no
+      `free_wake_m` reads as None (the behaviour when it was written); `identity` leaves the
+      field out when it is None and writes it for each other value, 0 also, so the default
+      configuration has its own identity. A captive case keeps a straight wake for each value.
+      A value that is not None, a number of 0 or more, or `math.inf` is refused.
     """
 
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage

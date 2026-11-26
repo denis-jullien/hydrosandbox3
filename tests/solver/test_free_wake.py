@@ -569,7 +569,7 @@ def test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reve
     # This test passes because the reverse is short (3 steps at -1 m/s: 15 mm, under the
     # about 36 mm that the first forward step takes back). It does not show the bits of None
     # after a longer reverse: a wake node ahead of the trailing edge is free by rule 3, also
-    # on a lone wing (10 steps at -1 m/s: 7.151 N of 229 N; ruling A2, a stated limit).
+    # on a lone wing (10 steps at -1 m/s: 1.611 N of 229 N; ruling A2, a stated limit).
     _, lay = plate(6.0, 0.1, 4, 8)
     forward = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
     stop = forward.copy()

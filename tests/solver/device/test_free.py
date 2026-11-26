@@ -261,6 +261,28 @@ def test_a_node_at_the_limit_has_the_weight_0_and_a_node_at_the_end_of_the_ramp_
 
 
 @pytest.mark.gpu
+@pytest.mark.parametrize("free_wake_m", [0.0, 0.4])
+def test_a_node_with_x_nan_has_the_weight_0_and_is_not_active(gpu, free_wake_m):
+    # As on the reference (`node_weights`): a state with a nan place is a fault on the two
+    # engines; the weight of that node is 0, not the 1.0 that a clamp of nan would give.
+    found = free_run(gpu, "boat")
+    free, strips = found.free, found.wake.strips
+    assert found.live >= 2
+    found.reset()
+    corners = found.wake.corners.numpy().copy()
+    line_strip, line_side = node_lines(found.lay.strip_line)
+    corners[strips + line_strip[0], line_side[0], 0] = np.nan          # node (1, 0)
+    found.wake.corners.assign(corners)
+    launch_free(found.run.dl, found.run.form, free, found.run.inputs, found.run.geometry,
+                found.run.patch, found.wake, found.gamma, free_wake_m, found.settings.wake_core,
+                gpu)
+    node = free.lines
+    assert np.isnan(free.points.numpy()[node, 0])
+    assert free.weight.numpy()[node] == 0.0
+    assert free.active.numpy()[node] == 0
+
+
+@pytest.mark.gpu
 def test_a_small_forward_speed_gives_finite_weights(gpu):
     # Amendment 2, review focus 3: with `nu[0]` 1e-30 the ramp length is 1e-32 in fp32 and the
     # limit plus the length is the limit: each weight is 0 or 1 and finite.

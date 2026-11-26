@@ -2,12 +2,13 @@
 `free_wake.wake_free`. The kernels are in `_free_kernels`; those of the fault check
 (`clear_wake_flag`, `find_wake_flag`, `merge_wake_fault`) are in `_step_kernels`.
 
-After the loads of a step, each free wake node moves by `dt_s` times the induced velocity at
-the node: of the wake rings, of the patch triangles and of the bound rings of the step
-(`katz1991` Eq. 13.153). The node array (`FreeWake`) has a fixed size, N = (K + 2) * L for a
-wake buffer of K rows and L node lines (the order is in the docstring of `_free_kernels`); the
-count of live rows is a device value that only the kernels read (one captured graph, design
-19.27, decision 4). `free_wake` makes each array at build; `launch_free` makes no array.
+After the loads of a step, each free wake node moves by `dt_s` times its weight (0 to 1, the
+ramp ahead of the free limit, design 19.31) times the induced velocity at the node: of the wake
+rings, of the patch triangles and of the bound rings of the step (`katz1991` Eq. 13.153). The
+node array (`FreeWake`) has a fixed size, N = (K + 2) * L for a wake buffer of K rows and L node
+lines (the order is in the docstring of `_free_kernels`); the count of live rows is a device
+value that only the kernels read (one captured graph, design 19.27, decision 4). `free_wake`
+makes each array at build; `launch_free` makes no array.
 """
 
 from __future__ import annotations

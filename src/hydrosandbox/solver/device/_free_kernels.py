@@ -68,9 +68,11 @@ def node_points(
 
     `weight[n]` is 0 when the node does not exist. Else, with `x` the x of the node, `x_lim =
     limit[0]` and `L = limit[1]`: 0 when `x <= x_lim`; 1 when `x >= x_lim + L`; else `(x -
-    x_lim) / L`. The comparisons come first, so a node at or behind the limit has the weight 0
-    exactly. With `x_lim` minus infinity each weight is 1 (no `inf - inf`). With `x_lim` plus
-    infinity each weight is 0. With `L` 0 the last case does not occur. The ramp has no
+    x_lim) / L`, and only for `x > x_lim` and `L > 0`. The comparisons come first, so a node at or
+    behind the limit has the weight 0 exactly, and a node with x = nan has the weight 0 (as on
+    the reference). With `x_lim` minus infinity each weight is 1 (no `inf - inf`). With `x_lim` plus
+    infinity each weight is 0. With `L` 0 the last case does not occur. The quotient is not
+    clamped: for `x < x_lim + L` in fp32, `x - x_lim` is not above `L`. The ramp has no
     source. `active[n]` is 1 when `weight[n]` is above 0, else 0."""
     n = wp.tid()
     lines = line_strip.shape[0]
@@ -102,9 +104,10 @@ def node_points(
             w = 0.0
         elif x >= high:
             w = 1.0
-        elif length > 0.0:
-            # `x` is above `low` and below `high`: the quotient is in [0, 1], up to round-off.
-            w = wp.min((x - low) / length, 1.0)
+        elif x > low and length > 0.0:
+            # `x` is above `low` and below `high`: the quotient is in [0, 1]. A nan `x` fails
+            # the three comparisons and keeps the weight 0, as on the reference.
+            w = (x - low) / length
     flag = 0
     if w > 0.0:
         flag = 1
