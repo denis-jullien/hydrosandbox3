@@ -5536,8 +5536,9 @@ forms are in the table. A band that fails is not tuned.
 | C5. Tests 1 to 9 of 19.31 and A1 to A3 of amendment 1 | | | `pixi run test-validation`: 150 passed, 3 xfailed; the 3 are the two of before and C2 | bands | holds, with the new values below |
 
 *Step time and nodes* (record, no band). Active nodes: boat 724 and MiniPOC 890 with the
-switch and with the ramp ahead; 854 and 1088 with the ramp behind. Step p50 with the ramp
-behind (task 2): boat 1.96 to 2.01 ms, MiniPOC 3.83 to 4.05 ms. The coordinator measured the
+switch and with the ramp ahead; 854 and 1088 with the ramp behind. Step p50 (task 2, same
+machine state): with the switch boat 1.96 ms and MiniPOC 3.82 to 3.86 ms; with the ramp behind
+boat 2.01 to 2.02 ms and MiniPOC 4.05 ms. The coordinator measured the
 switch (commit bee2b59) and the ramp ahead (756dc88) in turn, 4 pairs, with the machine under
 load from another job (load average 5 to 10): boat p50 2.107, 2.112, 2.126, 2.149 ms (switch)
 against 2.077, 2.107, 2.112, 2.231 ms (ahead); MiniPOC 4.317, 4.328, 4.290, 4.336 ms (switch)
