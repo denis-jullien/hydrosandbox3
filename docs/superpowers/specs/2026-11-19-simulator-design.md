@@ -5432,3 +5432,314 @@ What the tasks found that the amendment did not say:
 - Not changed, and waiting for Denis: `Lattice.wake_core` (default 1; a document with no field
   reads as 1), the open item on a flow more than 90 degrees from a part, the effect of the
   default on the MiniPOC elevators, and the time scheme of the first order.
+
+**Amendment 2 (2026-11-26; approved by Denis): a smooth free limit.** Denis chose it ("1")
+when the work on the trim (19.32) found that rule 3 is a switch, and said "ok" to this text.
+
+*The fault.* Rule 3 frees a node while its x is not less than the limit (the x of the aftmost
+trailing-edge node minus `free_wake_m`). A node is free or not: when a joint angle moves the
+aftmost trailing edge by a fraction of a millimetre, one row of nodes changes its last free
+step, and the settled loads make a step. Measured on the boat at its trim (pitch 1.167 deg,
+6 m/s, rake swept in steps of 0.005 deg on the GPU engine): one jump of 0.036 N in the
+vertical force and 0.028 N m in the pitch moment at a rake of -0.69 deg; with `None` and with
+`inf` the loads are smooth to 0.0005 N. The fp64 reference has the same jump (0.038 N between two
+neighbour points). A
+central difference across it is 0.4 % wrong (the rake column at a step of 0.1 deg, on the two
+engines), and the jump is 5 times the trim tolerance of 19.32. For a flight it is a noise of
+5e-5 of the weight.
+
+*The rule.* Rule 3 gets a weight in place of the switch:
+
+- The limit is as before: `x_lim` = the x of the aftmost trailing-edge node minus
+  `free_wake_m`.
+- A node moves by `weight * dt * v` (rule 1). The weight is 1 for `x >= x_lim`, 0 for
+  `x <= x_lim - L`, and `(x - (x_lim - L)) / L` between them. `L` is the length of two wake
+  rows, `2 * nu[0] * dt_s` (rule 9: a step with `nu[0] <= 0` has no free node).
+- The velocity is computed at the nodes with a weight above 0.
+- `free_wake_m=inf`: each weight is 1 (no limit), as before. `None`: no node moves, as before.
+- Rule 5 holds: the weight is a function of the place of the node, so corners with equal bits
+  get equal weights.
+- The other rules do not change.
+
+The ramp is behind the limit, so each node that is free today stays free in full: the sheet
+of a front foil at the aft foil does not change its rule. The first two rows of the wake of
+the aftmost part now move in part.
+
+*Measured* (a prototype on the fp64 reference, scratch `trim-probe/ramp_proto.py`, `L` = 0.06
+m; the boat at its trim pitch, rake from -0.74 to -0.64 deg in steps of 0.01 deg, each point
+120 steps of one running march):
+
+| | Switch (as built) | Weight |
+|---|---|---|
+| Change of the vertical force between two neighbour points | -0.4653 N, and -0.4274 N at the jump | -0.4650 N, each of the ten |
+| Largest distance of the vertical force from a parabola | 0.0175 N | 0.00001 N |
+| The same for the pitch moment | 0.0133 N m | 0.00001 N m |
+| Elevator Fz at a rake of -0.69 deg | 71.812 N | 71.781 N (-0.04 %) |
+| Front foil Fz | -753.8559 N | -753.8514 N |
+
+*No source.* The place of the limit has none (rule 3); the ramp and its length of two rows
+have none. A weight that is continuous in the place of the node makes the move of a node, and
+so the loads, continuous in the place of the limit. A length below one row would leave a
+steep change in place of the jump.
+
+*Not measured.* The GPU engine with the weight (the prototype is the reference only); the
+step time (two more rows of nodes are active: the writer's estimate is 0.1 ms on the MiniPOC,
+which is at 3.85 ms of the 4 ms); the loads over a sweep of the speed (the speed sets the row
+length, so the switch acts there too; by the same reason the weight makes them smooth); the
+MiniPOC and the kitefoil.
+
+*Tests and bands* (a band is hard):
+
+- C1. The boat on each engine, the rake sweep above: the vertical force and the pitch moment
+  are within 0.002 N and 0.002 N m of a parabola (the switch gives 0.0175 and 0.0133).
+- C2. The boat on the GPU engine, the surge from 6.00 to 6.25 m/s in steps of 0.01 m/s (a node
+  at the aft foil moves by one row length over this range): within 0.002 N and 0.002 N m of a
+  polynomial of degree 3. The value of the switch is measured first and reported.
+- C3. The weight on the device against the reference: bit-equal where it is 0 or 1; the
+  kernel band of 2e-5 between them. The free runs of 19.31 test 8 stay in the run band.
+- C4. `free_wake_m=None` and `inf`: each result of before, bit for bit, on the two engines.
+- C5. Tests 1 to 9 of 19.31 and A1 to A3 of amendment 1 hold with their bands. The values
+  with 0 and 0.4 change; each new value is reported, and record item 15 is made again for the
+  craft cases.
+- Records with no band: the step time of the boat and of the MiniPOC before and after; the
+  elevator Fz of the boat with 0, 0.4 and `inf`.
+
+### 19.32 Trim and `linearize` on the settled march (2026-11-26; approved by Denis)
+
+*Built after amendment 2 of 19.31 (the smooth free limit).*
+
+**Decisions of Denis (2026-11-26).** Stage 2c (19.6) is two designs: this one, then the rigid
+body with `advance`, the actuators, the moving legs and the flight. The trim comes from a
+settled march, not from the captive solve with a straight wake. The step budget is accepted for
+now (the MiniPOC step is 3.8 to 3.9 ms of 4 ms). The articulations go into the second design;
+a joint stays driven by its servo; the second design must keep the way open for joint loads and
+for a joint that moves under its loads (failure analysis, stage 8). `linearize` uses finite
+differences with a spread and an oracle test, and not the automatic differentiation of Warp.
+
+**Intent.** The march with the free wake (19.31) puts the sheet of the front foil at its
+height at the aft foil; the captive solve keeps a straight wake. The steady state of a flight
+is that of the march. This design gives the steady straight flight of a craft (`trim`) and the
+derivatives of its loads there (`linearize`) from the march. No body integration: the trim is
+the start state of the flight of the second design.
+
+**What exists.** `Simulator.captive` (a straight wake) and `Simulator.prescribed` (a march);
+the engines `"warp"` and `"reference"` with `captive` and `prescribed` only (`sim/engines.py`);
+`DeviceEngine.step`, `new_state`, `copy_state` and `reference.step`, `FlowState` below them;
+`hs.RigidBody`, `hs.PointMass`, `hs.Servo` (a time constant and limits, not simulated),
+`hs.Propeller` (a shaft speed and a diameter, no thrust curve); the flight quantities of
+`hs.flight`; the loft volume of a part (`mesh/loft.py`; the centroid of the volume is new
+code).
+
+**What the probe measured** (scratch, `trim-probe/`, not in the repository; GPU engine, the
+default free wake, level flight at 6 m/s, unknowns the pitch and the rake of the aft foil, rows
+the vertical force and the pitch moment, weight only):
+
+| | Reference boat | MiniPOC |
+|---|---|---|
+| A march from rest: loads within 0.01 N of the final value | step 124 | step 142 |
+| After a change in a running march: the same | 53 to 77 steps | (one correction of 200 steps used) |
+| A running march after a change against a march from rest | 0.00001 N | 0.000002 N m |
+| The rows of the settled trim in a new march from rest | 0.0004 N; 0.0003 N m | -0.003 N; -0.005 N m |
+| Range of the settled rows over 100 steps | 0.0002 N | 0.00001 N |
+| Straight-wake trim: pitch; rake | 1.1579; -0.5791 deg | -2.5467; 1.7759 deg |
+| Settled-march trim: pitch; rake | 1.1673; -0.5972 deg | -2.5381; 1.7628 deg |
+| Rows of the straight-wake trim in a settled march | 0.70 N; -0.48 N m | 1.25 N; -0.36 N m |
+| Pitch moment for each radian of pitch on the level path (`w = U sin(pitch)`): straight wake; settled march | -1741; -1567 N m (11 %) | -247.7; -273.9 N m (10.6 %) |
+| Vertical force for each radian of pitch on the level path: straight wake; settled march | -9661; -9443 N (2.3 %) | -11882; -11887 N (0.04 %) |
+| Newton with central differences on marches from rest (approach A) | 2400 steps, 5.0 s | not run |
+| Straight-wake trim, then corrections on one running march (approach B) | 700 steps, 1.5 s, 2 corrections | 1.3 s, then 800 steps to settle and 1 correction of 200 steps (0.9 s) |
+| A and B: difference of the result | 0.000003 deg | |
+| Settled-march derivatives at steps of 0.02 to 0.5 deg (boat), 0.05 to 0.2 deg (MiniPOC) | 4 digits; the two values of the rake column 0.39 % and 0.35 % off at the step of 0.1 deg (see "The jump" below) | 4 to 5 digits |
+| Force along x left at the trim (thrust needed) | 13.7 N | 8.6 N |
+
+The trim changes little with the wake (0.009 and 0.018 deg on the boat). The pitch stiffness
+changes by 11 %: this is the effect of the sheet height on the aft foil, and it is the reason
+for `linearize` on the settled march.
+
+**Approaches.**
+
+- A. Newton with central differences, each evaluation a march from rest (the text of section
+  12). Simple. The cost grows with the count of unknowns: 1 + 2 n marches for each iteration.
+- B. Two stages (taken, the recommendation): the trim on the straight wake first, then
+  corrections on one running march with the Jacobian of the straight wake. The residual is
+  always that of the settled march; the straight wake gives only the direction of the
+  correction. The cost does not grow with the unknowns (the Jacobian is made of captive
+  solves), and the march at the end is the settled state at the trim, which the flight of the
+  second design starts from. Risk: it converges only while the straight-wake Jacobian is near
+  the true one; then A, on running marches, is the fall back.
+- C. The straight-wake trim alone. Not taken (the decision of Denis): its rows in a settled
+  march are 0.7 to 1.3 N.
+
+**The steady state.** A steady straight flight: constant body velocities, no rotation rate, a
+level path. With no acceleration and no rotation rate the rigid-body equation (`fossen2011`
+Eq. 3.1) is the sum of the wrenches in body axes about the body origin, which must be 0:
+
+`tau_flow + tau_weight + tau_buoyancy = 0`
+
+- `tau_flow`: the sum of the part wrenches of the settled march, the mean of its last 20 steps.
+- `tau_weight` (`fossen2011` §4.1, Eq. 4.3 and 4.5): the force `R^T (0, 0, W)` at the centre
+  of gravity, `W = m g`, `g` = 9.80665 m/s2. `R` is the rotation of roll and pitch
+  (`fossen2011` §2.2.1). The mass is that of `hs.RigidBody` plus each `hs.PointMass`; a point
+  mass is at its place at the joint angles of the trim (the frame tree). The writer's call: the
+  rigid body and the point masses add.
+- `tau_buoyancy` (`fossen2011` §4.1, Eq. 4.4 and 4.5): the force `R^T (0, 0, -rho g V)` at the
+  centroid of the volume, for each part that has a loft. In unbounded water each part is wet in
+  full. This is a limit until stage 5 cuts the struts at the waterline; the value of each part
+  is in the result. The writer's call; the other choice is weight only.
+- **The force along x is not a row in this stage.** There is no thrust curve on
+  `hs.Propeller` and no viscous drag before stage 3, so no command acts on that row. The trim
+  gives its value: the thrust needed (induced drag only). The row comes back with the drag
+  terms and the thrust curve.
+- A level path at the speed `U` with roll 0 and sway 0: `u = U cos(pitch)`,
+  `w = U sin(pitch)`. In unbounded water the attitude acts on the weight and the buoyancy only;
+  the flow sees `nu` and the joint angles.
+
+**The motion, the unknowns, the pins, the ties** (the form of pycontrol, `analysis/trim.py`;
+section 6, rule 6). `hs.STRAIGHT` is the one motion of this design: the rows are the vertical
+force and the pitch moment; roll, sway and the turn rate are fixed at 0. The unknowns are the
+pitch, the surge, and each servo command that is not tied. A shaft command is not an unknown
+in this stage (no thrust curve: no row depends on it); the result gives it the role "no
+effect", as the height. A tie makes one command equal to
+another. A pin fixes an unknown; `hs.flight.speed` can be pinned in place of the surge. The
+count of free unknowns must be the count of rows: an error names the free unknowns and the
+rows. The rank of the straight-wake Jacobian is checked at the guess and at the solution
+(`RankDeficient` names the unknowns that no row sees and the rows that depend on the others).
+`hs.flight.height` has no effect before stage 5: a pin on it is taken and the result says "no
+effect in unbounded water"; it is never a free unknown.
+
+- A command is the angle of its servo at a steady state (`hs.Servo` is of first order). The
+  solve does not clip a command at `limits_rad`: a command outside its limits is in the health
+  of the result with its value and the limits.
+- The three rows that the motion does not require (the side force, the roll moment, the yaw
+  moment) are in the result with their values. A row above the tolerance gives a health line:
+  the craft or its commands are not symmetric, and this motion cannot trim it. A turn and a
+  straight flight with roll and sway are later motions.
+
+**The solve (approach B).**
+
+1. Stage 1: Newton on the rows with the captive solve of the straight wake. The Jacobian is
+   by central differences of captive solves.
+2. Stage 2: a march starts at the point of stage 1 and runs until it is settled. The rows are
+   read. The correction is `-J^-1 r` with `J` the straight-wake Jacobian at the point of stage
+   1, not made again. The same march goes on at the new point until it is settled. This goes on
+   until each row is in the tolerance.
+3. The fall back: when a correction does not make the largest row smaller by a factor of 2,
+   the Jacobian is made by central differences on marches that go on from copies of the state
+   of the running march (approach A on running marches), and the corrections go on with it.
+   After 8 corrections with no convergence the trim fails with its data (`TrimFailed`: the
+   values, the rows, the history).
+4. Settled: the march has made the steps in which the craft moves by its length plus the
+   largest chord (the starting vortex of the change is behind the last surface: section 12),
+   and the mean of each row over the last 20 steps is within 0.1 of the tolerance of its mean
+   over the 20 steps before. A march that is not settled after the steps of 2 wake lengths
+   fails the trim with the range of the rows.
+5. The tolerance: each force row within 1e-5 of the weight, each moment row within 1e-5 of the
+   weight times the largest span (0.007 N on the boat; the settled rows have a range of 0.0002
+   N there).
+
+**The result** (`Trim`): the value of each unknown by handle with its role (pinned, solved,
+derived), the six rows left, the thrust needed, the weight and the buoyancy with the place of
+each, the conditioning and the weakest unknown, the count of steps and corrections, the
+difference from the straight-wake trim, the health, `made_by`. It keeps the settled flow
+state for `sim.state(trim)` of the second design.
+
+**`linearize(trim)`.** The derivative of the six rows (the wrench about the body origin) at
+the trim over the body velocities (surge, sway, heave, roll rate, pitch rate, yaw rate), the
+roll and the pitch, and each command, named by handle.
+
+- A flow column: central differences of two marches that go on from copies of the settled
+  state of the trim, each until it is settled. A steady rotation rate gives a curved wake; the
+  derivative is that of the steady turn (a quasi-steady derivative: it has no lag of the wake).
+- The roll and pitch columns: the weight and the buoyancy only, in closed form.
+- Two steps, `h` and `2 h`: the result has the Jacobian at `h` and the spread (the difference
+  of the two) for each entry. An entry whose spread is above 0.1 % of the largest entry of its
+  row is in the health. `h` is 0.1 deg for an angle, `U tan(0.1 deg)` for a velocity and
+  `U tan(0.1 deg)` over the largest span for a rate.
+- The A and B matrices and the added mass need the mass matrices: they come with the second
+  design. This design gives the wrench Jacobian.
+
+**The engine.** The two engines get three methods below the simulator (not public):
+a new flow state, one step of a state at `nu` and the joint angles, a copy of a state. They
+exist in `DeviceEngine` and in `reference.step`; `sim/engines.py` gives them one form. The
+public `state` and `advance` are the second design.
+
+**The interface** (section 6):
+
+```python
+problem = sim.trim_problem(motion=hs.STRAIGHT, ties={p.flap_stbd.command: p.flap_port.command})
+trim = problem.solve(pins={hs.flight.speed: 6.0, p.flap_port.command: 0.0, p.yaw.command: 0.0},
+                     guess={hs.flight.pitch: 0.02})
+trim[hs.flight.pitch]; trim[p.rake.command]; trim.role(p.rake.command); trim.thrust_needed_n
+print(trim)                      # one line for each unknown, the rows, the conditioning
+jac = sim.linearize(trim)        # jac.of(row, column), jac.spread, jac.health
+```
+
+**Tests and bands** (for approval; a band is hard, a failure is reported and not tuned).
+
+1. The weight and the buoyancy wrench against `fossen2011` Eq. 4.6 written by hand, at a pitch
+   and a roll, with a centre of gravity and a centroid off the origin: 1e-12 relative.
+2. Stage 1: the rows of the captive solve at its solution are in the tolerance.
+3. The settled trim, the boat and the MiniPOC: the rows of a new march from rest at the trim
+   are in the tolerance (an evaluation that the solve did not make).
+4. The two engines, the boat: the rows of the trim of the GPU engine in a settled march of the
+   reference are in the tolerance (measured: 0.0004 N and 0.0001 N m for a tolerance of 0.007
+   N). Validation tier.
+5. The fall back: with a straight-wake Jacobian made wrong on purpose (one column times 3) the
+   trim converges to the same values within 1e-4 deg.
+6. The count rule and the rank check: a height as a free unknown, two commands that act the
+   same with no tie, one unknown too many: each error names the unknown.
+7. A command outside its limits and a craft that is not symmetric: the health lines.
+8. `linearize`, the two steps: each entry of the boat and of the MiniPOC has a spread below
+   0.1 % of the largest entry of its row; an entry above it is reported, not hidden.
+9. `linearize`, the oracle: the heave and rake columns of the boat on the GPU engine against
+   the reference with a step of 0.001 deg (the pitch column of `linearize` is the weight and
+   the buoyancy in closed form; the "pitch on the level path" of the table above is the heave
+   column times `U cos(pitch)` less the surge column times `U sin(pitch)`, plus that part). Band: 0.1 % of the largest entry of the row (measured 0.012 %).
+10. Records with no band: the trim of the boat and of the MiniPOC, the thrust needed, the
+    difference from the straight-wake trim, the pitch stiffness of the two wakes, the steps and
+    the time of a trim and of a `linearize`.
+
+**The reference check of the derivatives, and the jump.** The boat at its trim; the
+derivatives of the two rows over the pitch on the level path and over the rake:
+
+| | fp64 reference, step 0.001 deg | fp64 reference, step 0.05 deg | GPU engine, step 0.05 deg |
+|---|---|---|---|
+| Vertical force over pitch | -9442.581 N | -9442.644 N | -9442.78 N |
+| Vertical force over rake | -2666.741 N | -2666.741 N | -2667.06 N |
+| Pitch moment over pitch | -1566.971 N m | -1567.030 N m | -1566.96 N m |
+| Pitch moment over rake | -2335.756 N m | -2335.756 N m | -2335.76 N m |
+
+Away from a jump a difference on the GPU engine is within 0.012 % of the tangent of the
+reference. At a step of 0.1 deg the rake column is 0.39 % and 0.35 % off on the two engines:
+the step crosses a jump of the settled loads (0.036 N at a rake of -0.69 deg). The cause is
+the free limit of 19.31, rule 3, a switch; amendment 2 of 19.31 puts a weight in its place.
+This design is built after that amendment: its tolerance (0.007 N on the boat) and its
+differences need loads that are smooth in the unknowns. Denis asked for the check: "in
+fcs-sandbox we found sometime big difference in derivation depending on how the
+differentiation was made".
+
+**No source, said plainly.** The steady rows are `fossen2011`. The numbers of the solve are
+ours and measured: the window of 20 steps, the factor 0.1, the tolerance of 1e-5, the 8
+corrections, the factor of 2 for the fall back, the steps of the differences and the 0.1 % of
+the spread. The form of the problem (motion, pins, ties, the rank check, the roles) is that of
+pycontrol, a code and not a corpus source.
+
+**Limits and open items.**
+
+- Unbounded water: the height has no effect; the trim is not that of the craft near the
+  surface (stage 5).
+- No viscous drag and no thrust: the row along x is not solved; the pitch moment of the thrust
+  is not in the trim (stage 3).
+- The buoyancy is that of each part in full, also of a strut that goes through the surface on
+  the real craft.
+- `linearize` gives quasi-steady derivatives of a settled wake. The lag of the wake (Wagner)
+  is in a march, not in these numbers.
+- The load of an aft foil in the tip roll-up of a front foil has no accuracy claim (19.31): the
+  trim of the MiniPOC takes its elevator load as the model gives it.
+- One motion only (`hs.STRAIGHT`, the vertical plane). A turn, and a straight flight with roll
+  and sway for a craft that is not symmetric, are later.
+- The step budget and the cost of the Python loop of a trim are recorded, not judged.
+
+**Not in this design** (the second design of stage 2c): the rigid body, the added mass,
+`state`, `command`, `advance`, the servo dynamics, the wake start of a turning joint, the mass
+of a moving part in motion, joint loads, the A and B matrices, the flight.
