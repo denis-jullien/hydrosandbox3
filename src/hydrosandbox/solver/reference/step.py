@@ -25,8 +25,9 @@ One step has seven phases, in this order (the phase table of `reference/__init__
 6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69),
    and the junctions of the step.
 7. `wake_free` (`free_wake.wake_free`, design 19.31), only when `FlowSettings.free_wake_m` is
-   not None: each free wake node of the step (the corners of the wake rows and the start
-   corners `lead`) moves by `dt_s` times the induced velocity at the node of the bound rings,
+   not None and `nu[0] > 0` (rule 9 of amendment 1: no node is free on a step with no forward
+   motion; no source). Then each free wake node of the step (the corners of the wake rows and
+   the start corners `lead`) moves by `dt_s` times the induced velocity at the node of the bound rings,
    the wake rings and the patch triangles of the step (`katz1991` Eq. 13.153). The state gets
    the moved rows and start corners; the loads of the step do not change.
 
@@ -174,7 +175,8 @@ class FlowSettings:
       while its body x is not less than the x of the aftmost trailing-edge node minus
       `free_wake_m`. None: no node moves (the wake of design 19.25). 0: the nodes at or ahead of
       the aftmost trailing edge. A length in m: the nodes up to this distance behind it.
-      `math.inf`: each node. Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the
+      `math.inf`: each node. On a step with `nu[0] <= 0` no node is free, with each value (rule 9 of
+      amendment 1; no source). Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the
       limit has no source.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
@@ -585,8 +587,9 @@ def step(
 
     `gamma_rate` is zero at the first step of a state (`steps_done` 0). With
     `settings.free_wake_m` not None, phase `wake_free` then moves the free wake nodes (the
-    rows and `lead`) in new arrays; with None it is not called. When the loads and the moved
-    nodes are finite, the step writes `state`: `steps_done + 1`, the wake rows of the step
+    rows and `lead`) in new arrays; with None, or with `nu[0] <= 0` (rule 9 of amendment 1,
+    no source), it is not called and the state keeps the rows and `lead` of the wake phase.
+    When the loads and the moved nodes are finite, the step writes `state`: `steps_done + 1`, the wake rows of the step
     (after `wake_free`) and their circulation, `gamma`, `lead` (after `wake_free`), `moved`,
     `flap`, the inverse and its key when the step made them again, `no_wake_said`. Then it
     returns `StepOutput`.
@@ -678,7 +681,7 @@ def step(
 
     # 7. wake_free (design 19.31): the free nodes move, in new arrays. None: no call.
     rows, lead = phase.rows, phase.junction.lead
-    if settings.free_wake_m is not None:
+    if settings.free_wake_m is not None and bool(inputs.nu[0] > 0.0):
         # A node that overflows is the fault text below, not a NumPy warning.
         with np.errstate(over="ignore", invalid="ignore"):
             rows, lead = wake_free(layout, settings, step_geometry, gamma, wake, phase.rows,

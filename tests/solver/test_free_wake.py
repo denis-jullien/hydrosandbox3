@@ -2,6 +2,7 @@
 5: the node list from the layout, the move of the corners of a node, the core radii at a wake
 node, the node velocity and the free nodes) and the phase `wake_free` of the step."""
 
+import copy
 import dataclasses
 import math
 
@@ -24,7 +25,6 @@ from hydrosandbox.solver.reference.free_wake import (
 from hydrosandbox.solver.reference.kernels import induced_velocity
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
-    NO_FORWARD_MOTION,
     FlowSettings,
     FlowState,
     StepFault,
@@ -354,22 +354,17 @@ def test_corners_with_equal_bits_before_the_move_have_equal_bits_after_it(craft)
 
 
 def test_the_start_corners_move_also_when_no_row_is_shed():
+    # The first step in forward motion sheds no row. (Rule 9 of amendment 1: a step with
+    # nu[0] <= 0 moves no node, see the tests of rule 9 below.)
     _, lay = BOAT
     settings = dataclasses.replace(SETTINGS, free_wake_m=math.inf)
-    stop = NU.copy()
-    stop[0] = 0.0
-    result = run(lay, math.inf, 6, nu=np.stack((NU, NU, NU, NU, NU, stop)))
-    for index in (0, 5):                     # the first step, and a step with nu[0] = 0
-        out, _, lead = result[index]
-        if index == 5:
-            assert NO_FORWARD_MOTION in out.health
-            assert len(out.wake.corners) == len(result[4][1].reshape(-1, 4, 3))
-        before = out.wake.junction.lead
-        assert lead.tobytes() != before.tobytes()
-        _, expected_lead = _nodes_moved(lay, out, settings)
-        assert lead.tobytes() == expected_lead.tobytes()
-    # At the first step there is no row: the nodes are the start corners only.
+    result = run(lay, math.inf, 6)
     out, _, lead = result[0]
+    before = out.wake.junction.lead
+    assert lead.tobytes() != before.tobytes()
+    _, expected_lead = _nodes_moved(lay, out, settings)
+    assert lead.tobytes() == expected_lead.tobytes()
+    # At the first step there is no row: the nodes are the start corners only.
     assert len(out.wake.corners) == 0
     v = node_velocity(wake_nodes(lay.strip_line, np.zeros((0, len(lay.te_ring), 4, 3)),
                                  out.wake.junction.lead),
@@ -429,3 +424,86 @@ def test_wake_core_0_with_the_free_wake_is_finite_on_a_lone_wing():
         assert np.all(np.isfinite(out.loads.part_wrench))
         assert np.all(np.isfinite(rows)) and np.all(np.isfinite(lead))
         assert lead.tobytes() != out.wake.junction.lead.tobytes()         # the nodes moved
+
+
+# Rule 9 of amendment 1 (design 19.31): no node is free on a step with nu[0] <= 0.
+
+
+def _march_with(lay, free_wake_m, nus, stop_none=False):
+    """Steps with the `nus` (n, 6) from a new state; `free_wake_m` for each step. With
+    `stop_none`, a step with `nu[0] <= 0` gets None (rule 9 made by hand). Returns the state
+    after each step as `(output, rows, lead)`."""
+    state = FlowState.start(lay)
+    result = []
+    for nu in nus:
+        value = None if stop_none and not nu[0] > 0.0 else free_wake_m
+        settings = dataclasses.replace(SETTINGS, free_wake_m=value)
+        out = step(lay, settings, state, StepInput(nu, {}))
+        assert isinstance(out, StepOutput), out
+        result.append((out, state.wake_rows, state.lead))
+    return result
+
+
+def _with_surge(surge):
+    nu = NU.copy()
+    nu[0] = surge
+    return nu
+
+
+@pytest.mark.parametrize("surge", [0.0, -0.0, -1.0])
+def test_no_node_moves_on_a_step_with_no_forward_motion(surge):
+    _, lay = BOAT
+    forward = [NU] * 6
+    free = _march_with(lay, 0.0, forward)
+    none = _march_with(lay, None, forward)
+    # The 6 forward steps moved a node: the test cannot pass with no free node.
+    assert free[-1][1].tobytes() != none[-1][1].tobytes()
+    nu = _with_surge(surge)
+    base = FlowState.start(lay)
+    for _ in range(6):
+        out = step(lay, dataclasses.replace(SETTINGS, free_wake_m=0.0), base, StepInput(NU, {}))
+        assert isinstance(out, StepOutput)
+    results = []
+    for value in (0.0, None):
+        state = copy.deepcopy(base)
+        out = step(lay, dataclasses.replace(SETTINGS, free_wake_m=value), state,
+                   StepInput(nu, {}))
+        assert isinstance(out, StepOutput)
+        results.append((out, state))
+    (out_a, st_a), (out_b, st_b) = results
+    assert st_a.wake_rows.tobytes() == st_b.wake_rows.tobytes()
+    assert st_a.lead.tobytes() == st_b.lead.tobytes()
+    assert out_a.loads.part_wrench.tobytes() == out_b.loads.part_wrench.tobytes()
+
+
+def test_the_nodes_are_free_again_after_a_stop():
+    _, lay = BOAT
+    nus = [NU] * 6 + [_with_surge(0.0)] * 3 + [NU] * 2
+    free = _march_with(lay, 0.0, nus)
+    by_hand = _march_with(lay, 0.0, nus, stop_none=True)
+    for (out_a, rows_a, lead_a), (out_b, rows_b, lead_b) in zip(free, by_hand, strict=True):
+        assert rows_a.tobytes() == rows_b.tobytes()
+        assert lead_a.tobytes() == lead_b.tobytes()
+        assert out_a.loads.part_wrench.tobytes() == out_b.loads.part_wrench.tobytes()
+    # The last step moved nodes: it differs from a last step with None.
+    none = _march_with(lay, None, nus[:-1] + [NU])
+    state_before = free[-2]
+    assert (free[-1][1].tobytes() != none[-1][1].tobytes()
+            or free[-1][2].tobytes() != none[-1][2].tobytes())
+    assert state_before[1].tobytes() != free[-1][1].tobytes()
+
+
+def test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reverse():
+    _, lay = plate(6.0, 0.1, 4, 8)
+    forward = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
+    stop = forward.copy()
+    stop[0] = 0.0
+    reverse = forward.copy()
+    reverse[0] = -1.0
+    nus = [forward] * 5 + [stop] * 3 + [reverse] * 3 + [forward] * 4
+    a = _march_with(lay, 0.0, nus)
+    b = _march_with(lay, None, nus)
+    for (out_a, _, _), (out_b, _, _) in zip(a, b, strict=True):
+        assert out_a.loads.part_wrench.tobytes() == out_b.loads.part_wrench.tobytes()
+    assert a[-1][1].tobytes() == b[-1][1].tobytes()
+    assert a[-1][2].tobytes() == b[-1][2].tobytes()

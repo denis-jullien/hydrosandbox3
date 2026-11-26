@@ -35,6 +35,9 @@ Which nodes are free (rule 3, `free_nodes`): a node is free while its body x is 
 the x of the aftmost trailing-edge node minus `free_wake_m`. Sources: `godo2023` §2.5.2,
 `willis2006` §5.2.3. The place of the limit (the aftmost trailing edge) has no source.
 
+Rule 9 of amendment 1: no node is free on a step with no forward motion, `nu[0] <= 0`. The
+step does not call `wake_free` then. This rule has no source.
+
 The phase `wake_free` (rule 1, "The step"): after the loads of a step, each free node moves by
 `dt_s` times its velocity, with the geometry, the wake and the circulation of that step
 (`katz1991` Eq. 13.153 and 13.154). One evaluation for each step, at the node (rule 2). The
