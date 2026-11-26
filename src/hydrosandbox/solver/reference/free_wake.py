@@ -31,17 +31,20 @@ act at each wake node: no rule of "the other part", no radius of the point.
   no core (design 19.15, item 6).
 - `wake_core` 0 gives no core at all.
 
-Which nodes are free (rule 3, `free_nodes`): a node is free while its body x is not less than
-the x of the aftmost trailing-edge node minus `free_wake_m`. Sources: `godo2023` §2.5.2,
-`willis2006` §5.2.3. The place of the limit (the aftmost trailing edge) has no source.
+The weight of a node (rule 3 with the weight, amendment 2, `node_weights`): the limit is the x
+of the aftmost trailing-edge node minus `free_wake_m`. The weight is 1 at and ahead of the
+limit, falls linearly to 0 over `L = 2 * nu[0] * dt_s` (two wake rows) behind it, and is 0
+farther aft. A node with a weight above 0 is free. Sources of the limit: `godo2023` §2.5.2,
+`willis2006` §5.2.3. The place of the limit (the aftmost trailing edge), the ramp and its length
+have no source.
 
 Rule 9 of amendment 1: no node is free on a step with no forward motion, `nu[0] <= 0`. The
 step does not call `wake_free` then. This rule has no source.
 
 The phase `wake_free` (rule 1, "The step"): after the loads of a step, each free node moves by
-`dt_s` times its velocity, with the geometry, the wake and the circulation of that step
-(`katz1991` Eq. 13.153 and 13.154). One evaluation for each step, at the node (rule 2). The
-start corners move as the other nodes. This is true on the first step in forward motion, a
+its weight times `dt_s` times its velocity, with the geometry, the wake and the circulation of
+that step (`katz1991` Eq. 13.153 and 13.154). One evaluation for each step, at the node (rule
+2). The start corners move as the other nodes. This is true on the first step in forward motion, a
 step that shed no row (rule 6). The circulation of a wake ring does not change. A node that
 is not finite after the move is the fault `WAKE_FAULT` (rule 8).
 """
@@ -96,13 +99,14 @@ def moved_wake(
     strip_line: ArrayLike, rows: ArrayLike, lead: ArrayLike, shift: ArrayLike, free: ArrayLike
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """New `rows` (K, S, 4, 3) and `lead` (S, 2, 3): each corner of a free node (`free` (N,)
-    bool) plus the `shift` (N, 3) of its node (the node list of `wake_nodes`). Each corner of a
-    node that is not free keeps its bits, also a -0.0 (rule 3: "A node that is no longer free
-    keeps its place"; `p + 0.0` would make it +0.0). Corner 0 of row k is node
-    `(k, line[s, 0])`, corner 1 `(k, line[s, 1])`, corner 2 `(k + 1, line[s, 1])`, corner 3
-    `(k + 1, line[s, 0])`; start corner `lead[s, g]` is lead node `line[s, g]`, with
-    `line = strip_line`. So the corners of one node get one displacement (rule 5). Makes new
-    arrays. A `shift` or a `free` whose first size is not N is refused (`InvalidGeometry`)."""
+    bool, `weights > 0`) plus the `shift` (N, 3) of its node (the node list of `wake_nodes`;
+    the caller gives the weighted shift). Each corner of a node that is not free keeps its
+    bits, also a -0.0 (rule 3: "A node that is no longer free keeps its place"; `p + 0.0` would
+    make it +0.0). Corner 0 of row k is node `(k, line[s, 0])`, corner 1 `(k, line[s, 1])`,
+    corner 2 `(k + 1, line[s, 1])`, corner 3 `(k + 1, line[s, 0])`; start corner `lead[s, g]` is
+    lead node `line[s, g]`, with `line = strip_line`. So the corners of one node get one
+    displacement (rule 5). Makes new arrays. A `shift` or a `free` whose first size is not N is
+    refused (`InvalidGeometry`)."""
     line = np.asarray(strip_line, dtype=np.int64)
     wake = np.asarray(rows, dtype=np.float64)
     start = np.asarray(lead, dtype=np.float64)
@@ -225,14 +229,30 @@ def node_velocity(
     return velocity[inverse.reshape(-1)]
 
 
-def free_nodes(points: ArrayLike, te_nodes: ArrayLike, free_wake_m: float) -> NDArray[np.bool_]:
-    """The free nodes (N,) of `points` (N, 3) (rule 3): body x not less than the x of the
-    aftmost trailing-edge node of `te_nodes` (S, 2, 3) minus `free_wake_m` (0, a length in m,
-    or `math.inf`). Sources: `godo2023` §2.5.2, `willis2006` §5.2.3; the place of the limit has
-    no source."""
+def node_weights(
+    points: ArrayLike, te_nodes: ArrayLike, free_wake_m: float, row_m: float
+) -> NDArray[np.float64]:
+    """The weight (N,) of each point of `points` (N, 3) (rule 3 with the weight, amendment 2).
+
+    The limit is `x_lim`: the x of the aftmost trailing-edge node of `te_nodes` (S, 2, 3) minus
+    `free_wake_m` (0, a length in m, or `math.inf`). The ramp has the length `L = 2 * row_m`,
+    two wake rows (`row_m` is `nu[0] * dt_s`). The weight is 1 for `x >= x_lim`, 0 for
+    `x <= x_lim - L`, and `(x - (x_lim - L)) / L` between them. The comparison comes first, so
+    a node at the limit has the weight 1 exactly. With `L` 0 the weight is 1 at and ahead of the
+    limit and 0 behind it. With `math.inf` each weight is 1. Sources of the limit:
+    `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the limit, the ramp and its length
+    have no source."""
     x = np.asarray(points, dtype=np.float64)[:, 0]
     aftmost = float(np.asarray(te_nodes, dtype=np.float64)[..., 0].min())
-    return x >= aftmost - float(free_wake_m)
+    limit = aftmost - float(free_wake_m)
+    length = 2.0 * float(row_m)
+    low = limit - length
+    weight = np.zeros(len(x), dtype=np.float64)
+    ramp = (x > low) & (x < limit)
+    if length > 0.0:
+        weight[ramp] = (x[ramp] - low) / length
+    weight[x >= limit] = 1.0
+    return weight
 
 
 def wake_free(
@@ -244,6 +264,7 @@ def wake_free(
     rows: ArrayLike,
     row_gamma: ArrayLike,
     lead: ArrayLike,
+    row_m: float,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Phase `wake_free` (module docstring): the moved `rows` (K, S, 4, 3) and `lead` (S, 2, 3)
     of a step, in new arrays.
@@ -252,22 +273,25 @@ def wake_free(
     of the step. `wake`: the `StepWake` of the step, with the rings of `rows`; `row_gamma`
     (K, S): their circulation. `lead`: the start corners of the step (`JunctionWake.lead`).
 
-    The nodes are `wake_nodes`, the free nodes `free_nodes` with `settings.free_wake_m` (None:
-    no node is free). The velocity is computed at the free nodes only (`node_velocity`, with
-    `settings.wake_core`); a free node moves by `settings.dt_s` times it (`moved_wake`), and
-    each other node keeps its bits. The values are not checked here: `step` checks that they
-    are finite (rule 8).
+    `row_m` (above 0): `nu[0] * dt_s` of the step, the length of one wake row.
+
+    The nodes are `wake_nodes`, their weights `node_weights` with `settings.free_wake_m` and
+    `row_m` (None: each weight is 0). The velocity is computed at the nodes with a weight above
+    0 only (`node_velocity`, with `settings.wake_core`). Such a node moves by its weight times
+    `settings.dt_s` times the velocity (`moved_wake`); each other node keeps its bits. The
+    values are not checked here: `step` checks that they are finite (rule 8).
     """
     line = layout.strip_line
     points = wake_nodes(line, rows, lead)
     if settings.free_wake_m is None:
-        free = np.zeros(len(points), dtype=np.bool_)
+        weight = np.zeros(len(points), dtype=np.float64)
     else:
-        free = free_nodes(points, geometry.te_nodes, settings.free_wake_m)
+        weight = node_weights(points, geometry.te_nodes, settings.free_wake_m, row_m)
+    free = weight > 0.0
     shift = np.zeros_like(points)
     if np.any(free):
         velocity = node_velocity(points[free], layout, geometry, gamma, wake,
                                  np.asarray(row_gamma, dtype=np.float64).reshape(-1),
                                  settings.wake_core)
-        shift[free] = settings.dt_s * velocity
+        shift[free] = (settings.dt_s * weight[free])[:, None] * velocity
     return moved_wake(line, rows, lead, shift, free)

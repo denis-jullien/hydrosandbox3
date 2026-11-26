@@ -27,9 +27,10 @@ One step has seven phases, in this order (the phase table of `reference/__init__
 7. `wake_free` (`free_wake.wake_free`, design 19.31), only when `FlowSettings.free_wake_m` is
    not None and `nu[0] > 0` (rule 9 of amendment 1: no node is free on a step with no forward
    motion; no source). Then each free wake node of the step (the corners of the wake rows and
-   the start corners `lead`) moves by `dt_s` times the induced velocity at the node of the
-   bound rings, the wake rings and the patch triangles of the step (`katz1991` Eq. 13.153). The
-   state gets the moved rows and start corners; the loads of the step do not change.
+   the start corners `lead`) moves by its weight times `dt_s` times the induced velocity at the
+   node of the bound rings, the wake rings and the patch triangles of the step (`katz1991`
+   Eq. 13.153). The state gets the moved rows and start corners; the loads of the step do not
+   change.
 
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
@@ -171,13 +172,15 @@ class FlowSettings:
       size of its wake element (design 19.15; `kernels.march_wake_core`), the core of the patch
       triangles of a junction (`kernels.patch_core`, design 19.23 rule E) and the `junction_core`
       of the loads (design 19.17, rule C). 0 gives no core.
-    - `free_wake_m`: which wake nodes move with the flow (design 19.31, rule 3). A node is free
-      while its body x is not less than the x of the aftmost trailing-edge node minus
-      `free_wake_m`. None: no node moves (the wake of design 19.25). 0: the nodes at or ahead of
-      the aftmost trailing edge. A length in m: the nodes up to this distance behind it.
-      `math.inf`: each node. On a step with `nu[0] <= 0` no node is free, with each value (rule 9 of
-      amendment 1; no source). Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the
-      limit has no source.
+    - `free_wake_m`: which wake nodes move with the flow (design 19.31, rule 3). A node moves
+      by its weight times the step. The weight is 1 for a node whose body x is not less than the
+      x of the aftmost trailing-edge node minus `free_wake_m`, and falls linearly to 0 over two
+      wake rows (`2 * nu[0] * dt_s`) behind that limit (amendment 2; the ramp has no source).
+      None: no node moves (the wake of design 19.25). 0: the limit is the aftmost trailing
+      edge. A length in m: the limit is this distance behind it. `math.inf`: each weight is 1.
+      On a step with `nu[0] <= 0` no node is free, with each value (rule 9 of amendment 1; no
+      source). Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the limit has no
+      source.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
@@ -686,7 +689,8 @@ def step(
         # A node that overflows is the fault text below, not a NumPy warning.
         with np.errstate(over="ignore", invalid="ignore"):
             rows, lead = wake_free(layout, settings, step_geometry, gamma, wake, phase.rows,
-                                   phase.row_gamma, phase.junction.lead)
+                                   phase.row_gamma, phase.junction.lead,
+                                   float(nu[0]) * settings.dt_s)
         if _not_finite(rows) or _not_finite(lead):
             return StepFault(time_s, (*health, WAKE_FAULT))
 

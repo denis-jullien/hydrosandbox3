@@ -26,7 +26,7 @@ must give the same values.
 |                | record for `assemble`, `right_side` and `loads`                         |
 | `wake_free`    | `free_wake.wake_free` (march, `free_wake_m` not None and `nu[0] > 0`    |
 |                | in `step`: rule 9; design 19.31),                                       |
-|                | with `free_wake.wake_nodes`, `free_wake.free_nodes`,                    |
+|                | with `free_wake.wake_nodes`, `free_wake.node_weights`,                    |
 |                | `free_wake.node_velocity` and `free_wake.moved_wake`. The Warp twin:    |
 |                | `hydrosandbox.solver.device.free.launch_free` (with                     |
 |                | `launch_wake_fault` for the fault of rule 8)                            |

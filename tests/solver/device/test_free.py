@@ -19,7 +19,6 @@ from hydrosandbox.solver.device.free import FreeWake, free_wake, launch_free, la
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.free_wake import (
     bound_node_core,
-    free_nodes,
     node_lines,
     node_velocity,
     node_wake_core,
@@ -173,8 +172,9 @@ def test_the_node_points_are_those_of_the_reference(gpu, name):
         active = free.active.numpy()
         assert not np.any(points[others])
         assert not np.any(active[others])
-        expected = free_nodes(reference, te_nodes, free_wake_m)
         limit = float(te_nodes[..., 0].min()) - free_wake_m
+        # The device has the switch until task 2 of the plan of amendment 2: x not less than the limit.
+        expected = reference[:, 0] >= limit
         far = np.abs(reference[:, 0] - limit) > LIMIT_MARGIN_M
         assert np.array_equal(active[existing][far] == 1, expected[far]), free_wake_m
         assert set(np.unique(active)) <= {0, 1}
@@ -294,7 +294,7 @@ def test_the_moved_corners_are_those_of_the_reference(gpu, name):
     phase, settings = found.case.phase, found.settings
     free_settings = dataclasses.replace(settings, free_wake_m=math.inf)
     rows, lead = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
-                            phase.wake, phase.rows, phase.row_gamma, phase.junction.lead)
+                            phase.wake, phase.rows, phase.row_gamma, phase.junction.lead, 0.0)   # inf: the ramp length is not used
     dt_s = settings.dt_s
     speed = float(np.abs(found.reference_velocity(found.reference_points())).max())
     coordinate = max(float(np.abs(rows).max()) if len(rows) else 0.0, float(np.abs(lead).max()))
