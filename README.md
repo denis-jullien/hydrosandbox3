@@ -245,9 +245,10 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   differ by up to 0.5 deg for one case). From 0.62 to 1.62 semispans the sheet sinks by 9.275
   percent of the semispan for C_L = 1, against 9.798 measured (-5.3 %; band 10 %). The slope of the
   sheet over the tangent of its downwash is 1.032 from 0.5 to 2 chords and 1.011 from 2 to 4 chords
-  behind the trailing edge (band 0.95 to 1.05), and 1.124 in the first half chord (a record). At
-  each node from 0.5 chord it is 1.0775 at 0.54 chord and 1.0521 at 0.79 chord (a strict expected
-  failure, ruling R5). Half the time step changes the height at 3 chords by -2.29 % (a record).
+  behind the trailing edge (band 0.95 to 1.05), and 1.124 in the first half chord (a record; design
+  19.31 states 1.10). At each node from 0.5 chord it is 1.0775 at 0.54 chord and 1.0521 at 0.79
+  chord (a strict expected failure, ruling R5). Half the time step changes the height at 3 chords by
+  -2.29 % (a record).
 - The reference boat at 6 m/s on the GPU engine (`tests/validation/test_free_wake_craft.py`):
   the elevator Fz is 72.959 N with `free_wake_m` 0, 72.820 N with 0.4 and 72.794 N with
   `math.inf`. The spread is 0.23 % of the value at 0, outside the band of 0.1 % of the design
@@ -291,10 +292,16 @@ The limits of the free wake:
   MiniPOC"). It has no accuracy claim until our own CFD validation.
 - The time scheme is of first order: at `dt = c / (4 U)` the sheet is about 5 % too low at 3
   chords.
-- With the default 0 the wake of the aftmost part (the elevator of the boat) does not move: rule
-  3 takes one x, that of the aftmost trailing edge, for the whole craft. On the boat the
-  elevator Fz is then 0.23 % above that with each node free (test 5 asks 0.1 %; a strict
-  expected failure that waits for Denis).
+- With the default 0 the wake of the aftmost part does not move when the trailing edge of that
+  part is at one body x: rule 3 takes one x, that of the aftmost trailing edge, for the whole
+  craft. On the boat each trailing-edge node of the elevator and the rudder is at x = -0.930 m,
+  so their wake does not move, and the elevator Fz is 0.23 % above that with each node free
+  (test 5 asks 0.1 %; a strict expected failure that waits for Denis).
+- A point 1e-8 m from the end of a patch edge with no core gets a very large velocity (75,520 m/s
+  on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe
+  there; the engine copies the patch corners into row 0 of the wake bit for bit.
+- With `wake_core=0` the node velocity of the MiniPOC on the device differs from the reference
+  by 2.72e-5, above the kernel band of 2e-5 (a record; no test on it).
 - A captive case keeps a straight wake for each value of `free_wake_m`. So for a craft with an
   aft foil in the sheet of a front foil a captive result is not the steady state of a march
   (reference boat elevator Fz: 3.9 %). A steady free wake is a later design.
@@ -324,7 +331,13 @@ wake node at or ahead of its aftmost trailing-edge node (a craft with two or mor
 at different x, or a swept trailing edge). A configuration document written before this change
 has no `free_wake_m` and reads as the default 0, the free wake (format 1, no message). Give
 `hs.Lattice(free_wake_m=None)` for the results of before. Each number of record items 1 to 14
-in this README (in the sections above and below) is made with `free_wake_m=None`.
+in this README (in the sections above and below) is made with `free_wake_m=None`. These tests
+also take `free_wake_m=None` (design 19.31, "Results of the run"): the stored cases of design
+19.30 (`tests/solver/device/cases.py`, `runs.PROBE_RUNS`, the stored results of
+`tests/sim/test_engine.py` through `_boat()`, with its tests of a march past 90 degrees and of
+a march that stops on a fault), `tests/solver/test_march_junction.py::
+test_prescribed_fields_list_the_patch_after_the_wake`, and the tests that read record items 1
+to 14 (`tests/validation/test_wake_core.py`, `test_engines.py`).
 
 The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the
 foot of a strut and the junction line of its foil as two lines. When there is a gap between them,

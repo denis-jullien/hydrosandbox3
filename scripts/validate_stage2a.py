@@ -2306,7 +2306,9 @@ def _cost(job: Job) -> float:
     if key[0] == "engines" and key[1] == "march":
         return 100.0  # 200 steps
     if key[0] == "free_wake":
-        return float(key[2]) ** 3  # 4 rings about 60 s, 8 rings about 390 s
+        # 4 rings 75 s and 8 rings 379 s alone; 265 s and 2,707 s in the pool of the full
+        # record (12 processes, task 8 of plan 2026-11-25-free-ring-wake).
+        return float(key[2]) ** 3
     if key[0] == "junction_wake" and key[3] == "march":
         foil, strut, chordwise = (int(value) for value in key[2].split("_"))
         return ((foil + strut) * chordwise / 24.0) ** 2  # 141 steps; 16/8 x 4 gives 16
@@ -4016,9 +4018,11 @@ FREE_PROTOTYPE: dict[str, tuple[str, str]] = {
     "minipoc_elevator": ("-18.30", "-18.32"), "minipoc_sheet": ("-13.1", "+22.2 (-10 to +45)"),
     "heave_2_amplitude": ("132.3", "128.6 (-2.8 %), phase +0.5 deg"),
     "heave_6_roughness": ("3.1", "5.7 (amplitude 122)")}
+FREE_PROTOTYPE_KITEFOIL_MS = 6.0
 """Item 15, page: the values of the prototype in the table "What the prototype measured" of
 design 19.31 (today, free). The prototype freed the nodes for 1.2 m behind each trailing edge
-(not rule 3), and ran the kitefoil at 6 m/s."""
+(not rule 3), and ran the kitefoil at `FREE_PROTOTYPE_KITEFOIL_MS` only: a kitefoil row at
+another speed has no prototype value ("—")."""
 
 
 def _sheet_text(sheet: dict[str, Any]) -> str:
@@ -4064,13 +4068,15 @@ def _free_wake_section(record: dict[str, Any]) -> list[str]:
             continue
         k_none, k_free = pair(speed)
         label = f"Kitefoil {speed.split('_')[1]} m/s, 2 deg"
+        of_prototype = float(speed.split("_")[1]) == FREE_PROTOTYPE_KITEFOIL_MS
         rows += [
             [f"{label}: stabiliser Fz (N)", f"{k_none['fz_n']['stabiliser']:.2f}",
              _change(k_free["fz_n"]["stabiliser"], k_none["fz_n"]["stabiliser"]),
-             *proto["kitefoil_stabiliser"]],
+             *(proto["kitefoil_stabiliser"] if of_prototype else ("—", "—"))],
             [f"{label}: height of the front sheet at the stabiliser (mm)",
              _sheet_text(k_none["sheet"]["stabiliser"]),
-             _sheet_text(k_free["sheet"]["stabiliser"]), *proto["kitefoil_sheet"]]]
+             _sheet_text(k_free["sheet"]["stabiliser"]),
+             *(proto["kitefoil_sheet"] if of_prototype else ("—", "—"))]]
     m_none, m_free = pair("minipoc")
     for side in ("elevator_port", "elevator_stbd"):
         rows += [
@@ -4090,10 +4096,15 @@ def _free_wake_section(record: dict[str, Any]) -> list[str]:
     for amplitude, frequency in settings["heaves"]:
         hertz = f"{frequency:g}"
         none, free = item["heave"][hertz]["none"], item["heave"][hertz][default]
+        phase = f"{free['phase_deg'] - none['phase_deg']:+.2f}"
+        exact = 1.0 / (frequency * craft["boat"]["none"]["dt_s"])
+        if abs(exact - free["period_steps"]) > 1e-6:
+            phase += (f" (not a clean value: {free['period_steps']} steps a period for "
+                      f"{exact:.1f})")
         heave_rows.append([
             f"{amplitude * 1e3:g} mm at {hertz} Hz", f"{none['amplitude_n']:.2f}",
             _change(free["amplitude_n"], none["amplitude_n"]),
-            f"{free['phase_deg'] - none['phase_deg']:+.2f}", f"{none['roughness_n']:.2f}",
+            phase, f"{none['roughness_n']:.2f}",
             f"{free['roughness_n']:.2f}", f"{none['mean_n']:.2f}", f"{free['mean_n']:.2f}",
             _speed_text(free["node_speed_ms"]),
             proto["heave_2_amplitude"][1] if hertz == "2" else proto["heave_6_roughness"][1]])

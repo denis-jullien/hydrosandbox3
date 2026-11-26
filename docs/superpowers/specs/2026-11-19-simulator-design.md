@@ -5182,8 +5182,9 @@ What the run found that this section did not say:
   above the kernel band of 2e-5 (recorded; no test on it; the no-core test of the kernels uses
   `t_ahead_4412`, 2.66e-6).
 - The step time: with the default the MiniPOC step is 3.85 ms after the fault check of the
-  wake became parallel (ruling R8; it was 4.77 ms with one thread). With `inf` the sum of the
-  wake rings at the nodes is most of the 11.05 ms.
+  wake became parallel (ruling R8; it was 4.77 ms with one thread). With `inf` the step is
+  11.05 ms; `launch_free` alone was 5.1 ms in task 5 (3,738 active nodes); the parts of the
+  phase at `inf` are not measured.
 - The identity of a default configuration and the document format 1 are kept (ruling R9): a
   document with no `free_wake_m` reads as the default 0, so the march results of a default
   configuration change with the same identity. This waits for Denis.

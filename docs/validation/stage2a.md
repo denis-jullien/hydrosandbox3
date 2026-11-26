@@ -667,8 +667,8 @@ The boat: the reference boat with the plan of item 14 (dt 5 ms), surge 6 m/s, 30
 | Boat: elevator Fz (N) | 75.77 | 72.96 (-3.71 %) | 75.77 | 72.81 (-3.9 %) |
 | Boat: front foil Fz (N) | -594.89 | -594.76 | -594.90 | -594.77 |
 | Boat, mesh x2: change of the elevator Fz | +1.00 % | -0.12 % | +1.0 % | -0.1 % |
-| Kitefoil 5 m/s, 2 deg: stabiliser Fz (N) | 50.11 | 53.55 (+6.86 %) | 72.20 | 77.03 (+6.7 %) |
-| Kitefoil 5 m/s, 2 deg: height of the front sheet at the stabiliser (mm) | -26.7 (-28.5 to -24.4, 9 lines) | +1.6 (-1.4 to +3.9, 9 lines) | -26.6 | +2.0 |
+| Kitefoil 5 m/s, 2 deg: stabiliser Fz (N) | 50.11 | 53.55 (+6.86 %) | — | — |
+| Kitefoil 5 m/s, 2 deg: height of the front sheet at the stabiliser (mm) | -26.7 (-28.5 to -24.4, 9 lines) | +1.6 (-1.4 to +3.9, 9 lines) | — | — |
 | Kitefoil 6 m/s, 2 deg: stabiliser Fz (N) | 72.20 | 77.11 (+6.80 %) | 72.20 | 77.03 (+6.7 %) |
 | Kitefoil 6 m/s, 2 deg: height of the front sheet at the stabiliser (mm) | -26.6 (-28.4 to -24.3, 9 lines) | +1.9 (-1.5 to +4.7, 9 lines) | -26.6 | +2.0 |
 | MiniPOC 8 m/s, 2 deg: elevator_port Fz (N), not settled (design 19.31) | -18.30 | -18.14 | -18.30 | -18.32 |
@@ -693,7 +693,7 @@ Surge 6 m/s and the heave of the row, 300 steps. The first harmonic of the eleva
 | Heave | Amplitude, None (N) | Amplitude, 0 (N) | Phase (deg) | Roughness, None | Roughness, 0 | Mean, None | Mean, 0 | Largest node speed | Prototype |
 |---|---|---|---|---|---|---|---|---|---|
 | 20 mm at 2 Hz | 132.31 | 128.72 (-2.71 %) | +0.50 | 0.38 | 0.36 | 74.79 | 73.62 | 0.744 | 128.6 (-2.8 %), phase +0.5 deg |
-| 10 mm at 6 Hz | 125.43 | 121.81 (-2.88 %) | +6.36 | 3.13 | 5.62 | 77.05 | 70.63 | 0.934 | 5.7 (amplitude 122) |
+| 10 mm at 6 Hz | 125.43 | 121.81 (-2.88 %) | +6.36 (not a clean value: 33 steps a period for 33.3) | 3.13 | 5.62 | 77.05 | 70.63 | 0.934 | 5.7 (amplitude 122) |
 
 ### 15c. Tests 1 to 3: the lone wing against NACA Reports 651 and 648
 
