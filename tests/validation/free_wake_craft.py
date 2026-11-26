@@ -10,7 +10,6 @@ It is the port of `boat`, `layout` and `scale` of the prototype
 """
 
 import dataclasses
-import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -119,15 +118,3 @@ def scatter(shifts_m: NDArray[np.float64], effects: NDArray[np.float64]
     distance = np.abs(np.asarray(effects) - (slope * shift_mm + intercept))
     return float(slope), float(intercept), float(distance.max())
 
-
-def nu_of(motion: Mapping[Any, float]) -> NDArray[np.float64]:
-    """The body velocities (6,) of a constant `motion` (`hs.flight` quantities)."""
-    from hydrosandbox.case.cases import BODY_VELOCITIES
-
-    return np.array([float(motion.get(q, 0.0)) for q in BODY_VELOCITIES])
-
-
-def incidence_motion(speed_ms: float, incidence_deg: float) -> dict[Any, float]:
-    """A straight run at `speed_ms` with the incidence `incidence_deg` (surge and heave)."""
-    angle = math.radians(incidence_deg)
-    return {FL.surge: speed_ms * math.cos(angle), FL.heave: speed_ms * math.sin(angle)}

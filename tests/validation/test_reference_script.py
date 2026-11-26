@@ -393,6 +393,24 @@ def test_item_14_runs_each_case_on_the_reference_in_a_job():
         "leeway 85 deg no joint angle": 85.0}, abs=0.01)
 
 
+def test_item_15_runs_the_lone_wing_in_jobs_and_the_craft_of_the_tests():
+    # Item 15 (design 19.31): one job for each count of rings of the lone wing (the reference);
+    # the GPU part runs in the process of the record after the jobs. Item 15 imports the wing
+    # and the boat from `tests/validation` (`_validation`), so the values are those of the
+    # functions of the tests.
+    from validation import free_wake_craft, free_wake_wing
+
+    from scripts import validate_stage2a as script
+
+    jobs = {key: (function, args) for key, function, args in script.record_jobs(["free_wake"])}
+    assert jobs == {("free_wake", "wing", "4"): (script.free_wake_wing, (4,)),
+                    ("free_wake", "wing", "8"): (script.free_wake_wing, (8,))}
+    assert script._validation("free_wake_wing") is free_wake_wing
+    assert script._validation("free_wake_craft") is free_wake_craft
+    assert script.FREE_DEFAULT_M == 0.0
+    assert script.FREE_CRAFT["boat"] == ("boat", 6.0, 0.0, 1, 300)
+
+
 def test_the_bands_of_the_page_of_item_14_are_those_of_the_device_package():
     from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
     from scripts import validate_stage2a as script
@@ -402,7 +420,7 @@ def test_the_bands_of_the_page_of_item_14_are_those_of_the_device_package():
 
 
 def test_the_cases_of_item_14_are_those_of_the_device_tests():
-    # The script does not import from `tests`: its craft, marches and captive cases are equal to
+    # Item 14 does not import from `tests`: its craft, marches and captive cases are equal to
     # those of `tests/solver/device/cases.py`, `runs.py` and `test_captive.py` (`CAPTIVE`).
     import numpy as np
     from solver.device.cases import craft

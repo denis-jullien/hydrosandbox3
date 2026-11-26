@@ -10,11 +10,11 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   each case the file holds its settings, the identities of its vessel and mesh plan, the version
   of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
-  1 to 6 and 8 to 14 in `docs/validation/stage2a.json`. The file keeps the items that the run does
+  1 to 6 and 8 to 15 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
-  the record page `docs/validation/stage2a.md` from the file. Item 14 (`engines`) needs a CUDA
-  device: its jobs run the reference engine, and then this process runs the GPU engine and the
-  times (`engines_item`).
+  the record page `docs/validation/stage2a.md` from the file. Items 14 (`engines`) and 15
+  (`free_wake`) need a CUDA device: their jobs run the reference engine, and then this process
+  runs the GPU engine and the times (`engines_item`, `free_wake_item`).
 - `--page`: make the record page again from the record file, and from the step ratios of the
   20 T meshes that item 13f makes again in the script (`_ratio_text`; the file does not hold them).
 
@@ -339,14 +339,15 @@ rule F puts it on the foil). The meshes of `JUNCTION_WAKE_MESHES`: foil strips, 
 chordwise rings of the two parts. Each case: the captive solve (`captive_solve`, the solve of
 `Simulator.captive`) at surge `BOAT_SPEED_MS`, heave `TEE_HEAVE_MS` and the sways 0 and
 `JUNCTION_WAKE_SWAY_MS`, and a march (`Simulator.prescribed`) of `JUNCTION_WAKE_DURATION_S` from
-rest with the same motions (`hs.Lattice(wake_length_m=JUNCTION_WAKE_LENGTH_M)`, dt
-`BOAT_DT_S`), at its last step. "dFz" is the change of the total Fz with the sway. The bands of
-design 19.23 (hard; `JUNCTION_WAKE_BAND_N`, no source): band 1, for each shape the largest minus
-the smallest captive far-field dFz over the four meshes; band 2, for each shape and mesh the
-march-end dFz minus the captive dFz, both from the loads; band 3, for each shape the largest
-minus the smallest march-end dFz over the four meshes. `JUNCTION_WAKE_PROTOTYPE_N`: the captive
-far-field dFz of the prototype of design 19.23 on the four meshes (for the page only; the foot
-snap of the prototype is not that of the code on the cambered foil)."""
+rest with the same motions (`hs.Lattice(wake_length_m=JUNCTION_WAKE_LENGTH_M,
+free_wake_m=FREE_WAKE_M)`, dt `BOAT_DT_S`), at its last step. "dFz" is the change of the total Fz
+with the sway. The bands of design 19.23 (hard; `JUNCTION_WAKE_BAND_N`, no source): band 1, for
+each shape the largest minus the smallest captive far-field dFz over the four meshes; band 2, for
+each shape and mesh the march-end dFz minus the captive dFz, both from the loads; band 3, for
+each shape the largest minus the smallest march-end dFz over the four meshes.
+`JUNCTION_WAKE_PROTOTYPE_N`: the captive far-field dFz of the prototype of design 19.23 on the
+four meshes (for the page only; the foot snap of the prototype is not that of the code on the
+cambered foil)."""
 
 
 def _no_angles(*_: Any) -> dict[Any, Any]:
@@ -481,8 +482,8 @@ ENGINE_BEAM_FLOW = (0.0, BOAT_SPEED_MS, 0.0, 0.0, 0.0, 0.0)
   reference boat with the default plan, the saved MiniPOC, and the T shapes of
   `ENGINE_TEE_SHAPES` (the keywords of `tee`) with no gap at `ENGINE_TEE_MESH` (foil strips,
   strut strips, chordwise rings); `hs.Config(dt_s)` of the mesh plan, `hs.Lattice` with the wake
-  settings of the case. `ENGINE_NO_CORE_RUN` has `wake_core` 0: outside the band by rulings P6
-  and P13 (the reference says that this state is not valid).
+  settings of the case and `free_wake_m=FREE_WAKE_M`. `ENGINE_NO_CORE_RUN` has `wake_core` 0:
+  outside the band by rulings P6 and P13 (the reference says that this state is not valid).
 - `ENGINE_CAPTIVE`: the captive cases of `tests/solver/device/test_captive.py` (`CAPTIVE`;
   band `"run"`), and the cases near and past 90 degrees (band `"limit"`): the boat at
   `BOAT_SPEED_MS` with the leeway (sway to port) and the aft yaw angle of `ENGINE_LIMIT_CASES`
@@ -508,10 +509,59 @@ ENGINE_BEAM_FLOW = (0.0, BOAT_SPEED_MS, 0.0, 0.0, 0.0, 0.0)
   captive solve with 1 run and with 2 runs (the beam flow `ENGINE_BEAM_FLOW` at the level of the
   engine); a build with each engine (`ENGINE_BUILDS` builds after one)."""
 
+FREE_DEFAULT_M = hs.Lattice().free_wake_m
+FREE_WING_CHORDWISE = (4, 8)
+FREE_BOAT_STEPS = 300
+FREE_CRAFT_STEPS = 250
+FREE_KITEFOIL_MS = (5.0, 6.0)
+FREE_MINIPOC_MS = 8.0
+FREE_HEAVES = ((0.02, 2.0), (0.01, 6.0))
+FREE_LIMITS_M = (0.0, 0.4, math.inf)
+FREE_LONG_STEPS = 800
+FREE_TIMING_STEPS = 200
+FREE_TIMING_CRAFT = ("boat", "minipoc")
+FREE_SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "boat": ("front_foil", ("elevator",)), "kitefoil": ("front_wing", ("stabiliser",)),
+    "minipoc": ("front_foil", ("elevator_port", "elevator_stbd"))}
+FREE_CRAFT: dict[str, tuple[str, float, float, int, int]] = {
+    "boat": ("boat", BOAT_SPEED_MS, 0.0, 1, FREE_BOAT_STEPS),
+    "boat_x2": ("boat", BOAT_SPEED_MS, 0.0, 2, FREE_BOAT_STEPS),
+    **{f"kitefoil_{speed:g}": ("kitefoil", speed, 2.0, 1, FREE_CRAFT_STEPS)
+       for speed in FREE_KITEFOIL_MS},
+    "minipoc": ("minipoc", FREE_MINIPOC_MS, 2.0, 1, FREE_CRAFT_STEPS),
+}
+"""Item 15: the free ring wake (design 19.31, "Tests and bands", tests 1 to 3, 5, 6 and the
+records of test 9; plan 2026-11-25-free-ring-wake, task 8). No pass value: the tests of the
+bands are `tests/validation/test_free_wake_wing.py` and `test_free_wake_craft.py`.
+
+- The lone wing of tests 1 to 3 (`tests/validation/free_wake_wing.py`, the reference engine,
+  `free_wake_m=math.inf`) with `FREE_WING_CHORDWISE` rings along the chord: the values of the
+  tests and of their records, in jobs of the pool.
+- The rest runs on the GPU engine (`hs.build`), in this process after the jobs. The table of
+  design 19.31 "What the prototype measured", made again with `free_wake_m` None and with
+  `FREE_DEFAULT_M` (the default of `hs.Lattice`): the craft of `FREE_CRAFT` (the craft, the
+  surge speed, the incidence in deg, the factor of the least strip counts, the steps). The
+  boat is the reference boat with the plan of item 14 (`free_wake_craft.boat`); the kitefoil
+  at 5 m/s is at the top of the speed range of its plan (3 to 5 m/s), 6 m/s is the speed of
+  the prototype; the MiniPOC is at 8 m/s. For each: the Fz of each lifting part (the mean of
+  the last 20 steps), the height of the sheet of the front part below the trailing edge of
+  each aft part of `FREE_SHEETS` (the method of the prototype, `fw.sheet_height`), the largest
+  node speed, and the health lines.
+- The two heave cases of `FREE_HEAVES` (amplitude m, frequency Hz) of the boat at 6 m/s,
+  `FREE_BOAT_STEPS` steps: the first harmonic of the elevator Fz over the last whole periods
+  (the first period out), and the roughness (the RMS of the second difference from step to
+  step; the method of the prototype, `heave_table.py`).
+- Test 5 (`FREE_LIMITS_M`, the mesh x2, `FREE_LONG_STEPS` steps) and test 6 (the side-shift
+  sweep), with the functions of `tests/validation/free_wake_craft.py`.
+- The step time of `FREE_TIMING_CRAFT` with `free_wake_m` None, 0 and `math.inf`: the method of
+  task 6 of the plan (the p50 of the wall time of `FREE_TIMING_STEPS` calls of
+  `DeviceEngine.step` with its read of the output; boat surge 6, sway 0.5, heave 0.2 m/s;
+  MiniPOC 8 m/s at 2 deg). The budget of design 19.1 is 4 ms; not a pass value."""
+
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
                 "craft", "default_wake", "wake_crossing", "spanwise", "layout", "junction",
-                "junction_wake", "engines")
-"""The items of the record, in the order of their numbers (1 to 6, 8 to 14). The cross-check
+                "junction_wake", "engines", "free_wake")
+"""The items of the record, in the order of their numbers (1 to 6, 8 to 15). The cross-check
 (`crosscheck`, item 7) is written by `scripts/crosscheck_ptera.py`."""
 
 
@@ -927,10 +977,10 @@ def _craft_case(
     """Items 6 and 11: the saved craft `vessels/<name>/project` with the strips of each lifting
     part `factor` times finer (`max_ring_aspect` divided and `least_strips` multiplied by
     `factor`), captive at `speed_ms` with heave for an incidence of 2 degrees (density 1025, the
-    default of `hs.Config`; `hs.Lattice(wake_core=wake_core)`): the project, the simulator, the
-    motion, the captive result and the mesh. The mesh of the saved plan (`factor` 1) is
-    `hs.mesh` with the import report (the gates must pass); a finer mesh is `hs.mesh_unchecked`
-    (its gate report has the failed gates)."""
+    default of `hs.Config`; `hs.Lattice(wake_core=wake_core, free_wake_m=FREE_WAKE_M)`): the
+    project, the simulator, the motion, the captive result and the mesh. The mesh of the saved
+    plan (`factor` 1) is `hs.mesh` with the import report (the gates must pass); a finer mesh is
+    `hs.mesh_unchecked` (its gate report has the failed gates)."""
     project = hs.Project.load(ROOT / "vessels" / name / "project")
     plan = project.plan
     for part in project.vessel.lifting_parts():
@@ -1378,8 +1428,8 @@ def junction_wake_mesh_key(foil_strips: int, strut_strips: int, chordwise: int) 
 
 def _wake_tee(shape: str, mesh_key: str) -> tuple[hs.Vessel[TeeParts], hs.Mesh, hs.Config]:
     """Item 13: the T of `shape` (`JUNCTION_WAKE_SHAPES`) with no gap, its mesh of `mesh_key`
-    and its configuration (`hs.Lattice(wake_length_m=JUNCTION_WAKE_LENGTH_M)`, dt
-    `BOAT_DT_S`)."""
+    and its configuration (`hs.Lattice(wake_length_m=JUNCTION_WAKE_LENGTH_M,
+    free_wake_m=FREE_WAKE_M)`, dt `BOAT_DT_S`)."""
     foil_strips, strut_strips, chordwise = (int(value) for value in mesh_key.split("_"))
     vessel, mesh = tee(0.0, foil_strips=foil_strips, strut_strips=strut_strips,
                        chordwise=chordwise, **JUNCTION_WAKE_SHAPES[shape])
@@ -1912,6 +1962,251 @@ def engines_item(reference: dict[str, Any]) -> dict[str, Any]:
     return item
 
 
+def _validation(name: str) -> Any:
+    """Item 15: the module `validation.<name>` of `tests/` (the lone wing and the boat of design
+    19.31; the tests use the same functions)."""
+    import importlib
+
+    folder = str(ROOT / "tests")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    return importlib.import_module(f"validation.{name}")
+
+
+def _free_key(free_wake_m: float | None) -> str:
+    """Item 15: the key of a value of `free_wake_m` in the record ("none", "0", "0.4", "inf")."""
+    return "none" if free_wake_m is None else f"{free_wake_m:g}"
+
+
+def free_wake_wing(chordwise: int) -> dict[str, Any]:
+    """Item 15: the lone wing of tests 1 to 3 with `chordwise` rings along the chord (the
+    reference engine): the lift coefficient, the time of the march, and h / (c C_L) at 3 chords
+    behind the quarter-chord point. With the first count of `FREE_WING_CHORDWISE`, also the
+    values of tests 1 to 3 and of their records, as `test_free_wake_wing.py` computes them."""
+    wing = _validation("free_wake_wing")
+    run = wing.wing_run(chordwise)
+    sheet_x, sheet_h = run.sheet[:, 0], run.sheet[:, 1]
+    values: dict[str, Any] = {
+        "cl": run.cl, "seconds": run.seconds,
+        "h_3_chords": float(np.interp(1.0, sheet_x, sheet_h)) * wing.CHORDS_IN_A_SEMISPAN
+        / run.cl}
+    if chordwise != FREE_WING_CHORDWISE[0]:
+        return values
+
+    def h_percent(x: Any) -> Any:
+        return np.interp(x, sheet_x, sheet_h) / run.cl * 100.0
+
+    peak = dict(zip(run.peak[:, 0].tolist(), run.peak[:, 1].tolist(), strict=True))
+    values["test_1"] = [
+        {"wing": series["wing"], "cl": series["cl"],
+         "points": [[x, measured, peak[x] / run.cl * series["cl"]]
+                    for x, _, measured in series["points"] if 0.6 <= x <= 1.6]}
+        for series in wing.DATA["fig_18"]]
+    values["test_2"] = {"model": float(h_percent(1.62) - h_percent(0.62)),
+                        "measured": wing.sinking(wing.DATA["fig_20"], 1.09, 0.25)}
+    values["intervals"] = {f"{first:g}_{last:g}": list(wing.interval_ratio(run, first, last))
+                           for first, last in ((0.5, 2.0), (2.0, 4.0), (0.0, 0.5), (4.0, 14.5))}
+    xi, ratio = wing.slope_ratio(run)
+    behind = xi >= 0.5
+    middle = (xi >= 1.0) & (xi <= 14.5)
+    outside = behind & (np.abs(ratio - 1.0) > 0.05)
+    values["per_node"] = {
+        "from_half_chord": [float(ratio[behind].min()), float(ratio[behind].max())],
+        "nodes_from_half_chord": int(behind.sum()),
+        "outside": [[float(a), float(b)] for a, b in zip(xi[outside], ratio[outside],
+                                                         strict=True)],
+        "first_half_chord": [[float(a), float(b)] for a, b in zip(xi[~behind], ratio[~behind],
+                                                                  strict=True)],
+        "one_to_14_5": [float(ratio[middle].min()), float(ratio[middle].max())]}
+    at = np.array([0.62, 1.02, 1.62])
+    r648 = np.array(wing.DATA["r648_fig_1"]["points"])
+    values["heights"] = {
+        "x": at.tolist(), "model": h_percent(at).tolist(),
+        "measured": wing.lift_part(wing.DATA["fig_20"], 1.09, 0.25, at).tolist(),
+        "r648_x": (r648[:, 0] / 100.0).tolist(), "r648": r648[:, 1].tolist(),
+        "r648_model": h_percent(r648[:, 0] / 100.0).tolist()}
+    return values
+
+
+def _free_sim(craft: str, strips: int, free_wake_m: float | None) -> tuple[hs.Simulator, float]:
+    """Item 15: the GPU simulator of `craft` ("boat", "kitefoil", "minipoc") with `strips` times
+    the least strip counts (the boat only), `hs.Config` with the time step of the plan and
+    `hs.Lattice(free_wake_m=free_wake_m)`, and the time step."""
+    if craft == "boat":
+        vessel, mesh = _validation("free_wake_craft").boat(strips=strips)
+    elif craft == "kitefoil":
+        project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
+        vessel, mesh = project.vessel, hs.mesh(project.vessel, project.plan,
+                                               import_report=project.import_report)
+    else:
+        vessel, mesh = _engine_craft(craft)
+    config = hs.Config(dt_s=mesh.plan.dt_s, model=hs.Lattice(free_wake_m=free_wake_m))
+    return hs.build(vessel, mesh, config), mesh.plan.dt_s
+
+
+def _free_march(sim: hs.Simulator, nus: np.ndarray
+                ) -> tuple[np.ndarray, list[str], list[float], Any]:
+    """Item 15: a march of the `DeviceEngine` of `sim` with the body velocities `nus` (K, 6) and
+    no angle: the part wrenches (K, parts, 6), the health lines, the largest speed of a free
+    node at each step (none with `free_wake_m` None: the speed of the wake rings, the patch
+    triangles and the bound rings at the active nodes, `FreeWake.velocity` plus
+    `bound_velocity`), and the fields of the state after the march."""
+    engine = _device_engine(sim)
+    free = engine._free
+    state = engine.new_state()
+    wrench, lines, speeds = [], set(), []
+    for n, nu in enumerate(nus):
+        out = engine.step(state, nu, {})
+        if not hasattr(out, "part_wrench"):
+            raise RuntimeError(f"step {n} has a fault: {out.health}")
+        wrench.append(out.part_wrench)
+        lines.update(out.health)
+        if free is not None:
+            active = free.active.numpy().astype(bool)
+            velocity = (free.velocity.numpy() + free.bound_velocity.numpy())[active]
+            speeds.append(float(np.linalg.norm(velocity, axis=1).max()) if len(velocity)
+                          else 0.0)
+    return np.array(wrench), sorted(lines), speeds, engine.fields(state)
+
+
+def _sheet(lay: Layout, wake_corners: np.ndarray, source: str, at: str) -> dict[str, Any]:
+    """Item 15: the height (mm, positive down) of the wake sheet of the part `source` at the
+    mean x of the trailing-edge nodes of the part `at`, below their mean z: the method of the
+    prototype (`fw.sheet_height`). For each strip of `source`, the line of corner 0 of its
+    wake rings (the newest row first) at that x, by linear interpolation in x; the mean, the
+    smallest and the largest of the strips inside the y range of the trailing edge of `at`."""
+    names = list(lay.part_names)
+    source_strips = lay.strip_part == names.index(source)
+    te = lay.te_nodes[lay.strip_part == names.index(at)].reshape(-1, 3)
+    x_at, z_at = float(te[:, 0].mean()), float(te[:, 2].mean())
+    rows = wake_corners.reshape(-1, len(lay.strip_part), 4, 3)[:, source_strips, 0]
+    ys, dz = [], []
+    for strip in range(rows.shape[1]):
+        x, y, z = rows[:, strip, 0], rows[:, strip, 1], rows[:, strip, 2]
+        order = np.argsort(x)
+        if x.min() <= x_at <= x.max():
+            ys.append(float(np.interp(x_at, x[order], y[order])))
+            dz.append(float(np.interp(x_at, x[order], z[order])) - z_at)
+    y_at, dz_at = np.array(ys), np.array(dz) * 1e3
+    inside = (y_at >= te[:, 1].min()) & (y_at <= te[:, 1].max())
+    if not inside.any():
+        raise RuntimeError(f"no line of the sheet of {source} at the trailing edge of {at}")
+    return {"mean_mm": float(dz_at[inside].mean()), "min_mm": float(dz_at[inside].min()),
+            "max_mm": float(dz_at[inside].max()), "lines": int(inside.sum())}
+
+
+def _free_craft_case(name: str, free_wake_m: float | None) -> dict[str, Any]:
+    """Item 15: the case `name` of `FREE_CRAFT` with `free_wake_m`."""
+    craft, speed, incidence_deg, strips, steps = FREE_CRAFT[name]
+    sim, dt_s = _free_sim(craft, strips, free_wake_m)
+    angle = math.radians(incidence_deg)
+    nu = np.array([speed * math.cos(angle), 0.0, speed * math.sin(angle), 0.0, 0.0, 0.0])
+    wrench, lines, speeds, fields = _free_march(sim, np.tile(nu, (steps, 1)))
+    lay = sim.layout
+    mean = wrench[-20:].mean(axis=0)
+    source, aft = FREE_SHEETS[craft]
+    return {"fz_n": {part: float(mean[i, 2]) for i, part in enumerate(lay.part_names)},
+            "sheet": {part: _sheet(lay, fields.wake_corners, source, part) for part in aft},
+            "node_speed_ms": max(speeds) if speeds else None,
+            "node_speed_last_ms": speeds[-1] if speeds else None,
+            "health": lines, "steps": len(wrench), "dt_s": dt_s, "rings": len(lay.ring_part)}
+
+
+def _free_heave(amplitude_m: float, hertz: float, free_wake_m: float | None) -> dict[str, Any]:
+    """Item 15: the boat at 6 m/s in the heave `amplitude_m sin(2 pi hertz t)` (a heave velocity
+    `amplitude_m 2 pi hertz cos(2 pi hertz t)`, t = n dt) for `FREE_BOAT_STEPS` steps: the mean,
+    the amplitude and the phase of the first harmonic of the elevator Fz over the last whole
+    periods (`round(1 / (hertz dt))` steps; the first period out), and its roughness."""
+    sim, dt_s = _free_sim("boat", 1, free_wake_m)
+    omega = 2.0 * math.pi * hertz
+    nus = np.array([[BOAT_SPEED_MS, 0.0, amplitude_m * omega * math.cos(omega * n * dt_s), 0.0,
+                     0.0, 0.0] for n in range(FREE_BOAT_STEPS)])
+    wrench, lines, speeds, _ = _free_march(sim, nus)
+    elevator = wrench[:, sim.layout.part_names.index("elevator"), 2]
+    period = round(1.0 / hertz / dt_s)
+    count = (len(elevator) // period - 1) * period
+    values = elevator[-count:]
+    time_s = np.arange(len(elevator))[-count:] * dt_s
+    first = 2.0 * np.mean(values * np.exp(-2j * np.pi * hertz * time_s))
+    return {"mean_n": float(values.mean()), "amplitude_n": float(abs(first)),
+            "phase_deg": math.degrees(cmath.phase(first)),
+            "roughness_n": float(np.sqrt(np.mean(np.diff(values, 2) ** 2))),
+            "period_steps": period, "steps_used": count,
+            "node_speed_ms": max(speeds) if speeds else None, "health": lines}
+
+
+def _free_step_time(craft: str, free_wake_m: float | None) -> dict[str, Any]:
+    """Item 15: the step time of `craft` with `free_wake_m` (the method of task 6)."""
+    sim, _ = _free_sim(craft, 1, free_wake_m)
+    engine = _device_engine(sim)
+    motion = (_TEE_MOTION if craft == "boat" else _MINIPOC_MOTION)
+    nu = np.array([float(motion.get(q, 0.0)) for q in BODY_VELOCITIES])
+    state, times = engine.new_state(), []
+    for n in range(FREE_TIMING_STEPS):
+        start = time.perf_counter()
+        out = engine.step(state, nu, {})
+        times.append(time.perf_counter() - start)
+        if not hasattr(out, "part_wrench"):
+            raise RuntimeError(f"step {n} of {craft} has a fault: {out.health}")
+    steps_ms = np.array(times) * 1e3
+    return {"p50_ms": float(np.percentile(steps_ms, 50)),
+            "p90_ms": float(np.percentile(steps_ms, 90)), "capacity": engine.capacity,
+            "live_rows": int(engine.state_values(state)["wake_live"][0])}
+
+
+def free_wake_settings() -> dict[str, Any]:
+    """Item 15: the settings of the item (the constants of item 15)."""
+    return {"default_m": FREE_DEFAULT_M, "wing_chordwise": list(FREE_WING_CHORDWISE),
+            "craft": {name: list(case) for name, case in FREE_CRAFT.items()},
+            "sheets": {craft: [source, list(aft)] for craft, (source, aft)
+                       in FREE_SHEETS.items()},
+            "heaves": [list(heave) for heave in FREE_HEAVES],
+            "limits_m": [_free_key(m) for m in FREE_LIMITS_M], "long_steps": FREE_LONG_STEPS,
+            "timing_steps": FREE_TIMING_STEPS, "timing_craft": list(FREE_TIMING_CRAFT)}
+
+
+def free_wake_item(jobs: dict[str, Any]) -> dict[str, Any]:
+    """Item 15 from `jobs`, the values of the jobs of the lone wing: the cases on the GPU engine
+    (`FREE_CRAFT`, `FREE_HEAVES`, tests 5 and 6, the step times). It runs in one process after
+    the jobs, as `engines_item`."""
+    import warp as wp
+
+    craft = _validation("free_wake_craft")
+    item: dict[str, Any] = {"settings": free_wake_settings(), "wing": jobs["wing"],
+                            "craft": {}, "heave": {}}
+    for name in FREE_CRAFT:
+        item["craft"][name] = {_free_key(m): _free_craft_case(name, m)
+                               for m in (None, FREE_DEFAULT_M)}
+        print(f"free_wake/craft/{name}: done", flush=True)
+    for amplitude, hertz in FREE_HEAVES:
+        item["heave"][f"{hertz:g}"] = {_free_key(m): _free_heave(amplitude, hertz, m)
+                                       for m in (None, FREE_DEFAULT_M)}
+    straight = craft.STRAIGHT
+    item["test_5"] = {
+        "elevator_fz_n": {_free_key(m): float(craft.settled(craft.sim_of(m), straight,
+                                                             FREE_BOAT_STEPS)[craft.ELEVATOR, 2])
+                          for m in FREE_LIMITS_M},
+        "mesh_x2_fz_n": float(craft.settled(craft.sim_of(strips=2), straight,
+                                            FREE_BOAT_STEPS)[craft.ELEVATOR, 2])}
+    long = craft.sim_of().prescribed(hs.Prescribed(
+        straight, duration_s=(FREE_LONG_STEPS - 1) * craft.DT_S))
+    last = craft.elevator_fz(long)[-100:]
+    item["test_5"]["long"] = {"steps": len(long.time_s) if long.time_s is not None else 0,
+                              "trend_n": craft.drift(last), "last_fz_n": float(last[-1]),
+                              "health": list(long.health)}
+    shifts = np.array(craft.SIDE_SHIFTS_M)
+    effects = np.array([craft.sway_effect(dy) for dy in shifts])
+    slope, intercept, largest = craft.scatter(shifts, effects)
+    item["test_6"] = {"shifts_m": shifts.tolist(), "effects_n": effects.tolist(),
+                      "slope_n_mm": slope, "intercept_n": intercept, "largest_n": largest}
+    print("free_wake: tests 5 and 6 done", flush=True)
+    item["timing"] = {"gpu_before": _gpu_state(), "warp": wp.config.version, "step": {
+        name: {_free_key(m): _free_step_time(name, m) for m in (None, 0.0, math.inf)}
+        for name in FREE_TIMING_CRAFT}}
+    item["timing"]["gpu_after"] = _gpu_state()
+    return item
+
+
 type Job = tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
 
 
@@ -1993,6 +2288,10 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
                  for name in ENGINE_MARCHES]
         jobs += [(("engines", "captive", name), engine_values, ("captive", name, "reference"))
                  for name in ENGINE_CAPTIVE]
+    if "free_wake" in items:
+        # The lone wing only; `run_record` makes the rest of the item (`free_wake_item`).
+        jobs += [(("free_wake", "wing", str(n)), free_wake_wing, (n,))
+                 for n in FREE_WING_CHORDWISE]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -2006,6 +2305,8 @@ def _cost(job: Job) -> float:
         return 64.0  # 301 steps of the reference boat
     if key[0] == "engines" and key[1] == "march":
         return 100.0  # 200 steps
+    if key[0] == "free_wake":
+        return float(key[2]) ** 3  # 4 rings about 60 s, 8 rings about 390 s
     if key[0] == "junction_wake" and key[3] == "march":
         foil, strut, chordwise = (int(value) for value in key[2].split("_"))
         return ((foil + strut) * chordwise / 24.0) ** 2  # 141 steps; 16/8 x 4 gives 16
@@ -2101,6 +2402,15 @@ def run_record(items: Sequence[str], workers: int) -> list[str]:
             print(f"engines/warp: FAILED: {type(error).__name__}: {error}", flush=True)
             traceback.print_exception(error)
             del made["engines"]
+    if "free_wake" in made:
+        # Item 15 on the GPU, in this process, after the jobs (`free_wake_item`).
+        try:
+            made["free_wake"] = free_wake_item(made["free_wake"])
+        except Exception as error:  # noqa: BLE001 - each failed case is named at the end
+            failed.append("free_wake/warp")
+            print(f"free_wake/warp: FAILED: {type(error).__name__}: {error}", flush=True)
+            traceback.print_exception(error)
+            del made["free_wake"]
     for values in made.get("craft", {}).values():
         values["step_time_conditions"] = {
             "workers": workers, "items_of_the_run": list(items),
@@ -3699,6 +4009,258 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
     return lines
 
 
+FREE_PROTOTYPE: dict[str, tuple[str, str]] = {
+    "boat_sheet": ("0.6", "28.7"), "boat_elevator": ("75.77", "72.81 (-3.9 %)"),
+    "boat_front": ("-594.90", "-594.77"), "boat_x2": ("+1.0 %", "-0.1 %"),
+    "kitefoil_stabiliser": ("72.20", "77.03 (+6.7 %)"), "kitefoil_sheet": ("-26.6", "+2.0"),
+    "minipoc_elevator": ("-18.30", "-18.32"), "minipoc_sheet": ("-13.1", "+22.2 (-10 to +45)"),
+    "heave_2_amplitude": ("132.3", "128.6 (-2.8 %), phase +0.5 deg"),
+    "heave_6_roughness": ("3.1", "5.7 (amplitude 122)")}
+"""Item 15, page: the values of the prototype in the table "What the prototype measured" of
+design 19.31 (today, free). The prototype freed the nodes for 1.2 m behind each trailing edge
+(not rule 3), and ran the kitefoil at 6 m/s."""
+
+
+def _sheet_text(sheet: dict[str, Any]) -> str:
+    return (f"{sheet['mean_mm']:+.1f} ({sheet['min_mm']:+.1f} to {sheet['max_mm']:+.1f}, "
+            f"{sheet['lines']} lines)")
+
+
+def _change(new: float, old: float) -> str:
+    return f"{new:.2f} ({_pct(new / old - 1.0)})"
+
+
+def _speed_text(value: float | None) -> str:
+    return "no free node" if value is None else f"{value:.3f}"
+
+
+def _free_wake_section(record: dict[str, Any]) -> list[str]:
+    item = record["free_wake"]
+    settings, craft, wing = item["settings"], item["craft"], item["wing"]
+    default = _free_key(settings["default_m"])
+    proto = FREE_PROTOTYPE
+
+    def pair(name: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        return craft[name]["none"], craft[name][default]
+
+    boat_none, boat_free = pair("boat")
+    x2_none, x2_free = pair("boat_x2")
+    rows = [
+        ["Boat 6 m/s: height of the front sheet below the elevator (mm)",
+         _sheet_text(boat_none["sheet"]["elevator"]), _sheet_text(boat_free["sheet"]["elevator"]),
+         *proto["boat_sheet"]],
+        ["Boat: elevator Fz (N)", f"{boat_none['fz_n']['elevator']:.2f}",
+         _change(boat_free["fz_n"]["elevator"], boat_none["fz_n"]["elevator"]),
+         *proto["boat_elevator"]],
+        ["Boat: front foil Fz (N)", f"{boat_none['fz_n']['front_foil']:.2f}",
+         f"{boat_free['fz_n']['front_foil']:.2f}", *proto["boat_front"]],
+        ["Boat, mesh x2: change of the elevator Fz",
+         _pct(x2_none["fz_n"]["elevator"] / boat_none["fz_n"]["elevator"] - 1.0),
+         _pct(x2_free["fz_n"]["elevator"] / boat_free["fz_n"]["elevator"] - 1.0),
+         *proto["boat_x2"]],
+    ]
+    for speed in settings["craft"]:
+        if not speed.startswith("kitefoil_"):
+            continue
+        k_none, k_free = pair(speed)
+        label = f"Kitefoil {speed.split('_')[1]} m/s, 2 deg"
+        rows += [
+            [f"{label}: stabiliser Fz (N)", f"{k_none['fz_n']['stabiliser']:.2f}",
+             _change(k_free["fz_n"]["stabiliser"], k_none["fz_n"]["stabiliser"]),
+             *proto["kitefoil_stabiliser"]],
+            [f"{label}: height of the front sheet at the stabiliser (mm)",
+             _sheet_text(k_none["sheet"]["stabiliser"]),
+             _sheet_text(k_free["sheet"]["stabiliser"]), *proto["kitefoil_sheet"]]]
+    m_none, m_free = pair("minipoc")
+    for side in ("elevator_port", "elevator_stbd"):
+        rows += [
+            [f"MiniPOC 8 m/s, 2 deg: {side} Fz (N), not settled (design 19.31)",
+             f"{m_none['fz_n'][side]:.2f}", f"{m_free['fz_n'][side]:.2f}",
+             *proto["minipoc_elevator"]],
+            [f"MiniPOC: height of the front sheet at {side} (mm)",
+             _sheet_text(m_none["sheet"][side]), _sheet_text(m_free["sheet"][side]),
+             *proto["minipoc_sheet"]]]
+    speed_rows = [[name, str(craft[name][default]["steps"]),
+                   _speed_text(craft[name][default]["node_speed_ms"]),
+                   _speed_text(craft[name][default]["node_speed_last_ms"]),
+                   _lines_cell(craft[name][default]["health"]),
+                   _lines_cell(craft[name]["none"]["health"])]
+                  for name in settings["craft"]]
+    heave_rows = []
+    for amplitude, frequency in settings["heaves"]:
+        hertz = f"{frequency:g}"
+        none, free = item["heave"][hertz]["none"], item["heave"][hertz][default]
+        heave_rows.append([
+            f"{amplitude * 1e3:g} mm at {hertz} Hz", f"{none['amplitude_n']:.2f}",
+            _change(free["amplitude_n"], none["amplitude_n"]),
+            f"{free['phase_deg'] - none['phase_deg']:+.2f}", f"{none['roughness_n']:.2f}",
+            f"{free['roughness_n']:.2f}", f"{none['mean_n']:.2f}", f"{free['mean_n']:.2f}",
+            _speed_text(free["node_speed_ms"]),
+            proto["heave_2_amplitude"][1] if hertz == "2" else proto["heave_6_roughness"][1]])
+    lines = [
+        "## 15. The free ring wake",
+        "",
+        ("Design 19.31 (plan 2026-11-25-free-ring-wake, task 8). Records with no pass value: "
+         "the tests of the bands are `tests/validation/test_free_wake_wing.py` (tests 1 to 3) "
+         "and `tests/validation/test_free_wake_craft.py` (tests 5 and 6); this item gives their "
+         "values again. The GPU engine (`hs.build`) with `hs.Lattice(free_wake_m=None)` (no node "
+         f"moves, the wake of design 19.25) and with `free_wake_m={settings['default_m']:g}` "
+         "(the default: a node is free while its body x is not less than that of the aftmost "
+         "trailing-edge node, rule 3). The prototype freed the nodes for 1.2 m behind each "
+         "trailing edge; its values are those of the table \"What the prototype measured\" of "
+         "19.31. Items 1 to 14 are made with `free_wake_m=None`."),
+        "",
+        "### 15a. The table of the prototype, made again",
+        "",
+        ("The boat: the reference boat with the plan of item 14 (dt 5 ms), surge 6 m/s, "
+         f"{settings['craft']['boat'][4]} steps; mesh x2: twice the least strip count of each "
+         "lifting part. The kitefoil and the MiniPOC: the saved projects with the incidence of "
+         f"2 deg, {settings['craft']['minipoc'][4]} steps; the speed range of the plan of the "
+         "kitefoil is 3 to 5 m/s, so 5 m/s is the case of this record and 6 m/s (the speed of "
+         "the prototype) is for the comparison only (the simulator gives no line at 6 m/s). "
+         "Fz: the mean of the last 20 steps. The height of the sheet: the corner line of each "
+         "strip of the front part at the mean x of the trailing edge of the aft part, below "
+         "the mean z of that trailing edge (positive: the sheet is below), the mean over the "
+         "strips inside the span of the aft part (the smallest and the largest in brackets)."),
+        "",
+        *_table(("Case", "free_wake_m None", f"free_wake_m {settings['default_m']:g}",
+                 "Prototype, today", "Prototype, free"), rows),
+        "",
+        ("The largest node speed (m/s) with the default: the largest speed of a free node over "
+         "all steps, and at the last step (design 19.31, test 9), and the health lines of the "
+         "march:"),
+        "",
+        *_table(("Case", "Steps", "Largest node speed", "At the last step",
+                 f"Health ({default})", "Health (None)"), speed_rows),
+        "",
+        "### 15b. The boat in heave",
+        "",
+        ("Surge 6 m/s and the heave of the row, "
+         f"{settings['craft']['boat'][4]} steps. The first harmonic of the elevator Fz over the "
+         "last whole periods (the first period out); the roughness is the RMS of the second "
+         "difference of the elevator Fz from step to step (N). Phase: the free wake minus "
+         "None. Prototype: the free value of the table of 19.31."),
+        "",
+        *_table(("Heave", "Amplitude, None (N)", f"Amplitude, {default} (N)", "Phase (deg)",
+                 "Roughness, None", f"Roughness, {default}", "Mean, None", f"Mean, {default}",
+                 "Largest node speed", "Prototype"), heave_rows),
+        "",
+    ]
+    return lines + _free_wing_lines(wing) + _free_boat_lines(item, default)
+
+
+def _free_wing_lines(wing: dict[str, Any]) -> list[str]:
+    """Item 15, page: tests 1 to 3 of design 19.31 on the lone wing."""
+    coarse, fine = wing["4"], wing["8"]
+    test_1 = []
+    worst = 0.0
+    for series in coarse["test_1"]:
+        differences = [model - measured for _, measured, model in series["points"]]
+        largest = max(abs(value) for value in differences)
+        worst = max(worst, largest)
+        test_1.append([series["wing"].split(",")[0], f"{series['cl']:.2f}",
+                       ", ".join(f"{x:g}: {value:+.3f}" for (x, _, _), value
+                                 in zip(series["points"], differences, strict=True)),
+                       f"{largest:.3f}"])
+    test_2, intervals, per_node = coarse["test_2"], coarse["intervals"], coarse["per_node"]
+    heights = coarse["heights"]
+    first = ", ".join(f"{ratio:.4f} at xi {xi:.3f}" for xi, ratio in per_node["first_half_chord"])
+    outside = per_node["outside"]
+    near = [pair for pair in outside if pair[0] < 1.0]
+    far = [pair for pair in outside if pair[0] >= 1.0]
+    far_text = (f"; and {len(far)} nodes from xi {far[0][0]:.3f} c to the cut at 20 c (up to "
+                f"{max(ratio for _, ratio in far):.4f})." if far else ".")
+    return [
+        "### 15c. Tests 1 to 3: the lone wing against NACA Reports 651 and 648",
+        "",
+        ("The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, "
+         "10 deg, `free_wake_m=math.inf`, the reference engine). The values for another lift "
+         f"coefficient are in proportion. C_L {coarse['cl']:.5f}; march {coarse['seconds']:.0f} "
+         "s. Test 1: the model at each x of R651 Fig. 18 minus the measured largest downwash "
+         "(deg), band 0.5 deg:"),
+        "",
+        *_table(("Wing", "C_L", "Model minus measured at x (semispans)", "Largest"), test_1),
+        "",
+        f"- Test 1: largest {worst:.3f} deg (band 0.5 deg; prototype 0.47 between stations).",
+        (f"- Test 2: the sheet sinks from x 0.62 to 1.62 by {test_2['model']:.3f} % of the "
+         f"semispan for C_L 1 against {test_2['measured']:.3f} measured (R651 Fig. 20, C_L 1.09 "
+         f"minus 0.25), ratio {test_2['model'] / test_2['measured']:.4f} (band 0.90 to 1.10; "
+         "prototype 9.3)."),
+        (f"- Test 3a: the interval ratio (h(b) - h(a)) over the integral of tan(downwash) is "
+         f"{intervals['0.5_2'][0]:.4f} on 0.5 to 2 chords behind the trailing edge and "
+         f"{intervals['2_4'][0]:.4f} on 2 to 4 chords (band 0.95 to 1.05; prototype 1.03, "
+         "1.01)."),
+        (f"- Test 3b (strict expected failure, ruling R5): the ratio at each node from 0.5 chord "
+         f"is {per_node['from_half_chord'][0]:.4f} to {per_node['from_half_chord'][1]:.4f} "
+         f"({per_node['nodes_from_half_chord']} nodes); outside 0.95 to 1.05 near the wing: "
+         + ", ".join(f"{ratio:.4f} at xi {xi:.3f} c" for xi, ratio in near) + far_text),
+        (f"- Record: the ratio in the first half chord, interval {intervals['0_0.5'][0]:.4f} "
+         f"(design 1.10), per node {first}; interval 4 to 14.5 chords "
+         f"{intervals['4_14.5'][0]:.4f}; per node from 1.0 to 14.5 chords "
+         f"{per_node['one_to_14_5'][0]:.4f} to {per_node['one_to_14_5'][1]:.4f}."),
+        ("- Record: h of the model sheet minus the measured wake centre for C_L 1 (percent of "
+         "the semispan) at x " + ", ".join(
+             f"{x:.2f}: {model - measured:+.2f}" for x, model, measured
+             in zip(heights["x"], heights["model"], heights["measured"], strict=True))
+         + "; against R648 Fig. 1 (model, R648) at x " + ", ".join(
+             f"{x:.3f}: {model:.2f} ({value:.1f})" for x, model, value
+             in zip(heights["r648_x"], heights["r648_model"], heights["r648"], strict=True))
+         + "."),
+        (f"- Record: h / (c C_L) at 3 chords behind the quarter-chord point "
+         f"{coarse['h_3_chords']:.4f} (dt c / (4 U)), {fine['h_3_chords']:.4f} with 8 rings "
+         f"(dt c / (8 U)), change {_pct(fine['h_3_chords'] / coarse['h_3_chords'] - 1.0)} "
+         f"(prototype 2.3 %); C_L with 8 rings {fine['cl']:.5f}; march {fine['seconds']:.0f} s."),
+        "",
+    ]
+
+
+def _free_boat_lines(item: dict[str, Any], default: str) -> list[str]:
+    """Item 15, page: tests 5 and 6 and the step times."""
+    test_5, test_6, timing = item["test_5"], item["test_6"], item["timing"]
+    fz = test_5["elevator_fz_n"]
+    spread = max(fz.values()) - min(fz.values())
+    long = test_5["long"]
+    step_rows = [[craft, *(f"{timing['step'][craft][key]['p50_ms']:.2f}"
+                          for key in ("none", "0", "inf")),
+                  str(timing["step"][craft]["0"]["capacity"]),
+                  str(timing["step"][craft]["0"]["live_rows"])]
+                 for craft in timing["step"]]
+    return [
+        "### 15d. Tests 5 and 6: the reference boat",
+        "",
+        ("- Test 5, the free limit: elevator Fz " + ", ".join(
+            f"{value:.3f} N with {key}" for key, value in fz.items())
+         + f"; the largest minus the smallest is {spread:.3f} N, "
+         f"{100.0 * spread / abs(fz['0']):.2f} % of the value at 0 (band 0.1 %; prototype "
+         "0.03 % with its form of the limit)."),
+        (f"- Test 5, mesh x2: elevator Fz {test_5['mesh_x2_fz_n']:.3f} N against {fz['0']:.3f} "
+         f"N, {_pct(test_5['mesh_x2_fz_n'] / fz['0'] - 1.0)} (band 0.5 %; prototype -0.1 %)."),
+        (f"- Test 5, {long['steps']} steps: the change of the least-squares line of the "
+         f"elevator Fz in the last 100 steps is {long['trend_n']:+.6f} N (limit 0.01 N, a number "
+         "of the plan with no source; prototype 0.0000 N); health lines: "
+         f"{_lines_cell(long['health'])}."),
+        ("- Test 6: sway 0.5 m/s, the elevator and the rudder moved -60 to +60 mm: the sway "
+         "effect (N) " + ", ".join(
+             f"{dy * 1e3:+.0f} mm {effect:.3f}" for dy, effect
+             in zip(test_6["shifts_m"], test_6["effects_n"], strict=True))
+         + f"; line {test_6['slope_n_mm']:.4f} N/mm; the largest distance from the line "
+         f"{test_6['largest_n']:.3f} N (band 2 N; prototype 1.2 N, 0.13 N/mm)."),
+        "",
+        "### 15e. The step time on the GPU",
+        "",
+        ("The method of task 6 of the plan: the p50 of the wall time of "
+         f"{item['settings']['timing_steps']} calls of `DeviceEngine.step` with its read of the "
+         "output (ms); boat surge 6, sway 0.5, heave 0.2 m/s; MiniPOC 8 m/s at 2 deg. The "
+         "budget of design 19.1 is 4 ms (not a pass value). A state of the machine: Warp "
+         f"{timing['warp']}; before the times `nvidia-smi` gave {timing['gpu_before']}, after "
+         f"them {timing['gpu_after']}."),
+        "",
+        *_table(("Craft", "free_wake_m None", "0", "inf", "Wake rows", "Live rows at the end"),
+                step_rows),
+        "",
+    ]
+
+
 def _working_resolution(record: dict[str, Any]) -> list[str]:
     """The paragraph on the measured error of 2, 3 and 4 chordwise rings (no judgement)."""
 
@@ -3791,14 +4353,15 @@ def page(record: dict[str, Any]) -> str:
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6 and 8 to 14; `pixi run -e crosscheck crosscheck-ptera`, "
+        "validate-2a`, items 1 to 6 and 8 to 15; `pixi run -e crosscheck crosscheck-ptera`, "
         "item 7). Do not edit this file; `tests/validation/test_record_page.py` checks that it "
         "is current."),
         "",
         ("Fields of the record file that measure the machine, not the solver: `step_time_s` "
         "and `step_time_conditions` of item 6 (a wall time, the worker count and the load "
-        "average at the start of the run), and `timing` of item 14 (the times on the GPU and "
-        "the state of the GPU). A second run gives other values for these fields."),
+        "average at the start of the run), `timing` of items 14 and 15 (the times on the GPU "
+        "and the state of the GPU), and `seconds` of the wing of item 15 (the time of a march). "
+        "A second run gives other values for these fields."),
         "",
         ("Values declared, no band (design 19.2 and 19.7, \"Records with no band\"). "
         f"hydrosandbox {record.get('version', '?')}. Unless a section says otherwise: 6 m/s, "
@@ -3817,7 +4380,8 @@ def page(record: dict[str, Any]) -> str:
                           ("spanwise", _spanwise_section), ("layout", _layout_section),
                           ("junction", _junction_section),
                           ("junction_wake", _junction_wake_section),
-                          ("engines", _engines_section)):
+                          ("engines", _engines_section),
+                          ("free_wake", _free_wake_section)):
         if item in record:
             lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:
