@@ -144,9 +144,9 @@ part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two
   design 19.28.
 
 A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image; p50 of 200
-steps, record item 15e) takes 1.38 ms for the boat (surge 6, sway 0.5, heave 0.2 m/s) and
-2.34 ms for the MiniPOC (8 m/s at 2 deg) with `free_wake_m=None`, 1.94 ms and 3.84 ms with the
-default free wake, and 3.72 ms and 11.00 ms with `math.inf` (the free wake, below). Record item
+steps, record item 15e) takes 1.41 ms for the boat (surge 6, sway 0.5, heave 0.2 m/s) and
+2.38 ms for the MiniPOC (8 m/s at 2 deg) with `free_wake_m=None`, 1.98 ms and 3.90 ms with the
+default free wake, and 3.77 ms and 11.26 ms with `math.inf` (the free wake, below). Record item
 14e gives the time of each phase with `free_wake_m=None`. This is the time of the real-time
 engine, with no pass value: the 4 ms of design 19.1 is for the step with the particle wake and
 the image.
@@ -224,8 +224,8 @@ velocity for the far wake); the place of the limit at the aftmost trailing edge 
 It is measured on the reference boat at 6 m/s. The prototype of design 19.31 (its form of the
 limit, a length behind each trailing edge): the elevator Fz is 74.31 N with the nodes free for
 0.4 m behind each trailing edge, 72.811 N to the elevator trailing edge and 72.794 N with each
-node free, against 75.77 N with no free node. The simulator (rule 3, record item 15): 72.991 N
-with 0, 72.821 N with 0.4 and 72.794 N with `math.inf`, against 75.77 N with None. The default
+node free, against 75.77 N with no free node. The simulator (rule 3, record item 15): 72.994 N
+with 0, 72.824 N with 0.4 and 72.808 N with `math.inf`, against 75.78 N with None. The default
 0 is the decision of Denis: an aft foil gets the full effect of the sheet ahead of it. With 0 a
 node moves only when it is ahead of the aftmost trailing-edge node of the craft (one x for the
 whole craft), and it moves with the full step two rows ahead of it. So in forward motion a
@@ -251,24 +251,24 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
 
 - A lone flat rectangular wing, aspect ratio 6, 4 x 24 rings, 10 degrees, each node free, against
   NACA Report 651 (`silverstein1939`, measured): the largest downwash angle in the plane of symmetry
-  at each x of the report from 0.6 to 1.6 semispans behind the quarter-chord point is within 0.418,
-  0.344, 0.441, 0.199 and 0.479 deg of the measured curves for the five lift coefficients (band 0.5
+  at each x of the report from 0.6 to 1.6 semispans behind the quarter-chord point is within 0.419,
+  0.344, 0.441, 0.200 and 0.479 deg of the measured curves for the five lift coefficients (band 0.5
   deg; the report gives its angles as "accurate to within about ±0.25°", and two of its figures
   differ by up to 0.5 deg for one case). From 0.62 to 1.62 semispans the sheet sinks by 9.275
   percent of the semispan for C_L = 1, against 9.798 measured (-5.3 %; band 10 %). The slope of the
   sheet over the tangent of its downwash is 1.032 from 0.5 to 2 chords and 1.011 from 2 to 4 chords
   behind the trailing edge (band 0.95 to 1.05), and 1.124 in the first half chord (a record; design
-  19.31 states 1.10). At each node from 0.5 chord it is 1.0775 at 0.54 chord and 1.0521 at 0.79
+  19.31 states 1.10). At each node from 0.5 chord it is 1.0776 at 0.54 chord and 1.0523 at 0.79
   chord, and above 1.05 from 14.75 chords to the cut (a record with no band: the interval form is
   test 3, amendment 1). Half the time step changes the height at 3 chords by
-  -2.29 % (a record).
+  -2.30 % (a record).
 - The reference boat at 6 m/s on the GPU engine (`tests/validation/test_free_wake_craft.py`):
-  the elevator Fz is 72.991 N with `free_wake_m` 0, 72.821 N with 0.4 and 72.794 N with
-  `math.inf`. Test 5 compares 0.4 with `math.inf`: 0.04 %, band 0.1 %. The value at 0 is 0.27 %
+  the elevator Fz is 72.994 N with `free_wake_m` 0, 72.824 N with 0.4 and 72.808 N with
+  `math.inf`. Test 5 compares 0.4 with `math.inf`: 0.02 %, band 0.1 %. The value at 0 is 0.26 %
   above that at `math.inf` (a record and a limit of the default: on the reference boat with 0 no node of the
   elevator wake is free, because rule 3 takes one x for the craft; the guard of the test is 0.5 %, no
-  source). Twice the strips change the elevator Fz by -0.13 % (band 0.5 %). In 800 steps the
-  elevator Fz has a trend of -0.000003 N in the last 100 steps (limit 0.01 N, a guard against a
+  source). Twice the strips change the elevator Fz by -0.12 % (band 0.5 %). In 800 steps the
+  elevator Fz has a trend of -0.000002 N in the last 100 steps (limit 0.01 N, a guard against a
   regression, no source) and no health line. With a sway of 0.5 m/s and the aft T-foil moved
   -60 to +60 mm along y, the sway effect on the elevator is a line of 0.118 N/mm; the largest
   distance from the line is 1.19 N (band 2 N).
@@ -276,9 +276,9 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   MiniPOC and the kitefoil (one boat march with joints in motion, a yaw rate and a pitch rate):
   the largest run error is 2.5e-6 (force) and 1.2e-5 (moment); it is that of the march with a
   stop, with rule 9 (the limits below).
-- A flow step on the GPU (above): with the default the MiniPOC step is 3.84 ms, under the 4 ms
-  budget of design 19.1 by a thin margin; with `math.inf` it is 11.00 ms. The GPU was shared
-  for that record: `nvidia-smi` gave a utilization of 71 % before the times and 91 % after
+- A flow step on the GPU (above): with the default the MiniPOC step is 3.90 ms, under the 4 ms
+  budget of design 19.1 by a thin margin; with `math.inf` it is 11.26 ms. The GPU was shared
+  for that record: `nvidia-smi` gave a utilization of 72 % before the times and 99 % after
   them (record item 15e). Two records on an idle GPU (0 %, the same method, 3 runs of 200
   steps). Tree 0f937ee, before the rule 9 kernel: the MiniPOC p50 with the default is 3.815,
   3.821 and 3.807 ms (p90 3.85 to 3.86), and the boat 1.929, 1.945 and 1.937 ms. Tree 5c4b2f1,
@@ -294,17 +294,22 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   to 2.231 ms against 2.107 to 2.149 ms, MiniPOC 4.201 to 4.786 ms against 4.290 to 4.336 ms
   (the last pair had a load peak). No added cost is seen. The ramp behind the limit, which
   was built first and dropped, had 854 and 1088 active nodes and 4.05 ms on the MiniPOC.
+  The exact wake cut (design 19.33) adds two small kernel launches. Measured in turn with the
+  head before it, 4 pairs, CPU load average 3 to 9: boat p50 1.968 to 2.011 ms before against
+  1.998 to 2.043 ms with the cut, MiniPOC 3.878 to 3.930 ms before against 3.893 to 3.937 ms
+  (a fourth value of 7.640 ms was left out: another job used the GPU). The cost is about 0.03 ms
+  on the boat and 0.02 to 0.04 ms on the MiniPOC. The design had expected no change.
 
 Record item 15 (`docs/validation/stage2a.md`, the GPU engine, `free_wake_m=None` against the
 default) gives the numbers of the craft:
 
 - The reference boat at 6 m/s: the front sheet is 28.1 mm below the elevator (0.6 mm with
-  None); the elevator Fz is 72.99 N against 75.77 N (-3.67 %), the front foil Fz -594.76 N
-  against -594.89 N. Twice the strips change the elevator Fz by -0.13 % (+1.00 % with None).
+  None); the elevator Fz is 72.99 N against 75.78 N (-3.67 %), the front foil Fz -594.76 N
+  against -594.89 N. Twice the strips change the elevator Fz by -0.12 % (+1.01 % with None).
 - The kitefoil at 5 m/s and 2 deg (the top of the speed range of its plan): the front sheet goes
   through the stabiliser (+1.2 mm, -26.7 mm with None) and the stabiliser Fz is 53.54 N against
   50.11 N (+6.84 %). At 6 m/s, the speed of the prototype: 77.12 N against 72.20 N (+6.81 %).
-- The MiniPOC at 8 m/s and 2 deg: each elevator Fz is -18.31 N against -18.30 N; the sheet is
+- The MiniPOC at 8 m/s and 2 deg: each elevator Fz is -18.29 N against -18.29 N; the sheet is
   -11 to +45 mm below the trailing edge of an elevator. This load is not settled (the limits
   below).
 - The boat in heave: 20 mm at 2 Hz, the elevator Fz amplitude is 128.71 N against 132.31 N
@@ -317,7 +322,7 @@ The limits of the free wake:
 
 - The load of an aft foil in the tip roll-up of a front foil is not settled. The MiniPOC
   elevators reach as far out as the tips of the front foil; their load changes with each choice
-  of the design (-18.30 N with no free node and -18.31 N with the default, record item 15; in
+  of the design (-18.29 N with no free node and -18.29 N with the default, record item 15; in
   the prototype -18.32 N with its form of the limit and -21.80 N with no bound core at the wake
   nodes), and the corpus has no measurement of this case (design 19.31, "The
   MiniPOC"). It has no accuracy claim until our own CFD validation.
@@ -326,9 +331,9 @@ The limits of the free wake:
 - With the default 0 the wake of the aftmost part does not move when the trailing edge of that
   part is at one body x: rule 3 takes one x, that of the aftmost trailing edge, for the whole
   craft. On the boat each trailing-edge node of the elevator and the rudder is at x = -0.930 m,
-  so their wake does not move, and the elevator Fz is 0.27 % above that with each node free
-  (72.991 N against 72.794 N). This is a stated limit of the default, a record and no band.
-  Test 5 compares 0.4 with `math.inf` (72.821 and 72.794 N, 0.04 %, band 0.1 %), and the
+  so their wake does not move, and the elevator Fz is 0.26 % above that with each node free
+  (72.994 N against 72.808 N). This is a stated limit of the default, a record and no band.
+  Test 5 compares 0.4 with `math.inf` (72.824 and 72.808 N, 0.02 %, band 0.1 %), and the
   value at 0 has a guard of 0.5 % with no source.
 - A point 1e-8 m from the end of a patch edge with no core gets a very large velocity (75,520 m/s
   on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe
@@ -336,13 +341,6 @@ The limits of the free wake:
 - With `wake_core=0` the node velocity of the MiniPOC on the device differs from the reference
   by 2.72e-5, above the kernel band of 2e-5 (a strict expected failure that waits for Denis;
   the cause is not examined).
-- The settled load makes a step when the speed changes the count of live wake rows. The wake is
-  cut at `wake_length_m` (design 19.25), so one row more or less in the wake changes the settled
-  vertical force of the boat by about 0.055 N (the steps are 0.053, 0.055 and 0.057 N at the 3
-  points of a sweep of the speed from 6.00 to 6.25 m/s where the count drops from 79 to 76; the
-  same with `None` and with `math.inf`, so it is not a matter of the free wake; with a wake 1.5
-  times as long there are 5 steps of 0.0125 to 0.0138 N). It waits for a decision of Denis. A
-  derivative in the speed must not cross such a step.
 - A captive case keeps a straight wake for each value of `free_wake_m`. So for a craft with an
   aft foil in the sheet of a front foil a captive result is not the steady state of a march
   (reference boat elevator Fz: -3.67 % from the march with None to that with the default,
@@ -595,7 +593,10 @@ What stage 2a is and is not:
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
   behind the last surface (design 9.3; 1.94 spans of the part on the reference boat, 1.33 for a
-  part of one strip with two free tips). On the reference boat (surge 6 m/s, heave 0.1
+  part of one strip with two free tips). The last live wake row is cut: the wake ends exactly at
+  `wake_length_m` on its nearest line (design 19.33), so the settled loads are continuous when
+  the speed changes the count of live rows. The place of the cut inside a row, the nearest line
+  and one fraction for the row have no source. On the reference boat (surge 6 m/s, heave 0.1
   m/s; default wake 2.37 m) the settled march differs from `captive` by +1.31 % on the elevator
   Fz, -3.21 % on the total pitch moment and -0.24 % on the total Fz; with a wake of 8 m by
   +0.02 %, -0.05 % and -0.01 % (record item 8, `free_wake_m=None`; with the free wake the
@@ -786,11 +787,12 @@ What stage 2a is and is not:
 
 ## Validation
 
-`pixi run test-validation` (about 45 min with the machine under load: 150 passed and 3 xfailed
-in 45 min 19 s at the head of amendment 2 of design 19.31) computes each reference result in the
+`pixi run test-validation` (about 40 to 45 min: 150 passed and 2 xfailed
+in 39 min 17 s at the head of the exact wake cut, design 19.33; 45 min 19 s with 3 xfailed
+at the head of amendment 2 of design 19.31) computes each reference result in the
 session (`--oracle live`; it does not read the store of the default suite). It runs the eight
 slow marches of the reference (marker `reference_slow`; the eighth is the rake sweep of C1,
-994 s) and the bands of stage 2a (marker
+994 s at the head of amendment 2) and the bands of stage 2a (marker
 `validation_slow`; design section
 19.7, approved by Denis on 2026-11-21, as amended by sections 19.11 and 19.13 on 2026-11-22), and
 the three bands of record item 13 (design 19.23; they read the record, which takes an hour to
@@ -815,13 +817,12 @@ Amendment 2 of design 19.31 (the weight in place of the switch) added two sweeps
 at its trim (`tests/validation/test_free_wake_craft.py`; design 19.32 gives the trim). C1: the
 settled vertical force and pitch moment in a sweep of the rake from -0.74 to -0.64 deg are within
 0.002 N and 0.002 N m of a parabola. The reference gives 0.00003 N and 0.00002 N m (the switch
-gave 0.0175 N and 0.0133 N m) and the GPU engine 0.00020 N and 0.00006 N m. C2: the same loads
-in a sweep of the speed from 6.00 to 6.25 m/s are to be within 0.002 N and 0.002 N m of a cubic.
-They are 0.02833 N and 0.01269 N m on the GPU engine, so C2 has a strict expected-failure mark
-(`raises=AssertionError`, "waits for Denis"); the same sweep with `None` gives 0.02845 N and
-0.01290 N m and with `inf` 0.02519 N and 0.01154 N m, so the free limit is not the cause (the
-limits of the free wake, below). A passing twin test keeps each distance under 3 times its
-measured value, a guard with no source against a silent change.
+gave 0.0175 N and 0.0133 N m) and the GPU engine 0.00016 N and 0.00007 N m (0.00020 N and 0.00006 N m before the exact
+wake cut). C2: the same loads in a sweep of the speed from 6.00 to 6.25 m/s are to be within
+0.002 N and 0.002 N m of a cubic.
+They were 0.02833 N and 0.01269 N m on the GPU engine, a step of about 0.055 N at each change of
+the count of live wake rows. The exact wake cut (design 19.33) removes it: C2 is 0.00152 N and
+0.00140 N m now and is a plain test (no strict mark, no guard twin).
 The bands of 19.7 and 19.11 run with the default free wake
 (design 19.31, test 7): their wings march with each trailing-edge node at one body x, so no
 node is free and their values do not change (measured: no free node in any band march; the

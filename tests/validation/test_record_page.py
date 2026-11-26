@@ -50,6 +50,6 @@ def test_the_page_says_what_amendment_1_of_design_19_31_says_of_tests_3_and_5():
     # a record and a limit.
     text = RECORD_PAGE.read_text()
     assert "Test 3b, a record with no band (amendment 1: the interval form is test 3)" in text
-    assert "0.4 against `inf`: +0.04 % (the test, band 0.1 %)" in text
-    assert "The value at 0 is a record and a limit: +0.27 % from `inf`" in text
+    assert "0.4 against `inf`: +0.02 % (the test, band 0.1 %)" in text
+    assert "The value at 0 is a record and a limit: +0.26 % from `inf`" in text
     assert "strict expected failure, ruling R5" not in text

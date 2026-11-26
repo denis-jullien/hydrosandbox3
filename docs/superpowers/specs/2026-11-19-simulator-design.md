@@ -5931,3 +5931,65 @@ change of the speed in time.
 *What changes for a user.* No setting changes. The loads of a long march change by up to
 0.06 N on the boat. The limit "the settled load makes a step when the speed changes the count
 of wake rows" (README, 19.31 results of amendment 2) goes away.
+
+**Results of 19.33 (2026-11-26).** Plan 2026-11-26-exact-wake-cut, tasks 1 to 3 (branch
+`exact-wake-cut`; the cut on the reference at 0b4db66, on the device at 05e6425). The rules and
+the text above are not changed. The values are those of the task reports, of the tests, of
+`pixi run test-validation` and of record item 15. A band that fails is not tuned.
+
+| Item | Result | Status |
+|---|---|---|
+| E1. Reference, boat with a cut wake: the aft node of the nearest line at `L` within 1e-12 m; the others at `L` or farther; `t` in [0, 1]; the other rows keep their bytes | `tests/solver/test_step_wake.py`, 18 tests pass | holds |
+| E2. Equal bits at a junction (E2 on the two engines) | reference and device (`t_equal`): equal bits after the cut | holds |
+| E3. A last row of zero length gives finite loads | reference: aft nodes within 1e-12 m of the leading nodes; device: `t` below 1e-3, not exactly 0 (fp32 lengths) | holds |
+| E4. Device against reference: cut fraction and cut nodes in `KERNEL_BAND`; run errors in `RUN_BAND` | 15 device tests that failed after task 1 (rows band 0.0018 to 0.0222) pass at the band 2e-5; run errors 3.7e-7 to 1.2e-5 (band 1e-4) for the runs that hold | holds; "boat short wake" (no core): 1.697e-3 / 1.663e-3, the known strict expected failure, unchanged |
+| E5. A march whose wake does not reach `L` keeps its bits | stored reference runs: 43 of 44 files equal; the 6 free runs of the device (40 steps or less) and "boat no wake" equal | holds |
+| E6. C2 on the GPU engine in its band (0.002 N, 0.002 N m); C1 in its band | C2 0.00152 N, 0.00140 N m (before 0.02833, 0.01269); C1 0.00016 N, 0.00007 N m (before 0.000195, 0.000062) | holds; C2 is a plain test (mark, reason and guard twin removed) |
+| E7. The tests of 19.25, 19.28 and 19.31 | `pixi run test`: 1552 passed, 1 skipped, 15 xfailed; `pixi run test-validation`: 150 passed, 2 xfailed (3 before: C2 is not one now) in 39 min 17 s | holds; no pinned value changed |
+
+*C2 on the GPU engine.* The distance from the cubic fell from 0.02833 N and 0.01269 N m to
+0.00152 N and 0.00140 N m (band 0.002; the margin is 24 % in force and 30 % in moment). The
+reference prototype of the table above gave 0.0016 N and 0.0014 N m.
+
+*Runs that kept their bits, and runs that did not.* Reference store (task 1): one run has a
+cut wake, the boat with 150 steps and 79 rows: the largest part force change is 0.0167 N (step
+103), the moment 0.0146 N m; each stored run of 40 steps or less keeps its bits. Device (task
+2): the 6 free runs (40 steps or less) and "boat no wake" keep their bytes. The runs of 200
+steps change in the largest part force by: sway heave flap 0.0341 N, rake held 0.0109 N, gust
+0.0066 N, stop and go 0.0068 N, MiniPOC 0.0806 N, t_equal 0.0209 N, t_ahead_flat 0.0199 N,
+t_ahead_4412 0.0627 N, t_behind_flat 0.0195 N, t_behind_4412 0.0621 N. "Boat short wake"
+(`wake_length_m` 0.6 m, no core, the known unstable case) changes by 8.08 N. Record item 15
+(the GPU engine, made again) changes by a small amount; the elevator Fz of the boat with the
+default is 72.994 N (was 72.991 N), with `inf` 72.808 N (was 72.794 N), with `None` 75.776 N
+(was 75.774 N); the lone wing of tests 1 to 3 (`inf`, reference) changes in the 4th digit
+(C_L 0.74885, was 0.74886; the downwash band errors of test 1 change by 0.001 deg at most; the
+ratio of test 3b near the tip: 23 nodes outside 0.95 to 1.05, was 22, and the largest ratio 9.84,
+was 4.97). The MiniPOC elevator Fz is -18.29 N (was -18.31 N).
+
+*Step time* (not 19.33's expectation). The text above expected no change. It was wrong: the
+two added launches cost time. The coordinator measured the head before the cut (06fb60b) and
+the cut (05e6425) in turn, 4 pairs, load average 3 to 9: boat p50 1.975, 1.968, 2.011, 2.010 ms
+before against 1.998, 2.029, 2.043, 2.006 ms with the cut; MiniPOC 3.878, 3.888, 3.898,
+3.930 ms before against 3.893, 3.922, 3.937 ms with the cut (a fourth value of 7.640 ms is left
+out: another job used the GPU). That is about +0.03 ms on the boat and +0.02 to +0.04 ms on the
+MiniPOC. Record item 15e (GPU utilisation 72 % before the times and 99 % after): boat 1.98 ms,
+MiniPOC 3.90 ms with the default; the budget is 4 ms (design 19.1).
+
+*Records made again.* Of the record items, only item 15 (`free_wake`) was made again. The sum
+of the times of the items with a cut wake is more than 120 minutes (item 13, `junction_wake`,
+alone is about 474 minutes of job time in the log of the last full record, 2026-11-26). The other items that reach
+`L` keep their values and are not made again; the three bands of item 13 read the record of
+before. Task 3 report lists the items.
+
+*What the tasks found that 19.33 did not say.*
+
+- The step time (above): the expected "no change" was wrong by about 0.03 ms.
+- The device test of a last row of zero length reaches `t` below 1e-3 and not exactly 0
+  (fp32 lengths); the reference test reaches 0 within 1e-12 m.
+- The kernel `cut_row` has a host argument `strips` (no array gives the strip count).
+- The largest distances of C2 are at the first speeds of the sweep on the two engines, with 250
+  and with 400 steps at the first speed. So the reading of 19.33 "it is the start of the march"
+  is not confirmed. It is still not checked.
+- The far wake (-1.69 N) stays an open question for Denis.
+- Not measured: a march with a change of the speed in time. The kitefoil and the MiniPOC are in
+  item 15 and in the free runs now; a turn is in the run "boat free turn" (40 steps, no cut).

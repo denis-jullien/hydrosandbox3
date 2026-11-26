@@ -30,7 +30,9 @@ class Lattice:
       shorter than its part, so this is less than 2 spans of the part: 1.94 on the reference
       boat (lattice 0.776 m, part 0.8 m), 1.78 for a part of four strips, 1.60 for two strips
       and 1.33 for one strip (two free tips at 0.25). A captive case uses a straight wake of
-      100 lattice spans in its place.
+      100 lattice spans in its place. A march cuts its last wake row at this length: the wake
+      ends exactly at `wake_length_m` on its nearest line (design 19.33; the place of the cut
+      inside a row has no source).
     - `wake_core`: `delta_v` of `walree1999` §5.2, one setting for the wake core and the
       junction core. The wake core (design 19.15): the core diameter of a wake segment over the
       size of its wake element; the wake segments have a solid-body core at the collocation
