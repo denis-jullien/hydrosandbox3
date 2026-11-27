@@ -1,0 +1,218 @@
+"""`linearize`: the derivatives of the six rows at a trim (design 19.32).
+
+The rows are the wrench of the craft about the body origin in body axes (`hs.rows`). The
+columns are handles.
+
+- A flow column (a body velocity, a rate, a servo command): central differences of the wrench
+  of `settle`, on two copies of the settled state of the trim, at plus and minus the step. The
+  other values stay at the trim. The attitude stays at the trim too: the weight and the
+  buoyancy do not change, so a flow column has the flow wrench only.
+- The roll and the pitch column: the weight and the buoyancy in closed form (`fossen2011`
+  section 2.2.1 and section 4.1, Eq. 4.3 to 4.5). The derivative of `R^T (0, 0, 1)` is taken
+  by hand. Their spread is 0.
+- Two steps, `h` and `2 h`. `matrix` is at `h`. `spread` is the matrix at `h` minus the matrix
+  at `2 h`. An entry whose spread is above 0.1 % of the largest entry of its row is in
+  `health`.
+- The steps: 0.1 deg for a command, `U tan(0.1 deg)` for a velocity, `U tan(0.1 deg) / span`
+  for a rate. `U` is the speed of the trim, `span` is `largest_span_m`. The numbers have no
+  source (design 19.32).
+- A steady rotation rate gives a curved wake. The derivative is that of the steady turn: a
+  quasi-steady derivative with no lag of the wake.
+- The added mass and the A and B matrices come with the second design.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Final
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox.definition.parts import Servo
+from hydrosandbox.errors import UnknownKeys
+from hydrosandbox.flight import flight
+from hydrosandbox.handles import Handle, Quantity
+from hydrosandbox.sim.statics import G_MS2, masses, volumes
+from hydrosandbox.sim.trim import (
+    ROW_ORDER,
+    STEP_DEG,
+    Trim,
+    context_of,
+    flow_state_of,
+    problem_of,
+    settle,
+)
+
+if TYPE_CHECKING:
+    from hydrosandbox.definition.vessel import Vessel
+
+SPREAD_FLAG: Final = 1e-3
+"""An entry whose spread is above this fraction of the largest entry of its row is in `health`
+(design 19.32; no source)."""
+
+VELOCITIES: Final = (
+    flight.surge,
+    flight.sway,
+    flight.heave,
+    flight.roll_rate,
+    flight.pitch_rate,
+    flight.yaw_rate,
+)
+"""The body velocities, in the order of `nu`."""
+
+ATTITUDES: Final = (flight.roll, flight.pitch)
+"""The columns of closed form."""
+
+
+@dataclass(frozen=True, eq=False)
+class Jacobian:
+    """The derivative of the six rows at a trim (design 19.32).
+
+    - `rows`: the six rows (`hs.rows`). `columns`: `flight.surge`, `sway`, `heave`, `roll_rate`,
+      `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each servo command of the vessel in the
+      order of `vessel.controls()` (a shaft command has no column).
+    - `matrix` (6, n): the derivative at the step `h`, in N or N m for each unit of the column
+      (a flow column by central differences; the roll and pitch columns in closed form).
+    - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. It is 0 in the roll and
+      pitch columns.
+    - `health`: the entries whose spread is above 0.1 % of the largest entry of their row (the
+      row, the column and the two values), and the lines of the engine.
+    - `steps`: the count of steps of all the marches. `made_by`: the identities of the
+      simulator (the form of `Trim.made_by`).
+
+    `of(row, column)` and `spread_of(row, column)` take two handles; a handle that is not in
+    the Jacobian gives `UnknownKeys`.
+    """
+
+    rows: tuple[Quantity, ...]
+    columns: tuple[Handle, ...]
+    matrix: NDArray[np.float64]
+    spread: NDArray[np.float64]
+    health: tuple[str, ...]
+    steps: int
+    made_by: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
+        for name in ("matrix", "spread"):
+            array = np.array(getattr(self, name), dtype=np.float64)
+            array.flags.writeable = False
+            object.__setattr__(self, name, array)
+
+    def _index(self, row: Quantity, column: Handle) -> tuple[int, int]:
+        missing = [
+            str(h) for h, known in ((row, self.rows), (column, self.columns)) if h not in known
+        ]
+        if missing:
+            raise UnknownKeys(
+                f"jacobian: not a row or a column of this Jacobian: {', '.join(missing)}",
+                data={"keys": missing},
+            )
+        return self.rows.index(row), self.columns.index(column)
+
+    def of(self, row: Quantity, column: Handle) -> float:
+        """The derivative of `row` over `column` at the step `h`."""
+        i, j = self._index(row, column)
+        return float(self.matrix[i, j])
+
+    def spread_of(self, row: Quantity, column: Handle) -> float:
+        """The spread of the entry (`row`, `column`): the value at `h` minus the value at `2 h`."""
+        i, j = self._index(row, column)
+        return float(self.spread[i, j])
+
+
+def _statics_columns(trim: Trim) -> NDArray[np.float64]:
+    """The derivative of the weight and buoyancy wrench over roll and pitch (6, 2), at roll 0
+    and the pitch of the trim. `R^T e_z = (-sin p, cos p sin r, cos p cos r)`, so at roll 0:
+    the derivative over roll is `(0, cos p, 0)` and over pitch is `(-cos p, 0, -sin p)`."""
+    context = context_of(problem_of(trim))
+    pitch = trim[flight.pitch]
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    direction = (np.array([0.0, cp, 0.0]), np.array([-cp, 0.0, -sp]))
+    loads = (
+        (G_MS2, masses(context.vessel, trim.angles)),
+        (-context.density_kgm3 * G_MS2, volumes(context.vessel, context.mesh, trim.angles)),
+    )
+    out = np.zeros((6, 2))
+    for column, down in enumerate(direction):
+        for factor, points in loads:
+            for load in points:
+                force = factor * load.value * down
+                out[:3, column] += force
+                out[3:, column] += np.cross(load.at_m, force)
+    return out
+
+
+def _commands(vessel: Vessel[Any]) -> list[Servo]:
+    """The servos of `vessel` in the order of `vessel.controls()`. A shaft has no column."""
+    servos = {
+        part.command: part
+        for part in (vessel.part(name) for name in vessel.part_names())
+        if isinstance(part, Servo)
+    }
+    return [servos[command] for command in vessel.controls() if command in servos]
+
+
+def linearize(trim: Trim) -> Jacobian:
+    """The `Jacobian` of the six rows at `trim` (module docstring).
+
+    A march that does not settle, or a step with a fault, gives `TrimFailed` (see `settle`):
+    there is no `Jacobian` with a `nan`."""
+    problem = problem_of(trim)
+    context = context_of(problem)
+    engine = context.engine
+    servos = _commands(context.vessel)
+    angle_step = math.radians(STEP_DEG)
+    velocity_step = float(np.linalg.norm(trim.nu[:3])) * math.tan(angle_step)
+    # (the column, the index of its place in `nu` or None, the step h)
+    flow: list[tuple[Handle, int | None, float]] = [
+        (column, place, velocity_step if place < 3 else velocity_step / context.span_m)
+        for place, column in enumerate(VELOCITIES)
+    ]
+    flow += [(servo.command, None, angle_step) for servo in servos]
+    columns = (*VELOCITIES, *ATTITUDES, *(servo.command for servo in servos))
+    matrices = [np.zeros((6, len(columns))), np.zeros((6, len(columns)))]
+    count = 0
+    lines: list[str] = []
+    for column, place, base in flow:
+        j = columns.index(column)
+        for which, size in enumerate((base, 2.0 * base)):
+            wrench = []
+            for sign in (1.0, -1.0):
+                nu, angles = trim.nu.copy(), dict(trim.angles)
+                if place is not None:
+                    nu[place] += sign * size
+                else:
+                    angles[next(s.angle for s in servos if s.command == column)] += sign * size
+                settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles)
+                count += settled.steps
+                lines.extend(settled.health)
+                wrench.append(settled.wrench)
+            matrices[which][:, j] = (wrench[0] - wrench[1]) / (2.0 * size)
+    closed = _statics_columns(trim)
+    for matrix in matrices:
+        matrix[:, 6:8] = closed
+    matrix, spread = matrices[0], matrices[0] - matrices[1]
+    health = list(dict.fromkeys(lines))
+    for i, row in enumerate(ROW_ORDER):
+        largest = float(np.max(np.abs(matrix[i])))
+        for j, column in enumerate(columns):
+            if abs(spread[i, j]) > SPREAD_FLAG * largest:
+                health.append(
+                    f"the spread of {row} over {column} is {spread[i, j]:.4g} (value "
+                    f"{matrices[0][i, j]:.6g} at h, {matrices[1][i, j]:.6g} at 2 h), above "
+                    f"0.1 % of the largest entry of the row, {largest:.6g}"
+                )
+    return Jacobian(
+        rows=ROW_ORDER,
+        columns=columns,
+        matrix=matrix,
+        spread=spread,
+        health=tuple(health),
+        steps=count,
+        made_by=dict(trim.made_by),
+    )

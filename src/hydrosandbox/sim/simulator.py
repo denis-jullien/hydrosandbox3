@@ -82,7 +82,7 @@ from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, Result
 from hydrosandbox.definition.parts import Servo
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.errors import LooksLikeDegrees, NoDevice, UnknownKeys, nearest
+from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
@@ -97,7 +97,8 @@ from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineRun, ReferenceEngine, WarpEngine
-    from hydrosandbox.sim.trim import Motion, TrimProblem
+    from hydrosandbox.sim.linearize import Jacobian
+    from hydrosandbox.sim.trim import Motion, Trim, TrimProblem
 
 ENGINES = MappingProxyType({"warp": "warp-fp32", "reference": "reference-numpy"})
 """The engines of `hs.build` and their names in `Simulator.document()` and `Result.made_by`:
@@ -509,6 +510,21 @@ class Simulator:
             check_angles=self._trim_check_angles,
         )
         return TrimProblem(context, motion, ties)
+
+    def linearize(self, trim: Trim) -> Jacobian:
+        """The derivative of the six rows at `trim` over the body velocities, the roll, the
+        pitch and each servo command, with the spread of two steps (`hydrosandbox.sim.linearize`;
+        design 19.32). A trim of another simulator is refused (`InvalidDefinition`, naming the two
+        identities). A march that does not settle, or a step with a fault, gives `TrimFailed`."""
+        from hydrosandbox.sim.linearize import linearize
+
+        if trim.made_by["simulator"] != self._id:
+            raise InvalidDefinition(
+                f"linearize: this trim was made by simulator {trim.made_by['simulator']}, not by "
+                f"simulator {self._id}; solve the trim again with this simulator",
+                data={"trim": trim.made_by["simulator"], "simulator": self._id},
+            )
+        return linearize(trim)
 
     def _captive_lines(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]

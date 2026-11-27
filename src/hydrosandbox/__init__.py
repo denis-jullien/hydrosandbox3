@@ -55,6 +55,7 @@ from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import compare, from_document, identity, to_document
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.config import Config, Lattice
+from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
 from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
 
@@ -85,6 +86,7 @@ __all__ = [
     "ImportReport",
     "InvalidDefinition",
     "InvalidGeometry",
+    "Jacobian",
     "Joint",
     "Junction",
     "Lattice",

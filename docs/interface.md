@@ -73,6 +73,9 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class InvalidGeometry(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class Jacobian(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64], spread: NDArray[np.float64], health: tuple[str, ...], steps: int, made_by: Mapping[str, str])`
+  - `def of(self, row: Quantity, column: Handle) -> float`
+  - `def spread_of(self, row: Quantity, column: Handle) -> float`
 - `class Joint(frame: Frame, parent: Frame, at_m: Vec3, rotation: Mat3, axis: Vec3 | None, angle: Signal | None, declared_at: str)`
   - `property kind: str`
   - `def pose(self, angle: float) -> Pose`
@@ -152,6 +155,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def document(self) -> dict[str, Any]`
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
   - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None) -> TrimProblem`
+  - `def linearize(self, trim: Trim) -> Jacobian`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
