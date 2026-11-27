@@ -147,6 +147,21 @@ SOLVED_ROWS: Final = MappingProxyType({STRAIGHT: (rows.force_z, rows.moment_y)})
 """The rows that each motion solves."""
 
 
+def context_of(problem: TrimProblem) -> TrimContext:
+    """What the trim needs of the simulator. Internal: for `settle` and `linearize`."""
+    return problem._context
+
+
+def flow_state_of(trim: Trim) -> Any:
+    """The settled flow state of `trim` (an engine state; copy it before use). Internal."""
+    return trim._flow_state
+
+
+def problem_of(trim: Trim) -> TrimProblem:
+    """The problem that made `trim`. Internal."""
+    return trim._problem
+
+
 def _text(handles: Any) -> str:
     return ", ".join(str(handle) for handle in handles)
 
@@ -187,7 +202,10 @@ class TrimContext:
 
 
 class TrimProblem:
-    """The trim of the simulator behind `context` for `motion`, with `ties` (a mapping `{a: b}`
+    """The trim problem of a simulator. `Simulator.trim_problem` makes it; its constructor is not
+    public (the `context` is internal).
+
+    The trim of the simulator behind `context` for `motion`, with `ties` (a mapping `{a: b}`
     of servo commands: `a` takes the value of `b`; None: no tie).
 
     Refused: a motion that is not `STRAIGHT` or a handle that is not a servo command of the
@@ -219,11 +237,6 @@ class TrimProblem:
         span_m = context.span_m
         scale = TOLERANCE_FRACTION * self._weight_n
         self._tolerance = np.array([scale] * 3 + [scale * span_m] * 3)
-
-    @property
-    def context(self) -> TrimContext:
-        """What the trim needs of the simulator."""
-        return self._context
 
     @property
     def motion(self) -> Motion:
@@ -402,8 +415,13 @@ class TrimProblem:
         corrections = 0
         fall_back = False
         previous = math.inf
+        rows_now = np.full(len(ROW_ORDER), np.nan)
         while True:
-            settled = settle(self, state, *self.point(values))
+            try:
+                point = self.point(values)
+            except LooksLikeDegrees as error:
+                raise _failed(error.message, self, values, rows_now, history) from None
+            settled = settle(self, state, *point)
             steps += settled.steps
             lines.extend(settled.health)
             rows_now = self.residual(settled.wrench, values)
@@ -488,12 +506,10 @@ class TrimProblem:
                     f"limits ({low:g}, {high:g}) rad; the trim does not clip it"
                 )
         for row, value, tol in zip(ROW_ORDER, rows_now, self._tolerance, strict=True):
-            if row not in self._solved and abs(value) > tol:
+            if row in (rows.force_y, rows.moment_x, rows.moment_z) and abs(value) > tol:
                 health.append(
                     f"{row} is {value:g}, above its tolerance {tol:g}: the craft or its commands "
                     "are not symmetric; this motion cannot trim it"
-                    if row in (rows.force_y, rows.moment_x, rows.moment_z)
-                    else f"{row} is {value:g}"
                 )
         if flight.height in pins:
             health.append(f"{flight.height} is pinned: no effect in unbounded water")
@@ -518,7 +534,8 @@ class TrimProblem:
             made_by=dict(self._context.made_by),
             nu=nu,
             angles=angles,
-            flow_state=state,
+            _flow_state=state,
+            _problem=self,
         )
 
     def unknowns(
@@ -856,7 +873,7 @@ def settle(
     then not to be used. `state` goes on from where it was: a second call at new values is the
     correction of stage 2. `nu` and `angles` are the point of a trim (`Trim.nu`,
     `Trim.angles`) or a point near it (`linearize`)."""
-    context = problem.context
+    context = context_of(problem)
     wired = {signal: value for signal, value in angles.items() if signal in problem.wired}
     speed_step = float(np.linalg.norm(nu[:3])) * context.dt_s
     layout = context.layout
@@ -910,7 +927,7 @@ def settled_jacobian(
 ) -> tuple[NDArray[np.float64], int, tuple[str, ...]]:
     """The fall back Jacobian (solved rows, n): central differences of `settle` on copies of the
     running `state`, with the steps of `_step`. Also the count of steps and the health lines."""
-    engine = problem.context.engine
+    engine = context_of(problem).engine
     solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
     out = np.zeros((len(solved), len(free)))
     steps = 0
@@ -949,7 +966,8 @@ class Trim:
       their limits, of the rows that are not solved, and of a pin with no effect.
     - `made_by`: the identities of the simulator (the form of `Result.made_by`; `simulator` in
       place of `case`). `nu` (6,) and `angles` (servo angle signal to rad): the point.
-    - `flow_state`: the settled flow state of the engine (internal: for `linearize`).
+    The settled flow state of the engine and the problem that made the trim are private fields
+    (`flow_state_of`, `problem_of`: for `linearize`).
     """
 
     values: Mapping[Handle, float]
@@ -972,7 +990,8 @@ class Trim:
     made_by: Mapping[str, str]
     nu: NDArray[np.float64]
     angles: Mapping[Signal, float]
-    flow_state: Any = field(repr=False)
+    _flow_state: Any = field(repr=False)
+    _problem: TrimProblem = field(repr=False)
 
     def __post_init__(self) -> None:
         for name in ("values", "roles", "buoyancy_of", "straight_wake", "made_by", "angles"):

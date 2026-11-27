@@ -15,7 +15,14 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.sim import trim
-from hydrosandbox.sim.trim import ROLE_NO_EFFECT, ROLE_PINNED, ROLE_SOLVED, TrimProblem, stage_1
+from hydrosandbox.sim.trim import (
+    ROLE_NO_EFFECT,
+    ROLE_PINNED,
+    ROLE_SOLVED,
+    TrimProblem,
+    context_of,
+    stage_1,
+)
 
 SPEED_MS = 6.0
 FRONT_PITCH_DEG = 1.158
@@ -323,7 +330,7 @@ def test_the_rank_data_of_stage_1(stage: trim.Stage1) -> None:
 def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
     sim, vessel = boat
     problem = sim.trim_problem(motion=hs.STRAIGHT)
-    context = problem.context
+    context = context_of(problem)
     assert context.simulator_id == sim.id and context.vessel is vessel
 
     def with_line(nu: Any, angles: Any) -> Any:
