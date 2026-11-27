@@ -2,7 +2,7 @@
 `tests/trim_craft.py` is for the trim tests)."""
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -143,3 +143,113 @@ def scheme_d(
     s._steps += 1
     s._time_s = s._steps * dt
     return accel
+
+
+# The simple controller of the flight tests (design 19.34, test 10). It is a helper of the
+# tests: a pitch loop on the rake and a roll loop on the two flaps in opposite senses.
+
+DAMPING = 0.7
+PITCH_RAD_S = 5.0
+ROLL_RAD_S = 6.0
+
+
+class Loop(NamedTuple):
+    """One loop: `u = sign (kp angle + kd rate)`. `authority` is `G / I`: the acceleration of
+    the rate for each radian of the command, in rad/s2 (`G` the moment for each radian, `I` the
+    inertia). `sign` is minus the sign of `G`: a positive error then gives a moment that brings
+    the angle back."""
+
+    kp: float
+    kd: float
+    sign: float
+    authority: float
+
+
+class Gains(NamedTuple):
+    pitch: Loop
+    roll: Loop
+
+
+def _loop(authority: float, moment: float, inertia: float, omega: float) -> Loop:
+    """The loop of the rule `kp = I w^2 / |G|`, `kd = 2 z w I / |G|`."""
+    size = abs(moment)
+    return Loop(
+        kp=inertia * omega**2 / size,
+        kd=2.0 * DAMPING * omega * inertia / size,
+        sign=-math.copysign(1.0, moment),
+        authority=authority,
+    )
+
+
+def controller_gains(sim: hs.Simulator, trim: hs.Trim, jacobian: hs.Jacobian) -> Gains:
+    """The gains of the rule of the design. `I` is the diagonal entry of `M + Ma` for the pitch
+    rate and for the roll rate. `G` comes from the Jacobian: the `moment_y` for each radian of
+    the rake command, and the `moment_x` for each radian of the difference of the two flap
+    commands (port by +x, starboard by -x)."""
+    p = sim.vessel.parts
+    inertia = body.mass_matrix(sim.vessel, trim.angles) + sim.state(trim).mass_added.matrix
+    g_pitch = jacobian.of(hs.rows.moment_y, p.rake.command)
+    g_roll = jacobian.of(hs.rows.moment_x, p.flap_port.command) - jacobian.of(
+        hs.rows.moment_x, p.flap_stbd.command
+    )
+    i_pitch, i_roll = float(inertia[4, 4]), float(inertia[3, 3])
+    return Gains(
+        _loop(g_pitch / i_pitch, g_pitch, i_pitch, PITCH_RAD_S),
+        _loop(g_roll / i_roll, g_roll, i_roll, ROLL_RAD_S),
+    )
+
+
+def model_gains(model: hs.LinearModel, vessel: Any) -> Gains:
+    """The same rule from the linear model only: with `b = (M + Ma)^-1 G` of the rate row,
+    `kp = w^2 / |b|` and `kd = 2 z w / |b|`. The cross terms of `(M + Ma)^-1` make `b` differ a
+    little from `G / I`."""
+    p = vessel.parts
+    b_pitch = model.b_of(hs.flight.pitch_rate, p.rake.angle)
+    b_roll = model.b_of(hs.flight.roll_rate, p.flap_port.angle) - model.b_of(
+        hs.flight.roll_rate, p.flap_stbd.angle
+    )
+    return Gains(
+        _loop(b_pitch, b_pitch, 1.0, PITCH_RAD_S),
+        _loop(b_roll, b_roll, 1.0, ROLL_RAD_S),
+    )
+
+
+def pitch_step(
+    trim: hs.Trim, step_rad: float = math.radians(0.5), at_s: float = 0.5
+) -> Callable[[float], float]:
+    """The pitch reference in rad as a function of the time: the pitch of the trim, then
+    `step_rad` more from `at_s`."""
+    pitch = trim[hs.flight.pitch]
+    return lambda time_s: pitch + (step_rad if time_s >= at_s else 0.0)
+
+
+def pitch_and_roll_loops(
+    gains: Gains, vessel: Any, base: hs.Command, reference_of_time: Callable[[float], float]
+) -> Callable[[hs.State], hs.Command]:
+    """The controller: a function from the state to the command of the next step. `base` is the
+    command of the trim (`sim.command(trim)`).
+
+    - `rake = rake_trim + s (kp (pitch - reference) + kd q)`.
+    - `flap_port = flap_port_trim + d`, `flap_stbd = flap_stbd_trim - d`, with
+      `d = s (kp roll + kd p)`.
+    """
+    p = vessel.parts
+    rake0, port0, stbd0 = base[p.rake.command], base[p.flap_port.command], base[p.flap_stbd.command]
+    pitch_loop, roll_loop = gains.pitch, gains.roll
+    flight = hs.flight
+
+    def controller(state: hs.State) -> hs.Command:
+        pitch = pitch_loop.sign * (
+            pitch_loop.kp * (state[flight.pitch] - reference_of_time(state.time_s))
+            + pitch_loop.kd * state[flight.pitch_rate]
+        )
+        roll = roll_loop.sign * (
+            roll_loop.kp * state[flight.roll] + roll_loop.kd * state[flight.roll_rate]
+        )
+        return (
+            base.with_(p.rake.command, rake0 + pitch)
+            .with_(p.flap_port.command, port0 + roll)
+            .with_(p.flap_stbd.command, stbd0 - roll)
+        )
+
+    return controller

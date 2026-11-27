@@ -7,6 +7,9 @@ from trim_craft import Craft, Linear, Solved, boat_craft, minipoc_craft
 from trim_craft import linearize as _linearize
 from trim_craft import solve as _solve
 
+import hydrosandbox as hs
+from hydrosandbox.sim import linear
+
 
 @pytest.fixture(scope="session")
 def boat() -> Craft:
@@ -36,3 +39,13 @@ def boat_linear(boat: Craft, boat_solved: Solved) -> Linear:
 @pytest.fixture(scope="session")
 def minipoc_linear(minipoc: Craft, minipoc_solved: Solved) -> Linear:
     return _linearize(minipoc, minipoc_solved)
+
+
+@pytest.fixture(scope="session")
+def boat_model(boat_linear: Linear) -> hs.LinearModel:
+    return linear.linear_model(boat_linear.solved.trim, boat_linear.jac)
+
+
+@pytest.fixture(scope="session")
+def minipoc_model(minipoc_linear: Linear) -> hs.LinearModel:
+    return linear.linear_model(minipoc_linear.solved.trim, minipoc_linear.jac)

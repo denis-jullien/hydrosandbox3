@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Linear, Solved, boat_craft
+from trim_craft import Craft, Solved, boat_craft
 
 import hydrosandbox as hs
 from hydrosandbox.sim import body, linear
@@ -37,16 +37,6 @@ def _expm(matrix: np.ndarray) -> np.ndarray:
         term = term @ matrix / k
         out = out + term
     return out
-
-
-@pytest.fixture(scope="session")
-def boat_model(boat_linear: Linear) -> hs.LinearModel:
-    return linear.linear_model(boat_linear.solved.trim, boat_linear.jac)
-
-
-@pytest.fixture(scope="session")
-def minipoc_model(minipoc_linear: Linear) -> hs.LinearModel:
-    return linear.linear_model(minipoc_linear.solved.trim, minipoc_linear.jac)
 
 
 def _pick(name: str, request: pytest.FixtureRequest) -> tuple[Craft, hs.Trim, hs.LinearModel]:
