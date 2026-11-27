@@ -93,8 +93,9 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.config import Config
 from hydrosandbox.sim.validity import ChordCheck, captive_line, march_lines
-from hydrosandbox.solver.drag_tables import StripTables, strip_tables
+from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.layout import Geometry, Layout, layout
+from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import solve_steady
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
@@ -201,13 +202,16 @@ def default_wake_length_m(layout: Layout) -> float:
 class CaptiveSolve(NamedTuple):
     """The steady solve of a captive case (`captive_solve`). `wake`: the straight wake of the
     solve (design 19.25, decision 4), its rings start at `junction.lead`; `junction`: the wake
-    geometry of the junctions (design 19.23, rule E), the same as `wake.junction`."""
+    geometry of the junctions (design 19.23, rule E), the same as `wake.junction`; `drag`: the
+    section drag of the strips (`reference.drag.section_drag`) when the solve got tables, else
+    None."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]
     wake: StepWake
     loads: Loads
     junction: JunctionWake
+    drag: StripDrag | None
 
 
 def captive_solve(
@@ -218,6 +222,7 @@ def captive_solve(
     span_m: float,
     *,
     junction_core: float | None = None,
+    tables: StripTables | None = None,
 ) -> CaptiveSolve:
     """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
     `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
@@ -231,7 +236,13 @@ def captive_solve(
     At a junction (design 19.23, rule E; `willis2006` §4.1) the wake of the part that ends ahead
     starts at the common point (`junction_wake`), its patch triangles are in the matrix and in
     the loads, with the core of `patch_core` when `wake_core` is above 0. One `StepWake` of
-    `straight_step_wake` goes to the matrix and to the loads (design 19.25, decision 4)."""
+    `straight_step_wake` goes to the matrix and to the loads (design 19.25, decision 4).
+
+    `tables`: the section tables of the strips (`drag_tables.strip_tables`), or None (no
+    drag). With tables the solve also gives the section drag (`reference.drag.section_drag`,
+    design 19.36) with `strip_onset = onset_of_body(nu, geometry.strip_point)`: the body onset
+    only, as at the other points of a captive solve (no joint motion and no gust), the flap
+    angles of `angles` (0 for a flap that is not in it) and `config.density_kgm3`."""
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
@@ -245,7 +256,12 @@ def captive_solve(
         gamma[lay.te_ring], config.density_kgm3,
         junction_core=factor if junction_core is None else junction_core,
     )
-    return CaptiveSolve(geometry, gamma, wake, out, junction)
+    drag = None
+    if tables is not None:
+        flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
+        drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables, flap,
+                            config.density_kgm3)
+    return CaptiveSolve(geometry, gamma, wake, out, junction, drag)
 
 
 def force_check_differences(
@@ -413,6 +429,7 @@ class Simulator:
             density_kgm3=config.density_kgm3,
             wake_core=model.wake_core,
             free_wake_m=model.free_wake_m,
+            tables=self._strip_tables,
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
         from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine

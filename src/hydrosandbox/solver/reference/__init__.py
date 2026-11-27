@@ -14,6 +14,9 @@ must give the same values.
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`; the onset at the        |
 |                | segment middles (`loads.segment_middles`) is an array of the caller     |
 | `loads`        | the junction core radii: `kernels.bound_core`                           |
+| `loads`        | the section drag of the strips: `drag.section_drag` (design 19.36),     |
+|                | with `FlowSettings.tables`; the onset of the strips is an array of the  |
+|                | caller (`step.step`, `hydrosandbox.sim.simulator.captive_solve`)        |
 | `wake_advance` | `step.straight_step_wake` (steady): `kernels.straight_wake`,            |
 |                | `kernels.straight_wake_core`, `kernels.patch_core`                      |
 | `wake_advance` | `step.march_wake` (march): `step.wake_advance`, `step.aft_corners`,     |
@@ -38,6 +41,7 @@ must give the same values.
 health line (design 19.21).
 """
 
+from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
 from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
@@ -106,6 +110,7 @@ __all__ = [
     "patch_core",
     "right_side",
     "ring_velocity",
+    "section_drag",
     "segment_middles",
     "segment_velocity",
     "solve",

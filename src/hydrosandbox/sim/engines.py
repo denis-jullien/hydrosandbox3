@@ -40,6 +40,7 @@ from hydrosandbox.sim.simulator import (
     STRAIGHT_WAKE_SPANS,
     captive_solve,
 )
+from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
@@ -63,11 +64,15 @@ class EngineStep(NamedTuple):
     - `strip_force_n`: (S, 3), N, the strip forces of the step in the order of the lattice. None
       when the step has a fault.
     - `health`: the lines of the step. They have no step number: the caller counts its steps.
+    - `drag`: the section drag of the strips of the step (`StripDrag`, design 19.36) when the
+      settings of the engine have section tables (`FlowSettings.tables`), else None. None when
+      the step has a fault. `part_wrench` is the wrench of the lattice only.
     """
 
     part_wrench: NDArray[np.float64] | None
     strip_force_n: NDArray[np.float64] | None
     health: tuple[str, ...]
+    drag: StripDrag | None
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,10 @@ class EngineRun:
     - The fields of the last step: `corners` (R, 4, 3), `gamma` (R,), the wake rings
       `wake_corners` (W, 4, 3) and `wake_gamma` (W,), the patch triangles `patch_corners`
       (P, 4, 3) and `patch_gamma` (P,).
+    - `drag`: the section drag of the strips (`StripDrag`, design 19.36; in a case in time each
+      array has the axis of the steps first) when the settings of the engine have section
+      tables (`FlowSettings.tables`), else None. `part_wrench` is the wrench of the lattice
+      only.
     """
 
     time_s: NDArray[np.float64] | None
@@ -96,11 +105,13 @@ class EngineRun:
     wake_gamma: NDArray[np.float64]
     patch_corners: NDArray[np.float64]
     patch_gamma: NDArray[np.float64]
+    drag: StripDrag | None = None
 
 
 class ReferenceEngine:
     """The fp64 NumPy reference: `captive_solve` for a captive case, `march` for a case in time,
-    with the settings `settings` of the simulator. `span_m`: `largest_span_m` of `lay`."""
+    with the settings `settings` of the simulator. `span_m`: `largest_span_m` of `lay`. With
+    `settings.tables` each run and each step also gives the section drag of the strips."""
 
     fp32_difference: float | None = None
     """No test solve: the reference is the oracle."""
@@ -116,11 +127,11 @@ class ReferenceEngine:
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
-        (`simulator.captive_solve`)."""
+        (`simulator.captive_solve`, with the tables of the settings)."""
         lay = self._layout
         start = time.perf_counter()
-        geometry, gamma, wake, out, junction = captive_solve(
-            lay, self._config, nu, angles, self._span_m
+        geometry, gamma, wake, out, junction, drag = captive_solve(
+            lay, self._config, nu, angles, self._span_m, tables=self._settings.tables
         )
         elapsed = time.perf_counter() - start
         return EngineRun(
@@ -135,6 +146,7 @@ class ReferenceEngine:
             wake_gamma=gamma[lay.te_ring],
             patch_corners=junction.patch_corners,
             patch_gamma=gamma[lay.te_ring[junction.patch_strip]],
+            drag=drag,
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
@@ -162,6 +174,7 @@ class ReferenceEngine:
             wake_gamma=out.wake_gamma,
             patch_corners=out.patch_corners,
             patch_gamma=out.patch_gamma,
+            drag=out.drag,
         )
 
     def new_state(self) -> FlowState:
@@ -175,11 +188,12 @@ class ReferenceEngine:
         wrench."""
         out = step(self._layout, self._settings, state, StepInput(nu, angles, None))
         if isinstance(out, StepFault):
-            return EngineStep(None, None, out.health)
+            return EngineStep(None, None, out.health, None)
         return EngineStep(
             np.array(out.loads.part_wrench, dtype=np.float64),
             np.array(out.loads.strip_force_n, dtype=np.float64),
             out.health,
+            out.drag,
         )
 
     def copy_state(self, state: FlowState) -> FlowState:
@@ -274,8 +288,9 @@ class WarpEngine:
 
         out = self._engine.step(state, nu, angles)
         if isinstance(out, DeviceStepFault):
-            return EngineStep(None, None, out.health)
-        return EngineStep(out.part_wrench, out.strip_force_n, out.health)
+            return EngineStep(None, None, out.health, None)
+        # The device engine has no section drag yet: `drag` None.
+        return EngineStep(out.part_wrench, out.strip_force_n, out.health, None)
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other

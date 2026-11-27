@@ -24,7 +24,8 @@ One step has seven phases, in this order (the phase table of `reference/__init__
 4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
 5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
 6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69),
-   and the junctions of the step.
+   and the junctions of the step. With `FlowSettings.tables`, also the section drag of the
+   strips (`drag.section_drag`, design 19.36) with the onset of the strips (below).
 7. `wake_free` (`free_wake.wake_free`, design 19.31), only when `FlowSettings.free_wake_m` is
    not None and `nu[0] > 0` (rule 9 of amendment 1: no node is free on a step with no forward
    motion; no source). Then each free wake node of the step (the corners of the wake rows and
@@ -35,6 +36,15 @@ One step has seven phases, in this order (the phase table of `reference/__init__
 
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
+
+The onset of the strips (`strip_onset` (S, 3), the input `V` of `drag.section_drag`, design
+19.36 item 1): with `p = moved.strip_point` (`Geometry.strip_point` at the angles of the step)
+and `p_last = state.moved.strip_point` (the step before),
+`strip_onset = onset_of_body(nu, p) + gust(p, time_s) - (p - p_last) / dt_s`: the body onset,
+the gust, and minus the velocity of the point from the motion of its joint, as the velocity of
+the segment middles (`middle_velocity`). The last term is zero at the first step of a state
+(`state.moved` None). The flap rate is not in it (no source for the drag of a flap in an
+unsteady motion).
 
 In phase `wake_advance` the wake moves with the onset of the body motion only: no gust and no
 induced part. With `free_wake_m` None this is the full move of the wake (the linear wake of
@@ -99,7 +109,9 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import check_positive, check_real, is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
+from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
@@ -186,6 +198,9 @@ class FlowSettings:
       On a step with `nu[0] <= 0` no node is free, with each value (rule 9 of amendment 1; no
       source). Sources: `godo2023` §2.5.2, `willis2006` §5.2.3. The place of the limit has no
       source.
+    - `tables`: the section tables of the strips (`drag_tables.strip_tables`), or None (the
+      default). With tables each step also gives the section drag of the strips
+      (`StepOutput.drag`); with None it gives no drag and calls no function of the drag.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
@@ -199,6 +214,7 @@ class FlowSettings:
     density_kgm3: float
     wake_core: float
     free_wake_m: float | None
+    tables: StripTables | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -338,6 +354,8 @@ class StepOutput:
     - `patch_gamma` (P,): the circulation of the patch triangles of `wake.junction`, that of the
       trailing-edge ring of their strip at this step.
     - `health`: the health texts of the step, with no step number.
+    - `drag`: the section drag of the strips (`drag.section_drag`) with `FlowSettings.tables`,
+      else None.
 
     The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
     `patch_gamma` is a copy.
@@ -351,6 +369,7 @@ class StepOutput:
     wake_gamma: NDArray[np.float64]
     patch_gamma: NDArray[np.float64]
     health: tuple[str, ...]
+    drag: StripDrag | None
 
 
 @dataclass(frozen=True)
@@ -681,7 +700,8 @@ def step(
     A fault writes nothing in `state` and returns `StepFault`, with the health texts of the step
     and the fault text last: `"fault, not a number in <what>"` for a value that is not finite in
     `nu`, in an angle, in `gamma`, in the loads or in a moved wake node (`nu`, `angles`,
-    `gamma`, `the loads`, `the wake`: `free_wake.WAKE_FAULT`, design 19.31 rule 8), and
+    `gamma`, `the loads` (also the section drag), `the wake`: `free_wake.WAKE_FAULT`, design
+    19.31 rule 8), and
     `"fault, singular matrix"`. The health texts have no step number (`march.march` adds it).
     """
     dt_s, te_ring = settings.dt_s, layout.te_ring
@@ -755,7 +775,21 @@ def step(
                     onset_at(segment_middles(step_geometry)), wake, wake_gamma,
                     settings.density_kgm3, middle_velocity=middle_velocity,
                     junction_core=settings.wake_core)
-    if _not_finite(out.part_wrench) or _not_finite(out.strip_force_n):
+    drag = None
+    if settings.tables is not None:
+        # The onset of the strips (module docstring): body onset, gust, minus the joint motion.
+        strip_velocity = (
+            np.zeros_like(moved.strip_point) if state.moved is None
+            else (moved.strip_point - state.moved.strip_point) / dt_s
+        )
+        with np.errstate(over="ignore", invalid="ignore"):
+            drag = section_drag(layout, step_geometry, gamma,
+                                onset_at(moved.strip_point) - strip_velocity, settings.tables,
+                                flap, settings.density_kgm3)
+    if (
+        _not_finite(out.part_wrench) or _not_finite(out.strip_force_n)
+        or (drag is not None and _not_finite(drag.part_wrench))
+    ):
         return StepFault(time_s, (*health, "fault, not a number in the loads"))
 
     # 7. wake_free (design 19.31): the free nodes move, in new arrays. None: no call.
@@ -789,4 +823,5 @@ def step(
         wake_gamma=_frozen(wake_gamma),
         patch_gamma=_frozen(gamma[te_ring[phase.junction.patch_strip]]),
         health=tuple(health),
+        drag=drag,
     )

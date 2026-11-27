@@ -74,7 +74,7 @@ class Loads:
     total_wrench: NDArray[np.float64]
 
 
-def _sum_by(
+def sum_by(
     index: NDArray[np.int64], values: NDArray[np.float64], count: int
 ) -> NDArray[np.float64]:
     """Sum of the rows of `values` (N, K) with the same `index` (N,): (count, K)."""
@@ -245,15 +245,15 @@ def loads(
     shared = layout.seg_strip_other >= 0
     share = np.where(shared, 0.5, 1.0)[:, None] * segment_force
     strip_force = (
-        _sum_by(layout.seg_strip, share, strips)
-        + _sum_by(layout.seg_strip_other[shared], share[shared], strips)
-        + _sum_by(layout.ring_strip, unsteady, strips)
+        sum_by(layout.seg_strip, share, strips)
+        + sum_by(layout.seg_strip_other[shared], share[shared], strips)
+        + sum_by(layout.ring_strip, unsteady, strips)
     )
-    moment = _sum_by(
+    moment = sum_by(
         layout.ring_part[layout.seg_plus], np.cross(middle, segment_force), parts
-    ) + _sum_by(layout.ring_part, np.cross(geometry.collocation, unsteady), parts)
+    ) + sum_by(layout.ring_part, np.cross(geometry.collocation, unsteady), parts)
     part_wrench = np.concatenate(
-        (_sum_by(layout.strip_part, strip_force, parts), moment), axis=1
+        (sum_by(layout.strip_part, strip_force, parts), moment), axis=1
     )
     return Loads(
         segment_force_n=read_only(segment_force, np.float64),
@@ -291,6 +291,6 @@ def free_stream_force(
     strength = np.asarray(gamma, dtype=np.float64)[layout.te_ring]
     start = np.asarray(lead, dtype=np.float64)
     side = start[:, 1] - start[:, 0]
-    shed = _sum_by(layout.strip_part, strength[:, None] * side, len(layout.part_names))
+    shed = sum_by(layout.strip_part, strength[:, None] * side, len(layout.part_names))
     onset = np.asarray(onset_velocity, dtype=np.float64).reshape(3)
     return float(density_kgm3) * np.cross(onset, shed)

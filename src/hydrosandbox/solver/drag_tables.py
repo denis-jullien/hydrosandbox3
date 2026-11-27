@@ -8,13 +8,14 @@ rule of `read_drag`; it has no other source (a call of the plan `2026-11-27-forc
 
 `strip_tables` matches the tables of a `Viscous` record to the strips of a layout, and
 `read_strip_drag` reads them (host, fp64). The device engine copies the arrays of `StripTables`.
+`StripDrag` is the section drag that an engine gives (`reference.drag.section_drag`).
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Final, Protocol
+from typing import Any, Final, NamedTuple, Protocol
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -271,6 +272,27 @@ class StripTables:
             array = np.array(getattr(self, name))
             array.setflags(write=False)
             object.__setattr__(self, name, array)
+
+
+class StripDrag(NamedTuple):
+    """The section drag of the strips at one time, body axes (design 19.36, "The section drag
+    of a strip"; the rule is in `reference.drag.section_drag`). S strips.
+
+    - `strip_drag_n` (S, 3), N: the section drag of each strip, along the onset of the strip.
+    - `part_wrench` (parts, 6), N and N m: the sum of the strips of each part, in the order of
+      `Layout.part_names`. The moment is about the body origin, with the force of a strip at
+      its `Geometry.strip_point`.
+    - `strip_cl` (S,): the lift coefficient of each strip, `2 Gamma / (|V| c)`.
+    - `strip_speed_ms` (S,), m/s: `|V|`, the speed of the onset of each strip.
+
+    In a run in time (K steps) each array has the axis of the steps first: (K, S, 3),
+    (K, parts, 6), (K, S). The arrays are read-only.
+    """
+
+    strip_drag_n: NDArray[np.float64]
+    part_wrench: NDArray[np.float64]
+    strip_cl: NDArray[np.float64]
+    strip_speed_ms: NDArray[np.float64]
 
 
 def _pad(array: NDArray[np.float64], flaps: int, res: int) -> NDArray[np.float64]:
