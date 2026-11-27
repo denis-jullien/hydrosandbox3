@@ -128,6 +128,8 @@ EXCEPTIONS = {
     # `Vessel.id` and `MeshPlan.id` call the identity of the document module, inside the property.
     ("hydrosandbox.definition.vessel", "hydrosandbox.project.document"),
     ("hydrosandbox.mesh.plan", "hydrosandbox.project.document"),
+    # `section_id` names an airfoil with the number rule of the identity of the document module.
+    ("hydrosandbox.definition.section_table", "hydrosandbox.project.document"),
     # The `source_position` gate compares the identity of the part with the import report.
     ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
     # The deviation of a CAD binding records the identity of the part it measured.

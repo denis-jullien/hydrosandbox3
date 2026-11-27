@@ -147,6 +147,10 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class RigidBody(name: str, mass_kg: float, cg_m: Vec3, inertia_cg_kgm2: Mat3, declared_at: str = <factory>)`
 - `class Samples(time_s: tuple[float, ...], values: tuple[float, ...], declared_at: str = <factory>)`
 - `class Section(le_m: Vec3, chord_m: float, airfoil: Airfoil, twist_rad: float = 0.0, declared_at: str = <factory>)`
+- `class SectionTable(section: str, name: str, hinge_x_over_c: float | None, tool: str, n_crit: float, trip_x_over_c: float, alpha_deg: NDArray[np.float64], re: NDArray[np.float64], flap_rad: NDArray[np.float64], cl: NDArray[np.float64], cd: NDArray[np.float64], cm: NDArray[np.float64], confidence: NDArray[np.float64])`
+  - `property digest: str`
+  - `def write(self, path: Path) -> None`
+  - `classmethod read(path: Path) -> SectionTable`
 - `class Servo(name: str, time_constant_s: float, limits_rad: tuple[float, float], declared_at: str = <factory>)`
   - `property angle: Signal`
   - `property rate: Signal`
@@ -249,8 +253,10 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `importers`: module, `hydrosandbox.importers`
 - `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
 - `def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
+- `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `def reference_boat() -> Vessel[ReferenceParts]`
 - `rows`: Rows, `<Rows object>`
+- `def section_id(airfoil: Airfoil) -> str`
 - `def to_document(obj: object) -> dict[str, Any]`
 
 ## `hydrosandbox.cad`

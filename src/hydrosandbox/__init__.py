@@ -26,6 +26,11 @@ from hydrosandbox.definition.parts import (
     Vec3,
 )
 from hydrosandbox.definition.reference import ReferenceParts, reference_boat
+from hydrosandbox.definition.section_table import (
+    SectionTable,
+    read_section_tables,
+    section_id,
+)
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import (
@@ -123,6 +128,7 @@ __all__ = [
     "RigidBody",
     "Samples",
     "Section",
+    "SectionTable",
     "Servo",
     "Shaft",
     "Signal",
@@ -153,7 +159,9 @@ __all__ = [
     "importers",
     "mesh",
     "mesh_unchecked",
+    "read_section_tables",
     "reference_boat",
     "rows",
+    "section_id",
     "to_document",
 ]
