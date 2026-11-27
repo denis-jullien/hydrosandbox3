@@ -6,10 +6,14 @@ columns are handles.
 - A flow column (a body velocity, a rate, a servo command): central differences of the wrench
   of `settle`, on two copies of the settled state of the trim, at plus and minus the step. The
   other values stay at the trim. The attitude stays at the trim too: the weight and the
-  buoyancy do not change, so a flow column has the flow wrench only.
+  buoyancy do not change with a velocity or a rate, so those columns have the flow wrench only.
 - The roll and the pitch column: the weight and the buoyancy in closed form (`fossen2011`
   section 2.2.1 and section 4.1, Eq. 4.3 to 4.5). The derivative of `R^T (0, 0, 1)` is taken
   by hand. Their spread is 0.
+- A command column is the derivative of the whole wrench: the flow part by the marches plus
+  the derivative of the weight and the buoyancy over the command (the masses and the volumes of
+  the parts on the frame of the servo move with it), by a central difference at the same step,
+  with the attitude at the trim. A velocity or rate column has the flow part only.
 - Two steps, `h` and `2 h`. `matrix` is at `h`. `spread` is the matrix at `h` minus the matrix
   at `2 h`. An entry whose spread is above 0.1 % of the largest entry of its row is in
   `health`.
@@ -35,8 +39,14 @@ from numpy.typing import NDArray
 from hydrosandbox.definition.parts import Servo
 from hydrosandbox.errors import UnknownKeys
 from hydrosandbox.flight import flight
-from hydrosandbox.handles import Handle, Quantity
-from hydrosandbox.sim.statics import G_MS2, masses, volumes
+from hydrosandbox.handles import Handle, Quantity, Signal
+from hydrosandbox.sim.statics import (
+    G_MS2,
+    buoyancy_wrench,
+    masses,
+    volumes,
+    weight_wrench,
+)
 from hydrosandbox.sim.trim import (
     ROW_ORDER,
     STEP_DEG,
@@ -76,7 +86,8 @@ class Jacobian:
       `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each servo command of the vessel in the
       order of `vessel.controls()` (a shaft command has no column).
     - `matrix` (6, n): the derivative at the step `h`, in N or N m for each unit of the column
-      (a flow column by central differences; the roll and pitch columns in closed form).
+      (a velocity or rate column: flow part by central differences; a command column: flow
+      part plus statics part; the roll and pitch columns: closed form).
     - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. It is 0 in the roll and
       pitch columns.
     - `health`: the entries whose spread is above 0.1 % of the largest entry of their row (the
@@ -147,6 +158,15 @@ def _statics_columns(trim: Trim) -> NDArray[np.float64]:
     return out
 
 
+def _statics(trim: Trim, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
+    """The weight and buoyancy wrench (6,) at the attitude of the trim and the servo `angles`."""
+    context = context_of(problem_of(trim))
+    pitch = trim[flight.pitch]
+    return weight_wrench(masses(context.vessel, angles), 0.0, pitch) + buoyancy_wrench(
+        volumes(context.vessel, context.mesh, angles), 0.0, pitch, context.density_kgm3
+    )
+
+
 def _commands(vessel: Vessel[Any]) -> list[Servo]:
     """The servos of `vessel` in the order of `vessel.controls()`. A shaft has no column."""
     servos = {
@@ -181,18 +201,22 @@ def linearize(trim: Trim) -> Jacobian:
     for column, place, base in flow:
         j = columns.index(column)
         for which, size in enumerate((base, 2.0 * base)):
-            wrench = []
+            wrench: list[NDArray[np.float64]] = []
+            held: list[NDArray[np.float64]] = []
             for sign in (1.0, -1.0):
                 nu, angles = trim.nu.copy(), dict(trim.angles)
                 if place is not None:
                     nu[place] += sign * size
                 else:
                     angles[next(s.angle for s in servos if s.command == column)] += sign * size
+                    held.append(_statics(trim, angles))
                 settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles)
                 count += settled.steps
                 lines.extend(settled.health)
                 wrench.append(settled.wrench)
             matrices[which][:, j] = (wrench[0] - wrench[1]) / (2.0 * size)
+            if held:
+                matrices[which][:, j] += (held[0] - held[1]) / (2.0 * size)
     closed = _statics_columns(trim)
     for matrix in matrices:
         matrix[:, 6:8] = closed

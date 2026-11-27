@@ -24,6 +24,7 @@ from trim_craft import Craft, Solved, boat_craft, values
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
+from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import TrimProblem, context_of, settle
 
 pytestmark = [pytest.mark.validation_slow, pytest.mark.reference_slow, pytest.mark.gpu]
@@ -89,11 +90,20 @@ def _wrench(problem: TrimProblem, state: object, nu: np.ndarray, angles: dict) -
     return np.mean(sums[-MEAN_STEPS:], axis=0)
 
 
+def _statics(craft: Craft, problem: TrimProblem, trim: hs.Trim, angles: dict) -> np.ndarray:
+    """The weight and buoyancy wrench at the trim attitude and the servo `angles`."""
+    context, pitch = context_of(problem), trim[hs.flight.pitch]
+    return weight_wrench(masses(craft.vessel, angles), 0.0, pitch) + buoyancy_wrench(
+        volumes(craft.vessel, context.mesh, angles), 0.0, pitch, context.density_kgm3
+    )
+
+
 def test_the_heave_and_rake_columns_against_the_reference(
     gpu: Craft, gpu_solved: Solved, reference: Craft, on_reference: OnReference
 ) -> None:
     """Design test 9: the heave and rake columns of the GPU `linearize` against central
-    differences on the reference with a step of 0.001 deg."""
+    differences on the reference with a step of 0.001 deg. A command column is the flow part
+    plus the statics part, on both sides (the same definition)."""
     trim = gpu_solved.trim
     jac = gpu.sim.linearize(trim)
     problem, engine = on_reference.problem, context_of(on_reference.problem).engine
@@ -103,6 +113,7 @@ def test_the_heave_and_rake_columns_against_the_reference(
     columns = {}
     for handle, size in ((hs.flight.heave, speed * math.tan(angle)), (gpu.rake, angle)):
         wrench = []
+        held: list[np.ndarray] = []
         for sign in (1.0, -1.0):
             nu, angles = trim.nu.copy(), dict(trim.angles)
             if handle == hs.flight.heave:
@@ -110,7 +121,11 @@ def test_the_heave_and_rake_columns_against_the_reference(
             else:
                 angles[rake_signal] += sign * size
             wrench.append(_wrench(problem, engine.copy_state(on_reference.state), nu, angles))
+            if handle != hs.flight.heave:
+                held.append(_statics(gpu, problem, trim, angles))
         columns[handle] = (wrench[0] - wrench[1]) / (2.0 * size)
+        if held:  # a command column: the flow part plus the statics part, as `linearize`
+            columns[handle] += (held[0] - held[1]) / (2.0 * size)
     worst = 0.0
     for row in (hs.rows.force_z, hs.rows.moment_y):
         i = jac.rows.index(row)

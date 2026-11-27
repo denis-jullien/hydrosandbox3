@@ -115,7 +115,7 @@ def _ratios(jac: hs.Jacobian) -> np.ndarray:
 
 
 WAITS = "waits for Denis: a steady turn rate curves the wake (19.32); measured {}"
-BOAT_MEASURED = {"force_y": 2.151e-3, "moment_x": 1.947e-3, "moment_z": 2.290e-3}
+BOAT_MEASURED = {"force_y": 2.151e-3, "moment_x": 1.948e-3, "moment_z": 2.290e-3}
 MINIPOC_MEASURED = {"moment_x": 1.942e-3}
 """The largest spread ratio of the rows of the lateral set (measured 2026-11-27, GPU, default
 lattice). Each is above the flag 1e-3, in the columns `roll_rate` and `yaw_rate`. The rows of the
@@ -215,6 +215,44 @@ def test_a_column_agrees_with_a_difference_by_hand(
     by_hand = (wrench[0] - wrench[1]) / (2.0 * step)
     column = _column(boat_linear.jac, hs.flight.heave)
     assert np.max(np.abs(column - by_hand)) <= 1e-9 * np.max(np.abs(by_hand))
+
+
+def test_a_command_column_holds_the_flow_and_the_statics_part(
+    boat: Craft, boat_solved: Solved, boat_linear: Linear
+) -> None:
+    """The rake column is the flow part (a difference by hand with `settle`) plus the central
+    difference of the weight and buoyancy wrench over the rake at the same step: 1e-9 of the
+    weight. The sizes of the two parts of `force_z` and `moment_y` are printed."""
+    trim, problem = boat_solved.trim, boat_solved.problem
+    context = context_of(problem)
+    step = math.radians(0.1)
+    signal = boat.vessel.parts.rake.angle
+    flow, statics = [], []
+    for sign in (1.0, -1.0):
+        angles = dict(trim.angles)
+        angles[signal] += sign * step
+        flow.append(
+            settle(problem, context.engine.copy_state(flow_state_of(trim)), trim.nu, angles).wrench
+        )
+        statics.append(
+            weight_wrench(masses(boat.vessel, angles), 0.0, trim[hs.flight.pitch])
+            + buoyancy_wrench(
+                volumes(boat.vessel, context.mesh, angles),
+                0.0,
+                trim[hs.flight.pitch],
+                context.density_kgm3,
+            )
+        )
+    flow_part = (flow[0] - flow[1]) / (2.0 * step)
+    statics_part = (statics[0] - statics[1]) / (2.0 * step)
+    column = _column(boat_linear.jac, boat.rake)
+    assert np.max(np.abs(column - flow_part - statics_part)) <= 1e-9 * trim.weight_n
+    for index, row in ((2, "force_z"), (4, "moment_y")):
+        print(
+            f"rake column, {row}: flow {flow_part[index]:.6g}, statics {statics_part[index]:.6g} "
+            f"({100.0 * statics_part[index] / flow_part[index]:.4f} % of the flow part)"
+        )
+    assert np.any(statics_part != 0.0)
 
 
 def test_a_trim_of_another_simulator_is_refused(boat: Craft, boat_solved: Solved) -> None:
