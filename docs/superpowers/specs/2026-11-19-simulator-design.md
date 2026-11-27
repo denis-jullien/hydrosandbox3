@@ -6600,3 +6600,308 @@ algebra of the estimate, the bands.
 **Not in this design:** a joint that moves under its loads, the beam, the sensors, the sea,
 the thrust curve, the `Flight` scenario record with failures, the ROS adapter, the controller
 of `fcs-sandbox2` in the loop.
+
+**Results of 19.34 (2026-11-27).** Built on branch `body-design` (the commits after the design
+commit 833cf3c, up to 634c9fe, and this text): the plan 649a727; the lean poses of the device
+inputs 59590a3 (review fix c8bc535); the wake start of a turning joint 7adea45; the body algebra
+c3f87c9; the servo, the shaft and the command f9e0565; the state and the inertia of one step
+afdc4b6; `advance` and the joint load 06ce088; the linear model b3c654f; proof 2 and the two
+engines af73259; four small commits of review findings (5edb0e5, e7b17c0, 237d01d, d441504) and
+634c9fe (the Task 7 findings). The suites of the final tree (the head 634c9fe with the README and this text; the commit of Task 9 changes no code): `pixi run test` 1692 passed, 1 skipped, 16 xfailed, 167 deselected in 522.89 s; `pixi run test-oracle` 1692 passed, 1 skipped, 16 xfailed, 167 deselected in 524.21 s (36 reference results checked); typecheck 0 errors; lint all checks passed. The numbers come from the task reports of the run, from the ledger
+of the run (`.superpowers/sdd/2026-11-27-rigid-body-and-flight/progress.md`) and from the records
+script `~/claude-scratch/2026-11-27/flight/records.py` (GPU engine, default lattice, 5 ms step,
+one session on 2026-11-27; log `records.log` beside it; its helper logs are `records-steptime.log`,
+`records-seam-root.log` and `records-release.log`). This block changes none of the text above.
+No strict expected failure was added in this run (`git diff main -- tests` has no new `xfail`);
+the 16 strict expected failures of the suite are those of the earlier stages. Each number with no
+source in the corpus says so.
+
+*The tests 1 to 16.* "Holds" means the band of the test above is met. No band was tuned.
+
+| Test | Band | Measured | File and test | Result |
+|---|---|---|---|---|
+| 1. `M` and `C(nu) nu` against `fossen2011` Eq. 3.44 and `perez2005` Eq. 4.40 by hand | 1e-12 relative | `M` 1.2e-17; the six equations 8.2e-17 (no fault found in the markdown of Eq. 4.40) | `tests/sim/test_body.py::test_the_mass_matrix_against_fossen_by_hand` | holds |
+| 2. Attitude, constant rate about a free axis, 1,000 steps | 1e-12 against the closed form; length 1e-15 | 4.0e-15; length error 2.2e-16 (quaternion against `statics.attitude` 1.1e-16) | `test_body.py::test_a_constant_rate_turns_about_a_fixed_axis`, `::test_the_quaternion_and_the_euler_angles_agree` | holds |
+| 3. Free body, momentum in NED: error of the first order | ratio 1.8 to 2.2 when the step is halved | linear momentum 2.0018, 2.0009; angular momentum about the centre of gravity 2.0006, 2.0003 (steps 10, 5, 2.5 ms) | `test_body.py::test_a_free_body_keeps_its_momentum_to_first_order` | holds |
+| 4. Servo against the closed form; a command outside the limits | 1e-12 | 4.2e-17 over 40 steps (an Euler step is 4.2e-4 away); the limit and the health line hold; the shaft the same | `tests/sim/test_actuators.py::test_servo_follows_the_exact_law_against_a_closed_form`, `::test_a_command_outside_the_limits_stops_at_the_limit_with_a_health_line`, `::test_a_shaft_follows_the_same_law_with_its_limits` | holds |
+| 5. `K` and `Ma`; a second measurement gives the same bytes | 2 % of the table; growth 0.01 | boat `K` heave 16.2291, `Ma` heave 8.9468, growth 0.2739; MiniPOC 18.3143, 9.7067, 0.4390; same bytes | `tests/sim/test_state.py::test_the_inertia_of_one_step` | holds |
+| 6. Scheme C against scheme D, kick 0.05 m/s, 1 s | heave 0.005 m/s, pitch rate 0.004 rad/s; light boat 0.03 m/s | boat 0.00192 m/s, 0.00112 rad/s; MiniPOC 0.00233, 0.00184; light boat (7 kg) 0.0114 m/s over 200 steps; the explicit loop on it is above 1e3 at step 10 | `tests/sim/test_advance.py::test_scheme_c_against_the_iterated_scheme`, `::test_scheme_c_on_the_light_boat_and_the_explicit_loop` | holds |
+| 7. Proof 1, release 2 s (400 steps) | each velocity 0.001; pitch and roll 0.01 deg | boat: velocities at most 4.6e-6, pitch 0.000026 deg, roll 0.00011 deg; MiniPOC: 3.05e-4 (surge), 0.001968 deg, 0.000100 deg | `test_advance.py::test_the_release_holds_the_trim` | holds |
+| 8. Proof 1, kick against the linear model, 0.5 to 2 s | heave 0.001, pitch rate 0.002, pitch 0.0006 | boat 0.00029, 0.00075, 0.00020; MiniPOC 0.00024, 0.00007, 0.00004. Before 0.5 s (record): pitch rate 0.00591 rad/s at 0.125 s (boat), 0.01019 at 0.035 s (MiniPOC) | `tests/sim/test_linear_model.py::test_the_kick_against_the_linear_model` | holds |
+| 9. Proof 1, roll growth of the boat | within 10 % of the eigenvalue | fit 1.4082 1/s against 1.4598 (ratio 0.965; window 1.350 to 4.615 s, 654 samples) | `test_linear_model.py::test_the_roll_growth_against_the_linear_model` | holds |
+| 10. Proof 2, flight of 10 s with a controller | roll 0.3 deg and, after 4 s, 0.001 deg; pitch rate after 8 s 0.001 rad/s; lateral held 0.001 deg | no fault, no health line; roll 0.08387 deg at 0.2 s, 0.0000066 deg after 4 s; pitch rate 0.000021 rad/s after 8 s; quaternion length 1.1e-16; lateral held: pitch difference 3e-7 deg; a wrong sign of the roll loop reaches 8.97 deg at step 145 (kept as a test) | `tests/sim/test_flight_control.py::test_the_flight_with_a_simple_controller`, `::test_the_lateral_plane_held_gives_the_same_pitch`, `::test_a_wrong_sign_of_the_roll_loop_fails_the_flight`, `::test_the_gains_follow_the_rule` | holds |
+| 11. The two engines, kick, 100 steps (validation tier) | 6e-4 | surge 1.77e-8, sway 1.03e-7, heave 8.29e-8, roll rate 2.67e-7, pitch rate 9.65e-8, yaw rate 2.30e-8; the largest is 2.7e-7 | `tests/validation/test_flight_engines.py::test_the_two_engines_fly_the_same` | holds |
+| 12. Wake start of a joint rate | 1e-12 (reference), kernel band (device); no joint rate: same bits | reference by hand within 1e-12; largest node speed 0.184 m/s and largest change of an aft corner 1.8e-4 m (rake joint at 0.4 rad/s); device in `KERNEL_BAND`, and the body-only rule is outside it. With constant angles: stored results 38 of 47 equal bytes, device runs 16 of 18; the changed ones have a joint that moves (Task 2 report) | `tests/solver/test_march_aft_corners.py::test_aft_corner_follows_the_velocity_of_the_node_from_its_joint`, `tests/solver/device/test_geometry.py::test_the_aft_corners_follow_the_velocity_of_the_node_from_its_joint`, `::test_joint_angles_that_do_not_change_keep_the_aft_corners_of_the_body_velocity` | holds |
+| 13. Joint load | 1e-12 by hand; inertia part 1e-10 | boat rake: flow 3.5399 N m, buoyancy -0.2376 N m, by hand within 1e-12; yaw joint below the rake joint: flow -11.2666 N m within 1e-12 of the largest term; point mass weight 4.4126 N m by hand; inertia part against the second difference 6.5e-13 of 53.4 N m | `test_advance.py::test_the_joint_load_of_the_flow_and_the_buoyancy`, `::test_the_joint_load_of_a_joint_below_another_joint`, `::test_the_joint_load_of_a_point_mass` | holds |
+| 14. Lean host | 1e-15; device in its bands | `motion_arrays` against `motion`, 20 random sets of angles, each frame of the boat and the MiniPOC: 1e-15; poses of the device inputs against `motion`: 1e-15; the part wrenches of the 18 device runs: equal bytes before and after the lean poses | `tests/definition/test_frames.py::test_motion_arrays_gives_the_values_of_motion_for_each_frame`, `tests/solver/device/test_geometry.py::test_the_poses_of_the_inputs_are_the_motion_of_each_group_frame` | holds |
+| 15. Records | none | the tables below | `records.py` | recorded |
+| 16. Reaction of a moving mass | 1e-12 of `m_i` times the largest speed; ratio 1.8 to 2.2 | whole momentum 1.0e-15 (bound 1.8e-12); body velocities at the end 1.4e-17; with a rotation rate: ratios 2.00002, 2.00001 | `test_body.py::test_a_mass_that_moves_gives_its_reaction` | holds |
+
+Sources: the Task 3 to Task 8 reports (tests 1 to 4, 6, 8 to 14, 16); the Task 5 report and
+`records.py` (test 5; the values agree to the printed digit); `records.py` and
+`records-release.log` (tests 7, 8, 9: the same values as the task reports). Test 12 and 14 hold
+by the Task 1 and Task 2 reports.
+
+*The records (test 15; no band).* All values from `records.py` (one session; the step time
+varies by 0.1 to 0.2 ms between sessions: see below).
+
+Step time, p50 of 300 steps, three values for each row (ms). "Seam" is the engine step alone,
+through the seam of the simulator of `tests/trim_craft.py`. "Before" is commit 649a727 (before
+Task 1), "after" is this head; both from one session with the same script, the worktree of 649a727
+removed after the run.
+
+| Seam step | Before Task 1 (two runs of the script) | After (this head) |
+|---|---|---|
+| Boat, 6 m/s, new state, straight (`seam_root.py`) | 2.023 / 2.026 / 2.021; 2.057 / 2.065 / 2.065 | 1.721 / 1.738 / 1.732 |
+| MiniPOC trim craft, 6 m/s, same method | 4.310 / 4.296 / 4.391; 4.475 / 4.326 / 4.305 | 3.903 / 3.799 / 3.861 |
+| MiniPOC trim craft, 8 m/s, same method | 3.955 / 3.930 / 3.968; 3.960 / 3.968 / 3.969 | 3.435 / 3.418 / 3.581 |
+| Boat, craft of the device runs, 6 m/s (`steptime.py`) | 2.018 / 2.004 / 2.010; 2.030 / 2.016 / 2.012 | 1.730 / 1.732 / 1.731 |
+| MiniPOC, craft of the device runs, 8 m/s (`steptime.py`; the setup of the Task 1 report) | 3.894 / 4.018 / 4.011; 3.919 / 3.908 / 3.896 | 3.415 / 3.421 / 3.450 |
+
+The Task 1 report has 2.021 / 1.998 / 1.996 (boat) and 3.887 / 3.901 (MiniPOC, 8 m/s) before, and
+1.701 and 3.363 after; these agree with the rows of `steptime.py` to 0.05 ms. The gain of Task 1
+is 0.29 ms on the boat (14 %) and 0.4 to 0.55 ms on the MiniPOC at 8 m/s. The host part of the device step
+(`write_inputs`) went from 0.514 to 0.549 ms to 0.224 to 0.245 ms on the boat, and from 0.766 to
+0.814 ms to 0.290 to 0.298 ms on the MiniPOC; the poses from about 300 us to 42 us (boat) and from
+525 to 565 us to 75 to 77 us (MiniPOC) (`records-steptime.log`). The nine copies to the device
+cost 102 to 108 us after the change (boat) and 105 to 108 us (MiniPOC) (same log).
+
+Seam step on a copy of the settled flow of the trim (`records.py`): boat 6 m/s 1.728 / 1.725 /
+1.726; MiniPOC 6 m/s 3.781 / 3.934 / 3.795; MiniPOC 8 m/s (a trim of its own at 8 m/s: surge
+7.9789, heave -0.5813 m/s) 3.667 / 3.670 / 3.488.
+
+Whole `advance` in a release at the trim (900 steps after 100 warm steps, in three blocks of 300;
+the flow part is `out.flow_step_s`; the host part is the median of the difference for each step):
+
+| | Whole p50 | Flow part p50 | Host part p50 | Whole p99 |
+|---|---|---|---|---|
+| Boat, 6 m/s | 2.105 / 2.106 / 2.102 | 1.746 / 1.746 / 1.743 | 0.355 / 0.358 / 0.357 | 2.422 / 2.325 / 2.345 |
+| MiniPOC, 6 m/s (its trim speed) | 4.209 / 4.326 / 4.264 | 3.794 / 3.928 / 3.824 | 0.392 / 0.394 / 0.409 | 5.174 / 5.273 / 5.365 |
+| MiniPOC, 8 m/s | 4.078 / 4.029 / 4.053 | 3.654 / 3.627 / 3.635 | 0.410 / 0.405 / 0.421 | 5.066 / 4.723 / 4.736 |
+
+Whole `advance` in the flight of proof 2 (the boat; the controller moves the servos at each step;
+2,000 steps, three flights): p50 2.168 / 2.173 / 2.182 ms, p99 2.411 / 2.452 / 2.487 ms. The Task
+8 report has 2.14 and 2.39 ms. `sim.state(trim)`, five calls: boat 48.6 to 50.9 ms, MiniPOC 102.8
+to 106.0 ms (Task 5 report: 47 and 95 ms).
+
+`K` and `Ma` (kg and the like; rows Fx Fy Fz Mx My Mz, columns u v w p q r; the full matrices are
+in the Task 5 report; `records.py`):
+
+| | Boat | MiniPOC |
+|---|---|---|
+| Mass; inertia about x, y, z | 70 kg; 20, 35, 35 kg m2 | 71.1 kg; 9.4744, 10.8143, 10.3752 kg m2 |
+| `K` heave; `Ma` heave | 16.2291; 8.9468 kg | 18.3143; 9.7067 kg |
+| Diagonal of `K` (u v w p q r) | 0.0519, 9.2585, 16.2291, 1.2601, 2.9873, 3.0679 | 0.1161, 10.4619, 18.3143, 2.1336, 1.6841, 3.0765 |
+| Diagonal of `Ma` | 0.0258, 4.4434, 8.9468, 0.6437, 1.352, 1.3439 | 0.0297, 4.5959, 9.7067, 1.0406, 0.5931, 1.2659 |
+| Largest `K / M` on the diagonal | 0.232 (heave) | 0.297 (yaw) |
+| Growth (largest eigenvalue of `M^-1 K`) | 0.2739 | 0.4390 |
+
+Eigenvalues of the linear model (1/s, all eight; `records.py`):
+
+| Boat | MiniPOC |
+|---|---|
+| -20.8325, -19.4706, -8.4198, -8.1845, -3.6127, -0.0032 +- 1.089i, +1.4598 | -38.0721, -24.0868, -19.5795, -18.3927, -10.3912, -0.0299 +- 0.543i, +0.6656 |
+
+The flight of proof 2 (the boat; `records.py`, the same as the Task 8 report):
+
+| t (s) | Roll (deg) | Pitch (deg) | Pitch rate (rad/s) | Surge (m/s) | Heave (m/s) | Down (m) |
+|---|---|---|---|---|---|---|
+| 0.4 | 0.064666 | 1.0755 | -0.000003 | 5.9989 | 0.11263 | 0.0000 |
+| 1 | 0.013685 | 1.3146 | 0.007470 | 5.9904 | 0.11431 | -0.0048 |
+| 2 | 0.000248 | 1.4422 | -0.000876 | 5.9400 | 0.12119 | -0.0349 |
+| 4 | 0.000002 | 1.2712 | -0.000960 | 5.8883 | 0.12995 | -0.0606 |
+| 6 | 0.000004 | 1.2276 | -0.000044 | 5.8852 | 0.13066 | -0.0545 |
+| 8 | 0.000004 | 1.2290 | 0.000021 | 5.8863 | 0.13049 | -0.0456 |
+| 10 | 0.000006 | 1.2302 | 0.000003 | 5.8864 | 0.13046 | -0.0374 |
+
+The largest roll is 0.08387 deg at 0.200 s. The largest rake angle is 0.791 deg (limit 14.9) and
+the largest flap angles are 0.159 deg (limit 20.1). The down position is the NED z of the body
+origin (negative is up). The pitch at 10 s is 1.2302 deg for a reference of 1.576 deg (no
+integral term). The surge falls from 5.9989 to 5.8864 m/s because the thrust is held.
+
+The kick against the linear model, 0.05 m/s in heave (`records.py`; the difference from the
+trim; flight / model):
+
+| Time (s) | Boat heave (m/s) | Boat pitch rate (rad/s) | Boat pitch (rad) | MiniPOC heave | MiniPOC pitch rate | MiniPOC pitch |
+|---|---|---|---|---|---|---|
+| 0.05 | 0.01602 / 0.01886 | -0.01310 / -0.00747 | -0.000494 / -0.000239 | 0.01211 / 0.01470 | -0.01261 / -0.00305 | -0.000557 / -0.000113 |
+| 0.25 | 0.00054 / 0.00027 | -0.00004 / -0.00269 | -0.001878 / -0.001383 | 0.00001 / 0.00009 | 0.00272 / -0.00023 | -0.000599 / -0.000378 |
+| 0.5 | -0.00128 / -0.00098 | 0.00111 / 0.00036 | -0.001713 / -0.001576 | -0.00040 / -0.00015 | 0.00007 / -0.00000 | -0.000432 / -0.000393 |
+| 1 | -0.00207 / -0.00186 | 0.00180 / 0.00155 | -0.000974 / -0.001030 | -0.00064 / -0.00041 | 0.00009 / 0.00006 | -0.000399 / -0.000379 |
+| 2 | -0.00178 / -0.00177 | 0.00172 / 0.00171 | 0.000987 / 0.000786 | -0.00100 / -0.00081 | 0.00018 / 0.00015 | -0.000258 / -0.000274 |
+
+From 0.5 to 2 s the largest difference is: boat heave 0.00029 m/s, pitch rate 0.00075 rad/s,
+pitch 0.00020 rad; MiniPOC 0.00024, 0.00007, 0.00004. Before 0.5 s the largest pitch-rate
+difference is 0.00591 rad/s at 0.125 s (boat) and 0.01019 rad/s at 0.035 s (MiniPOC). The roll
+growth of the boat is 1.4082 1/s against 1.4598.
+
+The release, 400 steps (`records-release.log`; largest change from the trim):
+
+| | u | v | w | p | q | r | Pitch | Roll |
+|---|---|---|---|---|---|---|---|---|
+| Boat (m/s, rad/s) | 4.62e-6 | 2.07e-6 | 7.35e-7 | 2.74e-6 | 4.60e-7 | 8.83e-7 | 0.000026 deg | 0.000111 deg |
+| MiniPOC | 3.05e-4 | 9.74e-7 | 4.84e-5 | 1.53e-6 | 2.02e-5 | 6.18e-7 | 0.001968 deg | 0.000100 deg |
+
+The joint load of the boat rake at the trim, one step from the trim (`records.py`; the same
+values with the six velocities held): flow 3.5399 N m, buoyancy -0.2376 N m, weight 0, inertia 0,
+total 3.3022 N m. The flap has no joint load.
+
+*Comparison with the table of 19.34 (the prototype).* Each value of the table above that 19.34
+gives (the mass and the inertia, `K` and `Ma` of the heave, the largest `K / M`, the growth, the
+release, the kick against the linear model from 0.5 to 2 s and before it, the eigenvalues, the
+roll growth, the flight of 10 s with its gains, the pitch rate at 0.05 s) agrees to its last
+printed digit. The differences are in the step times only:
+
+- The boat step of the flight prototype: 19.34 has a whole step of 4.1 ms (flow step 2.0 ms, not
+  lean). This build: 2.10 ms (flow step 1.75 ms, host part 0.36 ms) in a release and 2.17 to 2.18
+  ms in the flight. The flow step is 0.25 ms less because of Task 1 (lean poses).
+- The MiniPOC flow step: 19.34 ("The host") says 3.9 ms of 4 ms. This build: 3.42 to 3.45 ms in
+  the setup of the Task 1 report (8 m/s), 3.8 to 3.9 ms for a settled flow at its trim speed of 6
+  m/s. The two values are two setups, not two measurements of one thing (see "What the run
+  found").
+- 19.34 gives 232 us for each call of `FrameTree.motion` and 16 us for the lean form. The run
+  measured the poses of all frames of a step: 295 to 313 us before and 42 us after (boat), 525 to
+  565 us before and 75 to 77 us after (MiniPOC). These are per step, not per call; the two are
+  not the same quantity.
+
+*What differs from the text of 19.34.* Each item: the reason and the cost if wrong. The numbers
+of the ruling are those of the ledger.
+
+1. **The packed copy to the device ("The host") was not built.** The lean poses were built
+   (Task 1). The nine copies cost about 0.10 ms for each step (102 to 108 us in `records-steptime.log`;
+   11 us each; 3 % of the MiniPOC step and 6 % of the boat step). A packed copy would save a part
+   of that and change the inputs of the kernels of six files. The step budget is recorded, not
+   judged (Denis, 2026-11-26). Cost if wrong: Denis wants the 0.1 ms: one task. (Ledger rulings
+   B1, B2, B9.)
+2. **`advance` does not make the check of the trailing edge of 19.29** (the health line "flow
+   from the trailing edge"). 19.34 does not list it. The trim march (`settle`) does not make it
+   either; only `captive` and `prescribed` do. The check uses the checked poses, which are slow.
+   A flight that turns a part more than 90 degrees to the flow gives wrong loads and no line; this
+   question is open from stage 2b. Cost if wrong: one lean check for each step (about 50 us,
+   an estimate of the implementer, not measured). (B6.)
+3. **The sign of `JointLoad.total_nm`.** It is the moment of the loads about the axis of the joint
+   (the sum of the four parts); the servo applies minus it. 19.34 says "positive about the axis
+   of the joint: the moment that the servo must hold", and this can be read both ways. The names
+   of the parts (`flow_nm`, `weight_nm`) are moments of loads. Cost if wrong: one sign in one
+   field. (B7.)
+4. **Error classes.** A command value that is not finite cannot be made: `hs.InvalidDefinition`
+   at the `Command` (19.34 says "the health line"). A value of `outside` that is not finite gives
+   the health line, as 19.34 says. The package has no class for a bad value of a run input; a
+   new public class is a naming decision. An `Outputs` of a call that made no step raises
+   `hs.UnknownKeys` from `loads` and `joint_load_of`; the reviewer says the class is wrong
+   (the key is known) and that no field says "a step was made". Cost if wrong: one new class and
+   a rename of a few raise sites, or a field `stepped`. (B3, B8.)
+5. **`measure_inertia` (and so `sim.state`) raises `hs.TrimFailed` at a fault of one of its flow
+   steps**, and `hs.InvalidDefinition` for a linear velocity of size zero (the step `d` would be
+   zero). It is an explicit call, not a step of a run; a quiet `nan` matrix would poison each
+   later step. Cost if wrong: a health line and a state with no matrices: one branch. (B5.)
+6. **A command is checked for completeness by `advance`** (`hs.MissingKeys` before the flow step),
+   not by its constructor: the record does not know the vessel. `sim.command(trim)` gives a
+   complete one. Cost if wrong: one check moved. (B4.)
+7. **The controller gains use `M + Ma` and the Jacobian of `linearize`** (the moment for each
+   radian of a command is read from `linearize` and divided by the diagonal of `M + Ma`).
+   19.34 says "the moment for each radian of the command from `linear_model`". The gains from
+   `b` of the model alone are 3.0 % (pitch) and 1.5 % (roll) higher, because of the cross terms of
+   `(M + Ma)^-1` (pitch 0.4005 / 0.1121 against 0.3889 / 0.1089; roll 0.9500 / 0.2217 against
+   0.9363 / 0.2185). The flight with those gains was not measured. Cost if wrong: another helper
+   in the tests. (Task 8 report.)
+8. **The file of the flight test is `tests/sim/test_flight_control.py`**: `tests/test_flight.py`
+   exists, and two test files of the same base name stop the collection.
+9. **Choices where 19.34 is silent** (the Task 6 report; the reviewer agrees): one buoyancy volume
+   at the centroid of the volumes (the same wrench as the sum over the parts); the new attitude
+   turns the velocity for the position; the acceleration of a point mass is turned back with the
+   attitude before the step; a servo that turns more than one joint gives `UnknownKeys`; a flow
+   wrench that is not finite is a body fault; a duplicate held quantity is taken one time; a kick
+   on a held velocity is allowed.
+
+*What the run found that 19.34 did not say.*
+
+1. **The step time of the MiniPOC.** Before Task 1 the seam step of the MiniPOC was 3.89 to
+   4.02 ms at 8 m/s; after it, 3.42 to 3.45 ms in the same setup (above). The trim craft of
+   the MiniPOC flies at 6 m/s (its pin), and there the seam step is 3.8 to 3.9 ms (a new state,
+   straight; `seam_root.py`) or 3.78 to 3.93 ms (a copy of the settled flow of the trim;
+   `records.py`). The coordinator of the run measured 3.69 ms at 6 m/s and 3.36 ms at 8 m/s on
+   the same engine (script `controller/minipoc_step_cause.py`; a lower speed keeps more wake rows
+   live; this is the measured difference, the cause is not examined further). The values of this
+   session are 0.1 to 0.2 ms above those of the coordinator for the same case: the cause is not
+   examined (the machine was not idle: the load average was 4 to 5 with the desktop). A whole
+   `advance` of the MiniPOC at its trim speed (6 m/s) takes 4.21 to 4.33 ms (p50), above the
+   4 ms of a 250 Hz step by 0.2 to 0.3 ms; p99 is 5.2 to 5.4 ms. At 8 m/s it takes 4.03 to 4.08
+   ms: the ledger estimated "about 3.75 ms" from the 3.36 ms of a new state, and a settled
+   flow at 8 m/s costs 3.63 to 3.65 ms for the flow part alone, so the estimate is not confirmed.
+   The boat takes 2.10 ms. The host part of `advance` is 0.36 ms (boat) and 0.39 to 0.42 ms
+   (MiniPOC); the Task 6 report has 357 and 394 us, of which: checks 8 / 10 us, actuators 27 / 41
+   us, statics, `M` and `b` 100 / 113 us, body update 100 / 104 us, outputs 25 / 27 us, the
+   rest 76 / 80 us (boat / MiniPOC). The savings that the reviewer of Task 6 lists: statics,
+   `M` and `b` kept by the key of the angles (about 50 us); a kept factorization (30 to 40 us);
+   the glue (40 to 60 us). They help most when no joint angle moves. With a controller the angles
+   change at each step, and the saving is about 60 to 80 us (an estimate, not measured). With
+   no free wake the seam step of the MiniPOC is 1.86 ms (coordinator). The MiniPOC at 6 m/s would
+   need the lean pass and the packed copy together to get under 4 ms; this is not built (ruling
+   B9, "waits for Denis").
+2. **A `Step` law of a joint angle is a joint rate of 10 rad/s for one step** (0.05 rad in 5 ms),
+   and the wake start now answers it. Two stored runs changed: "boat free turn" by 18.7 N in a
+   part force (of 1210 N) and "boat sway heave flap" by 1.2 N (of 1239 N). In a flight the
+   servo of the first order makes the rate finite. The aft corner moves by 6 to 16 mm on the node
+   line for such a step (the review of Task 2). The record item "boat sway heave flap" of
+   `scripts/validate_stage2a.py` changes and was not run again.
+3. **The kick against the linear model from 0.5 to 2 s cannot see the added mass of the model;
+   the table of eigenvalues can.** With `Ma` dropped, the values of the kick test are 0.00027,
+   0.00073 and 0.00022 (boat), almost the same as 0.00029, 0.00075 and 0.00020. Only the test
+   of the kinematic rows and the command columns (it builds `inv(M + Ma)` on its own) and the
+   table of eigenvalues see it. The boat eigenvalues (controller script
+   `controller/ma_in_eigenvalues.py`): with `M + Ma`: -20.83, -19.47, -8.42, -8.18, -3.61,
+   -0.0032 +- 1.089i, +1.4598; with `M` only: -23.86, -21.49, -8.53, -8.36, -3.66, -0.0040
+   +- 1.0892i, +1.4665; with `M + K`: -18.75, -17.53, -8.31, -8.01, -3.57, -0.0045 +- 1.0882i,
+   +1.4548. The slow pair and the roll divergence hardly depend on `Ma`; only the two fast poles
+   do. The test of the design table (0.006) fails with `Ma` dropped or with `K` in its place. The
+   five fast MiniPOC poles are pinned at 0.006 as a regression pin of this build; the design
+   table has only the slowest pair and the unstable one for the MiniPOC.
+4. **The two engines agree to 2.7e-7 in a flight of 100 steps** after the heave kick (band
+   6e-4): the largest differences by velocity are in test 11. The trims differ by 0.000001 deg
+   in pitch and 0.000003 N in thrust (reference minus GPU); `K` heave differs by -0.00002 kg and
+   `Ma` heave by +0.00003 kg (16.2291 and 8.9468 kg). The test takes 233 s (one reference trim and
+   124 reference steps).
+5. **A nearly singular `M + K` gives finite values, not a fault** (not tested). An exact singular
+   matrix gives `LinAlgError`, which `advance` turns into a fault of the state (a test:
+   `K = -M`). The state is marked, the flow is one step ahead of the body, and each later
+   `advance` gives the same line and does nothing.
+6. **The degrees check of the device poses covers each joint signal now** (Task 1): a joint
+   angle that looks like degrees on a joint that is on no group chain is refused as well. This is
+   stricter than before.
+7. **The reaction of a moving mass has an effect in a step.** With no flow and no weight, a
+   craft with a mass on a leg gives a pitch rate of -0.03837 rad/s at step 21, -0.0770 at step 25
+   and -0.2532 at step 40; the same mass fixed in the body gives -0.01464, -0.0648 and -0.2559
+   (Task 6 report, `test_a_moving_mass_gives_the_step_of_scheme_c`).
+8. **A flight with the sign of the roll loop reversed** reaches 8.97 deg at the first health line
+   (step 145) and is kept as a test. Without the roll loop the roll of the prototype grows from
+   0.000004 to 7.2 deg in 10 s (19.34, not run again).
+9. **The measurement of `K` and `Ma` makes 12 copies of the flow state on the device for each
+   call.** The GPU memory of this was not measured.
+
+*Waits for Denis.* The open items of 19.34 "Limits and open items" that still stand:
+
+- A free craft is not stable in roll in unbounded water (1.46 1/s on the boat, 0.67 1/s on the
+  MiniPOC): a flight needs a roll loop or held lateral velocities. The height has no effect.
+- The thrust is a stand-in (no moment, no thrust curve, no viscous drag): stage 3.
+- `K` and `Ma` are those of the start state. A large change of the speed, a foil out of the
+  water or a change of depth make them old.
+- The scheme is of the first order. On the boat with a tenth of its mass the largest difference
+  from the iterated scheme after the kick is 22 % of the kick (19.34; the measured 0.0114 m/s over
+  200 steps is inside the band of 0.03).
+- A joint is driven by its servo. A point mass has no inertia about its own centre. No vessel
+  gives the mass of its moving parts: the rule is tested on a craft made for the test.
+- A flap has no joint load. The kitefoil has no thrust and one flap: its flight holds the surge.
+- The step budget: the body update is host work; the whole `advance` of the MiniPOC at its trim
+  speed is above 4 ms (4.21 to 4.33 ms). Denis decides whether the lean pass and the packed copy
+  are built (ruling B9), or the step is judged against another budget.
+
+From "What differs": the check of the trailing edge of 19.29 in `advance`, together with the
+open question of a flow more than 90 degrees from a part (item 2); the sign of `total_nm`
+(item 3); the error class for a value that is not finite and for an `Outputs` of a call with no
+step (item 4); the rule that `measure_inertia` raises at a fault (item 5). The names that this
+run chose (`hs.State`, `hs.Command`, `hs.Outputs`, `hs.JointLoad`, `hs.WrenchMatrix`,
+`hs.LinearModel`, `sim.state`, `sim.command`, `sim.thrust_of`, `sim.advance`,
+`sim.measure_inertia`, `sim.linear_model`, `held=`, `outside=`) are the writer's calls from the
+interface of 19.34; Denis may rename them. The open items of 19.32 and 19.33 are not changed by
+this run.
