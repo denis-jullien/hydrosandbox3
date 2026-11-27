@@ -1044,7 +1044,8 @@ The proofs (measured on the GPU engine, 5 ms step; the reference boat and the Mi
   body velocity is 4.6e-6 m/s on the boat and 3.05e-4 m/s (surge) on the MiniPOC (band
   1e-3). The pitch changes by 0.000026 deg and 0.0020 deg (band 0.01). The roll changes by
   0.00011 deg and 0.00010 deg (band 0.01). After 2 s the position of the boat is 3.4e-6 m from
-  the line of the trim (band 1e-4 m); the MiniPOC is 2.1e-4 m from it, because its surge and
+  the line of the trim (1e-4 m: a number of the fix wave, not a band of the design); the MiniPOC
+  is 2.1e-4 m from it, because its surge and
   pitch change a little (inside the bands above).
 - **Scheme C against an iterated scheme.** The iterated scheme ("scheme D" of the design) makes
   the same step again until the acceleration does not change: it is the check. A kick of 0.05
@@ -1089,7 +1090,8 @@ a release at the trim, three values in one quiet session (machine load 1.5 to 2.
 | MiniPOC, 6 m/s (its trim speed) | 4.16 to 4.26 ms | 3.77 to 3.86 ms | 0.39 to 0.41 ms |
 | MiniPOC, 8 m/s (its own trim at 8 m/s) | 3.81 to 3.84 ms | 3.42 to 3.44 ms | 0.39 to 0.40 ms |
 
-A step of 250 Hz has 4 ms. The same case moves by about 0.06 ms from one session to the next.
+A step of 250 Hz has 4 ms. Between two quiet sessions the same case moved by about 0.06 ms; a
+session on a loaded machine was up to 0.27 ms higher.
 The design gives the sources and more values in "Results of 19.34".
 
 The limits of 19.34:
@@ -1111,7 +1113,8 @@ The limits of 19.34:
   released, and a free one cannot be held later.
 - The kitefoil trim is straight, but it leaves small lateral loads (Fy -0.22 N, Mx -0.104 N m,
   Mz -0.010 N m). A release with only the surge held turns at once: the yaw rate is -0.015
-  rad/s after 10 steps and the roll is -0.066 deg at 2 s (final review, probe 1).
+  rad/s after 10 steps and the roll is -0.066 deg at 2 s (probe 1 of the final review: the
+  review of the whole branch; its probes are in the design, "Results of 19.34").
 - The step budget: the body update is host work. A whole `advance` of the MiniPOC at 6 m/s is
   0.16 to 0.26 ms above 4 ms.
 
