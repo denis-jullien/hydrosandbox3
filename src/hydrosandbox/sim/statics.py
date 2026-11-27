@@ -33,7 +33,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Foil, Pod, PointMass, Strut
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.handles import Signal
+from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
 
 G_MS2 = 9.80665
@@ -65,18 +65,46 @@ def attitude(roll_rad: float, pitch_rad: float) -> NDArray[np.float64]:
     )
 
 
+class RestLoad(NamedTuple):
+    """A load at a point of a frame: `value` is a mass in kg or a volume in m3; `at_m` is in
+    body axes at zero joint angles; `frame` is the frame that moves it."""
+
+    name: str
+    value: float
+    at_m: NDArray[np.float64]
+    frame: Frame
+
+
+def point_masses(vessel: Vessel[Any]) -> tuple[RestLoad, ...]:
+    """Each `hs.PointMass` of `vessel` at its place at zero joint angles, with its frame."""
+    return tuple(
+        RestLoad(part.name, part.mass_kg, np.asarray(part.position_m, dtype=np.float64),
+                 part.frame)
+        for part in vessel.parts
+        if isinstance(part, PointMass)
+    )
+
+
+def lofts(vessel: Vessel[Any], mesh: Mesh) -> tuple[RestLoad, ...]:
+    """The volume and the centroid at zero joint angles of each part that has a loft in
+    `mesh.lofts`, with its frame. A part with no loft has no buoyancy."""
+    return tuple(
+        RestLoad(part.name, mesh.lofts[part.name].volume_m3(),
+                 mesh.lofts[part.name].centroid_m(), part.frame)
+        for part in vessel.parts
+        if isinstance(part, Foil | Strut | Pod) and part.name in mesh.lofts
+    )
+
+
 def masses(vessel: Vessel[Any], angles: Mapping[Signal, float]) -> tuple[PointLoad, ...]:
     """The masses of `vessel`: the rigid body at its `cg_m`, then each `hs.PointMass` at its
     place at `angles` (the motion of its frame). A call of design 19.32: they add."""
     body = vessel.rigid_body()
     loads = [PointLoad(body.name, body.mass_kg, np.array(body.cg_m, dtype=np.float64))]
-    for part in vessel.parts:
-        if isinstance(part, PointMass):
-            loads.append(
-                PointLoad(
-                    part.name, part.mass_kg, _moved(vessel, part.frame, part.position_m, angles)
-                )
-            )
+    for load in point_masses(vessel):
+        loads.append(
+            PointLoad(load.name, load.value, _moved(vessel, load.frame, load.at_m, angles))
+        )
     return tuple(loads)
 
 
@@ -88,18 +116,10 @@ def volumes(
     A call of design 19.32: each part is wet in full (a limit until stage 5). A part with no
     loft has no buoyancy.
     """
-    loads = []
-    for part in vessel.parts:
-        if isinstance(part, Foil | Strut | Pod) and part.name in mesh.lofts:
-            loft = mesh.lofts[part.name]
-            loads.append(
-                PointLoad(
-                    part.name,
-                    loft.volume_m3(),
-                    _moved(vessel, part.frame, loft.centroid_m(), angles),
-                )
-            )
-    return tuple(loads)
+    return tuple(
+        PointLoad(load.name, load.value, _moved(vessel, load.frame, load.at_m, angles))
+        for load in lofts(vessel, mesh)
+    )
 
 
 def weight_wrench(

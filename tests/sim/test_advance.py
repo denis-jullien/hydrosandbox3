@@ -1,0 +1,574 @@
+"""`Simulator.advance`, its `Outputs` and the joint load (design 19.34, tests 6, 7, 13; Review
+Focus 1 to 4).
+
+All tests run on the GPU. The trims and the states are shared by the module.
+"""
+
+import dataclasses
+from typing import Any
+
+import numpy as np
+import pytest
+from flight_craft import (
+    ARM_M,
+    MASS_KG,
+    light_boat,
+    mass_in_body,
+    mass_on_joint,
+    scheme_d,
+)
+from trim_craft import Craft, Fault, Solved, boat_craft, minipoc_craft
+from trim_craft import solve as _solve
+
+import hydrosandbox as hs
+from hydrosandbox.sim import advance, body, statics
+from hydrosandbox.sim.actuators import actuator_step
+from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
+
+pytestmark = pytest.mark.gpu
+
+VELOCITIES = (
+    hs.flight.surge, hs.flight.sway, hs.flight.heave,
+    hs.flight.roll_rate, hs.flight.pitch_rate, hs.flight.yaw_rate,
+)
+KICK_MS = 0.05
+
+
+@pytest.fixture(scope="module")
+def boat() -> Craft:
+    return boat_craft()
+
+
+@pytest.fixture(scope="module")
+def boat_solved(boat: Craft) -> Solved:
+    return _solve(boat)
+
+
+@pytest.fixture(scope="module")
+def minipoc() -> Craft:
+    return minipoc_craft()
+
+
+@pytest.fixture(scope="module")
+def minipoc_solved(minipoc: Craft) -> Solved:
+    return _solve(minipoc)
+
+
+@pytest.fixture(scope="module")
+def mass_craft() -> Craft:
+    return boat_craft(vessel=mass_on_joint()[0])
+
+
+@pytest.fixture(scope="module")
+def mass_solved(mass_craft: Craft) -> Solved:
+    return _solve(mass_craft)
+
+
+def _pick(name: str, request: pytest.FixtureRequest) -> tuple[Craft, Solved]:
+    return request.getfixturevalue(name), request.getfixturevalue(f"{name}_solved")
+
+
+def _engine(craft: Craft) -> Any:
+    return craft.sim._engine  # pyright: ignore[reportPrivateUsage]
+
+
+def _flow(state: hs.State) -> Any:
+    return state._flow  # pyright: ignore[reportPrivateUsage]
+
+
+def _flow_bytes(craft: Craft, state: hs.State, trim: hs.Trim) -> bytes:
+    """The bytes of the part wrenches of one step on a COPY of the flow state of `state`."""
+    engine = _engine(craft)
+    step = engine.step(engine.copy_state(_flow(state)), trim.nu, dict(trim.angles))
+    assert step.part_wrench is not None
+    return bytes(step.part_wrench.tobytes())
+
+
+def _nu(values: Any) -> np.ndarray:
+    return np.array([values[q] for q in VELOCITIES])
+
+
+def _relative(a: Any, b: Any) -> float:
+    return float(np.max(np.abs(np.asarray(a) - np.asarray(b))) / np.max(np.abs(b)))
+
+
+# 1. The release holds the trim (design test 7)
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_release_holds_the_trim(name: str, request: pytest.FixtureRequest) -> None:
+    craft, solved = _pick(name, request)
+    trim = solved.trim
+    state = craft.sim.state(trim)
+    command, push = craft.sim.command(trim), craft.sim.thrust_of(trim)
+    worst = np.zeros(6)
+    worst_pitch = worst_roll = 0.0
+    for _ in range(400):
+        out = craft.sim.advance(state, command, outside=push)
+        assert out.health == ()
+        worst = np.maximum(worst, np.abs(_nu(out) - trim.nu))
+        worst_pitch = max(worst_pitch, abs(out[hs.flight.pitch] - trim[hs.flight.pitch]))
+        worst_roll = max(worst_roll, abs(out[hs.flight.roll]))
+    print(f"\n{name}: largest change of nu {worst}, pitch {np.degrees(worst_pitch):.6f} deg, "
+          f"roll {np.degrees(worst_roll):.6f} deg")
+    assert state.steps == 400 and state.time_s == pytest.approx(400 * craft.sim.config.dt_s)
+    assert np.all(worst < 1e-3)
+    assert np.degrees(worst_pitch) < 0.01 and np.degrees(worst_roll) < 0.01
+
+
+# 2. Scheme C against the iterated scheme D (design test 6)
+
+
+def _kick_flights(craft: Craft, trim: hs.Trim, steps: int) -> tuple[np.ndarray, np.ndarray]:
+    """(steps, 6) of `nu` after each step of scheme C (`advance`) and of scheme D, from a kick of
+    `KICK_MS` in heave."""
+    command, push = craft.sim.command(trim), craft.sim.thrust_of(trim)
+    c_state = craft.sim.state(trim)
+    d_state = c_state.copy()
+    for state in (c_state, d_state):
+        state[hs.flight.heave] = trim.nu[2] + KICK_MS
+    c_run, d_run = [], []
+    for _ in range(steps):
+        c_run.append(_nu(craft.sim.advance(c_state, command, outside=push)))
+        scheme_d(d_state, command, push)
+        d_run.append(_nu(d_state))
+    return np.array(c_run), np.array(d_run)
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_scheme_c_against_the_iterated_scheme(name: str, request: pytest.FixtureRequest) -> None:
+    craft, solved = _pick(name, request)
+    c_run, d_run = _kick_flights(craft, solved.trim, 200)
+    heave = float(np.abs(c_run[:, 2] - d_run[:, 2]).max())
+    pitch_rate = float(np.abs(c_run[:, 4] - d_run[:, 4]).max())
+    print(f"\n{name}: C against D, heave {heave:.5f} m/s, pitch rate {pitch_rate:.5f} rad/s")
+    assert np.all(np.isfinite(c_run))
+    assert heave < 0.005
+    assert pitch_rate < 0.004
+
+
+def test_scheme_c_on_the_light_boat_and_the_explicit_loop() -> None:
+    craft = boat_craft(vessel=light_boat())
+    trim = _solve(craft).trim
+    c_run, d_run = _kick_flights(craft, trim, 200)
+    heave = float(np.abs(c_run[:, 2] - d_run[:, 2]).max())
+    print(f"\nlight boat: trim pitch {np.degrees(trim[hs.flight.pitch]):.4f} deg; C against D, "
+          f"heave {heave:.5f} m/s")
+    assert np.all(np.isfinite(c_run))
+    assert heave < 0.03
+    # A record: the explicit loop (K set to zero in a copy of the state) is not finite or above
+    # 1e3 inside 50 steps.
+    state = craft.sim.state(trim)
+    state[hs.flight.heave] = trim.nu[2] + KICK_MS
+    explicit = state.copy()
+    explicit._k = advance.WrenchMatrix(  # pyright: ignore[reportPrivateUsage]
+        ROW_ORDER, VELOCITIES, np.zeros((6, 6))
+    )
+    command, push = craft.sim.command(trim), craft.sim.thrust_of(trim)
+    largest, stop, health = 0.0, 0, ()
+    for stop in range(1, 51):
+        out = craft.sim.advance(explicit, command, outside=push)
+        largest, health = float(np.abs(_nu(out)).max()), out.health
+        if explicit.faulted or largest > 1e3:
+            break
+    print(f"explicit loop: stops at step {stop}; largest body velocity {largest:.3g}; faulted "
+          f"{explicit.faulted}; health {health}")
+    assert explicit.faulted or largest > 1e3
+
+
+# The kick and the stored momentum
+
+
+def test_a_kick_gives_the_step_of_a_state_that_starts_with_the_kicked_velocity(
+    boat: Craft, boat_solved: Solved
+) -> None:
+    trim = boat_solved.trim
+    sim = boat.sim
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    kicked = trim.nu + np.array([0.0, 0.0, KICK_MS, 0.0, 0.0, 0.0])
+    # All six held: the kicked value stays.
+    held = sim.state(trim, held=VELOCITIES)
+    held[hs.flight.heave] = kicked[2]
+    out = sim.advance(held, command, outside=push)
+    assert out[hs.flight.heave] == kicked[2]
+    # None held: the acceleration of the first step is that of the scheme with the momentum of a
+    # state that starts at the kicked velocity, `M nu_kicked` (b is zero before the first step).
+    # The third step is checked the same way: the weight and the buoyancy are at the attitude of
+    # the state before the step, which has turned by then.
+    state = sim.state(trim)
+    state[hs.flight.heave] = kicked[2]
+    angles = dict(trim.angles)
+    mass = body.mass_matrix(boat.vessel, angles)
+    nu, accel_before, roll, pitch = kicked, np.zeros(6), 0.0, trim[hs.flight.pitch]
+    for number in (1, 2, 3):
+        out = sim.advance(state, command, outside=push)
+        flow = sum(out.loads.of(part).wrench_body for part in boat.vessel.lifting_parts())
+        wrench = (
+            flow
+            + statics.weight_wrench(statics.masses(boat.vessel, angles), roll, pitch)
+            + statics.buoyancy_wrench(
+                statics.volumes(boat.vessel, boat.sim.mesh, angles), roll, pitch,
+                boat.sim.config.density_kgm3,
+            )
+            + np.array([push.get(row, 0.0) for row in ROW_ORDER])
+        )
+        hand = body.body_update(
+            mass=mass, inertia=state.step_inertia.matrix, momentum_before=mass @ nu,
+            relative_now=np.zeros(6), nu=nu, accel_before=accel_before, wrench=wrench, held=(),
+            dt_s=sim.config.dt_s,
+        )
+        got = np.array([out.acceleration_of(q) for q in VELOCITIES])
+        assert np.max(np.abs(got - hand.accel)) < 1e-12 * np.max(np.abs(hand.accel)), number
+        assert np.max(np.abs(_nu(out) - hand.nu)) < 1e-15 * np.max(np.abs(hand.nu)), number
+        # The stored momentum after the step is `M nu + b` of the angles of the step.
+        momentum = state._momentum  # pyright: ignore[reportPrivateUsage]
+        assert np.max(np.abs(momentum - mass @ _nu(out))) < 1e-12 * np.max(np.abs(momentum))
+        nu, accel_before = _nu(out), got
+        roll, pitch = out[hs.flight.roll], out[hs.flight.pitch]
+    assert abs(nu[4]) > 1e-3
+
+
+def test_a_kick_on_a_held_velocity_is_kept(boat: Craft, boat_solved: Solved) -> None:
+    trim = boat_solved.trim
+    sim = boat.sim
+    state = sim.state(trim, held=(hs.flight.heave,))
+    state[hs.flight.heave] = trim.nu[2] + KICK_MS
+    for _ in range(3):
+        out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+        assert out[hs.flight.heave] == trim.nu[2] + KICK_MS
+        assert out.acceleration_of(hs.flight.heave) == 0.0
+    mass = body.mass_matrix(boat.vessel, dict(trim.angles))
+    momentum = state._momentum  # pyright: ignore[reportPrivateUsage]
+    assert np.max(np.abs(momentum - mass @ _nu(state))) < 1e-12 * np.max(np.abs(momentum))
+
+
+def test_a_moving_mass_gives_the_step_of_scheme_c(mass_craft: Craft, mass_solved: Solved) -> None:
+    """The step against scheme C written by hand (the plan, "Global Constraints") while the
+    servo moves a point mass: `M` and `b` of the angles of the step, `p = M_before nu + b_before`,
+    the weight and the buoyancy at the attitude before the step."""
+    trim = mass_solved.trim
+    sim, vessel = mass_craft.sim, mass_craft.vessel
+    rake = vessel.parts.rake
+    dt = sim.config.dt_s
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    stepped = command.with_(rake.command, command[rake.command] + 0.1)
+    state = sim.state(trim)
+    angles_before = dict(trim.angles)
+    nu, accel_before = trim.nu.copy(), np.zeros(6)
+    momentum = body.mass_matrix(vessel, angles_before) @ nu
+    roll, pitch = 0.0, trim[hs.flight.pitch]
+    for number in (1, 2, 3, 4):
+        out = sim.advance(state, stepped, outside=push)
+        angles = {**angles_before, rake.angle: out[rake.angle]}
+        mass = body.mass_matrix(vessel, angles)
+        relative = body.relative_momentum(vessel, angles, angles_before, dt)
+        flow = sum(out.loads.of(part).wrench_body for part in vessel.lifting_parts())
+        wrench = (
+            flow
+            + statics.weight_wrench(statics.masses(vessel, angles), roll, pitch)
+            + statics.buoyancy_wrench(
+                statics.volumes(vessel, sim.mesh, angles), roll, pitch, sim.config.density_kgm3
+            )
+            + np.array([push.get(row, 0.0) for row in ROW_ORDER])
+        )
+        hand = body.body_update(
+            mass=mass, inertia=state.step_inertia.matrix, momentum_before=momentum,
+            relative_now=relative, nu=nu, accel_before=accel_before, wrench=wrench, held=(),
+            dt_s=dt,
+        )
+        got = np.array([out.acceleration_of(q) for q in VELOCITIES])
+        assert np.max(np.abs(relative)) > 0.1, number
+        assert np.max(np.abs(got - hand.accel)) < 1e-12 * np.max(np.abs(hand.accel)), number
+        assert np.allclose(out.mass_rigid.matrix, mass, rtol=0, atol=1e-13)
+        nu, accel_before = _nu(out), got
+        momentum = mass @ nu + relative
+        stored = state._momentum  # pyright: ignore[reportPrivateUsage]
+        assert np.max(np.abs(stored - momentum)) < 1e-12 * np.max(np.abs(momentum)), number
+        roll, pitch = out[hs.flight.roll], out[hs.flight.pitch]
+        angles_before = angles
+
+
+# 3. All six held is a prescribed march (Review Focus 4)
+
+
+def test_all_six_held_is_a_prescribed_march(boat: Craft, boat_solved: Solved) -> None:
+    trim = boat_solved.trim
+    sim, vessel = boat.sim, boat.vessel
+    rake = vessel.parts.rake
+    state = sim.state(trim, held=VELOCITIES)
+    push = sim.thrust_of(trim)
+    base = sim.command(trim)
+    engine = _engine(boat)
+    reference = engine.copy_state(flow_state_of(trim))
+    angles = dict(trim.angles)
+    speeds = {vessel.parts.motor.speed: 0.0}
+    dt = sim.config.dt_s
+    weight_n = statics.G_MS2 * sum(load.value for load in statics.masses(vessel, angles))
+    wired = {*sim.layout.joint_signals, *sim.layout.flap_signals}
+    checked = 0
+    for n in range(30):
+        command = base if n < 10 else base.with_(rake.command, base[rake.command] + 0.002 * n)
+        out = sim.advance(state, command, outside=push)
+        replay = actuator_step(vessel, command, angles, speeds, dt)
+        same_angles = dict(replay.angles) == angles
+        angles, speeds = dict(replay.angles), dict(replay.speeds)
+        step = engine.step(reference, trim.nu, {s: v for s, v in angles.items() if s in wired})
+        assert step.part_wrench is not None
+        got = np.array([out.loads.of(part).wrench_body
+                        for part in vessel.lifting_parts()])
+        order = [sim.layout.part_names.index(part.name) for part in vessel.lifting_parts()]
+        assert got.tobytes() == step.part_wrench[order].tobytes(), n
+        assert np.array_equal(_nu(out), trim.nu)
+        if same_angles:
+            pitch = trim[hs.flight.pitch]
+            others = (
+                step.part_wrench.sum(axis=0)
+                + statics.weight_wrench(statics.masses(vessel, angles), 0.0, pitch)
+                + statics.buoyancy_wrench(
+                    statics.volumes(vessel, sim.mesh, angles), 0.0, pitch,
+                    sim.config.density_kgm3,
+                )
+                + np.array([push.get(row, 0.0) for row in ROW_ORDER])
+            )
+            held = np.array([out.held_wrench[row] for row in ROW_ORDER])
+            assert np.max(np.abs(held + others)) < 1e-9 * weight_n, n
+            checked += 1
+    assert checked == 10 and state.steps == 30
+
+
+# 4. The joint load (design test 13)
+
+
+def _joint(vessel: Any, frame_name: str) -> tuple[np.ndarray, np.ndarray]:
+    """The place and the unit axis in body axes of the joint of `frame_name` at zero angles of
+    the joints above it (the rake joint has the body as its parent)."""
+    frame = next(f for f in vessel.frames.frames() if f.name == frame_name)
+    joint = vessel.frames.joint(frame)
+    return np.array(joint.at_m), np.array(joint.axis)
+
+
+def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: Craft, boat_solved: Solved) -> None:
+    trim = boat_solved.trim
+    sim, vessel = boat.sim, boat.vessel
+    p = vessel.parts
+    state = sim.state(trim, held=VELOCITIES)
+    out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+    load = out.joint_load_of(p.rake)
+    place, axis = _joint(vessel, "aft_rake")
+    # The axis of the rake joint is +y of the body: it does not turn with its own angle.
+    terms = []
+    for part in (p.elevator, p.rudder):
+        wrench = out.loads.of(part).wrench_body
+        terms.append(float((wrench[3:] - np.cross(place, wrench[:3])) @ axis))
+    assert load.flow_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
+    pitch = trim[hs.flight.pitch]
+    down = statics.attitude(0.0, pitch).T @ np.array([0.0, 0.0, 1.0])
+    rho = sim.config.density_kgm3
+    terms = []
+    for loft in statics.volumes(vessel, sim.mesh, dict(trim.angles)):
+        if loft.name in ("elevator", "rudder"):
+            force = -rho * statics.G_MS2 * loft.value * down
+            terms.append(float(np.cross(loft.at_m - place, force) @ axis))
+    assert len(terms) == 2
+    assert load.buoyancy_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
+    assert load.weight_nm == 0.0 and load.inertia_nm == 0.0
+    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15)
+    print(f"\nboat rake joint: flow {load.flow_nm:.6f} N m, buoyancy {load.buoyancy_nm:.6f} N m")
+    # The yaw joint carries the same parts; the flaps have no joint load.
+    yaw = out.joint_load_of(p.yaw)
+    assert yaw.total_nm == yaw.flow_nm + yaw.buoyancy_nm
+    with pytest.raises(hs.UnknownKeys, match="flap"):
+        out.joint_load_of(p.flap_port)
+    with pytest.raises(hs.UnknownKeys, match="motor"):
+        out.joint_load_of(p.motor)  # type: ignore[arg-type]
+
+
+def test_the_joint_load_of_a_point_mass(mass_craft: Craft, mass_solved: Solved) -> None:
+    trim = mass_solved.trim
+    sim, vessel = mass_craft.sim, mass_craft.vessel
+    rake = vessel.parts.rake
+    place, axis = _joint(vessel, "aft_rake")
+    pitch = trim[hs.flight.pitch]
+    down = statics.attitude(0.0, pitch).T @ np.array([0.0, 0.0, 1.0])
+    dt = sim.config.dt_s
+
+    def mass_place(angle: float) -> np.ndarray:
+        return place + ARM_M * np.array([-np.cos(angle), 0.0, np.sin(angle)])
+
+    # (b) The weight: r x (R^T (0, 0, m g)) about the axis, the body held, the servo at rest.
+    state = sim.state(trim, held=VELOCITIES)
+    out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+    arm = mass_place(trim.angles[rake.angle]) - place
+    hand = float(np.cross(arm, MASS_KG * statics.G_MS2 * down) @ axis)
+    load = out.joint_load_of(rake)
+    print(f"\nweight {load.weight_nm:.12f} N m, by hand {hand:.12f}")
+    assert load.weight_nm == pytest.approx(hand, rel=1e-12)
+    assert load.inertia_nm == 0.0
+    # (c) All six held, the rake command steps by 0.1 rad: the inertia part against minus the
+    # mass times the second difference of its place over the steps (the body axes do not turn).
+    state = sim.state(trim, held=VELOCITIES)
+    command = sim.command(trim)
+    start = trim.angles[rake.angle]
+    places = [mass_place(start), mass_place(start)]
+    got, hand_values = [], []
+    for n in range(40):
+        step_command = command.with_(rake.command, start + 0.1 * (n // 10 % 2))
+        out = sim.advance(state, step_command, outside=sim.thrust_of(trim))
+        places.append(mass_place(out[rake.angle]))
+        accel = (places[-1] - 2 * places[-2] + places[-3]) / dt**2
+        hand_values.append(float(np.cross(places[-1] - place, -MASS_KG * accel) @ axis))
+        got.append(out.joint_load_of(rake).inertia_nm)
+    got_array, hand_array = np.array(got), np.array(hand_values)
+    print(f"inertia: largest {np.abs(hand_array).max():.6f} N m, difference "
+          f"{np.abs(got_array - hand_array).max():.3e}")
+    assert np.max(np.abs(got_array - hand_array)) < 1e-10 * np.max(np.abs(hand_array))
+    # The sign: at step 11 the command steps up by 0.1 rad; the mass aft of the joint starts to
+    # move down (+z) and to accelerate down. Minus the mass times that acceleration is a force up
+    # at an arm aft of the joint: a moment about +y of (-x)(-F_z) < 0... the y part of
+    # r x f is r_z f_x - r_x f_z = -(-0.3)(-m A) = -0.3 m A < 0.
+    assert got[10] < 0.0
+
+
+# 5. Wrong inputs make no step (Review Focus 1)
+
+
+def test_wrong_inputs_make_no_step(
+    boat: Craft, boat_solved: Solved, minipoc: Craft, minipoc_solved: Solved
+) -> None:
+    trim = boat_solved.trim
+    sim = boat.sim
+    p = boat.vessel.parts
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    sim.advance(state, command, outside=push)
+    before = (state.steps, state.time_s, _nu(state).tobytes(), _flow_bytes(boat, state, trim))
+
+    def unchanged() -> None:
+        assert (state.steps, state.time_s, _nu(state).tobytes(),
+                _flow_bytes(boat, state, trim)) == before
+
+    # A state or a command of another simulator.
+    with pytest.raises(hs.InvalidDefinition, match="simulator"):
+        minipoc.sim.advance(state, command)
+    with pytest.raises(hs.InvalidDefinition, match="simulator"):
+        sim.advance(state, minipoc.sim.command(minipoc_solved.trim))
+    # A command that is not complete names the missing control.
+    partial = hs.Command(
+        {c: v for c, v in command.values.items() if c != p.yaw.command}, command.made_by
+    )
+    with pytest.raises(hs.MissingKeys, match="yaw"):
+        sim.advance(state, partial)
+    # A control that is not of the vessel.
+    foreign = hs.Command(
+        {**command.values, minipoc.vessel.parts.rake_port.command: 0.0}, command.made_by
+    )
+    with pytest.raises(hs.UnknownKeys, match="rake_port"):
+        sim.advance(state, foreign)
+    # A key of `outside` that is not a row; a value that is not a number.
+    with pytest.raises(hs.UnknownKeys, match="heave"):
+        sim.advance(state, command, outside={hs.flight.heave: 1.0})
+    with pytest.raises(hs.InvalidDefinition, match="force_y"):
+        sim.advance(state, command, outside={hs.rows.force_y: "1.0"})  # type: ignore[dict-item]
+    # A command value that is not finite or looks like degrees cannot be made.
+    with pytest.raises(hs.InvalidDefinition, match="rake"):
+        command.with_(p.rake.command, float("nan"))
+    with pytest.raises(hs.LooksLikeDegrees):
+        command.with_(p.rake.command, 5.0)
+    unchanged()
+    # A value of `outside` that is not finite: the health line, no step, no fault.
+    out = sim.advance(state, command, outside={hs.rows.force_x: float("inf")})
+    assert len(out.health) == 1 and "force_x" in out.health[0] and "not finite" in out.health[0]
+    assert not state.faulted
+    assert out.time_s == state.time_s and _nu(out).tobytes() == before[2]
+    assert out.flow_step_s == 0.0 and not any(out.held_wrench.values())
+    with pytest.raises(hs.UnknownKeys, match="no step"):
+        out.loads.of(p.elevator)
+    with pytest.raises(hs.UnknownKeys, match="no step"):
+        out.joint_load_of(p.rake)
+    unchanged()
+    # The state goes on after it.
+    sim.advance(state, command, outside=push)
+    assert state.steps == before[0] + 1
+
+
+# 6. A fault holds the state; a copy flies alone (Review Focus 3)
+
+
+def test_a_fault_holds_the_state_and_a_copy_flies_alone(
+    boat: Craft, boat_solved: Solved, minipoc: Craft
+) -> None:
+    trim = boat_solved.trim
+    sim = boat.sim
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    state = sim.state(trim)
+    state[hs.flight.heave] = trim.nu[2] + KICK_MS
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
+        context, engine=Fault(context.engine, 5)
+    )
+    outs = [sim.advance(state, command, outside=push) for _ in range(4)]
+    kept = (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
+            state.time_s, _flow_bytes(boat, state, trim))
+    out = sim.advance(state, command, outside=push)
+    assert "a test line" in " ".join(out.health) and "step 5" in " ".join(out.health)
+    assert state.faulted and state.steps == 4
+    assert (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
+            state.time_s, _flow_bytes(boat, state, trim)) == kept
+    assert _nu(out).tobytes() == _nu(outs[-1]).tobytes() == kept[0]
+    again = sim.advance(state, command, outside=push)
+    assert again.health == out.health[-1:] and state.steps == 4
+    with pytest.raises(hs.InvalidDefinition, match="fault"):
+        sim.measure_inertia(state)
+    # A state of another simulator is refused.
+    with pytest.raises(hs.InvalidDefinition, match="simulator"):
+        minipoc.sim.advance(sim.state(trim), command)
+    # A copy made at step 3 flies 10 steps alone; the source keeps its bytes.
+    source = sim.state(trim)
+    source[hs.flight.heave] = trim.nu[2] + KICK_MS
+    for _ in range(3):
+        sim.advance(source, command, outside=push)
+    copy = source.copy()
+    kept = (_nu(source).tobytes(), source.attitude.tobytes(), source.position_m.tobytes(),
+            source.steps, _flow_bytes(boat, source, trim))
+    copy_first = sim.advance(copy, command, outside=push)
+    for _ in range(9):
+        sim.advance(copy, command, outside=push)
+    assert copy.steps == 13
+    assert (_nu(source).tobytes(), source.attitude.tobytes(), source.position_m.tobytes(),
+            source.steps, _flow_bytes(boat, source, trim)) == kept
+    # The source then makes the step that the copy made from step 3, to the bytes.
+    first = sim.advance(source, command, outside=push)
+    assert _nu(first).tobytes() == _nu(copy_first).tobytes()
+    assert first.loads.of(boat.vessel.parts.elevator).wrench_body.tobytes() == (
+        copy_first.loads.of(boat.vessel.parts.elevator).wrench_body.tobytes()
+    )
+
+
+# 7. A command step gives a finite reaction (Review Focus 2)
+
+
+def test_a_command_step_gives_a_finite_reaction(mass_craft: Craft, mass_solved: Solved) -> None:
+    trim = mass_solved.trim
+    rake = mass_craft.vessel.parts.rake
+    fixed = boat_craft(vessel=mass_in_body(trim.angles[rake.angle]))
+    fixed_trim = _solve(fixed).trim
+    rates = []
+    for craft, own in ((mass_craft, trim), (fixed, fixed_trim)):
+        sim = craft.sim
+        state = sim.state(own)
+        command, push = sim.command(own), sim.thrust_of(own)
+        stepped = command.with_(rake.command, command[rake.command] + 0.1)
+        run = []
+        for n in range(200):
+            out = sim.advance(state, stepped if n >= 20 else command, outside=push)
+            run.append(_nu(out))
+        assert np.all(np.isfinite(run)) and not state.faulted
+        rates.append(np.array(run)[:, 4])
+    moving, still = rates
+    for step in (21, 25, 40):
+        print(f"\nstep {step}: pitch rate with the mass on the leg {moving[step - 1]:+.6f} rad/s, "
+              f"with the mass in the body {still[step - 1]:+.6f} rad/s, difference "
+              f"{moving[step - 1] - still[step - 1]:+.6f}")
+    # The leg turns by +0.1 rad about +y and the mass aft of the joint moves down: the body turns
+    # against the leg, so the difference of the pitch rate at step 21 is negative.
+    assert moving[20] - still[20] < 0.0

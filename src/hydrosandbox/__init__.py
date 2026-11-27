@@ -55,7 +55,7 @@ from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import compare, from_document, identity, to_document
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
-from hydrosandbox.sim.advance import State, WrenchMatrix
+from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
 from hydrosandbox.sim.config import Config, Lattice
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -91,6 +91,7 @@ __all__ = [
     "InvalidGeometry",
     "Jacobian",
     "Joint",
+    "JointLoad",
     "Junction",
     "Lattice",
     "LatticeMesh",
@@ -103,6 +104,7 @@ __all__ = [
     "MissingKeys",
     "Motion",
     "NoDevice",
+    "Outputs",
     "Part",
     "PartDeviation",
     "PartPlan",

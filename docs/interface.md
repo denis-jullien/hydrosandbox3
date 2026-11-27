@@ -83,6 +83,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property kind: str`
   - `def pose(self, angle: float) -> Pose`
   - `def text(self) -> str`
+- `class JointLoad(flow_nm: float, buoyancy_nm: float, weight_nm: float, inertia_nm: float, total_nm: float)`
 - `class Junction(part: str, end: int, other: str, line: int, moved_m: float, lean_rad: float)`
 - `class Lattice(te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, declared_at: str = <factory>)`
 - `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
@@ -112,6 +113,10 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class NoDevice(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
+  - `def acceleration_of(self, quantity: Quantity) -> float`
+  - `property loads: LoadsView`
+  - `def joint_load_of(self, servo: Servo) -> JointLoad`
 - `Part`: Union, `Servo | Shaft | Foil | Strut | Pod | Propeller | RigidBody | PointMass | HeightRadar`
 - `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartPlan(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
@@ -162,13 +167,14 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def command(self, trim: Trim) -> Command`
   - `def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State`
   - `def measure_inertia(self, state: State) -> None`
+  - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None) -> Outputs`
   - `def thrust_of(self, trim: Trim) -> dict[Quantity, float]`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
-- `class State(*, context: TrimContext, wired: frozenset[Signal], made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64])`
+- `class State(*, context: TrimContext, table: StepTable, made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64] | None)`
   - `property made_by: Mapping[str, str]`
   - `property time_s: float`
   - `property steps: int`

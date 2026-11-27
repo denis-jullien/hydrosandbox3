@@ -7,8 +7,8 @@ gives no source for it.
 
 - `first_order`: one actuator over one step.
 - `Command`: the command of every control of a vessel (exported as `hs.Command`).
-- `actuator_step`: all servos and shafts of a vessel over one step. Task 6 of the plan of the
-  flight calls it inside `advance`.
+- `actuator_step`: all servos and shafts of a vessel over one step. `advance` calls it first in
+  each step (`hydrosandbox.sim.advance`).
 
 A command outside the limits is not an error. It is limited, and the step has a health line
 (section 6, rule 13).

@@ -97,7 +97,7 @@ from hydrosandbox.solver.reference.wake import StepWake
 from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
-    from hydrosandbox.sim.advance import State
+    from hydrosandbox.sim.advance import Outputs, State
     from hydrosandbox.sim.engines import EngineRun, ReferenceEngine, WarpEngine
     from hydrosandbox.sim.linearize import Jacobian
     from hydrosandbox.sim.trim import Motion, Trim, TrimProblem
@@ -561,6 +561,31 @@ class Simulator:
         self._check_own("measure_inertia", "state", state.made_by)
         measure_inertia(state)
 
+    def advance(
+        self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None
+    ) -> Outputs:
+        """One step of the flight of `state` with `command` held over the step and the wrench
+        `outside` (a mapping by the rows of `hs.rows`, N and N m about the body origin in body
+        axes; None: no wrench), design 19.34 "One step" (`hydrosandbox.sim.advance`). It writes
+        `state` and gives `Outputs`.
+
+        Refused before anything is written: a `state` or a `command` of another type or of
+        another simulator (`InvalidDefinition`); a command with no value for a control
+        (`MissingKeys`) or with a control that is not of the vessel, a key of `outside` that is
+        not a row (`UnknownKeys`); a value of `outside` that is not a real number
+        (`InvalidDefinition`). A value of `outside` that is not finite gives a health line and
+        no step. A fault of the flow step, or a body update that is not finite, marks the state
+        as faulted with a health line (design 19.34, "A fault"); `advance` on a faulted state
+        gives the same line and makes no step."""
+        from hydrosandbox.sim.advance import State, advance
+
+        site = caller_site()
+        check_type("advance", "state", state, State, site)
+        check_type("advance", "command", command, Command, site)
+        self._check_own("advance", "state", state.made_by)
+        self._check_own("advance", "command", command.made_by)
+        return advance(state, command, outside, self._junction_health + self._engine.health)
+
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
         `{hs.rows.force_x: trim.thrust_needed_n}` (design 19.34, "The force from outside"). A
@@ -571,7 +596,7 @@ class Simulator:
         return {rows.force_x: trim.thrust_needed_n}
 
     def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
-        """Refuse a `what` ("trim" or "state") of another simulator."""
+        """Refuse a `what` ("trim", "state" or "command") of another simulator."""
         if made_by["simulator"] != self._id:
             raise InvalidDefinition(
                 f"{caller}: this {what} was made by simulator {made_by['simulator']}, not by "

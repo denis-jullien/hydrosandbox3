@@ -29,7 +29,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import Signal
-from hydrosandbox.sim.statics import masses
+from hydrosandbox.sim.statics import PointLoad, masses
 
 _SERIES_ANGLE_RAD = 1e-3
 """Below this rotation angle the quaternion step uses the series of the sine and the cosine."""
@@ -65,16 +65,21 @@ def _point_matrix(
 
 
 def mass_matrix(vessel: Vessel[Any], angles: Mapping[Signal, float]) -> NDArray[np.float64]:
+    """The mass matrix about the body origin, shape (6, 6), with the masses of `vessel` at the
+    joint angles `angles` (`mass_matrix_of`)."""
+    return mass_matrix_of(vessel.rigid_body().inertia_cg_kgm2, masses(vessel, angles))
+
+
+def mass_matrix_of(
+    inertia_cg: Any, loads: Sequence[PointLoad]
+) -> NDArray[np.float64]:
     """The mass matrix about the body origin, shape (6, 6).
 
-    The rigid body has its `inertia_cg_kgm2` about its centre of gravity. Each point mass has no
-    inertia of its own. Each is at its place at the joint angles `angles`. The matrices add.
+    `loads[0]` is the rigid body, with the inertia `inertia_cg` (3 x 3) about its centre of
+    gravity. Each other load is a point mass with no inertia of its own, at its place. The
+    matrices add.
     """
-    body = vessel.rigid_body()
-    loads = masses(vessel, angles)
-    out = _point_matrix(
-        loads[0].value, loads[0].at_m, np.asarray(body.inertia_cg_kgm2, dtype=np.float64)
-    )
+    out = _point_matrix(loads[0].value, loads[0].at_m, np.asarray(inertia_cg, dtype=np.float64))
     for load in loads[1:]:
         out += _point_matrix(load.value, load.at_m, np.zeros((3, 3)))
     return out
@@ -86,17 +91,23 @@ def relative_momentum(
     angles_before: Mapping[Signal, float] | None,
     dt_s: float,
 ) -> NDArray[np.float64]:
-    """The momentum of the point masses against the body, `b`, shape (6,).
-
-    `b = (sum m_i u_i, sum m_i r_i x u_i)`. `r_i` is the place of mass i at `angles`. `u_i` is
-    `(r_i - r_i_before) / dt_s`, with `r_i_before` at `angles_before`. With `angles_before` None
-    the result is zero.
-    """
-    out = np.zeros(6)
+    """The momentum of the point masses against the body, `b`, shape (6,), with the point masses
+    of `vessel` at `angles` and at `angles_before` (`relative_momentum_of`). With
+    `angles_before` None the result is zero."""
     if angles_before is None:
-        return out
-    now = masses(vessel, angles)[1:]
-    before = masses(vessel, angles_before)[1:]
+        return np.zeros(6)
+    return relative_momentum_of(
+        masses(vessel, angles)[1:], masses(vessel, angles_before)[1:], dt_s
+    )
+
+
+def relative_momentum_of(
+    now: Sequence[PointLoad], before: Sequence[PointLoad], dt_s: float
+) -> NDArray[np.float64]:
+    """`b = (sum m_i u_i, sum m_i r_i x u_i)`, shape (6,). `r_i` is the place of point mass i in
+    `now`. `u_i` is `(r_i - r_i_before) / dt_s`, with `r_i_before` its place in `before` (the
+    same masses in the same order)."""
+    out = np.zeros(6)
     for load, load_before in zip(now, before, strict=True):
         speed = (load.at_m - load_before.at_m) / dt_s
         out[:3] += load.value * speed
