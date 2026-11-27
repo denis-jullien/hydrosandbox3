@@ -6253,3 +6253,350 @@ holds for the default wake of the boat only.
   examined. No band reads it.
 - Not measured: a march with a change of the speed in time. The kitefoil and the MiniPOC are in
   item 15 and in the free runs now; a turn is in the run "boat free turn" (40 steps, no cut).
+
+### 19.34 The rigid body, `advance` and the free flight (2026-11-27; waits for the approval of Denis)
+
+*The second design of stage 2c (19.6). It builds on the trim and `linearize` of 19.32.*
+
+**Decisions of Denis (2026-11-27).** The first proof is a release and a kick with no
+controller, against the linear model of `linearize`; the second is a flight with a simple
+controller written here ("yes"). The coupling is scheme C below, with four additions that keep
+the way open for the beam and the later stages ("ok ... do scheme C with additions"). The
+Python work of a step is made lean first. No spike of JAX or Pallas now. A point mass on a
+turning joint gives its reaction to the body ("yes"). From 19.32: a joint
+stays driven by its servo, and the design keeps the way open for joint loads and for a joint
+that moves under its loads.
+
+**Intent.** The craft flies: its body moves under the loads of the flow, its weight, its
+buoyancy and a force from outside, and the flow sees that motion in the next step. The start
+is the settled state of a trim. The differences between this flight and the linear model of
+`linearize` are the memory of the wake: the interest of Denis in the action of the front foil
+on the aft foil.
+
+**What exists.** The engine seam (new state, step, copy: 19.32). `Trim` with its settled flow
+state, `linearize`, the weight and buoyancy wrench (`sim/statics.py`). The records `hs.Servo`
+(a time constant and limits), `hs.Shaft`, `hs.Propeller` (no thrust curve), `hs.RigidBody`,
+`hs.PointMass`: none is simulated in time. No vessel has a point mass. A joint angle that
+changes in time is in the flow already: the two engines take the velocity of a part from the
+change of its pose between two steps, for the boundary condition and for the loads. One gap:
+the wake start (`aft_corners`) uses the body velocity only. No code gives a hinge moment. No
+state of the craft, no `advance`, no command record.
+
+**What the probes measured** (scratch `~/claude-scratch/2026-11-27/body-design/`, not in the
+repository; GPU engine, the default lattice, each craft at its trim of 19.32, step 5 ms):
+
+| | Reference boat | MiniPOC |
+|---|---|---|
+| Mass; inertia about x, y, z | 70 kg; 20, 35, 35 kg m2 | 71.1 kg; 9.47, 10.81, 10.38 kg m2 |
+| Inertia of the flow in one step, heave (`K`) | 16.2 kg | 18.3 kg |
+| Its part that needs an acceleration (the added mass `Ma`), heave | 8.9 kg | 9.7 kg |
+| Largest `K / M` on the diagonal | 0.23 (heave) | 0.30 (yaw) |
+| Growth of an explicit loop in one step (largest eigenvalue of `M^-1 K`) | 0.27 | 0.44 |
+| Release at the trim, 2 s, commands held, scheme C: largest change of the pitch; of the roll; of a body velocity | 0.00003 deg; 0.0001 deg; below 0.0001 m/s | 0.002 deg; 0.0001 deg; 0.0003 m/s (surge) |
+| Kick of 0.05 m/s in heave: scheme C against the iterated scheme, heave velocity | 0.0019 m/s | 0.0023 m/s |
+| The same kick: march against the linear model, 0.5 to 2 s: heave; pitch rate | 0.00029 m/s; 0.00075 rad/s | 0.00024 m/s; 0.00007 rad/s |
+| The same, before 0.5 s: pitch rate | 0.0059 rad/s at 0.125 s | 0.0102 rad/s at 0.035 s |
+| Eigenvalues of the linear model, the slowest of the vertical plane | -0.0032 +- 1.089i 1/s | -0.030 +- 0.543i 1/s |
+| The same, the lateral plane | +1.46 1/s (not stable) | +0.67 1/s (not stable) |
+| Growth of the roll in a free march with no controller, after a kick of 0.0001 rad/s in roll rate (a fit while the roll is between 0.0001 and 0.01 rad) | 1.408 1/s | not measured |
+
+More measured values:
+
+- The kitefoil has a mass of 3.18 kg. `hydrosandbox2` measured a growth of 1.78 for an
+  explicit loop on it. A boat with its mass and inertia divided by 10 (7 kg) has a growth of
+  2.75 here: the explicit loop is not finite after 10 steps; scheme C is stable and within
+  0.011 m/s of the iterated scheme.
+- A flight of 10 s of the boat (2,000 steps) with a pitch loop on the rake and a roll loop on
+  the two flaps (the rule of test 10: gains 0.389 and 0.109 for the pitch, 0.936 and 0.218 for
+  the roll), all six degrees free, a step of +0.5 deg of the pitch reference at 0.5 s and a
+  kick of 0.02 rad/s in roll rate at the start: no fault; the largest roll is 0.084 deg at
+  0.2 s and it is below 0.00001 deg after 4 s; the pitch rate is below 0.00003 rad/s after
+  8 s; the largest flap angle is 0.16 deg and the largest rake 0.79 deg. The pitch goes from
+  1.076 to 1.230 deg for a reference of 1.576 deg (a loop with no integral term keeps an
+  error), and the surge falls from 6.00 to 5.89 m/s (the thrust is held). With the lateral
+  velocities held and no kick the pitch is the same to 0.000001 deg. With no roll loop the
+  roll grows from 0.000004 deg to 7.2 deg in 10 s.
+- The pitch rate just after the kick is larger in the march than in the linear model (-0.0131
+  against -0.0075 rad/s at 0.05 s on the boat). The largest difference is at 0.125 s; the
+  sheet of the front foil reaches the aft foil after 0.13 s (0.79 m at 6 m/s). The writer
+  reads this as the memory of the wake; this reading is not checked.
+- The host: the pose of one moving frame costs 232 us for each call of `FrameTree.motion`
+  (checked records), and 16 us in a lean form with the same result to 1e-15; the step makes 2
+  calls on the boat and 3 on the MiniPOC. A body update in plain NumPy costs 149 us. The
+  prototype of the flight, not lean, has a whole step of 4.1 ms on the boat (the flow step is
+  2.0 ms).
+
+**Approaches** (the coupling of the body and the flow; the kick of the table):
+
+- A. Explicit: `M a_n = f_n`, with `f_n` the loads of step n. One flow solve for each step.
+  Stable on the boat and the MiniPOC; not finite on a light craft. Not taken.
+- B. The added mass on the two sides: `(M + Ma) a_n = f_n + Ma a_{n-1}`, with the pure added
+  mass. Stable on the light boat (0.015 m/s from D).
+- C (taken). The same with the whole inertia of one step `K` in place of `Ma`. Stable, the
+  nearest to D on the light boat (0.011 m/s; in the first step -0.3710 against -0.3710 m/s
+  where B gives -0.3863), within 0.0005 m/s of B on the two craft. One flow solve.
+- D. Iterated: each step repeats the flow step from a copy of the state at a new guess of
+  the end velocity, 6 passes with the relaxation `1 / (1 + growth)`, then the step itself.
+  7 flow steps for each step. It has no test of convergence: on the light boat a direction
+  with a small `K` is not converged after 6 passes. It is a reference in the tests, not a scheme of
+  the simulator. D takes the flow at the end velocity of the step and A to C at its start, so
+  D is a second scheme of the first order and not the exact answer.
+
+The principle of B and C has a source: `akcabay2014` Eq. 18, the loosely hybrid coupled
+method (an estimate of the fluid force by potential flow on the two sides of the equation of
+motion, the left side implicit and the right side explicit; the two terms drop out as the
+step goes to zero), and `knudsen2024` §2.3 (an added mass to keep the structure solver
+stable, with no effect on the result). The estimate of this design is the inertia that the
+engine itself shows in one step. That choice has no source; it is measured.
+
+**The equation.** The six body velocities `nu` about the body origin (`fossen2011` Eq. 3.1):
+
+`M d(nu)/dt + C(nu) nu = tau_flow + tau_weight + tau_buoyancy + tau_outside`
+
+- `M`: the mass matrix about the body origin (`fossen2011` Eq. 3.44), of the rigid body with
+  its inertia about its centre of gravity, plus each point mass at its place at the joint
+  angles of the step. `C(nu)` from `M` by `fossen2011` Eq. 3.46.
+- `tau_weight`, `tau_buoyancy`: 19.32, at the attitude of the step. `tau_flow`: the sum of the
+  part wrenches of the flow step. `tau_outside`: below.
+- The attitude is a unit quaternion, scalar first, body to NED (`fossen2011` Eq. 2.58); its
+  rate is Eq. 2.62; the position rate is the rotation times the linear velocity. The state of
+  the body is fp64.
+- A point mass on a turning joint moves against the body. The body and its point masses are
+  one system: the rate of its linear momentum and of its angular momentum about the body
+  origin is the force and the moment from outside (`uicker2017` §12.14, the momentum of a
+  system in moving axes; `klein2006` §3.2 notes that the rigid-body equation needs more terms
+  when a part moves inside the craft). In body axes the momentum is `M nu + b`:
+  `b = (sum m_i u_i, sum m_i r_i x u_i)`, with `r_i` the place of mass i and `u_i` its
+  velocity against the body. `C(nu) nu` becomes the same expression with the whole momentum
+  (`w x P`, and `w x H + v x P`). No vessel has such a mass today.
+
+**One step (`advance`), scheme C.** With the state at step n:
+
+1. The command gives the servo angles and the shaft speeds of the step (below).
+2. The flow step at `nu_n` and these angles gives `tau_flow`.
+3. `f_n = tau_flow + tau_weight + tau_buoyancy + tau_outside - C(nu_n) nu_n`.
+4. `(M + K) a_n = f_n + K a_{n-1} - ((M - M_before) nu_n + b - b_before) / dt` (`a` is zero
+   before the first step). `M` and `b` are those of the angles of this step, `M_before` and
+   `b_before` those of the step before; `u_i` of a step is the change of `r_i` over the step
+   divided by `dt` (the velocity that the flow has for a part), and `b` is zero before the
+   first step. The last term is the balance of momentum over the step: it is the reaction of
+   a mass that moves, and it is correct for a servo whose rate jumps. With no point mass on a
+   turning joint it is zero.
+5. `nu_{n+1} = nu_n + dt a_n`.
+6. The attitude turns by the angle `dt` times the new rotation rate, about its axis (exact for
+   a constant rate), and is made of unit length again (`fossen2011` Algorithm 2.1); the
+   position moves by `dt` times the new velocity in NED.
+
+The order of 5 and 6 (the new velocity moves the pose) has no source: it is the scheme of the
+prototype, of the first order as the flow step is.
+
+**The four additions for the later stages** (written here, not built):
+
+1. *One equation in blocks.* The unknowns are the body velocities and the joint rates, and
+   later the beam unknowns. `M` and `K` are block matrices. In this design each joint row is
+   prescribed by its servo: it is not solved, its reaction on the body is the term of step 4,
+   and its load is an output. A joint that
+   moves under its loads (stage 8) and a dynamic beam (stages 4 and 9) add solved rows to the
+   same equation; `hydrosandbox2` measured a joint with a dry inertia near zero, where only
+   the two-sided form works.
+2. *Two matrices are kept:* `K` (the whole inertia of one step) for the flow step, and `Ma`
+   (the part that needs an acceleration) for a sub-step with the flow held (11.3: "with the
+   flow held and the added-mass matrix kept") and as the output `mass_added` (6.4).
+3. *Sub-steps.* The body update is a function of the held flow wrench, the matrices and a
+   step length. `advance` calls it one time; a later stage can call it more.
+4. *Two halves.* `advance` is "the loads of the flow at a motion" then "the body update". A
+   later stage can ask for the loads again in one step (the iterated beam coupling of 11.1
+   needs one more flow solve with no wake update). That solve is not built here.
+
+**The inertia of one step.** Made when a state is made from a trim, and on request
+(`sim.measure_inertia(state)`), with the engine itself: for each body velocity, a step up and
+a step down of `d` from two copies of the flow state, two flow steps each; `K[:, j]` is minus
+the difference of the wrench of the first step, times `dt / (2 d)`; `Ma[:, j]` the same with
+the first step minus the second. `d` is the step of `linearize` (`U tan(0.1 deg)`; over the
+largest span for a rate). 24 flow steps. Limits: the matrices are those of the start state;
+a large change of the speed, a foil that leaves the water or a change of depth make them old.
+The writer's algebra (not a source): with an estimate `E` in place of `K`, the loop is stable
+while the largest eigenvalue of `(M + E)^-1 (K - E)` is below 1 in size, so an estimate that
+is too large is safe and slow, and one that is less than about half of `K - M` is not safe.
+`10.` says that no source gives the condition for a craft.
+
+**The servo and the shaft.** `hs.Servo` is of the first order: over a step the angle goes
+from its value to `command + (angle - command) exp(-dt / time_constant_s)` (exact for a
+command held over the step). The command is limited to `limits_rad` first; a command outside
+them gives a health line with its value. The rate of the step is the change of the angle over
+`dt`: the rate that the flow sees. `hs.Shaft` the same with its speed and `limits_revps`; a
+shaft speed has no effect before the thrust curve of stage 3.
+
+**The wake start of a turning joint.** The aft corners of the trailing-edge rings and the
+start corners of the wake use the velocity of the trailing-edge node against the water: the
+body velocity at the node plus the velocity of the node from the motion of its joint (the
+change of the pose over the step, as the collocation points have it). `katz1991` §13.12
+places the wake start at 0.2 to 0.3 of the distance that the trailing edge covers in the
+step. On the two engines. With joint angles that do not change, each result keeps its bits.
+
+**The joint load.** For each revolute joint, the moment about its axis, at its place at the
+joint angles of the step, of the loads on what it carries (its frame and the frames below
+it): the flow wrench of the parts, the buoyancy of the parts with a loft, the weight of the
+point masses, and the inertia of the point masses (minus the mass times its acceleration in
+fixed axes, from the change of its velocity over the step). The output gives the four parts
+and their sum, positive about the axis of the joint: the moment that the servo must hold. A
+lifting part has no mass of its own (the mass of the craft is in the rigid body and in the
+point masses). A flap has no joint load in this design (a flap turns the normals; its moment
+needs the loads of the rings behind the hinge).
+
+**The force from outside.** `advance` takes one wrench in body axes about the body origin
+(6 values, N and N m). The stand-in for the thrust is `trim.thrust_needed_n` along +x with no
+moment, as the rows of the trim have it (19.32). A force with a name and a handle (a
+propeller with its curve, a hull, a tow line, a contact: 10.) comes with the model that makes
+it.
+
+**Held degrees of freedom.** A state can hold some of the six body velocities at their
+values (`held=`): their acceleration is zero, the other rows are solved, and the wrench that
+the holder gives is an output: the held rows of `(M + K) a_n - f_n - K a_{n-1}` with the
+solved accelerations. In a steady state it is minus the sum of the other wrenches on those
+rows; in a transient it holds the terms of the estimate `K` (the writer's call). Uses: a flight in the vertical plane (sway, roll rate and yaw
+rate held), a craft with no thrust (the kitefoil: the surge held).
+
+**The linear model.** `sim.linear_model(trim)`: the matrices A and B by handle, from the
+Jacobian of `linearize`, `M` and `Ma`: the states are the six body velocities, the roll and
+the pitch; the inputs are the servo angles.
+`(M + Ma) d(nu)/dt = J_nu d(nu) + J_attitude d(roll, pitch) - d(C nu)/d(nu) d(nu) + J_command d(angles)`;
+`d(roll)/dt = p + tan(pitch) r`; `d(pitch)/dt = q` (at roll 0). It has no memory of the wake
+and no servo dynamics.
+
+**The host.** Before the body update: the poses of a step in a lean form (the same values,
+no checked record for each frame) and one packed copy to the device in place of nine. The
+step time of the boat and the MiniPOC is recorded before and after each of the two, and
+again with `advance`. 19.32 says the step budget is recorded, not judged; the MiniPOC flow
+step is 3.9 ms of 4 ms today.
+
+**The interface** (section 6):
+
+```python
+state = sim.state(trim)                       # the settled flow of the trim, K and Ma measured
+state = sim.state(trim, held=(hs.flight.sway, hs.flight.roll_rate, hs.flight.yaw_rate))
+cmd = sim.command(trim).with_(p.rake.command, -0.012)      # complete; each control has a value
+push = sim.thrust_of(trim)                    # {hs.rows.force_x: 13.1}: the stand-in thrust
+out = sim.advance(state, cmd, outside=push)   # one flow step; writes `state`
+out.time_s; out[hs.flight.heave]; out.acceleration_of(hs.flight.heave)
+out.loads.of(p.elevator).wrench_body
+load = out.joint_load_of(p.rake)              # load.total_nm, .flow_nm, .buoyancy_nm, .weight_nm, .inertia_nm
+out.held_wrench[hs.rows.force_y]; out.mass_rigid.of(hs.rows.force_z, hs.flight.heave)
+out.mass_added.of(hs.rows.force_z, hs.flight.heave); out.health
+state.position_m; state.attitude; state[hs.flight.pitch]; state[p.rake.angle]
+snapshot = state.copy()
+model = sim.linear_model(trim)                # model.a, model.b, model.states, model.inputs
+sim.measure_inertia(state)                    # K and Ma again, from the present state
+```
+
+Keys are handles (section 6, rule 2; the writer's calls, in the form of `Jacobian` and of
+ruling T9 of the trim): a body velocity and an acceleration are read by a flight quantity
+(`out[hs.flight.heave]`, `out.acceleration_of(hs.flight.heave)`); a wrench is a mapping by
+the row handles of `hs.rows` (`outside`, `out.held_wrench`); a matrix has its `rows`, its
+`columns` and `of(row, column)`.
+
+A fault (section 6, rule 13). The command and the wrench from outside are checked before the
+flow step: a value that is not finite gives the health line, and nothing is written. A fault
+of the flow step keeps the state (the seam). A body update that is not finite with a finite
+flow wrench needs a matrix that cannot be solved: the state is then marked as faulted with
+the flow one step ahead of the body, and each later `advance` gives the same line and does
+nothing. The flight works on the two engines through the seam; a state is made from a trim
+of its own simulator.
+
+**Tests and bands** (for approval; a band is hard, a failure is reported and not tuned).
+
+1. `M` and `C(nu) nu` against `fossen2011` Eq. 3.44 and the component form of the six
+   equations (`perez2005` Eq. 4.40) written by hand, with a centre of gravity off the origin:
+   1e-12 relative.
+2. The attitude: a constant rotation rate about an axis that is not a body axis, 1,000 steps,
+   against the closed form of a rotation about a fixed axis (`phillips2004` §11.5 names this
+   check): 1e-12; the quaternion has the length 1 within 1e-15.
+3. A body with no flow (a seam that gives no wrench) and no weight: a rotation rate with a
+   linear velocity. The velocity in NED and the angular momentum in NED keep their values
+   with an error of the first order: the error at 2 s is halved, within 1.8 to 2.2, when the
+   step is halved.
+4. The servo: the angle after n steps of a held command against `1 - exp(-t / tau)`, 1e-12; a
+   command outside the limits stops at the limit and gives the health line.
+5. The inertia of one step (a record with one band): `K` and `Ma` of the boat and the MiniPOC
+   beside the values of the table; a second measurement from the same state gives the same
+   bytes.
+6. The coupling, the kick of 0.05 m/s in heave, 1 s: scheme C against scheme D made in the
+   test: heave velocity within 0.005 m/s and pitch rate within 0.004 rad/s on the boat and
+   the MiniPOC (measured 0.0019 and 0.0011; 0.0023 and 0.0018). The light boat (7 kg): 200
+   steps finite and within 0.03 m/s (measured 0.011); the explicit loop on it is not finite
+   (a record).
+7. Proof 1, the release: 2 s from the trim with the commands held and the stand-in thrust,
+   the boat and the MiniPOC: each body velocity within 0.001 m/s or rad/s of its trim value,
+   the pitch and the roll within 0.01 deg (measured with scheme C: 0.0003 m/s, 0.002 deg and
+   0.0001 deg on the MiniPOC).
+8. Proof 1, the kick against the linear model, the boat and the MiniPOC: from 0.5 to 2 s the
+   heave velocity within 0.001 m/s, the pitch rate within 0.002 rad/s, the pitch within
+   0.0006 rad (measured 0.00029, 0.00075, 0.0002). Before 0.5 s the differences are a record
+   (the memory of the wake), with the time of the largest one.
+9. Proof 1, the lateral plane, the boat: commands held, no controller, a kick of 0.0001
+   rad/s in roll rate. The growth rate of the roll (a line through the logarithm of its size
+   while it is between 0.0001 and 0.01 rad) is within 10 % of the eigenvalue of the linear
+   model that is not stable (measured 1.408 against 1.460 1/s: 3.6 %).
+10. Proof 2, the boat, all six degrees free, 10 s, the stand-in thrust held. The controller
+    is a helper of the tests, from the true state: `rake = trim + s (kp (pitch - reference) +
+    kd q)`, and the two flaps in opposite senses by `s (kp roll + kd p)`; `kp = I w^2 / |G|`
+    and `kd = 2 z w I / |G|`, with `I` the diagonal entry of `M + Ma`, `G` the moment for
+    each radian of the command from `linear_model`, `s` the sign that makes the loop stable,
+    `z` = 0.7, `w` = 5 rad/s for the pitch and 6 rad/s for the roll. A step of +0.5 deg of
+    the pitch reference at 0.5 s; a kick of 0.02 rad/s in roll rate at the start. Pass: 2,000
+    steps with no fault and an empty health; the roll below 0.3 deg at each time and below
+    0.001 deg after 4 s; the pitch rate below 0.001 rad/s after 8 s (measured: 0.084 deg,
+    0.000007 deg, 0.00002 rad/s). With no kick, the same flight with the lateral velocities
+    held gives the pitch of the free flight within 0.001 deg (measured 0.000001 deg). The
+    pitch at 10 s is a record (1.230 deg for a reference of 1.576 deg: the loop has no
+    integral term). The vertical speed is not held (the writer's call: the flaps hold the
+    roll).
+11. The two engines, the boat: each engine makes its own trim and its own state; the kick of
+    test 6, 100 steps: each body velocity of the reference within 1e-4 of the speed (0.0006
+    m/s) of that of the GPU engine. Not measured: the plan measures it first, and a failure
+    is reported in the strict form. Validation tier.
+12. The wake start: for a joint rate, the aft corner against the rule written by hand
+    (1e-12 on the reference, the kernel band on the device); with no joint rate each stored
+    result keeps its bits.
+13. The joint load. With the body held and the servo at rest: the four parts against the
+    wrench of the parts and the weight of a point mass by hand (1e-12), with their sign. With
+    the servo moving a point mass and no flow: the inertia part against minus the mass times
+    its acceleration written by hand with the same differences (1e-10).
+14. The lean host: the lean poses against `FrameTree.motion` (1e-15); the device against the
+    reference in its bands as before.
+15. Records with no band: the step time of the boat and the MiniPOC at each stage of "The
+    host" and with `advance`; the eigenvalues of the linear model; the flight of test 10.
+16. The reaction of a moving mass, no flow, no weight: a craft at rest with a point mass on a
+    revolute joint; the servo turns the joint by 0.2 rad and stops. At each step the whole
+    linear momentum and the whole angular momentum about the body origin (`M nu + b`) are
+    zero within 1e-12 of `m_i` times the largest speed of the mass; when the servo is at
+    rest again, each body velocity is below that value. A second case starts with a rotation
+    rate: the error of the momentum in fixed axes at 1 s is halved, within 1.8 to 2.2, when
+    the step is halved.
+
+**No source, said plainly.** The equation and the kinematics are `fossen2011`. The two-sided
+form is `akcabay2014` and `knudsen2024`. The momentum of a system with a moving mass is
+`uicker2017`; its form over one step is ours. Ours and measured: the inertia of one step as the
+estimate, the step `d`, the order of the velocity and the pose in a step, the stability
+algebra of the estimate, the bands.
+
+**Limits and open items.**
+
+- Unbounded water. A free craft is not stable in roll here (1.46 1/s on the boat): a flight
+  needs a roll loop or held lateral velocities. The height has no effect.
+- The thrust is a stand-in with no moment; no viscous drag (stage 3).
+- The matrices `K` and `Ma` are those of the start state.
+- The scheme is of the first order. On a craft much lighter than `K` (the light boat) the
+  largest difference from the iterated scheme after the kick is 22 % of the kick; the first
+  step agrees to 0.00005 m/s.
+- A joint is driven by its servo. A point mass has no inertia about its own centre: a leg
+  needs two or three point masses, and a record for a body on a frame comes with the joint
+  that moves under its loads. No vessel gives the mass of its moving parts: the rule is
+  tested on a craft made for the test.
+- A flap has no joint load. The kitefoil has no thrust and one flap: its flight holds the
+  surge.
+- The step budget: the body update is host work.
+
+**Not in this design:** a joint that moves under its loads, the beam, the sensors, the sea,
+the thrust curve, the `Flight` scenario record with failures, the ROS adapter, the controller
+of `fcs-sandbox2` in the loop.
