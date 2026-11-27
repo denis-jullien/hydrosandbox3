@@ -4,6 +4,10 @@ Each engine has the same two methods, `captive(nu, angles)` and `prescribed(nu, 
 shift)`, and gives the same record, `EngineRun`: the host arrays from which `Simulator` makes a
 `Result`. So the code that makes a `Result` is the same for the two engines.
 
+Each engine also has the three methods of the engine seam (design 19.32): `new_state()`,
+`step(state, nu, angles)` and `copy_state(state)`. A step gives `EngineStep`. The state is an
+object of the engine (a `FlowState` or a `DeviceState`); the caller does not look inside it.
+
 - `ReferenceEngine` (`"reference"`): the fp64 NumPy reference on the host, the test oracle:
   `simulator.captive_solve` and `reference.march.march`.
 - `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
@@ -22,6 +26,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
+from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -37,11 +42,29 @@ from hydrosandbox.sim.simulator import (
 )
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.march import MarchInput, march
-from hydrosandbox.solver.reference.step import FlowSettings
+from hydrosandbox.solver.reference.step import (
+    FlowSettings,
+    FlowState,
+    StepFault,
+    StepInput,
+    step,
+)
 
 TEST_ANGLE_RAD = math.radians(2.0)
 """The incidence and the leeway of the test solve of a GPU build (`fp32_test`, ruling P22): the
 incidence of record item 6 of stage 2a. A test input, not physics."""
+
+
+class EngineStep(NamedTuple):
+    """The result of one step of the engine seam.
+
+    - `part_wrench`: (parts, 6), N and N m about the body origin, in body axes. None when the
+      step has a fault: the state then keeps its values.
+    - `health`: the lines of the step. They have no step number: the caller counts its steps.
+    """
+
+    part_wrench: NDArray[np.float64] | None
+    health: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -138,6 +161,25 @@ class ReferenceEngine:
             patch_gamma=out.patch_gamma,
         )
 
+    def new_state(self) -> FlowState:
+        """A flow state at rest: no step done (`FlowState.start`)."""
+        return FlowState.start(self._layout)
+
+    def step(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+             ) -> EngineStep:
+        """One march step of `state` at `nu` (6,) and `angles` (`reference.step.step`, no gust).
+        A step that is done writes `state`. A step with a fault leaves it as it was and gives no
+        wrench."""
+        out = step(self._layout, self._settings, state, StepInput(nu, angles, None))
+        if isinstance(out, StepFault):
+            return EngineStep(None, out.health)
+        return EngineStep(np.array(out.loads.part_wrench, dtype=np.float64), out.health)
+
+    def copy_state(self, state: FlowState) -> FlowState:
+        """A copy of `state`. A later step of one state does not change the other
+        (`FlowState.copy`)."""
+        return state.copy()
+
 
 class WarpEngine:
     """The GPU engine on the CUDA device `device` (None: `"cuda:0"`): one `DeviceEngine` of
@@ -211,6 +253,27 @@ class WarpEngine:
             patch_corners=fields.patch_corners,
             patch_gamma=fields.patch_gamma,
         )
+
+    def new_state(self) -> Any:
+        """A flow state at rest on the device: no step done (`DeviceEngine.new_state`)."""
+        return self._engine.new_state()
+
+    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+             ) -> EngineStep:
+        """One march step of `state` at `nu` (6,) and `angles` (`DeviceEngine.step`, no gust).
+        A step that is done writes `state`. A step with a fault leaves it as it was and gives no
+        wrench."""
+        from hydrosandbox.solver.device.step import DeviceStepFault
+
+        out = self._engine.step(state, nu, angles)
+        if isinstance(out, DeviceStepFault):
+            return EngineStep(None, out.health)
+        return EngineStep(out.part_wrench, out.health)
+
+    def copy_state(self, state: Any) -> Any:
+        """A copy of `state`. A later step of one state does not change the other
+        (`DeviceEngine.copy_state`)."""
+        return self._engine.copy_state(state)
 
 
 def fp32_test(lay: Layout, config: Config, span_m: float, speed_ms: float,
