@@ -7236,3 +7236,355 @@ and misses one on fp64 (the MiniPOC with the two rakes free). The GPU ratios are
 deficient between the two groups; the fall-back Jacobian of stage 2 of the trim, which has no
 rank check. Denis chose 1e-4 (ruling 8): 1.8 decades above the largest deficient ratio on
 fp32 and 2.6 decades below the smallest sound ratio.
+
+### 19.36 The force balance: section drag, pod and junction drag, the thrust curve (2026-11-27; approved by Denis on 2026-11-27)
+
+*The first of the two designs of stage 3 (section 14). It replaces the drag and pod text of
+9.6 and 9.7 and the thrust stand-in of 19.32 and 19.34. The lift stays that of the lattice.*
+
+**Decisions of Denis (2026-11-27).** Stage 3 is two designs, and the force balance is the
+first ("ok force balance"). The section data come from NeuralFoil tables made offline from the
+sections of the craft, with two transition settings; the formulas of `walree1999` serve for
+the terms with no table and as a check; tables from 2-D RANS replace them when the CFD
+pipeline exists ("yes acceptable"). He approved this section with one "ok": with it, the copy
+of the propeller curve file of the MiniPOC from `fcs-sandbox2`, and the MiniPOC records that
+move when the MiniPOC gets its curve. The calls of the writer that he read with it: the
+default setting "tripped"; the section drag in the two engines; no propeller term in a
+captive case; the MiniPOC shafts tied in a trim with three rows.
+
+**Intent.** The craft has a real drag and a real thrust. The trim finds the shaft speed that
+holds the speed, the flight has a speed that answers the throttle, and the thrust line gives
+its moment. The drag is given with its uncertainty: at the Reynolds numbers of these craft
+(2.5e5 to 6.1e5 at 6 m/s) the state of the boundary layer is not known, and it changes the
+section drag by a factor of 1.5 to 1.9.
+
+**What exists.** The lattice gives the induced drag only (README: "No viscous effect"). The
+thrust is a stand-in: `trim.thrust_needed_n`, given back as a constant force by
+`sim.thrust_of` with no moment. `hs.Propeller` (shaft speed signal, diameter, position, axis)
+and `hs.Shaft` (time constant, limits) are records; the shaft speed is a state of `advance`
+with no effect. `hs.Pod` has a loft that gives buoyancy only. `hs.Config` has a density and no
+viscosity. The engines return the part wrenches and the strip forces; no circulation of a
+strip, no load on a pod or a propeller. The MiniPOC importer left out the thrust curve of its
+propellers (import note). No section table and no validation data of a drag are in this
+repository.
+
+**Corrections to 9.6 and 9.7.** Section 9.6 misreads three sources. (1) The "17 %" slope loss
+of `walree1999` §2.6 is `f_alpha = 0.83` of a curve that the source itself finds too low; with
+the thickness factor of eq. 2.82 the source finds a slope near 2 pi at full scale. The "25 to
+50 %" is a loss of section lift of one section at a Reynolds number of 5e5, from slope,
+zero-lift angle and flap together. (2) `godo2023` §3.1 compares tables from XFOIL and from 2-D
+RANS inside a lifting line; NeuralFoil is `sharpe2025`, and its accuracy is given against
+XFOIL only. (3) `kramer2018` has no measured data (a lifting line against RANS, the Reynolds
+number is not stated), so it is not an exit check of a drag. The lift feedback of 9.6 is not
+in this design: it is the second design of stage 3. The side force, the moment and the added
+mass of a pod (9.7) are not in this design.
+
+**What the probe measured** (scratch `~/claude-scratch/2026-11-27/stage3-probe/`, script
+`profile_drag_probe.py`; NeuralFoil 0.3.3, model "xlarge", under Python 3.14; each craft at
+its trim of 19.32 at 6 m/s, GPU engine; the lift coefficient of a strip from its force, a
+short cut of the probe; one section for each part; viscosity 1.189e-6 m2/s):
+
+| | Reference boat | MiniPOC |
+|---|---|---|
+| Thrust needed today (the lattice only) | 13.1 N | 7.8 N |
+| Section drag, free transition (`n_crit` 9) | 25.6 N | 47.7 N |
+| Section drag, tripped at 5 % of the chord | 49.4 N | 70.0 N |
+| The formula of `walree1999` eq. 2.77 with the ITTC 57 line (turbulent) | 49.1 N | 70.3 N |
+| Tripped over free | 1.93 | 1.47 |
+| Smallest confidence that NeuralFoil gives for a table (free; tripped) | 0.96; 0.91 | 0.04; 0.22 (the 18 % sections of the struts and rudders); 0.94; 0.86 (front foil) |
+
+- The tripped tables and the formula agree within 3 % on each part of the two craft. They are
+  two sources (a fit of XFOIL; a fit of the section data of Abbott and Von Doenhoff). So the
+  uncertainty is the state of the boundary layer, not the tool.
+- At a Reynolds number of 2.6e5 (the MiniPOC elevators) the free and the tripped drag are the
+  same within 4 %: the free table has the high drag of a laminar bubble there.
+- NeuralFoil gives a confidence of 0.04 to 0.23 for the strut and rudder sections of the
+  MiniPOC. The cause is not examined. Their tripped drag is within 3 % of the formula.
+- One pod of the MiniPOC by eq. 2.116: 4.97 N (wetted area 0.0595 m2, length 0.377 m,
+  diameter over length 0.146, ITTC 57). A T junction by eq. 2.114 (hand calculation with the
+  mean chords): 2.1 N at a front strut and 1.5 N at a rudder of the MiniPOC, 0.5 N and 0.3 N
+  on the boat.
+- The thrust curve of the MiniPOC (`minipoc_propeller_cfd_curves.csv` of `fcs-sandbox2`: 13
+  points of `J`, `K_T`, `10 K_Q`, from 0.2 to 1.6; who made the CFD is not stated). A cubic in
+  `J` fits `K_T` to 0.19 % and `K_Q` to 0.93 % of their largest value; a quadratic to 1.02 %
+  and 3.06 %.
+- With the induced drag, the section drag and the two pods (no junction term), the two
+  propellers hold 6 m/s at 51.9 rev/s (free: 65.4 N, `J` 1.16, 2 x 285 W at the shafts) and at
+  55.3 rev/s (tripped: 87.7 N, `J` 1.09, 2 x 389 W). The limit of the shafts is 120 rev/s and
+  the best efficiency of the curve is at `J` 1.2. The numbers of the drag and of the
+  propeller come from two sources that do not know each other; they fit.
+- A host form of the section drag in NumPy (82 strips, a table with three axes) costs 98 us
+  for each step (p50, quiet machine). A kernel in the step graph of the GPU engine costs one
+  launch more; the solve of today is 0.339 ms for 53 launches, so about 0.01 ms (an estimate,
+  not measured).
+- The propellers of the MiniPOC are at x -0.188, y 0.249, z 0.425 m, diameter 0.1 m. The
+  elevators are at x -0.72 to -0.76, y 0.237 to 0.526, z 0.414 m. So each jet meets the inner
+  0.06 m of an elevator of 0.29 m. With 44 N for each propeller, the momentum theory gives a
+  jet 14 % faster than the craft (a hand calculation). This design does not model the jet.
+
+**Approaches** (the section drag):
+
+- A. Formulas only (`walree1999` eq. 2.77 to 2.81). No data file. It gives the turbulent case
+  only. The rise of the drag with the lift (eq. 2.80) needs the lift coefficient of least drag
+  and a constant `k` that the source gives for full scale only. Not taken as the model; used
+  as a check and for the pods and junctions.
+- B (taken). A table of the drag coefficient against the lift coefficient, the Reynolds
+  number and the flap angle for each section, read with the lift coefficient that the strip
+  has in the lattice (`alvarez2024a` §II.D.3: "the most accurate results are obtained through
+  the local lift coefficient"). The lattice is not changed.
+- C. A table read with an incidence, and the lift of the table fed back into the solve. It is
+  the second design. It costs one more solve for each iteration (0.35 ms) and no source gives
+  it for a time march with a free body.
+
+Where B is computed: in the two engines (taken), or on the host from the circulation of the
+strips. The host form is one piece of code for the two engines and costs 0.10 ms for each step
+(measured above); the engine form costs about 0.01 ms (estimate) and is written two times
+(NumPy fp64, Warp fp32). The MiniPOC step is above its 4 ms today, so the engine form is
+taken. The plan measures its cost first; it is written into the results.
+
+**The fluid.** The viscous record of the config (below) holds the kinematic viscosity,
+default `1.189e-6 m2/s`: standard sea water at 15 deg C (`ittc2024`, the example of §3.3.1).
+It is a field of that record and not of `hs.Config` itself, so a config with no viscous record
+keeps its identity of today. The density stays 1025.0 kg/m3 (the same source gives 1026.02;
+not changed here).
+
+**The section tables.**
+
+- One table for each section shape of a part. A table holds, for each transition setting
+  (free: `n_crit` 9; tripped: transition forced at 5 % of the chord on the two sides), each
+  flap angle, each Reynolds number and each incidence: the lift, drag and moment coefficients
+  and the confidence of the tool. It also holds the identity of the section (from its
+  coordinates), the hinge place, the tool, its version and its settings. The incidence axis
+  and the lift and moment values are kept for the second design.
+- A script outside `src` makes the tables with NeuralFoil. NeuralFoil is a dependency of that
+  script only (a pixi feature, as `crosscheck` is): `src` keeps NumPy and Warp only. The
+  tables are files of the craft folder and of the test data; they are tracked.
+- The axes cover at least the speed range of the mesh plan (with the chords of the part) and
+  the limits of the flap servo; the script takes a wider speed range when a case needs it (the
+  kitefoil tables go to 10 m/s for record 10; a captive solve has no speed gate). A flap axis
+  exists only for a section with a flap; the flap is a turn of the aft part of the base shape
+  about the hinge. The exact grids are the plan's call.
+- At build, each table gives for each setting, flap angle and Reynolds number the drag against
+  the lift on the branch between the least and the largest lift coefficient of the incidence
+  sweep. The reading is linear in the lift coefficient, in the logarithm of the Reynolds
+  number and in the flap angle. A value outside an axis takes the end value and gives a health
+  line. Nothing is extrapolated (a table that was extrapolated ended a flight of
+  `fcs-sandbox2` in 0.41 s).
+- A strip between two sections with different shapes takes the two drag values and mixes them
+  by its place along the span, as the surface is ruled between the sections.
+- The build refuses a table whose section identity or hinge place is not that of the part, and
+  a part with no table when the viscous record is on. The message says how to make the table.
+- The 5 % of the tripped setting: `walree1999` §2.6 fixes the transition at 1 % of the chord
+  in XFOIL "to mimic stimulated flow"; `hydrosandbox2` measured that the confidence of
+  NeuralFoil falls below 5 % (0.97 at 0.05, 0.88 at 0.02, 0.47 at 0.00) and that `n_crit`
+  below 0.25 gives wrong values. So 5 % is the lowest place that the tool supports: a call of
+  this design.
+
+**The section drag of a strip** (each flow step and each captive solve, in the two engines):
+
+1. `V`: the velocity of the water relative to the strip at its point (below): the same onset
+   that the engine has there (body motion, joint motion, gust), with no induced velocity.
+2. `Gamma`: the circulation that the strip sheds (that of its last ring).
+3. `c_l = 2 Gamma / (|V| c)` (`alvarez2024a` §II.D.3), positive toward the upper side of the
+   section. `c` is the chord of the strip. `Re = |V| c / nu`.
+4. `c_d` from the table at `c_l`, `Re` and the flap angle of the strip.
+5. `dF = 1/2 rho |V|^2 c w c_d V / |V|`, with `w` the width of the strip: the planform area
+   (`walree1999` §2.6), along the relative flow (`savinoa_unknown` eq. 1.36).
+6. The force acts at the quarter chord of the strip at the middle of its width.
+
+The lattice gives the induced drag and no other drag, so nothing is counted two times. The
+section drag is quasi-steady (9.8).
+
+No source for: the use of the onset speed and direction in place of the local velocity with
+the induced part (`alvarez2024a` writes `U_inf`; `savinoa_unknown` writes the local velocity;
+the two differ by the induced angle); the point where the force acts; a strip with sweep or a
+flow along the span (the full speed is used); the drag of a flap in an unsteady motion. Each
+is a call of this design.
+
+**The stall line.** When the lift coefficient of a strip is outside the branch of its table,
+the result gets a health line: the part, the strips, the value, the limit, and the words that
+the lift of the lattice has no stall. It is the line that 19.29 and ruling 6 of 19.35 left
+for the tables. A march puts the steps of one run in one line, as the chord check does. The
+drag of such a strip is the end value of the table.
+
+**Junction drag** (`walree1999` eq. 2.114; its source is `hoerner1965` chapter VIII eq. 13).
+At each junction of a strut with a foil or with a strut that the mesh has welded:
+`D = 1/2 rho |V|^2 t^2 (17 (t/c)^2 - 0.05)`, with `t` and `t/c` of the strut at the junction
+and `V` the onset at the junction point, along `V`, at that point. The force goes to the
+strut.
+
+- The data of the source are wind tunnel data of aircraft junctions with no fairing. A
+  fairing can take the term down to a tenth (`hoerner1965`, the same chapter). No vessel
+  gives its fairing: the term has no fairing factor.
+- The formula is negative below `t/c = 0.054`. For such a strut the term is zero and the
+  build says so (a call of this design; no saved craft has such a strut).
+- Not used: the growth with the lift squared that `hoerner1965` names with no formula; the
+  loss of lift of eq. 2.115 (the second design); the strut-hull form eq. 2.113 (no hull).
+
+**Pod drag** (`walree1999` eq. 2.116; its source is `hoerner1965` eq. 28):
+`C_D = C_F (1 + 1.5 (d/l)^1.5 + 7 (d/l)^3)` on the wetted area, with `l` the length, `d` the
+largest diameter, the wetted area from the stations of the pod, and the Reynolds number of
+the length. `C_F` is the ITTC 57 line for the tripped setting and the Prandtl-Schlichting
+transition line for the free setting (the lines of `walree1999` §2.7; 0.00409 and 0.00321 for
+a pod of the MiniPOC). The force is along the onset at the centre of the volume of the pod,
+and acts there. It is the drag of an axial flow: there is no cross-flow term. The blunt pod of
+eq. 2.117 and the effect of a pod on the foil (eq. 2.118, below 0.5 % by the source) are not
+used.
+
+**The propeller.**
+
+- `hs.Propeller` gets an open-water record: the coefficients of `K_T` and `K_Q` as cubics in
+  `J` (`lewandowski2004` gives them as cubic functions of `J`), the range of `J` of the data,
+  and a wake fraction `w` (default 0).
+- `U_a = (1 - w)` times the component along the shaft axis of the velocity of the hub against
+  the water (`faltinsen2005` §2.10.3). `J = U_a / (n D)`, `T = rho n^2 D^4 K_T`,
+  `Q = rho n^2 D^5 K_Q`, `P = 2 pi n Q` (`walree1999` eq. 2.96 and 2.97), with `n` the shaft
+  speed of the state in rev/s.
+- The force `T` is along the shaft axis at the hub, in the frame of the propeller; its moment
+  about the body origin is that of this force (eq. 2.98 written for any axis). The thrust
+  deduction is 0: no source gives a value for a pod under a foil.
+- Outside the range of `J` the coefficients keep their end value and the result gets a health
+  line. With `n = 0` the thrust is zero: the drag of a stopped propeller is not modelled, and
+  the line says so. A shaft that turns backward is outside the range.
+- The torque and the power are outputs. The torque is not applied to the craft: the
+  definition has no direction of rotation, and the two propellers of the MiniPOC may cancel.
+  It is an open item.
+- The shaft stays the first-order lag with limits of 19.34. No ramp limit and no power limit.
+- The MiniPOC gets its curve: the file is copied from `fcs-sandbox2` into
+  `vessels/minipoc/assets/` with its SHA-256 in `SOURCES.md`, the importer reads it, and the
+  import note loses its line. Denis approved this copy on 2026-11-27.
+
+**Where the terms enter.** One function of the simulator gives the wrench of the junctions
+and the pods from the body velocity and the joint angles, and one gives the wrench of the
+propellers from the body velocity, the joint angles and the shaft speeds. The engines give the
+section drag of each strip in a field of its own beside the flow force (`EngineStep` has one
+part wrench today): the flow wrench stays that of the lattice.
+
+- A captive and a prescribed result get the section drag, the junction drag and the pod drag
+  when the viscous record is on. They have no propeller term and no line for it: a captive
+  case is a towed craft and has no shaft speed. Its total is the sum of these flow loads, with
+  no weight and no buoyancy, as today.
+- The trim adds the three drag terms and the propeller term to its rows in its two stages
+  (`TrimProblem.point` and `settle` get the shaft speeds). `linearize` adds them to each of
+  its differences and gets a column for each shaft command; this is new code in `linearize`.
+- `advance` adds all of them to the wrench of the step. The terms are explicit: they use the
+  state at the start of the step. `measure_inertia` takes the lattice wrench only, so the
+  matrices `K` and `Ma` of 19.34 do not change.
+- A state made from a trim starts with the shaft speeds of the trim, and `sim.command(trim)`
+  gives the shaft commands of the trim (today a state starts with shaft speeds of 0).
+- The load of a joint (19.34) takes the section drag, the junction drag and the pod drag of
+  its parts into its flow part.
+- With no viscous record and no open-water record, each result of stage 2 is the same as
+  today, bit for bit on the reference, with the same identity. This holds for the boat and
+  the kitefoil. The MiniPOC gets its open-water record, so its vessel identity changes and
+  each of its trims solves a shaft speed and has the moment of the thrust line: its records
+  that come from a trim move, and they are declared again.
+
+**The config.** `hs.Config` gets an optional viscous record: the tables, the transition
+setting (`"tripped"` or `"free"`) and the viscosity. With the record, the section drag, the
+junction drag and the pod drag are all on. The record holds the tables as loaded data, each
+with the identity of its section; a reader makes it from the table files of a craft folder.
+The config does not know the vessel: the tables are matched to the parts by the section
+identity when the simulator is built. The document of the config holds, for each table, its
+hash, its section identity and its tool settings, not its arrays; so the record is in the
+identity of the config. The default of the setting is `"tripped"`: a call of this design, for
+Denis to check.
+The reasons: a craft at sea has no clean laminar flow; the free tables gave 12 to 40 % too
+little total drag on a T-foil in a tank at 5.5e5 (`patterson2022`, with XFOIL tables); the
+free tables of `hydrosandbox2` gave 0.58 to 0.76 of the friction of the RANS of
+`ocanablanco2017` and the tripped ones 1.20 to 1.27. A result names its setting.
+
+**The trim.** For a vessel that has a propeller with an open-water record, the straight
+motion has three solved rows: `rows.force_x`, `rows.force_z` and `rows.moment_y`. For any
+other vessel it has the two rows of today. With three rows:
+
+- Each shaft command of such a propeller is a candidate unknown, after the servo commands. A
+  tie takes shaft commands (it refuses them today), and a pin on one has the role of a pin
+  (today "no effect").
+- The count rule of 19.32 stays: the free unknowns are as many as the solved rows, or the trim
+  is refused (`IllPosedTrim`). So the MiniPOC with the speed pinned needs its two shafts tied
+  or one of them pinned: the unknowns are then the pitch, one servo command and one shaft
+  command. With the shaft commands pinned and the surge free, the trim finds the speed.
+- The tolerance of the row is that of a force (1e-5 of the weight). The step of the
+  differences for a shaft command is the plan's call.
+- `trim.thrust_needed_n` and `sim.thrust_of` stay for a vessel with two rows; the thrust
+  needed then has the viscous drag in it when the record is on. For a vessel with three rows
+  `sim.thrust_of` gives no force.
+
+**`linearize` and the linear model.** A shaft command gets a column in the Jacobian and in
+`B`: the shaft speed replaces its command, as a servo angle does. The surge row has the slope
+of the drag and of the thrust with the speed.
+
+**Outputs.** A step and a captive result give, by part: the flow wrench (as today), the
+viscous wrench, and the section drag of each strip; for a pod its drag wrench; for a
+propeller its thrust, torque, power, advance ratio and wrench; the junction drag with the
+strut. The total wrench is the sum. `PartLoads.part` is a lifting part today: the result
+types get wider for a pod and a propeller. The names are the plan's call.
+
+**Health lines** (all through `out.health`, the run goes on): the stall line; a Reynolds
+number or a flap angle outside a table; `J` outside the curve; a stopped propeller; at build,
+a table whose confidence is below 0.5 on its branch (a call of this design: the tool's own
+number, not an error bound).
+
+**Tests and records** (bands are proposals; Denis approves them with the plan):
+
+1. A rectangular wing with a table of one constant value: the section drag is
+   `1/2 rho U^2 S c_d` along the flow, to rounding; with a yaw rate each strip has its own
+   speed.
+2. The reading of a table: at its nodes, between them, at the ends (end value and line); a
+   table of another section is refused.
+3. The two engines give the same section drag at the same state (within the fp32 of the
+   circulation).
+4. The tripped tables of the saved craft against eq. 2.77 at zero lift: within 10 % (measured
+   in the probe at the trim: 3 %).
+5. The propeller: the fit against the 13 points (0.19 % and 0.93 %); the thrust and the torque
+   at three points of the file; `J` outside the range.
+6. The trim with three rows on the MiniPOC and on a test boat with a propeller: the row
+   `force_x` is inside its tolerance, the shaft speed is inside its limits, and the trim with
+   the shaft pinned at that value and the surge free gives the speed back. The values go in
+   the record, for the two settings.
+7. A release of 2 s holds the trim with the real thrust (the bands of 19.34: 0.001 m/s).
+8. A kick of the surge against the linear model, as test 9 of 19.34.
+9. With no viscous record and no open-water record the results of stage 2 are not changed.
+10. Record, no band: the kitefoil at 4 m/s against the deep end of the tank data of
+    `martinezbarbera2025` (tables B1 to B3: the whole assembly, Reynolds number 2.9e5, in the
+    transition regime), with the two settings; and at 10 m/s against the drag of the RANS of
+    `ocanablanco2017` (0.02594 at cruise, friction 0.01583, read from figures). The lift of
+    these records is that of the lattice. The values of the papers are typed into
+    `tests/validation/data/` with their source lines.
+11. The step time of the MiniPOC and of the boat with all terms on, with craft, speed, flow
+    state and machine load.
+
+**Not in this design.** The lift corrections and the lift past stall (the second design). The
+side force, the moment and the added mass of a pod. The jet of a propeller on the parts behind
+it. The torque of a shaft on the craft, a ramp or a power limit of a shaft, a stopped or
+reversed propeller. Spray, wave drag of a strut and ventilation (they need the free surface,
+stage 5). Roughness (eq. 2.79). Tables from RANS or from measured data: the engine reads
+them with no change when they exist.
+
+**What must not happen.** A factor that scales the drag with no name in the config. A table
+read outside its axes. A result of stage 2 that changes with the new records off. A band that
+is tuned to pass.
+
+**Limits and open items.**
+
+- The drag is known within the two settings only: a factor 1.47 (MiniPOC) to 1.93 (boat) on
+  the section drag. No data in the corpus say which is right for these craft; a measured
+  thrust or shaft power of the real MiniPOC at a known speed would.
+- The lift is that of the lattice. The drag is read at the lift coefficient of the lattice,
+  which is too high where a flap or the camber gives the lift (an estimate of 20 to 45 % for
+  a flap from the factors of `walree1999` for another section). The effect on the drag is of
+  the second order near the least drag and is not measured.
+- The jet of each MiniPOC propeller meets the inner fifth of an elevator. It changes the load
+  of the aft foil, which is the main interest of Denis. Sources for a later model:
+  `molland2007` (a rudder in a propeller race), `alvarez2024a` (a propeller wake on a lattice
+  wing).
+- The junction formula is for aircraft junctions with no fairing; the pod formula is for an
+  axial flow.
+- NeuralFoil has a low confidence for the 18 % sections of the MiniPOC (cause not examined).
+- The thrust curve of the MiniPOC is CFD of an unknown hand; the wake fraction and the thrust
+  deduction are 0.
+- The struts are wet over their full span (unbounded water), so their drag is that of the
+  full span.
+- The kitefoil record compares at a Reynolds number in the transition regime; its authors
+  give the same warning.
