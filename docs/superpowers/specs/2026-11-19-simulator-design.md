@@ -5828,9 +5828,10 @@ pycontrol, a code and not a corpus source.
 of a moving part in motion, joint loads, the A and B matrices, the flight.
 
 **Results of 19.32 (2026-11-27).** Built on branch `trim` (the commits after 2e7973d, up to
-013a815, and this text). The numbers come from the task reports of the run and from the records script
+013a815, the final fix wave after the final review, and this text). The numbers come from the task reports of the run, from the records script
 `~/claude-scratch/2026-11-27/trim/records.py` (GPU engine, default `hs.Lattice()`, 6 m/s; log
-and json beside it). This block changes none of the text above. Each number with no source in
+and json beside it) and, for the numbers marked "after the fix", from the scripts of the fix wave in
+`~/claude-scratch/2026-11-27/trim/fix/` (same engine and lattice). This block changes none of the text above. Each number with no source in
 the corpus says so.
 
 *The tests 1 to 9.* "Holds" means the band of the test above is met. A band that failed was
@@ -5843,17 +5844,40 @@ not tuned.
 | 3. Rows of a new march from rest at the trim | boat force_z 1.7e-4 N, moment_y 4.9e-5 N m; MiniPOC force_z -1.9e-3 N, moment_y -4.5e-3 N m; tolerance 0.00686 N and 0.00533 N m (boat), 0.00697 N and 0.00719 N m (MiniPOC) | holds |
 | 4. GPU trim in a settled march of the reference (boat, validation tier) | force_z 2.95e-4 N, moment_y 1.16e-4 N m; tolerance 0.006865 N, 0.005325 N m; the reference settles after 177 steps | holds |
 | 5. Fall back, rake column of the Jacobian times 3 | same trim within 1e-4 deg; fall back used; 841 steps, 2 corrections (the trim with no fall back: 325 steps) | holds |
-| 6. Count rule and rank check | each error names the unknown | holds |
+| 6. Count rule and rank check | reference engine: each error names the unknown. fp32 engine (default): the two flap commands free with no tie give no `RankDeficient`; the ratio of the singular values of the scaled matrix is 1.57e-6 (above the tolerance 1e-9) and the trim ends with `TrimFailed` ("angles[flap_port.angle]=-6237.36 looks like degrees"; MiniPOC, two rakes: -21237 rad) | holds on the reference engine; **strict expected failure** on the fp32 engine (ruling T8): it waits for Denis |
 | 7. Command outside its limits, craft not symmetric | the lines of the health | holds |
-| 8. `linearize`, spread below 0.1 % of the largest entry of the row | the longitudinal rows are at 0.005 % or below (largest ratio of `force_x`, `force_z`, `moment_y`: boat 5.2e-6, 3.1e-5, 4.4e-5; MiniPOC 1.2e-5, 3.7e-5, 4.0e-5). The lateral rows over the roll rate and the yaw rate are above 0.1 %: boat `force_y` 2.151e-3, `moment_x` 1.948e-3, `moment_z` 2.290e-3 (6 entries); MiniPOC `moment_x` 1.942e-3 (1 entry) | **strict expected failure**: it waits for Denis |
+| 8. `linearize`, spread below 0.1 % of the largest entry of the row | after the fix (ruling T7), the largest spread ratio of each row, in the order `force_x`, `force_y`, `force_z`, `moment_x`, `moment_y`, `moment_z`: boat 5.2e-6, 1.75e-4, 3.09e-5, 1.93e-4, 4.36e-5, 1.74e-4; MiniPOC 1.21e-5, 4.95e-5, 2.05e-5, 4.62e-5, 4.04e-5, 4.98e-5 (band 1e-3); `health` is empty for both. Before the fix (final review): the lateral rows over the roll rate and the yaw rate were above 0.1 %: boat `force_y` 2.151e-3, `moment_x` 1.948e-3, `moment_z` 2.290e-3 (6 entries); MiniPOC `moment_x` 1.942e-3 (1 entry) | holds (a plain test; the strict expected failures and their guard twins are removed) |
 | 9. `linearize` against the reference, step 0.001 deg (boat), as a percent of the largest entry of the row | `force_z` over heave 0.0005 %, `force_z` over rake 0.0011 %, `moment_y` over heave 0.0002 %, `moment_y` over rake 0.0038 %; band 0.1 % (19.32 measured 0.012 %) | holds |
 
 Sources: Task 2 report (test 1); Task 3 report (test 2); Task 4 report (test 3); Task 5 report
-(tests 4, 8, 9); `pixi run pytest tests/sim/test_trim.py -s` (test 5, run on 2026-11-27).
-The test 8 fails for the lateral rows only. A steady rate gives a curved wake; the cause of the
-size of the spread is not examined. Each failing test is a strict expected failure with a
-passing guard twin at 3 times the measured value; the health of the result lists the entries
-(boat 6, MiniPOC 1 with the buoyancy; the boat has 5 with the buoyancy at zero, records script).
+(tests 4, 9); `pixi run pytest tests/sim/test_trim.py -s` (test 5, run on 2026-11-27, and again
+after the fix with the same 841 steps; test 3 and test 4 have the same rows after the fix);
+`fix/report_numbers.py` (test 8, after the fix; the boat and the MiniPOC with the buoyancy);
+the probe of the review for test 6 on the fp32 engine (ratio 1.5675e-6, repeated by the guard
+twin of `tests/sim/test_trim.py`).
+
+*The cause of the test 8 failure (found by the final review; a fault of the plan, ruling T7).*
+`settle` tested the two solved rows only (`force_z`, `moment_y`). A sway, a roll rate or a yaw
+rate moves no solved row of a symmetric craft in first order, so the rule held at or near the
+first check (step 40 to 63, about half a wake length) for these columns, and the march at `2 h`
+stopped later (47 to 55 steps for the boat). So `h` and `2 h` were read at two different points
+of the transient, and the lateral columns were not settled. The reading "a steady rate curves the
+wake" of the earlier text had no measurement behind it and is withdrawn. 19.32 says "the mean of
+each row": the plan narrowed it. After the fix `settle` applies the rule to the six rows, each
+against 0.1 of its own tolerance, for the trim and for `linearize`. Measured by the review before
+the fix, against a fixed march of 400 steps: yaw rate `force_y` 0.95 %, `moment_x` 0.69 %,
+`moment_z` 1.27 %; roll rate `force_y` 0.69 %, `moment_z` 2.4 %; sway `force_y` 0.31 %,
+`moment_z` 0.62 %. After the fix (probe 1 again, `fix/probe1_after.log`), as a percent of the
+largest entry of the row: sway `force_y` 0.0020 %, `moment_x` 0.0019 %, `moment_z` 0.0018 %;
+roll rate 0.0003 %, 0.0002 %, 0.0004 %; yaw rate 0.0005 %, 0.0003 %, 0.0005 %; heave and the
+other rows below 0.0008 %. The marches of these columns now stop at 109 to 113 steps (`h` and `2 h`
+within 4 steps of each other), the heave column at 134 and 138. The test of
+`tests/sim/test_linearize.py` compares the yaw rate column with marches of 400 steps within
+0.1 %. The cost: `linearize` takes more steps (boat 3596 to 4551 steps, 7.5 to 9.4 s; MiniPOC
+4990 to 5984 steps, 21.6 to 27.6 s). A trim does not change: the steps, the rows and the
+values are the same (boat 325 steps, MiniPOC 326; the reference settles after 177 steps; on the
+reference, with the six rows tested, the rows of the GPU trim are force_z 2.95e-4 N and moment_y
+1.16e-4 N m, the other four rows below 1e-12 on the reference and below 2.4e-5 on the GPU).
 
 *The records (test 10; no band).* "Probe" is the table of this section (weight only). "No
 buoyancy" is the build with the volumes set to nothing (records script, same code). "Build" has
@@ -5872,8 +5896,8 @@ the buoyancy of each part with a loft.
 | Vertical force for each radian of pitch, straight wake; settled (N) | -9661; -9443 | -9664.7; -9441.5 | -9618.7; -9440.7 | -11882; -11887 | -11880.6; -11886.4 | -11910.9; -11914.2 |
 | Steps of a trim; corrections; fall back | (approach B: 700 steps, 2 corrections) | 324; 2; no | 325; 2; no | (1.3 s, 800 steps, 1 correction of 200 steps) | 328; 1; no | 326; 1; no |
 | Wall time of a trim (s) | 1.5 | 0.68 | 0.72 | 1.3 + 0.9 | 1.43 | 1.50 |
-| Steps of a `linearize`; wall time (s) | not measured | 3825; 7.84 | 3596; 7.51 | not measured | 5011; 21.40 | 4990; 21.39 |
-| Entries of `linearize` above the spread flag | not measured | 5 | 6 | not measured | 1 | 1 |
+| Steps of a `linearize`; wall time (s), after the fix (before: 3825; 7.84, 3596; 7.51, 5011; 21.40, 4990; 21.39) | not measured | 4607; 9.7 | 4551; 9.4 | not measured | 5994; 26.0 | 5984; 27.6 |
+| Entries of `linearize` above the spread flag, after the fix (before: 5, 6, 1, 1) | not measured | 0 | 0 | not measured | 0 | 0 |
 
 How to read the table. The pitch moment for each radian of pitch on the level path is, for
 both wakes, the heave column times `U cos(pitch)`, less the surge column times
@@ -5883,10 +5907,15 @@ is already on the level path at a pinned speed and holds the statics). For the s
 they come from `linearize` (the pitch column is the weight and the buoyancy in closed form).
 Both wakes are at the settled trim of the same row of the table, not at their own trims. The
 percent column is the settled value less the straight-wake value, over the straight-wake value.
-The probe prints 11 % for the boat; it does not say the base, and 11 % is the difference over
-the settled value (174 over 1567); for the MiniPOC the printed 10.6 % is over the straight-wake
-value. The sign of the MiniPOC is the other way: its pitch moment is stiffer in the settled
-march (more negative); the boat is softer. The wake changes the pitch stiffness by 8 to 12 %
+The probe prints 11 % for the boat and 10.6 % for the MiniPOC with no sign; it does not say the
+base, and 11 % is the difference over the settled value (174 over 1567); for the MiniPOC the
+printed 10.6 % is over the straight-wake value. The signs in the table follow "settled less
+straight wake" over the size (the absolute value) of the straight-wake value: the pitch moment
+is negative, so a positive percent is a softer settled march and a negative one a stiffer
+march. With this reading the probe percents are +11 % (boat: -1741 to -1567 N m) and -10.6 %
+(MiniPOC: -247.7 to -273.9 N m); the probe itself gave no sign. The sign of the MiniPOC is
+the other way: its pitch moment is stiffer in the settled march (more negative); the boat is
+softer. The wake changes the pitch stiffness by 8 to 12 %
 on both craft, with and with no buoyancy. The vertical-force column changes by 2 % on the boat
 and 0.03 % to 0.05 % on the MiniPOC.
 
@@ -5904,7 +5933,8 @@ Values that differ from the probe by more than the last printed digit:
 - The pitch moment of the straight wake with no buoyancy, boat -1744.0 against -1741 and
   MiniPOC -245.3 against -247.7 N m: not examined. The records script reads the straight-wake
   Jacobian at the settled trim on the GPU; the probe reads it at the straight-wake trim (Task 3
-  has -1741.37 for the boat at that point on the reference engine). The settled values agree
+  has -1741.37 for the boat at that point on the reference engine). The evaluation point may
+  be the cause of the difference; this is not shown to be the cause. The settled values agree
   with the probe to 1 N m (-1566.1 against -1567; -274.0 against -273.9).
 - The steps and the time of a trim: boat 324 steps and 0.68 s against 700 steps and 1.5 s;
   MiniPOC 328 steps and 1.43 s against 800 steps and 1.3 + 0.9 s: not examined. The first
@@ -5927,8 +5957,10 @@ Values that differ from the probe by more than the last printed digit:
    march that never settles, so a larger limit changes no result. The limit is 317 steps
    (boat) and 386 steps (MiniPOC). The first check of the rule has a floor of 40 steps (two
    windows of 20): the rule needs two windows.
-3. **Design test 8 fails its band for the lateral rows** (above). The longitudinal rows hold.
-   The entries are in the health of the result. It waits for Denis.
+3. **A march of `linearize` must be settled in the six rows** (ruling T7; the final review).
+   The first build tested the two solved rows only; that was the cause of the lateral spread
+   of test 8 (above). With the six rows test 8 holds on both craft. A settled march of a column
+   that moves no solved row is also what 19.32 says ("the mean of each row").
 4. **A command column of `linearize` holds the flow part and the statics part** (ruling T5):
    the derivative of the weight and the buoyancy over the command (the masses and volumes of
    the parts on the frame of the servo move with it), by a central difference at the same
@@ -5962,12 +5994,21 @@ Values that differ from the probe by more than the last printed digit:
    - A shaft pin gives no health line; only a pinned height does (as 19.32 says).
    - The settled march moves the rake of the boat by 0.023 deg from the straight-wake value:
      the value of stage 1 is not the settled trim.
-7. **Two limits more** (the README has them): the buoyancy wets each part that has a loft in
-   full, so the 17.83 N of the boat includes struts that go through the surface on a real
-   craft; the lateral rate columns of `linearize` are above the spread flag.
+7. **One limit more** (the README has it): the rank check does not act on the fp32 engine (test
+   6 above; ruling T8). The buoyancy wets each part that has a loft in full, so the 17.83 N of
+   the boat includes struts that go through the surface on a real craft: that is the call of 19.32
+   (item 1), not a new limit; the README lists it with the limits of 19.32.
+8. **Rulings of the final review** (2026-11-27). T7: `settle` tests the six rows, each against 0.1
+   of its own tolerance, for the trim and for `linearize` (item 3). T8: the rank tolerance stays
+   at 1e-9 (a number that waits for Denis); test 6 on the fp32 engine is a strict expected
+   failure with its real result, and the README and this block state the limit. T9: `Trim` gives
+   access by handle (`trim.row_left(row)`, `trim.tolerance_of(row)` with a handle of `hs.rows`;
+   `trim.buoyancy_of(part)` with a part of the vessel, in the form of `loads.of(part)`: a part
+   with no buoyancy gives `UnknownKeys`); the arrays and the mapping by name are private; each
+   array of a `Trim` is a read-only copy (section 6, rule 2).
 
-*Open for Denis.* The band of test 8 and the cause of the lateral spread; the limit of 4 wake
-lengths (one number); the statics part in a command column (a small term that he may want
+*Open for Denis.* The rank tolerance 1e-9 on the fp32 engine (test 6; ruling T8); the limit of 4
+wake lengths (one number); the statics part in a command column (a small term that he may want
 out); the buoyancy in full for each part; the two faults of the corpus copy of `fossen2011`.
 No rule is proposed here.
 

@@ -829,10 +829,20 @@ print(trim)  # one line for each value and row, then the conditioning and the co
 pitch_deg = trim[hs.flight.pitch] * 57.29578
 print(f"pitch {pitch_deg:.4f} deg, thrust needed {trim.thrust_needed_n:.2f} N")
 print(trim.role(p.rake.command), trim.health)  # "solved", ()
+print(trim.row_left(hs.rows.force_z), trim.tolerance_of(hs.rows.force_z))  # N, N
+print(trim.buoyancy_of(p.front_foil))  # N
 
-jac = sim.linearize(trim)  # about 4000 marching steps on the reference boat
+# A tie and a guess: the starboard flap takes the value of the port flap; the pitch starts at 0.02.
+tied = sim.trim_problem(motion=hs.STRAIGHT, ties={p.flap_stbd.command: p.flap_port.command})
+same = tied.solve(
+    {hs.flight.speed: 6.0, p.flap_port.command: 0.0, p.yaw.command: 0.0},
+    guess={hs.flight.pitch: 0.02},
+)
+print(same.role(p.flap_stbd.command))  # "derived"
+
+jac = sim.linearize(trim)  # about 4500 marching steps on the reference boat
 print(jac.of(hs.rows.moment_y, p.rake.command), jac.spread_of(hs.rows.moment_y, p.rake.command))
-print(len(jac.health), "entries above the spread flag")
+print(len(jac.health), "health lines (spread entries and engine lines)")
 ```
 
 - **The problem.** `sim.trim_problem(motion=hs.STRAIGHT, ties=...)` makes the problem.
@@ -854,13 +864,20 @@ print(len(jac.health), "entries above the spread flag")
   A free surge needs a guess. A guess on a pinned handle is refused. An angle that looks like
   degrees (above 1.6 rad) is refused at once (`hs.LooksLikeDegrees`); a Newton step that makes
   one gives `hs.TrimFailed`. `hs.RankDeficient` names the unknowns that no row sees.
+- **The result.** A `hs.Trim` is read by handle. `trim[handle]` is a value. `trim.row_left(row)`
+  and `trim.tolerance_of(row)` take a row of `hs.rows` and give N or N m. `trim.buoyancy_of(part)`
+  takes a part object of the vessel (`p.front_foil`) and gives N; a part with no loft, a text or a
+  part of another vessel gives `hs.UnknownKeys`, as `loads.of(part)` does for a part with no
+  loads. A handle that is not known gives `hs.UnknownKeys` that names it. Each array of a
+  `hs.Trim` (`trim.nu`, `trim.weight_at_m`) is a read-only copy. `str(trim)` gives each value
+  and row with its unit.
 - **The roles.** `trim.role(handle)` is `"pinned"`, `"solved"`, `"derived"` (the surge and the
   heave when the speed is pinned, a tied command) or `"no effect"` (a shaft command, a pinned
   height).
 - **The solve.** Stage 1 is Newton on the captive solve of the straight wake (8 tested points
   at most). Stage 2 marches from rest until the loads are settled, reads the rows and corrects
-  with the Jacobian of stage 1. A march is settled when the mean of each solved row over the
-  last 20 steps is within 0.1 of its tolerance of the mean over the 20 steps before, and not
+  with the Jacobian of stage 1. A march is settled when the mean of each of the six rows over the
+  last 20 steps is within 0.1 of its own tolerance of the mean over the 20 steps before, and not
   before the craft has moved by its length plus the largest chord (at least 40 steps). A march
   that is not settled after 4 wake lengths fails with `hs.TrimFailed` (design 19.32 says 2; the
   build uses 4, because with 2 no march from rest can settle). At most 8 corrections. When a
@@ -875,12 +892,15 @@ print(len(jac.health), "entries above the spread flag")
   the columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, and each servo
   command (no shaft). `jac.of(row, column)` reads an entry. A flow column is the central
   difference of two settled marches that go on from copies of the settled state of the trim.
+  Each march is settled in each of the six rows, also a march of a column that moves no solved
+  row (a sway, a roll rate, a yaw rate).
   The roll and pitch columns are the weight and the buoyancy in closed form. A command column
   is the flow part plus the derivative of the weight and the buoyancy over the command. The
   steps are 0.1 degree for an angle, `U tan(0.1 deg)` for a velocity and the same over the
   largest span for a rate (no source). It runs at the step `h` and at `2 h`: the matrix is
   at `h` and `jac.spread` is the difference. An entry with a spread above 0.1 % of the largest
-  entry of its row is in `jac.health`. The pitch moment for each radian of pitch on the level
+  entry of its row is in `jac.health`, with the lines of the engine: `len(jac.health)` is the
+  count of health lines, not only of spread entries. The pitch moment for each radian of pitch on the level
   path is `moment_y` over heave times `U cos(pitch)`, less `moment_y` over surge times
   `U sin(pitch)`, plus `moment_y` over pitch.
 - **Numbers with no source.** The window of 20 steps, the factor 0.1, the tolerance of `1e-5`,
@@ -901,16 +921,18 @@ The limits of 19.32:
 - One motion only: the vertical plane. A turn, and a straight flight with roll and sway, come
   later.
 - The step budget and the cost of the Python loop of a trim are recorded, not judged.
-
-Two more limits of the build:
-
 - The buoyancy wets each part that has a loft in full, also a strut that goes through the
   surface on the real craft. On the reference boat it is 17.83 N (2.6 % of the weight); it moves
   the trim by -0.09 degree in pitch (design 19.32, "Results of 19.32").
-- The lateral rows (`force_y`, `moment_x`, `moment_z`) over the roll rate and the yaw rate
-  are above the spread flag of 0.1 % (about 0.2 %): six entries on the reference boat, one on
-  the MiniPOC. They are in `jac.health`. A strict expected failure in the tests records this.
-  It waits for Denis.
+
+One more limit of the build:
+
+- The rank check does not act on the default engine. The tolerance is 1e-9 (the value of
+  pycontrol, an fp64 code). On the fp32 engine two unknowns that act the same (for example two
+  flap commands with no tie) have a ratio of singular values of 1.6e-6, so there is no
+  `hs.RankDeficient`: the solve ends with `hs.TrimFailed` (a command that looks like degrees). It
+  holds on the reference engine. A strict expected failure in the tests records this. It waits
+  for a decision of Denis.
 
 ## Validation
 
