@@ -239,6 +239,25 @@ strips, with no free tip width and with the free tip width of the source. The re
 value extrapolated to 1/M -> 0, linear in 1/M from the two finest counts of the layout with the
 free tip width (design 19.11, item 2, row 2; `walree1999` §3.2)."""
 
+WEBER_FILE = ROOT / "tests" / "validation" / "data" / "weber_brebner.json"
+WEBER_SPAN_M = 2.489
+WEBER_ASPECT_RATIO = 5.0
+WEBER_PAPER_ASPECT_RATIO = 4.9
+WEBER_SWEEP_DEG = 45.0
+WEBER_MESHES = {"8_32": (8, 32, WEBER_ASPECT_RATIO), "16_64": (16, 64, WEBER_ASPECT_RATIO),
+                "paper_8_32": (8, 32, WEBER_PAPER_ASPECT_RATIO)}
+WEBER_STRIP_ANGLE_DEG = 4.2
+"""Item 16, the swept wing of Weber and Brebner (`alvarez2024a` §III.A). The numbers of the
+experiment are in `WEBER_FILE` with their source. The planform values are those of the example
+`references/FLOWUnsteady/examples/wing/wing.jl`: span 2.489 m (line 37), `b / c` 5 (line 38),
+sweep 45 degrees (line 42), no taper, twist or dihedral. `alvarez2024a` says aspect ratio 4.9 and
+span 2.5 m: the mesh "paper_8_32" gives that ratio at the same span. The meshes are chordwise
+rings by strips by aspect ratio: 8 x 32 is the mesh of the band test of the untapered wings of
+aspect ratio 4 (`test_untapered_wings_of_aspect_ratio_4`), 16 x 64 is the finer one. The sectional
+lift is given at `WEBER_STRIP_ANGLE_DEG` on the two meshes of aspect ratio 5. The incidence is
+the geometric angle; the section is flat (thickness and camber of the RAE 101 are not in the
+lattice)."""
+
 LAYOUT_FACTORS = (1, 2, 4, 8)
 LAYOUT_BOAT_STRIPS = (8, 12, 16, 20, 24, 32, 48, 64)
 LAYOUT_BOAT_FRONT_STRIPS = (12, 14, 18, 20)
@@ -560,8 +579,8 @@ bands are `tests/validation/test_free_wake_wing.py` and `test_free_wake_craft.py
 
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
                 "craft", "default_wake", "wake_crossing", "spanwise", "layout", "junction",
-                "junction_wake", "engines", "free_wake")
-"""The items of the record, in the order of their numbers (1 to 6, 8 to 15). The cross-check
+                "junction_wake", "engines", "free_wake", "weber_brebner")
+"""The items of the record, in the order of their numbers (1 to 6, 8 to 16). The cross-check
 (`crosscheck`, item 7) is written by `scripts/crosscheck_ptera.py`."""
 
 
@@ -639,6 +658,49 @@ def spanwise_steady(spanwise: int, tip_inset: float) -> dict[str, float]:
                                  RECORD_ASPECT_RATIO * CHORD_M**2)
     return {"lift_coefficient": values.lift_coefficient,
             "induced_drag_coefficient": values.drag_coefficient}
+
+
+def weber_wing(chordwise: int, spanwise: int, aspect_ratio: float
+               ) -> tuple[hs.Vessel[Any], hs.MeshPlan, float]:
+    """Item 16: the swept wing of `WEBER_*`: span `WEBER_SPAN_M`, chord `span / aspect_ratio`,
+    sweep `WEBER_SWEEP_DEG`, flat section. Return the vessel, its plan and the area `b c`."""
+    chord_m = WEBER_SPAN_M / aspect_ratio
+    vessel, plan = wings.rectangular(
+        aspect_ratio=aspect_ratio, chord_m=chord_m, chordwise=chordwise, spanwise=spanwise,
+        speed_ms=SPEED_MS, sweep_rad=math.radians(WEBER_SWEEP_DEG))
+    return vessel, plan, WEBER_SPAN_M * chord_m
+
+
+def weber_steady(mesh_key: str, angle_deg: float) -> dict[str, Any]:
+    """Item 16: the steady lift and induced drag coefficients (on the area `b c`) of the wing of
+    `WEBER_MESHES[mesh_key]` at `angle_deg`. At `WEBER_STRIP_ANGLE_DEG` on the meshes of aspect
+    ratio 5 also the lift coefficient of each strip `L / (q area)` (the force of the strip normal
+    to the velocity), as the mean of the two mirror strips, at `2 y / b` of the strip centre."""
+    chordwise, spanwise, aspect_ratio = WEBER_MESHES[mesh_key]
+    vessel, plan, area_m2 = weber_wing(chordwise, spanwise, aspect_ratio)
+    angle = math.radians(angle_deg)
+    mesh = hs.mesh(vessel, plan)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
+                                           model=hs.Lattice(free_wake_m=FREE_WAKE_M)),
+                   engine="reference")
+    surge, heave = SPEED_MS * math.cos(angle), SPEED_MS * math.sin(angle)
+    result = sim.captive(hs.Captive({hs.flight.surge: surge, hs.flight.heave: heave}))
+    lift, drag = lift_drag(result.total_wrench_body, np.array([surge, 0.0, heave, 0, 0, 0]))
+    pressure = 0.5 * DENSITY_KGM3 * SPEED_MS**2
+    values: dict[str, Any] = {"lift_coefficient": float(lift) / (pressure * area_m2),
+                              "induced_drag_coefficient": float(drag) / (pressure * area_m2)}
+    if angle_deg == WEBER_STRIP_ANGLE_DEG and aspect_ratio == WEBER_ASPECT_RATIO:
+        lay = sim.layout
+        force = result.loads.of(vessel.parts.wing).strip_force_n
+        normal_to_velocity = np.array([math.sin(angle), 0.0, -math.cos(angle)])
+        strip_area = lay.strip_chord_m * lay.strip_width_m
+        cl = (force @ normal_to_velocity) / (pressure * strip_area)
+        y = lay.te_nodes[..., 1].mean(axis=1)
+        order = np.argsort(np.abs(y), kind="stable")
+        values["strip_two_y_over_b"] = (np.abs(y[order]).reshape(-1, 2).mean(axis=1)
+                                        / (0.5 * WEBER_SPAN_M)).tolist()
+        values["strip_lift_coefficient"] = cl[order].reshape(-1, 2).mean(axis=1).tolist()
+    return values
 
 
 class Oscillation(NamedTuple):
@@ -2246,6 +2308,10 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
     if "spanwise" in items:
         jobs += [(("spanwise", f"{inset:g}", str(m)), spanwise_steady, (m, inset))
                  for inset in SPANWISE_TIP_INSETS for m in SPANWISE_COUNTS]
+    if "weber_brebner" in items:
+        angles = json.loads(WEBER_FILE.read_text())["angles_deg"]
+        jobs += [(("weber_brebner", mesh_key, f"{angle:g}"), weber_steady, (mesh_key, angle))
+                 for mesh_key in WEBER_MESHES for angle in angles]
     if "layout" in items:
         for suffix, core in (("", WAKE_CORE), (NO_CORE_SUFFIX, NO_CORE)):
             jobs += [(("layout", name + suffix, str(f)), layout_craft, (name, speed, f, core))
@@ -2343,6 +2409,10 @@ def record_settings() -> dict[str, Any]:
         "short_wake_m": SHORT_WAKE_M, "spanwise_counts": list(SPANWISE_COUNTS),
         "spanwise_chordwise": SPANWISE_CHORDWISE,
         "spanwise_tip_insets": list(SPANWISE_TIP_INSETS),
+        "weber_span_m": WEBER_SPAN_M, "weber_aspect_ratio": WEBER_ASPECT_RATIO,
+        "weber_paper_aspect_ratio": WEBER_PAPER_ASPECT_RATIO,
+        "weber_sweep_deg": WEBER_SWEEP_DEG, "weber_strip_angle_deg": WEBER_STRIP_ANGLE_DEG,
+        "weber_meshes": {key: list(value) for key, value in WEBER_MESHES.items()},
         "layout_factors": list(LAYOUT_FACTORS), "layout_boat_strips": list(LAYOUT_BOAT_STRIPS),
         "layout_boat_front_strips": list(LAYOUT_BOAT_FRONT_STRIPS),
         "layout_boat_elevator_strips": LAYOUT_BOAT_ELEVATOR_STRIPS,
@@ -4384,13 +4454,120 @@ def _working_resolution(record: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _weber_stations(item: dict[str, Any], mesh_key: str, data: dict[str, Any]
+                    ) -> list[float | None]:
+    """Item 16: the strip lift coefficient of the mesh `mesh_key` at 4.2 degrees, linear between
+    the strip centres, at each station of the experiment; None for a station outside the first
+    and the last strip centre (the experiment has stations at the root and near the tip)."""
+    case = item[mesh_key][f"{WEBER_STRIP_ANGLE_DEG:g}"]
+    x, cl = case["strip_two_y_over_b"], case["strip_lift_coefficient"]
+    return [float(np.interp(s, x, cl)) if x[0] <= s <= x[-1] else None
+            for s in data["sectional"]["two_y_over_b"]]
+
+
+def _weber_section(record: dict[str, Any]) -> list[str]:
+    item = record["weber_brebner"]
+    data = json.loads(WEBER_FILE.read_text())
+    angles = [f"{angle:g}" for angle in data["angles_deg"]]
+    exp_cl = data["integrated"]["lift_coefficient"]
+    exp_cd = data["integrated"]["drag_coefficient"]
+    coarse, fine, paper = (item[key] for key in WEBER_MESHES)
+    lift_rows, drag_rows, differences = [], [], []
+    mesh_changes = [fine[a]["lift_coefficient"] / coarse[a]["lift_coefficient"] - 1.0
+                    for a in angles]
+    for k, angle in enumerate(angles):
+        ours = [coarse[angle]["lift_coefficient"], fine[angle]["lift_coefficient"]]
+        differences += [value / exp_cl[k] - 1.0 for value in ours]
+        lift_rows.append([angle, f"{exp_cl[k]:.3f}", f"{ours[0]:.4f}",
+                          _pct(ours[0] / exp_cl[k] - 1.0), f"{ours[1]:.4f}",
+                          _pct(ours[1] / exp_cl[k] - 1.0), _pct(ours[1] / ours[0] - 1.0),
+                          f"{paper[angle]['lift_coefficient']:.4f}"])
+        drag_rows.append([angle, "none" if exp_cd[k] is None else f"{exp_cd[k]:.3f}",
+                          f"{coarse[angle]['induced_drag_coefficient']:.5f}",
+                          f"{fine[angle]['induced_drag_coefficient']:.5f}"])
+    stations = data["sectional"]["two_y_over_b"]
+    exp_sec = data["sectional"]["lift_coefficient"][f"{WEBER_STRIP_ANGLE_DEG:g}"]
+    ours_sec = [_weber_stations(item, key, data) for key in ("8_32", "16_64")]
+    sec_rows, sec_diff = [], []
+    for k, station in enumerate(stations):
+        row = [f"{station:.3f}", "none" if exp_sec[k] is None else f"{exp_sec[k]:.3f}"]
+        for ours in ours_sec:
+            if ours[k] is None or exp_sec[k] is None:
+                row += ["-", "-"]
+                continue
+            sec_diff.append((ours[k] / exp_sec[k] - 1.0, station))
+            row += [f"{ours[k]:.3f}", _pct(ours[k] / exp_sec[k] - 1.0)]
+        sec_rows.append(row)
+    largest = max(sec_diff, key=lambda pair: abs(pair[0]))
+    return [
+        "## 16. The swept wing of Weber and Brebner",
+        "",
+        ("What is compared: the steady lift coefficient of a 45 degree swept-back wing, at 2.1 to "
+         "10.5 degrees, and the lift of its strips along the span at 4.2 degrees, with the "
+         "values of the experiment (`alvarez2024a` §III.A, Fig. 9; Weber and Brebner, R&M 2882, "
+         "1951). This is a record: no band, no pass or fail. The lift slope of the same kind of "
+         "wing against `katz1991` Fig. 12.17 is a band test and is not repeated."),
+        "",
+        ("Source and limits. The experiment is a wind tunnel test at 49.7 m/s, Reynolds number "
+         "1.7e6 on the chord. The wing has a RAE 101 section, 12 % thick, no taper, twist or "
+         "dihedral (`alvarez2024a` §III.A). The paper does not give the error of the "
+         "measurement. Weber and Brebner is not in the corpus, so the numbers are the "
+         "transcription of E. J. Alvarez in `references/FLOWUnsteady/examples/wing/"
+         "wing_postprocessing.jl` (MIT licence; Table 3 at lines 58 to 67, Table 4B at lines 80 "
+         "to 82), copied to `tests/validation/data/weber_brebner.json`. They were not compared "
+         "with the report. The paper says aspect ratio 4.9 and span 2.5 m; the example says "
+         f"span {WEBER_SPAN_M:g} m and `b / c` {WEBER_ASPECT_RATIO:g} (`wing.jl` lines 37 and 38). "
+         "The record uses the example. The example divides the forces by `q b^2 / ar`, which is "
+         "`b c`, before it compares them with Table 4B (`wing_postprocessing.jl` lines 17 to "
+         "22)."),
+        "",
+        ("Our model. Flat thin wing: the thickness and the camber of the RAE 101 are not in the "
+         f"lattice. Span {WEBER_SPAN_M:g} m, chord {WEBER_SPAN_M / WEBER_ASPECT_RATIO:.4f} m, "
+         f"sweep {WEBER_SWEEP_DEG:g} degrees, `hs.mesh` (the gates pass), steady captive, "
+         "straight wake (`free_wake_m=None`), no viscosity. The speed is 6 m/s; the steady "
+         "coefficients do not depend on it. The mesh 8 x 32 (chordwise rings by strips) is the "
+         "mesh of the band test of the untapered wings of aspect ratio 4; 16 x 64 is the finer "
+         "mesh. The last column is the 8 x 32 mesh with the aspect ratio of the paper "
+         f"({WEBER_PAPER_ASPECT_RATIO:g}) at the same span, to show what the difference of "
+         "the sources does to our value."),
+        "",
+        "Lift coefficient on the area `b c` (difference: ours over the experiment, minus 1).",
+        "",
+        *_table(("alpha (deg)", "CL experiment", "CL 8 x 32", "difference", "CL 16 x 64",
+                 "difference", "16 x 64 from 8 x 32", "CL 8 x 32, AR 4.9"), lift_rows),
+        "",
+        ("Drag: not the same quantity, so no difference is given. The experiment has the "
+         "pressure drag from the taps, with induced and form drag and no skin friction. Ours is "
+         "the induced drag of the lattice, with no form drag."),
+        "",
+        *_table(("alpha (deg)", "CD experiment", "CDi 8 x 32", "CDi 16 x 64"), drag_rows),
+        "",
+        (f"Sectional lift at {WEBER_STRIP_ANGLE_DEG:g} degrees: lift of a strip over `q` and its "
+         "area, mean of the two mirror strips, linear between strip centres, at the stations "
+         "of Table 3 (2y/b). A dash is a station with no experiment value or outside the "
+         "strip centres. The other angles of Table 3 are not shown."),
+        "",
+        *_table(("2y/b", "cl experiment", "ours 8 x 32", "difference", "ours 16 x 64",
+                 "difference"), sec_rows),
+        "",
+        ("Reading. The lift coefficient of ours is "
+         f"{_pct(min(differences))} to {_pct(max(differences))} from the experiment over the "
+         "five angles and the two meshes; the mesh changes it by "
+         f"{_pct(min(mesh_changes))} to {_pct(max(mesh_changes))}. "
+         f"The largest sectional difference at the stations inside the strip centres is "
+         f"{_pct(largest[0])} at 2y/b = {largest[1]:.3f}. The cause of the differences is not "
+         "examined."),
+        "",
+    ]
+
+
 def page(record: dict[str, Any]) -> str:
     """The record page (Markdown) of the record file."""
     lines = [
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6 and 8 to 15; `pixi run -e crosscheck crosscheck-ptera`, "
+        "validate-2a`, items 1 to 6 and 8 to 16; `pixi run -e crosscheck crosscheck-ptera`, "
         "item 7). Do not edit this file; `tests/validation/test_record_page.py` checks that it "
         "is current."),
         "",
@@ -4420,7 +4597,8 @@ def page(record: dict[str, Any]) -> str:
                           ("junction", _junction_section),
                           ("junction_wake", _junction_wake_section),
                           ("engines", _engines_section),
-                          ("free_wake", _free_wake_section)):
+                          ("free_wake", _free_wake_section),
+                          ("weber_brebner", _weber_section)):
         if item in record:
             lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:

@@ -1,0 +1,32 @@
+{
+  "source": {
+    "experiment": "Weber, J., and Brebner, G., Low-Speed Tests on 45-deg Swept-Back Wings, Part I, Tech. rep. (R&M 2882), 1951; not in the corpus. Cited as [53] by alvarez2024a.",
+    "transcription": "references/FLOWUnsteady/examples/wing/wing_postprocessing.jl, lines 58-67 (sectional lift, 'Table 3') and lines 80-82 (integrated coefficients, 'Table 4B'); the same lift and drag at 4.2 degrees in lines 20-22 ('Table 4') and in references/FLOWUnsteady/test/test_sweptwing.jl, lines 193-195.",
+    "licence": "FLOWUnsteady, MIT licence (references/FLOWUnsteady/LICENSE, copyright BYU FLOW Lab)",
+    "note": "The numbers are the transcription of E. J. Alvarez in the code. They were not compared with R&M 2882. The wing loads of the experiment were integrated from pressure taps: the drag has induced and form drag, with no skin friction (alvarez2024a, corpus line 541)."
+  },
+  "angles_deg": [2.1, 4.2, 6.3, 8.4, 10.5],
+  "integrated": {
+    "lift_coefficient": [0.121, 0.238, 0.350, 0.456, 0.559],
+    "drag_coefficient": [null, 0.005, 0.012, 0.022, 0.035],
+    "note": "Table 4B. Coefficients on the area b c (FLOWUnsteady divides by q b^2 / ar). No drag value at 2.1 degrees in the source."
+  },
+  "sectional": {
+    "two_y_over_b": [0.0, 0.041, 0.082, 0.163, 0.245, 0.367, 0.510, 0.653, 0.898, 0.949],
+    "lift_coefficient": {
+      "2.1": [0.118, 0.121, 0.126, 0.129, 0.129, 0.129, 0.131, 0.125, null, 0.087],
+      "4.2": [0.235, 0.241, 0.248, 0.253, 0.251, 0.251, 0.251, 0.246, 0.192, 0.171],
+      "6.3": [0.351, 0.358, 0.367, 0.374, 0.375, 0.373, 0.377, 0.365, null, 0.256],
+      "8.4": [0.466, 0.476, 0.483, 0.494, 0.494, 0.493, 0.493, 0.48, null, 0.34],
+      "10.5": [0.577, 0.589, 0.597, 0.607, 0.611, 0.605, 0.599, 0.587, 0.415, 0.401]
+    },
+    "note": "Table 3. Station 2y/b along the span; null (NaN in the source) is a station with no value at that angle. The sectional drag of Table 3 is not copied: it has form drag."
+  },
+  "geometry": {
+    "span_m": 2.489,
+    "aspect_ratio": 5.0,
+    "sweep_deg": 45.0,
+    "paper_aspect_ratio": 4.9,
+    "note": "span_m: wing.jl line 37 (test_sweptwing.jl line 57: 98 in); aspect_ratio: wing.jl line 38 (b / c_tip, no taper); sweep_deg: wing.jl line 42. alvarez2024a (corpus line 541) says aspect ratio 4.9 and span 2.5 m, RAE 101 section, 12 % thick, no dihedral, twist or taper; 49.7 m/s, Re 1.7e6 on the chord."
+  }
+}
