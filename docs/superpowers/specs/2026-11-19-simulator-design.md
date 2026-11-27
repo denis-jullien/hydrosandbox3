@@ -5053,7 +5053,9 @@ are in proportion (one run; the prototype at 5 deg agrees to 0.3 %).
 9. Records with no band: the two heave cases above, the MiniPOC elevator load, the step time
    of the boat and the MiniPOC on the GPU, the largest node speed of each craft.
 
-The tandem tests of `walree1999` §3.3 (9.9) are near the free surface: they wait for stage 2c.
+The tandem tests of `walree1999` §3.3 (9.9) are near the free surface: they wait for stage 5
+and for the CFD cases, as 19.5 says (corrected on 2026-11-27: this line said "stage 2c"; the
+two designs of stage 2c, 19.32 and 19.34, hold no tandem test).
 
 **Order of the work.** The reference first (the oracle), then the Warp twin, as 19.8. While
 the reference changes, each default test run computes the stored results again (19.30).
@@ -5871,7 +5873,8 @@ the fix, against a fixed march of 400 steps: yaw rate `force_y` 0.95 %, `moment_
 largest entry of the row: sway `force_y` 0.0020 %, `moment_x` 0.0019 %, `moment_z` 0.0018 %;
 roll rate 0.0003 %, 0.0002 %, 0.0004 %; yaw rate 0.0005 %, 0.0003 %, 0.0005 %; heave and the
 other rows below 0.0008 %. The marches of these columns now stop at 109 to 113 steps (`h` and `2 h`
-within 4 steps of each other), the heave column at 134 and 138. The test of
+within 4 steps of each other), the heave column at 134 and 138, the pitch rate column at 112 to
+113 (`h`) and 130 to 131 (`2 h`) (`fix/probe1_after.log`; added on 2026-11-27). The test of
 `tests/sim/test_linearize.py` compares the yaw rate column with marches of 400 steps within
 0.1 %. The cost: `linearize` takes more steps (boat 3596 to 4551 steps, 7.5 to 9.4 s; MiniPOC
 4990 to 5984 steps, 21.6 to 27.6 s). A trim does not change: the steps, the rows and the
@@ -5912,7 +5915,8 @@ base, and 11 % is the difference over the settled value (174 over 1567); for the
 printed 10.6 % is over the straight-wake value. The signs in the table follow "settled less
 straight wake" over the size (the absolute value) of the straight-wake value: the pitch moment
 is negative, so a positive percent is a softer settled march and a negative one a stiffer
-march. With this reading the probe percents are +11 % (boat: -1741 to -1567 N m) and -10.6 %
+march. With this reading the probe percents are +10.0 % (boat: -1741 to -1567 N m, 174 over
+1741; corrected on 2026-11-27, this line said +11 %) and -10.6 %
 (MiniPOC: -247.7 to -273.9 N m); the probe itself gave no sign. The sign of the MiniPOC is
 the other way: its pitch moment is stiffer in the settled march (more negative); the boat is
 softer. The wake changes the pitch stiffness by 8 to 12 %
@@ -6254,7 +6258,7 @@ holds for the default wake of the boat only.
 - Not measured: a march with a change of the speed in time. The kitefoil and the MiniPOC are in
   item 15 and in the free runs now; a turn is in the run "boat free turn" (40 steps, no cut).
 
-### 19.34 The rigid body, `advance` and the free flight (2026-11-27; waits for the approval of Denis)
+### 19.34 The rigid body, `advance` and the free flight (2026-11-27; approved by Denis on 2026-11-27; built, see "Results of 19.34")
 
 *The second design of stage 2c (19.6). It builds on the trim and `linearize` of 19.32.*
 
