@@ -130,13 +130,12 @@ PROBE_RUNS = tuple(name for name in RUNS if name not in FREE_RUNS)
 marches)."""
 
 NO_CORE_RUN = "boat short wake"
-NO_CORE_FAILS = ("force 1.70e-3, moment 1.66e-3 of the largest part force and moment magnitude "
-                 "(task 7, 200 steps; 1.7e-3 from step 50 to 199)")
-NO_CORE_REASON = (
-    f"ruling P6: wake_core 0 on the boat (a welded strut foot on a cambered foil, 4.2e-6 m from "
-    f"the foil line): {NO_CORE_FAILS}; the reference says this state is not valid "
-    f"(junction_without_core) and the band holds with the cores (the other runs)")
-"""The reason of the strict expected failure of the run band of `NO_CORE_RUN`."""
+NO_CORE_ERRORS = (1.70e-3, 1.66e-3)
+"""The force and the moment difference of `NO_CORE_RUN` over the largest part force and moment
+magnitude (task 7, 200 steps; 1.7e-3 from step 50 to 199). `wake_core` 0 on the boat: the
+welded strut foot is 4.2e-6 m from the foil line. With no core a craft with a welded junction
+is not a supported state (ruling of Denis, 2026-11-27; the reference gives the line of
+`junction_without_core`): the run has no band, only the guard of `test_device_runs.py`."""
 
 
 def settings_of(run: Run) -> FlowSettings:

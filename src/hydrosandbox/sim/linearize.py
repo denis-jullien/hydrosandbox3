@@ -101,8 +101,9 @@ class Jacobian:
       part plus statics part; the roll and pitch columns: closed form).
     - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. It is 0 in the roll and
       pitch columns.
-    - `health`: the entries whose spread is above 0.1 % of the largest entry of their row (the
-      row, the column and the two values), and the lines of the engine.
+    - `health`: the lines of the engine, the entries whose spread is above 0.1 % of the largest
+      entry of their row (the row, the column and the two values), then the lines of the
+      simulator (the line of `junction_without_core`).
     - `steps`: the count of steps of all the marches. `made_by`: the identities of the
       simulator (the form of `Trim.made_by`).
 
@@ -188,8 +189,9 @@ def _commands(vessel: Vessel[Any]) -> list[Servo]:
     return [servos[command] for command in vessel.controls() if command in servos]
 
 
-def linearize(trim: Trim) -> Jacobian:
-    """The `Jacobian` of the six rows at `trim` (module docstring).
+def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
+    """The `Jacobian` of the six rows at `trim` (module docstring). `lines`: the lines of the
+    simulator that `health` gets last.
 
     A march that does not settle, or a step with a fault, gives `TrimFailed` (see `settle`) that
     names the column: there is no `Jacobian` with a `nan`."""
@@ -207,7 +209,7 @@ def linearize(trim: Trim) -> Jacobian:
     columns = (*VELOCITIES, *ATTITUDES, *(servo.command for servo in servos))
     matrices = [np.zeros((6, len(columns))), np.zeros((6, len(columns)))]
     count = 0
-    lines: list[str] = []
+    engine_lines: list[str] = []
     for column, place, base in flow:
         j = columns.index(column)
         for which, size in enumerate((base, 2.0 * base)):
@@ -229,7 +231,7 @@ def linearize(trim: Trim) -> Jacobian:
                         data={**error.data, "column": str(column), "sign": sign},
                     ) from None
                 count += settled.steps
-                lines.extend(settled.health)
+                engine_lines.extend(settled.health)
                 wrench.append(settled.wrench)
             matrices[which][:, j] = (wrench[0] - wrench[1]) / (2.0 * size)
             if held:
@@ -238,7 +240,7 @@ def linearize(trim: Trim) -> Jacobian:
     for matrix in matrices:
         matrix[:, 6:8] = closed
     matrix, spread = matrices[0], matrices[0] - matrices[1]
-    health = list(dict.fromkeys(lines))
+    health = list(dict.fromkeys(engine_lines))
     for i, row in enumerate(ROW_ORDER):
         largest = float(np.max(np.abs(matrix[i])))
         for j, column in enumerate(columns):
@@ -253,7 +255,7 @@ def linearize(trim: Trim) -> Jacobian:
         columns=columns,
         matrix=matrix,
         spread=spread,
-        health=tuple(health),
+        health=(*health, *lines),
         steps=count,
         made_by=dict(trim.made_by),
     )

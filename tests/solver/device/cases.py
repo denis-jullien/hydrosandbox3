@@ -99,11 +99,12 @@ CRAFT = ("boat", "minipoc", "t_equal", "t_ahead_flat", "t_ahead_4412", "t_behind
 STATES = ("manoeuvre", "stop")
 
 NO_CORE_GUARD = 3.0
-"""The no-core cases of rulings P6 and P13 (a strict expected failure of the kernel band) and the
-no-core node velocity of the MiniPOC (`test_free.py`): each band error is at most this factor
-times its measured value in the reason of the mark. A guard on a known state against a silent
-break (a value that is not finite, a launch error, an error
-of 0.5 in place of 1.9e-3), not a band (ruling P28)."""
+"""The no-core cases of rulings P6 and P13, the no-core node velocity of the MiniPOC
+(`test_free.py`) and the no-core march "boat short wake" (`test_device_runs.py`): each band
+error is at most this factor times its measured value. With no core a craft with a welded
+junction is not a supported state (ruling of Denis, 2026-11-27): these cases have no band. A
+guard on a known state against a silent break (a value that is not finite, a launch error, an
+error of 0.5 in place of 1.9e-3), not a band (ruling P28)."""
 
 TEE_SHAPES: dict[str, dict[str, Any]] = {
     # The keywords of `helpers.tee` for the T shapes of the proof probe of design 19.25.

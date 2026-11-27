@@ -26,10 +26,12 @@ is its fp32 twin, within the bands of design 19.27.
   circulation (in the march: those of the last step).
 - With `Lattice.wake_core` 0 on a mesh that has a snapped junction end (`Mesh.snapped_ends`,
   design 19.23, rule F; with a record or with a note only, ruling R16 of the plan) each captive
-  and each prescribed result gets the health line of `junction_without_core`: the snapped foot
-  of a strut is on the lattice of the other part, a fraction of a millimetre from its segments,
-  and with no core the loads there are not valid. The loads are computed as with any other
-  setting; nothing is refused.
+  and each prescribed result, the trim, the Jacobian of `linearize` and each step of `advance`
+  get the health line of `junction_without_core`: the snapped foot of a strut is on the lattice
+  of the other part, a fraction of a millimetre from its segments, and with no core the loads
+  there are not valid. This state is not supported (ruling of Denis, 2026-11-27): the engines
+  are not held to their bands there, and the tests keep only guards on the size of the known
+  difference. The loads are computed as with any other setting; nothing is refused.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, a loop over `step.step`; the ring wake of `katz1991`
   §13.12). The wake length is `Lattice.wake_length_m`, or `default_wake_length_m` when it is
@@ -58,9 +60,11 @@ is its fp32 twin, within the bands of design 19.27.
   default free wake these marches were not seen to grow or to stop (README, the limits of the
   free wake; the cause is not examined); the result is not valid with either value.
 - The wake core near 0 (rulings P6 and P13): at a welded strut foot the two engines differ above
-  the run band with `wake_core` 0 (the line of `junction_without_core`) and also with a small
-  core above 0 and no line (measured: in band at 0.01 and above; 5.6e-4 at 0.003 on the T ahead
-  with the 4412 foil, 3.1e-4 at 0.001 on the boat). `Simulator.fp32_difference` does not show it.
+  the run band with `wake_core` 0 (the line of `junction_without_core`; a state that is not
+  supported: up to 1.9e-3 of the largest force in the kernel tests, force 1.70e-3 and moment
+  1.66e-3 in a 200-step march of the boat) and also with a small core above 0 and no line
+  (measured: in band at 0.01 and above; 5.6e-4 at 0.003 on the T ahead with the 4412 foil,
+  3.1e-4 at 0.001 on the boat). `Simulator.fp32_difference` does not show it.
 """
 
 from __future__ import annotations
@@ -130,7 +134,14 @@ steady turn."""
 
 def junction_without_core(mesh: Mesh, config: Config) -> tuple[str, ...]:
     """The health line of a simulator with `Lattice.wake_core` 0 on a mesh with a snapped
-    junction end (design 19.23; ruling R16 of the plan; module docstring), or no line."""
+    junction end (design 19.23; ruling R16 of the plan; module docstring), or no line.
+
+    This state is not supported (ruling of Denis, 2026-11-27): with no core a load point or a
+    velocity point a few micrometres from a vortex line of the other part gives an fp32 result
+    outside the bands of the engines. The engines are not held to their bands there, and the
+    tests keep only guards on the size of the known difference. `captive`, `prescribed`, the
+    trim (`Trim.health`), `linearize` (`Jacobian.health`, so also `LinearModel.health`) and each
+    step of `advance` (`Outputs.health`) give the line one time."""
     if config.model.wake_core != 0.0 or not mesh.snapped_ends:
         return ()
     pairs = ", ".join(f"{part} on {other}" for part, _, other in mesh.snapped_ends)
@@ -517,11 +528,12 @@ class Simulator:
         """The derivative of the six rows at `trim` over the body velocities, the roll, the
         pitch and each servo command, with the spread of two steps (`hydrosandbox.sim.linearize`;
         design 19.32). A trim of another simulator is refused (`InvalidDefinition`, naming the two
-        identities). A march that does not settle, or a step with a fault, gives `TrimFailed`."""
+        identities). A march that does not settle, or a step with a fault, gives `TrimFailed`.
+        `Jacobian.health` gets the line of `junction_without_core` last."""
         from hydrosandbox.sim.linearize import linearize
 
         self._check_own("linearize", "trim", trim.made_by)
-        return linearize(trim)
+        return linearize(trim, self._junction_health)
 
     def linear_model(self, trim: Trim) -> LinearModel:
         """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear

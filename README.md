@@ -126,9 +126,14 @@ on the 12 marches (200 steps) and the 10 captive cases of the bands. With the wa
 largest difference of a part load is 5.5e-6 of the largest part force and 1.2e-5 of the largest
 part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two limits:
 
-- A small wake core at a welded strut foot. With `wake_core` 0 the engines differ by 1.7e-3
-  (the boat), and the reference flags that state as not valid (`junction_without_core`). A small
-  core above 0 has no line: measured (a captive case and a march of 60 steps), in band at
+- A small wake core at a welded strut foot. `wake_core` 0 on a craft with a welded junction
+  is not a supported state (ruling of Denis, 2026-11-27): each result gets the line of
+  `junction_without_core`, and the engines are not held to their bands there. A load point a
+  few micrometres from a vortex line of the other part gives an fp32 result up to 1.9e-3 of the
+  largest force from the reference in the kernel tests, and the 200-step march of the boat
+  differs by 1.70e-3 in force and 1.66e-3 in moment. The tests keep only guards on the size of
+  these known differences (at most 3 times the measured value). A small core above 0 has no
+  line: measured (a captive case and a march of 60 steps), in band at
   `wake_core` 0.01 and above on the boat and on the T ahead with the 4412 foil, and above the
   run band at 0.003 on the T (5.6e-4) and at 0.001 on the boat (3.1e-4). `sim.fp32_difference`
   does not show it: it is of the circulation of the test solve (3.5e-7 on the boat while the
@@ -352,8 +357,9 @@ The limits of the free wake:
   on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe
   there; the engine copies the patch corners into row 0 of the wake bit for bit.
 - With `wake_core=0` the node velocity of the MiniPOC on the device differs from the reference
-  by 2.72e-5, above the kernel band of 2e-5 (a strict expected failure that waits for Denis;
-  the cause is not examined).
+  by 2.72e-5, above the kernel band of 2e-5 (the cause is not examined). The MiniPOC has a
+  welded junction, so with no core it is not a supported state: the test keeps only a guard on
+  the size of this difference.
 - A captive case keeps a straight wake for each value of `free_wake_m`. So for a craft with an
   aft foil in the sheet of a front foil a captive result is not the steady state of a march
   (reference boat elevator Fz: -3.67 % from the march with None to that with the default,
@@ -1164,10 +1170,10 @@ make, so a change of the code that changes item 13 needs the item made again). A
 band is never tuned. When a band fails and the failure is known and accepted by Denis, its test
 gets a strict expected-failure mark with the reason and the measured value, so the validation
 suite is green and a new failure is visible; a marked band that starts to pass fails the suite
-until the mark is removed. The run of the plan of the GPU engine added 16 strict
-expected-failure marks for the no-core state at a welded strut foot (14 in `pixi run test`, 2 in
-`tests/validation`), by rulings P6 and P13 of that run (design 19.28). They wait for the
-decision of Denis.
+until the mark is removed. The no-core state at a welded strut foot (rulings P6 and P13, design
+19.28) had 17 strict expected-failure marks (15 in `pixi run test`, 2 in `tests/validation`).
+Denis ruled on 2026-11-27 that this state is not supported: the marks are deleted, and the
+guard tests on the size of the known differences stay.
 
 The tier also runs tests 1 to 3 of the free wake on the reference (design 19.31: the lone wing
 against NACA Report 651, `tests/validation/test_free_wake_wing.py`, about 8 minutes) and tests

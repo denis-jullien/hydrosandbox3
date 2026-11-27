@@ -158,7 +158,8 @@ SECOND_GUARD_FACTOR = 3.0
 """The guard of the passing twin: each distance is at most this factor times its measured value.
 No source; a guard against a silent change, not a band of the design."""
 SECOND_REASON = (
-    "waits for Denis (design 19.33, results): band 0.002 N and 0.002 N m not met: "
+    "a stated limit, accepted by Denis on 2026-11-27 (design 19.35; measured in 19.33, results): "
+    "band 0.002 N and 0.002 N m not met: "
     f"{SECOND_FZ_N} N and {SECOND_MY_NM} N m from the cubic on 5.90 to 6.15 m/s with the "
     "default free wake. Cause measured: a ripple of the free limit weight of amendment 2 of "
     "19.31 (period about 0.24 m/s, dips at 6.03 and 6.27 m/s); with free_wake_m None on 6.00 to 6.25 m/s "
@@ -198,7 +199,8 @@ FAR_GUARD_FACTOR = 3.0
 """The guard of the passing twin: each distance is at most this factor times its measured value.
 No source; a guard against a silent change, not a band of the design."""
 FAR_REASON = (
-    "waits for Denis (design 19.33, results): band 0.002 N and 0.002 N m not met: "
+    "a stated limit, accepted by Denis on 2026-11-27 (design 19.35; measured in 19.33, results): "
+    "band 0.002 N and 0.002 N m not met: "
     f"{FAR_FZ_N} N and {FAR_MY_NM} N m from the cubic on 6.00 to 6.25 m/s with "
     "free_wake_m=math.inf. Cause: the free move of the cut row (its core radii go as t * len, "
     "its node distances as t * len, so the node velocity goes as 1 / (t * len)); a march at one "

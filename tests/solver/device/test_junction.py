@@ -56,32 +56,14 @@ NO_CORE_FAILS = {
     # The band error of the no-core velocity of the patch at the middles (task 4). The path
     # piece from the aft corner of the patched strip side is off the line of the other part
     # (the aft corner moves along its own node line, rule D; ruling R10), and a middle of the
-    # other part is that far from it: with no core the velocity is of the order of 1 / d.
+    # other part is that far from it: with no core the velocity is of the order of 1 / d. With
+    # no core a craft with a welded junction is not a supported state (ruling of Denis,
+    # 2026-11-27): no band, only the guard of
+    # `test_the_no_core_patch_velocity_is_finite_and_near_its_known_error`.
     ("boat", "manoeuvre"): (8.8e-5, "a middle of the foil 2.3e-4 m from the path of the strut"),
     ("minipoc", "manoeuvre"): (3.4e-4, ("a middle of the rudder 7.9e-5 m from the path of the "
                                         "elevator")),
 }
-
-
-def no_core_reason(name: str, state: str) -> str:
-    """The reason of the strict expected failure of the no-core case `(name, state)`."""
-    error, where = NO_CORE_FAILS[name, state]
-    return (
-        f"ruling P6: no kernel band for the no-core velocity at the middles of a craft with a "
-        f"welded junction; band error {error:.1e} ({where}), from the fp32 positions (the fp64 "
-        f"law with the same sine cut-off on the fp32 positions gives the same error, the kernel "
-        f"2.3e-6); the loads use the patch core there "
-        f"(test_the_velocity_of_the_patch_at_the_segment_middles)")
-
-
-NO_CORE_CASES = [
-    pytest.param(name, state, marks=pytest.mark.xfail(
-        strict=True, raises=AssertionError, reason=no_core_reason(name, state)))
-    if (name, state) in NO_CORE_FAILS else pytest.param(name, state)
-    for name in CRAFT for state in STATES
-]
-"""Each craft and state. The `NO_CORE_FAILS` cases are strict expected failures of the kernel
-band, for an `AssertionError` only (a setup error, such as no CUDA device, stays an error)."""
 
 
 def has_no_area(corners: np.ndarray) -> np.ndarray:
@@ -283,10 +265,11 @@ def patch_with_no_core(gpu, name: str, state: str) -> tuple[np.ndarray, float]:
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize(("name", "state"), NO_CORE_CASES)
+@pytest.mark.parametrize(("name", "state"), [(name, state) for name in CRAFT for state in STATES
+                                             if (name, state) not in NO_CORE_FAILS])
 def test_the_velocity_of_the_patch_with_no_core(gpu, name, state):
-    # The cases of `NO_CORE_FAILS` fail the band (ruling P13, the reason of the mark); the next
-    # test holds them near their known error.
+    # The kernel band with no core. The cases of `NO_CORE_FAILS` are not in it (ruling P13):
+    # the next test holds them near their known error.
     _, error = patch_with_no_core(gpu, name, state)
     assert error <= KERNEL_BAND
 
@@ -294,9 +277,8 @@ def test_the_velocity_of_the_patch_with_no_core(gpu, name, state):
 @pytest.mark.gpu
 @pytest.mark.parametrize(("name", "state"), [(name, state) for name in CRAFT for state in STATES])
 def test_the_no_core_patch_velocity_is_finite_and_near_its_known_error(gpu, name, state):
-    # Ruling P28: the cases of the expected failure above are finite and their band error is at
-    # most `NO_CORE_GUARD` times the error in the reason of the mark; the other cases are in the
-    # kernel band.
+    # Ruling P28: the cases of `NO_CORE_FAILS` are finite and their band error is at most
+    # `NO_CORE_GUARD` times their known error; the other cases are in the kernel band.
     found, error = patch_with_no_core(gpu, name, state)
     assert np.all(np.isfinite(found))
     known = NO_CORE_FAILS.get((name, state))

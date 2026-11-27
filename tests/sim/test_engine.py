@@ -559,3 +559,32 @@ def test_with_no_cuda_device_the_default_build_names_the_reference_engine():
                           check=False)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip()
+
+
+@pytest.mark.gpu
+def test_wake_core_0_with_a_junction_gives_the_line_in_the_trim_and_the_flight(gpu):
+    # Ruling of Denis (2026-11-27): `wake_core` 0 on a craft with a welded junction is not a
+    # supported state. Each public path gives the line of `junction_without_core`, one time:
+    # the trim (`Trim.health`), `linearize` (`Jacobian.health`, last), the linear model (the
+    # lines of its Jacobian) and each step of `advance` (`Outputs.health`, last). The captive
+    # and the prescribed results are in
+    # `test_the_simulator_gives_its_health_lines_on_the_gpu_engine`.
+    from trim_craft import boat_craft, solve
+
+    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    craft = boat_craft(config=no_core)
+    sim = craft.sim
+    (line,) = simulator.junction_without_core(sim.mesh, no_core)
+    trim = solve(craft).trim
+    print(f"\ntrim health: {trim.health}")
+    assert trim.health.count(line) == 1
+    jac = sim.linearize(trim)
+    print(f"jacobian health: {jac.health}")
+    assert jac.health.count(line) == 1 and jac.health[-1] == line
+    model = sim.linear_model(trim)
+    assert model.health.count(line) == 1 and model.health[-1] == line
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    for _ in range(3):
+        out = sim.advance(state, command, outside=push)
+        assert out.stepped and out.health == (line,), out.health

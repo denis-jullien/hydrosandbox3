@@ -381,23 +381,10 @@ NO_CORE_NAMES = ("t_ahead_4412", "minipoc")
 """The craft of the tests with no core: the T shape with a cambered foil and the MiniPOC."""
 
 NO_CORE_FAILS = {"minipoc": NO_CORE_MINIPOC}
-"""The band error of the node velocity with no core that is outside the kernel band."""
-
-NO_CORE_REASON = (
-    f"waits for Denis (final review of plan 2026-11-25-free-ring-wake, finding 4): the node "
-    f"velocity of the MiniPOC with wake_core 0 (state \"manoeuvre\", each node free) has the band "
-    f"error {NO_CORE_MINIPOC:.2e} against the kernel band {KERNEL_BAND:.0e}; the cause is not "
-    f"examined. The no-core cases of rulings P6 and P13 are strict expected failures too")
-"""The reason of the strict expected failure of the MiniPOC in `NO_CORE_PARAMS`."""
-
-NO_CORE_PARAMS = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
-                                               reason=NO_CORE_REASON))
-    if name in NO_CORE_FAILS else name
-    for name in NO_CORE_NAMES
-]
-"""The craft of the tests with no core; the MiniPOC is a strict expected failure of the kernel
-band, for an `AssertionError` only."""
+"""The band error of the node velocity with no core that is outside the kernel band. The
+MiniPOC has a welded junction: with no core it is not a supported state (ruling of Denis,
+2026-11-27), so it has no band, only the guard of
+`test_the_node_velocity_with_no_core_is_finite_and_near_its_known_error`."""
 
 
 def no_core_velocity(gpu, name: str) -> tuple[np.ndarray, float]:
@@ -418,10 +405,10 @@ def no_core_velocity(gpu, name: str) -> tuple[np.ndarray, float]:
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("name", NO_CORE_PARAMS)
+@pytest.mark.parametrize("name", [name for name in NO_CORE_NAMES if name not in NO_CORE_FAILS])
 def test_the_node_velocity_with_no_core_is_in_the_kernel_band(gpu, name):
-    # The MiniPOC fails the band (the reason of the mark); the next test holds it near its
-    # known error.
+    # The MiniPOC is not in the band (`NO_CORE_FAILS`); the next test holds it near its known
+    # error.
     velocity, error = no_core_velocity(gpu, name)
     assert np.all(np.isfinite(velocity))
     assert error <= KERNEL_BAND, error
@@ -430,9 +417,8 @@ def test_the_node_velocity_with_no_core_is_in_the_kernel_band(gpu, name):
 @pytest.mark.gpu
 @pytest.mark.parametrize("name", NO_CORE_NAMES)
 def test_the_node_velocity_with_no_core_is_finite_and_near_its_known_error(gpu, name):
-    # The case of the expected failure above is finite and its band error is at most
-    # `NO_CORE_GUARD` times the error in the reason of the mark; the other craft are in the
-    # kernel band.
+    # The case of `NO_CORE_FAILS` is finite and its band error is at most `NO_CORE_GUARD` times
+    # its known error; the other craft are in the kernel band.
     velocity, error = no_core_velocity(gpu, name)
     assert np.all(np.isfinite(velocity))
     known = NO_CORE_FAILS.get(name)

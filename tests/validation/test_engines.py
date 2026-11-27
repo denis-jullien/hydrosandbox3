@@ -8,8 +8,10 @@ march and one live captive case on the two engines through `hs.build`.
   19.27, the MiniPOC and the five T shapes): each force (moment) component of each part within
   `RUN_BAND` of the largest part force (moment) magnitude of the reference, the largest residual
   of the solve within `RESIDUAL_BAND`, no line of the device engine, and the other health lines
-  of the reference. The march with no core is a strict expected failure of its run band
-  (rulings P6 and P13); its other checks hold.
+  of the reference. The march with no core ("boat short wake") has no run band: with no core
+  a craft with a welded junction is not a supported state (rulings P6 and P13; ruling of Denis,
+  2026-11-27). Its row stays in the record with the band "no_core"; its other checks hold. The
+  guard on the size of its difference is in `test_device_runs.py`.
 - The cases of a flow near and past 90 degrees from the chord of a part (design 19.28,
   "Limits"; design 19.29): captive cases of the boat with the aft yaw joint. The simulator
   gives the line "flow from the trailing edge of <parts>: outside the lattice model" on the
@@ -42,11 +44,6 @@ MARCHES = ("boat sway heave flap", "boat rake held", "boat gust", "boat stop and
            "t_ahead_4412", "t_behind_flat", "t_behind_4412")
 """The marches of `tests/solver/device/runs.py` (`RUNS`)."""
 NO_CORE_RUN = "boat short wake"
-NO_CORE_REASON = (
-    "rulings P6 and P13: wake_core 0 on the boat (a welded strut foot on a cambered foil, "
-    "4.2e-6 m from the foil line; a load point 2.3e-4 m from a path piece of the patch): force "
-    "1.70e-3 and moment 1.66e-3 of the largest part force and moment magnitude (task 7, 200 "
-    "steps); the reference says that this state is not valid (junction_without_core)")
 CAPTIVE = ("boat sway flap", "boat pitch rate", "boat leeway 10 deg joints 15 deg", "minipoc",
            "minipoc leeway 10 deg joints 15 deg", "t_equal", "t_ahead_flat", "t_ahead_4412",
            "t_behind_flat", "t_behind_4412")
@@ -105,15 +102,7 @@ def test_item_14_has_each_case_of_the_device_tests():
         assert item["captive"][name]["band"] == "limit", name
 
 
-MARCH_PARAMS = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
-                                               reason=NO_CORE_REASON))
-    if name == NO_CORE_RUN else name
-    for name in MARCHES
-]
-
-
-@pytest.mark.parametrize("name", MARCH_PARAMS)
+@pytest.mark.parametrize("name", [name for name in MARCHES if name != NO_CORE_RUN])
 def test_item_14_a_march_is_in_the_run_band(name):
     case = _item()["march"][name]
     assert case["force"] <= RUN_BAND, case["force"]

@@ -26,13 +26,19 @@ class Craft(NamedTuple):
     rake: hs.Control
 
 
-def boat_craft(vessel: Any = None, engine: Literal["warp", "reference"] = "warp") -> Craft:
+def boat_craft(
+    vessel: Any = None,
+    engine: Literal["warp", "reference"] = "warp",
+    config: hs.Config | None = None,
+) -> Craft:
+    """The reference boat (or `vessel`) with `config` (None: `hs.Config(dt_s=0.005)`)."""
     if vessel is None:
         vessel = hs.reference_boat()
     plan = hs.MeshPlan.for_vessel(
         vessel, dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0)
     )
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine=engine)
+    config = hs.Config(dt_s=0.005) if config is None else config
+    sim = hs.build(vessel, hs.mesh(vessel, plan), config, engine=engine)
     p = vessel.parts
     pins = {
         hs.flight.speed: SPEED_MS,

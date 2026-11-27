@@ -5,8 +5,10 @@ comparisons are validation tests, run by `pixi run test-validation`; they need t
 
 - The twelve marches of the proof probe of design 19.25 (`solver.device.runs.PROBE_RUNS`), 200
   steps each: the run band (`RUN_BAND`) of the part forces and moments, the residual band at each step,
-  the steps and the health lines of the reference. The run with no core is a strict expected
-  failure of its band (ruling P6); its other checks hold.
+  the steps and the health lines of the reference. The run with no core ("boat short wake",
+  `wake_core` 0 on the boat with its welded strut foot) is not a supported state (ruling of
+  Denis, 2026-11-27): it has no run band, only a guard on the size of its known difference;
+  its other checks hold.
 - The run `"boat free"` of the free wake (design 19.31, test 8) at 200 steps: the run band. The
   six free runs at their own step counts are in the default run (`test_step.py`), not here.
 - The harsh run of the solve (task 5): 160 steps of the systems of a reference march with a rest,
@@ -19,13 +21,15 @@ The short forms that stay in the default run are in `tests/solver/device/test_st
 import numpy as np
 import pytest
 import warp as wp
-from solver.device.cases import craft, harsh_run
+from solver.device.cases import NO_CORE_GUARD, craft, harsh_run
 from solver.device.runs import (
-    NO_CORE_REASON,
+    NO_CORE_ERRORS,
     NO_CORE_RUN,
     PROBE_RUNS,
     check_run_band,
     check_steps_and_health,
+    device_run,
+    run_errors,
 )
 
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, band_error
@@ -34,19 +38,24 @@ from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_s
 pytestmark = [pytest.mark.validation_slow, pytest.mark.gpu]
 
 
-RUN_PARAMS = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
-                                               reason=NO_CORE_REASON))
-    if name == NO_CORE_RUN else name
-    for name in PROBE_RUNS
-]
 FREE_LONG_STEPS = 200
 """The steps of the long form of the run `"boat free"`."""
 
 
-@pytest.mark.parametrize("name", RUN_PARAMS)
+@pytest.mark.parametrize("name", [name for name in PROBE_RUNS if name != NO_CORE_RUN])
 def test_a_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
     check_run_band(name)
+
+
+def test_the_no_core_march_is_finite_and_near_its_known_error(gpu):
+    # Ruling P28 and the ruling of Denis (2026-11-27): "boat short wake" (`wake_core` 0 on the
+    # boat) is not a supported state and has no run band. Its part wrenches are finite, and its
+    # force and moment differences are at most `NO_CORE_GUARD` times their known values.
+    assert np.all(np.isfinite(device_run(NO_CORE_RUN).part_wrench))
+    force, moment = run_errors(NO_CORE_RUN)
+    print(f"\n{NO_CORE_RUN}: force {force:.3e}, moment {moment:.3e} (known {NO_CORE_ERRORS})")
+    assert force <= NO_CORE_GUARD * NO_CORE_ERRORS[0], force
+    assert moment <= NO_CORE_GUARD * NO_CORE_ERRORS[1], moment
 
 
 @pytest.mark.parametrize("name", PROBE_RUNS)

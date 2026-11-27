@@ -29,7 +29,9 @@ from .cases import (
 NO_CORE_FAILS = {
     # Rulings P6 and P13: the band errors of the loads with no core (wake_core 0, junction_core
     # 0), manoeuvre state (task 6): the velocity at the middles, the strip forces, the part
-    # forces, the part moments; and the distance of the load point that sets them.
+    # forces, the part moments; and the distance of the load point that sets them. With no core
+    # a craft with a welded junction is not a supported state (ruling of Denis, 2026-11-27):
+    # no band, only the guard of `test_the_no_core_loads_are_finite_and_near_their_known_errors`.
     "boat": ((1.9e-3, 1.8e-3, 1.6e-3, 1.6e-3), "the strut foot 4.2e-6 m from the foil line"),
     "minipoc": ((2.4e-4, 2.6e-5, 1.9e-6, 2.3e-5),
                 ("a rudder middle 7.9e-5 m from the path of the elevator patch; the foot "
@@ -37,27 +39,6 @@ NO_CORE_FAILS = {
     "t_ahead_4412": ((6.3e-4, 7.5e-4, 1.1e-3, 9.0e-4), "the foot 1.4e-5 m from the foil line"),
     "t_behind_4412": ((7.9e-5, 3.2e-5, 2.5e-5, 3.7e-5), "the foot 6.3e-5 m from the foil line"),
 }
-
-
-def no_core_reason(name: str) -> str:
-    """The reason of the strict expected failure of the no-core loads of the craft `name`."""
-    errors, where = NO_CORE_FAILS[name]
-    return (
-        f"ruling P6: no kernel band for the loads with no core on a craft with a welded "
-        f"junction; band errors {', '.join(f'{error:.1e}' for error in errors)} ({where}), from "
-        f"the fp32 positions (the fp64 law on the fp32 positions gives the same error, tasks 2 "
-        f"and 4); with the cores (the state that the simulator uses) the band holds "
-        f"(test_the_strip_forces_and_the_part_wrenches)")
-
-
-NO_CORE_CRAFT = [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
-                                               reason=no_core_reason(name)))
-    if name in NO_CORE_FAILS else name
-    for name in CRAFT
-]
-"""Each craft. The `NO_CORE_FAILS` craft are strict expected failures of the kernel band, for an
-`AssertionError` only (a setup error, such as no CUDA device, stays an error)."""
 
 
 def wrench_errors(found: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
@@ -131,10 +112,10 @@ def loads_with_no_core(gpu, name: str) -> tuple[StepLoads, tuple[float, float, f
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("name", NO_CORE_CRAFT)
+@pytest.mark.parametrize("name", [name for name in CRAFT if name not in NO_CORE_FAILS])
 def test_the_loads_with_no_core(gpu, name):
-    # The craft with a welded junction are the strict expected failures of `NO_CORE_FAILS`; the
-    # next test holds them near their known errors.
+    # The kernel band with no core. The craft of `NO_CORE_FAILS` are not in it: the next test
+    # holds them near their known errors.
     _, errors = loads_with_no_core(gpu, name)
     assert max(errors) <= KERNEL_BAND
 
@@ -142,9 +123,9 @@ def test_the_loads_with_no_core(gpu, name):
 @pytest.mark.gpu
 @pytest.mark.parametrize("name", CRAFT)
 def test_the_no_core_loads_are_finite_and_near_their_known_errors(gpu, name):
-    # Ruling P28: the craft of the expected failure above have finite loads and each band error
-    # is at most `NO_CORE_GUARD` times its value in the reason of the mark; the other craft are
-    # in the kernel band. No ring has a core.
+    # Ruling P28: the craft of `NO_CORE_FAILS` have finite loads and each band error is at most
+    # `NO_CORE_GUARD` times its known value; the other craft are in the kernel band. No ring
+    # has a core.
     out, errors = loads_with_no_core(gpu, name)
     for array in (out.velocity, out.strip_force, out.part_wrench):
         assert np.all(np.isfinite(array.numpy()))
