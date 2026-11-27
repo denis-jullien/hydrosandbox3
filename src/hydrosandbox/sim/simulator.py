@@ -411,6 +411,21 @@ class Simulator:
         return self._id
 
     @property
+    def vessel(self) -> Vessel[Any]:
+        """The vessel."""
+        return self._vessel
+
+    @property
+    def mesh(self) -> Mesh:
+        """The mesh."""
+        return self._mesh
+
+    @property
+    def config(self) -> Config:
+        """The configuration."""
+        return self._config
+
+    @property
     def layout(self) -> Layout:
         """The flat arrays of the lifting parts (`hydrosandbox.solver.layout`)."""
         return self._layout
@@ -468,6 +483,14 @@ class Simulator:
         lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
         lines += captive_line(self._chord_check.parts(nu, angles))
         return self._result(case, self._engine.captive(nu, angles), lines)
+
+    def captive_run(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
+        """The values of the engine for one steady solve of the body velocities `nu` (6,) at
+        `angles`: the same solve as `captive`, with no check of the angles (no limit of a servo
+        and no check for degrees) and no `Result`. The trim of `hydrosandbox.sim.trim` uses it:
+        a trim does not clip a command at its limits (design 19.32). Internal: a signal that is
+        not a joint or flap angle of the layout is an error of the engine."""
+        return self._engine.captive(nu, angles)
 
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;

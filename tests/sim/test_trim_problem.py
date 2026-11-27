@@ -1,0 +1,319 @@
+"""The trim problem and stage 1 of the trim, on the straight wake (design 19.32).
+
+All tests use the engine `"reference"` (fp64, no GPU): the rank check of two flap commands needs
+the exact symmetry of fp64. A captive solve of the reference boat costs about 1 s here, and a
+stage 1 needs 5 solves for each iteration. The simulator is shared between the tests.
+"""
+
+import math
+from collections.abc import Callable, Mapping
+from typing import Any
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.sim import trim
+from hydrosandbox.sim.trim import ROLE_NO_EFFECT, ROLE_PINNED, ROLE_SOLVED, TrimProblem, stage_1
+
+SPEED_MS = 6.0
+FRONT_PITCH_DEG = 1.158
+FRONT_RAKE_DEG = -0.579
+BAND_DEG = 0.01
+# Measured with the buoyancy of the reference boat (17.83 N up, -5.00 N m): see the task report.
+BUOYANT_PITCH_DEG = 1.0664
+BUOYANT_RAKE_DEG = -0.6307
+
+
+@pytest.fixture(scope="module")
+def boat() -> tuple[hs.Simulator, hs.Vessel[Any]]:
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(
+        vessel, dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0)
+    )
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
+    return sim, vessel
+
+
+def _commands(vessel: Any) -> dict[str, hs.Control]:
+    parts = vessel.parts
+    return {
+        "port": parts.flap_port.command,
+        "stbd": parts.flap_stbd.command,
+        "rake": parts.rake.command,
+        "yaw": parts.yaw.command,
+        "motor": parts.motor.command,
+    }
+
+
+def _pins(vessel: Any, **more: float) -> dict[hs.Handle, float]:
+    c = _commands(vessel)
+    pins: dict[hs.Handle, float] = {
+        hs.flight.speed: SPEED_MS,
+        c["port"]: 0.0,
+        c["stbd"]: 0.0,
+        c["yaw"]: 0.0,
+    }
+    return pins
+
+
+def _flow(problem: TrimProblem, values: Mapping[hs.Handle, float]) -> np.ndarray:
+    return problem.captive_wrench(values)
+
+
+def _solved(problem: TrimProblem, values: Mapping[hs.Handle, float]) -> np.ndarray:
+    full = problem.residual(_flow(problem, values), values)
+    return full[[2, 4]]
+
+
+@pytest.fixture(scope="module")
+def stage(boat: Any) -> trim.Stage1:
+    sim, vessel = boat
+    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    return stage_1(problem, _pins(vessel), {})
+
+
+def test_stage_1_rows_are_in_the_tolerance(boat: Any, stage: trim.Stage1, monkeypatch: Any) -> None:
+    sim, vessel = boat
+    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    rake = _commands(vessel)["rake"]
+    # (b) With the buoyancy as built.
+    assert set(stage.free) == {hs.flight.pitch, rake}
+    rows = _solved(problem, stage.values)
+    assert np.all(np.abs(rows) <= problem.tolerance[[2, 4]])
+    pitch, rake_cmd = math.degrees(stage.values[hs.flight.pitch]), math.degrees(stage.values[rake])
+    print(
+        f"buoyancy: pitch {pitch:.4f} deg, rake {rake_cmd:.4f} deg, iterations {stage.iterations}"
+    )
+    assert pitch == pytest.approx(BUOYANT_PITCH_DEG, abs=BAND_DEG)
+    assert rake_cmd == pytest.approx(BUOYANT_RAKE_DEG, abs=BAND_DEG)
+    # (a) With no buoyancy: the values of the probe of design 19.32 (the weight only).
+    monkeypatch.setattr(trim, "volumes", lambda *args: ())
+    bare = stage_1(problem, _pins(vessel), {})
+    assert np.all(np.abs(_solved(problem, bare.values)) <= problem.tolerance[[2, 4]])
+    pitch, rake_cmd = math.degrees(bare.values[hs.flight.pitch]), math.degrees(bare.values[rake])
+    print(f"no buoyancy: pitch {pitch:.4f} deg, rake {rake_cmd:.4f} deg")
+    assert pitch == pytest.approx(FRONT_PITCH_DEG, abs=BAND_DEG)
+    assert rake_cmd == pytest.approx(FRONT_RAKE_DEG, abs=BAND_DEG)
+
+
+def test_the_level_path(boat: Any) -> None:
+    sim, vessel = boat
+    c = _commands(vessel)
+    pitch = 0.05
+    problem = TrimProblem(sim, hs.STRAIGHT, {c["stbd"]: c["port"]})
+    base = {hs.flight.pitch: pitch, c["port"]: 0.02, c["rake"]: -0.01, c["yaw"]: 0.03}
+    nu, angles = problem.point({**base, hs.flight.speed: SPEED_MS})
+    np.testing.assert_allclose(
+        nu, [SPEED_MS * math.cos(pitch), 0, SPEED_MS * math.sin(pitch), 0, 0, 0]
+    )
+    parts = vessel.parts
+    assert angles[parts.flap_port.angle] == 0.02
+    assert angles[parts.flap_stbd.angle] == 0.02  # the tie
+    assert angles[parts.rake.angle] == -0.01 and angles[parts.yaw.angle] == 0.03
+    nu, _ = problem.point({**base, hs.flight.surge: 5.5})
+    np.testing.assert_allclose(nu, [5.5, 0, 5.5 * math.tan(pitch), 0, 0, 0])
+    with pytest.raises(hs.MissingKeys, match="yaw_cmd"):
+        problem.point(
+            {hs.flight.pitch: pitch, hs.flight.speed: SPEED_MS, c["port"]: 0.0, c["rake"]: 0.0}
+        )
+
+
+def test_the_count_rule_and_the_rank_check(boat: Any) -> None:
+    sim, vessel = boat
+    c = _commands(vessel)
+    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    with pytest.raises(hs.UnknownKeys, match="height"):
+        stage_1(problem, {**_pins(vessel), c["rake"]: 0.0}, {hs.flight.height: 1.0})
+    # Two flap commands that act the same way on the two rows.
+    pins = {hs.flight.speed: SPEED_MS, hs.flight.pitch: 0.02, c["rake"]: 0.0, c["yaw"]: 0.0}
+    with pytest.raises(hs.RankDeficient) as rank:
+        stage_1(problem, pins, {})
+    for name in ("flap_port_cmd", "flap_stbd_cmd"):
+        assert name in str(rank.value) and name in str(rank.value.data["undetermined"])
+    # One unknown too many.
+    with pytest.raises(hs.IllPosedTrim) as many:
+        stage_1(problem, {hs.flight.speed: SPEED_MS, c["yaw"]: 0.0}, {})
+    for name in ("pitch", "rake_cmd", "flap_port_cmd", "force_z", "moment_y"):
+        assert name in str(many.value)
+    # One unknown too few.
+    with pytest.raises(hs.IllPosedTrim, match="force_z"):
+        stage_1(problem, {**_pins(vessel), c["rake"]: 0.0, hs.flight.pitch: 0.0}, {})
+    # A free surge needs a guess.
+    with pytest.raises(hs.IllPosedTrim, match="surge"):
+        stage_1(problem, {c["port"]: 0.0, c["stbd"]: 0.0, c["yaw"]: 0.0, c["rake"]: 0.0}, {})
+
+
+def _wrong_keys(vessel: Any) -> list[tuple[str, Callable[[TrimProblem], Any], str, type]]:
+    c = _commands(vessel)
+    parts = vessel.parts
+    base = _pins(vessel)
+    other = hs.Control("other_cmd", "rad")
+    alien = hs.Signal("other", "angle", "rad")
+    return [
+        (
+            "pin on roll",
+            lambda p: stage_1(p, {**base, hs.flight.roll: 0.0}, {}),
+            "roll",
+            hs.UnknownKeys,
+        ),
+        (
+            "pin on an angle signal",
+            lambda p: stage_1(p, {**base, parts.rake.angle: 0.0}, {}),
+            "rake.angle",
+            hs.UnknownKeys,
+        ),
+        (
+            "pin on another vessel",
+            lambda p: stage_1(p, {**base, other: 0.0}, {}),
+            "other_cmd",
+            hs.UnknownKeys,
+        ),
+        (
+            "pin on another signal",
+            lambda p: stage_1(p, {**base, alien: 0.0}, {}),
+            "other.angle",
+            hs.UnknownKeys,
+        ),
+        (
+            "pin on a row",
+            lambda p: stage_1(p, {**base, hs.rows.force_z: 0.0}, {}),
+            "force_z",
+            hs.UnknownKeys,
+        ),
+        (
+            "guess on roll",
+            lambda p: stage_1(p, base, {hs.flight.roll: 0.0}),
+            "roll",
+            hs.UnknownKeys,
+        ),
+        (
+            "guess on another vessel",
+            lambda p: stage_1(p, base, {other: 0.0}),
+            "other_cmd",
+            hs.UnknownKeys,
+        ),
+        (
+            "guess on height",
+            lambda p: stage_1(p, base, {hs.flight.height: 0.0}),
+            "height",
+            hs.UnknownKeys,
+        ),
+        (
+            "guess on a pin",
+            lambda p: stage_1(p, base, {c["port"]: 0.0}),
+            "flap_port_cmd",
+            hs.IllPosedTrim,
+        ),
+        (
+            "guess on surge with speed",
+            lambda p: stage_1(p, base, {hs.flight.surge: 6.0}),
+            "surge",
+            hs.IllPosedTrim,
+        ),
+        (
+            "pins on speed and surge",
+            lambda p: stage_1(p, {**base, hs.flight.surge: 6.0}, {}),
+            "surge",
+            hs.IllPosedTrim,
+        ),
+        (
+            "pin on a tied command",
+            lambda p: stage_1(p, {**base, c["stbd"]: 0.0}, {}),
+            "flap_stbd_cmd",
+            hs.IllPosedTrim,
+        ),
+        (
+            "guess on a tied command",
+            lambda p: stage_1(
+                p, {hs.flight.speed: 6.0, c["yaw"]: 0.0, c["rake"]: 0.0}, {c["stbd"]: 0.0}
+            ),
+            "flap_stbd_cmd",
+            hs.IllPosedTrim,
+        ),
+        (
+            "a non number",
+            lambda p: stage_1(p, {**base, c["rake"]: float("nan")}, {}),
+            "rake_cmd",
+            hs.IllPosedTrim,
+        ),
+    ]
+
+
+def test_each_wrong_key_is_named(boat: Any) -> None:
+    sim, vessel = boat
+    c = _commands(vessel)
+    # The ties carry the tied command `flap_stbd_cmd` for the last cases.
+    tied = TrimProblem(sim, hs.STRAIGHT, {c["stbd"]: c["port"]})
+    plain = TrimProblem(sim, hs.STRAIGHT, None)
+    for label, call, text, kind in _wrong_keys(vessel):
+        problem = tied if label in ("pin on a tied command", "guess on a tied command") else plain
+        with pytest.raises(kind) as error:
+            call(problem)
+        assert text in str(error.value), label
+    other = hs.Control("other_cmd", "rad")
+    for label, ties, text, kind in [
+        ("tie of another vessel", {other: c["port"]}, "other_cmd", hs.UnknownKeys),
+        ("tie to another vessel", {c["port"]: other}, "other_cmd", hs.UnknownKeys),
+        ("tie of a flight quantity", {hs.flight.roll: c["port"]}, "roll", hs.UnknownKeys),
+        ("tie of a shaft command", {c["motor"]: c["port"]}, "motor_cmd", hs.UnknownKeys),
+        ("tie to itself", {c["port"]: c["port"]}, "flap_port_cmd", hs.IllPosedTrim),
+        (
+            "a chain of ties",
+            {c["stbd"]: c["port"], c["port"]: c["rake"]},
+            "flap_port_cmd",
+            hs.IllPosedTrim,
+        ),
+    ]:
+        with pytest.raises(kind) as error:
+            TrimProblem(sim, hs.STRAIGHT, ties)
+        assert text in str(error.value), label
+    with pytest.raises(hs.UnknownKeys, match="sideways"):
+        TrimProblem(sim, trim.Motion("sideways"), None)
+
+
+def test_a_speed_too_low_fails_with_its_data(boat: Any, monkeypatch: Any) -> None:
+    sim, vessel = boat
+    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+    calls = []
+    real = engine.captive
+
+    def counted(nu: Any, angles: Any) -> Any:
+        calls.append(1)
+        return real(nu, angles)
+
+    monkeypatch.setattr(engine, "captive", counted)
+    pins = {**_pins(vessel), hs.flight.speed: 0.5}
+    with pytest.raises(hs.TrimFailed) as error:
+        stage_1(problem, pins, {})
+    data = error.value.data
+    assert {"values", "rows", "history"} <= set(data)
+    assert "pitch" in data["values"] and "force_z" in data["rows"]  # type: ignore[operator]
+    assert len(data["history"]) >= 1  # type: ignore[arg-type]
+    assert 0 < len(calls) <= 8 * (1 + 2 * 2)
+    assert error.value.document()["kind"] == "TrimFailed"
+
+
+def test_height_and_shaft_pins_have_no_effect(boat: Any, stage: trim.Stage1) -> None:
+    sim, vessel = boat
+    c = _commands(vessel)
+    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    more = {**_pins(vessel), hs.flight.height: 0.4, c["motor"]: 40.0}
+    again = stage_1(problem, more, {})
+    assert again.values[hs.flight.pitch] == stage.values[hs.flight.pitch]
+    assert again.values[c["rake"]] == stage.values[c["rake"]]
+    assert again.values[hs.flight.height] == 0.4 and again.values[c["motor"]] == 40.0
+    assert again.roles[hs.flight.height] == ROLE_NO_EFFECT == "no effect"
+    assert again.roles[c["motor"]] == ROLE_NO_EFFECT
+    assert again.roles[c["port"]] == ROLE_PINNED
+    assert again.roles[hs.flight.pitch] == ROLE_SOLVED
+    assert stage.free == again.free
+
+
+def test_the_rank_data_of_stage_1(stage: trim.Stage1) -> None:
+    print("jacobian", stage.jacobian[[2, 4]], "conditioning", stage.conditioning, stage.weakest)
+    assert stage.jacobian.shape == (6, 2)
+    assert 0.0 < stage.conditioning <= 1.0
+    assert stage.weakest in stage.free
+    assert stage.iterations >= 1

@@ -11,6 +11,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 
 - `BODY`: Frame, `Frame(name='body')`
 - `CONVENTIONS`: Conventions, `Conventions(body_axes='forward-starboard-down', world_axes='north-east-down',...`
+- `STRAIGHT`: Motion, `Motion(name='straight')`
 - `class Airfoil(name: str, upper: Points, lower: Points)`
   - `classmethod naca4(code: str, n: int = 81) -> Airfoil`
   - `classmethod from_dat(path: str | Path) -> Airfoil`
@@ -59,6 +60,9 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class HeightRadar(name: str, position_m: Vec3, boresight: Vec3 = (0.0, 0.0, 1.0), frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class Hold(value: float, declared_at: str = <factory>)`
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
+  - `property kind: str`
+  - `def document(self) -> dict[str, object]`
+- `class IllPosedTrim(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class ImportReport(kind: str, sources: tuple[SourceFile, ...], deviations: tuple[PartDeviation, ...], notes: tuple[str, ...] = (), declared_at: str = <factory>)`
@@ -118,6 +122,9 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property id: str`
 - `class Propeller(name: str, shaft_speed: Signal, diameter_m: float, position_m: Vec3, axis: Vec3 = (1.0, 0.0, 0.0), frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class Quantity(name: str, size: int = 1, unit: str | None = None)`
+- `class RankDeficient(message: str, *, data: dict[str, object] | None = None)`
+  - `property kind: str`
+  - `def document(self) -> dict[str, object]`
 - `class ReferenceParts(body: RigidBody, front_foil: Foil, front_strut: Strut, elevator: Foil, rudder: Strut, flap_port: Servo, flap_stbd: Servo, rake: Servo, yaw: Servo, motor: Shaft, prop: Propeller)`
 - `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields)`
   - `property loads: LoadsView`
@@ -135,11 +142,15 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class Signal(part: str, name: str, unit: str | None = None)`
 - `class Simulator(vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: Literal['warp', 'reference'] = 'warp', device: str | None = None)`
   - `property id: str`
+  - `property vessel: Vessel[Any]`
+  - `property mesh: Mesh`
+  - `property config: Config`
   - `property layout: Layout`
   - `property engine: str`
   - `property fp32_difference: float | None`
   - `def document(self) -> dict[str, Any]`
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
+  - `def captive_run(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
@@ -147,6 +158,9 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
 - `class Strut(name: str, sections: tuple[Section, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class TrimFailed(message: str, *, data: dict[str, object] | None = None)`
+  - `property kind: str`
+  - `def document(self) -> dict[str, object]`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -181,6 +195,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
 - `def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
 - `def reference_boat() -> Vessel[ReferenceParts]`
+- `rows`: Rows, `<Rows object>`
 - `def to_document(obj: object) -> dict[str, Any]`
 
 ## `hydrosandbox.cad`

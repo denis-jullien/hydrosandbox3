@@ -69,6 +69,23 @@ class NoDevice(HsError):
     device. The message names `engine="reference"`, the engine that needs no GPU."""
 
 
+class IllPosedTrim(HsError):
+    """A trim problem that cannot be solved as given: the count of free unknowns is not the
+    count of solved rows, or a pin, a tie or a guess breaks a rule (design 19.32). The count
+    rule is a call of the trim plan (no source). The data names the handles."""
+
+
+class RankDeficient(HsError):
+    """The rows of a trim do not determine its free unknowns: the Jacobian has a rank below the
+    count of the unknowns. The data names the unknowns that no row sees and the rows that depend
+    on the others (the form of `analysis/trim.py` of pycontrol)."""
+
+
+class TrimFailed(HsError):
+    """A trim did not reach its tolerance. The data has the values, the rows and the history of
+    the iterations."""
+
+
 def _plain(value: object) -> object:
     """A copy of `value` made of `None`, `bool`, `int`, `float`, `str`, lists and dictionaries."""
     if value is None or isinstance(value, bool | str):

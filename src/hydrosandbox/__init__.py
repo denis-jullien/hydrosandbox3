@@ -32,11 +32,14 @@ from hydrosandbox.errors import (
     DuplicateName,
     GateFailed,
     HsError,
+    IllPosedTrim,
     InvalidDefinition,
     InvalidGeometry,
     LooksLikeDegrees,
     MissingKeys,
     NoDevice,
+    RankDeficient,
+    TrimFailed,
     UnitMismatch,
     UnknownKeys,
 )
@@ -53,10 +56,12 @@ from hydrosandbox.project.document import compare, from_document, identity, to_d
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.config import Config, Lattice
 from hydrosandbox.sim.simulator import Simulator, build
+from hydrosandbox.sim.trim import STRAIGHT, rows
 
 __all__ = [
     "BODY",
     "CONVENTIONS",
+    "STRAIGHT",
     "Airfoil",
     "Captive",
     "Config",
@@ -76,6 +81,7 @@ __all__ = [
     "HeightRadar",
     "Hold",
     "HsError",
+    "IllPosedTrim",
     "ImportReport",
     "InvalidDefinition",
     "InvalidGeometry",
@@ -101,6 +107,7 @@ __all__ = [
     "Project",
     "Propeller",
     "Quantity",
+    "RankDeficient",
     "ReferenceParts",
     "Result",
     "RigidBody",
@@ -115,6 +122,7 @@ __all__ = [
     "SourceFile",
     "Step",
     "Strut",
+    "TrimFailed",
     "UnitMismatch",
     "UnknownKeys",
     "Vec3",
@@ -132,5 +140,6 @@ __all__ = [
     "mesh",
     "mesh_unchecked",
     "reference_boat",
+    "rows",
     "to_document",
 ]
