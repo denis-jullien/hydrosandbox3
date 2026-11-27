@@ -7,7 +7,8 @@ cast), the flap angles and their rate, and the scalars of the step. `launch_geom
 makes the arrays of `StepGeometry` on the device: the twin of `Layout.geometry`, of the point
 and middle velocities of `step.step`, of `collocation_onset`, of the onset at the segment
 middles (with the gust) and of `aft_corners` with the aft corners put in the trailing-edge rings
-(`march_wake`). The kernels are in `_geometry_kernels`.
+(`march_wake`), with the velocity of the trailing-edge nodes from their joints (design
+19.34). The kernels are in `_geometry_kernels`.
 
 A captive case (`captive_solve`) uses the geometry of `Layout.geometry`: the aft corners are the
 corners of the layout behind the trailing edge, not those of rule D. `write_inputs` with
@@ -301,6 +302,6 @@ def launch_geometry(dl: DeviceLayout, inputs: StepInputs, out: StepGeometry,
     wp.launch(
         strip_geometry, dim=dl.strips, device=device,
         inputs=[dl.te_nodes, dl.te_ring, dl.ring_group, inputs.rotation, inputs.position,
-                inputs.nu, inputs.scalars],
+                inputs.rotation_rate, inputs.position_rate, inputs.nu, inputs.scalars],
         outputs=[out.corners, out.te_nodes, out.aft],
     )

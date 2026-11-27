@@ -87,6 +87,7 @@ from hydrosandbox.solver.reference.step import (
     onset_of_body,
     right_side,
     step,
+    te_node_velocity,
 )
 from hydrosandbox.solver.reference.wake import StepWake
 
@@ -254,7 +255,8 @@ def step_arrays(lay: Layout, settings: FlowSettings, state: FlowState, nu: NDArr
                               np.append(flap_rate, 0.0)[lay.ring_flap])
     phase = march_wake(lay, settings, before, moved, nu)
     if nu[0] > 0.0:
-        aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction)
+        aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction,
+                          te_node_velocity(moved, last, dt_s))
     else:
         aft = moved.te_nodes.copy()
     geometry, wake = phase.geometry, phase.wake
@@ -546,7 +548,8 @@ def step_geometry_of(lay: Layout, settings: FlowSettings, nu: NDArray[np.float64
     (`aft_corners`; the trailing-edge nodes when `nu[0] <= 0`), as `march_wake` makes it."""
     moved = lay.geometry(angles)
     if nu[0] > 0.0:
-        aft = aft_corners(moved, lay.te_ring, nu, settings.dt_s, settings.te_fraction)
+        aft = aft_corners(moved, lay.te_ring, nu, settings.dt_s, settings.te_fraction,
+                          np.zeros_like(moved.te_nodes))
     else:
         aft = moved.te_nodes.copy()
     return with_aft(lay, moved, aft)

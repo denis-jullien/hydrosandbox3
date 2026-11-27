@@ -6,8 +6,9 @@ from hydrosandbox.errors import LooksLikeDegrees
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.geometry import step_inputs, write_inputs
+from hydrosandbox.solver.reference.step import aft_corners, te_node_velocity
 
-from .cases import CRAFT, STATES, craft, reference_states, run_geometry
+from .cases import CRAFT, STATES, craft, phase_one, reference_states, run_geometry
 
 GEOMETRY_FIELDS = ("collocation", "normals", "normals_kinematic", "flap_arm_m", "te_nodes",
                    "seg_start", "seg_end")
@@ -160,3 +161,37 @@ def test_a_joint_angle_in_degrees_is_refused_by_the_inputs(gpu):
     signal = lay.joint_signals[0]
     with pytest.raises(LooksLikeDegrees, match=str(signal)):
         write_inputs(inputs, lay, np.array([6.0, 0, 0, 0, 0, 0]), {signal: 5.0}, {}, settings, 0.0, True)
+
+
+RAKE_STEP_RAD = 0.002
+
+
+@pytest.mark.gpu
+def test_the_aft_corners_follow_the_velocity_of_the_node_from_its_joint(gpu):
+    # Design 19.34: the rake joint of the boat turns by 0.002 rad in a step (0.4 rad/s). The
+    # device aft corners are those of the reference with the node velocity of the joint.
+    vessel, _, lay, settings = craft("boat")
+    rake = vessel.parts.rake.angle
+    last_angles, angles = {rake: 0.1}, {rake: 0.1 + RAKE_STEP_RAD}
+    nu = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    moved, last = lay.geometry(angles), lay.geometry(last_angles)
+    velocity = te_node_velocity(moved, last, settings.dt_s)
+    expected = aft_corners(moved, lay.te_ring, nu, settings.dt_s, settings.te_fraction, velocity)
+    body_only = aft_corners(moved, lay.te_ring, nu, settings.dt_s, settings.te_fraction,
+                            np.zeros_like(velocity))
+    out = phase_one(gpu, "boat", nu, angles, last_angles, 0.1, False)[2]
+    assert band_error(out.aft, expected) <= KERNEL_BAND
+    assert band_error(out.aft, body_only) > KERNEL_BAND  # the joint velocity is in the device
+
+
+@pytest.mark.gpu
+def test_joint_angles_that_do_not_change_keep_the_aft_corners_of_the_body_velocity(gpu):
+    # Same angles (not zero) at two steps: the joint rate is 0 and the bytes are those of the
+    # first step of a state (no rate).
+    vessel, _, _, _ = craft("boat")
+    angles = {vessel.parts.rake.angle: 0.1, vessel.parts.yaw.angle: 0.05}
+    nu = np.array([6.0, 0.3, 0.1, 0.0, 0.0, 0.2])
+    moving = phase_one(gpu, "boat", nu, angles, angles, 0.1, False)[2]
+    first = phase_one(gpu, "boat", nu, angles, angles, 0.1, True)[2]
+    assert np.array_equal(moving.aft.numpy(), first.aft.numpy())
+    assert np.array_equal(moving.corners.numpy(), first.corners.numpy())

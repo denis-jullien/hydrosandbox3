@@ -42,7 +42,8 @@ induced part. With `free_wake_m` None this is the full move of the wake (the lin
 19.31). The gust does not move the wake. The aft corners of the trailing-edge rings use the
 part of the same onset along the side of the last panel (from the front corner of the ring to
 the trailing-edge node, unit vector `t`): `te_node + te_fraction * max(0, dt_s *
-onset_of_body(te_node) . t) * t` (`aft_corners`). On the node line: design 19.23 rule D, no
+(onset_of_body(te_node) - node_velocity) . t) * t` (`aft_corners`; `node_velocity` is the
+velocity of the node from its joint, design 19.34). On the node line: design 19.23 rule D, no
 source; the size `te_fraction` of the path is of `katz1991` §13.12.
 
 The wake core (design 19.15, `walree1999` §5.2): the wake segments have a solid-body core at
@@ -450,19 +451,34 @@ def right_side(
     )
 
 
+def te_node_velocity(
+    moved: Geometry, last: Geometry | None, dt_s: float
+) -> NDArray[np.float64]:
+    """The velocity (S, 2, 3) of the trailing-edge nodes from the motion of their joints, as
+    `point_velocity` of the collocation points: `(moved.te_nodes - last.te_nodes) / dt_s`.
+    Zeros when `last` is None (the first step of a state)."""
+    if last is None:
+        return np.zeros_like(moved.te_nodes)
+    return (moved.te_nodes - last.te_nodes) / dt_s
+
+
 def aft_corners(
     geometry: Geometry,
     te_ring: NDArray[np.int64],
     nu: NDArray[np.float64],
     dt_s: float,
     te_fraction: float,
+    node_velocity: NDArray[np.float64],
 ) -> NDArray[np.float64]:
     """Rule D of design 19.23: the aft corners (S, 2, 3) of the trailing-edge rings of a step,
     in the order of `geometry.te_nodes`.
 
     For strip s and side g: `t` is the unit vector from the front corner of the ring
     (`geometry.corners[te_ring[s], g]`) to the trailing-edge node `geometry.te_nodes[s, g]`, the
-    direction of the side of the last panel. `path = dt_s * onset_of_body(nu, node)`. The aft
+    direction of the side of the last panel. `path = dt_s * (onset_of_body(nu, node) -
+    node_velocity[s, g])`: the water goes against the node with the body onset minus the
+    velocity of the node from the motion of its joint (design 19.34). `node_velocity` (S, 2, 3)
+    is `te_node_velocity`; zeros when the node has no joint motion (a captive case). The aft
     corner is `node + te_fraction * max(0, path . t) * t`: it is on the node line, and a path
     with a negative part along `t` gives the node.
 
@@ -476,7 +492,7 @@ def aft_corners(
     nodes = geometry.te_nodes
     side = nodes - geometry.corners[te_ring][:, :2]
     t = side / np.linalg.norm(side, axis=-1, keepdims=True)
-    path = dt_s * onset_of_body(nu, nodes)
+    path = dt_s * (onset_of_body(nu, nodes) - node_velocity)
     along = np.maximum(np.sum(path * t, axis=-1), 0.0)
     return nodes + te_fraction * along[..., None] * t
 
@@ -560,7 +576,8 @@ def march_wake(
     wake_rows = wake_advance(state.wake_rows, nu, dt_s)
     wake_row_gamma = state.wake_row_gamma
     if forward:
-        aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction)
+        aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction,
+                          te_node_velocity(moved, state.moved, dt_s))
     else:
         aft = moved.te_nodes.copy()
         health.append(NO_FORWARD_MOTION)

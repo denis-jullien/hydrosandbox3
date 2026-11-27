@@ -150,15 +150,16 @@ def segment_geometry(
 
 
 @wp.func
-def aft_corner(node: wp.vec3, front: wp.vec3, nu: wp.array(dtype=wp.float32), dt_s: float,
-               te_fraction: float) -> wp.vec3:
+def aft_corner(node: wp.vec3, front: wp.vec3, velocity: wp.vec3, nu: wp.array(dtype=wp.float32),
+               dt_s: float, te_fraction: float) -> wp.vec3:
     """`aft_corners` for one side: `node + te_fraction * max(0, path . t) * t`, with `t` the unit
-    vector from the front corner to the node and `path = dt_s * onset_of_body(node)`; the node
-    when `nu[0] <= 0`."""
+    vector from the front corner to the node and `path = dt_s * (onset_of_body(node) -
+    velocity)`, `velocity` the velocity of the node from its joint (design 19.34); the node when
+    `nu[0] <= 0`."""
     corner = node
     if nu[0] > 0.0:
         t = wp.normalize(node - front)
-        path = dt_s * body_onset(nu, node)
+        path = dt_s * (body_onset(nu, node) - velocity)
         along = wp.max(wp.dot(path, t), 0.0)
         corner = node + (te_fraction * along) * t
     return corner
@@ -171,6 +172,8 @@ def strip_geometry(
     ring_group: wp.array(dtype=wp.int32),
     rotation: wp.array(dtype=wp.mat33),
     position: wp.array(dtype=wp.vec3),
+    rotation_rate: wp.array(dtype=wp.mat33),
+    position_rate: wp.array(dtype=wp.vec3),
     nu: wp.array(dtype=wp.float32),
     scalars: wp.array(dtype=wp.float32),
     corners: wp.array2d(dtype=wp.vec3),
@@ -179,10 +182,11 @@ def strip_geometry(
 ):
     """One thread for each strip, after `ring_geometry`: its trailing-edge nodes moved by the
     group of its trailing-edge ring, the aft corners of rule D (`aft_corner`) from the moved
-    front corners of that ring, and the aft corners put in corners 2 and 3 of the ring (side 1
-    in corner 2, side 0 in corner 3; `march_wake`). With `scalars[4]` 1 (a captive case) the
-    aft corners are the moved corners 3 and 2 of the ring (`Layout.geometry`, as
-    `junction_wake` reads them), and the ring keeps them."""
+    front corners of that ring and the velocity of the nodes from the rates of the group
+    (`rotation_rate x0 + position_rate`, as the points), and the aft corners put in corners 2
+    and 3 of the ring (side 1 in corner 2, side 0 in corner 3; `march_wake`). With
+    `scalars[4]` 1 (a captive case) the aft corners are the moved corners 3 and 2 of the ring
+    (`Layout.geometry`, as `junction_wake` reads them), and the ring keeps them."""
     s = wp.tid()
     ring = te_ring[s]
     g = ring_group[ring]
@@ -190,11 +194,13 @@ def strip_geometry(
     shift = position[g]
     node_0 = wp.mul(turn, base_te_nodes[s, 0]) + shift
     node_1 = wp.mul(turn, base_te_nodes[s, 1]) + shift
+    velocity_0 = wp.mul(rotation_rate[g], base_te_nodes[s, 0]) + position_rate[g]
+    velocity_1 = wp.mul(rotation_rate[g], base_te_nodes[s, 1]) + position_rate[g]
     aft_0 = corners[ring, 3]
     aft_1 = corners[ring, 2]
     if scalars[4] == 0.0:
-        aft_0 = aft_corner(node_0, corners[ring, 0], nu, scalars[0], scalars[1])
-        aft_1 = aft_corner(node_1, corners[ring, 1], nu, scalars[0], scalars[1])
+        aft_0 = aft_corner(node_0, corners[ring, 0], velocity_0, nu, scalars[0], scalars[1])
+        aft_1 = aft_corner(node_1, corners[ring, 1], velocity_1, nu, scalars[0], scalars[1])
     te_nodes[s, 0] = node_0
     te_nodes[s, 1] = node_1
     aft[s, 0] = aft_0
