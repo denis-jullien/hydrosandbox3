@@ -5944,12 +5944,17 @@ the text above are not changed. The values are those of the task reports, of the
 | E3. A last row of zero length gives finite loads | reference: aft nodes within 1e-12 m of the leading nodes; device: `t` below 1e-3, not exactly 0 (fp32 lengths) | holds |
 | E4. Device against reference: cut fraction and cut nodes in `KERNEL_BAND`; run errors in `RUN_BAND` | 15 device tests that failed after task 1 (rows band 0.0018 to 0.0222) pass at the band 2e-5; run errors 3.7e-7 to 1.2e-5 (band 1e-4) for the runs that hold | holds; "boat short wake" (no core): 1.697e-3 / 1.663e-3, the known strict expected failure, unchanged |
 | E5. A march whose wake does not reach `L` keeps its bits | stored reference runs: 43 of 44 files equal; the 6 free runs of the device (40 steps or less) and "boat no wake" equal | holds |
-| E6. C2 on the GPU engine in its band (0.002 N, 0.002 N m); C1 in its band | C2 0.00152 N, 0.00140 N m (before 0.02833, 0.01269); C1 0.00016 N, 0.00007 N m (before 0.000195, 0.000062) | holds; C2 is a plain test (mark, reason and guard twin removed) |
-| E7. The tests of 19.25, 19.28 and 19.31 | `pixi run test`: 1552 passed, 1 skipped, 15 xfailed; `pixi run test-validation`: 150 passed, 2 xfailed (3 before: C2 is not one now) in 39 min 17 s | holds; no pinned value changed |
+| E6. C2 on the GPU engine in its band (0.002 N, 0.002 N m); C1 in its band | C2 on 6.00 to 6.25 m/s 0.00152 N, 0.00140 N m (before 0.02833, 0.01269); the same sweep with `free_wake_m=None` 0.00033 N, 0.00011 N m (before 0.0285 N); the default on 5.90 to 6.15 m/s 0.00338 N, 0.00302 N m; C1 0.00016 N, 0.00007 N m (before 0.000195, 0.000062) | C2 holds and is a plain test (mark, reason and guard twin removed); the test with `None` holds; the second range is a strict expected failure (`raises=AssertionError`, waits for Denis, a guard twin at 3 times the values) |
+| E7. The tests of 19.25, 19.28 and 19.31 | `pixi run test`: 1552 passed, 1 skipped, 15 xfailed; `pixi run test-validation` at 05e6425 and the record: 150 passed, 2 xfailed (3 before: C2 is not one now) in 39 min 17 s; fix round 2 added 2 passing tests and 1 strict expected failure (run alone, not in a whole tier run) | holds; no pinned value changed |
 
 *C2 on the GPU engine.* The distance from the cubic fell from 0.02833 N and 0.01269 N m to
 0.00152 N and 0.00140 N m (band 0.002; the margin is 24 % in force and 30 % in moment). The
-reference prototype of the table above gave 0.0016 N and 0.0014 N m.
+reference prototype of the table above gave 0.0016 N and 0.0014 N m. The largest distances are
+at 6.03 m/s. With `free_wake_m=None` the same sweep gives 0.00033 N and 0.00011 N m: the wake
+cut is exact. With `math.inf` it gives 0.00662 N and 0.00282 N m. The default on other ranges
+(measured by the coordinator): 5.90 to 6.15 m/s 0.00338 N and 0.00302 N m, both at 6.03 m/s;
+6.10 to 6.35 m/s 0.00227 N and 0.00224 N m, both at 6.27 m/s (the second range is a strict
+expected failure in the tests; the third is not a test).
 
 *Runs that kept their bits, and runs that did not.* Reference store (task 1): one run has a
 cut wake, the boat with 150 steps and 79 rows: the largest part force change is 0.0167 N (step
@@ -5987,8 +5992,8 @@ that head):
 | 1 resolution (heave, pitch) | 20 | 0.00018 N (amplitude), 2.4e-5 relative |
 | 2 camber (heave) | 10 | 0.00020 N, 7.2e-5 relative |
 | 5 step_ratio | 6 | 0.0021 relative (amplitude difference), 6e-5 deg |
-| 8 default_wake | 9 | 0.145 N (Fz of the wake of 2 lattice spans; 0.6 % relative in its moment); default wake Fz 47.770 to 47.774 N, My -17.025 to -17.021 N m (+1.31 to +1.32 %, -3.21 to -3.23 % from captive) |
-| 9 wake_crossing | 12 | 0.418 N (elevator amplitude with the 0.5 m wake: 134.71 to 134.29 N); default wake 0.001 N or less |
+| 8 default_wake | 9 | 0.145 N (elevator Fz of the wake of 2 lattice spans; 0.6 % relative in its moment); default wake Fz 47.770 to 47.774 N, My -17.025 to -17.021 N m (+1.31 to +1.32 %, -3.21 to -3.23 % from captive) |
+| 9 wake_crossing | 12 | 0.418 N (elevator amplitude with the 0.5 m wake: 134.71 to 134.29 N); default wake: elevator amplitude 158.78631 to 158.78510 N, 0.00122 N |
 | 13 junction_wake | 480 | 0.0106 N in a total (64/32 x 4, sway 0.5); the largest relative change (111) is of a value near zero; the three bands of item 13 hold (`tests/validation/test_junction.py` passes with the new record) |
 | 14 engines | 36 (and run times) | 8.06 N in the force scale of "boat short wake" (the known no-core case); run errors at or below 1.2e-5 for the holding runs; "boat short wake" 1.697e-3 (was 1.697e-3) |
 | 15 free_wake | none (made again before) | |
@@ -5998,18 +6003,30 @@ solver. Item 15 (made on a GPU at 72 % to 99 % use by another job): boat 1.98 ms
 3.90 ms with the default free wake. The 4 ms budget of 19.1 is close for the MiniPOC with a
 loaded GPU.
 
+The items with a short wake change by more than the "up to 0.06 N on the boat" of 19.33
+(default_wake with 2 lattice spans: 0.145 N; wake_crossing with a wake of 0.5 m: 0.418 N),
+because the end of their wake is near the foils. With the default wake these items change by
+0.004 N or less (default_wake/default elevator Fz 47.7698 to 47.7737 N). The sentence of 19.33
+holds for the default wake of the boat only.
+
 *What the tasks found that 19.33 did not say.*
 
 - The step time (above): the expected "no change" was wrong by about 0.03 ms.
 - The device test of a last row of zero length reaches `t` below 1e-3 and not exactly 0
   (fp32 lengths); the reference test reaches 0 within 1e-12 m.
 - The kernel `cut_row` has a host argument `strips` (no array gives the strip count).
-- The largest distances of C2 are at the first speeds of the sweep on the two engines, with 250
-  and with 400 steps at the first speed. So the reading of 19.33 "it is the start of the march"
-  is not confirmed. It is still not checked.
+- The largest distances of C2 are at 6.03 m/s, not at the start of the march: with 1600 steps at
+  the first speed and 600 at each other speed they are the same to 1e-5 N. The reading of 19.33
+  ("it is the start of the march") was wrong. The cause of the rest is not the wake cut (with
+  `free_wake_m=None` the distance is 0.00033 N). It is a ripple of the free limit weight of
+  amendment 2 of 19.31, about 0.003 N with a period of about 0.24 m/s in the speed: a speed
+  change moves the node rows of the front sheet at the aft foil by one row (about 26 rows of
+  0.03 m behind the front trailing edge). It was hidden before under the 0.028 N of the wake
+  cut. C2 holds its band on its range because the dip at 6.03 m/s is near the edge of the
+  range. The ripple waits for Denis.
 - The far wake (-1.69 N) stays an open question for Denis.
 - Lone wing, test 3b of 19.31 (a record with no band): the ratio of the slope of the sheet at the
-  last node near the cut went from 4.97 to 9.84, and the nodes from 79 to 80. The cut row is
-  short at the last node. No band reads it.
+  last node near the cut went from 4.97 to 9.84, and the nodes from 79 to 80. The cause is not
+  examined. No band reads it.
 - Not measured: a march with a change of the speed in time. The kitefoil and the MiniPOC are in
   item 15 and in the free runs now; a turn is in the run "boat free turn" (40 steps, no cut).

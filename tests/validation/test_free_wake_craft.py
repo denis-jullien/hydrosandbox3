@@ -16,6 +16,7 @@ from validation.free_wake_craft import (
     RAKES_DEG,
     SIDE_SHIFTS_M,
     SPEEDS_MS,
+    SPEEDS_SECOND_MS,
     STRAIGHT,
     boat,
     distance_from_fit,
@@ -131,8 +132,60 @@ def test_c2_the_settled_load_is_smooth_in_the_speed():
     # -0.5972456 deg), the speed from 6.00 to 6.25 m/s in steps of 0.01 m/s, one running march.
     # The vertical force and the pitch moment are within 0.002 N and 0.002 N m of a polynomial
     # of degree 3 in the speed. The switch gave 0.0262 N and 0.0166 N m; the exact wake cut
-    # (design 19.33) gives 0.0015 N and 0.0014 N m.
+    # (design 19.33) gives 0.0015 N and 0.0014 N m, both at 6.03 m/s. The range holds one dip of
+    # the ripple of the free limit weight (period about 0.24 m/s), near its edge. On 5.90 to
+    # 6.15 m/s the distance is above the band (the strict test below).
     force, moment = distance_from_fit(SPEEDS_MS, speed_sweep(), 3)
     print(f"C2: off the cubic Fz {force:.5f} N, My {moment:.5f} N m")
     assert force <= 0.002, force
     assert moment <= 0.002, moment
+
+
+def test_the_wake_cut_alone_is_smooth_in_the_speed():
+    # The sweep of C2 with `free_wake_m=None` (no node moves): the wake cut alone. The same
+    # band, 0.002 N and 0.002 N m from the cubic. Measured: 0.00033 N and 0.00011 N m (0.0285 N
+    # before design 19.33).
+    force, moment = distance_from_fit(SPEEDS_MS, speed_sweep(None), 3)
+    print(f"C2 with None: off the cubic Fz {force:.5f} N, My {moment:.5f} N m")
+    assert force <= 0.002, force
+    assert moment <= 0.002, moment
+
+
+SECOND_FZ_N, SECOND_MY_NM = 0.00338, 0.00302
+"""The measured distances (N, N m) of the sweep 5.90 to 6.15 m/s, the default, from the cubic,
+on the GPU engine."""
+SECOND_GUARD_FACTOR = 3.0
+"""The guard of the passing twin: each distance is at most this factor times its measured value.
+No source; a guard against a silent change, not a band of the design."""
+SECOND_REASON = (
+    "waits for Denis (design 19.33, results): band 0.002 N and 0.002 N m not met: "
+    f"{SECOND_FZ_N} N and {SECOND_MY_NM} N m from the cubic on 5.90 to 6.15 m/s with the "
+    "default free wake. Cause measured: a ripple of the free limit weight of amendment 2 of "
+    "19.31 (period about 0.24 m/s, dips at 6.03 and 6.27 m/s); with free_wake_m None on 6.00 to 6.25 m/s "
+    "it gives 0.00033 N"
+)
+
+
+@functools.cache
+def second_distances() -> tuple[float, float]:
+    """The distances of the second sweep from the cubic (one sweep for the two tests)."""
+    return distance_from_fit(SPEEDS_SECOND_MS, speed_sweep(0.0, SPEEDS_SECOND_MS), 3)
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=SECOND_REASON)
+def test_the_default_is_smooth_in_the_speed_on_a_second_range():
+    # The sweep of C2 on 5.90 to 6.15 m/s in steps of 0.01 m/s with the default free wake:
+    # within 0.002 N and 0.002 N m of the cubic.
+    force, moment = second_distances()
+    print(f"second range: off the cubic Fz {force:.5f} N, My {moment:.5f} N m")
+    assert force <= 0.002, force
+    assert moment <= 0.002, moment
+
+
+def test_the_second_range_distances_stay_near_their_measured_values():
+    # The passing twin of the strict expected failure above (`SECOND_REASON`): a guard on the
+    # known state against a silent change, not a band of the design.
+    force, moment = second_distances()
+    assert np.isfinite(force) and np.isfinite(moment)
+    assert force <= SECOND_GUARD_FACTOR * SECOND_FZ_N, force
+    assert moment <= SECOND_GUARD_FACTOR * SECOND_MY_NM, moment

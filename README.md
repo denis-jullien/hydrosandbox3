@@ -335,6 +335,10 @@ The limits of the free wake:
   (72.994 N against 72.808 N). This is a stated limit of the default, a record and no band.
   Test 5 compares 0.4 with `math.inf` (72.824 and 72.808 N, 0.02 %, band 0.1 %), and the
   value at 0 has a guard of 0.5 % with no source.
+- With the default, the settled loads of the boat have a ripple of about 0.003 N in the speed
+  (period about 0.24 m/s, dips at 6.03 and 6.27 m/s). It is a ripple of the free limit weight
+  (design 19.31, amendment 2). With `free_wake_m=None` the loads are smooth to 0.0003 N. It waits
+  for a decision of Denis.
 - A point 1e-8 m from the end of a patch edge with no core gets a very large velocity (75,520 m/s
   on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe
   there; the engine copies the patch corners into row 0 of the wake bit for bit.
@@ -594,8 +598,9 @@ What stage 2a is and is not:
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
   behind the last surface (design 9.3; 1.94 spans of the part on the reference boat, 1.33 for a
   part of one strip with two free tips). The last live wake row is cut: the wake ends exactly at
-  `wake_length_m` on its nearest line (design 19.33), so the settled loads are continuous when
-  the speed changes the count of live rows. The place of the cut inside a row, the nearest line
+  `wake_length_m` on its nearest line (design 19.33), so the step of the settled load at a
+  change of the count of live rows is gone (with `free_wake_m=None` the loads are within
+  0.0003 N of a cubic in the speed). The place of the cut inside a row, the nearest line
   and one fraction for the row have no source. On the reference boat (surge 6 m/s, heave 0.1
   m/s; default wake 2.37 m) the settled march differs from `captive` by +1.32 % on the elevator
   Fz, -3.23 % on the total pitch moment and -0.24 % on the total Fz; with a wake of 8 m by
@@ -788,7 +793,8 @@ What stage 2a is and is not:
 ## Validation
 
 `pixi run test-validation` (about 40 to 45 min: 150 passed and 2 xfailed
-in 39 min 17 s at the head of the exact wake cut, design 19.33; 45 min 19 s with 3 xfailed
+in 39 min 17 s at the head of the exact wake cut, design 19.33 (the three tests added after it
+are one strict expected failure and two passing tests); 45 min 19 s with 3 xfailed
 at the head of amendment 2 of design 19.31) computes each reference result in the
 session (`--oracle live`; it does not read the store of the default suite). It runs the eight
 slow marches of the reference (marker `reference_slow`; the eighth is the rake sweep of C1,
@@ -822,7 +828,11 @@ wake cut). C2: the same loads in a sweep of the speed from 6.00 to 6.25 m/s are 
 0.002 N and 0.002 N m of a cubic.
 They were 0.02833 N and 0.01269 N m on the GPU engine, a step of about 0.055 N at each change of
 the count of live wake rows. The exact wake cut (design 19.33) removes it: C2 is 0.00152 N and
-0.00140 N m now and is a plain test (no strict mark, no guard twin).
+0.00140 N m now (both at 6.03 m/s) and is a plain test (no strict mark, no guard twin). The
+same sweep with `free_wake_m=None` (the wake cut alone) gives 0.00033 N and 0.00011 N m and is
+a plain test too. A second range, 5.90 to 6.15 m/s with the default, gives 0.00338 N and
+0.00302 N m: it is a strict expected failure ("waits for Denis", a guard twin at 3 times the
+values); the cause is the ripple of the free limit weight (the limits of the free wake, below).
 The bands of 19.7 and 19.11 run with the default free wake
 (design 19.31, test 7): their wings march with each trailing-edge node at one body x, so no
 node is free and their values do not change (measured: no free node in any band march; the

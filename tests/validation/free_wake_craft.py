@@ -131,6 +131,8 @@ RAKES_DEG = tuple(float(r) for r in np.arange(-0.74, -0.6399, 0.01))
 at -0.69 deg)."""
 SPEEDS_MS = tuple(float(u) for u in np.arange(6.0, 6.2501, 0.01))
 """Test C2: the speed sweep, 6.00 to 6.25 m/s in steps of 0.01 m/s."""
+SPEEDS_SECOND_MS = tuple(float(u) for u in np.arange(5.90, 6.1501, 0.01))
+"""The second speed range: 5.90 to 6.15 m/s in steps of 0.01 m/s (a strict expected failure)."""
 
 
 def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angle_of: Any
@@ -168,10 +170,11 @@ def rake_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
                  lambda rake, vessel: {vessel.parts.rake.angle: float(np.radians(rake))})
 
 
-def speed_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
-    """Test C2: `sweep` over `SPEEDS_MS` at the trim pitch and rake."""
+def speed_sweep(free_wake_m: float | None = 0.0, speeds: tuple[float, ...] = SPEEDS_MS
+                ) -> NDArray[np.float64]:
+    """Test C2: `sweep` over `speeds` (default `SPEEDS_MS`) at the trim pitch and rake."""
     rake = float(np.radians(TRIM_RAKE_DEG))
-    return sweep(free_wake_m, SPEEDS_MS,
+    return sweep(free_wake_m, speeds,
                  lambda u: np.array([u * np.cos(TRIM_PITCH_RAD), 0.0, u * np.sin(TRIM_PITCH_RAD),
                                      0.0, 0.0, 0.0]),
                  lambda _, vessel: {vessel.parts.rake.angle: rake})
