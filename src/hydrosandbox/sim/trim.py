@@ -51,11 +51,14 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
-from hydrosandbox.sim.simulator import largest_span_m
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
 
 if TYPE_CHECKING:
-    from hydrosandbox.sim.simulator import Simulator
+    from collections.abc import Callable
+
+    from hydrosandbox.definition.vessel import Vessel
+    from hydrosandbox.mesh.mesh import Mesh
+    from hydrosandbox.solver.layout import Layout
 
 STEP_DEG = 0.1
 """The step of a difference for an angle, in degrees (design 19.32; no source)."""
@@ -124,25 +127,50 @@ def _text(handles: Any) -> str:
     return ", ".join(str(handle) for handle in handles)
 
 
+@dataclass(frozen=True)
+class TrimContext:
+    """What the trim needs of a simulator. `Simulator.trim_problem` makes it. Internal: not in
+    `hydrosandbox.__all__`.
+
+    - `vessel`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `simulator_id`.
+    - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
+    - `captive(nu, angles)`: one captive solve (a straight wake). It gives the part wrench
+      (parts, 6) and the health lines of `Simulator.captive`. It has no servo-limit check: a trim
+      does not clip a command (design 19.32).
+    """
+
+    vessel: Vessel[Any]
+    mesh: Mesh
+    density_kgm3: float
+    layout: Layout
+    span_m: float
+    simulator_id: str
+    engine: Any
+    captive: Callable[
+        [NDArray[np.float64], Mapping[Signal, float]],
+        tuple[NDArray[np.float64], tuple[str, ...]],
+    ]
+
+
 class TrimProblem:
-    """The trim of the simulator `sim` for `motion`, with `ties` (a mapping `{a: b}` of servo
-    commands: `a` takes the value of `b`; None: no tie).
+    """The trim of the simulator behind `context` for `motion`, with `ties` (a mapping `{a: b}`
+    of servo commands: `a` takes the value of `b`; None: no tie).
 
     Refused: a motion that is not `STRAIGHT` or a handle that is not a servo command of the
     vessel (`UnknownKeys`); a tie to itself and a chain of ties (`IllPosedTrim`)."""
 
     def __init__(
-        self, sim: Simulator, motion: Motion, ties: Mapping[Control, Control] | None
+        self, context: TrimContext, motion: Motion, ties: Mapping[Control, Control] | None
     ) -> None:
         if motion not in SOLVED_ROWS:
             raise UnknownKeys(
                 f"trim: the motion {motion!r} is not known; the motion is hs.STRAIGHT",
                 data={"keys": [str(motion)]},
             )
-        self._sim = sim
-        self._vessel: Any = sim.vessel
-        self._mesh: Any = sim.mesh
-        self._density: float = sim.config.density_kgm3
+        self._context = context
+        self._vessel: Any = context.vessel
+        self._mesh: Any = context.mesh
+        self._density: float = context.density_kgm3
         self._motion = motion
         self._solved = SOLVED_ROWS[motion]
         parts = [self._vessel.part(name) for name in self._vessel.part_names()]
@@ -150,18 +178,18 @@ class TrimProblem:
         self._shafts: tuple[Shaft, ...] = tuple(p for p in parts if isinstance(p, Shaft))
         self._ties = MappingProxyType(dict(ties or {}))
         self._check_ties()
-        lay = sim.layout
+        lay = context.layout
         self._wired = frozenset((*lay.joint_signals, *lay.flap_signals))
         zero = {servo.angle: 0.0 for servo in self._servos}
         self._weight_n = G_MS2 * sum(load.value for load in masses(self._vessel, zero))
-        span_m = largest_span_m(lay)
+        span_m = context.span_m
         scale = TOLERANCE_FRACTION * self._weight_n
         self._tolerance = np.array([scale] * 3 + [scale * span_m] * 3)
 
     @property
-    def sim(self) -> Simulator:
-        """The simulator."""
-        return self._sim
+    def context(self) -> TrimContext:
+        """What the trim needs of the simulator."""
+        return self._context
 
     @property
     def motion(self) -> Motion:
@@ -276,13 +304,19 @@ class TrimProblem:
         }
         return nu, angles
 
-    def captive_wrench(self, values: Mapping[Handle, float]) -> NDArray[np.float64]:
-        """`tau_flow` (6,): the sum of the part wrenches of a captive solve (a straight wake) at
-        `point(values)`. One solve of the engine."""
+    def captive_solve(
+        self, values: Mapping[Handle, float]
+    ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
+        """`tau_flow` (6,) and the health lines of a captive solve (a straight wake) at
+        `point(values)`: one solve of the engine."""
         nu, angles = self.point(values)
         wired = {signal: value for signal, value in angles.items() if signal in self._wired}
-        run = self._sim.captive_run(nu, wired)
-        return np.asarray(run.part_wrench.sum(axis=0), dtype=np.float64)
+        part_wrench, health = self._context.captive(nu, wired)
+        return np.asarray(part_wrench.sum(axis=0), dtype=np.float64), health
+
+    def captive_wrench(self, values: Mapping[Handle, float]) -> NDArray[np.float64]:
+        """`tau_flow` (6,): the wrench of `captive_solve` with no health lines."""
+        return self.captive_solve(values)[0]
 
     def residual(
         self, wrench_flow: NDArray[np.float64], values: Mapping[Handle, float]
@@ -391,6 +425,8 @@ class Stage1:
       Jacobian, each row divided by its tolerance and each column times its step.
     - `weakest`: the free unknown with the largest part in the direction of the smallest.
     - `residual`: the six rows at the solution (6,); `wrench_flow`: `tau_flow` there (6,).
+    - `health`: the health lines of the captive solve at the solution (those of
+      `Simulator.captive`, with no servo-limit line).
     """
 
     values: dict[Handle, float]
@@ -402,6 +438,7 @@ class Stage1:
     weakest: Handle
     residual: NDArray[np.float64]
     wrench_flow: NDArray[np.float64]
+    health: tuple[str, ...]
 
 
 def _step(problem: TrimProblem, values: Mapping[Handle, float], handle: Handle) -> float:
@@ -513,7 +550,7 @@ def stage_1(
     last = np.full(len(ROW_ORDER), np.nan)
     for iteration in range(MAX_ITERATIONS):
         try:
-            flow = problem.captive_wrench(values)
+            flow, health = problem.captive_solve(values)
             residual = problem.residual(flow, values)
         except LooksLikeDegrees as error:
             raise _failed(error.message, problem, values, last, history) from None
@@ -558,6 +595,7 @@ def stage_1(
                 weakest=weakest,
                 residual=residual,
                 wrench_flow=flow,
+                health=health,
             )
         correction = -np.linalg.solve(jacobian[np.ix_(solved, range(len(free)))], mine)
         values = {

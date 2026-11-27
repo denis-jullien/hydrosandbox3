@@ -150,7 +150,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property fp32_difference: float | None`
   - `def document(self) -> dict[str, Any]`
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
-  - `def captive_run(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun`
+  - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None) -> TrimProblem`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`

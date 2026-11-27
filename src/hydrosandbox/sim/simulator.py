@@ -83,7 +83,7 @@ from hydrosandbox.case.result import Fields, PartLoads, Result
 from hydrosandbox.definition.parts import Servo
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import LooksLikeDegrees, NoDevice, UnknownKeys, nearest
-from hydrosandbox.handles import Quantity, Signal
+from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Config
 from hydrosandbox.sim.validity import ChordCheck, captive_line, march_lines
@@ -97,6 +97,7 @@ from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineRun, ReferenceEngine, WarpEngine
+    from hydrosandbox.sim.trim import Motion, TrimProblem
 
 ENGINES = MappingProxyType({"warp": "warp-fp32", "reference": "reference-numpy"})
 """The engines of `hs.build` and their names in `Simulator.document()` and `Result.made_by`:
@@ -480,17 +481,48 @@ class Simulator:
             {signal: np.array([value]) for signal, value in angles.items()}, case.declared_at
         )
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
-        lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
-        lines += captive_line(self._chord_check.parts(nu, angles))
+        lines = self._captive_lines(nu, angles)
         return self._result(case, self._engine.captive(nu, angles), lines)
 
-    def captive_run(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
-        """The values of the engine for one steady solve of the body velocities `nu` (6,) at
-        `angles`: the same solve as `captive`, with no check of the angles (no limit of a servo
-        and no check for degrees) and no `Result`. The trim of `hydrosandbox.sim.trim` uses it:
-        a trim does not clip a command at its limits (design 19.32). Internal: a signal that is
-        not a joint or flap angle of the layout is an error of the engine."""
-        return self._engine.captive(nu, angles)
+    def trim_problem(
+        self, *, motion: Motion, ties: Mapping[Control, Control] | None = None
+    ) -> TrimProblem:
+        """The trim problem of this simulator for `motion` (`hs.STRAIGHT`) with `ties` (a mapping
+        `{a: b}` of servo commands: `a` takes the value of `b`; None: no tie). Design 19.32;
+        `hydrosandbox.sim.trim`. The trim does not clip a command at the limits of its servo, so
+        its captive solve has no limit check; it has the health lines of `captive` otherwise."""
+        from hydrosandbox.sim.trim import TrimContext, TrimProblem
+
+        context = TrimContext(
+            vessel=self._vessel,
+            mesh=self._mesh,
+            density_kgm3=self._config.density_kgm3,
+            layout=self._layout,
+            span_m=largest_span_m(self._layout),
+            simulator_id=self._id,
+            engine=self._engine,
+            captive=self._trim_captive,
+        )
+        return TrimProblem(context, motion, ties)
+
+    def _captive_lines(
+        self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+    ) -> tuple[str, ...]:
+        """The health lines of a captive case: the rotation rate and the chord check."""
+        lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
+        return lines + captive_line(self._chord_check.parts(nu, angles))
+
+    def _trim_captive(
+        self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+    ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
+        """One captive solve for the trim: the part wrench (parts, 6) and the health lines of
+        `captive`, with no check of the angles (no servo limit: design 19.32)."""
+        run = self._engine.captive(nu, angles)
+        health = (
+            run.health + self._captive_lines(nu, angles) + self._junction_health
+            + self._engine.health
+        )
+        return run.part_wrench, health
 
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;

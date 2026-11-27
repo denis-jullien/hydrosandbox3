@@ -5,6 +5,7 @@ the exact symmetry of fp64. A captive solve of the reference boat costs about 1 
 stage 1 needs 5 solves for each iteration. The simulator is shared between the tests.
 """
 
+import dataclasses
 import math
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -69,13 +70,13 @@ def _solved(problem: TrimProblem, values: Mapping[hs.Handle, float]) -> np.ndarr
 @pytest.fixture(scope="module")
 def stage(boat: Any) -> trim.Stage1:
     sim, vessel = boat
-    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
     return stage_1(problem, _pins(vessel), {})
 
 
 def test_stage_1_rows_are_in_the_tolerance(boat: Any, stage: trim.Stage1, monkeypatch: Any) -> None:
     sim, vessel = boat
-    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
     rake = _commands(vessel)["rake"]
     # (b) With the buoyancy as built.
     assert set(stage.free) == {hs.flight.pitch, rake}
@@ -101,7 +102,7 @@ def test_the_level_path(boat: Any) -> None:
     sim, vessel = boat
     c = _commands(vessel)
     pitch = 0.05
-    problem = TrimProblem(sim, hs.STRAIGHT, {c["stbd"]: c["port"]})
+    problem = sim.trim_problem(motion=hs.STRAIGHT, ties={c["stbd"]: c["port"]})
     base = {hs.flight.pitch: pitch, c["port"]: 0.02, c["rake"]: -0.01, c["yaw"]: 0.03}
     nu, angles = problem.point({**base, hs.flight.speed: SPEED_MS})
     np.testing.assert_allclose(
@@ -122,7 +123,7 @@ def test_the_level_path(boat: Any) -> None:
 def test_the_count_rule_and_the_rank_check(boat: Any) -> None:
     sim, vessel = boat
     c = _commands(vessel)
-    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
     with pytest.raises(hs.UnknownKeys, match="height"):
         stage_1(problem, {**_pins(vessel), c["rake"]: 0.0}, {hs.flight.height: 1.0})
     # Two flap commands that act the same way on the two rows.
@@ -244,8 +245,8 @@ def test_each_wrong_key_is_named(boat: Any) -> None:
     sim, vessel = boat
     c = _commands(vessel)
     # The ties carry the tied command `flap_stbd_cmd` for the last cases.
-    tied = TrimProblem(sim, hs.STRAIGHT, {c["stbd"]: c["port"]})
-    plain = TrimProblem(sim, hs.STRAIGHT, None)
+    tied = sim.trim_problem(motion=hs.STRAIGHT, ties={c["stbd"]: c["port"]})
+    plain = sim.trim_problem(motion=hs.STRAIGHT)
     for label, call, text, kind in _wrong_keys(vessel):
         problem = tied if label in ("pin on a tied command", "guess on a tied command") else plain
         with pytest.raises(kind) as error:
@@ -266,15 +267,15 @@ def test_each_wrong_key_is_named(boat: Any) -> None:
         ),
     ]:
         with pytest.raises(kind) as error:
-            TrimProblem(sim, hs.STRAIGHT, ties)
+            sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
         assert text in str(error.value), label
     with pytest.raises(hs.UnknownKeys, match="sideways"):
-        TrimProblem(sim, trim.Motion("sideways"), None)
+        sim.trim_problem(motion=trim.Motion("sideways"))
 
 
 def test_a_speed_too_low_fails_with_its_data(boat: Any, monkeypatch: Any) -> None:
     sim, vessel = boat
-    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
     engine = sim._engine  # pyright: ignore[reportPrivateUsage]
     calls = []
     real = engine.captive
@@ -298,7 +299,7 @@ def test_a_speed_too_low_fails_with_its_data(boat: Any, monkeypatch: Any) -> Non
 def test_height_and_shaft_pins_have_no_effect(boat: Any, stage: trim.Stage1) -> None:
     sim, vessel = boat
     c = _commands(vessel)
-    problem = TrimProblem(sim, hs.STRAIGHT, None)
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
     more = {**_pins(vessel), hs.flight.height: 0.4, c["motor"]: 40.0}
     again = stage_1(problem, more, {})
     assert again.values[hs.flight.pitch] == stage.values[hs.flight.pitch]
@@ -317,3 +318,19 @@ def test_the_rank_data_of_stage_1(stage: trim.Stage1) -> None:
     assert 0.0 < stage.conditioning <= 1.0
     assert stage.weakest in stage.free
     assert stage.iterations >= 1
+
+
+def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
+    sim, vessel = boat
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    context = problem.context
+    assert context.simulator_id == sim.id and context.vessel is vessel
+
+    def with_line(nu: Any, angles: Any) -> Any:
+        wrench, health = context.captive(nu, angles)
+        return wrench, (*health, "test line")
+
+    wrapped = trim.TrimProblem(dataclasses.replace(context, captive=with_line), hs.STRAIGHT, None)
+    result = stage_1(wrapped, _pins(vessel), {})
+    assert result.health[-1] == "test line"
+    assert stage_1(problem, _pins(vessel), {}).health == ()
