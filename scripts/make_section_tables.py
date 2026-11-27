@@ -21,8 +21,9 @@ The flap is `aerosandbox.Airfoil.add_control_surface(deflection=<deg, down posit
 hinge_point_x=<hinge>)`. A positive flap angle of `hs` moves the trailing edge toward the lower
 side, so the two signs are the same; the script asserts it with `cl`.
 
-It prints, for each table, the smallest confidence of each branch and the ends of the sweep
-that are open. NeuralFoil is not a dependency of `src/` or `tests/`.
+It prints, for each table and setting, the smallest confidence of all cells and of the cells at
+the flap node nearest 0, and the ends of the sweep that are open.
+NeuralFoil is not a dependency of `src/` or `tests/`.
 """
 
 import argparse
@@ -154,10 +155,11 @@ def main() -> None:
               f"flap nodes {table.flap_rad.size}, digest {table.digest}")
         for setting in SETTINGS:
             branch = branch_of(table, setting)
-            print(f"  {setting:8} confidence min {branch.confidence_min:.3f}, "
+            near = int(np.argmin(abs(table.flap_rad)))
+            print(f"  {setting:8} confidence min {branch.confidence_min:.3f} "
+                  f"(flap node {near}, nearest 0: {branch.confidence[near].min():.3f}), "
                   f"open low {int(branch.open_low.sum())}/{branch.open_low.size}, "
                   f"open high {int(branch.open_high.sum())}/{branch.open_high.size}")
-
 
 if __name__ == "__main__":
     main()

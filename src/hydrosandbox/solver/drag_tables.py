@@ -37,8 +37,10 @@ class DragBranch:
       uniform from `cl_low` to `cl_high`.
     - `open_low`, `open_high` `(F, R)`: true when that extreme is at an end of the incidence
       sweep. The sweep then did not reach the stall on that side.
-    - `confidence_min`: the smallest confidence of the tool in the part of the sweep that the
-      branch holds.
+    - `confidence (F, R)`: the smallest confidence of the tool in the part of the sweep that the
+      branch holds, for each cell (flap node, Reynolds node). It is the number of the tool, not
+      an error bound.
+    - `confidence_min`: the smallest value of `confidence`.
     """
 
     log_re0: float
@@ -52,6 +54,7 @@ class DragBranch:
     cd: NDArray[np.float64]
     open_low: NDArray[np.bool_]
     open_high: NDArray[np.bool_]
+    confidence: NDArray[np.float64]
     confidence_min: float
 
 
@@ -90,7 +93,7 @@ def branch_of(table: SectionTable, setting: str) -> DragBranch:
     drag = np.zeros((n_flap, n_re, CL_NODES))
     open_low = np.zeros((n_flap, n_re), dtype=bool)
     open_high = np.zeros((n_flap, n_re), dtype=bool)
-    confidence = np.inf
+    confidence = np.zeros((n_flap, n_re))
     for f in range(n_flap):
         for r in range(n_re):
             cl, cd = table.cl[s, f, r], table.cd[s, f, r]
@@ -105,7 +108,7 @@ def branch_of(table: SectionTable, setting: str) -> DragBranch:
             grid = np.linspace(cl[first], cl[last], CL_NODES)
             drag[f, r] = np.interp(grid, part, cd[first : last + 1])
             open_low[f, r], open_high[f, r] = first == 0, last == n_alpha - 1
-            confidence = min(confidence, float(table.confidence[s, f, r, first : last + 1].min()))
+            confidence[f, r] = table.confidence[s, f, r, first : last + 1].min()
     return DragBranch(
         log_re0=log_re0,
         dlog_re=dlog_re,
@@ -118,7 +121,8 @@ def branch_of(table: SectionTable, setting: str) -> DragBranch:
         cd=drag,
         open_low=open_low,
         open_high=open_high,
-        confidence_min=confidence,
+        confidence=confidence,
+        confidence_min=float(confidence.min()),
     )
 
 

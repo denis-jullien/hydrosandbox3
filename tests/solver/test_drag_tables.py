@@ -1,5 +1,7 @@
 """The drag branch of a section table and its reading (design 19.36)."""
 
+import dataclasses
+
 import numpy as np
 import pytest
 from table_fixture import FLAPS_RAD, RE, make_table
@@ -74,3 +76,20 @@ def test_the_reading_keeps_the_shape():
     cd, low, high = read_drag(branch, cl, np.full((4, 5), 5.7), np.zeros((4, 5)))
     assert cd.shape == low.shape == high.shape == (4, 5)
     assert isinstance(make_table(), SectionTable)
+
+
+def test_the_branch_keeps_the_confidence_of_each_cell():
+    table = make_table()
+    conf = table.confidence.copy()
+    conf[1, 2, 1, 40] = 0.3  # inside the sweep of the tripped branch (alpha -16 to 12 deg)
+    conf[0, 0, 0, 0] = 0.1  # the free branch only
+    cells = branch_of(dataclasses.replace(table, confidence=conf), "tripped")
+    assert cells.confidence.shape == (3, 3)
+    assert cells.confidence[2, 1] == 0.3 and cells.confidence.sum() == 8 + 0.3
+    assert cells.confidence_min == 0.3
+    free = branch_of(dataclasses.replace(table, confidence=conf), "free")
+    assert free.confidence[0, 0] == 0.1 and free.confidence_min == 0.1
+    # a low value after the largest lift (alpha 20 deg) is not in the branch
+    conf[1, 0, 0, -1] = 0.01
+    out = branch_of(dataclasses.replace(table, confidence=conf), "tripped")
+    assert out.confidence[0, 0] == 1.0
