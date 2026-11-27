@@ -120,6 +120,18 @@ def test_a_constant_rate_turns_about_a_fixed_axis():
     assert np.max(np.abs(tiny - q0)) < 1e-11
 
 
+def test_the_increment_of_the_attitude_multiplies_on_the_right():
+    # The rate is in body axes, so the turn of the step comes after the attitude:
+    # R(q_new) = R(q) Rodrigues(axis, |omega| dt). The product on the left is another rotation.
+    q = body.quaternion(0.3, 0.2, 0.5)
+    omega = np.array([0.0, 4.0, 0.0])
+    dt = 0.05
+    turn = _rodrigues(np.array([0.0, 1.0, 0.0]), 0.2)
+    new = body.rotation(body.attitude_step(q, omega, dt))
+    assert np.max(np.abs(new - body.rotation(q) @ turn)) < 1e-14
+    assert np.max(np.abs(new - turn @ body.rotation(q))) > 1e-3
+
+
 def test_the_quaternion_and_the_euler_angles_agree():
     for roll, pitch in [(0.0, 0.0), (0.1, -0.05), (-0.4, 0.3), (0.7, 0.2), (-1.0, -0.6)]:
         q = body.quaternion(roll, pitch)
