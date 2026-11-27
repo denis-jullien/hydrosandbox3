@@ -185,6 +185,8 @@ def _poses(layout: Layout, angles: Mapping[Signal, float]) -> Poses:
     """The `Poses` of each rigid group at `angles`, as `Layout.geometry` makes them (a missing
     joint angle is 0; `LooksLikeDegrees` above 1.6 rad, as `FrameTree.motion`). The poses are
     plain arrays (`FrameTree.motion_arrays`), with the same values."""
+    # The degrees check is for each joint signal of the layout, one time for each call (stricter
+    # than a check of the joints on the chain of a group frame only).
     joints = {signal: angle_rad(float(angles.get(signal, 0.0)), str(signal))
               for signal in layout.joint_signals}
     count = len(layout.group_frames)
@@ -242,12 +244,12 @@ def write_inputs(
     `angles`: the joint and flap angles of the step; `last_angles`: those of the last step done
     (not read at the `first` step). The pose of each rigid group is
     `layout.frames.motion_arrays(frame, joint angles)` in fp64 (the values of `Layout.geometry`),
-    then cast. The rates of the poses and
-    of the flap angles are `(value - last value) / dt_s` in fp64, then cast; 0 at the `first`
-    step (`step.step`: the state has no last geometry). `gust` and `shift_m`: the gust of the
-    step and the body origin in the water axes (`gust_values`; None: no gust). `last_poses`:
-    the poses of `last_angles` when the caller has them (None: made from `last_angles`; the
-    frame tree takes 0.3 ms on the boat and 0.56 ms on the MiniPOC for one set of poses).
+    then cast. The rates of the poses and of the flap angles are `(value - last value) / dt_s`
+    in fp64, then cast; 0 at the `first` step (`step.step`: the state has no last geometry).
+    `gust` and `shift_m`: the gust of the step and the body origin in the water axes
+    (`gust_values`; None: no gust). `last_poses`: the poses of `last_angles` when the caller has
+    them (None: made from `last_angles`; one set of poses takes about 0.04 ms on the boat and
+    0.07 ms on the MiniPOC).
     `layout_aft`: True keeps the aft corners of the layout in the trailing-edge rings (a captive
     case, `captive_solve`); False makes those of rule D (a march step). Gives the poses of
     `angles`."""

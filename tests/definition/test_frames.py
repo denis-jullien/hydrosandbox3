@@ -228,6 +228,9 @@ def test_motion_arrays_gives_the_values_of_motion_for_each_frame(name):
     tree = _craft_trees()[name]
     rng = np.random.default_rng(7)
     assert tree.joint_signals()
+    # A chain of two revolute joints tests the order of the products.
+    chain = [(f, tree.parent(f)) for f in tree.frames() if tree.joint(f) is not None]
+    assert any(p is not None and tree.joint(p) is not None for _, p in chain)
     for _ in range(20):
         angles = {signal: float(rng.uniform(-0.25, 0.25)) for signal in tree.joint_signals()}
         for frame in tree.frames():
