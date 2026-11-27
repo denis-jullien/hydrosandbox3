@@ -169,6 +169,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
 - `class State(*, context: TrimContext, wired: frozenset[Signal], made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64])`
+  - `property made_by: Mapping[str, str]`
   - `property time_s: float`
   - `property steps: int`
   - `property position_m: NDArray[np.float64]`

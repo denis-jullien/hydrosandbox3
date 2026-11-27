@@ -237,6 +237,25 @@ def test_measure_inertia_refuses_a_state_of_another_simulator_or_a_fault(
     assert _wrench_of_a_step(boat, _flow(state), boat_solved.trim) == flow_before
 
 
+def test_measure_inertia_refuses_a_state_at_rest(boat: Craft, boat_solved: Solved) -> None:
+    state = boat.sim.state(boat_solved.trim)
+    first = state.step_inertia.matrix.tobytes()
+    for quantity in (hs.flight.surge, hs.flight.heave):
+        state[quantity] = 0.0
+    with pytest.raises(hs.InvalidDefinition, match="speed that is not zero"):
+        boat.sim.measure_inertia(state)
+    assert state.step_inertia.matrix.tobytes() == first
+
+
+def test_made_by_of_a_state_is_read_only(boat: Craft, boat_solved: Solved) -> None:
+    state = boat.sim.state(boat_solved.trim)
+    with pytest.raises(AttributeError):
+        state.made_by = {"simulator": "another"}  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        state.made_by["simulator"] = "another"  # type: ignore[index]
+    assert state.made_by == boat_solved.trim.made_by
+
+
 def test_thrust_of_gives_the_thrust_needed_in_a_new_dict(
     boat: Craft, boat_solved: Solved, minipoc_solved: Solved
 ) -> None:
@@ -274,4 +293,18 @@ def test_a_copy_flies_alone(boat: Craft, boat_solved: Solved) -> None:
     first = state.step_inertia.matrix.tobytes()
     boat.sim.measure_inertia(copy)
     assert state.step_inertia.matrix.tobytes() == first
+    # The servo angles, the momentum and the attitude of the copy are its own: a change of the
+    # source after the copy does not show in the copy.
+    rake = boat.vessel.parts.rake
+    other = state.copy()
+    kept = (other[rake.angle], other._momentum.copy(), other.attitude.copy())  # pyright: ignore[reportPrivateUsage]
+    state._angles[rake.angle] += 0.01  # pyright: ignore[reportPrivateUsage]
+    state._momentum[2] += 1.0  # pyright: ignore[reportPrivateUsage]
+    state._attitude[0] = 0.0  # pyright: ignore[reportPrivateUsage]
+    assert other[rake.angle] == kept[0]
+    assert np.array_equal(other._momentum, kept[1])  # pyright: ignore[reportPrivateUsage]
+    assert np.array_equal(other.attitude, kept[2])
+
+
+def test_the_state_is_exported() -> None:
     assert advance.State is hs.State

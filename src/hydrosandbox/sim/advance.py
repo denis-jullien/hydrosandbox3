@@ -131,7 +131,7 @@ class State:
     ) -> None:
         self._context = context
         self._wired = wired
-        self.made_by: Mapping[str, str] = MappingProxyType(dict(made_by))
+        self._made_by: Mapping[str, str] = MappingProxyType(dict(made_by))
         self._held = held
         self._nu = np.array(nu, dtype=np.float64)
         self._attitude = np.array(attitude, dtype=np.float64)
@@ -147,6 +147,12 @@ class State:
         self._faulted: str | None = None
         self._k = _matrix(np.zeros((6, 6)))
         self._ma = _matrix(np.zeros((6, 6)))
+
+    @property
+    def made_by(self) -> Mapping[str, str]:
+        """The identities of the simulator that made the state: a read-only mapping of the form
+        of `Trim.made_by`."""
+        return self._made_by
 
     @property
     def time_s(self) -> float:
@@ -287,12 +293,20 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
 def measure_inertia(state: State) -> None:
     """`K` and `Ma` again, at the present `nu`, servo angles and flow state of `state` (module
     docstring). The state does not change but for the two matrices. A faulted state is refused
-    (`InvalidDefinition`) and no flow step is made. A flow step with a fault gives `TrimFailed`
-    with the column and the health lines."""
+    (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is refused
+    (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
+    matrices. A flow step with a fault gives `TrimFailed` with the column and the health lines:
+    the class name comes from the trim, and the measurement uses it for a fault of its flow."""
     if state._faulted is not None:
         raise InvalidDefinition(
             f"measure_inertia: this state has a fault ({state._faulted}); make a new state",
             data={"fault": state._faulted},
+        )
+    if not np.any(state._nu[:3] != 0.0):
+        raise InvalidDefinition(
+            "measure_inertia: the linear velocity of the state is zero; the measurement needs a "
+            "speed that is not zero (its step is U tan(0.1 deg))",
+            data={"nu": state._nu.tolist()},
         )
     context, engine = state._context, state._context.engine
     angles = {s: v for s, v in state._angles.items() if s in state._wired}
