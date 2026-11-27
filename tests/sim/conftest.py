@@ -1,0 +1,38 @@
+"""The craft, their trims and their Jacobians of the GPU tests of `sim/`, made one time for the
+whole session: `linearize` takes 9 s on the boat and 28 s on the MiniPOC. A test file that
+changes a craft makes its own (as `test_advance.py` does)."""
+
+import pytest
+from trim_craft import Craft, Linear, Solved, boat_craft, minipoc_craft
+from trim_craft import linearize as _linearize
+from trim_craft import solve as _solve
+
+
+@pytest.fixture(scope="session")
+def boat() -> Craft:
+    return boat_craft()
+
+
+@pytest.fixture(scope="session")
+def minipoc() -> Craft:
+    return minipoc_craft()
+
+
+@pytest.fixture(scope="session")
+def boat_solved(boat: Craft) -> Solved:
+    return _solve(boat)
+
+
+@pytest.fixture(scope="session")
+def minipoc_solved(minipoc: Craft) -> Solved:
+    return _solve(minipoc)
+
+
+@pytest.fixture(scope="session")
+def boat_linear(boat: Craft, boat_solved: Solved) -> Linear:
+    return _linearize(boat, boat_solved)
+
+
+@pytest.fixture(scope="session")
+def minipoc_linear(minipoc: Craft, minipoc_solved: Solved) -> Linear:
+    return _linearize(minipoc, minipoc_solved)

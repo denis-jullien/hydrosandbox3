@@ -114,3 +114,17 @@ class Counting:
     def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
         self.steps += 1
         return self._engine.step(state, nu, angles)  # type: ignore[no-any-return]
+
+
+class Linear(NamedTuple):
+    """A solved trim, its `Jacobian` and the wall time of `linearize` in s."""
+
+    solved: Solved
+    jac: hs.Jacobian
+    wall_s: float
+
+
+def linearize(craft: Craft, solved: Solved) -> Linear:
+    start = time.perf_counter()
+    jac = craft.sim.linearize(solved.trim)
+    return Linear(solved, jac, time.perf_counter() - start)

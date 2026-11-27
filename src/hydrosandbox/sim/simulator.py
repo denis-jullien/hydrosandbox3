@@ -99,6 +99,7 @@ from hydrosandbox.units import angle_rad
 if TYPE_CHECKING:
     from hydrosandbox.sim.advance import Outputs, State
     from hydrosandbox.sim.engines import EngineRun, ReferenceEngine, WarpEngine
+    from hydrosandbox.sim.linear import LinearModel
     from hydrosandbox.sim.linearize import Jacobian
     from hydrosandbox.sim.trim import Motion, Trim, TrimProblem
 
@@ -521,6 +522,18 @@ class Simulator:
 
         self._check_own("linearize", "trim", trim.made_by)
         return linearize(trim)
+
+    def linear_model(self, trim: Trim) -> LinearModel:
+        """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear
+        model"; `hydrosandbox.sim.linear`): the matrices `a` and `b` over the six body velocities,
+        the roll and the pitch, with the servo angles as inputs, and the eigenvalues of `a`. It
+        calls `linearize` one time and measures the added mass of the trim. It has no memory of
+        the wake and no servo dynamics. A trim of another simulator is refused
+        (`InvalidDefinition`); a march that does not settle gives `TrimFailed`."""
+        from hydrosandbox.sim.linear import linear_model
+
+        self._check_own("linear_model", "trim", trim.made_by)
+        return linear_model(trim, self.linearize(trim))
 
     def command(self, trim: Trim) -> Command:
         """The complete `Command` of `trim` (design 19.34): each servo command has the value

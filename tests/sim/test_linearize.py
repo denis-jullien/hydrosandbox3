@@ -7,13 +7,10 @@ The tests run the GPU engine (the default) on the reference boat and on the Mini
 
 import dataclasses
 import math
-import time
-from typing import NamedTuple
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Fault, Solved, boat_craft, minipoc_craft
-from trim_craft import solve as _solve
+from trim_craft import Craft, Fault, Linear, Solved, boat_craft
 
 import hydrosandbox as hs
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
@@ -22,48 +19,6 @@ from hydrosandbox.sim.trim import TrimProblem, context_of, flow_state_of, settle
 pytestmark = pytest.mark.gpu
 
 FLAG = 1e-3  # 0.1 % of the largest entry of a row (design 19.32; no source)
-
-
-class Linear(NamedTuple):
-    solved: Solved
-    jac: hs.Jacobian
-    wall_s: float
-
-
-def _linearize(craft: Craft, solved: Solved) -> Linear:
-    start = time.perf_counter()
-    jac = craft.sim.linearize(solved.trim)
-    return Linear(solved, jac, time.perf_counter() - start)
-
-
-@pytest.fixture(scope="module")
-def boat() -> Craft:
-    return boat_craft()
-
-
-@pytest.fixture(scope="module")
-def minipoc() -> Craft:
-    return minipoc_craft()
-
-
-@pytest.fixture(scope="module")
-def boat_solved(boat: Craft) -> Solved:
-    return _solve(boat)
-
-
-@pytest.fixture(scope="module")
-def minipoc_solved(minipoc: Craft) -> Solved:
-    return _solve(minipoc)
-
-
-@pytest.fixture(scope="module")
-def boat_linear(boat: Craft, boat_solved: Solved) -> Linear:
-    return _linearize(boat, boat_solved)
-
-
-@pytest.fixture(scope="module")
-def minipoc_linear(minipoc: Craft, minipoc_solved: Solved) -> Linear:
-    return _linearize(minipoc, minipoc_solved)
 
 
 def _column(jac: hs.Jacobian, handle: hs.Handle) -> np.ndarray:

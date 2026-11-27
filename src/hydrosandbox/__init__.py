@@ -57,6 +57,7 @@ from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
 from hydrosandbox.sim.config import Config, Lattice
+from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
 from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
@@ -96,6 +97,7 @@ __all__ = [
     "Lattice",
     "LatticeMesh",
     "LiftingPart",
+    "LinearModel",
     "Loft",
     "LooksLikeDegrees",
     "Mat3",

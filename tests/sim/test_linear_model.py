@@ -1,0 +1,258 @@
+"""`sim.linear_model`: the matrices A and B of the small motions about a trim (design 19.34,
+"The linear model"; tests 8 and 9 of "Tests and bands").
+
+The tests run the GPU engine on the reference boat and on the MiniPOC (marker `gpu`). The
+Jacobian of each craft comes from the session fixtures of `conftest.py`: `linearize` runs one
+time for each craft. The model of a craft is made from that Jacobian by the function of the
+module; one test makes it through `Simulator.linear_model` and compares.
+"""
+
+import math
+import time
+from typing import Any
+
+import numpy as np
+import pytest
+from trim_craft import Craft, Linear, Solved, boat_craft
+
+import hydrosandbox as hs
+from hydrosandbox.sim import body, linear
+
+pytestmark = pytest.mark.gpu
+
+F = hs.flight
+KICK_MS = 0.05
+VERTICAL = (0, 2, 4, 7)  # surge, heave, pitch rate, pitch
+LATERAL = (1, 3, 5, 6)  # sway, roll rate, yaw rate, roll
+
+
+def cast_any(value: Any) -> Any:
+    return value
+
+
+def _expm(matrix: np.ndarray) -> np.ndarray:
+    """The matrix exponential by its series: the norm of `a dt` is small, 30 terms are enough."""
+    out, term = np.eye(len(matrix)), np.eye(len(matrix))
+    for k in range(1, 31):
+        term = term @ matrix / k
+        out = out + term
+    return out
+
+
+@pytest.fixture(scope="session")
+def boat_model(boat_linear: Linear) -> hs.LinearModel:
+    return linear.linear_model(boat_linear.solved.trim, boat_linear.jac)
+
+
+@pytest.fixture(scope="session")
+def minipoc_model(minipoc_linear: Linear) -> hs.LinearModel:
+    return linear.linear_model(minipoc_linear.solved.trim, minipoc_linear.jac)
+
+
+def _pick(name: str, request: pytest.FixtureRequest) -> tuple[Craft, hs.Trim, hs.LinearModel]:
+    craft = request.getfixturevalue(name)
+    solved = request.getfixturevalue(f"{name}_solved")
+    return craft, solved.trim, request.getfixturevalue(f"{name}_model")
+
+
+def _flight(
+    craft: Craft, trim: hs.Trim, kick: dict[hs.Quantity, float], steps: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """The times (steps,) and the differences from the trim (steps, 8) of the states of a flight
+    of `steps` steps from the trim with `kick` added, commands held, the stand-in thrust."""
+    sim = craft.sim
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    state = sim.state(trim)
+    for handle, value in kick.items():
+        state[handle] = state[handle] + value
+    ref = np.array([*trim.nu, 0.0, trim[F.pitch]])
+    times, rows = [], []
+    for _ in range(steps):
+        out = sim.advance(state, command, outside=push)
+        assert not out.health
+        times.append(out.time_s)
+        rows.append(np.array([out[h] for h in linear.STATES]) - ref)
+    return np.array(times), np.array(rows)
+
+
+def _linear_answer(model: hs.LinearModel, dt_s: float, x0: np.ndarray, steps: int) -> np.ndarray:
+    phi = _expm(np.asarray(model.a) * dt_s)
+    out, x = [], x0
+    for _ in range(steps):
+        x = phi @ x
+        out.append(x)
+    return np.array(out)
+
+
+# Test 8: the kick against the linear model
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_kick_against_the_linear_model(name: str, request: pytest.FixtureRequest) -> None:
+    craft, trim, model = _pick(name, request)
+    dt = 0.005
+    kick = np.zeros(8)
+    kick[2] = KICK_MS
+    times, march = _flight(craft, trim, {F.heave: KICK_MS}, 400)
+    answer = _linear_answer(model, dt, kick, 400)
+    assert np.allclose(times, dt * np.arange(1, 401), rtol=0, atol=1e-12)
+    late = times >= 0.5 - 1e-9
+    diff = np.abs(march - answer)
+    heave, rate, pitch = (float(diff[late, k].max()) for k in (2, 4, 7))
+    early = diff[~late, 4]
+    print(
+        f"{name}: 0.5 to 2 s: heave {heave:.5f} m/s, pitch rate {rate:.5f} rad/s, pitch "
+        f"{pitch:.5f} rad; before 0.5 s the largest pitch rate difference {early.max():.5f} "
+        f"rad/s at {times[~late][early.argmax()]:.3f} s"
+    )
+    assert heave < 0.001
+    assert rate < 0.002
+    assert pitch < 0.0006
+
+
+# Test 9: the roll growth
+
+
+def test_the_roll_growth_against_the_linear_model(
+    boat: Craft, boat_solved: Solved, boat_model: hs.LinearModel
+) -> None:
+    times, march = _flight(boat, boat_solved.trim, {F.roll_rate: 1e-4}, 1200)
+    size = np.abs(march[:, 6])
+    window = (size >= 1e-4) & (size <= 1e-2)
+    if size.max() > 1e-2:
+        window[np.argmax(size > 1e-2) :] = False
+    assert window.sum() >= 10, f"the roll has {window.sum()} samples between 1e-4 and 1e-2 rad"
+    slope = float(np.polyfit(times[window], np.log(size[window]), 1)[0])
+    largest = float(np.max(np.asarray(boat_model.eigenvalues).real))
+    print(
+        f"roll growth {slope:.4f} 1/s against the eigenvalue {largest:.4f} 1/s "
+        f"(ratio {slope / largest:.4f}); fit window {times[window][0]:.3f} to "
+        f"{times[window][-1]:.3f} s, {int(window.sum())} samples; roll at 6 s {size[-1]:.5f} rad"
+    )
+    assert abs(slope - largest) < 0.1 * largest
+
+
+# The two planes
+
+
+def test_the_two_planes_do_not_couple(boat_model: hs.LinearModel) -> None:
+    a = np.asarray(boat_model.a)
+    cross = np.concatenate(
+        (a[np.ix_(VERTICAL, LATERAL)].ravel(), a[np.ix_(LATERAL, VERTICAL)].ravel())
+    )
+    ratio = float(np.abs(cross).max() / np.abs(a).max())
+    blocks = np.concatenate(
+        (
+            np.linalg.eigvals(a[np.ix_(VERTICAL, VERTICAL)]),
+            np.linalg.eigvals(a[np.ix_(LATERAL, LATERAL)]),
+        )
+    )
+    both = np.sort_complex(np.asarray(boat_model.eigenvalues))
+    gap = float(np.abs(np.sort_complex(blocks.astype(np.complex128)) - both).max())
+    print(f"coupling entry over the largest entry {ratio:.3g}; eigenvalue gap {gap:.3g} 1/s")
+    assert ratio < 1e-3
+    assert gap < 1e-6
+
+
+# The kinematic rows and the command columns
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_kinematic_rows_and_the_command_columns(
+    name: str, request: pytest.FixtureRequest
+) -> None:
+    craft, trim, model = _pick(name, request)
+    jac = request.getfixturevalue(f"{name}_linear").jac
+    a, b = np.asarray(model.a), np.asarray(model.b)
+    expected = np.zeros((2, 8))
+    expected[0, 3], expected[0, 5], expected[1, 4] = 1.0, math.tan(trim[F.pitch]), 1.0
+    assert np.array_equal(a[6:], expected)
+    assert np.all(b[6:] == 0.0)
+    mass = body.mass_matrix(craft.vessel, trim.angles)
+    left = np.linalg.inv(mass + craft.sim.state(trim).mass_added.matrix)
+    columns = np.asarray(jac.matrix)[:, 8:]
+    assert np.abs(b[:6] - left @ columns).max() < 1e-12 * np.abs(left @ columns).max()
+    # The velocity block, with the derivative of C(nu) nu taken by hand (step 1e-3).
+    nu = np.asarray(trim.nu)
+    d = np.zeros((6, 6))
+    for j in range(6):
+        step = np.zeros(6)
+        step[j] = 1e-3
+        d[:, j] = (
+            body.rotating_axes_term(mass @ (nu + step), nu + step)
+            - body.rotating_axes_term(mass @ (nu - step), nu - step)
+        ) / 2e-3
+    block = left @ (np.asarray(jac.matrix)[:, :6] - d)
+    assert np.abs(a[:6, :6] - block).max() < 1e-9 * np.abs(block).max()
+    attitude = left @ np.asarray(jac.matrix)[:, 6:8]
+    assert np.abs(a[:6, 6:] - attitude).max() < 1e-12 * np.abs(attitude).max()
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_inputs_and_the_handles(name: str, request: pytest.FixtureRequest) -> None:
+    craft, _, model = _pick(name, request)
+    servos = [
+        part
+        for part in (craft.vessel.part(n) for n in craft.vessel.part_names())
+        if isinstance(part, hs.Servo)
+    ]
+    by_command = {s.command: s.angle for s in servos}
+    expected = tuple(by_command[c] for c in craft.vessel.controls() if c in by_command)
+    assert len(expected) == len(servos)
+    assert model.inputs == expected
+    assert model.states == (
+        F.surge, F.sway, F.heave, F.roll_rate, F.pitch_rate, F.yaw_rate, F.roll, F.pitch,
+    )
+    a, b = np.asarray(model.a), np.asarray(model.b)
+    assert a.shape == (8, 8) and b.shape == (8, len(model.inputs))
+    assert not a.flags.writeable and not b.flags.writeable
+    assert not np.asarray(model.eigenvalues).flags.writeable
+    assert model.a_of(F.heave, F.pitch_rate) == a[2, 4]
+    assert model.b_of(F.pitch_rate, model.inputs[0]) == b[4, 0]
+    with pytest.raises(hs.UnknownKeys) as error:
+        model.a_of(F.heave, F.speed)
+    assert str(F.speed) in str(error.value)
+    with pytest.raises(hs.UnknownKeys) as error:
+        model.b_of(F.heave, cast_any(F.pitch))
+    assert str(F.pitch) in str(error.value)
+    assert np.allclose(
+        np.sort_complex(np.asarray(model.eigenvalues, dtype=np.complex128)),
+        np.sort_complex(np.linalg.eigvals(a).astype(np.complex128)),
+    )
+
+
+def test_the_eigenvalues_of_the_design_table(
+    boat_model: hs.LinearModel, minipoc_model: hs.LinearModel
+) -> None:
+    boat_eig = np.sort_complex(np.asarray(boat_model.eigenvalues, dtype=np.complex128))
+    poc = np.asarray(minipoc_model.eigenvalues)
+    print("boat", np.round(boat_eig, 4))
+    print("minipoc", np.round(np.sort_complex(poc.astype(np.complex128)), 4))
+    real = sorted(float(e.real) for e in boat_eig)
+    table = [-20.83, -19.47, -8.42, -8.18, -3.61, -0.0032, -0.0032, 1.460]
+    assert np.allclose(real, sorted(table), atol=0.006)
+    assert abs(float(poc.real.max()) - 0.666) < 0.006
+    slow = poc[np.argmin(np.abs(np.abs(poc.imag) - 0.543))]
+    assert abs(slow.real + 0.030) < 0.002 and abs(abs(slow.imag) - 0.543) < 0.002
+
+
+def test_the_public_call_gives_the_same_model(
+    boat: Craft, boat_solved: Solved, boat_model: hs.LinearModel
+) -> None:
+    start = time.perf_counter()
+    model = boat.sim.linear_model(boat_solved.trim)
+    print(f"linear_model of the boat: {time.perf_counter() - start:.1f} s")
+    assert np.allclose(model.a, boat_model.a, rtol=1e-9, atol=1e-9)
+    assert np.allclose(model.b, boat_model.b, rtol=1e-9, atol=1e-9)
+    assert model.inputs == boat_model.inputs
+    assert dict(model.made_by) == dict(boat_solved.trim.made_by)
+
+
+def test_a_trim_of_another_simulator_is_refused(boat: Craft, boat_solved: Solved) -> None:
+    narrow = hs.reference_boat()
+    object.__setattr__(narrow.parts.rake, "limits_rad", (-0.005, 0.005))
+    other = boat_craft(narrow).sim
+    assert other.id != boat.sim.id
+    with pytest.raises(hs.InvalidDefinition) as error:
+        other.linear_model(boat_solved.trim)
+    assert boat.sim.id in str(error.value) and other.id in str(error.value)
