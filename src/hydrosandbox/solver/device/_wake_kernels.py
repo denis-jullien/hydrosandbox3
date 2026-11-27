@@ -155,10 +155,11 @@ def cut_fraction(
     `step.cut_fraction`), into `fraction[0]`; 1.0 when `live[0]` is 0. For each strip and side
     (side 0: corners 0 and 3; side 1: corners 1 and 2), `p` is the leading node and `q` the aft
     node, each minus the trailing-edge node, `d = q - p`. The value is 1 when `|q| <= L`, 0
-    when `|p| > L`, else the root of `|p + t d| = L` in the form with no cancellation (0 when
-    the denominator is not above 0), limited to [0, 1]. `t` is the largest value over the
-    strips and the two sides. The place of the cut inside a row, the nearest line and the one
-    fraction have no source."""
+    when `|p| > L`, else the root of `|p + t d| = L` in the form with no cancellation for
+    `b >= 0` (`b = 2 p . d`; with `b < 0` and `c = |p|^2 - L^2` near 0 the denominator cancels,
+    and at `c = 0` the result is 0), limited to [0, 1]; 0 when the denominator is not above 0.
+    `t` is the largest value over the strips and the two sides. The place of the cut inside a
+    row, the nearest line and the one fraction have no source."""
     strips = te_nodes.shape[0]
     count = live[0]
     best = float(1.0)  # noqa: UP018  (Warp: a dynamic variable)
@@ -196,7 +197,8 @@ def cut_row(
     """One thread for each strip (`strips`: S): the cut of the last live row (design 19.33,
     `step.cut_last_row`). When `live[0] >= 1` and `fraction[0] < 1.0`, the aft corners 3 and 2
     of ring `(live[0] - 1) * S + s` become `c0 + t * (c3 - c0)` and `c1 + t * (c2 - c1)`, with
-    one `t` for the row. Else there is no write, so the row keeps its bits."""
+    one `t` for the row. Else there is no write, so the row keeps its bits. The one fraction
+    for the row has no source."""
     s = wp.tid()
     count = live[0]
     t = fraction[0]

@@ -145,8 +145,8 @@ part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two
 
 A flow step on the GPU (RTX 5060 Ti; the ring wake, no particle wake, no image; p50 of 200
 steps, record item 15e) takes 1.41 ms for the boat (surge 6, sway 0.5, heave 0.2 m/s) and
-2.38 ms for the MiniPOC (8 m/s at 2 deg) with `free_wake_m=None`, 1.98 ms and 3.90 ms with the
-default free wake, and 3.77 ms and 11.26 ms with `math.inf` (the free wake, below). Record item
+2.36 ms for the MiniPOC (8 m/s at 2 deg) with `free_wake_m=None`, 1.97 ms and 3.87 ms with the
+default free wake, and 3.76 ms and 11.09 ms with `math.inf` (the free wake, below). Record item
 14e gives the time of each phase with `free_wake_m=None`. This is the time of the real-time
 engine, with no pass value: the 4 ms of design 19.1 is for the step with the particle wake and
 the image.
@@ -276,9 +276,9 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   MiniPOC and the kitefoil (one boat march with joints in motion, a yaw rate and a pitch rate):
   the largest run error is 2.5e-6 (force) and 1.2e-5 (moment); it is that of the march with a
   stop, with rule 9 (the limits below).
-- A flow step on the GPU (above): with the default the MiniPOC step is 3.90 ms, under the 4 ms
-  budget of design 19.1 by a thin margin; with `math.inf` it is 11.26 ms. The GPU was shared
-  for that record: `nvidia-smi` gave a utilization of 72 % before the times and 99 % after
+- A flow step on the GPU (above): with the default the MiniPOC step is 3.87 ms, under the 4 ms
+  budget of design 19.1 by a thin margin; with `math.inf` it is 11.09 ms. The GPU was shared
+  for that record: `nvidia-smi` gave a utilization of 72 % before the times and 92 % after
   them (record item 15e). Two records on an idle GPU (0 %, the same method, 3 runs of 200
   steps). Tree 0f937ee, before the rule 9 kernel: the MiniPOC p50 with the default is 3.815,
   3.821 and 3.807 ms (p90 3.85 to 3.86), and the boat 1.929, 1.945 and 1.937 ms. Tree 5c4b2f1,
@@ -339,6 +339,15 @@ The limits of the free wake:
   (period about 0.24 m/s, dips at 6.03 and 6.27 m/s). It is a ripple of the free limit weight
   (design 19.31, amendment 2). With `free_wake_m=None` the loads are smooth to 0.0003 N. It waits
   for a decision of Denis.
+- With a far end of the wake that is free (`free_wake_m=math.inf`; a `free_wake_m` length that
+  reaches the end of the wake; or the default with a `wake_length_m` shorter than the distance
+  to the aftmost trailing edge), a march at one constant speed is not steady at some speeds:
+  the total vertical force of the boat changes by up to 0.13 N from one step to the next
+  (6.03 m/s with `math.inf`; 0.089 N at 6.19 m/s; 0.0002 N at 6.06 and 6.21 m/s). The default
+  with the default wake length is steady (0.0002 N). The fault is older than the exact wake cut
+  (at commit 06fb60b: 0.102 N at 6.19 m/s); the cut moves it to other speeds. It waits for a
+  decision of Denis (design 19.33, results; the test
+  `test_the_free_far_end_is_smooth_in_the_speed` is a strict expected failure).
 - A point 1e-8 m from the end of a patch edge with no core gets a very large velocity (75,520 m/s
   on the device where the reference gives 0; ruling R6). Only corners with equal bits are safe
   there; the engine copies the patch corners into row 0 of the wake bit for bit.
@@ -577,9 +586,10 @@ What stage 2a is and is not:
   (160 rings) on the reference with `free_wake_m=None` takes about 0.15 s (a march of 100 steps
   with a sway of 0.5 m/s: 145.9 ms a step, the best of two runs, not in the record, the probe
   `~/claude-scratch/2026-11-23/junction-wake-sdd/task6/boat_step.py`; 141 ms in design 19.18);
-  a step of the MiniPOC (216 rings) takes 146.3 ms and of the kitefoil 85.3 ms (record item 6,
-  `free_wake_m=None`, one worker, load average 3.5 at the start; a step time is a state of the
-  machine: design 19.20). With the default free wake a step of the reference boat takes more
+  a step of the MiniPOC (216 rings) takes 610.1 ms and of the kitefoil 340.3 ms (record item 6,
+  `free_wake_m=None`, a record run with 12 workers, load average 2.1 at the start; a step time
+  is a state of the machine: design 19.20; one worker gave 146.3 ms and 85.3 ms at the record
+  of before the exact wake cut, load average 3.5). With the default free wake a step of the reference boat takes more
   than twice as long: one measure, not in the record, a march of 120 steps with a sway of 0.5
   m/s, 380 ms a step against 163 ms with None (load average 1.0 at the start; the probe
   `~/claude-scratch/2026-11-26/free-wake-review/probe_reftime.py`).
@@ -793,8 +803,10 @@ What stage 2a is and is not:
 ## Validation
 
 `pixi run test-validation` (about 40 to 45 min: 150 passed and 2 xfailed
-in 39 min 17 s at the head of the exact wake cut, design 19.33 (the three tests added after it
-are one strict expected failure and two passing tests); 45 min 19 s with 3 xfailed
+in 39 min 17 s at the head of the exact wake cut, design 19.33 (the tests added after that run
+and run alone are the three of fix round 2 (one strict expected failure and two passing tests)
+and the far end test with its guard twin (one strict expected failure and one passing test);
+the count is not made again); 45 min 19 s with 3 xfailed
 at the head of amendment 2 of design 19.31) computes each reference result in the
 session (`--oracle live`; it does not read the store of the default suite). It runs the eight
 slow marches of the reference (marker `reference_slow`; the eighth is the rake sweep of C1,
@@ -832,7 +844,11 @@ the count of live wake rows. The exact wake cut (design 19.33) removes it: C2 is
 same sweep with `free_wake_m=None` (the wake cut alone) gives 0.00033 N and 0.00011 N m and is
 a plain test too. A second range, 5.90 to 6.15 m/s with the default, gives 0.00338 N and
 0.00302 N m: it is a strict expected failure ("waits for Denis", a guard twin at 3 times the
-values); the cause is the ripple of the free limit weight (the limits of the free wake, below).
+values); the cause is the ripple of the free limit weight (the limits of the free wake, above).
+The same sweep with `free_wake_m=math.inf` gives 0.00662 N and 0.00282 N m: it is a strict
+expected failure too (`test_the_free_far_end_is_smooth_in_the_speed`, "waits for Denis", a guard
+twin at 3 times the values); the cause is the free move of the cut row (the limits of the free
+wake, above).
 The bands of 19.7 and 19.11 run with the default free wake
 (design 19.31, test 7): their wings march with each trailing-edge node at one body x, so no
 node is free and their values do not change (measured: no free node in any band march; the
@@ -981,7 +997,8 @@ on a cambered foil, see the limits), and the force check of each case of 12a, 12
 `pixi run validate-2a --record` makes it again from runs (not in the record, design 19.24: item
 13 alone takes 61 minutes with 12 processes, its 40 marches are the longest cases, a march of the
 64/32 x 8 T takes about 47 minutes under that load; the other items take 48 minutes with 8
-processes; the step times of item 6 come from `--items craft --workers 1`); `pixi run -e
+processes; the step times of item 6 in the record at head are those of the whole run with 12
+workers, and `--items craft --workers 1` gives them with one worker); `pixi run -e
 crosscheck crosscheck-ptera` makes the cross-check (4 minutes; a development-only pixi
 environment with Ptera Software).
 

@@ -189,3 +189,42 @@ def test_the_second_range_distances_stay_near_their_measured_values():
     assert np.isfinite(force) and np.isfinite(moment)
     assert force <= SECOND_GUARD_FACTOR * SECOND_FZ_N, force
     assert moment <= SECOND_GUARD_FACTOR * SECOND_MY_NM, moment
+
+
+FAR_FZ_N, FAR_MY_NM = 0.00662, 0.00282
+"""The measured distances (N, N m) of the sweep 6.00 to 6.25 m/s with `free_wake_m=math.inf`
+from the cubic, on the GPU engine."""
+FAR_GUARD_FACTOR = 3.0
+"""The guard of the passing twin: each distance is at most this factor times its measured value.
+No source; a guard against a silent change, not a band of the design."""
+FAR_REASON = (
+    "waits for Denis (design 19.33, results): band 0.002 N and 0.002 N m not met: "
+    f"{FAR_FZ_N} N and {FAR_MY_NM} N m from the cubic on 6.00 to 6.25 m/s with "
+    "free_wake_m=math.inf. Cause: the free move of the cut row (its core radii go as t * len, "
+    "its node distances as t * len, so the node velocity goes as 1 / (t * len)); a march at one "
+    "constant speed is not steady at some speeds"
+)
+
+
+@functools.cache
+def far_distances() -> tuple[float, float]:
+    """The distances of the sweep with a free far end from the cubic (one sweep for two tests)."""
+    return distance_from_fit(SPEEDS_MS, speed_sweep(math.inf), 3)
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAR_REASON)
+def test_the_free_far_end_is_smooth_in_the_speed():
+    # The sweep of C2 with `free_wake_m=math.inf`: within 0.002 N and 0.002 N m of the cubic.
+    force, moment = far_distances()
+    print(f"free far end: off the cubic Fz {force:.5f} N, My {moment:.5f} N m")
+    assert force <= 0.002, force
+    assert moment <= 0.002, moment
+
+
+def test_the_free_far_end_distances_stay_near_their_measured_values():
+    # The passing twin of the strict expected failure above (`FAR_REASON`): a guard on the
+    # known state against a silent change, not a band of the design.
+    force, moment = far_distances()
+    assert np.isfinite(force) and np.isfinite(moment)
+    assert force <= FAR_GUARD_FACTOR * FAR_FZ_N, force
+    assert moment <= FAR_GUARD_FACTOR * FAR_MY_NM, moment

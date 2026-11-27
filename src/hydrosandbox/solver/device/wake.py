@@ -154,7 +154,7 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
        `out.flags[1]` is 1 when the cut leaves no row.
     3. The cut of the last live row at `wake_length_m` (design 19.33): one fraction `t` for the
        row into `scratch.fraction`, then the aft corners of the row become `lead + t * (aft -
-       lead)` when `t < 1`.
+       lead)` when `t < 1`. The nearest line and the one fraction for the row have no source.
     4. The core radii of the live rows (`kernels.march_wake_core`, `wake_core`: `delta_v`, 0
        gives no core); zeros in the rows that are not live.
 

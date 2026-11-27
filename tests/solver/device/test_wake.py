@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import warp as wp
 
+import hydrosandbox as hs
 from hydrosandbox.solver.device import wake as device_wake
 from hydrosandbox.solver.device.arrays import device_layout, floats, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND, band_error
@@ -415,3 +416,44 @@ def test_the_device_cut_with_each_node_free_stays_in_range(gpu):
     reference = march(lay, MarchInput(arrays.nu, arrays.angles, None), settings)
     force = np.abs(device[-1, :, :3] - reference.part_wrench[-1, :, :3]).max()
     assert force / force_magnitude(reference) <= RUN_BAND
+
+
+FL = hs.flight
+STOP_REVERSE_MOTION = {
+    FL.surge: hs.Samples((0.0, 0.15, 0.155, 0.185, 0.19, 0.21, 0.215, 0.3),
+                      (6.0, 6.0, 0.0, 0.0, -2.0, -2.0, 6.0, 6.0)),
+    FL.heave: 0.2}
+"""Forward at 6 m/s for 30 steps, a stop for steps 31 to 37, a reverse at -2 m/s for steps 38
+to 42, then forward again (the case of the final review of plan 2026-11-26-exact-wake-cut)."""
+STOP_REVERSE_STOP_STEP = 30
+"""The steps before the stop (counted from 0)."""
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("free_wake_m", [None, 0.0, math.inf])
+def test_a_stop_and_a_reverse_on_a_cut_wake_keep_the_two_engines_in_the_run_band(gpu, free_wake_m):
+    run = Run("boat", 60, STOP_REVERSE_MOTION, wake_length_m=0.5, free_wake_m=free_wake_m)
+    arrays = march_arrays(run)
+    settings = settings_of(run)
+    engine = engine_of("boat", settings)
+    state = engine.new_state()
+    fractions, wrenches = [], []
+    for n in range(run.steps):
+        out = engine.march(arrays.nu[n:n + 1], arrays.angles[n:n + 1], None,
+                           arrays.shift[n:n + 1], state=state)
+        assert len(out.part_wrench) == 1
+        wrenches.append(out.part_wrench[0])
+        fractions.append(float(engine._scratch.fraction.numpy()[0]))
+    assert all(0.0 <= t <= 1.0 for t in fractions)
+    # The wake is cut before the stop.
+    assert min(fractions[:STOP_REVERSE_STOP_STEP]) < 1.0, fractions
+    device = np.asarray(wrenches)
+    assert np.all(np.isfinite(device))
+    _, _, lay, _ = craft("boat")
+    reference = march(lay, MarchInput(arrays.nu, arrays.angles, None), settings)
+    assert np.all(np.isfinite(reference.part_wrench))
+    error = (np.abs(device[:, :, :3] - reference.part_wrench[:, :, :3]).max(axis=(1, 2))
+             / force_magnitude(reference))
+    print(f"stop and reverse, free_wake_m {free_wake_m}: largest run error {error.max():.2e} "
+          f"at step {int(error.argmax())}")
+    assert error.max() <= RUN_BAND, error.max()

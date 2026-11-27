@@ -169,7 +169,8 @@ class FlowSettings:
     - `wake_length_m`: a wake row is dropped when all its leading points are farther than
       `wake_length_m` from their trailing-edge nodes; the rows behind it are dropped too. Then
       the last live row is cut: the wake ends at `wake_length_m` on its nearest line
-      (`cut_last_row`, design 19.33).
+      (`cut_last_row`, design 19.33; the nearest line and the one fraction for the row have
+      no source).
     - `density_kgm3`: the density of the water.
     - `wake_core`: `delta_v` of `walree1999` §5.2, the core diameter of a wake segment over the
       size of its wake element (design 19.15; `kernels.march_wake_core`), the core of the patch
@@ -489,7 +490,10 @@ def cut_fraction(
     For strip `s` and side `g` (side 0: corners 0 and 3; side 1: corners 1 and 2): `p` is the
     leading node minus `te_nodes[s, g]`, `q` the aft node minus it, `d = q - p`, `L =
     wake_length_m`. The fraction `f(s, g)` is 1 when `|q| <= L`, 0 when `|p| > L`, else the
-    root in [0, 1] of `|p + f d| = L`, in the form with no cancellation. `t` is the largest
+    root in [0, 1] of `|p + f d| = L`, in the form with no cancellation for `b >= 0` (`b = 2 p
+    . d`). With `b < 0` and `c = |p|^2 - L^2` near 0 (a last row that points to its
+    trailing-edge node, a wake of about one row after a reverse) the denominator cancels, and at
+    `c = 0` the result is 0. `t` is the largest
     `f(s, g)`: the line that is nearest to its trailing edge gives it. The place of the cut
     inside a row, the nearest line and the one fraction for the row have no source. The cut of
     the wake at a distance is of design 9.3 (`alvarez2024a` §IV.A) and `shaler2023` §2.1."""
@@ -516,7 +520,8 @@ def cut_last_row(
     With `t = cut_fraction(...)`: when K is 0 or `t` is 1, the result is `wake_rows` itself.
     Else it is a new array: each aft corner (2 and 3) of row K - 1 is `lead + t * (aft -
     lead)`, with one `t` for the row. So two lines with equal bits keep equal bits. Each other
-    row keeps its bits. The wake then ends at `wake_length_m` on its nearest line."""
+    row keeps its bits. The wake then ends at `wake_length_m` on its nearest line (the nearest
+    line and the one fraction for the row have no source)."""
     if len(wake_rows) == 0:
         return wake_rows
     fraction = cut_fraction(wake_rows[-1], te_nodes, wake_length_m)
