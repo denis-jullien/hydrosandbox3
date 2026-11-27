@@ -95,7 +95,7 @@ class Fault:
     def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
         self._count += 1
         if self._count == self._at:
-            return EngineStep(None, ("the engine had a fault: a test line",))
+            return EngineStep(None, None, ("the engine had a fault: a test line",))
         return self._engine.step(state, nu, angles)  # type: ignore[no-any-return]
 
 

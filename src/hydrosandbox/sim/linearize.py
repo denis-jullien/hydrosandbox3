@@ -80,6 +80,15 @@ ATTITUDES: Final = (flight.roll, flight.pitch)
 """The columns of closed form."""
 
 
+def velocity_steps(nu: NDArray[np.float64], span_m: float) -> NDArray[np.float64]:
+    """The step `h` of each body velocity (6,): `U tan(0.1 deg)` for a linear velocity, that value
+    over `span_m` for a rate. `U` is the size of the linear velocity of `nu`. The numbers have no
+    source (design 19.32). The inertia measurement of the flight uses the same steps (design
+    19.34)."""
+    step = float(np.linalg.norm(nu[:3])) * math.tan(math.radians(STEP_DEG))
+    return np.array([step] * 3 + [step / span_m] * 3)
+
+
 @dataclass(frozen=True, eq=False)
 class Jacobian:
     """The derivative of the six rows at a trim (design 19.32).
@@ -189,11 +198,10 @@ def linearize(trim: Trim) -> Jacobian:
     engine = context.engine
     servos = _commands(context.vessel)
     angle_step = math.radians(STEP_DEG)
-    velocity_step = float(np.linalg.norm(trim.nu[:3])) * math.tan(angle_step)
+    steps = velocity_steps(trim.nu, context.span_m)
     # (the column, the index of its place in `nu` or None, the step h)
     flow: list[tuple[Handle, int | None, float]] = [
-        (column, place, velocity_step if place < 3 else velocity_step / context.span_m)
-        for place, column in enumerate(VELOCITIES)
+        (column, place, float(steps[place])) for place, column in enumerate(VELOCITIES)
     ]
     flow += [(servo.command, None, angle_step) for servo in servos]
     columns = (*VELOCITIES, *ATTITUDES, *(servo.command for servo in servos))

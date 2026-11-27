@@ -68,9 +68,10 @@ def _nu(surge: float = SPEED_MS) -> np.ndarray:
     return np.array([surge, 0.0, 0.0, 0.0, 0.0, 0.0])
 
 
-def _run(case: Case, steps: int, state: Any = None, surge: float = SPEED_MS
-         ) -> tuple[Any, list[bytes]]:
-    """`steps` seam steps from `state` (None: a new state); the bytes of each wrench."""
+def _run(case: Case, steps: int, state: Any = None, surge: float = SPEED_MS,
+         strips: list[bytes] | None = None) -> tuple[Any, list[bytes]]:
+    """`steps` seam steps from `state` (None: a new state); the bytes of each wrench. The bytes
+    of the strip forces of each step go to `strips` when it is given."""
     engine = _engine(case)
     state = engine.new_state() if state is None else state
     angles: Mapping[Signal, float] = {case.angle: ANGLE_RAD}
@@ -79,6 +80,9 @@ def _run(case: Case, steps: int, state: Any = None, surge: float = SPEED_MS
         step = engine.step(state, _nu(surge), angles)
         assert isinstance(step, EngineStep) and step.part_wrench is not None
         out.append(step.part_wrench.tobytes())
+        if strips is not None:
+            assert step.strip_force_n is not None
+            strips.append(np.ascontiguousarray(step.strip_force_n, dtype=np.float64).tobytes())
     return state, out
 
 
@@ -91,6 +95,54 @@ def _prescribed_bytes(case: Case) -> list[bytes]:
     loads = run._part_loads  # pyright: ignore[reportPrivateUsage]
     wrench = np.stack([loads[name].wrench_body for name in case.sim.layout.part_names], axis=1)
     return [np.ascontiguousarray(row, dtype=np.float64).tobytes() for row in wrench]
+
+
+def _prescribed_strip_bytes(case: Case, steps: int) -> list[bytes]:
+    """The bytes of the strip forces (S, 3) of each step of the prescribed march, in the order of
+    the lattice."""
+    run = case.sim.prescribed(hs.Prescribed(
+        {hs.flight.surge: SPEED_MS}, {case.angle: ANGLE_RAD}, duration_s=(steps - 1) * case.dt_s
+    ))
+    loads = run._part_loads  # pyright: ignore[reportPrivateUsage]
+    lay = case.sim.layout
+    out = []
+    for n in range(steps):
+        whole = np.zeros((len(lay.strip_part), 3))
+        for index, name in enumerate(lay.part_names):
+            whole[lay.strip_part == index] = loads[name].strip_force_n[n]
+        out.append(whole.tobytes())
+    return out
+
+
+@pytest.mark.parametrize("name", ENGINES)
+def test_the_seam_gives_the_strip_forces(name: str, request: pytest.FixtureRequest) -> None:
+    if "warp" in name:
+        request.getfixturevalue("gpu")
+    case = _case(name)
+    strips: list[bytes] = []
+    _run(case, 10, strips=strips)
+    assert len(strips) == 10 and strips[0] != strips[9]
+    assert strips == _prescribed_strip_bytes(case, 10)
+
+
+@pytest.mark.reference_slow
+def test_the_seam_gives_the_strip_forces_of_the_reference_boat() -> None:
+    case = _boat("reference")
+    strips: list[bytes] = []
+    _run(case, 10, strips=strips)
+    assert strips == _prescribed_strip_bytes(case, 10)
+
+
+@pytest.mark.parametrize("name", ENGINES)
+def test_a_step_with_a_fault_gives_no_strip_forces(name: str, request: pytest.FixtureRequest
+                                                   ) -> None:
+    if "warp" in name:
+        request.getfixturevalue("gpu")
+    case = _case(name)
+    state, _ = _run(case, 3)
+    bad = _engine(case).step(state, np.array([SPEED_MS, np.nan, 0.0, 0.0, 0.0, 0.0]),
+                             {case.angle: ANGLE_RAD})
+    assert bad.part_wrench is None and bad.strip_force_n is None
 
 
 @pytest.mark.parametrize("name", ENGINES)

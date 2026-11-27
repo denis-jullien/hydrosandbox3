@@ -160,11 +160,24 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None) -> TrimProblem`
   - `def linearize(self, trim: Trim) -> Jacobian`
   - `def command(self, trim: Trim) -> Command`
+  - `def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State`
+  - `def measure_inertia(self, state: State) -> None`
+  - `def thrust_of(self, trim: Trim) -> dict[Quantity, float]`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
+- `class State(*, context: TrimContext, wired: frozenset[Signal], made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64])`
+  - `property time_s: float`
+  - `property steps: int`
+  - `property position_m: NDArray[np.float64]`
+  - `property attitude: NDArray[np.float64]`
+  - `property held: tuple[Quantity, ...]`
+  - `property step_inertia: WrenchMatrix`
+  - `property mass_added: WrenchMatrix`
+  - `property faulted: bool`
+  - `def copy(self) -> State`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
 - `class Strut(name: str, sections: tuple[Section, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
@@ -211,6 +224,8 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def rigid_body(self) -> RigidBody`
   - `def part(self, name: str) -> Part`
   - `def resolve(self, text: str) -> Handle`
+- `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
+  - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`
 - `def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: Literal['warp', 'reference'] = 'warp', device: str | None = None) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`

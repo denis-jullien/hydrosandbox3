@@ -55,6 +55,7 @@ from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import compare, from_document, identity, to_document
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
+from hydrosandbox.sim.advance import State, WrenchMatrix
 from hydrosandbox.sim.config import Config, Lattice
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -125,6 +126,7 @@ __all__ = [
     "Sine",
     "SineGust",
     "SourceFile",
+    "State",
     "Step",
     "Strut",
     "Trim",
@@ -134,6 +136,7 @@ __all__ = [
     "UnknownKeys",
     "Vec3",
     "Vessel",
+    "WrenchMatrix",
     "__version__",
     "build",
     "cad",

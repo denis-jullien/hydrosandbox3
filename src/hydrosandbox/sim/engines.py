@@ -60,10 +60,13 @@ class EngineStep(NamedTuple):
 
     - `part_wrench`: (parts, 6), N and N m about the body origin, in body axes. None when the
       step has a fault: the state then keeps its values.
+    - `strip_force_n`: (S, 3), N, the strip forces of the step in the order of the lattice. None
+      when the step has a fault.
     - `health`: the lines of the step. They have no step number: the caller counts its steps.
     """
 
     part_wrench: NDArray[np.float64] | None
+    strip_force_n: NDArray[np.float64] | None
     health: tuple[str, ...]
 
 
@@ -172,8 +175,12 @@ class ReferenceEngine:
         wrench."""
         out = step(self._layout, self._settings, state, StepInput(nu, angles, None))
         if isinstance(out, StepFault):
-            return EngineStep(None, out.health)
-        return EngineStep(np.array(out.loads.part_wrench, dtype=np.float64), out.health)
+            return EngineStep(None, None, out.health)
+        return EngineStep(
+            np.array(out.loads.part_wrench, dtype=np.float64),
+            np.array(out.loads.strip_force_n, dtype=np.float64),
+            out.health,
+        )
 
     def copy_state(self, state: FlowState) -> FlowState:
         """A copy of `state`. A later step of one state does not change the other
@@ -267,8 +274,8 @@ class WarpEngine:
 
         out = self._engine.step(state, nu, angles)
         if isinstance(out, DeviceStepFault):
-            return EngineStep(None, out.health)
-        return EngineStep(out.part_wrench, out.health)
+            return EngineStep(None, None, out.health)
+        return EngineStep(out.part_wrench, out.strip_force_n, out.health)
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other

@@ -66,7 +66,7 @@ is its fp32 twin, within the bands of design 19.27.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -97,6 +97,7 @@ from hydrosandbox.solver.reference.wake import StepWake
 from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
+    from hydrosandbox.sim.advance import State
     from hydrosandbox.sim.engines import EngineRun, ReferenceEngine, WarpEngine
     from hydrosandbox.sim.linearize import Jacobian
     from hydrosandbox.sim.trim import Motion, Trim, TrimProblem
@@ -518,7 +519,7 @@ class Simulator:
         identities). A march that does not settle, or a step with a fault, gives `TrimFailed`."""
         from hydrosandbox.sim.linearize import linearize
 
-        self._check_own_trim("linearize", trim)
+        self._check_own("linearize", "trim", trim.made_by)
         return linearize(trim)
 
     def command(self, trim: Trim) -> Command:
@@ -526,7 +527,7 @@ class Simulator:
         that the trim gives to its servo (a tied command has the value of its target), and each
         shaft command has its pinned value or 0. A trim of another simulator is refused
         (`InvalidDefinition`, as `linearize`)."""
-        self._check_own_trim("command", trim)
+        self._check_own("command", "trim", trim.made_by)
         values: dict[Control, float] = {}
         for name in self._vessel.part_names():
             part = self._vessel.part(name)
@@ -538,13 +539,44 @@ class Simulator:
             {c: values[c] for c in self._vessel.controls()}, self._trim_made_by()
         )
 
-    def _check_own_trim(self, caller: str, trim: Trim) -> None:
-        """Refuse a trim of another simulator."""
-        if trim.made_by["simulator"] != self._id:
+    def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State:
+        """The `State` of a flight that starts at `trim` (design 19.34): the body at the origin of
+        NED, roll 0, the pitch of the trim, yaw 0; `nu` and the servo angles of the trim; the
+        shaft speeds 0; a copy of the settled flow state of the trim; `K` and `Ma` measured (24
+        flow steps). `held` gives body velocities to hold (`flight.surge` ... `flight.yaw_rate`;
+        the order does not matter and a quantity given two times is taken one time); any other
+        handle gives `UnknownKeys`. A trim of another simulator is refused (`InvalidDefinition`,
+        naming the two identities)."""
+        from hydrosandbox.sim.advance import make_state
+
+        self._check_own("state", "trim", trim.made_by)
+        return make_state(trim, held)
+
+    def measure_inertia(self, state: State) -> None:
+        """`K` and `Ma` again, from the present `nu`, servo angles and flow state of `state`
+        (design 19.34, "The inertia of one step"). The state changes only in the two matrices. A
+        state of another simulator, or a faulted state, is refused (`InvalidDefinition`)."""
+        from hydrosandbox.sim.advance import measure_inertia
+
+        self._check_own("measure_inertia", "state", state.made_by)
+        measure_inertia(state)
+
+    def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
+        """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
+        `{hs.rows.force_x: trim.thrust_needed_n}` (design 19.34, "The force from outside"). A
+        trim of another simulator is refused (`InvalidDefinition`)."""
+        from hydrosandbox.sim.trim import rows
+
+        self._check_own("thrust_of", "trim", trim.made_by)
+        return {rows.force_x: trim.thrust_needed_n}
+
+    def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
+        """Refuse a `what` ("trim" or "state") of another simulator."""
+        if made_by["simulator"] != self._id:
             raise InvalidDefinition(
-                f"{caller}: this trim was made by simulator {trim.made_by['simulator']}, not by "
-                f"simulator {self._id}; solve the trim again with this simulator",
-                data={"trim": trim.made_by["simulator"], "simulator": self._id},
+                f"{caller}: this {what} was made by simulator {made_by['simulator']}, not by "
+                f"simulator {self._id}; make it again with this simulator",
+                data={what: made_by["simulator"], "simulator": self._id},
             )
 
     def _captive_lines(
