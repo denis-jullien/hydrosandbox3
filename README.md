@@ -586,10 +586,9 @@ What stage 2a is and is not:
   (160 rings) on the reference with `free_wake_m=None` takes about 0.15 s (a march of 100 steps
   with a sway of 0.5 m/s: 145.9 ms a step, the best of two runs, not in the record, the probe
   `~/claude-scratch/2026-11-23/junction-wake-sdd/task6/boat_step.py`; 141 ms in design 19.18);
-  a step of the MiniPOC (216 rings) takes 610.1 ms and of the kitefoil 340.3 ms (record item 6,
-  `free_wake_m=None`, a record run with 12 workers, load average 2.1 at the start; a step time
-  is a state of the machine: design 19.20; one worker gave 146.3 ms and 85.3 ms at the record
-  of before the exact wake cut, load average 3.5). With the default free wake a step of the reference boat takes more
+  a step of the MiniPOC (216 rings) takes 158.8 ms and of the kitefoil 92.8 ms (record item 6,
+  `free_wake_m=None`, one worker, load average 6.3 at the start; a step time is a state of the
+  machine: design 19.20). With the default free wake a step of the reference boat takes more
   than twice as long: one measure, not in the record, a march of 120 steps with a sway of 0.5
   m/s, 380 ms a step against 163 ms with None (load average 1.0 at the start; the probe
   `~/claude-scratch/2026-11-26/free-wake-review/probe_reftime.py`).
@@ -997,8 +996,7 @@ on a cambered foil, see the limits), and the force check of each case of 12a, 12
 `pixi run validate-2a --record` makes it again from runs (not in the record, design 19.24: item
 13 alone takes 61 minutes with 12 processes, its 40 marches are the longest cases, a march of the
 64/32 x 8 T takes about 47 minutes under that load; the other items take 48 minutes with 8
-processes; the step times of item 6 in the record at head are those of the whole run with 12
-workers, and `--items craft --workers 1` gives them with one worker); `pixi run -e
+processes; the step times of item 6 come from `--items craft --workers 1`); `pixi run -e
 crosscheck crosscheck-ptera` makes the cross-check (4 minutes; a development-only pixi
 environment with Ptera Software).
 

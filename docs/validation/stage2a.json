@@ -56,26 +56,12 @@
       "speed_ms": 4.0,
       "step_time_conditions": {
         "items_of_the_run": [
-          "resolution",
-          "camber",
-          "te_fraction",
-          "first_order",
-          "step_ratio",
-          "flap",
-          "craft",
-          "default_wake",
-          "wake_crossing",
-          "spanwise",
-          "layout",
-          "junction",
-          "junction_wake",
-          "engines",
-          "free_wake"
+          "craft"
         ],
-        "load_average_1min_at_start": 2.142578125,
-        "workers": 12
+        "load_average_1min_at_start": 6.25634765625,
+        "workers": 1
       },
-      "step_time_s": 0.340335008473,
+      "step_time_s": 0.0928419008502,
       "total_wrench_body": [
         2.87942811317,
         -0.219489822366,
@@ -117,26 +103,12 @@
       "speed_ms": 6.0,
       "step_time_conditions": {
         "items_of_the_run": [
-          "resolution",
-          "camber",
-          "te_fraction",
-          "first_order",
-          "step_ratio",
-          "flap",
-          "craft",
-          "default_wake",
-          "wake_crossing",
-          "spanwise",
-          "layout",
-          "junction",
-          "junction_wake",
-          "engines",
-          "free_wake"
+          "craft"
         ],
-        "load_average_1min_at_start": 2.142578125,
-        "workers": 12
+        "load_average_1min_at_start": 6.25634765625,
+        "workers": 1
       },
-      "step_time_s": 0.610069107974,
+      "step_time_s": 0.158753356221,
       "total_wrench_body": [
         18.477413414,
         0.000315150181592,

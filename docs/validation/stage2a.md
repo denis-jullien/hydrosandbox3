@@ -145,9 +145,9 @@ At the step of the jump the flap rate (2 degrees in one step) is in the boundary
 
 `hs.Project.load("vessels/<craft>/project")`, `hs.mesh` with its import report, `hs.Config(dt_s=project.plan.dt_s)`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
 
-### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 340.3 ms
+### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 92.8 ms
 
-Step time measured in a run of the items resolution, camber, te_fraction, first_order, step_ratio, flap, craft, default_wake, wake_crossing, spanwise, layout, junction, junction_wake, engines, free_wake with 12 worker process(es), at a load average (1 min) of 2.1 at the start of the run.
+Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 6.3 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
@@ -156,9 +156,9 @@ Step time measured in a run of the items resolution, camber, te_fraction, first_
 | stabiliser | -0.004842 | 0.0008573 | 31.99 | -0.0001475 | 15.82 | -0.0004588 |
 | total | 2.879 | -0.2195 | -206.1 | -0.099 | 19.8 | -0.01069 |
 
-### minipoc: 6 m/s, dt 5 ms, 216 rings, step time 610.1 ms
+### minipoc: 6 m/s, dt 5 ms, 216 rings, step time 158.8 ms
 
-Step time measured in a run of the items resolution, camber, te_fraction, first_order, step_ratio, flap, craft, default_wake, wake_crossing, spanwise, layout, junction, junction_wake, engines, free_wake with 12 worker process(es), at a load average (1 min) of 2.1 at the start of the run.
+Step time measured in a run of the items craft with 1 worker process(es), at a load average (1 min) of 6.3 at the start of the run.
 
 | Part | Fx | Fy | Fz | Mx | My | Mz |
 |---|---|---|---|---|---|---|
