@@ -134,6 +134,9 @@ class TrimContext:
 
     - `vessel`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `simulator_id`.
     - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
+    - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
+      the keys). It has no servo-limit check. `TrimProblem.point` calls it, so a captive solve
+      and a march step both pass it.
     - `captive(nu, angles)`: one captive solve (a straight wake). It gives the part wrench
       (parts, 6) and the health lines of `Simulator.captive`. It has no servo-limit check: a trim
       does not clip a command (design 19.32).
@@ -150,6 +153,7 @@ class TrimContext:
         [NDArray[np.float64], Mapping[Signal, float]],
         tuple[NDArray[np.float64], tuple[str, ...]],
     ]
+    check_angles: Callable[[Mapping[Signal, float]], None]
 
 
 class TrimProblem:
@@ -266,7 +270,8 @@ class TrimProblem:
 
         `values` has `flight.pitch`, `flight.speed` or `flight.surge`, and each servo command that
         is not tied. A shaft command and `flight.height` are not read. The angle of each servo of
-        the vessel (also 0) is its command; a tied command has the value of its target. The level
+        the vessel (also 0) is its command; a tied command has the value of its target. An angle
+        that looks like degrees is refused (`LooksLikeDegrees`). The level
         path: `u = U cos(pitch)`, `w = U sin(pitch)` with the speed `U`, or `w = u tan(pitch)` with
         the surge `u`. Refused: a missing value (`MissingKeys`), a value for a tied command or both
         a speed and a surge (`IllPosedTrim`)."""
@@ -302,6 +307,7 @@ class TrimProblem:
             servo.angle: float(values[self._ties.get(servo.command, servo.command)])
             for servo in self._servos
         }
+        self._context.check_angles(angles)
         return nu, angles
 
     def captive_solve(
@@ -519,6 +525,7 @@ def _failed(
     return TrimFailed(
         f"trim stage 1 failed: {reason}. Last values {names}; rows {row_values}",
         data={
+            "reason": reason,
             "values": names,
             "rows": row_values,
             "history": history,
@@ -546,6 +553,7 @@ def stage_1(
     values: dict[Handle, float] = {h: float(v) for h, v in pins.items()}
     for handle in free:
         values[handle] = float(guess.get(handle, 0.0))
+    problem.point(values)  # a pin or a guess in degrees: `LooksLikeDegrees` at once
     history: list[dict[str, object]] = []
     last = np.full(len(ROW_ORDER), np.nan)
     for iteration in range(MAX_ITERATIONS):

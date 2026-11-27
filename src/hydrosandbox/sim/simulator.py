@@ -502,6 +502,7 @@ class Simulator:
             simulator_id=self._id,
             engine=self._engine,
             captive=self._trim_captive,
+            check_angles=self._trim_check_angles,
         )
         return TrimProblem(context, motion, ties)
 
@@ -587,6 +588,34 @@ class Simulator:
                 nu[:, column] = law_values(motion[quantity], time_s)
         return nu
 
+    @staticmethod
+    def _looks_like_degrees(
+        values: Mapping[Signal, NDArray[np.float64]],
+    ) -> tuple[list[str], list[str]]:
+        """The angle keys whose peak looks like degrees (above 1.6 rad), and the reason of each.
+        The check of `captive`, `prescribed` and the trim."""
+        looks: list[str] = []
+        reasons: list[str] = []
+        for signal, value in values.items():
+            if value.size == 0:
+                continue
+            peak = float(value[np.argmax(np.abs(value))])
+            try:
+                angle_rad(peak, f"angles[{signal}]")
+            except LooksLikeDegrees as error:
+                looks.append(str(signal))
+                reasons.append(error.message)
+        return looks, reasons
+
+    def _trim_check_angles(self, angles: Mapping[Signal, float]) -> None:
+        """Refuse an angle of a trim point that looks like degrees (`LooksLikeDegrees`, naming
+        the keys). No servo-limit check: the trim does not clip a command (design 19.32)."""
+        looks, reasons = self._looks_like_degrees(
+            {signal: np.array([value]) for signal, value in angles.items()}
+        )
+        if looks:
+            raise LooksLikeDegrees(f"trim: {'; '.join(reasons)}", data={"keys": looks})
+
     def _check_angles(self, values: Mapping[Signal, NDArray[np.float64]], site: str) -> None:
         """Refuse the angle keys that are not joint or flap angle signals of the vessel
         (`UnknownKeys`), then the angles outside the `limits_rad` of their servo
@@ -607,17 +636,7 @@ class Simulator:
                 f"the vessel {self._vessel.name!r}), declared at {site}",
                 data={"keys": unknown, "nearest": near, "known": known, "site": site},
             )
-        looks: list[str] = []
-        reasons: list[str] = []
-        for signal, value in values.items():
-            if value.size == 0:
-                continue
-            peak = float(value[np.argmax(np.abs(value))])
-            try:
-                angle_rad(peak, f"angles[{signal}]")
-            except LooksLikeDegrees as error:
-                looks.append(str(signal))
-                reasons.append(error.message)
+        looks, reasons = self._looks_like_degrees(values)
         if looks:
             raise LooksLikeDegrees(
                 f"case: {'; '.join(reasons)}, declared at {site}",

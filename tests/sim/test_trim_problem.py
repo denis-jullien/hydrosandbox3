@@ -334,3 +334,21 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
     result = stage_1(wrapped, _pins(vessel), {})
     assert result.health[-1] == "test line"
     assert stage_1(problem, _pins(vessel), {}).health == ()
+
+
+def test_a_pin_in_degrees_is_refused_at_once(boat: Any) -> None:
+    sim, vessel = boat
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    pins = {**_pins(vessel), _commands(vessel)["yaw"]: 20.0}
+    with pytest.raises(hs.LooksLikeDegrees, match="yaw") as error:
+        stage_1(problem, pins, {})
+    assert error.value.data["keys"] == [str(vessel.parts.yaw.angle)]
+
+
+def test_a_newton_step_that_looks_like_degrees_fails_the_trim(boat: Any) -> None:
+    sim, vessel = boat
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    pins = {**_pins(vessel), hs.flight.speed: 0.5}
+    with pytest.raises(hs.TrimFailed) as error:
+        stage_1(problem, pins, {})
+    assert "looks like degrees" in str(error.value.data["reason"])
