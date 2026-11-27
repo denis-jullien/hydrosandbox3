@@ -383,6 +383,35 @@ def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: Craft, boat_solved: S
         out.joint_load_of(p.motor)  # type: ignore[arg-type]
 
 
+def test_the_joint_load_of_a_joint_below_another_joint(boat: Craft, boat_solved: Solved) -> None:
+    """The yaw joint is a child of the rake joint. At a rake angle that is not zero, its place
+    and its axis in body axes come from the rake joint (written by hand here, Rodrigues about
+    +y); the flow moment is `(M_o - a x F) . e` of the two parts on the yaw frame."""
+    trim = boat_solved.trim
+    sim, vessel = boat.sim, boat.vessel
+    p = vessel.parts
+    command = sim.command(trim).with_(p.rake.command, -0.1).with_(p.yaw.command, 0.1)
+    state = sim.state(trim, held=VELOCITIES)
+    out = sim.advance(state, command, outside=sim.thrust_of(trim))
+    for _ in range(59):
+        out = sim.advance(state, command, outside=sim.thrust_of(trim))
+    rake = out[p.rake.angle]
+    assert abs(rake + 0.1) < 0.003  # 60 steps of a servo of 0.05 s: the angle is near the command
+    # The rake joint: place (-0.83, 0, 0), axis +y. The yaw joint: place (0, 0, 0) and axis +z in
+    # the frame of the rake joint. The rotation about +y by `rake` takes +z to (sin, 0, cos).
+    place = np.array([-0.83, 0.0, 0.0])
+    axis = np.array([np.sin(rake), 0.0, np.cos(rake)])
+    terms = []
+    for part in (p.elevator, p.rudder):
+        wrench = out.loads.of(part).wrench_body
+        terms.append(float((wrench[3:] - np.cross(place, wrench[:3])) @ axis))
+    load = out.joint_load_of(p.yaw)
+    print(f"\nboat yaw joint at rake {rake:.5f} rad: flow {load.flow_nm:.9f} N m, terms {terms}")
+    assert load.flow_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
+    assert max(map(abs, terms)) > 1e-2  # the check has a size (the yaw angle is 0.1 rad)
+    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15)
+
+
 def test_the_joint_load_of_a_point_mass(mass_craft: Craft, mass_solved: Solved) -> None:
     trim = mass_solved.trim
     sim, vessel = mass_craft.sim, mass_craft.vessel
@@ -469,6 +498,9 @@ def test_wrong_inputs_make_no_step(
         sim.advance(state, command, outside={hs.flight.heave: 1.0})
     with pytest.raises(hs.InvalidDefinition, match="force_y"):
         sim.advance(state, command, outside={hs.rows.force_y: "1.0"})  # type: ignore[dict-item]
+    # A value that is not a mapping is refused as a whole.
+    with pytest.raises(hs.InvalidDefinition, match="a mapping by the rows of hs.rows"):
+        sim.advance(state, command, outside=np.zeros(6))  # type: ignore[arg-type]
     # A command value that is not finite or looks like degrees cannot be made.
     with pytest.raises(hs.InvalidDefinition, match="rake"):
         command.with_(p.rake.command, float("nan"))
@@ -542,6 +574,33 @@ def test_a_fault_holds_the_state_and_a_copy_flies_alone(
     assert first.loads.of(boat.vessel.parts.elevator).wrench_body.tobytes() == (
         copy_first.loads.of(boat.vessel.parts.elevator).wrench_body.tobytes()
     )
+
+
+def test_a_body_fault_holds_the_state(boat: Craft, boat_solved: Solved) -> None:
+    """A body update that is not finite with a finite flow wrench: the state is faulted, the flow
+    is one step ahead, and each later `advance` gives the same line and does nothing. The update
+    is made to fail with `K = -M`, so that `M + K` is zero."""
+    trim = boat_solved.trim
+    sim = boat.sim
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    state = sim.state(trim)
+    mass = sim.advance(state.copy(), command, outside=push).mass_rigid.matrix
+    state._k = advance.WrenchMatrix(  # pyright: ignore[reportPrivateUsage]
+        ROW_ORDER, VELOCITIES, -mass
+    )
+    before = (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
+              state.time_s, state.steps)
+    out = sim.advance(state, command, outside=push)
+    line = " ".join(out.health)
+    print(f"\nbody fault line: {line}")
+    assert state.faulted and "body update" in line and "one step ahead" in line
+    assert (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
+            state.time_s, state.steps) == before
+    assert _nu(out).tobytes() == before[0]
+    again = sim.advance(state, command, outside=push)
+    assert again.health == out.health[-1:]
+    assert state.steps == before[4] and state.faulted
+    assert _nu(again).tobytes() == before[0]
 
 
 # 7. A command step gives a finite reaction (Review Focus 2)

@@ -268,7 +268,8 @@ class StepTable:
                  ) -> NDArray[np.float64]:
         """The wrench of the buoyancy of the lofts at `places` (`statics.buoyancy_wrench`). The
         lofts are given as one volume at the centroid of the volumes: the force and the moment
-        are linear in each volume, so the sum is the same (as `Trim` gives `buoyancy_at`)."""
+        are linear in each volume, so the sum is the same as the sum part by part that `Trim`
+        makes."""
         volume = float(self.loft_volumes.sum())
         if volume == 0.0:
             return np.zeros(6)
@@ -480,8 +481,9 @@ class Outputs:
       `.strip_force_n` (strips, 3)), N and N m about the body origin, body axes.
     - `joint_load_of(servo)`: the `JointLoad` of the revolute joint that `servo` turns.
     - `held_wrench`: the wrench that the holder gives, a read-only mapping by the rows of
-      `hs.rows` (0 in a row that is not held): the held rows of `(M + K) a_n - f_n - K a_{n-1}`
-      (design 19.34, "Held degrees of freedom").
+      `hs.rows` (0 in a row that is not held): the held rows of
+      `(M + K) a_n - f_n - K a_{n-1} + (M nu_n + b - p_n) / dt` (design 19.34, "Held degrees of
+      freedom").
     - `mass_rigid`: `M` of the step; `mass_added`: `Ma` of the state (`WrenchMatrix`).
     - `health`: the lines of the actuators, of the engine and of a fault, then the lines of the
       simulator (`Result.health` has the same last lines).
@@ -489,7 +491,8 @@ class Outputs:
       output).
 
     When no step is made (a value of `outside` that is not finite, a fault, or a state with a
-    fault) the state is as before and `Outputs` holds: the time and the values of the state, its
+    fault) the state is as before (but after a fault of the body update: the flow state is one
+    step ahead of the body) and `Outputs` holds: the time and the values of the state, its
     last acceleration, `M` of its angles, its `Ma`, zero `held_wrench`, the health lines, and
     `flow_step_s` 0 (or the time of a flow step that had a fault). `loads` and `joint_load_of`
     then raise `UnknownKeys` (no step was made).
@@ -765,6 +768,12 @@ def _outside(outside: Mapping[Quantity, float] | None) -> tuple[NDArray[np.float
     push = np.zeros(6)
     if outside is None:
         return push, None
+    if not isinstance(outside, Mapping):
+        raise InvalidDefinition(
+            f"advance: outside is {type(outside).__name__}; give a mapping by the rows of "
+            "hs.rows, or None",
+            data={"type": type(outside).__name__},
+        )
     unknown = [str(key) for key in outside if key not in ROW_ORDER]
     if unknown:
         raise UnknownKeys(
