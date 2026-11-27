@@ -534,7 +534,9 @@ class Simulator:
                 values[part.command] = trim.angles[part.angle]
             elif isinstance(part, Shaft):
                 values[part.command] = trim.values.get(part.command, 0.0)
-        return Command({c: values[c] for c in self._vessel.controls()}, self._id)
+        return Command(
+            {c: values[c] for c in self._vessel.controls()}, self._trim_made_by()
+        )
 
     def _check_own_trim(self, caller: str, trim: Trim) -> None:
         """Refuse a trim of another simulator."""

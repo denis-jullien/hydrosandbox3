@@ -62,19 +62,22 @@ class Command:
       `UnknownKeys`; a value that is not a finite number is `InvalidDefinition`; a servo command
       that looks like degrees is `LooksLikeDegrees`. The error names the handle.
     - `values`: the read-only mapping of the controls to the values.
-    - `made_by`: the identity of the simulator that made the record (`Simulator.command`). The
-      step of the flight uses it to refuse a command of another simulator.
+    - `made_by`: the identities of the simulator that made the record (`Simulator.command`): a
+      read-only mapping of the form of `Trim.made_by`, with the key `simulator`. The step of the
+      flight uses it to refuse a command of another simulator.
 
     A command is complete: `Simulator.command(trim)` gives a record with all controls. A command
     outside the limits of its actuator is valid; the step limits it and writes a health line.
+    The record is not hashable (it holds mappings).
     """
 
     values: Mapping[Control, float]
-    made_by: str
+    made_by: Mapping[str, str]
 
     def __post_init__(self) -> None:
         checked = {control: _checked(control, value) for control, value in self.values.items()}
         object.__setattr__(self, "values", MappingProxyType(checked))
+        object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
 
     def __getitem__(self, control: Control) -> float:
         if control not in self.values:
@@ -151,7 +154,8 @@ def actuator_step(
     """All servos and shafts of `vessel` over one step of `dt_s` with `command` held.
 
     `angles`: the servo angles before the step, by `servo.angle`. `speeds`: the shaft speeds
-    before the step, by `shaft.speed`."""
+    before the step, by `shaft.speed`. The caller gives EACH servo angle and EACH shaft speed of
+    the vessel: a missing one is a `KeyError` (an internal function)."""
     new_angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}

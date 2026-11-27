@@ -31,7 +31,7 @@ def _zero(vessel: hs.Vessel) -> tuple[dict[hs.Signal, float], dict[hs.Signal, fl
 
 
 def _command(vessel: hs.Vessel, **values: float) -> hs.Command:
-    base = hs.Command({c: 0.0 for c in vessel.controls()}, made_by="test")
+    base = hs.Command({c: 0.0 for c in vessel.controls()}, made_by={"simulator": "test"})
     by_name = {str(control): control for control in vessel.controls()}
     for name, value in values.items():
         base = base.with_(by_name[name], value)
@@ -163,7 +163,7 @@ def test_with_returns_a_new_record_and_leaves_the_old_one(vessel: hs.Vessel) -> 
 
 def test_a_command_with_a_wrong_value_in_its_mapping_is_refused(vessel: hs.Vessel) -> None:
     with pytest.raises(hs.LooksLikeDegrees, match="rake_cmd"):
-        hs.Command({vessel.parts.rake.command: 20.0}, made_by="test")
+        hs.Command({vessel.parts.rake.command: 20.0}, made_by={"simulator": "test"})
 
 
 # 4. The shaft
@@ -189,7 +189,9 @@ def test_a_shaft_follows_the_same_law_with_its_limits(vessel: hs.Vessel) -> None
     over = actuator_step(vessel, _command(vessel, motor_cmd=high + 20.0), angles, speeds, DT_S)
     (line,) = over.health
     assert "motor_cmd" in line and f"{high:g}" in line and f"{low:g}" in line
-    assert over.speeds[motor.speed] < high or over.speeds[motor.speed] == pytest.approx(high)
+    start = speeds[motor.speed]
+    expected = high + (start - high) * math.exp(-DT_S / motor.time_constant_s)
+    assert abs(over.speeds[motor.speed] - expected) < BAND * 100
     under = actuator_step(vessel, _command(vessel, motor_cmd=-5.0), angles, speeds, DT_S)
     assert len(under.health) == 1
 
@@ -237,6 +239,7 @@ def test_the_boat_command_is_complete(boat: Craft, boat_solved: Solved) -> None:
     print({str(c): command[c] for c in boat.vessel.controls()})
     assert command[boat.vessel.parts.motor.command] == 0.0
     assert command[boat.rake] == boat_solved.trim[boat.rake]
+    assert command.made_by == boat_solved.trim.made_by
 
 
 @pytest.mark.gpu

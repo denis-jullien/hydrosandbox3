@@ -21,7 +21,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def thickness(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `property thickness_ratio: float`
 - `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`
-- `class Command(values: Mapping[Control, float], made_by: str)`
+- `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
 - `class Config(dt_s: float, model: Lattice = Lattice(te_fraction=0.2, wake_length_m=None, wake_core=1.0, free_wake_m=0.0), density_kgm3: float = 1025.0, declared_at: str = <factory>)`
 - `class Control(name: str, unit: str | None = None)`
