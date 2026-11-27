@@ -569,7 +569,7 @@ Design 19.27 ("Bands", "Record"). Each case runs through `hs.build` with the eng
 | t_behind_flat | t_behind_flat | 5.45e-07 | 6.49e-07 | 304.4 | 74.41 | 3.95e-07 | none | yes | holds |
 | t_equal | t_equal | 5.25e-07 | 8.00e-07 | 309.7 | 76.55 | 4.33e-07 | none | yes | holds |
 
-`boat short wake` has `wake_core` 0 (a wake of 0.6 m): the reference gives the line of `junction_without_core` (this state is not valid), and rulings P6 and P13 of plan 2026-11-24-stage2b-warp-engine do not ask the run band of it (the welded foot of the front strut is 4.2e-6 m from the foil line, and with no core the fp32 positions change the velocity there). `test_engines.py` keeps its run band as a strict expected failure.
+`boat short wake` has `wake_core` 0 (a wake of 0.6 m): the reference gives the line of `junction_without_core` (this state is not valid), and rulings P6 and P13 of plan 2026-11-24-stage2b-warp-engine do not ask the run band of it (the welded foot of the front strut is 4.2e-6 m from the foil line, and with no core the fp32 positions change the velocity there). This state is not supported (ruling of Denis, 2026-11-27, design 19.35): no test asks the run band of it, and `test_device_runs.py` keeps a guard on the size of the known difference (force 1.70e-3, moment 1.66e-3 of the largest part force and moment).
 
 ### 14b. Captive cases
 

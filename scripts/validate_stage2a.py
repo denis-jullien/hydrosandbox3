@@ -3948,8 +3948,10 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          "of `junction_without_core` (this state is not valid), and rulings P6 and P13 of plan "
          "2026-11-24-stage2b-warp-engine do not ask the run band of it (the welded foot of the "
          "front strut is 4.2e-6 m from the foil line, and with no core the fp32 positions change "
-         "the velocity there). `test_engines.py` keeps its run band as a strict expected "
-         "failure."),
+         "the velocity there). This state is not supported (ruling of Denis, 2026-11-27, design "
+         "19.35): no test asks the run band of it, and `test_device_runs.py` keeps a guard on "
+         "the size of the known difference (force 1.70e-3, moment 1.66e-3 of the largest part "
+         "force and moment)."),
         "",
         "### 14b. Captive cases",
         "",

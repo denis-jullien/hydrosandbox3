@@ -1195,11 +1195,11 @@ the count of live wake rows. The exact wake cut (design 19.33) removes it: C2 is
 0.00140 N m now (both at 6.03 m/s) and is a plain test (no strict mark, no guard twin). The
 same sweep with `free_wake_m=None` (the wake cut alone) gives 0.00033 N and 0.00011 N m and is
 a plain test too. A second range, 5.90 to 6.15 m/s with the default, gives 0.00338 N and
-0.00302 N m: it is a strict expected failure ("waits for Denis", a guard twin at 3 times the
-values); the cause is the ripple of the free limit weight (the limits of the free wake, above).
+0.00302 N m: it is a strict expected failure (a stated limit, accepted by Denis on 2026-11-27;
+a guard twin at 3 times the values); the cause is the ripple of the free limit weight (the limits of the free wake, above).
 The same sweep with `free_wake_m=math.inf` gives 0.00662 N and 0.00282 N m: it is a strict
-expected failure too (`test_the_free_far_end_is_smooth_in_the_speed`, "waits for Denis", a guard
-twin at 3 times the values); the cause is the free move of the cut row (the limits of the free
+expected failure too (`test_the_free_far_end_is_smooth_in_the_speed`; a stated limit, accepted
+by Denis on 2026-11-27; a guard twin at 3 times the values); the cause is the free move of the cut row (the limits of the free
 wake, above).
 The bands of 19.7 and 19.11 run with the default free wake
 (design 19.31, test 7): their wings march with each trailing-edge node at one body x, so no
