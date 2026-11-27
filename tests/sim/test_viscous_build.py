@@ -49,7 +49,7 @@ def test_each_strip_has_its_tables(boat):
     vessel, mesh = boat
     lay = layout(vessel, mesh)
     viscous = _viscous()
-    tables, notes = strip_tables(vessel, mesh, lay, viscous)
+    tables, notes = strip_tables(vessel, lay, viscous)
     assert isinstance(tables, StripTables) and isinstance(notes, tuple)
     index = {(t.name, t.hinge_x_over_c): i for i, t in enumerate(viscous.tables)}
     front = index[("NACA 4412", 0.75)]
@@ -72,7 +72,7 @@ def test_the_tables_of_a_strip_with_no_flap_come_from_the_hinged_table():
     mesh = hs.mesh(vessel, hs.MeshPlan.for_vessel(vessel, **USER_PLAN))
     lay = layout(vessel, mesh)
     viscous = _viscous("user")
-    tables, _ = strip_tables(vessel, mesh, lay, viscous)
+    tables, _ = strip_tables(vessel, lay, viscous)
     rows = lay.strip_part == lay.part_names.index("main_foil")
     assert (lay.strip_flap[rows] == -1).any() and (lay.strip_flap[rows] >= 0).any()
     hinged = [i for i, t in enumerate(viscous.tables) if t.hinge_x_over_c == 0.7]
@@ -98,7 +98,7 @@ def test_a_strip_between_two_shapes_mixes():
     mesh = hs.mesh(vessel, plan)
     lay = layout(vessel, mesh)
     viscous = hs.Viscous((_table(NACA0012), _table(NACA4412)))
-    tables, _ = strip_tables(vessel, mesh, lay, viscous)
+    tables, _ = strip_tables(vessel, lay, viscous)
     stations = station_eta(wing)
     assert stations.shape == (3,)
     for i, eta in enumerate(lay.strip_eta):
@@ -113,7 +113,7 @@ def test_a_strip_between_two_shapes_mixes():
 def test_read_strip_drag_mixes_the_two_tables(boat):
     vessel, mesh = boat
     lay = layout(vessel, mesh)
-    tables, _ = strip_tables(vessel, mesh, lay, _viscous())
+    tables, _ = strip_tables(vessel, lay, _viscous())
     s = len(lay.strip_part)
     cl = np.full(s, 0.4)
     speed, flap = np.full(s, 6.0), np.zeros(s)
@@ -220,12 +220,12 @@ def test_an_open_branch_gives_a_build_note(boat):
     vessel, mesh = boat
     lay = layout(vessel, mesh)
     tables = (_table(NACA0012), _table(NACA4412, hinge=0.75))
-    _, notes = strip_tables(vessel, mesh, lay, hs.Viscous(tables))
+    _, notes = strip_tables(vessel, lay, hs.Viscous(tables))
     assert any("front_strut" in n and "open low" in n and "NACA 0012" in n for n in notes)
     assert not any("open high" in n for n in notes)
     cut = dataclasses.replace(
         make_table(alpha_max_deg=10.0, hinge=None),
         section=hs.section_id(NACA0012), name=NACA0012.name,
     )
-    _, notes = strip_tables(vessel, mesh, lay, hs.Viscous((cut, tables[1])))
+    _, notes = strip_tables(vessel, lay, hs.Viscous((cut, tables[1])))
     assert any("elevator" in n and "open high" in n for n in notes)

@@ -389,7 +389,7 @@ class Simulator:
         self._build_health = junction_without_core(mesh, config)
         self._strip_tables: StripTables | None = None
         if config.viscous is not None:
-            self._strip_tables, notes = strip_tables(vessel, mesh, lay, config.viscous)
+            self._strip_tables, notes = strip_tables(vessel, lay, config.viscous)
             self._build_health += notes
         self._chord_check = ChordCheck(lay)
         # The limits of a servo bound its angle only: a joint or a flap that another signal of
@@ -536,7 +536,8 @@ class Simulator:
         pitch and each servo command, with the spread of two steps (`hydrosandbox.sim.linearize`;
         design 19.32). A trim of another simulator is refused (`InvalidDefinition`, naming the two
         identities). A march that does not settle, or a step with a fault, gives `TrimFailed`.
-        `Jacobian.health` gets the line of `junction_without_core` last."""
+        `Jacobian.health` gets the build lines last (`junction_without_core` and the viscous
+        notes)."""
         from hydrosandbox.sim.linearize import linearize
 
         self._check_own("linearize", "trim", trim.made_by)
@@ -719,8 +720,8 @@ class Simulator:
     def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...]
                 ) -> Result:
         """The `Result` of `case` from the values `run` of the engine. The health: the lines
-        of the engine, `lines` of the case, the line of `junction_without_core`, and the line of
-        the test solve of the build (`FP32_LINE`) last."""
+        of the engine, `lines` of the case, the build lines (`junction_without_core`, the viscous
+        notes), and the line of the test solve of the build (`FP32_LINE`) last."""
         return Result(
             time_s=run.time_s,
             total_wrench_body=run.part_wrench.sum(axis=-2),

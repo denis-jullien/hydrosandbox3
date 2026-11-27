@@ -7,7 +7,7 @@ from typing import Literal
 
 from hydrosandbox._checks import check_positive, check_real, check_type, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.section_table import SETTINGS, SectionTable
+from hydrosandbox.definition.section_table import SETTINGS, SectionTable, same_hinge
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
 from hydrosandbox.solver.reference.step import (
     TE_FRACTION_RANGE,
@@ -139,19 +139,19 @@ class Viscous:
             raise refused(
                 owner, "tables must be a tuple of SectionTable", site, field="tables"
             )
-        seen: dict[tuple[str, float | None], str] = {}
-        for item in items:
-            key = (item.section, item.hinge_x_over_c)
-            if key in seen:
-                raise refused(
-                    owner,
-                    f"two tables ({seen[key]!r} and {item.name!r}) have one section and one "
-                    f"hinge: section {item.section}, hinge {item.hinge_x_over_c}",
-                    site,
-                    field="tables",
-                    section=item.section,
-                )
-            seen[key] = item.name
+        for number, item in enumerate(items):
+            for earlier in items[:number]:
+                if earlier.section == item.section and same_hinge(
+                    earlier.hinge_x_over_c, item.hinge_x_over_c
+                ):
+                    raise refused(
+                        owner,
+                        f"two tables ({earlier.name!r} and {item.name!r}) have one section and "
+                        f"one hinge: section {item.section}, hinge {item.hinge_x_over_c}",
+                        site,
+                        field="tables",
+                        section=item.section,
+                    )
         object.__setattr__(self, "tables", items)
         if not isinstance(self.transition, str) or self.transition not in SETTINGS:
             raise refused(

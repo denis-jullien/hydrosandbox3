@@ -55,6 +55,19 @@ def section_id(airfoil: Airfoil) -> str:
     )
 
 
+HINGE_TOLERANCE = 1e-9
+"""Two hinge places are one place when they differ by less than this (a call of the plan
+`2026-11-27-force-balance`)."""
+
+
+def same_hinge(first: float | None, second: float | None) -> bool:
+    """True when two hinge places are the same: both None, or both numbers within
+    `HINGE_TOLERANCE`."""
+    if first is None or second is None:
+        return first is None and second is None
+    return abs(first - second) < HINGE_TOLERANCE
+
+
 def uniform_step(axis: NDArray[np.float64]) -> float | None:
     """The step of `axis` when it is increasing and uniform, or None when it is not.
 

@@ -23,17 +23,17 @@ from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.definition.section_table import (
     SETTINGS,
     SectionTable,
+    same_hinge,
     section_id,
     uniform_step,
 )
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
-from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.solver.layout import Layout
 
 
-class Viscous(Protocol):
+class ViscousRecord(Protocol):
     """What this module reads of `hydrosandbox.sim.config.Viscous` (the solver layer does not
     import the sim layer)."""
 
@@ -226,10 +226,6 @@ def _read(
     return drag, low, high
 
 
-HINGE_TOLERANCE = 1e-9
-"""Two hinge places are one place when they differ by less than this (a call of the plan
-`2026-11-27-force-balance`)."""
-
 CONFIDENCE_NOTE = 0.5
 """A branch with a confidence below this gives a build note (design 19.36)."""
 
@@ -288,7 +284,7 @@ def _hinge_text(hinge: float | None) -> str:
 
 
 def _table_for(
-    part: LiftingPart, section_index: int, flap_hinge: float | None, viscous: Viscous
+    part: LiftingPart, section_index: int, flap_hinge: float | None, viscous: ViscousRecord
 ) -> int:
     """The index in `viscous.tables` of the table of one section of `part`, for a strip that
     has the flap with hinge `flap_hinge` (None: no flap). Raise `MissingKeys` when there is no
@@ -303,10 +299,7 @@ def _table_for(
     for hinge in wanted:
         for i in same:
             have = viscous.tables[i].hinge_x_over_c
-            if (have is None and hinge is None) or (
-                have is not None and hinge is not None
-                and math.isclose(have, hinge, abs_tol=HINGE_TOLERANCE, rel_tol=0.0)
-            ):
+            if same_hinge(have, hinge):
                 return i
     where = f"part {part.name!r}, section {airfoil.name!r} (id {sid})"
     advice = "make the table with scripts/make_section_tables.py"
@@ -334,7 +327,7 @@ def _cell_text(branch: DragBranch, cell: tuple[int, int]) -> str:
 
 
 def strip_tables(
-    vessel: Vessel[Any], mesh: Mesh, lay: Layout, viscous: Viscous
+    vessel: Vessel[Any], lay: Layout, viscous: ViscousRecord
 ) -> tuple[StripTables, tuple[str, ...]]:
     """Match the tables of `viscous` to the strips of `lay`, and make the arrays of the engines.
 
@@ -349,8 +342,7 @@ def strip_tables(
     The notes (the second value, one text for each part and table that a strip uses): a branch
     of the chosen setting with `confidence_min` below `CONFIDENCE_NOTE` (the note gives the
     smallest value and its cell: flap angle and Reynolds number), and a branch with an open end
-    (the sweep did not reach the stall on that side). `mesh` is for the callers that match by
-    the lattice; the match today reads `lay` and the sections of the parts.
+    (the sweep did not reach the stall on that side).
     """
     parts = vessel.lifting_parts()
     # The flaps are in the order of the layout: by part, then in the order of `Foil.flaps`.

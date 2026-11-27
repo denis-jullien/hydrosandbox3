@@ -457,10 +457,21 @@ def _list(value: object, path: str) -> list[object]:
     return list(cast(Sequence[object], value))
 
 
+_NOT_READ = ("Viscous", "SectionTable")
+"""The record types that have a document but that `from_document` does not read."""
+
+
 def _type_of(record: Mapping[str, Any], path: str) -> str:
     if "type" not in record:
         raise _missing(path, ["type"])
     kind = record["type"]
+    if kind in _NOT_READ:
+        raise InvalidDefinition(
+            f"{_where(path)}: a {kind} document holds the digests of its section tables, not the "
+            "tables. The tables are files: make the record again with "
+            "`hs.read_section_tables(folder)` and `hs.Viscous(...)`",
+            data={"path": path, "type": kind},
+        )
     if not isinstance(kind, str) or kind not in _TYPES:
         raise _unknown(path, "type", [str(kind)], _TYPES)
     return kind

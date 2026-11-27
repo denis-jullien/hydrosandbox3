@@ -89,3 +89,12 @@ def test_viscous_refuses_a_wrong_setting_and_two_tables_of_one_section():
 def test_config_refuses_a_viscous_that_is_not_a_record():
     with pytest.raises(hs.InvalidDefinition, match="viscous"):
         hs.Config(dt_s=0.005, viscous=cast(Any, "tripped"))
+
+
+def test_a_document_with_a_viscous_record_is_not_read_back():
+    viscous = hs.Viscous((make_table(),))
+    for doc in (hs.to_document(viscous), hs.to_document(_config(viscous=viscous))):
+        with pytest.raises(hs.InvalidDefinition) as error:
+            hs.from_document(doc)
+        text = str(error.value)
+        assert "digests" in text and "read_section_tables" in text and "hs.Viscous" in text
