@@ -23,7 +23,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`
 - `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
-- `class Config(dt_s: float, model: Lattice = Lattice(te_fraction=0.2, wake_length_m=None, wake_core=1.0, free_wake_m=0.0), density_kgm3: float = 1025.0, declared_at: str = <factory>)`
+- `class Config(dt_s: float, model: Lattice = Lattice(te_fraction=0.2, wake_length_m=None, wake_core=1.0, free_wake_m=0.0), density_kgm3: float = 1025.0, viscous: Viscous | None = None, declared_at: str = <factory>)`
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Description(content: dict[str, Any])`
@@ -239,6 +239,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def rigid_body(self) -> RigidBody`
   - `def part(self, name: str) -> Part`
   - `def resolve(self, text: str) -> Handle`
+- `class Viscous(tables: tuple[SectionTable, ...], transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, declared_at: str = <factory>)`
 - `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
   - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`

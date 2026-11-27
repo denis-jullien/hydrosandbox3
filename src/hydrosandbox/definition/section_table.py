@@ -55,6 +55,20 @@ def section_id(airfoil: Airfoil) -> str:
     )
 
 
+def uniform_step(axis: NDArray[np.float64]) -> float | None:
+    """The step of `axis` when it is increasing and uniform, or None when it is not.
+
+    A relative tolerance of `1e-6` on the steps. An axis of one value has the step 1.0. One rule
+    for the file reader and for the drag branch (a branch reads an axis by index).
+    """
+    if axis.size <= 1:
+        return 1.0
+    steps = np.diff(axis)
+    if np.any(steps <= 0) or np.ptp(steps) > _AXIS_TOL * steps.max():
+        return None
+    return float(steps.mean())
+
+
 def _frozen(value: ArrayLike, shape: tuple[int, ...] | None = None) -> NDArray[np.float64]:
     array = np.array(value, dtype=np.float64)
     if shape is not None and array.shape != shape:
@@ -170,10 +184,7 @@ class SectionTable:
                 **{name: file[name] for name in _ARRAYS},
             )
         for name, axis in (("re", np.log10(table.re)), ("flap_rad", table.flap_rad)):
-            steps = np.diff(axis)
-            if steps.size and (
-                np.any(steps <= 0) or np.ptp(steps) > _AXIS_TOL * abs(steps).max()
-            ):
+            if uniform_step(axis) is None:
                 raise InvalidDefinition(
                     f"section table {path.name}: the axis {name} is not uniform and increasing",
                     data={"axis": name, "path": str(path)},

@@ -93,6 +93,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.config import Config
 from hydrosandbox.sim.validity import ChordCheck, captive_line, march_lines
+from hydrosandbox.solver.drag_tables import StripTables, strip_tables
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import solve_steady
@@ -384,7 +385,12 @@ class Simulator:
         self._layout = layout(vessel, mesh)
         lay = self._layout
         span_m = largest_span_m(lay)
-        self._junction_health = junction_without_core(mesh, config)
+        # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
+        self._build_health = junction_without_core(mesh, config)
+        self._strip_tables: StripTables | None = None
+        if config.viscous is not None:
+            self._strip_tables, notes = strip_tables(vessel, mesh, lay, config.viscous)
+            self._build_health += notes
         self._chord_check = ChordCheck(lay)
         # The limits of a servo bound its angle only: a joint or a flap that another signal of
         # the servo drives (for example `servo.rate`) has no limits to check.
@@ -534,7 +540,7 @@ class Simulator:
         from hydrosandbox.sim.linearize import linearize
 
         self._check_own("linearize", "trim", trim.made_by)
-        return linearize(trim, self._junction_health)
+        return linearize(trim, self._build_health)
 
     def linear_model(self, trim: Trim) -> LinearModel:
         """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear
@@ -614,7 +620,7 @@ class Simulator:
         check_type("advance", "command", command, Command, site)
         self._check_own("advance", "state", state.made_by)
         self._check_own("advance", "command", command.made_by)
-        return advance(state, command, outside, self._junction_health + self._engine.health)
+        return advance(state, command, outside, self._build_health + self._engine.health)
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
@@ -665,7 +671,7 @@ class Simulator:
         `captive`, with no check of the angles (no servo limit: design 19.32)."""
         run = self._engine.captive(nu, angles)
         health = (
-            run.health + self._captive_lines(nu, angles) + self._junction_health
+            run.health + self._captive_lines(nu, angles) + self._build_health
             + self._engine.health
         )
         return run.part_wrench, health
@@ -719,7 +725,7 @@ class Simulator:
             time_s=run.time_s,
             total_wrench_body=run.part_wrench.sum(axis=-2),
             _part_loads=self._part_loads(run.part_wrench, run.strip_force_n),
-            health=run.health + lines + self._junction_health + self._engine.health,
+            health=run.health + lines + self._build_health + self._engine.health,
             step_time_s=run.step_time_s,
             made_by=self._made_by(case),
             fields=self._fields(run),

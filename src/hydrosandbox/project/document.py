@@ -56,12 +56,13 @@ from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree, Joint
 from hydrosandbox.definition.parts import Flap, Part, Section
+from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Frame, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
-from hydrosandbox.sim.config import Config, Lattice
+from hydrosandbox.sim.config import Config, Lattice, Viscous
 
 FORMAT_VERSION = 1
 """The format of a vessel document, a mesh plan document, an import report document, a CAD
@@ -151,7 +152,11 @@ def to_document(obj: object) -> dict[str, Any]:
     handle, a `FrameTree`, a `Vessel`, a `MeshPlan`, a `PartPlan`, an `ImportReport`, a
     `PartDeviation`, a `SourceFile`, a record of a CAD binding (`Binding`, `LiftingBinding`,
     `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`, `Prescribed`), a `SineGust`, a
-    law (`Hold`, `Sine`, `Step`, `Samples`), a `Config` or a `Lattice`."""
+    law (`Hold`, `Sine`, `Step`, `Samples`), a `Config` or a `Lattice`.
+
+    A `Viscous` and a `SectionTable` also have a document, with the `digest` of each table and
+    no array. `from_document` does not read them back. A `Config` with no viscous record has no
+    `"viscous"` key."""
     if isinstance(obj, Vessel):
         vessel = cast(Vessel[Any], obj)
         return {
@@ -169,6 +174,16 @@ def to_document(obj: object) -> dict[str, Any]:
             "type": "FrameTree",
             "joints": [_joint_document(joint) for joint in joints if joint is not None],
         }
+    if isinstance(obj, SectionTable):
+        return _table_document(obj)
+    if isinstance(obj, Viscous):
+        return {
+            "type": "Viscous",
+            "transition": obj.transition,
+            "viscosity_m2s": obj.viscosity_m2s,
+            "tables": [_table_document(table) for table in obj.tables],
+            _SITE: obj.declared_at,
+        }
     kind = type(obj)
     if _RECORDS.get(kind.__name__) is not kind:
         raise InvalidDefinition(
@@ -179,10 +194,28 @@ def to_document(obj: object) -> dict[str, Any]:
     if kind in _FORMATTED:
         doc["format"] = FORMAT_VERSION
     for item in dataclasses.fields(cast(Any, obj)):
-        doc[item.name] = _value(getattr(obj, item.name))
+        value = getattr(obj, item.name)
+        if kind is Config and item.name == "viscous" and value is None:
+            continue  # a configuration with no viscous record has the document of before
+        doc[item.name] = _value(value)
     if kind is Lattice and doc["free_wake_m"] == math.inf:
         doc["free_wake_m"] = _INF  # JSON has no infinity
     return doc
+
+
+def _table_document(table: SectionTable) -> dict[str, Any]:
+    """The document of a section table: its keys and its `digest`, no array. The digest names
+    the file that was used (design 19.36: the identity holds the hash of a table, not its
+    arrays). A document with a table cannot be read back: the arrays are in the file."""
+    return {
+        "section": table.section,
+        "name": table.name,
+        "hinge_x_over_c": table.hinge_x_over_c,
+        "tool": table.tool,
+        "n_crit": table.n_crit,
+        "trip_x_over_c": table.trip_x_over_c,
+        "digest": table.digest,
+    }
 
 
 def _joint_document(joint: Joint) -> dict[str, Any]:

@@ -183,3 +183,53 @@ def test_seg_chordwise_marks_the_chordwise_segments():
     chordwise = sum((mesh.of(p).collocation.shape[0] + 1) * mesh.of(p).collocation.shape[1]
                     for p in vessel.lifting_parts())
     assert int(lay.seg_chordwise.sum()) == chordwise
+
+
+def test_strip_point_is_the_quarter_chord_at_the_middle():
+    from helpers import AF, BODY_PART, PlateParts
+
+    foil = hs.Foil("plate", sections=(hs.Section((0.05, -0.6, 0.0), 0.2, AF),
+                                      hs.Section((0.05, 0.6, 0.0), 0.2, AF)))
+    vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
+    part_plan = hs.PartPlan(chordwise=4, max_ring_aspect=1.2 / 6 / 0.05 * (1 + 1e-9),
+                            tip_inset=0.0, least_strips=1)
+    plan = hs.MeshPlan(dt_s=0.2 / (4 * 6.0), reference_speed_ms=6.0,
+                       speed_range_ms=(5.999, 6.001), plans=(("plate", part_plan),))
+    mesh = hs.mesh_unchecked(vessel, plan)
+    lay = layout(vessel, mesh)
+    lattice = mesh.of(foil)
+    assert lay.strip_point.shape == (6, 3)
+    np.testing.assert_allclose(lay.strip_point[:, 0], lattice.nodes[:-1, 0, 0] - 0.05, atol=1e-12)
+    np.testing.assert_allclose(lay.strip_point[:, 0], 0.0, atol=1e-12)
+    np.testing.assert_allclose(lay.strip_point[:, 1],
+                               0.5 * (lattice.nodes[:-1, 0, 1] + lattice.nodes[1:, 0, 1]))
+    np.testing.assert_allclose(lay.strip_point[:, 2], 0.0, atol=1e-12)
+    assert (lay.strip_flap == -1).all()
+    np.testing.assert_allclose(lay.strip_eta, 0.5 * (lattice.eta[:-1] + lattice.eta[1:]))
+    assert not lay.strip_point.flags.writeable and not lay.strip_eta.flags.writeable
+
+
+def test_strip_flap_is_the_flap_of_the_trailing_edge_ring():
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    np.testing.assert_array_equal(lay.strip_flap, lay.ring_flap[lay.te_ring])
+    assert (lay.strip_flap >= 0).any() and (lay.strip_flap == -1).any()
+
+
+def test_strip_point_moves_with_its_joint():
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    p = vessel.parts
+    angles = {p.rake.angle: 0.05, p.yaw.angle: -0.03}
+    geo = lay.geometry(angles)
+    strips = lay.strip_part == lay.part_names.index(p.elevator.name)
+    pose = vessel.frames.motion(p.elevator.frame, angles)
+    np.testing.assert_allclose(geo.strip_point[strips], pose.apply(lay.strip_point[strips]),
+                               atol=1e-12)
+    assert not np.allclose(geo.strip_point[strips], lay.strip_point[strips])
+    for part in vessel.lifting_parts():  # each part moves with its own frame
+        rows = lay.strip_part == lay.part_names.index(part.name)
+        pose = vessel.frames.motion(part.frame, angles)
+        np.testing.assert_allclose(geo.strip_point[rows], pose.apply(lay.strip_point[rows]),
+                                   atol=1e-12)
+    np.testing.assert_allclose(lay.geometry().strip_point, lay.strip_point, atol=1e-12)

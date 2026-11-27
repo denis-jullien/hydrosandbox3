@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from hydrosandbox._checks import check_positive, check_real, check_type, refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.definition.section_table import SETTINGS, SectionTable
 from hydrosandbox.solver.reference.kernels import WAKE_CORE
 from hydrosandbox.solver.reference.step import (
     TE_FRACTION_RANGE,
@@ -109,6 +111,61 @@ class Lattice:
 
 
 @dataclass(frozen=True)
+class Viscous:
+    """The viscous record of a configuration: the section tables and the fluid (design 19.36).
+
+    - `tables`: the section tables (`SectionTable`). Two tables may not have one `section` and
+      one `hinge_x_over_c`. The simulator takes, for each strip, the tables of the sections
+      around it when it is built.
+    - `transition`: the setting that the simulator reads: `"tripped"` (the default; the
+      transition is forced at `trip_x_over_c` on the two sides) or `"free"` (`n_crit` of the
+      table).
+    - `viscosity_m2s`: the kinematic viscosity of the water, 1.189e-6 m2/s (design 19.36). The
+      Reynolds number of a strip is `U c / viscosity_m2s`.
+
+    The document of a `Viscous` has the setting, the viscosity and, for each table, its keys and
+    its `digest` and no array: a table is a file, and the digest tells which one was used.
+    """
+
+    tables: tuple[SectionTable, ...]
+    transition: Literal["tripped", "free"] = "tripped"
+    viscosity_m2s: float = 1.189e-6
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site, owner = self.declared_at, "Viscous"
+        items = tuple(self.tables) if isinstance(self.tables, list | tuple) else None
+        if items is None or not all(isinstance(item, SectionTable) for item in items):
+            raise refused(
+                owner, "tables must be a tuple of SectionTable", site, field="tables"
+            )
+        seen: dict[tuple[str, float | None], str] = {}
+        for item in items:
+            key = (item.section, item.hinge_x_over_c)
+            if key in seen:
+                raise refused(
+                    owner,
+                    f"two tables ({seen[key]!r} and {item.name!r}) have one section and one "
+                    f"hinge: section {item.section}, hinge {item.hinge_x_over_c}",
+                    site,
+                    field="tables",
+                    section=item.section,
+                )
+            seen[key] = item.name
+        object.__setattr__(self, "tables", items)
+        if not isinstance(self.transition, str) or self.transition not in SETTINGS:
+            raise refused(
+                owner,
+                f"transition={self.transition!r} is not a setting; give one of {SETTINGS}",
+                site,
+                field="transition",
+                value=self.transition,
+            )
+        viscosity = check_positive(owner, "viscosity_m2s", self.viscosity_m2s, site)
+        object.__setattr__(self, "viscosity_m2s", viscosity)
+
+
+@dataclass(frozen=True)
 class Config:
     """The configuration of a simulator.
 
@@ -117,11 +174,15 @@ class Config:
     - `model`: the wake model.
     - `density_kgm3`: the water density. It moves to the sea record when the sea arrives
       (stage 5).
+    - `viscous`: the section tables and the fluid (`Viscous`), or None: no viscous drag. With
+      None the document and the identity of the configuration are those of a configuration
+      before this field.
     """
 
     dt_s: float
     model: Lattice = Lattice(declared_at="the default of Config.model")
     density_kgm3: float = 1025.0
+    viscous: Viscous | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -130,3 +191,5 @@ class Config:
         check_type(owner, "model", self.model, Lattice, site)
         density = check_positive(owner, "density_kgm3", self.density_kgm3, site)
         object.__setattr__(self, "density_kgm3", density)
+        if self.viscous is not None:
+            check_type(owner, "viscous", self.viscous, Viscous, site)

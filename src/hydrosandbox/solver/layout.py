@@ -68,6 +68,8 @@ class Geometry:
     - `flap_arm_m` (R,): the distance of the collocation point from its hinge line, 0 for a
       ring with no flap.
     - `seg_start`, `seg_end` (M, 3): the bound segments, moved by the joints.
+    - `strip_point` (S, 3): `Layout.strip_point` moved by the joints with the rigid group of the
+      strip.
 
     A geometry is a computed value: it compares and hashes by identity.
     """
@@ -80,6 +82,7 @@ class Geometry:
     flap_arm_m: NDArray[np.float64]
     seg_start: NDArray[np.float64]
     seg_end: NDArray[np.float64]
+    strip_point: NDArray[np.float64]
 
 
 @dataclass(frozen=True, eq=False)
@@ -103,6 +106,13 @@ class Layout:
     - `strip_part` (S,). `strip_chord_m` (S,): the mean of the two chords (leading-edge node
       to trailing-edge node) at the ends of the strip. `strip_width_m` (S,): the area of the
       strip divided by `strip_chord_m`.
+    - `strip_point` (S, 3): the quarter chord of the strip at the middle of its width, at zero
+      joint angles: the point on the line from the middle of the two leading-edge nodes of the
+      strip to the middle of its two trailing-edge nodes, at 0.25 of that line. The section drag
+      of the strip acts there (design 19.36). `strip_flap` (S,): the flap of the strip
+      (`ring_flap` of `te_ring`: the last ring is behind the hinge), or -1. `strip_eta` (S,):
+      the place of the middle of the strip along the span of its part, 0 to 1 (the mean of the
+      two `LatticeMesh.eta` at the ends of the strip).
     - `group_frames` (G,); `flap_signals` (F,): the angle signal of each flap, in part order
       and then in the order of `Foil.flaps`.
     - `hinge_point` (F, 3): a point of the hinge line. `hinge_axis` (F, 3): unit; a positive
@@ -144,6 +154,9 @@ class Layout:
     strip_part: NDArray[np.int64]
     strip_width_m: NDArray[np.float64]
     strip_chord_m: NDArray[np.float64]
+    strip_point: NDArray[np.float64]
+    strip_flap: NDArray[np.int64]
+    strip_eta: NDArray[np.float64]
     group_frames: tuple[Frame, ...]
     flap_signals: tuple[Signal, ...]
     hinge_point: NDArray[np.float64]
@@ -188,6 +201,11 @@ class Layout:
             + position[strip_group][:, None, :]
         )
 
+        strip_point = (
+            np.einsum("sij,sj->si", rotation[strip_group], self.strip_point)
+            + position[strip_group]
+        )
+
         # One zero row after the flap rows: the index -1 of a ring with no flap reads it.
         beta = np.array(
             [angle_rad(float(given.get(s, 0.0)), str(s)) for s in self.flap_signals] + [0.0]
@@ -220,6 +238,7 @@ class Layout:
             flap_arm_m=read_only(flap_arm, np.float64),
             seg_start=read_only(seg_start, np.float64),
             seg_end=read_only(seg_end, np.float64),
+            strip_point=read_only(strip_point, np.float64),
         )
 
 
@@ -238,7 +257,7 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         name: []
         for name in (
             "corners", "collocation", "normals", "area", "te_nodes", "width", "chord",
-            "side_start", "side_end",
+            "side_start", "side_end", "point", "eta",
         )
     }
     flap_signals: list[Signal] = []
@@ -277,6 +296,12 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         floats["te_nodes"].append(np.stack((nodes[:-1, -1], nodes[1:, -1]), axis=1))
         floats["width"].append(area.sum(axis=1) / strip_chord)
         floats["chord"].append(strip_chord)
+        # The quarter chord at the middle of the width: from the middle of the two leading-edge
+        # nodes to the middle of the two trailing-edge nodes of the strip.
+        front = 0.5 * (nodes[:-1, 0] + nodes[1:, 0])
+        back = 0.5 * (nodes[:-1, -1] + nodes[1:, -1])
+        floats["point"].append(front + 0.25 * (back - front))
+        floats["eta"].append(0.5 * (lattice.eta[:-1] + lattice.eta[1:]))
         side = _side_segments(nodes, ring, rings)
         for name, values in zip(("side_start", "side_end"), side[:2], strict=True):
             floats[name].append(values)
@@ -300,6 +325,8 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         return read_only(np.concatenate(floats[name] or [np.zeros(shape)]), np.float64)
 
     corners_all = joined("corners", (0, 4, 3))
+    ring_flap = joined_ints("flap")
+    te_ring = joined_ints("te_ring")
     ring_strip = joined_ints("strip")
     ring_group = joined_ints("group")
     ring_index = np.arange(len(corners_all), dtype=np.int64)
@@ -325,16 +352,19 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
         ring_strip=ring_strip,
         ring_chord_index=joined_ints("chord"),
         ring_group=ring_group,
-        ring_flap=joined_ints("flap"),
+        ring_flap=ring_flap,
         corners=corners_all,
         collocation=joined("collocation", (0, 3)),
         normals=joined("normals", (0, 3)),
         area_m2=joined("area", (0,)),
-        te_ring=joined_ints("te_ring"),
+        te_ring=te_ring,
         te_nodes=joined("te_nodes", (0, 2, 3)),
         strip_part=joined_ints("strip_part"),
         strip_width_m=joined("width", (0,)),
         strip_chord_m=joined("chord", (0,)),
+        strip_point=joined("point", (0, 3)),
+        strip_flap=read_only(ring_flap[te_ring], np.int64),
+        strip_eta=joined("eta", (0,)),
         group_frames=group_frames,
         flap_signals=tuple(flap_signals),
         hinge_point=read_only(np.array([p for p, _ in hinges]).reshape(-1, 3), np.float64),

@@ -61,7 +61,7 @@ from hydrosandbox.project.document import compare, from_document, identity, to_d
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
-from hydrosandbox.sim.config import Config, Lattice
+from hydrosandbox.sim.config import Config, Lattice, Viscous
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -146,6 +146,7 @@ __all__ = [
     "UnknownKeys",
     "Vec3",
     "Vessel",
+    "Viscous",
     "WrenchMatrix",
     "__version__",
     "build",

@@ -5,27 +5,52 @@
 Reynolds node, the drag on a uniform grid of the lift coefficient, between the smallest and the
 largest lift of the incidence sweep. `read_drag` reads it. The two engines and the host use the
 rule of `read_drag`; it has no other source (a call of the plan `2026-11-27-force-balance`).
+
+`strip_tables` matches the tables of a `Viscous` record to the strips of a layout, and
+`read_strip_drag` reads them (host, fp64). The device engine copies the arrays of `StripTables`.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final, Protocol
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox.definition.section_table import SETTINGS, SectionTable
-from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.definition.section_table import (
+    SETTINGS,
+    SectionTable,
+    section_id,
+    uniform_step,
+)
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.errors import InvalidDefinition, MissingKeys
+from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.mesh.plan import station_eta
+from hydrosandbox.solver.layout import Layout
+
+
+class Viscous(Protocol):
+    """What this module reads of `hydrosandbox.sim.config.Viscous` (the solver layer does not
+    import the sim layer)."""
+
+    @property
+    def tables(self) -> tuple[SectionTable, ...]: ...
+
+    @property
+    def transition(self) -> str: ...
+
+    @property
+    def viscosity_m2s(self) -> float: ...
 
 CL_NODES: Final = 33
 """The number of values of the lift coefficient of a branch (a call of the plan
 `2026-11-27-force-balance`)."""
 
-_AXIS_TOL = 1e-6
-
-
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class DragBranch:
     """One setting of a table, as a drag by lift coefficient.
 
@@ -41,6 +66,8 @@ class DragBranch:
       branch holds, for each cell (flap node, Reynolds node). It is the number of the tool, not
       an error bound.
     - `confidence_min`: the smallest value of `confidence`.
+
+    The arrays are read-only. A branch is a computed value: it compares and hashes by identity.
     """
 
     log_re0: float
@@ -57,18 +84,21 @@ class DragBranch:
     confidence: NDArray[np.float64]
     confidence_min: float
 
+    def __post_init__(self) -> None:
+        for name in ("cl_low", "cl_high", "cd", "open_low", "open_high", "confidence"):
+            array = np.array(getattr(self, name))
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
 
-def _uniform(axis: NDArray[np.float64], what: str) -> tuple[float, float]:
-    """The first value and the step of a uniform axis; the step is 1.0 for one value."""
-    if axis.size == 1:
-        return float(axis[0]), 1.0
-    steps = np.diff(axis)
-    if np.any(steps <= 0) or np.ptp(steps) > _AXIS_TOL * steps.max():
+
+def _axis(axis: NDArray[np.float64], what: str) -> tuple[float, float]:
+    """The first value and the step of a uniform axis (`uniform_step`)."""
+    step = uniform_step(axis)
+    if step is None:
         raise InvalidDefinition(
-            f"drag branch: the axis {what} is not uniform and increasing",
-            data={"axis": what},
+            f"drag branch: the axis {what} is not uniform and increasing", data={"axis": what}
         )
-    return float(axis[0]), float(steps.mean())
+    return float(axis[0]), step
 
 
 def branch_of(table: SectionTable, setting: str) -> DragBranch:
@@ -85,8 +115,8 @@ def branch_of(table: SectionTable, setting: str) -> DragBranch:
             f"drag branch: setting {setting!r} is not one of {SETTINGS}", data={"setting": setting}
         )
     s = SETTINGS.index(setting)
-    log_re0, dlog_re = _uniform(np.log10(table.re), "re")
-    flap0, dflap = _uniform(table.flap_rad, "flap_rad")
+    log_re0, dlog_re = _axis(np.log10(table.re), "re")
+    flap0, dflap = _axis(table.flap_rad, "flap_rad")
     n_flap, n_re, n_alpha = table.flap_rad.size, table.re.size, table.alpha_deg.size
     low = np.zeros((n_flap, n_re))
     high = np.zeros((n_flap, n_re))
@@ -157,29 +187,264 @@ def read_drag(
 
     So a table is never read outside its axes: the end value is taken.
     """
-    cl_a = np.asarray(cl, dtype=np.float64)
-    x = np.clip((np.asarray(flap, dtype=np.float64) - branch.flap0) / branch.dflap,
-                0.0, branch.n_flap - 1)
-    y = np.clip((np.asarray(log_re, dtype=np.float64) - branch.log_re0) / branch.dlog_re,
-                0.0, branch.n_re - 1)
-    if branch.n_flap == 1:
+    return _read(
+        np.asarray(cl, dtype=np.float64), np.asarray(log_re, dtype=np.float64),
+        np.asarray(flap, dtype=np.float64), branch.log_re0, branch.dlog_re, branch.n_re,
+        branch.flap0, branch.dflap, branch.n_flap, branch.cl_low, branch.cl_high, branch.cd,
+    )
+
+
+def _read(
+    cl_a: NDArray[np.float64], log_re: NDArray[np.float64], flap: NDArray[np.float64],
+    log_re0: float, dlog_re: float, n_re: int, flap0: float, dflap: float, n_flap: int,
+    cl_low: NDArray[np.float64], cl_high: NDArray[np.float64], cd: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """The rule of `read_drag` on the arrays of one table (`(F, R)` and `(F, R, CL_NODES)`
+    at least; a larger axis is not read past `n_flap` and `n_re`)."""
+    x = np.clip((flap - flap0) / dflap, 0.0, n_flap - 1)
+    y = np.clip((log_re - log_re0) / dlog_re, 0.0, n_re - 1)
+    if n_flap == 1:
         x = np.zeros_like(x)
-    f0, f1, wf = _cell(x, branch.n_flap)
-    r0, r1, wr = _cell(y, branch.n_re)
+    f0, f1, wf = _cell(x, n_flap)
+    r0, r1, wr = _cell(y, n_re)
     drag = np.zeros(cl_a.shape)
     low = np.zeros(cl_a.shape)
     high = np.zeros(cl_a.shape)
     for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
         for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
             weight = wf_node * wr_node
-            lo, hi = branch.cl_low[f, r], branch.cl_high[f, r]
+            lo, hi = cl_low[f, r], cl_high[f, r]
             span = hi - lo
             fraction = np.where(span > 0.0, (cl_a - lo) / np.where(span > 0.0, span, 1.0), 0.0)
             z = np.clip(fraction, 0.0, 1.0) * (CL_NODES - 1)
             j0 = np.minimum(np.floor(z).astype(np.intp), CL_NODES - 2)
             wz = z - j0
-            node = branch.cd[f, r, j0] * (1.0 - wz) + branch.cd[f, r, j0 + 1] * wz
+            node = cd[f, r, j0] * (1.0 - wz) + cd[f, r, j0 + 1] * wz
             drag += weight * node
             low += weight * lo
             high += weight * hi
     return drag, low, high
+
+
+HINGE_TOLERANCE = 1e-9
+"""Two hinge places are one place when they differ by less than this (a call of the plan
+`2026-11-27-force-balance`)."""
+
+CONFIDENCE_NOTE = 0.5
+"""A branch with a confidence below this gives a build note (design 19.36)."""
+
+
+@dataclass(frozen=True, eq=False)
+class StripTables:
+    """The section tables of a simulator, in the form that the two engines read (host, fp64).
+
+    `T` is the number of tables of the `Viscous` record, `S` the number of strips, `Fmax` and
+    `Rmax` the largest flap and Reynolds counts. A table with fewer cells repeats its last cell
+    (a read never goes past `n_flap` and `n_re`).
+
+    - `log_re0, dlog_re, flap0, dflap` `(T,)`: the axes of `DragBranch` for each table.
+    - `n_re, n_flap` `(T,)` int.
+    - `cl_low, cl_high` `(T, Fmax, Rmax)` and `cd (T, Fmax, Rmax, CL_NODES)`: the arrays of
+      `DragBranch` of the chosen setting.
+    - `strip_table` `(S, 2)` int: the two tables of each strip, the sections around it.
+      `strip_mix` `(S,)`: the weight of the second table (linear in `eta` between the two
+      sections). The two indices are equal for two sections of one shape.
+    - `viscosity_m2s`: the kinematic viscosity.
+
+    The arrays are read-only. The record is a computed value: it compares and hashes by identity.
+    """
+
+    log_re0: NDArray[np.float64]
+    dlog_re: NDArray[np.float64]
+    flap0: NDArray[np.float64]
+    dflap: NDArray[np.float64]
+    n_re: NDArray[np.int64]
+    n_flap: NDArray[np.int64]
+    cl_low: NDArray[np.float64]
+    cl_high: NDArray[np.float64]
+    cd: NDArray[np.float64]
+    strip_table: NDArray[np.int64]
+    strip_mix: NDArray[np.float64]
+    viscosity_m2s: float
+
+    def __post_init__(self) -> None:
+        for name in (
+            "log_re0", "dlog_re", "flap0", "dflap", "n_re", "n_flap", "cl_low", "cl_high", "cd",
+            "strip_table", "strip_mix",
+        ):
+            array = np.array(getattr(self, name))
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
+
+
+def _pad(array: NDArray[np.float64], flaps: int, res: int) -> NDArray[np.float64]:
+    """`array` `(F, R, ...)` with the last cell repeated up to `(flaps, res, ...)`."""
+    extra = [(0, flaps - array.shape[0]), (0, res - array.shape[1])]
+    return np.pad(array, extra + [(0, 0)] * (array.ndim - 2), mode="edge")
+
+
+def _hinge_text(hinge: float | None) -> str:
+    return "none" if hinge is None else f"{hinge:g}"
+
+
+def _table_for(
+    part: LiftingPart, section_index: int, flap_hinge: float | None, viscous: Viscous
+) -> int:
+    """The index in `viscous.tables` of the table of one section of `part`, for a strip that
+    has the flap with hinge `flap_hinge` (None: no flap). Raise `MissingKeys` when there is no
+    table of the section, or none with the hinge that is needed."""
+    airfoil = part.sections[section_index].airfoil
+    sid = section_id(airfoil)
+    same = [i for i, table in enumerate(viscous.tables) if table.section == sid]
+    part_hinge = part.flaps[0].hinge_x_over_c if isinstance(part, Foil) and part.flaps else None
+    # A strip with no flap takes a table with no hinge, or else the table of the hinge of its
+    # part (read at flap angle 0).
+    wanted = [flap_hinge] if flap_hinge is not None else [None, part_hinge]
+    for hinge in wanted:
+        for i in same:
+            have = viscous.tables[i].hinge_x_over_c
+            if (have is None and hinge is None) or (
+                have is not None and hinge is not None
+                and math.isclose(have, hinge, abs_tol=HINGE_TOLERANCE, rel_tol=0.0)
+            ):
+                return i
+    where = f"part {part.name!r}, section {airfoil.name!r} (id {sid})"
+    advice = "make the table with scripts/make_section_tables.py"
+    if not same:
+        raise MissingKeys(
+            f"viscous: {where} has no section table; {advice}",
+            data={"part": part.name, "section": sid, "name": airfoil.name, "missing": sid},
+        )
+    have_text = ", ".join(_hinge_text(viscous.tables[i].hinge_x_over_c) for i in same)
+    need = _hinge_text(wanted[-1] if flap_hinge is None else flap_hinge)
+    raise MissingKeys(
+        f"viscous: {where} has no section table with the hinge {need} (the tables of the "
+        f"section have the hinges {have_text}); {advice}",
+        data={
+            "part": part.name, "section": sid, "name": airfoil.name, "hinge": need,
+            "available": [viscous.tables[i].hinge_x_over_c for i in same],
+        },
+    )
+
+
+def _cell_text(branch: DragBranch, cell: tuple[int, int]) -> str:
+    flap = math.degrees(branch.flap0 + cell[0] * branch.dflap)
+    reynolds = 10.0 ** (branch.log_re0 + cell[1] * branch.dlog_re)
+    return f"flap {flap:.1f} deg, Re {reynolds:.3g}"
+
+
+def strip_tables(
+    vessel: Vessel[Any], mesh: Mesh, lay: Layout, viscous: Viscous
+) -> tuple[StripTables, tuple[str, ...]]:
+    """Match the tables of `viscous` to the strips of `lay`, and make the arrays of the engines.
+
+    Rule (design 19.36): a strip takes the tables of the two sections around its `strip_eta`
+    (by `station_eta` of its part), with `strip_mix` linear in `eta` between them. A table
+    matches a section when `section == section_id(airfoil)` and its hinge is the hinge of the
+    flap of the strip (None for a strip with no flap; a table with a hinge also serves a strip
+    with no flap of a part that has that hinge, at flap angle 0). Raise `MissingKeys` for a
+    section with no table and for a table with another hinge; the message names the part, the
+    section and `scripts/make_section_tables.py`.
+
+    The notes (the second value, one text for each part and table that a strip uses): a branch
+    of the chosen setting with `confidence_min` below `CONFIDENCE_NOTE` (the note gives the
+    smallest value and its cell: flap angle and Reynolds number), and a branch with an open end
+    (the sweep did not reach the stall on that side). `mesh` is for the callers that match by
+    the lattice; the match today reads `lay` and the sections of the parts.
+    """
+    parts = vessel.lifting_parts()
+    # The flaps are in the order of the layout: by part, then in the order of `Foil.flaps`.
+    hinges = [
+        flap.hinge_x_over_c for part in parts if isinstance(part, Foil) for flap in part.flaps
+    ]
+    branches = [branch_of(table, viscous.transition) for table in viscous.tables]
+    count = len(lay.strip_part)
+    strip_table = np.zeros((count, 2), dtype=np.int64)
+    strip_mix = np.zeros(count)
+    used: dict[tuple[int, int], None] = {}
+    for p, part in enumerate(parts):
+        stations = station_eta(part)
+        for s in np.flatnonzero(lay.strip_part == p):
+            flap = int(lay.strip_flap[s])
+            hinge = hinges[flap] if flap >= 0 else None
+            eta = float(lay.strip_eta[s])
+            k = int(np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, len(stations) - 2))
+            mix = float(np.clip((eta - stations[k]) / (stations[k + 1] - stations[k]), 0.0, 1.0))
+            strip_table[s] = [_table_for(part, k, hinge, viscous),
+                              _table_for(part, k + 1, hinge, viscous)]
+            strip_mix[s] = mix
+            for index in strip_table[s]:
+                used[(p, int(index))] = None
+    notes: list[str] = []
+    for p, index in sorted(used):
+        branch, table = branches[index], viscous.tables[index]
+        what = f"viscous: part {parts[p].name!r}, section {table.name!r} ({table.section})"
+        if branch.confidence_min < CONFIDENCE_NOTE:
+            f, r = np.unravel_index(int(np.argmin(branch.confidence)), branch.confidence.shape)
+            notes.append(
+                f"{what}: the confidence of the {viscous.transition} setting is "
+                f"{branch.confidence_min:.3g} at {_cell_text(branch, (int(f), int(r)))}, "
+                f"below {CONFIDENCE_NOTE:g}; the section drag there is not reliable"
+            )
+        for side, flags in (("low", branch.open_low), ("high", branch.open_high)):
+            if flags.any():
+                notes.append(
+                    f"viscous: part {parts[p].name!r}, section {table.name!r} ({table.section}): "
+                    f"the incidence sweep is open {side} in {int(flags.sum())} of {flags.size} "
+                    f"cells; it does not reach the stall on that side and the drag outside it "
+                    "is the end value"
+                )
+    flaps = max(b.n_flap for b in branches)
+    res = max(b.n_re for b in branches)
+    tables = StripTables(
+        log_re0=np.array([b.log_re0 for b in branches]),
+        dlog_re=np.array([b.dlog_re for b in branches]),
+        flap0=np.array([b.flap0 for b in branches]),
+        dflap=np.array([b.dflap for b in branches]),
+        n_re=np.array([b.n_re for b in branches], dtype=np.int64),
+        n_flap=np.array([b.n_flap for b in branches], dtype=np.int64),
+        cl_low=np.stack([_pad(b.cl_low, flaps, res) for b in branches]),
+        cl_high=np.stack([_pad(b.cl_high, flaps, res) for b in branches]),
+        cd=np.stack([_pad(b.cd, flaps, res) for b in branches]),
+        strip_table=strip_table,
+        strip_mix=strip_mix,
+        viscosity_m2s=viscous.viscosity_m2s,
+    )
+    return tables, tuple(notes)
+
+
+def read_strip_drag(
+    tables: StripTables,
+    cl: ArrayLike,
+    speed_ms: ArrayLike,
+    chord_m: ArrayLike,
+    flap: ArrayLike,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """The section drag coefficient of each strip: `(cd, cl_low, cl_high, log_re)`, each `(S,)`.
+
+    `cl` is the lift coefficient of the strip, `speed_ms` the speed of the flow at the strip,
+    `chord_m` the strip chord, `flap` the flap angle (rad; 0 for a strip with no flap).
+    `log_re = log10(|speed| chord / viscosity)`. For each of the two tables of a strip the rule
+    of `read_drag` applies; then the results mix with `strip_mix`:
+    `value = (1 - mix) value_0 + mix value_1`.
+    """
+    cl_a, flap_a = np.asarray(cl, dtype=np.float64), np.asarray(flap, dtype=np.float64)
+    reynolds = np.abs(np.asarray(speed_ms, dtype=np.float64)) * np.asarray(
+        chord_m, dtype=np.float64
+    ) / tables.viscosity_m2s
+    log_re = np.log10(np.maximum(reynolds, 1e-300))
+    out = np.zeros((2, 3, cl_a.size))
+    for column in range(2):
+        for table in np.unique(tables.strip_table[:, column]):
+            rows = tables.strip_table[:, column] == table
+            out[column][:, rows] = np.stack(
+                _read(
+                    cl_a[rows], log_re[rows], flap_a[rows], float(tables.log_re0[table]),
+                    float(tables.dlog_re[table]), int(tables.n_re[table]),
+                    float(tables.flap0[table]), float(tables.dflap[table]),
+                    int(tables.n_flap[table]), tables.cl_low[table], tables.cl_high[table],
+                    tables.cd[table],
+                )
+            )
+    mixed = (1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1]
+    return mixed[0], mixed[1], mixed[2], log_re
