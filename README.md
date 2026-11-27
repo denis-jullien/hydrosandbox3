@@ -799,6 +799,119 @@ What stage 2a is and is not:
   slope; the rule of the normals does not change it (design 19.10). The section tables of
   stage 3 (design 9.6) must carry the flap effectiveness.
 
+## Trim and linearize
+
+`trim` finds the steady straight flight of a craft. `linearize` gives the derivatives of its
+loads at that flight. Both work on the settled march of the simulator with the free wake
+(design 19.32). They run on the two engines (`"warp"`, `"reference"`). This is stage 2c, first
+design: there is no rigid body, no `advance` and no flight yet.
+
+```python
+import hydrosandbox as hs
+
+vessel = hs.reference_boat()
+p = vessel.parts
+plan = hs.MeshPlan.for_vessel(
+    vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
+)
+sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+
+problem = sim.trim_problem(motion=hs.STRAIGHT)  # the only way to make a TrimProblem
+trim = problem.solve(
+    {
+        hs.flight.speed: 6.0,
+        p.flap_port.command: 0.0,
+        p.flap_stbd.command: 0.0,
+        p.yaw.command: 0.0,
+    }
+)
+print(trim)  # one line for each value and row, then the conditioning and the counts
+pitch_deg = trim[hs.flight.pitch] * 57.29578
+print(f"pitch {pitch_deg:.4f} deg, thrust needed {trim.thrust_needed_n:.2f} N")
+print(trim.role(p.rake.command), trim.health)  # "solved", ()
+
+jac = sim.linearize(trim)  # about 4000 marching steps on the reference boat
+print(jac.of(hs.rows.moment_y, p.rake.command), jac.spread_of(hs.rows.moment_y, p.rake.command))
+print(len(jac.health), "entries above the spread flag")
+```
+
+- **The problem.** `sim.trim_problem(motion=hs.STRAIGHT, ties=...)` makes the problem.
+  `hs.STRAIGHT` is the one motion: level flight with roll 0, sway 0 and no turn rate. `ties`
+  maps a command to another command that it must equal (for example the starboard flap to the
+  port flap). `problem.solve(pins, guess=None)` solves it. A key is always a handle
+  (`hs.flight.pitch`, `p.rake.command`), never a string.
+- **The rows.** The six rows are the wrench of the flow, the weight and the buoyancy about the
+  body origin, in body axes: `hs.rows.force_x` to `hs.rows.moment_z`. `fossen2011` gives the
+  equation (Eq. 3.1 with Eq. 4.3 to 4.6 and section 2.2.1). The vertical force and the pitch
+  moment are solved. The side force, the roll moment and the yaw moment are not solved: they
+  are in the result. The force along x is not a row in this stage: it is the thrust needed
+  (`trim.thrust_needed_n`), because there is no thrust curve and no viscous drag.
+- **The tolerance.** A force row is within `1e-5` of the weight. A moment row is within `1e-5`
+  of the weight times the largest span. The tolerance has no source (design 19.32).
+- **The unknowns.** The pitch, the surge and each servo command that is not tied. Pin the
+  speed (`hs.flight.speed`) or the surge, not both. The count of free unknowns must be the
+  count of rows that are solved (2): else `hs.IllPosedTrim` names the unknowns and the rows.
+  A free surge needs a guess. A guess on a pinned handle is refused. An angle that looks like
+  degrees (above 1.6 rad) is refused at once (`hs.LooksLikeDegrees`); a Newton step that makes
+  one gives `hs.TrimFailed`. `hs.RankDeficient` names the unknowns that no row sees.
+- **The roles.** `trim.role(handle)` is `"pinned"`, `"solved"`, `"derived"` (the surge and the
+  heave when the speed is pinned, a tied command) or `"no effect"` (a shaft command, a pinned
+  height).
+- **The solve.** Stage 1 is Newton on the captive solve of the straight wake (8 tested points
+  at most). Stage 2 marches from rest until the loads are settled, reads the rows and corrects
+  with the Jacobian of stage 1. A march is settled when the mean of each solved row over the
+  last 20 steps is within 0.1 of its tolerance of the mean over the 20 steps before, and not
+  before the craft has moved by its length plus the largest chord (at least 40 steps). A march
+  that is not settled after 4 wake lengths fails with `hs.TrimFailed` (design 19.32 says 2; the
+  build uses 4, because with 2 no march from rest can settle). At most 8 corrections. When a
+  correction does not make the largest row smaller by a factor of 2, the Jacobian is made again
+  by central differences on copies of the running march (`trim.fall_back`).
+- **The health.** `trim.health` has one line for: a command outside its servo limits (it is not
+  clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
+  its commands are not symmetric: this motion cannot trim it); a pinned height ("no effect in
+  unbounded water"); each health line of the captive solve (a flow more than 90 degrees from a
+  part, junction and rotation lines). There is no line for `force_x`.
+- **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over
+  the columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, and each servo
+  command (no shaft). `jac.of(row, column)` reads an entry. A flow column is the central
+  difference of two settled marches that go on from copies of the settled state of the trim.
+  The roll and pitch columns are the weight and the buoyancy in closed form. A command column
+  is the flow part plus the derivative of the weight and the buoyancy over the command. The
+  steps are 0.1 degree for an angle, `U tan(0.1 deg)` for a velocity and the same over the
+  largest span for a rate (no source). It runs at the step `h` and at `2 h`: the matrix is
+  at `h` and `jac.spread` is the difference. An entry with a spread above 0.1 % of the largest
+  entry of its row is in `jac.health`. The pitch moment for each radian of pitch on the level
+  path is `moment_y` over heave times `U cos(pitch)`, less `moment_y` over surge times
+  `U sin(pitch)`, plus `moment_y` over pitch.
+- **Numbers with no source.** The window of 20 steps, the factor 0.1, the tolerance of `1e-5`,
+  the limit of 4 wake lengths, the 8 corrections, the factor of 2, the steps of the
+  differences and the 0.1 % of the spread are ours and measured. `g` is 9.80665 m/s2. The
+  names `IllPosedTrim` and `hs.rows`, the 8 tested points of stage 1 and the rank tolerance
+  `1e-9` (the value of pycontrol) are calls of the build that 19.32 left open.
+
+The limits of 19.32:
+
+- Unbounded water: the height has no effect. The trim is not that of the craft near the
+  surface (stage 5).
+- No viscous drag and no thrust: the row along x is not solved. The pitch moment of the thrust
+  is not in the trim (stage 3).
+- `linearize` gives quasi-steady derivatives of a settled wake. The lag of the wake is in a
+  march, not in these numbers.
+- The load of an aft foil in the tip roll-up of a front foil has no accuracy claim (19.31).
+- One motion only: the vertical plane. A turn, and a straight flight with roll and sway, come
+  later.
+- The step budget and the cost of the Python loop of a trim are recorded, not judged.
+
+Two more limits of the build:
+
+- The buoyancy wets each part that has a loft in full, also a strut that goes through the
+  surface on the real craft. On the reference boat it is 17.83 N (2.6 % of the weight); it moves
+  the trim by -0.09 degree in pitch (design 19.32, "Results of 19.32").
+- The lateral rows (`force_y`, `moment_x`, `moment_z`) over the roll rate and the yaw rate
+  are above the spread flag of 0.1 % (about 0.2 %): six entries on the reference boat, one on
+  the MiniPOC. They are in `jac.health`. A strict expected failure in the tests records this.
+  It waits for Denis.
+
 ## Validation
 
 `pixi run test-validation` (about 40 to 45 min: 150 passed and 2 xfailed

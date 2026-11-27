@@ -5827,6 +5827,150 @@ pycontrol, a code and not a corpus source.
 `state`, `command`, `advance`, the servo dynamics, the wake start of a turning joint, the mass
 of a moving part in motion, joint loads, the A and B matrices, the flight.
 
+**Results of 19.32 (2026-11-27).** Built on branch `trim` (the commits after 2e7973d, up to
+013a815, and this text). The numbers come from the task reports of the run and from the records script
+`~/claude-scratch/2026-11-27/trim/records.py` (GPU engine, default `hs.Lattice()`, 6 m/s; log
+and json beside it). This block changes none of the text above. Each number with no source in
+the corpus says so.
+
+*The tests 1 to 9.* "Holds" means the band of the test above is met. A band that failed was
+not tuned.
+
+| Test | Measured | Result |
+|---|---|---|
+| 1. Weight and buoyancy against Eq. 4.6 by hand | 1e-12 relative. Reference boat at zero angles: W 686.4655 N (70 kg); B 17.8311 N, My -5.0041 N m, V 1.77392e-3 m3 (front foil, front strut, elevator, rudder) | holds |
+| 2. Stage 1: rows of the captive solve at the solution (reference boat) | force_z -0.00462 N, moment_y -0.00399 N m; tolerance 0.00686 N, 0.00533 N m | holds |
+| 3. Rows of a new march from rest at the trim | boat force_z 1.7e-4 N, moment_y 4.9e-5 N m; MiniPOC force_z -1.9e-3 N, moment_y -4.5e-3 N m; tolerance 0.00686 N and 0.00533 N m (boat), 0.00697 N and 0.00719 N m (MiniPOC) | holds |
+| 4. GPU trim in a settled march of the reference (boat, validation tier) | force_z 2.95e-4 N, moment_y 1.16e-4 N m; tolerance 0.006865 N, 0.005325 N m; the reference settles after 177 steps | holds |
+| 5. Fall back, rake column of the Jacobian times 3 | same trim within 1e-4 deg; fall back used; 841 steps, 2 corrections (the trim with no fall back: 325 steps) | holds |
+| 6. Count rule and rank check | each error names the unknown | holds |
+| 7. Command outside its limits, craft not symmetric | the lines of the health | holds |
+| 8. `linearize`, spread below 0.1 % of the largest entry of the row | the longitudinal rows are at 0.005 % or below (largest ratio of `force_x`, `force_z`, `moment_y`: boat 5.2e-6, 3.1e-5, 4.4e-5; MiniPOC 1.2e-5, 3.7e-5, 4.0e-5). The lateral rows over the roll rate and the yaw rate are above 0.1 %: boat `force_y` 2.151e-3, `moment_x` 1.948e-3, `moment_z` 2.290e-3 (6 entries); MiniPOC `moment_x` 1.942e-3 (1 entry) | **strict expected failure**: it waits for Denis |
+| 9. `linearize` against the reference, step 0.001 deg (boat), as a percent of the largest entry of the row | `force_z` over heave 0.0005 %, `force_z` over rake 0.0011 %, `moment_y` over heave 0.0002 %, `moment_y` over rake 0.0038 %; band 0.1 % (19.32 measured 0.012 %) | holds |
+
+Sources: Task 2 report (test 1); Task 3 report (test 2); Task 4 report (test 3); Task 5 report
+(tests 4, 8, 9); `pixi run pytest tests/sim/test_trim.py -s` (test 5, run on 2026-11-27).
+The test 8 fails for the lateral rows only. A steady rate gives a curved wake; the cause of the
+size of the spread is not examined. Each failing test is a strict expected failure with a
+passing guard twin at 3 times the measured value; the health of the result lists the entries
+(boat 6, MiniPOC 1 with the buoyancy; the boat has 5 with the buoyancy at zero, records script).
+
+*The records (test 10; no band).* "Probe" is the table of this section (weight only). "No
+buoyancy" is the build with the volumes set to nothing (records script, same code). "Build" has
+the buoyancy of each part with a loft.
+
+| | Boat, probe | Boat, no buoyancy | Boat, build | MiniPOC, probe | MiniPOC, no buoyancy | MiniPOC, build |
+|---|---|---|---|---|---|---|
+| Pitch; rake of the settled trim (deg) | 1.1673; -0.5972 | 1.1673; -0.5956 | 1.0756; -0.6540 | -2.5381; 1.7628 | -2.5380; 1.7627 | -2.7056; 1.6328 |
+| Pitch; rake of the straight-wake trim (deg) | 1.1579; -0.5791 | 1.1579; -0.5791 | 1.0664; -0.6307 | -2.5467; 1.7759 | -2.5467; 1.7759 | -2.7139; 1.6438 |
+| Settled less straight-wake: pitch; rake (deg) | 0.009; -0.018 | 0.0094; -0.0165 | 0.0092; -0.0233 | 0.009; -0.013 | 0.0087; -0.0132 | 0.0082; -0.0110 |
+| Thrust needed (N) | 13.7 | 13.70 | 13.12 | 8.6 | 8.59 | 7.83 |
+| Weight; buoyancy (N) | not given | 686.4655; 0 | 686.4655; 17.8311 | not given | 697.2528; 0 | 697.2528; 40.1501 |
+| Pitch moment for each radian of pitch on the level path, straight wake (N m) | -1741 | -1744.0 | -1708.3 | -247.7 | -245.3 | -279.6 |
+| The same, settled march (N m) | -1567 | -1566.1 | -1569.4 | -273.9 | -274.0 | -306.0 |
+| Settled less straight wake, as a percent of the straight-wake value | 11 % (as printed) | 10.2 % | 8.1 % | 10.6 % (as printed) | -11.7 % | -9.4 % |
+| Vertical force for each radian of pitch, straight wake; settled (N) | -9661; -9443 | -9664.7; -9441.5 | -9618.7; -9440.7 | -11882; -11887 | -11880.6; -11886.4 | -11910.9; -11914.2 |
+| Steps of a trim; corrections; fall back | (approach B: 700 steps, 2 corrections) | 324; 2; no | 325; 2; no | (1.3 s, 800 steps, 1 correction of 200 steps) | 328; 1; no | 326; 1; no |
+| Wall time of a trim (s) | 1.5 | 0.68 | 0.72 | 1.3 + 0.9 | 1.43 | 1.50 |
+| Steps of a `linearize`; wall time (s) | not measured | 3825; 7.84 | 3596; 7.51 | not measured | 5011; 21.40 | 4990; 21.39 |
+| Entries of `linearize` above the spread flag | not measured | 5 | 6 | not measured | 1 | 1 |
+
+How to read the table. The pitch moment for each radian of pitch on the level path is, for
+both wakes, the heave column times `U cos(pitch)`, less the surge column times
+`U sin(pitch)`, plus the pitch column. For the straight wake the columns come from
+`straight_jacobian` of `sim/trim.py` (central differences of captive solves; its pitch column
+is already on the level path at a pinned speed and holds the statics). For the settled march
+they come from `linearize` (the pitch column is the weight and the buoyancy in closed form).
+Both wakes are at the settled trim of the same row of the table, not at their own trims. The
+percent column is the settled value less the straight-wake value, over the straight-wake value.
+The probe prints 11 % for the boat; it does not say the base, and 11 % is the difference over
+the settled value (174 over 1567); for the MiniPOC the printed 10.6 % is over the straight-wake
+value. The sign of the MiniPOC is the other way: its pitch moment is stiffer in the settled
+march (more negative); the boat is softer. The wake changes the pitch stiffness by 8 to 12 %
+on both craft, with and with no buoyancy. The vertical-force column changes by 2 % on the boat
+and 0.03 % to 0.05 % on the MiniPOC.
+
+Values that differ from the probe by more than the last printed digit:
+
+- The trims with the buoyancy: boat 1.0756 / -0.6540 deg and 13.12 N (probe 1.1673 / -0.5972
+  deg and 13.7 N); MiniPOC -2.7056 / 1.6328 deg and 7.83 N (probe -2.5381 / 1.7628 deg and
+  8.6 N). The probe had the weight only. With the buoyancy at zero the build gives the probe
+  values in their bounds (boat 1.1673 deg, -0.5956 deg, 13.70 N against 1.1673, -0.5972,
+  13.7; MiniPOC -2.5380, 1.7627, 8.59 against -2.5381, 1.7628, 8.6). The rake of the boat
+  differs by 0.0016 deg at zero buoyancy: not examined. The buoyancy moves the
+  straight-wake trim of the boat by -0.09 deg in pitch (1.0664 against 1.1579 deg) and -0.05 deg
+  in rake (Task 3 report); it moves the settled trim by -0.092 deg in pitch and -0.058 deg in
+  rake (records script).
+- The pitch moment of the straight wake with no buoyancy, boat -1744.0 against -1741 and
+  MiniPOC -245.3 against -247.7 N m: not examined. The records script reads the straight-wake
+  Jacobian at the settled trim on the GPU; the probe reads it at the straight-wake trim (Task 3
+  has -1741.37 for the boat at that point on the reference engine). The settled values agree
+  with the probe to 1 N m (-1566.1 against -1567; -274.0 against -273.9).
+- The steps and the time of a trim: boat 324 steps and 0.68 s against 700 steps and 1.5 s;
+  MiniPOC 328 steps and 1.43 s against 800 steps and 1.3 + 0.9 s: not examined. The first
+  call of the Warp kernels is not in these times (one warm-up solve of the boat before them).
+- The settled rule first holds at step 177 (boat) and 206 (MiniPOC) for a march from rest; at
+  106 and 120 after the first correction; at 42 after the second correction of the boat (Task
+  4 report). The probe had the loads within 0.01 N at step 124 and 142; the settled rule asks
+  for the mean of each solved row to move by less than 0.1 of its tolerance (0.0007 N on the
+  boat).
+
+*What the build changed or added to 19.32.*
+
+1. **The probe used the weight only.** 19.32 adds the buoyancy of each part with a loft (boat
+   17.83 N, 2.6 % of the weight; MiniPOC 40.15 N, 5.8 %). The pinned values of the tests are
+   those with the buoyancy; a second case with the buoyancy at zero holds the probe values in
+   their bounds (ruling T1).
+2. **The limit of a march that does not settle is 4 wake lengths, not 2** (ruling T3; no
+   source). With 2 wake lengths no march from rest can settle: the settled rule first holds at
+   step 177 for a limit of 159 on the boat, at 206 for 193 on the MiniPOC. The limit stops a
+   march that never settles, so a larger limit changes no result. The limit is 317 steps
+   (boat) and 386 steps (MiniPOC). The first check of the rule has a floor of 40 steps (two
+   windows of 20): the rule needs two windows.
+3. **Design test 8 fails its band for the lateral rows** (above). The longitudinal rows hold.
+   The entries are in the health of the result. It waits for Denis.
+4. **A command column of `linearize` holds the flow part and the statics part** (ruling T5):
+   the derivative of the weight and the buoyancy over the command (the masses and volumes of
+   the parts on the frame of the servo move with it), by a central difference at the same
+   step. Boat rake: force_z 0 N/rad, moment_y +1.568 N m/rad, which is 0.067 % of the flow
+   part (-2338.53); the matrix has -2336.96 N m/rad. The reference check of test 9 adds the same
+   statics part to the reference side.
+5. **The calls of the plan that 19.32 left open** (told to Denis when the run started; each
+   is a name or a solver number): the error class `IllPosedTrim` (with `RankDeficient` and
+   `TrimFailed`); the row handles `hs.rows` (`force_x` to `moment_z`); 8 Newton iterations at
+   most in stage 1, counted as 8 tested points (so 7 corrections at most in stage 1); the rank
+   tolerance 1e-9 of pycontrol; a free surge needs a guess; a guess on a pinned handle is
+   refused. `Simulator.vessel`, `.mesh` and `.config` are public read-only properties (the
+   import boundary needs them). `TrimProblem` is made by `Simulator.trim_problem` only: there
+   is no public `captive_run`; the settled flow state of a `Trim` and the context of a
+   `TrimProblem` are private (rulings T2 and T4). The planned way to a state is `sim.state(trim)`
+   of the second design. The numbers of the solve have no source.
+6. **What the tasks found that 19.32 did not say.**
+   - An angle that looks like degrees (above 1.6 rad) is refused at once, as a pin or a guess
+     (`LooksLikeDegrees`). A Newton step that makes one gives `TrimFailed` with its data
+     (values, rows, history, reason), in stage 1 and in stage 2. The hopeless case of 0.5 m/s
+     ends this way.
+   - The health line of the rows is for the three rows that the motion does not solve
+     (`force_y`, `moment_x`, `moment_z`) and not for `force_x`: `force_x` is the thrust needed
+     (-13.1 N on the boat) and would give a line on every trim.
+   - The corpus markdown of `fossen2011` has two transcription faults: Eq. 4.6 row 4 lost a
+     minus sign (`fossen2011.md` line 2339; the PDF has `-(y_g W - y_b B) cos(theta)
+     cos(phi) + ...`) and Eq. 2.18 element (1,3) reads `c psi c theta s phi` where the PDF has
+     `c psi c phi s theta` (line 1031). The code and the test use the PDF form. The corpus is
+     read-only here.
+   - The buoyancy moves the trim of the boat by -0.09 deg in pitch (above).
+   - A shaft pin gives no health line; only a pinned height does (as 19.32 says).
+   - The settled march moves the rake of the boat by 0.023 deg from the straight-wake value:
+     the value of stage 1 is not the settled trim.
+7. **Two limits more** (the README has them): the buoyancy wets each part that has a loft in
+   full, so the 17.83 N of the boat includes struts that go through the surface on a real
+   craft; the lateral rate columns of `linearize` are above the spread flag.
+
+*Open for Denis.* The band of test 8 and the cause of the lateral spread; the limit of 4 wake
+lengths (one number); the statics part in a command column (a small term that he may want
+out); the buoyancy in full for each part; the two faults of the corpus copy of `fossen2011`.
+No rule is proposed here.
+
 ### 19.33 The exact wake cut (2026-11-26; Denis: "ok exact cut")
 
 *The fault.* The march cuts the wake by rows (`march_wake`; device `row_distance`,
