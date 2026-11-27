@@ -72,7 +72,8 @@ class NoDevice(HsError):
 class IllPosedTrim(HsError):
     """A trim problem that cannot be solved as given: the count of free unknowns is not the
     count of solved rows, or a pin, a tie or a guess breaks a rule (design 19.32). The count
-    rule is a call of the trim plan (no source). The data names the handles."""
+    rule is of 19.32; only the class name is a call of the trim plan (no source). The data names
+    the handles."""
 
 
 class RankDeficient(HsError):
@@ -82,8 +83,12 @@ class RankDeficient(HsError):
 
 
 class TrimFailed(HsError):
-    """A trim did not reach its tolerance. The data has the values, the rows and the history of
-    the iterations."""
+    """A trim did not reach its tolerance, or a march of the trim did not settle or had a fault.
+    The data has `reason`, the `values`, the `rows`, the `history` of the iterations and the
+    `tolerance` for a solve that does not converge. For a march (`settle`): `ranges` (the range of
+    each of the six rows over the last two windows), `steps` and `tolerance` for a march that
+    does not settle, or `step` for a step with a fault; `health` in both. A failure of `linearize`
+    has the data of the march and `column` and `sign` (the column whose march failed)."""
 
 
 def _plain(value: object) -> object:

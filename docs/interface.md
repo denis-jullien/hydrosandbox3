@@ -163,8 +163,11 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
 - `class Strut(name: str, sections: tuple[Section, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
-- `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], rows_left: NDArray[np.float64], tolerance: NDArray[np.float64], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, buoyancy_of: Mapping[str, float], conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], _flow_state: Any, _problem: TrimProblem)`
+- `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
   - `def role(self, handle: Handle) -> Role`
+  - `def row_left(self, row: Quantity) -> float`
+  - `def tolerance_of(self, row: Quantity) -> float`
+  - `def buoyancy_of(self, part: Part) -> float`
 - `class TrimFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

@@ -1,4 +1,4 @@
-"""The trim problem and stage 1 of the trim: Newton on the straight wake (design 19.32).
+"""The trim: the steady state of a straight flight and its settled march (design 19.32).
 
 The steady state of a straight flight is `tau_flow + tau_weight + tau_buoyancy = 0` (`fossen2011`
 Eq. 3.1 with section 4.1, Eq. 4.3 to 4.6). The form of the motion, the unknowns, the pins and
@@ -13,20 +13,34 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
 - A tie `{a: b}` gives the command `a` the value of the command `b`.
 - The level path: with the speed `U` pinned, `u = U cos(pitch)` and `w = U sin(pitch)`; with
   the surge `u`, `w = u tan(pitch)`. A command is the angle of its servo at a steady state.
-- Stage 1: Newton on the two solved rows with captive solves (a straight wake). The Jacobian is
-  made again at each iteration by central differences of captive solves.
+
+The solve has two stages (`TrimProblem.solve`):
+
+- Stage 1 (`stage_1`): Newton on the two solved rows with captive solves (a straight wake). The
+  Jacobian is made again at each iteration by central differences of captive solves. The rank is
+  checked (`RankDeficient`).
+- Stage 2: one new engine state marches at the point of stage 1 until it is settled (`settle`).
+  The correction `x = x - J^-1 r` uses the Jacobian of stage 1; the same march goes on at the new
+  point. When a correction does not make the largest row smaller by `FALL_BACK_FACTOR`, the
+  Jacobian is made again by central differences of `settle` on copies of the running state
+  (`settled_jacobian`).
+
+The seam: the engine runs through `captive` (stage 1) and through `new_state`, `copy_state` and
+`step` (the march). `settle` and the context (`context_of`, `flow_state_of`, `problem_of`) are
+internal and are what `linearize` uses. A command outside the limits of its servo is not
+clipped and not refused (design 19.32); it is a health line.
+
+The result is a `Trim`: the values by handle with their roles, the six rows left, the weight and
+the buoyancy, the health, and the settled flow state (private). Its arrays are read-only copies.
 
 The numbers are those of design 19.32 (no source): the tolerance (1e-5 of the weight for a force,
 1e-5 of the weight times the largest span for a moment), and the steps of the differences (0.1
 deg for an angle, `U tan(0.1 deg)` for a velocity).
 
 Calls of the trim plan (`2026-11-27-trim-and-linearize`; no source, 19.32 leaves them open): the
-error `IllPosedTrim` for the count rule; the handles `rows`; 8 iterations at most in stage 1; the
-rank tolerance 1e-9 of pycontrol; a free surge needs a guess.
-
-The engine runs through its `captive` method only. A command outside the limits of its servo is
-not clipped and not refused (design 19.32). Internal: `Stage1`, `stage_1` and
-`straight_jacobian` are not in `hydrosandbox.__all__`.
+error `IllPosedTrim`; the handles `rows`; 8 iterations at most in stage 1; the rank tolerance 1e-9
+of pycontrol; a free surge needs a guess. Internal: `Stage1`, `stage_1` and `straight_jacobian`
+are not in `hydrosandbox.__all__`.
 """
 
 from __future__ import annotations
@@ -48,14 +62,17 @@ from hydrosandbox.errors import (
     RankDeficient,
     TrimFailed,
     UnknownKeys,
+    nearest,
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
+from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from hydrosandbox.definition.parts import Part
     from hydrosandbox.definition.vessel import Vessel
     from hydrosandbox.mesh.mesh import Mesh
     from hydrosandbox.solver.layout import Layout
@@ -82,8 +99,9 @@ WINDOW: Final = 20
 """The steps of the window of the settled rule (design 19.32; no source)."""
 
 SETTLED_FRACTION: Final = 0.1
-"""A march is settled when the mean of each solved row over the last `WINDOW` steps is within this
-fraction of the tolerance of its mean over the `WINDOW` steps before (design 19.32; no source)."""
+"""A march is settled when the mean of each of the six rows over the last `WINDOW` steps is within
+this fraction of its own tolerance of its mean over the `WINDOW` steps before (design 19.32; no
+source)."""
 
 FAIL_WAKE_LENGTHS: Final = 4.0
 """A march that is not settled after the steps in which the craft moves by this many wake lengths
@@ -172,7 +190,7 @@ class TrimContext:
     `hydrosandbox.__all__`.
 
     - `vessel`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `dt_s`,
-      `wake_length_m` (the length of the wake of a march), `simulator_id`.
+      `wake_length_m` (the length of the wake of a march).
     - `made_by`: the identities of the simulator (the form of `Result.made_by`, with the key
       `simulator` in place of `case`).
     - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
@@ -191,7 +209,6 @@ class TrimContext:
     span_m: float
     dt_s: float
     wake_length_m: float
-    simulator_id: str
     made_by: Mapping[str, str]
     engine: Any
     captive: Callable[
@@ -344,6 +361,12 @@ class TrimProblem:
                 f"trim: no value for {_text(missing)}", data={"keys": [str(h) for h in missing]}
             )
         pitch = float(values[flight.pitch])
+        try:
+            angle_rad(pitch, str(flight.pitch))
+        except LooksLikeDegrees as error:
+            raise LooksLikeDegrees(
+                f"trim: {error.message}", data={"keys": [str(flight.pitch)]}
+            ) from None
         if have_speed:
             speed = float(values[flight.speed])
             u, w = speed * math.cos(pitch), speed * math.sin(pitch)
@@ -452,7 +475,12 @@ class TrimProblem:
                 steps += more
                 lines.extend(extra)
             previous = largest
-            correction = -np.linalg.solve(jacobian, rows_now[solved])
+            try:
+                correction = -np.linalg.solve(jacobian, rows_now[solved])
+            except np.linalg.LinAlgError:
+                raise _failed(
+                    "the Jacobian of the correction is singular", self, values, rows_now, history
+                ) from None
             values = {
                 **values,
                 **{h: values[h] + float(d) for h, d in zip(one.free, correction, strict=True)},
@@ -476,7 +504,7 @@ class TrimProblem:
     ) -> Trim:
         steps, corrections, fall_back = counts
         nu, angles = self.point(values)
-        roles: dict[Handle, Role] = {h: _role(r) for h, r in one.roles.items()}
+        roles = dict(one.roles)
         out = dict(values)
         for a, b in self._ties.items():
             out[a], roles[a] = values[b], ROLE_DERIVED
@@ -516,14 +544,11 @@ class TrimProblem:
         return Trim(
             values=out,
             roles=roles,
-            rows_left=rows_now,
-            tolerance=self._tolerance,
             thrust_needed_n=-float(rows_now[0]),
             weight_n=weight_n,
             weight_at_m=weight_at,
             buoyancy_n=buoyancy_n,
             buoyancy_at_m=buoyancy_at,
-            buoyancy_of={load.name: self._density * G_MS2 * load.value for load in wet},
             conditioning=one.conditioning,
             weakest=one.weakest,
             steps=steps,
@@ -534,6 +559,9 @@ class TrimProblem:
             made_by=dict(self._context.made_by),
             nu=nu,
             angles=angles,
+            _rows_left=rows_now,
+            _tolerance=self._tolerance,
+            _buoyancy_of={load.name: self._density * G_MS2 * load.value for load in wet},
             _flow_state=state,
             _problem=self,
         )
@@ -576,6 +604,14 @@ class TrimProblem:
                     f"trim: the value of the {what} on {_text(bad)} is not a finite number",
                     data={"keys": [str(h) for h in bad]},
                 )
+        for what, mapping in (("pin", pins), ("guess", guess)):
+            low = [h for h in (flight.speed, flight.surge) if h in mapping and mapping[h] <= 0.0]
+            if low:
+                raise IllPosedTrim(
+                    f"trim: the value of the {what} on {_text(low)} is {mapping[low[0]]:g}; a "
+                    "speed or a surge must be above 0",
+                    data={"keys": [str(h) for h in low]},
+                )
         if flight.speed in pins and flight.surge in pins:
             raise IllPosedTrim(
                 f"trim: pins on {flight.speed} and on {flight.surge}; pin one of them",
@@ -609,7 +645,7 @@ class TrimProblem:
         if flight.surge in free and flight.surge not in guess:
             raise IllPosedTrim(
                 f"trim: the surge is free and has no guess; give a guess for {flight.surge} "
-                "(a call of the trim plan: a velocity of 0 has no level path)",
+                "(a surge of 0 has no level path)",
                 data={"keys": [str(flight.surge)]},
             )
         return free
@@ -630,20 +666,17 @@ class Stage1:
     - `conditioning`: the smallest over the largest singular value of the solved rows of the
       Jacobian, each row divided by its tolerance and each column times its step.
     - `weakest`: the free unknown with the largest part in the direction of the smallest.
-    - `residual`: the six rows at the solution (6,); `wrench_flow`: `tau_flow` there (6,).
     - `health`: the health lines of the captive solve at the solution (those of
       `Simulator.captive`, with no servo-limit line).
     """
 
     values: dict[Handle, float]
-    roles: dict[Handle, str]
+    roles: dict[Handle, Role]
     jacobian: NDArray[np.float64]
     free: tuple[Handle, ...]
     iterations: int
     conditioning: float
     weakest: Handle
-    residual: NDArray[np.float64]
-    wrench_flow: NDArray[np.float64]
     health: tuple[str, ...]
 
 
@@ -707,8 +740,8 @@ def _require_rank(
     ]
     raise RankDeficient(
         f"steady rows of rank {rank} for {len(free)} unknowns {where}: {undetermined} "
-        f"undetermined, rows {dependent} dependent on the others. Choose a motion that fixes "
-        "them, pin or tie them, or use a constrained formulation",
+        f"undetermined, rows {dependent} dependent on the others. Pin or tie one of the "
+        "undetermined unknowns",
         data={"rank": rank, "undetermined": undetermined, "dependent": dependent, "where": where},
     )
 
@@ -801,8 +834,6 @@ def stage_1(
                 iterations=iteration,
                 conditioning=conditioning,
                 weakest=weakest,
-                residual=residual,
-                wrench_flow=flow,
                 health=health,
             )
         correction = -np.linalg.solve(jacobian[np.ix_(solved, range(len(free)))], mine)
@@ -823,21 +854,13 @@ def stage_1(
 
 def _roles(
     problem: TrimProblem, pins: Mapping[Handle, float], free: tuple[Handle, ...]
-) -> dict[Handle, str]:
+) -> dict[Handle, Role]:
     """The role of each pinned and free handle. A pin on the height or on a shaft command has
     no effect (design 19.32)."""
     no_effect = {flight.height, *problem.shaft_commands}
-    roles = {h: ROLE_NO_EFFECT if h in no_effect else ROLE_PINNED for h in pins}
+    roles: dict[Handle, Role] = {h: ROLE_NO_EFFECT if h in no_effect else ROLE_PINNED for h in pins}
     roles.update({h: ROLE_SOLVED for h in free})
     return roles
-
-
-def _role(text: str) -> Role:
-    if text == ROLE_PINNED:
-        return ROLE_PINNED
-    if text == ROLE_SOLVED:
-        return ROLE_SOLVED
-    return ROLE_NO_EFFECT
 
 
 @dataclass(frozen=True)
@@ -865,13 +888,13 @@ def settle(
     Settled (design 19.32; the numbers have no source): the march has made the steps in which
     the craft moves by its length plus the largest chord (`ceil((length + chord) / (U dt))`; the
     length is the range of x of the lattice at zero angles) and at least 2 windows; and the mean
-    of each solved row over the last `WINDOW` steps is within `SETTLED_FRACTION` of its tolerance
-    of its mean over the `WINDOW` steps before. A march that is not settled after
+    of each of the six rows over the last `WINDOW` steps is within `SETTLED_FRACTION` of its
+    tolerance of its mean over the `WINDOW` steps before. A march that is not settled after
     `ceil(FAIL_WAKE_LENGTHS * wake_length / (U dt))` steps: `TrimFailed`, with the range of each
-    solved row over the last 2 windows in `data["ranges"]`. A step with no wrench (a fault) or a
-    load that is not finite: `TrimFailed` with the health lines in `data["health"]`; the state is
-    then not to be used. `state` goes on from where it was: a second call at new values is the
-    correction of stage 2. `nu` and `angles` are the point of a trim (`Trim.nu`,
+    of the six rows over the last 2 windows in `data["ranges"]`. A step with no wrench (a fault)
+    or a load that is not finite: `TrimFailed` with the health lines in `data["health"]`; the
+    state is then not to be used. `state` goes on from where it was: a second call at new values
+    is the correction of stage 2. `nu` and `angles` are the point of a trim (`Trim.nu`,
     `Trim.angles`) or a point near it (`linearize`)."""
     context = context_of(problem)
     wired = {signal: value for signal, value in angles.items() if signal in problem.wired}
@@ -880,8 +903,7 @@ def settle(
     travel = float(np.ptp(layout.corners[..., 0])) + float(np.max(layout.strip_chord_m))
     first = max(math.ceil(travel / speed_step), 2 * WINDOW)
     limit = math.ceil(FAIL_WAKE_LENGTHS * context.wake_length_m / speed_step)
-    solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
-    tolerance = problem.tolerance[solved]
+    tolerance = problem.tolerance
     sums: list[NDArray[np.float64]] = []
     lines: list[str] = []
     for count in range(1, limit + 1):
@@ -901,22 +923,19 @@ def settle(
             continue
         last = np.mean(sums[-WINDOW:], axis=0)
         before = np.mean(sums[-2 * WINDOW : -WINDOW], axis=0)
-        if np.all(np.abs(last - before)[solved] <= SETTLED_FRACTION * tolerance):
+        if np.all(np.abs(last - before) <= SETTLED_FRACTION * tolerance):
             return Settled(last, count, tuple(dict.fromkeys(lines)))
     recent = np.array(sums[-2 * WINDOW :])
-    ranges = {
-        str(ROW_ORDER[i]): float(np.ptp(recent[:, i])) for i in solved
-    }
+    ranges = {str(row): float(np.ptp(recent[:, i])) for i, row in enumerate(ROW_ORDER)}
+    limits = {str(row): float(t) for row, t in zip(ROW_ORDER, tolerance, strict=True)}
     raise TrimFailed(
-        f"trim failed: the march is not settled after {limit} steps (4 wake lengths); range of "
-        f"each solved row over the last {len(recent)} steps: {ranges}; tolerance "
-        f"{ {str(ROW_ORDER[i]): float(t) for i, t in zip(solved, tolerance, strict=True)} }",
+        f"trim failed: the march is not settled after {limit} steps "
+        f"({FAIL_WAKE_LENGTHS:g} wake lengths); range of each row over the last {len(recent)} "
+        f"steps: {ranges}; tolerance {limits}",
         data={
             "ranges": ranges,
             "steps": limit,
-            "tolerance": {
-                str(ROW_ORDER[i]): float(t) for i, t in zip(solved, tolerance, strict=True)
-            },
+            "tolerance": limits,
             "health": list(dict.fromkeys(lines)),
         },
     )
@@ -953,11 +972,13 @@ class Trim:
       flight quantity); `trim.role(handle)`: `"pinned"`, `"solved"`, `"derived"` or `"no effect"`.
       A pin on the height or on a shaft command has no effect. A key that is not in the trim:
       `UnknownKeys`.
-    - `rows_left` (6,): the six rows (`rows` order) at the settled march. `tolerance` (6,).
-      `thrust_needed_n`: minus the row `force_x`.
+    - `trim.row_left(row)` (N or N m): the value of a row of `hs.rows` at the settled march.
+      `trim.tolerance_of(row)`: the tolerance of the row. A handle that is not a row:
+      `UnknownKeys`. `thrust_needed_n`: minus the row `force_x`.
     - `weight_n`, `weight_at_m` (3,), `buoyancy_n`, `buoyancy_at_m` (3,) or None with no
-      buoyancy, `buoyancy_of`: N of each part that has a loft (a part with no loft is not
-      there).
+      buoyancy. `trim.buoyancy_of(part)` (N): the buoyancy of a part of the vessel that has a
+      loft (a foil, a strut or a pod). The form of `LoadsView.of`: a part that has no buoyancy
+      (a part with no loft, a text, a part of another vessel) gives `UnknownKeys`.
     - `conditioning`, `weakest`: of the straight-wake Jacobian of stage 1 (see `Stage1`).
     - `steps`: the steps of all the marches of stage 2 (the fall back too); `corrections`;
       `fall_back`.
@@ -966,20 +987,20 @@ class Trim:
       their limits, of the rows that are not solved, and of a pin with no effect.
     - `made_by`: the identities of the simulator (the form of `Result.made_by`; `simulator` in
       place of `case`). `nu` (6,) and `angles` (servo angle signal to rad): the point.
-    The settled flow state of the engine and the problem that made the trim are private fields
+
+    Each array that a `Trim` holds or gives is a read-only copy made at the construction. The
+    fields with a leading underscore are private: the rows left, the tolerances, the buoyancy of
+    each part, the settled flow state of the engine and the problem that made the trim
     (`flow_state_of`, `problem_of`: for `linearize`).
     """
 
     values: Mapping[Handle, float]
     roles: Mapping[Handle, Role]
-    rows_left: NDArray[np.float64]
-    tolerance: NDArray[np.float64]
     thrust_needed_n: float
     weight_n: float
     weight_at_m: NDArray[np.float64]
     buoyancy_n: float
     buoyancy_at_m: NDArray[np.float64] | None
-    buoyancy_of: Mapping[str, float]
     conditioning: float
     weakest: Handle
     steps: int
@@ -990,12 +1011,21 @@ class Trim:
     made_by: Mapping[str, str]
     nu: NDArray[np.float64]
     angles: Mapping[Signal, float]
+    _rows_left: NDArray[np.float64] = field(repr=False)
+    _tolerance: NDArray[np.float64] = field(repr=False)
+    _buoyancy_of: Mapping[str, float] = field(repr=False)
     _flow_state: Any = field(repr=False)
     _problem: TrimProblem = field(repr=False)
 
     def __post_init__(self) -> None:
-        for name in ("values", "roles", "buoyancy_of", "straight_wake", "made_by", "angles"):
+        for name in ("values", "roles", "_buoyancy_of", "straight_wake", "made_by", "angles"):
             object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
+        for name in ("weight_at_m", "buoyancy_at_m", "nu", "_rows_left", "_tolerance"):
+            value = getattr(self, name)
+            if value is not None:
+                array = np.array(value, dtype=np.float64)
+                array.flags.writeable = False
+                object.__setattr__(self, name, array)
 
     def __getitem__(self, handle: Handle) -> float:
         if handle not in self.values:
@@ -1010,11 +1040,58 @@ class Trim:
         self[handle]
         return self.roles[handle]
 
+    def _row_index(self, row: Quantity) -> int:
+        if row not in ROW_ORDER:
+            raise UnknownKeys(
+                f"trim: {row} is not a row; the rows are {_text(ROW_ORDER)}",
+                data={"keys": [str(row)]},
+            )
+        return ROW_ORDER.index(row)
+
+    def row_left(self, row: Quantity) -> float:
+        """The value of `row` (a handle of `hs.rows`) at the settled march, in N or N m."""
+        return float(self._rows_left[self._row_index(row)])
+
+    def tolerance_of(self, row: Quantity) -> float:
+        """The tolerance of `row` (a handle of `hs.rows`), in N or N m."""
+        return float(self._tolerance[self._row_index(row)])
+
+    def buoyancy_of(self, part: Part) -> float:
+        """The buoyancy of `part` in N: a part object of the vessel (for example
+        `vessel.parts.front_foil`) that has a loft. As `LoadsView.of`: a text, a part that has no
+        buoyancy (no loft, or not a foil, a strut or a pod), a part with an unknown name, or a
+        part with the name of a part of the vessel and another definition gives `UnknownKeys`
+        with the nearest name and the names of the parts that have a buoyancy."""
+        vessel = context_of(self._problem).vessel
+        known = list(self._buoyancy_of)
+        name = part if isinstance(part, str) else getattr(part, "name", None)
+        key = name if isinstance(name, str) else repr(part)
+        if not isinstance(part, str) and key in known and vessel.part(key) == part:
+            return self._buoyancy_of[key]
+        hint = nearest(key, known)
+        if isinstance(part, str):
+            reason = f"give the part object, not the text {key!r}"
+        elif key in known:
+            reason = (
+                f"the given part is not the part {key!r} of the vessel (same name, other "
+                "definition)"
+            )
+        else:
+            shown = f"; did you mean {hint}?" if hint is not None else ""
+            reason = f"no buoyancy of the part {key!r}{shown}"
+        raise UnknownKeys(
+            f"trim: buoyancy_of: {reason}. The parts with a buoyancy are {', '.join(known)}",
+            data={"keys": [key], "nearest": [hint], "known": known},
+        )
+
     def __str__(self) -> str:
-        lines = [f"{h}: {v:.6g} ({self.roles[h]})" for h, v in self.values.items()]
+        lines = [
+            f"{h}: {v:.6g}{' ' + h.unit if h.unit else ''} ({self.roles[h]})"
+            for h, v in self.values.items()
+        ]
         lines += [
-            f"row {row}: {value:+.4g} (tolerance {tol:.2g})"
-            for row, value, tol in zip(ROW_ORDER, self.rows_left, self.tolerance, strict=True)
+            f"row {row}: {value:+.4g} {row.unit} (tolerance {tol:.2g} {row.unit})"
+            for row, value, tol in zip(ROW_ORDER, self._rows_left, self._tolerance, strict=True)
         ]
         lines.append(
             f"conditioning {self.conditioning:.3g}, weakest unknown {self.weakest}; "

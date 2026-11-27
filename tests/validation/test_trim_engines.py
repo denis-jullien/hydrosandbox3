@@ -74,7 +74,7 @@ def test_the_gpu_trim_holds_on_the_reference(gpu_solved: Solved, on_reference: O
     solved = [2, 4]  # force_z, moment_y
     rows = on_reference.rows_left
     print(f"reference rows {rows.tolist()}; tolerance {tolerance[solved].tolist()}")
-    print(f"GPU rows {gpu_solved.trim.rows_left.tolist()}")
+    print(f"GPU rows {[gpu_solved.trim.row_left(row) for row in hs.rows]}")
     assert np.all(np.abs(rows[solved]) <= tolerance[solved])
 
 

@@ -7,6 +7,7 @@ each craft is shared by the tests of this module. A trim of the boat costs about
 
 import dataclasses
 import math
+import re
 from typing import Any
 
 import numpy as np
@@ -56,6 +57,14 @@ def _new_march_rows(solved: Solved) -> np.ndarray:
     engine = context_of(problem).engine
     settled = settle(problem, engine.new_state(), result.nu, result.angles)
     return problem.residual(settled.wrench, values(result))
+
+
+def result_has_buoyancy(result: hs.Trim, part: Any) -> bool:
+    try:
+        result.buoyancy_of(part)
+    except hs.UnknownKeys:
+        return False
+    return True
 
 
 def _deg(value: float) -> float:
@@ -183,8 +192,8 @@ def test_the_health_lines(boat: Craft) -> None:
     assert abs(rake) > 0.005  # the command is not clipped
 
 
-def test_a_craft_with_no_free_command(boat: Craft, boat_solved: Solved) -> None:
-    """Review Focus 5: the unknowns are the pitch and the surge only; each command is pinned."""
+def test_a_free_surge_with_the_rake_free(boat: Craft, boat_solved: Solved) -> None:
+    """The pitch is pinned at its trim value; the unknowns are the rake and the surge."""
     good = boat_solved.trim
     p = boat.vessel.parts
     pins = {
@@ -199,6 +208,27 @@ def test_a_craft_with_no_free_command(boat: Craft, boat_solved: Solved) -> None:
     assert result[hs.flight.speed] == pytest.approx(SPEED_MS, abs=0.01)
     assert result.role(hs.flight.surge) == "solved"
     assert result.role(hs.flight.speed) == "derived"
+
+
+def test_a_craft_with_no_free_command(boat: Craft, boat_solved: Solved) -> None:
+    """Review Focus 5: each command is pinned at its trim value; the unknowns are the pitch and
+    the surge (guess 5.5 m/s and the pitch of the trim). The speed is not pinned."""
+    good = boat_solved.trim
+    p = boat.vessel.parts
+    pins = {
+        boat.rake: good[boat.rake],
+        p.flap_port.command: 0.0,
+        p.flap_stbd.command: 0.0,
+        p.yaw.command: 0.0,
+    }
+    problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
+    result = problem.solve(pins, {hs.flight.surge: 5.5, hs.flight.pitch: good[hs.flight.pitch]})
+    print(f"no free command: speed {result[hs.flight.speed]:.4f} m/s, pitch "
+          f"{_deg(result[hs.flight.pitch]):.4f} deg, steps {result.steps}")
+    assert result[hs.flight.speed] == pytest.approx(SPEED_MS, abs=0.01)
+    assert _deg(result[hs.flight.pitch]) == pytest.approx(BUOYANT_BOAT[0], abs=ANGLE_BAND_DEG)
+    assert result.role(hs.flight.pitch) == "solved" and result.role(hs.flight.surge) == "solved"
+    assert result.role(boat.rake) == "pinned"
 
 
 def test_a_trim_that_cannot_settle_fails_with_the_ranges(
@@ -220,7 +250,7 @@ def test_a_trim_that_cannot_settle_fails_with_the_ranges(
         settle(counted, counting.new_state(), result.nu, result.angles)
     assert counting.steps == limit
     data = error.value.data
-    assert set(data["ranges"]) == {"force_z", "moment_y"}  # type: ignore[arg-type]
+    assert set(data["ranges"]) == {str(row) for row in hs.rows}  # type: ignore[arg-type]
     assert all(v >= 0.0 for v in data["ranges"].values())  # type: ignore[attr-defined]
     assert data["steps"] == limit and limit > 0
 
@@ -253,10 +283,166 @@ def test_the_result_names_each_role_and_prints(boat: Craft, boat_solved: Solved)
         assert str(handle) in text
     for row in hs.rows:
         assert f"row {row}" in text
+    assert re.search(r"^pitch: \S+ rad \(solved\)$", text, re.MULTILINE)
+    assert re.search(r"^speed: \S+ m/s \(pinned\)$", text, re.MULTILINE)
+    assert re.search(r"^row force_z: \S+ N \(tolerance \S+ N\)$", text, re.MULTILINE)
+    assert re.search(r"^row moment_y: \S+ N m \(tolerance \S+ N m\)$", text, re.MULTILINE)
     assert "conditioning" in text and "weakest unknown" in text
     assert result.made_by["simulator"] == boat.sim.id
     assert result.made_by["engine"] == "warp-fp32"
-    assert set(result.buoyancy_of) <= set(boat.vessel.part_names())
-    assert result.buoyancy_n == pytest.approx(sum(result.buoyancy_of.values()))
+    lofted = [part for part in boat.vessel.parts if result_has_buoyancy(result, part)]
+    assert lofted
+    assert result.buoyancy_n == pytest.approx(sum(result.buoyancy_of(part) for part in lofted))
     assert result.weight_n == pytest.approx(boat_solved.problem.weight_n)
     assert len(result.health) == len(set(result.health))
+
+
+def test_a_row_and_a_part_are_read_by_handle(boat: Craft, boat_solved: Solved) -> None:
+    """`row_left`, `tolerance_of` and `buoyancy_of` take handles and parts (ruling T9). A part
+    that has no buoyancy (a servo) gives `UnknownKeys`, as `LoadsView.of` does for a part that has
+    no loads; so does a text and a handle that is not a row."""
+    result, problem = boat_solved.trim, boat_solved.problem
+    for index, row in enumerate(hs.rows):
+        assert result.tolerance_of(row) == problem.tolerance[index]
+        assert abs(result.row_left(row)) < 100.0
+    for row in (hs.rows.force_z, hs.rows.moment_y):
+        assert abs(result.row_left(row)) <= result.tolerance_of(row)
+    with pytest.raises(hs.UnknownKeys) as error:
+        result.row_left(hs.flight.pitch)  # type: ignore[arg-type]
+    assert error.value.data["keys"] == [str(hs.flight.pitch)]
+    with pytest.raises(hs.UnknownKeys) as error:
+        result.tolerance_of(hs.Quantity("nothing", unit="N"))
+    assert error.value.data["keys"] == ["nothing"]
+    parts = boat.vessel.parts
+    assert result.buoyancy_of(parts.front_foil) > 0.0
+    with pytest.raises(hs.UnknownKeys) as error:
+        result.buoyancy_of(parts.rake)  # a servo: no loft
+    assert error.value.data["keys"] == [parts.rake.name]
+    with pytest.raises(hs.UnknownKeys):
+        result.buoyancy_of("front_foil")  # type: ignore[arg-type]
+    for name in ("rows_left", "tolerance"):
+        assert not hasattr(result, name)
+
+
+def test_the_arrays_of_a_trim_are_read_only_copies(boat_solved: Solved) -> None:
+    """A write on the result raises, and the tolerance of the problem does not change (I3)."""
+    result, problem = boat_solved.trim, boat_solved.problem
+    before = problem.tolerance
+    for array in (result.nu, result.weight_at_m, result._rows_left, result._tolerance):  # pyright: ignore
+        assert not array.flags.writeable
+        with pytest.raises(ValueError):
+            array[0] = 1.0
+    assert not np.shares_memory(result._tolerance, problem._tolerance)  # pyright: ignore
+    assert np.array_equal(problem.tolerance, before)
+    assert np.array_equal(problem._tolerance, before)  # pyright: ignore
+
+
+def test_the_roles_no_effect_and_derived(boat: Craft, minipoc_solved: Solved) -> None:
+    """A pinned height and a pinned shaft command have the role "no effect"; the height has the
+    health line "no effect in unbounded water". A tied command has the role "derived"."""
+    p = boat.vessel.parts
+    pins = {**boat.pins, hs.flight.height: 0.4, p.motor.command: 0.3}
+    result = boat.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
+    assert result.role(hs.flight.height) == "no effect"
+    assert result.role(p.motor.command) == "no effect"
+    assert any("no effect in unbounded water" in line for line in result.health)
+    tied = minipoc_solved.trim
+    q = tied.role  # the MiniPOC ties its starboard commands to the port ones
+    for handle, target in minipoc_solved.problem.ties.items():
+        assert q(handle) == "derived" and tied[handle] == tied[target]
+
+
+def test_a_pitch_in_degrees_names_its_handle(boat: Craft) -> None:
+    """A pitch pinned or guessed at 5 gives `LooksLikeDegrees` that names `pitch`, at once."""
+    problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
+    p = boat.vessel.parts
+    pinned = {p.flap_port.command: 0.0, p.flap_stbd.command: 0.0, p.yaw.command: 0.0}
+    with pytest.raises(hs.LooksLikeDegrees) as error:
+        problem.solve({**pinned, hs.flight.pitch: 5.0}, {hs.flight.surge: 5.5})
+    assert error.value.data["keys"] == [str(hs.flight.pitch)]
+    with pytest.raises(hs.LooksLikeDegrees) as error:
+        problem.solve(boat.pins, {hs.flight.pitch: 5.0})
+    assert error.value.data["keys"] == [str(hs.flight.pitch)]
+
+
+def test_a_speed_or_a_surge_at_or_below_zero_is_refused(boat: Craft) -> None:
+    """A pinned speed, a pinned surge or a guess of the surge at or below 0 gives `IllPosedTrim`
+    with its handle, before any solve."""
+    problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
+    p = boat.vessel.parts
+    pinned = {p.flap_port.command: 0.0, p.flap_stbd.command: 0.0, p.yaw.command: 0.0}
+    for speed in (0.0, -6.0):
+        with pytest.raises(hs.IllPosedTrim) as error:
+            problem.solve({**boat.pins, hs.flight.speed: speed})
+        assert error.value.data["keys"] == [str(hs.flight.speed)]
+    with pytest.raises(hs.IllPosedTrim) as error:
+        problem.solve({**pinned, hs.flight.pitch: 0.02}, {hs.flight.surge: 0.0})
+    assert error.value.data["keys"] == [str(hs.flight.surge)]
+    with pytest.raises(hs.IllPosedTrim) as error:
+        problem.solve({**pinned, hs.flight.surge: -1.0, p.rake.command: 0.0})
+    assert error.value.data["keys"] == [str(hs.flight.surge)]
+
+
+def test_a_singular_fall_back_jacobian_fails_the_trim(
+    boat: Craft, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fall back Jacobian that is singular gives `TrimFailed` with its data, not `LinAlgError`.
+    The factor is huge so that the fall back runs after the first correction."""
+    monkeypatch.setattr(trim_module, "FALL_BACK_FACTOR", 1e9)
+    monkeypatch.setattr(
+        trim_module, "settled_jacobian", lambda *args: (np.zeros((2, 2)), 0, ())
+    )
+    with pytest.raises(hs.TrimFailed) as error:
+        _solve(boat)
+    assert "singular" in str(error.value)
+    assert {"values", "rows", "history"} <= set(error.value.data)
+
+
+RANK_RATIO = 1.5675e-6  # singular values, smallest over largest (review probe 3, 2026-11-27)
+RANK_WAITS = (
+    "waits for Denis (ruling T8): the rank tolerance 1e-9 does not see two flaps that act the "
+    "same on the fp32 engine (the ratio of the singular values is 1.57e-6); the trim ends with "
+    "TrimFailed: 'trim failed: trim: angles[flap_port.angle]=-6237.36 looks like degrees "
+    "(-6237.36 rad = -357374 deg): give radians; angles[flap_stbd.angle]=6237.39 looks like "
+    "degrees ...'"
+)
+
+
+def _flaps_free_problem(boat: Craft) -> tuple[TrimProblem, dict[hs.Handle, float]]:
+    p = boat.vessel.parts
+    problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
+    pins = {
+        hs.flight.speed: SPEED_MS,
+        hs.flight.pitch: 0.02,
+        p.rake.command: 0.0,
+        p.yaw.command: 0.0,
+    }
+    return problem, pins
+
+
+@pytest.mark.xfail(strict=True, raises=hs.TrimFailed, reason=RANK_WAITS)
+def test_two_flaps_free_are_rank_deficient_on_the_fp32_engine(boat: Craft) -> None:
+    """Design test 6 on the default engine: the two flap commands free with no tie (the speed, the
+    pitch and each other command pinned) give `RankDeficient` that names the two commands. It
+    holds on the reference engine (`tests/sim/test_trim_problem.py`)."""
+    problem, pins = _flaps_free_problem(boat)
+    with pytest.raises(hs.RankDeficient) as rank:
+        problem.solve(pins)
+    for name in ("flap_port_cmd", "flap_stbd_cmd"):
+        assert name in str(rank.value) and name in str(rank.value.data["undetermined"])
+
+
+def test_the_rank_ratio_of_two_flaps_has_a_guard(boat: Craft) -> None:
+    """The guard twin: the ratio of the singular values of the two flap columns on the fp32
+    engine is above the rank tolerance (so no `RankDeficient`) and at or below 3 times the
+    measured value."""
+    problem, pins = _flaps_free_problem(boat)
+    p = boat.vessel.parts
+    free = (p.flap_port.command, p.flap_stbd.command)
+    at = {**pins, free[0]: 0.0, free[1]: 0.0}
+    jacobian = trim_module.straight_jacobian(problem, at, free)
+    scaled = trim_module._scaled(problem, jacobian, at, free, [2, 4])  # pyright: ignore
+    sigma = np.linalg.svd(scaled, compute_uv=False)
+    ratio = float(sigma[-1] / sigma[0])
+    print(f"singular values {sigma.tolist()}, ratio {ratio:.4e}")
+    assert trim_module.RANK_TOLERANCE < ratio <= 3.0 * RANK_RATIO

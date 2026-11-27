@@ -114,62 +114,51 @@ def _ratios(jac: hs.Jacobian) -> np.ndarray:
     return np.max(np.abs(jac.spread), axis=1) / np.max(np.abs(jac.matrix), axis=1)
 
 
-WAITS = "waits for Denis: a steady turn rate curves the wake (19.32); measured {}"
-BOAT_MEASURED = {"force_y": 2.151e-3, "moment_x": 1.948e-3, "moment_z": 2.290e-3}
-MINIPOC_MEASURED = {"moment_x": 1.942e-3}
-"""The largest spread ratio of the rows of the lateral set (measured 2026-11-27, GPU, default
-lattice). Each is above the flag 1e-3, in the columns `roll_rate` and `yaw_rate`. The rows of the
-longitudinal set (`force_x`, `force_z`, `moment_y`) are all below 4.4e-5 on the boat and the
-MiniPOC (see the guard)."""
-
-
-@pytest.mark.parametrize(
-    ("name", "measured", "entries"),
-    [("boat", BOAT_MEASURED, 6), ("minipoc", MINIPOC_MEASURED, 1)],
-)
-def test_the_spread_has_a_guard(
-    name: str,
-    measured: dict[str, float],
-    entries: int,
-    boat_linear: Linear,
-    minipoc_linear: Linear,
-    boat: Craft,
-    minipoc: Craft,
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_each_spread_is_small(
+    name: str, boat_linear: Linear, minipoc_linear: Linear, boat: Craft, minipoc: Craft
 ) -> None:
-    """The guard twin of `test_each_spread_is_small`: the spread of each row is at or below 3
-    times the measured ratio (a row that is not in `measured`: at or below the flag). The
-    entries in `health` are the entries above the flag, and only those."""
+    """Design test 8: each entry has a spread at or below 0.1 % of the largest entry of its row,
+    and `health` is empty. The march of each column is settled in the six rows (ruling T7). The
+    largest spread ratio of each row is printed."""
     linear, craft = (boat_linear, boat) if name == "boat" else (minipoc_linear, minipoc)
     _report(name, craft, linear)
     jac = linear.jac
-    for row, ratio in zip(jac.rows, _ratios(jac), strict=True):
-        assert ratio <= 3.0 * measured.get(str(row), FLAG), f"row {row}"
-    above = int(np.sum(np.abs(jac.spread) > FLAG * np.max(np.abs(jac.matrix), axis=1)[:, None]))
-    assert above == entries
-    assert len([line for line in jac.health if "spread of" in line]) == entries
-    assert all(line.startswith("the spread of ") for line in jac.health)
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=WAITS.format(BOAT_MEASURED))
-def test_each_spread_is_small_boat(boat_linear: Linear) -> None:
-    """Design test 8, the boat: each entry has a spread at or below 0.1 % of the largest entry
-    of its row, and `health` is empty. Not met: the entries over the roll rate and the yaw rate in
-    the rows of the lateral set (the guard has the values)."""
-    _check_small(boat_linear.jac)
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=WAITS.format(MINIPOC_MEASURED))
-def test_each_spread_is_small_minipoc(minipoc_linear: Linear) -> None:
-    """Design test 8, the MiniPOC. Not met: moment_x over the yaw rate (the guard has the
-    value)."""
-    _check_small(minipoc_linear.jac)
-
-
-def _check_small(jac: hs.Jacobian) -> None:
     for i in range(len(jac.rows)):
         largest = np.max(np.abs(jac.matrix[i]))
         assert np.all(np.abs(jac.spread[i]) <= FLAG * largest), f"row {jac.rows[i]}"
     assert jac.health == ()
+
+
+def test_a_lateral_column_agrees_with_a_long_march(
+    boat: Craft, boat_solved: Solved, boat_linear: Linear
+) -> None:
+    """The yaw rate column of the boat (rows `force_y`, `moment_x`, `moment_z`) against central
+    differences of fixed marches of 400 steps from copies of the settled state (the mean of the
+    last 20 steps), at the step `h`: within 0.1 % of the largest entry of the row. Before ruling
+    T7 the march of `linearize` stopped at step 40 and the entries were 0.69 to 1.27 % off."""
+    trim, problem = boat_solved.trim, boat_solved.problem
+    context = context_of(problem)
+    engine = context.engine
+    speed = float(np.linalg.norm(trim.nu[:3]))
+    size = speed * math.tan(math.radians(0.1)) / context.span_m
+    wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
+    means = []
+    for sign in (1.0, -1.0):
+        nu = trim.nu.copy()
+        nu[5] += sign * size
+        state = engine.copy_state(flow_state_of(trim))
+        sums = [
+            np.asarray(engine.step(state, nu, wired).part_wrench).sum(axis=0) for _ in range(400)
+        ]
+        means.append(np.mean(sums[-20:], axis=0))
+    long_march = (means[0] - means[1]) / (2.0 * size)
+    column = _column(boat_linear.jac, hs.flight.yaw_rate)
+    for row in (hs.rows.force_y, hs.rows.moment_x, hs.rows.moment_z):
+        i = boat_linear.jac.rows.index(row)
+        largest = np.max(np.abs(boat_linear.jac.matrix[i]))
+        print(f"{row}: linearize {column[i]:.6g}, 400 steps {long_march[i]:.6g}")
+        assert abs(column[i] - long_march[i]) <= FLAG * largest, f"row {row}"
 
 
 def test_the_matrix_has_the_handles(boat: Craft, boat_linear: Linear) -> None:
@@ -276,3 +265,4 @@ def test_a_fault_in_a_march_of_linearize(boat: Craft, boat_solved: Solved) -> No
         boat.sim.linearize(broken)
     assert "a test line" in str(error.value)
     assert error.value.data["health"] == ["the engine had a fault: a test line"]
+    assert error.value.data["column"] == "surge" and "column surge" in str(error.value)

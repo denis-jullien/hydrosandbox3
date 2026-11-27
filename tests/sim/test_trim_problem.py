@@ -131,8 +131,9 @@ def test_the_count_rule_and_the_rank_check(boat: Any) -> None:
     sim, vessel = boat
     c = _commands(vessel)
     problem = sim.trim_problem(motion=hs.STRAIGHT)
-    with pytest.raises(hs.UnknownKeys, match="height"):
+    with pytest.raises(hs.UnknownKeys) as height:
         stage_1(problem, {**_pins(vessel), c["rake"]: 0.0}, {hs.flight.height: 1.0})
+    assert height.value.data["guess"] == [str(hs.flight.height)]
     # Two flap commands that act the same way on the two rows.
     pins = {hs.flight.speed: SPEED_MS, hs.flight.pitch: 0.02, c["rake"]: 0.0, c["yaw"]: 0.0}
     with pytest.raises(hs.RankDeficient) as rank:
@@ -258,6 +259,9 @@ def test_each_wrong_key_is_named(boat: Any) -> None:
         problem = tied if label in ("pin on a tied command", "guess on a tied command") else plain
         with pytest.raises(kind) as error:
             call(problem)
+        if label == "guess on height":  # the generic text names "height" too: read the data
+            assert error.value.data["guess"] == [str(hs.flight.height)]
+            continue
         assert text in str(error.value), label
     other = hs.Control("other_cmd", "rad")
     for label, ties, text, kind in [
@@ -331,7 +335,7 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
     sim, vessel = boat
     problem = sim.trim_problem(motion=hs.STRAIGHT)
     context = context_of(problem)
-    assert context.simulator_id == sim.id and context.vessel is vessel
+    assert context.vessel is vessel
 
     def with_line(nu: Any, angles: Any) -> Any:
         wrench, health = context.captive(nu, angles)

@@ -20,6 +20,8 @@ columns are handles.
 - The steps: 0.1 deg for a command, `U tan(0.1 deg)` for a velocity, `U tan(0.1 deg) / span`
   for a rate. `U` is the speed of the trim, `span` is `largest_span_m`. The numbers have no
   source (design 19.32).
+- Each march is settled in the six rows (the rule of `settle`), also a march of a column that
+  moves no solved row.
 - A steady rotation rate gives a curved wake. The derivative is that of the steady turn: a
   quasi-steady derivative with no lag of the wake.
 - The added mass and the A and B matrices come with the second design.
@@ -37,7 +39,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Servo
-from hydrosandbox.errors import UnknownKeys
+from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Quantity, Signal
 from hydrosandbox.sim.statics import (
@@ -180,8 +182,8 @@ def _commands(vessel: Vessel[Any]) -> list[Servo]:
 def linearize(trim: Trim) -> Jacobian:
     """The `Jacobian` of the six rows at `trim` (module docstring).
 
-    A march that does not settle, or a step with a fault, gives `TrimFailed` (see `settle`):
-    there is no `Jacobian` with a `nan`."""
+    A march that does not settle, or a step with a fault, gives `TrimFailed` (see `settle`) that
+    names the column: there is no `Jacobian` with a `nan`."""
     problem = problem_of(trim)
     context = context_of(problem)
     engine = context.engine
@@ -210,7 +212,14 @@ def linearize(trim: Trim) -> Jacobian:
                 else:
                     angles[next(s.angle for s in servos if s.command == column)] += sign * size
                     held.append(_statics(trim, angles))
-                settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles)
+                try:
+                    settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles)
+                except TrimFailed as error:
+                    raise TrimFailed(
+                        f"linearize: the march of the column {column} ({sign:+.0f} step, size "
+                        f"{size:.3g}) failed: {error.message}",
+                        data={**error.data, "column": str(column), "sign": sign},
+                    ) from None
                 count += settled.steps
                 lines.extend(settled.health)
                 wrench.append(settled.wrench)

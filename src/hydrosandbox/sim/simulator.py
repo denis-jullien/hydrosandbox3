@@ -503,7 +503,6 @@ class Simulator:
             span_m=largest_span_m(self._layout),
             dt_s=self._config.dt_s,
             wake_length_m=self._wake_length_m,
-            simulator_id=self._id,
             made_by=self._trim_made_by(),
             engine=self._engine,
             captive=self._trim_captive,
