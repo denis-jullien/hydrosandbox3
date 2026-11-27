@@ -383,6 +383,7 @@ class Simulator:
             if model.wake_length_m is not None
             else default_wake_length_m(lay)
         )
+        self._wake_length_m = wake_length
         settings = FlowSettings(
             dt_s=config.dt_s,
             te_fraction=model.te_fraction,
@@ -499,7 +500,10 @@ class Simulator:
             density_kgm3=self._config.density_kgm3,
             layout=self._layout,
             span_m=largest_span_m(self._layout),
+            dt_s=self._config.dt_s,
+            wake_length_m=self._wake_length_m,
             simulator_id=self._id,
+            made_by=self._trim_made_by(),
             engine=self._engine,
             captive=self._trim_captive,
             check_angles=self._trim_check_angles,
@@ -512,6 +516,17 @@ class Simulator:
         """The health lines of a captive case: the rotation rate and the chord check."""
         lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
         return lines + captive_line(self._chord_check.parts(nu, angles))
+
+    def _trim_made_by(self) -> dict[str, str]:
+        """The identities of a trim: those of `_made_by` with no case, and the simulator."""
+        return {
+            "vessel": self._vessel.id,
+            "mesh_plan": self._mesh.plan.id,
+            "config": _identity(_document_of(self._config)),
+            "simulator": self._id,
+            "engine": ENGINES[self._engine_name],
+            "version": __version__,
+        }
 
     def _trim_captive(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]

@@ -33,9 +33,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -78,10 +78,34 @@ NULL_PART = 1e-6
 """A component of a null direction above this value names an unknown or a row in `RankDeficient`
 (pycontrol)."""
 
+WINDOW: Final = 20
+"""The steps of the window of the settled rule (design 19.32; no source)."""
+
+SETTLED_FRACTION: Final = 0.1
+"""A march is settled when the mean of each solved row over the last `WINDOW` steps is within this
+fraction of the tolerance of its mean over the `WINDOW` steps before (design 19.32; no source)."""
+
+FAIL_WAKE_LENGTHS: Final = 4.0
+"""A march that is not settled after the steps in which the craft moves by this many wake lengths
+fails the trim. Design 19.32 says 2 (no source). A ruling of 2026-11-27 made it 4: a march from
+rest settles after more than 2 wake lengths (reference boat: step 177 for a limit of 159;
+MiniPOC: step 206 for a limit of 193). The limit only stops a march that never settles. No
+source."""
+
+MAX_CORRECTIONS: Final = 8
+"""The most corrections of stage 2 (design 19.32; no source)."""
+
+FALL_BACK_FACTOR: Final = 2.0
+"""A correction must make the largest row, in units of its tolerance, smaller by this factor, or
+the Jacobian is made again on the running march (design 19.32; no source)."""
+
 ROLE_PINNED: Final = "pinned"
 ROLE_SOLVED: Final = "solved"
+ROLE_DERIVED: Final = "derived"
 ROLE_NO_EFFECT: Final = "no effect"
 """The roles of a value in a trim result."""
+
+Role = Literal["pinned", "solved", "derived", "no effect"]
 
 
 class Rows:
@@ -132,7 +156,10 @@ class TrimContext:
     """What the trim needs of a simulator. `Simulator.trim_problem` makes it. Internal: not in
     `hydrosandbox.__all__`.
 
-    - `vessel`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `simulator_id`.
+    - `vessel`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `dt_s`,
+      `wake_length_m` (the length of the wake of a march), `simulator_id`.
+    - `made_by`: the identities of the simulator (the form of `Result.made_by`, with the key
+      `simulator` in place of `case`).
     - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
     - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
       the keys). It has no servo-limit check. `TrimProblem.point` calls it, so a captive solve
@@ -147,7 +174,10 @@ class TrimContext:
     density_kgm3: float
     layout: Layout
     span_m: float
+    dt_s: float
+    wake_length_m: float
     simulator_id: str
+    made_by: Mapping[str, str]
     engine: Any
     captive: Callable[
         [NDArray[np.float64], Mapping[Signal, float]],
@@ -220,6 +250,11 @@ class TrimProblem:
     def weight_n(self) -> float:
         """The weight `W` of the craft in N."""
         return self._weight_n
+
+    @property
+    def wired(self) -> frozenset[Signal]:
+        """The joint and flap signals of the lattice: the angles that the engine reads."""
+        return self._wired
 
     @property
     def shaft_commands(self) -> tuple[Control, ...]:
@@ -337,6 +372,154 @@ class TrimProblem:
             volumes(self._vessel, self._mesh, angles), 0.0, pitch, self._density
         )
         return np.asarray(wrench_flow, dtype=np.float64) + weight + buoyancy
+
+    def solve(
+        self, pins: Mapping[Handle, float], guess: Mapping[Handle, float] | None = None
+    ) -> Trim:
+        """The trim: stage 1, then stage 2 (design 19.32, "The solve (approach B)").
+
+        Stage 1 gives the point on the straight wake. Then one new state marches at that point
+        until it is settled (`settle`). While a solved row is out of its tolerance, the
+        correction `x = x - J^-1 r` is made with the Jacobian of stage 1 (not made again), and the
+        same march goes on at the new point. When a correction does not make the largest row, in
+        units of its tolerance, smaller by `FALL_BACK_FACTOR`, the Jacobian is made again by
+        central differences of `settle` on copies of the running state (`fall_back`), and again
+        after each later correction that fails the same test. After `MAX_CORRECTIONS`
+        corrections with a row out of its tolerance: `TrimFailed` with the values, the rows and
+        the history. A march that does not settle, or a step with a fault: `TrimFailed` (see
+        `settle`). A command outside its servo limits is not clipped: it is a health line.
+        The numbers have no source (design 19.32). `pins` and `guess` are those of `stage_1`."""
+        one = stage_1(self, pins, dict(guess or {}))
+        solved = [ROW_ORDER.index(row) for row in self._solved]
+        tolerance = self._tolerance
+        engine = self._context.engine
+        state = engine.new_state()
+        values = dict(one.values)
+        jacobian = one.jacobian[solved]
+        lines: list[str] = list(one.health)
+        history: list[dict[str, object]] = []
+        steps = 0
+        corrections = 0
+        fall_back = False
+        previous = math.inf
+        while True:
+            settled = settle(self, state, *self.point(values))
+            steps += settled.steps
+            lines.extend(settled.health)
+            rows_now = self.residual(settled.wrench, values)
+            largest = float(np.max(np.abs(rows_now[solved]) / tolerance[solved]))
+            history.append(
+                {
+                    "correction": corrections,
+                    "steps": settled.steps,
+                    "values": {str(h): float(v) for h, v in values.items()},
+                    "rows": {str(r): float(v) for r, v in zip(ROW_ORDER, rows_now, strict=True)},
+                    "largest_in_tolerances": largest,
+                }
+            )
+            if largest <= 1.0:
+                break
+            if corrections == MAX_CORRECTIONS:
+                raise _failed(
+                    f"the solved rows are not within their tolerance after {MAX_CORRECTIONS} "
+                    f"corrections of the settled march (largest row {largest:.3g} tolerances)",
+                    self,
+                    values,
+                    rows_now,
+                    history,
+                )
+            if largest > previous / FALL_BACK_FACTOR:
+                fall_back = True
+                jacobian, more, extra = settled_jacobian(self, state, values, one.free)
+                steps += more
+                lines.extend(extra)
+            previous = largest
+            correction = -np.linalg.solve(jacobian, rows_now[solved])
+            values = {
+                **values,
+                **{h: values[h] + float(d) for h, d in zip(one.free, correction, strict=True)},
+            }
+            if not all(math.isfinite(values[h]) for h in one.free):
+                raise _failed("a value is not finite", self, values, rows_now, history)
+            corrections += 1
+        return self._result(
+            one, pins, values, rows_now, state, (steps, corrections, fall_back), lines
+        )
+
+    def _result(
+        self,
+        one: Stage1,
+        pins: Mapping[Handle, float],
+        values: dict[Handle, float],
+        rows_now: NDArray[np.float64],
+        state: Any,
+        counts: tuple[int, int, bool],
+        lines: list[str],
+    ) -> Trim:
+        steps, corrections, fall_back = counts
+        nu, angles = self.point(values)
+        roles: dict[Handle, Role] = {h: _role(r) for h, r in one.roles.items()}
+        out = dict(values)
+        for a, b in self._ties.items():
+            out[a], roles[a] = values[b], ROLE_DERIVED
+        speed = float(np.linalg.norm(nu[:3]))
+        for handle, value in ((flight.speed, speed), (flight.surge, nu[0]), (flight.heave, nu[2])):
+            if handle not in out:
+                out[handle], roles[handle] = float(value), ROLE_DERIVED
+        weight = masses(self._vessel, angles)
+        wet = volumes(self._vessel, self._mesh, angles)
+        weight_n = G_MS2 * sum(load.value for load in weight)
+        weight_at = sum((load.value * load.at_m for load in weight), np.zeros(3)) / sum(
+            load.value for load in weight
+        )
+        volume = sum(load.value for load in wet)
+        buoyancy_n = self._density * G_MS2 * volume
+        buoyancy_at = (
+            sum((load.value * load.at_m for load in wet), np.zeros(3)) / volume
+            if volume > 0.0
+            else None
+        )
+        health = list(lines)
+        for servo in self._servos:
+            low, high = servo.limits_rad
+            if not low <= angles[servo.angle] <= high:
+                health.append(
+                    f"the command of {servo.name} is {angles[servo.angle]:g} rad, outside its "
+                    f"limits ({low:g}, {high:g}) rad; the trim does not clip it"
+                )
+        for row, value, tol in zip(ROW_ORDER, rows_now, self._tolerance, strict=True):
+            if row not in self._solved and abs(value) > tol:
+                health.append(
+                    f"{row} is {value:g}, above its tolerance {tol:g}: the craft or its commands "
+                    "are not symmetric; this motion cannot trim it"
+                    if row in (rows.force_y, rows.moment_x, rows.moment_z)
+                    else f"{row} is {value:g}"
+                )
+        if flight.height in pins:
+            health.append(f"{flight.height} is pinned: no effect in unbounded water")
+        return Trim(
+            values=out,
+            roles=roles,
+            rows_left=rows_now,
+            tolerance=self._tolerance,
+            thrust_needed_n=-float(rows_now[0]),
+            weight_n=weight_n,
+            weight_at_m=weight_at,
+            buoyancy_n=buoyancy_n,
+            buoyancy_at_m=buoyancy_at,
+            buoyancy_of={load.name: self._density * G_MS2 * load.value for load in wet},
+            conditioning=one.conditioning,
+            weakest=one.weakest,
+            steps=steps,
+            corrections=corrections,
+            fall_back=fall_back,
+            straight_wake=dict(one.values),
+            health=tuple(dict.fromkeys(health)),
+            made_by=dict(self._context.made_by),
+            nu=nu,
+            angles=angles,
+            flow_state=state,
+        )
 
     def unknowns(
         self, pins: Mapping[Handle, float], guess: Mapping[Handle, float]
@@ -523,7 +706,7 @@ def _failed(
     names = {str(h): float(v) for h, v in values.items()}
     row_values = {str(r): float(v) for r, v in zip(ROW_ORDER, residual, strict=True)}
     return TrimFailed(
-        f"trim stage 1 failed: {reason}. Last values {names}; rows {row_values}",
+        f"trim failed: {reason}. Last values {names}; rows {row_values}",
         data={
             "reason": reason,
             "values": names,
@@ -630,3 +813,193 @@ def _roles(
     roles = {h: ROLE_NO_EFFECT if h in no_effect else ROLE_PINNED for h in pins}
     roles.update({h: ROLE_SOLVED for h in free})
     return roles
+
+
+def _role(text: str) -> Role:
+    if text == ROLE_PINNED:
+        return ROLE_PINNED
+    if text == ROLE_SOLVED:
+        return ROLE_SOLVED
+    return ROLE_NO_EFFECT
+
+
+@dataclass(frozen=True)
+class Settled:
+    """The result of `settle`: a march that is settled.
+
+    - `wrench`: (6,) the mean of the last `WINDOW` steps of the sum of the part wrenches.
+    - `steps`: the count of steps of this call.
+    - `health`: the lines of the engine for those steps (each line one time).
+    """
+
+    wrench: NDArray[np.float64]
+    steps: int
+    health: tuple[str, ...]
+
+
+def settle(
+    problem: TrimProblem,
+    state: Any,
+    nu: NDArray[np.float64],
+    angles: Mapping[Signal, float],
+) -> Settled:
+    """March `state` (a state of the engine seam) at `nu` (6,) and `angles` until it is settled.
+
+    Settled (design 19.32; the numbers have no source): the march has made the steps in which
+    the craft moves by its length plus the largest chord (`ceil((length + chord) / (U dt))`; the
+    length is the range of x of the lattice at zero angles) and at least 2 windows; and the mean
+    of each solved row over the last `WINDOW` steps is within `SETTLED_FRACTION` of its tolerance
+    of its mean over the `WINDOW` steps before. A march that is not settled after
+    `ceil(FAIL_WAKE_LENGTHS * wake_length / (U dt))` steps: `TrimFailed`, with the range of each
+    solved row over the last 2 windows in `data["ranges"]`. A step with no wrench (a fault) or a
+    load that is not finite: `TrimFailed` with the health lines in `data["health"]`; the state is
+    then not to be used. `state` goes on from where it was: a second call at new values is the
+    correction of stage 2. `nu` and `angles` are the point of a trim (`Trim.nu`,
+    `Trim.angles`) or a point near it (`linearize`)."""
+    context = problem.context
+    wired = {signal: value for signal, value in angles.items() if signal in problem.wired}
+    speed_step = float(np.linalg.norm(nu[:3])) * context.dt_s
+    layout = context.layout
+    travel = float(np.ptp(layout.corners[..., 0])) + float(np.max(layout.strip_chord_m))
+    first = max(math.ceil(travel / speed_step), 2 * WINDOW)
+    limit = math.ceil(FAIL_WAKE_LENGTHS * context.wake_length_m / speed_step)
+    solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
+    tolerance = problem.tolerance[solved]
+    sums: list[NDArray[np.float64]] = []
+    lines: list[str] = []
+    for count in range(1, limit + 1):
+        out = context.engine.step(state, nu, wired)
+        lines.extend(out.health)
+        if out.part_wrench is None or not np.all(np.isfinite(out.part_wrench)):
+            reason = "a step of the march has a fault" if out.part_wrench is None else (
+                "a load of the march is not finite"
+            )
+            raise TrimFailed(
+                f"trim failed: {reason} at step {count} of this march; health: "
+                f"{'; '.join(dict.fromkeys(lines)) or 'none'}",
+                data={"step": count, "health": list(dict.fromkeys(lines))},
+            )
+        sums.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
+        if count < first:
+            continue
+        last = np.mean(sums[-WINDOW:], axis=0)
+        before = np.mean(sums[-2 * WINDOW : -WINDOW], axis=0)
+        if np.all(np.abs(last - before)[solved] <= SETTLED_FRACTION * tolerance):
+            return Settled(last, count, tuple(dict.fromkeys(lines)))
+    recent = np.array(sums[-2 * WINDOW :])
+    ranges = {
+        str(ROW_ORDER[i]): float(np.ptp(recent[:, i])) for i in solved
+    }
+    raise TrimFailed(
+        f"trim failed: the march is not settled after {limit} steps (4 wake lengths); range of "
+        f"each solved row over the last {len(recent)} steps: {ranges}; tolerance "
+        f"{ {str(ROW_ORDER[i]): float(t) for i, t in zip(solved, tolerance, strict=True)} }",
+        data={
+            "ranges": ranges,
+            "steps": limit,
+            "tolerance": {
+                str(ROW_ORDER[i]): float(t) for i, t in zip(solved, tolerance, strict=True)
+            },
+            "health": list(dict.fromkeys(lines)),
+        },
+    )
+
+
+def settled_jacobian(
+    problem: TrimProblem, state: Any, values: Mapping[Handle, float], free: tuple[Handle, ...]
+) -> tuple[NDArray[np.float64], int, tuple[str, ...]]:
+    """The fall back Jacobian (solved rows, n): central differences of `settle` on copies of the
+    running `state`, with the steps of `_step`. Also the count of steps and the health lines."""
+    engine = problem.context.engine
+    solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
+    out = np.zeros((len(solved), len(free)))
+    steps = 0
+    lines: list[str] = []
+    for column, handle in enumerate(free):
+        step = _step(problem, values, handle)
+        rows_pm = []
+        for sign in (1.0, -1.0):
+            moved = {**values, handle: values[handle] + sign * step}
+            settled = settle(problem, engine.copy_state(state), *problem.point(moved))
+            steps += settled.steps
+            lines.extend(settled.health)
+            rows_pm.append(problem.residual(settled.wrench, moved)[solved])
+        out[:, column] = (rows_pm[0] - rows_pm[1]) / (2.0 * step)
+    return out, steps, tuple(lines)
+
+
+@dataclass(frozen=True, eq=False)
+class Trim:
+    """The result of `TrimProblem.solve`: the steady state of a straight flight (design 19.32).
+
+    - `trim[handle]`: the value of a handle (a pin, a solved unknown, a tied command, a derived
+      flight quantity); `trim.role(handle)`: `"pinned"`, `"solved"`, `"derived"` or `"no effect"`.
+      A pin on the height or on a shaft command has no effect. A key that is not in the trim:
+      `UnknownKeys`.
+    - `rows_left` (6,): the six rows (`rows` order) at the settled march. `tolerance` (6,).
+      `thrust_needed_n`: minus the row `force_x`.
+    - `weight_n`, `weight_at_m` (3,), `buoyancy_n`, `buoyancy_at_m` (3,) or None with no
+      buoyancy, `buoyancy_of`: N of each part that has a loft (a part with no loft is not
+      there).
+    - `conditioning`, `weakest`: of the straight-wake Jacobian of stage 1 (see `Stage1`).
+    - `steps`: the steps of all the marches of stage 2 (the fall back too); `corrections`;
+      `fall_back`.
+    - `straight_wake`: the values of stage 1.
+    - `health`: the lines (each one time): of stage 1, of the marches, of the commands outside
+      their limits, of the rows that are not solved, and of a pin with no effect.
+    - `made_by`: the identities of the simulator (the form of `Result.made_by`; `simulator` in
+      place of `case`). `nu` (6,) and `angles` (servo angle signal to rad): the point.
+    - `flow_state`: the settled flow state of the engine (internal: for `linearize`).
+    """
+
+    values: Mapping[Handle, float]
+    roles: Mapping[Handle, Role]
+    rows_left: NDArray[np.float64]
+    tolerance: NDArray[np.float64]
+    thrust_needed_n: float
+    weight_n: float
+    weight_at_m: NDArray[np.float64]
+    buoyancy_n: float
+    buoyancy_at_m: NDArray[np.float64] | None
+    buoyancy_of: Mapping[str, float]
+    conditioning: float
+    weakest: Handle
+    steps: int
+    corrections: int
+    fall_back: bool
+    straight_wake: Mapping[Handle, float]
+    health: tuple[str, ...]
+    made_by: Mapping[str, str]
+    nu: NDArray[np.float64]
+    angles: Mapping[Signal, float]
+    flow_state: Any = field(repr=False)
+
+    def __post_init__(self) -> None:
+        for name in ("values", "roles", "buoyancy_of", "straight_wake", "made_by", "angles"):
+            object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
+
+    def __getitem__(self, handle: Handle) -> float:
+        if handle not in self.values:
+            raise UnknownKeys(
+                f"trim: {handle} is not in this trim; known: {_text(self.values)}",
+                data={"keys": [str(handle)]},
+            )
+        return self.values[handle]
+
+    def role(self, handle: Handle) -> Role:
+        """The role of `handle`."""
+        self[handle]
+        return self.roles[handle]
+
+    def __str__(self) -> str:
+        lines = [f"{h}: {v:.6g} ({self.roles[h]})" for h, v in self.values.items()]
+        lines += [
+            f"row {row}: {value:+.4g} (tolerance {tol:.2g})"
+            for row, value, tol in zip(ROW_ORDER, self.rows_left, self.tolerance, strict=True)
+        ]
+        lines.append(
+            f"conditioning {self.conditioning:.3g}, weakest unknown {self.weakest}; "
+            f"{self.steps} steps, {self.corrections} corrections"
+            + (", fall back" if self.fall_back else "")
+        )
+        return "\n".join(lines)

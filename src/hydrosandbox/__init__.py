@@ -56,7 +56,7 @@ from hydrosandbox.project.document import compare, from_document, identity, to_d
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.config import Config, Lattice
 from hydrosandbox.sim.simulator import Simulator, build
-from hydrosandbox.sim.trim import STRAIGHT, rows
+from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
 
 __all__ = [
     "BODY",
@@ -96,6 +96,7 @@ __all__ = [
     "Mesh",
     "MeshPlan",
     "MissingKeys",
+    "Motion",
     "NoDevice",
     "Part",
     "PartDeviation",
@@ -122,7 +123,9 @@ __all__ = [
     "SourceFile",
     "Step",
     "Strut",
+    "Trim",
     "TrimFailed",
+    "TrimProblem",
     "UnitMismatch",
     "UnknownKeys",
     "Vec3",
