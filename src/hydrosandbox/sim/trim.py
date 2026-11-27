@@ -38,9 +38,9 @@ The numbers are those of design 19.32 (no source): the tolerance (1e-5 of the we
 deg for an angle, `U tan(0.1 deg)` for a velocity).
 
 Calls of the trim plan (`2026-11-27-trim-and-linearize`; no source, 19.32 leaves them open): the
-error `IllPosedTrim`; the handles `rows`; 8 iterations at most in stage 1; the rank tolerance 1e-9
-of pycontrol; a free surge needs a guess. Internal: `Stage1`, `stage_1` and `straight_jacobian`
-are not in `hydrosandbox.__all__`.
+error `IllPosedTrim`; the handles `rows`; 8 iterations at most in stage 1; a free surge needs a
+guess. The rank tolerance 1e-4 is the choice of Denis (2026-11-27, design 19.35, probe 2).
+Internal: `Stage1`, `stage_1` and `straight_jacobian` are not in `hydrosandbox.__all__`.
 """
 
 from __future__ import annotations
@@ -87,9 +87,12 @@ TOLERANCE_FRACTION = 1e-5
 MAX_ITERATIONS = 8
 """The most points that stage 1 tests (a call of the trim plan; no source)."""
 
-RANK_TOLERANCE = 1e-9
-"""A singular value at or below this fraction of the largest one is zero (pycontrol; a call of
-the trim plan; no source)."""
+RANK_TOLERANCE = 1e-4
+"""A singular value at or below this fraction of the largest one is zero. The choice of Denis
+(2026-11-27; no source) from probe 2 of design 19.35: the ratio of a sound trim is 0.045 or more
+(boat, MiniPOC, kitefoil); that of two commands that act the same is 1.6e-6 or less on the fp32
+engine and 2.6e-9 or less on the fp64 engine. The value before was 1e-9 (pycontrol, an fp64
+code): it saw no such case on the fp32 engine."""
 
 NULL_PART = 1e-6
 """A component of a null direction above this value names an unknown or a row in `RankDeficient`

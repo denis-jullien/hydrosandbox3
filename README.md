@@ -913,8 +913,8 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
 - **Numbers with no source.** The window of 20 steps, the factor 0.1, the tolerance of `1e-5`,
   the limit of 4 wake lengths, the 8 corrections, the factor of 2, the steps of the
   differences and the 0.1 % of the spread are ours and measured. `g` is 9.80665 m/s2. The
-  names `IllPosedTrim` and `hs.rows`, the 8 tested points of stage 1 and the rank tolerance
-  `1e-9` (the value of pycontrol) are calls of the build that 19.32 left open.
+  names `IllPosedTrim` and `hs.rows` and the 8 tested points of stage 1 are calls of the build
+  that 19.32 left open.
 
 The limits of 19.32:
 
@@ -934,12 +934,13 @@ The limits of 19.32:
 
 One more limit of the build:
 
-- The rank check does not act on the default engine. The tolerance is 1e-9 (the value of
-  pycontrol, an fp64 code). On the fp32 engine two unknowns that act the same (for example two
-  flap commands with no tie) have a ratio of singular values of 1.6e-6, so there is no
-  `hs.RankDeficient`: the solve ends with `hs.TrimFailed` (a command that looks like degrees). It
-  holds on the reference engine. A strict expected failure in the tests records this. It waits
-  for a decision of Denis.
+- The rank tolerance is 1e-4, the choice of Denis (2026-11-27; no source). Measured: the ratio
+  of the singular values of a sound trim is 0.045 or more (boat, MiniPOC, kitefoil); two
+  unknowns that act the same (for example two flap commands with no tie) have a ratio of 1.6e-6
+  or less on the fp32 engine and 2.6e-9 or less on the reference engine, and give
+  `hs.RankDeficient` on the two engines. The value before was 1e-9 (pycontrol, an fp64 code):
+  with it the fp32 engine gave no `hs.RankDeficient`. Not covered by the measurement: deficient
+  cases that are not a mirror pair, and cases between the two groups.
 
 ## Free flight
 

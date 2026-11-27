@@ -7115,8 +7115,10 @@ are not built: no propeller model exists before the pods of stage 3.
    already gives the line of `junction_without_core`. The engines are not held to their bands
    there; the 17 strict expected failures of this state are deleted and the guards on the size
    of the known difference stay (built, below).
-8. *The rank tolerance of the trim on the fp32 engine* waits for his choice of a value, from
-   probe 2.
+8. *The rank tolerance of the trim* is 1e-4 (his choice from probe 2; it was 1e-9, the value
+   of pycontrol). The strict expected failure of the two free flaps on the fp32 engine is a
+   plain test now; a guard holds the two margins (the deficient ratio more than a decade
+   below the tolerance, the sound ratio more than two decades above it).
 9. Wait for a later stage, with no change now: the buoyancy that wets each part in full and
    the free craft that is not stable in roll in unbounded water (stage 5); the first-order time
    scheme; the stand-in thrust (stage 3); a held velocity that cannot be released and the
@@ -7173,8 +7175,8 @@ is not written by this project.
   moment, limits 5.1e-3 and 4.98e-3). The line of `junction_without_core` was missing in
   `linearize` (and so in `linear_model`): added. `captive`, `prescribed`, the trim and
   `advance` had it. Tests of the no-core state that pass on other craft stay. After this the
-  default tier has 1 strict expected failure (the rank check) and the validation tier 2 (the
-  two limits of ruling 3 and 4).
+  default tier has 1 strict expected failure (the rank check; none after ruling 8) and the
+  validation tier 2 (the two limits of ruling 3 and 4).
 - *Texts*: the four lines of 2d7e3c7 (the tandem data; the heading of 19.34; "+10.0 %" and the
   march lengths of the pitch rate column in the results of 19.32). The "841 steps" of the
   results of 19.32 is printed again by `tests/sim/test_trim.py -s` on 2026-11-27.
@@ -7232,4 +7234,5 @@ decades on fp32, 7.2 on fp64). The tolerance of today (1e-9) finds no deficient 
 and misses one on fp64 (the MiniPOC with the two rakes free). The GPU ratios are the same to
 10 digits in new runs. Not covered: deficient cases that are not a mirror pair; cases near
 deficient between the two groups; the fall-back Jacobian of stage 2 of the trim, which has no
-rank check. The choice of the value is with Denis (ruling 8).
+rank check. Denis chose 1e-4 (ruling 8): 1.8 decades above the largest deficient ratio on
+fp32 and 2.6 decades below the smallest sound ratio.

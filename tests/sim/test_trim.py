@@ -399,13 +399,6 @@ def test_a_singular_fall_back_jacobian_fails_the_trim(
 
 
 RANK_RATIO = 1.5675e-6  # singular values, smallest over largest (review probe 3, 2026-11-27)
-RANK_WAITS = (
-    "waits for Denis (ruling T8): the rank tolerance 1e-9 does not see two flaps that act the "
-    "same on the fp32 engine (the ratio of the singular values is 1.57e-6); the trim ends with "
-    "TrimFailed: 'trim failed: trim: angles[flap_port.angle]=-6237.36 looks like degrees "
-    "(-6237.36 rad = -357374 deg): give radians; angles[flap_stbd.angle]=6237.39 looks like "
-    "degrees ...'"
-)
 
 
 def _flaps_free_problem(boat: Craft) -> tuple[TrimProblem, dict[hs.Handle, float]]:
@@ -420,11 +413,12 @@ def _flaps_free_problem(boat: Craft) -> tuple[TrimProblem, dict[hs.Handle, float
     return problem, pins
 
 
-@pytest.mark.xfail(strict=True, raises=hs.TrimFailed, reason=RANK_WAITS)
 def test_two_flaps_free_are_rank_deficient_on_the_fp32_engine(boat: Craft) -> None:
     """Design test 6 on the default engine: the two flap commands free with no tie (the speed, the
-    pitch and each other command pinned) give `RankDeficient` that names the two commands. It
-    holds on the reference engine (`tests/sim/test_trim_problem.py`)."""
+    pitch and each other command pinned) give `RankDeficient` that names the two commands, as on
+    the reference engine (`tests/sim/test_trim_problem.py`). With the tolerance 1e-9 of before
+    this case ended in `TrimFailed` on the fp32 engine (the ratio is 1.57e-6); Denis chose 1e-4
+    on 2026-11-27 (design 19.35, probe 2)."""
     problem, pins = _flaps_free_problem(boat)
     with pytest.raises(hs.RankDeficient) as rank:
         problem.solve(pins)
@@ -432,10 +426,11 @@ def test_two_flaps_free_are_rank_deficient_on_the_fp32_engine(boat: Craft) -> No
         assert name in str(rank.value) and name in str(rank.value.data["undetermined"])
 
 
-def test_the_rank_ratio_of_two_flaps_has_a_guard(boat: Craft) -> None:
-    """The guard twin: the ratio of the singular values of the two flap columns on the fp32
-    engine is above the rank tolerance (so no `RankDeficient`) and at or below 3 times the
-    measured value."""
+def test_the_rank_ratios_are_far_from_the_tolerance(boat: Craft, boat_solved: Solved) -> None:
+    """The margins of the rank tolerance on the fp32 engine (design 19.35, probe 2): the ratio of
+    the singular values of the two flap columns is at or below 3 times its measured value and
+    more than a decade below the tolerance; the ratio of the sound trim of the boat (measured
+    0.213) is more than two decades above it."""
     problem, pins = _flaps_free_problem(boat)
     p = boat.vessel.parts
     free = (p.flap_port.command, p.flap_stbd.command)
@@ -445,4 +440,6 @@ def test_the_rank_ratio_of_two_flaps_has_a_guard(boat: Craft) -> None:
     sigma = np.linalg.svd(scaled, compute_uv=False)
     ratio = float(sigma[-1] / sigma[0])
     print(f"singular values {sigma.tolist()}, ratio {ratio:.4e}")
-    assert trim_module.RANK_TOLERANCE < ratio <= 3.0 * RANK_RATIO
+    assert ratio <= 3.0 * RANK_RATIO < 0.1 * trim_module.RANK_TOLERANCE
+    print(f"conditioning of the sound trim {boat_solved.trim.conditioning:.4f}")
+    assert boat_solved.trim.conditioning > 100.0 * trim_module.RANK_TOLERANCE
