@@ -79,6 +79,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `LiftingPart`: Union, `Foil | Strut`
 - `class Loft(part: str, points: NDArray[np.float64], quads: NDArray[np.int64], tris: NDArray[np.int64], pairs: NDArray[np.int64])`
   - `def volume_m3(self) -> float`
+  - `def centroid_m(self) -> NDArray[np.float64]`
   - `def min_thickness_m(self) -> float`
 - `class LooksLikeDegrees(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`

@@ -101,6 +101,22 @@ class Loft:
         a, b, c = p[triangles[:, 0]], p[triangles[:, 1]], p[triangles[:, 2]]
         return float(np.sum(a * np.cross(b, c)) / 6.0)
 
+    def centroid_m(self) -> NDArray[np.float64]:
+        """The centroid of the volume, body axes at zero joint angles, shape (3,).
+
+        The divergence theorem, with the triangles of `volume_m3`: each triangle and the mean
+        of the points make a tetrahedron. Its signed volume weights its centroid, which is the
+        mean of its four corners.
+        """
+        mean = np.mean(self.points, axis=0)
+        p = self.points - mean
+        q = self.quads
+        triangles = np.concatenate((self.tris, q[:, [0, 1, 2]], q[:, [0, 2, 3]]))
+        a, b, c = p[triangles[:, 0]], p[triangles[:, 1]], p[triangles[:, 2]]
+        volumes = np.sum(a * np.cross(b, c), axis=1) / 6.0
+        centroids = (a + b + c) / 4.0
+        return mean + (volumes @ centroids) / np.sum(volumes)
+
     def min_thickness_m(self) -> float:
         """The smallest distance between the two points of a pair, 0.0 if there is no pair."""
         if self.pairs.shape[0] == 0:

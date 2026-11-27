@@ -277,3 +277,12 @@ def test_a_bent_part_meshes_with_strips_across_its_bends_and_its_loft_has_each_s
     sections = loft(bent, around=40).points.reshape(-1, 40, 3)   # a loop at each section
     for k in range(len(bent.sections)):
         assert np.min(np.linalg.norm(loops[:, 0] - sections[k, 0], axis=-1)) < 1e-12, k
+
+
+def test_the_centroid_of_a_loft_is_inside_its_points_and_is_the_pod_axis_mean():
+    # A pod is a body of revolution about its axis: the centroid lies on the axis (y = 0, z = 0.45).
+    L = loft(POD, around=64)
+    c = L.centroid_m()
+    assert c.shape == (3,)
+    assert abs(c[1]) < 1e-12 and abs(c[2] - 0.45) < 1e-12
+    assert L.points[:, 0].min() < c[0] < L.points[:, 0].max()
