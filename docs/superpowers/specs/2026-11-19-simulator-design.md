@@ -7050,3 +7050,170 @@ The names that this run chose (`hs.State`, `hs.Command`, `hs.Outputs`, `hs.Joint
 `hs.WrenchMatrix`, `hs.LinearModel`, `sim.state`, `sim.command`, `sim.thrust_of`, `sim.advance`,
 `sim.measure_inertia`, `sim.linear_model`, `held=`, `outside=`, `out.stepped`) are the writer's
 calls from the interface of 19.34; Denis may rename them.
+
+### 19.35 Close-out of stage 2 (2026-11-27)
+
+*What this section is.* Denis asked for a close-out of stage 2 after the merge of 19.34. This
+section holds: the exit check of stage 2 (section 14) item by item on `main` at 0c8bd84; his
+rulings of 2026-11-27 on the open items of the plans 2a, 2b and 2c (he said "ok" to the list of
+recommendations of the agent that ran the close-out); what was built on the branch
+`stage2-closeout`; two probes. Scripts and logs are in
+`~/claude-scratch/2026-11-27/stage2-closeout/` (not in the repository).
+
+**The exit check.** Section 14 says for stage 2: "Steady and unsteady tiers of section 13 pass
+their bands. The test of section 9.9 without CFD. Flow-step time of the MiniPOC recorded. A
+free flight with a simple controller runs with no fault (demonstration)." On `main` at 0c8bd84:
+`pixi run test-validation` 158 passed, 4 strict expected failures (45 min 50 s);
+`pixi run test` 1696 passed, 1 skipped, 16 strict expected failures. No expected failure is
+on a band of the steady or the unsteady tier.
+
+| Part of the exit check | Band (section) | Test | State |
+|---|---|---|---|
+| Rectangular wing, chordwise and spanwise counts | lift 1 %, induced drag 2 % (19.11) | `tests/validation/test_steady_bands.py` | passes |
+| Elliptic wing, aspect ratio 20 | lift slope 3 %, induced drag 3 % (19.7) | same file | passes |
+| Wings of aspect ratio 4, sweep 0 and 45 degrees | lift slope 2 % (19.7) | same file | passes |
+| Swept wing of Weber and Brebner | no band (19.7: a record) | record item 16 (built in this close-out) | record |
+| Wagner; Theodorsen in heave and pitch; Sears gust | 3 %; 2 % and 2 degrees (19.7, 19.11) | `tests/validation/test_unsteady_bands.py` | passes |
+| Oscillating wing of aspect ratio 6 | 1 % and 2.5 % (19.11) | same file | passes |
+| Time-step study; flap step; wake length | no band (19.7: records) | record items 4, 5, 8 | record |
+| Free release with the wake active | 0.001 m/s or rad/s, 0.01 deg (19.34 test 7) | `tests/sim/test_advance.py` | passes |
+| 9.9: the elevator load is smooth in time behind the front foil | 2 % of the amplitude and 1 N (19.16; no source) | `tests/validation/test_wake_core.py` | passes |
+| 9.9: with and with no core | no band | record item 9 | record |
+| 9.9: the tandem data of `walree1999` §3.3; the propeller-wing cases of `alvarez2024a` | none in stage 2 | none | not in stage 2 (below) |
+| Flow-step time of the MiniPOC | no pass value (19.27) | record items 14, 15; 19.34 | recorded: a whole `advance` is 4.16 to 4.26 ms at 6 m/s |
+| Free flight with a simple controller | 19.34 test 10 | `tests/sim/test_flight_control.py` | passes |
+
+What the early sections named and a later section replaced: the particle wake, the change of
+rings into particles and the study of the particle spacing (9.3, 9.4, 19.6) were not built;
+the free ring wake of 19.31 replaces them for the lifting surfaces. "Regularised bound
+vorticity" was not built as 9.4 wrote it; the pieces that exist are the wake core (19.15), the
+junction core (19.17 to 19.20) and the bound core at the wake nodes (19.31 rule 4). "Three
+wake row counts" of section 13 has no test of that name; record item 8 compares wake lengths.
+The image of 9.10 is not built (stage 5). The record "finite aspect ratio transients against
+`katz1991` Fig. 13.34" of 19.7 is not built. The propeller-wing cases of `alvarez2024a` (9.9)
+are not built: no propeller model exists before the pods of stage 3.
+
+**Rulings of Denis (2026-11-27).**
+
+1. *The tandem data* (`walree1999` §3.3, the foil in a wake) wait for stage 5 and for the CFD
+   cases, as 19.5 says; the line of 19.31 that said "stage 2c" is corrected. In deep water the
+   CFD cases are then the only test of the load on the aft foil against data.
+2. *The far wake* (the wake cut leaves -1.69 N of 686 N on the boat, about 1 % of the elevator
+   load: 19.33) stays as it is until a CFD tandem case can judge it.
+3. *The ripple of the free limit weight* (0.00338 N and 0.00302 N m in the speed, 19.33) and
+   4. *the free far end that is not steady* (0.00662 N; only with `free_wake_m=math.inf` or a
+   wake shorter than the distance to the aft foil) are stated limits. Their two tests stay
+   strict expected failures with their guards; the reason texts say "accepted".
+5. *The change of the elevator load with sway against the mesh* is measured again (probe 1).
+6. *A flight outside the range of the mesh plan* gives a health line (built, below). A line
+   for the stall waits for the section tables of stage 3.
+7. *`wake_core = 0` on a craft with a welded junction is not a supported state.* The reference
+   already gives the line of `junction_without_core`. The engines are not held to their bands
+   there; the 17 strict expected failures of this state are deleted and the guards on the size
+   of the known difference stay (built, below).
+8. *The rank tolerance of the trim on the fp32 engine* waits for his choice of a value, from
+   probe 2.
+9. Wait for a later stage, with no change now: the buoyancy that wets each part in full and
+   the free craft that is not stable in roll in unbounded water (stage 5); the first-order time
+   scheme; the stand-in thrust (stage 3); a held velocity that cannot be released and the
+   function of a sub-step that is not complete (stages 8 and 9).
+10. *The step budget of the MiniPOC* (0.16 to 0.26 ms above 4 ms at 6 m/s, 19.34) is recorded;
+    it gets a plan before stage 5, where the free surface adds cost.
+11. *The names* of the records and of the errors stay until the ROS adapter of stage 7 uses
+    them.
+12. *The numbers with no source* (the tip rule of a strut, junction rule C, the 1 % limit of
+    the force check, the radius of the bound core at the wake nodes) stay marked "no source";
+    they are inputs to the design of the CFD validation.
+
+Not ruled, because the close-out did not read them again: the trailing lines of two foils in
+line (`walree1999` §2.5; 19.12, 19.14); the MiniPOC elevators that are "not settled" (19.16,
+19.31); the questions of identity and format of a project document (19.14, 19.31). Two faults
+in the corpus copy of `fossen2011` (Eq. 4.6 row 4, Eq. 2.18; 19.32) wait for Denis: the corpus
+is not written by this project.
+
+**Built on the branch `stage2-closeout`.**
+
+- *Record items 14 and 15 made again* (8b96895): the runs with a joint that moves changed with
+  the wake start of 19.34 ("boat sway heave flap": moment error 5.36e-6 to 5.42e-6, band
+  1e-4), and the step times now show the lean poses of 19.34 (GPU step with the ring wake:
+  boat 1.41 to 1.11 ms, MiniPOC 2.36 to 1.84 ms; with the default free wake: 1.97 to 1.67 ms,
+  3.87 to 3.36 ms).
+- *Record item 16, the swept wing of Weber and Brebner* (1c46ed9; no band). A flat wing with
+  45 degrees of sweep (span 2.489 m, span over chord 5, `wings.rectangular`, N x M = 8 x 32 and
+  16 x 64) against Table 4B of Weber and Brebner at 2.1, 4.2, 6.3, 8.4 and 10.5 degrees. The
+  numbers are the tables in the code of FLOWUnsteady (`examples/wing/wing_postprocessing.jl`,
+  MIT licence; copied to `tests/validation/data/weber_brebner.json`), not values read from a
+  figure, and they were not checked against the report R&M 2882; 19.4 and 19.7 said "figure
+  values". The lift differs by -3.44 %, -1.92 %, -0.13 %, +1.95 % and +3.63 % (8 x 32); the
+  finer mesh moves it by 0.07 % or less. The cause of the trend with the incidence is not
+  examined (the lattice is a thin flat surface; the wing of the test has a section of 12 %
+  thickness). The drag of the test has form drag: it is shown beside our induced drag with no
+  percent. The section lift at 4.2 degrees is within -5.4 % to +4.0 % at eight of nine
+  stations and -20.9 % at 0.949 of the half span.
+- *A health line for a speed outside the range of the mesh plan* (969097b), in `advance` only:
+  "the speed ... is outside the speed range of the mesh plan (... to ... m/s); the mesh gates
+  checked the step ratio of the lattice (U dt / trailing ring chord) for this range only". The
+  step is made; the two ends of the range give no line; the cost is 0.24 us for each step.
+  `captive`, `prescribed` and the trim do not give it (there the user sets the speed, and the
+  health of stored runs that stop or go back would change). The lost flight of 19.34 gets it
+  from step 455 (13.5 m/s).
+- *The no-core state* (8f4d0fe): the 17 strict expected failures are deleted (15 in the
+  default tier, 2 in the validation tier); the four guard twins stay; one new guard holds the
+  march "boat short wake" (force 1.697e-3, moment 1.663e-3 of the largest part force and
+  moment, limits 5.1e-3 and 4.98e-3). The line of `junction_without_core` was missing in
+  `linearize` (and so in `linear_model`): added. `captive`, `prescribed`, the trim and
+  `advance` had it. Tests of the no-core state that pass on other craft stay. After this the
+  default tier has 1 strict expected failure (the rank check) and the validation tier 2 (the
+  two limits of ruling 3 and 4).
+- *Texts*: the four lines of 2d7e3c7 (the tandem data; the heading of 19.34; "+10.0 %" and the
+  march lengths of the pitch rate column in the results of 19.32). The "841 steps" of the
+  results of 19.32 is printed again by `tests/sim/test_trim.py -s` on 2026-11-27.
+
+**Probe 1: the change of the elevator load with sway, against the mesh** (scripts `p1_*.py`,
+tables `p1_tables.log`). The reference boat at 6 m/s at its trim (pitch 1.0756 deg, rake
+-0.0114 rad); each case is a new march of 400 steps (4 wake lengths are 316 to 322 steps), the
+mean of the last 20 steps; the GPU engine. "x k" multiplies `least_strips` of each lifting
+part by k (the spanwise strips only; 160, 320, 640, 1280 rings). The elevator load at no sway
+is 72.84 N. The change of the vertical force of the elevator with a sway of 0.5 m/s:
+
+| Mesh | Free wake on (the default) | Free wake off (`free_wake_m=None`) |
+|---|---|---|
+| x 1 | +6.137 N | +3.971 N |
+| x 2 | +6.711 N | +7.333 N |
+| x 4 | +6.449 N | +6.658 N |
+| x 8 | +6.457 N | +6.543 N |
+
+The spread over x 1 to x 4 is 0.575 N (0.79 % of the elevator load) with the default and
+3.36 N (4.6 %) with the free wake off; the captive solve of stage 2a gave 6.3 N (8.6 %). The
+other changes since stage 2a (the march, the mesh rule, the junction rules, the wake cut) are
+not separated. The fp64 reference gives 6.13645 N against 6.13660 N of the GPU engine at x 1.
+The change is even in the sway within 1e-4 N. It does not go to a limit with the mesh: over
+seven meshes (x 1 to x 8) it lies between 6.08 and 6.81 N with no trend. With only the aft
+T-foil made finer it goes to a limit (6.30, 6.05, 6.01, 5.99, 5.97 N); with only the front
+T-foil made finer it scatters (6.14 to 7.48 N): the scatter that is left goes with the strip
+count of the front T-foil; what in the front T-foil makes it is not examined. The change of
+the vertical force of the whole craft does not go to a limit either (1.36 to 3.17 N; the part
+of the front foil lies between -4.47 and -2.85 N). Near 0.5 m/s the curve against the sway
+has a wave: the largest distance from a cubic on 0.40 to 0.60 m/s is 0.16 N at x 1, 0.17 N at
+x 2 and 0.004 N at x 4 (1.64 N at x 1 with the free wake off).
+
+**Probe 2: the ratio of the rank check of the trim** (script `p2_rank.py`). The ratio is the
+smallest singular value over the largest of the scaled matrix of stage 1, as
+`_require_rank` of `sim/trim.py` gets it.
+
+| Case | GPU engine (fp32) | Reference (fp64) | Kind |
+|---|---|---|---|
+| Boat at 6, 4 and 10 m/s (pitch, rake) | 0.2134, 0.2151, 0.2040 | the same to 4 digits | sound |
+| Boat (pitch, one flap) | 0.04463 | 0.04463 | sound in the two solved rows |
+| MiniPOC at 8 m/s with its ties | 0.1324 | 0.1324 | sound |
+| Kitefoil at 4 m/s | 0.05630 | 0.05629 | sound |
+| Boat, the two flaps free | 1.5675e-6 | 6.61e-15 | deficient |
+| MiniPOC, the two rakes free, no tie | 6.9433e-7 | 2.5539e-9 | deficient |
+| MiniPOC, the two flaps free, no tie | 3.3771e-8 | 3.4416e-10 | deficient |
+
+A tolerance above 1.57e-6 and below 0.0446 separates the two groups on the two engines (4.5
+decades on fp32, 7.2 on fp64). The tolerance of today (1e-9) finds no deficient case on fp32
+and misses one on fp64 (the MiniPOC with the two rakes free). The GPU ratios are the same to
+10 digits in new runs. Not covered: deficient cases that are not a mirror pair; cases near
+deficient between the two groups; the fall-back Jacobian of stage 2 of the trim, which has no
+rank check. The choice of the value is with Denis (ruling 8).
