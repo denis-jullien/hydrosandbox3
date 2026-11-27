@@ -583,13 +583,16 @@ class Simulator:
         `state` and gives `Outputs`.
 
         Refused before anything is written: a `state` or a `command` of another type or of
-        another simulator (`InvalidDefinition`); a command with no value for a control
-        (`MissingKeys`) or with a control that is not of the vessel, a key of `outside` that is
-        not a row (`UnknownKeys`); a value of `outside` that is not a real number
-        (`InvalidDefinition`). A value of `outside` that is not finite gives a health line and
-        no step. A fault of the flow step, or a body update that is not finite, marks the state
-        as faulted with a health line (design 19.34, "A fault"); `advance` on a faulted state
-        gives the same line and makes no step."""
+        another simulator, or with no simulator identity (`InvalidDefinition`); a command with
+        no value for a control (`MissingKeys`) or with a control that is not of the vessel, a
+        key of `outside` that is not a row (`UnknownKeys`); a value of `outside` that is not a
+        real number (`InvalidDefinition`). A command value is never refused for its size: a
+        command outside the limits of its servo or shaft is limited with a health line. A value
+        of the command or of `outside` that is not finite gives a health line and no step; the
+        state is not faulted (design 19.34, "A fault"). A fault of the flow step, or a body
+        update that is not finite, marks the state as faulted with a health line; `advance` on
+        a faulted state gives the same line and makes no step. `Outputs.stepped` says whether a
+        step was made."""
         from hydrosandbox.sim.advance import State, advance
 
         site = caller_site()
@@ -609,12 +612,18 @@ class Simulator:
         return {rows.force_x: trim.thrust_needed_n}
 
     def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
-        """Refuse a `what` ("trim", "state" or "command") of another simulator."""
-        if made_by["simulator"] != self._id:
+        """Refuse a `what` ("trim", "state" or "command") of another simulator, or one with no
+        simulator identity in its `made_by` (the error names what it found)."""
+        found = made_by.get("simulator")
+        if found != self._id:
+            made = (
+                f"was made by simulator {found}" if found is not None
+                else f"was made by no simulator (its made_by is {dict(made_by)!r})"
+            )
             raise InvalidDefinition(
-                f"{caller}: this {what} was made by simulator {made_by['simulator']}, not by "
-                f"simulator {self._id}; make it again with this simulator",
-                data={what: made_by["simulator"], "simulator": self._id},
+                f"{caller}: this {what} {made}, not by simulator {self._id}; make it again with "
+                "this simulator",
+                data={what: found, "simulator": self._id},
             )
 
     def _captive_lines(

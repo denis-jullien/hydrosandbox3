@@ -88,9 +88,9 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class Lattice(te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, declared_at: str = <factory>)`
 - `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
 - `LiftingPart`: Union, `Foil | Strut`
-- `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal, ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str])`
+- `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal, ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health: tuple[str, ...])`
   - `def a_of(self, state_row: Handle, state_column: Handle) -> float`
-  - `def b_of(self, state_row: Handle, input: Signal) -> float`
+  - `def b_of(self, state_row: Handle, input_column: Signal) -> float`
 - `class Loft(part: str, points: NDArray[np.float64], quads: NDArray[np.int64], tris: NDArray[np.int64], pairs: NDArray[np.int64])`
   - `def volume_m3(self) -> float`
   - `def centroid_m(self) -> NDArray[np.float64]`
@@ -116,7 +116,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class NoDevice(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
+- `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
   - `def joint_load_of(self, servo: Servo) -> JointLoad`

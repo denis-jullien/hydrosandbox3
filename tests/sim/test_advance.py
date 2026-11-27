@@ -88,6 +88,28 @@ def _nu(values: Any) -> np.ndarray:
     return np.array([values[q] for q in VELOCITIES])
 
 
+def _position_by_hand(trim: hs.Trim, steps: int, dt_s: float) -> np.ndarray:
+    """`steps dt R(q) nu[:3]` in NED for a body that keeps the velocities and the attitude of
+    `trim` (roll 0, yaw 0): `R(q)` from the body to NED is the rotation by the pitch about +y
+    (+z down)."""
+    pitch = trim[hs.flight.pitch]
+    u, v, w = trim.nu[:3]
+    velocity = np.array([
+        u * np.cos(pitch) + w * np.sin(pitch), v, -u * np.sin(pitch) + w * np.cos(pitch)
+    ])
+    return steps * dt_s * velocity
+
+
+def _rotation_by_hand(q: np.ndarray) -> np.ndarray:
+    """`R(q)` from the body to NED of a unit quaternion, scalar first (`fossen2011` Eq. 2.58)."""
+    e0, e1, e2, e3 = q
+    return np.array([
+        [1 - 2 * (e2 * e2 + e3 * e3), 2 * (e1 * e2 - e3 * e0), 2 * (e1 * e3 + e2 * e0)],
+        [2 * (e1 * e2 + e3 * e0), 1 - 2 * (e1 * e1 + e3 * e3), 2 * (e2 * e3 - e1 * e0)],
+        [2 * (e1 * e3 - e2 * e0), 2 * (e2 * e3 + e1 * e0), 1 - 2 * (e1 * e1 + e2 * e2)],
+    ])
+
+
 def _relative(a: Any, b: Any) -> float:
     return float(np.max(np.abs(np.asarray(a) - np.asarray(b))) / np.max(np.abs(b)))
 
@@ -103,15 +125,33 @@ def test_the_release_holds_the_trim(name: str, request: pytest.FixtureRequest) -
     command, push = craft.sim.command(trim), craft.sim.thrust_of(trim)
     worst = np.zeros(6)
     worst_pitch = worst_roll = 0.0
+    dt = craft.sim.config.dt_s
+    walked = np.zeros(3)
+    outs: list[hs.Outputs] = []
     for _ in range(400):
         out = craft.sim.advance(state, command, outside=push)
-        assert out.health == ()
+        assert out.health == () and out.stepped
+        outs.append(out)
+        walked += dt * _rotation_by_hand(state.attitude) @ _nu(out)[:3]
         worst = np.maximum(worst, np.abs(_nu(out) - trim.nu))
         worst_pitch = max(worst_pitch, abs(out[hs.flight.pitch] - trim[hs.flight.pitch]))
         worst_roll = max(worst_roll, abs(out[hs.flight.roll]))
     print(f"\n{name}: largest change of nu {worst}, pitch {np.degrees(worst_pitch):.6f} deg, "
           f"roll {np.degrees(worst_roll):.6f} deg")
     assert state.steps == 400 and state.time_s == pytest.approx(400 * craft.sim.config.dt_s)
+    assert outs[-1].made_by == state.made_by == trim.made_by
+    # The position (design 19.34, "One step", item 6): step by step, `dt R(q_{n+1}) v_{n+1}`
+    # with `R(q)` by hand; and against the trim held for 400 steps.
+    assert np.abs(state.position_m - walked).max() < 1e-12 * np.abs(walked).max()
+    by_hand = _position_by_hand(trim, 400, dt)
+    error = float(np.abs(state.position_m - by_hand).max())
+    print(f"position after 400 steps {state.position_m} m; trim held {by_hand} m; difference "
+          f"{error:.2e} m")
+    # The band 1e-4 m (final review I2) holds on the boat. The MiniPOC drifts in its release
+    # (surge up to 3.05e-4 m/s, pitch 0.002 deg, inside the bands below): 2.1e-4 m from the
+    # line of the trim after 2 s. Its position is checked step by step only.
+    if name == "boat":
+        assert error < 1e-4
     assert np.all(worst < 1e-3)
     assert np.degrees(worst_pitch) < 0.01 and np.degrees(worst_roll) < 0.01
 
@@ -334,6 +374,9 @@ def test_all_six_held_is_a_prescribed_march(boat: Craft, boat_solved: Solved) ->
             assert np.max(np.abs(held + others)) < 1e-9 * weight_n, n
             checked += 1
     assert checked == 10 and state.steps == 30
+    # With all six held, `nu` and the attitude do not change: the position is `n dt R(q) nu`.
+    by_hand = _position_by_hand(trim, 30, dt)
+    assert np.abs(state.position_m - by_hand).max() < 1e-12, (state.position_m, by_hand)
 
 
 # 4. The joint load (design test 13)
@@ -372,6 +415,7 @@ def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: Craft, boat_solved: S
     assert len(terms) == 2
     assert load.buoyancy_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
     assert load.weight_nm == 0.0 and load.inertia_nm == 0.0
+    assert all(type(value) is float for value in dataclasses.astuple(load))
     assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15)
     print(f"\nboat rake joint: flow {load.flow_nm:.6f} N m, buoyancy {load.buoyancy_nm:.6f} N m")
     # The yaw joint carries the same parts; the flaps have no joint load.
@@ -493,6 +537,11 @@ def test_wrong_inputs_make_no_step(
     )
     with pytest.raises(hs.UnknownKeys, match="rake_port"):
         sim.advance(state, foreign)
+    # A command with no simulator identity: the error of a command of another simulator, which
+    # names what it found.
+    with pytest.raises(hs.InvalidDefinition, match="simulator") as error:
+        sim.advance(state, hs.Command(command.values, {}))
+    assert "no simulator" in str(error.value)
     # A key of `outside` that is not a row; a value that is not a number.
     with pytest.raises(hs.UnknownKeys, match="heave"):
         sim.advance(state, command, outside={hs.flight.heave: 1.0})
@@ -501,26 +550,66 @@ def test_wrong_inputs_make_no_step(
     # A value that is not a mapping is refused as a whole.
     with pytest.raises(hs.InvalidDefinition, match="a mapping by the rows of hs.rows"):
         sim.advance(state, command, outside=np.zeros(6))  # type: ignore[arg-type]
-    # A command value that is not finite or looks like degrees cannot be made.
-    with pytest.raises(hs.InvalidDefinition, match="rake"):
-        command.with_(p.rake.command, float("nan"))
-    with pytest.raises(hs.LooksLikeDegrees):
-        command.with_(p.rake.command, 5.0)
     unchanged()
     # A value of `outside` that is not finite: the health line, no step, no fault.
     out = sim.advance(state, command, outside={hs.rows.force_x: float("inf")})
     assert len(out.health) == 1 and "force_x" in out.health[0] and "not finite" in out.health[0]
-    assert not state.faulted
+    assert not state.faulted and out.stepped is False and out.made_by == state.made_by
     assert out.time_s == state.time_s and _nu(out).tobytes() == before[2]
     assert out.flow_step_s == 0.0 and not any(out.held_wrench.values())
-    with pytest.raises(hs.UnknownKeys, match="no step"):
+    with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
         out.loads.of(p.elevator)
-    with pytest.raises(hs.UnknownKeys, match="no step"):
+    with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
         out.joint_load_of(p.rake)
     unchanged()
     # The state goes on after it.
     sim.advance(state, command, outside=push)
     assert state.steps == before[0] + 1
+
+
+def test_a_command_that_is_not_finite_makes_no_step(boat: Craft, boat_solved: Solved) -> None:
+    """Design 19.34, "A fault" (ruling B10): a command value that is not finite gives one health
+    line that names the handle and no step; nothing is written and the state is not faulted. The
+    next `advance` with a finite command makes a step."""
+    trim = boat_solved.trim
+    sim = boat.sim
+    rake = boat.vessel.parts.rake
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    sim.advance(state, command, outside=push)
+    before = (state.steps, state.time_s, _nu(state).tobytes(), state.position_m.tobytes(),
+              state[rake.angle], _flow_bytes(boat, state, trim))
+    for bad in (float("nan"), float("inf"), -float("inf")):
+        out = sim.advance(state, command.with_(rake.command, bad), outside=push)
+        print(f"\ncommand {bad}: {out.health}")
+        assert len(out.health) == 1
+        assert "rake_cmd" in out.health[0] and "not finite" in out.health[0]
+        assert out.stepped is False and not state.faulted
+        assert (state.steps, state.time_s, _nu(state).tobytes(), state.position_m.tobytes(),
+                state[rake.angle], _flow_bytes(boat, state, trim)) == before
+        assert out.time_s == before[1] and out.flow_step_s == 0.0
+    out = sim.advance(state, command, outside=push)
+    assert out.stepped and out.health == () and state.steps == before[0] + 1
+
+
+def test_a_command_far_outside_the_limits_is_limited(boat: Craft, boat_solved: Solved) -> None:
+    """Design 19.34, "The servo and the shaft" (ruling B10): a command of 100 rad is limited to
+    the limit with one health line, and the step is made."""
+    trim = boat_solved.trim
+    sim = boat.sim
+    rake = boat.vessel.parts.rake
+    low, high = rake.limits_rad
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    start = state[rake.angle]
+    out = sim.advance(state, command.with_(rake.command, 100.0), outside=push)
+    print(f"\ncommand 100 rad: {out.health}")
+    assert out.stepped and state.steps == 1 and not state.faulted
+    (line,) = out.health
+    assert "rake_cmd" in line and "100" in line and f"{low:g}" in line and f"{high:g}" in line
+    dt = sim.config.dt_s
+    expected = high + (start - high) * np.exp(-dt / rake.time_constant_s)
+    assert out[rake.angle] == pytest.approx(expected, abs=1e-15)
 
 
 # 6. A fault holds the state; a copy flies alone (Review Focus 3)
@@ -544,11 +633,12 @@ def test_a_fault_holds_the_state_and_a_copy_flies_alone(
     out = sim.advance(state, command, outside=push)
     assert "a test line" in " ".join(out.health) and "step 5" in " ".join(out.health)
     assert state.faulted and state.steps == 4
+    assert all(made.stepped for made in outs) and out.stepped is False
     assert (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
             state.time_s, _flow_bytes(boat, state, trim)) == kept
     assert _nu(out).tobytes() == _nu(outs[-1]).tobytes() == kept[0]
     again = sim.advance(state, command, outside=push)
-    assert again.health == out.health[-1:] and state.steps == 4
+    assert again.health == out.health[-1:] and state.steps == 4 and again.stepped is False
     with pytest.raises(hs.InvalidDefinition, match="fault"):
         sim.measure_inertia(state)
     # A state of another simulator is refused.
@@ -594,11 +684,12 @@ def test_a_body_fault_holds_the_state(boat: Craft, boat_solved: Solved) -> None:
     line = " ".join(out.health)
     print(f"\nbody fault line: {line}")
     assert state.faulted and "body update" in line and "one step ahead" in line
+    assert out.stepped is False
     assert (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
             state.time_s, state.steps) == before
     assert _nu(out).tobytes() == before[0]
     again = sim.advance(state, command, outside=push)
-    assert again.health == out.health[-1:]
+    assert again.health == out.health[-1:] and again.stepped is False
     assert state.steps == before[4] and state.faulted
     assert _nu(again).tobytes() == before[0]
 

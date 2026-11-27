@@ -221,6 +221,11 @@ def test_held_quantities_are_kept_once_in_the_order_of_the_velocities(
     )
     assert state.held == (hs.flight.sway, hs.flight.roll_rate, hs.flight.yaw_rate)
     assert state.copy().held == state.held
+    # A generator is read one time, as a tuple (final review M11).
+    given = (h for h in (hs.flight.yaw_rate, hs.flight.sway))
+    assert boat.sim.state(boat_solved.trim, held=given).held == (  # type: ignore[arg-type]
+        hs.flight.sway, hs.flight.yaw_rate,
+    )
 
 
 def test_measure_inertia_refuses_a_state_of_another_simulator_or_a_fault(

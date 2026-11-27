@@ -49,7 +49,8 @@ STATES: Final = (*VELOCITIES, *ATTITUDES)
 """The states of the model, in order."""
 
 D_STEP: Final = 1e-6
-"""The step of the central differences of `D` (design 19.34)."""
+"""The step of the central differences of `D`: the writer's call (the term is quadratic in `nu`:
+a central difference is exact to rounding)."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -63,9 +64,11 @@ class LinearModel:
     - `a` (8, 8) and `b` (8, n): read-only. A row is a state, a column is a state or an input.
     - `eigenvalues` (8,): of `a`, complex, read-only.
     - `made_by`: the identities of the simulator (the form of `Trim.made_by`).
+    - `health`: the health lines of the `Jacobian` that the model was made from
+      (`Jacobian.health`).
 
-    `a_of(state_row, state_column)` and `b_of(state_row, input)` take handles. A handle that is
-    not in the model gives `UnknownKeys`.
+    `a_of(state_row, state_column)` and `b_of(state_row, input_column)` take handles. A handle
+    that is not in the model gives `UnknownKeys`.
 
     Sources: `fossen2011` Eq. 3.1 (the equation), Eq. 3.44 (the mass matrix), Eq. 2.29 (the
     roll rate; Eq. 2.26 is its matrix form). The linearization about the trim is the writer's
@@ -82,6 +85,7 @@ class LinearModel:
     b: NDArray[np.float64]
     eigenvalues: NDArray[np.complex128]
     made_by: Mapping[str, str]
+    health: tuple[str, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
@@ -108,9 +112,9 @@ class LinearModel:
         i, j = self._index("state", state_row, state_column, self.states)
         return float(self.a[i, j])
 
-    def b_of(self, state_row: Handle, input: Signal) -> float:
-        """The entry of `b` for the state row `state_row` and the servo angle `input`."""
-        i, j = self._index("input", state_row, input, self.inputs)
+    def b_of(self, state_row: Handle, input_column: Signal) -> float:
+        """The entry of `b` for the state row `state_row` and the servo angle `input_column`."""
+        i, j = self._index("input", state_row, input_column, self.inputs)
         return float(self.b[i, j])
 
 
@@ -153,4 +157,5 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
         b=b,
         eigenvalues=np.linalg.eigvals(a).astype(np.complex128),
         made_by=dict(trim.made_by),
+        health=tuple(jacobian.health),
     )

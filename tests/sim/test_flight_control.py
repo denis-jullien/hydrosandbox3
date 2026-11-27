@@ -145,6 +145,56 @@ def test_a_wrong_sign_of_the_roll_loop_fails_the_flight(boat: Craft, boat_linear
     assert run.health > 0 or roll_max > 0.3
 
 
+def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
+    """Section 6, rule 13 and ruling B10: the flight of the wrong sign flown on past its first
+    health line, 600 steps. A loss of control is a case to simulate: no exception; each call
+    gives an `Outputs`; a servo command outside its limits is limited with a health line (the
+    controller asks for more than 1.6 rad from step 223: the final review saw the old record
+    raise `LooksLikeDegrees` there). A real numerical fault is allowed: then the state is
+    faulted and each later call gives the same line and makes no step."""
+    sim, trim, p = boat.sim, boat_linear.solved.trim, boat.vessel.parts
+    gains = controller_gains(sim, trim, boat_linear.jac)
+    gains = gains._replace(roll=gains.roll._replace(sign=-gains.roll.sign))
+    controller = pitch_and_roll_loops(gains, boat.vessel, sim.command(trim), pitch_step(trim))
+    push = sim.thrust_of(trim)
+    state = sim.state(trim)
+    state[F.roll_rate] = KICK_RAD_S
+    first_limit = fault = None
+    roll_at: dict[int, float] = {}
+    largest_command = roll_max = 0.0
+    fault_line = ""
+    for n in range(1, 601):
+        command = controller(state)
+        largest_command = max(largest_command, abs(command[p.flap_port.command]))
+        steps_before = state.steps
+        out = sim.advance(state, command, outside=push)
+        assert isinstance(out, hs.Outputs)
+        if fault is None and any("outside its limits" in line for line in out.health):
+            first_limit = first_limit or n
+        if state.faulted:
+            if fault is None:
+                fault, fault_line = n, out.health[-1]
+                assert out.stepped is False and state.steps == steps_before
+            else:
+                assert out.health[-1:] == (fault_line,) and state.steps == steps_before
+                assert out.stepped is False
+        else:
+            assert out.stepped and state.steps == n
+        roll_max = max(roll_max, abs(math.degrees(state[F.roll])))
+        if n in (145, 223, 600):
+            roll_at[n] = math.degrees(state[F.roll])
+    print(
+        f"\nlost flight: first limit line at step {first_limit}; roll at steps "
+        + ", ".join(f"{k}: {v:.2f} deg" for k, v in roll_at.items())
+        + f"; largest roll {roll_max:.2f} deg; largest flap command {largest_command:.3f} rad; "
+        + f"fault at step {fault}"
+        + (f" ({fault_line})" if fault else "")
+    )
+    assert first_limit is not None
+    assert largest_command > 1.6
+    assert roll_max > 45.0
+
+
 def test_the_lateral_plane_held_gives_the_same_pitch(boat: Craft, boat_linear: Linear) -> None:
     free = _fly(boat, boat_linear)
     held = _fly(boat, boat_linear, held=(F.sway, F.roll_rate, F.yaw_rate))

@@ -32,7 +32,9 @@ from hydrosandbox.handles import Signal
 from hydrosandbox.sim.statics import PointLoad, masses
 
 _SERIES_ANGLE_RAD = 1e-3
-"""Below this rotation angle the quaternion step uses the series of the sine and the cosine."""
+"""Below this rotation angle the quaternion step uses the series of the sine and the cosine: the
+writer's call. The series has no division by zero; at 1e-3 rad the first term that it leaves out
+(`a^6 / 46080` of the cosine) is 2e-23, below the rounding of fp64."""
 
 
 class BodyStep(NamedTuple):

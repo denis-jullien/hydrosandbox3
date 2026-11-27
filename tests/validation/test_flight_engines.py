@@ -56,6 +56,7 @@ def _fly(craft: Craft, solved: Solved) -> Flown:
 
 def test_the_two_engines_fly_the_same() -> None:
     gpu_craft, ref_craft = boat_craft(), boat_craft(engine="reference")
+    assert (gpu_craft.sim.engine, ref_craft.sim.engine) == ("warp", "reference")
     gpu = _fly(gpu_craft, _solve(gpu_craft))
     ref = _fly(ref_craft, _solve(ref_craft))
     speed = float(np.linalg.norm(gpu.trim.nu[:3]))

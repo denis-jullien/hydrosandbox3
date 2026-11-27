@@ -6,6 +6,7 @@ module.
 
 import math
 from types import MappingProxyType
+from typing import Any
 
 import numpy as np
 import pytest
@@ -127,24 +128,40 @@ def test_a_wrong_handle_is_an_unknown_key_that_names_it(vessel: hs.Vessel) -> No
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
-def test_a_value_that_is_not_finite_is_refused_with_the_handle(
-    vessel: hs.Vessel, bad: float
-) -> None:
+def test_a_value_that_is_not_finite_is_kept_by_the_record(vessel: hs.Vessel, bad: float) -> None:
+    # Ruling B10 (design 19.34, "A fault"): the record keeps the value; `advance` gives the health
+    # line and makes no step (`tests/sim/test_advance.py`).
+    rake = _command(vessel).with_(vessel.parts.rake.command, bad)[vessel.parts.rake.command]
+    motor = _command(vessel).with_(vessel.parts.motor.command, bad)[vessel.parts.motor.command]
+    for value in (rake, motor):
+        assert (math.isnan(value) and math.isnan(bad)) or value == bad
+
+
+def test_a_large_servo_command_is_kept_and_the_step_limits_it(vessel: hs.Vessel) -> None:
+    # Ruling B10 (design 19.34, "The servo and the shaft"): a command of any size is limited by
+    # the step with a health line that gives its value; the record does not check degrees.
+    rake = vessel.parts.rake
+    low, high = rake.limits_rad
+    for value in (5.0, 100.0, -100.0):
+        command = _command(vessel).with_(rake.command, value)
+        assert command[rake.command] == value
+        angles, speeds = _zero(vessel)
+        step = actuator_step(vessel, command, angles, speeds, DT_S)
+        limit = high if value > 0.0 else low
+        assert step.angles[rake.angle] == pytest.approx(
+            limit * (1.0 - math.exp(-DT_S / rake.time_constant_s)), abs=1e-15
+        )
+        (line,) = step.health
+        assert "rake_cmd" in line and f"{value:g}" in line and f"{high:g}" in line
+
+
+@pytest.mark.parametrize("bad", ["0.1", True, None])
+def test_a_value_that_is_not_a_number_is_refused(vessel: hs.Vessel, bad: object) -> None:
     with pytest.raises(hs.InvalidDefinition, match="rake_cmd"):
-        _command(vessel).with_(vessel.parts.rake.command, bad)
-    with pytest.raises(hs.InvalidDefinition, match="motor_cmd"):
-        _command(vessel).with_(vessel.parts.motor.command, bad)
-
-
-def test_an_angle_that_looks_like_degrees_is_refused_with_the_handle(vessel: hs.Vessel) -> None:
-    with pytest.raises(hs.LooksLikeDegrees, match="rake_cmd"):
-        _command(vessel).with_(vessel.parts.rake.command, 5.0)
-    _command(vessel).with_(vessel.parts.motor.command, 80.0)  # a shaft has no degrees check
-
-
-def test_a_value_that_is_not_a_number_is_refused(vessel: hs.Vessel) -> None:
+        _command(vessel).with_(vessel.parts.rake.command, bad)  # type: ignore[arg-type]
     with pytest.raises(hs.InvalidDefinition, match="rake_cmd"):
-        _command(vessel).with_(vessel.parts.rake.command, "0.1")  # type: ignore[arg-type]
+        values: dict[hs.Control, Any] = {vessel.parts.rake.command: bad}
+        hs.Command(values, made_by={"simulator": "test"})
 
 
 def test_with_returns_a_new_record_and_leaves_the_old_one(vessel: hs.Vessel) -> None:
@@ -159,11 +176,6 @@ def test_with_returns_a_new_record_and_leaves_the_old_one(vessel: hs.Vessel) -> 
         old.values[vessel.parts.rake.command] = 1.0  # type: ignore[index]
     with pytest.raises(AttributeError):
         old.values = {}  # type: ignore[misc]
-
-
-def test_a_command_with_a_wrong_value_in_its_mapping_is_refused(vessel: hs.Vessel) -> None:
-    with pytest.raises(hs.LooksLikeDegrees, match="rake_cmd"):
-        hs.Command({vessel.parts.rake.command: 20.0}, made_by={"simulator": "test"})
 
 
 # 4. The shaft

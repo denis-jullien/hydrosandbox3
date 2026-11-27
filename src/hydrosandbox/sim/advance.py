@@ -21,7 +21,9 @@ is 24 flow steps. The flow state of the `State` is not stepped; only copies are.
 
 One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Constraints"):
 
-1. The checks of the command and of `outside`. Nothing is written before they pass.
+1. The checks of the command and of `outside`. Nothing is written before they pass. A value of
+   the command or of `outside` that is not finite gives a health line and no step (design
+   19.34, "A fault").
 2. `actuator_step`: the servo angles, the servo rates and the shaft speeds of the step.
 3. `M` and `b` at the angles of the step (`fossen2011` Eq. 3.44; `uicker2017` section 12.14);
    the weight and the buoyancy at these angles and at the attitude of the state, before the
@@ -489,13 +491,24 @@ class Outputs:
       simulator (`Result.health` has the same last lines).
     - `flow_step_s`: the wall time of the flow step (on the GPU it includes the read of the
       output).
+    - `stepped`: True when the call made a step. False when it made none: a value of `outside`
+      or of the command that is not finite, a state with a fault, or a fault of the flow step
+      or of the body update in this call (ruling B11 of the run).
+    - `made_by`: the identities of the simulator (the form of `Trim.made_by`; design 6.2).
 
-    When no step is made (a value of `outside` that is not finite, a fault, or a state with a
-    fault) the state is as before (but after a fault of the body update: the flow state is one
-    step ahead of the body) and `Outputs` holds: the time and the values of the state, its
-    last acceleration, `M` of its angles, its `Ma`, zero `held_wrench`, the health lines, and
-    `flow_step_s` 0 (or the time of a flow step that had a fault). `loads` and `joint_load_of`
-    then raise `UnknownKeys` (no step was made).
+    When `stepped` is False the state is as before (but after a fault of the body update: the
+    flow state is one step ahead of the body). Then:
+
+    - `time_s`, `out[handle]`: the time and the values of the state as it is.
+    - `acceleration_of`: the last acceleration of the state (that of its last step; zero
+      before the first step).
+    - `held_wrench`: zero in each row.
+    - `mass_rigid`: `M` at the servo angles of the state; `mass_added`: `Ma` of the state.
+    - `health`: the line that says why no step was made, after the lines of the actuators and
+      of the engine when the step had a fault.
+    - `flow_step_s`: 0, or the time of a flow step that had a fault.
+    - `loads` and `joint_load_of` raise `UnknownKeys` ("no step was made: read `out.stepped`
+      and `out.health`"): no loads exist.
     """
 
     time_s: float
@@ -504,6 +517,8 @@ class Outputs:
     mass_added: WrenchMatrix
     health: tuple[str, ...]
     flow_step_s: float
+    stepped: bool
+    made_by: Mapping[str, str]
     _values: Mapping[Handle, float] = field(repr=False)
     _accel: NDArray[np.float64] = field(repr=False)
     _step: _StepLoads | None = field(repr=False)
@@ -524,8 +539,8 @@ class Outputs:
     def _made(self, what: str) -> _StepLoads:
         if self._step is None:
             raise UnknownKeys(
-                f"outputs: no step was made, so there are no {what}; health: "
-                f"{'; '.join(self.health)}",
+                f"outputs: no step was made: read `out.stepped` and `out.health`; there are no "
+                f"{what}; health: {'; '.join(self.health)}",
                 data={"health": list(self.health)},
             )
         return self._step
@@ -593,19 +608,22 @@ class Outputs:
         flow_nm = float(((wrench[:, 3:] - np.cross(place, wrench[:, :3])) @ axis).sum())
         g = statics.G_MS2
         buoyancy_nm = sum(
-            float(np.cross(step.loft_places[i] - place,
-                           -table.density_kgm3 * g * table.lofts[i].value * step.down) @ axis)
-            for i in joint.lofts
+            (float(np.cross(step.loft_places[i] - place,
+                            -table.density_kgm3 * g * table.lofts[i].value * step.down) @ axis)
+             for i in joint.lofts),
+            0.0,
         )
         weight_nm = sum(
-            float(np.cross(step.mass_places[i] - place,
-                           table.point_masses[i].value * g * step.down) @ axis)
-            for i in joint.masses
+            (float(np.cross(step.mass_places[i] - place,
+                            table.point_masses[i].value * g * step.down) @ axis)
+             for i in joint.masses),
+            0.0,
         )
         inertia_nm = sum(
-            float(np.cross(step.mass_places[i] - place,
-                           -table.point_masses[i].value * step.mass_accel[i]) @ axis)
-            for i in joint.masses
+            (float(np.cross(step.mass_places[i] - place,
+                            -table.point_masses[i].value * step.mass_accel[i]) @ axis)
+             for i in joint.masses),
+            0.0,
         )
         return JointLoad(
             flow_nm, buoyancy_nm, weight_nm, inertia_nm,
@@ -614,7 +632,9 @@ class Outputs:
 
 
 def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
-    """The held quantities in the order of `nu`. A quantity given two times is taken one time."""
+    """The held quantities in the order of `nu`. A quantity given two times is taken one time.
+    `held` is read one time (a generator is accepted)."""
+    held = tuple(held)
     wrong = [str(h) for h in held if h not in VELOCITIES]
     if wrong:
         raise UnknownKeys(
@@ -761,6 +781,19 @@ def _check_command(table: StepTable, command: Command) -> None:
         )
 
 
+def _command_line(command: Command) -> str | None:
+    """The health line of the command values that are not finite, or None (design 19.34, "A
+    fault": the command is checked before the flow step)."""
+    bad = [f"{control} = {value!r}" for control, value in command.values.items()
+           if not math.isfinite(value)]
+    if not bad:
+        return None
+    return (
+        f"advance: the command value {', '.join(bad)} is not finite; no step is made and the "
+        "state does not change"
+    )
+
+
 def _outside(outside: Mapping[Quantity, float] | None) -> tuple[NDArray[np.float64], str | None]:
     """The wrench from outside (6,) in the order of `hs.rows`, and a health line when a value is
     not finite. A key that is not a row: `UnknownKeys`; a value that is not a real number:
@@ -810,6 +843,8 @@ def _no_step(state: State, health: tuple[str, ...], flow_step_s: float = 0.0) ->
         mass_added=state._ma,
         health=health,
         flow_step_s=flow_step_s,
+        stepped=False,
+        made_by=state._made_by,
         _values=MappingProxyType(state._values()),
         _accel=_read_only(state._accel),
         _step=None,
@@ -828,11 +863,15 @@ def advance(
 
     Errors of the user raise before anything is written: a command with a missing control
     (`MissingKeys`) or a control that is not of the vessel, a key of `outside` that is not a row
-    (`UnknownKeys`), a value of `outside` that is not a real number (`InvalidDefinition`).
+    (`UnknownKeys`), a value of `outside` that is not a real number (`InvalidDefinition`). A
+    command value is never refused for its size: a servo or shaft command outside its limits
+    (of any size) is limited with a health line (`actuator_step`).
 
-    No step, the state as before (design 19.34, "A fault"; section 6, rule 13):
+    No step (`Outputs.stepped` False), the state as before (design 19.34, "A fault"; section 6,
+    rule 13):
 
-    - a value of `outside` that is not finite: its health line;
+    - a value of `outside` or of the command that is not finite: its health line; the state is
+      not faulted, and the next call with finite values makes a step;
     - a state with a fault: its line again;
     - a fault of the flow step (the seam gives no wrench): the state keeps its values and is
       marked as faulted with the line;
@@ -842,10 +881,11 @@ def advance(
     table = state._table
     _check_command(table, command)
     push, bad = _outside(outside)
+    bad_command = _command_line(command)
     if state._faulted is not None:
         return _no_step(state, (state._faulted, *lines))
-    if bad is not None:
-        return _no_step(state, (bad, *lines))
+    if bad is not None or bad_command is not None:
+        return _no_step(state, (*(line for line in (bad_command, bad) if line), *lines))
     dt = table.dt_s
     number = state._steps + 1
     act = actuator_step(table.vessel, command, state._angles, state._speeds, dt)
@@ -918,6 +958,8 @@ def advance(
         mass_added=state._ma,
         health=(*act.health, *flow.health, *lines),
         flow_step_s=flow_s,
+        stepped=True,
+        made_by=state._made_by,
         _values=MappingProxyType(state._values()),
         _accel=_read_only(step.accel),
         _step=_StepLoads(

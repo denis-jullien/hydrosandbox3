@@ -10,8 +10,12 @@ gives no source for it.
 - `actuator_step`: all servos and shafts of a vessel over one step. `advance` calls it first in
   each step (`hydrosandbox.sim.advance`).
 
-A command outside the limits is not an error. It is limited, and the step has a health line
-(section 6, rule 13).
+A command outside the limits is not an error, at any size. It is limited, and the step has a
+health line with its value (section 6, rule 13). A command value that is not finite is not an
+error of the record either: `advance` gives a health line and makes no step (design 19.34, "A
+fault"). The record does not check degrees: the limits of a servo are below 1.6 rad by the
+check of its definition, so a command in degrees is outside the limits and gets the line with
+its value (ruling B10 of the run).
 """
 
 from __future__ import annotations
@@ -27,7 +31,6 @@ from hydrosandbox.definition.parts import Servo, Shaft
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
-from hydrosandbox.units import angle_rad
 
 SHAFT_UNIT = "rev/s"
 
@@ -58,17 +61,21 @@ class Command:
     - `command[control]`: the value of a control. A handle that is not a control of the vessel:
       `UnknownKeys`.
     - `command.with_(control, value)`: a new record with the value changed. The old record does
-      not change. The handle and the value are checked at once: an unknown handle is
-      `UnknownKeys`; a value that is not a finite number is `InvalidDefinition`; a servo command
-      that looks like degrees is `LooksLikeDegrees`. The error names the handle.
+      not change. The handle and the type of the value are checked at once: a handle that is
+      not a control of the vessel is `UnknownKeys`; a value that is not a real number (a text, a
+      bool, None) is `InvalidDefinition`. The error names the handle. Any real number is kept:
+      a value outside the limits (of any size) and a value that is not finite (nan, inf) are
+      not errors of the record (see below).
     - `values`: the read-only mapping of the controls to the values.
     - `made_by`: the identities of the simulator that made the record (`Simulator.command`): a
       read-only mapping of the form of `Trim.made_by`, with the key `simulator`. The step of the
       flight uses it to refuse a command of another simulator.
 
     A command is complete: `Simulator.command(trim)` gives a record with all controls. A command
-    outside the limits of its actuator is valid; the step limits it and writes a health line.
-    The record is not hashable (it holds mappings).
+    outside the limits of its actuator is valid; the step limits it and writes a health line
+    with its value. A command value that is not finite gives a health line in `advance` and no
+    step; the state does not change (design 19.34, "A fault"). The record is not hashable (it
+    holds mappings).
     """
 
     values: Mapping[Control, float]
@@ -99,8 +106,8 @@ def _unknown(handle: object, known: Mapping[Control, float]) -> UnknownKeys:
 
 
 def _checked(control: Control, value: object) -> float:
-    """`value` as a float, for the control `control`: a finite number; for a servo command, not
-    in degrees."""
+    """`value` as a float, for the control `control`: a real number (also nan or inf; module
+    docstring)."""
     if not isinstance(control, Control):
         raise UnknownKeys(
             f"command: {control!r} is not a control; give a control such as `servo.command`",
@@ -112,15 +119,7 @@ def _checked(control: Control, value: object) -> float:
             "real number",
             data={"keys": [str(control)]},
         )
-    number = float(value)  # type: ignore[arg-type]
-    if not math.isfinite(number):
-        raise InvalidDefinition(
-            f"command: the value of {control} is {number!r}, not a finite number",
-            data={"keys": [str(control)]},
-        )
-    if control.unit != SHAFT_UNIT:
-        angle_rad(number, f"command {control}")
-    return number
+    return float(value)  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)
@@ -155,7 +154,8 @@ def actuator_step(
 
     `angles`: the servo angles before the step, by `servo.angle`. `speeds`: the shaft speeds
     before the step, by `shaft.speed`. The caller gives EACH servo angle and EACH shaft speed of
-    the vessel: a missing one is a `KeyError` (an internal function)."""
+    the vessel: a missing one is a `KeyError` (an internal function). Each command value must be
+    finite: `advance` checks this before it calls this function."""
     new_angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}

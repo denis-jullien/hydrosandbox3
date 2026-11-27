@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Solved, boat_craft
+from trim_craft import Craft, Linear, Solved, boat_craft
 
 import hydrosandbox as hs
 from hydrosandbox.sim import body, linear
@@ -243,7 +243,7 @@ def test_the_two_tied_flap_columns_are_not_a_copy(
 
 
 def test_the_public_call_gives_the_same_model(
-    boat: Craft, boat_solved: Solved, boat_model: hs.LinearModel
+    boat: Craft, boat_solved: Solved, boat_model: hs.LinearModel, boat_linear: Linear
 ) -> None:
     start = time.perf_counter()
     model = boat.sim.linear_model(boat_solved.trim)
@@ -252,6 +252,8 @@ def test_the_public_call_gives_the_same_model(
     assert np.allclose(model.b, boat_model.b, rtol=1e-9, atol=1e-9)
     assert model.inputs == boat_model.inputs
     assert dict(model.made_by) == dict(boat_solved.trim.made_by)
+    # The health lines of the Jacobian that the model was made from (empty on this craft).
+    assert model.health == boat_model.health == boat_linear.jac.health == ()
 
 
 def test_a_trim_of_another_simulator_is_refused(boat: Craft, boat_solved: Solved) -> None:
