@@ -34,7 +34,8 @@ def test_the_data_file_has_the_values_of_the_source_lines():
     assert data["integrated"]["drag_coefficient"] == [None, 0.005, 0.012, 0.022, 0.035]
     assert data["sectional"]["lift_coefficient"]["4.2"] == [
         0.235, 0.241, 0.248, 0.253, 0.251, 0.251, 0.251, 0.246, 0.192, 0.171]
-    assert len(data["sectional"]["two_y_over_b"]) == 10
+    assert data["sectional"]["two_y_over_b"] == [
+        0.0, 0.041, 0.082, 0.163, 0.245, 0.367, 0.510, 0.653, 0.898, 0.949]
     assert all(len(row) == 10 for row in data["sectional"]["lift_coefficient"].values())
 
 

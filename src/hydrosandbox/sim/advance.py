@@ -846,6 +846,9 @@ def speed_line(number: int, speed_ms: float, speed_range_ms: tuple[float, float]
     Section 6, rule 13 (ruling of Denis, 2026-11-27): the mesh gates checked the step ratio
     `U dt / trailing ring chord` of the lattice (`gates.step_ratio`) for this range only. The
     line says that and nothing more: it is not a physical limit. The step is made as before.
+    The low end of the range also gives the size of the wake buffer of the GPU engine
+    (`solver/device/wake.py`): below it the buffer can fill, and the engine then gives its own
+    line (`wake buffer full`).
     Only `advance` gives this line. `captive`, `prescribed` and the trim do not: there the user
     sets the speed, and a line there would change the health of the stored results of runs that
     stop or go astern."""

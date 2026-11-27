@@ -129,8 +129,9 @@ part moment, and the largest solve residual is 7.7e-7 (bands 1e-4 and 1e-5). Two
 - A small wake core at a welded strut foot. `wake_core` 0 on a craft with a welded junction
   is not a supported state (ruling of Denis, 2026-11-27): each result gets the line of
   `junction_without_core`, and the engines are not held to their bands there. A load point a
-  few micrometres from a vortex line of the other part gives an fp32 result up to 1.9e-3 of the
-  largest force from the reference in the kernel tests, and the 200-step march of the boat
+  few micrometres from a vortex line of the other part gives an fp32 result that differs from
+  the reference, in the kernel tests, by up to 1.9e-3 of the largest velocity, 1.8e-3 of the
+  largest strip force and 1.6e-3 of the largest part force; the 200-step march of the boat
   differs by 1.70e-3 in force and 1.66e-3 in moment. The tests keep only guards on the size of
   these known differences (at most 3 times the measured value). A small core above 0 has no
   line: measured (a captive case and a march of 60 steps), in band at
@@ -1028,8 +1029,9 @@ print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
 - **A speed outside the mesh plan.** When the speed of a step (`hs.flight.speed` before the
   step) is below or above `MeshPlan.speed_range_ms`, `out.health` gets one line with the speed
   and the range, at each such step. The ends of the range give no line. The mesh gates checked
-  the step ratio of the lattice (U dt / trailing ring chord) for this range only. The step is
-  made as at any other speed. Only `advance` gives this line: in `captive`, `prescribed` and
+  the step ratio of the lattice (U dt / trailing ring chord) for this range only. The low end
+  of the range also gives the size of the wake buffer of the GPU engine: below it the buffer
+  can fill, and the engine gives its own line. The step is made as at any other speed. Only `advance` gives this line: in `captive`, `prescribed` and
   the trim the user sets the speed.
 - **A fault.** A value of the command or of `outside` that is not finite gives one health line
   that names it. No step is made, nothing is written and the state is not faulted: the next

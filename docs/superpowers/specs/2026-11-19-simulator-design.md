@@ -7098,12 +7098,16 @@ are not built: no propeller model exists before the pods of stage 3.
 1. *The tandem data* (`walree1999` §3.3, the foil in a wake) wait for stage 5 and for the CFD
    cases, as 19.5 says; the line of 19.31 that said "stage 2c" is corrected. In deep water the
    CFD cases are then the only test of the load on the aft foil against data.
-2. *The far wake* (the wake cut leaves -1.69 N of 686 N on the boat, about 1 % of the elevator
-   load: 19.33) stays as it is until a CFD tandem case can judge it.
-3. *The ripple of the free limit weight* (0.00338 N and 0.00302 N m in the speed, 19.33) and
-   4. *the free far end that is not steady* (0.00662 N; only with `free_wake_m=math.inf` or a
-   wake shorter than the distance to the aft foil) are stated limits. Their two tests stay
-   strict expected failures with their guards; the reason texts say "accepted".
+2. *The far wake* (the wake cut leaves -1.69 N, 0.25 %, on the vertical force of the boat and
+   -0.65 N, 1 %, on the elevator: 19.33) stays as it is until a CFD tandem case can judge it.
+   (The list that Denis accepted said "-1.69 N of 686 N, about 1 % of the elevator load": the
+   1 % is the -0.65 N of the elevator.)
+3. *The ripple of the free limit weight* (0.00338 N and 0.00302 N m in the speed, 19.33) is a
+   stated limit. Its test stays a strict expected failure with its guard; the reason text
+   says "accepted".
+4. *The free far end that is not steady* (0.00662 N; only with `free_wake_m=math.inf` or a
+   wake shorter than the distance to the aft foil) is a stated limit, with the same form of
+   test.
 5. *The change of the elevator load with sway against the mesh* is measured again (probe 1).
 6. *A flight outside the range of the mesh plan* gives a health line (built, below). A line
    for the stall waits for the section tables of stage 3.
@@ -7127,7 +7131,12 @@ are not built: no propeller model exists before the pods of stage 3.
 
 Not ruled, because the close-out did not read them again: the trailing lines of two foils in
 line (`walree1999` §2.5; 19.12, 19.14); the MiniPOC elevators that are "not settled" (19.16,
-19.31); the questions of identity and format of a project document (19.14, 19.31). Two faults
+19.31); the questions of identity and format of a project document (19.14, 19.31); the flow
+more than 90 degrees from a part, and the check of 19.29 that `advance` does not make (19.28,
+19.29, 19.34 "What differs"; the speed line of ruling 6 does not see an attitude); the free
+wake with no forward motion or in a reverse (19.31). `Jacobian.health` does not hold the line
+of the engine itself (the fp32 line), as the other results do: a gap older than this
+branch, found by the review of the close-out. Two faults
 in the corpus copy of `fossen2011` (Eq. 4.6 row 4, Eq. 2.18; 19.32) wait for Denis: the corpus
 is not written by this project.
 
@@ -7135,9 +7144,9 @@ is not written by this project.
 
 - *Record items 14 and 15 made again* (8b96895): the runs with a joint that moves changed with
   the wake start of 19.34 ("boat sway heave flap": moment error 5.36e-6 to 5.42e-6, band
-  1e-4), and the step times now show the lean poses of 19.34 (GPU step with the ring wake:
-  boat 1.41 to 1.11 ms, MiniPOC 2.36 to 1.84 ms; with the default free wake: 1.97 to 1.67 ms,
-  3.87 to 3.36 ms).
+  1e-4), and the step times now show the lean poses of 19.34 (page section 14e, the ring wake
+  at 6 m/s: boat 1.407 to 1.113 ms, MiniPOC 2.366 to 1.843 ms; page section 15e, the default
+  free wake: boat 1.97 to 1.67 ms, MiniPOC 3.87 to 3.36 ms).
 - *Record item 16, the swept wing of Weber and Brebner* (1c46ed9; no band). A flat wing with
   45 degrees of sweep (span 2.489 m, span over chord 5, `wings.rectangular`, N x M = 8 x 32 and
   16 x 64) against Table 4B of Weber and Brebner at 2.1, 4.2, 6.3, 8.4 and 10.5 degrees. The
@@ -7148,12 +7157,13 @@ is not written by this project.
   finer mesh moves it by 0.07 % or less. The cause of the trend with the incidence is not
   examined (the lattice is a thin flat surface; the wing of the test has a section of 12 %
   thickness). The drag of the test has form drag: it is shown beside our induced drag with no
-  percent. The section lift at 4.2 degrees is within -5.4 % to +4.0 % at eight of nine
-  stations and -20.9 % at 0.949 of the half span.
+  percent. The section lift at 4.2 degrees (16 x 64) is within -5.5 % to +4.0 % at eight of
+  nine stations and -20.9 % at 0.949 of the half span.
 - *A health line for a speed outside the range of the mesh plan* (969097b), in `advance` only:
   "the speed ... is outside the speed range of the mesh plan (... to ... m/s); the mesh gates
   checked the step ratio of the lattice (U dt / trailing ring chord) for this range only". The
-  step is made; the two ends of the range give no line; the cost is 0.24 us for each step.
+  low end of the range also gives the size of the wake buffer of the GPU engine; a full
+  buffer has its own line. The step is made; the two ends of the range give no line; the cost is 0.24 us for each step.
   `captive`, `prescribed` and the trim do not give it (there the user sets the speed, and the
   health of stored runs that stop or go back would change). The lost flight of 19.34 gets it
   from step 455 (13.5 m/s).
@@ -7184,14 +7194,18 @@ is 72.84 N. The change of the vertical force of the elevator with a sway of 0.5 
 | x 8 | +6.457 N | +6.543 N |
 
 The spread over x 1 to x 4 is 0.575 N (0.79 % of the elevator load) with the default and
-3.36 N (4.6 %) with the free wake off; the captive solve of stage 2a gave 6.3 N (8.6 %). The
+3.36 N (4.5 % of the 74.29 N of that case) with the free wake off; the captive solve of stage
+2a gave 6.3 N (8.7 % of 72.84 N). The
 other changes since stage 2a (the march, the mesh rule, the junction rules, the wake cut) are
 not separated. The fp64 reference gives 6.13645 N against 6.13660 N of the GPU engine at x 1.
-The change is even in the sway within 1e-4 N. It does not go to a limit with the mesh: over
+The change is even in the sway within 1.3e-4 N. It does not go to a limit with the mesh: over
 seven meshes (x 1 to x 8) it lies between 6.08 and 6.81 N with no trend. With only the aft
 T-foil made finer it goes to a limit (6.30, 6.05, 6.01, 5.99, 5.97 N); with only the front
 T-foil made finer it scatters (6.14 to 7.48 N): the scatter that is left goes with the strip
-count of the front T-foil; what in the front T-foil makes it is not examined. The change of
+count of the front T-foil; what in the front T-foil makes it is not examined. With only the
+front foil made finer the change lies between 4.69 and 11.64 N, and with only the front strut
+between 2.26 and 5.51 N: more than with the two together; a difference of the strips of the
+two parts at their junction may be in these two runs (not examined). The change of
 the vertical force of the whole craft does not go to a limit either (1.36 to 3.17 N; the part
 of the front foil lies between -4.47 and -2.85 N). Near 0.5 m/s the curve against the sway
 has a wave: the largest distance from a cubic on 0.40 to 0.60 m/s is 0.16 N at x 1, 0.17 N at
@@ -7199,14 +7213,16 @@ x 2 and 0.004 N at x 4 (1.64 N at x 1 with the free wake off).
 
 **Probe 2: the ratio of the rank check of the trim** (script `p2_rank.py`). The ratio is the
 smallest singular value over the largest of the scaled matrix of stage 1, as
-`_require_rank` of `sim/trim.py` gets it.
+`_require_rank` of `sim/trim.py` gets it. For a sound case the table gives the smallest ratio
+over the calls of stage 1 (at the guess, at each iteration, at the solution); for a deficient
+case the ratio at the guess, where stage 1 stops.
 
 | Case | GPU engine (fp32) | Reference (fp64) | Kind |
 |---|---|---|---|
 | Boat at 6, 4 and 10 m/s (pitch, rake) | 0.2134, 0.2151, 0.2040 | the same to 4 digits | sound |
 | Boat (pitch, one flap) | 0.04463 | 0.04463 | sound in the two solved rows |
-| MiniPOC at 8 m/s with its ties | 0.1324 | 0.1324 | sound |
-| Kitefoil at 4 m/s | 0.05630 | 0.05629 | sound |
+| MiniPOC at 6 m/s with its ties | 0.1324 | 0.1324 | sound |
+| Kitefoil at 4 m/s | 0.05629 | 0.05629 | sound |
 | Boat, the two flaps free | 1.5675e-6 | 6.61e-15 | deficient |
 | MiniPOC, the two rakes free, no tie | 6.9433e-7 | 2.5539e-9 | deficient |
 | MiniPOC, the two flaps free, no tie | 3.3771e-8 | 3.4416e-10 | deficient |

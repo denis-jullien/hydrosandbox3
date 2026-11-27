@@ -61,7 +61,8 @@ is its fp32 twin, within the bands of design 19.27.
   free wake; the cause is not examined); the result is not valid with either value.
 - The wake core near 0 (rulings P6 and P13): at a welded strut foot the two engines differ above
   the run band with `wake_core` 0 (the line of `junction_without_core`; a state that is not
-  supported: up to 1.9e-3 of the largest force in the kernel tests, force 1.70e-3 and moment
+  supported: in the kernel tests up to 1.9e-3 of the largest velocity, 1.8e-3 of the largest
+  strip force and 1.6e-3 of the largest part force; force 1.70e-3 and moment
   1.66e-3 in a 200-step march of the boat) and also with a small core above 0 and no line
   (measured: in band at 0.01 and above; 5.6e-4 at 0.003 on the T ahead with the 4412 foil,
   3.1e-4 at 0.001 on the boat). `Simulator.fp32_difference` does not show it.

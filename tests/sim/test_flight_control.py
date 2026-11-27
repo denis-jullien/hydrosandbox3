@@ -172,12 +172,14 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
         command = controller(state)
         largest_command = max(largest_command, abs(command[p.flap_port.command]))
         steps_before, speed_before = state.steps, state[F.speed]
+        faulted_before = state.faulted
         out = sim.advance(state, command, outside=push)
         assert isinstance(out, hs.Outputs)
         if fault is None and any("outside its limits" in line for line in out.health):
             first_limit = first_limit or n
         outside_range = not low <= speed_before <= high
-        assert any(SPEED_RANGE_TEXT in line for line in out.health) == outside_range, n
+        if not faulted_before:  # a faulted state makes no step and gives its fault line only
+            assert any(SPEED_RANGE_TEXT in line for line in out.health) == outside_range, n
         if outside_range:
             first_speed = first_speed or n
         speed_max = max(speed_max, state[F.speed])
