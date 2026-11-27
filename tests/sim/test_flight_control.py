@@ -20,6 +20,7 @@ from flight_craft import (
 from trim_craft import Craft, Linear
 
 import hydrosandbox as hs
+from hydrosandbox.sim.advance import SPEED_RANGE_TEXT
 
 pytestmark = pytest.mark.gpu
 
@@ -151,7 +152,9 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
     gives an `Outputs`; a servo command outside its limits is limited with a health line (the
     controller asks for more than 1.6 rad from step 223: the final review saw the old record
     raise `LooksLikeDegrees` there). A real numerical fault is allowed: then the state is
-    faulted and each later call gives the same line and makes no step."""
+    faulted and each later call gives the same line and makes no step. The speed leaves the
+    speed range of the mesh plan (measured: first at step 455, largest 13.5 m/s against 10
+    m/s): each step outside it has the line of `advance.speed_line`."""
     sim, trim, p = boat.sim, boat_linear.solved.trim, boat.vessel.parts
     gains = controller_gains(sim, trim, boat_linear.jac)
     gains = gains._replace(roll=gains.roll._replace(sign=-gains.roll.sign))
@@ -159,18 +162,25 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
     push = sim.thrust_of(trim)
     state = sim.state(trim)
     state[F.roll_rate] = KICK_RAD_S
-    first_limit = fault = None
+    first_limit = fault = first_speed = None
+    low, high = sim.mesh.plan.speed_range_ms
+    speed_max = 0.0
     roll_at: dict[int, float] = {}
     largest_command = roll_max = 0.0
     fault_line = ""
     for n in range(1, 601):
         command = controller(state)
         largest_command = max(largest_command, abs(command[p.flap_port.command]))
-        steps_before = state.steps
+        steps_before, speed_before = state.steps, state[F.speed]
         out = sim.advance(state, command, outside=push)
         assert isinstance(out, hs.Outputs)
         if fault is None and any("outside its limits" in line for line in out.health):
             first_limit = first_limit or n
+        outside_range = not low <= speed_before <= high
+        assert any(SPEED_RANGE_TEXT in line for line in out.health) == outside_range, n
+        if outside_range:
+            first_speed = first_speed or n
+        speed_max = max(speed_max, state[F.speed])
         if state.faulted:
             if fault is None:
                 fault, fault_line = n, out.health[-1]
@@ -188,11 +198,13 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
         + ", ".join(f"{k}: {v:.2f} deg" for k, v in roll_at.items())
         + f"; largest roll {roll_max:.2f} deg; largest flap command {largest_command:.3f} rad; "
         + f"fault at step {fault}"
+        + f"; first speed line at step {first_speed}; largest speed {speed_max:.3f} m/s"
         + (f" ({fault_line})" if fault else "")
     )
     assert first_limit is not None
     assert largest_command > 1.6
     assert roll_max > 45.0
+    assert speed_max > high and first_speed is not None
 
 
 def test_the_lateral_plane_held_gives_the_same_pitch(boat: Craft, boat_linear: Linear) -> None:

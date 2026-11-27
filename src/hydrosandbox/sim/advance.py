@@ -139,6 +139,10 @@ class JointLoad:
     total_nm: float
 
 
+SPEED_RANGE_TEXT = "outside the speed range of the mesh plan"
+"""The words of the line of `speed_line`."""
+
+
 class _Joint(NamedTuple):
     """A revolute joint for the joint load: its frame, its place and its unit axis in body axes
     at zero joint angles, and the indices of the lifting parts, the lofts and the point masses
@@ -158,8 +162,9 @@ class StepTable:
 
     The lists of the servos, the controls, the point masses and the lofts (their volumes and
     centroids at zero joint angles: `statics.point_masses`, `statics.lofts`), the frames that
-    move them, the lifting parts and their strips in the order of the lattice, and the revolute
-    joints. The poses of a step are plain arrays (`FrameTree.motion_arrays`)."""
+    move them, the lifting parts and their strips in the order of the lattice, the revolute
+    joints, and the speed range of the mesh plan (`MeshPlan.speed_range_ms`, for `speed_line`).
+    The poses of a step are plain arrays (`FrameTree.motion_arrays`)."""
 
     def __init__(self, context: TrimContext) -> None:
         vessel = context.vessel
@@ -168,6 +173,8 @@ class StepTable:
         self.vessel = vessel
         self.dt_s = context.dt_s
         self.density_kgm3 = context.density_kgm3
+        low, high = context.mesh.plan.speed_range_ms
+        self.speed_range_ms = (float(low), float(high))
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
         self.flaps = frozenset(lay.flap_signals)
         self.controls: tuple[Control, ...] = tuple(vessel.controls())
@@ -487,8 +494,9 @@ class Outputs:
       `(M + K) a_n - f_n - K a_{n-1} + (M nu_n + b - p_n) / dt` (design 19.34, "Held degrees of
       freedom").
     - `mass_rigid`: `M` of the step; `mass_added`: `Ma` of the state (`WrenchMatrix`).
-    - `health`: the lines of the actuators, of the engine and of a fault, then the lines of the
-      simulator (`Result.health` has the same last lines).
+    - `health`: the lines of the actuators, of the engine, of a speed outside the speed range
+      of the mesh plan (`speed_line`) and of a fault, then the lines of the simulator
+      (`Result.health` has the same last lines).
     - `flow_step_s`: the wall time of the flow step (on the GPU it includes the read of the
       output).
     - `stepped`: True when the call made a step. False when it made none: a value of `outside`
@@ -504,8 +512,8 @@ class Outputs:
       before the first step).
     - `held_wrench`: zero in each row.
     - `mass_rigid`: `M` at the servo angles of the state; `mass_added`: `Ma` of the state.
-    - `health`: the line that says why no step was made, after the lines of the actuators and
-      of the engine when the step had a fault.
+    - `health`: the line that says why no step was made, after the lines of the actuators, of
+      the engine and of the speed (`speed_line`) when the step had a fault.
     - `flow_step_s`: 0, or the time of a flow step that had a fault.
     - `loads` and `joint_load_of` raise `UnknownKeys` ("no step was made: read `out.stepped`
       and `out.health`"): no loads exist.
@@ -831,6 +839,26 @@ def _outside(outside: Mapping[Quantity, float] | None) -> tuple[NDArray[np.float
     return push, None
 
 
+def speed_line(number: int, speed_ms: float, speed_range_ms: tuple[float, float]) -> str | None:
+    """The health line of step `number` when `speed_ms` is below the low end or above the high
+    end of `speed_range_ms` (`MeshPlan.speed_range_ms`), or None. The two ends are in the range.
+
+    Section 6, rule 13 (ruling of Denis, 2026-11-27): the mesh gates checked the step ratio
+    `U dt / trailing ring chord` of the lattice (`gates.step_ratio`) for this range only. The
+    line says that and nothing more: it is not a physical limit. The step is made as before.
+    Only `advance` gives this line. `captive`, `prescribed` and the trim do not: there the user
+    sets the speed, and a line there would change the health of the stored results of runs that
+    stop or go astern."""
+    low, high = speed_range_ms
+    if low <= speed_ms <= high:
+        return None
+    return (
+        f"advance: step {number}: the speed {speed_ms:.4g} m/s is {SPEED_RANGE_TEXT} "
+        f"({low:g} to {high:g} m/s); the mesh gates checked the step ratio of the lattice "
+        "(U dt / trailing ring chord) for this range only"
+    )
+
+
 _ZERO_WRENCH: Mapping[Quantity, float] = MappingProxyType(dict.fromkeys(ROW_ORDER, 0.0))
 
 
@@ -865,7 +893,8 @@ def advance(
     (`MissingKeys`) or a control that is not of the vessel, a key of `outside` that is not a row
     (`UnknownKeys`), a value of `outside` that is not a real number (`InvalidDefinition`). A
     command value is never refused for its size: a servo or shaft command outside its limits
-    (of any size) is limited with a health line (`actuator_step`).
+    (of any size) is limited with a health line (`actuator_step`). A speed outside the speed
+    range of the mesh plan gives a health line and the step is made (`speed_line`).
 
     No step (`Outputs.stepped` False), the state as before (design 19.34, "A fault"; section 6,
     rule 13):
@@ -888,6 +917,8 @@ def advance(
         return _no_step(state, (*(line for line in (bad_command, bad) if line), *lines))
     dt = table.dt_s
     number = state._steps + 1
+    speed = speed_line(number, math.hypot(*state._nu[:3].tolist()), table.speed_range_ms)
+    out_of_range = () if speed is None else (speed,)
     act = actuator_step(table.vessel, command, state._angles, state._speeds, dt)
     angles = act.angles
     poses = table.poses(angles)
@@ -911,7 +942,7 @@ def advance(
             f"{number - 1}; make a new state"
         )
         state._faulted = line
-        return _no_step(state, (*act.health, line, *lines), flow_s)
+        return _no_step(state, (*act.health, *out_of_range, line, *lines), flow_s)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     wrench = part_wrench.sum(axis=0) + still
     step = body_step(
@@ -931,7 +962,7 @@ def advance(
             "make a new state"
         )
         state._faulted = line
-        return _no_step(state, (*act.health, *flow.health, line, *lines), flow_s)
+        return _no_step(state, (*act.health, *flow.health, *out_of_range, line, *lines), flow_s)
     nu = step.nu
     attitude = body.attitude_step(state._attitude, nu[3:], dt)
     rotation = body.rotation(attitude)
@@ -956,7 +987,7 @@ def advance(
                                               strict=True))),
         mass_rigid=_matrix(mass),
         mass_added=state._ma,
-        health=(*act.health, *flow.health, *lines),
+        health=(*act.health, *flow.health, *out_of_range, *lines),
         flow_step_s=flow_s,
         stepped=True,
         made_by=state._made_by,

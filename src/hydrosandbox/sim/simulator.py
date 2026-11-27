@@ -587,12 +587,13 @@ class Simulator:
         no value for a control (`MissingKeys`) or with a control that is not of the vessel, a
         key of `outside` that is not a row (`UnknownKeys`); a value of `outside` that is not a
         real number (`InvalidDefinition`). A command value is never refused for its size: a
-        command outside the limits of its servo or shaft is limited with a health line. A value
-        of the command or of `outside` that is not finite gives a health line and no step; the
-        state is not faulted (design 19.34, "A fault"). A fault of the flow step, or a body
-        update that is not finite, marks the state as faulted with a health line; `advance` on
-        a faulted state gives the same line and makes no step. `Outputs.stepped` says whether a
-        step was made."""
+        command outside the limits of its servo or shaft is limited with a health line. A speed
+        outside the speed range of the mesh plan gives a health line and the step is made
+        (`advance.speed_line`). A value of the command or of `outside` that is not finite gives
+        a health line and no step; the state is not faulted (design 19.34, "A fault"). A fault
+        of the flow step, or a body update that is not finite, marks the state as faulted with a
+        health line; `advance` on a faulted state gives the same line and makes no step.
+        `Outputs.stepped` says whether a step was made."""
         from hydrosandbox.sim.advance import State, advance
 
         site = caller_site()

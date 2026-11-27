@@ -722,3 +722,63 @@ def test_a_command_step_gives_a_finite_reaction(mass_craft: Craft, mass_solved: 
     # The leg turns by +0.1 rad about +y and the mass aft of the joint moves down: the body turns
     # against the leg, so the difference of the pitch rate at step 21 is negative.
     assert moving[20] - still[20] < 0.0
+
+
+# 8. A speed outside the speed range of the mesh plan (section 6, rule 13; ruling of Denis,
+# 2026-11-27)
+
+
+SPEED_RANGE_TEXT = "outside the speed range of the mesh plan"
+
+
+def _speed_lines(out: hs.Outputs) -> list[str]:
+    return [line for line in out.health if SPEED_RANGE_TEXT in line]
+
+
+@pytest.mark.parametrize("surge_ms", [12.0, 3.0])
+def test_a_speed_outside_the_range_of_the_mesh_plan_gives_a_line(
+    boat: Craft, boat_solved: Solved, surge_ms: float
+) -> None:
+    """A step at a speed above the high end or below the low end of `MeshPlan.speed_range_ms`
+    gets one health line with the speed and the range, at each step. The step is made; the
+    state is not faulted."""
+    trim = boat_solved.trim
+    sim = boat.sim
+    low, high = sim.mesh.plan.speed_range_ms
+    state = sim.state(trim)
+    state[hs.flight.surge] = surge_ms
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    for number in (1, 2):
+        speed = state[hs.flight.speed]
+        out = sim.advance(state, command, outside=push)
+        print(f"\nsurge {surge_ms} m/s, step {number}: {out.health}")
+        (line,) = _speed_lines(out)
+        assert f"step {number}" in line and f"{speed:.4g} m/s" in line
+        assert f"{low:g} to {high:g} m/s" in line and "step ratio" in line
+        assert out.stepped and not state.faulted and state.steps == number
+
+
+def test_a_speed_in_the_range_of_the_mesh_plan_gives_no_line(
+    boat: Craft, boat_solved: Solved
+) -> None:
+    """At the trim (6 m/s) and at the two ends of the range (equal): no line. At an end the
+    surge is the end value and the sway and the heave are 0, so the speed IS the end value."""
+    trim = boat_solved.trim
+    sim = boat.sim
+    low, high = sim.mesh.plan.speed_range_ms
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    state = sim.state(trim)
+    out = sim.advance(state, command, outside=push)
+    assert out.stepped and out.health == ()
+    for end in (low, high):
+        state = sim.state(trim)
+        state[hs.flight.surge], state[hs.flight.sway], state[hs.flight.heave] = end, 0.0, 0.0
+        assert state[hs.flight.speed] == end
+        out = sim.advance(state, command, outside=push)
+        assert out.stepped and _speed_lines(out) == [], out.health
+    # The check alone, at the exact ends and one step of round-off outside them.
+    assert advance.speed_line(7, low, (low, high)) is None
+    assert advance.speed_line(7, high, (low, high)) is None
+    assert advance.speed_line(7, float(np.nextafter(high, np.inf)), (low, high)) is not None
+    line = advance.speed_line(7, float(np.nextafter(low, 0.0)), (low, high))
+    assert line is not None and SPEED_RANGE_TEXT in line and "step 7" in line

@@ -1019,6 +1019,12 @@ print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
   `out.stepped` (True when the call made a step) and `out.made_by` (the identities of the
   simulator). `total_nm` is the moment of the loads about the axis of the joint; the servo
   applies minus that moment. A flap has no joint load.
+- **A speed outside the mesh plan.** When the speed of a step (`hs.flight.speed` before the
+  step) is below or above `MeshPlan.speed_range_ms`, `out.health` gets one line with the speed
+  and the range, at each such step. The ends of the range give no line. The mesh gates checked
+  the step ratio of the lattice (U dt / trailing ring chord) for this range only. The step is
+  made as at any other speed. Only `advance` gives this line: in `captive`, `prescribed` and
+  the trim the user sets the speed.
 - **A fault.** A value of the command or of `outside` that is not finite gives one health line
   that names it. No step is made, nothing is written and the state is not faulted: the next
   `advance` with finite values makes a step. A fault of the flow step, or a body update that is
@@ -1076,7 +1082,9 @@ The proofs (measured on the GPU engine, 5 ms step; the reference boat and the Mi
   first health line (a servo command outside its limits) comes at step 145, with a roll of 8.97
   deg. The roll is 57.06 deg at step 223 and 171.65 deg at step 600 (largest 179.79 deg); the
   controller asks the flaps for up to 4.710 rad. The run goes on: each step gives its
-  `Outputs` and its health lines, and no numerical fault comes in the 600 steps.
+  `Outputs` and its health lines, and no numerical fault comes in the 600 steps. From step 455
+  the speed is above the range of the mesh plan (largest 13.5 m/s against 10 m/s), and each
+  such step has the line of the speed.
 - **The two engines.** Each engine makes its own trim and its own state. After the heave kick,
   100 steps: the six body velocities of the reference engine differ from those of the GPU
   engine by at most 2.7e-7 (band 6e-4). This test is in the validation tier.
@@ -1122,14 +1130,15 @@ What the run found:
 
 - `advance` does not make the check of the trailing edge of 19.29 (the health line "flow from
   the trailing edge"). A part that turns more than 90 degrees to the flow gives wrong loads and
-  no line. The question is open from stage 2b. Two measured facts: (1) a flight far outside the
-  model gives no health line: the boat with no controller, 30 s, turns to a roll of 180 deg and
-  a pitch from -74 to +58 deg, its surge goes up to 27.7 m/s (the mesh plan is for 4 to 10 m/s)
-  and it goes 39 m down, with `out.health` empty in each of the 6,000 steps and no fault; (2)
-  the check of 19.29 would give a line in none of these steps, and in none of the 222 steps of
-  the lost flight that the final review flew (the old code stopped it at step 223). As built,
-  the check costs 437 to 445 us for each step on the boat. A health line for a speed outside the
-  range of the mesh plan is a design question (final review, probes 8 and 11).
+  no line. The question is open from stage 2b. Two measured facts: (1) the boat with no
+  controller, 30 s, turns to a roll of 180 deg and a pitch from -74 to +58 deg, its surge goes
+  up to 27.7 m/s and it goes 39 m down, with no fault. When it was measured, `out.health` was
+  empty in each of the 6,000 steps. Now a speed outside the range of the mesh plan (4 to 10 m/s
+  for the boat) gives a line ("A speed outside the mesh plan"). The attitude and the incidence
+  still give no line: the stall line waits for the section tables of stage 3. (2) the check of
+  19.29 would give a line in none of these steps, and in none of the 222 steps of the lost
+  flight that the final review flew (the old code stopped it at step 223). As built, the check
+  costs 437 to 445 us for each step on the boat.
 - A `Step` law of a joint angle is a joint rate of 10 rad/s for one step (0.05 rad in 5 ms).
   The wake start now answers it. Two stored runs changed: "boat free turn" by 18.7 N in a part
   force and "boat sway heave flap" by 1.2 N. In a flight the servo makes the rate finite.
