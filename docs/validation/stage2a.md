@@ -561,7 +561,7 @@ Design 19.27 ("Bands", "Record"). Each case runs through `hs.build` with the eng
 | boat rake held | boat | 5.52e-06 | 1.19e-05 | 601.3 | 252.1 | 4.94e-07 | none | yes | holds |
 | boat short wake | boat | 1.70e-03 | 1.66e-03 | 1.329e+04 | 825.6 | 4.82e-07 | none | yes | not asked (rulings P6, P13): outside |
 | boat stop and go | boat | 1.57e-06 | 8.75e-06 | 856.8 | 134.6 | 5.82e-07 | none | yes | holds |
-| boat sway heave flap | boat | 2.67e-06 | 5.36e-06 | 1239 | 561.5 | 5.78e-07 | none | yes | holds |
+| boat sway heave flap | boat | 2.67e-06 | 5.42e-06 | 1239 | 560.9 | 5.85e-07 | none | yes | holds |
 | minipoc | minipoc | 1.29e-06 | 5.05e-06 | 2688 | 248.8 | 6.19e-07 | none | yes | holds |
 | t_ahead_4412 | t_ahead_4412 | 4.73e-07 | 1.08e-06 | 743.4 | 76.95 | 4.62e-07 | none | yes | holds |
 | t_ahead_flat | t_ahead_flat | 4.14e-07 | 7.62e-07 | 304.6 | 76.07 | 3.74e-07 | none | yes | holds |
@@ -624,34 +624,34 @@ A prescribed march past 90 deg (not in the record; design 19.28, "Limits"): the 
 
 ### 14e. The flow-step time on the GPU
 
-Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11612 MiB, utilization.gpu 1 %, after them memory.free 11611 MiB, utilization.gpu 55 %; load average (1 min) 22.8 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, `hs.Lattice(free_wake_m=None)` with the other fields at their defaults; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
+Ring wake, no particle wake, no image; no pass value (the pass value of design 19.1, 4 ms, is for the step with the particle wake and the image). A state of the machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, shared with the desktop; before the times `nvidia-smi` gave memory.free 11320 MiB, utilization.gpu 1 %, after them memory.free 11320 MiB, utilization.gpu 67 %; load average (1 min) 3.0 at the start. The case: constant body velocities, the surge of the table, a sway of 0.5 m/s and a heave of 0.2 m/s, no angle, `hs.Lattice(free_wake_m=None)` with the other fields at their defaults; the speed range of the plan: boat 4 to 10 m/s, minipoc 4.5 to 8 m/s (below it the wake buffer is full and drops its oldest row, design 19.27, decision 6). The step is `DeviceEngine.step`: the inputs written from the host, the graph of the step, the read of the output, which waits for the device. p50, p99 and mean of the wall time of 1000 steps after 200 steps (ms); the health column gives the lines of the run.
 
 | Craft | Surge (m/s) | Step p50 | Step p99 | Step mean | Health |
 |---|---|---|---|---|---|
-| boat | 4 | 1.409 | 1.519 | 1.413 | none |
-| boat | 6 | 1.407 | 1.772 | 1.420 | none |
-| boat | 10 | 1.421 | 1.611 | 1.429 | none |
-| minipoc | 4 | 2.342 | 2.416 | 2.345 | 1069 steps: `wake buffer full (130 rows), the oldest row is dropped` |
-| minipoc | 6 | 2.366 | 2.397 | 2.367 | none |
-| minipoc | 10 | 2.388 | 2.889 | 2.408 | none |
+| boat | 4 | 1.113 | 1.210 | 1.117 | none |
+| boat | 6 | 1.113 | 1.140 | 1.115 | none |
+| boat | 10 | 1.127 | 1.159 | 1.130 | none |
+| minipoc | 4 | 1.816 | 1.849 | 1.817 | 1069 steps: `wake buffer full (130 rows), the oldest row is dropped` |
+| minipoc | 6 | 1.843 | 1.895 | 1.846 | none |
+| minipoc | 10 | 1.867 | 1.901 | 1.868 | none |
 
 Each phase column is the median of 300 launches of one phase alone, in its own graph, with a device synchronisation, on the state after 600 steps with the inputs of the next step (ms). "matrix" has the columns of the junction patch, "loads" the rate of the circulation, "commit" the fault flag and the packed output. "sum" is the sum of the eight phases; "graph" is the graph of the whole step. The host part of a step: "write inputs" (`write_inputs`: the poses of one step from the frame tree in fp64 and nine copies to the device), "poses" (the frame tree alone), "read output" (one copy from the device).
 
 | Craft | Surge (m/s) | geometry | patch | wake | matrix | right side | solve | loads | commit | sum | graph | write inputs | poses | read output |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| boat | 4 | 0.014 | 0.013 | 0.064 | 0.015 | 0.136 | 0.338 | 0.304 | 0.018 | 0.902 | 0.862 | 0.476 | 0.300 | 0.025 |
-| boat | 6 | 0.014 | 0.013 | 0.061 | 0.014 | 0.142 | 0.339 | 0.301 | 0.018 | 0.902 | 0.861 | 0.477 | 0.299 | 0.025 |
-| boat | 10 | 0.014 | 0.013 | 0.060 | 0.014 | 0.140 | 0.338 | 0.323 | 0.018 | 0.920 | 0.878 | 0.483 | 0.297 | 0.025 |
-| minipoc | 4 | 0.014 | 0.015 | 0.076 | 0.016 | 0.306 | 0.352 | 0.759 | 0.023 | 1.560 | 1.520 | 0.728 | 0.543 | 0.025 |
-| minipoc | 6 | 0.014 | 0.015 | 0.089 | 0.016 | 0.315 | 0.352 | 0.769 | 0.024 | 1.593 | 1.553 | 0.745 | 0.550 | 0.025 |
-| minipoc | 10 | 0.014 | 0.015 | 0.090 | 0.016 | 0.324 | 0.352 | 0.777 | 0.024 | 1.610 | 1.569 | 0.734 | 0.542 | 0.026 |
+| boat | 4 | 0.014 | 0.013 | 0.064 | 0.015 | 0.136 | 0.339 | 0.307 | 0.018 | 0.905 | 0.865 | 0.193 | 0.041 | 0.025 |
+| boat | 6 | 0.014 | 0.013 | 0.062 | 0.014 | 0.141 | 0.339 | 0.301 | 0.018 | 0.903 | 0.862 | 0.193 | 0.042 | 0.025 |
+| boat | 10 | 0.014 | 0.013 | 0.060 | 0.014 | 0.140 | 0.339 | 0.324 | 0.018 | 0.921 | 0.879 | 0.194 | 0.042 | 0.025 |
+| minipoc | 4 | 0.014 | 0.015 | 0.076 | 0.016 | 0.306 | 0.351 | 0.758 | 0.024 | 1.559 | 1.520 | 0.240 | 0.076 | 0.027 |
+| minipoc | 6 | 0.014 | 0.015 | 0.089 | 0.016 | 0.315 | 0.351 | 0.768 | 0.024 | 1.592 | 1.553 | 0.231 | 0.076 | 0.025 |
+| minipoc | 10 | 0.014 | 0.015 | 0.089 | 0.016 | 0.324 | 0.351 | 0.776 | 0.024 | 1.608 | 1.569 | 0.236 | 0.075 | 0.026 |
 
 A captive solve (`DeviceEngine.captive`, the whole call with the reads of the output and the fields; the median of 300 calls) with 1 run of the solve (surge 6, sway 0.5, heave 0.2 m/s) and with 2 runs (a beam flow of 6 m/s at the level of the engine: `hs.Captive` refuses a surge of 0), and a build (`hs.build`, the median of 5 builds after one; a GPU build solves the test case on the two engines) (ms):
 
 | Craft | Captive, 1 run | Captive, 2 runs | Build, warp | Build, reference |
 |---|---|---|---|---|
-| boat | 1.233 | 1.733 | 158.0 | 13.1 |
-| minipoc | 1.532 | 2.067 | 331.6 | 102.0 |
+| boat | 0.927 | 1.426 | 134.5 | 13.3 |
+| minipoc | 1.015 | 1.558 | 346.4 | 102.3 |
 
 ## 15. The free ring wake
 
@@ -697,7 +697,7 @@ Surge 6 m/s and the heave of the row, 300 steps. The first harmonic of the eleva
 
 ### 15c. Tests 1 to 3: the lone wing against NACA Reports 651 and 648
 
-The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 10 deg, `free_wake_m=math.inf`, the reference engine). The values for another lift coefficient are in proportion. C_L 0.74885; march 297 s. Test 1: the model at each x of R651 Fig. 18 minus the measured largest downwash (deg), band 0.5 deg:
+The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 10 deg, `free_wake_m=math.inf`, the reference engine). The values for another lift coefficient are in proportion. C_L 0.74885; march 47 s. Test 1: the model at each x of R651 Fig. 18 minus the measured largest downwash (deg), band 0.5 deg:
 
 | Wing | C_L | Model minus measured at x (semispans) | Largest |
 |---|---|---|---|
@@ -713,7 +713,7 @@ The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 
 - Test 3b, a record with no band (amendment 1: the interval form is test 3): the ratio at each node from 0.5 chord is 1.0085 to 9.8369 (80 nodes); outside 0.95 to 1.05 near the wing: 1.0776 at xi 0.540 c, 1.0523 at xi 0.787 c; and 23 nodes from xi 14.751 c to the cut at 20 c (up to 9.8369).
 - Record: the ratio in the first half chord, interval 1.1240 (design 1.10), per node 1.1407 at xi 0.293; interval 4 to 14.5 chords 1.0180; per node from 1.0 to 14.5 chords 1.0085 to 1.0458.
 - Record: h of the model sheet minus the measured wake centre for C_L 1 (percent of the semispan) at x 0.62: +2.05, 1.02: +1.87, 1.62: +1.52; against R648 Fig. 1 (model, R648) at x 0.349: 1.93 (1.6), 0.505: 4.07 (3.5), 0.649: 5.71 (5.1), 0.804: 7.31 (6.5), 1.006: 9.25 (8.2), 1.203: 11.04 (9.8), 1.405: 12.82 (11.7), 1.602: 14.52 (13.2).
-- Record: h / (c C_L) at 3 chords behind the quarter-chord point 0.2758 (dt c / (4 U)), 0.2694 with 8 rings (dt c / (8 U)), change -2.30 % (prototype 2.3 %); C_L with 8 rings 0.74930; march 2812 s.
+- Record: h / (c C_L) at 3 chords behind the quarter-chord point 0.2758 (dt c / (4 U)), 0.2694 with 8 rings (dt c / (8 U)), change -2.30 % (prototype 2.3 %); C_L with 8 rings 0.74930; march 358 s.
 
 ### 15d. Tests 5 and 6: the reference boat
 
@@ -724,12 +724,12 @@ The wing of `tests/validation/free_wake_wing.py` (aspect ratio 6, 4 x 24 rings, 
 
 ### 15e. The step time on the GPU
 
-The method of task 6 of the plan: the p50 of the wall time of 200 calls of `DeviceEngine.step` with its read of the output (ms); boat surge 6, sway 0.5, heave 0.2 m/s; MiniPOC 8 m/s at 2 deg. The budget of design 19.1 is 4 ms (not a pass value). A state of the machine: Warp 1.19.0; before the times `nvidia-smi` gave memory.free 11471 MiB, utilization.gpu 72 %, after them memory.free 11471 MiB, utilization.gpu 92 %.
+The method of task 6 of the plan: the p50 of the wall time of 200 calls of `DeviceEngine.step` with its read of the output (ms); boat surge 6, sway 0.5, heave 0.2 m/s; MiniPOC 8 m/s at 2 deg. The budget of design 19.1 is 4 ms (not a pass value). A state of the machine: Warp 1.19.0; before the times `nvidia-smi` gave memory.free 11188 MiB, utilization.gpu 84 %, after them memory.free 11188 MiB, utilization.gpu 97 %.
 
 | Craft | free_wake_m None | 0 | inf | Wake rows | Live rows at the end |
 |---|---|---|---|---|---|
-| boat | 1.41 | 1.97 | 3.76 | 120 | 79 |
-| minipoc | 2.36 | 3.87 | 11.09 | 130 | 73 |
+| boat | 1.11 | 1.67 | 3.46 | 120 | 79 |
+| minipoc | 1.86 | 3.36 | 10.52 | 130 | 73 |
 
 Amendment 1 of design 19.31 (part E), made again on an idle GPU (0 %, the same method, 3 runs of 200 steps, with the default `free_wake_m`). Tree 0f937ee, before the rule 9 kernel: the p50 of the MiniPOC is 3.815, 3.821 and 3.807 ms (p90 3.85 to 3.86), and that of the boat 1.929, 1.945 and 1.937 ms. Tree 5c4b2f1, the head with rule 9, the CPU load average 3.7 from other sessions: the p50 of the MiniPOC is 2.38 to 2.40 ms with None and 3.88 to 3.89 ms with the default (p90 4.00 to 4.13 ms), and that of the boat with the default is 1.97 to 2.00 ms. None is slower by the same share as the default (about 3 to 5 %), so the difference is the machine load, not the rule 9 kernel. With a loaded CPU the p90 of the MiniPOC with the default passes the 4 ms of the budget. The thin margin of the MiniPOC to the 4 ms is real: it is not an effect of a busy GPU. These values are not in the record file.
 Amendment 2 of design 19.31 (the weight in place of the switch). The ramp ahead of the limit adds no node to the set of the switch: 724 active nodes on the boat and 890 on the MiniPOC (the ramp behind the limit, built first and dropped, had 854 and 1088). Measured in turn with the switch, 4 pairs, the machine under load from another job: the boat p50 is 2.077 to 2.231 ms with the weight and 2.107 to 2.149 ms with the switch, and the MiniPOC 4.201 to 4.786 ms against 4.290 to 4.336 ms (the last pair had a load peak). No added cost is seen. These values are not in the record file.
