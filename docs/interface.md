@@ -21,6 +21,8 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def thickness(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `property thickness_ratio: float`
 - `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`
+- `class Command(values: Mapping[Control, float], made_by: str)`
+  - `def with_(self, control: Control, value: float) -> Command`
 - `class Config(dt_s: float, model: Lattice = Lattice(te_fraction=0.2, wake_length_m=None, wake_core=1.0, free_wake_m=0.0), density_kgm3: float = 1025.0, declared_at: str = <factory>)`
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
@@ -157,6 +159,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
   - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None) -> TrimProblem`
   - `def linearize(self, trim: Trim) -> Jacobian`
+  - `def command(self, trim: Trim) -> Command`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`

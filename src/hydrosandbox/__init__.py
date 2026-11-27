@@ -54,6 +54,7 @@ from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import compare, from_document, identity, to_document
 from hydrosandbox.project.project import Project
+from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.config import Config, Lattice
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -65,6 +66,7 @@ __all__ = [
     "STRAIGHT",
     "Airfoil",
     "Captive",
+    "Command",
     "Config",
     "Control",
     "Conventions",

@@ -80,11 +80,12 @@ from hydrosandbox._version import __version__
 from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, Result
-from hydrosandbox.definition.parts import Servo
+from hydrosandbox.definition.parts import Servo, Shaft
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.config import Config
 from hydrosandbox.sim.validity import ChordCheck, captive_line, march_lines
 from hydrosandbox.solver.layout import Geometry, Layout, layout
@@ -517,13 +518,32 @@ class Simulator:
         identities). A march that does not settle, or a step with a fault, gives `TrimFailed`."""
         from hydrosandbox.sim.linearize import linearize
 
+        self._check_own_trim("linearize", trim)
+        return linearize(trim)
+
+    def command(self, trim: Trim) -> Command:
+        """The complete `Command` of `trim` (design 19.34): each servo command has the value
+        that the trim gives to its servo (a tied command has the value of its target), and each
+        shaft command has its pinned value or 0. A trim of another simulator is refused
+        (`InvalidDefinition`, as `linearize`)."""
+        self._check_own_trim("command", trim)
+        values: dict[Control, float] = {}
+        for name in self._vessel.part_names():
+            part = self._vessel.part(name)
+            if isinstance(part, Servo):
+                values[part.command] = trim.angles[part.angle]
+            elif isinstance(part, Shaft):
+                values[part.command] = trim.values.get(part.command, 0.0)
+        return Command({c: values[c] for c in self._vessel.controls()}, self._id)
+
+    def _check_own_trim(self, caller: str, trim: Trim) -> None:
+        """Refuse a trim of another simulator."""
         if trim.made_by["simulator"] != self._id:
             raise InvalidDefinition(
-                f"linearize: this trim was made by simulator {trim.made_by['simulator']}, not by "
+                f"{caller}: this trim was made by simulator {trim.made_by['simulator']}, not by "
                 f"simulator {self._id}; solve the trim again with this simulator",
                 data={"trim": trim.made_by["simulator"], "simulator": self._id},
             )
-        return linearize(trim)
 
     def _captive_lines(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
