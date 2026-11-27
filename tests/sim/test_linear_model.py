@@ -224,6 +224,22 @@ def test_the_eigenvalues_of_the_design_table(
     assert abs(float(poc.real.max()) - 0.666) < 0.006
     slow = poc[np.argmin(np.abs(np.abs(poc.imag) - 0.543))]
     assert abs(slow.real + 0.030) < 0.002 and abs(abs(slow.imag) - 0.543) < 0.002
+    # The design table has only the slowest pair and the unstable pole of the MiniPOC. These
+    # five fast poles are a regression pin of this build (task-7 report), not a table value.
+    fast = sorted(float(e.real) for e in poc if e.real < -5.0)
+    assert np.allclose(fast, [-38.07, -24.09, -19.58, -18.39, -10.39], atol=0.006)
+
+
+def test_the_two_tied_flap_columns_are_not_a_copy(
+    minipoc: Craft, minipoc_model: hs.LinearModel
+) -> None:
+    # The two flaps of the MiniPOC are tied in the trim but each has its own column of `b`:
+    # a column copied from the other would give the same roll-rate entry, not the opposite one.
+    port = minipoc_model.b_of(F.roll_rate, minipoc.vessel.part("flap_port").angle)
+    stbd = minipoc_model.b_of(F.roll_rate, minipoc.vessel.part("flap_stbd").angle)
+    print(f"roll-rate entry of b: port {port:.3f}, starboard {stbd:.3f} rad/s2 per rad")
+    assert port * stbd < 0.0
+    assert abs(port + stbd) < 0.01 * abs(port)
 
 
 def test_the_public_call_gives_the_same_model(

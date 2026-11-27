@@ -15,8 +15,14 @@ angles. All values are the difference from the trim.
   differences of step 1e-6. The term is quadratic in `nu`: the difference is exact to rounding.
 - The wrench from outside (the stand-in thrust) is constant: it has no column and no term.
 
+Sources: the equation of motion is `fossen2011` Eq. 3.1. The mass matrix is Eq. 3.44. The
+roll rate is Eq. 2.29 (the component form of the attitude kinematics, Eq. 2.26) at roll 0.
+The linearization about the trim (the derivative `D`, the use of `Ma` on the left side, the
+columns of the command) is the writer's algebra: it has no source.
+
 Limits: the model has no memory of the wake, no servo dynamics and no wake of a rotation that
-changes in time. The roll of the trim is 0.
+changes in time. The trim must be straight: the roll and the three rates are 0. The kinematic
+rows and the terms that the model leaves out need this; a trim in a turn would give wrong rows.
 """
 
 from __future__ import annotations
@@ -61,7 +67,13 @@ class LinearModel:
     `a_of(state_row, state_column)` and `b_of(state_row, input)` take handles. A handle that is
     not in the model gives `UnknownKeys`.
 
-    Limits: no memory of the wake, no servo dynamics. The trim has roll 0.
+    Sources: `fossen2011` Eq. 3.1 (the equation), Eq. 3.44 (the mass matrix), Eq. 2.29 (the
+    roll rate; Eq. 2.26 is its matrix form). The linearization about the trim is the writer's
+    algebra (19.34 says the same).
+
+    Limits: no memory of the wake, no servo dynamics. The trim must be straight: the roll and
+    the three rates are 0 (the kinematic rows and the left-out terms need it; a trim in a turn
+    gives wrong rows).
     """
 
     states: tuple[Handle, ...]
