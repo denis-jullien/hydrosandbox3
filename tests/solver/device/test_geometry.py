@@ -2,8 +2,10 @@
 import numpy as np
 import pytest
 
+from hydrosandbox.errors import LooksLikeDegrees
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
+from hydrosandbox.solver.device.geometry import step_inputs, write_inputs
 
 from .cases import CRAFT, STATES, craft, reference_states, run_geometry
 
@@ -134,3 +136,27 @@ def test_the_device_layout_holds_the_layout(gpu):
         expected = np.vstack((getattr(lay, field), zero)).astype(np.float32)
         assert np.array_equal(getattr(dl, field).numpy(), expected), field
     assert dl.corners.numpy().dtype == np.float32
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_poses_of_the_inputs_are_the_motion_of_each_group_frame(gpu, name):
+    _, _, lay, settings = craft(name)
+    inputs = step_inputs(device_layout(lay, gpu), gpu)
+    rng = np.random.default_rng(3)
+    angles = {signal: float(rng.uniform(-0.25, 0.25)) for signal in lay.joint_signals}
+    rotation, position = write_inputs(inputs, lay, np.array([6.0, 0, 0, 0, 0, 0]), angles, angles,
+                                      settings, 0.0, True)
+    for k, frame in enumerate(lay.group_frames):
+        pose = lay.frames.motion(frame, angles)
+        assert np.max(np.abs(rotation[k] - pose.rotation)) <= 1e-15
+        assert np.max(np.abs(position[k] - pose.position_m)) <= 1e-15
+
+
+@pytest.mark.gpu
+def test_a_joint_angle_in_degrees_is_refused_by_the_inputs(gpu):
+    _, _, lay, settings = craft("boat")
+    inputs = step_inputs(device_layout(lay, gpu), gpu)
+    signal = lay.joint_signals[0]
+    with pytest.raises(LooksLikeDegrees, match=str(signal)):
+        write_inputs(inputs, lay, np.array([6.0, 0, 0, 0, 0, 0]), {signal: 5.0}, {}, settings, 0.0, True)

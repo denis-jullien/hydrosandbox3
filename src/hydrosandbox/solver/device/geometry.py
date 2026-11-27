@@ -183,11 +183,15 @@ def _fp32(values: ArrayLike) -> NDArray[np.float32]:
 
 def _poses(layout: Layout, angles: Mapping[Signal, float]) -> Poses:
     """The `Poses` of each rigid group at `angles`, as `Layout.geometry` makes them (a missing
-    joint angle is 0)."""
-    joints = {signal: float(angles.get(signal, 0.0)) for signal in layout.joint_signals}
-    poses = [layout.frames.motion(frame, joints) for frame in layout.group_frames]
-    rotation = np.array([pose.rotation for pose in poses], dtype=np.float64).reshape(-1, 3, 3)
-    position = np.array([pose.position_m for pose in poses], dtype=np.float64).reshape(-1, 3)
+    joint angle is 0; `LooksLikeDegrees` above 1.6 rad, as `FrameTree.motion`). The poses are
+    plain arrays (`FrameTree.motion_arrays`), with the same values."""
+    joints = {signal: angle_rad(float(angles.get(signal, 0.0)), str(signal))
+              for signal in layout.joint_signals}
+    count = len(layout.group_frames)
+    rotation = np.empty((count, 3, 3), dtype=np.float64)
+    position = np.empty((count, 3), dtype=np.float64)
+    for k, frame in enumerate(layout.group_frames):
+        rotation[k], position[k] = layout.frames.motion_arrays(frame, joints)
     rotation.setflags(write=False)
     position.setflags(write=False)
     return rotation, position
@@ -236,8 +240,9 @@ def write_inputs(
     """Write the inputs of one step into `inputs` (host side).
 
     `angles`: the joint and flap angles of the step; `last_angles`: those of the last step done
-    (not read at the `first` step). The pose of each rigid group is `layout.frames.motion(frame,
-    joint angles)` in fp64, as `Layout.geometry` makes it, then cast. The rates of the poses and
+    (not read at the `first` step). The pose of each rigid group is
+    `layout.frames.motion_arrays(frame, joint angles)` in fp64 (the values of `Layout.geometry`),
+    then cast. The rates of the poses and
     of the flap angles are `(value - last value) / dt_s` in fp64, then cast; 0 at the `first`
     step (`step.step`: the state has no last geometry). `gust` and `shift_m`: the gust of the
     step and the body origin in the water axes (`gust_values`; None: no gust). `last_poses`:

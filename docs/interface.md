@@ -47,6 +47,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `def declared_at(self, frame: Frame) -> str | None`
   - `def pose(self, frame: Frame, angles: Mapping[Signal, float] | None = None) -> Pose`
   - `def motion(self, frame: Frame, angles: Mapping[Signal, float] | None = None) -> Pose`
+  - `def motion_arrays(self, frame: Frame, angles: Mapping[Signal, float]) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

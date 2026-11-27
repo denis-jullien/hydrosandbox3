@@ -336,6 +336,43 @@ class FrameTree:
             return Pose.identity()
         return moved.compose(self.pose(frame).inverse())
 
+    def motion_arrays(
+        self, frame: Frame, angles: Mapping[Signal, float]
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The rotation (3, 3) and the position (3,) of `motion(frame, angles)`, as plain arrays.
+
+        The products are the same as in `motion`, in the same order, so the values are the same.
+        No `Pose` record is made and no check is done: the caller has checked the angles (a
+        real number in rad for each revolute joint on the chain of `frame`; a missing one
+        raises `KeyError`). For `BODY` the result is the identity and zeros.
+        """
+        chain: list[Joint] = []
+        current = frame
+        while current != BODY:
+            joint = self._joint(current)
+            chain.append(joint)
+            current = joint.parent
+        rotation, position = np.eye(3), np.zeros(3)
+        rest_rotation, rest_position = np.eye(3), np.zeros(3)
+        for joint in reversed(chain):
+            if joint.axis is None:
+                turn = np.array(joint.rotation)
+                rest_turn = turn
+            else:
+                axis = np.array(joint.axis)
+                turn = _rodrigues(axis, angles[cast(Signal, joint.angle)])
+                rest_turn = np.eye(3)
+            at = np.array(joint.at_m)
+            position = rotation @ at + position
+            rotation = rotation @ turn
+            rest_position = rest_rotation @ at + rest_position
+            rest_rotation = rest_rotation @ rest_turn
+        inverse_rotation = rest_rotation.T
+        return (
+            rotation @ inverse_rotation,
+            rotation @ -(inverse_rotation @ rest_position) + position,
+        )
+
     def __str__(self) -> str:
         lines = [str(BODY)]
 

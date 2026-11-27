@@ -1,4 +1,6 @@
 # tests/definition/test_frames.py
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -211,3 +213,34 @@ def test_pose_refuses_a_bool_or_a_text_as_an_angle():
         tree.motion(rake, {RAKE.angle: True})
     assert np.allclose(tree.pose(rake, {RAKE.angle: np.float64(0.1)}).rotation,
                        tree.pose(rake, {RAKE.angle: 0.1}).rotation)
+
+
+# The lean form of `motion` (host path of the device inputs).
+
+def _craft_trees():
+    root = Path(__file__).resolve().parents[2]
+    return {"boat": hs.reference_boat().frames,
+            "minipoc": hs.Project.load(root / "vessels" / "minipoc" / "project").vessel.frames}
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_motion_arrays_gives_the_values_of_motion_for_each_frame(name):
+    tree = _craft_trees()[name]
+    rng = np.random.default_rng(7)
+    assert tree.joint_signals()
+    for _ in range(20):
+        angles = {signal: float(rng.uniform(-0.25, 0.25)) for signal in tree.joint_signals()}
+        for frame in tree.frames():
+            pose = tree.motion(frame, angles)
+            rotation, position = tree.motion_arrays(frame, angles)
+            assert rotation.shape == (3, 3) and position.shape == (3,)
+            assert np.max(np.abs(rotation - pose.rotation)) <= 1e-15
+            assert np.max(np.abs(position - pose.position_m)) <= 1e-15
+
+
+def test_motion_arrays_of_the_body_and_of_a_fixed_chain_is_the_identity():
+    tree = hs.FrameTree()
+    pylon = tree.fixed("pylon", at_m=(-2.0, 0.0, 0.0), rotation=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+    for frame in (hs.BODY, pylon):
+        rotation, position = tree.motion_arrays(frame, {RAKE.angle: 0.2})
+        assert np.array_equal(rotation, np.eye(3)) and np.array_equal(position, np.zeros(3))
