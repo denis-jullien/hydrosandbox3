@@ -1,0 +1,233 @@
+"""The algebra of the rigid body of the flight (design 19.34). No engine, no solver.
+
+Axes: +x forward, +y starboard, +z down. `nu = (u, v, w, p, q, r)` is the velocity of the body
+origin and the rotation rate, in body axes. A wrench `(force, moment)` is about the body origin.
+The momentum `(P, H)` is the linear momentum and the angular momentum about the body origin, in
+body axes.
+
+Sources:
+
+- The mass matrix about the body origin: `fossen2011` Eq. 3.44.
+- `C(nu) nu` from the momentum: `fossen2011` Eq. 3.46 (the terms `w x P` and `w x H + v x P`).
+- A mass that moves on a joint: the momentum of the whole system in moving axes is
+  `M nu + b` (`uicker2017` section 12.14).
+- The attitude: the unit quaternion, scalar first, body to NED. The rotation is `fossen2011`
+  Eq. 2.58. The made unit length is Algorithm 2.1.
+- The step: scheme C of design 19.34. The two-sided form is `akcabay2014` Eq. 18 and
+  `knudsen2024` section 2.3.
+
+The module is plain NumPy. All values are fp64.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any, NamedTuple
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.handles import Signal
+from hydrosandbox.sim.statics import masses
+
+_SERIES_ANGLE_RAD = 1e-3
+"""Below this rotation angle the quaternion step uses the series of the sine and the cosine."""
+
+
+class BodyStep(NamedTuple):
+    """The result of `body_update`."""
+
+    accel: NDArray[np.float64]
+    """The acceleration `a_n`, shape (6,). It is 0 at a held index."""
+    nu: NDArray[np.float64]
+    """The velocity of the next step, `nu + dt a_n`, shape (6,)."""
+    held_wrench: NDArray[np.float64]
+    """What the holder must apply, shape (6,): `(M + K) a - rhs` in the held rows, 0 elsewhere."""
+
+
+def _cross_matrix(r: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The matrix `S(r)` with `S(r) x = r x x`."""
+    return np.array([[0.0, -r[2], r[1]], [r[2], 0.0, -r[0]], [-r[1], r[0], 0.0]])
+
+
+def _point_matrix(
+    mass_kg: float, at_m: NDArray[np.float64], inertia_cg: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    """`fossen2011` Eq. 3.44 for a body at `at_m` with `inertia_cg` about its centre of gravity."""
+    s = _cross_matrix(at_m)
+    out = np.zeros((6, 6))
+    out[:3, :3] = mass_kg * np.eye(3)
+    out[:3, 3:] = -mass_kg * s
+    out[3:, :3] = mass_kg * s
+    out[3:, 3:] = inertia_cg - mass_kg * s @ s
+    return out
+
+
+def mass_matrix(vessel: Vessel[Any], angles: Mapping[Signal, float]) -> NDArray[np.float64]:
+    """The mass matrix about the body origin, shape (6, 6).
+
+    The rigid body has its `inertia_cg_kgm2` about its centre of gravity. Each point mass has no
+    inertia of its own. Each is at its place at the joint angles `angles`. The matrices add.
+    """
+    body = vessel.rigid_body()
+    loads = masses(vessel, angles)
+    out = _point_matrix(
+        loads[0].value, loads[0].at_m, np.asarray(body.inertia_cg_kgm2, dtype=np.float64)
+    )
+    for load in loads[1:]:
+        out += _point_matrix(load.value, load.at_m, np.zeros((3, 3)))
+    return out
+
+
+def relative_momentum(
+    vessel: Vessel[Any],
+    angles: Mapping[Signal, float],
+    angles_before: Mapping[Signal, float] | None,
+    dt_s: float,
+) -> NDArray[np.float64]:
+    """The momentum of the point masses against the body, `b`, shape (6,).
+
+    `b = (sum m_i u_i, sum m_i r_i x u_i)`. `r_i` is the place of mass i at `angles`. `u_i` is
+    `(r_i - r_i_before) / dt_s`, with `r_i_before` at `angles_before`. With `angles_before` None
+    the result is zero.
+    """
+    out = np.zeros(6)
+    if angles_before is None:
+        return out
+    now = masses(vessel, angles)[1:]
+    before = masses(vessel, angles_before)[1:]
+    for load, load_before in zip(now, before, strict=True):
+        speed = (load.at_m - load_before.at_m) / dt_s
+        out[:3] += load.value * speed
+        out[3:] += load.value * np.cross(load.at_m, speed)
+    return out
+
+
+def rotating_axes_term(
+    momentum: NDArray[np.float64], nu: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    """The terms of the rotating axes, `(w x P, w x H + v x P)`, shape (6,).
+
+    `momentum` is `(P, H)`. `nu` is `(v, w)`. With `momentum = M nu` this is `C(nu) nu` of
+    `fossen2011` Eq. 3.46.
+    """
+    force, moment = momentum[:3], momentum[3:]
+    v, w = nu[:3], nu[3:]
+    return np.concatenate([np.cross(w, force), np.cross(w, moment) + np.cross(v, force)])
+
+
+def rotation(q: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The rotation body to NED from the unit quaternion `q = (eta, e1, e2, e3)`, shape (3, 3).
+
+    `fossen2011` Eq. 2.58.
+    """
+    eta, e1, e2, e3 = q
+    return np.array(
+        [
+            [1 - 2 * (e2**2 + e3**2), 2 * (e1 * e2 - e3 * eta), 2 * (e1 * e3 + e2 * eta)],
+            [2 * (e1 * e2 + e3 * eta), 1 - 2 * (e1**2 + e3**2), 2 * (e2 * e3 - e1 * eta)],
+            [2 * (e1 * e3 - e2 * eta), 2 * (e2 * e3 + e1 * eta), 1 - 2 * (e1**2 + e2**2)],
+        ]
+    )
+
+
+def roll_pitch(q: NDArray[np.float64]) -> tuple[float, float]:
+    """The roll and the pitch in rad of the zyx Euler angles of `rotation(q)`.
+
+    The matrix is `Rz(yaw) Ry(pitch) Rx(roll)` (`fossen2011` Eq. 2.18 with the yaw). So
+    `R[2, 0] = -sin(pitch)` and `R[2, 1:] = cos(pitch) (sin(roll), cos(roll))`.
+    """
+    r = rotation(q)
+    return float(np.arctan2(r[2, 1], r[2, 2])), float(np.arcsin(np.clip(-r[2, 0], -1.0, 1.0)))
+
+
+def _product(a: NDArray[np.float64], b: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The quaternion product `a (x) b`, scalar first."""
+    a0, a1, a2, a3 = a
+    b0, b1, b2, b3 = b
+    return np.array(
+        [
+            a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3,
+            a0 * b1 + a1 * b0 + a2 * b3 - a3 * b2,
+            a0 * b2 - a1 * b3 + a2 * b0 + a3 * b1,
+            a0 * b3 + a1 * b2 - a2 * b1 + a3 * b0,
+        ]
+    )
+
+
+def quaternion(roll_rad: float, pitch_rad: float, yaw_rad: float = 0.0) -> NDArray[np.float64]:
+    """The unit quaternion of the zyx Euler angles: `q_yaw (x) q_pitch (x) q_roll`, shape (4,)."""
+    parts = [
+        np.array([np.cos(angle / 2), *(np.sin(angle / 2) * axis)])
+        for angle, axis in (
+            (yaw_rad, np.array([0.0, 0.0, 1.0])),
+            (pitch_rad, np.array([0.0, 1.0, 0.0])),
+            (roll_rad, np.array([1.0, 0.0, 0.0])),
+        )
+    ]
+    return _product(_product(parts[0], parts[1]), parts[2])
+
+
+def attitude_step(
+    q: NDArray[np.float64], omega: NDArray[np.float64], dt_s: float
+) -> NDArray[np.float64]:
+    """The attitude after `dt_s` at the constant body rate `omega` (rad/s, body axes).
+
+    `q_new = q (x) dq` with `dq = (cos(a/2), sin(a/2) omega / |omega|)` and `a = |omega| dt_s`.
+    The rate is in body axes, so `dq` multiplies on the right. This is exact for a constant rate.
+    For a small `a` the series of the sine and the cosine is used: it has no division by zero.
+    The result has unit length (`fossen2011` Algorithm 2.1).
+    """
+    angle = float(np.linalg.norm(omega)) * dt_s
+    if angle < _SERIES_ANGLE_RAD:
+        cos_half = 1.0 - angle**2 / 8.0 + angle**4 / 384.0
+        scale = dt_s * (0.5 - angle**2 / 48.0 + angle**4 / 3840.0)
+    else:
+        cos_half = np.cos(angle / 2.0)
+        scale = np.sin(angle / 2.0) * dt_s / angle
+    out = _product(q, np.array([cos_half, *(scale * omega)]))
+    return out / np.linalg.norm(out)
+
+
+def body_update(
+    *,
+    mass: NDArray[np.float64],
+    inertia: NDArray[np.float64],
+    momentum_before: NDArray[np.float64],
+    relative_now: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    accel_before: NDArray[np.float64],
+    wrench: NDArray[np.float64],
+    held: Sequence[int],
+    dt_s: float,
+) -> BodyStep:
+    """One body update, scheme C of design 19.34 (two-sided form: `akcabay2014` Eq. 18).
+
+    `mass` is `M` of this step. `inertia` is `K`. `momentum_before` is `M_before nu + b_before`.
+    `relative_now` is `b` of this step. `wrench` is the flow, the weight, the buoyancy and the
+    outside wrench. `held` are the indices (0 to 5) of the velocities that keep their value.
+
+    `c = rotating_axes_term(momentum_before, nu)` and
+    `rhs = wrench - c + K a_before - (M nu + b - momentum_before) / dt_s`.
+    Only the rows and the columns that are not held are solved: `(M + K) a = rhs`. A held index
+    has the acceleration 0. The held wrench is `(M + K) a - rhs` in the held rows.
+    """
+    held = tuple(held)
+    if any(index not in range(6) for index in held):
+        raise ValueError(f"held indices must be in 0..5, got {held}")
+    system = mass + inertia
+    rhs = (
+        wrench
+        - rotating_axes_term(momentum_before, nu)
+        + inertia @ accel_before
+        - (mass @ nu + relative_now - momentum_before) / dt_s
+    )
+    free = [index for index in range(6) if index not in held]
+    accel = np.zeros(6)
+    if free:
+        accel[free] = np.linalg.solve(system[np.ix_(free, free)], rhs[free])
+    held_wrench = np.zeros(6)
+    if held:
+        held_wrench[list(held)] = (system @ accel - rhs)[list(held)]
+    return BodyStep(accel, nu + dt_s * accel, held_wrench)
