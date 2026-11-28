@@ -1374,26 +1374,26 @@
     "cases": {
       "boat/none": {
         "flow_ms": [
-          1.72678101808,
-          1.73283088952,
-          1.72543106601
+          1.72425596975,
+          1.72878103331,
+          1.72541500069
         ],
         "free_wake_m": 0.0,
         "health": [],
         "host_ms": [
-          0.353878480382,
-          0.351473223418,
-          0.350433401763
+          0.346058048308,
+          0.351073453203,
+          0.347419525497
         ],
         "load_average_after": [
-          0.64501953125,
-          0.734375,
-          1.14111328125
+          0.4580078125,
+          0.95947265625,
+          2.86474609375
         ],
         "load_average_before": [
-          0.64501953125,
-          0.734375,
-          1.14111328125
+          0.41064453125,
+          0.95849609375,
+          2.875
         ],
         "made_by": {
           "config": "4b843c6a3ffa92bc",
@@ -1408,33 +1408,33 @@
         },
         "speed_ms": 6.0,
         "whole_ms": [
-          2.08065949846,
-          2.08430411294,
-          2.07586446777
+          2.07031401806,
+          2.07985448651,
+          2.07283452619
         ]
       },
       "minipoc/none": {
         "flow_ms": [
-          3.7277090596,
-          3.7279650569,
-          3.72194394004
+          3.72765911743,
+          3.72719438747,
+          3.73137497809
         ],
         "free_wake_m": 0.0,
         "health": [],
         "host_ms": [
-          0.485794385895,
-          0.486762844957,
-          0.486654462293
+          0.467174453661,
+          0.467979582027,
+          0.468738609925
         ],
         "load_average_after": [
-          0.8271484375,
-          0.76904296875,
-          1.14306640625
+          0.646484375,
+          0.97802734375,
+          2.83935546875
         ],
         "load_average_before": [
-          0.8271484375,
-          0.76904296875,
-          1.14306640625
+          0.646484375,
+          0.97802734375,
+          2.83935546875
         ],
         "made_by": {
           "config": "4b843c6a3ffa92bc",
@@ -1450,16 +1450,16 @@
         },
         "speed_ms": 6.0,
         "whole_ms": [
-          4.2135034455,
-          4.21472790185,
-          4.20859840233
+          4.19483357109,
+          4.19517396949,
+          4.20011358801
         ]
       },
       "minipoc/tripped": {
         "flow_ms": [
-          3.75272496603,
-          3.74796462711,
-          3.75032937154
+          3.75599006657,
+          3.75703501049,
+          3.75340995379
         ],
         "free_wake_m": 0.0,
         "health": [
@@ -1470,22 +1470,23 @@
           "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable",
-          "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable"
+          "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable",
+          "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables"
         ],
         "host_ms": [
-          0.862272572704,
-          0.861697364599,
-          0.86430774536
+          0.731776468456,
+          0.732011510991,
+          0.729680992663
         ],
         "load_average_after": [
-          0.8544921875,
-          0.77685546875,
-          1.14111328125
+          0.78125,
+          0.99560546875,
+          2.82421875
         ],
         "load_average_before": [
-          0.84130859375,
-          0.77294921875,
-          1.14208984375
+          0.6748046875,
+          0.978515625,
+          2.8291015625
         ],
         "made_by": {
           "config": "3a98263f110e071c",
@@ -1501,33 +1502,33 @@
         },
         "speed_ms": 6.0,
         "whole_ms": [
-          4.61499753874,
-          4.60966199171,
-          4.6146371169
+          4.48776653502,
+          4.48904652148,
+          4.48309094645
         ]
       },
       "minipoc_stage2/none": {
         "flow_ms": [
-          3.72089899611,
-          3.72246908955,
-          3.72052448802
+          3.71958955657,
+          3.71728010941,
+          3.71884950437
         ],
         "free_wake_m": 0.0,
         "health": [],
         "host_ms": [
-          0.381723977625,
-          0.379798933864,
-          0.379647943191
+          0.382193014957,
+          0.377562362701,
+          0.378773547709
         ],
         "load_average_after": [
-          0.724609375,
-          0.748046875,
-          1.13818359375
+          0.615234375,
+          0.9775390625,
+          2.849609375
         ],
         "load_average_before": [
-          0.7001953125,
-          0.74365234375,
-          1.13916015625
+          0.58154296875,
+          0.97705078125,
+          2.85986328125
         ],
         "made_by": {
           "config": "4b843c6a3ffa92bc",
@@ -1543,33 +1544,33 @@
         },
         "speed_ms": 6.0,
         "whole_ms": [
-          4.10262297373,
-          4.10226802342,
-          4.10017243121
+          4.10178257152,
+          4.09484247211,
+          4.09762305208
         ]
       },
       "propelled_boat/none": {
         "flow_ms": [
-          1.72060041223,
-          1.72394607216,
-          1.72438600566
+          1.71761598904,
+          1.71853601933,
+          1.71969609801
         ],
         "free_wake_m": 0.0,
         "health": [],
         "host_ms": [
-          0.410039210692,
-          0.408358406276,
-          0.411458080634
+          0.391043024138,
+          0.390593428165,
+          0.390887958929
         ],
         "load_average_after": [
-          0.673828125,
-          0.7392578125,
-          1.14013671875
+          0.4580078125,
+          0.95947265625,
+          2.86474609375
         ],
         "load_average_before": [
-          0.673828125,
-          0.7392578125,
-          1.14013671875
+          0.4580078125,
+          0.95947265625,
+          2.86474609375
         ],
         "made_by": {
           "config": "4b843c6a3ffa92bc",
@@ -1584,16 +1585,16 @@
         },
         "speed_ms": 6.0,
         "whole_ms": [
-          2.13063962292,
-          2.13230447844,
-          2.1358440863
+          2.10865901317,
+          2.10912944749,
+          2.11058405694
         ]
       },
       "propelled_boat/tripped": {
         "flow_ms": [
-          1.74943602178,
-          1.74776103813,
-          1.7407060368
+          1.73881615046,
+          1.74207205418,
+          1.73737597652
         ],
         "free_wake_m": 0.0,
         "health": [
@@ -1602,22 +1603,23 @@
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 9 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
-          "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
+          "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 2 tables"
         ],
         "host_ms": [
-          0.591280055232,
-          0.591149902903,
-          0.59153593611
+          0.51386479754,
+          0.514713930897,
+          0.511315069161
         ],
         "load_average_after": [
-          0.7001953125,
-          0.74365234375,
-          1.13916015625
+          0.58154296875,
+          0.97705078125,
+          2.85986328125
         ],
         "load_average_before": [
-          0.673828125,
-          0.7392578125,
-          1.14013671875
+          0.4580078125,
+          0.95947265625,
+          2.86474609375
         ],
         "made_by": {
           "config": "c8bdc93a7c754bdb",
@@ -1632,23 +1634,23 @@
         },
         "speed_ms": 6.0,
         "whole_ms": [
-          2.34071607701,
-          2.33891094103,
-          2.33224197291
+          2.252680948,
+          2.25678598508,
+          2.24869104568
         ]
       }
     },
-    "gpu_after": "memory.free 11018 MiB, utilization.gpu 74 %",
-    "gpu_before": "memory.free 11254 MiB, utilization.gpu 0 %",
+    "gpu_after": "memory.free 11228 MiB, utilization.gpu 76 %",
+    "gpu_before": "memory.free 11464 MiB, utilization.gpu 0 %",
     "load_average_after": [
-      0.8544921875,
-      0.77685546875,
-      1.14111328125
+      0.78125,
+      0.99560546875,
+      2.82421875
     ],
     "load_average_before": [
-      0.64501953125,
-      0.734375,
-      1.14111328125
+      0.41064453125,
+      0.95849609375,
+      2.875
     ],
     "warp": "1.19.0"
   },

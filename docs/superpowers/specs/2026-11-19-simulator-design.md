@@ -7599,7 +7599,9 @@ a1bd7cd and 35f9e46; the records, the record page and this text in the commit of
 
 Words of this block. "The plan" is `docs/superpowers/plans/2026-11-27-force-balance.md`; "Task
 N" is a task of the plan. "The coordinator" is the agent that ran the plan. A "ruling" (F0 to
-F9) is a decision of the coordinator where the design is silent or where two texts disagree.
+F14) is a decision of the coordinator where the design is silent or where two texts disagree.
+Rulings F10 to F14 decide the open choices of the final review of the branch (the fix wave of
+2026-11-28; its report is `fix-wave-report.md` in the folder of the ledger).
 "Item N" is the record item N of `docs/validation/stage2a.md` (made by
 `scripts/validate_stage2a.py`). The ledger and the task reports are in
 `.superpowers/sdd/2026-11-27-force-balance/` (not tracked); the probes of Task 12 are in
@@ -7607,13 +7609,21 @@ F9) is a decision of the coordinator where the design is silent or where two tex
 a test of the repository asserts the value; "measured again" means that Task 12 measured it again
 with a probe or with the output of the test (the log is named).
 
-The suites. After fix round 2 of the review of Task 12 (the last code change):
-`pixi run pytest -q` 1844 passed, 1 skipped, 167 deselected in 366.0 s; `pixi run typecheck` 0
-errors; `pixi run lint` clean. `pixi run test-validation` ran on the tree of the first commit of
-Task 12 (the fixes change only tests of the default tier and texts): 160 passed, 2 xfailed (the
-two strict expected failures of `tests/validation/test_free_wake_craft.py`, from before), 1213
-deselected in 2954.8 s. Logs in `~/claude-scratch/2026-11-27/force-balance/task12/`
-(`default3.log`, `validation.log`).
+The suites. Task 12: `pixi run pytest -q` ran on the tree of 4017579 (after fix round 2 of the
+review of Task 12, the last code change of Task 12): 1844 passed, 1 skipped, 167 deselected in
+366.0 s; `pixi run typecheck` 0 errors; `pixi run lint` clean. `pixi run test-validation` ran on
+the tree of 3734c8b, the first commit of Task 12: 160 passed, 2 xfailed (the two strict expected
+failures of `tests/validation/test_free_wake_craft.py`, from before), 1213 deselected in 2954.8
+s. The two fixes after 3734c8b changed tests and texts only; the record test that they changed,
+`tests/validation/test_force_balance.py`, has no slow marker, so the default tier of 4017579 ran
+it. Logs in `~/claude-scratch/2026-11-27/force-balance/task12/` (`default3.log`,
+`validation.log`). The fix wave (measured, logs in
+`~/claude-scratch/2026-11-27/force-balance/fix-wave/`): `pixi run test-validation` ran on the tree
+of 8e9c94e (the code of the fix wave; the commit after it changes texts, the record of item 19,
+the record page and the filter of the build notes of the page only): 160 passed, 2 xfailed (the
+same two), 1232 deselected in 3103.1 s (`validation.log`). `pixi run pytest -q` ran on the final
+tree of the fix wave: 1858 passed, 1 skipped, 167 deselected in 561.6 s (`default_final.log`);
+`pixi run typecheck` 0 errors; `pixi run lint` clean; no warning in the two logs.
 
 *The tests 1 to 11.* "Holds" means the band of the test is met. No band was tuned; no strict
 expected failure was added.
@@ -7693,9 +7703,23 @@ induced drag of the lattice is 0.00366; the Apame line gives 0.00618 and the RAN
 0.00942. The causes of the differences are not examined. The page of item 18 has all the rows,
 the drag of each term and the confidence of the tables.
 
-*The step time* (item 19; one quiet session on 2026-11-28, the 1-minute load average 0.65 to
-0.85 with the process of the run in it, GPU at 0 % use before the run; each craft at 6 m/s from
-its settled trim state, the free wake on; the p50 of 300 steps, three times; measured):
+*The step time* (item 19; each craft at 6 m/s from its settled trim state, the free wake on, the
+GPU engine; the p50 of 300 steps, three times; measured). After the fix wave (record item 19 of
+`docs/validation/stage2a.json`): one quiet session on 2026-11-28, the 1-minute load average 0.41
+to 0.78 with the process of the run in it (5-minute 0.96 to 1.00), GPU at 0 % use before the
+run:
+
+| Craft, 6 m/s | Whole `advance` | Flow step | Host part |
+|---|---|---|---|
+| Boat, stand-in thrust (stage 2) | 2.070 to 2.080 ms | 1.724 to 1.729 ms | 0.346 to 0.351 ms |
+| Propelled boat, no viscous record | 2.109 to 2.111 ms | 1.718 to 1.720 ms | 0.391 to 0.391 ms |
+| Propelled boat, tripped tables | 2.249 to 2.257 ms | 1.737 to 1.742 ms | 0.511 to 0.515 ms |
+| MiniPOC, no open-water record (stage 2) | 4.095 to 4.102 ms | 3.717 to 3.720 ms | 0.378 to 0.382 ms |
+| MiniPOC, open-water records, no viscous record | 4.195 to 4.200 ms | 3.727 to 3.731 ms | 0.467 to 0.469 ms |
+| MiniPOC, open-water records, tripped tables | 4.483 to 4.489 ms | 3.753 to 3.757 ms | 0.730 to 0.732 ms |
+
+Before the fix wave (Task 12; one quiet session on 2026-11-28, the 1-minute load average 0.65 to
+0.85 with the process of the run in it, GPU at 0 % use before the run):
 
 | Craft, 6 m/s | Whole `advance` | Flow step | Host part |
 |---|---|---|---|
@@ -7706,12 +7730,18 @@ its settled trim state, the free wake on; the p50 of 300 steps, three times; mea
 | MiniPOC, open-water records, no viscous record | 4.209 to 4.215 ms | 3.722 to 3.728 ms | 0.486 to 0.487 ms |
 | MiniPOC, open-water records, tripped tables | 4.610 to 4.615 ms | 3.748 to 3.753 ms | 0.862 to 0.864 ms |
 
-The craft of stage 2 are at or below the values of 19.34 in this session (boat 2.09 to 2.18 ms,
-MiniPOC 4.16 to 4.26 ms there). Against them in this session (the medians): all terms add 0.51
-ms to the MiniPOC (0.48 ms in the host part, 0.03 ms in the flow step) and 0.26 ms to the boat
-(0.24 ms host, 0.02 ms flow). On the MiniPOC the flow step with the tables is 0.022 ms longer
-than with the open-water records alone (the design estimated 0.01 ms for the drag kernel; Task 4
-measured +0.016 ms on the device step). The parts of the host cost were not measured.
+The craft of stage 2 are at or below the values of 19.34 in the two sessions (boat 2.09 to 2.18
+ms, MiniPOC 4.16 to 4.26 ms there). Against them in the session after the fix wave (the medians):
+all terms add 0.39 ms to the MiniPOC (0.35 ms in the host part, 0.04 ms in the flow step) and
+0.18 ms to the boat (0.17 ms host, 0.01 ms flow); before the fix wave they added 0.51 ms (0.48 ms
+host) and 0.26 ms (0.24 ms host). On the MiniPOC the flow step with the tables is 0.028 ms longer
+than with the open-water records alone (0.022 ms before; the design estimated 0.01 ms for the
+drag kernel; Task 4 measured +0.016 ms on the device step). The host part of `terms_of` was
+measured in the fix wave (ruling F14 below); the other parts of the host cost were not measured.
+A first session of the fix wave, with the 1-minute load at 0.82 to 2.77 during the run (the
+5-minute load 3.4 to 3.8 after the test runs before it), gave the MiniPOC with all terms 4.468 to
+4.482 ms: the two sessions agree within 0.03 ms (log `step_time_2.log` and `quiet_runs.log` of the
+fix wave, scratch folder `~/claude-scratch/2026-11-27/force-balance/fix-wave/`).
 
 *What differs from the design.*
 
@@ -7743,19 +7773,65 @@ measured +0.016 ms on the device step). The parts of the host cost were not meas
 - The kitefoil record at 10 m/s is in the water of the tank (Reynolds number 7.3e5), not at the
   Reynolds number of the RANS (1e6, fluid not stated); the RANS mast is 0.200 m long, so its
   total compares only with our mast cut there.
+- F10: the friction line of a pod outside its range. `walree1999` section 2.7 gives the laminar
+  (`1.327 / sqrt(Re)`), the transition and the turbulent line "depending on the flow regime",
+  with no Reynolds number for the change. The free setting takes the larger of the laminar line
+  and the transition line; they cross at `Re` 4.87e5, `C_F` 0.00190 (computed; 1.53 m/s on a
+  MiniPOC pod). The tripped setting holds the ITTC 57 line at its value at `Re` 1e4 below 1e4: a
+  numerical floor against the singular point at `Re` 100, not physics (on a MiniPOC pod the drag
+  there is 6.3e-4 N at 0.0315 m/s, computed). `Re` 0 gives no force. Before the fix the free line
+  gave a thrust on a MiniPOC pod below 0.88 m/s (+0.033 N at 0.5 m/s, measured by the final
+  review), and the tripped line failed at `Re` 100. The values above the crossing do not change
+  (computed: the MiniPOC pod is at `Re` 1.9e6 at 6 m/s, the kitefoil fuselage at 2.1e6 to 2.4e6
+  in the water of the tank at 3.5 to 4 m/s), and no pin moved.
+- F11: a part with no flap reads a hinged table of its section at flap angle 0 when the tables
+  have no table with no hinge for that section (the rule that a strip with no flap of a flapped
+  foil has already). A strip that reads flap angle 0 outside the flap axis of its table gets the
+  flap line, on the two engines (the check is on the host). Two foils with one section and two
+  hinge places are refused by the table script and by the build, with a message that says what
+  the user can do.
+- F12: "A result names its setting" is one build line, `"viscous: the <setting> setting,
+  viscosity <nu> m2/s, <count> tables"`, with the other build notes. So each captive and
+  prescribed result, trim, Jacobian and step has it. No new field; no stored document changed.
+- F13: a propeller with an open-water record on a frame that a joint carries gives a build note
+  that names the propeller and the joint: the thrust is not in the joint load, and the joint rate
+  is not in the advance speed. The term is not added.
+- F14: the host cost of the terms (items 1, 2, 3, 4 and 9 of the final review): `advance` gives
+  its poses of the step to `terms_of` (the same `motion_arrays` at the same angles); the list of
+  the propellers with a record and the hub place and unit axis of each are made one time at build
+  (`propulsion.propeller_items`); `d/l` and the form factor of a pod are made at build; the
+  health tuple of a step is made at build. Items 5 to 8 were not done. Each result stays the same
+  bit for bit: the trim values, `terms_of` at five points and 50 steps of `advance` (a rake
+  command and a shaft command changed at step 10) of the MiniPOC and of the propelled boat, tripped,
+  on the reference engine, are equal by `numpy.array_equal` before and after (the health has the
+  line of F12 more). `terms_of` on the MiniPOC, tripped (best of 5 x 2000 calls, 1-minute load
+  0.96 to 1.13): 385 us before, 370 us after with no poses (the path of the trim and
+  `linearize`), 285 us after with the poses of the step (the path of `advance`); measured.
+- A junction where the end of a foil is welded on a strut has no drag term (the design says "at
+  each junction of a strut with a foil"; the force goes to the strut, and there the strut has no
+  welded end). The build gives a note. A welded strut-strut junction has the term, on the strut
+  whose end is welded.
+- The shaft speed of the thrust in `advance` is that after the actuator step (`act.speeds`), as
+  the servo angles of the lattice, with the body velocities `nu_n` of the start of the step. The
+  design says "they use the state at the start of the step". A call of the writer; the final
+  review found no test that tells the two apart.
 
 *Waits for Denis.*
 
 1. The default setting is "tripped": a call of this design. Tripped over free at the trim is
    1.435 (MiniPOC) and 1.907 (boat).
 2. The section drag is computed in the two engines (a call of this design). Measured: the
-   flow step of the MiniPOC is 0.022 ms longer with the tables.
+   flow step of the MiniPOC is 0.022 ms (Task 12) and 0.028 ms (the fix wave) longer with the
+   tables.
 3. A captive result has no propeller term (a call of this design).
 4. The MiniPOC shafts are tied in a trim of three rows (a call of this design).
-5. The joint load has no thrust. A propeller with a record on a frame that a joint carries would
-   give a wrong joint load with no health line. No saved craft has one (Task 10).
-6. The host cost of the new terms: 0.48 ms on the MiniPOC in this session. Its step is 4.61 ms
-   with all terms, 0.61 ms above the 4 ms of a step at 250 Hz (4.10 ms with the terms off).
+5. The joint load has no thrust. A propeller with a record on a frame that a joint carries gives
+   a joint load with no thrust and an advance speed with no joint rate; since the fix wave a
+   build note says so (ruling F13). No saved craft has one (Task 10).
+6. The host cost of the new terms: 0.35 ms on the MiniPOC after the fix wave (0.48 ms before;
+   ruling F14). Its step is 4.49 ms with all terms, 0.49 ms above the 4 ms of a step at 250 Hz
+   (4.10 ms with the terms off); measured, item 19. Items 5 to 8 of the host cost of the final
+   review are not done.
 7. The jet of a propeller on the elevators is not modelled. Each MiniPOC propeller (x -0.188 m,
    y +-0.249 m, z 0.425 m, diameter 0.1 m) is ahead of an elevator. A hand calculation with
    momentum theory gives a jet about 14 % faster than the craft over the inner 0.06 m of an
@@ -7767,9 +7843,10 @@ measured +0.016 ms on the device step). The parts of the host cost were not meas
    is open at the high end in 30 of 30 cells. The section drag there is not reliable.
 9. The free MiniPOC has a second unstable pole: +0.303 1/s with no viscous record, +0.553
    (tripped) and +0.489 (free) with the tables, beside the roll pole 0.67 1/s.
-10. The build notes fire on the real tables: 6 lines on the propelled boat, 7 (free) and 8
-    (tripped) on the MiniPOC, 81 (free) and 83 (tripped) on the kitefoil. They are in the
-    health of each result, trim and step.
+10. The build notes fire on the real tables: 7 lines on the propelled boat, 8 (free) and 9
+    (tripped) on the MiniPOC, 82 (free) and 84 (tripped) on the kitefoil (measured after the
+    fix wave; one more line each than before, the line of ruling F12). They are in the health of
+    each result, trim and step.
 11. Carried from stage 2: a flow more than 90 degrees from a part gives wrong loads with no line;
     the free wake in a stop or a reverse.
 12. The kitefoil drag is 0.37 to 1.00 of the tank drag over the two settings, and its lift is up
@@ -7779,3 +7856,13 @@ measured +0.016 ms on the device step). The parts of the host cost were not meas
     against the file (`J` 1.5, measured). The "none" row of the linear model of the MiniPOC
     (dT/du -25.73 N s/m, the poles -0.743 and +0.303 1/s, also in the README) comes from that
     region of the curve.
+14. The change of the friction line at the crossing in the free setting (ruling F10): the larger
+    of the laminar and the transition line, which cross at `Re` 4.87e5, is a call; the source
+    gives no Reynolds number for the change. The floor of the tripped line at `Re` 1e4 is a
+    numerical floor.
+15. The full thrust term of a joint load (ruling F13): the moment of the thrust about the joint
+    axis, `(M_o - a x F) . e`, is statics only, as for a pod; its place (in `flow_nm` or in a
+    field of its own) and the joint rate in the advance speed are his decision.
+16. Two foils with one section and two hinge places are refused (ruling F11): the table script
+    writes one table for each section. A file name that carries the hinge would remove the
+    limit.

@@ -964,20 +964,20 @@ Reading (measured, no band). The lift coefficient of the lattice is -0.133 to +0
 
 What is recorded: the wall time of one `advance` in a release of the trim (design 19.36, record 11). For each case: the trim at 6 m/s, `sim.state(trim)` and `sim.command(trim)` (and the stand-in thrust `sim.thrust_of(trim)` of a craft with two rows), 100 steps, then the p50 of 300 steps, 3 times: the whole `advance`, the flow step (`Outputs.flow_step_s`, with the read of its output) and the host part (the whole p50 minus the flow p50). The method of the quiet session of design 19.34. A state of the machine: no pass value.
 
-Conditions. One session, 1.19.0 Warp, the GPU of the machine (an RTX 5060 Ti; before: memory.free 11254 MiB, utilization.gpu 0 %; after: memory.free 11018 MiB, utilization.gpu 74 %). Each craft at 6 m/s from its settled trim state, the free wake on (`free_wake_m` 0, the default of `hs.Lattice`), the craft of `tests/trim_craft.py` (item 17). The 1-minute load average of the machine: 0.65 at the start, 0.85 at the end; the load of each case is in the table and has the process of the run in it.
+Conditions. One session, 1.19.0 Warp, the GPU of the machine (an RTX 5060 Ti; before: memory.free 11464 MiB, utilization.gpu 0 %; after: memory.free 11228 MiB, utilization.gpu 76 %). Each craft at 6 m/s from its settled trim state, the free wake on (`free_wake_m` 0, the default of `hs.Lattice`), the craft of `tests/trim_craft.py` (item 17). The 1-minute load average of the machine: 0.41 at the start, 0.78 at the end; the load of each case is in the table and has the process of the run in it.
 
 | Craft, 6 m/s | Whole `advance` (ms) | Flow step (ms) | Host part (ms) | Load average, 1 min |
 |---|---|---|---|---|
-| Reference boat, stand-in thrust (stage 2) | 2.081 / 2.084 / 2.076 | 1.727 / 1.733 / 1.725 | 0.354 / 0.351 / 0.350 | 0.65 to 0.65 |
-| Propelled boat, no viscous record | 2.131 / 2.132 / 2.136 | 1.721 / 1.724 / 1.724 | 0.410 / 0.408 / 0.411 | 0.67 to 0.67 |
-| Propelled boat, tripped tables | 2.341 / 2.339 / 2.332 | 1.749 / 1.748 / 1.741 | 0.591 / 0.591 / 0.592 | 0.67 to 0.70 |
-| MiniPOC, no open-water record (stage 2) | 4.103 / 4.102 / 4.100 | 3.721 / 3.722 / 3.721 | 0.382 / 0.380 / 0.380 | 0.70 to 0.72 |
-| MiniPOC, open-water records, no viscous record | 4.214 / 4.215 / 4.209 | 3.728 / 3.728 / 3.722 | 0.486 / 0.487 / 0.487 | 0.83 to 0.83 |
-| MiniPOC, open-water records, tripped tables | 4.615 / 4.610 / 4.615 | 3.753 / 3.748 / 3.750 | 0.862 / 0.862 / 0.864 | 0.84 to 0.85 |
+| Reference boat, stand-in thrust (stage 2) | 2.070 / 2.080 / 2.073 | 1.724 / 1.729 / 1.725 | 0.346 / 0.351 / 0.347 | 0.41 to 0.46 |
+| Propelled boat, no viscous record | 2.109 / 2.109 / 2.111 | 1.718 / 1.719 / 1.720 | 0.391 / 0.391 / 0.391 | 0.46 to 0.46 |
+| Propelled boat, tripped tables | 2.253 / 2.257 / 2.249 | 1.739 / 1.742 / 1.737 | 0.514 / 0.515 / 0.511 | 0.46 to 0.58 |
+| MiniPOC, no open-water record (stage 2) | 4.102 / 4.095 / 4.098 | 3.720 / 3.717 / 3.719 | 0.382 / 0.378 / 0.379 | 0.58 to 0.62 |
+| MiniPOC, open-water records, no viscous record | 4.195 / 4.195 / 4.200 | 3.728 / 3.727 / 3.731 | 0.467 / 0.468 / 0.469 | 0.65 to 0.65 |
+| MiniPOC, open-water records, tripped tables | 4.488 / 4.489 / 4.483 | 3.756 / 3.757 / 3.753 | 0.732 / 0.732 / 0.730 | 0.67 to 0.78 |
 
 Health lines of the timed steps other than the build notes: 0.
 
-Reading (measured). The craft of stage 2 take the time of design 19.34 in this session: the boat 2.076 to 2.084 ms (19.34: 2.09 to 2.18 ms), the MiniPOC 4.100 to 4.103 ms (19.34: 4.16 to 4.26 ms). The difference of the medians of the three values, against the craft of stage 2 in this session: the propelled boat with the tripped tables +0.258 ms (flow step +0.021 ms, host part +0.240 ms); the MiniPOC with its records and the tripped tables +0.512 ms (flow step +0.029 ms, host part +0.482 ms), of which the open-water records alone (no viscous record) +0.111 ms (flow step +0.007 ms, host part +0.107 ms). The whole step of the MiniPOC with all terms is 4.610 to 4.615 ms: above the 4 ms of a step at 250 Hz. The cost is in the host part; its parts were not measured.
+Reading (measured). The craft of stage 2 take the time of design 19.34 in this session: the boat 2.070 to 2.080 ms (19.34: 2.09 to 2.18 ms), the MiniPOC 4.095 to 4.102 ms (19.34: 4.16 to 4.26 ms). The difference of the medians of the three values, against the craft of stage 2 in this session: the propelled boat with the tripped tables +0.180 ms (flow step +0.013 ms, host part +0.166 ms); the MiniPOC with its records and the tripped tables +0.390 ms (flow step +0.037 ms, host part +0.353 ms), of which the open-water records alone (no viscous record) +0.098 ms (flow step +0.009 ms, host part +0.089 ms). The whole step of the MiniPOC with all terms is 4.483 to 4.489 ms: above the 4 ms of a step at 250 Hz. The cost is in the host part; its parts were not measured.
 
 ## What the record says about the working resolution
 

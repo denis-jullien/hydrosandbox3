@@ -4966,8 +4966,10 @@ def _eigen_text(pairs: list[list[float]]) -> str:
 
 
 def _other_lines(lines: list[str]) -> list[str]:
-    """Items 17 to 19: the health lines that are not build notes of the tables."""
-    return [line for line in lines if not line.startswith("viscous: part")]
+    """Items 17 to 19: the health lines that are not build notes of the viscous record (the notes
+    of the tables, and the line of the setting of ruling F12 of the plan
+    `2026-11-27-force-balance`)."""
+    return [line for line in lines if not line.startswith(("viscous: part", "viscous: the "))]
 
 
 def _trim_rows(item: dict[str, Any], craft: str) -> list[list[str]]:

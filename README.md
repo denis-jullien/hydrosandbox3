@@ -268,16 +268,16 @@ What the tests of design 19.31 measure (the default tests and `pixi run test-val
   chord, and above 1.05 from 14.75 chords to the cut (a record with no band: the interval form is
   test 3, amendment 1). Half the time step changes the height at 3 chords by
   -2.30 % (a record).
-- The reference boat at 6 m/s on the GPU engine (`tests/validation/test_free_wake_craft.py`):
-  the elevator Fz is 72.994 N with `free_wake_m` 0, 72.824 N with 0.4 and 72.808 N with
-  `math.inf`. Test 5 compares 0.4 with `math.inf`: 0.02 %, band 0.1 %. The value at 0 is 0.26 %
-  above that at `math.inf` (a record and a limit of the default: on the reference boat with 0 no node of the
-  elevator wake is free, because rule 3 takes one x for the craft; the guard of the test is 0.5 %, no
-  source). Twice the strips change the elevator Fz by -0.12 % (band 0.5 %). In 800 steps the
+- The reference boat at 6 m/s on the GPU engine (`tests/validation/test_free_wake_craft.py`): the
+  elevator Fz is 72.994 N with `free_wake_m` 0, 72.824 N with 0.4 and 72.808 N with `math.inf`. Test
+  5 compares 0.4 with `math.inf`: 0.02 %, band 0.1 %. The value at 0 is 0.26 % above that at
+  `math.inf` (a record and a limit of the default: on the reference boat with 0 no node of the
+  elevator wake is free, because rule 3 takes one x for the craft; the guard of the test is 0.5 %,
+  no source). Twice the strips change the elevator Fz by -0.12 % (band 0.5 %). In 800 steps the
   elevator Fz has a trend of -0.000002 N in the last 100 steps (limit 0.01 N, a guard against a
-  regression, no source) and no health line. With a sway of 0.5 m/s and the aft T-foil moved
-  -60 to +60 mm along y, the sway effect on the elevator is a line of 0.118 N/mm; the largest
-  distance from the line is 1.19 N (band 2 N).
+  regression, no source) and no health line. With a sway of 0.5 m/s and the aft T-foil moved -60 to
+  +60 mm along y, the sway effect on the elevator is a line of 0.118 N/mm; the largest distance from
+  the line is 1.19 N (band 2 N).
 - The two engines agree in the run band (1e-4) on short free marches of the reference boat, the
   MiniPOC and the kitefoil (one boat march with joints in motion, a yaw rate and a pitch rate):
   the largest run error is 2.5e-6 (force) and 1.2e-5 (moment); it is that of the march with a
@@ -386,18 +386,17 @@ The limits of the free wake:
   moves the wake forward through the foil, and a node ahead of the aftmost trailing edge is
   free by rule 3. Measured on a lone plate, the default against None, on the two engines:
   1.611 N of 229 N after 10 steps at -1 m/s, and 87.644 N after 3 steps at -6 m/s (head, with the
-  weight of amendment 2; the same values to 3 decimals on the two engines). This is a
-  stated limit (ruling A2 of the plan of the amendment): reverse is not valid with either
-  wake, and a rule here would have no source. It waits for Denis. The loads in a stop have no accuracy claim with
-  either wake (the health line of design 19.29 comes, at the level of `hs.build`, with `None`
-  and with the default: "steps 7 to 20: flow from the trailing edge of front_foil: outside the
-  lattice model"). Reverse is not valid with either wake: with surge -1 m/s in steps 7 to 20
-  the front foil Fz is -1365 to +2437 N with rule 9 (-1385 to +3500 N with None); the march
-  moves the wake forward through the foil (the limit of design 19.25). A long time at a slow
-  forward speed is not measured: with `nu[0] > 0` the nodes are free at each speed, a hold of
-  14 steps (70 ms) at 0.3 m/s gives a front foil Fz within 14.0 N of None and at 1.0 m/s within
-  2.7 N, and a long hold at a speed that is small against the induced velocity of a wake shed
-  at a high speed has no measurement.
+  weight of amendment 2; the same values to 3 decimals on the two engines). This is a stated limit
+  (ruling A2 of the plan of the amendment): reverse is not valid with either wake, and a rule here
+  would have no source. It waits for Denis. The loads in a stop have no accuracy claim with either
+  wake (the health line of design 19.29 comes, at the level of `hs.build`, with `None` and with the
+  default: "steps 7 to 20: flow from the trailing edge of front_foil: outside the lattice model").
+  Reverse is not valid with either wake: with surge -1 m/s in steps 7 to 20 the front foil Fz is
+  -1365 to +2437 N with rule 9 (-1385 to +3500 N with None); the march moves the wake forward
+  through the foil (the limit of design 19.25). A long time at a slow forward speed is not measured:
+  with `nu[0] > 0` the nodes are free at each speed, a hold of 14 steps (70 ms) at 0.3 m/s gives a
+  front foil Fz within 14.0 N of None and at 1.0 m/s within 2.7 N, and a long hold at a speed that
+  is small against the induced velocity of a wake shed at a high speed has no measurement.
 - A part that moves trailing edge first (more than 90 degrees from its chord, design 19.29),
   with the default free wake. Measured on the GPU engine, the reference boat at 6 m/s with the
   aft yaw joint at +0.35 rad: at 95.1 degrees at the aft parts (a leeway of 75 degrees) the
@@ -903,21 +902,20 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   part, junction and rotation lines). With two rows there is no line for `force_x`. With the
   viscous record it also has the lines of the section tables at the trim point ("Drag and
   thrust" below).
-- **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over
-  the columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, each servo
-  command, then each shaft command of a propeller with an open-water record (the propeller
-  term only; another shaft has no column). `jac.of(row, column)` reads an entry. A flow column is the central
-  difference of two settled marches that go on from copies of the settled state of the trim.
-  Each march is settled in each of the six rows, also a march of a column that moves no solved
-  row (a sway, a roll rate, a yaw rate).
-  The roll and pitch columns are the weight and the buoyancy in closed form. A command column
-  is the flow part plus the derivative of the weight and the buoyancy over the command. The
-  steps are 0.1 degree for an angle, `U tan(0.1 deg)` for a velocity and the same over the
-  largest span for a rate (no source). It runs at the step `h` and at `2 h`: the matrix is
-  at `h` and `jac.spread` is the difference. An entry with a spread above 0.1 % of the largest
-  entry of its row is in `jac.health`, with the lines of the engine: `len(jac.health)` is the
-  count of health lines, not only of spread entries. The pitch moment for each radian of pitch on the level
-  path is `moment_y` over heave times `U cos(pitch)`, less `moment_y` over surge times
+- **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over the
+  columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, each servo command, then
+  each shaft command of a propeller with an open-water record (the propeller term only; another
+  shaft has no column). `jac.of(row, column)` reads an entry. A flow column is the central
+  difference of two settled marches that go on from copies of the settled state of the trim. Each
+  march is settled in each of the six rows, also a march of a column that moves no solved row (a
+  sway, a roll rate, a yaw rate). The roll and pitch columns are the weight and the buoyancy in
+  closed form. A command column is the flow part plus the derivative of the weight and the buoyancy
+  over the command. The steps are 0.1 degree for an angle, `U tan(0.1 deg)` for a velocity and the
+  same over the largest span for a rate (no source). It runs at the step `h` and at `2 h`: the
+  matrix is at `h` and `jac.spread` is the difference. An entry with a spread above 0.1 % of the
+  largest entry of its row is in `jac.health`, with the lines of the engine: `len(jac.health)` is
+  the count of health lines, not only of spread entries. The pitch moment for each radian of pitch
+  on the level path is `moment_y` over heave times `U cos(pitch)`, less `moment_y` over surge times
   `U sin(pitch)`, plus `moment_y` over pitch.
 - **Numbers with no source.** The window of 20 steps, the factor 0.1, the tolerance of `1e-5`,
   the limit of 4 wake lengths, the 8 corrections, the factor of 2, the steps of the
@@ -970,14 +968,19 @@ engine.
   vessels/minipoc/project/tables`); no file of `src/` or `tests/` imports NeuralFoil. With the
   record a step, a captive result and a trim have the section drag of each strip (read in the
   table at the lift coefficient of the lattice, the Reynolds number and the flap angle of the
-  strip), the drag of each T junction of a strut and a foil (`walree1999` eq. 2.114), and the
-  drag of each pod (eq. 2.116).
+  strip), the drag of each junction where the end of a strut is welded on a foil or on another
+  strut (`walree1999` eq. 2.114; the force goes to that strut), and the drag of each pod (eq.
+  2.116). A junction where the end of a foil is welded on a strut has no drag term (a build note
+  says so). A captive and a prescribed result have no thrust, also for a vessel with an
+  open-water record: a captive case is a towed craft and has no shaft speed.
 - **The two settings.** `"tripped"` (the default: the transition is forced at 0.05 of the
   chord on the two sides) and `"free"` (`n_crit` 9, no forced transition). No data in the corpus
   say which one is right for these craft. The two settings are a bracket: at the trim at 6 m/s
   the section drag of the tripped setting is 1.435 (MiniPOC, 69.94 N against 48.72 N) to 1.907
   (the propelled boat of the tests, 49.57 N against 26.00 N) times that of the free setting
-  (measured, record item 17). A result names its setting.
+  (measured, record item 17). A result names its setting: each captive and prescribed result,
+  trim, Jacobian and step has the build line `"viscous: the tripped setting, viscosity 1.189e-06
+  m2/s, 4 tables"` (the MiniPOC) in its health.
 - **The open-water record.** `hs.Propeller(..., open_water=hs.OpenWater(kt, kq, j_range,
   wake_fraction=0.0))`. `kt` and `kq` are the coefficients of the cubics `K_T(J)` and `K_Q(J)`,
   from `J^0` to `J^3`. `J = U_a / (n D)`, `T = rho n^2 D^4 K_T`, `Q = rho n^2 D^5 K_Q` and
@@ -1058,6 +1061,25 @@ The limits of 19.36:
 - A pod has a drag along the onset only: no side force, no moment and no added mass. The pod
   formula is for an axial flow; the junction formula is for aircraft junctions with no fairing.
 - The wake fraction and the thrust deduction are 0. The struts are wet over their full span.
+- The cubic of the MiniPOC propeller is within the fit band of the design (0.19 % of the largest
+  `K_T`), but at single points of the file it misses by more: the thrust is 2.10 % low at `J` 1.5
+  and 1.67 % low at 1.6, the torque 1.43 % high at 1.4 (measured). The trim with no viscous
+  record is at `J` 1.481, next to the point at 1.5.
+- A propeller with an open-water record on a frame that a joint carries (a drive pod on a rudder
+  or on a rake frame): its thrust is not in the joint load (`out.joint_load_of`), and the joint
+  rate is not in its advance speed. The build gives a note that names the propeller and the
+  joint. No saved craft has such a propeller.
+- The friction lines of a pod at a low Reynolds number. `walree1999` gives the laminar, the
+  transition and the turbulent line "depending on the flow regime", with no Reynolds number for
+  the change. The free setting takes the larger of the laminar line `1.327 / sqrt(Re)` and the
+  transition line; they cross at `Re` 4.87e5 (1.53 m/s on a MiniPOC pod). The tripped setting
+  holds the ITTC 57 line at its value at `Re` 1e4 below 1e4, a numerical floor against the
+  singular point at `Re` 100 (6.3e-4 N on a MiniPOC pod at 0.0315 m/s). The two are calls of the
+  plan (ruling F10), not physics of a source.
+- One section shape on two foils with two hinge places is refused: the table script writes one
+  table for each section. A part with no flap may have the section of a flapped foil: it reads
+  the hinged table at flap angle 0 (a flap line comes when 0 is outside the flap axis of the
+  table).
 - NeuralFoil gives a low confidence for the 18 % sections of the MiniPOC (struts and rudders:
   0.03 free, 0.15 to 0.19 tripped) and for many sections of the kitefoil; the cause is not
   examined. A table branch with a confidence below 0.5 gives a health line at the build. The
@@ -1143,23 +1165,22 @@ print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
   limits of its servo or shaft (5 rad, 100 rad, a value in degrees) is limited, and the step
   gives a health line with the handle, the value and the limits. A value that is not finite
   (nan, inf) gives a health line and no step (see "A fault").
-- **The step.** `sim.advance(state, command, outside=None)` makes one flow step and one body
-  update and writes `state`. `outside` is a mapping by `hs.rows` (N and N m, body axes, about the
-  body origin). It gives `hs.Outputs`: `out[handle]`, `out.time_s`,
-  `out.acceleration_of(velocity)`, `out.loads.of(part)` (a lifting part, a pod, or a propeller
-  with an open-water record: its thrust, torque, power and advance ratio), `out.joint_load_of(servo)` (a
-  `hs.JointLoad` with `flow_nm`, `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`),
-  `out.held_wrench`, `out.mass_rigid`, `out.mass_added`, `out.health`, `out.flow_step_s`,
-  `out.stepped` (True when the call made a step) and `out.made_by` (the identities of the
-  simulator). `total_nm` is the moment of the loads about the axis of the joint; the servo
-  applies minus that moment. A flap has no joint load.
-- **A speed outside the mesh plan.** When the speed of a step (`hs.flight.speed` before the
-  step) is below or above `MeshPlan.speed_range_ms`, `out.health` gets one line with the speed
-  and the range, at each such step. The ends of the range give no line. The mesh gates checked
-  the step ratio of the lattice (U dt / trailing ring chord) for this range only. The low end
-  of the range also gives the size of the wake buffer of the GPU engine: below it the buffer
-  can fill, and the engine gives its own line. The step is made as at any other speed. Only `advance` gives this line: in `captive`, `prescribed` and
-  the trim the user sets the speed.
+- **The step.** `sim.advance(state, command, outside=None)` makes one flow step and one body update
+  and writes `state`. `outside` is a mapping by `hs.rows` (N and N m, body axes, about the body
+  origin). It gives `hs.Outputs`: `out[handle]`, `out.time_s`, `out.acceleration_of(velocity)`,
+  `out.loads.of(part)` (a lifting part, a pod, or a propeller with an open-water record: its thrust,
+  torque, power and advance ratio), `out.joint_load_of(servo)` (a `hs.JointLoad` with `flow_nm`,
+  `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`), `out.held_wrench`, `out.mass_rigid`,
+  `out.mass_added`, `out.health`, `out.flow_step_s`, `out.stepped` (True when the call made a step)
+  and `out.made_by` (the identities of the simulator). `total_nm` is the moment of the loads about
+  the axis of the joint; the servo applies minus that moment. A flap has no joint load.
+- **A speed outside the mesh plan.** When the speed of a step (`hs.flight.speed` before the step) is
+  below or above `MeshPlan.speed_range_ms`, `out.health` gets one line with the speed and the range,
+  at each such step. The ends of the range give no line. The mesh gates checked the step ratio of
+  the lattice (U dt / trailing ring chord) for this range only. The low end of the range also gives
+  the size of the wake buffer of the GPU engine: below it the buffer can fill, and the engine gives
+  its own line. The step is made as at any other speed. Only `advance` gives this line: in
+  `captive`, `prescribed` and the trim the user sets the speed.
 - **A fault.** A value of the command or of `outside` that is not finite gives one health line
   that names it. No step is made, nothing is written and the state is not faulted: the next
   `advance` with finite values makes a step. A fault of the flow step, or a body update that is
@@ -1190,13 +1211,13 @@ and the MiniPOC with its open-water record and no viscous record):
   the line of the trim (1e-4 m: a number of the fix wave, not a band of the design); the MiniPOC
   is 2.0e-4 m from it, because its surge and pitch change a little (inside the bands above).
   With the stand-in thrust the MiniPOC values were 3.05e-4 m/s, 0.0020 deg and 2.1e-4 m.
-- **Scheme C against an iterated scheme.** The iterated scheme ("scheme D" of the design) makes
-  the same step again until the acceleration does not change: it is the check. A kick of 0.05
-  m/s in heave, 1 s: the heave velocity differs by 0.0019 m/s (boat) and 0.0023 m/s (MiniPOC);
-  the pitch rate by 0.0011 and 0.0018 rad/s (bands 0.005 and 0.004). With a record the
-  iterated scheme takes the terms of design 19.36 at its guess of the end velocity. A boat with its mass
-  divided by 10 differs by 0.011 m/s after 200 steps (band 0.03); an explicit loop with no `K`
-  is above 1e3 after 10 steps on it.
+- **Scheme C against an iterated scheme.** The iterated scheme ("scheme D" of the design) makes the
+  same step again until the acceleration does not change: it is the check. A kick of 0.05 m/s in
+  heave, 1 s: the heave velocity differs by 0.0019 m/s (boat) and 0.0023 m/s (MiniPOC); the pitch
+  rate by 0.0011 and 0.0018 rad/s (bands 0.005 and 0.004). With a record the iterated scheme takes
+  the terms of design 19.36 at its guess of the end velocity. A boat with its mass divided by 10
+  differs by 0.011 m/s after 200 steps (band 0.03); an explicit loop with no `K` is above 1e3 after
+  10 steps on it.
 - **The kick against the linear model.** The same kick, from 0.5 to 2 s: the heave velocity
   differs by 0.00029 m/s, the pitch rate by 0.00075 rad/s and the pitch by 0.0002 rad on the
   boat (bands 0.001, 0.002, 0.0006); the values are 0.00023, 0.00004 and 0.00011 on the
@@ -1243,20 +1264,25 @@ session on a loaded machine was up to 0.27 ms higher.
 The design gives the sources and more values in "Results of 19.34".
 
 Measured with the terms of design 19.36 (record item 19; the same method, one quiet session on
-2026-11-28, machine load 0.65 to 0.85 with the run in it, each craft at 6 m/s from its settled
-trim state, the free wake on, the craft of `tests/trim_craft.py`; three p50 values):
+2026-11-28 after the fix wave of the final review, machine load 0.41 to 0.78 with the run in it,
+each craft at 6 m/s from its settled trim state, the free wake on, the craft of
+`tests/trim_craft.py`; three p50 values):
 
 | Craft, 6 m/s | Whole `advance` | Flow step | Host part |
 |---|---|---|---|
-| Boat, stand-in thrust (stage 2) | 2.076 to 2.084 ms | 1.725 to 1.733 ms | 0.350 to 0.354 ms |
-| Propelled boat, no viscous record | 2.131 to 2.136 ms | 1.721 to 1.724 ms | 0.408 to 0.411 ms |
-| Propelled boat, tripped tables | 2.332 to 2.341 ms | 1.741 to 1.749 ms | 0.591 to 0.592 ms |
-| MiniPOC, no open-water record (stage 2) | 4.100 to 4.103 ms | 3.721 to 3.722 ms | 0.380 to 0.382 ms |
-| MiniPOC, open-water records, no viscous record | 4.209 to 4.215 ms | 3.722 to 3.728 ms | 0.486 to 0.487 ms |
-| MiniPOC, open-water records, tripped tables | 4.610 to 4.615 ms | 3.748 to 3.753 ms | 0.862 to 0.864 ms |
+| Boat, stand-in thrust (stage 2) | 2.070 to 2.080 ms | 1.724 to 1.729 ms | 0.346 to 0.351 ms |
+| Propelled boat, no viscous record | 2.109 to 2.111 ms | 1.718 to 1.720 ms | 0.391 to 0.391 ms |
+| Propelled boat, tripped tables | 2.249 to 2.257 ms | 1.737 to 1.742 ms | 0.511 to 0.515 ms |
+| MiniPOC, stage 2 (no record) | 4.095 to 4.102 ms | 3.717 to 3.720 ms | 0.378 to 0.382 ms |
+| MiniPOC, open water, no tables | 4.195 to 4.200 ms | 3.727 to 3.731 ms | 0.467 to 0.469 ms |
+| MiniPOC, open water, tripped | 4.483 to 4.489 ms | 3.753 to 3.757 ms | 0.730 to 0.732 ms |
 
-In this session the terms of 19.36 add 0.51 ms to the step of the MiniPOC (0.48 ms of it in the
-host part) and 0.26 ms to the step of the boat (0.24 ms in the host part).
+In this session the terms of 19.36 add 0.39 ms to the step of the MiniPOC (0.35 ms of it in the
+host part) and 0.18 ms to the step of the boat (0.17 ms in the host part). Before the fix wave
+(the same method, load 0.65 to 0.85) they added 0.51 ms (0.48 ms host) and 0.26 ms (0.24 ms
+host): the MiniPOC with all terms was 4.610 to 4.615 ms. The fix wave makes the host work of
+the terms once at build where it can, with the same results bit for bit (design 19.36, "Results
+of 19.36", ruling F14).
 
 The limits of 19.34:
 
@@ -1284,8 +1310,8 @@ The limits of 19.34:
   rad/s after 10 steps and the roll is -0.066 deg at 2 s (probe 1 of the final review: the
   review of the whole branch; its probes are in the design, "Results of 19.34").
 - The step budget: the body update is host work. A whole `advance` of the MiniPOC at 6 m/s is
-  0.16 to 0.26 ms above 4 ms with the stand-in thrust, and 0.61 ms above it with the terms of
-  design 19.36 (4.61 ms, record item 19).
+  0.16 to 0.26 ms above 4 ms with the stand-in thrust, and 0.49 ms above it with the terms of
+  design 19.36 (4.49 ms, record item 19, after the fix wave; 4.61 ms before it).
 
 What the run found:
 
