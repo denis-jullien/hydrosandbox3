@@ -7599,7 +7599,7 @@ a1bd7cd and 35f9e46; the records, the record page and this text in the commit of
 
 Words of this block. "The plan" is `docs/superpowers/plans/2026-11-27-force-balance.md`; "Task
 N" is a task of the plan. "The coordinator" is the agent that ran the plan. A "ruling" (F0 to
-F8) is a decision of the coordinator where the design is silent or where two texts disagree.
+F9) is a decision of the coordinator where the design is silent or where two texts disagree.
 "Item N" is the record item N of `docs/validation/stage2a.md` (made by
 `scripts/validate_stage2a.py`). The ledger and the task reports are in
 `.superpowers/sdd/2026-11-27-force-balance/` (not tracked); the probes of Task 12 are in
@@ -7607,12 +7607,13 @@ F8) is a decision of the coordinator where the design is silent or where two tex
 a test of the repository asserts the value; "measured again" means that Task 12 measured it again
 with a probe or with the output of the test (the log is named).
 
-The suites ran on the tree of the commit of Task 12 before its last text edits:
-`pixi run pytest -q` 1839 passed, 1 skipped, 167 deselected in 520.8 s; `pixi run
-test-validation` 160 passed, 2 xfailed (the two strict expected failures of
-`tests/validation/test_free_wake_craft.py`, from before), 1213 deselected in 2954.8 s;
-`pixi run typecheck` 0 errors; `pixi run lint` clean. Logs in
-`~/claude-scratch/2026-11-27/force-balance/task12/` (`default1.log`, `validation.log`).
+The suites. After fix round 2 of the review of Task 12 (the last code change):
+`pixi run pytest -q` 1844 passed, 1 skipped, 167 deselected in 366.0 s; `pixi run typecheck` 0
+errors; `pixi run lint` clean. `pixi run test-validation` ran on the tree of the first commit of
+Task 12 (the fixes change only tests of the default tier and texts): 160 passed, 2 xfailed (the
+two strict expected failures of `tests/validation/test_free_wake_craft.py`, from before), 1213
+deselected in 2954.8 s. Logs in `~/claude-scratch/2026-11-27/force-balance/task12/`
+(`default3.log`, `validation.log`).
 
 *The tests 1 to 11.* "Holds" means the band of the test is met. No band was tuned; no strict
 expected failure was added.
@@ -7623,7 +7624,7 @@ expected failure was added.
 | 2. The reading of a table; a table of another section | exact at the nodes; end value and line | at the nodes, between them and at the ends as the rule; a table of another section or hinge is refused (`MissingKeys`) | `tests/solver/test_drag_tables.py::test_read_drag_at_nodes_and_between`, `::test_read_drag_takes_the_end_value_outside`; `tests/sim/test_viscous_build.py`; pinned | holds |
 | 3. The two engines, the same state | 2e-4 of the largest value of each array (a call of the plan) | 1.17e-6 (the lift coefficient of a strip, march of 50 steps); section drag 2.4e-7 | `tests/solver/device/test_drag.py::test_the_two_engines_give_the_same_section_drag`; measured again (`probe_engines.log`; Task 4 gave 1.2e-6) | holds |
 | 4. Tripped tables against `walree1999` eq. 2.77 at zero lift | 10 % | each strip at the reference speed of its craft: boat -2.1 % to +2.7 % (6 m/s), MiniPOC -3.9 % to +5.1 % (6 m/s), kitefoil -5.5 % to -3.6 % (4 m/s) | `tests/sim/test_viscous_results.py::test_the_tripped_tables_against_the_formula_at_zero_lift[boat, minipoc, kitefoil]` (the three craft since Fix 1 of Task 12; the ranges pinned within 0.1 %) | holds |
-| 5. The propeller: fit, the thrust and the torque at three points of the file, `J` outside | fit 0.25 % and 1.0 %; 0.5 % (thrust) and 1 % (torque) at a point | fit 0.1852 % of the largest `K_T`, 0.9301 % of `K_Q`; at 60 rev/s against the file: `J` 1.0 thrust +0.13 %, torque -0.75 %; `J` 1.10 +0.08 %, -0.34 %; `J` 1.15 +0.05 %, -0.05 % (1.10 and 1.15: the points of the file nearest the `J` of the two MiniPOC trims, a call of Task 12); out of range: end value and one line | `tests/vessels/test_minipoc.py::test_the_open_water_record_of_the_minipoc` (measured again, `probe_release_kick.log`); `tests/sim/test_propulsion.py::test_thrust_and_torque_at_three_points_of_the_file` (Fix 1 of Task 12), `::test_thrust_torque_and_power_at_one_point`, `::test_j_outside_the_range_keeps_the_end_value_and_gives_a_line` | holds |
+| 5. The propeller: fit, the thrust and the torque at three points of the file, `J` outside | fit 0.25 % and 1.0 %; 0.5 % (thrust) and 1 % (torque) at a point | fit 0.1852 % of the largest `K_T`, 0.9301 % of `K_Q`; at 60 rev/s against the file: `J` 1.0 thrust +0.13 %, torque -0.75 %; `J` 1.10 +0.08 %, -0.34 %; `J` 1.15 +0.05 %, -0.05 % (1.10 and 1.15: the points of the file nearest the `J` of the two MiniPOC trims, a call of Task 12); out of range: end value and one line | `tests/vessels/test_minipoc.py::test_the_open_water_record_of_the_minipoc` (measured again, `probe_release_kick.log`); `tests/sim/test_propulsion.py::test_thrust_and_torque_at_three_points_of_the_file` (Fix 1 of Task 12), `::test_thrust_torque_and_power_at_one_point`, `::test_j_outside_the_range_keeps_the_end_value_and_gives_a_line` | holds at the three chosen points (ruling F9); the per-point band fails at `J` 0.4 (torque +1.12 %), 1.3 (torque +1.01 %), 1.4 (torque +1.43 %), 1.5 (thrust -2.10 %) and 1.6 (thrust -1.67 %) |
 | 6. The trim of three rows; the shaft pinned and the surge free | row `force_x` 1e-5 of the weight; shaft inside its limits; speed back 1e-3 m/s | the tables below; speed back 5.999998 to 6.000002 m/s on the two craft and the two settings | `tests/sim/test_trim_force_x.py` (pins of the pitch, the rake and the shaft speed: 0.01 deg, 0.02 rev/s); item 17 | holds |
 | 7. Release of 2 s with the real thrust | each velocity 0.001 m/s | propelled boat, tripped: 9.0e-6 m/s; MiniPOC, tripped: 2.13e-4 m/s (surge), pitch 0.0026 deg | `tests/sim/test_advance_force_balance.py::test_a_release_holds_the_trim_with_the_real_thrust`, `::test_a_release_of_the_minipoc_holds_its_trim`; measured again (`probe_release_kick.log`) | holds |
 | 8. Kick of the surge against the linear model | 2e-3 m/s from 0.5 to 2 s (a call of the plan) | 6.31e-4 m/s at 1.155 s; 2.2e-4 m/s before 0.5 s | `test_advance_force_balance.py::test_a_kick_of_the_surge_against_the_linear_model`; measured again | holds |
@@ -7633,7 +7634,8 @@ expected failure was added.
 
 *The trims at 6 m/s* (item 17; GPU engine, the free wake on; each force along body x, so the
 lattice term has the lift turned by the pitch and the statics have the weight and the buoyancy
-at the pitch; measured, and pinned by `tests/sim/test_trim_force_x.py`):
+at the pitch; measured; the pitch, the rake and the shaft speed are pinned by
+`tests/sim/test_trim_force_x.py`, the other rows are from item 17):
 
 | | Boat, tripped | Boat, free | MiniPOC, tripped | MiniPOC, free |
 |---|---|---|---|---|
@@ -7685,7 +7687,7 @@ kg/m^3 and 1.0034e-6 m^2/s, not stated by the paper; the coefficients on 0.059 m
 Over the 15 rows of the tank the cut drag is 0.37 to 0.62 (free) and 0.53 to 1.00 (tripped) of
 the tank drag, and the lift of the lattice is -0.133 to +0.040 from the tank. At 10 m/s and 0
 deg (Reynolds number 7.3e5 on 0.0735 m; the RANS states 1e6 and not its fluid): ours 0.0216
-(free) and 0.0407 (tripped) with the mast over its full span, 0.0139 and 0.0235 with the mast
+(free) and 0.0406 (tripped) with the mast over its full span, 0.0139 and 0.0235 with the mast
 cut at the 0.200 m of the RANS mast, against 0.02594 of the RANS (read from its Fig. 14). The
 induced drag of the lattice is 0.00366; the Apame line gives 0.00618 and the RANS pressure drag
 0.00942. The causes of the differences are not examined. The page of item 18 has all the rows,
@@ -7728,11 +7730,13 @@ measured +0.016 ms on the device step). The parts of the host cost were not meas
 - F6: a free shaft command with no guess starts at the middle of `j_range` at the start speed.
 - F7: the tables of a craft are `vessels.<craft>.define.tables()`.
 - F8: the test reference `scheme_d` takes the terms of 19.36 at its guess.
-- Design test 5 does not name its three points of the file: the test takes `J` 1.0, 1.10 and
-  1.15 (the two last near the `J` of the MiniPOC trims). At other points of the file the cubics
-  are further from the file than the bands of a point: the torque +1.1 % at `J` 0.4, +1.0 % at
-  1.3 and +1.4 % at 1.4, the thrust -2.1 % at 1.5 (measured, `probe_curve_points.log`; the
-  values there are small, and the fit band of the design, on the largest value, holds).
+- F9: the three points of design test 5 are `J` 1.0, 1.10 and 1.15 (the file points nearest the
+  MiniPOC trims), with the per-point bands of the plan (0.5 % thrust, 1 % torque); the design
+  names no points and gives only the fit band of the largest value (0.19 %, 0.93 %). Cost if
+  wrong: near `J` 1.5 (the trim with no viscous record is at `J` 1.48) the cubic gives a thrust
+  2.1 % low against the file. The misses at the other points of the file (measured,
+  `probe_curve_points.log`, not tested): torque +1.12 % at `J` 0.4, +1.01 % at 1.3, +1.43 % at
+  1.4; thrust -2.10 % at 1.5 and -1.67 % at 1.6. The fit band of the design holds.
 - The design text gives 0.04 to 0.23 for the confidence of the MiniPOC struts and rudders and a
   factor 1.47 to 1.93 between the settings; the build measures 0.032 to 0.033 (free) and 0.146
   to 0.185 (tripped), and 1.435 to 1.907 at the trim.
@@ -7770,3 +7774,8 @@ measured +0.016 ms on the device step). The parts of the host cost were not meas
     the free wake in a stop or a reverse.
 12. The kitefoil drag is 0.37 to 1.00 of the tank drag over the two settings, and its lift is up
     to 0.133 below the tank. The causes are not examined.
+13. The thrust curve near the trim with no viscous record (ruling F9): the MiniPOC trim with no
+    viscous record is at `J` 1.48 (6 / (40.48 x 0.1)). There the cubic thrust is 2.1 % low
+    against the file (`J` 1.5, measured). The "none" row of the linear model of the MiniPOC
+    (dT/du -25.73 N s/m, the poles -0.743 and +0.303 1/s, also in the README) comes from that
+    region of the curve.

@@ -13,6 +13,14 @@ from typing import Any
 
 import numpy as np
 import pytest
+from sim.test_trim_force_x import (
+    ANGLE_BAND_DEG,
+    FREE,
+    MINIPOC_FREE,
+    MINIPOC_TRIPPED,
+    SHAFT_BAND_REVPS,
+    TRIPPED,
+)
 from trim_craft import propelled_boat, viscous_record
 
 import hydrosandbox as hs
@@ -116,6 +124,16 @@ def test_the_record_of_the_trims_is_current():
             assert case["speed_back_ms"] == pytest.approx(6.0, abs=1e-3)
         tripped, free = (cases[s]["shaft_revps"] for s in script.TRANSITIONS)
         assert all(tripped[k] > free[k] for k in tripped), craft
+    # The record is tied to the pins of `tests/sim/test_trim_force_x.py` (pitch deg, rake deg,
+    # shaft speed rev/s), with their bands.
+    pins = {("propelled_boat", "tripped"): TRIPPED, ("propelled_boat", "free"): FREE,
+            ("minipoc", "tripped"): MINIPOC_TRIPPED, ("minipoc", "free"): MINIPOC_FREE}
+    for (craft, setting), (pitch, rake, shaft) in pins.items():
+        case = item[craft][setting]
+        assert case["pitch_deg"] == pytest.approx(pitch, abs=ANGLE_BAND_DEG), (craft, setting)
+        assert case["rake_deg"] == pytest.approx(rake, abs=ANGLE_BAND_DEG), (craft, setting)
+        for speed in case["shaft_revps"].values():
+            assert speed == pytest.approx(shaft, abs=SHAFT_BAND_REVPS), (craft, setting)
     for setting in ("none", *script.TRANSITIONS):
         model = item["minipoc"][setting]["linear"]
         assert len(model["eigenvalues"]) == 8

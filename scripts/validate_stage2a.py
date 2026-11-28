@@ -5045,7 +5045,8 @@ def _force_balance_trim_section(record: dict[str, Any]) -> list[str]:
                 "Section drag of each part (N):", "",
                 *_table(("Part", "tripped", "free", "tripped over free"), sections), "",
                 (f"Health of the two trims: the build notes of the tables only ({lines} other "
-                 "lines). The notes of the confidence are in item 18 and in the design."), ""]
+                 "lines). The confidence of each part is in the field `confidence` of this "
+                 "item; that of the kitefoil is in item 18."), ""]
     linear = item["minipoc"]
     rows = []
     for key in ("none", *TRANSITIONS):

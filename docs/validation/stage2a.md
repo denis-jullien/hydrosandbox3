@@ -813,7 +813,7 @@ Section drag of each part (N):
 | `front_strut` | 10.12 | 4.92 | 2.059 |
 | `rudder` | 8.59 | 4.34 | 1.980 |
 
-Health of the two trims: the build notes of the tables only (0 other lines). The notes of the confidence are in item 18 and in the design.
+Health of the two trims: the build notes of the tables only (0 other lines). The confidence of each part is in the field `confidence` of this item; that of the kitefoil is in item 18.
 
 The MiniPOC at 6 m/s.
 
@@ -848,7 +848,7 @@ Section drag of each part (N):
 | `rudder_port` | 6.96 | 5.24 | 1.329 |
 | `rudder_stbd` | 6.96 | 5.24 | 1.329 |
 
-Health of the two trims: the build notes of the tables only (0 other lines). The notes of the confidence are in item 18 and in the design.
+Health of the two trims: the build notes of the tables only (0 other lines). The confidence of each part is in the field `confidence` of this item; that of the kitefoil is in item 18.
 
 The linear model of the MiniPOC at its trim at 6 m/s (`sim.linear_model`, GPU engine; the setting "none" has no viscous record). `dT/du` is the slope of the thrust of the two propellers with the surge at the trim, the shaft speeds held (a central difference of `propeller_loads` with 0.01 m/s). `a(u, u)` is the entry of `a` of the surge over the surge. The eigenvalues are in 1/s.
 
