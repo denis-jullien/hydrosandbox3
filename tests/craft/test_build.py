@@ -515,24 +515,6 @@ def test_two_things_with_one_name(tmp_path):
     assert [e["kind"] for e in _errors(error)] == ["DuplicateName"]
 
 
-def test_a_part_cut_from_a_solid_is_not_built_yet(tmp_path):
-    # The STEP form of `from` comes with a later task; the .foil form and `curve` are built
-    # (tests/craft/test_gomboc_source.py).
-    text = ("sources:\n  kite: {file: kite.step, unit: mm, axes: {forward: +x, starboard: +y, "
-            "down: +z, origin_m: [0, 0, 0]}}\n"
-            "parts:\n  wing:\n    kind: foil\n    lateral: +y\n    upper: up\n"
-            "    stations: wing.stations.csv\n"
-            "    from: {source: kite, solid: {bbox_min_m: [0, -1, 0], bbox_max_m: [1, 1, 0.1], "
-            "volume_m3: 0.01, faces: 12}}\n")
-    top = _craft(tmp_path, HEAD + BODY + text)
-    with pytest.raises(InvalidCraft, match="`from` with `solid`") as error:
-        hs.craft.load(top)
-    (entry,) = _errors(error)
-    assert entry["kind"] == "NotBuiltYet"
-    assert entry["line"] == _line(top, "from: {source: kite, solid: {bbox_min_m: [0, -1, 0], "
-                                  "bbox_max_m: [1, 1, 0.1], volume_m3: 0.01, faces: 12}}")
-
-
 def test_the_key_check_runs_first(tmp_path):
     top = _craft(tmp_path, HEAD + BODY + "parts:\n  rudder:\n    kind: strut\n"
                  "    stations: rudder.stations.csv\n    frame: nowhere\n",

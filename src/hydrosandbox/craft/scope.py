@@ -3,8 +3,10 @@
 `FileScope` reads the numbers, the positions and the points of one file in the axes of that
 file: body axes for the top file, the axes of the piece for a piece (design 12). It makes the
 lifting parts of the file (`LiftingParts`, each one when a point asks for it) in the same axes:
-from typed stations, or from a `.foil` source (`hydrosandbox.craft.sources`; the distance to the
-source is measured there, in the axes of the file). It reads the curve of a propeller.
+from typed stations, from a `.foil` source, or cut from a solid of a STEP source
+(`hydrosandbox.craft.sources`; the distance to the source is measured there, in the axes of the
+file). The parts of one STEP source, pods included, are cut together when the first of them is
+asked for (`steps`). It reads the curve of a propeller.
 `hydrosandbox.craft.build` moves the things of each copy of a piece to body axes.
 
 A position is three numbers, a point (`rudder.first.le`), or `{in: <axes>, at_m: [x, y, z]}` in
@@ -24,20 +26,34 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.cad.session import AxesMap
+from hydrosandbox.cad import AxesMap, LiftingBinding, PodBinding, SolidInfo
+from hydrosandbox.cad.binding import RULE_UPPER
+from hydrosandbox.cad.session import UNITS
 from hydrosandbox.craft.files import Description, KeyPath, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import Rows, point, sections_of_table, symmetric, upper_side
 from hydrosandbox.craft.sources import (
+    UPPER_AXES,
     GombocPart,
     GombocSource,
+    StepCut,
+    StepSource,
+    cut_step,
     deviation,
     open_water,
     sections_of_gomboc,
 )
-from hydrosandbox.craft.text import LIFTING, entry, named, parse_point, placed, placed_in_table
+from hydrosandbox.craft.text import (
+    LIFTING,
+    cell_value,
+    entry,
+    named,
+    parse_point,
+    placed,
+    placed_in_table,
+)
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.parts import Foil, OpenWater, Strut
+from hydrosandbox.definition.parts import Foil, OpenWater, Pod, Strut
 from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry
 from hydrosandbox.importers.gomboc import read_foil
 from hydrosandbox.mesh.import_report import PartDeviation
@@ -115,6 +131,9 @@ class FileScope:
         replaced row), in the order in which they were made."""
         self.curves: dict[str, tuple[OpenWater, tuple[float, float], Path]] = {}
         """The propellers with a curve: the record, the residuals of the fit, the file."""
+        self.steps: dict[str, StepCut] = {}
+        """The cut of each STEP source of the file that a part uses, by the name of the
+        source, in the order in which they were made."""
 
     # Places and numbers
 
@@ -237,6 +256,10 @@ class FileScope:
         gets its port half. The part must give its `upper` side (a foil: `up` by default). A
         part from a `.foil` source gets its distance to the source (`imported`)."""
         spec, path = self.parts[name], ("parts", name)
+        if "from" in spec and "solid" in spec["from"]:
+            built = self.step_part(name)
+            assert isinstance(built, Foil | Strut)  # the key table: a foil or a strut
+            return Rows(built, 0, len(built.sections))
         if "from" in spec:
             return self._gomboc(name)
         table = self.tables[name]
@@ -297,3 +320,105 @@ class FileScope:
             "reorders rows.", data={"kind": "UpperSide", "upper": wanted, "rows_give": given})
         placed(error, self.description.origin(path), path=list(path))
         return error
+
+    # STEP sources
+
+    def step_part(self, name: str) -> Foil | Strut | Pod:
+        """The part `name` cut from its solid (no flap, frame `body`), in the axes of the file.
+        The first part of a source that is asked for cuts all parts of that source."""
+        return self._step_cut(self.parts[name]["from"]["source"]).parts[name]
+
+    def step_source(self, name: str) -> StepSource:
+        """The STEP source `name` of the file: its full path, its unit and its axes map, with
+        the origin in the unit of the file."""
+        spec, path = self.data["sources"][name], ("sources", name)
+        unit, raw, here = spec["unit"], spec["axes"], (*path, "axes")
+        if isinstance(raw, str):
+            given = AxesMap("+x", "+y", "+z", (0.0, 0.0, 0.0), declared_at=self.site(here)) if (
+                raw == "body") else self.axes_map(raw)
+            words, origin = (given.forward, given.starboard, given.down), given.origin
+        else:
+            words = (raw["forward"], raw["starboard"], raw["down"])
+            origin = self.vec3(raw["origin_m"], (*here, "origin_m"))
+        scale = UNITS[unit]
+        with self.at(here):
+            axes = AxesMap(*words, (origin[0] / scale, origin[1] / scale, origin[2] / scale),
+                           declared_at=self.site(here))
+        file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
+        return StepSource(name, file, unit, axes)
+
+    def _step_cut(self, source: str) -> StepCut:
+        """The cut of all parts of the STEP source `source`, made one time."""
+        if source not in self.steps:
+            items = [self._step_item(name) for name, spec in self.parts.items()
+                     if "solid" in spec.get("from", {}) and spec["from"]["source"] == source]
+            try:
+                self.steps[source] = cut_step(self.step_source(source), items,
+                                              self.site(("sources", source)))
+            except HsError as error:
+                raise self._cut_error(error, source) from None
+        return self.steps[source]
+
+    def _step_item(self, name: str) -> LiftingBinding | PodBinding:
+        """The binding of the part `name`: its solid row, the stations of its table, and for a
+        foil or a strut `lateral` and `upper`."""
+        spec, path = self.parts[name], ("parts", name)
+        at, given = (*path, "from", "solid"), spec["from"]["solid"]
+        low = self.vec3(given["bbox_min_m"], (*at, "bbox_min_m"))
+        high = self.vec3(given["bbox_max_m"], (*at, "bbox_max_m"))
+        volume = self.number(given["volume_m3"], (*at, "volume_m3"))
+        faces = self.number(given["faces"], (*at, "faces"))
+        if not faces.is_integer():
+            raise self.error("WrongKind", (*at, "faces"), f"the formula gives {faces:g}: give "
+                             "a whole number, the face count of `hs cad solids`.")
+        with self.at(at):
+            row = SolidInfo(0, low, high, volume, round(faces), declared_at=self.site(at))
+        table = self.tables[name]
+        stations = tuple(cell_value(table, k, "station_m", self.values)
+                         for k in range(1, len(table.rows) + 1))
+        site = self.site(path)
+        with self.at((*path, "stations")):
+            if spec["kind"] == "pod":
+                return PodBinding(name, row, stations, declared_at=site)
+            lateral, upper = spec["lateral"], spec["upper"]
+            if UPPER_AXES[upper] != RULE_UPPER[lateral]:
+                raise self._step_upper_error(name, lateral, upper)
+            return LiftingBinding(name, spec["kind"], row, stations, lateral, UPPER_AXES[upper],
+                                  declared_at=site)
+
+    def _step_upper_error(self, name: str, lateral: str, upper: str) -> InvalidGeometry:
+        """`upper` is not the upper side that the station rule gives to stations along
+        `lateral`: `(-X) x lateral`."""
+        words = {axis: word for word, axis in UPPER_AXES.items()}
+        given = words[RULE_UPPER[lateral]]
+        needed = {axis: along for along, axis in RULE_UPPER.items()}[UPPER_AXES[upper]]
+        how = (" (each value with the other sign, in increasing order)"
+               if needed[1] == lateral[1] else "")
+        path = ("parts", name, "upper")
+        error = InvalidGeometry(
+            f"the {self.parts[name]['kind']} `{name}`: its stations go along {lateral}, and the "
+            f"station rule gives the upper side {given} ((-X) x lateral), not {upper}. Write "
+            f"`upper: {given}`; or, to keep `upper: {upper}`, write `lateral: {needed}` and give "
+            f"the stations along {needed}{how}. The loader never reorders stations.",
+            data={"kind": "UpperSide", "upper": upper, "rows_give": given})
+        placed(error, self.description.origin(path), path=list(path))
+        return error
+
+    def _cut_error(self, error: HsError, source: str) -> HsError:
+        """Place an error of the cut of `source`: a solid that is not in the file at the
+        `solid` key of its part, an error at a station at the row of the station, another error
+        of a part at the part, an error of the file at the source (its unit or its file)."""
+        if isinstance(error, InvalidCraft) or "line" in error.data:
+            return error
+        part, station = error.data.get("part"), error.data.get("station")
+        if part in self.parts and error.data.get("solid") is True:
+            path: KeyPath = ("parts", str(part), "from", "solid")
+        elif part in self.parts and isinstance(station, int) and str(part) in self.tables:
+            return placed_in_table(error, self.tables[str(part)], station + 1, "station_m")
+        elif part in self.parts:
+            path = ("parts", str(part))
+        elif "file_unit" in error.data or "file_units" in error.data:
+            path = ("sources", source, "unit")
+        else:
+            path = ("sources", source, "file")
+        return placed(error, self.description.origin(path), path=list(path))

@@ -671,6 +671,13 @@ class _Walk:
                 for key in ("lateral", "upper") if kind != "pod" else ():
                     if key not in part:
                         self.add("MissingKey", path, f"a part cut from a solid needs `{key}`.")
+                if "stations" not in part:
+                    self.add("MissingKey", path, f"a {kind} cut from a solid needs `stations`: "
+                             "the table of its stations (one column station_m).")
+                if "symmetric" in part:
+                    self.add("UnknownKey", (*path, "symmetric"), "a foil cut from a solid has "
+                             "no `symmetric`: the solid gives the whole foil. Delete it, and "
+                             "list the stations over the whole span.")
             elif kind == "pod":
                 self.add("MissingKey", (*path, "from"), "a pod from a source is cut from a "
                          "solid of a STEP file: write `solid`.")

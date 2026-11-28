@@ -1,5 +1,5 @@
-"""Sources of a craft: stations from a Gomboc `.foil` file, the first table, the open-water
-curve of a propeller (design 9 and 10).
+"""Sources of a craft: stations from a Gomboc `.foil` file or from a solid of a STEP file, the
+first table, the open-water curve of a propeller (design 9 and 10).
 
 A part with `from: {source: <name>}`, where the source file ends with `.foil`, has a table of
 kind `stations_gomboc`: a column `element` and one of `t`, `at_y_m`, `at_z_m`.
@@ -33,6 +33,23 @@ kind `stations_gomboc`: a column `element` and one of `t`, `at_y_m`, `at_z_m`.
 The cut is in the axes of the file that holds the part. The build moves and reflects each copy
 of a piece (`hydrosandbox.craft.place`).
 
+A part with `from: {source: <name>, solid: {...}}` is cut from a solid of a STEP file
+(`cut_step`, the rules of `hydrosandbox.cad.binding`). Its table has kind `stations_cad`: one
+column `station_m`.
+
+- The source has `unit` and `axes` (an axes map in metres, as `hs.cad.AxesMap`; `origin_m` is the
+  CAD point that is the origin of the axes of the file that declares the source). The cut is in
+  the axes of that file.
+- The solid is its measured row of `hs cad solids` (`hs.cad.SolidInfo` with no index): the cut
+  finds the one solid of the file that matches it (`hs.cad.find_solid`).
+- A foil or a strut is a `hs.cad.LiftingBinding`: `lateral` is the body axis of its stations,
+  `upper` its upper side (`UPPER_AXES`). A pod is a `hs.cad.PodBinding`: its stations are along
+  -x from the front end of the box of the solid.
+- All parts of one source are one `hs.cad.Binding`: the file is opened one time, `hs.cad.apply`
+  cuts them in one call, `hs.cad.deviation` measures each foil and strut. A pod has no distance
+  to the source. So a `station_m` cell cannot read a point of a part of the same source: it is a
+  loop.
+
 `propose` and `first_rows` make the rows of a first table (the command `hs stations`).
 `open_water` reads a propeller curve (columns `J`, `KT` and `KQ` or `10KQ`).
 """
@@ -41,8 +58,10 @@ from __future__ import annotations
 
 import hashlib
 import math
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 import numpy as np
@@ -50,13 +69,23 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.cad import (
+    AxesMap,
+    Binding,
+    LiftingBinding,
+    PodBinding,
+    apply,
+    find_solid,
+    open_step,
+)
+from hydrosandbox.cad import deviation as cad_deviation
 from hydrosandbox.craft.files import Table
 from hydrosandbox.craft.formula import Values
 from hydrosandbox.craft.geometry import cell_airfoil, section_error, symmetric
 from hydrosandbox.craft.text import TWIST, cell_value, placed_in_table
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.parts import Foil, OpenWater, Section, Strut
-from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, nearest
+from hydrosandbox.definition.parts import Foil, OpenWater, Pod, Section, Strut
+from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.importers.gomboc import (
     STATION_FACTOR,
     GombocCut,
@@ -68,11 +97,11 @@ from hydrosandbox.importers.gomboc import (
     leading_edge_body,
     surface_deviation,
 )
-from hydrosandbox.mesh.import_report import PartDeviation
+from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
 
-__all__ = ["PLACES", "SPACINGS", "GombocPart", "GombocSource", "Replaced", "Spacing",
-           "deviation", "first_rows", "open_water", "propose",
-           "sections_of_gomboc"]
+__all__ = ["PLACES", "SPACINGS", "UPPER_AXES", "GombocPart", "GombocSource", "Replaced",
+           "Spacing", "StepCut", "StepSource", "cut_step", "deviation", "first_rows",
+           "open_water", "propose", "sections_of_gomboc"]
 
 Vec3 = tuple[float, float, float]
 Spacing = Literal["uniform", "cosine", "shape"]
@@ -87,6 +116,9 @@ _JOINT_M = 1e-9
 """Two ends of elements closer than this meet (`first_rows`). Round-off only."""
 _SHAPE_SAMPLES = 2000
 """The steps of t on which `propose` measures the bend of the laws."""
+UPPER_AXES = MappingProxyType({"up": "-z", "down": "+z", "starboard": "+y", "port": "-y"})
+"""The words of the key `upper` as the body axes of `hs.cad.LiftingBinding.upper` (up is -z,
+starboard is +y)."""
 
 
 # The source
@@ -375,6 +407,74 @@ def _piece_name(piece: GombocPiece) -> str:
     if piece.mirror_y:
         return element.reflected_name or f"{element.name} (mirrored)"
     return element.name
+
+
+# STEP sources
+
+
+@dataclass(frozen=True, eq=False)
+class StepSource:
+    """A STEP source of a file: its key under `sources`, its full path, its unit and its axes
+    map (`origin` in the unit of the file, as `open_step` takes it)."""
+
+    name: str
+    path: Path
+    unit: str
+    axes: AxesMap
+
+
+@dataclass(frozen=True, eq=False)
+class StepCut:
+    """The cut of the parts of one STEP source, in the axes of the file that declares it.
+
+    - `binding`: the binding of all the parts of the source. Each solid has the index that
+      `find_solid` gives; the path of the file is the full path.
+    - `parts`: the part of each binding, by its name as written (no flap, frame `body`).
+    - `deviations`: the distance of each foil and strut to the CAD surface, by its name as
+      written. A pod has none.
+    """
+
+    source: StepSource
+    binding: Binding
+    parts: Mapping[str, Foil | Strut | Pod]
+    deviations: Mapping[str, PartDeviation]
+
+
+def cut_step(source: StepSource, parts: Sequence[LiftingBinding | PodBinding],
+             declared_at: str) -> StepCut:
+    """Open the file of `source` one time, find the solid of each part, cut all parts in one
+    `hs.cad.apply` call and measure each foil and strut (`hs.cad.deviation`).
+
+    The index of the solid of each item of `parts` is not read: `find_solid` gives it.
+    `declared_at` is the site of the binding and of the source file. An error of the core keeps
+    its class; an error about one part has the name of the part under `part` in its data, and
+    a solid that matches no solid of the file (`UnknownKeys`, with the table of the solids of
+    the file) has `solid: True`.
+    """
+    with open_step(source.path, unit=source.unit, axes=source.axes,
+                   declared_at=declared_at) as session:
+        found: list[LiftingBinding | PodBinding] = []
+        for item in parts:
+            try:
+                index = find_solid(session, item.solid)
+            except UnknownKeys as error:
+                error.data.update(part=item.name, solid=True)
+                raise
+            found.append(replace(item, solid=replace(item.solid, index=index)))
+        file = SourceFile(str(source.path), session.source.sha256, declared_at=declared_at)
+        binding = Binding(file, source.unit, source.axes, tuple(found), declared_at=declared_at)
+        bound = apply(binding, session)
+        deviations: dict[str, PartDeviation] = {}
+        for item in found:
+            part = bound.parts[item.name]
+            if isinstance(part, Foil | Strut):
+                try:
+                    deviations[item.name] = cad_deviation(part, binding, session)
+                except HsError as error:
+                    error.data.setdefault("part", item.name)
+                    raise
+    return StepCut(source, binding, MappingProxyType(dict(bound.parts)),
+                   MappingProxyType(deviations))
 
 
 # The first table

@@ -4,10 +4,10 @@ The text pass of `load` (design 13) calls, for the top file and for each piece
 (`hydrosandbox.craft.place`):
 
 - `file_errors(description, values)`: the key check (`keys.check`), the frames that are their
-  own parents, two parts of the vessel with one name, the keys that a later version builds
-  (`NotBuiltYet`), `mirror_command` in the top file, and each table: its header
-  (`keys.check_table`) and its cells (a number or a formula, a section; for a table of a
-  `.foil` source, an element of the file and a `t` from 0 to 1: the text pass reads the
+  own parents, two parts of the vessel with one name, `mirror_command` in the top file, a STEP
+  file of a part that does not exist (the text pass does not open it), and each table: its
+  header (`keys.check_table`) and its cells (a number or a formula, a section; for a table of
+  a `.foil` source, an element of the file and a `t` from 0 to 1: the text pass reads the
   `.foil` file);
 - `value_errors(description, values)`: the values of the whole craft (a loop, a division by
   zero), with `values` from `text_values`.
@@ -32,7 +32,7 @@ from typing import Any
 
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Table, read_table
 from hydrosandbox.craft.formula import FormulaError, Values, names_of
-from hydrosandbox.craft.keys import NAME, POINT, check, check_table, table_kind
+from hydrosandbox.craft.keys import NAME, POINT, STEP, check, check_table, table_kind
 from hydrosandbox.errors import HsError, InvalidCraft
 from hydrosandbox.importers.gomboc import read_foil
 
@@ -50,6 +50,7 @@ NACA = re.compile(r"naca:(\d{4})")
 _NUMBERS = MappingProxyType({
     "stations": (*EDGE, "chord_m", *TWIST),
     "stations_gomboc": ("t", "at_y_m", "at_z_m", "chord_m", *TWIST),
+    "stations_cad": ("station_m",),
     "pod": ("x_m", "radius_m"),
     "curve": ("J", "KT", "KQ", "10KQ"),
 })
@@ -192,7 +193,7 @@ def file_errors(description: Description, values: Values, *, piece: bool = False
     errors = check(description, piece=piece, known=known)
     errors += _frame_loops(description)
     errors += _same_names(description)
-    errors += _not_built_yet(description)
+    errors += _step_files(description)
     if not piece:
         errors += _mirror_command(description)
     lifting = tuple(name for name, part in named(description.data, "parts").items()
@@ -291,16 +292,25 @@ def _same_names(description: Description) -> list[dict[str, Any]]:
     return errors
 
 
-def _not_built_yet(description: Description) -> list[dict[str, Any]]:
-    """The keys that a later version of the loader builds: a part cut from a solid."""
-    data = description.data
+def _step_files(description: Description) -> list[dict[str, Any]]:
+    """A STEP file that a part cuts and that does not exist, one time for each source."""
+    sources = named(description.data, "sources")
+    used = {part["from"]["source"] for part in named(description.data, "parts").values()
+            if isinstance(part, dict) and isinstance(part.get("from"), dict)
+            and "solid" in part["from"] and isinstance(part["from"].get("source"), str)}
     errors: list[dict[str, Any]] = []
-    for name, part in named(data, "parts").items():
-        origin = part.get("from") if isinstance(part, dict) else None
-        if isinstance(origin, dict) and "solid" in origin:
-            errors.append(entry(description, "NotBuiltYet", ("parts", name, "from"),
-                                "`from` with `solid` (stations from a STEP file) is not built "
-                                "yet. Give the stations in a table: `stations: <file>.csv`."))
+    for name in sorted(used):
+        spec = sources.get(name)
+        given = spec.get("file") if isinstance(spec, dict) else None
+        if not isinstance(given, str) or not given.lower().endswith(STEP):
+            continue  # the key check reports it
+        path = ("sources", name, "file")
+        file = description.folder_of(path) / given
+        if not file.is_file():
+            errors.append(entry(description, "SourceNotFound", path, f"the source file "
+                                f"{given!r} does not exist (looked for {file}). A path is "
+                                "relative to the folder of the file that names it. Check the "
+                                "name."))
     return errors
 
 

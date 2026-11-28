@@ -442,6 +442,7 @@ shafts:
         ("WrongKind", ("parts", "c", "from", "source")),   # a solid: a STEP source needed
         ("MissingKey", ("parts", "c")),                    # a solid: lateral needed
         ("MissingKey", ("parts", "c")),                    # ... and upper
+        ("MissingKey", ("parts", "c")),                    # ... and stations
         ("MissingKey", ("parts", "d", "from")),            # a pod from a source needs a solid
         ("MissingKey", ("parts", "e")),                    # a typed pod needs nose_m
         ("MissingKey", ("parts", "f")),                    # wake_fraction needs curve

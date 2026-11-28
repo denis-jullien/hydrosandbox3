@@ -10,12 +10,14 @@
    (`file`, `line`, and `row`, `column_name` and `path` for a table) in its data and at the start
    of its message. A formula error or a loop of points raises `InvalidCraft` with its place.
 
-A part from a `.foil` source and the curve of a propeller are read by
-`hydrosandbox.craft.sources`. The import report (`Craft.import_report`) holds one `SourceFile`
-for each source file that a part reads (its path relative to the folder of the top file, its
-SHA-256), one `PartDeviation` for each copy of each part from a `.foil` source (measured in the
-axes of its file, with the name and the identity of the part of the vessel), and a note for
-each row with a replaced cell and for each curve.
+A part from a `.foil` source, a part cut from a solid of a STEP source and the curve of a
+propeller are read by `hydrosandbox.craft.sources`. The import report (`Craft.import_report`)
+holds one `SourceFile` for each source file that a part reads (its path relative to the folder
+of the top file, its SHA-256), one `PartDeviation` for each copy of each foil and strut from a
+source (measured in the axes of its file, with the name and the identity of the part of the
+vessel), and a note for each row with a replaced cell, for each curve and for each copy of a pod
+cut from a solid (no distance is measured). `Craft.binding` is the CAD binding of the craft
+when it has one STEP source.
 
 Each file (the top file, each piece) is read in its own axes (`hydrosandbox.craft.scope`):
 body axes for the top file, the axes of the piece for a piece. The parts, pods, propellers and
@@ -47,12 +49,13 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.cad import Binding
 from hydrosandbox.craft.files import KeyPath, Origin, Override, Table, load_description
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import station_points
 from hydrosandbox.craft.place import Copy, Move, PlacedCraft, placed, reflected_axis
 from hydrosandbox.craft.scope import FileScope
-from hydrosandbox.craft.sources import Replaced
+from hydrosandbox.craft.sources import Replaced, StepCut
 from hydrosandbox.craft.text import LIFTING, cell_value, named, parse_point, placed_in_table
 from hydrosandbox.craft.text import placed as placed_error
 from hydrosandbox.definition.airfoil import Airfoil
@@ -92,6 +95,12 @@ class Craft:
       `.foil` source to its source, and the notes; None when no part reads a source file (a
       `from` or a `curve`).
     - `plan`: the mesh plan; None (the `mesh` key is not built yet).
+    - `binding`: the CAD binding (`hs.cad.Binding`) when the craft cuts parts from exactly one
+      STEP source, else None. Its file has its path from the folder of the top file. Its parts
+      are in the axes of the file that declares the source (a piece: the axes of the piece),
+      with their names as written and the frame `body`: the build places each copy of a piece
+      and gives the frame. With two or more STEP sources the bindings are not kept: the import
+      report has the file and the distance of each part.
     - `description`: the merged top file as plain data, with the values of the whole craft
       (those of the pieces included). The other keys of a piece stay in the piece.
     - `top`: the top file.
@@ -103,6 +112,7 @@ class Craft:
     vessel: Vessel[Any]
     import_report: ImportReport | None
     plan: MeshPlan | None
+    binding: Binding | None
     description: dict[str, Any]
     top: Path
     origins: Mapping[KeyPath, Origin] = field(repr=False)
@@ -126,8 +136,9 @@ def load(path: str | Path) -> Craft:
     build = _Build(craft)
     vessel = build.vessel()
     description = craft.description
-    return Craft(vessel, build.import_report(vessel), None, description.data, description.top,
-                 MappingProxyType(dict(description.origins)), description.overrides)
+    return Craft(vessel, build.import_report(vessel), None, build.binding(), description.data,
+                 description.top, MappingProxyType(dict(description.origins)),
+                 description.overrides)
 
 
 # The geometry
@@ -380,19 +391,27 @@ class _Build:
         return tuple(flaps)
 
     def pod(self, file: FileScope, copy: Copy, written: str, frame: Frame) -> Pod:
-        spec, path, table = file.parts[written], ("parts", written), file.tables[written]
-        nose = self.move(copy).point(file.position(spec["nose_m"], (*path, "nose_m")))
-        stations = tuple(
-            (cell_value(table, row, "x_m", file.values),
-             cell_value(table, row, "radius_m", file.values))
-            for row in range(1, len(table.rows) + 1))
+        """A pod from its table and `nose_m`, or cut from a solid (`from`), moved to body
+        axes."""
+        spec, path = file.parts[written], ("parts", written)
+        table = None if "from" in spec else file.tables[written]
+        if table is None:
+            cut = file.step_part(written)
+            assert isinstance(cut, Pod)  # the key table: a pod
+            nose, stations = self.move(copy).point(cut.nose_m), cut.stations
+        else:
+            nose = self.move(copy).point(file.position(spec["nose_m"], (*path, "nose_m")))
+            stations = tuple(
+                (cell_value(table, row, "x_m", file.values),
+                 cell_value(table, row, "radius_m", file.values))
+                for row in range(1, len(table.rows) + 1))
         self.starboard(file, copy, written, [nose[1] - max((r for _, r in stations), default=0.0)])
         try:
             return Pod(copy.name(written), nose, stations, frame=frame,
                        declared_at=file.site(path))
         except HsError as error:
             index = error.data.get("index")
-            if isinstance(index, int):
+            if isinstance(index, int) and table is not None:
                 column = "radius_m" if "radius" in error.message else "x_m"
                 placed_in_table(error, table, index + 1, column)
             else:
@@ -443,6 +462,19 @@ class _Build:
                             declared_at=part.declared_at))
                     notes += [_replaced_note(final, made.surface.section.name, row)
                               for row in made.replaced]
+                if "solid" in file.parts[written].get("from", {}):
+                    cut = file.steps[file.parts[written]["from"]["source"]]
+                    sources.setdefault(cut.source.path, _step_file(cut, folder))
+                    part = getattr(vessel.parts, final)
+                    if written in cut.deviations:
+                        deviations.append(replace(
+                            cut.deviations[written], part=final,
+                            part_id=identity(to_document(part)), declared_at=part.declared_at))
+                    else:
+                        notes.append(f"{final}: a pod cut from a solid of "
+                                     f"{cut.source.path.name}; no distance to the CAD surface is "
+                                     "measured (hs.cad.deviation measures a foil or a strut), "
+                                     "and no gate judges a pod.")
                 if written in file.curves:
                     _, residuals, table = file.curves[written]
                     sources.setdefault(table.resolve(), SourceFile(
@@ -454,6 +486,19 @@ class _Build:
             return None
         return ImportReport("craft", tuple(sources.values()), tuple(deviations), tuple(notes),
                             declared_at=f"{self.top.description.top}:1")
+
+    def binding(self) -> Binding | None:
+        """The CAD binding of the craft when it cuts parts from one STEP source, else None
+        (`Craft.binding`). A piece placed by two `use` entries cuts its source two times, with
+        one binding."""
+        folder = self.top.description.top.parent
+        found: list[Binding] = []
+        for file in dict.fromkeys(file for file, _ in self.copies):
+            for cut in file.steps.values():
+                binding = replace(cut.binding, source=_step_file(cut, folder))
+                if binding not in found:
+                    found.append(binding)
+        return found[0] if len(found) == 1 else None
 
     # The vessel
 
@@ -479,6 +524,12 @@ class _Build:
                 str(top), 1, 1)
             placed_error(error, where)
             raise
+
+
+def _step_file(cut: StepCut, folder: Path) -> SourceFile:
+    """The STEP file of a cut, with its path from `folder` (the folder of the top file)."""
+    return SourceFile(os.path.relpath(cut.source.path, folder), cut.binding.source.sha256,
+                      declared_at=cut.binding.source.declared_at)
 
 
 def _replaced_note(part: str, section: str, row: Replaced) -> str:
