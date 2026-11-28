@@ -84,15 +84,16 @@ from hydrosandbox._site import caller_site
 from hydrosandbox._version import __version__
 from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
-from hydrosandbox.case.result import Fields, PartLoads, Result
-from hydrosandbox.definition.parts import Servo, Shaft
+from hydrosandbox.case.result import Fields, PartLoads, PodLoads, Result
+from hydrosandbox.definition.parts import Pod, Servo, Shaft
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.actuators import Command
+from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
 from hydrosandbox.sim.config import Config
-from hydrosandbox.sim.validity import ChordCheck, captive_line, march_lines
+from hydrosandbox.sim.validity import ChordCheck, DragCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.drag import section_drag
@@ -308,6 +309,17 @@ def force_check_differences(
     return np.linalg.norm(across - free, axis=1) / scale
 
 
+class _ViscousLoads(NamedTuple):
+    """The viscous loads of a run: `part_wrench` (..., parts, 6) (the section drag and the
+    junction drag of each part), `strip_drag` (..., S, 3), `pod_wrench` (..., P, 6) and the
+    health `lines` of the section tables."""
+
+    part_wrench: NDArray[np.float64]
+    strip_drag: NDArray[np.float64]
+    pod_wrench: NDArray[np.float64]
+    lines: tuple[str, ...]
+
+
 def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *,
           engine: Literal["warp", "reference"] = "warp", device: str | None = None) -> Simulator:
     """The simulator of `vessel` with `mesh` and `config` on the engine `engine` (design 19.27,
@@ -404,9 +416,14 @@ class Simulator:
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
         self._build_health = junction_without_core(mesh, config)
         self._strip_tables: StripTables | None = None
+        self._appendages: Appendages | None = None
+        self._drag_check: DragCheck | None = None
         if config.viscous is not None:
             self._strip_tables, notes = strip_tables(vessel, lay, config.viscous)
             self._build_health += notes
+            self._appendages = appendages(vessel, mesh, lay)
+            self._build_health += self._appendages.notes
+            self._drag_check = DragCheck(lay, self._strip_tables)
         self._chord_check = ChordCheck(lay)
         # The limits of a servo bound its angle only: a joint or a flap that another signal of
         # the servo drives (for example `servo.rate`) has no limits to check.
@@ -521,8 +538,10 @@ class Simulator:
             {signal: np.array([value]) for signal, value in angles.items()}, case.declared_at
         )
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
-        lines = self._captive_lines(nu, angles)
-        return self._result(case, self._engine.captive(nu, angles), lines)
+        run = self._engine.captive(nu, angles)
+        viscous = self._viscous_loads(run, nu, angles)
+        lines = self._captive_lines(nu, angles) + (viscous.lines if viscous else ())
+        return self._result(case, run, lines, viscous)
 
     def trim_problem(
         self, *, motion: Motion, ties: Mapping[Control, Control] | None = None
@@ -732,21 +751,83 @@ class Simulator:
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
         lines = march_lines(self._chord_check.steps(nu[:done], angles[:done]))
-        return self._result(case, run, lines)
+        viscous = self._viscous_loads(run, nu[:done], angles[:done])
+        return self._result(case, run, lines + (viscous.lines if viscous else ()), viscous)
 
-    def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...]
-                ) -> Result:
-        """The `Result` of `case` from the values `run` of the engine. The health: the lines
-        of the engine, `lines` of the case, the build lines (`junction_without_core`, the viscous
-        notes), and the line of the test solve of the build (`FP32_LINE`) last."""
+    def _viscous_loads(
+        self, run: EngineRun, nu: NDArray[np.float64],
+        angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
+    ) -> _ViscousLoads | None:
+        """The viscous loads of a run (design 19.36), None with no viscous record: the section
+        drag of each part with the junction drag of the part, the section drag of each strip,
+        the pod drag, and the health lines of the section tables. `nu` (6,) and `angles` for a
+        settled run; `nu` (K, 6) and K mappings for a run in time (the steps that were done)."""
+        viscous = self._config.viscous
+        items, check = self._appendages, self._drag_check
+        if viscous is None or items is None or check is None:
+            return None
+        lay = self._layout
+        settled = run.time_s is None
+        steps = [angles] if isinstance(angles, Mapping) else list(angles)
+        velocity = nu[None] if settled else nu
+        count = len(steps)
+        drag = run.drag
+        if drag is None:  # a march that stopped before its first step
+            wrench = np.zeros((count, len(lay.part_names), 6))
+            strip = np.zeros((count, len(lay.strip_part), 3))
+            lines: tuple[str, ...] = ()
+        else:
+            wrench = np.array(drag.part_wrench, dtype=np.float64).reshape(
+                count, len(lay.part_names), 6
+            )
+            strip = np.array(drag.strip_drag_n, dtype=np.float64).reshape(
+                count, len(lay.strip_part), 3
+            )
+            flap = np.array(
+                [[float(step.get(signal, 0.0)) for signal in lay.flap_signals] for step in steps]
+            ).reshape(count, len(lay.flap_signals))
+            if settled:
+                lines = check.captive_lines(drag, flap[0])
+            else:
+                lines = check.march_lines(check.steps(drag, flap))
+        pods = np.zeros((count, len(items.pods), 6))
+        for k in range(count):
+            joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}
+            loads = appendage_loads(
+                items, lay.frames, velocity[k], joints, viscous, self._config.density_kgm3
+            )
+            for row, junction in enumerate(items.junctions):
+                wrench[k, junction.part_index] += loads.junction_wrench[row]
+            pods[k] = loads.pod_wrench
+        if settled:
+            return _ViscousLoads(wrench[0], strip[0], pods[0], lines)
+        return _ViscousLoads(wrench, strip, pods, lines)
+
+    def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...],
+                viscous: _ViscousLoads | None = None) -> Result:
+        """The `Result` of `case` from the values `run` of the engine and its viscous loads
+        (None with no viscous record). The health: the lines of the engine, `lines` of the
+        case, the build lines (`junction_without_core`, the viscous notes), and the line of the
+        test solve of the build (`FP32_LINE`) last."""
+        total = run.part_wrench.sum(axis=-2)
+        pods = [self._vessel.part(name) for name in self._vessel.part_names()]
+        pods = [part for part in pods if isinstance(part, Pod)]
+        wrench = np.zeros(run.part_wrench.shape[:-2] + (len(pods), 6))
+        parts = self._part_loads(run.part_wrench, run.strip_force_n, viscous)
+        if viscous is not None:
+            wrench = viscous.pod_wrench
+            total = total + viscous.part_wrench.sum(axis=-2) + wrench.sum(axis=-2)
         return Result(
             time_s=run.time_s,
-            total_wrench_body=run.part_wrench.sum(axis=-2),
-            _part_loads=self._part_loads(run.part_wrench, run.strip_force_n),
+            total_wrench_body=total,
+            _part_loads=parts,
             health=run.health + lines + self._build_health + self._engine.health,
             step_time_s=run.step_time_s,
             made_by=self._made_by(case),
             fields=self._fields(run),
+            _pod_loads={pod.name: PodLoads(pod, wrench[..., row, :])
+                        for row, pod in enumerate(pods)},
+            _viscous=viscous is not None,
         )
 
     def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -833,15 +914,23 @@ class Simulator:
             )
 
     def _part_loads(
-        self, wrench: NDArray[np.float64], strip_force: NDArray[np.float64]
+        self, wrench: NDArray[np.float64], strip_force: NDArray[np.float64],
+        viscous: _ViscousLoads | None,
     ) -> dict[str, PartLoads]:
         """`PartLoads` by part name from the part wrenches (..., parts, 6) and the strip forces
-        (..., S, 3)."""
+        (..., S, 3) of the lattice, and the viscous loads (None: zeros)."""
         lay = self._layout
         parts = {part.name: part for part in self._vessel.lifting_parts()}
+        if viscous is None:
+            viscous = _ViscousLoads(np.zeros_like(wrench), np.zeros_like(strip_force),
+                                    np.zeros(wrench.shape[:-2] + (0, 6)), ())
         return {
             name: PartLoads(
-                parts[name], wrench[..., index, :], strip_force[..., lay.strip_part == index, :]
+                parts[name],
+                wrench[..., index, :],
+                strip_force[..., lay.strip_part == index, :],
+                viscous.part_wrench[..., index, :],
+                viscous.strip_drag[..., lay.strip_part == index, :],
             )
             for index, name in enumerate(lay.part_names)
         }

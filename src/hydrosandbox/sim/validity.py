@@ -28,11 +28,13 @@ a small angle (design 19.29).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.handles import Signal
+from hydrosandbox.solver.drag_tables import StripDrag, StripTables, read_strip_drag
 from hydrosandbox.solver.layout import Layout
 
 FLOW_FROM_TRAILING_EDGE = "flow from the trailing edge of {parts}: outside the lattice model"
@@ -121,3 +123,152 @@ def march_lines(steps: Sequence[Sequence[str]]) -> tuple[str, ...]:
                 parts=", ".join(steps[start])))
         start = number
     return tuple(lines)
+
+
+class DragEvent(NamedTuple):
+    """One health event of the section drag at one step: `kind` (`"stall"`, `"reynolds"` or
+    `"flap"`), the part, its strips (the index in the part, in the order of the lattice), the
+    worst `value` and the `limit` that it passes."""
+
+    kind: str
+    part: str
+    strips: tuple[int, ...]
+    value: float
+    limit: float
+
+
+class DragCheck:
+    """The health lines of the section drag (design 19.36, "Health lines").
+
+    A table has a range of the lift coefficient (the incidence sweep), an axis of the Reynolds
+    number and an axis of the flap angle. The drag takes the end value outside each of them
+    (`read_strip_drag`). This check says where that happens, for each part:
+
+    - `"stall"`: the lift coefficient of a strip is outside the range of its table. The lift
+      of the lattice has no stall: the lattice lift goes on, and only the drag is limited.
+    - `"reynolds"`: the Reynolds number of a strip is outside the axis of its table.
+    - `"flap"`: the flap angle of a strip is outside the axis of its table.
+
+    The check is on the host, in fp64, for the two engines. A strip with no onset is not
+    checked.
+    """
+
+    def __init__(self, lay: Layout, tables: StripTables) -> None:
+        self._layout = lay
+        self._tables = tables
+        self._local = np.empty(len(lay.strip_part), dtype=np.int64)
+        for index in range(len(lay.part_names)):
+            rows = np.flatnonzero(lay.strip_part == index)
+            self._local[rows] = np.arange(len(rows))
+
+    def _events(self, drag: StripDrag, flap: NDArray[np.float64]) -> tuple[DragEvent, ...]:
+        """The events of one step: `drag` of the step and the flap angles `flap` (F,) in the
+        order of `Layout.flap_signals`."""
+        lay, tables = self._layout, self._tables
+        strip_flap = np.append(np.asarray(flap, dtype=np.float64), 0.0)[lay.strip_flap]
+        speed = np.asarray(drag.strip_speed_ms)
+        cl = np.asarray(drag.strip_cl)
+        _, low, high, log_re = read_strip_drag(tables, cl, speed, lay.strip_chord_m, strip_flap)
+        moving = speed > 0.0
+        # The two tables of a strip: the axes of a table count where its weight is not zero.
+        weight = np.stack((tables.strip_mix < 1.0, tables.strip_mix > 0.0), axis=1)
+        table = tables.strip_table
+        re_low = np.where(weight, tables.log_re0[table], np.inf).min(axis=1)
+        re_high = np.where(
+            weight, tables.log_re0[table] + tables.dlog_re[table] * (tables.n_re[table] - 1.0),
+            -np.inf).max(axis=1)
+        flap_low = np.where(weight, tables.flap0[table], np.inf).min(axis=1)
+        flap_high = np.where(
+            weight, tables.flap0[table] + tables.dflap[table] * (tables.n_flap[table] - 1.0),
+            -np.inf).max(axis=1)
+        has_flap = lay.strip_flap >= 0
+        # (kind, value, limit, outside); `value - limit` is the excess of each outside strip.
+        tests = (
+            ("stall", cl, np.where(cl > high, high, low), moving & ((cl > high) | (cl < low))),
+            ("reynolds", log_re, np.where(log_re > re_high, re_high, re_low),
+             moving & ((log_re > re_high) | (log_re < re_low))),
+            ("flap", strip_flap, np.where(strip_flap > flap_high, flap_high, flap_low),
+             has_flap & ((strip_flap > flap_high) | (strip_flap < flap_low))),
+        )
+        events: list[DragEvent] = []
+        for index, name in enumerate(lay.part_names):
+            in_part = lay.strip_part == index
+            for kind, value, limit, outside in tests:
+                rows = np.flatnonzero(in_part & outside)
+                if len(rows) == 0:
+                    continue
+                worst = rows[np.argmax(np.abs(value[rows] - limit[rows]))]
+                events.append(DragEvent(
+                    kind, name, tuple(int(n) for n in self._local[rows]),
+                    float(value[worst]), float(limit[worst]),
+                ))
+        return tuple(events)
+
+    @staticmethod
+    def _text(event: DragEvent) -> str:
+        strips = ", ".join(str(n) for n in event.strips)
+        where = f"{event.part}, strip {strips}" if len(event.strips) == 1 else (
+            f"{event.part}, strips {strips}")
+        if event.kind == "stall":
+            return (
+                f"{where}: lift coefficient {event.value:.3g} is outside the range of the "
+                f"section table, limit {event.limit:.3g}; the drag takes its value at the limit; "
+                "the lift of the lattice has no stall"
+            )
+        if event.kind == "reynolds":
+            return (
+                f"{where}: Reynolds number {10.0**event.value:.3g} is outside the axis of the "
+                f"section table, limit {10.0**event.limit:.3g}; the drag takes its value at the "
+                "limit"
+            )
+        return (
+            f"{where}: flap angle {np.rad2deg(event.value):.3g} deg is outside the axis of the "
+            f"section table, limit {np.rad2deg(event.limit):.3g} deg; the drag takes its value "
+            "at the limit"
+        )
+
+    def captive_lines(self, drag: StripDrag, flap: NDArray[np.float64]) -> tuple[str, ...]:
+        """The health lines of a settled case: one for each part and kind of event. `flap` (F,)
+        is the angle of each flap in rad, in the order of `Layout.flap_signals`."""
+        return tuple(self._text(event) for event in self._events(drag, flap))
+
+    def steps(
+        self, drag: StripDrag, flap: NDArray[np.float64]
+    ) -> tuple[tuple[DragEvent, ...], ...]:
+        """The events of each step of a march: `drag` with the axis of the steps first and
+        `flap` (K, F)."""
+        flap = np.asarray(flap, dtype=np.float64).reshape(len(drag.strip_cl), -1)
+        return tuple(
+            self._events(
+                StripDrag(drag.strip_drag_n[k], drag.part_wrench[k], drag.strip_cl[k],
+                          drag.strip_speed_ms[k]),
+                flap[k],
+            )
+            for k in range(len(drag.strip_cl))
+        )
+
+    @staticmethod
+    def march_lines(steps: Sequence[Sequence[DragEvent]]) -> tuple[str, ...]:
+        """The health lines of a march from the events of each step (`steps`): one line
+        `"steps <first> to <last>: ..."` (or `"step <n>: ..."`) for each run of consecutive
+        steps with an event of one kind in one part at the same strips. The line gives the worst
+        value of the run."""
+        # A run: [first step, last step, worst event]; `open_runs` holds the runs that go on.
+        done: list[tuple[int, int, DragEvent]] = []
+        open_runs: dict[tuple[str, str, tuple[int, ...]], tuple[int, int, DragEvent]] = {}
+        for number, events in enumerate(steps):
+            now = {(event.kind, event.part, event.strips): event for event in events}
+            for key in [key for key in open_runs if key not in now]:
+                done.append(open_runs.pop(key))
+            for key, event in now.items():
+                first, _, worst = open_runs.get(key, (number, number, event))
+                if abs(event.value - event.limit) > abs(worst.value - worst.limit):
+                    worst = event
+                open_runs[key] = (first, number, worst)
+        done.extend(open_runs.values())
+        done.sort(key=lambda run: run[0])
+        lines = []
+        for first, last, event in done:
+            said = f"step {first}" if first == last else f"steps {first} to {last}"
+            lines.append(f"{said}: {DragCheck._text(event)}")
+        return tuple(lines)

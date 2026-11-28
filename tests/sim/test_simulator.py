@@ -327,13 +327,13 @@ def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
     out = sim.captive({hs.flight.surge: 6.0})
     names = "front_foil, front_strut, elevator, rudder"
     with pytest.raises(hs.UnknownKeys) as text:
-        out.loads.of("front_foil")  # pyright: ignore[reportArgumentType]  # the text key of this test
+        out.loads.of("front_foil")  # pyright: ignore[reportArgumentType, reportCallIssue]  # the text key of this test
     message = text.value.message
     assert "not the text 'front_foil'" in message and names in message
     assert f"{__file__}:{_line_of('# the text key of this test')}" in message
     assert text.value.data["nearest"] == ["front_foil"]
     with pytest.raises(hs.UnknownKeys, match=f"a Servo, not a lifting part.*{names}"):
-        out.loads.of(vessel.parts.flap_port)  # pyright: ignore[reportArgumentType]
+        out.loads.of(vessel.parts.flap_port)  # pyright: ignore[reportArgumentType, reportCallIssue]
     other = hs.Foil("front_foil", sections=vessel.parts.elevator.sections)
     with pytest.raises(hs.UnknownKeys, match="not the part 'front_foil' of the vessel") as same_name:
         out.loads.of(other)

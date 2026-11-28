@@ -9,13 +9,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import Foil, LiftingPart, Strut
+from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.errors import UnknownKeys, nearest
 
 
@@ -54,36 +54,68 @@ class Fields:
 
 @dataclass(frozen=True, eq=False)
 class PartLoads:
-    """The loads of one part: `part`, the lifting part of the vessel of the simulator;
-    `wrench_body` (6,) settled or (K, 6) in time; `strip_force_n` (strips, 3) or (K, strips, 3),
-    the strips of the part in the order of the lattice."""
+    """The loads of one part: `part`, the lifting part of the vessel of the simulator.
+
+    - `wrench_body` (6,) settled or (K, 6) in time, and `strip_force_n` (strips, 3) or
+      (K, strips, 3): the lattice, with the strips of the part in the order of the lattice.
+    - `viscous_wrench_body` (6,) or (K, 6): the section drag of the part plus the junction drag
+      of the part (design 19.36). `strip_drag_n` (strips, 3) or (K, strips, 3): the section drag
+      of each strip. Both are zero when the configuration has no viscous record.
+    """
 
     part: LiftingPart = field(repr=False)
     wrench_body: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
+    viscous_wrench_body: NDArray[np.float64]
+    strip_drag_n: NDArray[np.float64]
 
     def __post_init__(self) -> None:
-        for name in ("wrench_body", "strip_force_n"):
+        for name in ("wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n"):
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
 
 
+@dataclass(frozen=True, eq=False)
+class PodLoads:
+    """The loads of one pod: `part`, the pod of the vessel of the simulator; `wrench_body` (6,)
+    settled or (K, 6) in time, the pod drag (design 19.36). Zero when the configuration has no
+    viscous record."""
+
+    part: Pod = field(repr=False)
+    wrench_body: NDArray[np.float64]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "wrench_body", _read_only(self.wrench_body, np.float64))
+
+
 class LoadsView:
-    """The loads of the parts of a result, by part."""
+    """The loads of the parts and the pods of a result, by part."""
 
-    def __init__(self, parts: Mapping[str, PartLoads]) -> None:
+    def __init__(self, parts: Mapping[str, PartLoads], pods: Mapping[str, PodLoads] | None = None
+                 ) -> None:
         self._parts = MappingProxyType(dict(parts))
+        self._pods = MappingProxyType(dict(pods or {}))
 
-    def of(self, part: LiftingPart) -> PartLoads:
-        """The loads of `part`, a lifting part object of the vessel of the simulator (for
-        example `vessel.parts.front_foil`). A part equal to it is the same key.
+    @overload
+    def of(self, part: LiftingPart) -> PartLoads: ...
 
-        Raise `UnknownKeys` for another key: a text, a part that is not a lifting part, a part
-        with an unknown name, or a part with the name of a lifting part and another definition.
-        The error gives the nearest name, the names of the lifting parts and the site of the
-        call."""
-        known = list(self._parts)
-        lifting = isinstance(part, Foil | Strut)
-        found = self._parts.get(part.name) if lifting else None
+    @overload
+    def of(self, part: Pod) -> PodLoads: ...
+
+    def of(self, part: LiftingPart | Pod) -> PartLoads | PodLoads:
+        """The loads of `part`, a lifting part or a pod object of the vessel of the simulator
+        (for example `vessel.parts.front_foil`). A part equal to it is the same key.
+
+        Raise `UnknownKeys` for another key: a text, a part that is not a lifting part or a pod,
+        a part with an unknown name, or a part with the name of a known part and another
+        definition. The error gives the nearest name, the names of the lifting parts and of the
+        pods, and the site of the call."""
+        pods = list(self._pods)
+        known = list(self._parts) + pods
+        is_pod = isinstance(part, Pod)
+        lifting = isinstance(part, Foil | Strut) or is_pod
+        found: PartLoads | PodLoads | None = None
+        if lifting:
+            found = self._pods.get(part.name) if is_pod else self._parts.get(part.name)
         if found is not None and found.part == part:
             return found
         site = caller_site()
@@ -102,10 +134,13 @@ class LoadsView:
             shown = f"; did you mean {hint}?" if hint is not None else ""
             reason = f"no loads of the part {key!r}{shown}"
         else:
-            reason = f"{key!r} is a {type(part).__name__}, not a lifting part"
+            reason = f"{key!r} is a {type(part).__name__}, not a lifting part or a pod"
+        listed = ", ".join(self._parts)
+        if pods:
+            listed += f"; the pods are {', '.join(pods)}"
         raise UnknownKeys(
             f"result: loads.of: {reason}. The lifting parts of the vessel of the simulator are "
-            f"{', '.join(known)}; called at {site}",
+            f"{listed}; called at {site}",
             data={"keys": [key], "nearest": [hint], "known": known, "site": site},
         )
 
@@ -115,9 +150,13 @@ class Result:
     """The result of a case.
 
     - `time_s` (K,), or None for a settled result.
-    - `total_wrench_body` (6,) or (K, 6): the sum over the parts.
-    - `_part_loads`: `PartLoads` by part name, in the order of the lifting parts. Private: read
-      them with `loads.of(part)`, the part object is the key.
+    - `total_wrench_body` (6,) or (K, 6): the sum over the parts of the lattice wrench, the
+      viscous wrench of each part and the wrench of each pod.
+    - `_part_loads`, `_pod_loads`: `PartLoads` by part name, in the order of the lifting parts,
+      and `PodLoads` by pod name. Private: read them with `loads.of(part)`, the part object is
+      the key.
+    - `_viscous`: true when the configuration had a viscous record (design 19.36); the document
+      has the keys of the section drag and of the pods only then.
     - `health`: one line for each event of the run.
     - `step_time_s`: the mean wall time of one flow step (on the GPU engine with a device
       synchronisation after each step).
@@ -133,6 +172,8 @@ class Result:
     step_time_s: float
     made_by: Mapping[str, str]
     fields: Fields
+    _pod_loads: Mapping[str, PodLoads] = field(default_factory=dict, repr=False)
+    _viscous: bool = False
 
     def __post_init__(self) -> None:
         if self.time_s is not None:
@@ -141,36 +182,50 @@ class Result:
             self, "total_wrench_body", _read_only(self.total_wrench_body, np.float64)
         )
         object.__setattr__(self, "_part_loads", MappingProxyType(dict(self._part_loads)))
+        object.__setattr__(self, "_pod_loads", MappingProxyType(dict(self._pod_loads)))
         object.__setattr__(self, "health", tuple(self.health))
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
 
     @property
     def loads(self) -> LoadsView:
         """The loads by part: `result.loads.of(part)`."""
-        return LoadsView(self._part_loads)
+        return LoadsView(self._part_loads, self._pod_loads)
 
     def document(self) -> dict[str, Any]:
         """The result as plain data: `type`, `made_by`, `time_s` (a list or None),
         `total_wrench_body`, `parts` (one record for each part: `name`, `wrench_body`,
-        `strip_force_n`), `health` and `step_time_s`. The fields are not in the document.
+        `strip_force_n`), `health` and `step_time_s`. The fields are not in the document. With a
+        viscous record each part also has `viscous_wrench_body` and `strip_drag_n`, and the
+        document has `pods` (one record for each pod: `name`, `wrench_body`); with none, the
+        document has the keys of a result with no viscous record.
 
         `step_time_s` is a wall time, and the identity of a document has no field outside it
         (`hs.identity` reads all fields but `declared_at` and the top-level `format`). So the
         identity of a result document is not reproducible: two runs of one case give two
         identities. Compare the loads, or `made_by`, in its place."""
-        return {
+        parts = []
+        for name, loads in self._part_loads.items():
+            record = {
+                "name": name,
+                "wrench_body": loads.wrench_body.tolist(),
+                "strip_force_n": loads.strip_force_n.tolist(),
+            }
+            if self._viscous:
+                record["viscous_wrench_body"] = loads.viscous_wrench_body.tolist()
+                record["strip_drag_n"] = loads.strip_drag_n.tolist()
+            parts.append(record)
+        document: dict[str, Any] = {
             "type": "Result",
             "made_by": dict(self.made_by),
             "time_s": None if self.time_s is None else self.time_s.tolist(),
             "total_wrench_body": self.total_wrench_body.tolist(),
-            "parts": [
-                {
-                    "name": name,
-                    "wrench_body": loads.wrench_body.tolist(),
-                    "strip_force_n": loads.strip_force_n.tolist(),
-                }
-                for name, loads in self._part_loads.items()
-            ],
-            "health": list(self.health),
-            "step_time_s": self.step_time_s,
+            "parts": parts,
         }
+        if self._viscous:
+            document["pods"] = [
+                {"name": name, "wrench_body": loads.wrench_body.tolist()}
+                for name, loads in self._pod_loads.items()
+            ]
+        document["health"] = list(self.health)
+        document["step_time_s"] = self.step_time_s
+        return document

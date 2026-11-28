@@ -142,7 +142,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class ReferenceParts(body: RigidBody, front_foil: Foil, front_strut: Strut, elevator: Foil, rudder: Strut, flap_port: Servo, flap_stbd: Servo, rake: Servo, yaw: Servo, motor: Shaft, prop: Propeller)`
-- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields)`
+- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False)`
   - `property loads: LoadsView`
   - `def document(self) -> dict[str, Any]`
 - `class RigidBody(name: str, mass_kg: float, cg_m: Vec3, inertia_cg_kgm2: Mat3, declared_at: str = <factory>)`

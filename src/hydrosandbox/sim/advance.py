@@ -557,8 +557,13 @@ class Outputs:
     def loads(self) -> LoadsView:
         """The loads of the flow step by part: `out.loads.of(part)`."""
         step = self._made("loads")
+        # A flow step has no viscous loads yet: the section drag is on the captive and prescribed
+        # results only (design 19.36, Task 7); the viscous fields are zero.
         return LoadsView({
-            part.name: PartLoads(part, step.part_wrench[index], step.strip_force_n[strips])
+            part.name: PartLoads(
+                part, step.part_wrench[index], step.strip_force_n[strips], np.zeros(6),
+                np.zeros((len(step.strip_force_n[strips]), 3)),
+            )
             for index, (part, strips) in enumerate(
                 zip(step.table.lifting, step.table.strips, strict=True)
             )
