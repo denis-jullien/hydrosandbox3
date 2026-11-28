@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from hydrosandbox import store
+from hydrosandbox.errors import HsError
 from hydrosandbox.store import ON_DISK, Store, file_hash, key_of
 
 
@@ -60,12 +60,18 @@ def test_default_on_disk_is_the_module_constant(tmp_path):
     s.put("scene", "k", _arrays(), {})
     assert not (tmp_path / "scene").exists()
     assert Store(tmp_path, on_disk=()).get("reference", "k") is None
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    Store(empty, on_disk=()).put("reference", "k", _arrays(), {})
+    assert list(empty.iterdir()) == []
 
 
-def test_a_store_with_no_folder_keeps_memory_only(tmp_path):
+def test_a_store_with_no_folder_keeps_memory_only(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     s = Store()
     s.put("reference", "k", _arrays(), {})
     assert s.get("reference", "k") is not None
+    assert list(tmp_path.rglob("*")) == []
 
 
 @pytest.mark.parametrize("victim", ["k.npz", "k.json"])
@@ -122,5 +128,80 @@ def test_file_hash_is_the_sha256_of_the_bytes(tmp_path):
     assert file_hash(p) == hashlib.sha256(b"hello").hexdigest()
 
 
-def test_the_module_has_no_writable_container():
-    assert isinstance(store.ON_DISK, tuple)
+@pytest.mark.parametrize("key", ["a/b", "../../esc", "..", "", "a.b", "a b"])
+def test_a_bad_key_raises_and_writes_nothing_outside(tmp_path, key):
+    folder = tmp_path / "store"
+    s = Store(folder)
+    with pytest.raises(HsError):
+        s.put("reference", key, _arrays(), {})
+    with pytest.raises(HsError):
+        s.get("reference", key)
+    assert list(tmp_path.rglob("*.npz")) == [] and list(tmp_path.rglob("*.json")) == []
+    assert Store().get("x", "k") is None
+    with pytest.raises(HsError):
+        Store().put("x", key, _arrays(), {})
+
+
+@pytest.mark.parametrize("kind", ["Reference", "a/b", "", "..", "a1"])
+def test_a_bad_kind_raises(tmp_path, kind):
+    s = Store(tmp_path, on_disk=(kind,))
+    with pytest.raises(HsError):
+        s.put(kind, "k", _arrays(), {})
+    with pytest.raises(HsError):
+        s.get(kind, "k")
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_a_record_is_plain_json_data_and_copies_are_separate(tmp_path):
+    s = Store()
+    rec = {"n": (1, 2), "m": {"a": [1.5]}, "l": [[1]]}
+    s.put("reference", "k", _arrays(), rec)
+    rec["l"][0].append(2)
+    first = s.get("reference", "k")
+    assert first is not None and first.record["l"] == [[1]]
+    first.record["m"]["a"].append(9.0)
+    second = s.get("reference", "k")
+    assert second is not None and second.record["m"] == {"a": [1.5]}
+
+
+def test_memory_and_disk_give_equal_records(tmp_path):
+    rec = {"n": (1, 2), "m": {"a": [1.5]}, 3: "x"}
+    memory = Store(tmp_path).put("reference", "k", _arrays(), rec)
+    assert dict(memory.record) == {"n": [1, 2], "m": {"a": [1.5]}, "3": "x"}
+    disk = Store(tmp_path).get("reference", "k")
+    assert disk is not None and dict(disk.record) == dict(memory.record)
+    cached = Store().put("reference", "k", _arrays(), rec)
+    assert dict(cached.record) == dict(memory.record)
+
+
+def test_a_record_that_is_not_json_raises_and_leaves_no_file(tmp_path):
+    with pytest.raises(HsError) as info:
+        Store(tmp_path).put("reference", "k", _arrays(), {"s": {1, 2}})
+    assert info.value.data["key"] == "k"
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_an_array_of_dtype_object_is_refused(tmp_path):
+    bad = np.array([{"a": 1}, None], dtype=object)
+    with pytest.raises(HsError):
+        key_of(bad)
+    with pytest.raises(HsError):
+        Store(tmp_path).put("reference", "k", {"o": bad}, {})
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_key_of_refuses_a_key_of_a_map_that_is_not_text_and_equates_tuple_and_list():
+    with pytest.raises(HsError):
+        key_of({1: "x"})
+    assert key_of({"a": (1, 2)}) == key_of({"a": [1, 2]})
+
+
+def test_a_result_read_from_disk_stays_in_memory(tmp_path, monkeypatch):
+    Store(tmp_path).put("reference", "k", _arrays(), {})
+    s = Store(tmp_path)
+    calls = []
+    real = np.load
+    monkeypatch.setattr(np, "load", lambda *a, **k: calls.append(1) or real(*a, **k))
+    assert s.get("reference", "k") is not None
+    assert s.get("reference", "k") is not None
+    assert len(calls) == 1

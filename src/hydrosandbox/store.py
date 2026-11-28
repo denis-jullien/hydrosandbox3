@@ -6,9 +6,11 @@ in memory. A kind in `on_disk` is also written to `<folder>/<kind>/<key>.npz` an
 This module does no physics.
 """
 
+import copy
 import hashlib
 import json
 import os
+import re
 import tempfile
 import zipfile
 from collections.abc import Collection, Mapping
@@ -19,10 +21,32 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.errors import HsError
+
 ON_DISK = ("reference", "gomboc_distance", "step_cut")
 """The kinds that a `Store` with a folder writes to disk when `on_disk` is not given."""
 
 _BLOCK = 1 << 20
+_KIND = re.compile(r"[a-z_]+")
+_KEY = re.compile(r"[0-9a-zA-Z_-]+")
+
+
+def _check_name(kind: str, key: str) -> None:
+    """A kind holds `a-z` and `_`. A key holds digits, letters, `_` and `-`. So a name is never
+    a path out of the folder."""
+    if not isinstance(kind, str) or _KIND.fullmatch(kind) is None:
+        raise HsError(f"a kind may hold only the letters a to z and _; got {kind!r}",
+                      data={"kind": kind, "key": key})
+    if not isinstance(key, str) or _KEY.fullmatch(key) is None:
+        raise HsError(f"a key may hold only digits, letters, _ and -; got {key!r}",
+                      data={"kind": kind, "key": key})
+
+
+def _check_arrays(kind: str, key: str, arrays: Mapping[str, NDArray[Any]]) -> None:
+    for name, array in arrays.items():
+        if np.asarray(array).dtype.hasobject:
+            raise HsError(f"the array {name!r} has dtype object; a kept array must be numeric",
+                          data={"kind": kind, "key": key, "array": name})
 
 
 def _canonical(part: object) -> Any:
@@ -40,10 +64,17 @@ def _canonical(part: object) -> Any:
     if isinstance(part, (bytes, bytearray)):
         return {"bytes": hashlib.sha256(bytes(part)).hexdigest()}
     if isinstance(part, np.ndarray):
+        if part.dtype.hasobject:
+            raise HsError("key_of: an array of dtype object has no canonical form",
+                          data={"dtype": str(part.dtype)})
         flat = np.ascontiguousarray(part)
         return {"array": [str(flat.dtype), list(flat.shape),
                           hashlib.sha256(flat.tobytes()).hexdigest()]}
     if isinstance(part, Mapping):
+        for k in part:
+            if not isinstance(k, str):
+                raise HsError(f"key_of: a key of a map must be text; got {k!r}",
+                              data={"key": repr(k)})
         return {"map": {str(k): _canonical(v) for k, v in part.items()}}
     if isinstance(part, (list, tuple)):
         return {"list": [_canonical(v) for v in part]}
@@ -54,7 +85,9 @@ def key_of(*parts: object) -> str:
     """16 hex digits that name the parts. Equal parts give the same key on each run.
 
     A part is a document (dict, list, str, number), `bytes`, a `Path` (its text) or a numpy
-    array (its dtype, shape and bytes). The order of the keys of a dict does not count.
+    array (its dtype, shape and bytes). The order of the keys of a dict does not count. A key of a
+    dict must be text. A tuple and a list with equal items give the same key. An array of dtype
+    object is refused.
     """
     text = json.dumps([_canonical(p) for p in parts], sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
@@ -104,19 +137,23 @@ class Store:
     def __init__(self, folder: Path | None = None, on_disk: Collection[str] | None = None) -> None:
         self._folder = folder
         self._on_disk = frozenset(ON_DISK if on_disk is None else on_disk)
-        self._memory: dict[tuple[str, str], Kept] = {}
+        self._memory: dict[tuple[str, str], Kept] = {}  # the record in it is plain JSON data
 
     def _paths(self, kind: str, key: str) -> tuple[Path, Path] | None:
+        _check_name(kind, key)
         if self._folder is None or kind not in self._on_disk:
             return None
         base = self._folder / kind
         return base / f"{key}.npz", base / f"{key}.json"
 
     def get(self, kind: str, key: str) -> Kept | None:
-        """The kept result, or `None`. A broken or missing file on disk gives `None`."""
+        """The kept result, or `None`. A broken or missing file on disk gives `None`. A result read
+        from disk stays in memory, so the files are read one time. The record is a new copy at each
+        call: a change of it does not change the kept result."""
+        _check_name(kind, key)
         kept = self._memory.get((kind, key))
         if kept is not None:
-            return kept
+            return Kept(kept.arrays, copy.deepcopy(kept.record))
         paths = self._paths(kind, key)
         if paths is None:
             return None
@@ -131,12 +168,23 @@ class Store:
             return None
         kept = Kept(arrays, record)
         self._memory[(kind, key)] = kept
-        return kept
+        return Kept(kept.arrays, copy.deepcopy(kept.record))
 
     def put(self, kind: str, key: str, arrays: Mapping[str, NDArray[Any]],
             record: Mapping[str, Any]) -> Kept:
-        """Keep a copy of the arrays and the record; write them if the kind is on disk."""
-        kept = Kept(_frozen(arrays), dict(record))
+        """Keep a copy of the arrays and the record; write them if the kind is on disk.
+
+        A record is JSON data: a tuple comes back as a list and a key of a map as text. A record
+        that is not JSON, or an array of dtype object, raises `HsError` and nothing is written.
+        """
+        _check_name(kind, key)
+        _check_arrays(kind, key, arrays)
+        try:
+            plain = json.loads(json.dumps(record))
+        except (TypeError, ValueError) as error:
+            raise HsError(f"the record is not JSON data: {error}",
+                          data={"kind": kind, "key": key}) from error
+        kept = Kept(_frozen(arrays), plain)
         paths = self._paths(kind, key)
         if paths is not None:
             paths[0].parent.mkdir(parents=True, exist_ok=True)
@@ -144,4 +192,4 @@ class Store:
             _write(paths[1], lambda out: out.write(
                 json.dumps(kept.record, sort_keys=True).encode("utf-8")))
         self._memory[(kind, key)] = kept
-        return kept
+        return Kept(kept.arrays, copy.deepcopy(kept.record))
