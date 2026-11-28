@@ -11,8 +11,12 @@ kind `stations_gomboc`: a column `element` and one of `t`, `at_y_m`, `at_z_m`.
   file: body axes; a piece: the axes of the piece), found by bisection
   (`GombocSurface.t_of`). A coordinate that the path reaches at two places is an error.
 - The axes of a `.foil` file are those of its format (`leading_edge_body` turns them). The
-  `axes` of the source gives only where the origin of the file is, `{origin_m: [x, y, z]}`, in
-  the axes of the file that declares the source; the default is the origin.
+  source has no `axes` key (ruling V19): its `at_m` (three numbers, formulas or a point) is the
+  place of the origin of the `.foil` file in the axes of the file that declares the source, as
+  the `at_m` of a frame or of a placed piece; the default is the origin.
+- `from: {source, incidence_deg}` (or `incidence_rad`; ruling V18) turns each station nose up
+  about its quarter-chord point, and the source surface with it, as `GombocSurface`. It is not
+  a replaced cell.
 - The rows go in the order of the span. They can use several elements; where two elements
   meet, the station is listed one time. The span coordinate of the rows (y or z, the one that
   changes more from the first row to the last) changes in one direction. The lateral
@@ -95,6 +99,7 @@ from hydrosandbox.importers.gomboc import (
     GombocSection,
     GombocSurface,
     leading_edge_body,
+    piece_name,
     surface_deviation,
 )
 from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
@@ -127,7 +132,8 @@ starboard is +y)."""
 @dataclass(frozen=True, eq=False)
 class GombocSource:
     """A `.foil` source of a file: its key under `sources`, the file as read, its full path, and
-    the place of the origin of the file in the axes of the file that declares the source."""
+    the place of the origin of the file in the axes of the file that declares the source (its
+    `at_m`)."""
 
     name: str
     foil: GombocFoil
@@ -174,9 +180,15 @@ class GombocPart:
 
 
 def sections_of_gomboc(source: GombocSource, table: Table, values: Values, *, name: str,
-                       is_symmetric: bool, airfoils: dict[str, Airfoil]) -> GombocPart:
+                       is_symmetric: bool, airfoils: dict[str, Airfoil],
+                       incidence_rad: float = 0.0) -> GombocPart:
     """The stations of the part `name` from its `.foil` source and its table (module
     docstring), in the order of the rows, in the axes of the file that holds the part.
+
+    `incidence_rad` (the `incidence_deg` or `incidence_rad` of `from`) turns each station, nose
+    up, about its quarter-chord point, and the source surface of the distance with it
+    (`GombocSurface.incidence_rad`, as `vessels/minipoc/define.py` turns the front foil). It is
+    not a replaced cell: the twist of the source is the incidence.
 
     `values` read the number cells. `airfoils` keeps one `Airfoil` for each section of the
     craft. A formula error raises `InvalidCraft`; an error of the geometry raises the error of
@@ -241,8 +253,10 @@ def sections_of_gomboc(source: GombocSource, table: Table, values: Values, *, na
     shapes = {k: _section_at(source.foil, pieces[piece_of[k]].element, float(t[k]), table,
                              k + 1, column) for k in range(count) if k not in given}
     section = _one_section(name, shapes, table) if shapes else first
-    surface = GombocSurface(name, tuple(pieces), axis, section, descending=descending)
+    surface = GombocSurface(name, tuple(pieces), axis, section, incidence_rad,
+                            descending=descending)
     cut = _cut(surface, piece_of, t)
+    span = np.array(cut.le_m[:, axis])  # of the source, turned by the incidence
 
     # The replaced cells.
     twist_column = next((c for c in TWIST if c in table.columns), None)
@@ -291,7 +305,7 @@ def sections_of_gomboc(source: GombocSource, table: Table, values: Values, *, na
     measured = surface
     if is_symmetric:
         try:
-            every = symmetric(sections)
+            every = symmetric(sections, column)
         except InvalidGeometry as error:
             row = error.data["row"]
             assert isinstance(row, int)
@@ -299,8 +313,8 @@ def sections_of_gomboc(source: GombocSource, table: Table, values: Values, *, na
         outer = slice(1, None) if len(every) == 2 * count - 1 else slice(None)  # a centre row
         span = np.concatenate([-span[outer][::-1], span])
         changed = np.concatenate([changed[outer][::-1], changed])
-        mirrored = tuple(piece.mirrored() for piece in reversed(pieces))
-        measured = GombocSurface(name, (*mirrored, *pieces), 1, section)
+        mirrored = tuple(piece.mirrored() for piece in pieces)  # as define.py orders them
+        measured = GombocSurface(name, (*mirrored, *pieces), 1, section, incidence_rad)
     kept = ~(changed[:-1] | changed[1:])
     return GombocPart(source, every, count, replaced, measured, span, kept,
                       _reference(source, measured, table, replaced, is_symmetric))
@@ -384,15 +398,17 @@ def _source_airfoil(source: GombocSource, section: GombocSection,
 def _reference(source: GombocSource, surface: GombocSurface, table: Table,
                replaced: tuple[Replaced, ...], is_symmetric: bool) -> str:
     """The text of the row of the import report."""
-    names = ", ".join(dict.fromkeys(_piece_name(p) for p in surface.pieces))
+    names = ", ".join(dict.fromkeys(piece_name(p) for p in surface.pieces))
     left = (f" The rows with a replaced cell ({', '.join(str(r.row) for r in replaced)} of "
             f"{table.path.name}) are a choice of the user: the segments next to them are left "
             "out.") if replaced else ""
     half = ", and its mirror about y = 0 for the symmetric foil" if is_symmetric else ""
+    turn = (f", turned {math.degrees(surface.incidence_rad):g} degrees nose up about the "
+            "quarter chord (incidence of `from`)") if surface.incidence_rad else ""
     return (
         f"Gomboc .foil file {source.path.name} (source {source.name}), elements {names}, "
         f"section {surface.section.name}, read by hydrosandbox.importers.gomboc and placed at "
-        f"the origin_m of the source{half}. Coverage: the source points at {STATION_FACTOR} x "
+        f"the at_m of the source{half}{turn}. Coverage: the source points at {STATION_FACTOR} x "
         f"(number of sections) stations between the two end sections of the part, at the "
         f"points of the section shape, to loft(part) with no eta. On surface: the loft points "
         f"at the mid station of each segment, to the source points at the same span coordinate "
@@ -400,13 +416,6 @@ def _reference(source: GombocSource, surface: GombocSurface, table: Table,
         "placed by the same file as the part: this row measures the reader and the stations, "
         "not the placement."
     )
-
-
-def _piece_name(piece: GombocPiece) -> str:
-    element = piece.element
-    if piece.mirror_y:
-        return element.reflected_name or f"{element.name} (mirrored)"
-    return element.name
 
 
 # STEP sources

@@ -11,7 +11,7 @@ values:
 sources:
   aft:                              # the origin of the file: XRud, YRud, ZRud of positions.json
     file: ../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil
-    axes: {origin_m: [0.084641 - x_ref_lcb_m, 0.381541, z_datum_m - 0.066301]}
+    at_m: [0.084641 - x_ref_lcb_m, 0.381541, z_datum_m - 0.066301]
 
 body:
   mass_kg: 71.1

@@ -82,6 +82,7 @@ __all__ = [
     "clamped_bspline",
     "leading_edge_body",
     "loft_chord_parameter",
+    "piece_name",
     "read_foil",
     "shape_at",
     "surface_deviation",
@@ -906,6 +907,8 @@ class GombocSurface:
                 f"no element at the span coordinate(s) {missing}",
                 caller_site(),
                 surface=self.name,
+                element=[piece_name(piece) for piece in self.pieces],
+                value=missing[0],
                 values=missing,
             )
         return GombocCut(le, chord, twist, lateral)
@@ -959,7 +962,7 @@ class GombocSurface:
 
     def _refused(self, problem: str, piece: GombocPiece, value: float) -> InvalidDefinition:
         return refused(f"Gomboc surface {self.name!r}", problem, caller_site(),
-                       surface=self.name, element=_element_name(piece), value=value,
+                       surface=self.name, element=piece_name(piece), value=value,
                        axis="xyz"[self.axis])
 
     def _check_joints(self, paths: tuple[_Path, ...], hits: NDArray[np.bool_],
@@ -971,7 +974,7 @@ class GombocSurface:
             on = [k for k in range(len(self.pieces)) if hits[k, j]]
             if all(paths[k].at_end(value) for k in on):
                 continue
-            names = " and ".join(repr(_element_name(self.pieces[k])) for k in on)
+            names = " and ".join(repr(piece_name(self.pieces[k])) for k in on)
             raise self._refused(
                 f"the span coordinate {'xyz'[self.axis]} = {value:g} m is reached at two places: "
                 f"on the elements {names}, away from their joint. The pieces overlap: place them "
@@ -990,20 +993,20 @@ class GombocSurface:
             value = float(values[np.flatnonzero(count == 0)[0]])
             raise self._refused(
                 f"the span coordinate {word} = {value:g} m is not reached by the path of the "
-                f"element {_element_name(piece)!r} (it goes from {path.s[0]:g} to {path.s[-1]:g} "
+                f"element {piece_name(piece)!r} (it goes from {path.s[0]:g} to {path.s[-1]:g} "
                 "m)", piece, value)
         if path.flat:
             value = float(values[0])
             raise self._refused(
                 f"the span coordinate {word} = {value:g} m is reached at two places of the path "
-                f"of the element {_element_name(piece)!r}: its {word} does not change along its "
+                f"of the element {piece_name(piece)!r}: its {word} does not change along its "
                 f"span. Give the station by its t", piece, value)
         if (count > 1).any():
             value = float(values[np.flatnonzero(count > 1)[0]])
             turns = ", ".join(f"{path.t[a]:.3g}" for a, _ in path.runs[1:])
             raise self._refused(
                 f"the span coordinate {word} = {value:g} m is reached at two places of the path "
-                f"of the element {_element_name(piece)!r}: the path turns back (near t = "
+                f"of the element {piece_name(piece)!r}: the path turns back (near t = "
                 f"{turns}). Give the station by its t, or by the coordinate of another axis",
                 piece, value)
         t = np.zeros(values.size)
@@ -1018,7 +1021,7 @@ class GombocSurface:
             j = int(np.argmax(residual))
             raise self._refused(
                 f"the span coordinate {word} = {values[j]:g} m is not reached by the path of the "
-                f"element {_element_name(piece)!r}: the bisection ends {residual[j]:.3g} m from "
+                f"element {piece_name(piece)!r}: the bisection ends {residual[j]:.3g} m from "
                 "it", piece, float(values[j]))
         return t
 
@@ -1058,12 +1061,12 @@ class GombocSurface:
         return edge, np.array(stations.chord_m), twist, tangent
 
 
-def _element_name(piece: GombocPiece) -> str:
-    """The name of the element of a piece; for a mirrored piece, the name of the reflection
-    when the file gives one."""
+def piece_name(piece: GombocPiece) -> str:
+    """The name of the element of a piece. For a mirrored piece: the name of the reflection
+    when the file gives one, else `<element> (mirrored)`."""
     element = piece.element
-    if piece.mirror_y and element.reflected_name is not None:
-        return element.reflected_name
+    if piece.mirror_y:
+        return element.reflected_name or f"{element.name} (mirrored)"
     return element.name
 
 

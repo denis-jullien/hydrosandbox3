@@ -476,10 +476,10 @@ class _Build:
                                      "measured (hs.cad.deviation measures a foil or a strut), "
                                      "and no gate judges a pod.")
                 if written in file.curves:
-                    _, residuals, table = file.curves[written]
-                    sources.setdefault(table.resolve(), SourceFile(
-                        os.path.relpath(table.resolve(), folder),
-                        hashlib.sha256(table.read_bytes()).hexdigest(),
+                    _, residuals, curve_file = file.curves[written]
+                    sources.setdefault(curve_file.resolve(), SourceFile(
+                        os.path.relpath(curve_file.resolve(), folder),
+                        hashlib.sha256(curve_file.read_bytes()).hexdigest(),
                         declared_at=file.site(("parts", written, "curve"))))
                     notes.append(_curve_note(final, file.tables[written], residuals))
         if not sources:

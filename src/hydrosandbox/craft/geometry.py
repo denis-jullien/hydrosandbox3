@@ -119,25 +119,29 @@ def sections_of_table(table: Table, values: Values, folder: Path, *,
     return tuple(sections)
 
 
-def symmetric(sections: Sequence[Section]) -> tuple[Section, ...]:
+def symmetric(sections: Sequence[Section], column: str = "le_y_m") -> tuple[Section, ...]:
     """The stations of a whole symmetric foil from the stations of its starboard half.
 
     The rows as written give `y >= 0`, from the centre plane outward. The reflected stations
     (`y -> -y`, the same chord, twist and airfoil) come first, in the reverse order. A first row
     at `y = 0` is the centre station, one time. A row with `y < 0`, or a row that does not go
-    outward, raises `InvalidGeometry` with `row` (from 1) in its data.
+    outward, raises `InvalidGeometry` with `row` (from 1) in its data. `column` is the column
+    of the table that places a station (`le_y_m` for typed stations; `t`, `at_y_m` or `at_z_m`
+    for a `.foil` source): the message names it.
     """
+    what = "le_y_m is" if column == "le_y_m" else (
+        f"the station (placed by the column `{column}`) has y =")
     previous = -math.inf
     for row, section in enumerate(sections, start=1):
         y = section.le_m[1]
         if y < 0.0:
             raise InvalidGeometry(
-                f"row {row}: le_y_m is {y:g}. A symmetric foil gives its stations with y >= 0, "
+                f"row {row}: {what} {y:g}. A symmetric foil gives its stations with y >= 0, "
                 "from the centre plane outward; the loader makes the port half. Delete the rows "
                 "with y < 0.", data={"kind": "Symmetric", "row": row})
         if not y > previous:
             raise InvalidGeometry(
-                f"row {row}: le_y_m is {y:g}, and the row before has {previous:g}. The rows of "
+                f"row {row}: {what} {y:g}, and the row before has {previous:g}. The rows of "
                 "a symmetric foil go outward, from the centre plane to the tip: give each row "
                 "a larger y than the row before.", data={"kind": "Symmetric", "row": row})
         previous = y

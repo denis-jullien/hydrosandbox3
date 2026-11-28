@@ -225,13 +225,12 @@ class FileScope:
     # Sources
 
     def source(self, name: str) -> GombocSource:
-        """The `.foil` source `name` of the file, read one time. Its origin is in the axes of
-        the file (the default is the origin)."""
+        """The `.foil` source `name` of the file, read one time. `at_m` is the place of the
+        origin of the `.foil` file in the axes of this file (the default is the origin)."""
         if name not in self.sources:
             spec, path = self.data["sources"][name], ("sources", name)
-            axes = spec.get("axes", {})
-            origin = self.vec3(axes["origin_m"], (*path, "axes", "origin_m")) if (
-                "origin_m" in axes) else (0.0, 0.0, 0.0)
+            origin = self.position(spec["at_m"], (*path, "at_m")) if "at_m" in spec else (
+                0.0, 0.0, 0.0)
             file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
             with self.at((*path, "file")):
                 foil = read_foil(file)
@@ -286,9 +285,16 @@ class FileScope:
         distance to the source, after the check of its upper side."""
         spec, path = self.parts[name], ("parts", name)
         source = self.source(spec["from"]["source"])
+        given = spec["from"]
+        incidence = 0.0
+        if "incidence_rad" in given:
+            incidence = self.number(given["incidence_rad"], (*path, "from", "incidence_rad"))
+        elif "incidence_deg" in given:
+            incidence = math.radians(self.number(given["incidence_deg"],
+                                                 (*path, "from", "incidence_deg")))
         made = sections_of_gomboc(source, self.tables[name], self.values, name=name,
                                   is_symmetric=bool(spec.get("symmetric", False)),
-                                  airfoils=self.airfoils)
+                                  airfoils=self.airfoils, incidence_rad=incidence)
         kind = Foil if spec["kind"] == "foil" else Strut
         with self.at(path):
             built = kind(name, made.sections, declared_at=self.site(path))

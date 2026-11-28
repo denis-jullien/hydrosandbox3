@@ -30,11 +30,13 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+import numpy as np
+
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Table, read_table
 from hydrosandbox.craft.formula import FormulaError, Values, names_of
 from hydrosandbox.craft.keys import NAME, POINT, STEP, check, check_table, table_kind
 from hydrosandbox.errors import HsError, InvalidCraft
-from hydrosandbox.importers.gomboc import read_foil
+from hydrosandbox.importers.gomboc import GombocFoil, read_foil
 
 __all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "entry", "file_errors",
            "formula_entry", "named", "parse_point", "placed", "placed_in_table",
@@ -199,14 +201,14 @@ def file_errors(description: Description, values: Values, *, piece: bool = False
     lifting = tuple(name for name, part in named(description.data, "parts").items()
                     if isinstance(part, dict) and part.get("kind") in LIFTING)
     tables: dict[str, Table] = {}
-    elements: dict[str, list[str] | None] = {}
+    elements: dict[str, GombocFoil | None] = {}
     for name, (table, kind) in _tables(description, errors).items():
         tables[name] = table
         errors += check_table(table, kind)
         errors += _cell_errors(table, kind, values, lifting)
         if kind == "stations_gomboc":
-            names = _elements(description, name, elements, errors)
-            errors += _element_errors(table, names) if names is not None else []
+            foil = _elements(description, name, elements, errors)
+            errors += _element_errors(table, foil) if foil is not None else []
     return tables, errors
 
 
@@ -422,10 +424,10 @@ def _place_errors(table: Table, row: int, values: Values) -> list[dict[str, Any]
                        "last.")]
 
 
-def _elements(description: Description, part: str, read: dict[str, list[str] | None],
-              errors: list[dict[str, Any]]) -> list[str] | None:
-    """The element names of the `.foil` source of a part (`read` keeps them for each source),
-    or None when the file cannot be read: its error goes to `errors` one time."""
+def _elements(description: Description, part: str, read: dict[str, GombocFoil | None],
+              errors: list[dict[str, Any]]) -> GombocFoil | None:
+    """The `.foil` file of the source of a part (`read` keeps it for each source), or None
+    when the file cannot be read: its error goes to `errors` one time."""
     source = description.data["parts"][part]["from"]["source"]
     if source not in read:
         path = ("sources", source, "file")
@@ -439,19 +441,34 @@ def _elements(description: Description, part: str, read: dict[str, list[str] | N
                                 "name."))
         else:
             try:
-                read[source] = list(read_foil(file).names())
+                read[source] = read_foil(file)
             except HsError as error:
                 errors.append(entry(description, "Source", path, f"the source file {given!r} "
                                     f"cannot be read: {error.message}"))
     return read[source]
 
 
-def _element_errors(table: Table, names: list[str]) -> list[dict[str, Any]]:
-    """An `element` cell that is not a name of the file, with the nearest name."""
+def _element_errors(table: Table, foil: GombocFoil) -> list[dict[str, Any]]:
+    """An `element` cell that is not a name of the file, with the nearest name; the first row
+    that names an element with a twist law (the cut of this version takes none)."""
+    names = list(foil.names())
     errors: list[dict[str, Any]] = []
+    twisted: set[str] = set()
     for row in range(1, len(table.rows) + 1):
         text = table.rows[row - 1]["element"].strip()
-        if not text or text in names:
+        found = foil.find(text) if text else None
+        if found is not None:
+            element = found[0]
+            if np.any(element.twist.control != 0.0) and element.name not in twisted:
+                twisted.add(element.name)
+                errors.append(cell_entry(
+                    table, row, "element", "TwistLaw", f"the element `{text}` has a twist law "
+                    "(its Twist is not 0 along its span). The cut of this version takes "
+                    "elements with no twist law. Make the twist law 0 in the source file and "
+                    "give the twist in a `twist_deg` column of this table, or as "
+                    "`incidence_deg` of `from` for one turn of the whole part."))
+            continue
+        if not text:
             continue
         close = difflib.get_close_matches(text, names, n=1)
         hint = f" Did you mean `{close[0]}`?" if close else ""

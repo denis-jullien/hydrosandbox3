@@ -131,8 +131,8 @@ _AXES_KEYS = MappingProxyType({
     "starboard": Key("choice", "The axis of the source that points to starboard.", True,
                      choices=AXIS_WORDS),
     "down": Key("choice", "The axis of the source that points down.", True, choices=AXIS_WORDS),
-    "origin_m": Key("vec3", "Where the origin of the source is, in the axes of this file.",
-                    True),
+    "origin_m": Key("vec3", "The point of the source, in its own axes and in metres, that is "
+                    "the origin of the axes of this file (as hs.cad.AxesMap.origin).", True),
 })
 _IN_AXES = Fields({
     "in": _ref("axes", "The name of the axes map of the position.", True),
@@ -158,10 +158,11 @@ KEYS = Fields({
     "sources": Key("named", "Files of other tools: a Gomboc .foil file or a STEP file.",
                    item=Key("map", "A source file.", fields=Fields({
                        "file": Key("path", "The path of the source file.", True),
-                       "axes": Key("axes", "A STEP file: the name of an axes map or the map. "
-                                   "A .foil file: only {origin_m: [x, y, z]}.",
+                       "axes": Key("axes", "A STEP file: the name of an axes map or the map.",
                                    fields=Fields({k: Key(v.kind, v.doc, choices=v.choices)
                                                   for k, v in _AXES_KEYS.items()})),
+                       "at_m": _pos("A .foil file: the place of the origin of the file, in the "
+                                    "axes of this file. The default is the origin."),
                        "unit": Key("choice", "The length unit of a STEP file.",
                                    choices=("mm", "m", "inch")),
                    }))),
@@ -213,6 +214,9 @@ KEYS = Fields({
                              "volume_m3": _num("Its volume.", True, low=0, open_low=True),
                              "faces": Key("integer", "Its number of faces.", True, low=0),
                          })),
+            "incidence": Key("number", "A .foil source: one turn of each station about its "
+                             "quarter-chord point, nose up, and of the source surface. The "
+                             "default is 0.", angle=True),
         })),
         "symmetric": Key("bool", "A foil through the centre plane: the table gives y >= 0."),
         "upper": Key("choice", "The upper side of the part. The rows must give this side.",
@@ -624,14 +628,15 @@ class _Walk:
                 if "unit" in source:
                     self.add("UnknownKey", (*path, "unit"), "a .foil file has the unit of its "
                              "format: delete `unit`.")
-                if isinstance(axes, str):
-                    self.add("WrongKind", (*path, "axes"), "a .foil file has the axes of its "
-                             "format: write only its origin, axes: {origin_m: [x, y, z]}.")
-                for key in axes if isinstance(axes, dict) else ():
-                    if key != "origin_m" and key in _AXES_KEYS:
-                        self.add("UnknownKey", (*path, "axes", key), "a .foil file has the "
-                                 f"axes of its format: delete `{key}`, keep only `origin_m`.")
+                if axes is not None:
+                    self.add("UnknownKey", (*path, "axes"), "a .foil file has the axes of its "
+                             "format: delete `axes`. A .foil source takes `at_m: [x, y, z]`, "
+                             "the place of the origin of the file in the axes of this file.")
             elif suffix in STEP:
+                if "at_m" in source:
+                    self.add("UnknownKey", (*path, "at_m"), "a STEP source takes `axes` (an "
+                             "axes map: the axis words and origin_m), not `at_m`. `at_m` is for "
+                             "a .foil source.")
                 for key in ("unit", "axes"):
                     if key not in source:
                         self.add("MissingKey", path, f"a STEP file needs `{key}`.")
@@ -671,6 +676,11 @@ class _Walk:
                 for key in ("lateral", "upper") if kind != "pod" else ():
                     if key not in part:
                         self.add("MissingKey", path, f"a part cut from a solid needs `{key}`.")
+                for key in ("incidence_deg", "incidence_rad"):
+                    if key in origin:
+                        self.add("UnknownKey", (*path, "from", key), f"`{key}` is for a part "
+                                 "from a .foil source: the solid gives the stations as they "
+                                 "are. Delete it, or turn the solid in the source file.")
                 if "stations" not in part:
                     self.add("MissingKey", path, f"a {kind} cut from a solid needs `stations`: "
                              "the table of its stations (one column station_m).")

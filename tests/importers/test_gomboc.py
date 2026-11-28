@@ -476,8 +476,9 @@ def test_cut_at_t_equals_cut_at_the_span_coordinate_of_that_t(foils):
         strut.cut_at_t(0, [1.5])
     with pytest.raises(InvalidDefinition, match="piece 1"):
         strut.cut_at_t(1, [0.5])
-    with pytest.raises(InvalidDefinition, match="no element at the span coordinate"):
+    with pytest.raises(InvalidDefinition, match="no element at the span coordinate") as caught:
         strut.cut([10.0])
+    assert caught.value.data["element"] == ["StrutStbd"] and caught.value.data["value"] == 10.0
 
 
 def test_mid_distance_is_zero_on_a_prism_and_not_zero_on_a_tapered_segment(foils):

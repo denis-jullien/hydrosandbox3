@@ -343,6 +343,7 @@ the source.
 - `def clamped_bspline(control: ArrayLike, breaks: ArrayLike, t: ArrayLike, degree: int = 3) -> NDArray[np.float64]`
 - `def leading_edge_body(stations: GombocStations, origin_m: Vec3, mirror_y: bool = False) -> NDArray[np.float64]`
 - `def loft_chord_parameter(around: int = 40) -> NDArray[np.float64]`
+- `def piece_name(piece: GombocPiece) -> str`
 - `def read_foil(path: str | Path) -> GombocFoil`
 - `def shape_at(xy: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
 - `def surface_deviation(part: Foil | Strut, surface: GombocSurface, *, part_id: str, reference: str, values: ArrayLike | None = None, kept: ArrayLike | None = None) -> PartDeviation`

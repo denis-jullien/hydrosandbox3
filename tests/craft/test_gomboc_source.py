@@ -59,7 +59,7 @@ def _craft(folder: Path, text: str, **tables: str) -> Path:
 
 
 def _source(name: str = "aft", file: Path = AFT, origin: str | None = None) -> str:
-    axes = f", axes: {{origin_m: {origin}}}" if origin is not None else ""
+    axes = f", at_m: {origin}" if origin is not None else ""
     return f"sources:\n  {name}: {{file: {file}{axes}}}\n"
 
 
@@ -300,6 +300,10 @@ def test_a_replaced_station_is_listed_and_left_out_of_the_distance(tmp_path):
                             source.sections_of["AftElevatorStbd"][2])
     whole = surface_deviation(part_b, surface, part_id=db.part_id, reference="all segments")
     assert whole.on_surface_max_m > 3 * db.on_surface_max_m
+    # The rule: the two segments next to row 3 are left out, the two others are measured.
+    rule = surface_deviation(part_b, surface, part_id=db.part_id, reference="rule",
+                             kept=[True, False, False, True])
+    assert dataclasses.replace(rule, reference=db.reference) == db
     # The note: the part, the row, what was replaced, the distance of the leading edge, the
     # change of chord and twist.
     (note,) = b.import_report.notes
@@ -377,8 +381,8 @@ def test_a_gomboc_part_in_a_mirrored_piece_is_the_pair_of_define_py(tmp_path, th
                          (line.split(",") for line in table[1:])]
     (tmp_path / "elevator.stations.csv").write_text("\n".join(rows) + "\n")
     (tmp_path / "aft.yaml").write_text(
-        HEAD + f"sources:\n  aft: {{file: {AFT}, axes: {{origin_m: [-0.765359, 0.0, "
-        "0.068699]}}\nparts:\n  elevator:\n    kind: foil\n    from: {source: aft}\n"
+        HEAD + f"sources:\n  aft: {{file: {AFT}, at_m: [-0.765359, 0.0, "
+        "0.068699]}\nparts:\n  elevator:\n    kind: foil\n    from: {source: aft}\n"
         "    stations: elevator.stations.csv\n")
     top = tmp_path / "craft.yaml"
     top.write_text(HEAD + BODY + "use:\n  aft:\n    file: aft.yaml\n    at_m: [0.0, 0.381541, "
@@ -554,3 +558,91 @@ def test_the_section_of_a_station_is_the_section_of_the_law(tmp_path):
                  wing="element,t,section\nAftElevatorStbd,0.0,\nAftElevatorStbd,0.5,naca:0012\n")
     wing = hs.craft.load(top).vessel.parts.wing
     assert wing.sections[0].airfoil.name == "ElevatorTipSec"
+
+
+
+FRONT_FOIL = DATA / "minipoc_front_foil" / "front_foil.yaml"
+
+
+def test_the_front_foil_of_the_files_is_the_front_foil_of_define_py(theirs):
+    # `incidence_deg: 2` turns each station about its quarter chord and the source surface
+    # with it. The part of define.py has two flaps that the files of this test do not give:
+    # the sections and the distance to the source are compared, not the flaps.
+    craft = hs.craft.load(FRONT_FOIL)
+    ours, other = craft.vessel.parts.front_foil, theirs.parts.front_foil
+    assert len(ours.sections) == len(other.sections) == 5
+    for a, b in zip(ours.sections, other.sections, strict=True):
+        assert np.allclose(a.le_m, b.le_m, rtol=0, atol=1e-12)
+        assert a.chord_m == pytest.approx(b.chord_m, abs=1e-12)
+        assert a.twist_rad == pytest.approx(b.twist_rad, abs=1e-12)
+        assert a.twist_rad == pytest.approx(math.radians(2.0), abs=1e-15)
+        assert a.airfoil == b.airfoil
+    report = craft.import_report
+    assert report is not None and report.notes == ()  # the incidence is no replaced cell
+    found = report.of(ours)
+    project = hs.Project.load(PROJECT)
+    assert project.import_report is not None
+    stored = project.import_report.of(project.vessel.parts.front_foil)
+    assert found is not None and stored is not None
+    for field in ("on_surface_max_m", "coverage_max_m", "mean_m", "p95_m", "uncovered_max_m",
+                  "points"):
+        assert getattr(found, field) == pytest.approx(getattr(stored, field), rel=0, abs=1e-12)
+    assert "turned 2 degrees nose up" in found.reference
+    assert source_position(ours, found).passed
+
+
+def test_an_incidence_turns_the_stations_about_the_quarter_chord(tmp_path):
+    rows = "element,t\nAftElevatorStbd,0.0\nAftElevatorStbd,0.5\nAftElevatorStbd,1.0\n"
+    flat = hs.craft.load(_craft(tmp_path, HEAD + BODY + _source() + _part(), wing=rows))
+    turned = hs.craft.load(_craft(
+        tmp_path, HEAD + BODY + _source() + _part().replace(
+            "from: {source: aft}", "from: {source: aft, incidence_rad: 0.05}"), wing=rows))
+    a, b = flat.vessel.parts.wing, turned.vessel.parts.wing
+    c = np.array([-math.cos(0.05), 0.0, math.sin(0.05)])
+    for s, u in zip(a.sections, b.sections, strict=True):
+        quarter = np.array(s.le_m) + 0.25 * s.chord_m * np.array([-1.0, 0.0, 0.0])
+        assert np.allclose(u.le_m, quarter - 0.25 * u.chord_m * c, atol=1e-15)
+        assert u.twist_rad == 0.05 and u.chord_m == s.chord_m
+    assert turned.import_report is not None and turned.import_report.deviations
+
+
+def test_an_element_with_a_twist_law_is_refused_at_its_cell(tmp_path):
+    data = json.loads(AFT.read_text())
+    (element,) = [e for e in data["Elements"] if e["Name"] == "AftElevatorStbd"]
+    element["Twist"]["B"] = [0.0, 0.01, 0.02, 0.03]
+    twisted = tmp_path / "twisted.foil"
+    twisted.write_text(json.dumps(data))
+    rows = ("element,t\nAftElevatorPort,1.0\nAftElevatorPort,0.0\nAftElevatorStbd,0.5\n"
+            "AftElevatorStbd,1.0\n")
+    top = _craft(tmp_path, HEAD + BODY + _source(file=twisted) + _part(), wing=rows)
+    with pytest.raises(InvalidCraft, match="twist law") as error:
+        hs.craft.load(top)
+    (entry,) = _errors(error)
+    assert (entry["kind"], entry["file"], entry["line"], entry["row"], entry["column_name"]) == (
+        "TwistLaw", str(tmp_path / "wing.stations.csv"), 2, 1, "element")
+    assert "twist_deg" in str(entry["message"]) and "incidence_deg" in str(entry["message"])
+
+
+def test_a_symmetric_gomboc_foil_from_the_tip_names_its_column(tmp_path):
+    rows = "element,t\nAftElevatorStbd,1.0\nAftElevatorStbd,0.0\n"
+    top = _craft(tmp_path, HEAD + BODY + _source() + _part(extra="    symmetric: true\n"),
+                 wing=rows)
+    with pytest.raises(hs.InvalidGeometry, match="outward") as error:
+        hs.craft.load(top)
+    assert "placed by the column `t`" in error.value.message
+    assert "le_y_m" not in error.value.message
+    assert (error.value.data["row"], error.value.data["column_name"]) == (2, "t")
+
+
+def test_the_place_of_a_foil_source_can_be_a_point(tmp_path):
+    # `at_m` of a .foil source is a position of the file: three numbers, formulas or a point.
+    text = (HEAD + BODY + "sources:\n  aft: {file: " + str(AFT) + ", at_m: fin.last.le}\n"
+            + "parts:\n  fin:\n    kind: strut\n    stations: fin.stations.csv\n"
+            + _part().removeprefix("parts:\n"))
+    fin = ("le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section\n0.1,0.5,0.0,0.1,0,naca:0012\n"
+           "0.1,0.5,0.3,0.1,0,naca:0012\n")
+    moved = hs.craft.load(_craft(tmp_path, text, wing=ROWS_T, fin=fin)).vessel.parts.wing
+    at_zero = hs.craft.load(_craft(tmp_path, HEAD + BODY + _source() + _part(), wing=ROWS_T)
+                            ).vessel.parts.wing
+    assert np.allclose(_edges(moved) - _edges(at_zero), np.tile([0.1, 0.5, 0.3], (4, 1)),
+                       atol=1e-12)

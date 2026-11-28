@@ -58,7 +58,7 @@ values:
 axes:
   poc_sim: {forward: +x, starboard: -y, down: -z, origin_m: [6.495, 0.0, 1.72875]}
 sources:
-  aft: {file: sources/aft_260706.foil, axes: {origin_m: [0.0, 0.0, 0.0]}}
+  aft: {file: sources/aft_260706.foil, at_m: [0.0, 0.0, 0.0]}
   kite: {file: sources/kitefoil.step, axes: poc_sim, unit: mm}
 body:
   mass_kg: mass_kg
@@ -459,16 +459,61 @@ def test_the_axes_of_sources(tmp_path):
     head = BASE.split("parts:")[0]
     text = head + """\
 sources:
-  aft: {file: aft.foil, axes: {forward: +x, origin_m: [0, 0, 0]}}
-  kite: {file: kite.STEP, unit: inch, axes: {forward: +x, starboard: +y, origin_m: [0, 0, 0]}}
+  aft: {file: aft.foil, axes: {origin_m: [0, 0, 0]}}
+  front: {file: front.foil, at_m: [1, 0, 0.2]}
+  kite: {file: kite.STEP, unit: inch, axes: {forward: +x, starboard: +y, origin_m: [0, 0, 0]},
+         at_m: [0, 0, 0]}
   cad: {file: kite.stp, unit: m, axes: nope}
 """
     errors = _check(tmp_path, text)
     found = sorted((e["kind"], tuple(e["path"])) for e in errors)
     assert found == [
         ("MissingKey", ("sources", "kite", "axes")),         # down
-        ("UnknownKey", ("sources", "aft", "axes", "forward")),
+        ("UnknownKey", ("sources", "aft", "axes")),          # a .foil source takes at_m
+        ("UnknownKey", ("sources", "kite", "at_m")),         # a STEP source takes axes
         ("UnknownName", ("sources", "cad", "axes")),
+    ]
+    messages = {tuple(e["path"]): e["message"] for e in errors}
+    assert "takes `at_m" in messages[("sources", "aft", "axes")]
+    assert "takes `axes`" in messages[("sources", "kite", "at_m")]
+
+
+def test_an_incidence_is_for_a_part_from_a_foil_source(tmp_path):
+    head = BASE.split("parts:")[0]
+    text = head + """\
+sources:
+  aft: {file: aft.foil}
+  kite: {file: kite.step, unit: mm, axes: {forward: +x, starboard: +y, down: +z,
+                                         origin_m: [0, 0, 0]}}
+parts:
+  both:
+    kind: foil
+    from: {source: aft, incidence_deg: 2, incidence_rad: 0.03}
+    stations: both.stations.csv
+  turned:
+    kind: foil
+    from: {source: aft, incidence_rad: 0.03}
+    stations: turned.stations.csv
+  cut:
+    kind: foil
+    from:
+      source: kite
+      incidence_deg: 2
+      solid: {bbox_min_m: [0, -1, 0], bbox_max_m: [1, 1, 0.1], volume_m3: 0.01, faces: 12}
+    stations: cut.stations.csv
+    lateral: +y
+    upper: up
+  typed:
+    kind: foil
+    incidence_deg: 2
+    stations: typed.stations.csv
+"""
+    errors = _check(tmp_path, text)
+    found = sorted((e["kind"], tuple(e["path"])) for e in errors)
+    assert found == [
+        ("Unit", ("parts", "both", "from")),                  # one of the two keys
+        ("UnknownKey", ("parts", "cut", "from", "incidence_deg")),  # not on a solid
+        ("UnknownKey", ("parts", "typed", "incidence_deg")),  # not on a typed part
     ]
 
 
