@@ -38,8 +38,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import pairwise
+from typing import cast
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import (
     check_angle,
@@ -403,6 +405,54 @@ class OpenWater:
                 value=wake,
             )
         _set(self, "wake_fraction", wake)
+
+    @classmethod
+    def fit(
+        cls, j: ArrayLike, kt: ArrayLike, kq: ArrayLike, *, wake_fraction: float = 0.0
+    ) -> tuple[OpenWater, tuple[float, float]]:
+        """The record of an open-water curve given as points, and the residuals of the fit.
+
+        `K_T(J)` and `K_Q(J)` are cubics in `J` (`lewandowski2004`), fitted to all the points by
+        least squares (`numpy.polyfit`, degree 3). `j`, `kt` and `kq` are 1-D, of one length,
+        with 4 points or more, finite. `j_range` is the range of `j`. The residual of a curve is
+        the largest distance between the cubic and the points, divided by the largest absolute
+        value of the points: `(residual_kt, residual_kq)`.
+        """
+        site, owner = caller_site(), "OpenWater.fit"
+        columns: list[NDArray[np.float64]] = []
+        for label, values in (("j", j), ("kt", kt), ("kq", kq)):
+            array = np.asarray(values, dtype=np.float64)
+            if array.ndim != 1 or array.size < 4 or not np.isfinite(array).all():
+                raise refused(
+                    owner,
+                    f"{label} of shape {array.shape} must be 1-D, finite, with 4 or more points",
+                    site,
+                    field=label,
+                )
+            columns.append(array)
+        x, kt_points, kq_points = columns
+        if not x.size == kt_points.size == kq_points.size:
+            raise refused(
+                owner,
+                f"j, kt and kq have {x.size}, {kt_points.size} and {kq_points.size} points; "
+                "give one length",
+                site,
+                field="kq",
+            )
+        kt_fit = np.polyfit(x, kt_points, 3)[::-1]
+        kq_fit = np.polyfit(x, kq_points, 3)[::-1]
+        record = cls(
+            kt=cast(tuple[float, float, float, float], tuple(float(c) for c in kt_fit)),
+            kq=cast(tuple[float, float, float, float], tuple(float(c) for c in kq_fit)),
+            j_range=(float(x.min()), float(x.max())),
+            wake_fraction=wake_fraction,
+            declared_at=site,
+        )
+        residuals = tuple(
+            float(np.abs(np.polyval(coefficients[::-1], x) - points).max() / np.abs(points).max())
+            for coefficients, points in ((record.kt, kt_points), (record.kq, kq_points))
+        )
+        return record, (residuals[0], residuals[1])
 
 
 @dataclass(frozen=True)

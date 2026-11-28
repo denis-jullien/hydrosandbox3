@@ -122,6 +122,7 @@ the source.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class OpenWater(kt: tuple[float, float, float, float], kq: tuple[float, float, float, float], j_range: tuple[float, float], wake_fraction: float = 0.0, declared_at: str = <factory>)`
+  - `classmethod fit(j: ArrayLike, kt: ArrayLike, kq: ArrayLike, *, wake_fraction: float = 0.0) -> tuple[OpenWater, tuple[float, float]]`
 - `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
@@ -312,16 +313,29 @@ the source.
 
 ## `hydrosandbox.importers.gomboc`
 
+- `class GombocCut(le_m: NDArray[np.float64], chord_m: NDArray[np.float64], twist_rad: NDArray[np.float64], lateral: NDArray[np.float64])`
+  - `def points(self, xy: ArrayLike) -> NDArray[np.float64]`
 - `class GombocElement(name: str, reflected_name: str | None, rondure: GombocSpline, chord: GombocSpline, sweep: GombocSpline, twist: GombocSpline, section_id: GombocSpline)`
   - `def station(self, t: ArrayLike) -> GombocStations`
 - `class GombocFoil(name: str, elements: tuple[GombocElement, ...], sections_of: Mapping[str, tuple[GombocSection, ...]], source: SourceFile)`
   - `def element(self, name: str) -> GombocElement`
+- `class GombocPiece(element: GombocElement, origin_m: Vec3, mirror_y: bool = False)`
+  - `def mirrored(self) -> GombocPiece`
 - `class GombocSection(name: str, hinge_xy: tuple[float, float] | None, shapes: tuple[GombocShape, ...])`
   - `def base(self) -> Airfoil`
+  - `def base_xy(self) -> NDArray[np.float64]`
 - `class GombocShape(morph_deg: float, xy: Points)`
 - `class GombocSpline(breaks: NDArray[np.float64], control: NDArray[np.float64])`
   - `def at(self, t: ArrayLike) -> NDArray[np.float64]`
 - `class GombocStations(t: NDArray[np.float64], quarter_chord_yz: NDArray[np.float64], chord_m: NDArray[np.float64], sweep_m: NDArray[np.float64], twist_rad: NDArray[np.float64], section_id: NDArray[np.int64])`
+- `class GombocSurface(name: str, pieces: tuple[GombocPiece, ...], axis: int, section: GombocSection, incidence_rad: float = 0.0)`
+  - `def mirrored(self, name: str) -> GombocSurface`
+  - `def range_m(self) -> tuple[float, float]`
+  - `def cut(self, values: Sequence[float] | NDArray[np.float64]) -> GombocCut`
+  - `def cut_at_t(self, piece: int, t: ArrayLike) -> GombocCut`
+  - `def mid_distance(self, values: Sequence[float] | NDArray[np.float64]) -> NDArray[np.float64]`
 - `def clamped_bspline(control: ArrayLike, breaks: ArrayLike, t: ArrayLike, degree: int = 3) -> NDArray[np.float64]`
 - `def leading_edge_body(stations: GombocStations, origin_m: Vec3, mirror_y: bool = False) -> NDArray[np.float64]`
+- `def loft_chord_parameter(around: int = 40) -> NDArray[np.float64]`
 - `def read_foil(path: str | Path) -> GombocFoil`
+- `def shape_at(xy: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`

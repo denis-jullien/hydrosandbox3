@@ -10,16 +10,13 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.importers.gomboc import loft_chord_parameter, shape_at
 from hydrosandbox.mesh.gates import step_ratios
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.stations import mean_surface, station_frames, surface_loops
 from vessels.minipoc.define import (
     TABLES,
-    _cut,
-    _loft_s,
     _read_files,
-    _shape_at,
-    _shape_xy,
     _sources,
     import_report,
     mesh_plan,
@@ -293,11 +290,11 @@ def test_mean_and_p95_of_a_deviation_are_over_the_on_surface_distances(saved, ve
     part = vessel.parts.front_foil
     surface = _sources(_read_files()).front_foil
     eta = station_eta(part)
-    s = _loft_s()
+    s = loft_chord_parameter()
     upper, lower = surface_loops(part, 0.5 * (eta[:-1] + eta[1:]), s)
-    shape_upper, shape_lower = _shape_at(_shape_xy(surface.section), s)
+    shape_upper, shape_lower = shape_at(surface.section.base_xy(), s)
     values = np.array([section.le_m[1] for section in part.sections])
-    mid = _cut(surface, 0.5 * (values[:-1] + values[1:]))
+    mid = surface.cut(0.5 * (values[:-1] + values[1:]))
     on_surface = np.concatenate([
         np.linalg.norm(upper - mid.points(shape_upper), axis=-1).ravel(),
         np.linalg.norm(lower - mid.points(shape_lower), axis=-1).ravel(),

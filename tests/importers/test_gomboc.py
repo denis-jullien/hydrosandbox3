@@ -385,3 +385,136 @@ def test_a_path_with_no_file_is_refused_with_the_path(tmp_path):
         read_foil(missing)
     assert error.value.data["path"] == str(missing)
     assert "test_gomboc.py" in str(error.value.data["site"])
+
+
+# The cut of placed elements (moved from vessels/minipoc/define.py, task 7 of the vessel-file
+# plan).
+
+from hydrosandbox.importers.gomboc import GombocCut, GombocPiece, GombocSurface
+
+POSITIONS = json.loads((ASSETS / "positions.json").read_text())
+X_DATUM = POSITIONS["xRefLCB"]  # body x = Gomboc x - xRefLCB, as vessels/minipoc/define.py
+Z_DATUM = 0.135  # body z = 0.135 - Gomboc z, as vessels/minipoc/define.py
+AFT_ORIGIN = (POSITIONS["XRud"] - X_DATUM, POSITIONS["YRud"], Z_DATUM - POSITIONS["ZRud"])
+FRONT_ORIGIN = (POSITIONS["xFoil"] - X_DATUM, -0.372, Z_DATUM - POSITIONS["zFoil"])
+"""The y of the front origin is typed: define.py has -0.3719999999999999 (the centre line of
+WingIBStbd moved to y = 0); -0.372 moves the sections by 1e-16 m only."""
+
+
+def _elevator(foils):
+    aft = foils[AFT.name]
+    element = aft.element("AftElevatorStbd")
+    section = aft.sections_of["AftElevatorStbd"][0]
+    pieces = (GombocPiece(element, AFT_ORIGIN, True), GombocPiece(element, AFT_ORIGIN))
+    return GombocSurface("elevator_stbd", pieces, 1, section)
+
+
+def _front_foil(foils):
+    front = foils[FRONT.name]
+    inboard, outboard = front.element("WingIBStbd"), front.element("WingOBStbd")
+    stbd = (GombocPiece(inboard, FRONT_ORIGIN), GombocPiece(outboard, FRONT_ORIGIN))
+    pieces = tuple(piece.mirrored() for piece in stbd) + stbd
+    section = front.sections_of["WingIBStbd"][0]
+    return GombocSurface("front_foil", pieces, 1, section, incidence_rad=math.radians(2.0))
+
+
+def test_a_surface_cut_gives_the_leading_edge_chord_and_twist(foils):
+    # A guard of the code move: the values are typed from the vessel that
+    # `vessels/minipoc/define.py` gives at commit 2beb7ca (vessels/minipoc/project/vessel.json),
+    # elevator_stbd sections 0, 6 and 10 (the port tip, a mid station and the leg) and
+    # front_foil section 0 (the port tip, 2 degrees of incidence about the quarter chord).
+    elevator = _elevator(foils)
+    assert elevator.range_m() == pytest.approx((0.237341, 0.525741), abs=1e-12)
+    cut = elevator.cut([0.237341, 0.309441, 0.381541])
+    assert isinstance(cut, GombocCut)
+    assert cut.le_m == pytest.approx(np.array([
+        [-0.763898, 0.237341, 0.414099],
+        [-0.7333464068299462, 0.309441, 0.414099],
+        [-0.715217, 0.381541, 0.414099],
+    ]), abs=1e-12)
+    assert cut.chord_m == pytest.approx([0.020638, 0.05118959317005373, 0.069319], abs=1e-12)
+    assert cut.twist_rad.tolist() == [0.0, 0.0, 0.0]
+    assert cut.lateral == pytest.approx(np.tile([0.0, 1.0, 0.0], (3, 1)), abs=1e-9)
+
+    front = _front_foil(foils)
+    tip = front.cut([-0.532])
+    assert tip.le_m[0] == pytest.approx([0.09817386300773584, -0.532, 0.42346551233235075],
+                                        abs=1e-12)
+    assert tip.chord_m[0] == pytest.approx(0.10596, abs=1e-12)
+    assert tip.twist_rad[0] == pytest.approx(0.03490658503988659, abs=1e-15)
+
+    # The rule of `points`: leading edge + chord (x c + y u), c turned by the twist about the
+    # lateral direction m (right hand), u = c x m. At the front tip m = +y: c = (-cos, 0, sin)
+    # and u = (-sin, 0, -cos) (the upper side is up, -z).
+    a = math.radians(2.0)
+    points = tip.points(np.array([[1.0, 0.0], [0.0, 1.0]]))
+    le = tip.le_m[0]
+    assert points[0, 0] == pytest.approx(le + 0.10596 * np.array([-math.cos(a), 0, math.sin(a)]))
+    assert points[0, 1] == pytest.approx(le + 0.10596 * np.array([-math.sin(a), 0, -math.cos(a)]))
+
+
+def test_cut_at_t_equals_cut_at_the_span_coordinate_of_that_t(foils):
+    front = foils[FRONT.name]
+    strut = GombocSurface(
+        "strut", (GombocPiece(front.element("StrutStbd"), FRONT_ORIGIN),), 2,
+        front.sections_of["StrutStbd"][0],
+    )
+    t = np.array([0.0, 0.1, 0.37, 0.8, 1.0])
+    for surface in (_elevator(foils), _front_foil(foils), strut):
+        for index, piece in enumerate(surface.pieces):
+            span = leading_edge_body(piece.element.station(t), piece.origin_m, piece.mirror_y)
+            at_t = surface.cut_at_t(index, t)
+            # The joint of two pieces goes to the first piece: compare inside each piece.
+            inside = slice(1, -1) if index else slice(None)
+            by_value = surface.cut(span[inside, surface.axis])
+            assert by_value.le_m == pytest.approx(at_t.le_m[inside], abs=1e-12)
+            assert by_value.chord_m == pytest.approx(at_t.chord_m[inside], abs=1e-12)
+            assert by_value.twist_rad == pytest.approx(at_t.twist_rad[inside], abs=1e-15)
+            assert by_value.lateral == pytest.approx(at_t.lateral[inside], abs=1e-9)
+            assert at_t.twist_rad.tolist() == [surface.incidence_rad] * t.size
+    with pytest.raises(InvalidDefinition, match="outside"):
+        strut.cut_at_t(0, [1.5])
+    with pytest.raises(InvalidDefinition, match="piece 1"):
+        strut.cut_at_t(1, [0.5])
+    with pytest.raises(InvalidDefinition, match="no element at the span coordinate"):
+        strut.cut([10.0])
+
+
+def test_mid_distance_is_zero_on_a_prism_and_not_zero_on_a_tapered_segment(foils):
+    # The front foil is a prism over each element (one chord, one twist, a straight leading
+    # edge): the mean of two sections is the section at the middle. The elevator chord changes
+    # along the span: the mean of the two tips is not the section at the middle.
+    front = _front_foil(foils)
+    assert front.mid_distance(np.array([0.0, 0.2])) == pytest.approx([0.0], abs=1e-9)
+    elevator = _elevator(foils)
+    gap = elevator.mid_distance(np.array([0.237341, 0.381541, 0.525741]))
+    assert gap.shape == (2,) and gap[0] == pytest.approx(gap[1], abs=1e-12) and gap[0] > 1e-3
+
+
+def test_mirrored_surface_and_piece(foils):
+    elevator = _elevator(foils)
+    port = elevator.mirrored("elevator_port")
+    assert port.name == "elevator_port" and port.axis == 1
+    assert [p.mirror_y for p in port.pieces] == [False, True]
+    assert port.pieces[0].origin_m == (AFT_ORIGIN[0], -AFT_ORIGIN[1], AFT_ORIGIN[2])
+    assert port.range_m() == pytest.approx((-0.525741, -0.237341), abs=1e-12)
+    a, b = elevator.cut([0.3]), port.cut([-0.3])
+    assert b.le_m[0] == pytest.approx(a.le_m[0] * np.array([1.0, -1.0, 1.0]), abs=1e-12)
+    assert b.chord_m == pytest.approx(a.chord_m, abs=1e-12)
+    for axis in (0, 1.0, True):
+        with pytest.raises(InvalidDefinition, match="axis"):
+            GombocSurface("bad", elevator.pieces, axis, elevator.section)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(InvalidDefinition, match="no piece"):
+        GombocSurface("bad", (), 1, elevator.section)
+
+
+def test_a_file_with_an_empty_name_takes_the_name_of_the_file(tmp_path):
+    data = _aft()
+    data["Name"] = ""
+    path = tmp_path / "aft_260706.foil"
+    path.write_text(json.dumps(data))
+    assert read_foil(path).name == "aft_260706"
+    data["Name"] = None
+    path.write_text(json.dumps(data))
+    with pytest.raises(InvalidDefinition, match="Name"):
+        read_foil(path)

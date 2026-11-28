@@ -79,7 +79,6 @@ import json
 import math
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
@@ -90,9 +89,13 @@ import hydrosandbox as hs
 from hydrosandbox.importers.gomboc import (
     GombocElement,
     GombocFoil,
+    GombocPiece,
     GombocSection,
+    GombocSurface,
     leading_edge_body,
+    loft_chord_parameter,
     read_foil,
+    shape_at,
 )
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.plan import station_eta
@@ -115,7 +118,6 @@ CURVES_FILE = "minipoc_propeller_cfd_curves.csv"  # physical.py:98-99
 SOURCE_FILES = (FRONT_FILE, AFT_FILE, ARTICULATION_FILE, POSITIONS_FILE, CURVES_FILE)
 
 DEG = math.pi / 180.0
-X_AXIS = np.array([1.0, 0.0, 0.0])
 
 # Numbers of the old plant (physical.py), each with its line.
 GOMBOC_Z_DATUM_M = 0.135  # physical.py:25, the CAD z datum of the body origin
@@ -169,9 +171,6 @@ STATION_FACTOR = 5
 LOFT_AROUND = 40
 """The points in a loop of `loft(part)`: its default."""
 
-_SOLVE_STEPS = 80
-"""Bisection steps to find the span parameter t of a span coordinate: 2^-80 of [0, 1]."""
-
 
 class MiniPocParts(NamedTuple):
     """The parts of the MiniPOC. Lifting parts: the front foil, two front struts, two rudders and
@@ -201,181 +200,32 @@ class MiniPocParts(NamedTuple):
     radar_stbd: hs.HeightRadar
 
 
-# Source surfaces: the `.foil` elements as the old plant places them
+# Sections of the source surfaces
 
 
-class _Piece(NamedTuple):
-    """One `.foil` element on the craft: the body position of the origin of its file, and the
-    mirror in y, made before the move (as `place` of the old reader)."""
-
-    element: GombocElement
-    origin_m: hs.Vec3
-    mirror_y: bool
-
-    def mirrored(self) -> _Piece:
-        """The same element mirrored about the plane y = 0 of the body."""
-        x, y, z = self.origin_m
-        return _Piece(self.element, (x, -y, z), not self.mirror_y)
-
-
-@dataclass(frozen=True)
-class _Surface:
-    """A lifting surface of the source: the placed elements that make it, one section shape,
-    and the turn of each section about its quarter chord (the front foil incidence).
-
-    `axis` is the body axis of the span coordinate: 1 (y) for a foil, listed port to starboard,
-    and 2 (z) for a strut, listed top to foot. The span coordinate increases along the part.
-    """
-
-    name: str
-    pieces: tuple[_Piece, ...]
-    axis: int
-    section: GombocSection
-    incidence_rad: float = 0.0
-
-    def mirrored(self, name: str) -> _Surface:
-        """This surface mirrored about the plane y = 0 of the body."""
-        pieces = tuple(piece.mirrored() for piece in self.pieces)
-        return _Surface(name, pieces, self.axis, self.section, self.incidence_rad)
-
-    def range_m(self) -> tuple[float, float]:
-        """The smallest and the largest span coordinate of the surface."""
-        ends = [
-            float(v)
-            for piece in self.pieces
-            for v in _span(piece, np.array([0.0, 1.0]))[:, self.axis]
-        ]
-        return min(ends), max(ends)
-
-
-@dataclass(frozen=True)
-class _Cut:
-    """Sections of a source surface at n span coordinates: leading edge (n, 3), chord (n,),
-    twist (n,) and lateral direction (n, 3), body axes."""
-
-    le_m: NDArray[np.float64]
-    chord_m: NDArray[np.float64]
-    twist_rad: NDArray[np.float64]
-    lateral: NDArray[np.float64]
-
-    def points(self, xy: NDArray[np.float64]) -> NDArray[np.float64]:
-        """The points (n, k, 3) of the shape `xy` (k, 2), unit chord, at each section: leading
-        edge + chord (x c + y u), with c the chord direction turned by the twist (right-hand
-        about the lateral direction m) and u = c x m the upper side."""
-        cos, sin = np.cos(self.twist_rad)[:, None], np.sin(self.twist_rad)[:, None]
-        c = -X_AXIS * cos + np.cross(self.lateral, -X_AXIS) * sin
-        u = np.cross(c, self.lateral)
-        shape = xy[None, :, 0, None] * c[:, None, :] + xy[None, :, 1, None] * u[:, None, :]
-        return self.le_m[:, None, :] + self.chord_m[:, None, None] * shape
-
-
-def _span(piece: _Piece, t: NDArray[np.float64]) -> NDArray[np.float64]:
-    """The leading edge of `piece` at each t (no incidence), body axes (n, 3)."""
-    return leading_edge_body(piece.element.station(t), piece.origin_m, piece.mirror_y)
-
-
-def _solve_t(piece: _Piece, axis: int, values: NDArray[np.float64]) -> NDArray[np.float64]:
-    """The t of each span coordinate of `values` on `piece`, by bisection. The span coordinate
-    of an element of these files changes monotonically with t."""
-    ends = _span(piece, np.array([0.0, 1.0]))[:, axis]
-    rising = ends[1] > ends[0]
-    low, high = np.zeros(values.size), np.ones(values.size)
-    for _ in range(_SOLVE_STEPS):
-        middle = 0.5 * (low + high)
-        below = _span(piece, middle)[:, axis] < values
-        ahead = below if rising else ~below
-        low, high = np.where(ahead, middle, low), np.where(ahead, high, middle)
-    return 0.5 * (low + high)
-
-
-def _cut(surface: _Surface, values: Sequence[float] | NDArray[np.float64]) -> _Cut:
-    """The sections of `surface` at the span coordinates `values`. Each value is on one piece
-    (on the first one when it is at the joint of two pieces)."""
-    values = np.asarray(values, dtype=np.float64)
-    le = np.zeros((values.size, 3))
-    chord, twist, lateral = np.zeros(values.size), np.zeros(values.size), np.zeros((values.size, 3))
-    done = np.zeros(values.size, dtype=bool)
-    for piece in surface.pieces:
-        ends = _span(piece, np.array([0.0, 1.0]))[:, surface.axis]
-        tol = 1e-12 * max(1.0, float(np.max(np.abs(ends))))
-        here = ~done & (values >= ends.min() - tol) & (values <= ends.max() + tol)
-        if not here.any():
-            continue
-        t = np.clip(_solve_t(piece, surface.axis, values[here]), 0.0, 1.0)
-        stations = piece.element.station(t)
-        if np.any(stations.twist_rad != 0.0):
-            raise hs.InvalidDefinition(
-                f"element {piece.element.name}: a twist that is not 0; this script has no rule "
-                "for the twist of a .foil element",
-                data={"element": piece.element.name},
-            )
-        # The lateral direction: the tangent of the quarter-chord curve, in the (y, z) plane,
-        # turned so that the span coordinate increases.
-        step = 1e-6
-        ahead = _span(piece, np.clip(t + step, 0.0, 1.0))
-        behind = _span(piece, np.clip(t - step, 0.0, 1.0))
-        tangent = ahead - behind
-        tangent[:, 0] = 0.0
-        tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
-        tangent *= np.sign(tangent[:, surface.axis])[:, None]
-        edge = _span(piece, t)
-        if surface.incidence_rad != 0.0:
-            # Turn about the quarter chord: the quarter-chord point stays (wings.py:69-98).
-            quarter = edge - 0.25 * stations.chord_m[:, None] * X_AXIS
-            angle = surface.incidence_rad
-            turned = -X_AXIS * math.cos(angle) + np.cross(tangent, -X_AXIS) * math.sin(angle)
-            edge = quarter - 0.25 * stations.chord_m[:, None] * turned
-        le[here], chord[here], lateral[here] = edge, stations.chord_m, tangent
-        twist[here] = surface.incidence_rad
-        done |= here
-    if not done.all():
-        missing = values[~done].tolist()
-        raise hs.InvalidDefinition(
-            f"surface {surface.name}: no element at the span coordinate(s) {missing}",
-            data={"surface": surface.name, "values": missing},
-        )
-    return _Cut(le, chord, twist, lateral)
-
-
-def _sections(surface: _Surface, values: Sequence[float], airfoil: hs.Airfoil) -> tuple[
+def _sections(surface: GombocSurface, values: Sequence[float], airfoil: hs.Airfoil) -> tuple[
     hs.Section, ...
 ]:
     """The `hs.Section`s of `surface` at the span coordinates `values`."""
-    cut = _cut(surface, values)
+    cut = surface.cut(values)
     return tuple(
         hs.Section(_vec(cut.le_m[k]), float(cut.chord_m[k]), airfoil, float(cut.twist_rad[k]))
         for k in range(len(values))
     )
 
 
-def _mid_distance(surface: _Surface, values: NDArray[np.float64]) -> NDArray[np.float64]:
-    """For each segment between two span coordinates of `values`, the largest distance between
-    the mean of its two end sections and the source section at its middle, at the chordwise
-    parameter of the loft loops. For a part with no bend this is the `on_surface` distance of
-    its mid station (`_deviation`): the loft is ruled between two sections, point to point."""
-    xy = _shape_xy(surface.section)
-    ends = _cut(surface, values)
-    middle = _cut(surface, 0.5 * (values[:-1] + values[1:]))
-    largest = np.zeros(values.size - 1)
-    for shape in _shape_at(xy, _loft_s()):
-        points, mid = ends.points(shape), middle.points(shape)
-        gap = np.linalg.norm(0.5 * (points[:-1] + points[1:]) - mid, axis=-1).max(axis=1)
-        largest = np.maximum(largest, gap)
-    return largest
-
-
-def _refined(surface: _Surface, values: Sequence[float]) -> list[float]:
+def _refined(surface: GombocSurface, values: Sequence[float]) -> list[float]:
     """`values` (span coordinates of sections, increasing), with each segment split in two at
     its middle while its mid station is farther from the source than `REFINE_FRACTION` x the
     limit of the `source_position` gate (`POSITION_LIMIT` x the mean chord of the source between
     the end sections)."""
     sample = np.linspace(values[0], values[-1], 401)
-    chord = float(np.mean(_cut(surface, sample).chord_m))
+    chord = float(np.mean(surface.cut(sample).chord_m))
     limit = REFINE_FRACTION * POSITION_LIMIT * chord
     points = list(values)
     while True:
         array = np.asarray(points, dtype=np.float64)
-        wide = _mid_distance(surface, array) > limit
+        wide = surface.mid_distance(array) > limit
         if not wide.any():
             return points
         points = sorted(points + (0.5 * (array[:-1] + array[1:]))[wide].tolist())
@@ -389,13 +239,6 @@ def _mirror(section: hs.Section) -> hs.Section:
     """`section` mirrored about the plane y = 0 of the body."""
     x, y, z = section.le_m
     return hs.Section((x, -y, z), section.chord_m, section.airfoil, section.twist_rad)
-
-
-def _shape_xy(section: GombocSection) -> NDArray[np.float64]:
-    """The points of the base shape of `section` (the shape nearest 0 degrees), unit chord, as
-    in the file."""
-    shape = min(section.shapes, key=lambda item: abs(item.morph_deg))
-    return np.asarray(shape.xy, dtype=np.float64)
 
 
 # The files
@@ -426,22 +269,6 @@ def _read_files() -> _Files:
     return _Files(front, aft, positions, articulation, curves)
 
 
-def _open_water(curves: NDArray[np.float64]) -> hs.OpenWater:
-    """The open-water record of the CFD curve: `K_T(J)` and `K_Q(J)` as cubics in `J` (design
-    19.36, `lewandowski2004`), fitted to all points by least squares (`numpy.polyfit`), with
-    `K_Q = 10KQ / 10`. The range of `J` is that of the points; the wake fraction is
-    `WAKE_FRACTION`."""
-    j = curves[:, 0]
-    kt = np.polyfit(j, curves[:, 1], 3)[::-1]
-    kq = np.polyfit(j, curves[:, 2] / 10.0, 3)[::-1]
-    return hs.OpenWater(
-        kt=cast(Any, tuple(float(c) for c in kt)),
-        kq=cast(Any, tuple(float(c) for c in kq)),
-        j_range=(float(j.min()), float(j.max())),
-        wake_fraction=WAKE_FRACTION,
-    )
-
-
 def _section_of(foil: GombocFoil, element: GombocElement) -> GombocSection:
     """The one section that `element` uses along its whole span."""
     ids = np.unique(element.station(np.linspace(0.0, 1.0, 101)).section_id)
@@ -457,13 +284,13 @@ def _section_of(foil: GombocFoil, element: GombocElement) -> GombocSection:
 class _Sources(NamedTuple):
     """The source surface of each lifting part, in the order of `MiniPocParts`."""
 
-    front_foil: _Surface
-    front_strut_port: _Surface
-    front_strut_stbd: _Surface
-    rudder_port: _Surface
-    rudder_stbd: _Surface
-    elevator_port: _Surface
-    elevator_stbd: _Surface
+    front_foil: GombocSurface
+    front_strut_port: GombocSurface
+    front_strut_stbd: GombocSurface
+    rudder_port: GombocSurface
+    rudder_stbd: GombocSurface
+    elevator_port: GombocSurface
+    elevator_stbd: GombocSurface
 
 
 def _sources(files: _Files) -> _Sources:
@@ -487,8 +314,11 @@ def _sources(files: _Files) -> _Sources:
     )
     incidence = float(files.articulation["front"]["incidence_deg"]["init"]) * DEG  # physical.py:72
     outboard = front.element("WingOBStbd")
-    foil_stbd = (_Piece(inboard, front_origin, False), _Piece(outboard, front_origin, False))
-    front_foil = _Surface(
+    foil_stbd = (
+        GombocPiece(inboard, front_origin, False),
+        GombocPiece(outboard, front_origin, False),
+    )
+    front_foil = GombocSurface(
         "front_foil",
         tuple(piece.mirrored() for piece in foil_stbd) + foil_stbd,
         1,
@@ -496,17 +326,20 @@ def _sources(files: _Files) -> _Sources:
         incidence,
     )
     strut = front.element("StrutStbd")
-    strut_stbd = _Surface(
-        "front_strut_stbd", (_Piece(strut, front_origin, False),), 2, _section_of(front, strut)
+    strut_stbd = GombocSurface(
+        "front_strut_stbd",
+        (GombocPiece(strut, front_origin, False),),
+        2,
+        _section_of(front, strut),
     )
     rudder = aft.element("AftStrut")
-    rudder_stbd = _Surface(
-        "rudder_stbd", (_Piece(rudder, aft_origin, False),), 2, _section_of(aft, rudder)
+    rudder_stbd = GombocSurface(
+        "rudder_stbd", (GombocPiece(rudder, aft_origin, False),), 2, _section_of(aft, rudder)
     )
     elevator = aft.element("AftElevatorStbd")  # its reflection is AftElevatorPort
-    elevator_stbd = _Surface(
+    elevator_stbd = GombocSurface(
         "elevator_stbd",
-        (_Piece(elevator, aft_origin, True), _Piece(elevator, aft_origin, False)),
+        (GombocPiece(elevator, aft_origin, True), GombocPiece(elevator, aft_origin, False)),
         1,
         _section_of(aft, elevator),
     )
@@ -542,15 +375,15 @@ def _strut_foot(sources: _Sources, airfoil: hs.Airfoil) -> _Foot:
     below the mean surface at any x."""
     strut = sources.front_strut_stbd
     _, deepest = strut.range_m()
-    foot = _cut(strut, [deepest])
+    foot = strut.cut([deepest])
     x_le, chord = float(foot.le_m[0, 0]), float(foot.chord_m[0])
-    foil = _cut(sources.front_foil, [0.0])
+    foil = sources.front_foil.cut([0.0])
     x_over_c = np.linspace(0.0, 1.0, 4001)
     xy = np.column_stack([x_over_c, airfoil.camber(x_over_c)])
     mean = foil.points(xy)[0]
     under = mean[(mean[:, 0] <= x_le) & (mean[:, 0] >= x_le - chord)]
     z = float(np.min(under[:, 2]))
-    trimmed = _cut(strut, [z])
+    trimmed = strut.cut([z])
     return _Foot(
         z_m=z,
         moved_m=float(np.linalg.norm(foot.le_m[0] - trimmed.le_m[0])),
@@ -652,7 +485,9 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
         for piece in sources.front_foil.pieces
         if piece.element.name == "WingIBStbd" and not piece.mirror_y
     ]
-    joint_y = float(_span(inboard, np.array([1.0]))[0, 1])  # the inboard and outboard elements
+    # The joint of the inboard and outboard elements: the end t = 1 of the inboard element.
+    joint = leading_edge_body(inboard.element.station([1.0]), inboard.origin_m, inboard.mirror_y)
+    joint_y = float(joint[0, 1])
     inboard_stop, outboard_stop = (float(stops["IB"][1]), float(stops["OB"][1]))
     if abs(inboard_stop - joint_y) > 1e-3 or stops["IB"][0] != 0 or stops["OB"][0] != 0:
         raise hs.InvalidDefinition(
@@ -740,7 +575,11 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
     )
     pods: dict[str, hs.Pod] = {}
     props: dict[str, hs.Propeller] = {}
-    open_water = _open_water(files.curves)
+    # The CFD curve (design 19.36): `K_Q = 10KQ / 10`, cubics fitted by `hs.OpenWater.fit`.
+    curves = files.curves
+    open_water, _ = hs.OpenWater.fit(
+        curves[:, 0], curves[:, 1], curves[:, 2] / 10.0, wake_fraction=WAKE_FRACTION
+    )
     for side, sign, shaft in (("port", -1.0, shaft_port), ("stbd", 1.0, shaft_stbd)):
         at = (prop_stbd_at[0], sign * prop_stbd_at[1], prop_stbd_at[2])
         pods[side] = hs.Pod(f"pod_{side}", nose_m=(at[0] + length, at[1], at[2]),
@@ -797,38 +636,15 @@ def mesh_plan(vessel: hs.Vessel[MiniPocParts]) -> hs.MeshPlan:
 # The import report
 
 
-def _loft_s() -> NDArray[np.float64]:
-    """The chordwise parameter of the loops of `loft(part)` (`hydrosandbox.mesh.loft`): cosine
-    spacing from 0 at the leading edge to 1 at the trailing edge, `LOFT_AROUND / 2 + 1` values."""
-    m = LOFT_AROUND // 2
-    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
-    s[-1] = 1.0
-    return s
-
-
-def _shape_at(xy: NDArray[np.float64], s: NDArray[np.float64]) -> tuple[
-    NDArray[np.float64], NDArray[np.float64]
-]:
-    """The upper and the lower points (k, 2) of the shape `xy` (Selig order) at the chordwise
-    parameter `s`: x = x_le + s (1 - x_le), y by linear interpolation on each side."""
-    lead = int(np.argmin(xy[:, 0]))
-    upper, lower = xy[: lead + 1][::-1], xy[lead:]
-    x = xy[lead, 0] + s * (1.0 - xy[lead, 0])
-    return (
-        np.column_stack([x, np.interp(x, upper[:, 0], upper[:, 1])]),
-        np.column_stack([x, np.interp(x, lower[:, 0], lower[:, 1])]),
-    )
-
-
-def _deviation(part: hs.Foil | hs.Strut, surface: _Surface) -> hs.PartDeviation:
+def _deviation(part: hs.Foil | hs.Strut, surface: GombocSurface) -> hs.PartDeviation:
     """The distance between `loft(part)` (no eta) and the source surface, in the two directions
     (`hydrosandbox.mesh.import_report`), and the uncovered distance: from the source points at
     span coordinates beyond the end sections of the part, at the same station spacing, to the
     loft."""
     values = np.array([section.le_m[surface.axis] for section in part.sections])
-    xy = _shape_xy(surface.section)
+    xy = surface.section.base_xy()
     count = STATION_FACTOR * len(part.sections)
-    source = _cut(surface, np.linspace(values[0], values[-1], count)).points(xy).reshape(-1, 3)
+    source = surface.cut(np.linspace(values[0], values[-1], count)).points(xy).reshape(-1, 3)
     triangles = loft_triangles(loft(part, around=LOFT_AROUND))
     coverage = distance_to_triangles(source, triangles)
     step = (values[-1] - values[0]) / (count - 1)
@@ -840,17 +656,17 @@ def _deviation(part: hs.Foil | hs.Strut, surface: _Surface) -> hs.PartDeviation:
     ]
     uncovered = (
         float(distance_to_triangles(
-            _cut(surface, np.concatenate(beyond)).points(xy).reshape(-1, 3), triangles
+            surface.cut(np.concatenate(beyond)).points(xy).reshape(-1, 3), triangles
         ).max())
         if beyond else 0.0
     )
 
     eta = station_eta(part)
     mid_eta = 0.5 * (eta[:-1] + eta[1:])
-    s = _loft_s()
+    s = loft_chord_parameter(LOFT_AROUND)
     loft_upper, loft_lower = surface_loops(part, mid_eta, s)
-    shape_upper, shape_lower = _shape_at(xy, s)
-    mid = _cut(surface, 0.5 * (values[:-1] + values[1:]))
+    shape_upper, shape_lower = shape_at(xy, s)
+    mid = surface.cut(0.5 * (values[:-1] + values[1:]))
     on_surface = np.concatenate([
         np.linalg.norm(loft_upper - mid.points(shape_upper), axis=-1).ravel(),
         np.linalg.norm(loft_lower - mid.points(shape_lower), axis=-1).ravel(),

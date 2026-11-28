@@ -99,3 +99,40 @@ def test_open_water_has_floats_and_a_zero_wake_fraction_by_default():
     assert record.wake_fraction == 0.0
     motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
     assert hs.Propeller("p", motor.speed, 0.1, (0, 0, 0)).open_water is None
+
+
+def test_the_fit_of_the_minipoc_curve():
+    # The CFD curve file of the MiniPOC (J, KT, 10KQ, EtaO). The coefficients are typed from the
+    # open-water record of the vessel that vessels/minipoc/define.py gives at commit 2beb7ca
+    # (vessels/minipoc/project/vessel.json).
+    from pathlib import Path
+
+    path = Path(__file__).parents[2] / "vessels/minipoc/assets/minipoc_propeller_cfd_curves.csv"
+    data = np.loadtxt(path, delimiter=",", skiprows=1)
+    j, kt, kq = data[:, 0], data[:, 1], data[:, 2] / 10.0
+    record, (kt_residual, kq_residual) = hs.OpenWater.fit(j, kt, kq)
+    assert record.kt == pytest.approx(
+        (0.5035587577722782, -0.4243095738009328, 0.12525724771644892, -0.03902437847649612),
+        abs=1e-15,
+    )
+    assert record.kq == pytest.approx(
+        (0.09940552094870123, -0.08903956476276433, 0.051152362882355154, -0.02094901252906911),
+        abs=1e-15,
+    )
+    assert record.j_range == (0.2, 1.6) and record.wake_fraction == 0.0
+    assert record.declared_at.split(":")[0].endswith("test_parts.py")
+    # The residuals: the largest error at the points, over the largest value of each curve.
+    assert kt_residual == np.abs(np.polyval(record.kt[::-1], j) - kt).max() / np.abs(kt).max()
+    assert kq_residual == np.abs(np.polyval(record.kq[::-1], j) - kq).max() / np.abs(kq).max()
+    assert 0.0 < kt_residual < 0.0025 and 0.0 < kq_residual < 0.010
+
+    # A cubic through 4 points has no residual; the wake fraction goes to the record.
+    j4 = np.array([0.1, 0.5, 0.9, 1.3])
+    exact, residuals = hs.OpenWater.fit(j4, 0.4 - 0.3 * j4**3, 0.05 + 0.01 * j4, wake_fraction=0.1)
+    assert exact.kt == pytest.approx((0.4, 0.0, 0.0, -0.3), abs=1e-12)
+    assert exact.kq == pytest.approx((0.05, 0.01, 0.0, 0.0), abs=1e-12)
+    assert residuals == pytest.approx((0.0, 0.0), abs=1e-12) and exact.wake_fraction == 0.1
+    with pytest.raises(InvalidDefinition, match="4 or more"):
+        hs.OpenWater.fit(j4[:3], j4[:3], j4[:3])
+    with pytest.raises(InvalidDefinition, match="kq"):
+        hs.OpenWater.fit(j4, j4, j4[:3])

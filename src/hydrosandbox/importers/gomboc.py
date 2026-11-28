@@ -32,7 +32,11 @@ rondure, `IsSectionFlipped` true, a `RotationAboutRondure` other than 0, a `Sect
 the range of `Sections`. It does not guess a rule. It does not read `Structure`, `Polar`,
 `iDefaultShape` and `iBearingElement`.
 
-The names of the file (foil, element, section) are data: the reader keeps them as they are.
+The names of the file (foil, element, section) are data: the reader keeps them as they are. A
+file whose `Name` is empty (`""`) takes the stem of its file name.
+
+The second part of the module cuts placed elements into sections (`GombocPiece`,
+`GombocSurface`, `GombocCut`): it was the private code of `vessels/minipoc/define.py`.
 """
 
 from __future__ import annotations
@@ -40,11 +44,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import cast
+from typing import NamedTuple, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -57,15 +61,20 @@ from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nea
 from hydrosandbox.mesh.import_report import SourceFile
 
 __all__ = [
+    "GombocCut",
     "GombocElement",
     "GombocFoil",
+    "GombocPiece",
     "GombocSection",
     "GombocShape",
     "GombocSpline",
     "GombocStations",
+    "GombocSurface",
     "clamped_bspline",
     "leading_edge_body",
+    "loft_chord_parameter",
     "read_foil",
+    "shape_at",
 ]
 
 VERSION = 3
@@ -283,8 +292,13 @@ class GombocSection:
         """The shape whose flap angle is nearest 0 (the first one of a tie), as an `Airfoil`
         named after the section, through `Airfoil.from_points`. A shape that the airfoil
         checks refuse raises their error; the reader does not change a shape."""
+        return Airfoil.from_points(self.name, self.base_xy())
+
+    def base_xy(self) -> NDArray[np.float64]:
+        """The points (k, 2) of the shape whose flap angle is nearest 0 (the first one of a
+        tie), unit chord, Selig order, as in the file."""
         shape = min(self.shapes, key=lambda s: abs(s.morph_deg))
-        return Airfoil.from_points(self.name, np.asarray(shape.xy, dtype=float))
+        return np.asarray(shape.xy, dtype=np.float64)
 
 
 @dataclass(frozen=True, eq=False)
@@ -501,10 +515,11 @@ class _File:
 def read_foil(path: str | Path) -> GombocFoil:
     """Read a Gomboc `.foil` file (`Version` 3). The values stay in the axes of the file.
 
-    A path with no file raises `InvalidDefinition` with the path, as `hydrosandbox.cad.open_step`
-    does. A file that is not JSON, a `Version` other than 3, a missing key, a value of a wrong
-    type and a form that the reader does not know (see the module docstring) raise an error with
-    the key and the value in its text and in its data (`file`, `key`, `value`, `element`).
+    A `Name` that is empty (`""`) gives the stem of the file name. A path with no file raises
+    `InvalidDefinition` with the path, as `hydrosandbox.cad.open_step` does. A file that is not
+    JSON, a `Version` other than 3, a missing key, a value of a wrong type and a form that the
+    reader does not know (see the module docstring) raise an error with the key and the value in
+    its text and in its data (`file`, `key`, `value`, `element`).
     """
     site = caller_site()
     file = _File(str(path), site)
@@ -531,7 +546,8 @@ def read_foil(path: str | Path) -> GombocFoil:
     version = file.get(data, "Version", "")
     if type(version) is not int or version != VERSION:
         raise file.refused("Version", version, f"is not {VERSION}, the only version known")
-    name = file.text(file.get(data, "Name", ""), "Name", None)
+    raw_name = file.get(data, "Name", "")
+    name = Path(path).stem if raw_name == "" else file.text(raw_name, "Name", None)
     listed = file.items(file.get(data, "Elements", ""), "Elements", None)
     if not listed:
         raise file.refused("Elements", listed, "holds no element")
@@ -686,3 +702,252 @@ def _sections(file: _File, raw: object, at: str, element: str) -> tuple[GombocSe
             shapes.append(GombocShape(morph, tuple((float(a), float(b)) for a, b in xy)))
         sections.append(GombocSection(name, hinge, tuple(shapes)))
     return tuple(sections)
+
+
+# Cut: sections of placed elements
+#
+# Body axes: x forward, y starboard, z down. A piece places one element of a file on the craft;
+# a surface is the pieces of one lifting part, in the order of its span coordinate.
+
+
+_SOLVE_STEPS = 80
+"""Bisection steps to find the span parameter t of a span coordinate: 2^-80 of the range of t."""
+
+_TANGENT_STEP = 1e-6
+"""The step of t of the central difference that gives the lateral direction."""
+
+_X_AXIS = cast(NDArray[np.float64], _read_only((1.0, 0.0, 0.0), np.float64))
+
+
+class GombocPiece(NamedTuple):
+    """One `.foil` element on the craft: the body position of the origin of its file, and the
+    mirror in y, made before the move (as `leading_edge_body`)."""
+
+    element: GombocElement
+    origin_m: Vec3
+    mirror_y: bool = False
+
+    def mirrored(self) -> GombocPiece:
+        """The same element mirrored about the plane y = 0 of the body."""
+        x, y, z = self.origin_m
+        return GombocPiece(self.element, (x, -y, z), not self.mirror_y)
+
+
+@dataclass(frozen=True, eq=False)
+class GombocCut:
+    """Sections of a surface at n places: leading edge (n, 3), chord (n,), twist (n,) and
+    lateral direction (n, 3), body axes. Read-only arrays."""
+
+    le_m: NDArray[np.float64]
+    chord_m: NDArray[np.float64]
+    twist_rad: NDArray[np.float64]
+    lateral: NDArray[np.float64]
+
+    def __post_init__(self) -> None:
+        for name in ("le_m", "chord_m", "twist_rad", "lateral"):
+            object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
+
+    def points(self, xy: ArrayLike) -> NDArray[np.float64]:
+        """The points (n, k, 3) of the shape `xy` (k, 2), unit chord, at each section: leading
+        edge + chord (x c + y u), with c the chord direction turned by the twist (right-hand
+        about the lateral direction m) and u = c x m the upper side."""
+        unit = np.asarray(xy, dtype=np.float64)
+        cos, sin = np.cos(self.twist_rad)[:, None], np.sin(self.twist_rad)[:, None]
+        c = -_X_AXIS * cos + np.cross(self.lateral, -_X_AXIS) * sin
+        u = np.cross(c, self.lateral)
+        shape = unit[None, :, 0, None] * c[:, None, :] + unit[None, :, 1, None] * u[:, None, :]
+        return self.le_m[:, None, :] + self.chord_m[:, None, None] * shape
+
+
+@dataclass(frozen=True)
+class GombocSurface:
+    """A lifting surface of the source: the placed elements that make it, one section shape,
+    and the turn of each section about its quarter chord (an incidence, radians).
+
+    `axis` is the body axis of the span coordinate: 1 (y) for a foil, listed port to starboard,
+    and 2 (z) for a strut, listed top to foot. The span coordinate increases along the part. The
+    span coordinate of an element must change monotonically with t (the bisection of `cut`
+    needs it).
+    """
+
+    name: str
+    pieces: tuple[GombocPiece, ...]
+    axis: int
+    section: GombocSection
+    incidence_rad: float = 0.0
+
+    def __post_init__(self) -> None:
+        site = caller_site()
+        owner = f"Gomboc surface {self.name!r}"
+        pieces = tuple(self.pieces)
+        if not pieces:
+            raise refused(owner, "it has no piece", site, field="pieces")
+        for piece in pieces:
+            check_type(owner, "piece", piece, GombocPiece, site)
+        if type(self.axis) is not int or self.axis not in (1, 2):
+            raise refused(
+                owner, f"axis={self.axis!r} must be 1 (y, a foil) or 2 (z, a strut)", site,
+                field="axis",
+            )
+        check_type(owner, "section", self.section, GombocSection, site)
+        object.__setattr__(self, "pieces", pieces)
+
+    def mirrored(self, name: str) -> GombocSurface:
+        """This surface mirrored about the plane y = 0 of the body."""
+        pieces = tuple(piece.mirrored() for piece in self.pieces)
+        return GombocSurface(name, pieces, self.axis, self.section, self.incidence_rad)
+
+    def range_m(self) -> tuple[float, float]:
+        """The smallest and the largest span coordinate of the surface."""
+        ends = [
+            float(v)
+            for piece in self.pieces
+            for v in _span(piece, _t_ends(piece))[:, self.axis]
+        ]
+        return min(ends), max(ends)
+
+    def cut(self, values: Sequence[float] | NDArray[np.float64]) -> GombocCut:
+        """The sections of the surface at the span coordinates `values`. Each value is on one
+        piece (on the first one when it is at the joint of two pieces); its t is found by
+        bisection."""
+        values = np.asarray(values, dtype=np.float64)
+        le, lateral = np.zeros((values.size, 3)), np.zeros((values.size, 3))
+        chord, twist = np.zeros(values.size), np.zeros(values.size)
+        done = np.zeros(values.size, dtype=bool)
+        for piece in self.pieces:
+            low, high = _t_ends(piece)
+            ends = _span(piece, np.array([low, high]))[:, self.axis]
+            tol = 1e-12 * max(1.0, float(np.max(np.abs(ends))))
+            here = ~done & (values >= ends.min() - tol) & (values <= ends.max() + tol)
+            if not here.any():
+                continue
+            t = np.clip(_solve_t(piece, self.axis, values[here]), low, high)
+            le[here], chord[here], twist[here], lateral[here] = self._at_t(piece, t)
+            done |= here
+        if not done.all():
+            missing = values[~done].tolist()
+            raise refused(
+                f"Gomboc surface {self.name!r}",
+                f"no element at the span coordinate(s) {missing}",
+                caller_site(),
+                surface=self.name,
+                values=missing,
+            )
+        return GombocCut(le, chord, twist, lateral)
+
+    def cut_at_t(self, piece: int, t: ArrayLike) -> GombocCut:
+        """The sections of `pieces[piece]` at the span parameters `t` (a number or a 1-D
+        sequence, in the range of the rondure of its element). The same rule as `cut`, with no
+        bisection."""
+        owner = f"Gomboc surface {self.name!r}"
+        if isinstance(piece, bool) or not isinstance(piece, int) or not (
+            0 <= piece < len(self.pieces)
+        ):
+            raise refused(
+                owner,
+                f"piece {piece!r} is not an index of its {len(self.pieces)} pieces",
+                caller_site(),
+                field="piece",
+            )
+        values = np.atleast_1d(np.asarray(t, dtype=np.float64))
+        return GombocCut(*self._at_t(self.pieces[piece], values))
+
+    def mid_distance(self, values: Sequence[float] | NDArray[np.float64]) -> NDArray[np.float64]:
+        """For each segment between two span coordinates of `values`, the largest distance
+        between the mean of its two end sections and the source section at its middle, at the
+        chordwise parameter of the loops of the default loft (`loft_chord_parameter`), on the
+        base shape of `section`. For a part with no bend made of these sections, this is the
+        distance of its loft to the source at its mid station (the on-surface distance of the
+        import report): the loft is ruled between two sections, point to point."""
+        values = np.asarray(values, dtype=np.float64)
+        xy = self.section.base_xy()
+        ends = self.cut(values)
+        middle = self.cut(0.5 * (values[:-1] + values[1:]))
+        largest = np.zeros(values.size - 1)
+        for shape in shape_at(xy, loft_chord_parameter()):
+            points, mid = ends.points(shape), middle.points(shape)
+            gap = np.linalg.norm(0.5 * (points[:-1] + points[1:]) - mid, axis=-1).max(axis=1)
+            largest = np.maximum(largest, gap)
+        return largest
+
+    def _at_t(self, piece: GombocPiece, t: NDArray[np.float64]) -> tuple[
+        NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]
+    ]:
+        """Leading edge, chord, twist and lateral direction of `piece` at each t."""
+        stations = piece.element.station(t)
+        if np.any(stations.twist_rad != 0.0):
+            raise refused(
+                f"Gomboc surface {self.name!r}",
+                f"element {piece.element.name!r} has a twist that is not 0; the cut has no rule "
+                "for the twist of a .foil element",
+                caller_site(),
+                element=piece.element.name,
+            )
+        # The lateral direction: the tangent of the quarter-chord curve, in the (y, z) plane,
+        # turned so that the span coordinate increases.
+        low, high = _t_ends(piece)
+        ahead = _span(piece, np.clip(t + _TANGENT_STEP, low, high))
+        behind = _span(piece, np.clip(t - _TANGENT_STEP, low, high))
+        tangent = ahead - behind
+        tangent[:, 0] = 0.0
+        tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+        tangent *= np.sign(tangent[:, self.axis])[:, None]
+        edge = _span(piece, t)
+        if self.incidence_rad != 0.0:
+            # Turn about the quarter chord: the quarter-chord point stays (as the old plant,
+            # fcs-sandbox2 cad/wings.py:69-98).
+            quarter = edge - 0.25 * stations.chord_m[:, None] * _X_AXIS
+            angle = self.incidence_rad
+            turned = -_X_AXIS * math.cos(angle) + np.cross(tangent, -_X_AXIS) * math.sin(angle)
+            edge = quarter - 0.25 * stations.chord_m[:, None] * turned
+        twist = np.full(t.size, self.incidence_rad)
+        return edge, np.array(stations.chord_m), twist, tangent
+
+
+def _t_ends(piece: GombocPiece) -> NDArray[np.float64]:
+    """The first and the last t of the rondure of the element of `piece`."""
+    return np.array(piece.element.rondure.breaks[[0, -1]], dtype=np.float64)
+
+
+def _span(piece: GombocPiece, t: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The leading edge of `piece` at each t (no incidence), body axes (n, 3)."""
+    return leading_edge_body(piece.element.station(t), piece.origin_m, piece.mirror_y)
+
+
+def _solve_t(piece: GombocPiece, axis: int, values: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The t of each span coordinate of `values` on `piece`, by bisection. The span coordinate
+    must change monotonically with t."""
+    t_low, t_high = (float(v) for v in _t_ends(piece))
+    ends = _span(piece, np.array([t_low, t_high]))[:, axis]
+    rising = ends[1] > ends[0]
+    low, high = np.full(values.size, t_low), np.full(values.size, t_high)
+    for _ in range(_SOLVE_STEPS):
+        middle = 0.5 * (low + high)
+        below = _span(piece, middle)[:, axis] < values
+        ahead = below if rising else ~below
+        low, high = np.where(ahead, middle, low), np.where(ahead, high, middle)
+    return 0.5 * (low + high)
+
+
+def loft_chord_parameter(around: int = 40) -> NDArray[np.float64]:
+    """The chordwise parameter s of the loops of `loft(part, around=around)`
+    (`hydrosandbox.mesh.loft`): cosine spacing from 0 at the leading edge to 1 at the trailing
+    edge, `around / 2 + 1` values. The default is the default of `loft`."""
+    m = around // 2
+    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
+    s[-1] = 1.0
+    return s
+
+
+def shape_at(xy: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The upper and the lower points (k, 2) of the shape `xy` (Selig order) at the chordwise
+    parameter `s`: x = x_le + s (1 - x_le), y by linear interpolation on each side."""
+    points = np.asarray(xy, dtype=np.float64)
+    fraction = np.asarray(s, dtype=np.float64)
+    lead = int(np.argmin(points[:, 0]))
+    upper, lower = points[: lead + 1][::-1], points[lead:]
+    x = points[lead, 0] + fraction * (1.0 - points[lead, 0])
+    return (
+        np.column_stack([x, np.interp(x, upper[:, 0], upper[:, 1])]),
+        np.column_stack([x, np.interp(x, lower[:, 0], lower[:, 1])]),
+    )
