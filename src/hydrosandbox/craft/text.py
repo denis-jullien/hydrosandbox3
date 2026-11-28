@@ -1,11 +1,17 @@
 """The text of a craft: the checks that need more than the key table, and the error entries.
 
-`check_text(description)` is the text pass of `load` (design 13): the key check
-(`keys.check`), the frames that are their own parents, two parts of the vessel with one name, the
-keys that a later version builds (`NotBuiltYet`), the values (a loop, a division by zero), and
-each table: its header (`keys.check_table`) and its cells (a number or a formula, a section). All
-errors are raised together in one `InvalidCraft`, sorted by file and line. A formula that reads a
-point is left to the geometry: a point needs the stations of a part.
+The text pass of `load` (design 13) calls, for the top file and for each piece
+(`hydrosandbox.craft.place`):
+
+- `file_errors(description, values)`: the key check (`keys.check`), the frames that are their
+  own parents, two parts of the vessel with one name, the keys that a later version builds
+  (`NotBuiltYet`), `mirror_command` in the top file, and each table: its header
+  (`keys.check_table`) and its cells (a number or a formula, a section);
+- `value_errors(description, values)`: the values of the whole craft (a loop, a division by
+  zero), with `values` from `text_values`.
+
+The caller raises all errors together in one `InvalidCraft`, sorted by file and line. A formula
+that reads a point is left to the geometry: a point needs the stations of a part.
 
 The helpers that make error entries and place an error of the core in a file are here too, so
 that the geometry and the build use one form.
@@ -16,7 +22,7 @@ from __future__ import annotations
 import keyword
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -26,9 +32,9 @@ from hydrosandbox.craft.formula import FormulaError, Values, names_of
 from hydrosandbox.craft.keys import NAME, POINT, check, check_table, table_kind
 from hydrosandbox.errors import HsError, InvalidCraft
 
-__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "check_text", "entry",
+__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "entry", "file_errors",
            "formula_entry", "named", "parse_point", "placed", "placed_in_table",
-           "section_problem"]
+           "section_problem", "text_values", "value_errors"]
 
 EDGE = ("le_x_m", "le_y_m", "le_z_m")
 """The columns of the leading edge of a typed station."""
@@ -157,16 +163,27 @@ def _defer(name: str) -> float:
     raise _Deferred(name)
 
 
-def check_text(description: Description) -> dict[str, Table]:
-    """All errors of the text in one `InvalidCraft` (module docstring). Give the table of each
-    part that has one."""
-    errors = check(description)
+def text_values(description: Description) -> Values:
+    """The values of a merged description for the text pass. A value that `Values` does not
+    take is left out (the key check reports it). A point is left to the geometry."""
+    return Values(_usable(named(description.data, "values")), _defer)
+
+
+def file_errors(description: Description, values: Values, *, piece: bool = False,
+                known: Mapping[str, Iterable[str]] | None = None,
+                ) -> tuple[dict[str, Table], list[dict[str, Any]]]:
+    """The errors of the text of one file of a craft, and the table of each part that has one.
+
+    `description` is the top file or, with `piece`, a piece; `known` gives the names that exist
+    outside it (`keys.check`). `values` are the values of the whole craft (`text_values`): the
+    cells read them. The values themselves are checked by `value_errors`.
+    """
+    errors = check(description, piece=piece, known=known)
     errors += _frame_loops(description)
     errors += _same_names(description)
     errors += _not_built_yet(description)
-    values = Values(_usable(named(description.data, "values")), _defer)
-    done = {tuple(e["path"]) for e in errors}
-    errors += [e for e in _value_errors(description, values) if tuple(e["path"]) not in done]
+    if not piece:
+        errors += _mirror_command(description)
     lifting = tuple(name for name, part in named(description.data, "parts").items()
                     if isinstance(part, dict) and part.get("kind") in LIFTING)
     tables: dict[str, Table] = {}
@@ -174,10 +191,7 @@ def check_text(description: Description) -> dict[str, Table]:
         tables[name] = table
         errors += check_table(table, kind)
         errors += _cell_errors(table, kind, values, lifting)
-    if errors:
-        errors.sort(key=lambda e: (e["file"], e["line"], e["column"]))
-        raise InvalidCraft.from_errors(errors)
-    return tables
+    return tables, errors
 
 
 def _usable(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -192,9 +206,9 @@ def _usable(values: Mapping[str, Any]) -> dict[str, Any]:
     return usable
 
 
-def _value_errors(description: Description, values: Values) -> list[dict[str, Any]]:
+def value_errors(description: Description, values: Values) -> list[dict[str, Any]]:
     """The errors of the values that read no point: a loop, a division by zero. One entry for
-    each loop and for each value with an error."""
+    each loop and for each value with an error, at the place of the value in `description`."""
     errors: list[dict[str, Any]] = []
     seen: set[object] = set()
     for name in values.names():
@@ -266,10 +280,6 @@ def _not_built_yet(description: Description) -> list[dict[str, Any]]:
     """The keys that a later version of the loader builds."""
     data = description.data
     errors: list[dict[str, Any]] = []
-    if "use" in data:
-        errors.append(entry(description, "NotBuiltYet", ("use",),
-                            "`use` (placed pieces) is not built yet. Write the parts in the "
-                            "top file for now."))
     for name, part in named(data, "parts").items():
         if not isinstance(part, dict):
             continue
@@ -281,6 +291,21 @@ def _not_built_yet(description: Description) -> list[dict[str, Any]]:
             errors.append(entry(description, "NotBuiltYet", ("parts", name, "curve"),
                                 "`curve` (the open-water curve of a propeller) is not built "
                                 "yet. Delete it for now: the propeller has no thrust curve."))
+    return errors
+
+
+def _mirror_command(description: Description) -> list[dict[str, Any]]:
+    """`mirror_command` in the top file: it has an effect only in a mirrored piece."""
+    errors: list[dict[str, Any]] = []
+    for name, frame in named(description.data, "frames").items():
+        joint = frame.get("joint") if isinstance(frame, dict) else None
+        if isinstance(joint, dict) and "mirror_command" in joint:
+            errors.append(entry(description, "UnknownKey",
+                                ("frames", name, "joint", "mirror_command"),
+                                "`mirror_command` is for a joint of a mirrored piece (a piece "
+                                "that the top file places with `mirror: true`): it sets the "
+                                "axis of the reflected copy. The top file has no reflected copy. "
+                                "Delete it."))
     return errors
 
 

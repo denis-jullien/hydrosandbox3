@@ -16,6 +16,7 @@ one name: its text goes to the lookup, and the lookup answers it.
 from __future__ import annotations
 
 import ast
+import copy
 import difflib
 import math
 import re
@@ -327,6 +328,7 @@ class Values:
         """Check each name and each kind of value. Raise `FormulaError`. Evaluate nothing."""
         self._raw = {name: _check_value(name, value) for name, value in values.items()}
         self._lookup = lookup
+        self._points: Callable[[str], float] | None = None
         self._done: dict[str, float] = {}
         self._reads: dict[str, frozenset[str]] = {}
         self._path: list[str] = []
@@ -335,6 +337,18 @@ class Values:
     def names(self) -> tuple[str, ...]:
         """Return the names of the values, in the order given."""
         return tuple(self._raw)
+
+    def view(self, points: Callable[[str], float]) -> Values:
+        """The same values with another lookup for the points of a formula given to `evaluate`.
+
+        The view and `self` share the values and their results: a value is solved one time. A
+        value reads its own points with the lookup of `self` (the values are one map for the
+        whole craft). A placed piece reads its formulas through a view: its points are in the
+        axes of the piece. `points` has the contract of `lookup`.
+        """
+        other = copy.copy(self)
+        other._points = points
+        return other
 
     def _resolve(self, name: str) -> float:
         """Answer one name of a formula: a point goes to the lookup, a value to `get`."""
@@ -354,9 +368,16 @@ class Values:
             return _plain_number(repr(text), text)
         tree, _ = _parse(text)
         try:
-            return _eval(tree, self._resolve)
+            return _eval(tree, self._resolve if self._points is None else self._direct)
         except _Bad as problem:
             raise FormulaError(text, str(problem)) from None
+
+    def _direct(self, name: str) -> float:
+        """Answer one name of a formula of a view: a point goes to the lookup of the view."""
+        if "." not in name:
+            return self.get(name)
+        assert self._points is not None
+        return _finite_or_error(name, self._points(name))
 
     def get(self, name: str) -> float:
         """Return the value `name`. Evaluate it, and the values it reads, if not done."""

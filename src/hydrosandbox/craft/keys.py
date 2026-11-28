@@ -4,6 +4,8 @@
 (design 10). The checks, their messages and the schema read only these two. Keys beyond design 9
 follow the fields of the constructors of the core.
 
+A piece (`piece=True`) has the keys of a top file except `PIECE_REFUSED`.
+
 `check` walks a merged description and gives all errors of the text in one pass. It reads no
 table and evaluates no formula: it parses each formula and checks the names in it. Error kinds:
 `UnknownKey`, `MissingKey`, `WrongKind`, `OutOfRange`, `Unit` (an angle with no unit or with
@@ -270,7 +272,8 @@ KEYS = Fields({
 })
 """The keys of a top file. A piece has the same keys except `PIECE_REFUSED`."""
 
-PIECE_REFUSED = ("use", "body", "name")
+PIECE_REFUSED = ("use", "body", "name", "mesh")
+"""The keys that only a top file holds. The mesh plan is for the whole craft."""
 
 
 COLUMNS = MappingProxyType({
@@ -688,7 +691,7 @@ def check(description: Description, *, piece: bool = False,
     """All errors of the text of a merged description, in one pass; `[]` when it is valid.
 
     Each error is `{"kind", "message", "file", "line", "column", "path"}` and, where it applies,
-    `"nearest"`. With `piece`, the keys `use`, `body` and `name` are refused. `known` maps a kind
+    `"nearest"`. With `piece`, the keys of `PIECE_REFUSED` are refused. `known` maps a kind
     of thing (`THINGS`) to the names that exist outside this description. `body` is always a
     frame and an axes map.
     """

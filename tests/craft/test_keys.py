@@ -801,7 +801,7 @@ def test_the_schema_has_exactly_the_keys_of_the_table():
     assert _schema_paths(json_schema(), "") == _table_paths(KEYS, "") | header
     piece = _schema_paths(piece_schema(), "")
     assert piece == {p for p in _table_paths(KEYS, "") | header
-                     if p.split("/")[1] not in ("use", "body", "name")}
+                     if p.split("/")[1] not in ("use", "body", "name", "mesh")}
 
 
 def test_the_piece_schema_refuses_use_and_accepts_a_piece(tmp_path):

@@ -1,0 +1,4 @@
+le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section
+-0.01,-0.20,rudder.last.le.z,0.06,1,naca:4412
+-0.02,0.0,rudder.last.le.z,0.08,2,naca:4412
+-0.01,0.25,rudder.last.le.z,0.07,3,naca:4412

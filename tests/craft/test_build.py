@@ -522,7 +522,6 @@ PROPELLER = ("parts:\n  prop:\n    kind: propeller\n    shaft: motor\n    diamet
 @pytest.mark.parametrize(("text", "key", "line"), [
     ("parts:\n  wing:\n    kind: foil\n    from: {source: aft}\n", "from", "from: {source: aft}"),
     (PROPELLER, "curve", "curve: prop.csv"),
-    ("use:\n  aft:\n    file: aft.yaml\n    at_m: [0, 0, 0]\n", "use", "use:"),
 ])
 def test_a_key_of_a_later_task_is_not_built_yet(tmp_path, text, key, line):
     extra = ("sources:\n  aft: {file: aft.foil, axes: {origin_m: [0, 0, 0]}}\n"

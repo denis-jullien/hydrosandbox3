@@ -394,3 +394,19 @@ def test_the_module_holds_no_writable_container():
         if name.startswith("__"):
             continue
         assert not isinstance(item, list | dict | set | bytearray), name
+
+
+def test_a_view_reads_the_points_of_its_formulas_with_its_own_lookup():
+    calls: list[str] = []
+
+    def craft(name: str) -> float:
+        calls.append(name)
+        return 10.0
+
+    values = Values({"a": 2, "b": "p.first.le.x + a"}, craft)
+    view = values.view(lambda name: 100.0)  # a piece: its points are in its own axes
+    assert view.evaluate("p.first.le.x + a") == 102.0
+    assert view.evaluate("b") == 12.0  # a value reads its points with the lookup of the craft
+    assert values.evaluate("p.first.le.x") == 10.0
+    assert values.get("b") == 12.0
+    assert calls == ["p.first.le.x", "p.first.le.x"]  # `b` is solved one time for both

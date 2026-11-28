@@ -1,0 +1,25 @@
+# The twin test craft: a front foil on the centre plane and an aft foil set under each hull.
+# It is not a real craft. Body axes: +x forward, +y starboard, +z down.
+header:
+  format: 1
+
+values:
+  beam_m: 1.2                       # between the centrelines of the two hulls
+  x_aft_m: -0.9
+
+body:
+  mass_kg: 80
+  cg_m: [0.0, 0.0, 0.0]
+  gyration_m: [0.5, 0.8, 0.8]
+
+parts:
+  front_foil:
+    kind: foil
+    symmetric: true                 # the table gives y >= 0; the part runs port to starboard
+    stations: front_foil.stations.csv
+
+use:
+  aft:                              # the aft foil set: aft_stbd and aft_port things
+    file: aft.yaml
+    at_m: [x_aft_m, beam_m / 2, 0.0]   # the origin of the piece, in body axes
+    mirror: true
