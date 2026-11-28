@@ -14,9 +14,10 @@
    its message. A formula error or a loop of points raises `InvalidCraft` with its place.
 
 A position is three numbers, a point (`rudder.first.le`), or `{in: <axes>, at_m: [x, y, z]}` in
-the axes of a source (`hs.cad.AxesMap`, unit m; `in: body` is body axes). The `at_m` of a frame
-is in its parent frame, as in `FrameTree`: at zero joint angles the axes of each frame are body
-axes. A frame with no joint is fixed, with no rotation.
+the axes of a source (`hs.cad.AxesMap`, unit m; `in: body` is body axes). Each position of a
+file is in the axes of the file (body axes for the top file), at zero joint angles: the `at_m`
+of a frame too, whatever its parent is (ruling V13). A frame with no joint is fixed, with no
+rotation (ruling V9).
 
 The fields of the vessel: the body; the foils, struts and pods in the order of `parts`; the
 servos in the order of `servos`; the shafts; then the propellers, point masses and radars in
@@ -422,6 +423,7 @@ class _Build:
         self.shafts: dict[str, Shaft] = {}
         self.frames = FrameTree()
         self.handles: dict[str, Frame] = {"body": BODY}
+        self.places: dict[str, Vec3] = {"body": (0.0, 0.0, 0.0)}
         self.full: dict[str, tuple[Section, ...]] = {}
 
     # Places and numbers
@@ -576,11 +578,23 @@ class _Build:
             self.frame(name)
 
     def frame(self, name: str) -> Frame:
+        """Make the frame `name`, after its parent.
+
+        The `at_m` of the file is the place of the frame in body axes at zero joint angles (a
+        list of three, a point or `{in, at_m}`). `FrameTree` wants the place in the parent
+        frame: the loader subtracts the place of the parent in body axes. At zero joint angles
+        a frame has no rotation (ruling V9), so the subtraction is the whole change (ruling
+        V13). The text pass refuses a loop of parents.
+        """
         if name in self.handles:
             return self.handles[name]
         spec, path = self.data["frames"][name], ("frames", name)
-        parent = self.frame(spec.get("parent", "body"))
-        at = self.position(spec["at_m"], (*path, "at_m"))
+        parent_name = spec.get("parent", "body")
+        parent = self.frame(parent_name)
+        place = self.position(spec["at_m"], (*path, "at_m"))
+        base = self.places[parent_name]
+        at = (place[0] - base[0], place[1] - base[1], place[2] - base[2])
+        self.places[name] = place
         with self.at(path):
             joint = spec.get("joint")
             if joint is None:

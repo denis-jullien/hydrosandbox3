@@ -250,12 +250,59 @@ def test_a_frame_whose_parent_is_written_after_it(tmp_path):
     frames = hs.craft.load(top).vessel.frames
     assert frames.frames() == (hs.BODY, hs.Frame("high"), hs.Frame("low"))
     assert frames.parent(hs.Frame("low")) == hs.Frame("high")
+    joint = frames.joint(hs.Frame("low"))
+    assert joint is not None and joint.at_m == (0.0 - 1.0, 0.0, 1.0)
 
 
-def test_frames_that_are_their_own_parents_are_a_loop(tmp_path):
-    top = _craft(tmp_path, HEAD + BODY + "frames:\n  a:\n    parent: b\n    at_m: [0, 0, 1]\n"
-                 "  b:\n    parent: a\n    at_m: [1, 0, 0]\n")
-    with pytest.raises(InvalidCraft, match="a -> b -> a") as error:
+def _joint_at(frames: hs.FrameTree, name: str) -> tuple[float, float, float]:
+    joint = frames.joint(hs.Frame(name))
+    assert joint is not None
+    return joint.at_m
+
+
+def test_the_at_m_of_a_frame_is_in_body_axes(tmp_path):
+    # Ruling V13: the file gives the place in body axes; the tree gets it in the parent frame.
+    top = _craft(tmp_path, HEAD + BODY + "frames:\n  base:\n    at_m: [1, 2, 3]\n"
+                 "  arm:\n    parent: base\n    at_m: [1.5, 2, 3]\n")
+    frames = hs.craft.load(top).vessel.frames
+    assert _joint_at(frames, "base") == (1.0, 2.0, 3.0)
+    assert _joint_at(frames, "arm") == (0.5, 0.0, 0.0)
+    # The pose of the tree gives back the place of the file.
+    assert np.allclose(frames.pose(hs.Frame("arm")).apply([0.0, 0.0, 0.0]), [1.5, 2.0, 3.0])
+
+
+def test_a_chain_of_three_frames(tmp_path):
+    top = _craft(tmp_path, HEAD + BODY + "frames:\n  c:\n    parent: b\n    at_m: [0.5, 0.5, 1]\n"
+                 "  a:\n    at_m: [-1, 0, 0]\n  b:\n    parent: a\n    at_m: [-1, 0, 0.25]\n")
+    frames = hs.craft.load(top).vessel.frames
+    assert frames.frames() == (hs.BODY, hs.Frame("a"), hs.Frame("b"), hs.Frame("c"))
+    assert _joint_at(frames, "a") == (-1.0, 0.0, 0.0)
+    assert _joint_at(frames, "b") == (-1.0 - -1.0, 0.0, 0.25)
+    assert _joint_at(frames, "c") == (0.5 - -1.0, 0.5, 1.0 - 0.25)
+    assert np.allclose(frames.pose(hs.Frame("c")).apply([0.0, 0.0, 0.0]), [0.5, 0.5, 1.0])
+
+
+def test_a_frame_under_a_parent_placed_by_a_point(tmp_path):
+    top = _craft(tmp_path, HEAD + BODY + "servos:\n  rake: {time_constant_s: 0.05, "
+                 "limits_deg: [-4, 6]}\nframes:\n  aft:\n    at_m: rudder.first.le\n"
+                 "    joint: {axis: [0, 1, 0], servo: rake}\n  foot:\n    parent: aft\n"
+                 "    at_m: rudder.last.le\n" + STRUT + "    frame: foot\n",
+                 rudder_stations=RUDDER)
+    frames = hs.craft.load(top).vessel.frames
+    assert _joint_at(frames, "aft") == (-0.85, 0.0, 0.0)
+    assert _joint_at(frames, "foot") == (-0.85 - -0.85, 0.0, 0.45)
+
+
+@pytest.mark.parametrize(("text", "chain"), [
+    ("  a:\n    parent: b\n    at_m: [0, 0, 1]\n  b:\n    parent: a\n    at_m: [1, 0, 0]\n",
+     "a -> b -> a"),
+    (("  a:\n    parent: c\n    at_m: [0, 0, 1]\n  b:\n    parent: a\n    at_m: [1, 0, 0]\n"
+     "  c:\n    parent: b\n    at_m: [1, 0, 0]\n"), "a -> c -> b -> a"),
+    ("  a:\n    parent: a\n    at_m: [0, 0, 1]\n", "a -> a"),
+])
+def test_frames_that_are_their_own_parents_are_a_loop(tmp_path, text, chain):
+    top = _craft(tmp_path, HEAD + BODY + "frames:\n" + text)
+    with pytest.raises(InvalidCraft, match=chain) as error:
         hs.craft.load(top)
     assert [e["kind"] for e in _errors(error)] == ["Loop"]
 
