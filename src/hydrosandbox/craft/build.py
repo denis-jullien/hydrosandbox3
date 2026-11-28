@@ -357,7 +357,8 @@ class _Build:
             else:
                 axis = file.vec3(joint["axis"], (*path, "joint", "axis"))
                 if copy.reflected:
-                    axis = reflected_axis(axis, same=joint.get("mirror_command") == "same")
+                    axis = reflected_axis(
+                        axis, antisymmetric=joint.get("mirror_command") == "antisymmetric")
                 servo = self.servos[self.ref(file, copy, "servos", joint["servo"])]
                 handle = self.frames.revolute(name, parent=parent, at_m=at, axis=axis,
                                               angle=servo.angle, declared_at=file.site(path))

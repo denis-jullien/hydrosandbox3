@@ -18,7 +18,7 @@ frames:
   yaw:                              # the yaw servo turns the foil set about +z
     parent: rake
     at_m: [0.0, 0.0, 0.0]           # three numbers: in the parent frame
-    joint: {axis: [0, 0, 1], servo: yaw, mirror_command: same}   # both rudders turn one way
+    joint: {axis: [0, 0, 1], servo: yaw, mirror_command: antisymmetric}  # both rudders turn one way
 
 parts:
   rudder:                           # from the top to the foot

@@ -195,10 +195,17 @@ KEYS = Fields({
                                        "servo": _ref("servos", "The servo that turns it.",
                                                      True),
                                        "mirror_command": Key(
-                                           "choice", "`same`: in the reflected copy of a "
-                                           "piece, equal commands give the same rotation in "
-                                           "body axes. Absent: a mirror-image motion.",
-                                           choices=("same",)),
+                                           "choice", "A joint of a mirrored piece: the axis of "
+                                           "its port copy. `symmetric` (the default): "
+                                           "(-ax, ay, -az), equal commands give mirror-image "
+                                           "motions (two rake joints both lift the nose; two "
+                                           "rudders turn in opposite directions). "
+                                           "`antisymmetric`: (ax, -ay, az), equal commands give "
+                                           "the opposite of the mirror image (two rudders both "
+                                           "turn the craft the same way; not for a rake or an "
+                                           "elevator joint: the two would pitch in opposite "
+                                           "directions).",
+                                           choices=("symmetric", "antisymmetric")),
                                    })),
                   }))),
     "parts": Key("named", "The parts of the craft.", item=Key("map", "A part.", fields=Fields({

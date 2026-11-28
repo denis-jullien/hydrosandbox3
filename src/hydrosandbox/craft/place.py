@@ -26,7 +26,8 @@ axes), `frame` (what `body` means inside the piece; the default is `body`) and `
   that its upper side is the mirror image (`reflect`); the twist and the section shapes do not
   change. The `eta` of a flap and the points `first`, `last` and `at(eta)` are given for the
   rows as written: on the reflected copy they name the reflected place. A joint gets the axis
-  `(-ax, ay, -az)`, or `(ax, -ay, az)` with `mirror_command: same` (`reflected_axis`). A flap
+  `(-ax, ay, -az)` with `mirror_command: symmetric` (the default), or `(ax, -ay, az)` with
+  `mirror_command: antisymmetric` (`reflected_axis`). A flap
   keeps its sign. Each copy has its own servos and shafts: a mirrored piece that names a servo
   or a shaft of the top file is refused. A mirrored piece is placed with `y > 0`, and no point
   of its starboard copy has `y <= 0` (the geometry pass checks the leading and the trailing
@@ -84,16 +85,23 @@ def reflect(sections: Sequence[Section]) -> tuple[Section, ...]:
                          declared_at=s.declared_at) for s in reversed(sections))
 
 
-def reflected_axis(axis: Vec3, same: bool) -> Vec3:
-    """The axis of a joint of the reflected copy.
+def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
+    """The axis of a joint of the reflected copy (ruling V21).
 
-    `(-ax, ay, -az)`: equal commands give mirror-image motions (two rake servos both lift the
-    nose). With `same` (`mirror_command: same`), `(ax, -ay, az)`: equal commands give the same
-    rotation in body axes (two rudders both turn the craft one way). The hinge line is the mirror
-    image in both cases; only its direction differs (the sign flag `SgnDup` of AVL).
+    `mirror_command: symmetric` (the default): `(-ax, ay, -az)`, equal commands give
+    mirror-image motions. Two rake joints (axis y) both lift the nose; two rudders (axis z) turn
+    in opposite directions (both toe in or both toe out).
+
+    `mirror_command: antisymmetric` (`antisymmetric`): `(ax, -ay, az)`, equal commands give the
+    opposite of the mirror image. Two rudders (axis z) both turn the craft the same way. Two
+    rake joints (axis y) would pitch in opposite directions: it is not for a rake or an elevator
+    joint.
+
+    The hinge line is the mirror image in both cases; only its direction differs (the sign flag
+    `SgnDup` of AVL).
     """
     ax, ay, az = axis
-    return (ax, -ay, az) if same else (-ax, ay, -az)
+    return (ax, -ay, az) if antisymmetric else (-ax, ay, -az)
 
 
 def moved(sections: Sequence[Section], offset: Vec3) -> tuple[Section, ...]:

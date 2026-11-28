@@ -73,7 +73,7 @@ frames:
   aft_rake:
     parent: body
     at_m: rudder.first.le
-    joint: {axis: [0, 1, 0], servo: rake, mirror_command: same}
+    joint: {axis: [0, 1, 0], servo: rake, mirror_command: symmetric}
   aft_fixed:
     parent: aft_rake
     at_m: [rudder.at(0.5).qc.x, y_rudder_m, 0.0]
@@ -517,11 +517,18 @@ parts:
     ]
 
 
-def test_mirror_command_takes_only_same(tmp_path):
-    text = BASE.replace("servo: rake}", "servo: rake, mirror_command: other}")
-    error = _one(_check(tmp_path, text))
-    assert (error["kind"], error["path"]) == ("WrongKind", ["frames", "aft_rake", "joint",
-                                                            "mirror_command"])
+def test_mirror_command_takes_symmetric_or_antisymmetric(tmp_path):
+    # Ruling V21: `same` is not a value (the word misled: with an axis along y it does not keep
+    # the rotation); the check names the two words.
+    for word in ("same", "other"):
+        text = BASE.replace("servo: rake}", f"servo: rake, mirror_command: {word}}}")
+        error = _one(_check(tmp_path, text))
+        assert (error["kind"], error["path"]) == ("WrongKind", ["frames", "aft_rake", "joint",
+                                                                "mirror_command"])
+        assert "symmetric, antisymmetric" in error["message"]
+    for word in ("symmetric", "antisymmetric"):
+        text = BASE.replace("servo: rake}", f"servo: rake, mirror_command: {word}}}")
+        assert _check(tmp_path, text) == []
 
 
 def test_mesh_parts_name_parts(tmp_path):

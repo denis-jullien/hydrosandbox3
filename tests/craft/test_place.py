@@ -179,7 +179,7 @@ def test_equal_rake_commands_lift_both_noses():
     assert np.allclose(moves["port"][1], moves["stbd"][1][::-1], rtol=0.0, atol=1e-15)
 
 
-def test_mirror_command_same_keeps_the_rotation_in_body_axes():
+def test_antisymmetric_rudders_turn_the_craft_the_same_way():
     vessel = hs.craft.load(TWIN).vessel
     for side in ("stbd", "port"):
         joint = vessel.frames.joint(hs.Frame(f"yaw_{side}"))
@@ -199,7 +199,7 @@ def test_mirror_command_same_keeps_the_rotation_in_body_axes():
 def test_a_joint_with_no_mirror_command_gives_mirror_motions(tmp_path):
     shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
     piece = tmp_path / "aft.yaml"
-    piece.write_text(piece.read_text().replace(", mirror_command: same", ""))
+    piece.write_text(piece.read_text().replace(", mirror_command: antisymmetric", ""))
     vessel = hs.craft.load(tmp_path / "twin.yaml").vessel
     joint = vessel.frames.joint(hs.Frame("yaw_port"))
     assert joint is not None and joint.axis == (0.0, 0.0, -1.0)
@@ -212,9 +212,42 @@ def test_a_joint_with_no_mirror_command_gives_mirror_motions(tmp_path):
     assert np.all(moves["stbd"] < 0.0) and np.all(moves["port"] > 0.0)  # mirror images
 
 
-def test_a_canted_axis_with_same():
-    assert reflected_axis((0.1, 0.2, 0.9), same=True) == (0.1, -0.2, 0.9)
-    assert reflected_axis((0.1, 0.2, 0.9), same=False) == (-0.1, 0.2, -0.9)
+def test_symmetric_written_is_the_default(tmp_path):
+    shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
+    piece = tmp_path / "aft.yaml"
+    text = piece.read_text()
+    piece.write_text(text.replace(", mirror_command: antisymmetric", ""))
+    default = hs.craft.load(tmp_path / "twin.yaml").vessel
+    piece.write_text(text.replace("mirror_command: antisymmetric", "mirror_command: symmetric"))
+    written = hs.craft.load(tmp_path / "twin.yaml").vessel
+    assert written.id == default.id
+
+
+def test_antisymmetric_on_a_rake_axis_pitches_the_two_copies_in_opposite_directions(tmp_path):
+    # The trap of ruling V21: on an axis along y, `antisymmetric` gives the port joint the axis
+    # (0, -1, 0); equal commands then lift the nose of one elevator and drop the other.
+    shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
+    piece = tmp_path / "aft.yaml"
+    piece.write_text(piece.read_text().replace(
+        "joint: {axis: [0, 1, 0], servo: rake}",
+        "joint: {axis: [0, 1, 0], servo: rake, mirror_command: antisymmetric}"))
+    vessel = hs.craft.load(tmp_path / "twin.yaml").vessel
+    joint = vessel.frames.joint(hs.Frame("rake_port"))
+    assert joint is not None and joint.axis == (0.0, -1.0, 0.0)
+    pitch = {}  # the change of z(leading edge) - z(trailing edge): < 0 is nose up
+    for side in ("stbd", "port"):
+        part = getattr(vessel.parts, f"elevator_{side}")
+        motion = _motion(vessel, f"yaw_{side}", {f"rake_{side}": 0.01, f"yaw_{side}": 0.0})
+        le, te = _edges(part), _te(part)
+        pitch[side] = (motion.apply(le) - le)[:, 2] - (motion.apply(te) - te)[:, 2]
+    assert np.all(pitch["stbd"] < 0.0) and np.all(pitch["port"] > 0.0)  # nose up, nose down
+    # Opposite to first order in the angle (the terms in angle**2 keep their sign).
+    assert np.allclose(pitch["port"], -pitch["stbd"][::-1], rtol=0.0, atol=0.01 ** 2 * 0.08)
+
+
+def test_a_canted_axis_with_each_rule():
+    assert reflected_axis((0.1, 0.2, 0.9), antisymmetric=True) == (0.1, -0.2, 0.9)
+    assert reflected_axis((0.1, 0.2, 0.9), antisymmetric=False) == (-0.1, 0.2, -0.9)
 
 
 def test_reflect_gives_the_mirror_image_in_the_reverse_order():
@@ -469,7 +502,7 @@ def test_a_part_of_a_mirrored_piece_that_crosses_the_centre_plane_is_refused(tmp
 def test_mirror_command_in_the_top_file_is_refused(tmp_path):
     top = (HEAD + BODY + "servos:\n  yaw: {time_constant_s: 0.05, limits_deg: [-5, 5]}\n"
            "frames:\n  yaw:\n    at_m: [0, 0, 0]\n"
-           "    joint: {axis: [0, 0, 1], servo: yaw, mirror_command: same}\n")
+           "    joint: {axis: [0, 0, 1], servo: yaw, mirror_command: antisymmetric}\n")
     _write(tmp_path, top_yaml=top)
     with pytest.raises(InvalidCraft, match="mirrored piece") as error:
         hs.craft.load(tmp_path / "top.yaml")
