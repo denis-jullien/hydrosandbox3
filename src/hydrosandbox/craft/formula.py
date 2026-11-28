@@ -20,29 +20,32 @@ import difflib
 import math
 import re
 from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from typing import Any
 
-__all__ = ["RESERVED", "FormulaError", "Values", "evaluate", "names_of", "solve"]
+__all__ = ("RESERVED", "FormulaError", "Values", "evaluate", "names_of", "solve")
 
 MAX_TEXT = 500
 MAX_DEPTH = 50
 
-_FUNCTIONS: dict[str, tuple[Callable[..., Any], int, int | None]] = {
-    # name: (function, fewest arguments, most arguments or None for no limit)
-    "sin": (math.sin, 1, 1),
-    "cos": (math.cos, 1, 1),
-    "tan": (math.tan, 1, 1),
-    "asin": (math.asin, 1, 1),
-    "acos": (math.acos, 1, 1),
-    "atan": (math.atan, 1, 1),
-    "atan2": (math.atan2, 2, 2),
-    "sqrt": (math.sqrt, 1, 1),
-    "abs": (abs, 1, 1),
-    "min": (min, 2, None),
-    "max": (max, 2, None),
-    "rad": (math.radians, 1, 1),
-    "deg": (math.degrees, 1, 1),
-}
+_FUNCTIONS: Mapping[str, tuple[Callable[..., Any], int, int | None]] = MappingProxyType(
+    {
+        # name: (function, fewest arguments, most arguments or None for no limit)
+        "sin": (math.sin, 1, 1),
+        "cos": (math.cos, 1, 1),
+        "tan": (math.tan, 1, 1),
+        "asin": (math.asin, 1, 1),
+        "acos": (math.acos, 1, 1),
+        "atan": (math.atan, 1, 1),
+        "atan2": (math.atan2, 2, 2),
+        "sqrt": (math.sqrt, 1, 1),
+        "abs": (abs, 1, 1),
+        "min": (min, 2, None),
+        "max": (max, 2, None),
+        "rad": (math.radians, 1, 1),
+        "deg": (math.degrees, 1, 1),
+    }
+)
 
 RESERVED: frozenset[str] = frozenset(_FUNCTIONS) | {"pi"}
 """Names that a value cannot have: the functions and `pi`."""
@@ -54,13 +57,15 @@ _CAN_HOLD = (
     "such as rudder.first.le.x or rudder.at(0.5).le.z."
 )
 
-_BINARY: dict[type[ast.operator], Callable[[float, float], float]] = {
-    ast.Add: lambda a, b: a + b,
-    ast.Sub: lambda a, b: a - b,
-    ast.Mult: lambda a, b: a * b,
-    ast.Div: lambda a, b: a / b,
-    ast.Pow: lambda a, b: a**b,
-}
+_BINARY: Mapping[type[ast.operator], Callable[[float, float], float]] = MappingProxyType(
+    {
+        ast.Add: lambda a, b: a + b,
+        ast.Sub: lambda a, b: a - b,
+        ast.Mult: lambda a, b: a * b,
+        ast.Div: lambda a, b: a / b,
+        ast.Pow: lambda a, b: a**b,
+    }
+)
 
 
 class FormulaError(Exception):
@@ -135,6 +140,8 @@ def _dotted(node: ast.expr, inner: bool = False) -> str:
         ):
             eta = _number(node.args[0])
             if eta is not None:
+                if eta == 0.0:
+                    eta = 0.0  # fold -0.0 into 0.0: one text for one place
                 return f"{_dotted(func.value, inner=True)}.at({eta!r})"
         raise _Bad("The only call on a part is <part>.at(<number>), as in rudder.at(0.5).le.x.")
     raise _Bad(_CAN_HOLD)
@@ -210,7 +217,7 @@ def names_of(text: str) -> frozenset[str]:
 
 
 def _finite(value: object) -> float:
-    if isinstance(value, complex) or not isinstance(value, int | float):
+    if isinstance(value, bool | complex) or not isinstance(value, int | float):
         raise _Bad("A result is not a real number. Check the roots and the powers.")
     result = float(value)
     if not math.isfinite(result):
@@ -255,9 +262,13 @@ def _eval(node: ast.AST, lookup: Callable[[str], float]) -> float:
 def evaluate(text: str, lookup: Callable[[str], float]) -> float:
     """Return the value of a formula.
 
-    `lookup` answers each name that the formula reads, dotted names included. Each result
-    must be finite. Raise `FormulaError` for a text that does not parse, a forbidden syntax,
-    a division by zero, a function out of its range or a result that is not finite.
+    `lookup` answers each name that the formula reads, dotted names included. It gets the
+    whole dotted text, such as `rudder.at(0.5).le.z`. It must raise `FormulaError` for a name
+    it does not know. The range of the eta in `at(...)` and an extra attribute (`.x.y`) are
+    the job of the lookup. Another exception of the lookup is not caught. Each result must
+    be a number (not a bool) and finite. Raise `FormulaError` for a text that does not parse,
+    a forbidden syntax, a division by zero, a function out of its range or a result that is
+    not finite.
     """
     tree, _ = _parse(text)
     try:
@@ -300,6 +311,12 @@ class Values:
     a loop: the `FormulaError` has the names in `chain`. A dotted name in a formula goes to
     `lookup`. `lookup` can call `get` again, for example when a point needs other values.
     Without a `lookup`, a dotted name is an error.
+
+    The contract of `lookup`: it gets the whole dotted text, such as `rudder.at(0.5).le.z`
+    (the eta in its shortest `repr`, `-0.0` written as `0.0`). It must raise `FormulaError`
+    for a name it does not know. The range of the eta and an extra attribute (`.x.y`) are
+    its job. It must return a finite number, not a bool. Another exception that it raises is
+    not caught.
     """
 
     def __init__(

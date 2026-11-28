@@ -361,3 +361,36 @@ def test_a_part_name_in_a_dotted_name_is_lowercase_too():
         names_of("Rudder.first.le.x")
     with pytest.raises(FormulaError, match="lowercase"):
         names_of("rudder.First.le.x")
+
+
+def test_at_zero_and_at_minus_zero_give_one_lookup_text():
+    assert names_of("p.at(-0).le.x") == names_of("p.at(0).le.x") == {"p.at(0.0).le.x"}
+    assert names_of("p.at(-0.0).le.x") == {"p.at(0.0).le.x"}
+    assert names_of("p.at(-0.5).le.x") == {"p.at(-0.5).le.x"}
+
+
+@pytest.mark.parametrize("answer", [True, False, None, "1", 1j])
+def test_a_lookup_that_does_not_give_a_number_is_an_error(answer):
+    with pytest.raises(FormulaError, match="not a real number"):
+        evaluate("p.first.le.x", lambda name: answer)  # type: ignore[arg-type,return-value]
+    with pytest.raises(FormulaError):
+        Values({"a": "p.first.le.x"}, lambda name: answer).get("a")  # type: ignore[arg-type,return-value]
+
+
+def test_an_exception_of_the_lookup_is_not_caught():
+    def lookup(name: str) -> float:
+        raise KeyError(name)
+
+    with pytest.raises(KeyError):
+        evaluate("p.first.le.x", lookup)
+    with pytest.raises(KeyError):
+        Values({"a": "p.first.le.x"}, lookup).get("a")
+
+
+def test_the_module_holds_no_writable_container():
+    import hydrosandbox.craft.formula as module
+
+    for name, item in vars(module).items():
+        if name.startswith("__"):
+            continue
+        assert not isinstance(item, list | dict | set | bytearray), name
