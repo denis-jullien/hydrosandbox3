@@ -1,6 +1,6 @@
 # The vessel file: a craft described in text files a person can edit
 
-Date: 2026-11-28. Status: draft, waits for the approval of Denis.
+Date: 2026-11-28. Status: approved by Denis on 2026-11-28; built (see the results block).
 
 This is project 1 of three. Project 2 is the studio workbench as a viewer of these files.
 Project 3 is the edit of a craft in the 3-D view, which writes these files. Each has its own
@@ -521,8 +521,10 @@ of the guide 1.3 s (four parts from a `.foil` file); the kitefoil wing 24.1 s.
 ### What differs from the design
 
 The examples of sections 9 and 10 above are older than the build: some of their keys changed
-(the `axes` map of a `.foil` source is now `at_m`; a shaft cannot be named `shaft`). The guide `docs/write-a-craft.md` is the reference of the format, and its
-key reference is made from the key table of the code.
+(the `axes` map of a `.foil` source is now `at_m`; a part cannot have the name of a key of a
+part, such as `shaft`, ruling V12; a shaft named `shaft` stays valid). The guide
+`docs/write-a-craft.md` is the reference of the format, and its key reference is made from the
+key table of the code.
 
 The rulings of the run, one line each (the ledger has the reasons):
 
@@ -573,6 +575,11 @@ The rulings of the run, one line each (the ledger has the reasons):
   axes only for an axis with no y component; on a rake axis `[0, 1, 0]` it pitches the two
   elevators in opposite directions with no error. The words now say what the axis rule does;
   `same` is refused with the two valid words.
+- V22: a value that reads a point (directly or through other values) is in body axes. A formula
+  of a piece (a key or a cell) that uses it is refused at its place (`PointValueInPiece`): inside
+  a piece, write the point itself (it is then in the axes of the piece). The top file can use
+  such a value. Before, the cell of the piece got a place 0.10 m off with no message (final
+  review, finding I6).
 
 Keys and commands that the build has and the text above does not have: the top key `name`;
 `mirror_command` in the key table of a joint, with the values `symmetric` and `antisymmetric`
@@ -596,8 +603,6 @@ The limits, said plainly (the guide has them in its section 14):
   the MiniPOC has twist laws that are 0); a Gomboc part takes one section of its source.
 - A fixed frame has no rotation.
 - IGES files, mesh (STL) files and a hull are not read yet.
-- A value of the top file that reads a point of a piece is in body axes, also when a cell of that
-  piece uses it.
 
 Decisions that Denis has not seen. Each line says what changes if he disagrees.
 
