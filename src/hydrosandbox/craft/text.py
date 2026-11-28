@@ -1,6 +1,7 @@
-"""The text of a craft: the checks that need more than the key table, and the error entries.
+"""The text of a craft: the checks that need more than the key table, the error entries, and
+the text pass as a result (`Text`).
 
-The text pass of `load` (design 13) calls, for the top file and for each piece
+The text pass of `read` and `load` (design 13) calls, for the top file and for each piece
 (`hydrosandbox.craft.place`):
 
 - `file_errors(description, values)`: the key check (`keys.check`), the frames that are their
@@ -13,11 +14,14 @@ The text pass of `load` (design 13) calls, for the top file and for each piece
 - `value_errors(description, values)`: the values of the whole craft (a loop, a division by
   zero), with `values` from `text_values`.
 
-The caller raises all errors together in one `InvalidCraft`, sorted by file and line. A formula
-that reads a point is left to the geometry: a point needs the stations of a part.
+The caller keeps all errors together, sorted by file and line (`Text.errors`). A formula that
+reads a point is left to the geometry: a point needs the stations of a part.
 
 The helpers that make error entries and place an error of the core in a file are here too, so
 that the geometry and the build use one form.
+
+`Text` is the result of the text pass: the descriptions, the tables and the errors, with the
+span (`Text.span`) and the origin (`Text.origin_of`) of each value and of each cell.
 """
 
 from __future__ import annotations
@@ -27,31 +31,34 @@ import keyword
 import math
 import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
-from hydrosandbox.craft.files import Description, KeyPath, Origin, Table, read_table
+from hydrosandbox.craft.files import Description, KeyPath, Origin, Reader, Span, Table
 from hydrosandbox.craft.formula import FormulaError, Values, names_of
 from hydrosandbox.craft.keys import (
+    ANGLE_UNITS,
     GOMBOC,
     NAME,
     POINT,
     STEP,
     check,
     check_table,
+    key_at,
     point_value_message,
     table_kind,
 )
 from hydrosandbox.errors import HsError, InvalidCraft
 from hydrosandbox.importers.gomboc import GombocFoil, read_foil
 
-__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "core_message",
-           "element_names", "entry", "file_errors", "formula_entry", "named", "parse_point",
-           "placed", "placed_in_table", "point_values", "section_problem", "source_foil",
-           "stations_command", "text_values", "value_errors"]
+__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "Text", "ValueOrigin", "cell_entry", "cell_value",
+           "core_message", "element_names", "entry", "file_errors", "formula_entry", "named",
+           "parse_point", "placed", "placed_in_table", "point_values", "section_problem",
+           "source_foil", "stations_command", "text_values", "value_errors"]
 
 EDGE = ("le_x_m", "le_y_m", "le_z_m")
 """The columns of the leading edge of a typed station."""
@@ -205,12 +212,13 @@ def text_values(description: Description) -> Values:
     return Values(_usable(named(description.data, "values")), _defer)
 
 
-def file_errors(description: Description, values: Values, *, piece: bool = False,
-                known: Mapping[str, Iterable[str]] | None = None,
+def file_errors(description: Description, values: Values, reader: Reader, *,
+                piece: bool = False, known: Mapping[str, Iterable[str]] | None = None,
                 lifting: Iterable[str] = (),
                 point_values: Mapping[str, tuple[str, ...]] | None = None,
                 ) -> tuple[dict[str, Table], list[dict[str, Any]]]:
-    """The errors of the text of one file of a craft, and the table of each part that has one.
+    """The errors of the text of one file of a craft, and the table of each part that has one
+    (read with `reader`).
 
     `description` is the top file or, with `piece`, a piece; `known` gives the names that exist
     outside it (`keys.check`). `values` are the values of the whole craft (`text_values`): the
@@ -230,7 +238,7 @@ def file_errors(description: Description, values: Values, *, piece: bool = False
                 if isinstance(part, dict) and part.get("kind") in LIFTING), *lifting)
     tables: dict[str, Table] = {}
     elements: dict[str, GombocFoil | None] = {}
-    for name, (table, kind) in _tables(description, errors, elements).items():
+    for name, (table, kind) in _tables(description, errors, elements, reader).items():
         tables[name] = table
         errors += check_table(table, kind)
         errors += _cell_errors(table, kind, values, points, reads_points)
@@ -390,7 +398,8 @@ def _mirror_command(description: Description) -> list[dict[str, Any]]:
 
 
 def _tables(description: Description, errors: list[dict[str, Any]],
-            elements: dict[str, GombocFoil | None]) -> dict[str, tuple[Table, str]]:
+            elements: dict[str, GombocFoil | None],
+            reader: Reader) -> dict[str, tuple[Table, str]]:
     """The table of each part that has one, and its kind: the stations of a foil, a strut or a
     pod, the curve of a propeller. A table that cannot be read adds its errors to `errors`. A
     missing table is `TableNotFound` at the key that names it; for a part from a `.foil` source
@@ -412,7 +421,7 @@ def _tables(description: Description, errors: list[dict[str, Any]],
         here = ("parts", name, key)
         folder = description.folder_of(here)
         path = folder / part[key]
-        if not path.exists():
+        if not reader.exists(path):
             what = "curve file" if kind == "curve" else "table"
             message = (f"the {what} {part[key]!r} does not exist (looked for it in {folder}). A "
                        "path is relative to the folder of the file that names it.")
@@ -425,7 +434,7 @@ def _tables(description: Description, errors: list[dict[str, Any]],
             errors.append(entry(description, "TableNotFound", here, message))
             continue
         try:
-            found[name] = (read_table(path), kind)
+            found[name] = (reader.table(path), kind)
         except InvalidCraft as problem:
             listed = problem.data["errors"]
             assert isinstance(listed, list)
@@ -572,3 +581,235 @@ def _element_errors(table: Table, foil: GombocFoil) -> list[dict[str, Any]]:
             found["nearest"] = close[0]
         errors.append(found)
     return errors
+
+
+# The text pass as a result
+
+
+_PLAIN = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+"""A number as typed in a cell: no name, no operator."""
+_NUMBER_KEYS = ("number", "integer", "pair", "vec3", "mat3", "position")
+"""The kinds of key whose text is a formula (a position as a text is a point)."""
+_TABLE_KEYS = ("stations", "curve")
+"""The keys of a part that name a table."""
+_FROM_SOURCE = ("chord_m", "section", *TWIST)
+"""The cells of a table of a `.foil` source that take the value of the source when empty."""
+
+
+@dataclass(frozen=True)
+class ValueOrigin:
+    """Where a value of a craft comes from (`Text.origin_of`).
+
+    - `typed`: the text gives a number (`result`), or a text that is not a formula, as a
+      section or a name (`result` None).
+    - `formula`: the text gives a formula. `names` are the names that it reads (values and
+      points), sorted. `result` is its value; None when it reads a point (a point needs the
+      stations of a part: the geometry) or when it has an error.
+    - `source`: the text gives no value and the loader takes it from a source file: an empty
+      cell, or a column that the table does not have, of `chord_m`, `twist_deg`, `twist_rad` or
+      `section` in a table of a `.foil` source. `result` is None: the value is in the part.
+    - `default`: the text does not give the key and the key table has a default for it
+      (`Key.default`). `result` is the default number; None for a default that is not a number
+      (`frame: body`) or a list.
+    """
+
+    kind: Literal["typed", "formula", "source", "default"]
+    names: tuple[str, ...] = ()
+    result: float | None = None
+
+
+@dataclass(frozen=True)
+class Text:
+    """The text pass of a craft as a result (`hs.craft.read`), also when the craft does not
+    build.
+
+    - `top`: the top file, resolved.
+    - `description`: the merged top file, with the values of the whole craft. It is empty when
+      the top file or one of its includes is not a correct craft file (its error is in
+      `errors`).
+    - `pieces`: the description of each piece that could be read, by the name of its `use` entry.
+    - `tables`: each table that was read, by its resolved path.
+    - `errors`: all errors of the text, in the form of `InvalidCraft.data["errors"]`, sorted by
+      file and line; `()` when the text is good.
+    - `files`: each file that was read (YAML files and tables), resolved, in the order of the
+      first read.
+
+    A `KeyPath` names a key of the top file (`piece` None) or of a piece (`piece`: the name of
+    its `use` entry). A cell of a table has the path of the key that names the table, then the
+    row (from 1) and the column: `("parts", "rudder", "stations", 2, "le_z_m")`.
+    """
+
+    top: Path
+    description: Description = field(repr=False)
+    pieces: Mapping[str, Description] = field(repr=False)
+    tables: Mapping[Path, Table] = field(repr=False)
+    errors: tuple[dict[str, Any], ...]
+    files: tuple[Path, ...]
+
+    def span(self, path: KeyPath, piece: str | None = None) -> Span:
+        """The span of the value at `path` (`Reader.yaml`), or of a cell (`Table.span`).
+
+        A key that the text does not give and that has a default (`origin_of`) gives the span
+        of its nearest parent key that the text has. A cell of a `.foil` table that takes its
+        value from the source, in a column that the table does not have, gives the span of its
+        row. Another path raises `KeyError`.
+        """
+        description = self._description(piece)
+        cell = self._cell(path, description)
+        if cell is not None:
+            table, kind, row, column = cell
+            if column in table.columns:
+                return table.span(row, column)
+            if _from_source(table, kind, column):
+                return table.span(row)
+            raise KeyError(f"the table {table.path} has no column {column!r}")
+        if path in description.spans:
+            return description.spans[path]
+        if self._default(path, description) is None:
+            raise KeyError(f"no value at {path!r} in {description.top}")
+        near = path[:-1]
+        while near and near not in description.spans:
+            near = near[:-1]
+        return description.spans[near] if near else Span(description.top, 1, 1, 1)
+
+    def cell(self, table: Path, row: int, column: str) -> Span:
+        """The span of a cell of a table that the text read (`Table.span`). `row` counts the
+        data rows from 1. Raises `KeyError` for a table that was not read and for no cell."""
+        return self.tables[Path(table).resolve()].span(row, column)
+
+    def origin_of(self, path: KeyPath, piece: str | None = None) -> ValueOrigin:
+        """The origin of the value at `path`, or of a cell (`ValueOrigin`). A formula is
+        evaluated with the values of the whole craft. A path to a list or a map (not one
+        number), and a path that the text does not give and the key table has no default for,
+        raise `KeyError`."""
+        description = self._description(piece)
+        values = text_values(self.description)
+        cell = self._cell(path, description)
+        if cell is not None:
+            return _cell_origin(*cell, values)
+        if path in description.origins:
+            return _key_origin(path, description.data, values)
+        found = self._default(path, description)
+        if found is None:
+            raise KeyError(f"no value at {path!r} in {description.top}, and no default")
+        return found
+
+    def _description(self, piece: str | None) -> Description:
+        if piece is None:
+            return self.description
+        if piece not in self.pieces:
+            raise KeyError(f"no piece {piece!r}: the pieces are {', '.join(self.pieces)}")
+        return self.pieces[piece]
+
+    def _cell(self, path: KeyPath, description: Description,
+              ) -> tuple[Table, str | None, int, str] | None:
+        """The table, its kind, the row and the column of a cell path; None for a path that
+        is not the path of a cell."""
+        if not (len(path) == 5 and path[0] == "parts" and path[2] in _TABLE_KEYS
+                and isinstance(path[3], int) and isinstance(path[4], str)):
+            return None
+        name, key, row, column = path[1], str(path[2]), path[3], path[4]
+        spec = named(description.data, "parts").get(str(name))
+        given = spec.get(key) if isinstance(spec, dict) else None
+        if not isinstance(spec, dict) or not isinstance(given, str):
+            raise KeyError(f"no table at {path[:3]!r} in {description.top}")
+        file = (description.folder_of(path[:3]) / given).resolve()
+        if file not in self.tables:
+            raise KeyError(f"the table {file} was not read")
+        table = self.tables[file]
+        if not 1 <= row <= len(table.rows):
+            raise KeyError(f"no row {row} in {table.path}: it has {len(table.rows)}")
+        kind = "curve" if key == "curve" else table_kind(spec, named(description.data, "sources"))
+        return table, kind, row, column
+
+    @staticmethod
+    def _default(path: KeyPath, description: Description) -> ValueOrigin | None:
+        """The default of a key that the text does not give, in a map that the text has (an
+        item of a list default: its index after the key); None if there is none."""
+        stem = path
+        while stem and isinstance(stem[-1], int):
+            stem = stem[:-1]
+        index = path[len(stem):]
+        if not stem or len(index) > 1:
+            return None
+        parent = _value_at(description.data, stem[:-1])
+        name = stem[-1]
+        if not isinstance(parent, dict) or name in parent:
+            return None
+        key = key_at(stem, description.data)
+        if key is None or key.default is None:
+            return None
+        if key.angle and any(f"{str(name).rsplit('_', 1)[0]}_{unit}" in parent
+                             for unit in ANGLE_UNITS):
+            return None  # the angle is given in the other unit
+        value = key.default
+        if index:
+            if not isinstance(value, tuple) or not 0 <= int(index[0]) < len(value):
+                return None
+            value = value[int(index[0])]
+        return ValueOrigin("default", (), float(value) if isinstance(value, int | float) else None)
+
+
+def _value_at(data: Any, path: KeyPath) -> Any:
+    """The value at `path` of plain data; None when there is none."""
+    node = data
+    for step in path:
+        if isinstance(node, dict) and step in node:
+            node = node[step]
+            continue
+        if not (isinstance(node, list) and isinstance(step, int) and 0 <= step < len(node)):
+            return None
+        node = node[step]
+    return node
+
+
+def _formula(text: str, values: Values) -> ValueOrigin:
+    """The origin of a formula: the names that it reads and its value (None: it reads a point,
+    or it has an error)."""
+    try:
+        names = tuple(sorted(names_of(text)))
+    except FormulaError:
+        return ValueOrigin("formula")
+    try:
+        result: float | None = values.evaluate(text)
+    except (_Deferred, FormulaError):
+        result = None
+    return ValueOrigin("formula", names, result)
+
+
+def _key_origin(path: KeyPath, data: dict[str, Any], values: Values) -> ValueOrigin:
+    """The origin of the value of a key (or of an item of a list) that the text gives."""
+    raw = _value_at(data, path)
+    if isinstance(raw, list | dict):
+        raise KeyError(f"the value at {path!r} is a {'list' if isinstance(raw, list) else 'map'}, "
+                       "not one number: give the path of one of its items")
+    if isinstance(raw, int | float) and not isinstance(raw, bool):
+        return ValueOrigin("typed", (), float(raw))
+    key = key_at(path, data)
+    if isinstance(raw, str) and key is not None and key.kind in _NUMBER_KEYS:
+        return _formula(raw, values)
+    return ValueOrigin("typed")
+
+
+def _from_source(table: Table, kind: str | None, column: str) -> bool:
+    """An empty cell of the column takes the value of the `.foil` source. A twist column takes
+    it when the table has no twist column or has this one."""
+    if kind != "stations_gomboc" or column not in _FROM_SOURCE:
+        return False
+    return column not in TWIST or column in table.columns or not any(
+        each in table.columns for each in TWIST)
+
+
+def _cell_origin(table: Table, kind: str | None, row: int, column: str,
+                 values: Values) -> ValueOrigin:
+    """The origin of a cell (`ValueOrigin`)."""
+    text = table.rows[row - 1].get(column, "").strip()
+    if not text:
+        if _from_source(table, kind, column):
+            return ValueOrigin("source")
+        raise KeyError(f"row {row} of {table.path} has no value in the column {column!r}")
+    if kind is None or column not in _NUMBERS.get(kind, ()):
+        return ValueOrigin("typed")
+    if _PLAIN.fullmatch(text):
+        return ValueOrigin("typed", (), float(text))
+    return _formula(text, values)

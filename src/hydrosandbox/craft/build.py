@@ -1,8 +1,10 @@
 """Build a craft: from the files of a craft to the vessel of the core (design 13).
 
-`load(path)` reads the top file and its includes, then works in two passes.
+`load(path, texts)` reads the top file and its includes, then works in two passes. `texts` maps
+a file (a YAML file or a table) to its text: the loader takes that text in place of the file on
+the disk (`hydrosandbox.craft.place.read`).
 
-1. The text (`hydrosandbox.craft.place.placed`): the pieces of `use` are read, and all errors of
+1. The text (`hydrosandbox.craft.place.read`): the pieces of `use` are read, and all errors of
    the text of the top file and of the pieces come in one `InvalidCraft`.
 2. The geometry. The objects of the core: servos and shafts, the lifting parts (a part is made
    when a point asks for it), the frames, the other parts, the body, the vessel. The first error
@@ -37,11 +39,13 @@ The fields of the vessel: the body; the foils, struts and pods; the servos; the 
 propellers, point masses and radars. In each group: the things of the top file in the order of
 the file, then those of each copy of each piece (in the order of `use`; the starboard copy, then
 the port copy). Each field has the final name of its part.
+
+Each error that `load` raises has the attribute `text`: the `Text` of the read (the error of a
+top file that cannot be read has none: `text` is None).
 """
 
 from __future__ import annotations
 
-import hashlib
 import math
 import os
 import shlex
@@ -57,20 +61,28 @@ from numpy.typing import NDArray
 
 from hydrosandbox.cad import Binding
 from hydrosandbox.craft import output
-from hydrosandbox.craft.files import (
-    Description,
-    KeyPath,
-    Origin,
-    Override,
-    Table,
-    load_description,
-)
+from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import station_points
-from hydrosandbox.craft.place import Copy, Move, PlacedCraft, placed, reflected_axis
+from hydrosandbox.craft.place import (
+    Copy,
+    Made,
+    Move,
+    PlacedCraft,
+    made_by,
+    read_placed,
+    reflected_axis,
+)
 from hydrosandbox.craft.scope import FileScope
 from hydrosandbox.craft.sources import Replaced, StepCut
-from hydrosandbox.craft.text import LIFTING, cell_value, named, parse_point, placed_in_table
+from hydrosandbox.craft.text import (
+    LIFTING,
+    Text,
+    cell_value,
+    named,
+    parse_point,
+    placed_in_table,
+)
 from hydrosandbox.craft.text import placed as placed_error
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree
@@ -124,6 +136,12 @@ class Craft:
       name of its `use` entry, in the order of `use`.
     - `overrides`: the values of an included file (or of a piece) that a later file replaced or
       removed. The overrides of the includes of a piece are in its description.
+    - `text`: the text pass of the read (`hydrosandbox.craft.text.Text`): the spans and the
+      origin of each value.
+    - `names`: the key that makes each final name of a part, a servo and a shaft (the names of
+      the vessel, the rigid body aside), as `rudder_port` (`hydrosandbox.craft.place.Made`).
+    - `frames`: the key that makes each final name of a frame. A frame has a name of its own: a
+      frame and a servo can have one name (`rake_stbd`).
     """
 
     vessel: Vessel[Any]
@@ -134,6 +152,9 @@ class Craft:
     top: Path
     origins: Mapping[KeyPath, Origin] = field(repr=False)
     pieces: Mapping[str, Description] = field(repr=False)
+    text: Text = field(repr=False)
+    names: Mapping[str, Made] = field(repr=False)
+    frames: Mapping[str, Made] = field(repr=False)
     overrides: tuple[Override, ...] = ()
 
     def origin(self, path: KeyPath) -> Origin:
@@ -158,19 +179,30 @@ class Craft:
         return output.changed_sources(self)
 
 
-def load(path: str | Path) -> Craft:
-    """Load a craft from its top file: read, check, build (module docstring).
+def load(path: str | Path, texts: Mapping[Path, str] | None = None) -> Craft:
+    """Load a craft from its top file: read (`hydrosandbox.craft.place.read`, with `texts` in
+    place of the files on the disk), check, build (module docstring).
 
-    Raises `InvalidCraft` with all errors of the text, or the first error of the geometry.
+    Raises `InvalidCraft` with all errors of the text, or the first error of the geometry. The
+    error has the attribute `text`, the `Text` of the read.
     """
-    craft = placed(load_description(path))
-    build = _Build(craft)
-    vessel = build.vessel()
-    description = craft.description
-    pieces = MappingProxyType({piece.use: piece.description for piece in craft.pieces})
-    return Craft(vessel, build.import_report(vessel), build.plan(vessel), build.binding(),
-                 description.data, description.top, MappingProxyType(dict(description.origins)),
-                 pieces, description.overrides)
+    text, craft = read_placed(path, texts)
+    if craft is None or text.errors:
+        error = InvalidCraft.from_errors(list(text.errors))
+        error.text = text
+        raise error
+    try:
+        build = _Build(craft)
+        vessel = build.vessel()
+        names, frames = made_by(craft)
+        return Craft(vessel, build.import_report(vessel), build.plan(vessel), build.binding(),
+                     craft.description.data, text.top,
+                     MappingProxyType(dict(craft.description.origins)), text.pieces, text,
+                     MappingProxyType(names), MappingProxyType(frames),
+                     craft.description.overrides)
+    except HsError as error:
+        error.text = text
+        raise
 
 
 def load_typed[P: tuple[Any, ...]](path: str | Path, parts_class: type[P]) -> Vessel[P]:
@@ -190,6 +222,7 @@ class _Build:
     """The geometry pass. Each method makes objects of the core from a checked craft."""
 
     def __init__(self, craft: PlacedCraft) -> None:
+        self.reader = craft.reader
         airfoils: dict[str, Airfoil] = {}
         # The values read their points in the top file: body axes, final names.
         values = Values(named(craft.description.data, "values"),
@@ -522,7 +555,7 @@ class _Build:
                     _, residuals, curve_file = file.curves[written]
                     sources.setdefault(curve_file.resolve(), SourceFile(
                         os.path.relpath(curve_file.resolve(), folder),
-                        hashlib.sha256(curve_file.read_bytes()).hexdigest(),
+                        self.reader.sha256(curve_file),
                         declared_at=file.site(("parts", written, "curve"))))
                     notes.append(_curve_note(final, file.tables[written], residuals))
         if not sources:

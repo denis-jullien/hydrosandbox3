@@ -36,7 +36,7 @@ from hydrosandbox.craft.files import Description, KeyPath, Origin, Table
 from hydrosandbox.craft.formula import RESERVED, FormulaError, names_of
 
 __all__ = ["COLUMNS", "KEYS", "Columns", "Fields", "Key", "check", "check_table", "json_schema",
-           "piece_schema", "point_value_message", "table_kind"]
+           "key_at", "piece_schema", "point_value_message", "table_kind"]
 
 
 KeyKind = Literal["number", "integer", "text", "bool", "path", "choice", "name", "pair", "vec3",
@@ -48,7 +48,9 @@ class Key:
     """One key. `kind` is one of `KINDS`. `refers` is the kind of thing that a `name` names (for
     a `named` map: the things that its names must name). `angle`: the key is the stem of two
     keys, `<stem>_deg` and `<stem>_rad`, and exactly one of them is given. `needs`: other keys
-    that must be there with this one. The limits hold for each plain number of the key."""
+    that must be there with this one. The limits hold for each plain number of the key.
+    `default`: the value that the loader uses when the key is not given (its doc text says it);
+    None when the key has no default or when the default is not a fixed value."""
 
     kind: KeyKind
     doc: str
@@ -63,6 +65,7 @@ class Key:
     needs: tuple[str, ...] = ()
     fields: Fields | None = None
     item: Key | None = None
+    default: float | str | tuple[float, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -121,8 +124,8 @@ def _num(doc: str, required: bool = False, **limits: Any) -> Key:
     return Key("number", doc, required, **limits)
 
 
-def _ref(refers: str, doc: str, required: bool = False) -> Key:
-    return Key("name", doc, required, refers=refers)
+def _ref(refers: str, doc: str, required: bool = False, default: str | None = None) -> Key:
+    return Key("name", doc, required, refers=refers, default=default)
 
 
 _AXES_KEYS = MappingProxyType({
@@ -140,13 +143,14 @@ _IN_AXES = Fields({
 })
 
 
-def _pos(doc: str, required: bool = False) -> Key:
-    return Key("position", doc, required, fields=_IN_AXES)
+def _pos(doc: str, required: bool = False,
+         default: tuple[float, float, float] | None = None) -> Key:
+    return Key("position", doc, required, fields=_IN_AXES, default=default)
 
 
 _PART_KIND = Key("choice", "The kind of the part.", True,
                  choices=("foil", "strut", "pod", "propeller", "point_mass", "radar"))
-_FRAME = _ref("frames", "The frame that moves the part. The default is body.")
+_FRAME = _ref("frames", "The frame that moves the part. The default is body.", default="body")
 _LIFTING = ("kind", "frame", "stations", "from", "upper", "lateral")
 
 KEYS = Fields({
@@ -162,7 +166,8 @@ KEYS = Fields({
                                    fields=Fields({k: Key(v.kind, v.doc, choices=v.choices)
                                                   for k, v in _AXES_KEYS.items()})),
                        "at_m": _pos("A .foil file: the place of the origin of the file, in the "
-                                    "axes of this file. The default is the origin."),
+                                    "axes of this file. The default is the origin.",
+                                    default=(0.0, 0.0, 0.0)),
                        "unit": Key("choice", "The length unit of a STEP file.",
                                    choices=("mm", "m", "inch")),
                    }))),
@@ -187,7 +192,8 @@ KEYS = Fields({
                   }))),
     "frames": Key("named", "Frames: a frame with no joint is fixed, one with a joint turns.",
                   item=Key("map", "A frame.", fields=Fields({
-                      "parent": _ref("frames", "The parent frame. The default is body."),
+                      "parent": _ref("frames", "The parent frame. The default is body.",
+                                     default="body"),
                       "at_m": _pos("The origin of the frame, the pivot of its joint. Three "
                                    "numbers: from the origin of the parent frame. A point or "
                                    "{in, at_m}: a place in the axes of the file.", True),
@@ -207,7 +213,8 @@ KEYS = Fields({
                                            "turn the craft the same way; not for a rake or an "
                                            "elevator joint: the two would pitch in opposite "
                                            "directions).",
-                                           choices=("symmetric", "antisymmetric")),
+                                           choices=("symmetric", "antisymmetric"),
+                                           default="symmetric"),
                                    })),
                   }))),
     "parts": Key("named", "The parts of the craft.", item=Key("map", "A part.", fields=Fields({
@@ -225,7 +232,7 @@ KEYS = Fields({
                          })),
             "incidence": Key("number", "A .foil source: one turn of each station about its "
                              "quarter-chord point, nose up, and of the source surface. The "
-                             "default is 0.", angle=True),
+                             "default is 0.", angle=True, default=0.0),
         })),
         "symmetric": Key("bool", "A foil through the centre plane: the table gives y >= 0. "
                          "first, last and at() name the rows of the table (the starboard half); "
@@ -241,18 +248,20 @@ KEYS = Fields({
             "eta": Key("pair", "The span of the flap, from 0 to 1, along the rows: on a "
                        "symmetric foil over the whole foil, from port to starboard. The default "
                        "is [0, 1].",
-                       low=0, high=1),
+                       low=0, high=1, default=(0.0, 1.0)),
         }))),
         "nose_m": _pos("The nose of the pod."),
         "shaft": _ref("shafts", "The shaft that turns the propeller.", True),
         "diameter_m": _num("The diameter.", True, low=0, open_low=True),
         "position_m": _pos("The position of the part.", True),
-        "axis": Key("vec3", "The thrust direction. The default is [1, 0, 0]."),
+        "axis": Key("vec3", "The thrust direction. The default is [1, 0, 0].",
+                    default=(1.0, 0.0, 0.0)),
         "curve": Key("path", "The open-water curve (CSV): columns J, KT and KQ or 10KQ."),
         "wake_fraction": _num("The wake fraction w of the curve. The default is 0.", low=0,
-                              high=1, open_high=True, needs=("curve",)),
+                              high=1, open_high=True, needs=("curve",), default=0.0),
         "mass_kg": _num("The mass.", True, low=0, open_low=True),
-        "boresight": Key("vec3", "The beam direction. The default is down, [0, 0, 1]."),
+        "boresight": Key("vec3", "The beam direction. The default is down, [0, 0, 1].",
+                         default=(0.0, 0.0, 1.0)),
     }, by_kind={
         "foil": (*_LIFTING, "symmetric", "flaps"),
         "strut": _LIFTING,
@@ -267,7 +276,7 @@ KEYS = Fields({
                    "file": Key("path", "The YAML file of the piece.", True),
                    "at_m": _pos("The origin of the piece, in body axes.", True),
                    "frame": _ref("frames", "What `body` means inside the piece. The default "
-                                 "is body."),
+                                 "is body.", default="body"),
                    "mirror": Key("bool", "Make the piece two times: as written (_stbd) and "
                                  "reflected (_port)."),
                }))),
@@ -340,6 +349,54 @@ def table_kind(part: Mapping[str, Any], sources: Mapping[str, Any]) -> str | Non
         return "stations_cad"
     if kind != "pod" and _source_suffix(origin, sources) in GOMBOC:
         return "stations_gomboc"
+    return None
+
+
+_LISTS = ("pair", "vec3", "mat3", "position")
+"""The kinds of key whose value can be a list of numbers."""
+
+
+def key_at(path: KeyPath, data: Mapping[str, Any]) -> Key | None:
+    """The key of the table for `path` in a merged description (`data`), or None: a path that
+    is not a key of the table, or a key that the kind of its part does not take. An angle key
+    (`limits_deg`) gives its stem key (`limits`). An item of a list of numbers (a `pair`, a
+    `vec3`, a row or an item of a `mat3`, a position as three numbers) gives the key of the
+    list. `data` can lack the last keys of the path."""
+    key: Key | None = None
+    node: Any = data
+    for step in path:
+        if isinstance(step, int):
+            if key is None or key.kind not in _LISTS:
+                return None
+        elif key is not None and key.kind == "named":
+            key = key.item
+        else:
+            fields = KEYS if key is None else key.fields
+            name = _stem_of(step, fields) if fields is not None else None
+            if fields is None or name is None:
+                return None
+            kind = node.get("kind") if isinstance(node, dict) else None
+            if isinstance(kind, str) and kind in fields.by_kind and name not in fields.by_kind[
+                    kind]:
+                return None
+            key = fields.keys[name]
+        if isinstance(node, dict):
+            node = node.get(step)
+        elif isinstance(node, list) and isinstance(step, int) and 0 <= step < len(node):
+            node = node[step]
+        else:
+            node = None
+    return key
+
+
+def _stem_of(name: str, fields: Fields) -> str | None:
+    """The name of the key of `fields` for the key `name` as written: the stem of an angle key
+    (`limits_deg` gives `limits`), else the name itself; None if `fields` has no such key."""
+    if name in fields.keys and not fields.keys[name].angle:
+        return name
+    stem, _, unit = name.rpartition("_")
+    if unit in ANGLE_UNITS and stem in fields.keys and fields.keys[stem].angle:
+        return stem
     return None
 
 

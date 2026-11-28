@@ -301,17 +301,26 @@ the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], overrides: tuple[Override, ...] = ())`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frames: Mapping[str, Made], overrides: tuple[Override, ...] = ())`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`
 - `KeyPath`: GenericAlias, `tuple[str | int, ...]`
+- `class Made(kind: str, key: KeyPath, file: Path, piece: str | None, copy: Literal['stbd', 'port'] | None)`
 - `class Origin(file: str, line: int, column: int)`
   - `def text(self) -> str`
-- `class Table(path: Path, columns: tuple[str, ...], rows: tuple[dict[str, str], ...], lines: tuple[int, ...], starts: tuple[tuple[int, ...], ...])`
+- `class Span(file: Path, line: int, column: int, end_column: int)`
+- `class Table(path: Path, columns: tuple[str, ...], rows: tuple[dict[str, str], ...], lines: tuple[int, ...], starts: tuple[tuple[int, ...], ...], ends: tuple[tuple[int, ...], ...])`
   - `def origin(self, row: int, column: str) -> Origin`
-- `def load(path: str | Path) -> Craft`
+  - `def span(self, row: int, column: str | None = None) -> Span`
+- `class Text(top: Path, description: Description, pieces: Mapping[str, Description], tables: Mapping[Path, Table], errors: tuple[dict[str, Any], ...], files: tuple[Path, ...])`
+  - `def span(self, path: KeyPath, piece: str | None = None) -> Span`
+  - `def cell(self, table: Path, row: int, column: str) -> Span`
+  - `def origin_of(self, path: KeyPath, piece: str | None = None) -> ValueOrigin`
+- `class ValueOrigin(kind: Literal['typed', 'formula', 'source', 'default'], names: tuple[str, ...] = (), result: float | None = None)`
+- `def load(path: str | Path, texts: Mapping[Path, str] | None = None) -> Craft`
 - `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
+- `def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text`
 - `def read_table(path: str | Path) -> Table`
 - `def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]`
 

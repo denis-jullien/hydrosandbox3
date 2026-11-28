@@ -42,22 +42,35 @@ Stated limits:
 - A flap has no name in the core (`hs.Flap`): the suffix of a flap shows nowhere.
 - A mirrored propeller has the hand of its source: the core has no direction of rotation.
 
-`placed(description)` reads the pieces and makes the whole text pass of the craft: all errors
-of the top file and of the pieces in one `InvalidCraft`, sorted. The build moves the things of
-each copy with a `Move`.
+`placed(description, reader)` reads the pieces and makes the whole text pass of the craft: all
+errors of the top file and of the pieces in one sorted list. `read(path, texts)` gives the text
+pass as a result (`hydrosandbox.craft.text.Text`), with the unsaved texts of `texts` in place of
+the files on the disk. `made_by` gives the key that makes each final name. The build moves the
+things of each copy with a `Move`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Literal
 
-from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table, load_description
+from hydrosandbox.craft.files import (
+    Description,
+    KeyPath,
+    Origin,
+    Override,
+    Reader,
+    Span,
+    Table,
+    load_description,
+)
 from hydrosandbox.craft.formula import FormulaError, names_of
 from hydrosandbox.craft.text import (
     LIFTING,
+    Text,
     entry,
     file_errors,
     named,
@@ -68,8 +81,8 @@ from hydrosandbox.craft.text import (
 from hydrosandbox.definition.parts import Section
 from hydrosandbox.errors import InvalidCraft
 
-__all__ = ["Copy", "Move", "Piece", "PlacedCraft", "moved", "placed", "reflect",
-           "reflected_axis"]
+__all__ = ["Copy", "Made", "Move", "Piece", "PlacedCraft", "made_by", "moved", "placed", "read",
+           "read_placed", "reflect", "reflected_axis"]
 
 Vec3 = tuple[float, float, float]
 
@@ -162,7 +175,7 @@ class Copy:
     """
 
     use: str | None = None
-    side: str | None = None
+    side: Literal["stbd", "port"] | None = None
     frame: str = "body"
 
     @property
@@ -188,25 +201,31 @@ class Piece:
 
 @dataclass(frozen=True)
 class PlacedCraft:
-    """A craft whose text is checked: the top file with the values of the whole craft
-    (`description`), the tables of its parts, and the pieces in the order of `use`."""
+    """A craft whose text is read: the top file with the values of the whole craft
+    (`description`), the tables of its parts, the pieces in the order of `use`, all errors of
+    the text (sorted; `()` when the text is good) and the reader of its files."""
 
     description: Description
     tables: dict[str, Table]
     pieces: tuple[Piece, ...]
+    errors: tuple[dict[str, Any], ...]
+    reader: Reader = field(repr=False)
 
 
-def placed(description: Description) -> PlacedCraft:
-    """Read the pieces of a top file and check the text of the whole craft (module docstring).
+def placed(description: Description, reader: Reader | None = None) -> PlacedCraft:
+    """Read the pieces of a top file with `reader` (default: from the disk) and check the text
+    of the whole craft (module docstring).
 
-    Raise `InvalidCraft` with all errors of the text of the top file and of the pieces: the
+    `PlacedCraft.errors` has all errors of the text of the top file and of the pieces: the
     key check of each file (a piece with `piece=True`), the tables, the values of the craft, a
     piece file that cannot be read, a name that two things have, a servo or a shaft of the top
     file in a mirrored piece, a value of a piece that reads a point, a formula of a piece that
-    reads a value that reads a point (ruling V22).
+    reads a value that reads a point (ruling V22). They are sorted by file, line and column; a
+    piece file placed two times gives its errors one time.
     """
+    reader = Reader() if reader is None else reader
     errors: list[dict[str, Any]] = []
-    found = _read_pieces(description, errors)
+    found = _read_pieces(description, errors, reader)
     merged = _merged_values(description, [piece for _, piece, _ in found])
     values = text_values(merged)
     top_known = {kind: [copy.name(name) for _, piece, copies in found for copy in copies
@@ -216,7 +235,8 @@ def placed(description: Description) -> PlacedCraft:
     lifting = [copy.name(name) for _, piece, copies in found for copy in copies
                for name, part in named(piece.data, "parts").items()
                if isinstance(part, dict) and part.get("kind") in LIFTING]
-    tables, top_errors = file_errors(description, values, known=top_known, lifting=lifting)
+    tables, top_errors = file_errors(description, values, reader, known=top_known,
+                                     lifting=lifting)
     errors += top_errors
     piece_known = {"values": top_known["values"],
                    "servos": list(named(description.data, "servos")),
@@ -224,7 +244,7 @@ def placed(description: Description) -> PlacedCraft:
     reads_points = point_values(named(merged.data, "values"))
     pieces: list[Piece] = []
     for use, piece_description, copies in found:
-        piece_tables, piece_errors = file_errors(piece_description, values, piece=True,
+        piece_tables, piece_errors = file_errors(piece_description, values, reader, piece=True,
                                                  known=piece_known, point_values=reads_points)
         piece = Piece(use, piece_description, piece_tables, copies)
         pieces.append(piece)
@@ -235,15 +255,83 @@ def placed(description: Description) -> PlacedCraft:
     errors += _clashes(description, pieces)
     done = {(e["file"], tuple(e["path"])) for e in errors}
     errors += [e for e in value_errors(merged, values) if (e["file"], tuple(e["path"])) not in done]
-    if errors:
-        # A piece file placed two times gives its errors one time.
-        unique = {(e["file"], e["line"], e["column"], e["message"]): e for e in errors}
-        raise InvalidCraft.from_errors(sorted(unique.values(), key=lambda e: (
-            e["file"], e["line"], e["column"])))
-    return PlacedCraft(merged, tables, tuple(pieces))
+    # A piece file placed two times gives its errors one time.
+    unique = {(e["file"], e["line"], e["column"], e["message"]): e for e in errors}
+    ordered = sorted(unique.values(), key=lambda e: (e["file"], e["line"], e["column"]))
+    return PlacedCraft(merged, tables, tuple(pieces), tuple(ordered), reader)
 
 
-def _read_pieces(description: Description, errors: list[dict[str, Any]],
+def read_placed(path: str | Path, texts: Mapping[Path, str] | None = None,
+                ) -> tuple[Text, PlacedCraft | None]:
+    """The text pass of the craft of the top file `path` (`read`) and the checked craft for the
+    build; None when the top file or one of its includes is not a correct craft file."""
+    reader = Reader(texts)
+    top = Path(path).resolve()
+    reader.text(top)  # a top file that cannot be read raises
+    try:
+        description = load_description(top, reader)
+    except InvalidCraft as problem:
+        listed = problem.data["errors"]
+        assert isinstance(listed, list)
+        empty = Description(top, {}, {}, (), (), {})
+        return Text(top, empty, MappingProxyType({}), MappingProxyType({}), tuple(listed),
+                    reader.files), None
+    craft = placed(description, reader)
+    tables = [*craft.tables.values(), *(t for p in craft.pieces for t in p.tables.values())]
+    text = Text(top, craft.description,
+                MappingProxyType({piece.use: piece.description for piece in craft.pieces}),
+                MappingProxyType({table.path.resolve(): table for table in tables}),
+                craft.errors, reader.files)
+    return text, craft
+
+
+def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text:
+    """The text pass of the craft of the top file `path`, as a result (`Text`): the
+    descriptions, the tables, all errors of the text, the span and the origin of each value.
+
+    `texts` maps a file (a YAML file or a table) to its text: the reader takes that text in
+    place of the file on the disk (the unsaved buffers of an editor). Its paths are compared
+    after `Path.resolve()`; a path that the craft does not read is not used. A fault of the
+    text is in `Text.errors`: `read` raises `InvalidCraft` only when the top file cannot be
+    read (`FileNotReadable`, `FileNotText`).
+    """
+    return read_placed(path, texts)[0]
+
+
+@dataclass(frozen=True)
+class Made:
+    """The key that makes a final name of the craft (`made_by`): `kind` (`"part"`, `"frame"`,
+    `"servo"` or `"shaft"`), the key in its file (`("parts", "rudder")`), the file that holds the
+    key (the top file, a piece or one of their includes), the `use` entry of the piece (None
+    for the top file) and the copy (`"stbd"`, `"port"`, or None with no mirror)."""
+
+    kind: str
+    key: KeyPath
+    file: Path
+    piece: str | None
+    copy: Literal["stbd", "port"] | None
+
+
+def made_by(craft: PlacedCraft) -> tuple[dict[str, Made], dict[str, Made]]:
+    """The key that makes each final name: of each part, servo and shaft (the names of the
+    vessel; the rigid body is not here), and of each frame (the frames have names of their
+    own: a frame and a servo can have one name). In the order of the files: the top file, then
+    each copy of each piece."""
+    copies = [(craft.description, Copy()), *((piece.description, copy) for piece in craft.pieces
+                                              for copy in piece.copies)]
+    names: dict[str, Made] = {}
+    frames: dict[str, Made] = {}
+    for description, copy in copies:
+        for plural, _ in _THINGS:
+            for name in named(description.data, plural):
+                key: KeyPath = (plural, name)
+                made = Made(plural[:-1], key, Path(description.origin(key).file), copy.use,
+                            copy.side)
+                (frames if plural == "frames" else names)[copy.name(name)] = made
+    return names, frames
+
+
+def _read_pieces(description: Description, errors: list[dict[str, Any]], reader: Reader,
                  ) -> list[tuple[str, Description, tuple[Copy, ...]]]:
     """Read the file of each entry of `use` that names one, and make its copies (`_copies`). An
     entry that the key check refuses is left to it. A file that does not exist, or that cannot be
@@ -255,14 +343,14 @@ def _read_pieces(description: Description, errors: list[dict[str, Any]],
             continue
         path = ("use", use, "file")
         file = (description.folder_of(path) / spec["file"]).resolve()
-        if not file.is_file():
+        if not reader.is_file(file):
             errors.append(entry(description, "PieceNotFound", path, f"the piece file "
                                 f"{spec['file']!r} does not exist (looked for {file}). A path is "
                                 "relative to the folder of the file that names it. Check the "
                                 "name."))
             continue
         try:
-            piece = load_description(file)
+            piece = load_description(file, reader)
         except InvalidCraft as problem:
             listed = problem.data["errors"]
             assert isinstance(listed, list)
@@ -310,6 +398,7 @@ def _merged_values(top: Description, pieces: Iterable[Description]) -> Descripti
     pieces = list(pieces)
     values: dict[str, Any] = {}
     origins: dict[KeyPath, Origin] = {}
+    spans: dict[KeyPath, Span] = {}
     overrides: list[Override] = []
     for source in (*pieces, top):
         for name, raw in named(source.data, "values").items():
@@ -320,21 +409,26 @@ def _merged_values(top: Description, pieces: Iterable[Description]) -> Descripti
                 overrides.append(Override(here, source.origin(here), origins[here]))
                 for gone in [k for k in origins if k[:2] == here and len(k) > 2]:
                     del origins[gone]
+                    del spans[gone]
             values[name] = raw
             origins.update((k, v) for k, v in source.origins.items() if k[:2] == here)
+            spans.update((k, v) for k, v in source.spans.items() if k[:2] == here)
     if not pieces:
         return top
     data = dict(top.data)
     all_origins = {k: v for k, v in top.origins.items() if not (k[:1] == ("values",) and
                                                                  len(k) > 1)}
     all_origins.update(origins)
+    all_spans = {k: v for k, v in top.spans.items() if k in all_origins}
+    all_spans.update(spans)
     if values:
         data["values"] = values
         first = next(p for p in (top, *pieces) if ("values",) in p.origins)
         all_origins.setdefault(("values",), first.origin(("values",)))
+        all_spans.setdefault(("values",), first.spans[("values",)])
     files: list[Path] = [f for p in pieces for f in p.files]
     return Description(top.top, data, all_origins, (*top.overrides, *overrides),
-                       (*files, *top.files))
+                       (*files, *top.files), all_spans)
 
 
 def _shared(piece: Piece, top: Description) -> list[dict[str, Any]]:

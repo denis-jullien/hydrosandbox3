@@ -367,16 +367,12 @@ def _text_pass(description: Description, *, missing: bool) -> None:
     `.foil` source (`TableNotFound`, of this part or of another) is allowed: two such parts can
     each get their table. Each other error of the text stops the command (a missing table of
     another kind too)."""
-    try:
-        placed(description)
-    except InvalidCraft as error:
-        listed = error.data["errors"]
-        assert isinstance(listed, list)
-        allowed = _foil_tables(description) if missing else set()
-        left = [e for e in listed if not (e["kind"] == "TableNotFound"
-                                          and (e["file"], e["line"]) in allowed)]
-        if left:
-            raise InvalidCraft.from_errors(left) from None
+    listed = placed(description).errors
+    allowed = _foil_tables(description) if listed and missing else set()
+    left = [e for e in listed if not (e["kind"] == "TableNotFound"
+                                      and (e["file"], e["line"]) in allowed)]
+    if left:
+        raise InvalidCraft.from_errors(left)
 
 
 def _foil_tables(description: Description) -> set[tuple[str, int]]:
