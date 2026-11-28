@@ -1,0 +1,17 @@
+# A front strut of the MiniPOC: a piece. minipoc.yaml places it as a mirrored pair. The origin
+# of the piece is at y = y_junction_m (the foot of the strut) and at x = z = 0 of the body. The
+# axes are parallel to body axes.
+header:
+  format: 1
+
+sources:
+  front:                              # the front .foil file, in the axes of this piece
+    file: assets/front_251017_v4.foil
+    at_m: [x_front_m, y_front_m - y_junction_m, z_front_m]
+
+parts:
+  front_strut:                        # from the top to the foot: element StrutStbd
+    kind: strut
+    upper: starboard                  # the side that the order of the rows gives
+    from: {source: front}
+    stations: front_strut.stations.csv  # the foot: on the mean surface of the front foil

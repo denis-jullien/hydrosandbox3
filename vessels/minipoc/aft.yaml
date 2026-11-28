@@ -1,0 +1,39 @@
+# An aft unit of the MiniPOC (a rudder with an elevator): a piece. minipoc.yaml places it as a
+# mirrored pair at y = y_rud_m. The origin of the piece is at x = z = 0 of the body. The axes
+# are parallel to body axes.
+header:
+  format: 1
+
+sources:
+  aft:                                # the origin of the file: XRud, ZRud of positions.json
+    file: assets/aft_251017_v5_5cm.foil
+    at_m: [0.084641 - x_ref_lcb_m, 0.0, z_datum_m - 0.066301]
+
+servos:                               # physical.py:46-56, articulation.json rake_deg
+  yaw: {time_constant_s: 0.05, limits_deg: [-30, 30]}
+  rake: {time_constant_s: 0.05, limits_deg: [-4, 10]}
+
+frames:
+  aft_yaw:                            # the pivot: the top leading edge of the rudder
+    at_m: rudder.first.le             # (define.py:521, wings.py:177-178)
+    joint:                            # Gomboc eYaw times (1, -1, -1), signed down (define.py:503-511)
+      axis: [-0.013361, 0.0, 0.154423]
+      servo: yaw
+      mirror_command: antisymmetric   # define.py gives the two yaw joints one axis
+  aft_rake:                           # the yaw frame carries the rake frame (define.py:539-548)
+    parent: aft_yaw
+    at_m: [0.0, 0.0, 0.0]
+    joint: {axis: [0, 1, 0], servo: rake}   # Gomboc eRake times (1, -1, -1)
+
+parts:
+  rudder:                             # from the top to the foot: element AftStrut
+    kind: strut
+    frame: aft_rake
+    upper: starboard
+    from: {source: aft}
+    stations: rudder.stations.csv
+  elevator:                           # from port to starboard: AftElevatorPort (the reflection)
+    kind: foil                        # to the leg, then AftElevatorStbd to the tip
+    frame: aft_rake
+    from: {source: aft}
+    stations: elevator.stations.csv

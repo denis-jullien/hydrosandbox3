@@ -1,0 +1,114 @@
+# The MiniPOC: a 71 kg foiling catamaran, from its two Gomboc .foil files. The same craft as
+# define.py (its sections, records and mesh plan; tests/vessels/test_minipoc_files.py). The
+# numbers come from assets/ (assets/SOURCES.md) as define.py reads them; `define.py:N` is the
+# line N of define.py, `physical.py:N` the line of the old plant that define.py names.
+# Body axes: +x forward, +y starboard, +z down.
+header:
+  format: 1
+
+values:
+  # Body origin. A Gomboc point (x forward, z up) is at body (x - x_ref_lcb_m, y, z_datum_m - z).
+  x_ref_lcb_m: 0.85                   # positions.json xRefLCB
+  z_datum_m: 0.135                    # define.py GOMBOC_Z_DATUM_M, physical.py:25
+  # The front .foil file: xFoil, zFoil of positions.json; y moves the inboard edge of
+  # WingIBStbd to the centre plane (define.py:296-302).
+  x_front_m: 0.86759 - x_ref_lcb_m
+  y_front_m: -0.3719999999999999
+  z_front_m: z_datum_m - 0.04861
+  # The aft units: at y = +-YRud of positions.json (define.py:304-308).
+  y_rud_m: 0.381541
+  # The front foil (define.py:467-469): the station where each front strut meets it (the y of
+  # the strut foot), and the tip of WingOBStbd.
+  y_junction_m: 0.24943897885341682
+  y_tip_m: 0.5320000000000001
+  # The flaps (define.py:472-493): from the centre to flap_span_stops_m OB (0.182 m) past the
+  # joint of WingIBStbd and WingOBStbd (t = 1 of WingIBStbd), as eta over the whole foil.
+  y_joint_m: 0.32700000000000007
+  flap_eta: 0.5 + 0.5 * (y_joint_m + 0.182) / y_tip_m
+  # The body (physical.py:37-42): I = m r^2 about the centre of gravity, Gomboc's estimate.
+  craft_mass_kg: 71.1
+  rx_m: 0.338 * 1.08
+  ry_m: 0.195 * 2.0
+  rz_m: 0.191 * 2.0
+  # The propellers (positions.json XProp, YProp, ZProp; physical.py:79-84) and the pod bulb
+  # that runs forward from each propeller (physical.py:108-111).
+  x_prop_m: 0.662 - x_ref_lcb_m
+  y_prop_m: 0.249
+  z_prop_m: z_datum_m + 0.29          # ZProp = -0.29
+  pod_length_m: 0.3774
+  # The A121 radars (physical.py:119-121).
+  x_radar_m: 0.9401
+  y_radar_m: 0.145
+  z_radar_m: -0.0669
+
+sources:
+  front:
+    file: assets/front_251017_v4.foil
+    at_m: [x_front_m, y_front_m, z_front_m]
+
+body:
+  mass_kg: craft_mass_kg
+  cg_m: [0.0, 0.0, 0.0]               # physical.py:38
+  inertia_cg_kgm2:
+    - [craft_mass_kg * rx_m * rx_m, 0.0, 0.0]
+    - [0.0, craft_mass_kg * ry_m * ry_m, 0.0]
+    - [0.0, 0.0, craft_mass_kg * rz_m * rz_m]
+
+servos:                               # physical.py:46-54, articulation.json flap_deg
+  flap_port: {time_constant_s: 0.05, limits_deg: [-7, 15]}
+  flap_stbd: {time_constant_s: 0.05, limits_deg: [-7, 15]}
+
+shafts:                               # physical.py:88-91: the limits and tau are assumed
+  shaft_port: {time_constant_s: 0.1, limits_revps: [0, 120]}
+  shaft_stbd: {time_constant_s: 0.1, limits_revps: [0, 120]}
+
+parts:
+  front_foil:                         # the rows: y >= 0, from the centre plane to the tip
+    kind: foil
+    symmetric: true
+    from: {source: front, incidence_deg: 2}   # articulation.json incidence_deg init
+    stations: front_foil.stations.csv
+    flaps:                            # hinge: articulation.json flap_hinge_xc
+      port_half: {servo: flap_port, hinge_x_over_c: 0.618, eta: [1 - flap_eta, 0.5]}
+      stbd_half: {servo: flap_stbd, hinge_x_over_c: 0.618, eta: [0.5, flap_eta]}
+  pod_port:
+    kind: pod
+    nose_m: [x_prop_m + pod_length_m, -y_prop_m, z_prop_m]
+    stations: pod.stations.csv
+  pod_stbd:
+    kind: pod
+    nose_m: [x_prop_m + pod_length_m, y_prop_m, z_prop_m]
+    stations: pod.stations.csv
+  prop_port:                          # physical.py:85-87; the curve: design 19.36
+    kind: propeller
+    shaft: shaft_port
+    diameter_m: 0.1
+    position_m: [x_prop_m, -y_prop_m, z_prop_m]
+    curve: assets/minipoc_propeller_cfd_curves.csv
+  prop_stbd:
+    kind: propeller
+    shaft: shaft_stbd
+    diameter_m: 0.1
+    position_m: [x_prop_m, y_prop_m, z_prop_m]
+    curve: assets/minipoc_propeller_cfd_curves.csv
+  radar_port:
+    kind: radar
+    position_m: [x_radar_m, -y_radar_m, z_radar_m]
+  radar_stbd:
+    kind: radar
+    position_m: [x_radar_m, y_radar_m, z_radar_m]
+
+use:
+  front_strut:                        # front_strut_stbd and front_strut_port
+    file: front_strut.yaml
+    at_m: [0.0, y_junction_m, 0.0]
+    mirror: true
+  aft:                                # rudder_stbd, elevator_stbd, ... and the _port copies
+    file: aft.yaml
+    at_m: [0.0, y_rud_m, 0.0]
+    mirror: true
+
+mesh:                                 # define.py:142-151
+  dt_s: 0.005
+  reference_speed_ms: 6.0
+  speed_range_ms: [4.5, 8.0]
