@@ -360,8 +360,57 @@ class Pod:
 
 
 @dataclass(frozen=True)
+class OpenWater:
+    """The open-water record of a propeller (design 19.36).
+
+    - `kt`, `kq`: the coefficients of `K_T(J)` and `K_Q(J)`, cubics in `J`, from `J^0` to `J^3`
+      (`lewandowski2004` gives the two as cubic functions of `J`).
+    - `j_range`: the range of `J` of the data, `low < high` and `low >= 0`. Outside it the
+      coefficients keep their end value.
+    - `wake_fraction`: `w` of `U_a = (1 - w) U` (`faltinsen2005` section 2.10.3), `0 <= w < 1`.
+      The default is 0.
+    """
+
+    kt: tuple[float, float, float, float]
+    kq: tuple[float, float, float, float]
+    j_range: tuple[float, float]
+    wake_fraction: float = 0.0
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site, owner = self.declared_at, "OpenWater"
+        for label in ("kt", "kq"):
+            items = check_items(owner, label, getattr(self, label), 4, site)
+            _set(self, label, tuple(check_real(owner, label, item, site) for item in items))
+        low, high = check_items(owner, "j_range", self.j_range, 2, site)
+        j_range = (
+            check_real(owner, "j_range", low, site),
+            check_real(owner, "j_range", high, site),
+        )
+        check_range(owner, "j_range", j_range, site)
+        if j_range[0] < 0.0:
+            raise refused(
+                owner, f"j_range low {j_range[0]:g} must be >= 0", site, field="j_range"
+            )
+        _set(self, "j_range", j_range)
+        wake = check_real(owner, "wake_fraction", self.wake_fraction, site)
+        if not 0.0 <= wake < 1.0:
+            raise refused(
+                owner,
+                f"wake_fraction={wake:g} must be >= 0 and < 1",
+                site,
+                field="wake_fraction",
+                value=wake,
+            )
+        _set(self, "wake_fraction", wake)
+
+
+@dataclass(frozen=True)
 class Propeller:
     """A propeller driven by a shaft speed. `axis` is the thrust direction.
+
+    `open_water` is the record of its thrust curve (`OpenWater`). With None the propeller has no
+    thrust and no torque in the simulator.
 
     Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
     """
@@ -372,6 +421,7 @@ class Propeller:
     position_m: Vec3
     axis: Vec3 = (1.0, 0.0, 0.0)
     frame: Frame = BODY
+    open_water: OpenWater | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -383,6 +433,8 @@ class Propeller:
         _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
         _set(self, "axis", check_direction(owner, "axis", self.axis, site))
         check_type(owner, "frame", self.frame, Frame, site)
+        if self.open_water is not None:
+            check_type(owner, "open_water", self.open_water, OpenWater, site)
 
 
 # Mass

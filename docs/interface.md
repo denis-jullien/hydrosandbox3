@@ -116,6 +116,7 @@ static method and property that a class of hydrosandbox defines, in the order of
 - `class NoDevice(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class OpenWater(kt: tuple[float, float, float, float], kq: tuple[float, float, float, float], j_range: tuple[float, float], wake_fraction: float = 0.0, declared_at: str = <factory>)`
 - `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
@@ -135,7 +136,7 @@ static method and property that a class of hydrosandbox defines, in the order of
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
-- `class Propeller(name: str, shaft_speed: Signal, diameter_m: float, position_m: Vec3, axis: Vec3 = (1.0, 0.0, 0.0), frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class Propeller(name: str, shaft_speed: Signal, diameter_m: float, position_m: Vec3, axis: Vec3 = (1.0, 0.0, 0.0), frame: Frame = Frame(name='body'), open_water: OpenWater | None = None, declared_at: str = <factory>)`
 - `class Quantity(name: str, size: int = 1, unit: str | None = None)`
 - `class RankDeficient(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`

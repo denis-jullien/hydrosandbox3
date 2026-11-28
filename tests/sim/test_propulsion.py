@@ -1,0 +1,177 @@
+"""The open-water record of a propeller and its loads (design 19.36). Each expected value is
+made in the test by another path than the code: the cubics by `numpy.polyval`, the moment by
+`numpy.cross`, the pose of a frame by `FrameTree.motion`."""
+
+from typing import NamedTuple
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.project.document import from_document, identity, to_document
+from hydrosandbox.sim.propulsion import PropellerLoad, propeller_loads
+
+RHO = 1025.0
+KT = (0.503559, -0.42431, 0.125257, -0.039024)
+KQ = (0.099406, -0.08904, 0.051152, -0.020949)
+AT = (-0.188, 0.249, 0.425)
+MOTOR = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(-100.0, 100.0))
+
+
+def _record(**kwargs):
+    return hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6), **kwargs)
+
+
+def _prop(**kwargs):
+    kwargs.setdefault("open_water", _record())
+    return hs.Propeller("prop", MOTOR.speed, 0.1, AT, **kwargs)
+
+
+BODY = hs.RigidBody("body", 10.0, (0.0, 0.0, 0.0), ((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
+
+
+class _Parts(NamedTuple):
+    motor: hs.Shaft
+    prop: hs.Propeller
+    body: hs.RigidBody
+
+
+class _Tilted(NamedTuple):
+    tilt: hs.Servo
+    motor: hs.Shaft
+    prop: hs.Propeller
+    body: hs.RigidBody
+
+
+class _TwoProps(NamedTuple):
+    bare: hs.Propeller
+    motor: hs.Shaft
+    prop: hs.Propeller
+    body: hs.RigidBody
+
+
+def _vessel(prop, frames=None):
+    return hs.Vessel("craft", _Parts(MOTOR, prop, BODY), frames=frames)
+
+
+def _loads(prop, nu, n, angles=None):
+    return propeller_loads(_vessel(prop), np.array(nu, float), angles or {}, {MOTOR.speed: n}, RHO)
+
+
+def _cubic(c, j):
+    return float(np.polyval(c[::-1], j))
+
+
+def test_thrust_torque_and_power_at_one_point():
+    (load,), lines = _loads(_prop(), (6, 0, 0, 0, 0, 0), 60.0)
+    assert isinstance(load, PropellerLoad) and lines == ()
+    assert load.advance_ratio == pytest.approx(1.0)
+    thrust = RHO * 3600.0 * 1e-4 * _cubic(KT, 1.0)
+    assert load.thrust_n == pytest.approx(thrust, rel=1e-12)
+    assert load.thrust_n == pytest.approx(61.0, rel=0.005)
+    torque = RHO * 3600.0 * 1e-5 * _cubic(KQ, 1.0)
+    assert load.torque_nm == pytest.approx(torque, rel=1e-12)
+    assert load.torque_nm == pytest.approx(1.508, rel=0.01)
+    assert load.power_w == pytest.approx(2 * np.pi * 60.0 * load.torque_nm)
+    assert load.wrench_body.shape == (6,) and load.wrench_body[0] > 0
+    force = np.array([load.thrust_n, 0.0, 0.0])
+    np.testing.assert_allclose(load.wrench_body[:3], force)
+    np.testing.assert_allclose(load.wrench_body[3:], np.cross(AT, force))
+    assert load.propeller == "prop"
+
+
+def test_the_wake_fraction_lowers_the_advance_speed():
+    prop = _prop(open_water=_record(wake_fraction=0.2))
+    (load,), _ = _loads(prop, (6, 0, 0, 0, 0, 0), 60.0)
+    assert load.advance_ratio == pytest.approx(0.8)
+    assert load.thrust_n == pytest.approx(RHO * 3600.0 * 1e-4 * _cubic(KT, 0.8), rel=1e-12)
+
+
+def test_a_yaw_rate_changes_the_advance_speed_of_an_off_centre_propeller():
+    r = 0.5
+    (load,), _ = _loads(_prop(), (6, 0, 0, 0, 0, r), 60.0)
+    # x component of v + omega x r with omega = (0, 0, r): 6 - r * y
+    expected = (6.0 - r * AT[1]) / (60.0 * 0.1)
+    assert load.advance_ratio == pytest.approx(expected)
+    assert expected != pytest.approx(1.0)
+
+
+def test_the_frame_moves_the_hub_and_the_axis():
+    tree = hs.FrameTree()
+    pod = tree.revolute("tilt", parent=hs.BODY, at_m=(-0.1, 0.0, 0.4), axis=(0, 1, 0), angle=hs.Signal("tilt", "angle", "rad"))
+    angle = hs.Signal("tilt", "angle", "rad")
+    prop = _prop(frame=pod)
+    servo = hs.Servo("tilt", time_constant_s=0.05, limits_rad=(-0.5, 0.5))
+    vessel = hs.Vessel("craft", _Tilted(servo, MOTOR, prop, BODY), frames=tree)
+    a = 0.3
+    (load,), _ = propeller_loads(
+        vessel, np.array([6.0, 0, 0, 0, 0, 0]), {angle: a}, {MOTOR.speed: 60.0}, RHO
+    )
+    pose = tree.motion(pod, {angle: a})
+    rotation, position = np.array(pose.rotation), np.array(pose.position_m)
+    axis = rotation @ np.array([1.0, 0, 0])
+    hub = rotation @ np.array(AT) + position
+    assert load.advance_ratio == pytest.approx(6.0 * axis[0] / 6.0)
+    force = load.thrust_n * axis
+    np.testing.assert_allclose(load.wrench_body[:3], force)
+    np.testing.assert_allclose(load.wrench_body[3:], np.cross(hub, force))
+
+
+def test_j_outside_the_range_keeps_the_end_value_and_gives_a_line():
+    (load,), lines = _loads(_prop(), (6, 0, 0, 0, 0, 0), 10.0)
+    assert load.advance_ratio == pytest.approx(1.6)
+    assert load.thrust_n == pytest.approx(RHO * 100.0 * 1e-4 * _cubic(KT, 1.6), rel=1e-12)
+    assert len(lines) == 1
+    assert "prop" in lines[0] and "6" in lines[0] and "0.2" in lines[0] and "1.6" in lines[0]
+
+
+def test_a_stopped_and_a_reversed_shaft_give_no_force_and_a_line():
+    (stopped,), lines = _loads(_prop(), (6, 0, 0, 0, 0, 0), 0.0)
+    assert np.isnan(stopped.advance_ratio)
+    assert stopped.thrust_n == 0.0 and stopped.torque_nm == 0.0 and stopped.power_w == 0.0
+    assert not stopped.wrench_body.any()
+    assert len(lines) == 1 and "stopped" in lines[0] and "not modelled" in lines[0]
+    (back,), lines = _loads(_prop(), (6, 0, 0, 0, 0, 0), -20.0)
+    assert back.thrust_n == 0.0 and not back.wrench_body.any()
+    assert len(lines) == 1 and "reversed" in lines[0] and "outside the range" in lines[0]
+
+
+def test_a_craft_that_moves_backward():
+    (load,), lines = _loads(_prop(), (-3, 0, 0, 0, 0, 0), 60.0)
+    assert load.advance_ratio == pytest.approx(0.2)
+    assert np.isfinite(load.thrust_n) and load.thrust_n > 0
+    assert len(lines) == 1
+
+
+def test_loads_only_for_propellers_with_a_record_in_vessel_order():
+    other = hs.Propeller("bare", MOTOR.speed, 0.1, AT)
+    vessel = hs.Vessel("craft", _TwoProps(other, MOTOR, _prop(), BODY))
+    loads, _ = propeller_loads(vessel, np.array([6.0, 0, 0, 0, 0, 0]), {}, {MOTOR.speed: 60.0}, RHO)
+    assert [load.propeller for load in loads] == ["prop"]
+
+
+def test_open_water_refuses_wrong_values():
+    with pytest.raises(InvalidDefinition, match="kt has 3 items"):
+        hs.OpenWater(kt=KT[:3], kq=KQ, j_range=(0.2, 1.6))  # pyright: ignore[reportArgumentType]
+    with pytest.raises(InvalidDefinition, match="low < high"):
+        hs.OpenWater(kt=KT, kq=KQ, j_range=(1.6, 0.2))
+    with pytest.raises(InvalidDefinition, match=">= 0"):
+        hs.OpenWater(kt=KT, kq=KQ, j_range=(-0.1, 1.6))
+    with pytest.raises(InvalidDefinition, match="wake_fraction"):
+        hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6), wake_fraction=1.0)
+    with pytest.raises(InvalidDefinition, match="open_water"):
+        hs.Propeller("p", MOTOR.speed, 0.1, AT, open_water=KT)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_propeller_with_no_record_keeps_its_identity():
+    bare = hs.Propeller("p", MOTOR.speed, 0.1, AT)
+    doc = to_document(bare)
+    assert "open_water" not in doc
+    assert from_document(doc) == bare
+    with_none = {**doc, "open_water": None}
+    assert identity(with_none) == identity(doc)
+    kinds = to_document(_prop())
+    assert kinds["open_water"]["type"] == "OpenWater"
+    assert from_document(kinds) == _prop()
+    assert identity(kinds) != identity(doc)

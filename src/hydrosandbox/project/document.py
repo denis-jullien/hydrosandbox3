@@ -55,7 +55,7 @@ from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree, Joint
-from hydrosandbox.definition.parts import Flap, Part, Section
+from hydrosandbox.definition.parts import Flap, OpenWater, Part, Propeller, Section
 from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
@@ -94,6 +94,7 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         *get_args(Part),
         Section,
         Flap,
+        OpenWater,
         Airfoil,
         Signal,
         Control,
@@ -156,7 +157,7 @@ def to_document(obj: object) -> dict[str, Any]:
 
     A `Viscous` and a `SectionTable` also have a document, with the `digest` of each table and
     no array. `from_document` does not read them back. A `Config` with no viscous record has no
-    `"viscous"` key."""
+    `"viscous"` key. A `Propeller` with no open-water record has no `"open_water"` key."""
     if isinstance(obj, Vessel):
         vessel = cast(Vessel[Any], obj)
         return {
@@ -197,6 +198,8 @@ def to_document(obj: object) -> dict[str, Any]:
         value = getattr(obj, item.name)
         if kind is Config and item.name == "viscous" and value is None:
             continue  # a configuration with no viscous record has the document of before
+        if kind is Propeller and item.name == "open_water" and value is None:
+            continue  # a propeller with no open-water record has the document of before
         doc[item.name] = _value(value)
     if kind is Lattice and doc["free_wake_m"] == math.inf:
         doc["free_wake_m"] = _INF  # JSON has no infinity

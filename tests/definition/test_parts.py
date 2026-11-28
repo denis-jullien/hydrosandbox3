@@ -92,3 +92,10 @@ def test_a_foil_from_lists_equals_and_hashes_as_a_foil_from_tuples():
     tuples = hs.Foil("f", sections=(S0, S1), flaps=(flap,), declared_at="elsewhere.py:1")
     assert lists == tuples and hash(lists) == hash(tuples) and lists.declared_at != tuples.declared_at
     assert isinstance(lists.sections, tuple) and lists.sections[0].le_m == (0.0, -0.4, 0.45)
+
+def test_open_water_has_floats_and_a_zero_wake_fraction_by_default():
+    record = hs.OpenWater(kt=(1, 2, 3, 4), kq=(4, 3, 2, 1), j_range=(0.2, 1.6))
+    assert record.kt == (1.0, 2.0, 3.0, 4.0) and record.j_range == (0.2, 1.6)
+    assert record.wake_fraction == 0.0
+    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
+    assert hs.Propeller("p", motor.speed, 0.1, (0, 0, 0)).open_water is None
