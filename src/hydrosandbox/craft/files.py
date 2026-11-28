@@ -273,14 +273,6 @@ class Description:
 _FORMAT = 1
 
 
-def _kind(value: Any) -> str:
-    if isinstance(value, dict):
-        return "map"
-    if isinstance(value, list):
-        return "list"
-    return "scalar"
-
-
 def _under(key: KeyPath, prefix: KeyPath) -> bool:
     return key[: len(prefix)] == prefix
 
@@ -366,23 +358,17 @@ def _merge(into: dict[str, Any], new: dict[str, Any], path: KeyPath,
             for gone in [k for k in origins if _under(k, here)]:
                 del origins[gone]
             continue
-        if _kind(old) != _kind(value):
-            shown = ".".join(str(part) for part in here)
-            raise InvalidCraft.from_errors([{
-                "kind": "KindMismatch",
-                "message": f"`{shown}` is a {_kind(value)} here, and a {_kind(old)} at "
-                           f"{before.text()}. A value can replace only a value of its own kind. "
-                           "Change one of the two.",
-                "file": mine.file, "line": mine.line, "column": mine.column, "path": list(here),
-                "other": {"file": before.file, "line": before.line, "column": before.column},
-            }])
         origins[here] = mine
-        if isinstance(value, dict):
+        if isinstance(value, dict) and isinstance(old, dict):
             _merge(old, value, here, origins, new_origins, overrides)
             continue
         overrides.append(Override(here, mine, before))
         for gone in [k for k in origins if len(k) > len(here) and _under(k, here)]:
             del origins[gone]
+        if isinstance(value, dict):
+            into[key] = {}
+            _merge(into[key], value, here, origins, new_origins, overrides)
+            continue
         into[key] = value
         origins.update({k: v for k, v in new_origins.items()
                         if len(k) > len(here) and _under(k, here)})
@@ -392,9 +378,9 @@ def load_description(top: str | Path) -> Description:
     """Read a top file and its includes, and merge them (design 7).
 
     The files of `header.includes` come first, in the order of the list, depth first. The file
-    comes after them, so it wins. Maps merge key by key. A list or a scalar replaces. A key set to
-    `null` removes the key. A value of another kind than the one it replaces is an error. The
-    header is checked (`format: 1`) and is not in `data`.
+    comes after them, so it wins. Two maps merge key by key. Any other value replaces the value
+    before it whole, whatever the two kinds are (a later step checks the kind of each key). A key
+    set to `null` removes the key. The header is checked (`format: 1`) and is not in `data`.
     """
     file = Path(top).resolve()
     order: list[tuple[Path, dict[str, Any], dict[KeyPath, Origin]]] = []

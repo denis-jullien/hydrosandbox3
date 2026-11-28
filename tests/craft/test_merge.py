@@ -77,28 +77,54 @@ def test_null_with_nothing_to_remove_leaves_no_key(tmp_path):
     assert d.overrides == ()
 
 
-@pytest.mark.parametrize(("base", "over"), [
-    ("values: 5\n", "values: {a: 1}\n"),
-    ("values: {a: 1}\n", "values: 5\n"),
-    ("values: [1]\n", "values: {a: 1}\n"),
-    ("values: [1]\n", "values: 5\n"),
-])
-def test_a_map_over_a_scalar_is_an_error_with_both_places(tmp_path, base, over):
+def _pair(tmp_path, base, over):
     _write(tmp_path, "base.yaml", HEAD + base)
     top = _write(tmp_path, "top.yaml",
                  "header:\n  format: 1\n  includes: [base.yaml]\n" + over)
-    with pytest.raises(InvalidCraft) as raised:
-        load_description(top)
-    [error] = _errors(raised.value)
-    assert error["kind"] == "KindMismatch"
-    assert str(error["file"]).endswith("top.yaml")
-    assert error["line"] == 4
-    assert error["path"] == ["values"]
-    other = error["other"]
-    assert isinstance(other, dict)
-    assert str(other["file"]).endswith("base.yaml")
-    assert other["line"] == 3
-    assert "base.yaml:3" in str(raised.value)
+    return load_description(top)
+
+
+def test_a_list_replaced_by_a_text(tmp_path):
+    d = _pair(tmp_path, "at_m: [1, 2, 3]\n", "at_m: rudder.first.le\n")
+    assert d.data["at_m"] == "rudder.first.le"
+    assert ("at_m", 0) not in d.origins
+    [o] = d.overrides
+    assert o.path == ("at_m",)
+    assert o.winner.file.endswith("top.yaml")
+    assert o.loser.file.endswith("base.yaml")
+    assert o.loser.line == 3
+
+
+def test_a_list_replaced_by_a_map(tmp_path):
+    d = _pair(tmp_path, "cg_m: [0, 0, 0]\n",
+              "cg_m: {in: poc_sim, at_m: [6.495, 0.0, 1.72875]}\n")
+    assert d.data["cg_m"] == {"in": "poc_sim", "at_m": [6.495, 0.0, 1.72875]}
+    assert ("cg_m", 0) not in d.origins
+    assert d.origin(("cg_m", "in")).file.endswith("top.yaml")
+    assert d.origin(("cg_m", "at_m", 2)).file.endswith("top.yaml")
+    [o] = d.overrides
+    assert o.path == ("cg_m",)
+    assert o.loser.file.endswith("base.yaml")
+
+
+def test_a_map_replaced_by_a_list(tmp_path):
+    d = _pair(tmp_path, "cg_m: {in: a, at_m: [1, 2, 3]}\n", "cg_m: [0, 0, 0]\n")
+    assert d.data["cg_m"] == [0, 0, 0]
+    assert not [k for k in d.origins if k[:1] == ("cg_m",) and k[1:2] == ("in",)]
+    assert ("cg_m", "at_m") not in d.origins
+    assert ("cg_m", "at_m", 0) not in d.origins
+    assert d.origin(("cg_m", 1)).file.endswith("top.yaml")
+    [o] = d.overrides
+    assert o.path == ("cg_m",)
+    assert o.winner.file.endswith("top.yaml")
+    assert o.loser.file.endswith("base.yaml")
+
+
+def test_two_maps_of_the_same_key_still_merge(tmp_path):
+    d = _pair(tmp_path, "cg_m: {in: a, at_m: [1, 2, 3]}\n", "cg_m: {at_m: [4, 5, 6]}\n")
+    assert d.data["cg_m"] == {"in": "a", "at_m": [4, 5, 6]}
+    assert [o.path for o in d.overrides] == [("cg_m", "at_m")]
+    assert d.origin(("cg_m", "in")).file.endswith("base.yaml")
 
 
 def test_a_file_included_two_times_is_read_one_time(tmp_path):
