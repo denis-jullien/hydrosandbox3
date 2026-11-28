@@ -6,7 +6,9 @@ The text pass of `load` (design 13) calls, for the top file and for each piece
 - `file_errors(description, values)`: the key check (`keys.check`), the frames that are their
   own parents, two parts of the vessel with one name, the keys that a later version builds
   (`NotBuiltYet`), `mirror_command` in the top file, and each table: its header
-  (`keys.check_table`) and its cells (a number or a formula, a section);
+  (`keys.check_table`) and its cells (a number or a formula, a section; for a table of a
+  `.foil` source, an element of the file and a `t` from 0 to 1: the text pass reads the
+  `.foil` file);
 - `value_errors(description, values)`: the values of the whole craft (a loop, a division by
   zero), with `values` from `text_values`.
 
@@ -19,6 +21,7 @@ that the geometry and the build use one form.
 
 from __future__ import annotations
 
+import difflib
 import keyword
 import math
 import re
@@ -31,6 +34,7 @@ from hydrosandbox.craft.files import Description, KeyPath, Origin, Table, read_t
 from hydrosandbox.craft.formula import FormulaError, Values, names_of
 from hydrosandbox.craft.keys import NAME, POINT, check, check_table, table_kind
 from hydrosandbox.errors import HsError, InvalidCraft
+from hydrosandbox.importers.gomboc import read_foil
 
 __all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "entry", "file_errors",
            "formula_entry", "named", "parse_point", "placed", "placed_in_table",
@@ -43,8 +47,15 @@ TWIST = ("twist_deg", "twist_rad")
 LIFTING = ("foil", "strut")
 """The kinds of part that have points."""
 NACA = re.compile(r"naca:(\d{4})")
-_NUMBERS = MappingProxyType({"stations": (*EDGE, "chord_m", *TWIST), "pod": ("x_m", "radius_m")})
+_NUMBERS = MappingProxyType({
+    "stations": (*EDGE, "chord_m", *TWIST),
+    "stations_gomboc": ("t", "at_y_m", "at_z_m", "chord_m", *TWIST),
+    "pod": ("x_m", "radius_m"),
+    "curve": ("J", "KT", "KQ", "10KQ"),
+})
 """The number columns of each kind of table that this version builds."""
+_SECTIONS = ("stations", "stations_gomboc")
+"""The kinds of table with a `section` column."""
 _POINT = re.compile(f"({NAME})" + POINT.removeprefix(NAME) + r"(?:\.([xyz]))?")
 _SHAPE = ("Write <part>.first, .last or .at(eta), then .le, .te or .qc, and for one coordinate "
           ".x, .y or .z, as in rudder.first.le or rudder.at(0.5).te.z.")
@@ -187,10 +198,14 @@ def file_errors(description: Description, values: Values, *, piece: bool = False
     lifting = tuple(name for name, part in named(description.data, "parts").items()
                     if isinstance(part, dict) and part.get("kind") in LIFTING)
     tables: dict[str, Table] = {}
+    elements: dict[str, list[str] | None] = {}
     for name, (table, kind) in _tables(description, errors).items():
         tables[name] = table
         errors += check_table(table, kind)
         errors += _cell_errors(table, kind, values, lifting)
+        if kind == "stations_gomboc":
+            names = _elements(description, name, elements, errors)
+            errors += _element_errors(table, names) if names is not None else []
     return tables, errors
 
 
@@ -277,20 +292,15 @@ def _same_names(description: Description) -> list[dict[str, Any]]:
 
 
 def _not_built_yet(description: Description) -> list[dict[str, Any]]:
-    """The keys that a later version of the loader builds."""
+    """The keys that a later version of the loader builds: a part cut from a solid."""
     data = description.data
     errors: list[dict[str, Any]] = []
     for name, part in named(data, "parts").items():
-        if not isinstance(part, dict):
-            continue
-        if "from" in part:
+        origin = part.get("from") if isinstance(part, dict) else None
+        if isinstance(origin, dict) and "solid" in origin:
             errors.append(entry(description, "NotBuiltYet", ("parts", name, "from"),
-                                "`from` (stations from a source file) is not built yet. Give "
-                                "the stations in a table: `stations: <file>.csv`."))
-        if "curve" in part:
-            errors.append(entry(description, "NotBuiltYet", ("parts", name, "curve"),
-                                "`curve` (the open-water curve of a propeller) is not built "
-                                "yet. Delete it for now: the propeller has no thrust curve."))
+                                "`from` with `solid` (stations from a STEP file) is not built "
+                                "yet. Give the stations in a table: `stations: <file>.csv`."))
     return errors
 
 
@@ -311,18 +321,22 @@ def _mirror_command(description: Description) -> list[dict[str, Any]]:
 
 def _tables(description: Description,
             errors: list[dict[str, Any]]) -> dict[str, tuple[Table, str]]:
-    """The table of each part that has one, and its kind. A table that cannot be read adds its
-    errors to `errors`."""
+    """The table of each part that has one, and its kind: the stations of a foil, a strut or a
+    pod, the curve of a propeller. A table that cannot be read adds its errors to `errors`."""
     data = description.data
     found: dict[str, tuple[Table, str]] = {}
     for name, part in named(data, "parts").items():
-        if not isinstance(part, dict) or "from" in part or not isinstance(
-                part.get("stations"), str):
+        if not isinstance(part, dict):
             continue
-        kind = table_kind(part, named(data, "sources"))
+        if part.get("kind") == "propeller" and isinstance(part.get("curve"), str):
+            key, kind = "curve", "curve"
+        elif isinstance(part.get("stations"), str):
+            key, kind = "stations", table_kind(part, named(data, "sources"))
+        else:
+            continue
         if kind is None or kind not in _NUMBERS:
             continue
-        path = description.folder_of(("parts", name, "stations")) / part["stations"]
+        path = description.folder_of(("parts", name, key)) / part[key]
         try:
             found[name] = (read_table(path), kind)
         except InvalidCraft as problem:
@@ -343,10 +357,12 @@ def _cell_errors(table: Table, kind: str, values: Values,
             text = table.rows[row - 1][column].strip()
             if text:
                 errors += _cell_formula(table, row, column, values, lifting)
-            elif column in TWIST:  # the key check reports the empty cells of other columns
-                errors.append(cell_entry(table, row, column, "MissingKey",
+                if column == "t":
+                    errors += _place_errors(table, row, values)
+            elif column in TWIST and kind == "stations":  # the key check reports the empty
+                errors.append(cell_entry(table, row, column, "MissingKey",  # required cells
                                          "the cell is empty. Write the twist, 0 for none."))
-        if kind == "stations" and "section" in table.columns:
+        if kind in _SECTIONS and "section" in table.columns:
             text = table.rows[row - 1]["section"]
             problem = section_problem(text, table.path.parent) if text.strip() else None
             if problem is not None:
@@ -381,3 +397,57 @@ def _cell_formula(table: Table, row: int, column: str, values: Values,
         if error.name not in values.names():  # an error of a value is reported at the value
             return [formula_entry(table, row, column, error)]
     return []
+
+
+def _place_errors(table: Table, row: int, values: Values) -> list[dict[str, Any]]:
+    """A `t` cell outside 0 to 1. A formula that reads a point is left to the geometry."""
+    try:
+        value = values.evaluate(table.rows[row - 1]["t"].strip())
+    except (_Deferred, FormulaError):
+        return []
+    if 0.0 <= value <= 1.0:
+        return []
+    return [cell_entry(table, row, "t", "OutOfRange", f"t = {value:g} is outside 0 to 1. t is "
+                       "the place along the laws of the element: 0 at its first end, 1 at its "
+                       "last.")]
+
+
+def _elements(description: Description, part: str, read: dict[str, list[str] | None],
+              errors: list[dict[str, Any]]) -> list[str] | None:
+    """The element names of the `.foil` source of a part (`read` keeps them for each source),
+    or None when the file cannot be read: its error goes to `errors` one time."""
+    source = description.data["parts"][part]["from"]["source"]
+    if source not in read:
+        path = ("sources", source, "file")
+        given = description.data["sources"][source]["file"]
+        file = description.folder_of(path) / given
+        read[source] = None
+        if not file.is_file():
+            errors.append(entry(description, "SourceNotFound", path, f"the source file "
+                                f"{given!r} does not exist (looked for {file}). A path is "
+                                "relative to the folder of the file that names it. Check the "
+                                "name."))
+        else:
+            try:
+                read[source] = list(read_foil(file).names())
+            except HsError as error:
+                errors.append(entry(description, "Source", path, f"the source file {given!r} "
+                                    f"cannot be read: {error.message}"))
+    return read[source]
+
+
+def _element_errors(table: Table, names: list[str]) -> list[dict[str, Any]]:
+    """An `element` cell that is not a name of the file, with the nearest name."""
+    errors: list[dict[str, Any]] = []
+    for row in range(1, len(table.rows) + 1):
+        text = table.rows[row - 1]["element"].strip()
+        if not text or text in names:
+            continue
+        close = difflib.get_close_matches(text, names, n=1)
+        hint = f" Did you mean `{close[0]}`?" if close else ""
+        found = cell_entry(table, row, "element", "UnknownName", f"the source file has no "
+                           f"element `{text}`. Its elements are {', '.join(names)}.{hint}")
+        if close:
+            found["nearest"] = close[0]
+        errors.append(found)
+    return errors

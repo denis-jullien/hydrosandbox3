@@ -678,6 +678,11 @@ class _Walk:
                 if suffix is not None and suffix not in GOMBOC:
                     self.add("WrongKind", here, "a part from a source with no `solid` is "
                              "sampled on a Gomboc file: name a source with a .foil file.")
+                elif suffix in GOMBOC and "stations" not in part:
+                    self.add("MissingKey", path, f"a {kind} from a .foil source needs "
+                             "`stations`: the table of its stations (columns element and t, "
+                             "at_y_m or at_z_m). `hs stations <top file> <part> --count 7 "
+                             "--spacing cosine` writes a first table.")
                 self.not_lateral(part, path)
 
     def not_lateral(self, part: dict[str, Any], path: KeyPath) -> None:

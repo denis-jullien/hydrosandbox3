@@ -47,7 +47,8 @@ from hydrosandbox.definition.parts import Foil, Section, Strut
 from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, LooksLikeDegrees
 from hydrosandbox.mesh.stations import station_frames
 
-__all__ = ["Rows", "point", "sections_of_table", "symmetric", "upper_side"]
+__all__ = ["Rows", "cell_airfoil", "point", "section_error", "sections_of_table", "symmetric",
+           "upper_side"]
 
 _X = np.array([1.0, 0.0, 0.0])
 _X.setflags(write=False)
@@ -57,8 +58,9 @@ _FRACTION = MappingProxyType({"le": 0.0, "qc": 0.25, "te": 1.0})
 # Stations
 
 
-def _airfoil(table: Table, row: int, folder: Path, airfoils: dict[str, Airfoil]) -> Airfoil:
-    """The airfoil of the `section` cell of a row. One object for each section of a craft."""
+def cell_airfoil(table: Table, row: int, folder: Path, airfoils: dict[str, Airfoil]) -> Airfoil:
+    """The airfoil of the `section` cell of a row (`naca:<4 digits>` or a `.dat` file in
+    `folder`). One object for each section text of a craft, kept in `airfoils`."""
     text = table.rows[row - 1]["section"].strip()
     problem = section_problem(text, folder)
     if problem is not None:
@@ -73,7 +75,7 @@ def _airfoil(table: Table, row: int, folder: Path, airfoils: dict[str, Airfoil])
     return airfoils[key]
 
 
-def _section_error(error: HsError, table: Table, row: int, twist: str | None) -> HsError:
+def section_error(error: HsError, table: Table, row: int, twist: str | None) -> HsError:
     """Place an error of `Section` at its cell. The core names the field under `field` (a
     value check) or `name` (the angle check). `le_m` does not say which component: the error
     gets the row only. A twist in degrees that the angle check refuses gets a message for
@@ -107,12 +109,12 @@ def sections_of_table(table: Table, values: Values, folder: Path, *,
         chord = cell_value(table, row, "chord_m", values)
         angle = 0.0 if twist is None else cell_value(table, row, twist, values)
         angle = math.radians(angle) if twist == "twist_deg" else angle
-        airfoil = _airfoil(table, row, folder, known)
+        airfoil = cell_airfoil(table, row, folder, known)
         try:
             section = Section((x, y, z), chord, airfoil, angle,
                               declared_at=f"{table.path}:{table.lines[row - 1]}")
         except HsError as error:
-            raise _section_error(error, table, row, twist) from None
+            raise section_error(error, table, row, twist) from None
         sections.append(section)
     return tuple(sections)
 

@@ -10,6 +10,13 @@
    (`file`, `line`, and `row`, `column_name` and `path` for a table) in its data and at the start
    of its message. A formula error or a loop of points raises `InvalidCraft` with its place.
 
+A part from a `.foil` source and the curve of a propeller are read by
+`hydrosandbox.craft.sources`. The import report (`Craft.import_report`) holds one `SourceFile`
+for each source file that a part reads (its path relative to the folder of the top file, its
+SHA-256), one `PartDeviation` for each copy of each part from a `.foil` source (measured in the
+axes of its file, with the name and the identity of the part of the vessel), and a note for
+each row with a replaced cell and for each curve.
+
 Each file (the top file, each piece) is read in its own axes (`hydrosandbox.craft.scope`):
 body axes for the top file, the axes of the piece for a piece. The parts, pods, propellers and
 all other positions are in the axes of the file at zero joint angles. A frame is the one
@@ -27,9 +34,12 @@ the port copy). Each field has the final name of its part.
 
 from __future__ import annotations
 
+import hashlib
+import math
+import os
 from collections import namedtuple
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -37,10 +47,11 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.craft.files import KeyPath, Origin, Override, load_description
+from hydrosandbox.craft.files import KeyPath, Origin, Override, Table, load_description
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.place import Copy, Move, PlacedCraft, placed, reflected_axis
 from hydrosandbox.craft.scope import FileScope
+from hydrosandbox.craft.sources import Replaced
 from hydrosandbox.craft.text import LIFTING, cell_value, named, parse_point, placed_in_table
 from hydrosandbox.craft.text import placed as placed_error
 from hydrosandbox.definition.airfoil import Airfoil
@@ -61,8 +72,9 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry
 from hydrosandbox.handles import BODY, Frame
-from hydrosandbox.mesh.import_report import ImportReport
+from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.project.document import identity, to_document
 
 __all__ = ["Craft", "load"]
 
@@ -75,7 +87,9 @@ class Craft:
     """A craft loaded from its files (`load`).
 
     - `vessel`: the vessel of the core.
-    - `import_report`: what the importers read; None when no part comes from a source file.
+    - `import_report`: the source files that the parts read, the distance of each part from a
+      `.foil` source to its source, and the notes; None when no part reads a source file (a
+      `from` or a `curve`).
     - `plan`: the mesh plan; None (the `mesh` key is not built yet).
     - `description`: the merged top file as plain data, with the values of the whole craft
       (those of the pieces included). The other keys of a piece stay in the piece.
@@ -108,9 +122,10 @@ def load(path: str | Path) -> Craft:
     Raises `InvalidCraft` with all errors of the text, or the first error of the geometry.
     """
     craft = placed(load_description(path))
-    vessel = _Build(craft).vessel()
+    build = _Build(craft)
+    vessel = build.vessel()
     description = craft.description
-    return Craft(vessel, None, None, description.data, description.top,
+    return Craft(vessel, build.import_report(vessel), None, description.data, description.top,
                  MappingProxyType(dict(description.origins)), description.overrides)
 
 
@@ -326,9 +341,10 @@ class _Build:
             axis = move.direction(file.vec3(spec.get("axis", [1.0, 0.0, 0.0]), (*path, "axis")))
             diameter = file.number(spec["diameter_m"], (*path, "diameter_m"))
             shaft = self.shafts[self.ref(file, copy, "shafts", spec["shaft"])]
+            record = file.curve(written) if "curve" in spec else None
             with file.at(path):
                 return Propeller(name, shaft.speed, diameter, position, axis, frame=frame,
-                                 declared_at=site)
+                                 open_water=record, declared_at=site)
         if kind == "point_mass":
             mass = file.number(spec["mass_kg"], (*path, "mass_kg"))
             with file.at(path):
@@ -390,6 +406,45 @@ class _Build:
         with file.at(path):
             return RigidBody("body", mass, cg, inertia, declared_at=file.site(path))
 
+    # The import report
+
+    def import_report(self, vessel: Vessel[Any]) -> ImportReport | None:
+        """The import report of the craft (module docstring), or None when no part reads a
+        source file. The order: the parts of each copy, in the order of the build."""
+        folder = self.top.description.top.parent
+        sources: dict[Path, SourceFile] = {}
+        deviations: list[PartDeviation] = []
+        notes: list[str] = []
+        for file, copy in self.copies:
+            for written in file.parts:
+                final = copy.name(written)
+                if written in file.imported:
+                    made, measured = file.imported[written]
+                    sources.setdefault(made.source.path, SourceFile(
+                        os.path.relpath(made.source.path, folder), made.source.foil.source.sha256,
+                        declared_at=file.site(("sources", made.source.name))))
+                    part = getattr(vessel.parts, final)
+                    if measured is None:
+                        notes.append(f"{final}: each segment has a row with a replaced cell; "
+                                     "no distance to the source is measured.")
+                    else:
+                        deviations.append(replace(
+                            measured, part=final, part_id=identity(to_document(part)),
+                            declared_at=part.declared_at))
+                    notes += [_replaced_note(final, made.surface.section.name, row)
+                              for row in made.replaced]
+                if written in file.curves:
+                    _, residuals, table = file.curves[written]
+                    sources.setdefault(table.resolve(), SourceFile(
+                        os.path.relpath(table.resolve(), folder),
+                        hashlib.sha256(table.read_bytes()).hexdigest(),
+                        declared_at=file.site(("parts", written, "curve"))))
+                    notes.append(_curve_note(final, file.tables[written], residuals))
+        if not sources:
+            return None
+        return ImportReport("craft", tuple(sources.values()), tuple(deviations), tuple(notes),
+                            declared_at=f"{self.top.description.top}:1")
+
     # The vessel
 
     def vessel(self) -> Vessel[Any]:
@@ -414,3 +469,23 @@ class _Build:
                 str(top), 1, 1)
             placed_error(error, where)
             raise
+
+
+def _replaced_note(part: str, section: str, row: Replaced) -> str:
+    """The note of the import report for a row with a replaced cell."""
+    return (f"{part}, row {row.row} (line {row.line} of its table): {', '.join(row.cells)} "
+            f"replaced, a choice of the user; the leading edge is {row.moved_m * 1e3:.3f} mm from "
+            f"the source, chord {row.chord_change_m * 1e3:+.3f} mm, twist "
+            f"{math.degrees(row.twist_change_rad):+.3g} degrees"
+            + (f", the section of the cell in place of {section}" if "section" in row.cells
+               else "")
+            + ". The segments next to this row are not in the distance to the source.")
+
+
+def _curve_note(part: str, table: Table, residuals: tuple[float, float]) -> str:
+    """The note of the import report for the curve of a propeller."""
+    tenkq = "10KQ" in table.columns and "KQ" not in table.columns
+    return (f"{part}: open-water curve {table.path.name}, {len(table.rows)} points; K_T and K_Q "
+            f"are cubics in J fitted by hs.OpenWater.fit{' (K_Q = 10KQ / 10)' if tenkq else ''}. "
+            f"Largest residuals: {residuals[0]:.3g} (K_T) and {residuals[1]:.3g} (K_Q), as a "
+            "fraction of the largest value of the points.")
