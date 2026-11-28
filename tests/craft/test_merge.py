@@ -1,0 +1,177 @@
+# tests/craft/test_merge.py
+from pathlib import Path
+
+import pytest
+
+from hydrosandbox.craft.files import load_description
+from hydrosandbox.errors import InvalidCraft
+
+HEAD = "header:\n  format: 1\n"
+
+
+def _write(folder: Path, name: str, text: str) -> Path:
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def _errors(error: InvalidCraft) -> list[dict[str, object]]:
+    errors = error.data["errors"]
+    assert isinstance(errors, list)
+    return errors
+
+
+def test_the_including_file_wins_and_maps_merge(tmp_path):
+    _write(tmp_path, "base.yaml", HEAD + "values:\n  beam_m: 6.0\n  mass_kg: 30000\n")
+    top = _write(tmp_path, "top.yaml",
+                 "header:\n  format: 1\n  includes: [base.yaml]\nvalues:\n  beam_m: 4.0\n")
+    d = load_description(top)
+    assert d.data["values"] == {"beam_m": 4.0, "mass_kg": 30000}
+    assert "header" not in d.data
+    assert d.origin(("values", "beam_m")).file.endswith("top.yaml")
+    assert d.origin(("values", "mass_kg")).file.endswith("base.yaml")
+    assert [o.path for o in d.overrides] == [("values", "beam_m")]
+    assert d.overrides[0].loser.file.endswith("base.yaml")
+    assert d.overrides[0].winner.file.endswith("top.yaml")
+    assert [p.name for p in d.files] == ["base.yaml", "top.yaml"]
+    assert d.folder_of(("values", "mass_kg")) == tmp_path.resolve()
+
+
+def test_a_later_include_wins_over_an_earlier_one(tmp_path):
+    _write(tmp_path, "a.yaml", HEAD + "values: {x: 1, y: 1}\n")
+    _write(tmp_path, "b.yaml", HEAD + "values: {x: 2}\n")
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: [a.yaml, b.yaml]\n")
+    d = load_description(top)
+    assert d.data["values"] == {"x": 2, "y": 1}
+    assert d.origin(("values", "x")).file.endswith("b.yaml")
+    assert d.overrides[0].loser.file.endswith("a.yaml")
+
+
+def test_a_list_replaces_a_list_whole(tmp_path):
+    _write(tmp_path, "base.yaml", HEAD + "l: [1, 2, 3]\n")
+    top = _write(tmp_path, "top.yaml",
+                 "header:\n  format: 1\n  includes: [base.yaml]\nl: [9]\n")
+    d = load_description(top)
+    assert d.data["l"] == [9]
+    assert d.origin(("l", 0)).file.endswith("top.yaml")
+    assert ("l", 1) not in d.origins
+    assert [o.path for o in d.overrides] == [("l",)]
+
+
+def test_null_removes_a_key(tmp_path):
+    _write(tmp_path, "base.yaml", HEAD + "values: {a: 1, b: {c: 2}}\n")
+    top = _write(tmp_path, "top.yaml",
+                 "header:\n  format: 1\n  includes: [base.yaml]\nvalues:\n  a:\n  b:\n")
+    d = load_description(top)
+    assert d.data["values"] == {}
+    assert ("values", "b", "c") not in d.origins
+    assert [o.path for o in d.overrides] == [("values", "a"), ("values", "b")]
+    assert d.overrides[0].winner.file.endswith("top.yaml")
+
+
+def test_null_with_nothing_to_remove_leaves_no_key(tmp_path):
+    top = _write(tmp_path, "top.yaml", HEAD + "values:\n  a:\n  b: 1\n")
+    d = load_description(top)
+    assert d.data["values"] == {"b": 1}
+    assert d.overrides == ()
+
+
+@pytest.mark.parametrize(("base", "over"), [
+    ("values: 5\n", "values: {a: 1}\n"),
+    ("values: {a: 1}\n", "values: 5\n"),
+    ("values: [1]\n", "values: {a: 1}\n"),
+    ("values: [1]\n", "values: 5\n"),
+])
+def test_a_map_over_a_scalar_is_an_error_with_both_places(tmp_path, base, over):
+    _write(tmp_path, "base.yaml", HEAD + base)
+    top = _write(tmp_path, "top.yaml",
+                 "header:\n  format: 1\n  includes: [base.yaml]\n" + over)
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "KindMismatch"
+    assert str(error["file"]).endswith("top.yaml")
+    assert error["line"] == 4
+    assert error["path"] == ["values"]
+    other = error["other"]
+    assert isinstance(other, dict)
+    assert str(other["file"]).endswith("base.yaml")
+    assert other["line"] == 3
+    assert "base.yaml:3" in str(raised.value)
+
+
+def test_a_file_included_two_times_is_read_one_time(tmp_path):
+    _write(tmp_path, "base.yaml", HEAD + "values: {x: 1}\n")
+    _write(tmp_path, "sub/mid.yaml",
+           "header:\n  format: 1\n  includes: ['../base.yaml']\nvalues: {y: 2}\n")
+    top = _write(tmp_path, "top.yaml",
+                 "header:\n  format: 1\n  includes: [base.yaml, sub/mid.yaml, sub/../base.yaml]\n")
+    d = load_description(top)
+    assert [p.name for p in d.files] == ["base.yaml", "mid.yaml", "top.yaml"]
+    assert d.data["values"] == {"x": 1, "y": 2}
+    assert d.overrides == ()
+
+
+def test_a_loop_of_includes_names_the_chain(tmp_path):
+    _write(tmp_path, "a.yaml", "header:\n  format: 1\n  includes: [b.yaml]\n")
+    _write(tmp_path, "b.yaml", "header:\n  format: 1\n  includes: [a.yaml]\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(tmp_path / "a.yaml")
+    [error] = _errors(raised.value)
+    assert error["kind"] == "IncludeLoop"
+    assert "a.yaml -> b.yaml -> a.yaml" in str(error["message"])
+    assert str(error["file"]).endswith("b.yaml")
+    assert error["line"] == 3
+
+
+def test_an_include_that_does_not_exist_names_the_line_of_the_include(tmp_path):
+    top = _write(tmp_path, "top.yaml",
+                 "header:\n  format: 1\n  includes:\n    - base.yaml\n    - nope.yaml\n")
+    _write(tmp_path, "base.yaml", HEAD)
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "IncludeNotFound"
+    assert str(error["file"]).endswith("top.yaml")
+    assert error["line"] == 5
+    assert "nope.yaml" in str(error["message"])
+
+
+def test_a_format_that_is_not_1_is_refused(tmp_path):
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 2\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "FormatNotSupported"
+    assert error["line"] == 2
+    assert "format: 1" in str(error["message"])
+
+
+def test_a_file_with_no_header_is_refused(tmp_path):
+    top = _write(tmp_path, "top.yaml", "values: {a: 1}\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "HeaderMissing"
+    assert "format: 1" in str(error["message"])
+
+
+def test_an_included_file_needs_a_header_too(tmp_path):
+    _write(tmp_path, "base.yaml", "values: {a: 1}\n")
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: [base.yaml]\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    assert str(_errors(raised.value)[0]["file"]).endswith("base.yaml")
+
+
+def test_a_map_that_exists_in_two_files_has_the_origin_of_the_later_one(tmp_path):
+    _write(tmp_path, "base.yaml", HEAD + "values: {a: 1}\n")
+    top = _write(tmp_path, "top.yaml",
+                 "header:\n  format: 1\n  includes: [base.yaml]\nvalues:\n  b: 2\n")
+    d = load_description(top)
+    assert d.origin(("values",)).file.endswith("top.yaml")
+    assert d.origin(("values", "a")).file.endswith("base.yaml")
+    assert d.overrides == ()
+    with pytest.raises(KeyError):
+        d.origin(("values", "zzz"))

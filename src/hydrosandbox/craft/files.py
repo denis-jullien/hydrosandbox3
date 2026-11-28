@@ -234,3 +234,174 @@ def read_table(path: str | Path) -> Table:
         lines.append(line)
         all_starts.append(tuple(starts))
     return Table(file, columns, tuple(body), tuple(lines), tuple(all_starts))
+
+
+@dataclass(frozen=True)
+class Override:
+    """A value of an earlier file that a later file replaced or removed."""
+
+    path: KeyPath
+    winner: Origin
+    loser: Origin
+
+
+@dataclass(frozen=True)
+class Description:
+    """The merged description of a craft, with the origin of each value."""
+
+    top: Path
+    data: dict[str, Any]
+    """The merged values. A key set to `null` is not here. The `header` key is not here."""
+    origins: dict[KeyPath, Origin]
+    overrides: tuple[Override, ...]
+    files: tuple[Path, ...]
+    """The files that were read, in the order of reading. The top file is the last."""
+
+    def origin(self, path: KeyPath) -> Origin:
+        """The place where the value at `path` was set. Raises `KeyError` if there is no value."""
+        try:
+            return self.origins[path]
+        except KeyError:
+            raise KeyError(f"no value at {path!r} in the description of {self.top}") from None
+
+    def folder_of(self, path: KeyPath) -> Path:
+        """The folder of the file that holds the value at `path`. A relative path in that value
+        starts there."""
+        return Path(self.origin(path).file).parent
+
+
+_FORMAT = 1
+
+
+def _kind(value: Any) -> str:
+    if isinstance(value, dict):
+        return "map"
+    if isinstance(value, list):
+        return "list"
+    return "scalar"
+
+
+def _under(key: KeyPath, prefix: KeyPath) -> bool:
+    return key[: len(prefix)] == prefix
+
+
+def _read_header(data: dict[str, Any], origins: dict[KeyPath, Origin], file: Path) -> list[str]:
+    """Check the header of a file and give its include list."""
+    name = str(file)
+    header = data.get("header")
+    if not isinstance(header, dict):
+        raise _error("HeaderMissing", "the file has no header. Start it with `header:` and "
+                     "`format: 1` under it.", name, 1, 1, ("header",))
+    here = origins[("header",)]
+    format_ = header.get("format")
+    if type(format_) is not int or format_ != _FORMAT:
+        where = origins.get(("header", "format"), here)
+        raise _error("FormatNotSupported", f"the format {format_!r} is not known. This loader "
+                     "reads `format: 1`. Write `format: 1` in the header.",
+                     name, where.line, where.column, ("header", "format"))
+    includes = header.get("includes", [])
+    if not isinstance(includes, list):
+        where = origins[("header", "includes")]
+        raise _error("IncludesNotList", "`includes` must be a list of file names, e.g. "
+                     "`includes: [base.yaml]`.", name, where.line, where.column,
+                     ("header", "includes"))
+    for index, item in enumerate(includes):
+        if not isinstance(item, str):
+            where = origins[("header", "includes", index)]
+            raise _error("IncludeNotText", "each item of `includes` must be a file name.",
+                         name, where.line, where.column, ("header", "includes", index))
+    return includes
+
+
+def _walk(file: Path, chain: tuple[Path, ...], seen: set[Path],
+          order: list[tuple[Path, dict[str, Any], dict[KeyPath, Origin]]]) -> None:
+    """Read `file` after the files that it includes (depth first). A file is read one time."""
+    data, origins = read_yaml(file)
+    includes = _read_header(data, origins, file)
+    for index, item in enumerate(includes):
+        where = origins[("header", "includes", index)]
+        target = (file.parent / item).resolve()
+        if target in chain or target == file:
+            names = " -> ".join(p.name for p in (*chain, file, target))
+            raise _error("IncludeLoop", f"the includes make a loop: {names}. Remove one of "
+                         "them.", str(file), where.line, where.column,
+                         ("header", "includes", index))
+        if not target.is_file():
+            raise _error("IncludeNotFound", f"the file {item!r} does not exist (looked for "
+                         f"{target}). A path is relative to the folder of this file. Check the "
+                         "name.", str(file), where.line, where.column,
+                         ("header", "includes", index))
+        if target in seen:
+            continue
+        _walk(target, (*chain, file), seen, order)
+    seen.add(file)
+    data.pop("header")
+    order.append((file, data, {k: v for k, v in origins.items() if not _under(k, ("header",))}))
+
+
+def _merge(into: dict[str, Any], new: dict[str, Any], path: KeyPath,
+           origins: dict[KeyPath, Origin], new_origins: dict[KeyPath, Origin],
+           overrides: list[Override]) -> None:
+    """Put the map `new` over the map `into`, key by key. `into` and `origins` change."""
+    for key, value in new.items():
+        here = (*path, key)
+        mine = new_origins[here]
+        if key not in into:
+            if value is None:
+                continue
+            origins[here] = mine
+            if isinstance(value, dict):
+                into[key] = {}
+                _merge(into[key], value, here, origins, new_origins, overrides)
+            else:
+                into[key] = value
+                origins.update({k: v for k, v in new_origins.items()
+                                if len(k) > len(here) and _under(k, here)})
+            continue
+        old = into[key]
+        before = origins[here]
+        if value is None:
+            overrides.append(Override(here, mine, before))
+            del into[key]
+            for gone in [k for k in origins if _under(k, here)]:
+                del origins[gone]
+            continue
+        if _kind(old) != _kind(value):
+            shown = ".".join(str(part) for part in here)
+            raise InvalidCraft.from_errors([{
+                "kind": "KindMismatch",
+                "message": f"`{shown}` is a {_kind(value)} here, and a {_kind(old)} at "
+                           f"{before.text()}. A value can replace only a value of its own kind. "
+                           "Change one of the two.",
+                "file": mine.file, "line": mine.line, "column": mine.column, "path": list(here),
+                "other": {"file": before.file, "line": before.line, "column": before.column},
+            }])
+        origins[here] = mine
+        if isinstance(value, dict):
+            _merge(old, value, here, origins, new_origins, overrides)
+            continue
+        overrides.append(Override(here, mine, before))
+        for gone in [k for k in origins if len(k) > len(here) and _under(k, here)]:
+            del origins[gone]
+        into[key] = value
+        origins.update({k: v for k, v in new_origins.items()
+                        if len(k) > len(here) and _under(k, here)})
+
+
+def load_description(top: str | Path) -> Description:
+    """Read a top file and its includes, and merge them (design 7).
+
+    The files of `header.includes` come first, in the order of the list, depth first. The file
+    comes after them, so it wins. Maps merge key by key. A list or a scalar replaces. A key set to
+    `null` removes the key. A value of another kind than the one it replaces is an error. The
+    header is checked (`format: 1`) and is not in `data`.
+    """
+    file = Path(top).resolve()
+    order: list[tuple[Path, dict[str, Any], dict[KeyPath, Origin]]] = []
+    _walk(file, (), set(), order)
+    data: dict[str, Any] = {}
+    origins: dict[KeyPath, Origin] = {}
+    overrides: list[Override] = []
+    for _, part, part_origins in order:
+        _merge(data, part, (), origins, part_origins, overrides)
+    return Description(file, data, origins, tuple(overrides), tuple(p for p, _, _ in order))
