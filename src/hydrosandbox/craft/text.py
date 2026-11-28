@@ -38,9 +38,10 @@ from hydrosandbox.craft.keys import NAME, POINT, STEP, check, check_table, table
 from hydrosandbox.errors import HsError, InvalidCraft
 from hydrosandbox.importers.gomboc import GombocFoil, read_foil
 
-__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "entry", "file_errors",
-           "formula_entry", "named", "parse_point", "placed", "placed_in_table",
-           "section_problem", "source_foil", "text_values", "value_errors"]
+__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "element_names",
+           "entry", "file_errors", "formula_entry", "named", "parse_point", "placed",
+           "placed_in_table", "section_problem", "source_foil", "stations_command",
+           "text_values", "value_errors"]
 
 EDGE = ("le_x_m", "le_y_m", "le_z_m")
 """The columns of the leading edge of a typed station."""
@@ -202,7 +203,7 @@ def file_errors(description: Description, values: Values, *, piece: bool = False
                     if isinstance(part, dict) and part.get("kind") in LIFTING)
     tables: dict[str, Table] = {}
     elements: dict[str, GombocFoil | None] = {}
-    for name, (table, kind) in _tables(description, errors).items():
+    for name, (table, kind) in _tables(description, errors, elements).items():
         tables[name] = table
         errors += check_table(table, kind)
         errors += _cell_errors(table, kind, values, lifting)
@@ -331,10 +332,12 @@ def _mirror_command(description: Description) -> list[dict[str, Any]]:
     return errors
 
 
-def _tables(description: Description,
-            errors: list[dict[str, Any]]) -> dict[str, tuple[Table, str]]:
+def _tables(description: Description, errors: list[dict[str, Any]],
+            elements: dict[str, GombocFoil | None]) -> dict[str, tuple[Table, str]]:
     """The table of each part that has one, and its kind: the stations of a foil, a strut or a
-    pod, the curve of a propeller. A table that cannot be read adds its errors to `errors`."""
+    pod, the curve of a propeller. A table that cannot be read adds its errors to `errors`. A
+    missing table of a part from a `.foil` source is `TableNotFound`, with the `hs stations`
+    command that writes it (`stations_command`); `elements` keeps each `.foil` file read."""
     data = description.data
     found: dict[str, tuple[Table, str]] = {}
     for name, part in named(data, "parts").items():
@@ -350,11 +353,12 @@ def _tables(description: Description,
             continue
         path = description.folder_of(("parts", name, key)) / part[key]
         if kind == "stations_gomboc" and not path.exists():
+            foil = source_foil(description, name, elements, errors)
             errors.append(entry(description, "TableNotFound", ("parts", name, key), f"the table "
-                                f"{part[key]!r} does not exist (looked for {path}). `hs stations "
-                                f"<top file> {name} --count 7 --spacing cosine` writes a first "
-                                "table there (for a part of a mirrored piece, give the name "
-                                "with _stbd or _port)."))
+                                f"{part[key]!r} does not exist (looked for {path}). "
+                                f"{stations_command(name, foil)} writes a first table there "
+                                "(for a part of a mirrored piece, give the name with _stbd or "
+                                "_port)."))
             continue
         try:
             found[name] = (read_table(path), kind)
@@ -429,6 +433,24 @@ def _place_errors(table: Table, row: int, values: Values) -> list[dict[str, Any]
     return [cell_entry(table, row, "t", "OutOfRange", f"t = {value:g} is outside 0 to 1. t is "
                        "the place along the laws of the element: 0 at its first end, 1 at its "
                        "last.")]
+
+
+def element_names(foil: GombocFoil) -> str:
+    """The names of the elements of a `.foil` file, each reflection with the element that it
+    mirrors: `AftStrut, AftElevatorStbd, AftElevatorPort (the mirror of AftElevatorStbd)`."""
+    mirrors = {e.reflected_name: e.name for e in foil.elements if e.reflected_name is not None}
+    return ", ".join(f"{name} (the mirror of {mirrors[name]})" if name in mirrors else name
+                     for name in foil.names())
+
+
+def stations_command(part: str, foil: GombocFoil | None) -> str:
+    """The `hs stations` command that writes the first table of `part`, in backquotes. A file
+    with more than one element needs `--elements`: the command has a pattern and the names."""
+    command = f"`hs stations <top file> {part} --count 7 --spacing cosine"
+    if foil is None or len(foil.elements) == 1:
+        return command + "`"
+    return (command + " --elements <name>,<name>` (the elements of the part in the order of "
+            f"the span; the source file has {element_names(foil)})")
 
 
 def source_foil(description: Description, part: str, read: dict[str, GombocFoil | None],

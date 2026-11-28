@@ -61,7 +61,7 @@ from typing import Any, NoReturn, cast
 from hydrosandbox.cad.session import AxesMap, open_step
 from hydrosandbox.craft.build import Craft, load
 from hydrosandbox.craft.keys import json_schema, piece_schema
-from hydrosandbox.craft.output import first_table, merged, merged_yaml, overrides
+from hydrosandbox.craft.output import build_folder, first_table, merged, merged_yaml, overrides
 from hydrosandbox.craft.sources import SPACINGS
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.definition.vessel import Vessel
@@ -202,7 +202,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     stations.add_argument("top", type=Path)
     stations.add_argument("part")
-    stations.add_argument("--count", type=int, required=True, help="stations on each element")
+    stations.add_argument(
+        "--count", type=int, required=True,
+        help="the stations on each element (2 or more); the station that two elements share is "
+             "listed one time")
     stations.add_argument("--spacing", choices=SPACINGS, required=True)
     stations.add_argument("--elements", help="the elements in the order of the span, as a,b")
     stations.set_defaults(run=_stations)
@@ -357,6 +360,7 @@ def _check_craft(top: Path, *, as_json: bool, write: bool) -> int:
     """`hs check <top>`, and with `write` `hs build <top>`: the changed sources are read before
     the build folder is written."""
     craft = load(top)
+    earlier = build_folder(craft.top).is_dir()
     changed = craft.changed_sources()
     count = len(overrides(craft))
     report = None
@@ -374,8 +378,11 @@ def _check_craft(top: Path, *, as_json: bool, write: bool) -> int:
         _emit(document)
     else:
         print(f"vessel {craft.vessel.name} ({craft.vessel.id})")
-        print(f"changed sources since the last hs build: {', '.join(changed)}" if changed else
-              "no source file changed since the last hs build")
+        if not earlier:
+            print("no earlier hs build: no source file to compare")
+        else:
+            print(f"changed sources since the last hs build: {', '.join(changed)}" if changed
+                  else "no source file changed since the last hs build")
         if count:
             print(f"{count} overridden value(s): hs describe {top} --overrides")
         if build is not None:

@@ -79,7 +79,8 @@ no mesh key: the mesh gates did not run
 ```
 
 The first line gives the name of the vessel and its identity (a hash of the whole vessel). A
-second line says if a source file changed since the last `hs build` (section 10). The craft has
+second line says if a source file changed since the last `hs build` (section 10), or that there
+is no earlier build. The craft has
 no `mesh` key, so the gates of the mesh did not run.
 
 The exit code of each command is 0 when all is good, 1 when a gate of the mesh fails, and 2 for
@@ -461,7 +462,7 @@ Run in a copy of `tests/craft/data/guide/`, without `rudder.stations.csv`:
 
 ```console
 $ hs stations cat.yaml rudder_stbd --count 5 --spacing cosine  # exit 2
-aft.yaml:9: sources.aft.file: the source file has 2 elements: give the elements of the part in the order of the span with --elements, as --elements AftStrut. The names of the file are AftStrut, AftElevatorStbd, AftElevatorPort.
+aft.yaml:9: sources.aft.file: the source file has 3 element names: AftStrut, AftElevatorStbd, AftElevatorPort (the mirror of AftElevatorStbd). Give the elements of the part with --elements <name>,<name>, in the order of the span.
 $ hs stations cat.yaml rudder_stbd --count 5 --spacing cosine --elements AftStrut
 rudder.stations.csv
 ```
@@ -480,13 +481,15 @@ AftStrut,1
 The two copies of a mirrored part have one table: `rudder_stbd` and `rudder_port` both read
 `rudder.stations.csv`.
 
-`hs stations` needs all the other tables of the craft: it refuses to run when the table of
-another part is missing too. So add the parts from a source one at a time: write one part, run
-`hs stations` for it, then write the next part. For the elevator:
+Two or more parts from a source can have no table yet: `hs stations` writes the table of each
+part, one command for each. Each other error of the files stops the command, with its line.
+For the rudder and the elevator:
 
-Run in a copy of `tests/craft/data/guide/`, without `elevator.stations.csv`:
+Run in a copy of `tests/craft/data/guide/`, without `rudder.stations.csv`, `elevator.stations.csv`:
 
 ```console
+$ hs stations cat.yaml rudder_stbd --count 5 --spacing cosine --elements AftStrut
+rudder.stations.csv
 $ hs stations cat.yaml elevator_stbd --count 9 --spacing cosine --elements AftElevatorPort,AftElevatorStbd
 elevator.stations.csv
 ```

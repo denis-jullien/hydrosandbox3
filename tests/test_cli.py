@@ -350,6 +350,10 @@ def test_check_of_the_reference_top_file(tmp_path, capsys):
     assert code == 0 and err == "" and "all gates passed" in out and "reference" in out
     assert sorted(p.name for p in top.parent.iterdir()) == sorted(
         p.name for p in REFERENCE.iterdir() if p.name != "__pycache__")  # ruling V20
+    assert "no earlier hs build: no source file to compare" in out.splitlines()
+    assert run_all(capsys, "build", str(top))[0] == 0
+    code, out, _ = run_all(capsys, "check", str(top))
+    assert code == 0 and "no source file changed since the last hs build" in out.splitlines()
 
 
 def test_build_of_the_reference_top_file(tmp_path, capsys):
@@ -490,7 +494,10 @@ def test_stations_writes_a_table_and_refuses_to_replace_one(tmp_path, capsys):
     code, out, _ = run_all(capsys, "--json", "check", str(top))  # the loader names the command
     (entry,) = json.loads(out)["error"]["data"]["errors"]
     assert code == 2 and (entry["kind"], entry["line"]) == ("TableNotFound", 13)
-    assert "hs stations <top file> elevator --count 7 --spacing cosine" in entry["message"]
+    assert ("`hs stations <top file> elevator --count 7 --spacing cosine --elements "
+            "<name>,<name>` (the elements of the part in the order of the span; the source file "
+            "has AftStrut, AftElevatorStbd, AftElevatorPort (the mirror of AftElevatorStbd))"
+            ) in entry["message"]
     code, out, err = run_all(capsys, "stations", str(top), "elevator", "--count", "4",
                              "--spacing", "cosine", "--elements", "AftElevatorPort,AftElevatorStbd")
     assert code == 0 and err == "" and out == f"{table}\n"
@@ -513,19 +520,66 @@ def test_stations_takes_the_one_element_of_a_file_or_lists_the_elements(tmp_path
     top.write_text(STATIONS_CRAFT)
     code, _, err = run_all(capsys, "stations", str(top), "elevator", "--count", "3",
                            "--spacing", "uniform")
-    assert code == 2 and "AftStrut, AftElevatorStbd, AftElevatorPort" in err
-    assert "--elements" in err and not (tmp_path / "elevator.stations.csv").exists()
+    assert code == 2 and err == (
+        f"{top}:8: sources.aft.file: the source file has 3 element names: AftStrut, "
+        "AftElevatorStbd, AftElevatorPort (the mirror of AftElevatorStbd). Give the elements of "
+        "the part with --elements <name>,<name>, in the order of the span.\n")
+    assert not (tmp_path / "elevator.stations.csv").exists()
     document = json.loads(AFT.read_text())
     document["Elements"] = [e for e in document["Elements"] if e["Name"] == "AftElevatorStbd"]
     document["iBearingElement"] = 0
     (tmp_path / "one.foil").write_text(json.dumps(document))
     top.write_text(STATIONS_CRAFT.replace(str(AFT), "one.foil"))
+    code, out, _ = run_all(capsys, "--json", "check", str(top))
+    message = json.loads(out)["error"]["data"]["errors"][0]["message"]
+    assert code == 2 and "`hs stations <top file> elevator --count 7 --spacing cosine` " in message
+    assert "--elements" not in message
     code, out, _ = run_all(capsys, "--json", "stations", str(top), "elevator", "--count", "3",
                            "--spacing", "uniform")
     table = tmp_path / "elevator.stations.csv"
     assert code == 0 and json.loads(out) == {"file": str(table), "rows": 3}
     assert _rows(table) == [("AftElevatorStbd", 0.0), ("AftElevatorStbd", 0.5),
                             ("AftElevatorStbd", 1.0)]
+
+
+def test_stations_names_an_element_that_the_file_does_not_have(tmp_path, capsys):
+    top = tmp_path / "craft.yaml"
+    top.write_text(STATIONS_CRAFT)
+    code, out, _ = run_all(capsys, "--json", "stations", str(top), "elevator", "--count", "3",
+                           "--spacing", "uniform", "--elements", "AftElevatorPort,AftElevatorStbb")
+    (entry,) = json.loads(out)["error"]["data"]["errors"]
+    assert code == 2 and (entry["file"], entry["line"]) == (str(top), 8)
+    assert entry["nearest"] == "AftElevatorStbd"
+    assert entry["message"] == (
+        "sources.aft.file: --elements: the source file has no element 'AftElevatorStbb'. Did you "
+        "mean AftElevatorStbd? Its element names are AftStrut, AftElevatorStbd, AftElevatorPort "
+        "(the mirror of AftElevatorStbd).")
+    code, _, err = run_all(capsys, "stations", str(top), "elevator", "--count", "1",
+                           "--spacing", "uniform", "--elements", "AftElevatorStbd")
+    assert code == 2 and "--count 1: give 2 or more" in err
+    assert not (tmp_path / "elevator.stations.csv").exists()
+
+
+def test_stations_of_two_parts_with_no_table(tmp_path, capsys):
+    top = tmp_path / "craft.yaml"
+    second = ("  outer:\n    kind: foil\n    from: {source: aft}\n"
+              "    stations: outer.stations.csv\n")
+    top.write_text(STATIONS_CRAFT + second.replace("kind:", "kindd:"))
+    code, _, err = run_all(capsys, "stations", str(top), "elevator", "--count", "3",
+                           "--spacing", "uniform", "--elements", "AftElevatorStbd")
+    assert code == 2 and err.startswith(f"{top}:15: parts.outer.kindd: ")  # a wrong key stops it
+    top.write_text(STATIONS_CRAFT + second)
+    for part in ("elevator", "outer"):
+        code, out, _ = run_all(capsys, "stations", str(top), part, "--count", "3",
+                               "--spacing", "uniform", "--elements", "AftElevatorStbd")
+        assert code == 0 and out == f"{tmp_path / f'{part}.stations.csv'}\n"
+    vessel = hs.craft.load(top).vessel
+    assert len(vessel.parts.elevator.sections) == len(vessel.parts.outer.sections) == 3
+
+
+def test_stations_help_says_what_the_count_is(capsys):
+    code, out, _ = run_all(capsys, "stations", "--help")
+    assert code == 0 and "on each element" in out and "listed one time" in " ".join(out.split())
 
 
 def test_stations_refuses_a_part_with_no_source_and_a_step_part(tmp_path, capsys):

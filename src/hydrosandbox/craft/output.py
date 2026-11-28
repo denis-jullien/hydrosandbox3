@@ -15,7 +15,8 @@ description, the list of overrides, the first table of a part (design 6, 7 and 1
   value. The YAML text is for reading: the loader does not read it.
 - `overrides(craft)`: the values that a later file replaced or removed, with both sides.
 - `first_table(top, part, ...)`: the command `hs stations`. It writes the table of a part from a
-  `.foil` source, and never replaces a file.
+  `.foil` source, and never replaces a file. Other parts from a `.foil` source can have no table
+  yet.
 
 A place is `<file>:<line>`, with the path of the file from the folder of the top file.
 """
@@ -33,7 +34,7 @@ from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, loa
 from hydrosandbox.craft.keys import GOMBOC, STEP, table_kind
 from hydrosandbox.craft.place import placed
 from hydrosandbox.craft.sources import Spacing, first_rows
-from hydrosandbox.craft.text import entry, named, source_foil
+from hydrosandbox.craft.text import element_names, entry, named, source_foil
 from hydrosandbox.errors import InvalidCraft, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.project.document import from_document, to_document
@@ -247,15 +248,16 @@ def first_table(top: str | Path, part: str, count: int, spacing: Spacing,
     `part` is a final name (a part of a mirrored piece: `elevator_stbd` or `elevator_port`; the
     two copies have one table). `elements` are names of the source file in the order of the
     span; None takes the one element of the file. The part needs `from: {source}` and a
-    `stations` key that names a file that does not exist. The text of the craft is checked first
-    (the missing table is the one error that is allowed).
+    `stations` key that names a file that does not exist. The text of the craft is checked first:
+    a missing table of a part from a `.foil` source (this part or another) is the one error that
+    is allowed.
     """
     description = load_description(top)
     file, written = _owner(description, part)
     spec = file.data["parts"][written]
     path: KeyPath = ("parts", written)
     if not isinstance(spec, dict):
-        _text_pass(description, None)
+        _text_pass(description, missing=False)
         raise InvalidCraft.from_errors([entry(file, "WrongKind", path, "the part is not a map.")])
     origin, sources = spec.get("from"), named(file.data, "sources")
     name = origin.get("source") if isinstance(origin, dict) else None
@@ -278,7 +280,7 @@ def first_table(top: str | Path, part: str, count: int, spacing: Spacing,
     stations = spec.get("stations")
     if not isinstance(stations, str) or table_kind(spec, sources) != "stations_gomboc" or (
             suffix not in GOMBOC):
-        _text_pass(description, None)  # the key check names the error
+        _text_pass(description, missing=False)  # the key check names the error
         raise InvalidCraft.from_errors([entry(
             file, "MissingKey", path, f"write `stations: {written}.stations.csv` in the part: "
             "hs stations writes the table in that file.")])
@@ -288,19 +290,33 @@ def first_table(top: str | Path, part: str, count: int, spacing: Spacing,
             file, "TableExists", (*path, "stations"), f"the table {stations!r} exists "
             f"({table}). hs stations does not replace a file: delete it or rename it, or name "
             "another file in `stations`.")])
-    _text_pass(description, (file, written))
+    _text_pass(description, missing=True)
     errors: list[dict[str, Any]] = []
     foil = source_foil(file, written, {}, errors)
     if foil is None:
         raise InvalidCraft.from_errors(errors)
+    source_path: KeyPath = ("sources", spec["from"]["source"], "file")
     if elements is None:
         if len(foil.elements) != 1:
+            names = foil.names()
             raise InvalidCraft.from_errors([entry(
-                file, "Elements", ("sources", spec["from"]["source"], "file"), "the source file "
-                f"has {len(foil.elements)} elements: give the elements of the part in the order "
-                f"of the span with --elements, as --elements {foil.names()[0]}. The names of "
-                f"the file are {', '.join(foil.names())}.")])
+                file, "Elements", source_path, f"the source file has {len(names)} element "
+                f"names: {element_names(foil)}. Give the elements of the part with --elements "
+                "<name>,<name>, in the order of the span.")])
         elements = [foil.elements[0].name]
+    for name in elements:
+        if foil.find(name) is None:
+            near = nearest(name, list(foil.names()))
+            hint = f" Did you mean {near}?" if near is not None else ""
+            found = entry(file, "UnknownName", source_path, f"--elements: the source file has "
+                          f"no element {name!r}.{hint} Its element names are "
+                          f"{element_names(foil)}.")
+            if near is not None:
+                found["nearest"] = near
+            raise InvalidCraft.from_errors([found])
+    if isinstance(count, bool) or count < 2:
+        raise InvalidDefinition(f"--count {count}: give 2 or more stations on each element",
+                                data={"count": count})
     rows = first_rows(foil, list(elements), count, spacing)
     text = "element,t\n" + "".join(f"{name},{t:.6g}\n" for name, t in rows)
     with table.open("x", encoding="utf-8") as out:  # "x": never replace a file
@@ -335,17 +351,15 @@ def _owner(description: Description, part: str) -> tuple[Description, str]:
                       f"are {', '.join(names)}.", data={"part": part, "nearest": near})
 
 
-def _text_pass(description: Description, missing: tuple[Description, str] | None) -> None:
-    """The text pass of the craft (`placed`). With `missing`, the error of the missing table
-    of that part is allowed."""
+def _text_pass(description: Description, *, missing: bool) -> None:
+    """The text pass of the craft (`placed`). With `missing`, a missing table of a part from a
+    `.foil` source (`TableNotFound`, of this part or of another) is allowed: two such parts can
+    each get their table. Each other error of the text stops the command."""
     try:
         placed(description)
     except InvalidCraft as error:
         listed = error.data["errors"]
         assert isinstance(listed, list)
-        left = [e for e in listed if missing is None or not (
-            e["kind"] == "TableNotFound" and e["file"] == missing[0].origin(
-                ("parts", missing[1], "stations")).file
-            and e["path"] == ["parts", missing[1], "stations"])]
+        left = [e for e in listed if not (missing and e["kind"] == "TableNotFound")]
         if left:
             raise InvalidCraft.from_errors(left) from None
