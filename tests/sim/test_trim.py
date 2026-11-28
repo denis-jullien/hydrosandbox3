@@ -17,7 +17,7 @@ from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.sim import trim as trim_module
-from hydrosandbox.sim.trim import TrimProblem, context_of, settle
+from hydrosandbox.sim.trim import ROW_ORDER, TrimProblem, context_of, settle
 
 pytestmark = pytest.mark.gpu
 
@@ -28,7 +28,14 @@ ANGLE_BAND_DEG = 0.01
 THRUST_BAND_N = 0.5
 # Measured with the buoyancy as built (2026-11-27; see the task report).
 BUOYANT_BOAT = (1.0756, -0.6540, 13.119)
-MINIPOC = (-2.7056, 1.6328)
+# The MiniPOC with its open-water record and no viscous record (Task 11 of the plan
+# `2026-11-27-force-balance`): pitch, rake (deg), shaft speed (rev/s). With the stand-in thrust
+# it was (-2.7056, 1.6328). The two thrusts (3.91 N each) act 0.425 m below the origin: a
+# nose-up moment of 3.32 N m. The 2x2 Jacobian of the old trim (force_z, moment_y over pitch
+# and rake) gives a move of -0.0221 deg and +0.1129 deg for that moment; the trim moves by
+# -0.0221 deg and +0.1130 deg.
+MINIPOC = (-2.7278, 1.7458, 40.48)
+SHAFT_BAND_REVPS = 0.02  # the band of `tests/sim/test_trim_force_x.py`
 
 
 @pytest.fixture(scope="module")
@@ -85,7 +92,8 @@ def test_the_settled_trim_holds_in_a_new_march(
     ):
         result = solved.trim
         rows = _new_march_rows(solved)
-        solved_rows = [2, 4]
+        solved_rows = [ROW_ORDER.index(row) for row in solved.problem.solved_rows]
+        assert solved_rows == ([0, 2, 4] if craft is minipoc else [2, 4])
         assert np.all(np.abs(rows[solved_rows]) <= solved.problem.tolerance[solved_rows])
         print(
             f"{craft.vessel.name}: pitch {_deg(result[pitch]):.4f} rake "
@@ -96,6 +104,8 @@ def test_the_settled_trim_holds_in_a_new_march(
         )
         assert _deg(result[pitch]) == pytest.approx(expected[0], abs=ANGLE_BAND_DEG)
         assert _deg(result[craft.rake]) == pytest.approx(expected[1], abs=ANGLE_BAND_DEG)
+    shaft = minipoc.vessel.parts.shaft_port.command
+    assert minipoc_solved.trim[shaft] == pytest.approx(MINIPOC[2], abs=SHAFT_BAND_REVPS)
     assert boat_solved.trim.thrust_needed_n == pytest.approx(BUOYANT_BOAT[2], abs=THRUST_BAND_N)
     # (a) with no buoyancy: the values of the probe of 19.32
     monkeypatch.setattr(trim_module, "volumes", lambda *args: ())

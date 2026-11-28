@@ -12,6 +12,7 @@ import hydrosandbox as hs
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.validity import DragCheck, DragEvent
 from hydrosandbox.solver.drag_tables import StripDrag, read_strip_drag, strip_tables
+from vessels.minipoc.define import tables as minipoc_tables
 
 ROOT = Path(__file__).parents[2]
 TABLES = ROOT / "tests" / "data" / "tables"
@@ -226,7 +227,7 @@ def minipoc():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
     vessel = project.vessel
     mesh = hs.mesh(vessel, project.plan, import_report=project.import_report)
-    config = hs.Config(dt_s=project.plan.dt_s, viscous=_viscous("minipoc"))
+    config = hs.Config(dt_s=project.plan.dt_s, viscous=hs.Viscous(minipoc_tables()))
     return vessel, hs.build(vessel, mesh, config, engine="reference")
 
 

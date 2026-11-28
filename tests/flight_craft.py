@@ -12,6 +12,7 @@ import hydrosandbox as hs
 from hydrosandbox.definition.reference import ReferenceParts
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import actuator_step
+from hydrosandbox.sim.trim import terms_of
 
 MASS_KG = 1.5
 ARM_M = 0.3
@@ -128,7 +129,11 @@ def scheme_d(
     with the relaxation `r = 1 / (1 + growth)`, `growth` the largest size of an eigenvalue of
     `M^-1 K`. The first guess is `nu + dt a_before`. After the passes the flow state of the state
     makes the step at the last guess. The weight and the buoyancy are at the attitude before the
-    step, as in `advance` and in the prototype (`coupling_proto.py`). No held row."""
+    step, as in `advance` and in the prototype (`coupling_proto.py`). No held row.
+
+    With a record of design 19.36, `flow(g)` also has the section drag of the engine step and
+    the junction, pod and propeller terms of `trim.terms_of` at the guess `g` (implicit, as the
+    lattice of this scheme; `advance` takes them at `nu_n`). With no record there is no term."""
     s: Any = state
     context = s._context
     engine, dt, vessel = context.engine, context.dt_s, context.vessel
@@ -155,10 +160,11 @@ def scheme_d(
         trial = engine.copy_state(s._flow)
         step = engine.step(trial, guess, wired)
         assert step.part_wrench is not None, step.health
-        force = (
-            step.part_wrench.sum(axis=0) + still
-            - body.rotating_axes_term(mass @ guess + relative, guess)
-        )
+        flow = step.part_wrench.sum(axis=0)
+        if step.drag is not None:
+            flow = flow + np.asarray(step.drag.part_wrench).sum(axis=0)
+        flow = terms_of(context, guess, angles, act.speeds).add_to(flow)
+        force = flow + still - body.rotating_axes_term(mass @ guess + relative, guess)
         accel = np.linalg.solve(mass, force - change)
         guess = guess + relax * (nu + dt * accel - guess)
     step = engine.step(s._flow, guess, wired)

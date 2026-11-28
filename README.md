@@ -587,7 +587,10 @@ What stage 2a is and is not:
 - Unbounded water: no free surface. A case that gives `height`, `pitch`, `roll`, `down`,
   `position` or `q` is refused; give the body velocities (`surge`, `sway`, `heave`) and the
   rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
-- No viscous effect: no friction drag and no stall. The drag is the induced drag only.
+- With no viscous record in the config (the default), no viscous effect: no friction drag and
+  no stall, the drag is the induced drag only. With `hs.Config(viscous=hs.Viscous(tables))` a
+  captive and a prescribed result also have the section drag of each strip, the junction drag
+  and the pod drag ("Drag and thrust" below). The lift is that of the lattice in the two cases.
 - `made_by["engine"]` is `"warp-fp32"` for the GPU engine and `"reference-numpy"` for the fp64
   NumPy reference: the test oracle, not a real-time engine. A flow step of the reference boat
   (160 rings) on the reference with `free_wake_m=None` takes about 0.15 s (a march of 100 steps
@@ -861,13 +864,16 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   body origin, in body axes: `hs.rows.force_x` to `hs.rows.moment_z`. `fossen2011` gives the
   equation (Eq. 3.1 with Eq. 4.3 to 4.6 and section 2.2.1). The vertical force and the pitch
   moment are solved. The side force, the roll moment and the yaw moment are not solved: they
-  are in the result. The force along x is not a row in this stage: it is the thrust needed
-  (`trim.thrust_needed_n`), because there is no thrust curve and no viscous drag.
+  are in the result. For a vessel with no open-water record the force along x is not a row: it
+  is the thrust needed (`trim.thrust_needed_n`, with the viscous drag in it when the config has
+  the viscous record). A vessel with a propeller that has an open-water record has a third
+  solved row, `hs.rows.force_x` ("Drag and thrust" below).
 - **The tolerance.** A force row is within `1e-5` of the weight. A moment row is within `1e-5`
   of the weight times the largest span. The tolerance has no source (design 19.32).
-- **The unknowns.** The pitch, the surge and each servo command that is not tied. Pin the
-  speed (`hs.flight.speed`) or the surge, not both. The count of free unknowns must be the
-  count of rows that are solved (2): else `hs.IllPosedTrim` names the unknowns and the rows.
+- **The unknowns.** The pitch, the surge and each servo command that is not tied; with three
+  rows also each shaft command of a propeller with an open-water record. Pin the speed
+  (`hs.flight.speed`) or the surge, not both. The count of free unknowns must be the count of
+  rows that are solved (2 or 3): else `hs.IllPosedTrim` names the unknowns and the rows.
   A free surge needs a guess. A guess on a pinned handle is refused. An angle that looks like
   degrees (above 1.6 rad) is refused at once (`hs.LooksLikeDegrees`); a Newton step that makes
   one gives `hs.TrimFailed`. `hs.RankDeficient` names the unknowns that no row sees.
@@ -879,8 +885,8 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   `hs.Trim` (`trim.nu`, `trim.weight_at_m`) is a read-only copy. `str(trim)` gives each value
   and row with its unit.
 - **The roles.** `trim.role(handle)` is `"pinned"`, `"solved"`, `"derived"` (the surge and the
-  heave when the speed is pinned, a tied command) or `"no effect"` (a shaft command, a pinned
-  height).
+  heave when the speed is pinned, a tied command) or `"no effect"` (a shaft command of a
+  propeller with no open-water record, a pinned height).
 - **The solve.** Stage 1 is Newton on the captive solve of the straight wake (8 tested points
   at most). Stage 2 marches from rest until the loads are settled, reads the rows and corrects
   with the Jacobian of stage 1. A march is settled when the mean of each of the six rows over the
@@ -894,10 +900,13 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
   its commands are not symmetric: this motion cannot trim it); a pinned height ("no effect in
   unbounded water"); each health line of the captive solve (a flow more than 90 degrees from a
-  part, junction and rotation lines). There is no line for `force_x`.
+  part, junction and rotation lines). With two rows there is no line for `force_x`. With the
+  viscous record it also has the lines of the section tables at the trim point ("Drag and
+  thrust" below).
 - **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over
-  the columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, and each servo
-  command (no shaft). `jac.of(row, column)` reads an entry. A flow column is the central
+  the columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, each servo
+  command, then each shaft command of a propeller with an open-water record (the propeller
+  term only; another shaft has no column). `jac.of(row, column)` reads an entry. A flow column is the central
   difference of two settled marches that go on from copies of the settled state of the trim.
   Each march is settled in each of the six rows, also a march of a column that moves no solved
   row (a sway, a roll rate, a yaw rate).
@@ -920,8 +929,10 @@ The limits of 19.32:
 
 - Unbounded water: the height has no effect. The trim is not that of the craft near the
   surface (stage 5).
-- No viscous drag and no thrust: the row along x is not solved. The pitch moment of the thrust
-  is not in the trim (stage 3).
+- With no record (the default config, a propeller with no open-water record): no viscous drag
+  and no thrust; the row along x is not solved and the pitch moment of the thrust is not in the
+  trim. With the records of design 19.36 the trim has them; their limits are in "Drag and
+  thrust" below.
 - `linearize` gives quasi-steady derivatives of a settled wake. The lag of the wake is in a
   march, not in these numbers.
 - The load of an aft foil in the tip roll-up of a front foil has no accuracy claim (19.31).
@@ -941,6 +952,115 @@ One more limit of the build:
   `hs.RankDeficient` on the two engines. The value before was 1e-9 (pycontrol, an fp64 code):
   with it the fp32 engine gave no `hs.RankDeficient`. Not covered by the measurement: deficient
   cases that are not a mirror pair, and cases between the two groups.
+
+## Drag and thrust
+
+Two records of design 19.36 give the craft a real drag and a real thrust. Both are off by
+default: with neither of them each result is that of stage 2, bit for bit on the reference
+engine.
+
+- **The viscous record.** `hs.Config(viscous=hs.Viscous(tables, transition="tripped",
+  viscosity_m2s=1.189e-6))`. `tables` holds one `hs.SectionTable` for each section shape of the
+  lifting parts; `hs.read_section_tables(folder)` reads the `*.npz` files of a folder. The tables
+  of the two saved craft are in `vessels/minipoc/project/tables/` (4 tables, 0.19 MB) and
+  `vessels/kitefoil/project/tables/` (40 tables, 3.0 MB, made up to 10 m/s);
+  `vessels.minipoc.define.tables()` and `vessels.kitefoil.define.tables()` read them.
+  `scripts/make_section_tables.py` made them with NeuralFoil (`pixi run -e tables python
+  scripts/make_section_tables.py --craft table_craft:minipoc --out
+  vessels/minipoc/project/tables`); no file of `src/` or `tests/` imports NeuralFoil. With the
+  record a step, a captive result and a trim have the section drag of each strip (read in the
+  table at the lift coefficient of the lattice, the Reynolds number and the flap angle of the
+  strip), the drag of each T junction of a strut and a foil (`walree1999` eq. 2.114), and the
+  drag of each pod (eq. 2.116).
+- **The two settings.** `"tripped"` (the default: the transition is forced at 0.05 of the
+  chord on the two sides) and `"free"` (`n_crit` 9, no forced transition). No data in the corpus
+  say which one is right for these craft. The two settings are a bracket: the section drag of
+  the tripped setting is 1.47 (MiniPOC) to 1.93 (boat) times that of the free setting. A result
+  names its setting.
+- **The open-water record.** `hs.Propeller(..., open_water=hs.OpenWater(kt, kq, j_range,
+  wake_fraction=0.0))`. `kt` and `kq` are the coefficients of the cubics `K_T(J)` and `K_Q(J)`,
+  from `J^0` to `J^3`. `J = U_a / (n D)`, `T = rho n^2 D^4 K_T`, `Q = rho n^2 D^5 K_Q` and
+  `P = 2 pi n Q` (`walree1999` eq. 2.96 and 2.97), with `n` the shaft speed in rev/s. The thrust
+  is along the shaft axis at the hub; its moment about the body origin is in the wrench. Out of
+  `j_range` the coefficients keep their end value and the result gets a health line. The two
+  propellers of the MiniPOC have the cubics fitted to its CFD curve
+  (`vessels/minipoc/assets/minipoc_propeller_cfd_curves.csv`: 13 points, `J` 0.2 to 1.6; the
+  fit is within 0.19 % of the largest `K_T` and 0.93 % of the largest `K_Q`; who made the CFD is
+  not stated).
+- **The third row.** A vessel with a propeller that has an open-water record has three solved
+  rows: `force_x`, `force_z` and `moment_y` (the tolerance of `force_x` is `1e-5` of the
+  weight). Each shaft command of such a propeller is a candidate unknown, after the servo
+  commands; a tie takes a shaft command. So the MiniPOC with the speed pinned needs its two
+  shafts tied (or one of them pinned). With the shafts pinned and the surge free, the trim
+  finds the speed. `trim.speeds` gives the shaft speeds, `sim.thrust_of(trim)` gives no force,
+  and a state starts at the shaft speeds of the trim.
+
+A trim with three rows: the MiniPOC with its tables, at 6 m/s. Run this from the root of the
+repository:
+
+```python
+import hydrosandbox as hs
+
+project = hs.Project.load("vessels/minipoc/project")
+vessel, plan = project.vessel, project.plan
+p = vessel.parts
+viscous = hs.Viscous(hs.read_section_tables("vessels/minipoc/project/tables"))  # "tripped"
+mesh = hs.mesh(vessel, plan, import_report=project.import_report)
+sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, viscous=viscous))
+problem = sim.trim_problem(
+    motion=hs.STRAIGHT,
+    ties={
+        p.flap_stbd.command: p.flap_port.command,
+        p.yaw_stbd.command: p.yaw_port.command,
+        p.rake_stbd.command: p.rake_port.command,
+        p.shaft_stbd.command: p.shaft_port.command,  # the two shafts turn at one speed
+    },
+)
+print(problem.solved_rows)  # force_x, force_z and moment_y
+trim = problem.solve({hs.flight.speed: 6.0, p.flap_port.command: 0.0, p.yaw_port.command: 0.0})
+print(f"shaft {trim[p.shaft_port.command]:.2f} rev/s")  # about 56.06
+print(trim.row_left(hs.rows.force_x), trim.tolerance_of(hs.rows.force_x))  # N, N
+
+out = sim.advance(sim.state(trim), sim.command(trim))  # one step from the trim
+load = out.loads.of(p.prop_port)
+print(f"thrust {load.thrust_n:.2f} N, J {load.advance_ratio:.3f}, power {load.power_w:.0f} W")
+```
+
+The MiniPOC at 6 m/s, the two shafts tied (GPU engine; `tests/sim/test_trim_force_x.py`,
+`tests/sim/test_trim.py`):
+
+| Config | Pitch | Rake | Shaft speed | Thrust, 2 propellers | `J` | Shaft power, each |
+|---|---|---|---|---|---|---|
+| Tripped tables | -2.7504 deg | 1.9626 deg | 56.06 rev/s | 93.71 N | 1.069 | 421 W |
+| Free tables | -2.7435 deg | 1.8998 deg | 52.50 rev/s | 70.29 N | 1.142 | 310 W |
+| No viscous record | -2.7278 deg | 1.7458 deg | 40.48 rev/s | 7.81 N | 1.481 | 50 W |
+
+The drag of the tripped trim in body axes: the lattice 39.61 N, the section drag 69.94 N, the
+four junctions 5.78 N, the two pods 9.92 N, less 31.53 N of the weight and the buoyancy (at the
+pitch of the trim they have a part along +x). The probe of design 19.36 (no junction term) gave
+55.3 and 51.9 rev/s. With no viscous record the thrust holds the induced drag only. A release of
+2 s from the tripped trim changes a body velocity by 2.1e-4 m/s at most (band 1e-3). The shaft
+limit is 120 rev/s.
+
+The limits of 19.36:
+
+- The drag is known within the two settings only. A measured thrust or shaft power of the real
+  MiniPOC at a known speed would say which setting is right.
+- The lift is that of the lattice. The drag is read at the lift coefficient of the lattice, which
+  is too high where a flap or the camber gives the lift. No lift correction and no lift past the
+  stall (a second design): the stall is a health line only.
+- The jet of a propeller on the parts behind it is not modelled. The jet of each MiniPOC
+  propeller meets the inner fifth of an elevator.
+- The torque of a shaft is an output: it is not applied to the craft (the definition has no
+  direction of rotation). No ramp limit and no power limit of a shaft. A stopped propeller
+  gives no thrust and a line; a shaft that turns backward is out of the range.
+- A pod has a drag along the onset only: no side force, no moment and no added mass. The pod
+  formula is for an axial flow; the junction formula is for aircraft junctions with no fairing.
+- The wake fraction and the thrust deduction are 0. The struts are wet over their full span.
+- NeuralFoil gives a low confidence for the 18 % sections of the MiniPOC (struts and rudders:
+  0.03 free, 0.15 to 0.19 tripped) and for many sections of the kitefoil; the cause is not
+  examined. A table branch with a confidence below 0.5 gives a health line at the build. The
+  confidence is the number of the tool, not an error bound.
 
 ## Free flight
 
@@ -1059,26 +1179,29 @@ print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
   linearization is the algebra of the writer (no source). The trim must be straight (roll and
   rates 0).
 
-The proofs (measured on the GPU engine, 5 ms step; the reference boat and the MiniPOC):
+The proofs (measured on the GPU engine, 5 ms step; the reference boat with the stand-in thrust
+and the MiniPOC with its open-water record and no viscous record):
 
 - **A release.** 2 s (400 steps) from the trim with the commands held: the largest change of a
-  body velocity is 4.6e-6 m/s on the boat and 3.05e-4 m/s (surge) on the MiniPOC (band
-  1e-3). The pitch changes by 0.000026 deg and 0.0020 deg (band 0.01). The roll changes by
-  0.00011 deg and 0.00010 deg (band 0.01). After 2 s the position of the boat is 3.4e-6 m from
+  body velocity is 4.6e-6 m/s on the boat and 2.46e-4 m/s (surge) on the MiniPOC (band
+  1e-3). The pitch changes by 0.000026 deg and 0.0023 deg (band 0.01). The roll changes by
+  0.00011 deg and 0.00009 deg (band 0.01). After 2 s the position of the boat is 3.4e-6 m from
   the line of the trim (1e-4 m: a number of the fix wave, not a band of the design); the MiniPOC
-  is 2.1e-4 m from it, because its surge and
-  pitch change a little (inside the bands above).
+  is 2.0e-4 m from it, because its surge and pitch change a little (inside the bands above).
+  With the stand-in thrust the MiniPOC values were 3.05e-4 m/s, 0.0020 deg and 2.1e-4 m.
 - **Scheme C against an iterated scheme.** The iterated scheme ("scheme D" of the design) makes
   the same step again until the acceleration does not change: it is the check. A kick of 0.05
   m/s in heave, 1 s: the heave velocity differs by 0.0019 m/s (boat) and 0.0023 m/s (MiniPOC);
-  the pitch rate by 0.0011 and 0.0018 rad/s (bands 0.005 and 0.004). A boat with its mass
+  the pitch rate by 0.0011 and 0.0018 rad/s (bands 0.005 and 0.004). With a record the
+  iterated scheme takes the terms of design 19.36 at its guess of the end velocity. A boat with its mass
   divided by 10 differs by 0.011 m/s after 200 steps (band 0.03); an explicit loop with no `K`
   is above 1e3 after 10 steps on it.
 - **The kick against the linear model.** The same kick, from 0.5 to 2 s: the heave velocity
   differs by 0.00029 m/s, the pitch rate by 0.00075 rad/s and the pitch by 0.0002 rad on the
-  boat (bands 0.001, 0.002, 0.0006); the values are 0.00024, 0.00007 and 0.00004 on the
-  MiniPOC. Before 0.5 s the flight and the model differ more: the pitch rate by 0.0059 rad/s
-  at 0.125 s (boat) and 0.0102 rad/s at 0.035 s (MiniPOC). The writer reads this as the memory
+  boat (bands 0.001, 0.002, 0.0006); the values are 0.00023, 0.00004 and 0.00011 on the
+  MiniPOC (0.00024, 0.00007 and 0.00004 with the stand-in thrust). Before 0.5 s the flight and
+  the model differ more: the pitch rate by 0.0059 rad/s at 0.125 s (boat) and 0.0101 rad/s at
+  0.035 s (MiniPOC). The writer reads this as the memory
   of the wake; that reading is not checked. From 0.5 to 2 s this test does not see the added
   mass of the model (without `Ma` the boat values are 0.00027, 0.00073 and 0.00022); a table of
   eigenvalues does.
@@ -1105,7 +1228,8 @@ The proofs (measured on the GPU engine, 5 ms step; the reference boat and the Mi
   engine by at most 2.7e-7 (band 6e-4). This test is in the validation tier.
 
 Step time (recorded, not judged): the p50 of 300 steps on an RTX 5060 Ti, a whole `advance` in
-a release at the trim, three values in one quiet session (machine load 1.5 to 2.1):
+a release at the trim, three values in one quiet session (machine load 1.5 to 2.1). Measured
+before design 19.36, with the stand-in thrust and no record:
 
 | Craft, speed | Whole `advance` | Flow step | Host part |
 |---|---|---|---|
@@ -1121,8 +1245,11 @@ The limits of 19.34:
 
 - Unbounded water. A free craft is not stable in roll here (1.46 1/s on the boat; 0.67 1/s on
   the MiniPOC): a flight needs a roll loop or held lateral velocities. The height has no effect.
-- With no record, the thrust is a stand-in with no moment, and there is no viscous drag (design
-  19.36 adds them with its records).
+- With no record, the thrust is a stand-in with no moment, and there is no viscous drag. The
+  records of design 19.36 add them ("Drag and thrust" above). The MiniPOC has its open-water
+  record: its thrust falls with the speed and acts 0.425 m below the body origin, so its linear
+  model has no slow oscillating pair any more (-0.030 +- 0.543i with the stand-in thrust) but
+  two real poles, -0.743 and +0.303 1/s, beside the roll pole 0.67 1/s.
 - The matrices `K` and `Ma` are those of the start state. A large change of the speed, a foil
   that leaves the water or a change of depth make them old; measure them again with
   `sim.measure_inertia`.
@@ -1436,10 +1563,13 @@ and notes on what was not imported.
 
 The folder `vessels/` holds real craft. It is not part of the `hydrosandbox` wheel. A craft
 folder holds `assets/`, the source files (see `assets/SOURCES.md`); `define.py`, the
-definition script; and `project/`, the saved project that the script writes.
+definition script; and `project/`, the saved project that the script writes. `project/tables/`
+holds the section tables of the craft for the viscous record ("Drag and thrust"); `tables()` of
+`define.py` reads them.
 
 - `vessels/minipoc/`: the MiniPOC, a 71 kg foiling catamaran with 7 lifting parts, from its two
-  Gomboc `.foil` files and the numbers of the simulator that flies it today. Largest distance to
+  Gomboc `.foil` files, its propeller CFD curve and the numbers of the simulator that flies it
+  today. Largest distance to
   the source: 0.405 mm on the front struts (limit 0.846 mm). This row measures the reader and the
   section count; a test checks the placement against the old simulator itself
   (`tests/vessels/test_minipoc.py`, values recorded by `scripts/record_minipoc_placement.py`).

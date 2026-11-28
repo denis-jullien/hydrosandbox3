@@ -80,10 +80,7 @@ def _thrust_at_trim(craft: Craft, trim: hs.Trim) -> PropellerLoad:
 @pytest.fixture(scope="module")
 def viscous_minipoc() -> Craft:
     """The MiniPOC with its tripped tables (the pods have a drag)."""
-    craft = minipoc_craft()
-    plan = craft.sim.mesh.plan
-    config = hs.Config(dt_s=plan.dt_s, viscous=viscous_record("minipoc"))
-    return craft._replace(sim=hs.build(craft.vessel, craft.sim.mesh, config))
+    return minipoc_craft(transition="tripped")
 
 
 @pytest.fixture(scope="module")
@@ -145,6 +142,29 @@ def test_a_release_holds_the_trim_with_the_real_thrust(
         assert out.stepped and _step_lines(out, trim) == [], out.health
         worst = np.maximum(worst, np.abs(_nu(out) - trim.nu))
     print(f"\nrelease of 2 s, largest change of each body velocity {worst.tolist()}")
+    assert np.all(worst < RELEASE_BAND)
+
+
+def test_a_release_of_the_minipoc_holds_its_trim(
+    viscous_minipoc: Craft, viscous_minipoc_solved: Solved
+) -> None:
+    """The MiniPOC with its tripped tables and the open-water record of its two propellers
+    (Task 11 of the plan `2026-11-27-force-balance`): a release of 2 s from the trim at 6 m/s
+    (the two shafts tied) holds each body velocity within the band of test 7."""
+    trim = viscous_minipoc_solved.trim
+    sim = viscous_minipoc.sim
+    assert sim.thrust_of(trim) == {}
+    state = sim.state(trim)
+    command = sim.command(trim)
+    worst = np.zeros(6)
+    worst_pitch = 0.0
+    for _ in range(400):
+        out = sim.advance(state, command)
+        assert out.stepped and _step_lines(out, trim) == [], out.health
+        worst = np.maximum(worst, np.abs(_nu(out) - trim.nu))
+        worst_pitch = max(worst_pitch, abs(out[F.pitch] - trim[F.pitch]))
+    print(f"\nMiniPOC release of 2 s, largest change of each body velocity {worst.tolist()}, "
+          f"pitch {math.degrees(worst_pitch):.6f} deg")
     assert np.all(worst < RELEASE_BAND)
 
 
@@ -294,21 +314,22 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
         np.testing.assert_allclose(pod_wrench, terms.pod_wrench.sum(axis=0), rtol=1e-12,
                                    atol=1e-12)
         if recorded:
-            assert out[vessel.parts.motor.speed] == speeds[vessel.parts.motor.speed]
+            for prop in props:
+                assert out[prop.shaft_speed] == speeds[prop.shaft_speed]
             loads, _ = propeller_loads(vessel, nu, angles, speeds, _density(craft))
-            np.testing.assert_allclose(prop_wrench, loads[0].wrench_body, rtol=1e-12)
+            by_hand = sum((load.wrench_body for load in loads), np.zeros(6))
+            np.testing.assert_allclose(prop_wrench, by_hand, rtol=1e-12)
         assert np.abs(junction).max() > 0.1
         nu, accel_before = _nu(out), got
         roll, pitch = out[F.roll], out[F.pitch]
 
 
-def test_the_loads_of_a_pod_and_a_propeller_with_no_record(
-    viscous_minipoc: Craft, viscous_minipoc_solved: Solved
-) -> None:
-    """The MiniPOC: each pod has its drag; its propellers have no open-water record, so they have
-    no loads."""
-    sim, vessel = viscous_minipoc.sim, viscous_minipoc.vessel
-    trim = viscous_minipoc_solved.trim
+def test_the_loads_of_a_pod_and_a_propeller_with_no_record() -> None:
+    """The MiniPOC of stage 2 with its tripped tables: each pod has its drag; its propellers have
+    no open-water record, so they have no loads."""
+    craft = minipoc_craft(transition="tripped", open_water=False)
+    sim, vessel = craft.sim, craft.vessel
+    trim = _solve(craft).trim
     out = sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim))
     for pod in _parts(vessel, hs.Pod):
         loads = out.loads.of(pod)

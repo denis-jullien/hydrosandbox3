@@ -14,6 +14,7 @@ from typing import Any, Literal, NamedTuple
 import hydrosandbox as hs
 from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.trim import TrimProblem
+from vessels.minipoc.define import tables as minipoc_tables
 
 ROOT = Path(__file__).parents[1]
 SPEED_MS = 6.0
@@ -55,9 +56,9 @@ KT = (0.503559, -0.42431, 0.125257, -0.039024)  # the cubics of `tests/sim/test_
 KQ = (0.099406, -0.08904, 0.051152, -0.020949)
 
 
-def viscous_record(folder: str = "boat", transition: str = "tripped") -> hs.Viscous:
-    """The viscous record with the tables of `tests/data/tables/<folder>`."""
-    return hs.Viscous(hs.read_section_tables(TABLES / folder), transition=transition)  # type: ignore[arg-type]
+def viscous_record(transition: str = "tripped") -> hs.Viscous:
+    """The viscous record with the tables of the boat (`tests/data/tables/boat`)."""
+    return hs.Viscous(hs.read_section_tables(TABLES / "boat"), transition=transition)  # type: ignore[arg-type]
 
 
 def propelled_boat() -> Any:
@@ -113,11 +114,35 @@ def propelled_boat_craft(
     )
 
 
-def minipoc_craft(engine: Literal["warp", "reference"] = "warp") -> Craft:
+def without_open_water(vessel: Any) -> Any:
+    """`vessel` with no `OpenWater` record on its propellers (the MiniPOC of stage 2)."""
+    parts = vessel.parts._replace(**{
+        name: dataclasses.replace(part, open_water=None)
+        for name, part in vessel.parts._asdict().items()
+        if isinstance(part, hs.Propeller)
+    })
+    return hs.Vessel(vessel.name, parts, frames=vessel.frames)
+
+
+def minipoc_craft(
+    engine: Literal["warp", "reference"] = "warp",
+    transition: Literal["tripped", "free"] | None = None,
+    open_water: bool = True,
+) -> Craft:
+    """The saved MiniPOC. Its two propellers have their open-water record, so the trim has three
+    rows; the unknowns are the pitch, `rake_port` and `shaft_port` (`shaft_stbd` is tied to it).
+
+    With `transition` None (the default) the config has no viscous record: the thrust balances
+    the induced drag only. With `"tripped"` or `"free"` it has the viscous record of the tables
+    of the craft (`vessels.minipoc.define.tables`) in that setting. With `open_water` False the
+    propellers have no record (`without_open_water`): the trim has two rows and no shaft tie."""
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
     vessel, plan = project.vessel, project.plan
+    if not open_water:
+        vessel = without_open_water(vessel)
     mesh = hs.mesh(vessel, plan, import_report=project.import_report)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s), engine=engine)
+    viscous = None if transition is None else hs.Viscous(minipoc_tables(), transition=transition)
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, viscous=viscous), engine=engine)
     p = vessel.parts
     pins = {
         hs.flight.speed: plan.reference_speed_ms,
@@ -129,6 +154,8 @@ def minipoc_craft(engine: Literal["warp", "reference"] = "warp") -> Craft:
         p.yaw_stbd.command: p.yaw_port.command,
         p.rake_stbd.command: p.rake_port.command,
     }
+    if open_water:
+        ties[p.shaft_stbd.command] = p.shaft_port.command
     return Craft(sim, vessel, pins, ties, p.rake_port.command)
 
 

@@ -146,9 +146,14 @@ def test_a_state_starts_at_the_trim(
             assert state[part.angle] == trim.angles[part.angle]
             assert state[part.rate] == 0.0
         if isinstance(part, hs.Shaft):
-            # A state starts at the shaft speeds of the trim (design 19.36). A trim with two
-            # rows and no pin on the shaft has the speed 0, so the shaft stays at 0.
-            assert state[part.speed] == trim.speeds[part.speed] == 0.0
+            # A state starts at the shaft speeds of the trim (design 19.36). The boat has two
+            # rows and no pin on the shaft: the speed is 0. The MiniPOC has an open-water record
+            # on its two propellers: three rows, the shaft speed is solved.
+            assert state[part.speed] == trim.speeds[part.speed]
+            if name == "boat":
+                assert state[part.speed] == 0.0
+            else:
+                assert state[part.speed] == trim[part.command] > 0.0
     mass = body.mass_matrix(craft.vessel, trim.angles)
     assert np.array_equal(state._momentum, mass @ trim.nu)  # pyright: ignore[reportPrivateUsage]
     assert not state._accel.any()  # pyright: ignore[reportPrivateUsage]

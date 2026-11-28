@@ -189,7 +189,20 @@ def test_the_inputs_and_the_handles(name: str, request: pytest.FixtureRequest) -
     by_command = {s.command: s.angle for s in servos}
     expected = tuple(by_command[c] for c in craft.vessel.controls() if c in by_command)
     assert len(expected) == len(servos)
-    assert model.inputs == expected
+    # Then the speed of each shaft that drives a propeller with an `OpenWater` record (design
+    # 19.36): the two shafts of the MiniPOC; the boat has no record.
+    recorded = {
+        prop.shaft_speed
+        for prop in (craft.vessel.part(n) for n in craft.vessel.part_names())
+        if isinstance(prop, hs.Propeller) and prop.open_water is not None
+    }
+    shafts = tuple(
+        part.speed
+        for part in (craft.vessel.part(n) for n in craft.vessel.part_names())
+        if isinstance(part, hs.Shaft) and part.speed in recorded
+    )
+    assert len(shafts) == (2 if name == "minipoc" else 0)
+    assert model.inputs == expected + shafts
     assert model.states == (
         F.surge, F.sway, F.heave, F.roll_rate, F.pitch_rate, F.yaw_rate, F.roll, F.pitch,
     )
@@ -222,12 +235,20 @@ def test_the_eigenvalues_of_the_design_table(
     table = [-20.83, -19.47, -8.42, -8.18, -3.61, -0.0032, -0.0032, 1.460]
     assert np.allclose(real, sorted(table), atol=0.006)
     assert abs(float(poc.real.max()) - 0.666) < 0.006
-    slow = poc[np.argmin(np.abs(np.abs(poc.imag) - 0.543))]
-    assert abs(slow.real + 0.030) < 0.002 and abs(abs(slow.imag) - 0.543) < 0.002
-    # The design table has only the slowest pair and the unstable pole of the MiniPOC. These
-    # five fast poles are a regression pin of this build (task-7 report), not a table value.
+    # The design table has the slowest pair (-0.030 +- 0.543i) and the unstable pole of the
+    # MiniPOC with the stand-in thrust. With the open-water record (design 19.36; Task 11 of
+    # the plan `2026-11-27-force-balance`) the thrust falls with the surge (-25.7 N s/m) and acts
+    # 0.425 m below the origin (moment_y over surge -10.9 N s): the pair is two real poles,
+    # -0.743 and +0.303 1/s. The old Jacobian with the propeller slopes added gives -0.701 and
+    # +0.261; the rest comes from the move of the trim (the lattice holds the moment of the
+    # thrust line). A regression pin of this build, not a table value.
+    assert np.all(poc.imag == 0.0)
+    slow = sorted(float(e.real) for e in poc if abs(e.real) < 5.0)
+    assert len(slow) == 3 and np.allclose(slow[:2], [-0.743, 0.303], atol=0.002)
+    # These five fast poles are a regression pin of this build (task-7 report: -38.07, -24.09,
+    # -19.58, -18.39, -10.39 with the stand-in thrust), not a table value.
     fast = sorted(float(e.real) for e in poc if e.real < -5.0)
-    assert np.allclose(fast, [-38.07, -24.09, -19.58, -18.39, -10.39], atol=0.006)
+    assert np.allclose(fast, [-38.14, -24.07, -20.00, -18.45, -10.39], atol=0.006)
 
 
 def test_the_two_tied_flap_columns_are_not_a_copy(

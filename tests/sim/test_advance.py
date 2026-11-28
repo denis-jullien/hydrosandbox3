@@ -55,6 +55,17 @@ def minipoc_solved(minipoc: Craft) -> Solved:
 
 
 @pytest.fixture(scope="module")
+def minipoc_no_record() -> Craft:
+    """The MiniPOC of stage 2: no open-water record on its propellers."""
+    return minipoc_craft(open_water=False)
+
+
+@pytest.fixture(scope="module")
+def minipoc_no_record_solved(minipoc_no_record: Craft) -> Solved:
+    return _solve(minipoc_no_record)
+
+
+@pytest.fixture(scope="module")
 def mass_craft() -> Craft:
     return boat_craft(vessel=mass_on_joint()[0])
 
@@ -148,8 +159,10 @@ def test_the_release_holds_the_trim(name: str, request: pytest.FixtureRequest) -
     print(f"position after 400 steps {state.position_m} m; trim held {by_hand} m; difference "
           f"{error:.2e} m")
     # The band 1e-4 m (final review I2) holds on the boat. The MiniPOC drifts in its release
-    # (surge up to 3.05e-4 m/s, pitch 0.002 deg, inside the bands below): 2.1e-4 m from the
-    # line of the trim after 2 s. Its position is checked step by step only.
+    # (with its open-water record, Task 11 of the plan `2026-11-27-force-balance`: surge up to
+    # 2.46e-4 m/s, pitch 0.0023 deg, inside the bands below; with the stand-in thrust 3.05e-4
+    # m/s and 0.0020 deg): 1.97e-4 m from the line of the trim after 2 s (2.1e-4 m before). Its
+    # position is checked step by step only.
     if name == "boat":
         assert error < 1e-4
     assert np.all(worst < 1e-3)
@@ -502,12 +515,14 @@ def test_the_joint_load_of_a_point_mass(mass_craft: Craft, mass_solved: Solved) 
     assert got[10] < 0.0
 
 
-def test_the_loads_of_a_step_with_no_record(minipoc: Craft, minipoc_solved: Solved) -> None:
+def test_the_loads_of_a_step_with_no_record(
+    minipoc_no_record: Craft, minipoc_no_record_solved: Solved
+) -> None:
     """The MiniPOC with no viscous record and no open-water record (design 19.36, "Outputs"): the
     viscous fields of each lifting part are zero, each pod has its `PodLoads` with zeros, and a
     propeller has no loads."""
-    trim = minipoc_solved.trim
-    sim, vessel = minipoc.sim, minipoc.vessel
+    trim = minipoc_no_record_solved.trim
+    sim, vessel = minipoc_no_record.sim, minipoc_no_record.vessel
     out = sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim))
     for part in vessel.lifting_parts():
         loads = out.loads.of(part)

@@ -326,3 +326,33 @@ def test_the_shaft_column_is_the_slope_of_the_thrust(
     line = np.array([slope, 0.0, 0.0, 0.0, z * slope, -y * slope])
     assert np.max(np.abs(column - line)) <= 1e-9 * abs(slope)
     assert jac.of(hs.rows.moment_y, motor.command) == pytest.approx(z * slope, abs=1e-9 * slope)
+
+
+def test_the_shaft_columns_of_the_minipoc_have_the_moment_of_the_thrust_line(
+    minipoc: Craft, minipoc_linear: Linear
+) -> None:
+    """The MiniPOC (open-water record, no viscous record): its hubs are not at the body origin
+    (x -0.188, y +-0.249, z 0.425 m; frame `body`). The thrust is along +x at the hub, so the
+    moment of a shaft column is `r x (force_x, 0, 0)` (`numpy.cross`): `moment_y` is the
+    `force_x` entry times the lever z of the hub (a thrust below the origin gives a nose-up
+    moment), and `moment_z` is the `force_x` entry times the lever y with the sign of the cross
+    product. The rows `force_y`, `force_z` and `moment_x` are 0."""
+    jac = minipoc_linear.jac
+    p = minipoc.vessel.parts
+    for shaft, prop in ((p.shaft_port, p.prop_port), (p.shaft_stbd, p.prop_stbd)):
+        assert prop.frame.name == "body"
+        column = _column(jac, shaft.command)
+        slope = jac.of(hs.rows.force_x, shaft.command)
+        moment = np.cross(np.asarray(prop.position_m), np.array([slope, 0.0, 0.0]))
+        print(f"{shaft.name}: column {np.array2string(column, precision=6)}, r x F {moment}")
+        assert slope > 0.0
+        assert jac.of(hs.rows.moment_y, shaft.command) == pytest.approx(
+            moment[1], abs=1e-9 * slope
+        )
+        assert jac.of(hs.rows.moment_z, shaft.command) == pytest.approx(
+            moment[2], abs=1e-9 * slope
+        )
+        assert np.max(np.abs(column[[1, 2, 3]])) <= 1e-9 * slope
+    port = jac.of(hs.rows.moment_z, p.shaft_port.command)
+    stbd = jac.of(hs.rows.moment_z, p.shaft_stbd.command)
+    assert port > 0.0 > stbd and port == pytest.approx(-stbd, rel=1e-9)

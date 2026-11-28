@@ -22,6 +22,7 @@ from trim_craft import (
     Craft,
     Solved,
     boat_craft,
+    minipoc_craft,
     propelled_boat_craft,
     twin_boat,
     viscous_record,
@@ -42,6 +43,11 @@ SHAFT_BAND_REVPS = 0.02
 # `2026-11-27-force-balance`): pitch (deg), rake command (deg), shaft speed (rev/s).
 TRIPPED = (1.2285, -1.2191, 60.73)
 FREE = (1.1587, -0.9599, 54.10)
+# The MiniPOC with its tables and its open-water record, measured as above (Task 11): pitch (deg),
+# rake command (deg), shaft speed (rev/s). The probe of design 19.36 (no junction term): 55.3
+# rev/s tripped, 51.9 rev/s free.
+MINIPOC_TRIPPED = (-2.7504, 1.9626, 56.06)
+MINIPOC_FREE = (-2.7435, 1.8998, 52.50)
 # The boat with the tripped tables and no open-water record: the thrust needed (N), measured as
 # above. The comparison: 13.12 N (the lattice) + 49.50 N (the section drag of Task 7 at the trim
 # point of today) + 0.85 N (the two junctions) = 63.47 N. The build gives 0.44 N (0.70 %) more:
@@ -208,6 +214,93 @@ def test_the_shaft_pinned_and_the_surge_free_gives_the_speed_back(
     assert result.role(hs.flight.surge) == "solved"
     assert result.role(hs.flight.speed) == "derived"
     assert result.speeds == {p.motor.speed: shaft}
+
+
+# The MiniPOC with its data (Task 11 of the plan `2026-11-27-force-balance`)
+
+
+@pytest.fixture(scope="module")
+def minipoc_tripped() -> Craft:
+    return minipoc_craft(transition="tripped")
+
+
+@pytest.fixture(scope="module")
+def minipoc_free() -> Craft:
+    return minipoc_craft(transition="free")
+
+
+@pytest.fixture(scope="module")
+def minipoc_tripped_solved(minipoc_tripped: Craft) -> Solved:
+    return _solve(minipoc_tripped)
+
+
+@pytest.fixture(scope="module")
+def minipoc_free_solved(minipoc_free: Craft) -> Solved:
+    return _solve(minipoc_free)
+
+
+@pytest.mark.parametrize("setting", ["minipoc_tripped", "minipoc_free"])
+def test_the_trim_of_the_minipoc_with_the_drag(setting: str, request: pytest.FixtureRequest) -> None:
+    """The MiniPOC with its tables and the open-water record of its propellers, the speed pinned
+    at 6 m/s, the two shafts tied: the row `force_x` is inside its tolerance and the shaft speed
+    is inside 45 to 65 rev/s (the band of the plan; the probe of design 19.36 gave 51.9 rev/s
+    free and 55.3 rev/s tripped with no junction term)."""
+    craft: Craft = request.getfixturevalue(setting)
+    solved: Solved = request.getfixturevalue(f"{setting}_solved")
+    trim = solved.trim
+    p = craft.vessel.parts
+    assert trim[hs.flight.speed] == SPEED_MS
+    for row in (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y):
+        assert abs(trim.row_left(row)) <= trim.tolerance_of(row)
+    shaft = trim[p.shaft_port.command]
+    assert trim.role(p.shaft_port.command) == "solved"
+    assert trim[p.shaft_stbd.command] == shaft
+    assert trim.speeds == {p.shaft_port.speed: shaft, p.shaft_stbd.speed: shaft}
+    terms = _terms(craft, solved)
+    drag = -sum(terms[k][0] for k in ("lattice", "section", "junction", "pod", "statics"))
+    thrust = float(terms["thrust"][0])
+    props, _ = propeller_loads(craft.vessel, trim.nu, dict(trim.angles), trim.speeds, 1025.0)
+    print(
+        f"{setting}: pitch {math.degrees(trim[hs.flight.pitch]):.4f} deg, rake "
+        f"{math.degrees(trim[craft.rake]):.4f} deg, shaft {shaft:.4f} rev/s, thrust "
+        f"{thrust:.4f} N, drag {drag:.4f} N (lattice {-terms['lattice'][0]:.4f}, section "
+        f"{-terms['section'][0]:.4f}, junction {-terms['junction'][0]:.4f}, pod "
+        f"{-terms['pod'][0]:.4f}, statics {-terms['statics'][0]:.4f}) N; each propeller: "
+        f"{[(round(x.thrust_n, 4), round(x.power_w, 2), round(x.advance_ratio, 4)) for x in props]}"
+        f" (thrust N, shaft power W, J); thrust - drag {thrust - drag:.3g} N (tolerance "
+        f"{trim.tolerance_of(hs.rows.force_x):.3g} N), rows left "
+        f"{[trim.row_left(r) for r in hs.rows]}, steps {trim.steps}, solve {solved.wall_s:.2f} s, "
+        f"health {list(trim.health)}"
+    )
+    assert abs(thrust - drag) <= trim.tolerance_of(hs.rows.force_x)
+    assert 45.0 <= shaft <= 65.0
+    expected = MINIPOC_TRIPPED if setting == "minipoc_tripped" else MINIPOC_FREE
+    assert math.degrees(trim[hs.flight.pitch]) == pytest.approx(expected[0], abs=ANGLE_BAND_DEG)
+    assert math.degrees(trim[craft.rake]) == pytest.approx(expected[1], abs=ANGLE_BAND_DEG)
+    assert shaft == pytest.approx(expected[2], abs=SHAFT_BAND_REVPS)
+
+
+def test_the_minipoc_with_its_shafts_pinned_and_the_surge_free_gives_the_speed_back(
+    minipoc_tripped: Craft, minipoc_tripped_solved: Solved
+) -> None:
+    """Design test 6 on the MiniPOC: the two shafts pinned at the value of the tripped trim at
+    6 m/s and the surge free (guess 5.5 m/s): the trim finds 6 m/s again."""
+    p = minipoc_tripped.vessel.parts
+    shaft = minipoc_tripped_solved.trim[p.shaft_port.command]
+    pins = {
+        p.flap_port.command: 0.0,
+        p.yaw_port.command: 0.0,
+        p.shaft_port.command: shaft,
+    }
+    problem = minipoc_tripped.sim.trim_problem(motion=hs.STRAIGHT, ties=minipoc_tripped.ties)
+    result = problem.solve(pins, {hs.flight.surge: 5.5})
+    print(
+        f"shafts pinned at {shaft:.4f} rev/s: speed {result[hs.flight.speed]:.6f} m/s, pitch "
+        f"{math.degrees(result[hs.flight.pitch]):.4f} deg, steps {result.steps}"
+    )
+    assert result[hs.flight.speed] == pytest.approx(SPEED_MS, abs=1e-3)
+    assert result.role(p.shaft_port.command) == "pinned"
+    assert result.role(hs.flight.surge) == "solved"
 
 
 def test_a_wrong_count_is_refused(tripped: Craft) -> None:
