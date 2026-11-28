@@ -45,13 +45,17 @@ class Origin:
 
 @dataclass(frozen=True)
 class Span:
-    """The place of a value in a file, on one line: `line` and `column` (from 1) of its first
-    character, `end_column` one after its last character. `file` is resolved. The rules for each
-    kind of YAML value are in `Reader.yaml`; a cell of a table is in `Table.span`."""
+    """The place of a value in a file: `line` and `column` of its first character, `end_line`
+    and `end_column` one after its last character. Lines and columns count from 1. A column
+    counts characters (code points), not bytes and not UTF-16 units: a character outside the
+    Basic Multilingual Plane before the value on the same line is one column. `file` is
+    resolved. The rules for each kind of YAML value are in `Reader.yaml`; a cell of a table is
+    in `Table.span`."""
 
     file: Path
     line: int
     column: int
+    end_line: int
     end_column: int
 
 
@@ -107,7 +111,8 @@ class Reader:
 
     def sha256(self, path: Path) -> str:
         """The SHA-256 of the file: of its text in UTF-8 when `texts` has it, else of the bytes
-        on the disk."""
+        on the disk. The hash of an overlay can differ from the hash of the same text on the
+        disk (a BOM, other line ends): the import report then shows the file as changed."""
         file = path.resolve()
         if file in self._texts:
             return hashlib.sha256(self._texts[file].encode("utf-8")).hexdigest()
@@ -120,13 +125,14 @@ class Reader:
 
         The span of a value:
 
-        - a value on one line (a number, a text with or with no quotes, a flow map or list):
-          from its first character to one after its last. The quotes and the brackets are in
-          the span; a comment and the spaces before it are not. An anchor or a tag before the
-          value is in the span;
-        - a value over two or more lines that starts on the line of its key or of its `-` (a
-          flow list over lines, a block text `|` or `>`, a map that starts after a `-`): its
-          first line, with no comment;
+        - a value (a number, a text with or with no quotes, a flow map or list, a text or a
+          flow list wrapped over two or more lines): from its first character to one after its
+          last. The quotes and the brackets are in the span; a comment and the spaces before
+          it are not. An anchor or a tag before the value is in the span;
+        - a block text (`|`, `>`): from its indicator to the end of its last line with text
+          (the empty lines that a `|+` keeps are not in the span);
+        - a map or a list after a `-` (it starts on the line of the `-`): to the end of its last
+          value;
         - a map or a list under its key, and a key with no value (no `null`, no `~`): the key;
         - a key that comes from a merge key (`<<`): the span of the map that holds the merge;
         - a value given by an alias (`*name`): the span of the value of the anchor.
@@ -268,19 +274,39 @@ def _spans(text: str, file: Path, origins: Mapping[KeyPath, Origin]) -> dict[Key
     lines = _LINE_BREAK.split(text)
     found: dict[KeyPath, Span] = {}
 
-    def span(node: Node, key: Node | None) -> Span:
+    def empty(node: Node) -> bool:
+        return isinstance(node, ScalarNode) and node.value == "" and node.style is None
+
+    def block(node: Node) -> bool:
+        return isinstance(node, MappingNode | SequenceNode) and node.flow_style is not True
+
+    def end_of(node: Node) -> tuple[int, int]:
+        """The line and the column (from 0) one after the last character of the value."""
         start, end = node.start_mark, node.end_mark
-        empty = isinstance(node, ScalarNode) and node.value == "" and node.style is None
-        under = isinstance(node, MappingNode | SequenceNode) and node.flow_style is not True
-        if key is not None and (empty or (under and start.line > key.start_mark.line)):
+        if block(node) and node.value:
+            last = node.value[-1]
+            if isinstance(node, MappingNode) and empty(last[1]):
+                line = last[0].end_mark.line
+                return line, lines[line].find(":", last[0].end_mark.column) + 1
+            found = end_of(last[1] if isinstance(node, MappingNode) else last)
+            if found > (start.line, start.column):  # else an alias: its anchor is before
+                return found
+        if end.column == 0 and end.line > start.line:  # a block text: the next line
+            line = end.line - 1
+            while line > start.line and not lines[line].strip():
+                line -= 1
+            return line, len(lines[line].rstrip())
+        return end.line, end.column
+
+    def span(node: Node, key: Node | None) -> Span:
+        start = node.start_mark
+        if key is not None and (empty(node) or (block(node) and start.line > key.start_mark.line)):
             return Span(file, key.start_mark.line + 1, key.start_mark.column + 1,
-                        key.end_mark.column + 1)
-        if empty:
-            return Span(file, start.line + 1, start.column + 1, start.column + 1)
-        if end.line == start.line:
-            return Span(file, start.line + 1, start.column + 1, end.column + 1)
-        return Span(file, start.line + 1, start.column + 1,
-                    _first_line_end(lines[start.line], start.column) + 1)
+                        key.end_mark.line + 1, key.end_mark.column + 1)
+        if empty(node):
+            return Span(file, start.line + 1, start.column + 1, start.line + 1, start.column + 1)
+        line, column = end_of(node)
+        return Span(file, start.line + 1, start.column + 1, line + 1, column + 1)
 
     def walk(node: Node, path: KeyPath) -> None:
         if isinstance(node, MappingNode):
@@ -303,29 +329,8 @@ def _spans(text: str, file: Path, origins: Mapping[KeyPath, Origin]) -> dict[Key
         near = path
         while near and near not in found:
             near = near[:-1]
-        spans[path] = found[near] if near else Span(file, 1, 1, 1)
+        spans[path] = found[near] if near else Span(file, 1, 1, 1, 1)
     return spans
-
-
-def _first_line_end(line: str, start: int) -> int:
-    """The index one after the last character of the value that starts at the index `start` of
-    `line`: a comment (`#` after a space, outside quotes) and the spaces before it are cut."""
-    end, quote, index = start, "", start
-    while index < len(line):
-        char = line[index]
-        if quote:
-            if char == "\\" and quote == '"':
-                index += 1
-            elif char == quote:
-                quote = ""
-        elif char in "'\"" and (index == start or line[index - 1] in " \t[{,:"):
-            quote = char
-        elif char == "#" and index > start and line[index - 1] in " \t":
-            break
-        if not char.isspace():
-            end = index + 1
-        index += 1
-    return end
 
 
 @dataclass(frozen=True)
@@ -359,7 +364,8 @@ class Table:
         starts, ends = self.starts[row - 1], self.ends[row - 1]
         index = None if column is None else self.columns.index(column)
         start, end = (starts[0], ends[-1]) if index is None else (starts[index], ends[index])
-        return Span(self.path.resolve(), self.lines[row - 1], start, end)
+        line = self.lines[row - 1]
+        return Span(self.path.resolve(), line, start, line, end)
 
 
 def _cells(record: str) -> tuple[list[int], list[int]]:

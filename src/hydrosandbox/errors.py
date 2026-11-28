@@ -24,6 +24,12 @@ class HsError(Exception):
         self.message: str = message
         self.data: dict[str, object] = dict(data) if data is not None else {}
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Pickle the kind, the message and the data; `text` is dropped (it is None after
+        `pickle.loads`): it holds read-only maps that cannot be pickled."""
+        state = {key: value for key, value in self.__dict__.items() if key != "text"}
+        return type(self), self.args, state
+
     @property
     def kind(self) -> str:
         """The name of the error class."""

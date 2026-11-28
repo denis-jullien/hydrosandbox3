@@ -30,13 +30,13 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Table
 from hydrosandbox.craft.formula import RESERVED, FormulaError, names_of
 
-__all__ = ["COLUMNS", "KEYS", "Columns", "Fields", "Key", "check", "check_table", "json_schema",
-           "key_at", "piece_schema", "point_value_message", "table_kind"]
+__all__ = ["COLUMNS", "KEYS", "Columns", "Fields", "Key", "check", "check_table", "default_of",
+           "json_schema", "key_at", "piece_schema", "point_value_message", "table_kind"]
 
 
 KeyKind = Literal["number", "integer", "text", "bool", "path", "choice", "name", "pair", "vec3",
@@ -49,8 +49,9 @@ class Key:
     a `named` map: the things that its names must name). `angle`: the key is the stem of two
     keys, `<stem>_deg` and `<stem>_rad`, and exactly one of them is given. `needs`: other keys
     that must be there with this one. The limits hold for each plain number of the key.
-    `default`: the value that the loader uses when the key is not given (its doc text says it);
-    None when the key has no default or when the default is not a fixed value."""
+    `default`: the value that the loader uses when the key is not given (its doc text says it;
+    the build reads it with `default_of`); None when the key has no default or when the default
+    is not a fixed value. The default of an angle key is in radians."""
 
     kind: KeyKind
     doc: str
@@ -387,6 +388,20 @@ def key_at(path: KeyPath, data: Mapping[str, Any]) -> Key | None:
         else:
             node = None
     return key
+
+
+def default_of[T](path: KeyPath, kind: type[T]) -> T:
+    """The default of the key at `path` in the key table (`Key.default`), as `kind` (`float`,
+    `str`, or `list` for a list of numbers). The names of the path are as written:
+    `("parts", "rudder", "frame")`; an angle key gives its default in radians. A key with no
+    default, or with a default of another kind, raises: it is a fault of the program."""
+    key = key_at(path, {})
+    if key is None or key.default is None:
+        raise KeyError(f"the key {_dotted(path)} has no default in the key table")
+    value = cast(object, list(key.default) if isinstance(key.default, tuple) else key.default)
+    if not isinstance(value, kind):
+        raise TypeError(f"the default of {_dotted(path)} is not a {kind.__name__}: {value!r}")
+    return value
 
 
 def _stem_of(name: str, fields: Fields) -> str | None:

@@ -66,6 +66,7 @@ from hydrosandbox.craft.files import (
     load_description,
 )
 from hydrosandbox.craft.formula import FormulaError, names_of
+from hydrosandbox.craft.keys import default_of
 from hydrosandbox.craft.text import (
     LIFTING,
     entry,
@@ -283,9 +284,10 @@ def _read_pieces(description: Description, errors: list[dict[str, Any]], reader:
             assert isinstance(listed, list)
             errors += listed
             continue
-        frame = spec.get("frame", "body")
+        default = default_of(("use", use, "frame"), str)
+        frame = spec.get("frame", default)
         read.append((use, piece, spec.get("mirror") is True,
-                     frame if isinstance(frame, str) else "body"))
+                     frame if isinstance(frame, str) else default))
     return _copies(description, read, errors)
 
 

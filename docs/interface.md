@@ -301,7 +301,7 @@ the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frames: Mapping[str, Made], overrides: tuple[Override, ...] = ())`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = ())`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`
@@ -309,7 +309,7 @@ the source.
 - `class Made(kind: str, key: KeyPath, file: Path, piece: str | None, copy: Literal['stbd', 'port'] | None)`
 - `class Origin(file: str, line: int, column: int)`
   - `def text(self) -> str`
-- `class Span(file: Path, line: int, column: int, end_column: int)`
+- `class Span(file: Path, line: int, column: int, end_line: int, end_column: int)`
 - `class Table(path: Path, columns: tuple[str, ...], rows: tuple[dict[str, str], ...], lines: tuple[int, ...], starts: tuple[tuple[int, ...], ...], ends: tuple[tuple[int, ...], ...])`
   - `def origin(self, row: int, column: str) -> Origin`
   - `def span(self, row: int, column: str | None = None) -> Span`

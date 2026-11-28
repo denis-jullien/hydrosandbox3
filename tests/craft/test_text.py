@@ -9,7 +9,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.craft.files import Reader
-from hydrosandbox.craft.keys import KEYS, Fields, Key
+from hydrosandbox.craft.keys import KEYS, Fields
 from hydrosandbox.craft.result import Text
 from hydrosandbox.errors import InvalidCraft, InvalidGeometry
 
@@ -111,7 +111,7 @@ def test_texts_for_an_included_file_and_for_a_piece(tmp_path):
     craft = hs.craft.load(top, texts={base: base_text, piece: piece_text})
     text = craft.text
     assert text.origin_of(("values", "x_aft_m")) == ValueOrigin("typed", (), -1.0)
-    assert text.span(("values", "x_aft_m")) == Span(base, 4, 12, 16)
+    assert text.span(("values", "x_aft_m")) == Span(base, 4, 12, 4, 16)
     assert text.pieces["aft"].data["parts"]["elevator"]["flaps"]["flap"]["hinge_x_over_c"] == 0.7
     assert craft.vessel.parts.elevator_port.flaps[0].hinge_x_over_c == 0.7
     assert craft.vessel.parts.rudder_stbd.sections[0].le_m[0] == pytest.approx(-1.0 - 0.02)
@@ -174,39 +174,79 @@ def test_a_span_covers_the_value(tmp_path):
     top = _small(tmp_path)
     text = hs.craft.read(top)
     assert _line(SMALL, "beam_m") == 7
-    assert text.span(("values", "beam_m")) == Span(top, 7, 11, 15)
-    assert text.span(("values", "y_rudder_m")) == Span(top, 8, 15, 32)
-    assert text.span(("body", "cg_m", 1)) == Span(top, 12, 15, 18)
+    assert text.span(("values", "beam_m")) == Span(top, 7, 11, 7, 15)
+    assert text.span(("values", "y_rudder_m")) == Span(top, 8, 15, 8, 32)
+    assert text.span(("body", "cg_m", 1)) == Span(top, 12, 15, 12, 18)
+
+
+KINDS = (
+    "a: 'it''s'   # quoted\n"  # 1
+    'b: "x # y"\n'  # 2
+    "c: [1, 2,   # a list over two lines\n"  # 3
+    "    3]   # end\n"  # 4
+    "d:\n"  # 5
+    "  e: 5\n"  # 6
+    "f: |\n"  # 7
+    "  text\n"  # 8
+    "  more\n"  # 9
+    "\n"  # 10
+    "g:   # no value\n"  # 11
+    "h: {i: 1}\n"  # 12
+    "j:\n"  # 13
+    "  - k: 1\n"  # 14
+    "    m: 2   # c\n"  # 15
+    "w: beam_m / 2\n"  # 16
+    "  - 0.09   # a formula wrapped over two lines\n"  # 17
+    "q: \"a\n"  # 18
+    "  b\"\n")  # 19
+"""A YAML text with each kind of value, and its line numbers."""
+
+
+def _kinds(f: Path) -> None:
+    spans = Reader().yaml(f)[2]
+    assert spans[("a",)] == Span(f, 1, 4, 1, 11)  # the quotes are in, the comment is out
+    assert spans[("b",)] == Span(f, 2, 4, 2, 11)
+    assert spans[("c",)] == Span(f, 3, 4, 4, 7)  # the whole list, over two lines
+    assert spans[("c", 0)] == Span(f, 3, 5, 3, 6)
+    assert spans[("c", 1)] == Span(f, 3, 8, 3, 9)
+    assert spans[("c", 2)] == Span(f, 4, 5, 4, 6)
+    assert spans[("d",)] == Span(f, 5, 1, 5, 2)  # a map under its key: the key
+    assert spans[("d", "e")] == Span(f, 6, 6, 6, 7)
+    assert spans[("f",)] == Span(f, 7, 4, 9, 7)  # a block text: to its last line with text
+    assert spans[("g",)] == Span(f, 11, 1, 11, 2)  # no value: the key
+    assert spans[("h",)] == Span(f, 12, 4, 12, 10)
+    assert spans[("h", "i")] == Span(f, 12, 8, 12, 9)
+    assert spans[("j", 0)] == Span(f, 14, 5, 15, 9)  # a map after a `-`: to its last value
+    assert spans[("w",)] == Span(f, 16, 4, 17, 9)  # a wrapped formula: both lines
+    assert spans[("q",)] == Span(f, 18, 4, 19, 5)
 
 
 def test_the_span_of_each_kind_of_value(tmp_path):
     f = tmp_path / "f.yaml"
-    f.write_text(
-        "a: 'it''s'   # quoted\n"  # 1
-        'b: "x # y"\n'  # 2
-        "c: [1, 2,   # a list over two lines\n"  # 3
-        "    3]\n"  # 4
-        "d:\n"  # 5
-        "  e: 5\n"  # 6
-        "f: |\n"  # 7
-        "  text\n"  # 8
-        "g:   # no value\n"  # 9
-        "h: {i: 1}\n"  # 10
-        "j:\n"  # 11
-        "  - k: 1\n"  # 12
-        "    m: 2\n")  # 13
-    _, _, spans = Reader().yaml(f)
-    assert spans[("a",)] == Span(f, 1, 4, 11)  # the quotes are in, the comment is out
-    assert spans[("b",)] == Span(f, 2, 4, 11)
-    assert spans[("c",)] == Span(f, 3, 4, 10)  # over two lines: the first line, no comment
-    assert spans[("c", 2)] == Span(f, 4, 5, 6)
-    assert spans[("d",)] == Span(f, 5, 1, 2)  # a map under its key: the key
-    assert spans[("d", "e")] == Span(f, 6, 6, 7)
-    assert spans[("f",)] == Span(f, 7, 4, 5)  # a block text: its first line
-    assert spans[("g",)] == Span(f, 9, 1, 2)  # no value: the key
-    assert spans[("h",)] == Span(f, 10, 4, 10)
-    assert spans[("h", "i")] == Span(f, 10, 8, 9)
-    assert spans[("j", 0)] == Span(f, 12, 5, 9)  # a map in a list: its first line
+    f.write_text(KINDS)
+    _kinds(f)
+
+
+def test_the_spans_with_crlf_line_ends_and_with_a_bom_are_the_same(tmp_path):
+    f = tmp_path / "f.yaml"
+    f.write_bytes(KINDS.replace("\n", "\r\n").encode())
+    _kinds(f)
+    f.write_bytes(b"\xef\xbb\xbf" + KINDS.encode())
+    _kinds(f)
+    _, _, spans = Reader({f: "\ufeff" + KINDS}).yaml(f)  # an overlay with a BOM
+    assert spans[("w",)] == Span(f, 16, 4, 17, 9)
+
+
+def test_a_column_counts_characters_not_bytes_nor_utf16_units(tmp_path):
+    f = tmp_path / "f.yaml"
+    line = 'h: {"\U0001f600\u00e9": 1, b: 2}'  # an emoji (two UTF-16 units) and an e acute
+    f.write_text(line + "\n", encoding="utf-8")
+    spans = Reader().yaml(f)[2]
+    column = line.index(": 2") + 3  # Python counts code points
+    before = line[:column - 1]
+    assert (column, len(before.encode("utf-16-le")) // 2 + 1, len(before.encode()) + 1) == (
+        17, 18, 21)  # characters, UTF-16 units, bytes
+    assert spans[("h", "b")] == Span(f, 1, column, 1, column + 1)
 
 
 def test_a_cell_span_and_a_table_in_the_text():
@@ -216,10 +256,10 @@ def test_a_cell_span_and_a_table_in_the_text():
     assert set(text.tables) == {folder / f"{n}.stations.csv"
                                 for n in ("front_foil", "rudder", "elevator")}
     assert text.tables[rudder].rows[1]["le_z_m"] == "0.45"
-    assert text.cell(rudder, 2, "le_z_m") == Span(rudder, 3, 11, 15)
-    assert text.cell(rudder, 2, "section") == Span(rudder, 3, 23, 32)
+    assert text.cell(rudder, 2, "le_z_m") == Span(rudder, 3, 11, 3, 15)
+    assert text.cell(rudder, 2, "section") == Span(rudder, 3, 23, 3, 32)
     assert text.span(("parts", "rudder", "stations", 2, "le_z_m"), piece="aft") == Span(
-        rudder, 3, 11, 15)
+        rudder, 3, 11, 3, 15)
     with pytest.raises(KeyError):
         text.cell(rudder, 3, "le_z_m")
 
@@ -257,8 +297,8 @@ def test_a_default_has_the_span_of_its_nearest_parent(tmp_path):
     text = hs.craft.read(top)
     flap = ("parts", "wing", "flaps", "f")
     assert text.origin_of((*flap, "eta", 1)) == ValueOrigin("default", (), 1.0)
-    assert text.span((*flap, "eta", 1)) == text.span(flap) == Span(
-        top, _line(SMALL, "f:"), 10, 45)
+    line = _line(SMALL, "f:")
+    assert text.span((*flap, "eta", 1)) == text.span(flap) == Span(top, line, 10, line, 45)
     assert text.origin_of(("parts", "wing", "frame")) == ValueOrigin("default")
     with pytest.raises(KeyError):
         text.origin_of(("parts", "wing", "wake_fraction"))  # not a key of a foil
@@ -275,29 +315,120 @@ def test_a_number_from_a_source_and_a_default_of_a_gomboc_part():
     assert text.origin_of((*part, "stations", 1, "twist_deg")) == ValueOrigin("source")
     assert text.origin_of((*part, "stations", 1, "at_y_m")).result == pytest.approx(0.237341)
     row = table.read_text().splitlines()[1]
-    assert text.span((*part, "stations", 1, "chord_m")) == Span(table, 2, 1, len(row) + 1)
+    assert text.span((*part, "stations", 1, "chord_m")) == Span(table, 2, 1, 2, len(row) + 1)
     assert text.origin_of((*part, "from", "incidence_deg")) == ValueOrigin("default", (), 0.0)
     line = _line(ELEVATOR.read_text(), "from:")
-    assert text.span((*part, "from", "incidence_deg")) == Span(ELEVATOR, line, 11, 24)
+    assert text.span((*part, "from", "incidence_deg")) == Span(ELEVATOR, line, 11, line, 24)
 
 
-def _keys(fields: Fields) -> list[Key]:
-    found: list[Key] = []
-    for key in fields.keys.values():
-        found.append(key)
-        for inner in (key.fields, key.item.fields if key.item else None):
-            if inner is not None:
-                found += _keys(inner)
-    return found
+def test_an_empty_gomboc_cell_takes_the_source_and_has_an_empty_span():
+    table = ELEVATOR.parent / "elevator.stations.csv"
+    rows = table.read_text().splitlines()
+    given = "\n".join([rows[0] + ",chord_m", rows[1] + ",", rows[2] + ",0.05",
+                       *(row + "," for row in rows[3:])]) + "\n"
+    text = hs.craft.read(ELEVATOR, texts={table: given})
+    assert text.errors == ()
+    cell = ("parts", "elevator_stbd", "stations", 1, "chord_m")
+    assert text.origin_of(cell) == ValueOrigin("source")
+    column = len(rows[1]) + 2  # after the comma
+    assert text.span(cell) == text.cell(table, 1, "chord_m") == Span(table, 2, column, 2, column)
+    assert text.origin_of((*cell[:3], 2, "chord_m")) == ValueOrigin("typed", (), 0.05)
 
 
-def test_each_default_of_the_key_table_is_in_its_doc_text():
-    keys = _keys(KEYS)
-    with_default = [k for k in keys if k.default is not None]
-    assert len(with_default) == 10
-    assert all("default" in k.doc for k in with_default)
-    told = [k for k in keys if "The default is" in k.doc and k is not KEYS.keys["name"]]
-    assert all(k.default is not None for k in told)
+def _with_defaults(text: str, piece: bool) -> tuple[str, int]:
+    """`text` with each default of the key table written out where it applies, and the number
+    of keys written."""
+    import io
+
+    from ruamel.yaml import YAML
+
+    yaml = YAML()
+    data = yaml.load(text)
+    added = 0
+
+    def applies(name: str, node: dict) -> bool:
+        if name == "mirror_command":
+            return piece  # the top file has no reflected copy
+        if name == "at_m":  # of a source: a .foil file only
+            return str(node.get("file", "")).endswith(".foil")
+        if name == "incidence":
+            return "solid" not in node
+        if name == "wake_fraction":
+            return "curve" in node
+        return True
+
+    def fill(node: dict, fields: Fields) -> None:
+        nonlocal added
+        kind = str(node.get("kind"))
+        names = fields.by_kind[kind] if kind in fields.by_kind else tuple(fields.keys)
+        for name in names:
+            key = fields.keys[name]
+            written = [f"{name}_{u}" for u in ("deg", "rad")] if key.angle else [name]
+            given = [k for k in written if k in node]
+            if not given and key.default is not None and applies(name, node):
+                default = key.default
+                node[written[-1]] = list(default) if isinstance(default, tuple) else default
+                added += 1
+            for each in given:
+                child = node[each]
+                if not isinstance(child, dict):
+                    continue
+                if key.kind == "named" and key.item is not None and key.item.fields is not None:
+                    for item in child.values():
+                        if isinstance(item, dict):
+                            fill(item, key.item.fields)
+                elif key.kind == "map" and key.fields is not None:
+                    fill(child, key.fields)
+
+    fill(data, KEYS)
+    out = io.StringIO()
+    yaml.dump(data, out)
+    return out.getvalue(), added
+
+
+@pytest.mark.parametrize("top", [TWIN, DATA.parents[2] / "vessels" / "minipoc" / "minipoc.yaml"],
+                         ids=["twin", "minipoc"])
+def test_each_default_written_out_gives_the_same_vessel(top):
+    text = hs.craft.read(top)
+    pieces = {f for d in text.pieces.values() for f in d.files}
+    texts: dict[Path, str] = {}
+    added = 0
+    for file in (f for f in text.files if f.suffix == ".yaml"):
+        texts[file], count = _with_defaults(file.read_text(), file in pieces)
+        added += count
+    assert added >= 4
+    craft = hs.craft.load(top, texts=texts)
+    assert craft.text.errors == ()
+    assert craft.vessel.id == hs.craft.load(top).vessel.id
+
+
+def _patched(fields: Fields, path: tuple[str, ...], default: object) -> Fields:
+    """`fields` with the default of the key at `path` (key names, items skipped) replaced."""
+    import dataclasses
+
+    key = fields.keys[path[0]]
+    if len(path) == 1:
+        new = dataclasses.replace(key, default=default)
+    elif key.kind == "named":
+        assert key.item is not None and key.item.fields is not None
+        new = dataclasses.replace(key, item=dataclasses.replace(
+            key.item, fields=_patched(key.item.fields, path[1:], default)))
+    else:
+        assert key.fields is not None
+        new = dataclasses.replace(key, fields=_patched(key.fields, path[1:], default))
+    return dataclasses.replace(fields, keys={**fields.keys, path[0]: new})
+
+
+def test_the_build_reads_the_defaults_of_the_key_table(tmp_path, monkeypatch):
+    from hydrosandbox.craft import keys
+
+    top = _small(tmp_path)
+    flap = hs.craft.load(top).vessel.parts.wing.flaps[0]
+    assert (flap.eta_from, flap.eta_to) == (0.0, 1.0)
+    monkeypatch.setattr(keys, "KEYS", _patched(KEYS, ("parts", "flaps", "eta"), (0.0, 0.5)))
+    flap = hs.craft.load(top).vessel.parts.wing.flaps[0]
+    assert (flap.eta_from, flap.eta_to) == (0.0, 0.5)
+    assert hs.craft.read(top).origin_of(("parts", "wing", "flaps", "f", "eta", 1)).result == 0.5
 
 
 # The names of the built craft
@@ -313,6 +444,23 @@ def test_the_names_of_a_mirrored_piece():
         "part", ("parts", "front_foil"), TWIN, None, None)
     assert craft.names["rake_stbd"] == hs.craft.Made("servo", ("servos", "rake"),
                                                      TWIN.parent / "aft.yaml", "aft", "stbd")
-    assert craft.frames["rake_stbd"].kind == "frame"
+    assert craft.frame_names["rake_stbd"].kind == "frame"
     assert set(craft.names) == set(craft.vessel.parts._fields) - {"body"}
-    assert set(craft.frames) == {f"{n}_{s}" for n in ("rake", "yaw") for s in ("stbd", "port")}
+    assert set(craft.frame_names) == {f"{n}_{s}" for n in ("rake", "yaw") for s in ("stbd", "port")}
+
+
+def test_an_error_of_load_can_be_pickled_with_no_text(tmp_path):
+    import pickle
+
+    top = _twin(tmp_path)
+    table = top.parent / "elevator.stations.csv"
+    lines = table.read_text().splitlines()
+    faults = [{top: top.read_text() + "colour: red\n"},
+              {table: "\n".join([lines[0], *reversed(lines[1:])]) + "\n"}]
+    for texts in faults:
+        with pytest.raises(hs.HsError) as error:
+            hs.craft.load(top, texts=texts)
+        assert error.value.text is not None
+        again = pickle.loads(pickle.dumps(error.value))
+        assert type(again) is type(error.value) and again.text is None
+        assert again.document() == error.value.document()

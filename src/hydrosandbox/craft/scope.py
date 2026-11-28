@@ -33,6 +33,7 @@ from hydrosandbox.cad.session import UNITS
 from hydrosandbox.craft.files import Description, KeyPath, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import Rows, point, sections_of_table, symmetric, upper_side
+from hydrosandbox.craft.keys import default_of
 from hydrosandbox.craft.sources import (
     UPPER_AXES,
     GombocPart,
@@ -230,8 +231,8 @@ class FileScope:
         origin of the `.foil` file in the axes of this file (the default is the origin)."""
         if name not in self.sources:
             spec, path = self.data["sources"][name], ("sources", name)
-            origin = self.position(spec["at_m"], (*path, "at_m")) if "at_m" in spec else (
-                0.0, 0.0, 0.0)
+            origin = self.position(spec.get("at_m", default_of((*path, "at_m"), list)),
+                                   (*path, "at_m"))
             file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
             with self.at((*path, "file")):
                 foil = read_foil(file)
@@ -242,8 +243,8 @@ class FileScope:
         """The open-water record of the propeller `name` from its curve table."""
         if name not in self.curves:
             spec, table = self.parts[name], self.tables[name]
-            wake = self.number(spec.get("wake_fraction", 0.0),
-                               ("parts", name, "wake_fraction"))
+            here = ("parts", name, "wake_fraction")
+            wake = self.number(spec.get("wake_fraction", default_of(here, float)), here)
             record, residuals = open_water(table, self.values, wake)
             record = replace(record, declared_at=self.site(("parts", name, "curve")))
             self.curves[name] = (record, residuals, table.path)
@@ -288,7 +289,7 @@ class FileScope:
         spec, path = self.parts[name], ("parts", name)
         source = self.source(spec["from"]["source"])
         given = spec["from"]
-        incidence = 0.0
+        incidence = default_of((*path, "from", "incidence_rad"), float)
         if "incidence_rad" in given:
             incidence = self.number(given["incidence_rad"], (*path, "from", "incidence_rad"))
         elif "incidence_deg" in given:

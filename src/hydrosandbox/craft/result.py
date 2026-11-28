@@ -10,6 +10,7 @@ name of a built craft (`Made`). `hydrosandbox.craft.build.load` builds from `rea
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -44,7 +45,9 @@ class ValueOrigin:
       section or a name (`result` None).
     - `formula`: the text gives a formula. `names` are the names that it reads (values and
       points), sorted. `result` is its value; None when it reads a point (a point needs the
-      stations of a part: the geometry) or when it has an error.
+      stations of a part: the geometry) or when it has an error. A position given as a point
+      name (`at_m: rudder.first.le`) is a formula too: the point is in `names` and `result` is
+      None.
     - `source`: the text gives no value and the loader takes it from a source file: an empty
       cell, or a column that the table does not have, of `chord_m`, `twist_deg`, `twist_rad` or
       `section` in a table of a `.foil` source. `result` is None: the value is in the part.
@@ -64,15 +67,20 @@ class Text:
     build.
 
     - `top`: the top file, resolved.
-    - `description`: the merged top file, with the values of the whole craft. It is empty when
-      the top file or one of its includes is not a correct craft file (its error is in
-      `errors`).
+    - `description`: the merged top file, with the values of the whole craft.
     - `pieces`: the description of each piece that could be read, by the name of its `use` entry.
     - `tables`: each table that was read, by its resolved path.
     - `errors`: all errors of the text, in the form of `InvalidCraft.data["errors"]`, sorted by
       file and line; `()` when the text is good.
     - `files`: each file that was read (YAML files and tables), resolved, in the order of the
       first read.
+
+    With a fault in the top file or in one of its includes (a YAML syntax error, a header, an
+    include that does not exist), `description`, `pieces` and `tables` are empty: only
+    `errors` and `files` are set. A page keeps the places of its last good read until then.
+
+    The error entries are the same dict objects as `InvalidCraft.data["errors"]` of the error
+    that `load` raises, and `Description.spans` is a dict: do not change them.
 
     A `KeyPath` names a key of the top file (`piece` None) or of a piece (`piece`: the name of
     its `use` entry). A cell of a table has the path of the key that names the table, then the
@@ -110,7 +118,7 @@ class Text:
         near = path[:-1]
         while near and near not in description.spans:
             near = near[:-1]
-        return description.spans[near] if near else Span(description.top, 1, 1, 1)
+        return description.spans[near] if near else Span(description.top, 1, 1, 1, 1)
 
     def cell(self, table: Path, row: int, column: str) -> Span:
         """The span of a cell of a table that the text read (`Table.span`). `row` counts the
@@ -121,7 +129,12 @@ class Text:
         """The origin of the value at `path`, or of a cell (`ValueOrigin`). A formula is
         evaluated with the values of the whole craft. A path to a list or a map (not one
         number), and a path that the text does not give and the key table has no default for,
-        raise `KeyError`."""
+        raise `KeyError`.
+
+        The origin of a value of a piece (`piece`) is the origin of the piece's own value. When
+        a later file replaces a value (an include, or the top file over a value of a piece),
+        the merged description has the winner, and each pair is in `Description.overrides`
+        (`Craft.overrides`)."""
         description = self._description(piece)
         values = text_values(self.description)
         cell = self._cell(path, description)
@@ -183,6 +196,8 @@ class Text:
                              for unit in ANGLE_UNITS):
             return None  # the angle is given in the other unit
         value = key.default
+        if key.angle and str(name).endswith("_deg") and isinstance(value, float):
+            value = math.degrees(value)  # the table gives an angle in radians
         if index:
             if not isinstance(value, tuple) or not 0 <= int(index[0]) < len(value):
                 return None

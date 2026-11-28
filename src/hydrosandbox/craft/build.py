@@ -64,6 +64,7 @@ from hydrosandbox.craft import output
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import station_points
+from hydrosandbox.craft.keys import default_of
 from hydrosandbox.craft.place import Copy, Move, PlacedCraft, reflected_axis
 from hydrosandbox.craft.result import Made, Text, made_by, read_placed
 from hydrosandbox.craft.scope import FileScope
@@ -126,8 +127,9 @@ class Craft:
       origin of each value.
     - `names`: the key that makes each final name of a part, a servo and a shaft (the names of
       the vessel, the rigid body aside), as `rudder_port` (`hydrosandbox.craft.result.Made`).
-    - `frames`: the key that makes each final name of a frame. A frame has a name of its own: a
-      frame and a servo can have one name (`rake_stbd`).
+    - `frame_names`: the key that makes each final name of a frame. A frame has a name of its
+      own: a frame and a servo can have one name (`rake_stbd`). The frame tree is
+      `vessel.frames`.
     """
 
     vessel: Vessel[Any]
@@ -140,7 +142,7 @@ class Craft:
     pieces: Mapping[str, Description] = field(repr=False)
     text: Text = field(repr=False)
     names: Mapping[str, Made] = field(repr=False)
-    frames: Mapping[str, Made] = field(repr=False)
+    frame_names: Mapping[str, Made] = field(repr=False)
     overrides: tuple[Override, ...] = ()
 
     def origin(self, path: KeyPath) -> Origin:
@@ -180,11 +182,11 @@ def load(path: str | Path, texts: Mapping[Path, str] | None = None) -> Craft:
     try:
         build = _Build(craft)
         vessel = build.vessel()
-        names, frames = made_by(craft)
+        names, frame_names = made_by(craft)
         return Craft(vessel, build.import_report(vessel), build.plan(vessel), build.binding(),
                      craft.description.data, text.top,
                      MappingProxyType(dict(craft.description.origins)), text.pieces, text,
-                     MappingProxyType(names), MappingProxyType(frames),
+                     MappingProxyType(names), MappingProxyType(frame_names),
                      craft.description.overrides)
     except HsError as error:
         error.text = text
@@ -345,7 +347,7 @@ class _Build:
             raise self.frame_loop(name)
         file, copy, written = self.owners[("frames", name)]
         spec, path = file.data["frames"][written], ("frames", written)
-        parent_written = spec.get("parent", "body")
+        parent_written = spec.get("parent", default_of((*path, "parent"), str))
         parent_name = self.ref(file, copy, "frames", parent_written)
         self.making.append(name)
         try:
@@ -376,8 +378,9 @@ class _Build:
             else:
                 axis = file.vec3(joint["axis"], (*path, "joint", "axis"))
                 if copy.reflected:
-                    axis = reflected_axis(
-                        axis, antisymmetric=joint.get("mirror_command") == "antisymmetric")
+                    command = joint.get("mirror_command",
+                                        default_of((*path, "joint", "mirror_command"), str))
+                    axis = reflected_axis(axis, antisymmetric=command == "antisymmetric")
                 servo = self.servos[self.ref(file, copy, "servos", joint["servo"])]
                 handle = self.frames.revolute(name, parent=parent, at_m=at, axis=axis,
                                               angle=servo.angle, declared_at=file.site(path))
@@ -401,7 +404,8 @@ class _Build:
         file, copy, written = self.owners[("parts", name)]
         spec, path = file.parts[written], ("parts", written)
         kind, site = spec["kind"], file.site(path)
-        frame = self.handles[self.ref(file, copy, "frames", spec.get("frame", "body"))]
+        written_frame = spec.get("frame", default_of((*path, "frame"), str))
+        frame = self.handles[self.ref(file, copy, "frames", written_frame)]
         move = self.move(copy)
         if kind in LIFTING:
             sections = move.sections(file.lifting[written].part.sections)
@@ -421,7 +425,8 @@ class _Build:
         position = move.point(file.position(spec["position_m"], (*path, "position_m")))
         self.starboard(file, copy, written, [position[1]])
         if kind == "propeller":
-            axis = move.direction(file.vec3(spec.get("axis", [1.0, 0.0, 0.0]), (*path, "axis")))
+            axis = move.direction(file.vec3(spec.get("axis", default_of((*path, "axis"), list)),
+                                            (*path, "axis")))
             diameter = file.number(spec["diameter_m"], (*path, "diameter_m"))
             shaft = self.shafts[self.ref(file, copy, "shafts", spec["shaft"])]
             record = file.curve(written) if "curve" in spec else None
@@ -433,7 +438,8 @@ class _Build:
             with file.at(path):
                 return PointMass(name, mass, position, frame=frame, declared_at=site)
         boresight = move.direction(
-            file.vec3(spec.get("boresight", [0.0, 0.0, 1.0]), (*path, "boresight")))
+            file.vec3(spec.get("boresight", default_of((*path, "boresight"), list)),
+                      (*path, "boresight")))
         with file.at(path):
             return HeightRadar(name, position, boresight, frame=frame, declared_at=site)
 
@@ -444,7 +450,8 @@ class _Build:
         for flap, spec in named(file.parts[written], "flaps").items():
             path = ("parts", written, "flaps", flap)
             hinge = file.number(spec["hinge_x_over_c"], (*path, "hinge_x_over_c"))
-            low, high = file.numbers(spec.get("eta", [0.0, 1.0]), (*path, "eta"))
+            low, high = file.numbers(spec.get("eta", default_of((*path, "eta"), list)),
+                                     (*path, "eta"))
             if copy.reflected:
                 low, high = 1.0 - high, 1.0 - low
             servo = self.servos[self.ref(file, copy, "servos", spec["servo"])]
