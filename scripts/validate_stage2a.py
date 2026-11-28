@@ -10,11 +10,14 @@ Run: `pixi run validate-2a` (all parts) or `pixi run python scripts/validate_sta
   each case the file holds its settings, the identities of its vessel and mesh plan, the version
   of the package and its values.
 - `--record` (with `--items` to run some items only, `--workers` processes): the record items
-  1 to 6 and 8 to 15 in `docs/validation/stage2a.json`. The file keeps the items that the run does
+  1 to 6 and 8 to 19 in `docs/validation/stage2a.json`. The file keeps the items that the run does
   not make (and the part `crosscheck` of `scripts/crosscheck_ptera.py`). The script then makes
   the record page `docs/validation/stage2a.md` from the file. Items 14 (`engines`) and 15
   (`free_wake`) need a CUDA device: their jobs run the reference engine, and then this process
-  runs the GPU engine and the times (`engines_item`, `free_wake_item`).
+  runs the GPU engine and the times (`engines_item`, `free_wake_item`). Items 17
+  (`force_balance_trim`) and 19 (`force_balance_step_time`) run in this process on the GPU after
+  the jobs, item 19 last; make item 19 alone on a quiet machine
+  (`--items force_balance_step_time`).
 - `--page`: make the record page again from the record file, and from the step ratios of the
   20 T meshes that item 13f makes again in the script (`_ratio_text`; the file does not hold them).
 
@@ -577,10 +580,59 @@ bands are `tests/validation/test_free_wake_wing.py` and `test_free_wake_craft.py
   `DeviceEngine.step` with its read of the output; boat surge 6, sway 0.5, heave 0.2 m/s;
   MiniPOC 8 m/s at 2 deg). The budget of design 19.1 is 4 ms; not a pass value."""
 
+TRANSITIONS: tuple[Literal["tripped", "free"], ...] = ("tripped", "free")
+TRIM_CRAFT_NAMES = ("propelled_boat", "minipoc")
+SOLVED_ROWS = (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y)
+SPEED_BACK_GUESS_MS = 5.5
+THRUST_SLOPE_STEP_MS = 0.01
+"""Items 17 and 19: the force balance (design 19.36, "Tests and records" 6 and 11; plan
+2026-11-27-force-balance, task 12). The craft are those of `tests/trim_craft.py`, on the GPU
+engine, at 6 m/s, with the default `hs.Lattice` (free wake on): the propelled boat (the reference
+boat with the cubics of `tests/sim/test_propulsion.py` on its propeller and the tables of
+`tests/data/tables/boat`) and the saved MiniPOC (its open-water records and its tables, the two
+shafts tied).
+
+- Item 17 (`force_balance_trim`): for each craft and each setting of `TRANSITIONS`, the trim of
+  three rows (speed pinned): the pitch, the rake command, the shaft speed, the force along x of
+  each term (the method of `tests/sim/test_trim_force_x.py::_terms`), each propeller, and the
+  speed that the trim finds with the shaft pinned and the surge free (guess
+  `SPEED_BACK_GUESS_MS`). For the MiniPOC also the linear model at its trim with no viscous
+  record and with each setting: the eigenvalues and the thrust slope `dT/du` of the two
+  propellers (a central difference of `propeller_loads` with `THRUST_SLOPE_STEP_MS` on the
+  surge, the shaft speed held).
+- Item 19 (`force_balance_step_time`): a release of the trim with `advance`, the p50 of
+  `STEP_TIME_STEPS` steps, `STEP_TIME_REPEATS` times, after `STEP_TIME_WARM_STEPS` steps: the
+  whole step, the flow step (`Outputs.flow_step_s`) and the host part (the difference of the
+  two p50), with the load average of the machine. The cases of `STEP_TIME_CASES`: the craft of
+  stage 2 (the reference boat with the stand-in thrust; the MiniPOC with no open-water record)
+  and the craft of 19.36 with no viscous record and with the tripped tables. The method is that
+  of the quiet session of design 19.34 ("Results of 19.34"); run the item alone."""
+
+STEP_TIME_CASES: tuple[tuple[str, str | None], ...] = (
+    ("boat", None), ("propelled_boat", None), ("propelled_boat", "tripped"),
+    ("minipoc_stage2", None), ("minipoc", None), ("minipoc", "tripped"))
+STEP_TIME_STEPS = 300
+STEP_TIME_REPEATS = 3
+STEP_TIME_WARM_STEPS = 100
+STEP_TIME_19_34_MS = {"boat": (2.09, 2.18), "minipoc": (4.16, 4.26)}
+"""Item 19: the whole `advance` of design 19.34 at 6 m/s ("Results of 19.34", the quiet session:
+the reference boat and the MiniPOC of stage 2, load average 1.5 to 2.1)."""
+
+MARTINEZ_FILE = ROOT / "tests" / "validation" / "data" / "martinezbarbera2025_deep.json"
+OCANA_FILE = ROOT / "tests" / "validation" / "data" / "ocanablanco2017_drag.json"
+"""Item 18 (`kitefoil_drag`; design 19.36, "Tests and records" 10): the saved kitefoil with its
+tables, captive on the reference engine (`free_wake_m` None, as items 1 to 14), in the water of
+`MARTINEZ_FILE`, for each setting of `TRANSITIONS`: at each row of the tank data, and at the
+speed and incidence of the RANS of `OCANA_FILE`. No band."""
+KITEFOIL_MEAN_CHORD_M = 0.0735
+"""Item 18: the mean chord of the main foil of `martinezbarbera2025` and `ocanablanco2017`
+(Table 1 of each): the chord of the Reynolds numbers of the papers."""
+
 RECORD_ITEMS = ("resolution", "camber", "te_fraction", "first_order", "step_ratio", "flap",
                 "craft", "default_wake", "wake_crossing", "spanwise", "layout", "junction",
-                "junction_wake", "engines", "free_wake", "weber_brebner")
-"""The items of the record, in the order of their numbers (1 to 6, 8 to 16). The cross-check
+                "junction_wake", "engines", "free_wake", "weber_brebner", "force_balance_trim",
+                "kitefoil_drag", "force_balance_step_time")
+"""The items of the record, in the order of their numbers (1 to 6, 8 to 19). The cross-check
 (`crosscheck`, item 7) is written by `scripts/crosscheck_ptera.py`."""
 
 
@@ -2269,6 +2321,310 @@ def free_wake_item(jobs: dict[str, Any]) -> dict[str, Any]:
     return item
 
 
+def _test_module(name: str) -> Any:
+    """Items 17 to 19: the module `name` of `tests/` (`trim_craft`), or of the repository
+    (`vessels.kitefoil.define`): the root and `tests/` go on the path, as in pytest."""
+    import importlib
+
+    for folder in (str(ROOT), str(ROOT / "tests")):
+        if folder not in sys.path:
+            sys.path.insert(0, folder)
+    return importlib.import_module(name)
+
+
+def _force_craft(name: str, transition: str | None) -> Any:
+    """Items 17 and 19: the `Craft` of `tests/trim_craft.py` (GPU engine, 6 m/s pinned):
+    `"boat"` (the reference boat of stage 2), `"propelled_boat"`, `"minipoc"` (open-water
+    records, shafts tied) or `"minipoc_stage2"` (no open-water record), with the tables in the
+    setting `transition` (None: no viscous record)."""
+    craft = _test_module("trim_craft")
+    if name == "boat":
+        return craft.boat_craft()
+    if name == "propelled_boat":
+        return craft.propelled_boat_craft(viscous=transition is not None,
+                                          transition=transition or "tripped")
+    if name == "minipoc":
+        return craft.minipoc_craft(transition=transition)
+    if name == "minipoc_stage2":
+        return craft.minipoc_craft(open_water=False)
+    raise ValueError(f"unknown craft {name!r}")
+
+
+def _setting_key(transition: str | None) -> str:
+    return "none" if transition is None else transition
+
+
+def _shaft_commands(craft: Any) -> list[Any]:
+    """The commands of the shafts of the vessel of `craft`, in the order of its parts."""
+    return [part.command for part in craft.vessel.parts if isinstance(part, hs.Shaft)]
+
+
+def _trim_terms(craft: Any, solved: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Item 17: the force along x (N) of each term at the point of the trim, each by its own
+    path (the method of `tests/sim/test_trim_force_x.py::_terms`): the lattice and the section
+    drag of each part as the mean of `WINDOW` steps of a copy of the settled flow state, the
+    junctions and the pods (`appendage_loads`), the propellers (`propeller_loads`) and the
+    statics (the weight and the buoyancy at the pitch of the trim). Also the load of each
+    propeller."""
+    from hydrosandbox.sim.appendages import appendage_loads, appendages
+    from hydrosandbox.sim.propulsion import propeller_loads
+    from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
+    from hydrosandbox.sim.trim import WINDOW, context_of, flow_state_of
+
+    trim, problem, sim, vessel = solved.trim, solved.problem, craft.sim, craft.vessel
+    record, density, lay = sim.config.viscous, sim.config.density_kgm3, sim.layout
+    if record is None:
+        raise ValueError("the terms of item 17 need a viscous record")
+    context = context_of(problem)
+    state = context.engine.copy_state(flow_state_of(trim))
+    wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
+    lattice, section = [], []
+    for _ in range(WINDOW):
+        out = context.engine.step(state, trim.nu, wired)
+        lattice.append(np.asarray(out.part_wrench, dtype=np.float64)[:, 0])
+        section.append(np.asarray(out.drag.part_wrench, dtype=np.float64)[:, 0])
+    joints = {s: float(trim.angles.get(s, 0.0)) for s in lay.joint_signals}
+    loads = appendage_loads(appendages(vessel, sim.mesh, lay), lay.frames, trim.nu, joints,
+                            record, density)
+    props, _ = propeller_loads(vessel, trim.nu, dict(trim.angles), trim.speeds, density)
+    pitch = trim[hs.flight.pitch]
+    statics = weight_wrench(masses(vessel, trim.angles), 0.0, pitch) + buoyancy_wrench(
+        volumes(vessel, sim.mesh, trim.angles), 0.0, pitch, density)
+    names = list(lay.part_names)
+    return {
+        "lattice": dict(zip(names, np.mean(lattice, axis=0).tolist(), strict=True)),
+        "section": dict(zip(names, np.mean(section, axis=0).tolist(), strict=True)),
+        "junction": float(loads.junction_wrench[:, 0].sum()),
+        "pod": float(loads.pod_wrench[:, 0].sum()),
+        "statics": float(statics[0]),
+        "propeller": float(sum(load.wrench_body[0] for load in props)),
+    }, {load.propeller: {"thrust_n": load.thrust_n, "torque_nm": load.torque_nm,
+                         "power_w": load.power_w, "advance_ratio": load.advance_ratio}
+        for load in props}
+
+
+def _confidence_of(vessel: Any, viscous: hs.Viscous) -> dict[str, Any]:
+    """Items 17 and 18: for each lifting part, over the tables of its sections in the setting of
+    `viscous` (`branch_of`): the range of the smallest confidence of the tool (`confidence_min`)
+    and the flap angles (deg) where it is, the range of the smallest confidence at the flap node
+    nearest 0, and the largest count of cells with a sweep open low and open high (and the count
+    of cells of a table). The numbers of the build notes, by part."""
+    from hydrosandbox.solver.drag_tables import branch_of
+
+    out: dict[str, Any] = {}
+    for part in vessel.lifting_parts():
+        ids = {hs.section_id(section.airfoil) for section in part.sections}
+        tables = [table for table in viscous.tables if table.section in ids]
+        lowest, near_zero, flaps, low, high, cells = [], [], set(), 0, 0, 0
+        for table in tables:
+            branch = branch_of(table, viscous.transition)
+            lowest.append(branch.confidence_min)
+            f, _ = np.unravel_index(int(np.argmin(branch.confidence)), branch.confidence.shape)
+            flaps.add(round(math.degrees(branch.flap0 + int(f) * branch.dflap), 6))
+            zero = int(np.clip(round(-branch.flap0 / branch.dflap), 0, branch.n_flap - 1))
+            near_zero.append(float(branch.confidence[zero].min()))
+            low = max(low, int(branch.open_low.sum()))
+            high = max(high, int(branch.open_high.sum()))
+            cells = max(cells, int(branch.open_high.size))
+        out[part.name] = {"tables": len(tables),
+                          "confidence_min": [min(lowest), max(lowest)],
+                          "flap_deg_of_min": sorted(flaps),
+                          "confidence_flap_zero": [min(near_zero), max(near_zero)],
+                          "open_low_cells": low, "open_high_cells": high, "cells": cells}
+    return out
+
+
+def _thrust_slope(craft: Any, trim: hs.Trim) -> float:
+    """Item 17: `dT/du` (N s/m) of the propellers of `craft` at `trim`: a central difference of
+    the summed thrust of `propeller_loads` with `THRUST_SLOPE_STEP_MS` on the surge, the shaft
+    speeds and the angles held."""
+    from hydrosandbox.sim.propulsion import propeller_loads
+
+    density = craft.sim.config.density_kgm3
+    thrust = []
+    for sign in (1.0, -1.0):
+        nu = np.array(trim.nu, dtype=np.float64)
+        nu[0] += sign * THRUST_SLOPE_STEP_MS
+        props, _ = propeller_loads(craft.vessel, nu, dict(trim.angles), trim.speeds, density)
+        thrust.append(sum(load.thrust_n for load in props))
+    return (thrust[0] - thrust[1]) / (2.0 * THRUST_SLOPE_STEP_MS)
+
+
+def _trim_values(craft: Any, trim: hs.Trim) -> dict[str, Any]:
+    """Items 17 and 19: the solved values of a trim and the identities that made it."""
+    return {"pitch_deg": math.degrees(trim[hs.flight.pitch]),
+            "rake_deg": math.degrees(trim[craft.rake]),
+            "speed_ms": trim[hs.flight.speed],
+            "shaft_revps": {str(h): v for h, v in trim.speeds.items()},
+            "made_by": {key: trim.made_by[key]
+                        for key in ("vessel", "mesh_plan", "config", "engine")}}
+
+
+def _linear_values(craft: Any, trim: hs.Trim) -> dict[str, Any]:
+    """Item 17: the eigenvalues (1/s, sorted, as pairs of the real and the imaginary part) of the
+    linear model of `craft` at `trim`, the thrust slope, `a` of the surge over the surge and the
+    health lines of the model."""
+    model = craft.sim.linear_model(trim)
+    eigenvalues = np.sort_complex(np.asarray(model.eigenvalues, dtype=np.complex128))
+    return {"eigenvalues": [[float(e.real), float(e.imag)] for e in eigenvalues],
+            "thrust_slope_nsm": _thrust_slope(craft, trim),
+            "a_surge_surge": model.a_of(hs.flight.surge, hs.flight.surge),
+            "health": list(model.health)}
+
+
+def _force_trim_case(name: str, transition: str) -> dict[str, Any]:
+    """Item 17: the trim of `name` in the setting `transition` (see `TRANSITIONS`), its terms,
+    the speed back with the shaft pinned, and for the MiniPOC its linear model."""
+    solve = _test_module("trim_craft").solve
+    craft = _force_craft(name, transition)
+    solved = solve(craft)
+    trim = solved.trim
+    terms, props = _trim_terms(craft, solved)
+    drag = -(sum(terms["lattice"].values()) + sum(terms["section"].values())
+             + terms["junction"] + terms["pod"] + terms["statics"])
+    solved_shafts = [c for c in _shaft_commands(craft) if trim.role(c) == "solved"]
+    pins = {h: v for h, v in craft.pins.items() if h is not hs.flight.speed}
+    pins.update({c: trim[c] for c in solved_shafts})
+    back = craft.sim.trim_problem(motion=hs.STRAIGHT, ties=craft.ties).solve(
+        pins, {hs.flight.surge: SPEED_BACK_GUESS_MS})
+    case = {**_trim_values(craft, trim),
+            "rows_left": {str(r): trim.row_left(r) for r in SOLVED_ROWS},
+            "tolerance": {str(r): trim.tolerance_of(r) for r in SOLVED_ROWS},
+            "steps": trim.steps, "solve_s": solved.wall_s,
+            "force_x_n": terms, "drag_n": drag, "propellers": props,
+            "speed_back_ms": back[hs.flight.speed], "speed_back_steps": back.steps,
+            "health": list(trim.health),
+            "confidence": _confidence_of(craft.vessel, craft.sim.config.viscous)}
+    if name == "minipoc":
+        case["linear"] = _linear_values(craft, trim)
+    return case
+
+
+def force_balance_trim_item() -> dict[str, Any]:
+    """Item 17 on the GPU engine, in this process after the jobs (see `TRANSITIONS`)."""
+    item: dict[str, Any] = {name: {} for name in TRIM_CRAFT_NAMES}
+    for name in TRIM_CRAFT_NAMES:
+        for transition in TRANSITIONS:
+            item[name][transition] = _force_trim_case(name, transition)
+            print(f"force_balance_trim/{name}/{transition}: done", flush=True)
+    craft = _force_craft("minipoc", None)
+    trim = _test_module("trim_craft").solve(craft).trim
+    item["minipoc"]["none"] = {**_trim_values(craft, trim),
+                               "linear": _linear_values(craft, trim)}
+    print("force_balance_trim/minipoc/none: done", flush=True)
+    return item
+
+
+def _release_step_time(name: str, transition: str | None) -> dict[str, Any]:
+    """Item 19: the step times of a release of the trim of `name` with `advance` (see
+    `STEP_TIME_CASES`)."""
+    craft = _force_craft(name, transition)
+    trim = _test_module("trim_craft").solve(craft).trim
+    sim = craft.sim
+    state, command, push = sim.state(trim), sim.command(trim), sim.thrust_of(trim)
+    for _ in range(STEP_TIME_WARM_STEPS):
+        sim.advance(state, command, outside=push)
+    load_before = os.getloadavg()
+    whole, flow, lines = [], [], set()
+    for _ in range(STEP_TIME_REPEATS):
+        wall, part = [], []
+        for _ in range(STEP_TIME_STEPS):
+            start = time.perf_counter()
+            out = sim.advance(state, command, outside=push)
+            wall.append(time.perf_counter() - start)
+            part.append(out.flow_step_s)
+            lines.update(out.health)
+        whole.append(float(np.median(wall)) * 1e3)
+        flow.append(float(np.median(part)) * 1e3)
+    return {"whole_ms": whole, "flow_ms": flow,
+            "host_ms": [w - f for w, f in zip(whole, flow, strict=True)],
+            "load_average_before": list(load_before), "load_average_after":
+            list(os.getloadavg()), "free_wake_m": sim.config.model.free_wake_m,
+            "health": sorted(lines), **_trim_values(craft, trim)}
+
+
+def force_balance_step_time_item() -> dict[str, Any]:
+    """Item 19 on the GPU engine, in this process after the jobs and item 17 (see
+    `STEP_TIME_CASES`). A state of the machine: no pass value."""
+    import warp as wp
+
+    item: dict[str, Any] = {"gpu_before": _gpu_state(), "warp": wp.config.version,
+                            "load_average_before": list(os.getloadavg()), "cases": {}}
+    for name, transition in STEP_TIME_CASES:
+        key = f"{name}/{_setting_key(transition)}"
+        item["cases"][key] = _release_step_time(name, transition)
+        print(f"force_balance_step_time/{key}: {item['cases'][key]['whole_ms']}", flush=True)
+    item["gpu_after"] = _gpu_state()
+    item["load_average_after"] = list(os.getloadavg())
+    return item
+
+
+def _kitefoil_case(sim: hs.Simulator, vessel: Any, speed_ms: float, alpha_deg: float,
+                   water: dict[str, Any], area_m2: float, wet_m: float) -> dict[str, Any]:
+    """Item 18: one captive case of the kitefoil at `speed_ms` and the incidence `alpha_deg`
+    (surge `U cos(alpha)`, heave `U sin(alpha)`): the lift and the drag coefficients on
+    `area_m2` (the lift and the drag of `lift_drag`), the drag coefficient of each term, and that
+    of the strips of the mast with their point less than `wet_m` above the body origin."""
+    alpha = math.radians(alpha_deg)
+    motion = np.array([speed_ms * math.cos(alpha), 0.0, speed_ms * math.sin(alpha),
+                       0.0, 0.0, 0.0])
+    result = sim.captive(hs.Captive({hs.flight.surge: float(motion[0]),
+                                     hs.flight.heave: float(motion[2])}))
+    q_area = 0.5 * water["density_kgm3"] * speed_ms**2 * area_m2
+
+    def drag_of(wrench: np.ndarray) -> float:
+        return float(lift_drag(wrench, motion)[1]) / q_area
+
+    lift, _ = lift_drag(result.total_wrench_body, motion)
+    parts = vessel.lifting_parts()
+    mast = result.loads.of(vessel.parts.mast)
+    lay = sim.layout
+    mast_z = lay.strip_point[lay.strip_part == lay.part_names.index("mast"), 2]
+    wet = np.zeros((int(np.sum(mast_z >= -wet_m)), 6))
+    wet[:, :3] = mast.strip_drag_n[mast_z >= -wet_m]
+    notes = set(sim._build_health)
+    return {
+        "cl": float(lift) / q_area,
+        "cd": drag_of(result.total_wrench_body),
+        "cd_induced": sum(drag_of(result.loads.of(p).wrench_body) for p in parts),
+        "cd_section": {p.name: drag_of(result.loads.of(p).viscous_wrench_body) for p in parts},
+        "cd_fuselage": drag_of(result.loads.of(vessel.parts.fuselage).wrench_body),
+        "cd_mast_wet": drag_of(wet.sum(axis=0)),
+        "wet_m": wet_m,
+        "reynolds_mean_chord": speed_ms * KITEFOIL_MEAN_CHORD_M / water["viscosity_m2s"],
+        "health": [line for line in result.health if line not in notes],
+    }
+
+
+def kitefoil_drag(transition: Literal["tripped", "free"]) -> dict[str, Any]:
+    """Item 18: the kitefoil in the setting `transition` at each row of `MARTINEZ_FILE` (the mast
+    cut at the submergence of the tank, `h_c` times the mean chord) and at the case of
+    `OCANA_FILE` (the mast cut at the span of the RANS mast)."""
+    tank, rans = json.loads(MARTINEZ_FILE.read_text()), json.loads(OCANA_FILE.read_text())
+    water = tank["water"]
+    project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
+    vessel, plan = project.vessel, project.plan
+    tables = _test_module("vessels.kitefoil.define").tables()
+    viscous = hs.Viscous(tables, transition=transition, viscosity_m2s=water["viscosity_m2s"])
+    config = hs.Config(dt_s=plan.dt_s, density_kgm3=water["density_kgm3"],
+                       model=hs.Lattice(free_wake_m=FREE_WAKE_M), viscous=viscous)
+    sim = hs.build(vessel, hs.mesh(vessel, plan, import_report=project.import_report), config,
+                   engine="reference")
+    tank_wet_m = tank["submergence_h_over_c"] * tank["mean_chord_m"]
+    return {
+        "tank": [_kitefoil_case(sim, vessel, row["speed_ms"], row["alpha_deg"], water,
+                                tank["reference_area_m2"], tank_wet_m) for row in tank["rows"]],
+        "rans": _kitefoil_case(sim, vessel, rans["speed_ms"], rans["alpha_deg"], water,
+                               rans["reference_area_m2"], rans["mast_span_m"]),
+        "build_notes": list(sim._build_health),
+        "confidence": _confidence_of(vessel, viscous),
+        "made_by_config": hs.identity(hs.to_document(config)),
+        "mast_span_m": abs(vessel.parts.mast.sections[0].le_m[2]
+                           - vessel.parts.mast.sections[-1].le_m[2]),
+        "vessel": vessel.id,
+    }
+
+
 type Job = tuple[tuple[str, ...], Callable[..., Any], tuple[Any, ...]]
 
 
@@ -2358,6 +2714,9 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
         # The lone wing only; `run_record` makes the rest of the item (`free_wake_item`).
         jobs += [(("free_wake", "wing", str(n)), free_wake_wing, (n,))
                  for n in FREE_WING_CHORDWISE]
+    if "kitefoil_drag" in items:
+        jobs += [(("kitefoil_drag", transition), kitefoil_drag, (transition,))
+                 for transition in TRANSITIONS]
     # The longest cases first (the finest 3-D unsteady runs), so that the pool ends sooner.
     jobs.sort(key=lambda job: -_cost(job))
     return jobs
@@ -2434,6 +2793,13 @@ def record_settings() -> dict[str, Any]:
         "junction_wake_length_m": JUNCTION_WAKE_LENGTH_M,
         "junction_wake_duration_s": JUNCTION_WAKE_DURATION_S,
         "junction_wake_band_n": JUNCTION_WAKE_BAND_N,
+        "transitions": list(TRANSITIONS), "trim_craft": list(TRIM_CRAFT_NAMES),
+        "speed_back_guess_ms": SPEED_BACK_GUESS_MS,
+        "thrust_slope_step_ms": THRUST_SLOPE_STEP_MS,
+        "step_time_cases": [[name, _setting_key(t)] for name, t in STEP_TIME_CASES],
+        "step_time_steps": STEP_TIME_STEPS, "step_time_repeats": STEP_TIME_REPEATS,
+        "step_time_warm_steps": STEP_TIME_WARM_STEPS,
+        "kitefoil_mean_chord_m": KITEFOIL_MEAN_CHORD_M,
     }
 
 
@@ -2483,6 +2849,18 @@ def run_record(items: Sequence[str], workers: int) -> list[str]:
             print(f"free_wake/warp: FAILED: {type(error).__name__}: {error}", flush=True)
             traceback.print_exception(error)
             del made["free_wake"]
+    for item, make in (("force_balance_trim", force_balance_trim_item),
+                       ("force_balance_step_time", force_balance_step_time_item)):
+        # Items 17 and 19 on the GPU, in this process, after the jobs; the step times last.
+        if item not in made:
+            continue
+        try:
+            made[item] = make()
+        except Exception as error:  # noqa: BLE001 - each failed case is named at the end
+            failed.append(f"{item}/warp")
+            print(f"{item}/warp: FAILED: {type(error).__name__}: {error}", flush=True)
+            traceback.print_exception(error)
+            del made[item]
     for values in made.get("craft", {}).values():
         values["step_time_conditions"] = {
             "workers": workers, "items_of_the_run": list(items),
@@ -4563,28 +4941,417 @@ def _weber_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
+def _sum_x(terms: dict[str, Any], name: str) -> float:
+    """Item 17: the force along x of the term `name` (summed over the parts for the lattice and
+    the section drag)."""
+    value = terms[name]
+    return float(sum(value.values())) if isinstance(value, dict) else float(value)
+
+
+def _one_shaft(case: dict[str, Any]) -> float:
+    """Item 17: the shaft speed of a trim (the two shafts of the MiniPOC are tied)."""
+    return float(next(iter(case["shaft_revps"].values())))
+
+
+def _slow_pair(model: dict[str, Any]) -> str:
+    """Item 17: the two smallest of the real parts below 5 1/s of a model (the third is the roll
+    pole)."""
+    return _eigen_text(sorted(p for p in model["eigenvalues"] if abs(p[0]) < 5.0)[:2])
+
+
+def _eigen_text(pairs: list[list[float]]) -> str:
+    return ", ".join(f"{re:+.3f}" if im == 0.0 else f"{re:+.3f} {im:+.3f}i" for re, im in pairs)
+
+
+def _other_lines(lines: list[str]) -> list[str]:
+    """Items 17 to 19: the health lines that are not build notes of the tables."""
+    return [line for line in lines if not line.startswith("viscous: part")]
+
+
+def _trim_rows(item: dict[str, Any], craft: str) -> list[list[str]]:
+    """Item 17: the rows of the table of the trims of `craft` (tripped, free, ratio)."""
+    cases = [item[craft][t] for t in TRANSITIONS]
+    terms = [case["force_x_n"] for case in cases]
+
+    def row(label: str, values: list[float], digits: int = 2, ratio: bool = False) -> list[str]:
+        cells = [_fixed(v, digits) for v in values]
+        return [label, *cells, f"{values[0] / values[1]:.3f}" if ratio else "-"]
+
+    names = list(cases[0]["propellers"])
+    rows = [
+        row("Pitch (deg)", [c["pitch_deg"] for c in cases], 4),
+        row("Rake command (deg)", [c["rake_deg"] for c in cases], 4),
+        row("Shaft speed (rev/s)", [_one_shaft(c) for c in cases], 2, True),
+        row("Thrust of the propellers (N)", [t["propeller"] for t in terms], 2, True),
+        row("Lattice, minus its force along x (N)", [-_sum_x(t, "lattice") for t in terms]),
+        row("Section drag (N)", [-_sum_x(t, "section") for t in terms], 2, True),
+        row("Junction drag (N)", [-t["junction"] for t in terms]),
+        row("Pod drag (N)", [-t["pod"] for t in terms]),
+        row("Weight and buoyancy, minus their force along x (N)", [-t["statics"] for t in terms]),
+        row("Thrust minus the drag terms (N)",
+            [t["propeller"] - c["drag_n"] for t, c in zip(terms, cases, strict=True)], 5),
+        row("Tolerance of the row `force_x` (N)",
+            [c["tolerance"]["force_x"] for c in cases], 5),
+    ]
+    for name in names:
+        rows += [row(f"`{name}`: advance ratio J", [c["propellers"][name]["advance_ratio"]
+                                                   for c in cases], 4),
+                 row(f"`{name}`: shaft power (W)", [c["propellers"][name]["power_w"]
+                                                   for c in cases], 1, True)]
+    rows.append(row("Speed with the shaft pinned and the surge free (m/s)",
+                    [c["speed_back_ms"] for c in cases], 6))
+    return rows
+
+
+def _section_rows(item: dict[str, Any], craft: str) -> list[list[str]]:
+    """Item 17: the section drag of each part of `craft` (N), tripped, free and their ratio."""
+    tripped, free = (item[craft][t]["force_x_n"]["section"] for t in TRANSITIONS)
+    return [[f"`{part}`", f"{-tripped[part]:.2f}", f"{-free[part]:.2f}",
+             f"{tripped[part] / free[part]:.3f}"] for part in tripped if free[part] != 0.0]
+
+
+def _force_balance_trim_section(record: dict[str, Any]) -> list[str]:
+    item = record["force_balance_trim"]
+    out = [
+        "## 17. The force balance: the trims with the drag and the thrust",
+        "",
+        ("What is recorded: the trim of three rows (design 19.36, test 6) of the propelled boat "
+         "and of the MiniPOC at 6 m/s, with the tripped and with the free tables: the solved "
+         "values, the force along x of each term at the point of the trim, the load of each "
+         "propeller, and the speed that the trim finds with the shaft pinned at its value and "
+         "the surge free (guess 5.5 m/s). Then the linear model of the MiniPOC. This is a "
+         "record. The bands of test 6 are in `tests/sim/test_trim_force_x.py`; its pins are the "
+         "same values."),
+        "",
+        ("Conditions. The craft of `tests/trim_craft.py` on the GPU engine (fp32), the defaults "
+         "of `hs.Lattice` (the free wake is on), density 1025 kg/m^3, viscosity 1.189e-6 m^2/s. "
+         "The propelled boat is the reference boat with the cubics of "
+         "`tests/sim/test_propulsion.py` on its propeller and the tables of "
+         "`tests/data/tables/boat`; the unknowns are the pitch, the rake command and the shaft "
+         "command (the flaps and the yaw at 0). The MiniPOC is the saved project with the "
+         "open-water records of its two propellers and its tables; the two shafts are tied; the "
+         "unknowns are the pitch, the rake command and the shaft command. The force of each "
+         "term is along body x: the lattice term has the lift turned by the pitch, and the "
+         "weight and the buoyancy have a part along x at the pitch of the trim."),
+        "",
+    ]
+    for craft, label in (("propelled_boat", "The propelled boat"), ("minipoc", "The MiniPOC")):
+        sections = _section_rows(item, craft)
+        cases = [item[craft][t] for t in TRANSITIONS]
+        lines = sum(len(_other_lines(c["health"])) for c in cases)
+        out += [f"{label} at 6 m/s.", "",
+                *_table(("Quantity", "tripped", "free", "tripped over free"),
+                        _trim_rows(item, craft)), "",
+                "Section drag of each part (N):", "",
+                *_table(("Part", "tripped", "free", "tripped over free"), sections), "",
+                (f"Health of the two trims: the build notes of the tables only ({lines} other "
+                 "lines). The notes of the confidence are in item 18 and in the design."), ""]
+    linear = item["minipoc"]
+    rows = []
+    for key in ("none", *TRANSITIONS):
+        case = linear[key]
+        model = case["linear"]
+        slow = [pair for pair in model["eigenvalues"] if abs(pair[0]) < 5.0]
+        rows.append([key, f"{case['pitch_deg']:.4f}", f"{_one_shaft(case):.2f}",
+                     f"{model['thrust_slope_nsm']:.2f}", f"{model['a_surge_surge']:.4f}",
+                     _eigen_text(slow), _eigen_text([p for p in model["eigenvalues"]
+                                                     if abs(p[0]) >= 5.0])])
+    none, tripped, free = (linear[key]["linear"] for key in ("none", *TRANSITIONS))
+    out += [
+        ("The linear model of the MiniPOC at its trim at 6 m/s (`sim.linear_model`, GPU engine; "
+         "the setting \"none\" has no viscous record). `dT/du` is the slope of the thrust of the "
+         "two propellers with the surge at the trim, the shaft speeds held (a central difference "
+         "of `propeller_loads` with 0.01 m/s). `a(u, u)` is the entry of `a` of the surge over "
+         "the surge. The eigenvalues are in 1/s."),
+        "",
+        *_table(("Setting", "Pitch (deg)", "Shaft (rev/s)", "dT/du (N s/m)", "a(u, u) (1/s)",
+                 "Slow poles", "Fast poles"), rows),
+        "",
+        ("Reading (measured, no band). With the drag the two real slow poles of the MiniPOC move "
+         f"apart: {_slow_pair(none)} with no viscous record, {_slow_pair(tripped)} tripped and "
+         f"{_slow_pair(free)} free; the pole of the roll stays near +0.67 (the largest slow "
+         "pole of each row). The free MiniPOC has two unstable poles in each "
+         "setting. The thrust slope is steeper at the higher shaft speed of a trim with drag. "
+         "The cause of the move of the poles with the drag is not measured. With no viscous "
+         "record, task 11 of the plan 2026-11-27-force-balance measured the cause of the two "
+         "real poles (a probe outside the repository): the thrust falls with the surge and acts "
+         "0.425 m below the body origin; with only the row `force_x` of these slopes the pair "
+         "stays a damped pair."),
+        "",
+    ]
+    return out
+
+
+def _kitefoil_rows(item: dict[str, Any], tank: dict[str, Any]) -> list[list[str]]:
+    """Item 18: the coefficients of each row of the tank against ours (free, tripped)."""
+    rows = []
+    for k, row in enumerate(tank["rows"]):
+        free, tripped = item["free"]["tank"][k], item["tripped"]["tank"][k]
+        cut = [case["cd"] - case["cd_section"]["mast"] + case["cd_mast_wet"]
+               for case in (free, tripped)]
+        rows.append([f"{row['alpha_deg']:g}", f"{row['speed_ms']:g}",
+                     f"{row['cl']:.4f} +- {row['u_cl']:.4f}", f"{free['cl']:.4f}",
+                     f"{row['cd']:.4f} +- {row['u_cd']:.4f}", f"{free['cd']:.4f}",
+                     f"{tripped['cd']:.4f}", f"{cut[0]:.4f}", f"{cut[1]:.4f}",
+                     f"{cut[0] / row['cd']:.2f} to {cut[1] / row['cd']:.2f}"])
+    return rows
+
+
+def _kitefoil_term_rows(item: dict[str, Any], tank: dict[str, Any], setting: str
+                        ) -> list[list[str]]:
+    """Item 18: the drag coefficient of each term of each row of the tank, in `setting`."""
+    rows = []
+    for k, row in enumerate(tank["rows"]):
+        case = item[setting]["tank"][k]
+        section = case["cd_section"]
+        rows.append([f"{row['alpha_deg']:g}", f"{row['speed_ms']:g}",
+                     f"{case['cd_induced']:.5f}", f"{section['front_wing']:.5f}",
+                     f"{section['stabiliser']:.5f}", f"{section['mast']:.5f}",
+                     f"{case['cd_mast_wet']:.5f}", f"{case['cd_fuselage']:.5f}",
+                     f"{case['reynolds_mean_chord']:.3g}"])
+    return rows
+
+
+def _range_text(pair: list[float], digits: int = 3) -> str:
+    low, high = pair
+    return f"{low:.{digits}g}" if f"{low:.{digits}g}" == f"{high:.{digits}g}" else (
+        f"{low:.{digits}g} to {high:.{digits}g}")
+
+
+def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
+    item = record["kitefoil_drag"]
+    tank, rans = json.loads(MARTINEZ_FILE.read_text()), json.loads(OCANA_FILE.read_text())
+    water = tank["water"]
+    wet_m = tank["submergence_h_over_c"] * tank["mean_chord_m"]
+    free, tripped = item["free"]["rans"], item["tripped"]["rans"]
+    rans_rows = [
+        ["Total drag", f"{rans['cd_total']:.5f}", f"{free['cd']:.5f}",
+         f"{tripped['cd']:.5f}", "ours: the mast over its full span"],
+        ["Total drag, the mast cut at 0.200 m", f"{rans['cd_total']:.5f}",
+         *[f"{c['cd'] - c['cd_section']['mast'] + c['cd_mast_wet']:.5f}"
+           for c in (free, tripped)], ("ours: the mast strips less than 0.200 m above the "
+         "body origin")],
+        ["Pressure (RANS) and induced (ours)", f"{rans['cd_pressure']:.5f}",
+         f"{free['cd_induced']:.5f}", f"{tripped['cd_induced']:.5f}",
+         "the RANS pressure drag has the induced drag and the form drag"],
+        ["Potential (Apame) and induced (ours)", f"{rans['cd_potential']:.5f}",
+         f"{free['cd_induced']:.5f}", f"{tripped['cd_induced']:.5f}", "the same kind of drag"],
+        ["Friction (RANS); section and fuselage, mast cut (ours)",
+         f"{rans['cd_friction']:.5f} +- {rans['cd_friction_scatter']:.5f}",
+         *[f"{c['cd'] - c['cd_induced'] - c['cd_section']['mast'] + c['cd_mast_wet']:.5f}"
+           for c in (free, tripped)], "ours has the form drag of the sections in it"],
+        ["Reynolds number on 0.0735 m", f"{rans['reynolds']:.3g}",
+         f"{free['reynolds_mean_chord']:.3g}", f"{tripped['reynolds_mean_chord']:.3g}",
+         "the RANS does not state its fluid"],
+    ]
+    confidence = {s: item[s]["confidence"] for s in TRANSITIONS}
+    order = ("free", "tripped")
+    conf_rows = [[f"`{part}`", str(confidence["free"][part]["tables"]),
+                  *[_range_text(confidence[s][part]["confidence_min"]) for s in order],
+                  ", ".join(f"{f:g}" for f in confidence["tripped"][part]["flap_deg_of_min"]),
+                  *[_range_text(confidence[s][part]["confidence_flap_zero"]) for s in order],
+                  (f"{confidence['tripped'][part]['open_high_cells']} of "
+                  f"{confidence['tripped'][part]['cells']}")]
+                 for part in confidence["free"]]
+    stall = [f"{s} at {row['alpha_deg']:g} deg and {row['speed_ms']:g} m/s: "
+             f"{line.split(';')[0]}" for s in TRANSITIONS
+             for row, case in zip(tank["rows"], item[s]["tank"], strict=True)
+             for line in case["health"]]
+    cut_rans = [(c["cd"] - c["cd_section"]["mast"] + c["cd_mast_wet"]) / rans["cd_total"]
+                for c in (free, tripped)]
+    return [
+        "## 18. The kitefoil against the towing tank and the RANS",
+        "",
+        ("What is compared: the lift and the drag coefficients of the kitefoil with its tables, "
+         "free and tripped, against the deep rows of the tank data of `martinezbarbera2025` "
+         "(Tables B1 to B3 at `h_c` 9.5: the whole assembly, 3.5 and 4 m/s, -5 to 10 deg), and "
+         "the drag at 10 m/s and 0 deg against the RANS of `ocanablanco2017` (design 19.36, "
+         "record 10). This is a comparison with no band, no pass or fail. The data are typed in "
+         "`tests/validation/data/martinezbarbera2025_deep.json` and "
+         "`tests/validation/data/ocanablanco2017_drag.json` with their source lines."),
+        "",
+        ("Our model. The saved kitefoil (`vessels/kitefoil/project`), captive on the reference "
+         "engine (`free_wake_m=None`), the elevator at 0, its tables (`vessels/kitefoil/project/"
+         "tables`, made up to 10 m/s), in the water of the tank file: density "
+         f"{water['density_kgm3']:g} kg/m^3 and viscosity {water['viscosity_m2s']:g} m^2/s "
+         "(fresh water at 20 deg C, `ittc2024`; the paper states neither, see the file). The "
+         "incidence is the angle between the body x axis and the flow (surge `U cos(alpha)`, "
+         "heave `U sin(alpha)`): we take the x axis of the device of the paper as our body x "
+         "axis (not checked). The coefficients are on the area of the main foil, "
+         f"{tank['reference_area_m2']:g} m^2. The 10 m/s case is in the same water (Reynolds "
+         "number 7.3e5 on the mean chord, the value that `martinezbarbera2025` gives at 10 m/s)."),
+        "",
+        "Limits of the comparison:",
+        "",
+        "- The lift is that of the lattice (no viscous correction of the lift).",
+        (f"- The mast is wet over its full span here ({item['free']['mast_span_m']:.3f} m in "
+         "the model; 0.889 m in Table 1 of the paper). In the tank only about "
+         f"{wet_m:.3f} m of it is wet (`h_c` 9.5 times 0.0735 m); the RANS has a mast of "
+         "0.200 m. The columns \"mast cut\" take the section drag of the mast strips with their "
+         "point less than that height above the body origin (a cut at the strip point, at the "
+         "body axes). The cut does not model the free surface."),
+        ("- The kitefoil has no junction term: its mast does not meet the wing in the mesh (the "
+         "leading edge of the mast is 24.7 mm aft of the trailing edge of the wing)."),
+        ("- The Reynolds number of the tank (2.6e5 to 2.9e5 on the mean chord) is in the "
+         "laminar-turbulent transition regime; the paper gives the same warning, and the tests "
+         "have no turbulence stimulator."),
+        ("- The confidence of NeuralFoil is low for the kitefoil tables (table below): the "
+         "section drag of this record is not reliable where the confidence is low."),
+        "",
+        ("Lift and drag coefficients. The last column is the cut drag of ours over the drag of "
+         "the tank (free to tripped)."),
+        "",
+        *_table(("alpha (deg)", "U (m/s)", "CL tank", "CL ours", "CD tank", "CD free",
+                 "CD tripped", "CD free, mast cut", "CD tripped, mast cut", "cut over tank"),
+                _kitefoil_rows(item, tank)),
+        "",
+        *[line for setting in TRANSITIONS for line in (
+            (f"Drag coefficient of each term, {setting} (the column \"mast below\" is the part of "
+            f"the mast drag of the strips less than {wet_m:.3f} m above the body origin):"),
+            "",
+            *_table(("alpha (deg)", "U (m/s)", "induced", "front wing", "stabiliser", "mast",
+                     "mast below", "fuselage", "Re"), _kitefoil_term_rows(item, tank, setting)),
+            "")],
+        "Against the RANS at 10 m/s and 0 deg (the values of the RANS are read from Fig. 14):",
+        "",
+        *_table(("Quantity", "RANS", "ours free", "ours tripped", "Note"), rans_rows),
+        "",
+        ("NeuralFoil confidence of the kitefoil tables (the build notes; the smallest value of "
+         "each table over its branch, the range over the tables of a part; the flap angle of the "
+         "smallest value; the value at the flap node nearest 0; the cells of a tripped table "
+         "with a sweep that does not reach the stall at the high end):"),
+        "",
+        *_table(("Part", "Tables", "Smallest, free", "Smallest, tripped",
+                 "At flap (deg), tripped",
+                 "Flap 0, free", "Flap 0, tripped", "Open high, tripped"), conf_rows),
+        "",
+        "Health lines of the cases other than the build notes (the stall line):",
+        "",
+        *([f"- {line}." for line in stall] or ["- none."]),
+        "",
+        ("Reading (measured, no band). The lift coefficient of the lattice is "
+         f"{_kitefoil_cl_text(item, tank)} from the tank. The cut drag of ours is "
+         f"{_kitefoil_cd_text(item, tank)} of the tank drag. Against the RANS the drag with "
+         f"the mast cut at 0.200 m is {cut_rans[0]:.2f} (free) and {cut_rans[1]:.2f} "
+         "(tripped) of the RANS total. The causes of the differences are not examined."),
+        "",
+    ]
+
+
+def _kitefoil_cl_text(item: dict[str, Any], tank: dict[str, Any]) -> str:
+    differences = [item["free"]["tank"][k]["cl"] - row["cl"] for k, row in enumerate(tank["rows"])]
+    return f"{min(differences):+.3f} to {max(differences):+.3f}"
+
+
+def _kitefoil_cd_text(item: dict[str, Any], tank: dict[str, Any]) -> str:
+    ratios = {s: [(c["cd"] - c["cd_section"]["mast"] + c["cd_mast_wet"]) / row["cd"]
+                  for c, row in zip(item[s]["tank"], tank["rows"], strict=True)]
+              for s in TRANSITIONS}
+    return (f"{min(ratios['free']):.2f} to {max(ratios['free']):.2f} (free) and "
+            f"{min(ratios['tripped']):.2f} to {max(ratios['tripped']):.2f} (tripped)")
+
+
+def _step_rows(item: dict[str, Any]) -> list[list[str]]:
+    labels = {"boat/none": "Reference boat, stand-in thrust (stage 2)",
+              "propelled_boat/none": "Propelled boat, no viscous record",
+              "propelled_boat/tripped": "Propelled boat, tripped tables",
+              "minipoc_stage2/none": "MiniPOC, no open-water record (stage 2)",
+              "minipoc/none": "MiniPOC, open-water records, no viscous record",
+              "minipoc/tripped": "MiniPOC, open-water records, tripped tables"}
+
+    def three(values: list[float]) -> str:
+        return " / ".join(f"{v:.3f}" for v in values)
+
+    return [[labels[key], three(case["whole_ms"]), three(case["flow_ms"]),
+             three(case["host_ms"]),
+             f"{case['load_average_before'][0]:.2f} to {case['load_average_after'][0]:.2f}"]
+            for key, case in ((f"{n}/{_setting_key(t)}", item["cases"][f"{n}/{_setting_key(t)}"])
+                              for n, t in STEP_TIME_CASES)]
+
+
+def _spread(case: dict[str, Any]) -> str:
+    """Item 19: the smallest and the largest of the three whole step times of a case (ms)."""
+    return f"{min(case['whole_ms']):.3f} to {max(case['whole_ms']):.3f}"
+
+
+def _step_cost(item: dict[str, Any], new: str, old: str) -> str:
+    cases = item["cases"]
+    whole, flow, host = (float(np.median(cases[new][f])) - float(np.median(cases[old][f]))
+                         for f in ("whole_ms", "flow_ms", "host_ms"))
+    return f"{whole:+.3f} ms (flow step {flow:+.3f} ms, host part {host:+.3f} ms)"
+
+
+def _force_balance_step_time_section(record: dict[str, Any]) -> list[str]:
+    item = record["force_balance_step_time"]
+    cases = item["cases"]
+    lines = sorted({line for case in cases.values() for line in _other_lines(case["health"])})
+    boat_low, boat_high = STEP_TIME_19_34_MS["boat"]
+    poc_low, poc_high = STEP_TIME_19_34_MS["minipoc"]
+    return [
+        "## 19. The step time with the terms of design 19.36",
+        "",
+        ("What is recorded: the wall time of one `advance` in a release of the trim (design "
+         "19.36, record 11). For each case: the trim at 6 m/s, `sim.state(trim)` and "
+         "`sim.command(trim)` (and the stand-in thrust `sim.thrust_of(trim)` of a craft with two "
+         f"rows), {STEP_TIME_WARM_STEPS} steps, then the p50 of {STEP_TIME_STEPS} steps, "
+         f"{STEP_TIME_REPEATS} times: the whole `advance`, the flow step "
+         "(`Outputs.flow_step_s`, with the read of its output) and the host part (the whole p50 "
+         "minus the flow p50). The method of the quiet session of design 19.34. A state of the "
+         "machine: no pass value."),
+        "",
+        (f"Conditions. One session, {item['warp']} Warp, the GPU of the machine (an RTX 5060 Ti; "
+         f"before: {item['gpu_before']}; after: {item['gpu_after']}). Each craft at 6 m/s from "
+         "its settled trim state, the free wake on (`free_wake_m` 0, the default of "
+         "`hs.Lattice`), the craft of `tests/trim_craft.py` (item 17). The 1-minute load "
+         f"average of the machine: {item['load_average_before'][0]:.2f} at the start, "
+         f"{item['load_average_after'][0]:.2f} at the end; the load of each case is in the "
+         "table and has the process of the run in it."),
+        "",
+        *_table(("Craft, 6 m/s", "Whole `advance` (ms)", "Flow step (ms)", "Host part (ms)",
+                 "Load average, 1 min"), _step_rows(item)),
+        "",
+        (f"Health lines of the timed steps other than the build notes: {len(lines)}."),
+        "",
+        ("Reading (measured). The craft of stage 2 take the time of design 19.34 in this session: "
+         f"the boat {_spread(cases['boat/none'])} ms (19.34: {boat_low} to {boat_high} ms), the "
+         f"MiniPOC {_spread(cases['minipoc_stage2/none'])} ms "
+         f"(19.34: {poc_low} to {poc_high} ms). The difference of the medians of the three "
+         "values, against the craft of stage 2 in this session: the propelled boat with the "
+         f"tripped tables {_step_cost(item, 'propelled_boat/tripped', 'boat/none')}; the "
+         f"MiniPOC with its records and the tripped tables "
+         f"{_step_cost(item, 'minipoc/tripped', 'minipoc_stage2/none')}, of which the "
+         "open-water records alone (no viscous record) "
+         f"{_step_cost(item, 'minipoc/none', 'minipoc_stage2/none')}. The whole step of the "
+         f"MiniPOC with all terms is {_spread(cases['minipoc/tripped'])} ms: above the 4 ms "
+         "of a step at 250 Hz. The cost is in the host part; its parts were not measured."),
+        "",
+    ]
+
+
 def page(record: dict[str, Any]) -> str:
     """The record page (Markdown) of the record file."""
     lines = [
         "# Record of stage 2a",
         "",
         ("Made from `docs/validation/stage2a.json` by `scripts/validate_stage2a.py` (`pixi run "
-        "validate-2a`, items 1 to 6 and 8 to 16; `pixi run -e crosscheck crosscheck-ptera`, "
+        "validate-2a`, items 1 to 6 and 8 to 19; `pixi run -e crosscheck crosscheck-ptera`, "
         "item 7). Do not edit this file; `tests/validation/test_record_page.py` checks that it "
         "is current."),
         "",
         ("Fields of the record file that measure the machine, not the solver: `step_time_s` "
         "and `step_time_conditions` of item 6 (a wall time, the worker count and the load "
         "average at the start of the run), `timing` of items 14 and 15 (the times on the GPU "
-        "and the state of the GPU), and `seconds` of the wing of item 15 (the time of a march). "
-        "A second run gives other values for these fields."),
+        "and the state of the GPU), `seconds` of the wing of item 15 (the time of a march), "
+        "`solve_s` of item 17 (the time of a trim) and item 19 (the step times, the load "
+        "average and the state of the GPU). A second run gives other values for these fields."),
         "",
         ("Values declared, no band (design 19.2 and 19.7, \"Records with no band\"). "
         f"hydrosandbox {record.get('version', '?')}. Unless a section says otherwise: 6 m/s, "
         "chord 0.1 m, density 1025 kg/m^3, `te_fraction` 0.2 and `wake_core` 1 (the defaults of "
         "`hs.Lattice`). Items 1 to 14 are made with `free_wake_m=None` (no wake node moves, the "
         "wake of design 19.25), not with the default of `hs.Lattice` (0, the free wake of "
-        "design 19.31); item 15 compares the two."),
+        "design 19.31); item 15 compares the two. Items 17 and 19 (design 19.36) use the default "
+        "(the free wake is on); item 18 uses None."),
         "",
     ]
     for item, section in (("resolution", _resolution_section), ("camber", _camber_section),
@@ -4600,7 +5367,10 @@ def page(record: dict[str, Any]) -> str:
                           ("junction_wake", _junction_wake_section),
                           ("engines", _engines_section),
                           ("free_wake", _free_wake_section),
-                          ("weber_brebner", _weber_section)):
+                          ("weber_brebner", _weber_section),
+                          ("force_balance_trim", _force_balance_trim_section),
+                          ("kitefoil_drag", _kitefoil_drag_section),
+                          ("force_balance_step_time", _force_balance_step_time_section)):
         if item in record:
             lines += section(record)
     if "resolution" in record and "camber" in record and "flap" in record:

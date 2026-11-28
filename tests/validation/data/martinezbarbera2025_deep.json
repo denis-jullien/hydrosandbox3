@@ -1,0 +1,36 @@
+{
+  "source": {
+    "paper": "martinezbarbera2025: the kitefoil of Polymer-Technology SL in the towing tank of CEHINAV ETSIN-UPM (100 m x 3.8 m x 2.2 m). Corpus file corpus/hydrodynamics/hydrofoil/martinezbarbera2025/martinezbarbera2025.md of marine-alexandria (commit d9c4e402).",
+    "rows": "Tables B1 to B3 (Appendix B), the rows at h_c = 9.5: corpus lines 528, 529, 536, 537, 544, 545, 556, 557, 564, 565, 574, 575, 591, 592 and 604. Each value was compared with its line.",
+    "reference": "Table 1 (corpus lines 114 to 120): main foil planform surface S 0.0590 m2, mean chord c 0.0735 m. The coefficients are C_i = F_i / (1/2 rho u^2 S) (eq. 3, line 226), the forces in the water frame (line 202).",
+    "uncertainty": "u_cl and u_cd are the columns U(C_l) and U(C_d) of the tables: the uncertainty of each coefficient (Appendix B, eq. B1, ITTC 2014 and 2017 procedures). n is the column N: the number of repeated tests (1: no repetition)."
+  },
+  "reference_area_m2": 0.0590,
+  "mean_chord_m": 0.0735,
+  "submergence_h_over_c": 9.5,
+  "water": {
+    "kind": "fresh water (a towing tank)",
+    "density_kgm3": 1000.0,
+    "density_note": "Not stated in the paper. 1000 kg/m3 is taken (a call of the plan 2026-11-27-force-balance). ittc2024 Table 1 gives 998.2072 kg/m3 at 20 deg C. The coefficients do not depend on the density: each force term of the model is linear in it.",
+    "viscosity_m2s": 1.0034e-06,
+    "viscosity_note": "Not stated in the paper, and the temperature of the water is not stated. Taken: fresh water at 20 deg C, 1.0034e-6 m2/s (ittc2024 Table 1, corpus line 199). The temperature is chosen from the Reynolds numbers that the paper states on the mean chord: 2.9e5 at 4 m/s (line 254) gives 1.01e-6 m2/s, and 7.3e5 at 10 m/s (line 254) gives 1.007e-6 m2/s. At 15 deg C (1.1386e-6 m2/s) the Reynolds number at 4 m/s would be 2.6e5."
+  },
+  "note": "The force is that of the whole assembly: the main wing, the rear wing, the mast and the fuselage (Table 1; line 305). The Reynolds number on the mean chord is 2.5e5 to 2.9e5 at 3.5 to 4 m/s (line 254: 2.9e5 at 4 m/s), in the laminar-turbulent transition regime (line 295). The tests have no turbulence stimulator (line 258). At h_c = 9.5 the submergence of the origin (the mast axis at the fuselage) is 9.5 x 0.0735 = 0.698 m: the mast is wet over that length, not over its full span of 0.889 m (Table 1). The authors name hydroelastic effects and the blockage of the tank walls as other causes of their high lift (line 295).",
+  "rows": [
+    {"alpha_deg": -5.0, "speed_ms": 3.5, "n": 2, "cl": -0.1145, "u_cl": 0.0057, "cd": 0.0465, "u_cd": 0.0020, "line": 528},
+    {"alpha_deg": -5.0, "speed_ms": 4.0, "n": 2, "cl": -0.1126, "u_cl": 0.0046, "cd": 0.0446, "u_cd": 0.0016, "line": 529},
+    {"alpha_deg": -2.5, "speed_ms": 3.5, "n": 1, "cl": 0.1206, "u_cl": 0.0058, "cd": 0.0481, "u_cd": 0.0020, "line": 536},
+    {"alpha_deg": -2.5, "speed_ms": 4.0, "n": 1, "cl": 0.1221, "u_cl": 0.0047, "cd": 0.0462, "u_cd": 0.0016, "line": 537},
+    {"alpha_deg": -1.25, "speed_ms": 3.5, "n": 1, "cl": 0.2415, "u_cl": 0.0074, "cd": 0.0518, "u_cd": 0.0020, "line": 544},
+    {"alpha_deg": -1.25, "speed_ms": 4.0, "n": 1, "cl": 0.2407, "u_cl": 0.0066, "cd": 0.0500, "u_cd": 0.0017, "line": 545},
+    {"alpha_deg": 0.0, "speed_ms": 4.0, "n": 5, "cl": 0.3708, "u_cl": 0.0091, "cd": 0.0660, "u_cd": 0.0020, "line": 556},
+    {"alpha_deg": 0.0, "speed_ms": 3.5, "n": 3, "cl": 0.3643, "u_cl": 0.0096, "cd": 0.0649, "u_cd": 0.0023, "line": 557},
+    {"alpha_deg": 1.25, "speed_ms": 3.5, "n": 1, "cl": 0.4793, "u_cl": 0.0117, "cd": 0.0702, "u_cd": 0.0023, "line": 564},
+    {"alpha_deg": 1.25, "speed_ms": 4.0, "n": 1, "cl": 0.4791, "u_cl": 0.0113, "cd": 0.0677, "u_cd": 0.0020, "line": 565},
+    {"alpha_deg": 2.5, "speed_ms": 3.5, "n": 1, "cl": 0.5927, "u_cl": 0.0140, "cd": 0.0818, "u_cd": 0.0025, "line": 574},
+    {"alpha_deg": 2.5, "speed_ms": 4.0, "n": 1, "cl": 0.5954, "u_cl": 0.0137, "cd": 0.0792, "u_cd": 0.0022, "line": 575},
+    {"alpha_deg": 5.0, "speed_ms": 3.5, "n": 2, "cl": 0.8308, "u_cl": 0.0193, "cd": 0.1116, "u_cd": 0.0030, "line": 591},
+    {"alpha_deg": 5.0, "speed_ms": 4.0, "n": 2, "cl": 0.8426, "u_cl": 0.0194, "cd": 0.1081, "u_cd": 0.0028, "line": 592},
+    {"alpha_deg": 10.0, "speed_ms": 3.5, "n": 1, "cl": 1.1505, "u_cl": 0.0259, "cd": 0.2272, "u_cd": 0.0053, "line": 604}
+  ]
+}

@@ -7588,3 +7588,184 @@ is tuned to pass.
   full span.
 - The kitefoil record compares at a Reynolds number in the transition regime; its authors
   give the same warning.
+
+**Results of 19.36 (2026-11-28).** Built on branch `force-balance-design` (the commits after the
+design commit 27aa3d3): the plan 6e9fc48; the section tables 011d49b (fix d4b14a7); the viscous
+record of the config 8c375c2 (fix 51e3b58); the section drag in the reference engine d3647c2
+and in the GPU engine 487b412; the junction and pod drag ffcf4b3; the open-water record 1deff7d;
+the viscous results ac009aa (fix 78b47b2); the trim with the row `force_x` 3531740 (fix
+1c0d571); `linearize` 47a261a; `advance` 1a472ef; the data of the MiniPOC and of the kitefoil
+a1bd7cd and 35f9e46; the records, the record page and this text in the commit of Task 12.
+
+Words of this block. "The plan" is `docs/superpowers/plans/2026-11-27-force-balance.md`; "Task
+N" is a task of the plan. "The coordinator" is the agent that ran the plan. A "ruling" (F0 to
+F8) is a decision of the coordinator where the design is silent or where two texts disagree.
+"Item N" is the record item N of `docs/validation/stage2a.md` (made by
+`scripts/validate_stage2a.py`). The ledger and the task reports are in
+`.superpowers/sdd/2026-11-27-force-balance/` (not tracked); the probes of Task 12 are in
+`~/claude-scratch/2026-11-27/force-balance/task12/` (not in the repository). "Pinned" means that
+a test of the repository asserts the value; "measured again" means that Task 12 measured it again
+with a probe or with the output of the test (the log is named).
+
+The suites ran on the tree of the commit of Task 12 before its last text edits:
+`pixi run pytest -q` 1839 passed, 1 skipped, 167 deselected in 520.8 s; `pixi run
+test-validation` 160 passed, 2 xfailed (the two strict expected failures of
+`tests/validation/test_free_wake_craft.py`, from before), 1213 deselected in 2954.8 s;
+`pixi run typecheck` 0 errors; `pixi run lint` clean. Logs in
+`~/claude-scratch/2026-11-27/force-balance/task12/` (`default1.log`, `validation.log`).
+
+*The tests 1 to 11.* "Holds" means the band of the test is met. No band was tuned; no strict
+expected failure was added.
+
+| Test | Band | Measured | File and test; source of the number | Result |
+|---|---|---|---|---|
+| 1. Rectangular wing, a table of one value; a yaw rate | to rounding | the part wrench equals `1/2 rho \|V\|^2 c w c_d` along `-V` within 1e-12; each strip speed equals `\|v + omega x r\|` within 1e-14 | `tests/solver/test_section_drag.py::test_the_drag_of_a_rectangular_wing`, `::test_each_strip_has_its_own_speed_in_a_yaw_rate`; pinned (the tolerance of the test) | holds |
+| 2. The reading of a table; a table of another section | exact at the nodes; end value and line | at the nodes, between them and at the ends as the rule; a table of another section or hinge is refused (`MissingKeys`) | `tests/solver/test_drag_tables.py::test_read_drag_at_nodes_and_between`, `::test_read_drag_takes_the_end_value_outside`; `tests/sim/test_viscous_build.py`; pinned | holds |
+| 3. The two engines, the same state | 2e-4 of the largest value of each array (a call of the plan) | 1.17e-6 (the lift coefficient of a strip, march of 50 steps); section drag 2.4e-7 | `tests/solver/device/test_drag.py::test_the_two_engines_give_the_same_section_drag`; measured again (`probe_engines.log`; Task 4 gave 1.2e-6) | holds |
+| 4. Tripped tables against `walree1999` eq. 2.77 at zero lift | 10 % | boat +2.7 % (front foil), -1.8 % (strut), -2.1 % (elevator, rudder); MiniPOC -3.9 % to +5.1 %; kitefoil -5.5 % to -3.6 % | `tests/sim/test_viscous_results.py::test_the_tripped_tables_against_the_formula_at_zero_lift` (the boat only); the MiniPOC and the kitefoil have no test: measured with a probe (`probe_formula.log`) | holds (boat tested; the saved craft by probe only) |
+| 5. The propeller: fit, the thrust and the torque, `J` outside | fit 0.25 % and 1.0 %; 0.5 % and 1 % at a point | fit 0.1852 % of the largest `K_T`, 0.9301 % of `K_Q`; at `J` 1.0 (6 m/s, 60 rev/s) 61.06 N and 1.497 N m against 61.0 N and 1.508 N m of the file; out of range: end value and one line | `tests/vessels/test_minipoc.py::test_the_open_water_record_of_the_minipoc` (measured again, `probe_release_kick.log`); `tests/sim/test_propulsion.py::test_thrust_torque_and_power_at_one_point`, `::test_j_outside_the_range_keeps_the_end_value_and_gives_a_line`; pinned | holds (one point of the file, not three) |
+| 6. The trim of three rows; the shaft pinned and the surge free | row `force_x` 1e-5 of the weight; shaft inside its limits; speed back 1e-3 m/s | the tables below; speed back 5.999998 to 6.000002 m/s on the two craft and the two settings | `tests/sim/test_trim_force_x.py` (pins of the pitch, the rake and the shaft speed: 0.01 deg, 0.02 rev/s); item 17 | holds |
+| 7. Release of 2 s with the real thrust | each velocity 0.001 m/s | propelled boat, tripped: 9.0e-6 m/s; MiniPOC, tripped: 2.13e-4 m/s (surge), pitch 0.0026 deg | `tests/sim/test_advance_force_balance.py::test_a_release_holds_the_trim_with_the_real_thrust`, `::test_a_release_of_the_minipoc_holds_its_trim`; measured again (`probe_release_kick.log`) | holds |
+| 8. Kick of the surge against the linear model | 2e-3 m/s from 0.5 to 2 s (a call of the plan) | 6.31e-4 m/s at 1.155 s; 2.2e-4 m/s before 0.5 s | `test_advance_force_balance.py::test_a_kick_of_the_surge_against_the_linear_model`; measured again | holds |
+| 9. No viscous record and no open-water record: no change | bit for bit; identities | the lattice march of the boat has its pinned SHA-256; the GPU step graph has no launch more; the default config identity `6a33447ef23a8ee0`; the eigenvalues of the boat of today within 1e-4 | `test_section_drag.py::test_no_tables_no_drag_and_the_same_loads`, `tests/solver/device/test_drag.py::test_no_tables_keeps_the_output_of_today`, `tests/sim/test_config.py::test_config_identity_is_the_same_with_no_viscous_record`, `tests/sim/test_linear_model.py::test_the_models_of_today_do_not_change`; pinned | holds |
+| 10. The kitefoil against the tank and the RANS | none | the table below | item 18; `tests/validation/test_force_balance.py` checks the record | recorded |
+| 11. The step time | none | the table below | item 19 | recorded |
+
+*The trims at 6 m/s* (item 17; GPU engine, the free wake on; each force along body x, so the
+lattice term has the lift turned by the pitch and the statics have the weight and the buoyancy
+at the pitch; measured, and pinned by `tests/sim/test_trim_force_x.py`):
+
+| | Boat, tripped | Boat, free | MiniPOC, tripped | MiniPOC, free |
+|---|---|---|---|---|
+| Pitch, rake command (deg) | 1.2285, -1.2191 | 1.1587, -0.9599 | -2.7504, 1.9626 | -2.7435, 1.8998 |
+| Shaft speed (rev/s) | 60.73 | 54.10 | 56.06 (two, tied) | 52.50 (two, tied) |
+| Thrust (N) | 63.91 | 40.16 | 93.71 | 70.29 |
+| Section drag (N) | 49.57 | 26.00 | 69.94 | 48.72 |
+| Junction drag, pod drag (N) | 0.85, 0 | 0.85, 0 | 5.78, 9.92 | 5.78, 7.78 |
+| Lattice, statics: minus the force along x (N) | -0.84, 14.34 | -0.21, 13.52 | 39.61, -31.53 | 39.46, -31.45 |
+| `J`, shaft power of each propeller | 0.988, 594 W | 1.109, 357 W | 1.069, 421 W | 1.142, 310 W |
+
+The section drag tripped over free at the trim: 1.907 (boat) and 1.435 (MiniPOC); the probe
+of this design gave 1.93 and 1.47. The design text above keeps its probe values; the README now
+gives the measured ones.
+
+*The linear model of the MiniPOC* (item 17; `sim.linear_model` at the trim at 6 m/s; measured,
+no band; the eigenvalues in 1/s):
+
+| Setting | dT/du of the two propellers | `a(u, u)` | Slow poles | Fast poles |
+|---|---|---|---|---|
+| No viscous record (shaft 40.48 rev/s) | -25.73 N s/m | -0.546 | -0.743, +0.303, +0.667 | -38.14, -24.07, -20.00, -18.45, -10.39 |
+| Tripped (56.06 rev/s) | -33.36 N s/m | -1.017 | -1.464, +0.553, +0.670 | -38.67, -24.22, -20.67, -18.85, -10.44 |
+| Free (52.50 rev/s) | -31.31 N s/m | -0.832 | -1.213, +0.489, +0.668 | -38.52, -24.17, -20.53, -18.71, -10.43 |
+
+`dT/du` is a central difference of `propeller_loads` with 0.01 m/s on the surge, the shaft
+speeds held. The free MiniPOC has two unstable poles with each setting; with the drag the
+second one is larger (+0.553 and +0.489 against +0.303). The cause of this move is not
+measured. With no viscous record Task 11 measured the cause of the two real poles: the thrust
+falls with the surge and acts 0.425 m below the body origin (a probe outside the repository).
+The poles of the row "no viscous record" are also pinned by
+`tests/sim/test_linear_model.py::test_the_eigenvalues_of_the_design_table`.
+
+*The kitefoil* (item 18; the reference engine, captive, `free_wake_m=None`; fresh water: 1000
+kg/m^3 and 1.0034e-6 m^2/s, not stated by the paper; the coefficients on 0.059 m^2; the drag
+"cut" has the mast strips less than 0.698 m above the body origin, the wet length of the tank at
+`h_c` 9.5; measured, no band). The rows at 4 m/s and the row at 10 deg (3.5 m/s only):
+
+| alpha (deg) | CL tank | CL ours | CD tank | CD free | CD tripped | CD free, cut | CD tripped, cut |
+|---|---|---|---|---|---|---|---|
+| -5 | -0.1126 | -0.2285 | 0.0446 | 0.0300 | 0.0497 | 0.0275 | 0.0444 |
+| -2.5 | 0.1221 | 0.0048 | 0.0462 | 0.0254 | 0.0460 | 0.0229 | 0.0407 |
+| -1.25 | 0.2407 | 0.1209 | 0.0500 | 0.0254 | 0.0462 | 0.0230 | 0.0409 |
+| 0 | 0.3708 | 0.2376 | 0.0660 | 0.0269 | 0.0478 | 0.0244 | 0.0425 |
+| 1.25 | 0.4791 | 0.3551 | 0.0677 | 0.0298 | 0.0509 | 0.0274 | 0.0456 |
+| 2.5 | 0.5954 | 0.4733 | 0.0792 | 0.0343 | 0.0555 | 0.0318 | 0.0502 |
+| 5 | 0.8426 | 0.7112 | 0.1081 | 0.0486 | 0.0689 | 0.0461 | 0.0635 |
+| 10 (3.5 m/s) | 1.1505 | 1.1906 | 0.2272 | 0.1118 | 0.1258 | 0.1092 | 0.1203 |
+
+Over the 15 rows of the tank the cut drag is 0.37 to 0.62 (free) and 0.53 to 1.00 (tripped) of
+the tank drag, and the lift of the lattice is -0.133 to +0.040 from the tank. At 10 m/s and 0
+deg (Reynolds number 7.3e5 on 0.0735 m; the RANS states 1e6 and not its fluid): ours 0.0216
+(free) and 0.0407 (tripped) with the mast over its full span, 0.0139 and 0.0235 with the mast
+cut at the 0.200 m of the RANS mast, against 0.02594 of the RANS (read from its Fig. 14). The
+induced drag of the lattice is 0.00366; the Apame line gives 0.00618 and the RANS pressure drag
+0.00942. The causes of the differences are not examined. The page of item 18 has all the rows,
+the drag of each term and the confidence of the tables.
+
+*The step time* (item 19; one quiet session on 2026-11-28, the 1-minute load average 0.65 to
+0.85 with the process of the run in it, GPU at 0 % use before the run; each craft at 6 m/s from
+its settled trim state, the free wake on; the p50 of 300 steps, three times; measured):
+
+| Craft, 6 m/s | Whole `advance` | Flow step | Host part |
+|---|---|---|---|
+| Boat, stand-in thrust (stage 2) | 2.076 to 2.084 ms | 1.725 to 1.733 ms | 0.350 to 0.354 ms |
+| Propelled boat, no viscous record | 2.131 to 2.136 ms | 1.721 to 1.724 ms | 0.408 to 0.411 ms |
+| Propelled boat, tripped tables | 2.332 to 2.341 ms | 1.741 to 1.749 ms | 0.591 to 0.592 ms |
+| MiniPOC, no open-water record (stage 2) | 4.100 to 4.103 ms | 3.721 to 3.722 ms | 0.380 to 0.382 ms |
+| MiniPOC, open-water records, no viscous record | 4.209 to 4.215 ms | 3.722 to 3.728 ms | 0.486 to 0.487 ms |
+| MiniPOC, open-water records, tripped tables | 4.610 to 4.615 ms | 3.748 to 3.753 ms | 0.862 to 0.864 ms |
+
+The craft of stage 2 are at or below the values of 19.34 in this session (boat 2.09 to 2.18 ms,
+MiniPOC 4.16 to 4.26 ms there). Against them in this session (the medians): all terms add 0.51
+ms to the MiniPOC (0.48 ms in the host part, 0.03 ms in the flow step) and 0.26 ms to the boat
+(0.24 ms host, 0.02 ms flow). On the MiniPOC the flow step with the tables is 0.022 ms longer
+than with the open-water records alone (the design estimated 0.01 ms for the drag kernel; Task 4
+measured +0.016 ms on the device step). The parts of the host cost were not measured.
+
+*What differs from the design.*
+
+- F0: the plan was not reviewed by Denis before the run (the agreed workflow); its calls come
+  back as these rulings.
+- F1: the two probe numbers of Task 7 (-49.4 N, -25.6 N) are a comparison, not a band; the build
+  gives -49.50 N and -25.97 N at the trim point of today.
+- F2: `settle` keeps its signature; the lines of `propeller_loads` are taken once at the
+  solution of a trim.
+- F3: the check of Task 1 "each tripped confidence above 0.5" is not a band of the design; the
+  confidence of each cell is kept, and the build note names the smallest value and its cell.
+- F4: a document with a `Viscous` record is refused by `from_document` with a clear message;
+  `strip_tables` has no `mesh` argument.
+- F5: the GPU engine reads `settings.tables` as the reference does; the geometry modules did not
+  change; the drag launch comes after `find_fault`.
+- F6: a free shaft command with no guess starts at the middle of `j_range` at the start speed.
+- F7: the tables of a craft are `vessels.<craft>.define.tables()`.
+- F8: the test reference `scheme_d` takes the terms of 19.36 at its guess.
+- Design test 4 names "the saved craft"; the test of the repository checks the boat only. The
+  MiniPOC and the kitefoil are inside the band by a probe of Task 12 (above).
+- Design test 5 names "three points of the file"; the test checks one point (`J` 1.0) and the
+  fit at the 13 points.
+- The design text gives 0.04 to 0.23 for the confidence of the MiniPOC struts and rudders and a
+  factor 1.47 to 1.93 between the settings; the build measures 0.032 to 0.033 (free) and 0.146
+  to 0.185 (tripped), and 1.435 to 1.907 at the trim.
+- The kitefoil record at 10 m/s is in the water of the tank (Reynolds number 7.3e5), not at the
+  Reynolds number of the RANS (1e6, fluid not stated); the RANS mast is 0.200 m long, so its
+  total compares only with our mast cut there.
+
+*Waits for Denis.*
+
+1. The default setting is "tripped": a call of this design. Tripped over free at the trim is
+   1.435 (MiniPOC) and 1.907 (boat).
+2. The section drag is computed in the two engines (a call of this design). Measured: the
+   flow step of the MiniPOC is 0.022 ms longer with the tables.
+3. A captive result has no propeller term (a call of this design).
+4. The MiniPOC shafts are tied in a trim of three rows (a call of this design).
+5. The joint load has no thrust. A propeller with a record on a frame that a joint carries would
+   give a wrong joint load with no health line. No saved craft has one (Task 10).
+6. The host cost of the new terms: 0.48 ms on the MiniPOC in this session. Its step is 4.61 ms
+   with all terms, 0.61 ms above the 4 ms of a step at 250 Hz (4.10 ms with the terms off).
+7. The jet of a propeller on the elevators is not modelled. Each MiniPOC propeller (x -0.188 m,
+   y +-0.249 m, z 0.425 m, diameter 0.1 m) is ahead of an elevator. A hand calculation with
+   momentum theory gives a jet about 14 % faster than the craft over the inner 0.06 m of an
+   elevator of 0.29 m (this design, at 44 N for each propeller): an estimate, not a
+   measurement.
+8. The confidence of NeuralFoil is low: MiniPOC struts and rudders 0.032 to 0.033 (free) and
+   0.146 to 0.185 (tripped); kitefoil mast 0.024 to 0.033, front wing 0.088 to 0.36, stabiliser
+   below 3e-6 at the flap limit of 20 deg (0.041 to 0.451 at flap 0), and the stabiliser sweep
+   is open at the high end in 30 of 30 cells. The section drag there is not reliable.
+9. The free MiniPOC has a second unstable pole: +0.303 1/s with no viscous record, +0.553
+   (tripped) and +0.489 (free) with the tables, beside the roll pole 0.67 1/s.
+10. The build notes fire on the real tables: 6 lines on the propelled boat, 7 (free) and 8
+    (tripped) on the MiniPOC, 81 (free) and 83 (tripped) on the kitefoil. They are in the
+    health of each result, trim and step.
+11. Carried from stage 2: a flow more than 90 degrees from a part gives wrong loads with no line;
+    the free wake in a stop or a reverse.
+12. The kitefoil drag is 0.37 to 1.00 of the tank drag over the two settings, and its lift is up
+    to 0.133 below the tank. The causes are not examined.

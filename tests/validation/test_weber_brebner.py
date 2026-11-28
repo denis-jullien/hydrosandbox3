@@ -57,5 +57,5 @@ def test_item_16_has_each_case_and_its_fields_in_the_record():
 def test_the_page_has_the_section_of_item_16():
     text = script.RECORD_PAGE.read_text()
     assert "## 16. The swept wing of Weber and Brebner" in text
-    assert "items 1 to 6 and 8 to 16" in text
+    assert "items 1 to 6 and 8 to 19" in text
     assert "no band, no pass or fail" in text

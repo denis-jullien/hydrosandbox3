@@ -974,9 +974,10 @@ engine.
   drag of each pod (eq. 2.116).
 - **The two settings.** `"tripped"` (the default: the transition is forced at 0.05 of the
   chord on the two sides) and `"free"` (`n_crit` 9, no forced transition). No data in the corpus
-  say which one is right for these craft. The two settings are a bracket: the section drag of
-  the tripped setting is 1.47 (MiniPOC) to 1.93 (boat) times that of the free setting. A result
-  names its setting.
+  say which one is right for these craft. The two settings are a bracket: at the trim at 6 m/s
+  the section drag of the tripped setting is 1.435 (MiniPOC, 69.94 N against 48.72 N) to 1.907
+  (the propelled boat of the tests, 49.57 N against 26.00 N) times that of the free setting
+  (measured, record item 17). A result names its setting.
 - **The open-water record.** `hs.Propeller(..., open_water=hs.OpenWater(kt, kq, j_range,
   wake_fraction=0.0))`. `kt` and `kq` are the coefficients of the cubics `K_T(J)` and `K_Q(J)`,
   from `J^0` to `J^3`. `J = U_a / (n D)`, `T = rho n^2 D^4 K_T`, `Q = rho n^2 D^5 K_Q` and
@@ -1241,6 +1242,22 @@ A step of 250 Hz has 4 ms. Between two quiet sessions the same case moved by abo
 session on a loaded machine was up to 0.27 ms higher.
 The design gives the sources and more values in "Results of 19.34".
 
+Measured with the terms of design 19.36 (record item 19; the same method, one quiet session on
+2026-11-28, machine load 0.65 to 0.85 with the run in it, each craft at 6 m/s from its settled
+trim state, the free wake on, the craft of `tests/trim_craft.py`; three p50 values):
+
+| Craft, 6 m/s | Whole `advance` | Flow step | Host part |
+|---|---|---|---|
+| Boat, stand-in thrust (stage 2) | 2.076 to 2.084 ms | 1.725 to 1.733 ms | 0.350 to 0.354 ms |
+| Propelled boat, no viscous record | 2.131 to 2.136 ms | 1.721 to 1.724 ms | 0.408 to 0.411 ms |
+| Propelled boat, tripped tables | 2.332 to 2.341 ms | 1.741 to 1.749 ms | 0.591 to 0.592 ms |
+| MiniPOC, no open-water record (stage 2) | 4.100 to 4.103 ms | 3.721 to 3.722 ms | 0.380 to 0.382 ms |
+| MiniPOC, open-water records, no viscous record | 4.209 to 4.215 ms | 3.722 to 3.728 ms | 0.486 to 0.487 ms |
+| MiniPOC, open-water records, tripped tables | 4.610 to 4.615 ms | 3.748 to 3.753 ms | 0.862 to 0.864 ms |
+
+In this session the terms of 19.36 add 0.51 ms to the step of the MiniPOC (0.48 ms of it in the
+host part) and 0.26 ms to the step of the boat (0.24 ms in the host part).
+
 The limits of 19.34:
 
 - Unbounded water. A free craft is not stable in roll here (1.46 1/s on the boat; 0.67 1/s on
@@ -1267,7 +1284,8 @@ The limits of 19.34:
   rad/s after 10 steps and the roll is -0.066 deg at 2 s (probe 1 of the final review: the
   review of the whole branch; its probes are in the design, "Results of 19.34").
 - The step budget: the body update is host work. A whole `advance` of the MiniPOC at 6 m/s is
-  0.16 to 0.26 ms above 4 ms.
+  0.16 to 0.26 ms above 4 ms with the stand-in thrust, and 0.61 ms above it with the terms of
+  design 19.36 (4.61 ms, record item 19).
 
 What the run found:
 
@@ -1479,7 +1497,12 @@ the end-plate value of `hoerner1965`, item 12d), and the wakes at a junction (it
 on four meshes, captive and march, with the three hard bands of design 19.23 that
 `tests/validation/test_junction.py` checks on the record), the two engines (item 14) and the free
 ring wake (item 15: the table of the prototype of design 19.31 made again on the GPU engine, the
-boat in heave, the values of tests 1 to 3, 5 and 6, the node speeds and the step times). Items 9 and
+boat in heave, the values of tests 1 to 3, 5 and 6, the node speeds and the step times), the
+swept wing of Weber and Brebner (item 16), and the force balance of design 19.36 (item 17: the
+trims with the drag and the thrust, and the linear model of the MiniPOC; item 18: the kitefoil
+against the tank data of `martinezbarbera2025` and the RANS of `ocanablanco2017`, a comparison
+with no band; item 19: the step times, made with `--items force_balance_step_time` alone on a
+quiet machine). Items 9 and
 11 also give the values with `wake_core` 0; item 12 gives the values with the junction core, with no
 junction core and with `wake_core` 0 (controls: with the foot snap these two give very large loads
 on a cambered foil, see the limits), and the force check of each case of 12a, 12b and 12d.

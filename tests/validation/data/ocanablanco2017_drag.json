@@ -1,0 +1,25 @@
+{
+  "source": {
+    "paper": "ocanablanco2017: RANS (ANSYS Fluent, SST k-omega, 20 million cells, y+ about 1) and a panel method (Apame) of the underwater part of the same kitefoil as martinezbarbera2025, with no free surface. Corpus file corpus/hydrodynamics/panel-methods/ocanablanco2017/ocanablanco2017.md of marine-alexandria (commit d9c4e402).",
+    "figure": "Fig. 14 (corpus image ocanablanco2017.pdf-0023-00.png, caption line 358): C_D against alpha at beta = 0 and roll 0. Squares: RANS C_D pressure. Triangles: RANS C_D pressure + C_D friction. Line: Apame (the potential method), the induced drag only (line 312).",
+    "reading": "The paper gives no number for these values. They are read from the figure by hydrosandbox2 (commit 5e6663e): scripts/extract_kitefoil_drag_anchor.py, and the constants of src/hydrosandbox/validation/kitefoil_drag.py lines 140 to 155 (OCANA_FIG14_PRESSURE, OCANA_FIG14_TOTAL, OCANA_FIG14_POTENTIAL) and 280 to 281 (OCANA_CRUISE_FRICTION, OCANA_CRUISE_FRICTION_SCATTER). Reading error about +-0.002 of C_D.",
+    "check": "Section 8 (line 578): the skin friction is 62 % of the total at alpha = 0 and beta = 0. The values read give (0.02594 - 0.00942) / 0.02594 = 64 %."
+  },
+  "alpha_deg": 0.0,
+  "cd_total": 0.02594,
+  "cd_pressure": 0.00942,
+  "cd_friction": 0.01583,
+  "cd_friction_scatter": 0.00069,
+  "cd_friction_note": "The mean of the friction (total minus pressure) at alpha -5, 0 and +5 deg (0.01563, 0.01652, 0.01533); the paper says that the friction drag 'can be thought as constant' in the cruise range (lines 328 to 342). The scatter is that of the three values about their mean. At alpha 0 alone the friction is 0.02594 - 0.00942 = 0.01652.",
+  "cd_potential": 0.00618,
+  "cd_potential_note": "The Apame line at alpha 0: the induced drag of a potential method, the same kind of drag as the induced drag of the lattice.",
+  "reading_error": 0.002,
+  "reference_area_m2": 0.059,
+  "reference_note": "Eq. 3 (corpus image ocanablanco2017.pdf-0020-01.png): C_D = Drag / (0.5 rho u^2 S). The reference values are those of the main foil (line 117): S 0.059 m2, c 0.0735 m (Table 1, lines 129 to 131).",
+  "reynolds": 1.0e6,
+  "reynolds_note": "Eq. 1 (corpus image ocanablanco2017.pdf-0011-03.png): Re = rho u c / mu = 1e6, 'a typical cruise velocity u of about 10 m/s' (line 192). The density, the viscosity and the chord of this Re are not stated. With c 0.0735 m and 10 m/s it gives 7.35e-7 m2/s, which is not a water at a usual temperature. martinezbarbera2025 (line 254) gives Re 7.3e5 at 10 m/s for the same craft.",
+  "speed_ms": 10.0,
+  "speed_note": "Not stated as a number: 'about 10 m/s' (line 192).",
+  "mast_span_m": 0.2,
+  "mast_note": "The RANS model has a mast of span 0.200 m and planform 0.023 m2 (Table 1, lines 140 to 143). The real mast is 0.889 m and 0.1283 m2 (martinezbarbera2025 Table 1); martinezbarbera2025 (line 307) says that its longer wet mast adds friction drag against the RANS. So the totals compare only with the mast cut to 0.200 m."
+}

@@ -1370,6 +1370,1106 @@
       ]
     }
   },
+  "force_balance_step_time": {
+    "cases": {
+      "boat/none": {
+        "flow_ms": [
+          1.72678101808,
+          1.73283088952,
+          1.72543106601
+        ],
+        "free_wake_m": 0.0,
+        "health": [],
+        "host_ms": [
+          0.353878480382,
+          0.351473223418,
+          0.350433401763
+        ],
+        "load_average_after": [
+          0.64501953125,
+          0.734375,
+          1.14111328125
+        ],
+        "load_average_before": [
+          0.64501953125,
+          0.734375,
+          1.14111328125
+        ],
+        "made_by": {
+          "config": "4b843c6a3ffa92bc",
+          "engine": "warp-fp32",
+          "mesh_plan": "b013cc912592fbe9",
+          "vessel": "d805c2868bf965e9"
+        },
+        "pitch_deg": 1.07560337651,
+        "rake_deg": -0.654010379853,
+        "shaft_revps": {
+          "motor.speed": 0.0
+        },
+        "speed_ms": 6.0,
+        "whole_ms": [
+          2.08065949846,
+          2.08430411294,
+          2.07586446777
+        ]
+      },
+      "minipoc/none": {
+        "flow_ms": [
+          3.7277090596,
+          3.7279650569,
+          3.72194394004
+        ],
+        "free_wake_m": 0.0,
+        "health": [],
+        "host_ms": [
+          0.485794385895,
+          0.486762844957,
+          0.486654462293
+        ],
+        "load_average_after": [
+          0.8271484375,
+          0.76904296875,
+          1.14306640625
+        ],
+        "load_average_before": [
+          0.8271484375,
+          0.76904296875,
+          1.14306640625
+        ],
+        "made_by": {
+          "config": "4b843c6a3ffa92bc",
+          "engine": "warp-fp32",
+          "mesh_plan": "9c01f37d4bbcc3f2",
+          "vessel": "d0585705601b944c"
+        },
+        "pitch_deg": -2.72775327685,
+        "rake_deg": 1.74576972346,
+        "shaft_revps": {
+          "shaft_port.speed": 40.4794718203,
+          "shaft_stbd.speed": 40.4794718203
+        },
+        "speed_ms": 6.0,
+        "whole_ms": [
+          4.2135034455,
+          4.21472790185,
+          4.20859840233
+        ]
+      },
+      "minipoc/tripped": {
+        "flow_ms": [
+          3.75272496603,
+          3.74796462711,
+          3.75032937154
+        ],
+        "free_wake_m": 0.0,
+        "health": [
+          "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.228 at flap 15.0 deg, Re 3.21e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 23 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable"
+        ],
+        "host_ms": [
+          0.862272572704,
+          0.861697364599,
+          0.86430774536
+        ],
+        "load_average_after": [
+          0.8544921875,
+          0.77685546875,
+          1.14111328125
+        ],
+        "load_average_before": [
+          0.84130859375,
+          0.77294921875,
+          1.14208984375
+        ],
+        "made_by": {
+          "config": "3a98263f110e071c",
+          "engine": "warp-fp32",
+          "mesh_plan": "9c01f37d4bbcc3f2",
+          "vessel": "d0585705601b944c"
+        },
+        "pitch_deg": -2.75037270207,
+        "rake_deg": 1.96256250196,
+        "shaft_revps": {
+          "shaft_port.speed": 56.0634810109,
+          "shaft_stbd.speed": 56.0634810109
+        },
+        "speed_ms": 6.0,
+        "whole_ms": [
+          4.61499753874,
+          4.60966199171,
+          4.6146371169
+        ]
+      },
+      "minipoc_stage2/none": {
+        "flow_ms": [
+          3.72089899611,
+          3.72246908955,
+          3.72052448802
+        ],
+        "free_wake_m": 0.0,
+        "health": [],
+        "host_ms": [
+          0.381723977625,
+          0.379798933864,
+          0.379647943191
+        ],
+        "load_average_after": [
+          0.724609375,
+          0.748046875,
+          1.13818359375
+        ],
+        "load_average_before": [
+          0.7001953125,
+          0.74365234375,
+          1.13916015625
+        ],
+        "made_by": {
+          "config": "4b843c6a3ffa92bc",
+          "engine": "warp-fp32",
+          "mesh_plan": "9c01f37d4bbcc3f2",
+          "vessel": "13ed440acdb42265"
+        },
+        "pitch_deg": -2.70564838248,
+        "rake_deg": 1.63275460873,
+        "shaft_revps": {
+          "shaft_port.speed": 0.0,
+          "shaft_stbd.speed": 0.0
+        },
+        "speed_ms": 6.0,
+        "whole_ms": [
+          4.10262297373,
+          4.10226802342,
+          4.10017243121
+        ]
+      },
+      "propelled_boat/none": {
+        "flow_ms": [
+          1.72060041223,
+          1.72394607216,
+          1.72438600566
+        ],
+        "free_wake_m": 0.0,
+        "health": [],
+        "host_ms": [
+          0.410039210692,
+          0.408358406276,
+          0.411458080634
+        ],
+        "load_average_after": [
+          0.673828125,
+          0.7392578125,
+          1.14013671875
+        ],
+        "load_average_before": [
+          0.673828125,
+          0.7392578125,
+          1.14013671875
+        ],
+        "made_by": {
+          "config": "4b843c6a3ffa92bc",
+          "engine": "warp-fp32",
+          "mesh_plan": "b013cc912592fbe9",
+          "vessel": "602288bf1f9aae0a"
+        },
+        "pitch_deg": 1.07560338942,
+        "rake_deg": -0.654010293888,
+        "shaft_revps": {
+          "motor.speed": 44.5877575662
+        },
+        "speed_ms": 6.0,
+        "whole_ms": [
+          2.13063962292,
+          2.13230447844,
+          2.1358440863
+        ]
+      },
+      "propelled_boat/tripped": {
+        "flow_ms": [
+          1.74943602178,
+          1.74776103813,
+          1.7407060368
+        ],
+        "free_wake_m": 0.0,
+        "health": [
+          "viscous: part 'elevator', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the confidence of the tripped setting is 0.0568 at flap 20.1 deg, Re 3.78e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 9 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
+        ],
+        "host_ms": [
+          0.591280055232,
+          0.591149902903,
+          0.59153593611
+        ],
+        "load_average_after": [
+          0.7001953125,
+          0.74365234375,
+          1.13916015625
+        ],
+        "load_average_before": [
+          0.673828125,
+          0.7392578125,
+          1.14013671875
+        ],
+        "made_by": {
+          "config": "c8bdc93a7c754bdb",
+          "engine": "warp-fp32",
+          "mesh_plan": "b013cc912592fbe9",
+          "vessel": "602288bf1f9aae0a"
+        },
+        "pitch_deg": 1.22853167243,
+        "rake_deg": -1.21908077084,
+        "shaft_revps": {
+          "motor.speed": 60.7318558848
+        },
+        "speed_ms": 6.0,
+        "whole_ms": [
+          2.34071607701,
+          2.33891094103,
+          2.33224197291
+        ]
+      }
+    },
+    "gpu_after": "memory.free 11018 MiB, utilization.gpu 74 %",
+    "gpu_before": "memory.free 11254 MiB, utilization.gpu 0 %",
+    "load_average_after": [
+      0.8544921875,
+      0.77685546875,
+      1.14111328125
+    ],
+    "load_average_before": [
+      0.64501953125,
+      0.734375,
+      1.14111328125
+    ],
+    "warp": "1.19.0"
+  },
+  "force_balance_trim": {
+    "minipoc": {
+      "free": {
+        "confidence": {
+          "elevator_port": {
+            "cells": 7,
+            "confidence_flap_zero": [
+              0.906740795174,
+              0.906740795174
+            ],
+            "confidence_min": [
+              0.906740795174,
+              0.906740795174
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 2,
+            "tables": 1
+          },
+          "elevator_stbd": {
+            "cells": 7,
+            "confidence_flap_zero": [
+              0.906740795174,
+              0.906740795174
+            ],
+            "confidence_min": [
+              0.906740795174,
+              0.906740795174
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 2,
+            "tables": 1
+          },
+          "front_foil": {
+            "cells": 24,
+            "confidence_flap_zero": [
+              0.939909011621,
+              0.939909011621
+            ],
+            "confidence_min": [
+              0.535668320762,
+              0.535668320762
+            ],
+            "flap_deg_of_min": [
+              15.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 21,
+            "tables": 1
+          },
+          "front_strut_port": {
+            "cells": 4,
+            "confidence_flap_zero": [
+              0.0332913539038,
+              0.0332913539038
+            ],
+            "confidence_min": [
+              0.0332913539038,
+              0.0332913539038
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          },
+          "front_strut_stbd": {
+            "cells": 4,
+            "confidence_flap_zero": [
+              0.0332913539038,
+              0.0332913539038
+            ],
+            "confidence_min": [
+              0.0332913539038,
+              0.0332913539038
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          },
+          "rudder_port": {
+            "cells": 6,
+            "confidence_flap_zero": [
+              0.0316845116231,
+              0.0316845116231
+            ],
+            "confidence_min": [
+              0.0316845116231,
+              0.0316845116231
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          },
+          "rudder_stbd": {
+            "cells": 6,
+            "confidence_flap_zero": [
+              0.0316845116231,
+              0.0316845116231
+            ],
+            "confidence_min": [
+              0.0316845116231,
+              0.0316845116231
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          }
+        },
+        "drag_n": 70.2865526256,
+        "force_x_n": {
+          "junction": -5.77519670905,
+          "lattice": {
+            "elevator_port": -0.135513335466,
+            "elevator_stbd": -0.135512747616,
+            "front_foil": -40.7245351791,
+            "front_strut_port": 0.479550080001,
+            "front_strut_stbd": 0.479550245404,
+            "rudder_port": 0.290187504888,
+            "rudder_stbd": 0.290189751983
+          },
+          "pod": -7.78482872978,
+          "propeller": 70.2861319688,
+          "section": {
+            "elevator_port": -4.60179758072,
+            "elevator_stbd": -4.60179758072,
+            "front_foil": -17.9743499756,
+            "front_strut_port": -5.53562068939,
+            "front_strut_stbd": -5.53561592102,
+            "rudder_port": -5.23688030243,
+            "rudder_stbd": -5.23687648773
+          },
+          "statics": 31.4524950307
+        },
+        "health": [
+          "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 21 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
+        ],
+        "linear": {
+          "a_surge_surge": -0.832002832607,
+          "eigenvalues": [
+            [
+              -38.515602541,
+              0.0
+            ],
+            [
+              -24.1699253581,
+              0.0
+            ],
+            [
+              -20.5315085441,
+              0.0
+            ],
+            [
+              -18.7115618295,
+              0.0
+            ],
+            [
+              -10.4285150406,
+              0.0
+            ],
+            [
+              -1.21265701826,
+              0.0
+            ],
+            [
+              0.489133931676,
+              0.0
+            ],
+            [
+              0.667916849151,
+              0.0
+            ]
+          ],
+          "health": [
+            "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 21 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+            "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+            "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
+          ],
+          "thrust_slope_nsm": -31.3092909588
+        },
+        "made_by": {
+          "config": "665e2cfe8d1a22c6",
+          "engine": "warp-fp32",
+          "mesh_plan": "9c01f37d4bbcc3f2",
+          "vessel": "d0585705601b944c"
+        },
+        "pitch_deg": -2.7435347241,
+        "propellers": {
+          "prop_port": {
+            "advance_ratio": 1.14148906304,
+            "power_w": 310.011297395,
+            "thrust_n": 35.1430659844,
+            "torque_nm": 0.939758436229
+          },
+          "prop_stbd": {
+            "advance_ratio": 1.14148906304,
+            "power_w": 310.011297395,
+            "thrust_n": 35.1430659844,
+            "torque_nm": 0.939758436229
+          }
+        },
+        "rake_deg": 1.89982240239,
+        "rows_left": {
+          "force_x": -0.000423385229027,
+          "force_z": -0.00143213082354,
+          "moment_y": -0.00405169908464
+        },
+        "shaft_revps": {
+          "shaft_port.speed": 52.5026735517,
+          "shaft_stbd.speed": 52.5026735517
+        },
+        "solve_s": 1.40097363712,
+        "speed_back_ms": 6.0000021491,
+        "speed_back_steps": 328,
+        "speed_ms": 6.0,
+        "steps": 325,
+        "tolerance": {
+          "force_x": 0.00697252815,
+          "force_z": 0.00697252815,
+          "moment_y": 0.00719254538578
+        }
+      },
+      "none": {
+        "linear": {
+          "a_surge_surge": -0.545496896479,
+          "eigenvalues": [
+            [
+              -38.1404346444,
+              0.0
+            ],
+            [
+              -24.0675233612,
+              0.0
+            ],
+            [
+              -20.0005269054,
+              0.0
+            ],
+            [
+              -18.4532863133,
+              0.0
+            ],
+            [
+              -10.3917135818,
+              0.0
+            ],
+            [
+              -0.743348322286,
+              0.0
+            ],
+            [
+              0.303233310629,
+              0.0
+            ],
+            [
+              0.666512866388,
+              0.0
+            ]
+          ],
+          "health": [],
+          "thrust_slope_nsm": -25.7279009527
+        },
+        "made_by": {
+          "config": "4b843c6a3ffa92bc",
+          "engine": "warp-fp32",
+          "mesh_plan": "9c01f37d4bbcc3f2",
+          "vessel": "d0585705601b944c"
+        },
+        "pitch_deg": -2.72775327685,
+        "rake_deg": 1.74576972346,
+        "shaft_revps": {
+          "shaft_port.speed": 40.4794718203,
+          "shaft_stbd.speed": 40.4794718203
+        },
+        "speed_ms": 6.0
+      },
+      "tripped": {
+        "confidence": {
+          "elevator_port": {
+            "cells": 7,
+            "confidence_flap_zero": [
+              0.783035704918,
+              0.783035704918
+            ],
+            "confidence_min": [
+              0.783035704918,
+              0.783035704918
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 2,
+            "tables": 1
+          },
+          "elevator_stbd": {
+            "cells": 7,
+            "confidence_flap_zero": [
+              0.783035704918,
+              0.783035704918
+            ],
+            "confidence_min": [
+              0.783035704918,
+              0.783035704918
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 2,
+            "tables": 1
+          },
+          "front_foil": {
+            "cells": 24,
+            "confidence_flap_zero": [
+              0.658047078382,
+              0.658047078382
+            ],
+            "confidence_min": [
+              0.227545452982,
+              0.227545452982
+            ],
+            "flap_deg_of_min": [
+              15.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 23,
+            "tables": 1
+          },
+          "front_strut_port": {
+            "cells": 4,
+            "confidence_flap_zero": [
+              0.185097135422,
+              0.185097135422
+            ],
+            "confidence_min": [
+              0.185097135422,
+              0.185097135422
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          },
+          "front_strut_stbd": {
+            "cells": 4,
+            "confidence_flap_zero": [
+              0.185097135422,
+              0.185097135422
+            ],
+            "confidence_min": [
+              0.185097135422,
+              0.185097135422
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          },
+          "rudder_port": {
+            "cells": 6,
+            "confidence_flap_zero": [
+              0.145682299097,
+              0.145682299097
+            ],
+            "confidence_min": [
+              0.145682299097,
+              0.145682299097
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          },
+          "rudder_stbd": {
+            "cells": 6,
+            "confidence_flap_zero": [
+              0.145682299097,
+              0.145682299097
+            ],
+            "confidence_min": [
+              0.145682299097,
+              0.145682299097
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 0,
+            "tables": 1
+          }
+        },
+        "drag_n": 93.7151461319,
+        "force_x_n": {
+          "junction": -5.7751636392,
+          "lattice": {
+            "elevator_port": -0.214538526535,
+            "elevator_stbd": -0.214538822323,
+            "front_foil": -40.7221986771,
+            "front_strut_port": 0.481803561747,
+            "front_strut_stbd": 0.481803525984,
+            "rudder_port": 0.290017308295,
+            "rudder_stbd": 0.290019601583
+          },
+          "pod": -9.92403951963,
+          "propeller": 93.7147273385,
+          "section": {
+            "elevator_port": -4.63985395432,
+            "elevator_stbd": -4.63985443115,
+            "front_foil": -29.8540229797,
+            "front_strut_port": -8.44439315796,
+            "front_strut_stbd": -8.44439411163,
+            "rudder_port": -6.95830965042,
+            "rudder_stbd": -6.95830965042
+          },
+          "statics": 31.5308269908
+        },
+        "health": [
+          "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.228 at flap 15.0 deg, Re 3.21e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 23 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
+        ],
+        "linear": {
+          "a_surge_surge": -1.01714542973,
+          "eigenvalues": [
+            [
+              -38.6655756262,
+              0.0
+            ],
+            [
+              -24.2184522667,
+              0.0
+            ],
+            [
+              -20.6699366251,
+              0.0
+            ],
+            [
+              -18.8466234755,
+              0.0
+            ],
+            [
+              -10.4388713922,
+              0.0
+            ],
+            [
+              -1.46433847181,
+              0.0
+            ],
+            [
+              0.552891775486,
+              0.0
+            ],
+            [
+              0.669665198321,
+              0.0
+            ]
+          ],
+          "health": [
+            "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.228 at flap 15.0 deg, Re 3.21e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 23 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+            "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.146 at flap 0.0 deg, Re 7.83e+05, below 0.5; the section drag there is not reliable",
+            "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+            "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
+          ],
+          "thrust_slope_nsm": -33.3637954887
+        },
+        "made_by": {
+          "config": "3a98263f110e071c",
+          "engine": "warp-fp32",
+          "mesh_plan": "9c01f37d4bbcc3f2",
+          "vessel": "d0585705601b944c"
+        },
+        "pitch_deg": -2.75037270207,
+        "propellers": {
+          "prop_port": {
+            "advance_ratio": 1.06898257799,
+            "power_w": 420.881359003,
+            "thrust_n": 46.8573636693,
+            "torque_nm": 1.1948125149
+          },
+          "prop_stbd": {
+            "advance_ratio": 1.06898257799,
+            "power_w": 420.881359003,
+            "thrust_n": 46.8573636693,
+            "torque_nm": 1.1948125149
+          }
+        },
+        "rake_deg": 1.96256250196,
+        "rows_left": {
+          "force_x": -0.000420030227303,
+          "force_z": -0.00161847203561,
+          "moment_y": -0.00390019569746
+        },
+        "shaft_revps": {
+          "shaft_port.speed": 56.0634810109,
+          "shaft_stbd.speed": 56.0634810109
+        },
+        "solve_s": 1.40508989501,
+        "speed_back_ms": 6.00000196765,
+        "speed_back_steps": 329,
+        "speed_ms": 6.0,
+        "steps": 325,
+        "tolerance": {
+          "force_x": 0.00697252815,
+          "force_z": 0.00697252815,
+          "moment_y": 0.00719254538578
+        }
+      }
+    },
+    "propelled_boat": {
+      "free": {
+        "confidence": {
+          "elevator": {
+            "cells": 5,
+            "confidence_flap_zero": [
+              0.957805447577,
+              0.957805447577
+            ],
+            "confidence_min": [
+              0.957805447577,
+              0.957805447577
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 1,
+            "tables": 1
+          },
+          "front_foil": {
+            "cells": 60,
+            "confidence_flap_zero": [
+              0.849608536268,
+              0.849608536268
+            ],
+            "confidence_min": [
+              0.0432763237261,
+              0.0432763237261
+            ],
+            "flap_deg_of_min": [
+              20.053523
+            ],
+            "open_high_cells": 10,
+            "open_low_cells": 11,
+            "tables": 1
+          },
+          "front_strut": {
+            "cells": 5,
+            "confidence_flap_zero": [
+              0.957805447577,
+              0.957805447577
+            ],
+            "confidence_min": [
+              0.957805447577,
+              0.957805447577
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 1,
+            "tables": 1
+          },
+          "rudder": {
+            "cells": 5,
+            "confidence_flap_zero": [
+              0.957805447577,
+              0.957805447577
+            ],
+            "confidence_min": [
+              0.957805447577,
+              0.957805447577
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 1,
+            "tables": 1
+          }
+        },
+        "drag_n": 40.1594238064,
+        "force_x_n": {
+          "junction": -0.847902314926,
+          "lattice": {
+            "elevator": 0.636781302094,
+            "front_foil": -0.430190452933,
+            "front_strut": 1.18920776275e-13,
+            "rudder": 1.55876811228e-13
+          },
+          "pod": 0.0,
+          "propeller": 40.1594509031,
+          "section": {
+            "elevator": -4.48264551163,
+            "front_foil": -12.2594522476,
+            "front_strut": -4.91617393494,
+            "rudder": -4.33931779861
+          },
+          "statics": -13.5205228478
+        },
+        "health": [
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the confidence of the free setting is 0.0433 at flap 20.1 deg, Re 3.78e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 11 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'elevator', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
+        ],
+        "made_by": {
+          "config": "0ab5c1a5b627eec6",
+          "engine": "warp-fp32",
+          "mesh_plan": "b013cc912592fbe9",
+          "vessel": "602288bf1f9aae0a"
+        },
+        "pitch_deg": 1.15866258597,
+        "propellers": {
+          "prop": {
+            "advance_ratio": 1.10884483085,
+            "power_w": 356.96728393,
+            "thrust_n": 40.1594509031,
+            "torque_nm": 1.05016340516
+          }
+        },
+        "rake_deg": -0.959908076356,
+        "rows_left": {
+          "force_x": 2.06698910077e-05,
+          "force_z": 0.000316244443237,
+          "moment_y": 0.000143182577642
+        },
+        "shaft_revps": {
+          "motor.speed": 54.099302528
+        },
+        "solve_s": 0.680213537998,
+        "speed_back_ms": 5.99999821789,
+        "speed_back_steps": 329,
+        "speed_ms": 6.0,
+        "steps": 325,
+        "tolerance": {
+          "force_x": 0.006864655,
+          "force_z": 0.006864655,
+          "moment_y": 0.00532530812121
+        }
+      },
+      "tripped": {
+        "confidence": {
+          "elevator": {
+            "cells": 5,
+            "confidence_flap_zero": [
+              0.809147028914,
+              0.809147028914
+            ],
+            "confidence_min": [
+              0.809147028914,
+              0.809147028914
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 1,
+            "tables": 1
+          },
+          "front_foil": {
+            "cells": 60,
+            "confidence_flap_zero": [
+              0.751306621038,
+              0.751306621038
+            ],
+            "confidence_min": [
+              0.0568184524015,
+              0.0568184524015
+            ],
+            "flap_deg_of_min": [
+              20.053523
+            ],
+            "open_high_cells": 10,
+            "open_low_cells": 9,
+            "tables": 1
+          },
+          "front_strut": {
+            "cells": 5,
+            "confidence_flap_zero": [
+              0.809147028914,
+              0.809147028914
+            ],
+            "confidence_min": [
+              0.809147028914,
+              0.809147028914
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 1,
+            "tables": 1
+          },
+          "rudder": {
+            "cells": 5,
+            "confidence_flap_zero": [
+              0.809147028914,
+              0.809147028914
+            ],
+            "confidence_min": [
+              0.809147028914,
+              0.809147028914
+            ],
+            "flap_deg_of_min": [
+              0.0
+            ],
+            "open_high_cells": 0,
+            "open_low_cells": 1,
+            "tables": 1
+          }
+        },
+        "drag_n": 63.912162069,
+        "force_x_n": {
+          "junction": -0.847880772196,
+          "lattice": {
+            "elevator": 0.553064364195,
+            "front_foil": 0.287683258951,
+            "front_strut": 1.22914073295e-14,
+            "rudder": -5.33545534668e-15
+          },
+          "pod": 0.0,
+          "propeller": 63.9121905599,
+          "section": {
+            "elevator": -8.46437931061,
+            "front_foil": -22.3920478821,
+            "front_strut": -10.1228952408,
+            "rudder": -8.58999729156
+          },
+          "statics": -14.335709195
+        },
+        "health": [
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the confidence of the tripped setting is 0.0568 at flap 20.1 deg, Re 3.78e+05, below 0.5; the section drag there is not reliable",
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 9 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'elevator', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
+        ],
+        "made_by": {
+          "config": "c8bdc93a7c754bdb",
+          "engine": "warp-fp32",
+          "mesh_plan": "b013cc912592fbe9",
+          "vessel": "602288bf1f9aae0a"
+        },
+        "pitch_deg": 1.22853167243,
+        "propellers": {
+          "prop": {
+            "advance_ratio": 0.98772229126,
+            "power_w": 594.015783632,
+            "thrust_n": 63.9121905599,
+            "torque_nm": 1.55668795004
+          }
+        },
+        "rake_deg": -1.21908077084,
+        "rows_left": {
+          "force_x": 2.13323753826e-05,
+          "force_z": 0.000390750912571,
+          "moment_y": 0.000263551685535
+        },
+        "shaft_revps": {
+          "motor.speed": 60.7318558848
+        },
+        "solve_s": 0.68058064091,
+        "speed_back_ms": 5.99999888472,
+        "speed_back_steps": 327,
+        "speed_ms": 6.0,
+        "steps": 324,
+        "tolerance": {
+          "force_x": 0.006864655,
+          "force_z": 0.006864655,
+          "moment_y": 0.00532530812121
+        }
+      }
+    }
+  },
   "free_wake": {
     "craft": {
       "boat": {
@@ -9124,6 +10224,780 @@
       }
     }
   },
+  "kitefoil_drag": {
+    "free": {
+      "build_notes": [
+        "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the confidence of the free setting is 0.106 at flap 0.0 deg, Re 1.88e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 1' (0f036f3352f3aac3): the confidence of the free setting is 0.0932 at flap 0.0 deg, Re 2.41e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 1' (0f036f3352f3aac3): the incidence sweep is open low in 5 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 7' (13ddb4fc67f83a84): the confidence of the free setting is 0.0936 at flap 0.0 deg, Re 2.42e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 7' (13ddb4fc67f83a84): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 10' (358f329689070306): the confidence of the free setting is 0.101 at flap 0.0 deg, Re 2.13e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 10' (358f329689070306): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 2' (404a17c78d650749): the confidence of the free setting is 0.106 at flap 0.0 deg, Re 1.88e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 2' (404a17c78d650749): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 3' (44db724b3e81678e): the confidence of the free setting is 0.0925 at flap 0.0 deg, Re 2.47e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 3' (44db724b3e81678e): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 4' (483aa74036361a67): the confidence of the free setting is 0.0944 at flap 0.0 deg, Re 2.38e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 4' (483aa74036361a67): the incidence sweep is open low in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 5' (5583ad5b77d13d63): the confidence of the free setting is 0.102 at flap 0.0 deg, Re 2.08e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 5' (5583ad5b77d13d63): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 17' (68d9874ca6b29eed): the confidence of the free setting is 0.0932 at flap 0.0 deg, Re 2.41e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 17' (68d9874ca6b29eed): the incidence sweep is open low in 5 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 14' (698c9b4410fbfc55): the confidence of the free setting is 0.0945 at flap 0.0 deg, Re 2.38e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 14' (698c9b4410fbfc55): the incidence sweep is open low in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 13' (6e65eac1920e957d): the confidence of the free setting is 0.102 at flap 0.0 deg, Re 2.08e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 13' (6e65eac1920e957d): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 8' (988cd28496259b9a): the confidence of the free setting is 0.101 at flap 0.0 deg, Re 2.13e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 8' (988cd28496259b9a): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 15' (99bb518fe505217c): the confidence of the free setting is 0.0925 at flap 0.0 deg, Re 2.47e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 15' (99bb518fe505217c): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 11' (a46b751ae1e8859d): the confidence of the free setting is 0.0936 at flap 0.0 deg, Re 2.42e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 11' (a46b751ae1e8859d): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 6' (b227219e1c391373): the confidence of the free setting is 0.0957 at flap 0.0 deg, Re 2.33e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 6' (b227219e1c391373): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 12' (cbef47b1c709cbc3): the confidence of the free setting is 0.0957 at flap 0.0 deg, Re 2.33e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 12' (cbef47b1c709cbc3): the incidence sweep is open low in 1 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 13' (05ce9e83e9692ed2): the confidence of the free setting is 4.8e-07 at flap 20.0 deg, Re 4.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 13' (05ce9e83e9692ed2): the incidence sweep is open low in 2 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 13' (05ce9e83e9692ed2): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 3' (118aee7674c19622): the confidence of the free setting is 4.8e-07 at flap 20.0 deg, Re 4.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 3' (118aee7674c19622): the incidence sweep is open low in 2 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 3' (118aee7674c19622): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): the confidence of the free setting is 3.55e-07 at flap 20.0 deg, Re 6.74e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): the incidence sweep is open low in 3 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 4' (49fc3e2131ded12a): the confidence of the free setting is 4.15e-07 at flap 20.0 deg, Re 5.16e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 4' (49fc3e2131ded12a): the incidence sweep is open low in 2 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 4' (49fc3e2131ded12a): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 1' (616c381b3240db93): the confidence of the free setting is 9.24e-07 at flap 20.0 deg, Re 2.49e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 1' (616c381b3240db93): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): the confidence of the free setting is 2.95e-07 at flap 20.0 deg, Re 8.41e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 15' (6db3a07aadd07fd5): the confidence of the free setting is 9.24e-07 at flap 20.0 deg, Re 2.49e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 15' (6db3a07aadd07fd5): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): the confidence of the free setting is 3.32e-07 at flap 20.0 deg, Re 7.76e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): the confidence of the free setting is 2.9e-07 at flap 20.0 deg, Re 8.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 2' (80fbf56a7af12a2a): the confidence of the free setting is 6.33e-07 at flap 20.0 deg, Re 3.4e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 2' (80fbf56a7af12a2a): the incidence sweep is open low in 1 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 2' (80fbf56a7af12a2a): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): the confidence of the free setting is 3.32e-07 at flap 20.0 deg, Re 7.76e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): the confidence of the free setting is 2.91e-07 at flap 20.0 deg, Re 8.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): the confidence of the free setting is 3.55e-07 at flap 20.0 deg, Re 6.74e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): the incidence sweep is open low in 3 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 14' (ee8f6910ab31f200): the confidence of the free setting is 6.33e-07 at flap 20.0 deg, Re 3.4e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 14' (ee8f6910ab31f200): the incidence sweep is open low in 1 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 14' (ee8f6910ab31f200): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 12' (f74f5365a63f58cc): the confidence of the free setting is 4.15e-07 at flap 20.0 deg, Re 5.16e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 12' (f74f5365a63f58cc): the incidence sweep is open low in 2 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 12' (f74f5365a63f58cc): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'mast', section 'mast 1' (cd281772e10552a3): the confidence of the free setting is 0.0318 at flap 0.0 deg, Re 6.58e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'mast', section 'mast 1' (cd281772e10552a3): the incidence sweep is open high in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the confidence of the free setting is 0.0327 at flap 0.0 deg, Re 5.71e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the incidence sweep is open high in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the confidence of the free setting is 0.0329 at flap 0.0 deg, Re 5.61e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the incidence sweep is open high in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
+      "confidence": {
+        "front_wing": {
+          "cells": 6,
+          "confidence_flap_zero": [
+            0.0924504557328,
+            0.108515381549
+          ],
+          "confidence_min": [
+            0.0924504557328,
+            0.108515381549
+          ],
+          "flap_deg_of_min": [
+            0.0
+          ],
+          "open_high_cells": 0,
+          "open_low_cells": 6,
+          "tables": 19
+        },
+        "mast": {
+          "cells": 6,
+          "confidence_flap_zero": [
+            0.0318069817108,
+            0.032861944928
+          ],
+          "confidence_min": [
+            0.0318069817108,
+            0.032861944928
+          ],
+          "flap_deg_of_min": [
+            0.0
+          ],
+          "open_high_cells": 4,
+          "open_low_cells": 0,
+          "tables": 4
+        },
+        "stabiliser": {
+          "cells": 30,
+          "confidence_flap_zero": [
+            0.0585485106053,
+            0.095146943804
+          ],
+          "confidence_min": [
+            2.90489670218e-07,
+            2.89521964186e-06
+          ],
+          "flap_deg_of_min": [
+            20.0
+          ],
+          "open_high_cells": 30,
+          "open_low_cells": 5,
+          "tables": 17
+        }
+      },
+      "made_by_config": "70ed720023f695ad",
+      "mast_span_m": 0.8965,
+      "rans": {
+        "cd": 0.0216065003673,
+        "cd_fuselage": 0.00214254525396,
+        "cd_induced": 0.00365876938851,
+        "cd_mast_wet": 0.00130287587519,
+        "cd_section": {
+          "front_wing": 0.00496605696006,
+          "mast": 0.00897240249752,
+          "stabiliser": 0.00186672626725
+        },
+        "cl": 0.237574589086,
+        "health": [],
+        "reynolds_mean_chord": 732509.467809,
+        "wet_m": 0.2
+      },
+      "tank": [
+        {
+          "cd": 0.0311915840327,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.00555172621392,
+          "cd_mast_wet": 0.00928218285594,
+          "cd_section": {
+            "front_wing": 0.0083648830046,
+            "mast": 0.0118327104421,
+            "stabiliser": 0.00313491699002
+          },
+          "cl": -0.22848762072,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0299727825141,
+          "cd_fuselage": 0.00230483353646,
+          "cd_induced": 0.00555172621392,
+          "cd_mast_wet": 0.00881144298811,
+          "cd_section": {
+            "front_wing": 0.0079448532873,
+            "mast": 0.0112585440236,
+            "stabiliser": 0.00291282545278
+          },
+          "cl": -0.22848762072,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0266930875132,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.00201378611712,
+          "cd_mast_wet": 0.00928218274668,
+          "cd_section": {
+            "front_wing": 0.00745342353582,
+            "mast": 0.0118327103349,
+            "stabiliser": 0.00308582014335
+          },
+          "cl": 0.00484058883279,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0253588580768,
+          "cd_fuselage": 0.00230483353646,
+          "cd_induced": 0.00201378611712,
+          "cd_mast_wet": 0.00881144296754,
+          "cd_section": {
+            "front_wing": 0.00693474021329,
+            "mast": 0.0112585440196,
+            "stabiliser": 0.0028469541903
+          },
+          "cl": 0.00484058883279,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0267048007875,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.00216394677889,
+          "cd_mast_wet": 0.00928218272517,
+          "cd_section": {
+            "front_wing": 0.00730869554236,
+            "mast": 0.0118327103143,
+            "stabiliser": 0.00309210076996
+          },
+          "cl": 0.120942176447,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0253982478104,
+          "cd_fuselage": 0.00230483353646,
+          "cd_induced": 0.00216394677889,
+          "cd_mast_wet": 0.0088114429683,
+          "cd_section": {
+            "front_wing": 0.00682972691532,
+            "mast": 0.0112585440277,
+            "stabiliser": 0.00284119655203
+          },
+          "cl": 0.120942176447,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0268664360928,
+          "cd_fuselage": 0.00230483353646,
+          "cd_induced": 0.00365876938851,
+          "cd_mast_wet": 0.00881144297602,
+          "cd_section": {
+            "front_wing": 0.00679723990674,
+            "mast": 0.0112585440421,
+            "stabiliser": 0.00284704921907
+          },
+          "cl": 0.237574589086,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0281719622862,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.00365876938851,
+          "cd_mast_wet": 0.00928218272484,
+          "cd_section": {
+            "front_wing": 0.00726414641739,
+            "mast": 0.0118327103148,
+            "stabiliser": 0.00310898878345
+          },
+          "cl": 0.237574589086,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0311304536413,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.00653417263507,
+          "cd_mast_wet": 0.00928218274465,
+          "cd_section": {
+            "front_wing": 0.00732303286076,
+            "mast": 0.0118327103354,
+            "stabiliser": 0.00313319042803
+          },
+          "cl": 0.355071172469,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0298251783833,
+          "cd_fuselage": 0.00230483353646,
+          "cd_induced": 0.00653417263507,
+          "cd_mast_wet": 0.00881144299025,
+          "cd_section": {
+            "front_wing": 0.00686415225006,
+            "mast": 0.0112585440623,
+            "stabiliser": 0.0028634758994
+          },
+          "cl": 0.355071172469,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0355671200821,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.0107785698596,
+          "cd_mast_wet": 0.00928218278481,
+          "cd_section": {
+            "front_wing": 0.00748180358535,
+            "mast": 0.0118327103762,
+            "stabiliser": 0.00316668887892
+          },
+          "cl": 0.473318576225,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0342764099616,
+          "cd_fuselage": 0.00230483353646,
+          "cd_induced": 0.0107785698596,
+          "cd_mast_wet": 0.00881144301104,
+          "cd_section": {
+            "front_wing": 0.00703838738032,
+            "mast": 0.0112585440885,
+            "stabiliser": 0.0028960750968
+          },
+          "cl": 0.473318576225,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0496470153821,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.0232689743153,
+          "cd_mast_wet": 0.00928218292458,
+          "cd_section": {
+            "front_wing": 0.00896596913552,
+            "mast": 0.0118327105171,
+            "stabiliser": 0.00327201403206
+          },
+          "cl": 0.711155536643,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0485619190675,
+          "cd_fuselage": 0.00230483353646,
+          "cd_induced": 0.0232689743153,
+          "cd_mast_wet": 0.00881144307151,
+          "cd_section": {
+            "front_wing": 0.00870033170608,
+            "mast": 0.0112585441576,
+            "stabiliser": 0.00302923535197
+          },
+          "cl": 0.711155536643,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.111756146385,
+          "cd_fuselage": 0.00230734738204,
+          "cd_induced": 0.0637969381295,
+          "cd_mast_wet": 0.00928218342371,
+          "cd_section": {
+            "front_wing": 0.0293823588369,
+            "mast": 0.0118327110177,
+            "stabiliser": 0.00443679101893
+          },
+          "cl": 1.190581786,
+          "health": [
+            "front_wing, strips 0, 1, 14, 15: lift coefficient 1.21 is outside the range of the section table, limit 1.15; the drag takes its value at the limit; the lift of the lattice has no stall"
+          ],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        }
+      ],
+      "vessel": "5190d37b393de834"
+    },
+    "tripped": {
+      "build_notes": [
+        "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the confidence of the tripped setting is 0.0997 at flap 0.0 deg, Re 5.07e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 1' (0f036f3352f3aac3): the confidence of the tripped setting is 0.177 at flap 0.0 deg, Re 3.35e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 1' (0f036f3352f3aac3): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 7' (13ddb4fc67f83a84): the confidence of the tripped setting is 0.113 at flap 0.0 deg, Re 4.68e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 7' (13ddb4fc67f83a84): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 10' (358f329689070306): the confidence of the tripped setting is 0.136 at flap 0.0 deg, Re 4.12e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 10' (358f329689070306): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 2' (404a17c78d650749): the confidence of the tripped setting is 0.0997 at flap 0.0 deg, Re 5.07e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 2' (404a17c78d650749): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 3' (44db724b3e81678e): the confidence of the tripped setting is 0.109 at flap 0.0 deg, Re 4.78e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 3' (44db724b3e81678e): the incidence sweep is open low in 5 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 4' (483aa74036361a67): the confidence of the tripped setting is 0.115 at flap 0.0 deg, Re 4.61e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 4' (483aa74036361a67): the incidence sweep is open low in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 5' (5583ad5b77d13d63): the confidence of the tripped setting is 0.0881 at flap 0.0 deg, Re 5.61e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 5' (5583ad5b77d13d63): the incidence sweep is open low in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 17' (68d9874ca6b29eed): the confidence of the tripped setting is 0.177 at flap 0.0 deg, Re 3.35e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 17' (68d9874ca6b29eed): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 14' (698c9b4410fbfc55): the confidence of the tripped setting is 0.115 at flap 0.0 deg, Re 4.61e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 14' (698c9b4410fbfc55): the incidence sweep is open low in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 13' (6e65eac1920e957d): the confidence of the tripped setting is 0.0881 at flap 0.0 deg, Re 5.61e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 13' (6e65eac1920e957d): the incidence sweep is open low in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 8' (988cd28496259b9a): the confidence of the tripped setting is 0.135 at flap 0.0 deg, Re 4.12e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 8' (988cd28496259b9a): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 15' (99bb518fe505217c): the confidence of the tripped setting is 0.109 at flap 0.0 deg, Re 4.78e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 15' (99bb518fe505217c): the incidence sweep is open low in 5 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 11' (a46b751ae1e8859d): the confidence of the tripped setting is 0.113 at flap 0.0 deg, Re 4.68e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 11' (a46b751ae1e8859d): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 6' (b227219e1c391373): the confidence of the tripped setting is 0.119 at flap 0.0 deg, Re 4.51e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 6' (b227219e1c391373): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'front_wing', section 'front_wing 12' (cbef47b1c709cbc3): the confidence of the tripped setting is 0.119 at flap 0.0 deg, Re 4.51e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'front_wing', section 'front_wing 12' (cbef47b1c709cbc3): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 13' (05ce9e83e9692ed2): the confidence of the tripped setting is 7.63e-08 at flap 20.0 deg, Re 4.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 13' (05ce9e83e9692ed2): the incidence sweep is open low in 3 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 13' (05ce9e83e9692ed2): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 3' (118aee7674c19622): the confidence of the tripped setting is 7.63e-08 at flap 20.0 deg, Re 4.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 3' (118aee7674c19622): the incidence sweep is open low in 3 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 3' (118aee7674c19622): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): the confidence of the tripped setting is 3.78e-08 at flap 20.0 deg, Re 6.74e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 4' (49fc3e2131ded12a): the confidence of the tripped setting is 5.68e-08 at flap 20.0 deg, Re 5.16e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 4' (49fc3e2131ded12a): the incidence sweep is open low in 4 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 4' (49fc3e2131ded12a): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 1' (616c381b3240db93): the confidence of the tripped setting is 2.34e-07 at flap 20.0 deg, Re 2.49e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 1' (616c381b3240db93): the incidence sweep is open low in 2 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 1' (616c381b3240db93): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): the confidence of the tripped setting is 2.59e-08 at flap 20.0 deg, Re 8.41e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 15' (6db3a07aadd07fd5): the confidence of the tripped setting is 2.34e-07 at flap 20.0 deg, Re 2.49e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 15' (6db3a07aadd07fd5): the incidence sweep is open low in 2 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 15' (6db3a07aadd07fd5): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): the confidence of the tripped setting is 3.11e-08 at flap 20.0 deg, Re 7.76e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): the confidence of the tripped setting is 2.61e-08 at flap 20.0 deg, Re 8.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 2' (80fbf56a7af12a2a): the confidence of the tripped setting is 1.2e-07 at flap 20.0 deg, Re 3.4e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 2' (80fbf56a7af12a2a): the incidence sweep is open low in 3 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 2' (80fbf56a7af12a2a): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): the confidence of the tripped setting is 3.11e-08 at flap 20.0 deg, Re 7.76e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): the confidence of the tripped setting is 2.61e-08 at flap 20.0 deg, Re 8.32e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): the confidence of the tripped setting is 3.78e-08 at flap 20.0 deg, Re 6.74e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): the incidence sweep is open low in 5 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 14' (ee8f6910ab31f200): the confidence of the tripped setting is 1.2e-07 at flap 20.0 deg, Re 3.4e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 14' (ee8f6910ab31f200): the incidence sweep is open low in 3 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 14' (ee8f6910ab31f200): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 12' (f74f5365a63f58cc): the confidence of the tripped setting is 5.68e-08 at flap 20.0 deg, Re 5.16e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'stabiliser', section 'stabiliser 12' (f74f5365a63f58cc): the incidence sweep is open low in 4 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'stabiliser', section 'stabiliser 12' (f74f5365a63f58cc): the incidence sweep is open high in 30 of 30 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'mast', section 'mast 1' (cd281772e10552a3): the confidence of the tripped setting is 0.0237 at flap 0.0 deg, Re 6.58e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'mast', section 'mast 1' (cd281772e10552a3): the incidence sweep is open high in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the confidence of the tripped setting is 0.029 at flap 0.0 deg, Re 5.71e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the incidence sweep is open high in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the confidence of the tripped setting is 0.0299 at flap 0.0 deg, Re 5.61e+05, below 0.5; the section drag there is not reliable",
+        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the incidence sweep is open high in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
+      "confidence": {
+        "front_wing": {
+          "cells": 6,
+          "confidence_flap_zero": [
+            0.0881126412284,
+            0.359682417626
+          ],
+          "confidence_min": [
+            0.0881126412284,
+            0.359682417626
+          ],
+          "flap_deg_of_min": [
+            0.0
+          ],
+          "open_high_cells": 0,
+          "open_low_cells": 6,
+          "tables": 19
+        },
+        "mast": {
+          "cells": 6,
+          "confidence_flap_zero": [
+            0.023703459296,
+            0.0298643796189
+          ],
+          "confidence_min": [
+            0.023703459296,
+            0.0298643796189
+          ],
+          "flap_deg_of_min": [
+            0.0
+          ],
+          "open_high_cells": 4,
+          "open_low_cells": 0,
+          "tables": 4
+        },
+        "stabiliser": {
+          "cells": 30,
+          "confidence_flap_zero": [
+            0.0409552749457,
+            0.451398059151
+          ],
+          "confidence_min": [
+            2.58714673888e-08,
+            1.6147098321e-06
+          ],
+          "flap_deg_of_min": [
+            20.0
+          ],
+          "open_high_cells": 30,
+          "open_low_cells": 5,
+          "tables": 17
+        }
+      },
+      "made_by_config": "6d789ffbc1b38ca4",
+      "mast_span_m": 0.8965,
+      "rans": {
+        "cd": 0.0406459009759,
+        "cd_fuselage": 0.00236458987801,
+        "cd_induced": 0.00365876938851,
+        "cd_mast_wet": 0.00291294695766,
+        "cd_section": {
+          "front_wing": 0.0105998022809,
+          "mast": 0.0200890832068,
+          "stabiliser": 0.00393365622162
+        },
+        "cl": 0.237574589086,
+        "health": [],
+        "reynolds_mean_chord": 732509.467809,
+        "wet_m": 0.2
+      },
+      "tank": [
+        {
+          "cd": 0.0510667650161,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.00555172621392,
+          "cd_mast_wet": 0.0189594160885,
+          "cd_section": {
+            "front_wing": 0.0129587371362,
+            "mast": 0.0244403249139,
+            "stabiliser": 0.00522526596721
+          },
+          "cl": -0.22848762072,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0497330402685,
+          "cd_fuselage": 0.00281454590649,
+          "cd_induced": 0.00555172621392,
+          "cd_mast_wet": 0.018432042797,
+          "cd_section": {
+            "front_wing": 0.0125516449036,
+            "mast": 0.0237660698162,
+            "stabiliser": 0.00504905342836
+          },
+          "cl": -0.22848762072,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0473148953637,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.00201378611712,
+          "cd_mast_wet": 0.0189594161181,
+          "cd_section": {
+            "front_wing": 0.0128874954564,
+            "mast": 0.0244403250043,
+            "stabiliser": 0.00508257800092
+          },
+          "cl": 0.00484058883279,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0460046148084,
+          "cd_fuselage": 0.00281454590649,
+          "cd_induced": 0.00201378611712,
+          "cd_mast_wet": 0.0184320428775,
+          "cd_section": {
+            "front_wing": 0.0124966903191,
+            "mast": 0.0237660699804,
+            "stabiliser": 0.00491352248527
+          },
+          "cl": 0.00484058883279,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0475189926062,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.00216394677889,
+          "cd_mast_wet": 0.0189594161328,
+          "cd_section": {
+            "front_wing": 0.0129957193133,
+            "mast": 0.0244403250459,
+            "stabiliser": 0.00502829068315
+          },
+          "cl": 0.120942176447,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0462110570133,
+          "cd_fuselage": 0.00281454590649,
+          "cd_induced": 0.00216394677889,
+          "cd_mast_wet": 0.0184320429079,
+          "cd_section": {
+            "front_wing": 0.0126047584771,
+            "mast": 0.0237660700479,
+            "stabiliser": 0.004861735803
+          },
+          "cl": 0.120942176447,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0478443812392,
+          "cd_fuselage": 0.00281454590649,
+          "cd_induced": 0.00365876938851,
+          "cd_mast_wet": 0.0184320429318,
+          "cd_section": {
+            "front_wing": 0.0127876116715,
+            "mast": 0.0237660701055,
+            "stabiliser": 0.00481738416718
+          },
+          "cl": 0.237574589086,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0491561001207,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.00365876938851,
+          "cd_mast_wet": 0.0189594161472,
+          "cd_section": {
+            "front_wing": 0.0131842184243,
+            "mast": 0.0244403250849,
+            "stabiliser": 0.00498207643814
+          },
+          "cl": 0.237574589086,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0522592509955,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.00653417263507,
+          "cd_mast_wet": 0.0189594161612,
+          "cd_section": {
+            "front_wing": 0.0134499456909,
+            "mast": 0.0244403251211,
+            "stabiliser": 0.00494409676346
+          },
+          "cl": 0.355071172469,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0509381857924,
+          "cd_fuselage": 0.00281454590649,
+          "cd_induced": 0.00653417263507,
+          "cd_mast_wet": 0.0184320429493,
+          "cd_section": {
+            "front_wing": 0.0130428120078,
+            "mast": 0.0237660701535,
+            "stabiliser": 0.00478058508954
+          },
+          "cl": 0.355071172469,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0568234756407,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.0107785698596,
+          "cd_mast_wet": 0.0189594161749,
+          "cd_section": {
+            "front_wing": 0.0137973504933,
+            "mast": 0.0244403251546,
+            "stabiliser": 0.0049165193483
+          },
+          "cl": 0.473318576225,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0554881857246,
+          "cd_fuselage": 0.00281454590649,
+          "cd_induced": 0.0107785698596,
+          "cd_mast_wet": 0.0184320429602,
+          "cd_section": {
+            "front_wing": 0.0133755285084,
+            "mast": 0.0237660701916,
+            "stabiliser": 0.00475347125851
+          },
+          "cl": 0.473318576225,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0702679802685,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.0232689743153,
+          "cd_mast_wet": 0.0189594162008,
+          "cd_section": {
+            "front_wing": 0.014761872156,
+            "mast": 0.0244403252128,
+            "stabiliser": 0.00490609779944
+          },
+          "cl": 0.711155536643,
+          "health": [],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.0688825811274,
+          "cd_fuselage": 0.00281454590649,
+          "cd_induced": 0.0232689743153,
+          "cd_mast_wet": 0.0184320429623,
+          "cd_section": {
+            "front_wing": 0.0142913536851,
+            "mast": 0.023766070238,
+            "stabiliser": 0.00474163698244
+          },
+          "cl": 0.711155536643,
+          "health": [],
+          "reynolds_mean_chord": 293003.787124,
+          "wet_m": 0.69825
+        },
+        {
+          "cd": 0.125789499813,
+          "cd_fuselage": 0.00289071078495,
+          "cd_induced": 0.0637969381295,
+          "cd_mast_wet": 0.0189594162441,
+          "cd_section": {
+            "front_wing": 0.0288907142839,
+            "mast": 0.0244403252911,
+            "stabiliser": 0.00577081132373
+          },
+          "cl": 1.190581786,
+          "health": [
+            "front_wing, strips 0, 15: lift coefficient 1.21 is outside the range of the section table, limit 1.17; the drag takes its value at the limit; the lift of the lattice has no stall"
+          ],
+          "reynolds_mean_chord": 256378.313733,
+          "wet_m": 0.69825
+        }
+      ],
+      "vessel": "5190d37b393de834"
+    }
+  },
   "layout": {
     "kitefoil": {
       "1": {
@@ -9735,6 +11609,7 @@
     },
     "junction_wake_sway_ms": 0.5,
     "k": 0.2,
+    "kitefoil_mean_chord_m": 0.0735,
     "layout_boat_elevator_strips": 16,
     "layout_boat_front_strips": [
       12,
@@ -9776,11 +11651,41 @@
       0.0,
       0.25
     ],
+    "speed_back_guess_ms": 5.5,
     "speed_ms": 6.0,
     "stand_in_aspect_ratio": 2000.0,
     "stand_in_wake_chords": 75.0,
     "step_ratio_chordwise": 8,
     "step_ratio_k": 0.1,
+    "step_time_cases": [
+      [
+        "boat",
+        "none"
+      ],
+      [
+        "propelled_boat",
+        "none"
+      ],
+      [
+        "propelled_boat",
+        "tripped"
+      ],
+      [
+        "minipoc_stage2",
+        "none"
+      ],
+      [
+        "minipoc",
+        "none"
+      ],
+      [
+        "minipoc",
+        "tripped"
+      ]
+    ],
+    "step_time_repeats": 3,
+    "step_time_steps": 300,
+    "step_time_warm_steps": 100,
     "te_fraction": 0.2,
     "tee_heave_ms": 0.2,
     "tee_shapes": {
@@ -9853,6 +11758,7 @@
       0.0,
       0.5
     ],
+    "thrust_slope_step_ms": 0.01,
     "tip_inset": 0.25,
     "tip_plate_heave_ms": 0.42,
     "tip_plate_strips": [
@@ -9882,6 +11788,14 @@
       0.35,
       0.45,
       0.55
+    ],
+    "transitions": [
+      "tripped",
+      "free"
+    ],
+    "trim_craft": [
+      "propelled_boat",
+      "minipoc"
     ],
     "wagner_chordwise": 8,
     "wagner_incidence_rad": 0.0174532925199,
