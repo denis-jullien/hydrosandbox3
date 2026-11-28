@@ -487,3 +487,113 @@ YAML library is recorded for project 3.
 - No other project found uses YAML for geometry, units in field names, or formulas as plain
   text in YAML (survey of 2026-11-28, `~/claude-scratch/2026-11-28/studio-recon/`). The choices
   are ours to carry.
+
+## Results (2026-11-29)
+
+The build of this design is on the branch `vessel-file-design`: the package
+`hydrosandbox.craft`, the commands `hs check`, `hs build`, `hs describe --merged | --overrides`,
+`hs stations`, `hs schema`, and the guide `docs/write-a-craft.md`. This block gives what the build
+measured and where it differs from the text above. The text above is the design as approved; it
+is not changed.
+
+### The tests of section 14
+
+Each number below is measured. "Pinned" says where a test keeps it.
+
+| # | What | Covered by | Measured value |
+|---|---|---|---|
+| 1 | The reference boat in the files | `tests/craft/test_build.py::test_the_reference_boat_of_the_files_is_the_reference_boat`; `tests/craft/test_write.py::test_the_mesh_key_of_the_reference_boat_gives_the_reference_plan` | The identity of the vessel of `vessels/reference/reference.yaml` is `d805c2868bf965e9`, the identity of `hs.reference_boat()`, and `hs.compare` gives `[]`: equal in each digit, not to 9 digits. The plan of its `mesh` key has the identity of the plan of `hs new-reference`. Pinned as equality with the Python boat and plan. |
+| 2 | The merge | `tests/craft/test_merge.py` (an include chain, the order of three levels, a later file wins, a list replaced whole, `null`, a `null` with nothing to remove, a file included two times, a diamond, a loop of includes, the origins, the overrides); `tests/craft/test_write.py::test_merged_json_and_the_list_of_overrides`; `tests/test_cli.py::test_describe_overrides_lists_both_sides` | |
+| 3 | The checks | `tests/craft/test_keys.py` (a wrong key with the nearest key and the line, a wrong kind, a missing key, an angle with no unit or with two, all errors in one pass, one error for one typo, an indentation slip); `tests/craft/test_files.py::test_a_key_typed_two_times_is_refused_with_its_line` | |
+| 4 | Formulas | `tests/craft/test_formula.py` (each operator and function against Python, any order, a loop, a division by zero, a name that does not exist); `tests/craft/test_build.py::test_a_formula_in_a_table_cell` | |
+| 5 | The mirror | `tests/craft/test_place.py` (`test_the_port_copy_is_the_mirror_image`, `test_equal_rake_commands_lift_both_noses`, `test_mirror_command_same_keeps_the_rotation_in_body_axes`, `test_a_positive_twist_and_a_positive_flap_keep_their_sense_on_the_port_copy`, `test_a_name_clash_names_both_places`, and the other tests of the file) | |
+| 6 | A variant | `tests/craft/test_place.py::test_a_variant_moves_only_what_uses_the_value` (`tests/craft/data/twin/twin_narrow.yaml`) | Each station of the four aft parts moves in y by the change of `beam_m / 2`, to 1e-15 m; x and z do not change; the front foil is equal. Pinned with the arithmetic of the test. |
+| 7 | A Gomboc element against `define.py` | `tests/craft/test_gomboc_source.py::test_the_elevator_of_the_files_is_the_elevator_of_define_py`, `::test_the_deviation_of_the_elevator_is_that_of_define_py`, `::test_the_front_foil_of_the_files_is_the_front_foil_of_define_py`; `tests/vessels/test_minipoc.py::test_the_saved_project_is_current` | The MiniPOC elevator: 21 sections; leading edge, chord and twist equal to `define.py` (largest difference 0.0, measured by the review; pinned to 1e-12); its distance to the source equal to the stored row (on surface 0.1703 mm, coverage 0.2288 mm, 26985 points; pinned to 1e-15). The MiniPOC front foil with `incidence_deg: 2`: 5 sections, largest leading-edge difference 1.7e-16 m (pinned to 1e-12); its distance equal to the stored row (coverage 0.154 mm, 7593 points; pinned to 1e-12). The MiniPOC project files: byte for byte the same after the code moved into the core (measured with `python -m vessels.minipoc.define` and `git diff --quiet`; in the tests, `hs.compare` of the saved project and of `define.py` gives `[]`). |
+| 8 | A STEP solid against the kitefoil binding | `tests/craft/test_step_source.py::test_the_wing_of_the_files_is_the_wing_of_the_binding` (marker `cad_slow`, run by `pixi run test-cad`) | The front wing: 19 sections equal to the stored `vessel.json` (difference 0.0; pinned to 1e-9); its distance equal to the stored row (on surface 0.669 mm, coverage 0.688 mm, 82010 points; pinned to 1e-12). Time of the test: 23.7 s. `hs.craft.load` of the wing: 24.1 s (open 2.2 s, cut 12.5 s, distance 9.4 s). |
+| 9 | The commands and the schema | `tests/test_cli.py` (`test_check_of_the_reference_top_file`, `test_build_of_the_reference_top_file`, `test_check_reports_all_text_errors_as_json`, `test_describe_of_a_top_file`, `test_describe_merged`, `test_describe_overrides_lists_both_sides`, the `hs stations` tests, `test_schema_is_valid_json`, `test_mesh_of_a_top_file_writes_the_paraview_files`); `tests/craft/test_keys.py::test_the_schema_accepts_a_valid_file_and_refuses_a_wrong_key` | `hs check` of the reference boat: 0.37 s wall time with the start of pixi (not pinned). |
+| 10 | The guide | `tests/test_guide.py` | `docs/write-a-craft.md`: 24 quoted files or parts of files equal to the files on disk; 18 commands in 13 blocks, each run in a copy with its exit code and the lines of output that the guide shows (one block, the STEP cut, has the marker `cad_slow`); 4 error texts; the key reference equal to the text that `scripts/craft_keys.py` makes from the key table. Its example is a small catamaran in `tests/craft/data/guide/` (a symmetric foil from typed stations, two mirrored pieces, an aft unit from the aft `.foil` file of the MiniPOC with a yaw joint and a rake joint, a beam variant), and the reference boat. All gates pass on it. |
+
+Measured time of `hs.craft.load` (after `import hydrosandbox`; not pinned): the reference boat
+10 to 11 ms (median 10.2 ms over 20 calls); the twin test craft 11 ms; the MiniPOC elevator
+1.0 s (0.86 s of it is the distance to the source); the MiniPOC front foil 0.9 s; the catamaran
+of the guide 1.3 s (four parts from a `.foil` file); the kitefoil wing 24.1 s.
+
+### What differs from the design
+
+The examples of sections 9 and 10 above are older than the build: some of their keys changed
+(the `axes` map of a `.foil` source is now `at_m`; a shaft cannot be named `shaft`). The guide `docs/write-a-craft.md` is the reference of the format, and its
+key reference is made from the key table of the code.
+
+The rulings of the run, one line each (the ledger has the reasons):
+
+- V0: no review of the plan by Denis before the run; the calls of the plan come back here.
+- V1: the `mesh` keys are in the key table from the start; the plan is built in the last build
+  task.
+- V2: the values typed in a test of the Gomboc code move guard the move, not physics; the main
+  check is that the MiniPOC project files stay byte for byte.
+- V3: the flap test of the mirror uses a flap range that is not the same from both ends, so that
+  the test can fail.
+- V4: a table cell with a line break is refused with its file and row.
+- V5: the merge has no kind error: a value of another kind replaces the earlier value whole, and
+  the key table checks the kind after the merge (section 7 says "an error"; a variant must be
+  able to change a position from three numbers to a point).
+- V6: two tasks ran in parallel when they shared no file (no effect on the format).
+- V7: values are solved on demand, so that a value can read a point; a value name is lowercase
+  and the loader checks it.
+- V8: one key table holds all keys (also those of `use`, `mirror_command` and a top key `name`),
+  the columns of each kind of table, and the names known outside one file.
+- V9: a fixed frame has no `rotation` key in this step.
+- V10: the editor schema has no required key (one file can be partial); `hs check` checks the
+  required keys on the merged craft.
+- V11: a `null`, or a key with no value, that has no key of an included file to remove is an
+  error.
+- V12: a thing cannot have the name of a key of its own entry (no part named `shaft`, `axis`,
+  `kind`, `frame`; no frame named `parent`, `at_m`, `joint`).
+- V13: reversed by Denis. The ruling put the `at_m` of a frame in body axes. His rule replaces
+  it: the `at_m` of a frame as three numbers is relative to its parent frame (as `hs.FrameTree`,
+  URDF, MuJoCo); as a point or `{in, at_m}` it is a place in the axes of the file; parts, pods
+  and propellers stay in body axes at zero joint angles.
+- V14: no ruling has this number.
+- V15: the loader calls two public functions of the mesh package
+  (`hydrosandbox.mesh.stations.station_frames`, `hydrosandbox.mesh.plan.station_eta`), beyond
+  the `hs.*` names of the constraints: one station rule, not a second copy.
+- V16: the Gomboc cut refuses a path that has the asked coordinate at two places (a check added
+  to `hydrosandbox.importers.gomboc`).
+- V17: a mirrored piece on the `_stbd` frame of another mirrored piece puts its port copy on the
+  `_port` twin of that frame; a `_port` frame there is refused.
+- V18: a Gomboc part has `from: {source, incidence_deg | incidence_rad}`: one turn of each
+  station about its quarter-chord point, with the source surface.
+- V19: a `.foil` source has `at_m` (the place of the origin of the file), not `axes`; `axes` and
+  `origin_m` keep the one meaning of `hs.cad.AxesMap`.
+- V20: `hs check` writes nothing; `hs build` writes `build/<stem>/`, with a `.gitignore` in
+  `build/`.
+
+Keys and commands that the build has and the text above does not have: the top key `name`;
+`mirror_command` in the key table of a joint; `incidence_deg | incidence_rad` under `from`; the
+`at_m` of a `.foil` source; `mesh.parts.<final name>` (the fields of `hs.PartPlan` that replace
+the counts); the command `hs build`. Other differences: a piece cannot hold `name` and `mesh`
+either; a value of a piece cannot read a point; `import_report.json` is written only when a part
+reads a source file (section 6 says always); a STEP foil cannot be `symmetric`; `hs build` takes
+only a top file.
+
+### Limits and what waits for Denis
+
+The limits, said plainly (the guide has them in its section 14):
+
+- No check of physical dimensions in formulas: `beam_m + mass_kg` is not refused.
+- An override is silent; `hs describe <top> --overrides` shows each one.
+- Indentation carries meaning; a key that lands, valid, in another map is not found.
+- The names that are refused: capital letters, the names of formula functions and of `pi`, a
+  thing with the name of a key of its own entry, a value with the name of a thing, `body`.
+- An element of a `.foil` file with a twist law is refused (each `.foil` file of the POC and of
+  the MiniPOC has twist laws that are 0); a Gomboc part takes one section of its source.
+- A fixed frame has no rotation.
+- IGES files, mesh (STL) files and a hull are not read yet.
+- A value of the top file that reads a point of a piece is in body axes, also when a cell of that
+  piece uses it.
+- `hs stations` writes the table of one part only when all the other tables of the craft exist:
+  with two parts from a source and no table, a person adds the parts one at a time (found when
+  the guide was written; the guide says it).
+
+The second step of this project (section 15) waits: IGES and mesh sources, a hull for display,
+and the move of the MiniPOC and of the kitefoil to the files.
