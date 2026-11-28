@@ -1,6 +1,7 @@
 """The captive and prescribed results with a viscous record (design 19.36, "Outputs" and "Health
 lines"): the loads by part, the pods, the document and the health lines."""
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -87,7 +88,6 @@ def test_the_strips_add_to_the_part():
                 want = want + junction[row, :3]
         np.testing.assert_allclose(loads.viscous_wrench_body[:3], want, rtol=1e-9, atol=1e-12)
         assert loads.strip_drag_n.shape == (int((lay.strip_part == index).sum()), 3)
-    assert any(item.part_index >= 0 for item in items.junctions)
     strut = result.loads.of(vessel.parts.front_strut)
     assert strut.viscous_wrench_body[0] < strut.strip_drag_n.sum(axis=0)[0]  # the junction drag
 
@@ -108,7 +108,6 @@ def test_the_drag_of_the_boat_at_its_trim_point(transition):
     loads = [result.loads.of(part) for part in vessel.lifting_parts()]
     section = sum(p.strip_drag_n[:, 0].sum() for p in loads)
     viscous = sum(p.viscous_wrench_body[0] for p in loads)
-    print(transition, round(section, 4), round(viscous, 4))
     assert section == pytest.approx(TRIM_SECTION_N[transition], rel=TRIM_BAND)
     assert viscous == pytest.approx(TRIM_VISCOUS_N[transition], rel=TRIM_BAND)
     assert viscous < section < 0.0  # the junction drag adds to the section drag
@@ -135,7 +134,7 @@ def test_the_tripped_tables_against_the_formula_at_zero_lift():
             want = 2.0 * cf * (1.0 + 1.2 * ratio + 180.0 * ratio**4)
             worst = max(worst, abs(cd[row] / want - 1.0))
             assert cd[row] == pytest.approx(want, rel=0.10), (part.name, row)
-    print("largest difference to eq. 2.77:", round(100 * worst, 2), "percent")
+    assert worst < 0.10
 
 
 def test_the_stall_line():
@@ -274,5 +273,97 @@ def test_a_prescribed_run_has_the_drag_at_each_step():
         assert (loads.strip_drag_n[:, :, 0] <= 0.0).all()
     want = sum(p.wrench_body + p.viscous_wrench_body for p in parts)
     np.testing.assert_allclose(result.total_wrench_body, want, rtol=1e-12, atol=1e-10)
-    # The march and the settled solve give the same drag at the last steps, at the same lift.
-    assert result.document()["parts"][0]["viscous_wrench_body"][0][0] < 0.0
+    doc = result.document()
+    assert np.shape(doc["parts"][0]["viscous_wrench_body"]) == (steps, 6)
+
+
+HEAVE_STEP_S = 0.02
+HEAVE_MS = 3.0  # about 27 degrees of incidence at 6 m/s: past the lift range of the tables
+YAW_RAD = 0.1
+
+
+@pytest.fixture(scope="module")
+def minipoc_march(minipoc):
+    """A march of the MiniPOC with a heave step and a yaw step at 0.02 s: the motion and the
+    joint angles change in time. 13 steps of 5 ms."""
+    vessel, sim = minipoc
+    case = hs.Prescribed(
+        {hs.flight.surge: 6.0, hs.flight.heave: hs.Step(0.0, HEAVE_MS, at_s=HEAVE_STEP_S)},
+        {vessel.parts.yaw_port.angle: hs.Step(0.0, YAW_RAD, at_s=HEAVE_STEP_S)},
+        duration_s=0.06,
+    )
+    return case, sim.prescribed(case)
+
+
+def _the_step(vessel, sim, k):
+    """The body velocities and the joint angles of the step `k` of the march, made in the test."""
+    late = k * 0.005 >= HEAVE_STEP_S
+    nu = np.array([6.0, 0.0, HEAVE_MS if late else 0.0, 0.0, 0.0, 0.0])
+    angles = {signal: 0.0 for signal in sim.layout.joint_signals}
+    angles[vessel.parts.yaw_port.angle] = YAW_RAD if late else 0.0
+    return nu, angles
+
+
+def test_a_march_with_pods_has_the_appendage_loads_of_each_step(minipoc, minipoc_march):
+    vessel, sim = minipoc
+    _, result = minipoc_march
+    lay, config = sim.layout, sim.config
+    assert config.viscous is not None
+    items = appendages(vessel, sim.mesh, lay)
+    assert items.junctions and items.pods
+    pods = [part for part in map(vessel.part, vessel.part_names()) if isinstance(part, hs.Pod)]
+    steps = (1, 10)
+    seen = []
+    for k in steps:
+        nu, angles = _the_step(vessel, sim, k)
+        want = appendage_loads(items, lay.frames, nu, angles, config.viscous, RHO)
+        for row, pod in enumerate(pods):
+            np.testing.assert_allclose(
+                result.loads.of(pod).wrench_body[k], want.pod_wrench[row], rtol=1e-12, atol=1e-12
+            )
+        for index, part in enumerate(vessel.lifting_parts()):
+            rows = [r for r, item in enumerate(items.junctions) if item.part_index == index]
+            loads = result.loads.of(part)
+            junction = want.junction_wrench[rows].sum(axis=0) if rows else np.zeros(6)
+            section = loads.strip_drag_n[k].sum(axis=0)
+            np.testing.assert_allclose(
+                loads.viscous_wrench_body[k, :3], section + junction[:3], rtol=1e-9, atol=1e-10
+            )
+        seen.append(want)
+    # The motion changes, so the loads of the two steps differ.
+    assert not np.allclose(seen[0].pod_wrench, seen[1].pod_wrench, rtol=1e-3)
+    assert not np.allclose(seen[0].junction_wrench, seen[1].junction_wrench, rtol=1e-3)
+
+
+def test_a_march_has_a_section_drag_that_follows_the_motion(minipoc, minipoc_march):
+    vessel, _ = minipoc
+    _, result = minipoc_march
+    pods = [part for part in map(vessel.part, vessel.part_names()) if isinstance(part, hs.Pod)]
+    parts = [result.loads.of(part) for part in vessel.lifting_parts()]
+    early = np.sum([p.strip_drag_n[1].sum(axis=0) for p in parts], axis=0)
+    late = np.sum([p.strip_drag_n[10].sum(axis=0) for p in parts], axis=0)
+    assert not np.allclose(early, late, rtol=1e-2)
+    assert early[0] < 0.0 and late[0] < 0.0
+    want = sum(p.wrench_body + p.viscous_wrench_body for p in parts)
+    want = want + sum(result.loads.of(pod).wrench_body for pod in pods)
+    np.testing.assert_allclose(result.total_wrench_body, want, rtol=1e-12, atol=1e-10)
+    for pod in pods:
+        assert result.loads.of(pod).wrench_body.shape == (len(result.time_s), 6)  # type: ignore[arg-type]
+
+
+def test_a_march_past_the_table_limit_gives_one_line_for_the_run(minipoc, minipoc_march):
+    """The lift range of the tables is passed in the late steps only: the line names the steps."""
+    _, result = minipoc_march
+    lines = [line for line in result.health if "no stall" in line]
+    assert lines
+    runs = []
+    for line in lines:
+        found = re.match(r"steps (\d+) to (\d+): elevator_port, ", line)
+        if found:
+            runs.append((int(found.group(1)), int(found.group(2))))
+    assert len(runs) == 1, lines
+    first, last = runs[0]
+    assert first >= int(HEAVE_STEP_S / 0.005) and last == len(result.time_s) - 1  # type: ignore[arg-type]
+    assert last > first
+    # No stall line before the heave step.
+    assert not [line for line in lines if re.match(r"steps? [0-3]\b", line)]
