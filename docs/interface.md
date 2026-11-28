@@ -118,6 +118,9 @@ the source.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class Motion(name: str)`
+- `class NeedsKept(message: str, *, data: dict[str, object] | None = None)`
+  - `property kind: str`
+  - `def document(self) -> dict[str, object]`
 - `class NoDevice(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -301,7 +304,7 @@ the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = ())`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), pending: PendingReport | None = None)`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`
@@ -318,11 +321,14 @@ the source.
   - `def cell(self, table: Path, row: int, column: str) -> Span`
   - `def origin_of(self, path: KeyPath, piece: str | None = None) -> ValueOrigin`
 - `class ValueOrigin(kind: Literal['typed', 'formula', 'source', 'default'], names: tuple[str, ...] = (), result: float | None = None)`
-- `def load(path: str | Path, texts: Mapping[Path, str] | None = None) -> Craft`
+- `class Waiting(kind: str, key: str, part: str, job: Mapping[str, Any])`
+- `def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store | None = None, costly: Literal['compute', 'kept'] = 'compute') -> Craft`
 - `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
+- `def measure(craft: Craft, store: Store) -> Craft`
 - `def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text`
 - `def read_table(path: str | Path) -> Table`
 - `def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]`
+- `steps`: module, `hydrosandbox.craft.steps`
 
 ## `hydrosandbox.importers.gomboc`
 

@@ -4,10 +4,16 @@
 file: body axes for the top file, the axes of the piece for a piece (design 12). It makes the
 lifting parts of the file (`LiftingParts`, each one when a point asks for it) in the same axes:
 from typed stations, from a `.foil` source, or cut from a solid of a STEP source
-(`hydrosandbox.craft.sources`; the distance to the source is measured there, in the axes of the
-file). The parts of one STEP source, pods included, are cut together when the first of them is
-asked for (`steps`). It reads the curve of a propeller.
+(`hydrosandbox.craft.sources`; the distance to the source is measured in the axes of the file).
+The parts of one STEP source, pods included, are cut together when the first of them is asked
+for (`steps`). It reads the curve of a propeller.
 `hydrosandbox.craft.build` moves the things of each copy of a piece to body axes.
+
+The distance of a part to its `.foil` source and the cut of a STEP source are costly steps
+(`hydrosandbox.craft.steps`): the scope takes each result from `store` first. On a miss it runs
+the step and puts the result in `store` (`compute`). Else a distance waits (a `Waiting` in
+`imported`), and a cut raises `NeedsKept` at the source key (the craft cannot be made without
+it).
 
 A position is three numbers, a point (`rudder.first.le`), or `{in: <axes>, at_m: [x, y, z]}` in
 the axes of a source (`hs.cad.AxesMap`, unit m; `in: body` is the axes of the file). An error
@@ -40,10 +46,20 @@ from hydrosandbox.craft.sources import (
     GombocSource,
     StepCut,
     StepSource,
-    cut_step,
-    deviation,
     open_water,
     sections_of_gomboc,
+)
+from hydrosandbox.craft.steps import (
+    Waiting,
+    cut_of,
+    deviation_of,
+    gomboc_job,
+    gomboc_key,
+    kept,
+    read_source,
+    run,
+    step_job,
+    step_key,
 )
 from hydrosandbox.craft.text import (
     LIFTING,
@@ -56,10 +72,9 @@ from hydrosandbox.craft.text import (
 )
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.parts import Foil, OpenWater, Pod, Strut
-from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, LooksLikeDegrees
-from hydrosandbox.importers.gomboc import read_foil
+from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, LooksLikeDegrees, NeedsKept
 from hydrosandbox.mesh.import_report import PartDeviation
-from hydrosandbox.project.document import identity, to_document
+from hydrosandbox.store import Store
 
 __all__ = ["FileScope", "LiftingParts"]
 
@@ -112,12 +127,16 @@ class FileScope:
     """One file of the craft in the geometry pass: the top file or a piece (the copies of a
     piece share it). Its numbers, positions and points are in the axes of the file. `others`
     answers a point of a part of another file (the top file names the parts of the pieces by
-    their final names), or None."""
+    their final names), or None. `store` and `compute` say how the costly steps are made
+    (module docstring)."""
 
     def __init__(self, description: Description, tables: Mapping[str, Table], values: Values,
                  airfoils: dict[str, Airfoil],
-                 others: Callable[[str], NDArray[np.float64] | None] | None = None) -> None:
+                 others: Callable[[str], NDArray[np.float64] | None] | None = None, *,
+                 store: Store | None = None, compute: bool = True) -> None:
         self.description = description
+        self.store = store
+        self.compute = compute
         self.data = description.data
         self.tables = tables
         self.parts = named(self.data, "parts")
@@ -128,9 +147,10 @@ class FileScope:
         self.lifting = LiftingParts(tuple(n for n, p in self.parts.items() if p["kind"] in LIFTING),
                               self._rows)
         self.sources: dict[str, GombocSource] = {}
-        self.imported: dict[str, tuple[GombocPart, PartDeviation | None]] = {}
+        self.imported: dict[str, tuple[GombocPart, PartDeviation | Waiting | None]] = {}
         """The parts from a `.foil` source, with their distance to it (None: no segment with no
-        replaced row), in the order in which they were made."""
+        replaced row; a `Waiting`: the distance is not in the store, with `costly="kept"`), in
+        the order in which they were made."""
         self.curves: dict[str, tuple[OpenWater, tuple[float, float], Path]] = {}
         """The propellers with a curve: the record, the residuals of the fit, the file."""
         self.steps: dict[str, StepCut] = {}
@@ -235,7 +255,7 @@ class FileScope:
                                    (*path, "at_m"))
             file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
             with self.at((*path, "file")):
-                foil = read_foil(file)
+                foil = read_source(file)
             self.sources[name] = GombocSource(name, foil, file, origin)
         return self.sources[name]
 
@@ -313,9 +333,22 @@ class FileScope:
             built = kind(name, made.sections, declared_at=self.site(path))
         self._check_upper(name, built, len(built.sections) - made.rows)
         with self.at(path):
-            self.imported[name] = (made, deviation(made, built,
-                                                   identity(to_document(built))))
+            self.imported[name] = (made, self._distance(name, made, built))
         return Rows(built, len(built.sections) - made.rows, made.rows)
+
+    def _distance(self, name: str, made: GombocPart,
+                  built: Foil | Strut) -> PartDeviation | Waiting | None:
+        """The distance of the part to its source (`hydrosandbox.craft.steps.gomboc_distance`):
+        None when no segment is measured; a `Waiting` (named as written) when the result is not
+        in the store and is not computed."""
+        if not made.kept.any():
+            return None
+        job = gomboc_job(made, built)
+        key = gomboc_key(job)
+        found = kept(self.store, "gomboc_distance", key, job, compute=self.compute)
+        if found is None:
+            return Waiting("gomboc_distance", key, name, job)
+        return deviation_of(found[1])
 
     def _incidence_error(self, name: str, error: LooksLikeDegrees) -> LooksLikeDegrees:
         """An incidence that the angle check of the core refuses, placed at its key. A value of
@@ -382,7 +415,7 @@ class FileScope:
     def step_part(self, name: str) -> Foil | Strut | Pod:
         """The part `name` cut from its solid (no flap, frame `body`), in the axes of the file.
         The first part of a source that is asked for cuts all parts of that source."""
-        return self._step_cut(self.parts[name]["from"]["source"]).parts[name]
+        return self._step_cut(self.parts[name]["from"]["source"], name).parts[name]
 
     def step_source(self, name: str) -> StepSource:
         """The STEP source `name` of the file: its full path, its unit and its axes map, with
@@ -403,17 +436,41 @@ class FileScope:
         file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
         return StepSource(name, file, unit, axes)
 
-    def _step_cut(self, source: str) -> StepCut:
-        """The cut of all parts of the STEP source `source`, made one time."""
-        if source not in self.steps:
-            items = [self._step_item(name) for name, spec in self.parts.items()
-                     if "solid" in spec.get("from", {}) and spec["from"]["source"] == source]
-            try:
-                self.steps[source] = cut_step(self.step_source(source), items,
-                                              self.site(("sources", source)))
-            except HsError as error:
-                raise self._cut_error(error, source) from None
+    def _step_cut(self, source: str, name: str) -> StepCut:
+        """The cut of all parts of the STEP source `source`, made one time
+        (`hydrosandbox.craft.steps.step_cut`). `name` is the part that asks for it. A cut that
+        is not in the store and is not computed raises `NeedsKept` at the source."""
+        if source in self.steps:
+            return self.steps[source]
+        items = [self._step_item(each) for each, spec in self.parts.items()
+                 if "solid" in spec.get("from", {}) and spec["from"]["source"] == source]
+        try:
+            step = self.step_source(source)
+            job = step_job(step, items, self.site(("sources", source)))
+            key = step_key(job)
+            if job["source"]["sha256"] is None:  # no file: the error of the file, at once
+                found = run("step_cut", job)
+            else:
+                found = kept(self.store, "step_cut", key, job, compute=self.compute)
+            if found is not None:
+                self.steps[source] = cut_of(found[1], job, step, items)
+        except HsError as error:
+            raise self._cut_error(error, source) from None
+        if found is None:
+            raise self._needs_cut(source, name, step, key, job)
         return self.steps[source]
+
+    def _needs_cut(self, source: str, name: str, step: StepSource, key: str,
+                   job: dict[str, Any]) -> NeedsKept:
+        """The error of a cut that is not in the store, at the source key."""
+        error = NeedsKept(
+            f"the part `{name}` is cut from a solid of the STEP source `{source}` "
+            f"({step.path.name}), and the store has no cut of it. Run the step `step_cut` first "
+            "(hs.craft.steps.run with the job of this error), put its result in the store, then "
+            "load again.", data={"kind": "step_cut", "key": key, "job": job})
+        path: KeyPath = ("sources", source)
+        placed(error, self.description.origin(path), path=list(path))
+        return error
 
     def _step_item(self, name: str) -> LiftingBinding | PodBinding:
         """The binding of the part `name`: its solid row, the stations of its table, and for a

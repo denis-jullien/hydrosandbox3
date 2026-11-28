@@ -29,7 +29,8 @@ kind `stations_gomboc`: a column `element` and one of `t`, `at_y_m`, `at_z_m`.
   keeps the quarter-chord point of the source (`GombocCut.with_values`): the leading edge
   moves. A row with a replaced cell is a choice of the user: the distance to the source
   (`hydrosandbox.importers.gomboc.surface_deviation`) is measured only on the segments between
-  two rows with no replaced cell, and the import report lists each replaced row.
+  two rows with no replaced cell, and the import report lists each replaced row. The distance
+  is a costly step (`hydrosandbox.craft.steps.gomboc_distance`).
 - A `symmetric: true` foil gives the rows with y >= 0, as a typed one
   (`hydrosandbox.craft.geometry.symmetric`). Its source surface is the elements and their
   mirror about y = 0 of the file that holds the part.
@@ -51,7 +52,8 @@ column `station_m`.
   -x from the front end of the box of the solid.
 - All parts of one source are one `hs.cad.Binding`: the file is opened one time, `hs.cad.apply`
   cuts them in one call, `hs.cad.deviation` measures each foil and strut. A pod has no distance
-  to the source. So a `station_m` cell cannot read a point of a part of the same source: it is a
+  to the source. The cut is a costly step (`hydrosandbox.craft.steps.step_cut` calls
+  `cut_step`). So a `station_m` cell cannot read a point of a part of the same source: it is a
   loop.
 
 `propose` and `first_rows` make the rows of a first table (the command `hs stations`).
@@ -100,12 +102,11 @@ from hydrosandbox.importers.gomboc import (
     GombocSurface,
     leading_edge_body,
     piece_name,
-    surface_deviation,
 )
 from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
 
 __all__ = ["PLACES", "SPACINGS", "UPPER_AXES", "GombocPart", "GombocSource", "Replaced",
-           "Spacing", "StepCut", "StepSource", "cut_step", "deviation", "first_rows",
+           "Spacing", "StepCut", "StepSource", "cut_step", "first_rows",
            "open_water", "propose", "sections_of_gomboc"]
 
 Vec3 = tuple[float, float, float]
@@ -164,9 +165,10 @@ class GombocPart:
     - `sections`: the stations of the part (with the port half of a symmetric foil);
     - `rows`: the number of rows as written;
     - `replaced`: the rows with a replaced cell;
-    - `surface`, `span`, `kept`, `reference`: what `deviation` measures (the source surface,
-      the span coordinate of each station on the source, the segments with no replaced row,
-      the text of the report row).
+    - `surface`, `span`, `kept`, `reference`: what the distance to the source measures
+      (`hydrosandbox.craft.steps.gomboc_distance`): the source surface, the span coordinate of
+      each station on the source, the segments with no replaced row, the text of the report
+      row. No segment is measured when each segment has a replaced row.
     """
 
     source: GombocSource
@@ -318,16 +320,6 @@ def sections_of_gomboc(source: GombocSource, table: Table, values: Values, *, na
     kept = ~(changed[:-1] | changed[1:])
     return GombocPart(source, every, count, replaced, measured, span, kept,
                       _reference(source, measured, table, replaced, is_symmetric))
-
-
-def deviation(made: GombocPart, part: Foil | Strut, part_id: str) -> PartDeviation | None:
-    """The distance of `part` (built from `made.sections`, in the axes of its file) to its
-    source surface, on the segments with no replaced row; None when each segment has one.
-    `part_id` is the identity of the part that the report names."""
-    if not made.kept.any():
-        return None
-    return surface_deviation(part, made.surface, part_id=part_id, reference=made.reference,
-                             values=made.span, kept=made.kept)
 
 
 def _geometry(table: Table, row: int, column: str, message: str) -> HsError:

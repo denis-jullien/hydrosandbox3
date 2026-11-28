@@ -126,7 +126,7 @@ LAYERS = {
     "importers": 5,                     # reads source files; may import definition, mesh and cad
     "validation": 5,
     "describe": 6,
-    "craft": 6,                         # reads craft files; may import definition, mesh, cad, importers
+    "craft": 6,                         # reads craft files; may import store, definition, mesh, cad, importers
     "cli": 7,
     "": 8,                              # hydrosandbox/__init__.py: the public surface
 }

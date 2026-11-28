@@ -1,8 +1,8 @@
 """Build a craft: from the files of a craft to the vessel of the core (design 13).
 
-`load(path, texts)` reads the top file and its includes, then works in two passes. `texts` maps
-a file (a YAML file or a table) to its text: the loader takes that text in place of the file on
-the disk (`hydrosandbox.craft.result.read`).
+`load(path, texts, store, costly)` reads the top file and its includes, then works in two
+passes. `texts` maps a file (a YAML file or a table) to its text: the loader takes that text in
+place of the file on the disk (`hydrosandbox.craft.result.read`).
 
 1. The text (`hydrosandbox.craft.result.read`): the pieces of `use` are read, and all errors of
    the text of the top file and of the pieces come in one `InvalidCraft`.
@@ -20,6 +20,14 @@ source (measured in the axes of its file, with the name and the identity of the 
 vessel), and a note for each row with a replaced cell, for each curve and for each copy of a pod
 cut from a solid (no distance is measured). `Craft.binding` is the CAD binding of the craft
 when it has one STEP source.
+
+The distance of a part from a `.foil` source to its source and the cut of a STEP source are
+costly steps (`hydrosandbox.craft.steps`). `store` (a `hydrosandbox.store.Store`) keeps their
+results. With `costly="compute"` (the default) each step that the store does not have runs in
+the call, and its result goes in the store: with no store, the load is the load of before the
+store. With `costly="kept"` no step runs: a cut that the store does not have raises `NeedsKept`
+(the craft needs it), and a distance that the store does not have waits (`Craft.waiting`; the
+craft has no import report until `measure` puts the distances in).
 
 The `mesh` key of the top file gives `Craft.plan`: `hs.MeshPlan.for_vessel` with `dt_s`,
 `reference_speed_ms` and `speed_range_ms`, then the fields of `mesh.parts.<part>` (final names)
@@ -54,11 +62,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._checks import refused
+from hydrosandbox._site import caller_site
 from hydrosandbox.cad import Binding
 from hydrosandbox.craft import output
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
@@ -69,6 +79,7 @@ from hydrosandbox.craft.place import Copy, Move, PlacedCraft, reflected_axis
 from hydrosandbox.craft.result import Made, Text, made_by, read_placed
 from hydrosandbox.craft.scope import FileScope
 from hydrosandbox.craft.sources import Replaced, StepCut
+from hydrosandbox.craft.steps import Waiting, deviation_of, kept
 from hydrosandbox.craft.text import LIFTING, cell_value, named, parse_point, placed_in_table
 from hydrosandbox.craft.text import placed as placed_error
 from hydrosandbox.definition.airfoil import Airfoil
@@ -93,8 +104,12 @@ from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceF
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import identity, to_document
 from hydrosandbox.project.typegen import retyped
+from hydrosandbox.store import Store
 
-__all__ = ["Craft", "load", "load_typed"]
+__all__ = ["Craft", "PendingReport", "load", "load_typed", "measure"]
+
+COSTLY = ("compute", "kept")
+"""The values of `costly` of `load`."""
 
 Vec3 = tuple[float, float, float]
 _ORIGIN: Vec3 = (0.0, 0.0, 0.0)
@@ -107,7 +122,7 @@ class Craft:
     - `vessel`: the vessel of the core.
     - `import_report`: the source files that the parts read, the distance of each part from a
       `.foil` source to its source, and the notes; None when no part reads a source file (a
-      `from` or a `curve`).
+      `from` or a `curve`), and None while a distance waits (`waiting`).
     - `plan`: the mesh plan of the `mesh` key (module docstring); None with no `mesh` key.
     - `binding`: the CAD binding (`hs.cad.Binding`) when the craft cuts parts from exactly one
       STEP source, else None. Its file has its path from the folder of the top file. Its parts
@@ -130,6 +145,13 @@ class Craft:
     - `frame_names`: the key that makes each final name of a frame. A frame has a name of its
       own: a frame and a servo can have one name (`rake_stbd`). The frame tree is
       `vessel.frames`.
+    - `waiting`: the measures that wait (`load` with `costly="kept"`): one `Waiting` for each
+      part from a `.foil` source whose distance to its source is not in the store, in the order
+      of the import report. While a measure waits there is no import report, so the gate
+      `source_position` is not there: the gates of the craft are not complete. `measure` puts
+      the distances in.
+    - `pending`: the import report with a place for each waiting distance; None when nothing
+      waits.
     """
 
     vessel: Vessel[Any]
@@ -144,6 +166,8 @@ class Craft:
     names: Mapping[str, Made] = field(repr=False)
     frame_names: Mapping[str, Made] = field(repr=False)
     overrides: tuple[Override, ...] = ()
+    waiting: tuple[Waiting, ...] = ()
+    pending: PendingReport | None = field(default=None, repr=False)
 
     def origin(self, path: KeyPath) -> Origin:
         """The place where the value at `path` was set, as `("parts", "rudder")`. Raises
@@ -158,7 +182,13 @@ class Craft:
         (`hydrosandbox.craft.output.write`): `vessel.json`, `import_report.json` and
         `cad_binding.json` when the craft has them, `mesh_plan.json` with a `mesh` key (the
         folder is then a project folder), `merged.yaml`. A file of an earlier write that no
-        longer applies is removed."""
+        longer applies is removed. A craft whose measures wait (`waiting`) is refused: its
+        project would have no import report."""
+        if self.waiting:
+            raise HsError(f"the craft {self.top} has {len(self.waiting)} measure(s) that wait "
+                          f"({', '.join(w.part for w in self.waiting)}): call "
+                          "hs.craft.measure(craft, store) before write, or load with "
+                          "costly=\"compute\".", data={"waiting": [w.part for w in self.waiting]})
         return output.write(self)
 
     def changed_sources(self) -> tuple[str, ...]:
@@ -167,30 +197,89 @@ class Craft:
         return output.changed_sources(self)
 
 
-def load(path: str | Path, texts: Mapping[Path, str] | None = None) -> Craft:
+def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store | None = None,
+         costly: Literal["compute", "kept"] = "compute") -> Craft:
     """Load a craft from its top file: read (`hydrosandbox.craft.result.read`, with `texts` in
     place of the files on the disk), check, build (module docstring).
+
+    `store` keeps the results of the costly steps (`hydrosandbox.craft.steps`). `costly`:
+    `"compute"` runs each step that `store` does not have (with no store: each step);
+    `"kept"` runs none: a distance to a `.foil` source waits (`Craft.waiting`, no import
+    report), and a cut of a STEP solid raises `NeedsKept`.
 
     Raises `InvalidCraft` with all errors of the text, or the first error of the geometry. The
     error has the attribute `text`, the `Text` of the read.
     """
+    if costly not in COSTLY:
+        raise refused("hs.craft.load", f"costly={costly!r} is not one of "
+                      f"{', '.join(map(repr, COSTLY))}", caller_site(), field="costly")
     text, craft = read_placed(path, texts)
     if craft is None or text.errors:
         error = InvalidCraft.from_errors(list(text.errors))
         error.text = text
         raise error
     try:
-        build = _Build(craft)
+        build = _Build(craft, store, compute=costly == "compute")
         vessel = build.vessel()
         names, frame_names = made_by(craft)
-        return Craft(vessel, build.import_report(vessel), build.plan(vessel), build.binding(),
+        pending = build.import_report(vessel)
+        waiting = () if pending is None else pending.waiting()
+        report = None if pending is None or waiting else pending.report(vessel, {})
+        return Craft(vessel, report, build.plan(vessel), build.binding(),
                      craft.description.data, text.top,
                      MappingProxyType(dict(craft.description.origins)), text.pieces, text,
                      MappingProxyType(names), MappingProxyType(frame_names),
-                     craft.description.overrides)
+                     craft.description.overrides, waiting, pending if waiting else None)
     except HsError as error:
         error.text = text
         raise
+
+
+def measure(craft: Craft, store: Store) -> Craft:
+    """The craft with its import report: each waiting distance (`Craft.waiting`) from `store`,
+    or measured here (`hydrosandbox.craft.steps.run`) and put in `store`. The two copies of a
+    mirrored piece share one measure. The report is the one that `load` with
+    `costly="compute"` gives. A craft with nothing waiting is given back as it is."""
+    if not craft.waiting:
+        return craft
+    assert craft.pending is not None  # load keeps it with each waiting measure
+    results: dict[str, PartDeviation] = {}
+    for item in craft.waiting:
+        if item.key not in results:
+            found = kept(store, item.kind, item.key, item.job, compute=True)
+            assert found is not None  # computed on a miss
+            results[item.key] = deviation_of(found[1])
+    return replace(craft, import_report=craft.pending.report(craft.vessel, results), waiting=(),
+                   pending=None)
+
+
+@dataclass(frozen=True)
+class PendingReport:
+    """The import report of a craft before its distances are all known: the source files, one
+    row for each measured part (a `PartDeviation`, or the `Waiting` of its distance), the notes
+    and the place of the report. `report` puts the distances in."""
+
+    sources: tuple[SourceFile, ...]
+    rows: tuple[PartDeviation | Waiting, ...]
+    notes: tuple[str, ...]
+    declared_at: str
+
+    def waiting(self) -> tuple[Waiting, ...]:
+        """The rows that wait, in the order of the report."""
+        return tuple(row for row in self.rows if isinstance(row, Waiting))
+
+    def report(self, vessel: Vessel[Any], results: Mapping[str, PartDeviation]) -> ImportReport:
+        """The import report, with the distance of each waiting row from `results` (by its key):
+        named for its part of `vessel`, with the identity and the place of that part."""
+        rows: list[PartDeviation] = []
+        for row in self.rows:
+            if isinstance(row, Waiting):
+                part = getattr(vessel.parts, row.part)
+                row = replace(results[row.key], part=row.part,
+                              part_id=identity(to_document(part)), declared_at=part.declared_at)
+            rows.append(row)
+        return ImportReport("craft", self.sources, tuple(rows), self.notes,
+                            declared_at=self.declared_at)
 
 
 def load_typed[P: tuple[Any, ...]](path: str | Path, parts_class: type[P]) -> Vessel[P]:
@@ -209,16 +298,18 @@ def load_typed[P: tuple[Any, ...]](path: str | Path, parts_class: type[P]) -> Ve
 class _Build:
     """The geometry pass. Each method makes objects of the core from a checked craft."""
 
-    def __init__(self, craft: PlacedCraft) -> None:
+    def __init__(self, craft: PlacedCraft, store: Store | None, *, compute: bool) -> None:
         self.reader = craft.reader
         airfoils: dict[str, Airfoil] = {}
         # The values read their points in the top file: body axes, final names.
         values = Values(named(craft.description.data, "values"),
                         lambda name: self.top.lookup(name))
-        self.top = FileScope(craft.description, craft.tables, values, airfoils, self.piece_point)
+        self.top = FileScope(craft.description, craft.tables, values, airfoils, self.piece_point,
+                             store=store, compute=compute)
         self.copies: list[tuple[FileScope, Copy]] = [(self.top, Copy())]
         for piece in craft.pieces:
-            file = FileScope(piece.description, piece.tables, values, airfoils)
+            file = FileScope(piece.description, piece.tables, values, airfoils, store=store,
+                             compute=compute)
             self.copies += [(file, copy) for copy in piece.copies]
         self.owners: dict[tuple[str, str], tuple[FileScope, Copy, str]] = {
             (kind, copy.name(name)): (file, copy, name) for file, copy in self.copies
@@ -506,12 +597,13 @@ class _Build:
 
     # The import report
 
-    def import_report(self, vessel: Vessel[Any]) -> ImportReport | None:
-        """The import report of the craft (module docstring), or None when no part reads a
-        source file. The order: the parts of each copy, in the order of the build."""
+    def import_report(self, vessel: Vessel[Any]) -> PendingReport | None:
+        """The import report of the craft (module docstring), with a `Waiting` row for each
+        distance that waits, or None when no part reads a source file. The order: the parts of
+        each copy, in the order of the build."""
         folder = self.top.description.top.parent
         sources: dict[Path, SourceFile] = {}
-        deviations: list[PartDeviation] = []
+        deviations: list[PartDeviation | Waiting] = []
         notes: list[str] = []
         for file, copy in self.copies:
             for written in file.parts:
@@ -525,6 +617,8 @@ class _Build:
                     if measured is None:
                         notes.append(f"{final}: each segment has a row with a replaced cell; "
                                      "no distance to the source is measured.")
+                    elif isinstance(measured, Waiting):
+                        deviations.append(replace(measured, part=final))
                     else:
                         deviations.append(replace(
                             measured, part=final, part_id=identity(to_document(part)),
@@ -553,8 +647,8 @@ class _Build:
                     notes.append(_curve_note(final, file.tables[written], residuals))
         if not sources:
             return None
-        return ImportReport("craft", tuple(sources.values()), tuple(deviations), tuple(notes),
-                            declared_at=f"{self.top.description.top}:1")
+        return PendingReport(tuple(sources.values()), tuple(deviations), tuple(notes),
+                             f"{self.top.description.top}:1")
 
     def binding(self) -> Binding | None:
         """The CAD binding of the craft when it cuts parts from one STEP source, else None

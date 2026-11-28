@@ -88,6 +88,14 @@ class InvalidCraft(HsError):
         return cls("\n".join(lines), data={"errors": list(errors)})
 
 
+class NeedsKept(HsError):
+    """`hs.craft.load(..., costly="kept")` needs a result that the store does not have, and the
+    craft cannot be made without it (the cut of a STEP solid gives the sections of a part). The
+    data has `kind` and `key` (of the store), `job` (JSON data: `hs.craft.steps.run(kind, job)`
+    makes the result) and the place of the source in the file (`file`, `line`, `column`, `path`).
+    Run the step, put its result in the store, and load again."""
+
+
 class NoDevice(HsError):
     """The GPU engine cannot start: there is no CUDA device, or the name is not that of a CUDA
     device. The message names `engine="reference"`, the engine that needs no GPU."""
