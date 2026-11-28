@@ -2,6 +2,7 @@
 made in the test by another path than the code: the cubics by `numpy.polyval`, the moment by
 `numpy.cross`, the pose of a frame by `FrameTree.motion`."""
 
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -80,6 +81,31 @@ def test_thrust_torque_and_power_at_one_point():
     np.testing.assert_allclose(load.wrench_body[:3], force)
     np.testing.assert_allclose(load.wrench_body[3:], np.cross(AT, force))
     assert load.propeller == "prop"
+
+
+CURVES = Path(__file__).parents[2] / "vessels" / "minipoc" / "assets" / "minipoc_propeller_cfd_curves.csv"
+FILE_POINTS = (1.0, 1.10, 1.15)
+"""Design 19.36 test 5: three points of the file. `J` 1.0 is the point of the test above; 1.10 and
+1.15 are the points of the file nearest the `J` of the two trims of the MiniPOC at 6 m/s (1.069
+tripped, 1.142 free; record item 17): a call of Task 12 of the plan `2026-11-27-force-balance`."""
+
+
+@pytest.mark.parametrize("j", FILE_POINTS)
+def test_thrust_and_torque_at_three_points_of_the_file(j):
+    """The thrust and the torque of the cubics of the MiniPOC (`KT`, `KQ`) against
+    `rho n^2 D^4 K_T` and `rho n^2 D^5 K_Q` with the values of the file at `J`, 60 rev/s, within
+    the bands of the point above (0.5 % and 1 %)."""
+    data = np.loadtxt(CURVES, delimiter=",", skiprows=1)
+    row = data[np.flatnonzero(np.isclose(data[:, 0], j))[0]]
+    n = 60.0
+    (load,), lines = _loads(_prop(), (j * n * 0.1, 0, 0, 0, 0, 0), n)
+    assert lines == () and load.advance_ratio == pytest.approx(j)
+    thrust, torque = RHO * n**2 * 0.1**4 * row[1], RHO * n**2 * 0.1**5 * row[2] / 10.0
+    print(f"J {j}: thrust {load.thrust_n:.4f} N against {thrust:.4f} N "
+          f"({load.thrust_n / thrust - 1.0:+.3%}), torque {load.torque_nm:.5f} N m against "
+          f"{torque:.5f} N m ({load.torque_nm / torque - 1.0:+.3%})")
+    assert load.thrust_n == pytest.approx(thrust, rel=0.005)
+    assert load.torque_nm == pytest.approx(torque, rel=0.01)
 
 
 def test_the_wake_fraction_lowers_the_advance_speed():

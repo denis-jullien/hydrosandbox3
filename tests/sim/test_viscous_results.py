@@ -9,9 +9,11 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.validity import DragCheck, DragEvent
 from hydrosandbox.solver.drag_tables import StripDrag, read_strip_drag, strip_tables
+from hydrosandbox.solver.layout import layout
 from vessels.minipoc.define import tables as minipoc_tables
 
 ROOT = Path(__file__).parents[2]
@@ -114,28 +116,57 @@ def test_the_drag_of_the_boat_at_its_trim_point(transition):
     assert viscous < section < 0.0  # the junction drag adds to the section drag
 
 
-def test_the_tripped_tables_against_the_formula_at_zero_lift():
-    """`cd` of each strip at `cl = 0`, flap 0, 6 m/s against `2 C_F (1 + 1.2 t/c + 180 (t/c)^4)`
-    with the ITTC 57 line (`walree1999` eq. 2.77; the band of test 4 of 19.36)."""
-    vessel, _, _, sim = boat()
-    lay = sim.layout
-    config = sim.config
-    assert config.viscous is not None
-    tables, _ = strip_tables(vessel, lay, config.viscous)
+# The measured range of `cd / formula - 1` over the strips of each craft (Task 12 of the plan
+# `2026-11-27-force-balance`): a regression pin of this build inside the band of the design.
+FORMULA_RANGE = {"boat": (-0.0210, 0.0270), "minipoc": (-0.0390, 0.0510),
+                 "kitefoil": (-0.0552, -0.0363)}
+FORMULA_BAND = 0.10  # test 4 of design 19.36
+FORMULA_PIN = 0.001
+
+
+def _saved_craft(name: str):
+    """The vessel, the layout and the tripped viscous record of a saved craft (`minipoc`,
+    `kitefoil`) with the plan of its project, and the reference speed of the plan."""
+    from vessels.kitefoil.define import tables as kitefoil_tables
+
+    project = hs.Project.load(ROOT / "vessels" / name / "project")
+    mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+    tables = minipoc_tables() if name == "minipoc" else kitefoil_tables()
+    return (project.vessel, layout(project.vessel, mesh), hs.Viscous(tables),
+            project.plan.reference_speed_ms)
+
+
+@pytest.mark.parametrize("name", ["boat", "minipoc", "kitefoil"])
+def test_the_tripped_tables_against_the_formula_at_zero_lift(name):
+    """`cd` of each strip at `cl = 0`, flap 0, at the reference speed of the craft (boat and
+    MiniPOC 6 m/s, kitefoil 4 m/s) against `2 C_F (1 + 1.2 t/c + 180 (t/c)^4)` with the ITTC 57
+    line (`walree1999` eq. 2.77; the band of test 4 of 19.36: 10 %). `t/c` of a strip is linear
+    in `eta` between the sections of its part, as the tables of the strip mix. Measured: boat
+    -2.1 % to +2.7 %, MiniPOC -3.9 % to +5.1 %, kitefoil -5.5 % to -3.6 %."""
+    if name == "boat":
+        vessel, _, _, sim = boat()
+        lay, viscous, speed = sim.layout, sim.config.viscous, 6.0
+        assert viscous is not None
+    else:
+        vessel, lay, viscous, speed = _saved_craft(name)
+    tables, _ = strip_tables(vessel, lay, viscous)
     n = len(lay.strip_part)
-    cd = read_strip_drag(tables, np.zeros(n), np.full(n, 6.0), lay.strip_chord_m, np.zeros(n))[0]
-    worst = 0.0
+    cd = read_strip_drag(tables, np.zeros(n), np.full(n, speed), lay.strip_chord_m,
+                         np.zeros(n))[0]
+    errors = []
     for index, part in enumerate(vessel.lifting_parts()):
         rows = np.flatnonzero(lay.strip_part == index)
-        for row in rows:
-            # The section of the strip: the nearest of the part, by its table, is one shape.
-            ratio = part.sections[0].airfoil.thickness_ratio
-            re = 6.0 * lay.strip_chord_m[row] / NU
-            cf = 0.075 / (np.log10(re) - 2.0) ** 2
-            want = 2.0 * cf * (1.0 + 1.2 * ratio + 180.0 * ratio**4)
-            worst = max(worst, abs(cd[row] / want - 1.0))
-            assert cd[row] == pytest.approx(want, rel=0.10), (part.name, row)
-    assert worst < 0.10
+        thickness = [section.airfoil.thickness_ratio for section in part.sections]
+        ratio = np.interp(lay.strip_eta[rows], station_eta(part), thickness)
+        re = speed * lay.strip_chord_m[rows] / NU
+        cf = 0.075 / (np.log10(re) - 2.0) ** 2
+        want = 2.0 * cf * (1.0 + 1.2 * ratio + 180.0 * ratio**4)
+        error = cd[rows] / want - 1.0
+        print(f"{name} {part.name}: {error.min():+.4f} to {error.max():+.4f}")
+        assert np.all(np.abs(error) < FORMULA_BAND), part.name
+        errors.append(error)
+    low, high = float(np.min(np.concatenate(errors))), float(np.max(np.concatenate(errors)))
+    assert (low, high) == pytest.approx(FORMULA_RANGE[name], abs=FORMULA_PIN)
 
 
 def test_the_stall_line():
