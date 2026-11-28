@@ -27,14 +27,17 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
 
 The solve has two stages (`TrimProblem.solve`):
 
-- Stage 1 (`stage_1`): Newton on the two solved rows with captive solves (a straight wake). The
-  Jacobian is made again at each iteration by central differences of captive solves. The rank is
-  checked (`RankDeficient`).
+- Stage 1 (`stage_1`): Newton on the solved rows (two, or three with the row `force_x`) with
+  captive solves (a straight wake). The Jacobian is made again at each iteration by central
+  differences of captive solves. The rank is checked (`RankDeficient`).
 - Stage 2: one new engine state marches at the point of stage 1 until it is settled (`settle`).
   The correction `x = x - J^-1 r` uses the Jacobian of stage 1; the same march goes on at the new
   point. When a correction does not make the largest row smaller by `FALL_BACK_FACTOR`, the
   Jacobian is made again by central differences of `settle` on copies of the running state
   (`settled_jacobian`).
+- The lines of the section tables (stall, Reynolds number, flap angle; `sim.validity.DragCheck`)
+  of a trim are those of the last step of the last march of stage 2, at the final point
+  (`Settled.table_health`). The captive solves of stage 1 have no such lines.
 
 The seam: the engine runs through `captive` (stage 1) and through `new_state`, `copy_state` and
 `step` (the march). `settle` and the context (`context_of`, `flow_state_of`, `problem_of`) are
@@ -52,6 +55,9 @@ deg for an angle, `U tan(0.1 deg)` for a velocity). The step for a shaft command
 Calls of the trim plan (`2026-11-27-trim-and-linearize`; no source, 19.32 leaves them open): the
 error `IllPosedTrim`; the handles `rows`; 8 iterations at most in stage 1; a free surge needs a
 guess. The rank tolerance 1e-4 is the choice of Denis (2026-11-27, design 19.35, probe 2).
+A call of Task 8 of the plan `2026-11-27-force-balance` (ruling F6 of its ledger; no source): a
+free shaft command with no guess starts at the middle of the `J` range of its open-water record
+at the start speed (`TrimProblem._shaft_start`).
 Internal: `Stage1`, `stage_1` and `straight_jacobian` are not in `hydrosandbox.__all__`.
 """
 
@@ -226,8 +232,10 @@ class TrimContext:
       and a march step both pass it.
     - `captive(nu, angles)`: one captive solve (a straight wake). It gives the lattice part
       wrench (parts, 6), the section drag (`StripDrag`, or None with no viscous record) and the
-      health lines of `Simulator.captive` (the lines of the section tables too). It has no
+      health lines of `Simulator.captive` with no line of the section tables. It has no
       servo-limit check: a trim does not clip a command (design 19.32).
+    - `drag_lines(drag, angles)`: the lines of the section tables (`DragCheck.captive_lines`)
+      for the section drag `drag` of one step at the servo `angles`; `settle` calls it.
     - `viscous`: the viscous record of the config, or None. `appendages`: the junction and pod
       items of the simulator (`sim.appendages`), None with no viscous record. `frames`: the
       frame tree of the lattice (`Layout.frames`).
@@ -247,6 +255,7 @@ class TrimContext:
         tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]],
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
+    drag_lines: Callable[[StripDrag, Mapping[Signal, float]], tuple[str, ...]]
     viscous: Viscous | None
     appendages: Appendages | None
     frames: FrameTree
@@ -503,6 +512,27 @@ class TrimProblem:
             out = out + self._propeller_loads(nu, angles, speeds)[0]
         return out
 
+    def _shaft_start(self, values: Mapping[Handle, float], command: Control) -> float:
+        """The start of the free shaft unknown `command` with no guess, at the start `values`: the
+        shaft speed `n = (1 - w) U / (J D)` at which the advance ratio of the first propeller of
+        the shaft is the middle `J` of the range of its record, with the speed `U` of the start
+        point, clipped to the limits of the shaft. At a shaft speed of 0 there is no thrust and
+        the difference has no slope, so the start is never 0: with `U` = 0 (the trim refuses a
+        speed or a surge of 0; a guard only) or a clipped value of 0 or less, the start is the
+        upper limit of the shaft. Ruling F6 of the plan `2026-11-27-force-balance` (a call of
+        Task 8, no source; a start, not a physics term)."""
+        nu, _, _ = self.point(values)
+        shaft = next(s for s in self._driven if s.command == command)
+        prop = next(p for p in self._propellers if p.shaft_speed == shaft.speed)
+        record = prop.open_water
+        assert record is not None
+        low, high = shaft.limits_revps
+        middle = 0.5 * (record.j_range[0] + record.j_range[1])
+        speed = float(np.linalg.norm(nu[:3]))
+        start = (1.0 - record.wake_fraction) * speed / (middle * prop.diameter_m)
+        start = min(max(start, low), high)
+        return start if start > 0.0 else high
+
     def _joints(self, angles: Mapping[Signal, float]) -> dict[Signal, float]:
         """The joint angles of a point: each joint of the lattice (0 when no servo drives it),
         then the servo angles."""
@@ -533,7 +563,8 @@ class TrimProblem:
         after each later correction that fails the same test. After `MAX_CORRECTIONS`
         corrections with a row out of its tolerance: `TrimFailed` with the values, the rows and
         the history. A march that does not settle, or a step with a fault: `TrimFailed` (see
-        `settle`). A command outside its servo limits is not clipped: it is a health line.
+        `settle`). A command outside its servo limits is not clipped: it is a health line. The
+        lines of the section tables are those of the final march only (`Settled.table_health`).
         The numbers have no source (design 19.32). `pins` and `guess` are those of `stage_1`."""
         one = stage_1(self, pins, dict(guess or {}))
         solved = [ROW_ORDER.index(row) for row in self._solved]
@@ -557,6 +588,7 @@ class TrimProblem:
             settled = settle(self, state, nu, angles)
             steps += settled.steps
             lines.extend(settled.health)
+            table = settled.table_health
             rows_now = self.residual(settled.wrench, values)
             largest = float(np.max(np.abs(rows_now[solved]) / tolerance[solved]))
             history.append(
@@ -599,7 +631,7 @@ class TrimProblem:
                 raise _failed("a value is not finite", self, values, rows_now, history)
             corrections += 1
         return self._result(
-            one, pins, values, rows_now, state, (steps, corrections, fall_back), lines
+            one, pins, values, rows_now, state, (steps, corrections, fall_back), [*lines, *table]
         )
 
     def _result(
@@ -904,7 +936,7 @@ def stage_1(
     and at the solution (`RankDeficient`). A point that does not converge, or a value that is not
     finite, gives `TrimFailed` with the values, the rows and the history (a count of captive
     solves of at most `MAX_ITERATIONS` times 1 + 2 for each free unknown). A free shaft unknown
-    with no guess starts at `shaft_start`."""
+    with no guess starts at `TrimProblem._shaft_start`."""
     free = problem.unknowns(pins, guess)
     solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
     values: dict[Handle, float] = {h: float(v) for h, v in pins.items()}
@@ -913,7 +945,7 @@ def stage_1(
     problem.point(values)  # a pin or a guess in degrees: `LooksLikeDegrees` at once
     for handle in free:
         if handle in problem.shaft_unknowns and handle not in guess:
-            values[handle] = shaft_start(problem, values, handle)
+            values[handle] = problem._shaft_start(values, handle)
     history: list[dict[str, object]] = []
     last = np.full(len(ROW_ORDER), np.nan)
     for iteration in range(MAX_ITERATIONS):
@@ -979,23 +1011,6 @@ def stage_1(
     )
 
 
-def shaft_start(problem: TrimProblem, values: Mapping[Handle, float], command: Control) -> float:
-    """The start of the free shaft unknown `command` with no guess, at the start `values`: the
-    shaft speed `n = (1 - w) U / (J D)` at which the advance ratio of the first propeller of the
-    shaft is the middle of the range `J` of its record, with the speed `U` of the start point.
-    The start is inside the data of the curve; at a shaft speed of 0 there is no thrust and the
-    difference has no slope. A call of Task 8 of the plan `2026-11-27-force-balance`; no source
-    (a start, not a physics term: the trim solves the row `force_x` from it)."""
-    nu, _, _ = problem.point(values)
-    shaft = next(s for s in problem._driven if s.command == command)
-    prop = next(p for p in problem._propellers if p.shaft_speed == shaft.speed)
-    record = prop.open_water
-    assert record is not None
-    middle = 0.5 * (record.j_range[0] + record.j_range[1])
-    speed = float(np.linalg.norm(nu[:3]))
-    return (1.0 - record.wake_fraction) * speed / (middle * prop.diameter_m)
-
-
 def _roles(
     problem: TrimProblem, pins: Mapping[Handle, float], free: tuple[Handle, ...]
 ) -> dict[Handle, Role]:
@@ -1016,11 +1031,16 @@ class Settled:
       lattice and of the section drag (with a viscous record; design 19.36).
     - `steps`: the count of steps of this call.
     - `health`: the lines of the engine for those steps (each line one time).
+    - `table_health`: the lines of the section tables (stall, Reynolds number, flap angle) of
+      the last step of the march, the settled step (`TrimContext.drag_lines`); empty with no
+      viscous record. They are in a field of their own so that `TrimProblem.solve` takes those
+      of its final march only.
     """
 
     wrench: NDArray[np.float64]
     steps: int
     health: tuple[str, ...]
+    table_health: tuple[str, ...] = ()
 
 
 def settle(
@@ -1043,7 +1063,9 @@ def settle(
     is the correction of stage 2. `nu` and `angles` are the point of a trim (`Trim.nu`,
     `Trim.angles`) or a point near it (`linearize`). The march has the lattice wrench and the
     section drag (design 19.36); the junction, pod and propeller terms are added by
-    `TrimProblem.residual`, so their health lines are not in `Settled.health`."""
+    `TrimProblem.residual`, so their health lines are not in `Settled.health`. The section drag
+    of the last step (the settled step) is checked against its tables (`Settled.table_health`):
+    the check of one step, not of the window."""
     context = context_of(problem)
     wired = {signal: value for signal, value in angles.items() if signal in problem.wired}
     speed_step = float(np.linalg.norm(nu[:3])) * context.dt_s
@@ -1057,8 +1079,13 @@ def settle(
     for count in range(1, limit + 1):
         out = context.engine.step(state, nu, wired)
         lines.extend(out.health)
-        if out.part_wrench is None or not np.all(np.isfinite(out.part_wrench)):
-            reason = "a step of the march has a fault" if out.part_wrench is None else (
+        total = None
+        if out.part_wrench is not None:
+            total = np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0)
+            if out.drag is not None:
+                total = total + np.asarray(out.drag.part_wrench, dtype=np.float64).sum(axis=0)
+        if total is None or not np.all(np.isfinite(total)):
+            reason = "a step of the march has a fault" if total is None else (
                 "a load of the march is not finite"
             )
             raise TrimFailed(
@@ -1066,22 +1093,14 @@ def settle(
                 f"{'; '.join(dict.fromkeys(lines)) or 'none'}",
                 data={"step": count, "health": list(dict.fromkeys(lines))},
             )
-        total = np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0)
-        if out.drag is not None:
-            total = total + np.asarray(out.drag.part_wrench, dtype=np.float64).sum(axis=0)
-            if not np.all(np.isfinite(total)):
-                raise TrimFailed(
-                    f"trim failed: a load of the march is not finite at step {count} of this "
-                    f"march; health: {'; '.join(dict.fromkeys(lines)) or 'none'}",
-                    data={"step": count, "health": list(dict.fromkeys(lines))},
-                )
         sums.append(total)
         if count < first:
             continue
         last = np.mean(sums[-WINDOW:], axis=0)
         before = np.mean(sums[-2 * WINDOW : -WINDOW], axis=0)
         if np.all(np.abs(last - before) <= SETTLED_FRACTION * tolerance):
-            return Settled(last, count, tuple(dict.fromkeys(lines)))
+            table = context.drag_lines(out.drag, angles) if out.drag is not None else ()
+            return Settled(last, count, tuple(dict.fromkeys(lines)), table)
     recent = np.array(sums[-2 * WINDOW :])
     ranges = {str(row): float(np.ptp(recent[:, i])) for i, row in enumerate(ROW_ORDER)}
     limits = {str(row): float(t) for row, t in zip(ROW_ORDER, tolerance, strict=True)}

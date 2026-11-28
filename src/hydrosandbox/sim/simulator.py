@@ -565,6 +565,7 @@ class Simulator:
             engine=self._engine,
             captive=self._trim_captive,
             check_angles=self._trim_check_angles,
+            drag_lines=self._trim_drag_lines,
             viscous=self._config.viscous,
             appendages=self._appendages,
             frames=self._layout.frames,
@@ -714,17 +715,25 @@ class Simulator:
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
     ) -> tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]]:
         """One captive solve for the trim: the lattice part wrench (parts, 6), the section drag
-        (None with no viscous record) and the health lines of `captive` (the lines of the
-        section tables too), with no check of the angles (no servo limit: design 19.32)."""
+        (None with no viscous record) and the health lines of `captive` with no line of the
+        section tables (the trim takes those of its settled march: `_trim_drag_lines`), with no
+        check of the angles (no servo limit: design 19.32)."""
         run = self._engine.captive(nu, angles)
-        lines = self._captive_lines(nu, angles)
-        if self._drag_check is not None and run.drag is not None:
-            flap = np.array(
-                [float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals]
-            )
-            lines += self._drag_check.captive_lines(run.drag, flap)
-        health = run.health + lines + self._build_health + self._engine.health
+        health = (
+            run.health + self._captive_lines(nu, angles) + self._build_health
+            + self._engine.health
+        )
         return run.part_wrench, run.drag, health
+
+    def _trim_drag_lines(
+        self, drag: StripDrag, angles: Mapping[Signal, float]
+    ) -> tuple[str, ...]:
+        """The lines of the section tables (`DragCheck.captive_lines`) of the section drag of one
+        step of a trim march at the servo `angles`; none with no viscous record."""
+        if self._drag_check is None:
+            return ()
+        flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
+        return self._drag_check.captive_lines(drag, flap)
 
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;

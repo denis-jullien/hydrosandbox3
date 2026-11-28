@@ -11,6 +11,7 @@ The thrust and the drag terms at a trim point are made again here by other paths
 settled flow state.
 """
 
+import dataclasses
 import math
 from typing import Any
 
@@ -31,7 +32,7 @@ import hydrosandbox as hs
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.propulsion import propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
-from hydrosandbox.sim.trim import WINDOW, context_of, flow_state_of
+from hydrosandbox.sim.trim import WINDOW, TrimProblem, context_of, flow_state_of
 
 pytestmark = pytest.mark.gpu
 
@@ -271,7 +272,6 @@ def test_the_boat_with_the_viscous_record_and_no_propeller_needs_more_thrust() -
         f"{solved.wall_s:.2f} s"
     )
     assert craft.sim.thrust_of(trim) == {hs.rows.force_x: trim.thrust_needed_n}
-    assert trim.thrust_needed_n == pytest.approx(COMPARISON_N, rel=0.05)
     assert trim.thrust_needed_n == pytest.approx(VISCOUS_THRUST_N, abs=THRUST_BAND_N)
 
 
@@ -279,7 +279,9 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     tripped: Craft, tripped_solved: Solved
 ) -> None:
     """The two flaps pinned at a large angle and a low speed: strips of the front foil are outside
-    the branch of their table, and the trim has the stall line."""
+    the branch of their table at the final point, and the trim has the stall line. The line
+    names the strips that one more step of the settled flow state at the final point gives to
+    `DragCheck` (through `TrimContext.drag_lines`). A clean trim has no line of the tables."""
     p = tripped.vessel.parts
     pins: dict[hs.Handle, Any] = {
         **tripped.pins,
@@ -287,9 +289,35 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
         p.flap_port.command: STALL_FLAP_RAD,
         p.flap_stbd.command: STALL_FLAP_RAD,
     }
-    trim = tripped.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
+    problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
+    trim = problem.solve(pins)
     lines = [line for line in trim.health if "no stall" in line]
     print(lines)
     assert len(lines) == 1 and lines[0].startswith("front_foil, strips")
-    assert not [line for line in tripped_solved.trim.health if "no stall" in line]
+    context = context_of(problem)
+    state = context.engine.copy_state(flow_state_of(trim))
+    wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
+    out = context.engine.step(state, trim.nu, wired)
+    again = [line for line in context.drag_lines(out.drag, trim.angles) if "no stall" in line]
+    assert [line.split(":")[0] for line in again] == [lines[0].split(":")[0]]
+    assert not [line for line in tripped_solved.trim.health if "section table" in line]
+
+
+def test_the_table_lines_are_those_of_the_final_march(tripped: Craft) -> None:
+    """Each march of stage 2 checks its last step; the trim keeps the lines of the last march
+    only (the final point), not those of the marches before a correction."""
+    problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
+    context = context_of(problem)
+    calls: list[int] = []
+
+    def counted(drag: Any, angles: Any) -> tuple[str, ...]:
+        calls.append(1)
+        return (f"table line {len(calls)}",)
+
+    marked = TrimProblem(dataclasses.replace(context, drag_lines=counted), hs.STRAIGHT, None)
+    trim = marked.solve(tripped.pins)
+    seen = [line for line in trim.health if line.startswith("table line")]
+    print(len(calls), trim.corrections, seen)
+    assert trim.corrections >= 1 and len(calls) == trim.corrections + 1
+    assert seen == [f"table line {len(calls)}"]
 

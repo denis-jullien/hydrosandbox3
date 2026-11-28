@@ -103,7 +103,9 @@ class Jacobian:
       pitch columns.
     - `health`: the lines of the engine, the entries whose spread is above 0.1 % of the largest
       entry of their row (the row, the column and the two values), then the lines of the
-      simulator (the line of `junction_without_core`).
+      simulator (the line of `junction_without_core`). It has no line of the section tables:
+      those of the trim point are in `Trim.health`, and the marches of the differences are
+      at points one step from it (`Settled.table_health` is not read).
     - `steps`: the count of steps of all the marches. `made_by`: the identities of the
       simulator (the form of `Trim.made_by`).
 
