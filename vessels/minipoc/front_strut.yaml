@@ -1,17 +1,20 @@
 # A front strut of the MiniPOC: a piece. minipoc.yaml places it as a mirrored pair. The origin
-# of the piece is at y = y_junction_m (the foot of the strut) and at x = z = 0 of the body. The
-# axes are parallel to body axes.
+# of the piece is at y = y_strut_m (the top of the leading edge of the strut) and at x = z = 0
+# of the body. The axes are parallel to body axes.
 header:
   format: 1
 
 sources:
-  front:                              # the front .foil file, in the axes of this piece
-    file: assets/front_251017_v4.foil
-    at_m: [x_front_m, y_front_m - y_junction_m, z_front_m]
+  front:                              # the front .foil file, in the axes of this piece: the top
+    file: assets/front_251017_v4.foil # of StrutStbd is 0.745 m to starboard of its origin
+    at_m: [x_front_m, -0.745, z_front_m]
 
 parts:
   front_strut:                        # from the top to the foot: element StrutStbd
     kind: strut
     upper: starboard                  # the side that the order of the rows gives
     from: {source: front}
-    stations: front_strut.stations.csv  # the foot: on the mean surface of the front foil
+    # 2 rows at body z: 0.08639, the top of StrutStbd (GombocSurface.range_m; z_front_m to
+    # round-off); 0.423212380429836, the foot on the mean surface of the front foil (define.py
+    # `_strut_foot`), 1.18 mm above the foot of the file.
+    stations: front_strut.stations.csv  # 2 rows, top to foot; make again: python -m vessels.minipoc.make_tables

@@ -18,7 +18,8 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from vessels.minipoc.define import mesh_plan, minipoc
+from vessels.minipoc.define import import_report, mesh_plan, minipoc
+from vessels.minipoc.make_tables import tables
 
 ROOT = Path(__file__).parents[2]
 TOP = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
@@ -27,9 +28,9 @@ SECTION_TOLERANCE = 1e-12
 """Round-off of the cut, in metres (leading edge, chord), radians (twist) and chord fractions
 (the points of the section): the stations of the files are the cut values of define.py, in the
 axes of a piece (an offset in y), placed by `at_y_m` or `at_z_m`."""
-BOUND_N = 8.87e-11
+BOUND_N = 9.09e-11
 """The loads of the captive case (N and N m): 10 times the measured difference (the test)."""
-SYMMETRY_N = 9.22e-12
+SYMMETRY_N = 1.12e-11
 """The side loads of a straight run (N and N m): 10 times the measured value (the test)."""
 
 
@@ -84,6 +85,14 @@ def test_each_part_has_the_sections_of_define_py(craft, theirs):
             rows = part.sections[::-1] if part.name in REVERSED_ROWS else part.sections
             _same_sections(mine.sections, rows, tolerance=SECTION_TOLERANCE)
         assert _record(mine) == _record(part), part.name
+
+
+def test_the_station_tables_are_those_of_define_py():
+    # The origin of the five tables: vessels/minipoc/make_tables.py, from the steps of define.py.
+    made = tables()
+    assert len(made) == 5
+    for name, text in made.items():
+        assert (TOP.parent / name).read_text() == text, name
 
 
 def test_the_rows_of_two_port_parts_are_in_the_opposite_order(craft, theirs):
@@ -153,11 +162,10 @@ def result(craft) -> Any:
 
 
 def test_one_captive_case_gives_the_same_loads(result, theirs):
-    # Measured (step 4 of the plan): files against define.py as it is, 3.165e-4 N (the side
-    # force; 2.8e-7 of the largest load, 1136 N): define.py is not mirror-symmetric, because its
-    # port front strut and port rudder have the rows of the starboard ones. Files against
-    # define.py with those rows in the order of the files: 8.868e-12 N (7.8e-15 of the largest
-    # load). The bound is 10 times that value.
+    # Against define.py with the rows of its port front strut and port rudder in the order of
+    # the files (define.py as it is: the test of the side force below). Measured (step 4 of
+    # the plan): 9.095e-12 N (8.0e-15 of the largest load, 1136 N). The bound is 10 times that
+    # value.
     other = _with_the_rows_of_the_files(theirs)
     found = _captive(other, mesh_plan(other), None)
     assert np.max(np.abs(result.total_wrench_body - found.total_wrench_body)) <= BOUND_N
@@ -165,7 +173,7 @@ def test_one_captive_case_gives_the_same_loads(result, theirs):
 
 def test_the_craft_of_the_files_is_mirror_symmetric(craft, result):
     # A straight run: no side force, no roll and no yaw moment, and each port part has the
-    # mirror image of the loads of its starboard twin. Measured: 7.4e-13 (total), 9.22e-13
+    # mirror image of the loads of its starboard twin. Measured: 1.12e-12 (total), 9.6e-13
     # (a part); the bound is 10 times the larger.
     assert np.max(np.abs(result.total_wrench_body[[1, 3, 5]])) <= SYMMETRY_N
     mirror = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0])
@@ -174,3 +182,16 @@ def test_the_craft_of_the_files_is_mirror_symmetric(craft, result):
         stbd = result.loads.of(getattr(parts, f"{stem}_stbd")).wrench_body
         port = result.loads.of(getattr(parts, f"{stem}_port")).wrench_body
         assert np.max(np.abs(stbd - mirror * port)) <= SYMMETRY_N, stem
+
+
+def test_define_py_as_it_is_gives_a_side_force_on_a_straight_run_and_the_files_none(result,
+                                                                                     theirs):
+    # A finding for the owner (ruling W4). define.py mirrors its port front strut and port
+    # rudder with the rows of the starboard ones, so its lattice is not mirror-symmetric.
+    # Measured on this case: side force Fy 3.165e-4 N (2.8e-7 of the largest load), roll -8.3e-5
+    # N m, yaw 1.33e-4 N m. The window 1e-4 to 1e-3 N holds the measured value with a margin; a
+    # change of either craft moves it out. The files: 1.12e-12 N (the symmetry test above).
+    found = _captive(theirs, mesh_plan(theirs), import_report(theirs))
+    side_n = abs(float(found.total_wrench_body[1]))
+    assert 1e-4 <= side_n <= 1e-3
+    assert abs(float(result.total_wrench_body[1])) <= SYMMETRY_N

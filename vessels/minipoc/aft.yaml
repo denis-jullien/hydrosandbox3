@@ -16,14 +16,16 @@ servos:                               # physical.py:46-56, articulation.json rak
 frames:
   aft_yaw:                            # the pivot: the top leading edge of the rudder
     at_m: rudder.first.le             # (define.py:521, wings.py:177-178)
-    joint:                            # Gomboc eYaw times (1, -1, -1), signed down (define.py:503-511)
-      axis: [-0.013361, 0.0, 0.154423]
+    joint:                            # articulation.json aft eYaw (0.013361, 0, 0.154423), in Gomboc
+      axis: [-0.013361, 0.0, 0.154423]  # axes, times (1, -1, -1) and signed to point down
       servo: yaw
       mirror_command: antisymmetric   # define.py gives the two yaw joints one axis
   aft_rake:                           # the yaw frame carries the rake frame (define.py:539-548)
     parent: aft_yaw
     at_m: [0.0, 0.0, 0.0]
-    joint: {axis: [0, 1, 0], servo: rake}   # Gomboc eRake times (1, -1, -1)
+    # The axis: articulation.json aft eRake (0, -1, 0), in Gomboc axes, times (1, -1, -1)
+    # (define.py:503-511). The loader makes each axis a unit vector, as define.py does.
+    joint: {axis: [0, 1, 0], servo: rake}
 
 parts:
   rudder:                             # from the top to the foot: element AftStrut
@@ -31,9 +33,9 @@ parts:
     frame: aft_rake
     upper: starboard
     from: {source: aft}
-    stations: rudder.stations.csv
+    stations: rudder.stations.csv     # 5 heights, top to foot of AftStrut (define.py RUDDER_SECTIONS); make_tables
   elevator:                           # from port to starboard: AftElevatorPort (the reflection)
     kind: foil                        # to the leg, then AftElevatorStbd to the tip
     frame: aft_rake
     from: {source: aft}
-    stations: elevator.stations.csv
+    stations: elevator.stations.csv   # 21 rows, tip to tip, root at the leg (y 0); make_tables

@@ -1,4 +1,4 @@
 element,at_y_m
 WingIBStbd,0.0
-WingIBStbd,y_junction_m
+WingIBStbd,front_strut_stbd.last.le.y
 WingOBStbd,y_tip_m
