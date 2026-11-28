@@ -1,0 +1,295 @@
+"""The trim with the drag terms and the row of the force along x (design 19.36, "The trim";
+design 19.32).
+
+A vessel with a propeller that has an `OpenWater` record has three solved rows: `force_x`,
+`force_z` and `moment_y`; the shaft command is an unknown. The propelled boat of
+`tests/trim_craft.py` is the reference boat with the cubics of Task 6 on its propeller and the
+tables of `tests/data/tables/boat`. The tests run the GPU engine (marker `gpu`).
+
+The thrust and the drag terms at a trim point are made again here by other paths than the trim:
+`propeller_loads`, `appendage_loads`, the statics of `sim.statics` and a march of a copy of the
+settled flow state.
+"""
+
+import math
+from typing import Any
+
+import numpy as np
+import pytest
+from trim_craft import (
+    SPEED_MS,
+    Craft,
+    Solved,
+    boat_craft,
+    propelled_boat_craft,
+    twin_boat,
+    viscous_record,
+)
+from trim_craft import solve as _solve
+
+import hydrosandbox as hs
+from hydrosandbox.sim.appendages import appendage_loads, appendages
+from hydrosandbox.sim.propulsion import propeller_loads
+from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
+from hydrosandbox.sim.trim import WINDOW, context_of, flow_state_of
+
+pytestmark = pytest.mark.gpu
+
+ANGLE_BAND_DEG = 0.01
+SHAFT_BAND_REVPS = 0.02
+# Measured on the GPU engine (2026-11-28; the report of Task 8 of the plan
+# `2026-11-27-force-balance`): pitch (deg), rake command (deg), shaft speed (rev/s).
+TRIPPED = (1.2285, -1.2191, 60.73)
+FREE = (1.1587, -0.9599, 54.10)
+# The boat with the tripped tables and no open-water record: the thrust needed (N), measured as
+# above. The comparison: 13.12 N (the lattice) + 49.50 N (the section drag of Task 7 at the trim
+# point of today) + 0.85 N (the two junctions) = 63.47 N. The build gives 0.44 N (0.70 %) more:
+# the section drag acts about 0.45 m below the body origin, so its moment (about -22 N m, nose
+# down) moves the trim point (pitch 1.0756 to 1.2285 deg, rake -0.6540 to -1.2191 deg). There
+# the lattice and the statics need 13.50 N and the section drag is 49.57 N.
+VISCOUS_THRUST_N = 63.91
+THRUST_BAND_N = 0.05
+COMPARISON_N = 13.12 + 49.50 + 0.85
+# The stall case: the two flaps at the lower limit of their servo (-20 deg) and the speed pinned
+# at 3.5 m/s. At 6 m/s and at 4 m/s the trim holds the lift coefficient of the foil below the
+# branch of its table also with the flaps at -0.35 rad (measured): there is no stall line.
+STALL_FLAP_RAD = -0.35
+STALL_SPEED_MS = 3.5
+
+
+@pytest.fixture(scope="module")
+def tripped() -> Craft:
+    return propelled_boat_craft()
+
+
+@pytest.fixture(scope="module")
+def free() -> Craft:
+    return propelled_boat_craft(transition="free")
+
+
+@pytest.fixture(scope="module")
+def tripped_solved(tripped: Craft) -> Solved:
+    return _solve(tripped)
+
+
+@pytest.fixture(scope="module")
+def free_solved(free: Craft) -> Solved:
+    return _solve(free)
+
+
+def _terms(craft: Craft, solved: Solved) -> dict[str, np.ndarray]:
+    """The wrench terms (6,) at the point of the trim, each by its own path: the lattice and
+    the section drag as the mean of `WINDOW` steps of a copy of the settled flow state, the
+    junctions and the pods (`appendage_loads`), the propellers (`propeller_loads`) and the
+    statics (`sim.statics`)."""
+    trim, problem = solved.trim, solved.problem
+    context = context_of(problem)
+    sim, vessel = craft.sim, craft.vessel
+    lay = sim.layout
+    state = context.engine.copy_state(flow_state_of(trim))
+    wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
+    lattice, section = [], []
+    for _ in range(WINDOW):
+        out = context.engine.step(state, trim.nu, wired)
+        lattice.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
+        section.append(np.asarray(out.drag.part_wrench, dtype=np.float64).sum(axis=0))
+    joints = {s: float(trim.angles.get(s, 0.0)) for s in lay.joint_signals}
+    record = sim.config.viscous
+    assert record is not None
+    loads = appendage_loads(
+        appendages(vessel, sim.mesh, lay), lay.frames, trim.nu, joints, record, 1025.0
+    )
+    props, _ = propeller_loads(vessel, trim.nu, dict(trim.angles), trim.speeds, 1025.0)
+    pitch = trim[hs.flight.pitch]
+    statics = weight_wrench(masses(vessel, trim.angles), 0.0, pitch) + buoyancy_wrench(
+        volumes(vessel, sim.mesh, trim.angles), 0.0, pitch, 1025.0
+    )
+    return {
+        "lattice": np.mean(lattice, axis=0),
+        "section": np.mean(section, axis=0),
+        "junction": loads.junction_wrench.sum(axis=0),
+        "pod": loads.pod_wrench.sum(axis=0),
+        "propeller": sum((load.wrench_body for load in props), np.zeros(6)),
+        "statics": statics,
+        "thrust": np.array([sum(load.thrust_n for load in props)]),
+    }
+
+
+def test_three_rows_with_an_open_water_record(tripped: Craft) -> None:
+    """The record gives the row `force_x`; the shaft command is the last candidate."""
+    problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
+    p = tripped.vessel.parts
+    assert problem.solved_rows == (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y)
+    assert problem.candidates == (
+        hs.flight.pitch,
+        hs.flight.surge,
+        p.flap_port.command,
+        p.flap_stbd.command,
+        p.rake.command,
+        p.yaw.command,
+        p.motor.command,
+    )
+
+
+@pytest.mark.parametrize("setting", ["tripped", "free"])
+def test_the_trim_of_the_propelled_boat(setting: str, request: pytest.FixtureRequest) -> None:
+    """The speed is pinned at 6 m/s: the pitch, the rake and the shaft speed are solved. The
+    thrust of the propeller at the trim point is the drag of the craft there."""
+    craft: Craft = request.getfixturevalue(setting)
+    solved: Solved = request.getfixturevalue(f"{setting}_solved")
+    trim, sim = solved.trim, craft.sim
+    motor = craft.vessel.parts.motor
+    for row in (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y):
+        assert abs(trim.row_left(row)) <= trim.tolerance_of(row)
+    shaft = trim[motor.command]
+    assert trim.role(motor.command) == "solved"
+    assert trim.speeds == {motor.speed: shaft}
+    low, high = motor.limits_revps
+    assert low < shaft <= high and shaft > 0.0
+    assert math.isnan(trim.thrust_needed_n)
+    assert sim.thrust_of(trim) == {}
+    assert sim.command(trim)[motor.command] == shaft
+    terms = _terms(craft, solved)
+    drag = -sum(terms[k][0] for k in ("lattice", "section", "junction", "pod", "statics"))
+    thrust = float(terms["thrust"][0])
+    tolerance = trim.tolerance_of(hs.rows.force_x)
+    print(
+        f"{setting}: pitch {math.degrees(trim[hs.flight.pitch]):.4f} deg, rake "
+        f"{math.degrees(trim[craft.rake]):.4f} deg, shaft {shaft:.4f} rev/s, thrust "
+        f"{thrust:.4f} N, drag {drag:.4f} N (lattice {-terms['lattice'][0]:.4f}, section "
+        f"{-terms['section'][0]:.4f}, junction {-terms['junction'][0]:.4f}, pod "
+        f"{-terms['pod'][0]:.4f}, statics {-terms['statics'][0]:.4f}) N, thrust - drag "
+        f"{thrust - drag:.3g} N (tolerance {tolerance:.3g} N), rows left "
+        f"{[trim.row_left(r) for r in hs.rows]}, steps {trim.steps}, corrections "
+        f"{trim.corrections}, fall back {trim.fall_back}, solve {solved.wall_s:.2f} s, "
+        f"conditioning {trim.conditioning:.4g} ({trim.weakest}), stage 1 "
+        f"{ {str(h): v for h, v in trim.straight_wake.items()} }"
+    )
+    np.testing.assert_allclose(terms["propeller"][0], thrust, rtol=1e-12)
+    # The drag of the craft in body axes: the terms along x of the flow, the appendages and the
+    # statics (at the pitch of the trim, the weight and the lattice force have a part along x).
+    assert abs(thrust - drag) <= tolerance
+    expected = TRIPPED if setting == "tripped" else FREE
+    assert math.degrees(trim[hs.flight.pitch]) == pytest.approx(expected[0], abs=ANGLE_BAND_DEG)
+    assert math.degrees(trim[craft.rake]) == pytest.approx(expected[1], abs=ANGLE_BAND_DEG)
+    assert shaft == pytest.approx(expected[2], abs=SHAFT_BAND_REVPS)
+
+
+def test_the_free_setting_needs_a_lower_shaft_speed(
+    tripped_solved: Solved, free_solved: Solved, tripped: Craft
+) -> None:
+    """The free tables give less section drag: the shaft turns slower."""
+    motor = tripped.vessel.parts.motor
+    assert free_solved.trim[motor.command] < tripped_solved.trim[motor.command]
+
+
+def test_the_shaft_pinned_and_the_surge_free_gives_the_speed_back(
+    tripped: Craft, tripped_solved: Solved
+) -> None:
+    """The shaft is pinned at the value of the trim at 6 m/s and the surge is free (guess
+    5.5 m/s): the trim finds 6 m/s again."""
+    p = tripped.vessel.parts
+    shaft = tripped_solved.trim[p.motor.command]
+    pins = {
+        p.flap_port.command: 0.0,
+        p.flap_stbd.command: 0.0,
+        p.yaw.command: 0.0,
+        p.motor.command: shaft,
+    }
+    problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
+    result = problem.solve(pins, {hs.flight.surge: 5.5})
+    print(
+        f"shaft pinned at {shaft:.4f} rev/s: speed {result[hs.flight.speed]:.6f} m/s, pitch "
+        f"{math.degrees(result[hs.flight.pitch]):.4f} deg, steps {result.steps}"
+    )
+    assert result[hs.flight.speed] == pytest.approx(SPEED_MS, abs=1e-3)
+    assert result.role(p.motor.command) == "pinned"
+    assert result.role(hs.flight.surge) == "solved"
+    assert result.role(hs.flight.speed) == "derived"
+    assert result.speeds == {p.motor.speed: shaft}
+
+
+def test_a_wrong_count_is_refused(tripped: Craft) -> None:
+    """The speed and the shaft pinned: 2 free unknowns for 3 rows."""
+    p = tripped.vessel.parts
+    problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
+    with pytest.raises(hs.IllPosedTrim) as error:
+        problem.solve({**tripped.pins, p.motor.command: 60.0})
+    assert error.value.data["rows"] == ["force_x", "force_z", "moment_y"]
+    assert error.value.data["free"] == [str(hs.flight.pitch), str(p.rake.command)]
+    for row in ("force_x", "force_z", "moment_y"):
+        assert row in str(error.value)
+
+
+def test_a_tie_of_two_shafts() -> None:
+    """Two propellers: with the second shaft tied to the first the trim solves and the two
+    shafts have one speed; with no tie there are 4 free unknowns for 3 rows."""
+    craft = propelled_boat_craft(vessel=twin_boat())
+    p = craft.vessel.parts
+    problem = craft.sim.trim_problem(motion=hs.STRAIGHT)
+    with pytest.raises(hs.IllPosedTrim) as error:
+        problem.solve(craft.pins)
+    assert str(p.motor_2.command) in error.value.data["free"]  # type: ignore[operator]
+    tied = craft.sim.trim_problem(
+        motion=hs.STRAIGHT, ties={p.motor_2.command: p.motor.command}
+    )
+    assert tied.candidates[-1] == p.motor.command
+    trim = tied.solve(craft.pins)
+    shaft = trim[p.motor.command]
+    print(f"two shafts: {shaft:.4f} rev/s, steps {trim.steps}")
+    assert trim.role(p.motor_2.command) == "derived"
+    assert trim[p.motor_2.command] == shaft
+    assert trim.speeds == {p.motor.speed: shaft, p.motor_2.speed: shaft}
+    assert abs(trim.row_left(hs.rows.force_x)) <= trim.tolerance_of(hs.rows.force_x)
+    command = craft.sim.command(trim)
+    assert command[p.motor.command] == command[p.motor_2.command] == shaft
+
+
+def test_a_tie_of_a_shaft_to_a_servo_is_refused(tripped: Craft) -> None:
+    p = tripped.vessel.parts
+    for ties in ({p.motor.command: p.rake.command}, {p.rake.command: p.motor.command}):
+        with pytest.raises(hs.IllPosedTrim) as error:
+            tripped.sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
+        keys = error.value.data["keys"]
+        assert isinstance(keys, list)
+        assert set(keys) == {str(p.motor.command), str(p.rake.command)}
+
+
+def test_the_boat_with_the_viscous_record_and_no_propeller_needs_more_thrust() -> None:
+    """The boat with the tripped tables and no open-water record: two rows; the thrust needed
+    has the section drag and the junction drag in it (the boat has no pod)."""
+    craft = boat_craft(config=hs.Config(dt_s=0.005, viscous=viscous_record()))
+    solved = _solve(craft)
+    trim = solved.trim
+    assert solved.problem.solved_rows == (hs.rows.force_z, hs.rows.moment_y)
+    print(
+        f"viscous boat: thrust needed {trim.thrust_needed_n:.4f} N, comparison "
+        f"{COMPARISON_N:.2f} N, difference {trim.thrust_needed_n - COMPARISON_N:+.4f} N "
+        f"({trim.thrust_needed_n / COMPARISON_N - 1.0:+.3%}), pitch "
+        f"{math.degrees(trim[hs.flight.pitch]):.4f} deg, rake "
+        f"{math.degrees(trim[craft.rake]):.4f} deg, steps {trim.steps}, solve "
+        f"{solved.wall_s:.2f} s"
+    )
+    assert craft.sim.thrust_of(trim) == {hs.rows.force_x: trim.thrust_needed_n}
+    assert trim.thrust_needed_n == pytest.approx(COMPARISON_N, rel=0.05)
+    assert trim.thrust_needed_n == pytest.approx(VISCOUS_THRUST_N, abs=THRUST_BAND_N)
+
+
+def test_the_stall_line_is_in_the_health_of_a_trim(
+    tripped: Craft, tripped_solved: Solved
+) -> None:
+    """The two flaps pinned at a large angle and a low speed: strips of the front foil are outside
+    the branch of their table, and the trim has the stall line."""
+    p = tripped.vessel.parts
+    pins: dict[hs.Handle, Any] = {
+        **tripped.pins,
+        hs.flight.speed: STALL_SPEED_MS,
+        p.flap_port.command: STALL_FLAP_RAD,
+        p.flap_stbd.command: STALL_FLAP_RAD,
+    }
+    trim = tripped.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
+    lines = [line for line in trim.health if "no stall" in line]
+    print(lines)
+    assert len(lines) == 1 and lines[0].startswith("front_foil, strips")
+    assert not [line for line in tripped_solved.trim.health if "no stall" in line]
+

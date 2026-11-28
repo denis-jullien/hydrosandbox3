@@ -5,6 +5,7 @@ Shared by `tests/sim/test_trim.py`, `tests/sim/test_linearize.py` and
 `"reference"`.
 """
 
+import dataclasses
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -47,6 +48,69 @@ def boat_craft(
         p.yaw.command: 0.0,
     }
     return Craft(sim, vessel, pins, {}, p.rake.command)
+
+
+TABLES = ROOT / "tests" / "data" / "tables"
+KT = (0.503559, -0.42431, 0.125257, -0.039024)  # the cubics of `tests/sim/test_propulsion.py`
+KQ = (0.099406, -0.08904, 0.051152, -0.020949)
+
+
+def viscous_record(folder: str = "boat", transition: str = "tripped") -> hs.Viscous:
+    """The viscous record with the tables of `tests/data/tables/<folder>`."""
+    return hs.Viscous(hs.read_section_tables(TABLES / folder), transition=transition)  # type: ignore[arg-type]
+
+
+def propelled_boat() -> Any:
+    """The reference boat with an `OpenWater` record on its propeller (`j_range` 0.2 to 1.6)."""
+    boat = hs.reference_boat()
+    record = hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6))
+    parts = boat.parts._replace(prop=dataclasses.replace(boat.parts.prop, open_water=record))
+    return hs.Vessel("propelled_boat", parts, frames=boat.frames)
+
+
+class TwinParts(NamedTuple):
+    body: hs.RigidBody
+    front_foil: hs.Foil
+    front_strut: hs.Strut
+    elevator: hs.Foil
+    rudder: hs.Strut
+    flap_port: hs.Servo
+    flap_stbd: hs.Servo
+    rake: hs.Servo
+    yaw: hs.Servo
+    motor: hs.Shaft
+    prop: hs.Propeller
+    motor_2: hs.Shaft
+    prop_2: hs.Propeller
+
+
+def twin_boat() -> Any:
+    """The propelled boat with a second shaft and propeller; the second propeller is the first
+    mirrored in y."""
+    one = propelled_boat().parts
+    motor_2 = dataclasses.replace(one.motor, name="motor_2")
+    x, y, z = one.prop.position_m
+    prop_2 = dataclasses.replace(
+        one.prop, name="prop_2", shaft_speed=motor_2.speed, position_m=(x, -y, z)
+    )
+    parts = TwinParts(*one, motor_2=motor_2, prop_2=prop_2)
+    return hs.Vessel("twin_boat", parts, frames=hs.reference_boat().frames)
+
+
+def propelled_boat_craft(
+    viscous: bool = True,
+    transition: str = "tripped",
+    engine: Literal["warp", "reference"] = "warp",
+    vessel: Any = None,
+) -> Craft:
+    """The propelled boat (or `vessel`) with the pins of `boat_craft` (none on the shaft) and,
+    with `viscous`, the tables of `tests/data/tables/boat` in the setting `transition`."""
+    record = viscous_record(transition=transition) if viscous else None
+    return boat_craft(
+        propelled_boat() if vessel is None else vessel,
+        engine,
+        hs.Config(dt_s=0.005, viscous=record),
+    )
 
 
 def minipoc_craft(engine: Literal["warp", "reference"] = "warp") -> Craft:

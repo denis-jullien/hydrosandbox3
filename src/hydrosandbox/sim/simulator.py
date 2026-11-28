@@ -547,7 +547,8 @@ class Simulator:
         self, *, motion: Motion, ties: Mapping[Control, Control] | None = None
     ) -> TrimProblem:
         """The trim problem of this simulator for `motion` (`hs.STRAIGHT`) with `ties` (a mapping
-        `{a: b}` of servo commands: `a` takes the value of `b`; None: no tie). Design 19.32;
+        `{a: b}` of servo commands, or of the commands of shafts that drive a propeller with an
+        open-water record: `a` takes the value of `b`; None: no tie). Design 19.32 and 19.36;
         `hydrosandbox.sim.trim`. The trim does not clip a command at the limits of its servo, so
         its captive solve has no limit check; it has the health lines of `captive` otherwise."""
         from hydrosandbox.sim.trim import TrimContext, TrimProblem
@@ -564,6 +565,9 @@ class Simulator:
             engine=self._engine,
             captive=self._trim_captive,
             check_angles=self._trim_check_angles,
+            viscous=self._config.viscous,
+            appendages=self._appendages,
+            frames=self._layout.frames,
         )
         return TrimProblem(context, motion, ties)
 
@@ -594,8 +598,9 @@ class Simulator:
     def command(self, trim: Trim) -> Command:
         """The complete `Command` of `trim` (design 19.34): each servo command has the value
         that the trim gives to its servo (a tied command has the value of its target), and each
-        shaft command has its pinned value or 0. A trim of another simulator is refused
-        (`InvalidDefinition`, as `linearize`)."""
+        shaft command has the shaft speed of the trim (`Trim.speeds`: the solved, tied or pinned
+        value, or 0; design 19.36). A trim of another simulator is refused (`InvalidDefinition`,
+        as `linearize`)."""
         self._check_own("command", "trim", trim.made_by)
         values: dict[Control, float] = {}
         for name in self._vessel.part_names():
@@ -603,7 +608,7 @@ class Simulator:
             if isinstance(part, Servo):
                 values[part.command] = trim.angles[part.angle]
             elif isinstance(part, Shaft):
-                values[part.command] = trim.values.get(part.command, 0.0)
+                values[part.command] = trim.speeds[part.speed]
         return Command(
             {c: values[c] for c in self._vessel.controls()}, self._trim_made_by()
         )
@@ -661,11 +666,15 @@ class Simulator:
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
-        `{hs.rows.force_x: trim.thrust_needed_n}` (design 19.34, "The force from outside"). A
-        trim of another simulator is refused (`InvalidDefinition`)."""
-        from hydrosandbox.sim.trim import rows
+        `{hs.rows.force_x: trim.thrust_needed_n}` (design 19.34, "The force from outside"). For
+        a trim that solves the row `force_x` (a vessel with an open-water record) an empty
+        `dict`: the propellers give the thrust (design 19.36). A trim of another simulator is
+        refused (`InvalidDefinition`)."""
+        from hydrosandbox.sim.trim import problem_of, rows
 
         self._check_own("thrust_of", "trim", trim.made_by)
+        if rows.force_x in problem_of(trim).solved_rows:
+            return {}
         return {rows.force_x: trim.thrust_needed_n}
 
     def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
@@ -703,15 +712,19 @@ class Simulator:
 
     def _trim_captive(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-    ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
-        """One captive solve for the trim: the part wrench (parts, 6) and the health lines of
-        `captive`, with no check of the angles (no servo limit: design 19.32)."""
+    ) -> tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]]:
+        """One captive solve for the trim: the lattice part wrench (parts, 6), the section drag
+        (None with no viscous record) and the health lines of `captive` (the lines of the
+        section tables too), with no check of the angles (no servo limit: design 19.32)."""
         run = self._engine.captive(nu, angles)
-        health = (
-            run.health + self._captive_lines(nu, angles) + self._build_health
-            + self._engine.health
-        )
-        return run.part_wrench, health
+        lines = self._captive_lines(nu, angles)
+        if self._drag_check is not None and run.drag is not None:
+            flap = np.array(
+                [float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals]
+            )
+            lines += self._drag_check.captive_lines(run.drag, flap)
+        health = run.health + lines + self._build_health + self._engine.health
+        return run.part_wrench, run.drag, health
 
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;

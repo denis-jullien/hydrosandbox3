@@ -1,8 +1,8 @@
 """The junction drag and the pod drag of a craft, as host functions (design 19.36).
 
 `appendages` makes the items of a craft: one for each junction of a strut and one for each pod.
-`appendage_loads` gives their wrenches for a body velocity and joint angles. No simulator code
-calls them yet.
+`appendage_loads` gives their wrenches for a body velocity and joint angles. The captive and
+prescribed results and the trim use them (design 19.36).
 
 - Junction drag: `walree1999` eq. 2.114, from `hoerner1965` chapter VIII eq. 13:
   `D = 1/2 rho |V|^2 t^2 (17 (t/c)^2 - 0.05)`, with `t` and `t/c` of the section of the strut at

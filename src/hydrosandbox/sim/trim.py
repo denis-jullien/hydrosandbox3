@@ -4,13 +4,24 @@ The steady state of a straight flight is `tau_flow + tau_weight + tau_buoyancy =
 Eq. 3.1 with section 4.1, Eq. 4.3 to 4.6). The form of the motion, the unknowns, the pins and
 the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
 
-- `hs.STRAIGHT` is the one motion. Its solved rows are `rows.force_z` and `rows.moment_y`.
-  Roll, sway and the turn rate are 0. The other rows have a value in the result only.
-- The unknowns are `flight.pitch`, `flight.surge` and each servo command that is not tied (in
-  the order of `vessel.controls()`). A shaft command is not an unknown: no row depends on it.
-  `flight.speed` can be pinned in place of the surge. A pin on `flight.height` or on a shaft
-  command is taken; its role is "no effect".
-- A tie `{a: b}` gives the command `a` the value of the command `b`.
+- `hs.STRAIGHT` is the one motion. Its solved rows are `rows.force_z` and `rows.moment_y`. A
+  vessel with a propeller that has an `OpenWater` record also solves `rows.force_x` (design
+  19.36, "The trim"). Roll, sway and the turn rate are 0. The other rows have a value in the
+  result only.
+- The unknowns are `flight.pitch`, `flight.surge`, each servo command that is not tied (in the
+  order of `vessel.controls()`) and, with the row `force_x`, each command of a shaft that drives
+  a propeller with an `OpenWater` record and is not tied (the shaft unknowns). Another shaft
+  command is not an unknown: no row depends on it. `flight.speed` can be pinned in place of the
+  surge. A pin on `flight.height` or on a shaft command that is not an unknown is taken; its role
+  is "no effect".
+- A tie `{a: b}` gives the command `a` the value of the command `b`: a servo command to a servo
+  command, or a shaft unknown to a shaft unknown.
+- The rows are `tau_flow + tau_weight + tau_buoyancy + tau_appendages + tau_propellers`
+  (design 19.36, "Where the terms enter"). `tau_flow` is the lattice wrench plus the section
+  drag wrench of the engine. With the viscous record of the config, `tau_appendages` is the
+  junction drag and the pod drag (`sim.appendages`); with an `OpenWater` record, `tau_propellers`
+  is the thrust of the propellers at the shaft speeds of the point (`sim.propulsion`). With no
+  record a term is not added, so the trim of a vessel with no record is that of design 19.32.
 - The level path: with the speed `U` pinned, `u = U cos(pitch)` and `w = U sin(pitch)`; with
   the surge `u`, `w = u tan(pitch)`. A command is the angle of its servo at a steady state.
 
@@ -35,7 +46,8 @@ the buoyancy, the health, and the settled flow state (private). Its arrays are r
 
 The numbers are those of design 19.32 (no source): the tolerance (1e-5 of the weight for a force,
 1e-5 of the weight times the largest span for a moment), and the steps of the differences (0.1
-deg for an angle, `U tan(0.1 deg)` for a velocity).
+deg for an angle, `U tan(0.1 deg)` for a velocity). The step for a shaft command is 0.5 rev/s
+(`SHAFT_STEP_REVPS`, a call of the plan `2026-11-27-force-balance`).
 
 Calls of the trim plan (`2026-11-27-trim-and-linearize`; no source, 19.32 leaves them open): the
 error `IllPosedTrim`; the handles `rows`; 8 iterations at most in stage 1; a free surge needs a
@@ -54,7 +66,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Servo, Shaft
+from hydrosandbox.definition.parts import Propeller, Servo, Shaft
 from hydrosandbox.errors import (
     IllPosedTrim,
     LooksLikeDegrees,
@@ -66,19 +78,29 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
+from hydrosandbox.sim.appendages import appendage_loads
+from hydrosandbox.sim.propulsion import propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from hydrosandbox.definition.frames import FrameTree
     from hydrosandbox.definition.parts import Part
     from hydrosandbox.definition.vessel import Vessel
     from hydrosandbox.mesh.mesh import Mesh
+    from hydrosandbox.sim.appendages import Appendages
+    from hydrosandbox.sim.config import Viscous
+    from hydrosandbox.solver.drag_tables import StripDrag
     from hydrosandbox.solver.layout import Layout
 
 STEP_DEG = 0.1
 """The step of a difference for an angle, in degrees (design 19.32; no source)."""
+
+SHAFT_STEP_REVPS: Final = 0.5
+"""The step of a difference for a shaft command, in rev/s (a call of the plan
+`2026-11-27-force-balance`; no source)."""
 
 TOLERANCE_FRACTION = 1e-5
 """The tolerance of a row, as a fraction of the weight (a moment: times the largest span)
@@ -161,11 +183,13 @@ class Motion:
 
 
 STRAIGHT: Final = Motion("straight")
-"""The straight motion: the rows are `rows.force_z` and `rows.moment_y`; roll, sway and the turn
-rate are 0 (design 19.32)."""
+"""The straight motion: the rows are `rows.force_z` and `rows.moment_y`, and `rows.force_x` for a
+vessel with a propeller that has an `OpenWater` record; roll, sway and the turn rate are 0
+(design 19.32, 19.36)."""
 
 SOLVED_ROWS: Final = MappingProxyType({STRAIGHT: (rows.force_z, rows.moment_y)})
-"""The rows that each motion solves."""
+"""The rows that each motion solves for a vessel with no `OpenWater` record. With a record, the
+row `rows.force_x` comes first (design 19.36, "The trim")."""
 
 
 def context_of(problem: TrimProblem) -> TrimContext:
@@ -200,9 +224,13 @@ class TrimContext:
     - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
       the keys). It has no servo-limit check. `TrimProblem.point` calls it, so a captive solve
       and a march step both pass it.
-    - `captive(nu, angles)`: one captive solve (a straight wake). It gives the part wrench
-      (parts, 6) and the health lines of `Simulator.captive`. It has no servo-limit check: a trim
-      does not clip a command (design 19.32).
+    - `captive(nu, angles)`: one captive solve (a straight wake). It gives the lattice part
+      wrench (parts, 6), the section drag (`StripDrag`, or None with no viscous record) and the
+      health lines of `Simulator.captive` (the lines of the section tables too). It has no
+      servo-limit check: a trim does not clip a command (design 19.32).
+    - `viscous`: the viscous record of the config, or None. `appendages`: the junction and pod
+      items of the simulator (`sim.appendages`), None with no viscous record. `frames`: the
+      frame tree of the lattice (`Layout.frames`).
     """
 
     vessel: Vessel[Any]
@@ -216,9 +244,12 @@ class TrimContext:
     engine: Any
     captive: Callable[
         [NDArray[np.float64], Mapping[Signal, float]],
-        tuple[NDArray[np.float64], tuple[str, ...]],
+        tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]],
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
+    viscous: Viscous | None
+    appendages: Appendages | None
+    frames: FrameTree
 
 
 class TrimProblem:
@@ -226,10 +257,11 @@ class TrimProblem:
     public (the `context` is internal).
 
     The trim of the simulator behind `context` for `motion`, with `ties` (a mapping `{a: b}`
-    of servo commands: `a` takes the value of `b`; None: no tie).
+    of servo commands or of shaft unknowns: `a` takes the value of `b`; None: no tie).
 
-    Refused: a motion that is not `STRAIGHT` or a handle that is not a servo command of the
-    vessel (`UnknownKeys`); a tie to itself and a chain of ties (`IllPosedTrim`)."""
+    Refused: a motion that is not `STRAIGHT` or a handle that is not a servo command or a shaft
+    unknown of the vessel (`UnknownKeys`); a tie of a shaft command to a servo command, a tie to
+    itself and a chain of ties (`IllPosedTrim`)."""
 
     def __init__(
         self, context: TrimContext, motion: Motion, ties: Mapping[Control, Control] | None
@@ -244,10 +276,19 @@ class TrimProblem:
         self._mesh: Any = context.mesh
         self._density: float = context.density_kgm3
         self._motion = motion
-        self._solved = SOLVED_ROWS[motion]
         parts = [self._vessel.part(name) for name in self._vessel.part_names()]
         self._servos: tuple[Servo, ...] = tuple(p for p in parts if isinstance(p, Servo))
         self._shafts: tuple[Shaft, ...] = tuple(p for p in parts if isinstance(p, Shaft))
+        recorded = {
+            p.shaft_speed for p in parts if isinstance(p, Propeller) and p.open_water is not None
+        }
+        self._propellers: tuple[Propeller, ...] = tuple(
+            p for p in parts if isinstance(p, Propeller) and p.open_water is not None
+        )
+        self._driven: tuple[Shaft, ...] = tuple(s for s in self._shafts if s.speed in recorded)
+        self._solved: tuple[Quantity, ...] = (
+            (rows.force_x, *SOLVED_ROWS[motion]) if self._driven else SOLVED_ROWS[motion]
+        )
         self._ties = MappingProxyType(dict(ties or {}))
         self._check_ties()
         lay = context.layout
@@ -270,7 +311,9 @@ class TrimProblem:
 
     @property
     def solved_rows(self) -> tuple[Quantity, ...]:
-        """The rows that the motion solves."""
+        """The rows that the motion solves: `(rows.force_x, rows.force_z, rows.moment_y)` when a
+        propeller of the vessel has an `OpenWater` record, else `(rows.force_z, rows.moment_y)`
+        (design 19.36, "The trim")."""
         return self._solved
 
     @property
@@ -291,31 +334,51 @@ class TrimProblem:
 
     @property
     def shaft_commands(self) -> tuple[Control, ...]:
-        """The shaft commands of the vessel. They are not unknowns; a pin on one has no effect."""
+        """The shaft commands of the vessel. A pin on one that is not a shaft unknown has no
+        effect."""
         return tuple(shaft.command for shaft in self._shafts)
 
     @property
+    def shaft_unknowns(self) -> tuple[Control, ...]:
+        """The commands of the shafts that drive a propeller with an `OpenWater` record, in the
+        order of the vessel. They are unknowns of the row `force_x` (design 19.36)."""
+        return tuple(shaft.command for shaft in self._driven)
+
+    @property
     def candidates(self) -> tuple[Handle, ...]:
-        """The unknowns that a pin can fix: `flight.pitch`, `flight.surge`, then each servo
-        command that is not tied, in the order of `vessel.controls()`."""
+        """The unknowns that a pin can fix: `flight.pitch`, `flight.surge`, each servo command
+        that is not tied, in the order of `vessel.controls()`, then each shaft unknown that is not
+        tied."""
         commands = tuple(servo.command for servo in self._servos if servo.command not in self._ties)
-        return (flight.pitch, flight.surge, *commands)
+        shafts = tuple(c for c in self.shaft_unknowns if c not in self._ties)
+        return (flight.pitch, flight.surge, *commands, *shafts)
 
     def _check_ties(self) -> None:
-        known = {servo.command for servo in self._servos}
+        servos = {servo.command for servo in self._servos}
+        shafts = set(self.shaft_unknowns)
+        known = servos | shafts
         unknown = [h for pair in self._ties.items() for h in pair if h not in known]
         if unknown:
-            shafts = {shaft.command for shaft in self._shafts}
+            others = {shaft.command for shaft in self._shafts}
             names = _text(dict.fromkeys(unknown))
             note = (
-                " (a shaft command is not an unknown in this stage)"
-                if any(h in shafts for h in unknown)
+                " (a shaft command is an unknown only when its shaft drives a propeller with an "
+                "open-water record)"
+                if any(h in others for h in unknown)
                 else ""
             )
             raise UnknownKeys(
-                f"trim: ties name handles that are not servo commands of the vessel: {names}"
-                f"{note}; give commands of {_text(sorted(known, key=str))}",
+                f"trim: ties name handles that are not servo commands or shaft unknowns of the "
+                f"vessel: {names}{note}; give commands of {_text(sorted(known, key=str))}",
                 data={"keys": [str(h) for h in unknown]},
+            )
+        mixed = [(a, b) for a, b in self._ties.items() if (a in shafts) != (b in shafts)]
+        if mixed:
+            shown = ", ".join(f"{a} to {b}" for a, b in mixed)
+            raise IllPosedTrim(
+                f"trim: a tie of a shaft command and a servo command: {shown}; tie a shaft "
+                "command to a shaft command and a servo command to a servo command",
+                data={"keys": [str(h) for pair in mixed for h in pair]},
             )
         own = [a for a, b in self._ties.items() if a == b]
         if own:
@@ -333,17 +396,25 @@ class TrimProblem:
 
     def point(
         self, values: Mapping[Handle, float]
-    ) -> tuple[NDArray[np.float64], dict[Signal, float]]:
-        """The body velocities `nu` (6,) and the servo angles of a full set of `values`.
+    ) -> tuple[NDArray[np.float64], dict[Signal, float], dict[Signal, float]]:
+        """The body velocities `nu` (6,), the servo angles and the shaft speeds of a full set of
+        `values`.
 
-        `values` has `flight.pitch`, `flight.speed` or `flight.surge`, and each servo command that
-        is not tied. A shaft command and `flight.height` are not read. The angle of each servo of
-        the vessel (also 0) is its command; a tied command has the value of its target. An angle
-        that looks like degrees is refused (`LooksLikeDegrees`). The level
-        path: `u = U cos(pitch)`, `w = U sin(pitch)` with the speed `U`, or `w = u tan(pitch)` with
-        the surge `u`. Refused: a missing value (`MissingKeys`), a value for a tied command or both
-        a speed and a surge (`IllPosedTrim`)."""
-        needed = [flight.pitch, *(s.command for s in self._servos if s.command not in self._ties)]
+        `values` has `flight.pitch`, `flight.speed` or `flight.surge`, each servo command that
+        is not tied and each shaft unknown that is not tied. `flight.height` is not read. The
+        angle of each servo of the vessel (also 0) is its command; a tied command has the value
+        of its target. The speed (rev/s) of each shaft of the vessel is its command: the value of
+        the target for a tied shaft, the value in `values` for a pinned shaft, and 0.0 for a shaft
+        that is not pinned, not tied and not a candidate. An angle that looks like degrees is
+        refused (`LooksLikeDegrees`). The level path: `u = U cos(pitch)`, `w = U sin(pitch)` with
+        the speed `U`, or `w = u tan(pitch)` with the surge `u`. Refused: a missing value
+        (`MissingKeys`), a value for a tied command or both a speed and a surge
+        (`IllPosedTrim`)."""
+        needed = [
+            flight.pitch,
+            *(s.command for s in self._servos if s.command not in self._ties),
+            *(c for c in self.shaft_unknowns if c not in self._ties),
+        ]
         have_speed, have_surge = flight.speed in values, flight.surge in values
         if have_speed and have_surge:
             raise IllPosedTrim(
@@ -382,17 +453,25 @@ class TrimProblem:
             for servo in self._servos
         }
         self._context.check_angles(angles)
-        return nu, angles
+        speeds = {
+            shaft.speed: float(values.get(self._ties.get(shaft.command, shaft.command), 0.0))
+            for shaft in self._shafts
+        }
+        return nu, angles, speeds
 
     def captive_solve(
         self, values: Mapping[Handle, float]
     ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
         """`tau_flow` (6,) and the health lines of a captive solve (a straight wake) at
-        `point(values)`: one solve of the engine."""
-        nu, angles = self.point(values)
+        `point(values)`: one solve of the engine. `tau_flow` is the lattice wrench plus the
+        section drag wrench (with a viscous record)."""
+        nu, angles, _ = self.point(values)
         wired = {signal: value for signal, value in angles.items() if signal in self._wired}
-        part_wrench, health = self._context.captive(nu, wired)
-        return np.asarray(part_wrench.sum(axis=0), dtype=np.float64), health
+        part_wrench, drag, health = self._context.captive(nu, wired)
+        flow = np.asarray(part_wrench.sum(axis=0), dtype=np.float64)
+        if drag is not None:
+            flow = flow + np.asarray(drag.part_wrench, dtype=np.float64).sum(axis=0)
+        return flow, health
 
     def captive_wrench(self, values: Mapping[Handle, float]) -> NDArray[np.float64]:
         """`tau_flow` (6,): the wrench of `captive_solve` with no health lines."""
@@ -403,14 +482,42 @@ class TrimProblem:
     ) -> NDArray[np.float64]:
         """The six rows (6,): `tau_flow + tau_weight + tau_buoyancy` at the pitch of `values`
         and roll 0, with the point masses and the volumes at the servo angles of `values`
-        (`fossen2011` Eq. 3.1, 4.3 to 4.5; `sim.statics`)."""
-        _, angles = self.point(values)
+        (`fossen2011` Eq. 3.1, 4.3 to 4.5; `sim.statics`), plus the junction and pod drag (with
+        the viscous record) and the thrust of the propellers (with an `OpenWater` record) at
+        `point(values)` (design 19.36, "Where the terms enter"). `wrench_flow` is the lattice
+        wrench plus the section drag wrench (`captive_solve`, `Settled.wrench`)."""
+        nu, angles, speeds = self.point(values)
         pitch = float(values[flight.pitch])
         weight = weight_wrench(masses(self._vessel, angles), 0.0, pitch)
         buoyancy = buoyancy_wrench(
             volumes(self._vessel, self._mesh, angles), 0.0, pitch, self._density
         )
-        return np.asarray(wrench_flow, dtype=np.float64) + weight + buoyancy
+        out = np.asarray(wrench_flow, dtype=np.float64) + weight + buoyancy
+        context = self._context
+        if context.viscous is not None and context.appendages is not None:
+            out = out + appendage_loads(
+                context.appendages, context.frames, nu, self._joints(angles), context.viscous,
+                self._density,
+            ).total
+        if self._driven:
+            out = out + self._propeller_loads(nu, angles, speeds)[0]
+        return out
+
+    def _joints(self, angles: Mapping[Signal, float]) -> dict[Signal, float]:
+        """The joint angles of a point: each joint of the lattice (0 when no servo drives it),
+        then the servo angles."""
+        return {**dict.fromkeys(self._context.layout.joint_signals, 0.0), **angles}
+
+    def _propeller_loads(
+        self,
+        nu: NDArray[np.float64],
+        angles: Mapping[Signal, float],
+        speeds: Mapping[Signal, float],
+    ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
+        """The sum of the propeller wrenches (6,) and the health lines (`propeller_loads`)."""
+        joints = self._joints(angles)
+        loads, lines = propeller_loads(self._vessel, nu, joints, speeds, self._density)
+        return sum((load.wrench_body for load in loads), np.zeros(6)), lines
 
     def solve(
         self, pins: Mapping[Handle, float], guess: Mapping[Handle, float] | None = None
@@ -444,10 +551,10 @@ class TrimProblem:
         rows_now = np.full(len(ROW_ORDER), np.nan)
         while True:
             try:
-                point = self.point(values)
+                nu, angles, _ = self.point(values)
             except LooksLikeDegrees as error:
                 raise _failed(error.message, self, values, rows_now, history) from None
-            settled = settle(self, state, *point)
+            settled = settle(self, state, nu, angles)
             steps += settled.steps
             lines.extend(settled.health)
             rows_now = self.residual(settled.wrench, values)
@@ -506,7 +613,7 @@ class TrimProblem:
         lines: list[str],
     ) -> Trim:
         steps, corrections, fall_back = counts
-        nu, angles = self.point(values)
+        nu, angles, speeds = self.point(values)
         roles = dict(one.roles)
         out = dict(values)
         for a, b in self._ties.items():
@@ -529,12 +636,21 @@ class TrimProblem:
             else None
         )
         health = list(lines)
+        if self._driven:
+            health.extend(self._propeller_loads(nu, angles, speeds)[1])
         for servo in self._servos:
             low, high = servo.limits_rad
             if not low <= angles[servo.angle] <= high:
                 health.append(
                     f"the command of {servo.name} is {angles[servo.angle]:g} rad, outside its "
                     f"limits ({low:g}, {high:g}) rad; the trim does not clip it"
+                )
+        for shaft in self._driven:
+            low, high = shaft.limits_revps
+            if not low <= speeds[shaft.speed] <= high:
+                health.append(
+                    f"the command of {shaft.name} is {speeds[shaft.speed]:g} rev/s, outside its "
+                    f"limits ({low:g}, {high:g}) rev/s; the trim does not clip it"
                 )
         for row, value, tol in zip(ROW_ORDER, rows_now, self._tolerance, strict=True):
             if row in (rows.force_y, rows.moment_x, rows.moment_z) and abs(value) > tol:
@@ -547,7 +663,7 @@ class TrimProblem:
         return Trim(
             values=out,
             roles=roles,
-            thrust_needed_n=-float(rows_now[0]),
+            thrust_needed_n=math.nan if rows.force_x in self._solved else -float(rows_now[0]),
             weight_n=weight_n,
             weight_at_m=weight_at,
             buoyancy_n=buoyancy_n,
@@ -562,6 +678,7 @@ class TrimProblem:
             made_by=dict(self._context.made_by),
             nu=nu,
             angles=angles,
+            speeds=speeds,
             _rows_left=rows_now,
             _tolerance=self._tolerance,
             _buoyancy_of={load.name: self._density * G_MS2 * load.value for load in wet},
@@ -575,7 +692,7 @@ class TrimProblem:
         """The free unknowns for `pins` and `guess`, in the order of `candidates`.
 
         A pin fixes a candidate; `flight.speed` can be pinned in place of the surge; a pin on
-        `flight.height` or on a shaft command is taken. A guess is for a free unknown only.
+        `flight.height` or on any shaft command is taken. A guess is for a free unknown only.
         Refused: a handle that the motion does not know (`UnknownKeys`: also `flight.height` in
         the guess, which is never a free unknown); pins on the speed and the surge, a pin on a tied
         command, a guess on a pinned, a tied or a not free handle, a value that is not a finite
@@ -685,11 +802,14 @@ class Stage1:
 
 def _step(problem: TrimProblem, values: Mapping[Handle, float], handle: Handle) -> float:
     """The step of a difference of `handle` at `values`: 0.1 deg for an angle (the pitch and a
-    command), `U tan(0.1 deg)` for the surge (design 19.32; no source)."""
+    servo command), `U tan(0.1 deg)` for the surge (design 19.32; no source), `SHAFT_STEP_REVPS`
+    for a shaft command (a call of the plan `2026-11-27-force-balance`)."""
     angle = math.radians(STEP_DEG)
     if handle == flight.surge:
-        nu, _ = problem.point(values)
+        nu, _, _ = problem.point(values)
         return float(np.linalg.norm(nu[:3])) * math.tan(angle)
+    if handle in problem.shaft_unknowns:
+        return SHAFT_STEP_REVPS
     return angle
 
 
@@ -783,13 +903,17 @@ def stage_1(
     first point at which each solved row is within its tolerance. The rank is checked at the guess
     and at the solution (`RankDeficient`). A point that does not converge, or a value that is not
     finite, gives `TrimFailed` with the values, the rows and the history (a count of captive
-    solves of at most `MAX_ITERATIONS` times 1 + 2 for each free unknown)."""
+    solves of at most `MAX_ITERATIONS` times 1 + 2 for each free unknown). A free shaft unknown
+    with no guess starts at `shaft_start`."""
     free = problem.unknowns(pins, guess)
     solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
     values: dict[Handle, float] = {h: float(v) for h, v in pins.items()}
     for handle in free:
         values[handle] = float(guess.get(handle, 0.0))
     problem.point(values)  # a pin or a guess in degrees: `LooksLikeDegrees` at once
+    for handle in free:
+        if handle in problem.shaft_unknowns and handle not in guess:
+            values[handle] = shaft_start(problem, values, handle)
     history: list[dict[str, object]] = []
     last = np.full(len(ROW_ORDER), np.nan)
     for iteration in range(MAX_ITERATIONS):
@@ -855,12 +979,30 @@ def stage_1(
     )
 
 
+def shaft_start(problem: TrimProblem, values: Mapping[Handle, float], command: Control) -> float:
+    """The start of the free shaft unknown `command` with no guess, at the start `values`: the
+    shaft speed `n = (1 - w) U / (J D)` at which the advance ratio of the first propeller of the
+    shaft is the middle of the range `J` of its record, with the speed `U` of the start point.
+    The start is inside the data of the curve; at a shaft speed of 0 there is no thrust and the
+    difference has no slope. A call of Task 8 of the plan `2026-11-27-force-balance`; no source
+    (a start, not a physics term: the trim solves the row `force_x` from it)."""
+    nu, _, _ = problem.point(values)
+    shaft = next(s for s in problem._driven if s.command == command)
+    prop = next(p for p in problem._propellers if p.shaft_speed == shaft.speed)
+    record = prop.open_water
+    assert record is not None
+    middle = 0.5 * (record.j_range[0] + record.j_range[1])
+    speed = float(np.linalg.norm(nu[:3]))
+    return (1.0 - record.wake_fraction) * speed / (middle * prop.diameter_m)
+
+
 def _roles(
     problem: TrimProblem, pins: Mapping[Handle, float], free: tuple[Handle, ...]
 ) -> dict[Handle, Role]:
-    """The role of each pinned and free handle. A pin on the height or on a shaft command has
-    no effect (design 19.32)."""
-    no_effect = {flight.height, *problem.shaft_commands}
+    """The role of each pinned and free handle. A pin on the height or on a shaft command that
+    is not a shaft unknown has no effect (design 19.32, 19.36)."""
+    shafts = set(problem.shaft_unknowns)
+    no_effect = {flight.height, *(c for c in problem.shaft_commands if c not in shafts)}
     roles: dict[Handle, Role] = {h: ROLE_NO_EFFECT if h in no_effect else ROLE_PINNED for h in pins}
     roles.update({h: ROLE_SOLVED for h in free})
     return roles
@@ -870,7 +1012,8 @@ def _roles(
 class Settled:
     """The result of `settle`: a march that is settled.
 
-    - `wrench`: (6,) the mean of the last `WINDOW` steps of the sum of the part wrenches.
+    - `wrench`: (6,) the mean of the last `WINDOW` steps of the sum of the part wrenches of the
+      lattice and of the section drag (with a viscous record; design 19.36).
     - `steps`: the count of steps of this call.
     - `health`: the lines of the engine for those steps (each line one time).
     """
@@ -898,7 +1041,9 @@ def settle(
     or a load that is not finite: `TrimFailed` with the health lines in `data["health"]`; the
     state is then not to be used. `state` goes on from where it was: a second call at new values
     is the correction of stage 2. `nu` and `angles` are the point of a trim (`Trim.nu`,
-    `Trim.angles`) or a point near it (`linearize`)."""
+    `Trim.angles`) or a point near it (`linearize`). The march has the lattice wrench and the
+    section drag (design 19.36); the junction, pod and propeller terms are added by
+    `TrimProblem.residual`, so their health lines are not in `Settled.health`."""
     context = context_of(problem)
     wired = {signal: value for signal, value in angles.items() if signal in problem.wired}
     speed_step = float(np.linalg.norm(nu[:3])) * context.dt_s
@@ -921,7 +1066,16 @@ def settle(
                 f"{'; '.join(dict.fromkeys(lines)) or 'none'}",
                 data={"step": count, "health": list(dict.fromkeys(lines))},
             )
-        sums.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
+        total = np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0)
+        if out.drag is not None:
+            total = total + np.asarray(out.drag.part_wrench, dtype=np.float64).sum(axis=0)
+            if not np.all(np.isfinite(total)):
+                raise TrimFailed(
+                    f"trim failed: a load of the march is not finite at step {count} of this "
+                    f"march; health: {'; '.join(dict.fromkeys(lines)) or 'none'}",
+                    data={"step": count, "health": list(dict.fromkeys(lines))},
+                )
+        sums.append(total)
         if count < first:
             continue
         last = np.mean(sums[-WINDOW:], axis=0)
@@ -959,7 +1113,8 @@ def settled_jacobian(
         rows_pm = []
         for sign in (1.0, -1.0):
             moved = {**values, handle: values[handle] + sign * step}
-            settled = settle(problem, engine.copy_state(state), *problem.point(moved))
+            nu, angles, _ = problem.point(moved)
+            settled = settle(problem, engine.copy_state(state), nu, angles)
             steps += settled.steps
             lines.extend(settled.health)
             rows_pm.append(problem.residual(settled.wrench, moved)[solved])
@@ -973,11 +1128,13 @@ class Trim:
 
     - `trim[handle]`: the value of a handle (a pin, a solved unknown, a tied command, a derived
       flight quantity); `trim.role(handle)`: `"pinned"`, `"solved"`, `"derived"` or `"no effect"`.
-      A pin on the height or on a shaft command has no effect. A key that is not in the trim:
-      `UnknownKeys`.
+      A pin on the height or on a shaft command that is not a shaft unknown has no effect. A key
+      that is not in the trim: `UnknownKeys`.
     - `trim.row_left(row)` (N or N m): the value of a row of `hs.rows` at the settled march.
       `trim.tolerance_of(row)`: the tolerance of the row. A handle that is not a row:
-      `UnknownKeys`. `thrust_needed_n`: minus the row `force_x`.
+      `UnknownKeys`. `thrust_needed_n`: minus the row `force_x` for a trim with two solved rows
+      (the stand-in thrust of design 19.34); `nan` for a trim that solves the row `force_x`
+      (a vessel with an `OpenWater` record, design 19.36).
     - `weight_n`, `weight_at_m` (3,), `buoyancy_n`, `buoyancy_at_m` (3,) or None with no
       buoyancy. `trim.buoyancy_of(part)` (N): the buoyancy of a part of the vessel that has a
       loft (a foil, a strut or a pod). The form of `LoadsView.of`: a part that has no buoyancy
@@ -986,10 +1143,12 @@ class Trim:
     - `steps`: the steps of all the marches of stage 2 (the fall back too); `corrections`;
       `fall_back`.
     - `straight_wake`: the values of stage 1.
-    - `health`: the lines (each one time): of stage 1, of the marches, of the commands outside
-      their limits, of the rows that are not solved, and of a pin with no effect.
+    - `health`: the lines (each one time): of stage 1, of the marches, of the propellers at the
+      point (`propeller_loads`), of the commands outside their limits, of the rows that are not
+      solved, and of a pin with no effect.
     - `made_by`: the identities of the simulator (the form of `Result.made_by`; `simulator` in
       place of `case`). `nu` (6,) and `angles` (servo angle signal to rad): the point.
+      `speeds` (shaft speed signal to rev/s): the shaft speeds of the point (`TrimProblem.point`).
 
     Each array that a `Trim` holds or gives is a read-only copy made at the construction. The
     fields with a leading underscore are private: the rows left, the tolerances, the buoyancy of
@@ -1014,6 +1173,7 @@ class Trim:
     made_by: Mapping[str, str]
     nu: NDArray[np.float64]
     angles: Mapping[Signal, float]
+    speeds: Mapping[Signal, float]
     _rows_left: NDArray[np.float64] = field(repr=False)
     _tolerance: NDArray[np.float64] = field(repr=False)
     _buoyancy_of: Mapping[str, float] = field(repr=False)
@@ -1021,7 +1181,9 @@ class Trim:
     _problem: TrimProblem = field(repr=False)
 
     def __post_init__(self) -> None:
-        for name in ("values", "roles", "_buoyancy_of", "straight_wake", "made_by", "angles"):
+        for name in (
+            "values", "roles", "_buoyancy_of", "straight_wake", "made_by", "angles", "speeds"
+        ):
             object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
         for name in ("weight_at_m", "buoyancy_at_m", "nu", "_rows_left", "_tolerance"):
             value = getattr(self, name)

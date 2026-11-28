@@ -1,7 +1,7 @@
 """The thrust, torque and power of the propellers of a craft, as a host function (design 19.36).
 
-`propeller_loads` gives the load of each propeller that has an `OpenWater` record. No simulator
-code calls it yet.
+`propeller_loads` gives the load of each propeller that has an `OpenWater` record. The trim adds
+it to its rows (`sim.trim`, design 19.36).
 
 - Advance speed: `U_a = (1 - w) (v + omega x r) . axis`. This is the velocity of the hub against
   the water along the thrust axis (`faltinsen2005` section 2.10.3). The hub place `r` and the

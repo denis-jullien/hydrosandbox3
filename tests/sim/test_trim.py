@@ -114,6 +114,23 @@ def test_the_settled_trim_holds_in_a_new_march(
     assert bare.trim.thrust_needed_n == pytest.approx(BOAT_THRUST_N, abs=THRUST_BAND_N)
 
 
+def test_two_rows_with_no_record(boat: Craft, boat_solved: Solved) -> None:
+    """Design 19.36: a vessel with no open-water record keeps the two rows of today, the shaft
+    command is not an unknown, the thrust needed is the stand-in thrust and the shaft speed of
+    the trim is 0. The values of `BUOYANT_BOAT` do not change (also
+    `test_the_settled_trim_holds_in_a_new_march`)."""
+    problem, result = boat_solved.problem, boat_solved.trim
+    motor = boat.vessel.parts.motor
+    assert problem.solved_rows == (hs.rows.force_z, hs.rows.moment_y)
+    assert motor.command not in problem.candidates
+    assert result.speeds == {motor.speed: 0.0}
+    assert boat.sim.command(result)[motor.command] == 0.0
+    assert boat.sim.thrust_of(result) == {hs.rows.force_x: result.thrust_needed_n}
+    assert _deg(result[hs.flight.pitch]) == pytest.approx(BUOYANT_BOAT[0], abs=ANGLE_BAND_DEG)
+    assert _deg(result[boat.rake]) == pytest.approx(BUOYANT_BOAT[1], abs=ANGLE_BAND_DEG)
+    assert result.thrust_needed_n == pytest.approx(BUOYANT_BOAT[2], abs=THRUST_BAND_N)
+
+
 def test_the_fall_back_gives_the_same_trim(
     boat: Craft, boat_solved: Solved, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -345,6 +362,7 @@ def test_the_roles_no_effect_and_derived(boat: Craft, minipoc_solved: Solved) ->
     result = boat.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
     assert result.role(hs.flight.height) == "no effect"
     assert result.role(p.motor.command) == "no effect"
+    assert result.speeds == {p.motor.speed: 0.3}  # the pinned value (19.34: `sim.command`)
     assert any("no effect in unbounded water" in line for line in result.health)
     tied = minipoc_solved.trim
     q = tied.role  # the MiniPOC ties its starboard commands to the port ones

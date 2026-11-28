@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from trim_craft import propelled_boat_craft
 
 import hydrosandbox as hs
 from hydrosandbox.sim import trim
@@ -111,15 +112,19 @@ def test_the_level_path(boat: Any) -> None:
     pitch = 0.05
     problem = sim.trim_problem(motion=hs.STRAIGHT, ties={c["stbd"]: c["port"]})
     base = {hs.flight.pitch: pitch, c["port"]: 0.02, c["rake"]: -0.01, c["yaw"]: 0.03}
-    nu, angles = problem.point({**base, hs.flight.speed: SPEED_MS})
+    nu, angles, speeds = problem.point({**base, hs.flight.speed: SPEED_MS})
     np.testing.assert_allclose(
         nu, [SPEED_MS * math.cos(pitch), 0, SPEED_MS * math.sin(pitch), 0, 0, 0]
     )
+    motor = vessel.parts.motor
+    assert speeds == {motor.speed: 0.0}  # not pinned, not a candidate: 0
+    _, _, pinned = problem.point({**base, hs.flight.speed: SPEED_MS, c["motor"]: 40.0})
+    assert pinned == {motor.speed: 40.0}
     parts = vessel.parts
     assert angles[parts.flap_port.angle] == 0.02
     assert angles[parts.flap_stbd.angle] == 0.02  # the tie
     assert angles[parts.rake.angle] == -0.01 and angles[parts.yaw.angle] == 0.03
-    nu, _ = problem.point({**base, hs.flight.surge: 5.5})
+    nu, _, _ = problem.point({**base, hs.flight.surge: 5.5})
     np.testing.assert_allclose(nu, [5.5, 0, 5.5 * math.tan(pitch), 0, 0, 0])
     with pytest.raises(hs.MissingKeys, match="yaw_cmd"):
         problem.point(
@@ -323,6 +328,37 @@ def test_height_and_shaft_pins_have_no_effect(boat: Any, stage: trim.Stage1) -> 
     assert stage.free == again.free
 
 
+@pytest.fixture(scope="module")
+def propelled() -> tuple[hs.Simulator, hs.Vessel[Any]]:
+    """The propelled boat (`tests/trim_craft.py`) with no viscous record."""
+    craft = propelled_boat_craft(viscous=False, engine="reference")
+    return craft.sim, craft.vessel
+
+
+def test_a_shaft_pin_and_a_shaft_tie_on_the_propelled_boat(propelled: Any) -> None:
+    """With an open-water record the shaft command is an unknown: a pin on it has the role
+    "pinned" and frees one other unknown; `point` needs its value and gives it as the shaft
+    speed. A tie of the shaft to a servo command is refused (shaft to shaft only)."""
+    sim, vessel = propelled
+    c = _commands(vessel)
+    motor = vessel.parts.motor
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    assert problem.candidates[-1] == c["motor"]
+    pins: dict[hs.Handle, float] = {c["port"]: 0.0, c["stbd"]: 0.0, c["yaw"]: 0.0, c["motor"]: 40.0}
+    free = problem.unknowns(pins, {hs.flight.surge: 5.5})
+    assert free == (hs.flight.pitch, hs.flight.surge, c["rake"])
+    roles = trim._roles(problem, pins, free)  # pyright: ignore[reportPrivateUsage]
+    assert roles[c["motor"]] == ROLE_PINNED
+    base = {hs.flight.pitch: 0.02, hs.flight.speed: SPEED_MS, c["port"]: 0.0, c["stbd"]: 0.0,
+            c["rake"]: 0.0, c["yaw"]: 0.0}
+    with pytest.raises(hs.MissingKeys, match="motor_cmd"):
+        problem.point(base)
+    _, _, speeds = problem.point({**base, c["motor"]: 55.0})
+    assert speeds == {motor.speed: 55.0}
+    with pytest.raises(hs.IllPosedTrim, match="motor_cmd"):
+        sim.trim_problem(motion=hs.STRAIGHT, ties={c["motor"]: c["rake"]})
+
+
 def test_the_rank_data_of_stage_1(stage: trim.Stage1) -> None:
     print("jacobian", stage.jacobian[[2, 4]], "conditioning", stage.conditioning, stage.weakest)
     assert stage.jacobian.shape == (6, 2)
@@ -338,8 +374,8 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
     assert context.vessel is vessel
 
     def with_line(nu: Any, angles: Any) -> Any:
-        wrench, health = context.captive(nu, angles)
-        return wrench, (*health, "test line")
+        wrench, drag, health = context.captive(nu, angles)
+        return wrench, drag, (*health, "test line")
 
     wrapped = trim.TrimProblem(dataclasses.replace(context, captive=with_line), hs.STRAIGHT, None)
     result = stage_1(wrapped, _pins(vessel), {})
