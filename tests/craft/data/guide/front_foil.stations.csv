@@ -1,0 +1,4 @@
+le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section
+x_foil_m,0.0,z_foil_m,0.12,0,naca:4412
+x_foil_m - 0.005,y_foil_m,z_foil_m,0.095,0,naca:4412
+x_foil_m - 0.01,0.53,z_foil_m,0.08,0,naca:4412

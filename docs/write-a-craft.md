@@ -1,0 +1,1026 @@
+# Write a craft in text files
+
+You write a craft in YAML and CSV files with a text editor. `hs check` loads the files and makes
+the vessel of the simulator (`hs.Vessel`), or it gives each error with its file and its line.
+`hs build` writes the vessel, and `hs mesh` writes the mesh for ParaView.
+
+This guide shows how, with real files of the repository. A test (`tests/test_guide.py`) keeps
+each example true:
+
+- A block under `File` is the whole file; a block under `Part of` is a part of the file.
+- A block under `Run in a copy of` runs in a copy of that folder. A line that starts with `$` is
+  a command. The lines after it are lines of its output (`...` is a part that is not shown). The
+  test runs each command and compares its exit code and these lines.
+- In an error message, the path of the file is in full. Here it is short.
+
+In the repository, type `pixi run hs` for `hs`. The axes are the body axes: +x forward,
++y starboard, +z down. The units are SI. Each field has its unit in its name (`mass_kg`,
+`chord_m`, `limits_deg`).
+
+Contents:
+
+1. [The smallest craft](#1-the-smallest-craft)
+2. [The folder of a craft](#2-the-folder-of-a-craft)
+3. [Values and formulas](#3-values-and-formulas)
+4. [A foil from typed stations](#4-a-foil-from-typed-stations)
+5. [Frames, joints and servos](#5-frames-joints-and-servos)
+6. [A piece and the mirror](#6-a-piece-and-the-mirror)
+7. [A part from a Gomboc file](#7-a-part-from-a-gomboc-file)
+8. [A part from a STEP file](#8-a-part-from-a-step-file)
+9. [A variant](#9-a-variant)
+10. [The build folder, the mesh and ParaView](#10-the-build-folder-the-mesh-and-paraview)
+11. [The editor](#11-the-editor)
+12. [Read an error](#12-read-an-error)
+13. [Reference: all keys and columns](#13-reference-all-keys-and-columns)
+14. [Limits](#14-limits)
+
+## 1. The smallest craft
+
+A craft needs a header, a body and at least one part. This craft has one foil.
+
+File `tests/craft/data/guide/smallest.yaml`:
+
+```yaml
+# The smallest craft: a body and one foil. Body axes: +x forward, +y starboard, +z down.
+header:
+  format: 1
+
+body:
+  mass_kg: 20
+  cg_m: [0.0, 0.0, 0.0]
+  gyration_m: [0.3, 0.5, 0.5]
+
+parts:
+  wing:
+    kind: foil
+    stations: wing.stations.csv
+```
+
+The foil is a table of stations, one row for each station, from port to starboard.
+
+File `tests/craft/data/guide/wing.stations.csv`:
+
+```csv
+le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section
+0.0,-0.4,0.5,0.10,0,naca:4412
+0.02,0.0,0.5,0.14,0,naca:4412
+0.0,0.4,0.5,0.10,0,naca:4412
+```
+
+Check the craft:
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs check smallest.yaml
+vessel smallest (ee2a9d296856cd8f)
+...
+no mesh key: the mesh gates did not run
+```
+
+The first line gives the name of the vessel and its identity (a hash of the whole vessel). A
+second line says if a source file changed since the last `hs build` (section 10). The craft has
+no `mesh` key, so the gates of the mesh did not run.
+
+The exit code of each command is 0 when all is good, 1 when a gate of the mesh fails, and 2 for
+an error in the files. Add `--json` to get one JSON document in place of the text.
+
+## 2. The folder of a craft
+
+A craft is a folder. For the POC, it can be:
+
+```text
+poc/
+  poc.yaml                 the top file: values, body, frames, parts, which pieces and where
+  poc_a.yaml               a variant: includes poc.yaml and changes values
+  poc_b.yaml               another variant
+  front_strut.yaml         a piece (placed as a mirrored pair)
+  aft.yaml                 a piece (placed as a mirrored pair)
+  front_foil.stations.csv  a table of stations
+  rudder.stations.csv
+  elevator.stations.csv
+  sources/                 the files of other tools (.foil, .step); the loader never writes here
+  build/poc/               what hs build writes for poc.yaml; do not edit
+  build/poc_a/             the same for poc_a.yaml
+```
+
+- The top file is the file that you give to a command. Its axes are the body axes.
+- A piece is a YAML file that the top file places in the craft (section 6).
+- A table is a CSV file. The first line holds the names of the columns.
+- A path in a file is relative to the folder of the file that holds the path.
+
+Each YAML file starts with a header: `format` is the version of the format (1), and `includes`
+(optional) lists the files that this file includes.
+
+Part of `tests/craft/data/guide/cat_narrow.yaml`:
+
+```yaml
+header:
+  format: 1
+  includes: [cat.yaml]
+```
+
+The files of `includes` are read first, in the order of the list, and then the file itself. A
+later file wins: maps merge key by key, and a number, a text or a list replaces the earlier one.
+Section 9 shows a variant.
+
+The top keys of a file are `name` (the name of the vessel; the default is the name of the top
+file without `.yaml`), `values`, `axes`, `sources`, `body`, `servos`, `shafts`, `frames`, `parts`,
+`use` and `mesh`. Section 13 gives each key. A key that the format does not have is an error, with
+the nearest key. Each thing with a name (a value, a frame, a servo, a part...) is a key of its map,
+so a later file can change one of them.
+
+The example of this guide is a small catamaran: a front foil on two struts, and an aft unit under
+each hull (a rudder with an elevator). Its files are in `tests/craft/data/guide/`. It is not a
+real craft. Its aft units come from the aft `.foil` file of the MiniPOC.
+
+## 3. Values and formulas
+
+`values` holds named numbers. A value can be a formula of other values.
+
+Part of `tests/craft/data/guide/cat.yaml`:
+
+```yaml
+values:
+  beam_m: 0.94                        # between the centrelines of the two hulls
+  y_foil_m: beam_m / 2 - 0.098        # the front struts are inboard of the hull centrelines
+  y_rudder_m: beam_m / 2 - 0.088459   # the same for the rudders
+  x_foil_m: 0.02                      # the leading edge of the front foil
+  z_foil_m: 0.40
+  x_rudder_m: -0.765                  # the origin of the aft piece and of its .foil file
+  z_rudder_m: 0.069
+```
+
+You write the formula one time. Each place that uses `y_rudder_m` gets the same number. When
+`beam_m` changes, all that uses it moves.
+
+- A name is lowercase: a letter `a` to `z`, then letters, digits and `_`. End the name with its
+  unit (`_m`, `_kg`, `_deg`): the loader does not check it, but it helps you.
+- A formula has numbers, names of values, `+ - * /`, `**` (the power), a minus sign,
+  parentheses, the functions `sin cos tan asin acos atan atan2 sqrt abs min max`, `rad(x)`
+  (degrees to radians), `deg(x)` (radians to degrees) and the constant `pi`. It has no condition
+  and no loop.
+- The values can be in any order. A loop (`a: b`, `b: a`) is an error that names the chain.
+- Each number of a file can be a formula: in a list (`at_m: [x_foil_m, y_foil_m, 0.0]`), and in
+  a cell of a table.
+- A formula can read one coordinate of a point of a part: `rudder_stbd.last.le.z` (section 5
+  gives the points). A value of a piece cannot read a point.
+- The loader does not check the units: `beam_m + mass_kg` is not an error (section 14).
+
+A table cell with a formula: the front foil is at `x_foil_m` and `z_foil_m`, and it has a
+station where each front strut meets it, at `y_foil_m`.
+
+File `tests/craft/data/guide/front_foil.stations.csv`:
+
+```csv
+le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section
+x_foil_m,0.0,z_foil_m,0.12,0,naca:4412
+x_foil_m - 0.005,y_foil_m,z_foil_m,0.095,0,naca:4412
+x_foil_m - 0.01,0.53,z_foil_m,0.08,0,naca:4412
+```
+
+## 4. A foil from typed stations
+
+A foil or a strut is a table of stations. Each row is one station: a section of the part. The
+columns:
+
+| Column | What it is |
+|---|---|
+| `le_x_m`, `le_y_m`, `le_z_m` | The leading edge, in the axes of the file (body axes in the top file), at zero joint angles. |
+| `chord_m` | The chord. |
+| `twist_deg` or `twist_rad` | The twist (optional; the default is 0). |
+| `section` | The section: `naca:4412` (a NACA four-digit section), or the path of a `.dat` file, relative to the folder of the table. |
+
+**The order of the rows sets the upper side.** The rows go along the span. The upper side of
+the part is `c x m`: `c` is the chord direction (from the leading edge to the trailing edge) and
+`m` is the direction to the next station. So:
+
+- A foil listed from port to starboard has its upper side up.
+- A strut listed from the top to the foot has its upper side to starboard.
+
+The key `upper` (`up`, `down`, `port` or `starboard`) says the side that you want. The default of
+a foil is `up`. A strut has no default: with no `upper`, it takes the side that its rows give.
+When the rows give another side, the loader refuses the
+part and tells you to reverse the rows (section 12). The loader never changes the order of the
+rows.
+
+**The twist.** A positive twist turns the trailing edge toward the lower side. On a foil with its
+upper side up, a positive twist is nose up.
+
+**A symmetric foil.** With `symmetric: true`, the table gives only the stations with `y >= 0`,
+from the centre plane outward. The loader adds the mirror image of the stations, so that the part
+is one foil from port to starboard. A first row at `y = 0` is one station. The front foil of the
+catamaran is symmetric:
+
+Part of `tests/craft/data/guide/cat.yaml`:
+
+```yaml
+parts:
+  front_foil:
+    kind: foil
+    symmetric: true                   # the table gives y >= 0; the part runs port to starboard
+    stations: front_foil.stations.csv
+    flaps:
+      front_flap_port: {servo: front_flap_port, hinge_x_over_c: 0.75, eta: [0.0, 0.5]}
+      front_flap_stbd: {servo: front_flap_stbd, hinge_x_over_c: 0.75, eta: [0.5, 1.0]}
+```
+
+**Flaps.** A flap has a servo, a hinge (a fraction of the chord) and `eta`: the part of the span
+that it covers, from 0 (the first station) to 1 (the last station). The default is `[0, 1]`. On a
+symmetric foil, `eta` goes over the whole span, from port to starboard: `[0.0, 0.5]` is the port
+half. A positive flap angle turns the trailing edge toward the lower side.
+
+The reference boat (`vessels/reference/reference.yaml`) is another full example of typed
+stations: the reference T-foil craft of the tests, with the numbers of `hs.reference_boat()`.
+
+## 5. Frames, joints and servos
+
+A servo turns a joint or a flap. A shaft turns a propeller.
+
+Part of `tests/craft/data/guide/aft.yaml`:
+
+```yaml
+servos:
+  yaw: {time_constant_s: 0.05, limits_deg: [-20, 20]}
+  rake: {time_constant_s: 0.05, limits_deg: [-4, 6]}
+```
+
+A frame moves the parts on it. A frame with a `joint` turns about the axis of the joint; the servo
+of the joint gives the angle. A frame with no `joint` is fixed. Each frame has a `parent` (the
+default is `body`). A part names its frame with `frame` (the default is `body`).
+
+**Parts are in body axes at zero joint angles.** You write each part where it is when all joint
+angles are 0, in the axes of its file (the body axes in the top file; the axes of the piece,
+parallel to the body axes, in a piece). The frame moves the part; it does not place it. When you move the origin of a
+frame, its parts do not move: only the pivot moves.
+
+**The `at_m` of a frame** is its origin, the pivot of its joint. It has three forms:
+
+- Three numbers: from the origin of the parent frame, as `hs.FrameTree`, URDF and MuJoCo do.
+  Under `body`, from the origin of the file (in a piece: the origin of the piece).
+- A point of a part, as `rudder.first.qc`: that place.
+- `{in: <axes map>, at_m: [x, y, z]}`: a place in the axes of a source (section 8).
+
+The points of a lifting part (a foil or a strut) are `<part>.first`, `<part>.last` or
+`<part>.at(eta)`, then `.le` (the leading edge), `.te` (the trailing edge) or `.qc` (the
+quarter-chord point). `first` is the first row of the table, `last` the last row, and `at(0.5)`
+the place at half the length along the leading edges. A formula reads one coordinate with `.x`,
+`.y` or `.z`.
+
+The aft unit of the catamaran has a yaw joint and a rake joint:
+
+Part of `tests/craft/data/guide/aft.yaml`:
+
+```yaml
+frames:
+  yaw:                                # the yaw servo turns the unit about +z
+    at_m: rudder.first.qc             # a point: the quarter chord of the top of the rudder
+    joint: {axis: [0, 0, 1], servo: yaw, mirror_command: same}   # both rudders turn one way
+  rake:                               # the rake servo turns the unit about +y
+    parent: yaw
+    at_m: [0.0, 0.0, 0.05]            # three numbers: from the yaw pivot, 5 cm down
+    joint: {axis: [0, 1, 0], servo: rake}                       # both noses go up
+```
+
+A side view of the aft unit, at zero angles:
+
+```text
+          +x forward <----.
+                          |
+                          v +z down
+
+        Y = yaw pivot: rudder.first.qc (a point: a place in the axes of the file)
+   ----*----  the top station of the rudder (row 1 of rudder.stations.csv)
+       |  0.05 m
+       *      R = rake pivot: at_m [0.0, 0.0, 0.05] (three numbers: from Y, its parent)
+       |
+       |      the rudder and the elevator are on the frame rake
+       |
+  =====+=====  the elevator
+```
+
+The yaw frame turns the rake frame and all that is on it. The joint angle is positive by the
+right-hand rule about the axis. A positive rake (about +y) lifts the nose of the elevator.
+
+`hs describe` shows the frames that the loader made, with the final names (section 6):
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs describe cat.yaml
+...
+frames:
+  body
+    yaw_stbd: revolute at (-0.766815, 0.381541, 0.069) m, axis (0, 0, 1), angle yaw_stbd.angle
+      rake_stbd: revolute at (0, 0, 0.05) m, axis (0, 1, 0), angle rake_stbd.angle
+    yaw_port: revolute at (-0.766815, -0.381541, 0.069) m, axis (0, -0, 1), angle yaw_port.angle
+      rake_port: revolute at (0, -0, 0.05) m, axis (-0, 1, -0), angle rake_port.angle
+...
+```
+
+The place of a revolute frame is from its parent: `rake_stbd` is 0.05 m below `yaw_stbd`.
+
+## 6. A piece and the mirror
+
+A piece is a YAML file that the top file places in the craft, under `use`. The POC has a front
+strut and an aft unit on each side: you write each one one time, and the loader makes the port
+copy.
+
+Part of `tests/craft/data/guide/cat.yaml`:
+
+```yaml
+use:
+  front_strut:                        # front_strut_stbd and front_strut_port
+    file: front_strut.yaml
+    at_m: [x_foil_m, y_foil_m, 0.0]
+    mirror: true
+  aft:                                # rudder_stbd, elevator_stbd, ... and the _port copies
+    file: aft.yaml
+    at_m: [x_rudder_m, y_rudder_m, z_rudder_m]
+    mirror: true
+```
+
+File `tests/craft/data/guide/front_strut.yaml`:
+
+```yaml
+# A front strut: a piece. cat.yaml places it as a mirrored pair. The origin of the piece is
+# the top of the leading edge of the strut. The axes are parallel to body axes.
+header:
+  format: 1
+
+parts:
+  front_strut:                        # from the top to the foot, on the front foil
+    kind: strut
+    stations: front_strut.stations.csv
+```
+
+File `tests/craft/data/guide/front_strut.stations.csv`:
+
+```csv
+le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section
+0.0,0.0,0.05,0.09,0,naca:0012
+0.0,0.0,z_foil_m,0.09,0,naca:0012
+```
+
+**The axes of a piece.** A piece is written in its own axes: parallel to the body axes, with an
+origin of its own. `use.<name>.at_m` is the place of that origin in body axes. Each position of
+the piece (the stations, the frames, the points, the `at_m` of a source) is in the axes of the
+piece. A piece can use the values of the top file (`z_foil_m` above), and it can have values of
+its own: the values are one map for the whole craft, and a value of the top file wins.
+
+**The keys of `use`:** `file`, `at_m`, `frame` (what `body` means inside the piece: the frame
+that carries it; the default is `body`) and `mirror`. A piece has the keys of a top file, except
+`use`, `body`, `name` and `mesh`.
+
+**The names.** Inside a piece, a name means a thing of the same piece. With no `mirror`, the
+names of the piece stay as they are. With `mirror: true`, the loader makes the piece two times:
+
+- The copy as written adds `_stbd` to the name of each of its frames, servos, shafts and parts:
+  `rudder_stbd`, `rake_stbd`. Place the piece on the starboard side (`at_m` with `y > 0`). No
+  point of this copy can be at `y <= 0`.
+- The reflected copy adds `_port`. It is the mirror image of the starboard copy in the centre
+  plane of the craft (`y` becomes `-y`). The section shapes and the twist do not change. The
+  stations of each part go in the reverse order, so that the upper side is the mirror image too.
+- The top file names a thing of a piece by its final name: `rudder_stbd.last.le.z`.
+
+**The joints of the port copy.** A joint of the port copy has the mirror-image axis. There are
+two rules:
+
+- With no `mirror_command`, equal commands give mirror-image motions. Two rake servos with the
+  same command both lift the nose of their elevator.
+- With `mirror_command: same`, equal commands give the same rotation in body axes. Two rudders
+  with the same yaw command both turn the craft the same way.
+
+A flap keeps its sign on the two copies: a positive angle turns the trailing edge toward the
+lower side.
+
+**Servos and shafts.** Each copy has its own servos and shafts (`yaw_stbd`, `yaw_port`). A
+mirrored piece must have the servos and the shafts that it uses: it cannot use a servo of the top
+file (the two copies would have one servo).
+
+**The port twin of a frame.** A mirrored piece can be placed on a frame of another mirrored
+piece: `frame: rake_stbd` in its `use` entry. Then its starboard copy is on `rake_stbd` and its
+port copy on the twin `rake_port`. A `_port` frame there is an error. A frame that is not of a
+mirrored piece carries the two copies.
+
+## 7. A part from a Gomboc file
+
+A part can get its stations from a Gomboc `.foil` file. You choose the places of the stations;
+the loader reads the chord, the twist, the section and the position at each place from the
+laws of the file.
+
+**Declare the source.** In the file that holds the part:
+
+Part of `tests/craft/data/guide/aft.yaml`:
+
+```yaml
+sources:
+  aft:                                # in your craft: file: sources/aft.foil
+    file: ../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil
+```
+
+Here the source is the aft file of the MiniPOC in the repository. In your craft, put the file in
+`sources/` and write `file: sources/aft.foil`.
+
+- The loader turns the axes of the `.foil` format to body axes (Gomboc `y` is to port and `z` is
+  up). You do not give the axes.
+- `at_m` of the source is the place of the origin of the `.foil` file in the axes of the file
+  that declares the source. The default is the origin. Here the origin of the `.foil` file is the
+  origin of the piece, and `use.aft.at_m` places the piece. From Gomboc positions in the root
+  frame of Gomboc (z up): x is the Gomboc x less your reference x, and z is your datum less the
+  Gomboc z.
+
+**The part.** It names the source with `from` and a table with `stations`. The table can use
+the elements of the file that you choose: the rudder uses `AftStrut`, the elevator uses
+`AftElevatorPort` and `AftElevatorStbd`.
+
+Part of `tests/craft/data/guide/aft.yaml`:
+
+```yaml
+parts:
+  rudder:                             # from the top to the foot: element AftStrut
+    kind: strut
+    frame: rake
+    upper: starboard                  # the side that the order of the rows gives
+    from: {source: aft}
+    stations: rudder.stations.csv
+  elevator:                           # from port to starboard: its upper side is up
+    kind: foil
+    frame: rake
+    from: {source: aft}
+    stations: elevator.stations.csv
+```
+
+**The first table.** `hs stations` writes the first table of a part. Give the final name of the
+part, the number of stations on each element (`--count`) and the spacing: `uniform`, `cosine` (closer at the
+two ends) or `shape` (closer where the chord or the path bends more). A file with more than one
+element needs `--elements`, in the order of the span. With no `--elements`, the error gives the
+names of the elements. `hs stations` never replaces a file.
+
+Run in a copy of `tests/craft/data/guide/`, without `rudder.stations.csv`:
+
+```console
+$ hs stations cat.yaml rudder_stbd --count 5 --spacing cosine  # exit 2
+aft.yaml:9: sources.aft.file: the source file has 2 elements: give the elements of the part in the order of the span with --elements, as --elements AftStrut. The names of the file are AftStrut, AftElevatorStbd, AftElevatorPort.
+$ hs stations cat.yaml rudder_stbd --count 5 --spacing cosine --elements AftStrut
+rudder.stations.csv
+```
+
+The command writes `rudder.stations.csv`:
+
+```csv
+element,t
+AftStrut,0
+AftStrut,0.146447
+AftStrut,0.5
+AftStrut,0.853553
+AftStrut,1
+```
+
+The two copies of a mirrored part have one table: `rudder_stbd` and `rudder_port` both read
+`rudder.stations.csv`.
+
+`hs stations` needs all the other tables of the craft: it refuses to run when the table of
+another part is missing too. So add the parts from a source one at a time: write one part, run
+`hs stations` for it, then write the next part. For the elevator:
+
+Run in a copy of `tests/craft/data/guide/`, without `elevator.stations.csv`:
+
+```console
+$ hs stations cat.yaml elevator_stbd --count 9 --spacing cosine --elements AftElevatorPort,AftElevatorStbd
+elevator.stations.csv
+```
+
+`AftElevatorPort` is the reflection of `AftElevatorStbd` that the `.foil` file declares.
+`--count` is the number of stations on each element, and the station where two elements meet is
+listed one time: here 2 x 9 - 1 = 17 rows.
+
+**The columns of the table.** `element` names an element of the file. One more column gives the
+place on the element:
+
+- `t`: the place along the laws of the element, from 0 to 1.
+- `at_y_m` or `at_z_m`: the place where the path of the element has this coordinate, in the axes
+  of the file that holds the part. A coordinate that the path has at two places is an error.
+
+The rows go in the order of the span, and they set the upper side as in section 4. A part can use
+more than one element. Where two elements meet, write the station one time. The elevator of the
+catamaran goes from the port tip to the starboard tip on two elements, placed by `at_y_m`:
+
+File `tests/craft/data/guide/elevator.stations.csv`:
+
+```csv
+element,at_y_m
+AftElevatorPort,-0.1442
+AftElevatorPort,-0.13969
+AftElevatorPort,-0.13519
+AftElevatorPort,-0.13068
+AftElevatorPort,-0.12618
+AftElevatorPort,-0.10815
+AftElevatorPort,-0.0721
+AftElevatorPort,-0.03605
+AftElevatorPort,-0.01803
+AftElevatorPort,-0.00901
+AftElevatorPort,0.0
+AftElevatorStbd,0.00901
+AftElevatorStbd,0.01803
+AftElevatorStbd,0.03605
+AftElevatorStbd,0.0721
+AftElevatorStbd,0.10815
+AftElevatorStbd,0.12618
+AftElevatorStbd,0.13068
+AftElevatorStbd,0.13519
+AftElevatorStbd,0.13969
+AftElevatorStbd,0.1442
+```
+
+**Replace a value of the source.** The optional columns `chord_m`, `twist_deg` (or `twist_rad`)
+and `section` replace the value of the source in their row. An empty cell keeps the value of the
+source. A changed chord or twist keeps the quarter-chord point of the source: the leading edge
+moves. Here the top station of the rudder gets a chord of 0.10 m in place of 0.093 m:
+
+File `tests/craft/data/guide/rudder.stations.csv`:
+
+```csv
+element,t,chord_m
+AftStrut,0,0.10
+AftStrut,0.146447,
+AftStrut,0.5,
+AftStrut,0.853553,
+AftStrut,1,
+```
+
+**The incidence.** `from: {source: front, incidence_deg: 2}` turns each station of the part
+nose up about its quarter-chord point, and the source surface with it. It is not a replaced cell:
+the distance to the source stays. The front foil of the MiniPOC in the files:
+
+Part of `tests/craft/data/minipoc_front_foil/front_foil.yaml`:
+
+```yaml
+parts:
+  front_foil:                       # the rows: y >= 0, from the centre plane to the tip
+    kind: foil
+    symmetric: true
+    from: {source: front, incidence_deg: 2}
+    stations: front_foil.stations.csv
+```
+
+**The distance to the source.** The part is the straight loft through its stations, not the
+spline of Gomboc. The loader measures the distance from the loft to the surface of the source,
+between the stations. A row with a replaced cell is your choice, not an error of the import: the
+segments next to it are not in the distance, and the import report lists the row. The gate
+`source_position` of `hs check` fails when the distance is more than 1 % of the mean chord. Then
+add stations where the chord or the path bends.
+
+Read the distance in three places: the `source_position` rows of `hs check`, the import report of
+`hs describe`, and `build/<name>/import_report.json` after `hs build`.
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs check cat.yaml
+vessel cat (65632fcb2595aadb)
+...
+source_position       rudder_stbd       pass    0.003283   <= 0.01 x mean chord (0.709 mm); part id of the report is current
+...
+source_position       elevator_stbd     pass    0.004616   <= 0.01 x mean chord (0.495 mm); part id of the report is current
+...
+all gates passed
+$ hs describe cat.yaml
+...
+notes (2):
+  rudder_stbd, row 1 (line 2 of its table): chord_m replaced, a choice of the user; the leading edge is 1.735 mm from the source, chord +6.940 mm, twist +0 degrees. The segments next to this row are not in the distance to the source.
+...
+distance to the source (uncovered: source points outside the end sections, not judged):
+  part           on_surface_mm  coverage_mm  limit_mm  uncovered_mm
+  rudder_stbd    0.233          0.189        0.709     0
+  elevator_stbd  0.17           0.229        0.495     0
+...
+```
+
+Two limits: an element with a twist law in the `.foil` file is refused, and the rows of a part
+take one section of the source (section 14).
+
+## 8. A part from a STEP file
+
+A part can be cut from a solid of a STEP file. The loader cuts the solid at each station and
+measures the distance of the loft to the faces of the solid.
+
+**The axes of the file.** A STEP file has its own axes and unit. An axes map says which axis of
+the file points forward, to starboard and down, and which point of the file is the origin
+(`origin_m`, in metres). The source gives the unit and the axes:
+
+Part of `tests/craft/data/kitefoil_wing/wing.yaml`:
+
+```yaml
+axes:
+  kitefoil_cad:                     # the file: x aft, z up; the craft is symmetric about the
+    forward: -x                     # plane y = 88 mm of the file (define.py AXES)
+    starboard: +y
+    down: -z
+    origin_m: [0.0, 0.088, 0.0]     # the CAD point that is the body origin, in metres
+
+sources:
+  kitefoil:
+    file: ../../../../vessels/kitefoil/assets/V05_final_view_003_clean2.STEP
+    unit: mm
+    axes: kitefoil_cad
+```
+
+**Find the solid.** `hs cad solids` prints one row for each solid of the file, in body axes and
+in metres. Give the same axes: `--axes` names the axes of the file that are body x, y and z, and
+`--origin` is the origin point in the unit of the file.
+
+Run in a copy of `tests/craft/data/kitefoil_wing/`:
+
+```console
+$ hs cad solids ../../../../vessels/kitefoil/assets/V05_final_view_003_clean2.STEP --unit mm --axes -x,+y,-z --origin 0,88,0
+solid  box min (m)                   box max (m)                   extent (m)                    volume (m3)  faces
+    0  (-0.0552, -0.3170, 0.0015)    (0.0652, 0.3170, 0.0423)      (0.1204, 0.6339, 0.0407)       3.9339e-04    367
+    1  (-0.5350, -0.1711, 0.0199)    (-0.4550, 0.1711, 0.0384)     (0.0800, 0.3423, 0.0185)       8.1423e-05    332
+    2  (-0.5350, -0.0151, -0.0122)   (0.0568, 0.0151, 0.0230)      (0.5918, 0.0302, 0.0352)       2.4762e-04    400
+    3  (-0.2945, -0.0662, -0.9086)   (-0.0369, 0.0662, -0.0025)    (0.2576, 0.1325, 0.9061)       1.3984e-03    177
+```
+
+Solid 0 is the front wing: its extent in y is 0.634 m. Copy its row into the part: the corners
+of the box, the volume and the number of faces. The loader takes the one solid of the file with
+this box and this volume (within 1e-3 of the largest extent and of the volume) and this number of
+faces. The four digits of the table are enough; `hs cad solids ... --json` gives all digits.
+
+Part of `tests/craft/data/kitefoil_wing/wing.yaml`:
+
+```yaml
+parts:
+  front_wing:                       # port to starboard; the end stations are 0.005 of the span
+    kind: foil                      # inside each tip
+    from:
+      source: kitefoil
+      solid:                        # hs cad solids <file> --unit mm --axes -x,+y,-z --origin 0,88,0
+        bbox_min_m: [-0.0552465, -0.3169689, 0.0015323]
+        bbox_max_m: [0.0651626, 0.3169716, 0.0422792]
+        volume_m3: 3.9339444530674e-04
+        faces: 367
+    lateral: +y
+    upper: up
+    stations: wing.stations.csv
+```
+
+- `lateral` is the body axis along which the stations go (`+y`, `-y`, `+z` or `-z`).
+- `upper` is the upper side of the part (`up`, `down`, `port` or `starboard`). It must agree
+  with the order of the stations.
+- The table has one column, `station_m`: the place of each station along `lateral`, in metres,
+  in the order of the span. Keep the end stations a little inside the tips: a cut at the tip
+  has no section.
+
+Part of `tests/craft/data/kitefoil_wing/wing.stations.csv`:
+
+```csv
+station_m
+-0.3138
+-0.305
+-0.287
+```
+
+A position can also be a point of the CAD file: `{in: kitefoil_cad, at_m: [x, y, z]}` gives
+the point `[x, y, z]` of the axes of the file, in metres, and the loader turns it to body axes. In
+a piece, `in: body` means the axes of the piece.
+
+The cut takes time: about 25 s for this wing.
+
+Run in a copy of `tests/craft/data/kitefoil_wing/` (slow: the cut takes about 25 s):
+
+```console
+$ hs check wing.yaml
+vessel wing (a13830ba6116050a)
+...
+no mesh key: the mesh gates did not run
+```
+
+## 9. A variant
+
+A variant is a small top file that includes the base and changes some values. The POC has three
+beams: write the craft one time, and one small file for each other beam.
+
+File `tests/craft/data/guide/cat_narrow.yaml`:
+
+```yaml
+# A variant of the catamaran: the hulls are 0.14 m closer. Only what uses beam_m moves.
+header:
+  format: 1
+  includes: [cat.yaml]
+
+values:
+  beam_m: 0.80
+```
+
+The variant moves the front struts, the station of the front foil at `y_foil_m`, and the aft
+units. Nothing else changes. The build folder of the variant is `build/cat_narrow/`.
+
+A variant can also change a key of a map, a list or the file of a piece. For example,
+`use: {aft: {file: aft_long.yaml}}` in a variant places another aft piece, and the other keys of
+`use.aft` stay. A list replaces the list whole. `null` removes a key that an included file set:
+`flaps: null` under a part removes its flaps. A `null` (or a key with no value) that has nothing
+to remove is an error.
+
+**An override is silent.** A later value wins with no message. To see what a variant changes:
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs describe cat_narrow.yaml --overrides
+values.beam_m = 0.8 at cat_narrow.yaml:7
+  replaces cat.yaml:8
+```
+
+`hs describe cat_narrow.yaml --merged` prints the whole merged craft, with the file and the line
+of each value. `hs check` gives the number of overridden values.
+
+## 10. The build folder, the mesh and ParaView
+
+The `mesh` key gives the mesh plan of the craft: the time step, the reference speed and the speed
+range. The plan sets the number of rings of each lifting part. `mesh.parts.<final name>` can
+change the plan of one part (`chordwise`, `max_ring_aspect`, `tip_inset`, `least_strips`).
+
+Part of `tests/craft/data/guide/cat.yaml`:
+
+```yaml
+mesh:
+  dt_s: 0.005
+  reference_speed_ms: 6.0
+  speed_range_ms: [4.5, 8.0]
+```
+
+With a `mesh` key, `hs check` makes the mesh and runs the gates (the section "Gates" of the
+README gives each gate). With no `mesh` key, there is no plan and no gate.
+
+- `hs check <top>`: load, mesh, gates. It writes nothing.
+- `hs build <top>`: as `hs check`, then write `build/<name>/`. It writes the folder also when a
+  gate fails (exit 1), so that you can look at it. It writes nothing when the craft does not load.
+- `hs mesh <top> --out <folder>`: write the ParaView files into `<folder>` when all gates pass.
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs build cat.yaml
+vessel cat (65632fcb2595aadb)
+...
+build folder build/cat
+...
+all gates passed
+$ hs mesh cat.yaml --out paraview
+paraview/lattice_front_foil.vtp
+paraview/rings_front_foil.vtp
+paraview/collocation_front_foil.vtp
+paraview/loft_front_foil.vtp
+...
+paraview/loft_elevator_port.vtp
+paraview/index.json
+$ hs describe build/cat
+vessel: cat
+id: 65632fcb2595aadb
+...
+```
+
+The build folder `build/cat/` holds:
+
+- `vessel.json`: the vessel.
+- `merged.yaml`: the merged craft, with the file and the line of each value. It is for you to
+  read; the loader does not read it.
+- `import_report.json`: the source files with their SHA-256 and the distance of each part to its
+  source (when a part reads a source).
+- `cad_binding.json`: which solid makes which part (when the craft has one STEP source).
+- `mesh_plan.json`: the mesh plan (with a `mesh` key). Then the folder is a project folder: each
+  command that takes a project folder takes it (`hs describe build/cat`, `hs check build/cat`).
+
+`build/.gitignore` keeps the folder out of `git status`. Do not edit the build folder: `hs build`
+writes it again. After a build, `hs check` tells you which source files changed since that build.
+
+**Look at the craft in ParaView.** Open the `.vtp` files of the `--out` folder in ParaView (File,
+Open). For each lifting part: `loft_<part>.vtp` is the surface, `lattice_<part>.vtp` the panels,
+`rings_<part>.vtp` the vortex rings, `collocation_<part>.vtp` the collocation points. The files
+are in display axes: x forward, y to port, z up. `hs mesh <top> --out <folder> --pictures` also
+writes four PNG pictures (it needs `pvpython` of ParaView).
+
+## 11. The editor
+
+An editor with a YAML extension (for example the YAML extension of Red Hat for VS Code) can
+complete and check the keys while you type. Write the schema one time:
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs schema > craft.schema.json
+$ hs schema --piece > piece.schema.json
+```
+
+Then put this line at the top of each top file and of each variant:
+
+```yaml
+# yaml-language-server: $schema=craft.schema.json
+```
+
+and `# yaml-language-server: $schema=piece.schema.json` at the top of each piece. The path is
+relative to the YAML file. The schema knows the keys, their forms, their limits and the keys of
+each kind of part. It has no required key, because one file can be partial (a variant). `hs check`
+checks the whole craft.
+
+## 12. Read an error
+
+An error gives the file, the line, the path of the key, what is wrong and what to write. The
+loader gives all errors of the text in one pass. An error of the geometry comes alone.
+
+**A key with a typo.**
+
+Part of `tests/craft/data/guide/mistake_key.yaml`:
+
+```yaml
+parts:
+  front_foil:
+    symetric: true
+```
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs check mistake_key.yaml  # exit 2
+mistake_key.yaml:8: parts.front_foil.symetric: `symetric` is not a key of a foil. The keys of a foil are kind, frame, stations, from, upper, lateral, symmetric, flaps. Did you mean `symmetric`?
+```
+
+Do: correct the key on line 8. Check also the indentation: a key that is one level too far left
+or right is a key of another map.
+
+**A formula with a name that does not exist.**
+
+Part of `tests/craft/data/guide/mistake_name.yaml`:
+
+```yaml
+values:
+  y_rudder_m: beam / 2 - 0.088459
+```
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs check mistake_name.yaml  # exit 2
+mistake_name.yaml:7: values.y_rudder_m: no value has the name `beam`. Did you mean `beam_m`?
+```
+
+Do: write the name of a value, or add the value to `values`.
+
+**The rows give another upper side.** The rows of `wing.stations.csv` go from port to starboard,
+so the upper side is up. This file says `down`:
+
+Part of `tests/craft/data/guide/mistake_upper.yaml`:
+
+```yaml
+parts:
+  wing:
+    upper: down
+```
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs check mistake_upper.yaml  # exit 2
+InvalidGeometry: mistake_upper.yaml:7: the foil `wing`: the order of its rows gives the upper side up, and its upper side is down. The upper side is c x m: list a foil from port to starboard to have its upper side up. To keep down, reverse the order of the rows of wing.stations.csv; or write `upper: up`. The loader never reorders rows.
+```
+
+Do: if the foil is upside down on purpose, reverse the order of the rows. If not, correct the
+key `upper`.
+
+An error in a table cell names the table, its row and its column.
+
+## 13. Reference: all keys and columns
+
+<!-- key reference: made by scripts/craft_keys.py, do not edit by hand -->
+
+Each key of a top file, with its path. `<name>` is a name that you choose. A piece has
+the same keys, except `use`, `body`, `name`, `mesh`. "Must be there"
+is checked on the merged craft: one file can leave a key to another file.
+
+| Key | Form | Must be there | Limits | What it is |
+|---|---|---|---|---|
+| `header.format` | `1` | yes, in each file | | The version of the format. |
+| `header.includes` | list of file paths | | | The files that this file includes, read first, in this order. |
+| `name` | text |  |  | The name of the vessel. The default is the stem of the top file. |
+| `values` | map of named entries |  |  | Named numbers. Each is a number or a formula of other values. |
+| `axes` | map of named entries |  |  | Named maps from the axes of a source to body axes. |
+| `axes.<name>.forward` | one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z` | yes |  | The axis of the source that points forward. |
+| `axes.<name>.starboard` | one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z` | yes |  | The axis of the source that points to starboard. |
+| `axes.<name>.down` | one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z` | yes |  | The axis of the source that points down. |
+| `axes.<name>.origin_m` | `[x, y, z]` | yes |  | The point of the source, in its own axes and in metres, that is the origin of the axes of this file (as hs.cad.AxesMap.origin). |
+| `sources` | map of named entries |  |  | Files of other tools: a Gomboc .foil file or a STEP file. |
+| `sources.<name>.file` | file path | yes |  | The path of the source file. |
+| `sources.<name>.axes` | name of an axes map, or an axes map |  |  | A STEP file: the name of an axes map or the map. |
+| `sources.<name>.axes.forward` | one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z` |  |  | The axis of the source that points forward. |
+| `sources.<name>.axes.starboard` | one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z` |  |  | The axis of the source that points to starboard. |
+| `sources.<name>.axes.down` | one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z` |  |  | The axis of the source that points down. |
+| `sources.<name>.axes.origin_m` | `[x, y, z]` |  |  | The point of the source, in its own axes and in metres, that is the origin of the axes of this file (as hs.cad.AxesMap.origin). |
+| `sources.<name>.at_m` | position: `[x, y, z]`, a point, or `{in, at_m}` |  |  | A .foil file: the place of the origin of the file, in the axes of this file. The default is the origin. |
+| `sources.<name>.unit` | one of `mm`, `m`, `inch` |  |  | The length unit of a STEP file. |
+| `body` | map | yes |  | The rigid body of the craft. |
+| `body.mass_kg` | number or formula | yes | > 0 | The mass of the craft. |
+| `body.cg_m` | position: `[x, y, z]`, a point, or `{in, at_m}` | yes |  | The centre of gravity. |
+| `body.gyration_m` | `[x, y, z]` | one of `gyration_m`, `inertia_cg_kgm2` | > 0 | The radii of gyration about the centre of gravity, about x, y and z. The inertia is mass * k**2 on the diagonal. |
+| `body.inertia_cg_kgm2` | three rows of three numbers | one of `gyration_m`, `inertia_cg_kgm2` |  | The inertia about the centre of gravity, by rows. |
+| `servos` | map of named entries |  |  | Servos that turn a joint or a flap. |
+| `servos.<name>.time_constant_s` | number or formula | yes | > 0 | The time constant. |
+| `servos.<name>.limits_deg` or `servos.<name>.limits_rad` | `[low, high]` | yes |  | The lowest and the highest angle. |
+| `shafts` | map of named entries |  |  | Shafts that turn a propeller. |
+| `shafts.<name>.time_constant_s` | number or formula | yes | > 0 | The time constant. |
+| `shafts.<name>.limits_revps` | `[low, high]` | yes |  | The lowest and the highest speed. |
+| `frames` | map of named entries |  |  | Frames: a frame with no joint is fixed, one with a joint turns. |
+| `frames.<name>.parent` | name of a frame |  |  | The parent frame. The default is body. |
+| `frames.<name>.at_m` | position: `[x, y, z]`, a point, or `{in, at_m}` | yes |  | The origin of the frame. |
+| `frames.<name>.joint` | map |  |  | The joint: it turns the frame about an axis. |
+| `frames.<name>.joint.axis` | `[x, y, z]` | yes |  | The axis of the joint. |
+| `frames.<name>.joint.servo` | name of a servo | yes |  | The servo that turns it. |
+| `frames.<name>.joint.mirror_command` | one of `same` |  |  | `same`: in the reflected copy of a piece, equal commands give the same rotation in body axes. Absent: a mirror-image motion. |
+| `parts` | map of named entries |  |  | The parts of the craft. |
+| `parts.<name>.kind` | one of `foil`, `strut`, `pod`, `propeller`, `point_mass`, `radar` | yes |  | The kind of the part. |
+| `parts.<name>.frame` | name of a frame |  |  | The frame that moves the part. The default is body. |
+| `parts.<name>.stations` | file path |  |  | The table of the stations (CSV). Parts: foil, strut, pod. |
+| `parts.<name>.from` | map |  |  | The source of the geometry. Parts: foil, strut, pod. |
+| `parts.<name>.from.source` | name of a source | yes |  | The name of the source. |
+| `parts.<name>.from.solid` | map |  |  | The solid of a STEP file, by its row of `hs cad solids`. |
+| `parts.<name>.from.solid.bbox_min_m` | `[x, y, z]` | yes |  | The lowest corner of its box. |
+| `parts.<name>.from.solid.bbox_max_m` | `[x, y, z]` | yes |  | The highest corner of its box. |
+| `parts.<name>.from.solid.volume_m3` | number or formula | yes | > 0 | Its volume. |
+| `parts.<name>.from.solid.faces` | whole number or formula | yes | >= 0 | Its number of faces. |
+| `parts.<name>.from.incidence_deg` or `parts.<name>.from.incidence_rad` | number or formula |  |  | A .foil source: one turn of each station about its quarter-chord point, nose up, and of the source surface. The default is 0. |
+| `parts.<name>.symmetric` | `true` or `false` |  |  | A foil through the centre plane: the table gives y >= 0. Parts: foil. |
+| `parts.<name>.upper` | one of `up`, `down`, `port`, `starboard` |  |  | The upper side of the part. The rows must give this side. Parts: foil, strut. |
+| `parts.<name>.lateral` | one of `+y`, `-y`, `+z`, `-z` |  |  | A part cut from a solid: the body axis of its stations. Parts: foil, strut. |
+| `parts.<name>.flaps` | map of named entries |  |  | The flaps of a foil. Parts: foil. |
+| `parts.<name>.flaps.<name>.servo` | name of a servo | yes |  | The servo that turns the flap. |
+| `parts.<name>.flaps.<name>.hinge_x_over_c` | number or formula | yes | > 0 and < 1 | The hinge, as a fraction of the chord. |
+| `parts.<name>.flaps.<name>.eta` | `[low, high]` |  | >= 0 and <= 1 | The span of the flap, from 0 to 1. The default is [0, 1]. |
+| `parts.<name>.nose_m` | position: `[x, y, z]`, a point, or `{in, at_m}` |  |  | The nose of the pod. Parts: pod. |
+| `parts.<name>.shaft` | name of a shaft | for propeller |  | The shaft that turns the propeller. Parts: propeller. |
+| `parts.<name>.diameter_m` | number or formula | for propeller | > 0 | The diameter. Parts: propeller. |
+| `parts.<name>.position_m` | position: `[x, y, z]`, a point, or `{in, at_m}` | for propeller, point_mass, radar |  | The position of the part. Parts: propeller, point_mass, radar. |
+| `parts.<name>.axis` | `[x, y, z]` |  |  | The thrust direction. The default is [1, 0, 0]. Parts: propeller. |
+| `parts.<name>.curve` | file path |  |  | The open-water curve (CSV): columns J, KT and KQ or 10KQ. Parts: propeller. |
+| `parts.<name>.wake_fraction` | number or formula |  | >= 0 and < 1 | The wake fraction w of the curve. The default is 0. Parts: propeller. |
+| `parts.<name>.mass_kg` | number or formula | for point_mass | > 0 | The mass. Parts: point_mass. |
+| `parts.<name>.boresight` | `[x, y, z]` |  |  | The beam direction. The default is down, [0, 0, 1]. Parts: radar. |
+| `use` | map of named entries |  |  | Pieces placed in the craft. |
+| `use.<name>.file` | file path | yes |  | The YAML file of the piece. |
+| `use.<name>.at_m` | position: `[x, y, z]`, a point, or `{in, at_m}` | yes |  | The origin of the piece, in body axes. |
+| `use.<name>.frame` | name of a frame |  |  | What `body` means inside the piece. The default is body. |
+| `use.<name>.mirror` | `true` or `false` |  |  | Make the piece two times: as written (_stbd) and reflected (_port). |
+| `mesh` | map |  |  | The mesh plan. |
+| `mesh.dt_s` | number or formula | yes | > 0 | The time step. |
+| `mesh.reference_speed_ms` | number or formula | yes | > 0 | The reference speed. |
+| `mesh.speed_range_ms` | `[low, high]` | yes | > 0 | The lowest and the highest speed. |
+| `mesh.parts` | map of named entries |  |  | Fields of the plan of a part that replace the counts. |
+| `mesh.parts.<name>.chordwise` | whole number or formula |  | >= 1 | Rings along the chord. |
+| `mesh.parts.<name>.max_ring_aspect` | number or formula |  | > 0 | The largest aspect of a ring. |
+| `mesh.parts.<name>.tip_inset` | number or formula |  | >= 0 and < 1 | The free tip width over the strip width. |
+| `mesh.parts.<name>.least_strips` | whole number or formula |  | >= 1 | The least number of strips. |
+
+The kinds of table. The kind follows the part: typed stations (no `from`), a part
+from a `.foil` source, a part cut from a solid, a pod, a propeller curve.
+
+| Table | Columns that must be there | Optional columns | What it is |
+|---|---|---|---|
+| `stations` | `le_x_m`, `le_y_m`, `le_z_m`, `chord_m`, `section` | `twist_deg` or `twist_rad` | Typed stations, one row for each, in the order of the span. |
+| `stations_gomboc` | `element`, one of `t`, `at_y_m`, `at_z_m` | `chord_m`, `section`, `twist_deg` or `twist_rad` | Stations on the elements of a .foil file. An empty optional cell takes the value of the source. |
+| `stations_cad` | `station_m` |  | Stations of a part cut from a solid. |
+| `pod` | `x_m`, `radius_m` |  | The stations of a pod: distance from the nose and radius. |
+| `curve` | `J`, `KT`, one of `KQ`, `10KQ` | any other column (not read) | An open-water curve. |
+
+<!-- end of the key reference -->
+
+Names. A name of a thing cannot be a key of its own entry: a part cannot be named `kind`,
+`frame`, `shaft`, `axis` or another key of a part; a frame cannot be named `parent`, `at_m` or
+`joint`. `body` is the frame and the axes of the body. A value cannot have the name of a part, a
+frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`...).
+
+## 14. Limits
+
+- **No check of units.** A formula can add metres and kilograms. A value with a wrong unit gives
+  a wrong craft with no message. The unit at the end of each name is the only guard.
+- **An override is silent.** A later file wins with no message. Use
+  `hs describe <top> --overrides` to see each overridden value and the value that it replaces.
+- **Indentation carries meaning.** The check of keys finds a slip that makes a wrong key. It does
+  not find a key that lands in another map where it is valid.
+- **Names that are refused:** a name with a capital letter; a name of a function or a constant of
+  formulas; a thing with the name of a key of its own entry (section 13); a value with the name of
+  a part, a frame, a servo, a shaft or a source; `body` as a frame or an axes map.
+- **A Gomboc element with a twist law** in the `.foil` file is refused. Today each `.foil` file of
+  the POC and of the MiniPOC has twist laws that are 0.
+- **One section for a Gomboc part.** The rows of a part take one section of the source. A station
+  where the section law of the file is between two sections is refused, unless the row gives a
+  `section` cell (that row then has no distance to the source).
+- **A fixed frame has no rotation.** A frame with no joint is parallel to its parent.
+- **Not read yet:** IGES files, mesh (STL) files and a hull. A source is a `.foil` file or a STEP
+  file.
+- **A point read by the top file is in body axes.** A value of the top file that reads a point of
+  a piece (`rudder_stbd.last.le.z`) is in body axes, also when a cell of that piece uses the
+  value. A point written in the piece itself is in the axes of the piece. A value of a piece
+  cannot read a point.
+- **Stations, not laws.** A part from a Gomboc file is the straight loft through its stations,
+  not the spline of Gomboc. The import report gives the distance.
+- **The mirror.** A flap has no name in the vessel, so its `_stbd` or `_port` name shows nowhere.
+  A mirrored propeller turns the same way as the one you wrote: the vessel has no direction of
+  rotation.

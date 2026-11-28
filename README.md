@@ -97,6 +97,32 @@ print(mesh.report.table())  # with a source_position row for each lifting part
 `pixi run python examples/saved_craft.py` prints the description and the gate table of the two
 saved craft.
 
+## A craft in text files
+
+You can also write a craft in YAML and CSV files with a text editor, with no Python
+(`hydrosandbox.craft`). A value can be a formula of other values. A piece (an aft unit, a strut)
+is written one time and placed as a mirrored pair. A variant is a small file that includes the
+base and changes values. A foil or a strut comes from a table of stations, from a Gomboc `.foil`
+file or from a solid of a STEP file.
+
+Part of `tests/craft/data/guide/cat.yaml`:
+
+```yaml
+values:
+  beam_m: 0.94                        # between the centrelines of the two hulls
+  y_foil_m: beam_m / 2 - 0.098        # the front struts are inboard of the hull centrelines
+  y_rudder_m: beam_m / 2 - 0.088459   # the same for the rudders
+  x_foil_m: 0.02                      # the leading edge of the front foil
+  z_foil_m: 0.40
+  x_rudder_m: -0.765                  # the origin of the aft piece and of its .foil file
+  z_rudder_m: 0.069
+```
+
+`pixi run hs check <top>.yaml` loads the craft and gives each error with its file and its line;
+`pixi run hs build <top>.yaml` writes the vessel to `build/<top>/`. In Python,
+`hs.craft.load(path).vessel` is the same `hs.Vessel`. The guide, with the full example (a small
+catamaran) and each key: `docs/write-a-craft.md`.
+
 ## Run a case
 
 `hs.build` joins a vessel, its mesh and a configuration. It runs the cases on the GPU engine
@@ -1587,6 +1613,10 @@ file or folder that cannot be read or written).
 
 Run them with `pixi run`, for example `pixi run hs check boat`.
 
+`hs describe`, `hs check`, `hs mesh` and `hs project types` also take the top file of a craft in
+text files (a `.yaml` file); `hs build`, `hs stations` and `hs schema` are for those files. See
+`docs/write-a-craft.md`.
+
 ## Importers
 
 The definition script of a craft uses an importer to make the parts in body axes, and writes an
@@ -1686,3 +1716,5 @@ The ParaView files use display axes, z up. `index.json` names this frame.
 - Design: `docs/superpowers/specs/2026-11-19-simulator-design.md`.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.
+- Write a craft in text files: `docs/write-a-craft.md`. Its key reference is made again with
+  `pixi run python scripts/craft_keys.py`.

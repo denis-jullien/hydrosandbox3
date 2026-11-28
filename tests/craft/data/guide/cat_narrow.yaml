@@ -1,0 +1,7 @@
+# A variant of the catamaran: the hulls are 0.14 m closer. Only what uses beam_m moves.
+header:
+  format: 1
+  includes: [cat.yaml]
+
+values:
+  beam_m: 0.80
