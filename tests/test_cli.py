@@ -12,6 +12,7 @@ from hydrosandbox.craft.keys import json_schema, piece_schema
 from hydrosandbox.craft.sources import first_rows
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.importers.gomboc import read_foil
+from hydrosandbox.reference import stl
 
 
 def run(capsys, *args):
@@ -650,3 +651,82 @@ def test_the_help_names_a_folder_or_a_top_file(command, capsys):
     assert main([*command, "--help"]) == 0
     out = capsys.readouterr().out
     assert "folder_or_top" in out and "a project folder, or the top file of a craft" in out
+
+
+REFERENCE_KEYS = """
+axes:
+  cad:                              # x forward, y to port, z up
+    forward: +x
+    starboard: -y
+    down: -z
+    origin_m: [0.85, 0.0, 0.0]
+
+references:
+  plate:
+    file: plate.stl
+    unit: mm
+    axes: cad
+"""
+PLATE = """solid plate
+  facet normal 0 0 1
+    outer loop
+      vertex 850 -100 -200
+      vertex 860 -100 -200
+      vertex 850 -110 -200
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 860 -100 -200
+      vertex 860 -110 -200
+      vertex 850 -110 -200
+    endloop
+  endfacet
+endsolid plate
+"""
+
+
+def test_references_prints_each_reference_and_keeps_its_triangles(tmp_path, capsys, monkeypatch):
+    folder = _copy(TWIN, tmp_path)
+    top = folder / "twin.yaml"
+    code, out, err = run_all(capsys, "references", str(top))
+    note = "the craft has no reference (no references key in the top file)\n"
+    assert (code, out, err) == (0, note, "")
+    assert not (folder / "build").exists()
+    top.write_text(top.read_text() + REFERENCE_KEYS)
+    (folder / "plate.stl").write_text(PLATE)
+    code, out, err = run_all(capsys, "references", str(top))
+    assert code == 0 and err == ""
+    assert out.splitlines() == [
+        "reference plate", f"  file: {folder / 'plate.stl'}", "  unit: mm",
+        "  deflection: none (a mesh file)", "  triangles: 2",
+        "  box min (m): (0.0000, 0.1000, 0.2000)", "  box max (m): (0.0100, 0.1100, 0.2000)",
+        "  groups: 1", "    plate  2"]
+    assert (folder / "build" / ".gitignore").read_text() == "*\n"
+    assert len(list((folder / "build" / "twin" / "kept" / "reference").glob("*.npz"))) == 1
+
+    def no_read(*args, **kwargs):
+        raise AssertionError("the file was read again")
+
+    monkeypatch.setattr(stl, "read", no_read)
+    code, out, _ = run_all(capsys, "--json", "references", str(top))
+    found = json.loads(out)["references"]
+    assert code == 0 and [(r["name"], r["triangles"], r["points"]) for r in found] == [
+        ("plate", 2, 4)]
+    assert found[0]["groups"] == [{"name": "plate", "first": 0, "count": 2}]
+    assert found[0]["box_min_m"] == pytest.approx([0.0, 0.1, 0.2])
+
+
+def test_references_of_a_wrong_file_is_an_error(tmp_path, capsys):
+    folder = _copy(TWIN, tmp_path)
+    top = folder / "twin.yaml"
+    top.write_text(top.read_text() + REFERENCE_KEYS)
+    (folder / "plate.stl").write_text(PLATE.replace("endsolid plate\n", ""))
+    code, out, err = run_all(capsys, "references", str(top))
+    assert code == 2 and out == ""
+    assert err.startswith(f"InvalidDefinition: STL file {folder / 'plate.stl'}: the file is cut "
+                          "short")
+    code, out, _ = run_all(capsys, "--json", "references", str(top))
+    assert code == 2 and json.loads(out)["error"]["data"]["file"] == str(folder / "plate.stl")
+    code, _, err = run_all(capsys, "references", str(folder))
+    assert code == 2 and "takes a top file" in err

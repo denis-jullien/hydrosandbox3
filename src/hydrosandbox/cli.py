@@ -34,6 +34,10 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
 - `hs stations <top> <part> --count N --spacing uniform|cosine|shape [--elements a,b]`: write the
   first table of a part from a `.foil` source. It never replaces a file.
 - `hs schema [--piece]`: the JSON Schema of a top file (of a piece).
+- `hs references <top>`: read each reference file of the craft (`hs.reference.read`) and print
+  its file, its unit, the deflection used, its triangle count, its box in body axes and its
+  groups with their counts. The triangles are kept in `build/<stem>/kept/`: the first run can
+  make that folder (and `build/.gitignore`); a later run reads them from it.
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -61,7 +65,15 @@ from typing import Any, NoReturn, cast
 from hydrosandbox.cad.session import AxesMap, open_step
 from hydrosandbox.craft.build import Craft, load
 from hydrosandbox.craft.keys import json_schema, piece_schema
-from hydrosandbox.craft.output import build_folder, first_table, merged, merged_yaml, overrides
+from hydrosandbox.craft.output import (
+    IGNORE_FILE,
+    IGNORE_TEXT,
+    build_folder,
+    first_table,
+    merged,
+    merged_yaml,
+    overrides,
+)
 from hydrosandbox.craft.sources import SPACINGS
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.definition.vessel import Vessel
@@ -75,6 +87,8 @@ from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import PLAN_FILE, REPORT_FILE, VESSEL_FILE, Project
 from hydrosandbox.project.typegen import typed_craft_module, typed_module
+from hydrosandbox.reference import Reference, read
+from hydrosandbox.store import Store
 
 REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
@@ -90,6 +104,10 @@ SUCCESS, GATE_FAILED, ERROR = 0, 1, 2
 """The exit codes."""
 NO_MESH_NOTE = "no mesh key: the mesh gates did not run"
 """The note of `hs check` for a craft with no `mesh` key."""
+NO_REFERENCE_NOTE = "the craft has no reference (no references key in the top file)"
+"""The note of `hs references` for a craft with no reference."""
+KEPT_FOLDER = "kept"
+"""The folder in `build/<stem>/` where `hs references` keeps the triangles of the references."""
 TOP_SUFFIXES = (".yaml", ".yml")
 """A path with one of these suffixes is a top file of a craft; another path is a folder."""
 _TARGET = "a project folder, or the top file of a craft (a .yaml or .yml file)"
@@ -210,6 +228,15 @@ def _parser() -> argparse.ArgumentParser:
     stations.add_argument("--spacing", choices=SPACINGS, required=True)
     stations.add_argument("--elements", help="the elements in the order of the span, as a,b")
     stations.set_defaults(run=_stations)
+
+    references = commands.add_parser(
+        "references", parents=[common], help="read the reference files of a top file",
+        description="Read each reference file of the craft and print its file, its unit, the "
+                    "deflection used, its triangle count, its box in body axes and its groups. "
+                    "The triangles are kept in build/<name of the top file>/kept/: the command "
+                    "can make that folder and build/.gitignore.")
+    references.add_argument("top", type=Path)
+    references.set_defaults(run=_references)
 
     schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")
     schema.add_argument("--piece", action="store_true", help="the schema of a piece")
@@ -445,6 +472,68 @@ def _stations(args: argparse.Namespace) -> int:
     else:
         print(file)
     return SUCCESS
+
+
+def _references(args: argparse.Namespace) -> int:
+    if not _is_top(args.top):
+        raise InvalidDefinition(f"{args.top}: hs references takes a top file (a .yaml file)",
+                                data={"file": str(args.top)})
+    craft = load(args.top)
+    if not craft.references:
+        if args.json:
+            _emit({"references": [], "note": NO_REFERENCE_NOTE})
+        else:
+            print(NO_REFERENCE_NOTE)
+        return SUCCESS
+    store = Store(_kept_folder(craft.top))
+    rows = [_reference_row(read(spec, store=store), str(spec.file), spec.unit)
+            for spec in craft.references]
+    if args.json:
+        _emit({"references": rows})
+        return SUCCESS
+    for row in rows:
+        deflection = row["deflection_m"]
+        print(f"reference {row['name']}")
+        print(f"  file: {row['file']}")
+        print(f"  unit: {row['unit']}")
+        print("  deflection: " + ("none (a mesh file)" if deflection is None
+                                  else f"{deflection * 1000.0:.3g} mm"))
+        print(f"  triangles: {row['triangles']}")
+        print(f"  box min (m): {_vec(row['box_min_m'])}")
+        print(f"  box max (m): {_vec(row['box_max_m'])}")
+        print(f"  groups: {len(row['groups'])}")
+        width = max(len(group["name"]) for group in row["groups"])
+        for group in row["groups"]:
+            print(f"    {group['name']:<{width}}  {group['count']}")
+        for note in row["notes"]:
+            print(f"  note: {note}")
+    return SUCCESS
+
+
+def _kept_folder(top: Path) -> Path:
+    """`build/<stem>/kept/` of a top file. It writes `build/.gitignore` (as `hs build`), so that
+    git does not see the kept files; the store makes the folder when it keeps a result."""
+    folder = build_folder(top)
+    for each in (folder.parent, folder, folder / KEPT_FOLDER):
+        if each.exists() and not each.is_dir():
+            raise InvalidDefinition(f"{each} is not a folder: delete the file, then run the "
+                                    "command again", data={"folder": str(each)})
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    (folder.parent / IGNORE_FILE).write_text(IGNORE_TEXT)
+    return folder / KEPT_FOLDER
+
+
+def _reference_row(reference: Reference, file: str, unit: str) -> dict[str, Any]:
+    low, high = reference.points.min(axis=0), reference.points.max(axis=0)
+    return {
+        "name": reference.name, "file": file, "unit": unit,
+        "deflection_m": reference.deflection_m, "triangles": len(reference.triangles),
+        "points": len(reference.points),
+        "box_min_m": [float(v) for v in low], "box_max_m": [float(v) for v in high],
+        "groups": [{"name": g.name, "first": g.first, "count": g.count}
+                   for g in reference.groups],
+        "notes": list(reference.notes),
+    }
 
 
 def _schema(args: argparse.Namespace) -> int:

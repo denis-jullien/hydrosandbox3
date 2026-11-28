@@ -1,0 +1,30 @@
+solid front_foil_planform
+  facet normal 0 0 -1
+    outer loop
+      vertex 20 0 -400
+      vertex -100 0 -400
+      vertex -70 530 -400
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 20 0 -400
+      vertex -70 530 -400
+      vertex 10 530 -400
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 20 0 -400
+      vertex 10 -530 -400
+      vertex -70 -530 -400
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 20 0 -400
+      vertex -70 -530 -400
+      vertex -100 0 -400
+    endloop
+  endfacet
+endsolid front_foil_planform

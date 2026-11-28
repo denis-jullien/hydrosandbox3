@@ -53,11 +53,24 @@ a solid. This module keeps no state: two sessions can be open at one time.
 - Limit. On the faces of degree 2 of the V test foils the projector can give a solution that
   is not the nearest: the distance is then high by up to 2.6e-6 m (the kernel of stage 1b gave
   the same values).
+- Triangles of a file (`triangles`, for display and for a measure; no physics). The shapes of a
+  file are each solid, then each shell that is in no solid, then each face that is in no shell,
+  each in the order of the kernel. `BRepMesh_IncrementalMesh` makes the triangles of one shape
+  at a time, with a linear deflection in metres (the reader gives metres) and an angular
+  deflection. The count of a shape is known only after its tessellation: the counts are added
+  shape by shape, and `OverBudget` stops the read at the first shape that passes the budget,
+  before its arrays are made. The points of a face are not welded to the points of the next
+  face. On 2026-11-28 a deflection of 2e-5 given in the wrong unit made a mesh of 50 GB: so a
+  deflection under `SMALLEST_DEFLECTION_OF_SIZE` of the size of the shapes is refused.
+- Names of the shapes (`shape_names`): the reader loses the names of shells (the XCAF reader
+  gives no named label for them, measured 2026-11-28). The names come from the text of the file.
 """
 
 from __future__ import annotations
 
 import math
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
@@ -66,7 +79,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._checks import refused
-from hydrosandbox.errors import InvalidGeometry
+from hydrosandbox.errors import InvalidGeometry, OverBudget
 
 KERNEL_PIXI_LINE = 'cadquery-ocp-novtk = ">=8.0.1,<9"'
 """The line of `[pypi-dependencies]` in `pixi.toml` that installs the kernel (the pip wheel)."""
@@ -92,6 +105,27 @@ _ISO_STEPS = 32
 """Steps of the polyline that measures one iso-curve in `surface_nodes`. A sampling setting,
 not physics."""
 
+DEFLECTION_OF_SIZE = 5e-4
+"""The default linear deflection of `triangles`, as a fraction of the size of the shapes (the
+longest side of their box): 1.0 mm for the MiniPOC (design 7.3 of the studio workbench). A
+display setting, not physics."""
+
+SMALLEST_DEFLECTION_OF_SIZE = 1e-6
+"""A linear deflection under this fraction of the size of the shapes is refused: a tolerance
+that small is a unit fault (a guard on the memory, not physics)."""
+
+ANGULAR_DEFLECTION_RAD = 0.1
+"""The angular deflection of the triangles of a reference (design 7.3). A display setting."""
+
+_STEP_TOKEN = re.compile(r"'|/\*|;")
+_NAMED_HEAD = re.compile(r"#\d+=(MANIFOLD_SOLID_BREP|SHELL_BASED_SURFACE_MODEL)\(")
+_NAMED_ITEM = re.compile(
+    r"#\d+\s*=\s*(MANIFOLD_SOLID_BREP|SHELL_BASED_SURFACE_MODEL)\s*\(\s*'((?:[^']|'')*)'\s*,"
+    r"(.*)\)\s*\Z", re.DOTALL)
+_HEAD_CHARACTERS = 48
+"""The characters (not white space) at the start of a statement that tell whether it is a named
+item: more than `#<id>=SHELL_BASED_SURFACE_MODEL(` with an id of 20 digits."""
+
 
 def _ocp(site: str) -> ModuleType:
     """The package OCP with its modules, or `InvalidDefinition` that names the package and the
@@ -107,6 +141,7 @@ def _ocp(site: str) -> ModuleType:
         import OCP.BRepClass
         import OCP.BRepExtrema
         import OCP.BRepGProp
+        import OCP.BRepMesh
         import OCP.BRepTools
         import OCP.collections
         import OCP.GCPnts
@@ -117,6 +152,7 @@ def _ocp(site: str) -> ModuleType:
         import OCP.STEPControl
         import OCP.TopAbs
         import OCP.TopExp
+        import OCP.TopLoc
         import OCP.TopoDS
     except ImportError as error:
         raise refused(
@@ -189,6 +225,12 @@ def _xyz(point: Any) -> NDArray[np.float64]:
 def load(path: str, site: str) -> Model:
     """Read a STEP file. Its solids are in the order of the file."""
     ocp = _ocp(site)
+    shape = _read(ocp, path, site)
+    return Model(path, tuple(_each(ocp, shape, ocp.TopAbs.TopAbs_SOLID)))
+
+
+def _read(ocp: ModuleType, path: str, site: str) -> Any:
+    """The shape of all the roots of a STEP file, in metres."""
     reader = ocp.STEPControl.STEPControl_Reader()
     try:
         status = reader.ReadFile(path)
@@ -202,8 +244,212 @@ def load(path: str, site: str) -> Model:
         reader.TransferRoots()
     except Exception as error:  # noqa: BLE001 (OCP raises Standard_Failure with its text)
         raise refused("CAD kernel", f"cannot read {path}: {error}", site, path=path) from None
-    shape = reader.OneShape()
-    return Model(path, tuple(_each(ocp, shape, ocp.TopAbs.TopAbs_SOLID)))
+    return reader.OneShape()
+
+
+# Triangles of the shapes of a file
+
+
+def _shapes(ocp: ModuleType, shape: Any) -> list[Any]:
+    """Each solid, then each shell that is in no solid, then each face that is in no shell; each
+    one time, in the order of the kernel."""
+    found = _each(ocp, shape, ocp.TopAbs.TopAbs_SOLID)
+    for kind, avoid, cast in ((ocp.TopAbs.TopAbs_SHELL, ocp.TopAbs.TopAbs_SOLID,
+                               ocp.TopoDS.TopoDS.Shell),
+                              (ocp.TopAbs.TopAbs_FACE, ocp.TopAbs.TopAbs_SHELL,
+                               ocp.TopoDS.TopoDS.Face)):
+        seen = ocp.collections.IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        explorer = ocp.TopExp.TopExp_Explorer(shape, kind, avoid)
+        while explorer.More():
+            seen.Add(explorer.Current())
+            explorer.Next()
+        found += [cast(seen.FindKey(k)) for k in range(1, seen.Extent() + 1)]
+    return found
+
+
+def _size_m(ocp: ModuleType, shapes: list[Any]) -> float:
+    """The longest side of the box of the shapes (from their geometry), in metres; 0 for no
+    shape. The curves and points of a file are not in it (a file can hold a line with no end)."""
+    box = ocp.Bnd.Bnd_Box()
+    for shape in shapes:
+        ocp.BRepBndLib.BRepBndLib.Add_s(shape, box, False)
+    if box.IsVoid():
+        return 0.0
+    return float(np.max(_xyz(box.CornerMax()) - _xyz(box.CornerMin())))
+
+
+def _no_shape(path: str, site: str) -> Exception:
+    return refused("CAD kernel", f"{path} has no solid, no shell and no face", site, file=path)
+
+
+def default_deflection_m(path: str, site: str) -> float:
+    """The linear deflection that `triangles` uses when it gets None: `DEFLECTION_OF_SIZE` of
+    the longest side of the box of the shapes of the STEP file, in metres. It reads the file
+    (no triangles). A file with no shape raises `InvalidDefinition`."""
+    ocp = _ocp(site)
+    size_m = _size_m(ocp, _shapes(ocp, _read(ocp, path, site)))
+    if size_m <= 0.0:
+        raise _no_shape(path, site)
+    return DEFLECTION_OF_SIZE * size_m
+
+
+def triangles(path: str, deflection_m: float | None, angular_rad: float, budget: int,
+              site: str) -> list[tuple[NDArray[np.float64], NDArray[np.int64]]]:
+    """The triangles of each shape of a STEP file (module docstring), for display and for a
+    measure: for each shape, `points (n, 3)` in metres in the axes of the file and
+    `triangles (m, 3)` (indices of `points`; a face that the kernel reverses has its triangles
+    turned). A face with no triangles from the kernel gives none. No shape: an empty list.
+
+    `deflection_m` is the largest distance of the triangles from the surface, in metres; None:
+    `default_deflection_m`. A value under `SMALLEST_DEFLECTION_OF_SIZE` of the size of the shapes
+    raises `InvalidDefinition`. `angular_rad` is the angular deflection. `budget` is the largest
+    count of triangles: `OverBudget` stops the read at the first shape that passes it, before its
+    arrays are made."""
+    ocp = _ocp(site)
+    owner = "CAD kernel"
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
+        raise refused(owner, f"budget={budget!r} must be an integer >= 1", site, file=path,
+                      budget=budget)
+    if not (math.isfinite(angular_rad) and 0.0 < angular_rad < math.pi):
+        raise refused(owner, f"angular_rad={angular_rad!r} must be over 0 and under pi", site,
+                      file=path, angular_rad=angular_rad)
+    shapes = _shapes(ocp, _read(ocp, path, site))
+    if not shapes:
+        return []
+    size_m = _size_m(ocp, shapes)
+    if size_m <= 0.0:
+        raise _no_shape(path, site)
+    if deflection_m is None:
+        deflection_m = DEFLECTION_OF_SIZE * size_m
+    smallest_m = SMALLEST_DEFLECTION_OF_SIZE * size_m
+    if not (math.isfinite(deflection_m) and deflection_m >= smallest_m):
+        raise refused(
+            owner,
+            f"the deflection {deflection_m!r} m of {path} is under {smallest_m:.3g} m "
+            f"({SMALLEST_DEFLECTION_OF_SIZE:g} of the size of its shapes, {size_m:.4g} m): a "
+            "tolerance that small is a unit fault (the deflection is in metres; give "
+            "deflection_mm in millimetres)",
+            site, file=path, deflection_m=deflection_m, size_m=size_m)
+    found: list[tuple[NDArray[np.float64], NDArray[np.int64]]] = []
+    total = 0
+    for shape in shapes:
+        ocp.BRepMesh.BRepMesh_IncrementalMesh(shape, float(deflection_m), False,
+                                              float(angular_rad), True)
+        faces: list[tuple[Any, Any, Any]] = []
+        explorer = ocp.TopExp.TopExp_Explorer(shape, ocp.TopAbs.TopAbs_FACE)
+        while explorer.More():
+            face = ocp.TopoDS.TopoDS.Face(explorer.Current())
+            location = ocp.TopLoc.TopLoc_Location()
+            mesh = ocp.BRep.BRep_Tool.Triangulation_s(face, location)
+            if mesh is not None:
+                total += mesh.NbTriangles()
+                faces.append((face, mesh, location))
+            explorer.Next()
+        if total > budget:
+            raise OverBudget(
+                f"{path}: at least {total} triangles with a deflection of "
+                f"{deflection_m * 1000.0:.3g} mm, more than the budget of {budget}. Make the "
+                "reference smaller: give a larger deflection_mm, or take shapes out of the file",
+                data={"count": total, "budget": budget, "file": path})
+        found.append(_face_arrays(ocp, faces))
+    return found
+
+
+def _face_arrays(ocp: ModuleType, faces: list[tuple[Any, Any, Any]]
+                 ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+    """The points and triangles of the triangulations of some faces, in one pair of arrays."""
+    points: list[NDArray[np.float64]] = []
+    indices: list[NDArray[np.int64]] = []
+    offset = 0
+    for face, mesh, location in faces:
+        count = mesh.NbNodes()
+        xyz = np.array([(p.X(), p.Y(), p.Z()) for p in map(mesh.Node, range(1, count + 1))],
+                       dtype=float).reshape(-1, 3)
+        if not location.IsIdentity():
+            move = location.Transformation()
+            matrix = np.array([[move.Value(r, c) for c in range(1, 5)] for r in range(1, 4)])
+            xyz = xyz @ matrix[:, :3].T + matrix[:, 3]
+        corners = np.array([mesh.Triangle(k).Get() for k in range(1, mesh.NbTriangles() + 1)],
+                           dtype=np.int64).reshape(-1, 3) - 1
+        if face.Orientation() == ocp.TopAbs.TopAbs_REVERSED:
+            corners = corners[:, [0, 2, 1]]
+        points.append(xyz)
+        indices.append(corners + offset)
+        offset += count
+    if not points:
+        return np.empty((0, 3)), np.empty((0, 3), dtype=np.int64)
+    return np.concatenate(points), np.concatenate(indices)
+
+
+def shape_names(path: str) -> list[str]:
+    """The names of the shapes of a STEP file, in the order of `triangles`, read from the text of
+    the file (no kernel): the name argument of each `MANIFOLD_SOLID_BREP` item, then of each
+    `SHELL_BASED_SURFACE_MODEL` item, each in the order of the file. A name is as the file gives
+    it (`''` is one `'`; an empty name stays empty). An empty list when the count cannot agree
+    with the shapes: a surface model of more than one shell. The caller checks the count against
+    the shapes of `triangles`: an item that the reader does not transfer, a solid placed two
+    times or a free face also make the counts differ.
+
+    The file is read line by line (a statement can span lines); only the named items are kept."""
+    solids: list[str] = []
+    shells: list[str] = []
+    for kind, name, rest in _named_items(path):
+        if kind == "MANIFOLD_SOLID_BREP":
+            solids.append(name)
+        elif len(re.findall(r"#\d+", rest)) != 1:
+            return []
+        else:
+            shells.append(name)
+    return solids + shells
+
+
+def _named_items(path: str) -> Iterator[tuple[str, str, str]]:
+    """(kind, name, the rest of the arguments) of each `MANIFOLD_SOLID_BREP` and
+    `SHELL_BASED_SURFACE_MODEL` statement of a STEP file. A `;` ends a statement when it is not
+    in a text (`'...'`) or a comment (`/* ... */`)."""
+    in_text = in_comment = False
+    pieces: list[str] = []
+    keep: bool | None = None  # None: not known yet from the start of the statement
+    with open(path, encoding="latin-1", newline="") as handle:
+        for line in handle:
+            at = 0
+            while at < len(line):
+                if in_comment:
+                    end = line.find("*/", at)
+                    at, in_comment = (len(line), True) if end < 0 else (end + 2, False)
+                    continue
+                if in_text:
+                    end = line.find("'", at)
+                    stop = len(line) if end < 0 else end + 1
+                    if keep is not False:
+                        pieces.append(line[at:stop])
+                    at, in_text = stop, end < 0
+                    continue
+                token = _STEP_TOKEN.search(line, at)
+                stop = len(line) if token is None else token.start()
+                if keep is not False:
+                    pieces.append(line[at:stop])
+                if token is None:
+                    at = len(line)
+                elif token.group() == "/*":
+                    at, in_comment = token.end(), True
+                elif token.group() == "'":
+                    if keep is not False:
+                        pieces.append("'")
+                    at, in_text = token.end(), True
+                else:  # ";": the end of a statement
+                    if keep is not False:
+                        item = _NAMED_ITEM.match("".join(pieces).strip())
+                        if item is not None:
+                            yield item.group(1), item.group(2).replace("''", "'"), item.group(3)
+                    pieces, keep, at = [], None, token.end()
+                    continue
+                if keep is None:
+                    head = "".join("".join(pieces).split())
+                    if len(head) >= _HEAD_CHARACTERS:
+                        keep = _NAMED_HEAD.match(head) is not None
+                        if not keep:
+                            pieces = []
 
 
 def _box(ocp: ModuleType, shape: Any) -> NDArray[np.float64]:

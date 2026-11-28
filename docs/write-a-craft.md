@@ -823,6 +823,50 @@ references:                           # assets/SOURCES.md; no part is made from 
 not a foil, a strut or a pod of the craft is an error, with the nearest name. `hs check` does not
 open the file, so it does not check the names of the groups.
 
+`hs references <top>` opens each reference file and makes it into triangles. It prints the file,
+the unit, the deflection used, the count of triangles, the box in body axes (metres) and the
+groups with their counts:
+
+- A STEP file gives one group for each solid, then for each shell that is in no solid. The name
+  of a group is the name that the file gives to the solid or the shell. When the names do not
+  agree with the shapes, the groups are `shape_1`, `shape_2`, ... and a note says so.
+- An STL file (text or binary) gives one group: the name after `solid` in a text file, else the
+  name of the file. Points that are equal in the file are one point.
+- A `.3dm` file is not read yet.
+- The default deflection of a STEP file is 5e-4 of the longest side of the box of its shapes
+  (1.0 mm for the MiniPOC). A file with more than 6 million triangles is refused
+  (`OverBudget`): give a larger `deflection_mm`, or take shapes out of the file.
+
+The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (a STEP file
+can take some seconds the first time). It can make that folder and `build/.gitignore`. The
+catamaran has a small reference: the planform of its front foil, four triangles in a text STL
+file:
+
+Part of `tests/craft/data/guide/cat.yaml`:
+
+```yaml
+references:
+  planform:                           # the planform of the front foil: 4 triangles
+    file: planform.stl
+    unit: mm
+    axes: planform_cad
+```
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs references cat.yaml
+reference planform
+  file: planform.stl
+  unit: mm
+  deflection: none (a mesh file)
+  triangles: 4
+  box min (m): (-0.1000, -0.5300, 0.4000)
+  box max (m): (0.0200, 0.5300, 0.4000)
+  groups: 1
+    front_foil_planform  4
+```
+
 ## 10. A variant
 
 A variant is a small top file that includes the base and changes some values. The POC has three

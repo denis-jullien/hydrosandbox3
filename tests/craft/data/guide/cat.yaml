@@ -45,3 +45,16 @@ mesh:
   dt_s: 0.005
   reference_speed_ms: 6.0
   speed_range_ms: [4.5, 8.0]
+
+axes:
+  planform_cad:                       # planform.stl: x forward, y to port, z up
+    forward: +x
+    starboard: -y
+    down: -z
+    origin_m: [0.0, 0.0, 0.0]
+
+references:
+  planform:                           # the planform of the front foil: 4 triangles
+    file: planform.stl
+    unit: mm
+    axes: planform_cad

@@ -96,6 +96,13 @@ class NeedsKept(HsError):
     Run the step, put its result in the store, and load again."""
 
 
+class OverBudget(HsError):
+    """A reference file gives more triangles than the budget of the reader
+    (`hs.reference.read`). The data has `count` (the triangles counted when the reader stopped),
+    `budget` and `file`. The message says how to make the reference smaller. No array over the
+    budget was made."""
+
+
 class NoDevice(HsError):
     """The GPU engine cannot start: there is no CUDA device, or the name is not that of a CUDA
     device. The message names `engine="reference"`, the engine that needs no GPU."""
