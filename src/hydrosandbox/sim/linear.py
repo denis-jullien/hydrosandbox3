@@ -2,27 +2,32 @@
 linear model").
 
 The states are the six body velocities, the roll and the pitch. The inputs are the servo
-angles. All values are the difference from the trim.
+angles, then the speed of each shaft that drives a propeller with an `OpenWater` record (design
+19.36, "`linearize` and the linear model"). All values are the difference from the trim.
 
-    (M + Ma) d(nu)/dt = J_nu d(nu) + J_att d(roll, pitch) - D d(nu) + J_cmd d(angles)
+    (M + Ma) d(nu)/dt = J_nu d(nu) + J_att d(roll, pitch) - D d(nu) + J_cmd d(inputs)
     d(roll)/dt = p + tan(pitch) r        d(pitch)/dt = q
 
-- `J` is the `Jacobian` of `linearize`. A command column has the flow part and the statics
-  part. A servo angle replaces its command: the model has no servo dynamics.
+- `J` is the `Jacobian` of `linearize`. A servo command column has the flow part and the
+  statics part. A servo angle replaces its command: the model has no servo dynamics. A shaft
+  speed replaces its command in the same way: the model has no shaft dynamics.
 - `M` is the mass matrix at the servo angles of the trim. `Ma` is the added mass that
   `measure_inertia` gives at the settled state of the trim.
 - `D` is the derivative of `rotating_axes_term(M nu, nu)` over `nu` at the trim, by central
   differences of step 1e-6. The term is quadratic in `nu`: the difference is exact to rounding.
-- The wrench from outside (the stand-in thrust) is constant: it has no column and no term.
+- With an `OpenWater` record the thrust is in `J` (the velocity columns and the shaft columns).
+  With no record the wrench from outside (the stand-in thrust) is constant: it has no column and
+  no term.
 
 Sources: the equation of motion is `fossen2011` Eq. 3.1. The mass matrix is Eq. 3.44. The
 roll rate is Eq. 2.29 (the component form of the attitude kinematics, Eq. 2.26) at roll 0.
 The linearization about the trim (the derivative `D`, the use of `Ma` on the left side, the
 columns of the command) is the writer's algebra: it has no source.
 
-Limits: the model has no memory of the wake, no servo dynamics and no wake of a rotation that
-changes in time. The trim must be straight: the roll and the three rates are 0. The kinematic
-rows and the terms that the model leaves out need this; a trim in a turn would give wrong rows.
+Limits: the model has no memory of the wake, no servo or shaft dynamics and no wake of a
+rotation that changes in time. The trim must be straight: the roll and the three rates are 0.
+The kinematic rows and the terms that the model leaves out need this; a trim in a turn would
+give wrong rows.
 """
 
 from __future__ import annotations
@@ -36,7 +41,7 @@ from typing import Final
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Servo
+from hydrosandbox.definition.parts import Servo, Shaft
 from hydrosandbox.errors import UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Signal
@@ -55,12 +60,13 @@ a central difference is exact to rounding)."""
 
 @dataclass(frozen=True, eq=False)
 class LinearModel:
-    """The small motions about a trim: `d(state)/dt = A d(state) + B d(angles)` (module
+    """The small motions about a trim: `d(state)/dt = A d(state) + B d(inputs)` (module
     docstring).
 
     - `states`: `flight.surge`, `sway`, `heave`, `roll_rate`, `pitch_rate`, `yaw_rate`,
       `roll`, `pitch`. `inputs`: the `angle` handle of each servo of the vessel, in the order
-      of `vessel.controls()`.
+      of `vessel.controls()`, then the `speed` handle of each shaft that has a column in the
+      `Jacobian` (a shaft that drives a propeller with an `OpenWater` record; design 19.36).
     - `a` (8, 8) and `b` (8, n): read-only. A row is a state, a column is a state or an input.
     - `eigenvalues` (8,): of `a`, complex, read-only.
     - `made_by`: the identities of the simulator (the form of `Trim.made_by`).
@@ -74,9 +80,9 @@ class LinearModel:
     roll rate; Eq. 2.26 is its matrix form). The linearization about the trim is the writer's
     algebra (19.34 says the same).
 
-    Limits: no memory of the wake, no servo dynamics. The trim must be straight: the roll and
-    the three rates are 0 (the kinematic rows and the left-out terms need it; a trim in a turn
-    gives wrong rows).
+    Limits: no memory of the wake, no servo or shaft dynamics. The trim must be straight: the
+    roll and the three rates are 0 (the kinematic rows and the left-out terms need it; a trim in
+    a turn gives wrong rows).
     """
 
     states: tuple[Handle, ...]
@@ -113,7 +119,8 @@ class LinearModel:
         return float(self.a[i, j])
 
     def b_of(self, state_row: Handle, input_column: Signal) -> float:
-        """The entry of `b` for the state row `state_row` and the servo angle `input_column`."""
+        """The entry of `b` for the state row `state_row` and the input `input_column` (a servo
+        angle or a shaft speed)."""
         i, j = self._index("input", state_row, input_column, self.inputs)
         return float(self.b[i, j])
 
@@ -134,13 +141,15 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
             body.rotating_axes_term(mass @ (nu + step), nu + step)
             - body.rotating_axes_term(mass @ (nu - step), nu - step)
         ) / (2.0 * D_STEP)
-    angle_of: dict[Handle, Signal] = {
-        part.command: part.angle
-        for part in (vessel.part(name) for name in vessel.part_names())
-        if isinstance(part, Servo)
-    }
+    # The input of a command column: the angle of a servo, the speed of a shaft.
+    input_of: dict[Handle, Signal] = {}
+    for part in (vessel.part(name) for name in vessel.part_names()):
+        if isinstance(part, Servo):
+            input_of[part.command] = part.angle
+        elif isinstance(part, Shaft):
+            input_of[part.command] = part.speed
     command_columns = jacobian.columns[len(STATES):]
-    inputs = tuple(angle_of[command] for command in command_columns)
+    inputs = tuple(input_of[command] for command in command_columns)
     j_matrix = np.asarray(jacobian.matrix, dtype=np.float64)
     inverse = np.linalg.inv(mass + added)
     a = np.zeros((8, 8))

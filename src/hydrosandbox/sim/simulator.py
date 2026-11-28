@@ -574,11 +574,12 @@ class Simulator:
 
     def linearize(self, trim: Trim) -> Jacobian:
         """The derivative of the six rows at `trim` over the body velocities, the roll, the
-        pitch and each servo command, with the spread of two steps (`hydrosandbox.sim.linearize`;
-        design 19.32). A trim of another simulator is refused (`InvalidDefinition`, naming the two
-        identities). A march that does not settle, or a step with a fault, gives `TrimFailed`.
-        `Jacobian.health` gets the build lines last (`junction_without_core` and the viscous
-        notes)."""
+        pitch, each servo command and the command of each shaft that drives a propeller with an
+        `OpenWater` record (design 19.36), with the spread of two steps
+        (`hydrosandbox.sim.linearize`; design 19.32). A trim of another simulator is refused
+        (`InvalidDefinition`, naming the two identities). A march that does not settle, or a
+        step with a fault, gives `TrimFailed`. `Jacobian.health` gets the build lines last
+        (`junction_without_core` and the viscous notes)."""
         from hydrosandbox.sim.linearize import linearize
 
         self._check_own("linearize", "trim", trim.made_by)
@@ -587,9 +588,10 @@ class Simulator:
     def linear_model(self, trim: Trim) -> LinearModel:
         """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear
         model"; `hydrosandbox.sim.linear`): the matrices `a` and `b` over the six body velocities,
-        the roll and the pitch, with the servo angles as inputs, and the eigenvalues of `a`. It
-        calls `linearize` one time and measures the added mass of the trim. It has no memory of
-        the wake and no servo dynamics. A trim of another simulator is refused
+        the roll and the pitch, with the servo angles and the speed of each shaft with a column
+        in the Jacobian as inputs, and the eigenvalues of `a`. It calls `linearize` one time and
+        measures the added mass of the trim. It has no memory of the wake and no servo or shaft
+        dynamics. A trim of another simulator is refused
         (`InvalidDefinition`); a march that does not settle gives `TrimFailed`."""
         from hydrosandbox.sim.linear import linear_model
 

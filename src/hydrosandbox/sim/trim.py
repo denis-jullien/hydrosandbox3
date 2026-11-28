@@ -40,9 +40,9 @@ The solve has two stages (`TrimProblem.solve`):
   (`Settled.table_health`). The captive solves of stage 1 have no such lines.
 
 The seam: the engine runs through `captive` (stage 1) and through `new_state`, `copy_state` and
-`step` (the march). `settle` and the context (`context_of`, `flow_state_of`, `problem_of`) are
-internal and are what `linearize` uses. A command outside the limits of its servo is not
-clipped and not refused (design 19.32); it is a health line.
+`step` (the march). `settle`, `with_terms` and the context (`context_of`, `flow_state_of`,
+`problem_of`) are internal and are what `linearize` uses. A command outside the limits of its
+servo is not clipped and not refused (design 19.32); it is a health line.
 
 The result is a `Trim`: the values by handle with their roles, the six rows left, the weight and
 the buoyancy, the health, and the settled flow state (private). Its arrays are read-only copies.
@@ -201,6 +201,31 @@ row `rows.force_x` comes first (design 19.36, "The trim")."""
 def context_of(problem: TrimProblem) -> TrimContext:
     """What the trim needs of the simulator. Internal: for `settle` and `linearize`."""
     return problem._context
+
+
+def with_terms(
+    problem: TrimProblem,
+    wrench: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    angles: Mapping[Signal, float],
+    speeds: Mapping[Signal, float],
+) -> NDArray[np.float64]:
+    """`wrench` (6,) plus the junction and pod drag (with the viscous record of the config) and
+    the wrench of the propellers (with an `OpenWater` record) at the body velocities `nu`, the
+    servo `angles` and the shaft `speeds` (design 19.36, "Where the terms enter"). These terms are
+    host functions: they need no march. With no record no term is added and `wrench` is given
+    back with the same values. The health lines of `propeller_loads` are not kept: those of the
+    trim point are in `Trim.health`. Internal: for `TrimProblem.residual` and `linearize`."""
+    out = np.asarray(wrench, dtype=np.float64)
+    context = problem._context
+    if context.viscous is not None and context.appendages is not None:
+        out = out + appendage_loads(
+            context.appendages, context.frames, nu, problem._joints(angles), context.viscous,
+            context.density_kgm3,
+        ).total
+    if problem._driven:
+        out = out + problem._propeller_loads(nu, angles, speeds)[0]
+    return out
 
 
 def flow_state_of(trim: Trim) -> Any:
@@ -502,15 +527,7 @@ class TrimProblem:
             volumes(self._vessel, self._mesh, angles), 0.0, pitch, self._density
         )
         out = np.asarray(wrench_flow, dtype=np.float64) + weight + buoyancy
-        context = self._context
-        if context.viscous is not None and context.appendages is not None:
-            out = out + appendage_loads(
-                context.appendages, context.frames, nu, self._joints(angles), context.viscous,
-                self._density,
-            ).total
-        if self._driven:
-            out = out + self._propeller_loads(nu, angles, speeds)[0]
-        return out
+        return with_terms(self, out, nu, angles, speeds)
 
     def _shaft_start(self, values: Mapping[Handle, float], command: Control) -> float:
         """The start of the free shaft unknown `command` with no guess, at the start `values`: the
@@ -1062,10 +1079,10 @@ def settle(
     state is then not to be used. `state` goes on from where it was: a second call at new values
     is the correction of stage 2. `nu` and `angles` are the point of a trim (`Trim.nu`,
     `Trim.angles`) or a point near it (`linearize`). The march has the lattice wrench and the
-    section drag (design 19.36); the junction, pod and propeller terms are added by
-    `TrimProblem.residual`, so their health lines are not in `Settled.health`. The section drag
-    of the last step (the settled step) is checked against its tables (`Settled.table_health`):
-    the check of one step, not of the window."""
+    section drag (design 19.36); the junction, pod and propeller terms are added by `with_terms`
+    (in `TrimProblem.residual` and `linearize`), so their health lines are not in
+    `Settled.health`. The section drag of the last step (the settled step) is checked against
+    its tables (`Settled.table_health`): the check of one step, not of the window."""
     context = context_of(problem)
     wired = {signal: value for signal, value in angles.items() if signal in problem.wired}
     speed_step = float(np.linalg.norm(nu[:3])) * context.dt_s

@@ -1,10 +1,10 @@
 """`sim.linear_model`: the matrices A and B of the small motions about a trim (design 19.34,
 "The linear model"; tests 8 and 9 of "Tests and bands").
 
-The tests run the GPU engine on the reference boat and on the MiniPOC (marker `gpu`). The
-Jacobian of each craft comes from the session fixtures of `conftest.py`: `linearize` runs one
-time for each craft. The model of a craft is made from that Jacobian by the function of the
-module; one test makes it through `Simulator.linear_model` and compares.
+The tests run the GPU engine on the reference boat, on the MiniPOC and on the propelled boat
+(marker `gpu`). The Jacobian of each craft comes from the session fixtures of `conftest.py`:
+`linearize` runs one time for each craft. The model of a craft is made from that Jacobian by the
+function of the module; one test makes it through `Simulator.linear_model` and compares.
 """
 
 import math
@@ -264,3 +264,60 @@ def test_a_trim_of_another_simulator_is_refused(boat: Craft, boat_solved: Solved
     with pytest.raises(hs.InvalidDefinition) as error:
         other.linear_model(boat_solved.trim)
     assert boat.sim.id in str(error.value) and other.id in str(error.value)
+
+
+# The shaft input (design 19.36, "`linearize` and the linear model")
+
+# The eigenvalues of the boat of today (no viscous record, no open-water record, the stand-in
+# thrust), measured on the GPU engine before Task 9 of the plan `2026-11-27-force-balance`
+# (2026-11-28). The model of this craft must not change.
+TODAY_BOAT = (
+    -20.83247, -19.47056, -8.41983, -8.18451, -3.61271,
+    complex(-0.00320, -1.08900), complex(-0.00320, 1.08900), 1.45977,
+)
+TODAY_BAND = 1e-4
+# The eigenvalues of the propelled boat (tripped tables, open-water record), measured on the GPU
+# engine with Task 9 (2026-11-28). A declared record of this build, not a band of the design.
+# The speed mode is the pair -0.243 +- 1.063j (its eigenvector is mostly the surge, with the
+# heave and the pitch): the boat of today has -0.0032 +- 1.089j, the propelled boat with no
+# viscous record -0.0999 +- 1.082j. The other poles move by less than 0.26 1/s.
+PROPELLED = (
+    -20.96815, -19.72653, -8.46782, -8.26653, -3.63030,
+    complex(-0.24282, -1.06278), complex(-0.24282, 1.06278), 1.45916,
+)
+PROPELLED_BAND = 0.006
+
+
+def test_the_linear_model_has_a_shaft_input_and_a_speed_mode(
+    propelled: Craft, propelled_solved: Solved, propelled_model: hs.LinearModel,
+    propelled_linear: Linear,
+) -> None:
+    """The propelled boat: the speed of the shaft is the last input; `b` of the surge over it is
+    the thrust slope over `M + Ma`; the surge has a speed mode (`a` of the surge over the surge
+    is below 0)."""
+    vessel, trim = propelled.vessel, propelled_solved.trim
+    motor = vessel.parts.motor
+    servos = [vessel.part(n) for n in vessel.part_names()]
+    angles = tuple(p.angle for p in servos if isinstance(p, hs.Servo))
+    assert propelled_model.inputs == (*angles, motor.speed)
+    mass = body.mass_matrix(vessel, trim.angles)
+    left = np.linalg.inv(mass + propelled.sim.state(trim).mass_added.matrix)
+    jac = propelled_linear.jac
+    column = np.asarray(jac.matrix)[:, jac.columns.index(motor.command)]
+    assert propelled_model.b_of(F.surge, motor.speed) == pytest.approx(
+        float(left[0] @ column), rel=1e-12
+    )
+    assert propelled_model.b_of(F.surge, motor.speed) > 0.0
+    speed_mode = propelled_model.a_of(F.surge, F.surge)
+    eigenvalues = np.sort_complex(np.asarray(propelled_model.eigenvalues, dtype=np.complex128))
+    print(f"a of surge over surge {speed_mode:.5f} 1/s; eigenvalues {np.round(eigenvalues, 5)}")
+    assert speed_mode < 0.0
+    assert np.allclose(eigenvalues, np.sort_complex(np.array(PROPELLED)), atol=PROPELLED_BAND)
+
+
+def test_the_models_of_today_do_not_change(boat: Craft, boat_model: hs.LinearModel) -> None:
+    """The boat of today has the servo angles as inputs only and the eigenvalues of before."""
+    assert boat.vessel.parts.motor.speed not in boat_model.inputs
+    assert np.asarray(boat_model.b).shape == (8, 4)
+    eigenvalues = np.sort_complex(np.asarray(boat_model.eigenvalues, dtype=np.complex128))
+    assert np.allclose(eigenvalues, np.sort_complex(np.array(TODAY_BOAT)), atol=TODAY_BAND)

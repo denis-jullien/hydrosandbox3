@@ -1045,10 +1045,11 @@ print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
   `out.loads` and `out.joint_load_of` raise `hs.UnknownKeys` (no loads exist). A loop that reads
   the loads at each step reads `out.stepped` first.
 - **The linear model.** `sim.linear_model(trim)` gives a `hs.LinearModel`: the matrices `a`
-  (8 by 8) and `b` (8 by the servos), read with `a_of(state_row, state_column)` and
-  `b_of(state_row, input_column)` (an input is a servo angle), its `eigenvalues` and its
-  `health` (the health lines of the Jacobian that it was made from). The states are the six
-  body velocities, the roll and the pitch. The inputs are the servo angles. It uses `M + Ma` and
+  (8 by 8) and `b` (8 by the inputs), read with `a_of(state_row, state_column)` and
+  `b_of(state_row, input_column)`, its `eigenvalues` and its `health` (the health lines of the
+  Jacobian that it was made from). The states are the six body velocities, the roll and the
+  pitch. The inputs are the servo angles, then the speed of each shaft that drives a propeller
+  with an open-water record. It uses `M + Ma` and
   the Jacobian of `linearize`. It has no memory of the wake and no servo lag. The
   linearization is the algebra of the writer (no source). The trim must be straight (roll and
   rates 0).

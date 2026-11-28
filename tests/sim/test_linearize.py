@@ -1,8 +1,10 @@
 """`linearize`: the derivatives of the six rows at a trim (design 19.32).
 
-The tests run the GPU engine (the default) on the reference boat and on the MiniPOC (marker
-`gpu`). Flow columns: central differences of settled marches on copies of the settled state, at
-`h` and `2 h`. The roll and pitch columns: the weight and the buoyancy in closed form.
+The tests run the GPU engine (the default) on the reference boat, on the MiniPOC and on the
+propelled boat (the tripped tables and an open-water record; design 19.36) (marker `gpu`).
+Flow columns: central differences of settled marches on copies of the settled state, at `h`
+and `2 h`, with the junction, pod and propeller terms at each point. The roll and pitch
+columns: the weight and the buoyancy in closed form. A shaft column: the propeller term only.
 """
 
 import dataclasses
@@ -13,6 +15,7 @@ import pytest
 from trim_craft import Craft, Fault, Linear, Solved, boat_craft
 
 import hydrosandbox as hs
+from hydrosandbox.sim.propulsion import propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import TrimProblem, context_of, flow_state_of, settle
 
@@ -221,3 +224,105 @@ def test_a_fault_in_a_march_of_linearize(boat: Craft, boat_solved: Solved) -> No
     assert "a test line" in str(error.value)
     assert error.value.data["health"] == ["the engine had a fault: a test line"]
     assert error.value.data["column"] == "surge" and "column surge" in str(error.value)
+
+
+# The terms of design 19.36: the section drag, the junction and pod drag, the propeller
+
+
+SURGE_STEP_MS = 0.05  # the step of the captive difference of the surge row (the brief of Task 9)
+SURGE_BAND = 0.05  # 5 % (the brief of Task 9)
+SHAFT_STEP_REVPS = 0.5  # the step of a shaft command (a call of the plan `2026-11-27-force-balance`)
+
+
+def _head() -> tuple[hs.Handle, ...]:
+    f = hs.flight
+    return (f.surge, f.sway, f.heave, f.roll_rate, f.pitch_rate, f.yaw_rate, f.roll, f.pitch)
+
+
+def _thrust_wrench(craft: Craft, solved: Solved, nu: np.ndarray, revps: float) -> np.ndarray:
+    """The sum of the propeller wrenches (6,) at `nu` and the shaft speed `revps` of the motor,
+    the servo angles of the trim."""
+    motor = craft.vessel.parts.motor
+    speeds = {**solved.trim.speeds, motor.speed: revps}
+    density = context_of(solved.problem).density_kgm3
+    loads, _ = propeller_loads(craft.vessel, nu, dict(solved.trim.angles), speeds, density)
+    return sum((load.wrench_body for load in loads), np.zeros(6))
+
+
+def test_the_jacobian_has_a_shaft_column(propelled: Craft, propelled_linear: Linear) -> None:
+    """The propelled boat: the shaft command of its motor is the last column, after the servo
+    commands. More shaft speed gives more thrust."""
+    jac = propelled_linear.jac
+    motor = propelled.vessel.parts.motor
+    servos = [c for c in propelled.vessel.controls() if c != motor.command]
+    assert jac.columns == (*_head(), *servos, motor.command)
+    assert jac.matrix.shape == (6, len(jac.columns)) == jac.spread.shape
+    assert jac.of(hs.rows.force_x, motor.command) > 0.0
+    _report("propelled boat", propelled, propelled_linear)
+
+
+def test_no_shaft_column_with_no_record(boat: Craft, boat_linear: Linear) -> None:
+    """The boat of today (no open-water record): no shaft column; the motor command is not a
+    column."""
+    jac = boat_linear.jac
+    motor = boat.vessel.parts.motor
+    servos = [c for c in boat.vessel.controls() if c != motor.command]
+    assert jac.columns == (*_head(), *servos)
+    with pytest.raises(hs.UnknownKeys):
+        jac.of(hs.rows.force_x, motor.command)
+
+
+def test_the_surge_row_has_the_slope_of_the_drag_and_the_thrust(
+    propelled: Craft, propelled_solved: Solved, propelled_linear: Linear
+) -> None:
+    """`force_x` over the surge against a central difference of two captive results (a straight
+    wake; the lattice, the section drag and the junction drag) plus the propeller wrench, at
+    `u +- 0.05 m/s` with the other values of the trim: within 5 %. The wake part of this row is
+    small, so the straight wake is a good comparison."""
+    trim, sim = propelled_solved.trim, propelled.sim
+    totals = []
+    for sign in (1.0, -1.0):
+        nu = np.array(trim.nu, dtype=np.float64)
+        nu[0] += sign * SURGE_STEP_MS
+        case = hs.Captive({hs.flight.surge: nu[0], hs.flight.heave: nu[2]}, dict(trim.angles))
+        result = sim.captive(case)
+        n = trim.speeds[propelled.vessel.parts.motor.speed]
+        totals.append(
+            np.asarray(result.total_wrench_body) + _thrust_wrench(propelled, propelled_solved, nu, n)
+        )
+    captive = float((totals[0][0] - totals[1][0]) / (2.0 * SURGE_STEP_MS))
+    entry = propelled_linear.jac.of(hs.rows.force_x, hs.flight.surge)
+    spread = propelled_linear.jac.spread_of(hs.rows.force_x, hs.flight.surge)
+    print(
+        f"force_x over surge: linearize {entry:.6g} (spread {spread:.3g}), captive {captive:.6g} "
+        f"N s/m, difference {100.0 * (entry - captive) / captive:+.3f} %"
+    )
+    assert entry < 0.0
+    assert abs(entry - captive) <= SURGE_BAND * abs(captive)
+
+
+def test_the_shaft_column_is_the_slope_of_the_thrust(
+    propelled: Craft, propelled_solved: Solved, propelled_linear: Linear
+) -> None:
+    """The shaft column against the central difference of `propeller_loads` at `n +- 0.5` rev/s:
+    1e-6 relative. The propeller has the axis (1, 0, 0), so the column is that of a force along
+    x on the thrust line: `moment_y = z force_x`, `moment_z = -y force_x`, the other rows 0."""
+    trim, jac = propelled_solved.trim, propelled_linear.jac
+    motor, prop = propelled.vessel.parts.motor, propelled.vessel.parts.prop
+    n = trim.speeds[motor.speed]
+    by_hand = (
+        _thrust_wrench(propelled, propelled_solved, trim.nu, n + SHAFT_STEP_REVPS)
+        - _thrust_wrench(propelled, propelled_solved, trim.nu, n - SHAFT_STEP_REVPS)
+    ) / (2.0 * SHAFT_STEP_REVPS)
+    column = _column(jac, motor.command)
+    slope = jac.of(hs.rows.force_x, motor.command)
+    print(
+        f"shaft column at {n:.4f} rev/s: {np.array2string(column, precision=6)}; spread "
+        f"{np.array2string(jac.spread[:, jac.columns.index(motor.command)], precision=3)}"
+    )
+    assert slope == pytest.approx(by_hand[0], rel=1e-6)
+    assert np.max(np.abs(column - by_hand)) <= 1e-6 * abs(by_hand[0])
+    _, y, z = prop.position_m
+    line = np.array([slope, 0.0, 0.0, 0.0, z * slope, -y * slope])
+    assert np.max(np.abs(column - line)) <= 1e-9 * abs(slope)
+    assert jac.of(hs.rows.moment_y, motor.command) == pytest.approx(z * slope, abs=1e-9 * slope)

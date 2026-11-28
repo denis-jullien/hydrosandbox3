@@ -4,22 +4,31 @@ The rows are the wrench of the craft about the body origin in body axes (`hs.row
 columns are handles.
 
 - A flow column (a body velocity, a rate, a servo command): central differences of the wrench
-  of `settle`, on two copies of the settled state of the trim, at plus and minus the step. The
-  other values stay at the trim. The attitude stays at the trim too: the weight and the
-  buoyancy do not change with a velocity or a rate, so those columns have the flow wrench only.
+  of `settle` (the lattice and the section drag), on two copies of the settled state of the
+  trim, at plus and minus the step, plus the junction and pod drag (with the viscous record of
+  the config) and the propeller wrench (with an `OpenWater` record) at the same point
+  (`with_terms`; design 19.36, "Where the terms enter"). The other values stay at the trim.
+  The attitude stays at the trim too: the weight and the buoyancy do not change with a velocity
+  or a rate, so those columns have the flow wrench only.
+- A shaft column (the command of a shaft that drives a propeller with an `OpenWater` record,
+  design 19.36): the central difference of the propeller wrench over the shaft speed, at the
+  body velocities and the angles of the trim. The shaft speed does not change the flow, so this
+  column has no march; the shaft speed replaces its command (the speed at a steady state).
 - The roll and the pitch column: the weight and the buoyancy in closed form (`fossen2011`
   section 2.2.1 and section 4.1, Eq. 4.3 to 4.5). The derivative of `R^T (0, 0, 1)` is taken
-  by hand. Their spread is 0.
+  by hand. Their spread is 0. The junction, pod and propeller terms do not change with the
+  attitude at fixed body velocities, so these columns do not have them.
 - A command column is the derivative of the whole wrench: the flow part by the marches plus
   the derivative of the weight and the buoyancy over the command (the masses and the volumes of
   the parts on the frame of the servo move with it), by a central difference at the same step,
   with the attitude at the trim. A velocity or rate column has the flow part only.
-- Two steps, `h` and `2 h`. `matrix` is at `h`. `spread` is the matrix at `h` minus the matrix
-  at `2 h`. An entry whose spread is above 0.1 % of the largest entry of its row is in
-  `health`.
+- Two steps, `h` and `2 h`, also for the terms with no march. `matrix` is at `h`. `spread` is
+  the matrix at `h` minus the matrix at `2 h`. An entry whose spread is above 0.1 % of the
+  largest entry of its row is in `health`.
 - The steps: 0.1 deg for a command, `U tan(0.1 deg)` for a velocity, `U tan(0.1 deg) / span`
   for a rate. `U` is the speed of the trim, `span` is `largest_span_m`. The numbers have no
-  source (design 19.32).
+  source (design 19.32). The step of a shaft command is `SHAFT_STEP_REVPS` (0.5 rev/s, a call of
+  the plan `2026-11-27-force-balance`).
 - Each march is settled in the six rows (the rule of `settle`), also a march of a column that
   moves no solved row.
 - A steady rotation rate gives a curved wake. The derivative is that of the steady turn: a
@@ -38,7 +47,7 @@ from typing import TYPE_CHECKING, Any, Final
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Servo
+from hydrosandbox.definition.parts import Servo, Shaft
 from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Quantity, Signal
@@ -51,12 +60,15 @@ from hydrosandbox.sim.statics import (
 )
 from hydrosandbox.sim.trim import (
     ROW_ORDER,
+    SHAFT_STEP_REVPS,
     STEP_DEG,
     Trim,
+    TrimProblem,
     context_of,
     flow_state_of,
     problem_of,
     settle,
+    with_terms,
 )
 
 if TYPE_CHECKING:
@@ -95,10 +107,12 @@ class Jacobian:
 
     - `rows`: the six rows (`hs.rows`). `columns`: `flight.surge`, `sway`, `heave`, `roll_rate`,
       `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each servo command of the vessel in the
-      order of `vessel.controls()` (a shaft command has no column).
+      order of `vessel.controls()`, then the command of each shaft that drives a propeller with
+      an `OpenWater` record, in the same order (design 19.36). Another shaft has no column.
     - `matrix` (6, n): the derivative at the step `h`, in N or N m for each unit of the column
-      (a velocity or rate column: flow part by central differences; a command column: flow
-      part plus statics part; the roll and pitch columns: closed form).
+      (a velocity or rate column: flow part by central differences, with the junction, pod and
+      propeller terms; a servo command column: that flow part plus statics part; a shaft
+      column: the propeller term only; the roll and pitch columns: closed form).
     - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. It is 0 in the roll and
       pitch columns.
     - `health`: the lines of the engine, the entries whose spread is above 0.1 % of the largest
@@ -182,13 +196,26 @@ def _statics(trim: Trim, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
 
 
 def _commands(vessel: Vessel[Any]) -> list[Servo]:
-    """The servos of `vessel` in the order of `vessel.controls()`. A shaft has no column."""
+    """The servos of `vessel` in the order of `vessel.controls()`."""
     servos = {
         part.command: part
         for part in (vessel.part(name) for name in vessel.part_names())
         if isinstance(part, Servo)
     }
     return [servos[command] for command in vessel.controls() if command in servos]
+
+
+def _shafts(problem: TrimProblem) -> list[Shaft]:
+    """The shafts that drive a propeller with an `OpenWater` record (`shaft_unknowns`, tied or
+    not), in the order of `vessel.controls()`. Another shaft has no column."""
+    vessel = context_of(problem).vessel
+    driven = set(problem.shaft_unknowns)
+    shafts = {
+        part.command: part
+        for part in (vessel.part(name) for name in vessel.part_names())
+        if isinstance(part, Shaft) and part.command in driven
+    }
+    return [shafts[command] for command in vessel.controls() if command in shafts]
 
 
 def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
@@ -201,6 +228,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
     context = context_of(problem)
     engine = context.engine
     servos = _commands(context.vessel)
+    shafts = _shafts(problem)
     angle_step = math.radians(STEP_DEG)
     steps = velocity_steps(trim.nu, context.span_m)
     # (the column, the index of its place in `nu` or None, the step h)
@@ -208,7 +236,12 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
         (column, place, float(steps[place])) for place, column in enumerate(VELOCITIES)
     ]
     flow += [(servo.command, None, angle_step) for servo in servos]
-    columns = (*VELOCITIES, *ATTITUDES, *(servo.command for servo in servos))
+    columns = (
+        *VELOCITIES,
+        *ATTITUDES,
+        *(servo.command for servo in servos),
+        *(shaft.command for shaft in shafts),
+    )
     matrices = [np.zeros((6, len(columns))), np.zeros((6, len(columns)))]
     count = 0
     engine_lines: list[str] = []
@@ -234,10 +267,24 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
                     ) from None
                 count += settled.steps
                 engine_lines.extend(settled.health)
-                wrench.append(settled.wrench)
+                wrench.append(with_terms(problem, settled.wrench, nu, angles, trim.speeds))
             matrices[which][:, j] = (wrench[0] - wrench[1]) / (2.0 * size)
             if held:
                 matrices[which][:, j] += (held[0] - held[1]) / (2.0 * size)
+    for shaft in shafts:
+        j = columns.index(shaft.command)
+        for which, size in enumerate((SHAFT_STEP_REVPS, 2.0 * SHAFT_STEP_REVPS)):
+            ends = [
+                with_terms(
+                    problem,
+                    np.zeros(6),
+                    trim.nu,
+                    trim.angles,
+                    {**trim.speeds, shaft.speed: trim.speeds[shaft.speed] + sign * size},
+                )
+                for sign in (1.0, -1.0)
+            ]
+            matrices[which][:, j] = (ends[0] - ends[1]) / (2.0 * size)
     closed = _statics_columns(trim)
     for matrix in matrices:
         matrix[:, 6:8] = closed
