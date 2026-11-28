@@ -10,6 +10,7 @@ that imports `ruamel.yaml`, and it imports it inside its functions.
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -60,8 +61,9 @@ def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]:
     that is not a map raise `InvalidCraft`. An anchor and a merge key work inside the file.
     """
     from ruamel.yaml import YAML
-    from ruamel.yaml.comments import CommentedMap, CommentedSeq
+    from ruamel.yaml.comments import CommentedMap, CommentedSeq, TaggedScalar
     from ruamel.yaml.error import YAMLError
+    from ruamel.yaml.scalarbool import ScalarBoolean
 
     file = Path(path)
     name = str(file)
@@ -83,7 +85,19 @@ def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]:
 
     origins: dict[KeyPath, Origin] = {}
 
+    def refuse_tag(node: Any, path: KeyPath, near: Origin) -> None:
+        """The format has no tags. A tag of the YAML core (`!!str`, `!!map`...) may stay."""
+        tag = getattr(node, "tag", None)
+        value = getattr(tag, "value", None)
+        if value is not None and not value.startswith("tag:yaml.org,2002:"):
+            raise _error("TagNotAllowed", f"the tag {value} is not allowed: the format has no "
+                         "tags. Delete the tag.", near.file, near.line, near.column, path)
+
     def convert(node: Any, path: KeyPath, near: Origin) -> Any:
+        if isinstance(node, CommentedMap | CommentedSeq | TaggedScalar):
+            refuse_tag(node, path, near)
+        if isinstance(node, TaggedScalar):
+            return _tagged(node, path, near)
         if isinstance(node, CommentedMap):
             result: dict[str, Any] = {}
             for key in node:
@@ -105,6 +119,8 @@ def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]:
             return items
         if node is None or isinstance(node, bool):
             return node
+        if isinstance(node, ScalarBoolean):  # a boolean with an anchor: an `int` subclass
+            return bool(node)
         if isinstance(node, int):
             return int(node)
         if isinstance(node, float):
@@ -115,6 +131,25 @@ def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]:
     return convert(loaded, (), top), origins
 
 
+def _tagged(node: Any, path: KeyPath, near: Origin) -> bool | int | float | str:
+    """The value of a scalar with a tag of the YAML core: `!!str 5` is the text `5`."""
+    kind = node.tag.value.rpartition(":")[2]
+    text = str(node.value)
+    try:
+        if kind == "int":
+            return int(text)
+        if kind == "float":
+            return float(text)
+        if kind == "bool" and text.lower() in ("true", "false"):
+            return text.lower() == "true"
+    except ValueError:
+        pass
+    if kind != "str":
+        raise _error("TagNotAllowed", f"the tag !!{kind} does not fit the value {text!r}. "
+                     "Delete the tag.", near.file, near.line, near.column, path)
+    return text
+
+
 @dataclass(frozen=True)
 class Table:
     """A CSV table. Each cell is text, `""` when empty. `rows` are in the order of the file."""
@@ -122,9 +157,9 @@ class Table:
     path: Path
     columns: tuple[str, ...]
     rows: tuple[dict[str, str], ...]
-    lines: tuple[int, ...] = ()
-    """The line of the file where each row starts. The header is on line 1."""
-    starts: tuple[tuple[int, ...], ...] = ()
+    lines: tuple[int, ...]
+    """The line of the file of each row. The header is on line 1."""
+    starts: tuple[tuple[int, ...], ...]
     """For each row, the column (from 1) where each cell starts, on the line of the row."""
 
     def origin(self, row: int, column: str) -> Origin:
@@ -151,8 +186,9 @@ def read_table(path: str | Path) -> Table:
     """Read a CSV table. The first line has the names of the columns.
 
     The file may have a BOM, `\\r\\n` line ends and quoted cells (a spreadsheet makes them). Rows of
-    empty cells at the end are dropped. A row is never moved. An empty file, an empty or repeated
-    name of a column, and a row with more or fewer cells than the header raise `InvalidCraft`.
+    empty cells at the end are dropped. A row is never moved. A cell with a line break is refused.
+    An empty file, an empty or repeated name of a column, and a row with more or fewer cells than
+    the header raise `InvalidCraft`.
     """
     import io
 
@@ -160,13 +196,18 @@ def read_table(path: str | Path) -> Table:
     name = str(file)
     text = _read_text(file, name)
     reader = csv.reader(io.StringIO(text, newline=""))
-    raw_lines = text.splitlines()
+    # Only `\r\n`, `\n` and `\r` end a line: the reader splits on the same three.
+    raw_lines = re.split(r"\r\n|\n|\r", text)
     rows: list[tuple[int, list[str], list[int]]] = []
     previous = 0
     for record in reader:
         first = previous + 1
+        if reader.line_num != first:
+            where = "the header" if not rows else f"row {len(rows)}"
+            raise _error("LineBreakInCell", f"a cell of {where} has a line break. A cell must "
+                         "be on one line: delete the break.", name, first, 1)
         previous = reader.line_num
-        starts = _cell_starts(raw_lines[first - 1]) if first <= len(raw_lines) else [1]
+        starts = _cell_starts(raw_lines[first - 1])
         rows.append((first, record, starts))
     if not rows:
         raise _error("EmptyTable", "the table is empty. Its first line must have the names of "

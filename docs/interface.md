@@ -302,7 +302,7 @@ the source.
 - `KeyPath`: GenericAlias, `tuple[str | int, ...]`
 - `class Origin(file: str, line: int, column: int)`
   - `def text(self) -> str`
-- `class Table(path: Path, columns: tuple[str, ...], rows: tuple[dict[str, str], ...], lines: tuple[int, ...] = (), starts: tuple[tuple[int, ...], ...] = ())`
+- `class Table(path: Path, columns: tuple[str, ...], rows: tuple[dict[str, str], ...], lines: tuple[int, ...], starts: tuple[tuple[int, ...], ...])`
   - `def origin(self, row: int, column: str) -> Origin`
 - `def read_table(path: str | Path) -> Table`
 - `def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]`

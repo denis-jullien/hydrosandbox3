@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from hydrosandbox.craft.files import Origin, read_table, read_yaml
+from hydrosandbox.craft.files import Origin, Table, read_table, read_yaml
 from hydrosandbox.errors import InvalidCraft
 
 DATA = Path(__file__).parent / "data"
@@ -142,3 +142,61 @@ def test_import_hydrosandbox_does_not_import_ruamel():
     code = ("import sys, hydrosandbox, hydrosandbox.craft\n"
             "assert 'ruamel' not in sys.modules, 'ruamel imported'\n")
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_an_anchored_or_aliased_boolean_stays_a_bool(tmp_path):
+    f = tmp_path / "a.yaml"
+    f.write_text("a: &x true\nb: *x\nc: &y false\nd: *y\n")
+    data, _ = read_yaml(f)
+    assert [type(data[k]) for k in "abcd"] == [bool] * 4
+    assert [data[k] for k in "abcd"] == [True, True, False, False]
+
+
+def test_a_key_from_a_merge_key_has_the_origin_of_the_map_that_merges(tmp_path):
+    f = tmp_path / "a.yaml"
+    f.write_text("base: &base\n  chord_m: 0.1\nwing:\n  <<: *base\n  span_m: 2.0\n")
+    _, origins = read_yaml(f)
+    assert origins[("wing", "span_m")] == Origin(str(f), 5, 3)
+    assert origins[("wing", "chord_m")] == Origin(str(f), 3, 1)
+
+
+def test_a_custom_tag_is_refused_and_a_core_tag_is_read(tmp_path):
+    f = tmp_path / "a.yaml"
+    f.write_text("a: 1\nb: !foo 3\n")
+    with pytest.raises(InvalidCraft) as caught:
+        read_yaml(f)
+    assert f"{f}:2:" in caught.value.message
+    assert "!foo" in caught.value.message
+    g = tmp_path / "g.yaml"
+    g.write_text("a: !foo {k: 1}\n")
+    with pytest.raises(InvalidCraft, match=":1:"):
+        read_yaml(g)
+    ok = tmp_path / "ok.yaml"
+    ok.write_text("a: !!str 5\nb: !!float 2\n")
+    data, _ = read_yaml(ok)
+    assert data == {"a": "5", "b": 2.0}
+    assert type(data["b"]) is float
+
+
+def test_a_cell_with_a_line_break_is_refused_with_its_row(tmp_path):
+    f = tmp_path / "t.csv"
+    f.write_text('a,b\n1,2\n"x\ny",z\n')
+    with pytest.raises(InvalidCraft) as caught:
+        read_table(f)
+    assert f"{f}:3:" in caught.value.message
+    assert "row 2" in caught.value.message
+    assert "one line" in caught.value.message
+
+
+def test_a_cell_with_a_form_feed_keeps_the_origins_of_the_cells_after_it(tmp_path):
+    f = tmp_path / "t.csv"
+    f.write_text("a,b\nx\x0cy,z\nk,m\n")
+    table = read_table(f)
+    assert table.rows[0] == {"a": "x\x0cy", "b": "z"}
+    assert table.origin(1, "b") == Origin(str(f), 2, 5)
+    assert table.origin(2, "a") == Origin(str(f), 3, 1)
+
+
+def test_a_table_cannot_be_made_with_no_origins(tmp_path):
+    with pytest.raises(TypeError):
+        Table(tmp_path / "t.csv", ("a",), ({"a": "1"},))  # type: ignore[call-arg]  # pyright: ignore
