@@ -12,6 +12,22 @@ Commands:
 - `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the
   ParaView files (and with `--pictures` the PNG files) and print the list of files. When a gate
   fails, print the report and write no file.
+
+A craft of files (`hydrosandbox.craft`): `describe`, `check` and `mesh` also take a top file, a
+path that ends with `.yaml` or `.yml` (a folder is a project folder).
+
+- `hs check <top>`: load the craft and write its build folder (`Craft.write`). With a `mesh` key,
+  make the mesh and run the gates (exit 1 when a gate fails); with none, say so. Also list the
+  source files that changed since the last build and count the overridden values.
+- `hs describe <top> [--merged | --overrides]`: the description of the vessel of the craft; the
+  merged description with the origin of each value; the overridden values with both sides.
+- `hs mesh <top> --out <dir>`: as for a folder. The craft needs a `mesh` key.
+- `hs stations <top> <part> --count N --spacing uniform|cosine|shape [--elements a,b]`: write the
+  first table of a part from a `.foil` source. It never replaces a file.
+- `hs schema [--piece]`: the JSON Schema of a top file (of a piece).
+
+An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
+`<file>:<line>: <message>`.
 - `hs project types <folder>`: print the module of the typed parts class.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count.
@@ -39,11 +55,17 @@ from pathlib import Path
 from typing import Any, NoReturn, cast
 
 from hydrosandbox.cad.session import AxesMap, open_step
+from hydrosandbox.craft.build import Craft, load
+from hydrosandbox.craft.keys import json_schema, piece_schema
+from hydrosandbox.craft.output import first_table, merged, merged_yaml, overrides
+from hydrosandbox.craft.sources import SPACINGS
 from hydrosandbox.definition.reference import reference_boat
+from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.describe import describe
-from hydrosandbox.errors import GateFailed, HsError, InvalidDefinition
+from hydrosandbox.errors import GateFailed, HsError, InvalidCraft, InvalidDefinition
 from hydrosandbox.export.paraview import paraview
 from hydrosandbox.export.pictures import pictures
+from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.mesh import mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.project.document import from_document, to_document
@@ -62,6 +84,10 @@ command, not the line of the launcher script of one machine."""
 
 SUCCESS, GATE_FAILED, ERROR = 0, 1, 2
 """The exit codes."""
+NO_MESH_NOTE = "no mesh key: the mesh gates did not run"
+"""The note of `hs check` for a craft with no `mesh` key."""
+TOP_SUFFIXES = (".yaml", ".yml")
+"""A path with one of these suffixes is a top file of a craft; another path is a folder."""
 
 _VALUE_OPTIONS = ("--axes", "--origin")
 """Options whose value can start with "-" ("-x,+y,-z"): `main` joins them to their value
@@ -145,6 +171,11 @@ def _parser() -> argparse.ArgumentParser:
 
     show = commands.add_parser("describe", parents=[common], help="describe the project")
     show.add_argument("folder", type=Path)
+    views = show.add_mutually_exclusive_group()
+    views.add_argument("--merged", action="store_true",
+                       help="a top file: the merged description with the origin of each value")
+    views.add_argument("--overrides", action="store_true",
+                       help="a top file: the overridden values with both sides")
     show.set_defaults(run=_describe)
 
     check = commands.add_parser("check", parents=[common], help="run the mesh gates")
@@ -156,6 +187,20 @@ def _parser() -> argparse.ArgumentParser:
     make.add_argument("--out", type=Path, required=True, help="folder for the files")
     make.add_argument("--pictures", action="store_true", help="also write the PNG files")
     make.set_defaults(run=_mesh)
+
+    stations = commands.add_parser(
+        "stations", parents=[common], help="write the first table of a part from a .foil source"
+    )
+    stations.add_argument("top", type=Path)
+    stations.add_argument("part")
+    stations.add_argument("--count", type=int, required=True, help="stations on each element")
+    stations.add_argument("--spacing", choices=SPACINGS, required=True)
+    stations.add_argument("--elements", help="the elements in the order of the span, as a,b")
+    stations.set_defaults(run=_stations)
+
+    schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")
+    schema.add_argument("--piece", action="store_true", help="the schema of a piece")
+    schema.set_defaults(run=_schema)
 
     project = commands.add_parser("project", parents=[common], help="project tools")
     tools = project.add_subparsers(dest="tool", required=True, metavar="tool")
@@ -230,9 +275,34 @@ def _sited[T](obj: T) -> T:
     return cast(T, from_document(cast(dict[str, Any], site(to_document(obj)))))
 
 
+def _is_top(path: Path) -> bool:
+    return path.suffix.lower() in TOP_SUFFIXES
+
+
 def _describe(args: argparse.Namespace) -> int:
-    project = Project.load(args.folder)
-    description = describe(project.vessel, project.plan, project.import_report)
+    if not _is_top(args.folder):
+        if args.merged or args.overrides:
+            raise InvalidDefinition(
+                f"{args.folder}: --merged and --overrides take a top file (a .yaml file), not "
+                "a project folder", data={"folder": str(args.folder)})
+        project = Project.load(args.folder)
+        description = describe(project.vessel, project.plan, project.import_report)
+    else:
+        craft = load(args.folder)
+        if args.merged:
+            if args.json:
+                _emit(merged(craft))
+            else:
+                print(merged_yaml(craft), end="")
+            return SUCCESS
+        if args.overrides:
+            listed = overrides(craft)
+            if args.json:
+                _emit({"overrides": listed})
+            else:
+                print("\n".join(_override_lines(listed)) or "no value is overridden")
+            return SUCCESS
+        description = describe(craft.vessel, craft.plan, craft.import_report)
     if args.json:
         _emit(description.document())
     else:
@@ -240,7 +310,20 @@ def _describe(args: argparse.Namespace) -> int:
     return SUCCESS
 
 
+def _override_lines(listed: list[dict[str, Any]]) -> list[str]:
+    lines: list[str] = []
+    for item in listed:
+        where = f"piece {item['piece']}: " if item["piece"] is not None else ""
+        winner = item["winner"]
+        value = "removed" if item["removed"] else json.dumps(winner["value"])
+        lines.append(f"{where}{item['path']} = {value} at {winner['at']}")
+        lines += [f"  replaces {loser}" for loser in item["losers"]]
+    return lines
+
+
 def _check(args: argparse.Namespace) -> int:
+    if _is_top(args.folder):
+        return _check_craft(args)
     project = Project.load(args.folder)
     report = mesh_unchecked(
         project.vessel, project.plan, import_report=project.import_report
@@ -254,9 +337,38 @@ def _check(args: argparse.Namespace) -> int:
     return SUCCESS if report.passed else GATE_FAILED
 
 
+def _check_craft(args: argparse.Namespace) -> int:
+    """`hs check <top>`: the changed sources are read before the build folder is written."""
+    craft = load(args.folder)
+    changed = craft.changed_sources()
+    count = len(overrides(craft))
+    build = craft.write()
+    report = None
+    if craft.plan is not None:
+        report = mesh_unchecked(craft.vessel, craft.plan, import_report=craft.import_report).report
+    if args.json:
+        _emit({"vessel": {"name": craft.vessel.name, "id": craft.vessel.id},
+               "gates": None if report is None else report.document(),
+               "note": NO_MESH_NOTE if report is None else None,
+               "changed_sources": list(changed), "overrides": count, "build": str(build)})
+    else:
+        print(f"vessel {craft.vessel.name} ({craft.vessel.id}), build folder {build}")
+        print(f"changed sources: {', '.join(changed)}" if changed else
+              "no source file changed since the last build")
+        if count:
+            print(f"{count} overridden value(s): hs describe {args.folder} --overrides")
+        if report is None:
+            print(NO_MESH_NOTE)
+        else:
+            print(report.table())
+            failed = len(report.failed())
+            print("all gates passed" if report.passed else f"{failed} gate result(s) failed")
+    return SUCCESS if report is None or report.passed else GATE_FAILED
+
+
 def _mesh(args: argparse.Namespace) -> int:
-    project = Project.load(args.folder)
-    made = mesh_unchecked(project.vessel, project.plan, import_report=project.import_report)
+    vessel, plan, import_report = _mesh_input(args.folder)
+    made = mesh_unchecked(vessel, plan, import_report=import_report)
     report = made.report
     if not report.passed:
         error = GateFailed(
@@ -276,6 +388,36 @@ def _mesh(args: argparse.Namespace) -> int:
         _emit({"files": [str(path) for path in files], "made_by": made.made_by})
     else:
         print("\n".join(str(path) for path in files))
+    return SUCCESS
+
+
+def _mesh_input(path: Path) -> tuple[Vessel[Any], MeshPlan, ImportReport | None]:
+    """The vessel, the plan and the import report of a project folder or of a top file."""
+    if not _is_top(path):
+        project = Project.load(path)
+        return project.vessel, project.plan, project.import_report
+    craft: Craft = load(path)
+    if craft.plan is None:
+        raise InvalidDefinition(
+            f"{path}: the craft has no `mesh` key, so it has no mesh plan. Add it to the top "
+            "file, as `mesh: {dt_s: 0.005, reference_speed_ms: 6.0, speed_range_ms: [4.0, "
+            "10.0]}`.", data={"file": str(path)})
+    return craft.vessel, craft.plan, craft.import_report
+
+
+def _stations(args: argparse.Namespace) -> int:
+    elements = None if args.elements is None else [
+        name.strip() for name in str(args.elements).split(",") if name.strip()]
+    file, rows = first_table(args.top, args.part, args.count, args.spacing, elements)
+    if args.json:
+        _emit({"file": str(file), "rows": rows})
+    else:
+        print(file)
+    return SUCCESS
+
+
+def _schema(args: argparse.Namespace) -> int:
+    _emit(piece_schema() if args.piece else json_schema())
     return SUCCESS
 
 
@@ -345,6 +487,10 @@ def _line(kind: str, message: str) -> str:
 def _fail(document: dict[str, Any], *, as_json: bool, code: int = ERROR) -> int:
     if as_json:
         _emit({"error": document})
+    elif document["kind"] == InvalidCraft.__name__:
+        for item in document["data"]["errors"]:
+            message = " ".join(part.strip() for part in item["message"].splitlines())
+            print(f"{item['file']}:{item['line']}: {message}", file=sys.stderr)
     else:
         print(_line(document["kind"], document["message"]), file=sys.stderr)
     return code

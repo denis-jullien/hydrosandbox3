@@ -1,12 +1,16 @@
 # tests/test_cli.py
 import json
 import os
+import shutil
 from pathlib import Path
 
 import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.cli import main
+from hydrosandbox.craft.keys import json_schema, piece_schema
+from hydrosandbox.craft.sources import first_rows
+from hydrosandbox.importers.gomboc import read_foil
 
 
 def run(capsys, *args):
@@ -316,3 +320,213 @@ def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine
     code, out, _ = run_all(capsys, "--json", "cad", "solids", "part.step", "--unit", "m")
     error = json.loads(out)["error"]
     assert code == 2 and error["data"]["site"] == "hs cad solids" and "/home/" not in out
+
+
+# A craft of files: a top file in place of a project folder (design 13)
+
+REFERENCE = ROOT / "vessels" / "reference"
+TWIN = ROOT / "tests" / "craft" / "data" / "twin"
+AFT = ROOT / "vessels" / "minipoc" / "assets" / "aft_251017_v5_5cm.foil"
+HEAD = "header:\n  format: 1\n"
+BODY = "body:\n  mass_kg: 70\n  cg_m: [0.0, 0.0, 0.0]\n  gyration_m: [0.5, 0.7, 0.7]\n"
+
+
+def _copy(source, tmp_path):
+    folder = tmp_path / source.name
+    shutil.copytree(source, folder)
+    return folder
+
+
+def test_check_of_the_reference_top_file(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    code, out, err = run_all(capsys, "--json", "check", str(top))
+    doc = json.loads(out)
+    assert code == 0 and err == ""
+    assert doc["vessel"] == {"name": "reference", "id": hs.reference_boat().id}
+    assert doc["gates"]["passed"] is True and doc["note"] is None
+    assert doc["changed_sources"] == [] and doc["overrides"] == 0
+    assert doc["build"] == str(top.parent / "build" / "reference")
+    assert hs.Project.load(top.parent / "build" / "reference").vessel.id == hs.reference_boat().id
+    code, out, err = run_all(capsys, "check", str(top))
+    assert code == 0 and err == "" and "all gates passed" in out and "reference" in out
+
+
+def test_check_of_a_top_file_with_no_mesh_key_and_a_failed_gate(tmp_path, capsys):
+    folder = _copy(TWIN, tmp_path)
+    code, out, err = run_all(capsys, "--json", "check", str(folder / "twin_narrow.yaml"))
+    doc = json.loads(out)
+    assert code == 0 and err == "" and doc["gates"] is None
+    assert doc["note"] == "no mesh key: the mesh gates did not run"
+    assert doc["overrides"] == 1  # values.beam_m
+    code, out, _ = run_all(capsys, "check", str(folder / "twin.yaml"))
+    assert code == 0 and "no mesh key: the mesh gates did not run" in out
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    top.write_text(top.read_text().replace("dt_s: 0.005", "dt_s: 0.02"))
+    code, out, _ = run_all(capsys, "--json", "check", str(top))
+    assert code == 1 and json.loads(out)["gates"]["passed"] is False
+
+
+def test_check_reports_all_text_errors_as_json(tmp_path, capsys):
+    top = tmp_path / "craft.yaml"
+    top.write_text(HEAD + BODY.replace("mass_kg", "mass_kgg") + "shafts:\n  motor: "
+                   "{time_constant_s: 0.1, limits_revps: [0, 100], speed: 3}\n")
+    code, out, err = run_all(capsys, "--json", "check", str(top))
+    error = json.loads(out)["error"]
+    assert code == 2 and err == "" and error["kind"] == "InvalidCraft"
+    found = [(e["kind"], e["file"], e["line"]) for e in error["data"]["errors"]]
+    assert found == [("UnknownKey", str(top), 4), ("UnknownKey", str(top), 8)]
+    code, out, err = run_all(capsys, "check", str(top))
+    lines = err.splitlines()
+    assert code == 2 and out == "" and len(lines) == 2
+    assert lines[0].startswith(f"{top}:4: body.mass_kgg: ") and lines[1].startswith(f"{top}:8: ")
+    assert not (tmp_path / "build").exists()
+
+
+def test_describe_of_a_top_file(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    craft = hs.craft.load(top)
+    code, out, _ = run_all(capsys, "--json", "describe", str(top))
+    assert code == 0 and json.loads(out) == json.loads(json.dumps(
+        hs.describe(craft.vessel, craft.plan, craft.import_report).document()))
+    code, out, _ = run_all(capsys, "describe", str(top))
+    assert code == 0 and out == hs.describe(craft.vessel, craft.plan).text() + "\n"
+    assert not (top.parent / "build").exists()
+    code, _, err = run_all(capsys, "describe", str(top.parent), "--merged")
+    assert code == 2 and "take a top file" in err
+
+
+def test_describe_merged(tmp_path, capsys):
+    folder = _copy(TWIN, tmp_path)
+    top = folder / "twin_narrow.yaml"
+    code, out, _ = run_all(capsys, "describe", str(top), "--merged")
+    assert code == 0 and "    beam_m: 1.0  # twin_narrow.yaml:7" in out.splitlines()
+    assert out == (hs.craft.load(top).write() / "merged.yaml").read_text()
+    code, out, _ = run_all(capsys, "--json", "describe", str(top), "--merged")
+    doc = json.loads(out)
+    assert code == 0 and doc["merged"]["craft"]["values"]["beam_m"] == 1.0
+    assert doc["origins"]["craft"]["values.beam_m"] == "twin_narrow.yaml:7"
+    assert list(doc["merged"]["pieces"]) == ["aft"]
+
+
+def test_describe_overrides_lists_both_sides(tmp_path, capsys):
+    folder = _copy(TWIN, tmp_path)
+    top = folder / "twin_narrow.yaml"
+    code, out, _ = run_all(capsys, "--json", "describe", str(top), "--overrides")
+    assert code == 0 and json.loads(out) == {"overrides": [
+        {"path": "values.beam_m", "piece": None, "removed": False,
+         "winner": {"at": "twin_narrow.yaml:7", "value": 1.0}, "losers": ["twin.yaml:7"]}]}
+    code, out, _ = run_all(capsys, "describe", str(top), "--overrides")
+    assert code == 0 and out.splitlines() == [
+        "values.beam_m = 1.0 at twin_narrow.yaml:7", "  replaces twin.yaml:7"]
+    code, out, _ = run_all(capsys, "describe", str(folder / "twin.yaml"), "--overrides")
+    assert code == 0 and out == "no value is overridden\n"
+    code, _, err = run_all(capsys, "describe", str(top), "--merged", "--overrides")
+    assert code == 2 and "not allowed with" in err
+
+
+STATIONS_CRAFT = (HEAD + BODY + f"sources:\n  aft: {{file: {AFT}}}\n"
+                  "parts:\n  elevator:\n    kind: foil\n    from: {source: aft}\n"
+                  "    stations: elevator.stations.csv\n")
+
+
+def _rows(path):
+    lines = path.read_text().splitlines()
+    assert lines[0] == "element,t"
+    return [(name, float(t)) for name, t in (line.split(",") for line in lines[1:])]
+
+
+def test_stations_writes_a_table_and_refuses_to_replace_one(tmp_path, capsys):
+    top = tmp_path / "craft.yaml"
+    top.write_text(STATIONS_CRAFT)
+    table = tmp_path / "elevator.stations.csv"
+    code, out, _ = run_all(capsys, "--json", "check", str(top))  # the loader names the command
+    (entry,) = json.loads(out)["error"]["data"]["errors"]
+    assert code == 2 and (entry["kind"], entry["line"]) == ("TableNotFound", 13)
+    assert "hs stations <top file> elevator --count 7 --spacing cosine" in entry["message"]
+    code, out, err = run_all(capsys, "stations", str(top), "elevator", "--count", "4",
+                             "--spacing", "cosine", "--elements", "AftElevatorPort,AftElevatorStbd")
+    assert code == 0 and err == "" and out == f"{table}\n"
+    expected = first_rows(read_foil(AFT), ["AftElevatorPort", "AftElevatorStbd"], 4, "cosine")
+    rows = _rows(table)
+    assert [name for name, _ in rows] == [name for name, _ in expected]
+    assert all(abs(t - u) < 1e-6 for (_, t), (_, u) in zip(rows, expected, strict=True))
+    vessel = hs.craft.load(top).vessel  # the craft loads with the table
+    assert len(vessel.parts.elevator.sections) == len(expected)
+    before = table.read_text()
+    code, out, err = run_all(capsys, "--json", "stations", str(top), "elevator", "--count", "7",
+                             "--spacing", "uniform", "--elements", "AftElevatorStbd")
+    error = json.loads(out)["error"]
+    assert code == 2 and error["kind"] == "InvalidCraft" and "does not replace" in error["message"]
+    assert error["data"]["errors"][0]["line"] == 13 and table.read_text() == before
+
+
+def test_stations_takes_the_one_element_of_a_file_or_lists_the_elements(tmp_path, capsys):
+    top = tmp_path / "craft.yaml"
+    top.write_text(STATIONS_CRAFT)
+    code, _, err = run_all(capsys, "stations", str(top), "elevator", "--count", "3",
+                           "--spacing", "uniform")
+    assert code == 2 and "AftStrut, AftElevatorStbd, AftElevatorPort" in err
+    assert "--elements" in err and not (tmp_path / "elevator.stations.csv").exists()
+    document = json.loads(AFT.read_text())
+    document["Elements"] = [e for e in document["Elements"] if e["Name"] == "AftElevatorStbd"]
+    document["iBearingElement"] = 0
+    (tmp_path / "one.foil").write_text(json.dumps(document))
+    top.write_text(STATIONS_CRAFT.replace(str(AFT), "one.foil"))
+    code, out, _ = run_all(capsys, "--json", "stations", str(top), "elevator", "--count", "3",
+                           "--spacing", "uniform")
+    table = tmp_path / "elevator.stations.csv"
+    assert code == 0 and json.loads(out) == {"file": str(table), "rows": 3}
+    assert _rows(table) == [("AftElevatorStbd", 0.0), ("AftElevatorStbd", 0.5),
+                            ("AftElevatorStbd", 1.0)]
+
+
+def test_stations_refuses_a_part_with_no_source_and_a_step_part(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    code, _, err = run_all(capsys, "stations", str(top), "rudder", "--count", "3",
+                           "--spacing", "uniform")
+    assert code == 2 and "rudder" in err and "from" in err
+    code, _, err = run_all(capsys, "stations", str(top), "ruder", "--count", "3",
+                           "--spacing", "uniform")
+    assert code == 2 and "rudder" in err
+    craft = tmp_path / "step.yaml"
+    craft.write_text(HEAD + BODY + "sources:\n  cad: {file: wing.step, unit: mm}\nparts:\n"
+                     "  wing:\n    kind: foil\n    from: {source: cad, solid: {volume_m3: 1}}\n"
+                     "    stations: wing.stations.csv\n")
+    code, _, err = run_all(capsys, "stations", str(craft), "wing", "--count", "3",
+                           "--spacing", "uniform")
+    assert code == 2 and "station_m" in err and "hs cad solids" in err
+    assert not (tmp_path / "wing.stations.csv").exists()
+
+
+def test_stations_of_a_part_of_a_mirrored_piece_writes_the_table_of_the_piece(tmp_path, capsys):
+    (tmp_path / "piece.yaml").write_text(HEAD + f"sources:\n  aft: {{file: {AFT}}}\n"
+                                         "parts:\n  elevator:\n    kind: foil\n"
+                                         "    from: {source: aft}\n"
+                                         "    stations: tables/elevator.csv\n")
+    (tmp_path / "tables").mkdir()
+    top = tmp_path / "craft.yaml"
+    top.write_text(HEAD + BODY + "use:\n  aft:\n    file: piece.yaml\n    at_m: [0, 1, 0]\n"
+                   "    mirror: true\n")
+    code, out, _ = run_all(capsys, "stations", str(top), "elevator_port", "--count", "3",
+                           "--spacing", "uniform", "--elements", "AftElevatorStbd")
+    assert code == 0 and out == f"{tmp_path / 'tables' / 'elevator.csv'}\n"
+
+
+def test_schema_is_valid_json(capsys):
+    code, out, _ = run_all(capsys, "schema")
+    assert code == 0 and json.loads(out) == json_schema()
+    code, out, _ = run_all(capsys, "--json", "schema", "--piece")
+    assert code == 0 and json.loads(out) == piece_schema()
+    assert "use" in json.loads(run_all(capsys, "schema")[1])["properties"]
+    assert "use" not in json.loads(out)["properties"]
+
+
+def test_mesh_of_a_top_file_writes_the_paraview_files(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    code, out, _ = run_all(capsys, "--json", "mesh", str(top), "--out", str(tmp_path / "vtk"))
+    assert code == 0 and (tmp_path / "vtk" / "lattice_front_foil.vtp").exists()
+    assert str(tmp_path / "vtk" / "lattice_front_foil.vtp") in json.loads(out)["files"]
+    twin = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, _, err = run_all(capsys, "mesh", str(twin), "--out", str(tmp_path / "none"))
+    assert code == 2 and "mesh:" in err and "dt_s" in err and "reference_speed_ms" in err
+    assert "speed_range_ms" in err and not (tmp_path / "none").exists()

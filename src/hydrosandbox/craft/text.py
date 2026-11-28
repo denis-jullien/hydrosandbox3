@@ -40,7 +40,7 @@ from hydrosandbox.importers.gomboc import GombocFoil, read_foil
 
 __all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "entry", "file_errors",
            "formula_entry", "named", "parse_point", "placed", "placed_in_table",
-           "section_problem", "text_values", "value_errors"]
+           "section_problem", "source_foil", "text_values", "value_errors"]
 
 EDGE = ("le_x_m", "le_y_m", "le_z_m")
 """The columns of the leading edge of a typed station."""
@@ -207,7 +207,7 @@ def file_errors(description: Description, values: Values, *, piece: bool = False
         errors += check_table(table, kind)
         errors += _cell_errors(table, kind, values, lifting)
         if kind == "stations_gomboc":
-            foil = _elements(description, name, elements, errors)
+            foil = source_foil(description, name, elements, errors)
             errors += _element_errors(table, foil) if foil is not None else []
     return tables, errors
 
@@ -349,6 +349,13 @@ def _tables(description: Description,
         if kind is None or kind not in _NUMBERS:
             continue
         path = description.folder_of(("parts", name, key)) / part[key]
+        if kind == "stations_gomboc" and not path.exists():
+            errors.append(entry(description, "TableNotFound", ("parts", name, key), f"the table "
+                                f"{part[key]!r} does not exist (looked for {path}). `hs stations "
+                                f"<top file> {name} --count 7 --spacing cosine` writes a first "
+                                "table there (for a part of a mirrored piece, give the name "
+                                "with _stbd or _port)."))
+            continue
         try:
             found[name] = (read_table(path), kind)
         except InvalidCraft as problem:
@@ -424,8 +431,8 @@ def _place_errors(table: Table, row: int, values: Values) -> list[dict[str, Any]
                        "last.")]
 
 
-def _elements(description: Description, part: str, read: dict[str, GombocFoil | None],
-              errors: list[dict[str, Any]]) -> GombocFoil | None:
+def source_foil(description: Description, part: str, read: dict[str, GombocFoil | None],
+                errors: list[dict[str, Any]]) -> GombocFoil | None:
     """The `.foil` file of the source of a part (`read` keeps it for each source), or None
     when the file cannot be read: its error goes to `errors` one time."""
     source = description.data["parts"][part]["from"]["source"]

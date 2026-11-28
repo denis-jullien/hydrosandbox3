@@ -698,8 +698,9 @@ class _Walk:
                 elif suffix in GOMBOC and "stations" not in part:
                     self.add("MissingKey", path, f"a {kind} from a .foil source needs "
                              "`stations`: the table of its stations (columns element and t, "
-                             "at_y_m or at_z_m). `hs stations <top file> <part> --count 7 "
-                             "--spacing cosine` writes a first table.")
+                             f"at_y_m or at_z_m). Write `stations: {path[-1]}.stations.csv`; "
+                             f"then `hs stations <top file> {path[-1]} --count 7 --spacing "
+                             "cosine` writes a first table in that file.")
                 self.not_lateral(part, path)
 
     def not_lateral(self, part: dict[str, Any], path: KeyPath) -> None:

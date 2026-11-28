@@ -52,3 +52,8 @@ parts:
     shaft: motor
     diameter_m: 0.1
     position_m: [0.0, 0.0, 0.0]
+
+mesh:                             # the mesh plan of `hs new-reference`
+  dt_s: 0.005
+  reference_speed_ms: 6.0
+  speed_range_ms: [4.0, 10.0]

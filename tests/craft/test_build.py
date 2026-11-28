@@ -54,7 +54,7 @@ def test_the_reference_boat_of_the_files_is_the_reference_boat():
     assert hs.compare(craft.vessel, hs.reference_boat()) == []  # `compare` gives a list
     assert craft.vessel.fields() == hs.reference_boat().fields()
     assert craft.vessel.name == "reference"  # the stem of the top file (V8)
-    assert craft.plan is None and craft.import_report is None
+    assert craft.plan is not None and craft.import_report is None  # the plan: test_write.py
     assert craft.top == REFERENCE
     assert craft.description["parts"]["prop"]["shaft"] == "motor"
     assert craft.overrides == ()
@@ -539,9 +539,3 @@ def test_a_formula_error_in_a_key_names_the_key(tmp_path):
         hs.craft.load(top)
     (entry,) = _errors(error)
     assert (entry["kind"], entry["path"], entry["line"]) == ("Formula", ["body", "cg_m", 1], 7)
-
-
-def test_the_mesh_key_gives_no_plan_yet(tmp_path):
-    top = _craft(tmp_path, HEAD + BODY + "mesh:\n  dt_s: 0.005\n  reference_speed_ms: 6\n"
-                 "  speed_range_ms: [4, 10]\n")
-    assert hs.craft.load(top).plan is None  # ruling V1: the plan comes with a later task

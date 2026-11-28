@@ -300,8 +300,10 @@ the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], overrides: tuple[Override, ...] = ())`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], overrides: tuple[Override, ...] = ())`
   - `def origin(self, path: KeyPath) -> Origin`
+  - `def write(self) -> Path`
+  - `def changed_sources(self) -> tuple[str, ...]`
 - `KeyPath`: GenericAlias, `tuple[str | int, ...]`
 - `class Origin(file: str, line: int, column: int)`
   - `def text(self) -> str`

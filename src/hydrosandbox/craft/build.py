@@ -19,6 +19,11 @@ vessel), and a note for each row with a replaced cell, for each curve and for ea
 cut from a solid (no distance is measured). `Craft.binding` is the CAD binding of the craft
 when it has one STEP source.
 
+The `mesh` key of the top file gives `Craft.plan`: `hs.MeshPlan.for_vessel` with `dt_s`,
+`reference_speed_ms` and `speed_range_ms`, then the fields of `mesh.parts.<part>` (final names)
+replace those of the plan of that part. `Craft.write` and the other outputs are in
+`hydrosandbox.craft.output`.
+
 Each file (the top file, each piece) is read in its own axes (`hydrosandbox.craft.scope`):
 body axes for the top file, the axes of the piece for a piece. The parts, pods, propellers and
 all other positions are in the axes of the file at zero joint angles. A frame is the one
@@ -50,7 +55,15 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.cad import Binding
-from hydrosandbox.craft.files import KeyPath, Origin, Override, Table, load_description
+from hydrosandbox.craft import output
+from hydrosandbox.craft.files import (
+    Description,
+    KeyPath,
+    Origin,
+    Override,
+    Table,
+    load_description,
+)
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import station_points
 from hydrosandbox.craft.place import Copy, Move, PlacedCraft, placed, reflected_axis
@@ -77,7 +90,7 @@ from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry
 from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
-from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import identity, to_document
 
 __all__ = ["Craft", "load"]
@@ -94,7 +107,7 @@ class Craft:
     - `import_report`: the source files that the parts read, the distance of each part from a
       `.foil` source to its source, and the notes; None when no part reads a source file (a
       `from` or a `curve`).
-    - `plan`: the mesh plan; None (the `mesh` key is not built yet).
+    - `plan`: the mesh plan of the `mesh` key (module docstring); None with no `mesh` key.
     - `binding`: the CAD binding (`hs.cad.Binding`) when the craft cuts parts from exactly one
       STEP source, else None. Its file has its path from the folder of the top file. Its parts
       are in the axes of the file that declares the source (a piece: the axes of the piece),
@@ -105,8 +118,10 @@ class Craft:
       (those of the pieces included). The other keys of a piece stay in the piece.
     - `top`: the top file.
     - `origins`: the place of each value of `description` (read-only).
+    - `pieces`: the description of each placed piece (its file after its includes), by the
+      name of its `use` entry, in the order of `use`.
     - `overrides`: the values of an included file (or of a piece) that a later file replaced or
-      removed.
+      removed. The overrides of the includes of a piece are in its description.
     """
 
     vessel: Vessel[Any]
@@ -116,6 +131,7 @@ class Craft:
     description: dict[str, Any]
     top: Path
     origins: Mapping[KeyPath, Origin] = field(repr=False)
+    pieces: Mapping[str, Description] = field(repr=False)
     overrides: tuple[Override, ...] = ()
 
     def origin(self, path: KeyPath) -> Origin:
@@ -125,6 +141,19 @@ class Craft:
             return self.origins[path]
         except KeyError:
             raise KeyError(f"no value at {path!r} in the description of {self.top}") from None
+
+    def write(self) -> Path:
+        """Write `build/<stem of the top file>/` next to the top file and return it
+        (`hydrosandbox.craft.output.write`): `vessel.json`, `import_report.json` and
+        `cad_binding.json` when the craft has them, `mesh_plan.json` with a `mesh` key (the
+        folder is then a project folder), `merged.yaml`. A file of an earlier write that no
+        longer applies is removed."""
+        return output.write(self)
+
+    def changed_sources(self) -> tuple[str, ...]:
+        """The source files (paths from the folder of the top file) whose SHA-256 is not the one
+        in `build/<stem>/import_report.json`; `()` when that file does not exist."""
+        return output.changed_sources(self)
 
 
 def load(path: str | Path) -> Craft:
@@ -136,9 +165,10 @@ def load(path: str | Path) -> Craft:
     build = _Build(craft)
     vessel = build.vessel()
     description = craft.description
-    return Craft(vessel, build.import_report(vessel), None, build.binding(), description.data,
-                 description.top, MappingProxyType(dict(description.origins)),
-                 description.overrides)
+    pieces = MappingProxyType({piece.use: piece.description for piece in craft.pieces})
+    return Craft(vessel, build.import_report(vessel), build.plan(vessel), build.binding(),
+                 description.data, description.top, MappingProxyType(dict(description.origins)),
+                 pieces, description.overrides)
 
 
 # The geometry
@@ -499,6 +529,52 @@ class _Build:
                 if binding not in found:
                     found.append(binding)
         return found[0] if len(found) == 1 else None
+
+    # The mesh plan
+
+    def plan(self, vessel: Vessel[Any]) -> MeshPlan | None:
+        """The plan of the `mesh` key, or None (module docstring). Each plan has the place of
+        the `mesh` key, or of its `mesh.parts.<part>` entry."""
+        file, path = self.top, ("mesh",)
+        spec = file.data.get("mesh")
+        if spec is None:
+            return None
+        dt_s = file.number(spec["dt_s"], (*path, "dt_s"))
+        speed = file.number(spec["reference_speed_ms"], (*path, "reference_speed_ms"))
+        low, high = file.numbers(spec["speed_range_ms"], (*path, "speed_range_ms"))
+        site = file.site(path)
+        with file.at(path):
+            made = MeshPlan.for_vessel(vessel, dt_s=dt_s, reference_speed_ms=speed,
+                                       speed_range_ms=(low, high))
+        changes = named(spec, "parts")
+        plans = dict(made.plans)
+        for name in changes:
+            if name not in plans:
+                owner, _, written = self.owners[("parts", name)]
+                kind = owner.parts[written]["kind"]
+                raise file.error("WrongKind", (*path, "parts", name), f"`{name}` is a {kind}: "
+                                 "a mesh plan is for a foil or a strut. Delete the entry.")
+        parts: list[tuple[str, PartPlan]] = []
+        for name, plan in plans.items():
+            if name not in changes:
+                parts.append((name, replace(plan, declared_at=site)))
+                continue
+            here = (*path, "parts", name)
+            fields = {key: self.plan_field(raw, (*here, key)) for key, raw in changes[name].items()}
+            with file.at(here):
+                parts.append((name, replace(plan, **fields, declared_at=file.site(here))))
+        with file.at(path):
+            return replace(made, plans=tuple(parts), declared_at=site)
+
+    def plan_field(self, raw: str | float, path: KeyPath) -> int | float:
+        """A field of `hs.PartPlan`: a whole number for a count (`chordwise`, `least_strips`)."""
+        value = self.top.number(raw, path)
+        if path[-1] not in ("chordwise", "least_strips"):
+            return value
+        if not value.is_integer():
+            raise self.top.error("WrongKind", path, f"`{raw}` is {value:g}: write a whole "
+                                 "number.")
+        return int(value)
 
     # The vessel
 
