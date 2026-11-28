@@ -117,7 +117,7 @@ LAYERS = {
     # base: no import of a higher layer
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
     "handles": 0, "units": 0,
-    "definition": 1,
+    "definition": 1, "store": 1,
     "case": 2, "mesh": 2,               # one layer, and neither imports the other
     "cad": 3,                           # the CAD session and binding; may import definition and mesh
     "solver": 3,                        # the flow solver; may import definition and mesh, not case

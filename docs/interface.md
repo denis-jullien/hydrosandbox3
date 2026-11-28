@@ -267,6 +267,7 @@ the source.
 - `def reference_boat() -> Vessel[ReferenceParts]`
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
+- `store`: module, `hydrosandbox.store`
 - `def to_document(obj: object) -> dict[str, Any]`
 
 ## `hydrosandbox.cad`
