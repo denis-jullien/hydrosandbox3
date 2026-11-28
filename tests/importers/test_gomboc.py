@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys
+from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, MissingKeys, UnknownKeys
 from hydrosandbox.importers.gomboc import (
     GombocStations,
     clamped_bspline,
@@ -518,3 +518,93 @@ def test_a_file_with_an_empty_name_takes_the_name_of_the_file(tmp_path):
     path.write_text(json.dumps(data))
     with pytest.raises(InvalidDefinition, match="Name"):
         read_foil(path)
+
+
+# The checks of the cut (ruling V16 of the vessel-file plan): a file of a person goes through it.
+
+
+def _folded_element(tmp_path):
+    """The aft elevator with a path that goes out in y, back in, and out again."""
+    data = _aft()
+    (element,) = [e for e in data["Elements"] if e["Name"] == "AftElevatorStbd"]
+    element["Rondure"]["B"] = [[0.0, -0.3454], [-0.2, -0.3454], [0.05, -0.3454], [-0.1442, -0.3454]]
+    foil = read_foil(_write(tmp_path, data))
+    return foil.element("AftElevatorStbd"), foil.sections_of["AftElevatorStbd"][2]
+
+
+def test_cut_refuses_a_value_at_two_places_of_a_path(tmp_path):
+    element, section = _folded_element(tmp_path)
+    surface = GombocSurface("folded", (GombocPiece(element, (0.0, 0.0, 0.0)),), 1, section)
+    t = np.linspace(0.0, 1.0, 2001)
+    y = leading_edge_body(element.station(t), (0.0, 0.0, 0.0))[:, 1]
+    turn = int(np.argmax(y[: y.size // 2]))  # the turn back, near t = 0.3
+    low = turn + int(np.argmin(y[turn:]))  # the turn out again, near t = 0.7
+    twice = 0.5 * (y[turn] + y[low])  # on the way out, back and out again
+    assert np.sum(np.diff(np.sign(y - twice)) != 0) == 3
+    for call in (lambda: surface.cut([twice]), lambda: surface.t_of(0, [twice])):
+        with pytest.raises(InvalidDefinition, match="two places") as caught:
+            call()
+        assert caught.value.data["element"] == "AftElevatorStbd"
+        assert caught.value.data["value"] == twice
+    # A value that the path reaches one time is cut: the residual is round-off.
+    once = y[-1] - 1e-4
+    assert np.sum(np.diff(np.sign(y - once)) != 0) == 1
+    (found,) = surface.t_of(0, [once])
+    assert leading_edge_body(element.station([found]), (0.0, 0.0, 0.0))[0, 1] == pytest.approx(
+        once, abs=1e-12)
+    with pytest.raises(InvalidDefinition, match="not reached") as caught:
+        surface.t_of(0, [y.max() + 0.01])
+    assert caught.value.data["element"] == "AftElevatorStbd"
+
+
+def test_cut_refuses_a_value_on_two_overlapping_pieces(foils):
+    aft = foils[AFT.name]
+    element = aft.element("AftElevatorStbd")
+    pieces = (GombocPiece(element, (0.0, 0.0, 0.0)), GombocPiece(element, (0.0, 0.1, 0.0)))
+    surface = GombocSurface("overlap", pieces, 1, aft.sections_of["AftElevatorStbd"][2])
+    with pytest.raises(InvalidDefinition, match="two places") as caught:
+        surface.cut([0.12])  # on the first piece (0 to 0.1442) and on the second (0.1 to 0.2442)
+    assert caught.value.data["value"] == 0.12
+    assert surface.cut([0.05, 0.2]).le_m[:, 1] == pytest.approx([0.05, 0.2], abs=1e-12)
+
+
+def test_a_piece_and_an_incidence_are_checked(foils):
+    aft = foils[AFT.name]
+    element, section = aft.element("AftElevatorStbd"), aft.sections_of["AftElevatorStbd"][2]
+    with pytest.raises(InvalidDefinition, match="origin_m"):
+        GombocPiece(element, (0.0, 0.0))  # pyright: ignore[reportArgumentType]
+    with pytest.raises(InvalidDefinition, match="origin_m"):
+        GombocPiece(element, (0.0, math.nan, 0.0))
+    with pytest.raises(InvalidDefinition, match="mirror_y"):
+        GombocPiece(element, (0.0, 0.0, 0.0), 1)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(InvalidDefinition, match="element"):
+        GombocPiece("AftElevatorStbd", (0.0, 0.0, 0.0))  # pyright: ignore[reportArgumentType]
+    assert GombocPiece(element, (1, 2, 3)).origin_m == (1.0, 2.0, 3.0)
+    piece = GombocPiece(element, (0.0, 0.0, 0.0))
+    with pytest.raises(LooksLikeDegrees):
+        GombocSurface("bad", (piece,), 1, section, incidence_rad=2.0)
+    with pytest.raises(InvalidDefinition, match="incidence_rad"):
+        GombocSurface("bad", (piece,), 1, section, incidence_rad=math.nan)
+
+
+def test_a_descending_surface_turns_its_lateral_direction(foils):
+    # A part listed toward the smaller span coordinate (a strut from the foot to the top, a foil
+    # from starboard to port): the lateral direction follows the rows, so u = c x m turns.
+    aft = foils[AFT.name]
+    element, section = aft.element("AftStrut"), aft.sections_of["AftStrut"][1]
+    up = GombocSurface("strut", (GombocPiece(element, (0.0, 0.0, 0.0)),), 2, section)
+    down = GombocSurface("strut", up.pieces, 2, section, descending=True)
+    a, b = up.cut([0.1]), down.cut([0.1])
+    assert a.lateral[0] == pytest.approx([0.0, 0.0, 1.0], abs=1e-9)
+    assert b.lateral[0] == pytest.approx([0.0, 0.0, -1.0], abs=1e-9)
+    assert b.le_m == pytest.approx(a.le_m, abs=0.0)
+    assert down.mirrored("other").descending
+
+
+def test_with_values_keeps_the_quarter_chord_points(foils):
+    cut = _elevator(foils).cut([0.3, 0.45])
+    other = cut.with_values([0.05, 0.04], [0.0, math.radians(4.0)])
+    quarter = cut.points([[0.25, 0.0]])[:, 0]
+    assert other.points([[0.25, 0.0]])[:, 0] == pytest.approx(quarter, abs=1e-15)
+    assert other.chord_m.tolist() == [0.05, 0.04]
+    assert other.le_m[0] == pytest.approx(quarter[0] + 0.0125 * np.array([1.0, 0.0, 0.0]))

@@ -87,20 +87,18 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.importers.gomboc import (
+    STATION_FACTOR,
     GombocElement,
     GombocFoil,
     GombocPiece,
     GombocSection,
     GombocSurface,
     leading_edge_body,
-    loft_chord_parameter,
     read_foil,
-    shape_at,
+    surface_deviation,
 )
-from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.plan import station_eta
-from hydrosandbox.mesh.position import POSITION_LIMIT, distance_to_triangles, loft_triangles
-from hydrosandbox.mesh.stations import station_frames, surface_loops
+from hydrosandbox.mesh.position import POSITION_LIMIT
+from hydrosandbox.mesh.stations import station_frames
 from vessels._project import sited
 
 HERE = Path(__file__).parent
@@ -166,10 +164,6 @@ the mid-station distance is one of the two measures of the gate; the other, the 
 holds the error of the shape polygon of the loft and can be larger (0.547 mm against 0.501 mm
 on the elevator split at the full limit). At 0.5 each elevator has 21 sections."""
 
-STATION_FACTOR = 5
-"""The source surface of the deviation has this many stations for each section of the part."""
-LOFT_AROUND = 40
-"""The points in a loop of `loft(part)`: its default."""
 
 
 class MiniPocParts(NamedTuple):
@@ -637,40 +631,9 @@ def mesh_plan(vessel: hs.Vessel[MiniPocParts]) -> hs.MeshPlan:
 
 
 def _deviation(part: hs.Foil | hs.Strut, surface: GombocSurface) -> hs.PartDeviation:
-    """The distance between `loft(part)` (no eta) and the source surface, in the two directions
-    (`hydrosandbox.mesh.import_report`), and the uncovered distance: from the source points at
-    span coordinates beyond the end sections of the part, at the same station spacing, to the
-    loft."""
-    values = np.array([section.le_m[surface.axis] for section in part.sections])
-    xy = surface.section.base_xy()
-    count = STATION_FACTOR * len(part.sections)
-    source = surface.cut(np.linspace(values[0], values[-1], count)).points(xy).reshape(-1, 3)
-    triangles = loft_triangles(loft(part, around=LOFT_AROUND))
-    coverage = distance_to_triangles(source, triangles)
-    step = (values[-1] - values[0]) / (count - 1)
-    first, last = surface.range_m()
-    beyond = [
-        np.linspace(start, end, max(2, math.ceil(abs(end - start) / step) + 1))
-        for start, end in ((first, values[0]), (values[-1], last))
-        if abs(end - start) > _ROUND_OFF
-    ]
-    uncovered = (
-        float(distance_to_triangles(
-            surface.cut(np.concatenate(beyond)).points(xy).reshape(-1, 3), triangles
-        ).max())
-        if beyond else 0.0
-    )
-
-    eta = station_eta(part)
-    mid_eta = 0.5 * (eta[:-1] + eta[1:])
-    s = loft_chord_parameter(LOFT_AROUND)
-    loft_upper, loft_lower = surface_loops(part, mid_eta, s)
-    shape_upper, shape_lower = shape_at(xy, s)
-    mid = surface.cut(0.5 * (values[:-1] + values[1:]))
-    on_surface = np.concatenate([
-        np.linalg.norm(loft_upper - mid.points(shape_upper), axis=-1).ravel(),
-        np.linalg.norm(loft_lower - mid.points(shape_lower), axis=-1).ravel(),
-    ])
+    """The distance between `loft(part)` (no eta) and the source surface, in the two directions,
+    and the uncovered distance (`hydrosandbox.importers.gomboc.surface_deviation`)."""
+    xy_count = surface.section.base_xy().shape[0]
     names = ", ".join(dict.fromkeys(
         piece.element.name + (" (mirrored)" if piece.mirror_y else "") for piece in surface.pieces
     ))
@@ -678,28 +641,21 @@ def _deviation(part: hs.Foil | hs.Strut, surface: GombocSurface) -> hs.PartDevia
         f", turned {math.degrees(surface.incidence_rad):g} degrees nose up about the quarter chord"
         if surface.incidence_rad else ""
     )
+    count = STATION_FACTOR * len(part.sections)
     reference = (
         f"Gomboc .foil elements {names}, section {surface.section.name}, read by "
         f"hydrosandbox.importers.gomboc and placed as fcs-sandbox2 cad/wings.py places them "
-        f"(origin from positions.json, mirror{turn}). Coverage: {source.shape[0]} source points, "
+        f"(origin from positions.json, mirror{turn}). Coverage: {count * xy_count} source points, "
         f"{STATION_FACTOR} x {len(part.sections)} stations between the two end sections of the "
-        f"part at the {xy.shape[0]} points of the section shape, to loft(part) with no eta. On "
-        f"surface: the loft points at the {mid_eta.size} mid stations, to the source points at "
-        f"the same span coordinate and chord parameter (an upper bound of the true distance). "
-        f"The source is placed by the same script as the part: this row measures the reader and "
-        f"the section count, not the placement; tests/vessels/test_minipoc.py tests the "
-        f"placement against the old plant."
+        f"part at the {xy_count} points of the section shape, to loft(part) with no eta. On "
+        f"surface: the loft points at the {len(part.sections) - 1} mid stations, to the source "
+        f"points at the same span coordinate and chord parameter (an upper bound of the true "
+        f"distance). The source is placed by the same script as the part: this row measures the "
+        f"reader and the section count, not the placement; tests/vessels/test_minipoc.py tests "
+        f"the placement against the old plant."
     )
-    return hs.PartDeviation(
-        part.name,
-        hs.identity(hs.to_document(part)),
-        on_surface_max_m=float(on_surface.max()),
-        coverage_max_m=float(coverage.max()),
-        mean_m=float(on_surface.mean()),
-        p95_m=float(np.percentile(on_surface, 95.0)),
-        points=int(on_surface.size + coverage.size),
-        reference=reference,
-        uncovered_max_m=uncovered,
+    return surface_deviation(
+        part, surface, part_id=hs.identity(hs.to_document(part)), reference=reference
     )
 
 
