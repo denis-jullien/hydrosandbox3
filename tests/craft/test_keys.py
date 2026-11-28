@@ -200,6 +200,62 @@ def test_an_indentation_slip_into_parts_is_a_wrong_key(tmp_path):
     assert "indent" in error["message"]
 
 
+def test_a_block_slip_under_frames_is_one_error(tmp_path):
+    # `joint:` is two spaces to the left: it is now an entry of `frames`, with a map as value.
+    text = BASE.replace("    joint: {axis: [0, 1, 0], servo: rake}\n",
+                        "  joint:\n    axis: [0, 1, 0]\n    servo: rake\n")
+    error = _one(_check(tmp_path, text))
+    assert (error["kind"], error["path"], error["line"]) == ("UnknownKey", ["frames", "joint"], 15)
+    assert "indent it under the frame" in error["message"]
+
+
+def test_a_block_slip_of_flaps_to_the_level_of_the_parts_is_one_error(tmp_path):
+    text = (BASE + "  wing:\n    kind: foil\n    stations: w.csv\n"
+            "  flaps:\n    wing_flap: {servo: rake, hinge_x_over_c: 0.75}\n")
+    error = _one(_check(tmp_path, text))
+    assert (error["kind"], error["path"], error["line"]) == ("UnknownKey", ["parts", "flaps"], 24)
+    assert "indent it under the part" in error["message"]
+
+
+def test_a_typo_of_a_required_key_is_one_error(tmp_path):
+    text = BASE + "  prop: {kind: propeller, shaft: s, diamter_m: 1, position_m: [0, 0, 0]}\n"
+    text += "shafts:\n  s: {time_constant_s: 0.1, limits_revps: [0, 10]}\n"
+    error = _one(_check(tmp_path, text))
+    assert (error["kind"], error["nearest"]) == ("UnknownKey", "diameter_m")
+    error = _one(_check(tmp_path, BASE.replace("time_constant_s: 0.05, limits_deg",
+                                               "time_constant_s: 0.05, limits_dg")))
+    assert (error["kind"], error["nearest"]) == ("UnknownKey", "limits_deg")
+    error = _one(_check(tmp_path, BASE.replace("gyration_m:", "gyraton_m:")))
+    assert (error["kind"], error["nearest"]) == ("UnknownKey", "gyration_m")
+
+
+def test_a_typo_of_a_kind_is_one_error(tmp_path):
+    text = BASE.replace("kind: strut", "kind: strutt").replace("at_m: [-0.8, 0.0, 0.0]",
+                                                               "at_m: rudder.first.le")
+    error = _one(_check(tmp_path, text))
+    assert (error["kind"], error["path"], error["nearest"]) == (
+        "WrongKind", ["parts", "rudder", "kind"], "strut")
+
+
+def test_a_missing_kind_lists_the_kinds(tmp_path):
+    error = _one(_check(tmp_path, BASE.replace("    kind: strut\n", "")))
+    assert error["message"].startswith("parts.rudder: a part needs `kind`")
+    assert "foil, strut, pod, propeller, point_mass, radar" in error["message"]
+
+
+def test_a_key_of_another_kind_says_which_kind_has_it(tmp_path):
+    error = _one(_check(tmp_path, BASE + "    nose_m: [0, 0, 0]\n"))
+    assert error["kind"] == "UnknownKey"
+    assert "`nose_m` is a key of a pod, not of a strut" in error["message"]
+
+
+def test_the_errors_are_in_the_order_of_the_lines(tmp_path):
+    text = (BASE.replace("mass_kg: 70", "mass_kg: -70").replace("frame: aft_rake", "frame: x")
+            .replace("y_m: beam_m / 2", "y_m: bean_m"))
+    lines = [e["line"] for e in _check(tmp_path, text)]
+    assert lines == [5, 7, 19]
+
+
 def test_a_key_of_another_kind_of_part_is_a_wrong_key(tmp_path):
     text = BASE + "    flaps: {f: {servo: rake, hinge_x_over_c: 0.7}}\n"
     error = _one(_check(tmp_path, text))
@@ -491,12 +547,21 @@ def test_a_typed_table_with_twist_is_valid(tmp_path):
     assert check_table(table, "stations") == []
 
 
-def test_an_unknown_column_names_the_nearest(tmp_path):
-    table = _table(tmp_path, "le_x_m,le_y_m,le_z_m,chord,section\n0,0,0,0.1,naca:0012\n")
-    errors = check_table(table, "stations")
-    found = sorted((e["kind"], e.get("column_name"), e.get("nearest")) for e in errors)
-    assert found == [("MissingKey", "chord_m", None), ("UnknownKey", "chord", "chord_m")]
-    assert all(e["line"] == 1 and str(e["file"]).endswith("t.csv") for e in errors)
+def test_a_typo_of_a_required_column_is_one_error(tmp_path):
+    table = _table(tmp_path, "le_x_m,le_y,le_z_m,chord_m,section\n0,0,0,0.1,naca:0012\n")
+    error = _one(check_table(table, "stations"))
+    assert (error["kind"], error["column_name"], error["nearest"]) == ("UnknownKey", "le_y",
+                                                                       "le_y_m")
+    assert error["line"] == 1 and str(error["file"]).endswith("t.csv")
+    gomboc = _table(tmp_path, "element,at_y\nfoil_1,0.5\n")
+    error = _one(check_table(gomboc, "stations_gomboc"))
+    assert (error["kind"], error["nearest"]) == ("UnknownKey", "at_y_m")
+
+
+def test_a_missing_column_with_no_typo_is_missing(tmp_path):
+    table = _table(tmp_path, "le_x_m,le_z_m,chord_m,section\n0,0,0.1,naca:0012\n")
+    error = _one(check_table(table, "stations"))
+    assert (error["kind"], error["column_name"]) == ("MissingKey", "le_y_m")
 
 
 def test_twist_with_both_units_or_none(tmp_path):
@@ -540,9 +605,9 @@ def test_a_curve_allows_other_columns_and_needs_kq(tmp_path):
 def test_pod_and_cad_tables(tmp_path):
     assert check_table(_table(tmp_path, "x_m,radius_m\n0,0\n1,0.1\n"), "pod") == []
     assert check_table(_table(tmp_path, "station_m\n0.1\n"), "stations_cad") == []
-    errors = check_table(_table(tmp_path, "station\n0.1\n"), "stations_cad")
-    found = sorted((e["kind"], e["column_name"], e.get("nearest")) for e in errors)
-    assert found == [("MissingKey", "station_m", None), ("UnknownKey", "station", "station_m")]
+    error = _one(check_table(_table(tmp_path, "station\n0.1\n"), "stations_cad"))
+    assert (error["kind"], error["column_name"], error["nearest"]) == ("UnknownKey", "station",
+                                                                       "station_m")
 
 
 def test_an_unknown_kind_of_table_is_a_program_error(tmp_path):
@@ -610,6 +675,8 @@ def _validate(value: Any, schema: dict[str, Any], path: str = "") -> list[str]:
                 problems += [f"{path}/{k}: needed by {key}" for k in needed if k not in value]
     for sub in schema.get("allOf", []):
         problems += _validate(value, sub, path)
+    if "if" in schema and not _validate(value, schema["if"], path):
+        problems += _validate(value, schema["then"], path)
     if "anyOf" in schema and all(_validate(value, s, path) for s in schema["anyOf"]):
         problems.append(f"{path}: fits no form of anyOf")
     if "oneOf" in schema:
@@ -645,10 +712,27 @@ def test_the_schema_accepts_a_valid_file_and_refuses_a_wrong_key(tmp_path):
     ("  beam_m: 2.0", "  Beam: 2.0"),
     ("format: 1", "format: 2"),
     ("cg_m: [0.0, 0.0, 0.0]", "cg_m: middle"),
-    ("  gyration_m: [0.5, 0.7, 0.7]\n", ""),
+    ("gyration_m: [0.5, 0.7, 0.7]", ("gyration_m: [1, 1, 1]\n  inertia_cg_kgm2: [[1, 0, 0], "
+                                     "[0, 1, 0], [0, 0, 1]]")),
+    ("kind: strut", "kind: pod\n    upper: up"),
 ])
 def test_the_schema_refuses_what_the_check_refuses(tmp_path, old, new):
     assert _validate(_yaml(tmp_path, BASE.replace(old, new)), json_schema())
+
+
+def test_the_schema_accepts_a_partial_file(tmp_path):
+    # A variant: it includes a top file and changes one value and the table of one part.
+    variant = ("header: {format: 1, includes: [poc.yaml]}\nvalues: {beam_m: 7.0}\n"
+               "parts:\n  rudder: {stations: rudder_b.csv}\n")
+    assert _validate(_yaml(tmp_path, variant), json_schema()) == []
+    assert _validate(_yaml(tmp_path, variant + "  pod: {nose_m: [0, 0, 0], upper: up}\n"),
+                     json_schema()) == []  # no kind in this file: the keys of all kinds
+    assert _validate(_yaml(tmp_path, variant.replace("stations:", "statons:")), json_schema())
+    angle = variant + "servos:\n  rake: {limits_deg: [-4, 6], limits_rad: [-1, 1]}\n"
+    assert _validate(_yaml(tmp_path, angle), json_schema())
+    pod = variant + "  pod: {kind: pod, upper: up}\n"
+    assert _validate(_yaml(tmp_path, pod), json_schema())
+    assert _validate(_yaml(tmp_path, "values: {a: 1}\n"), json_schema())  # a header is needed
 
 
 def test_the_schema_is_json_and_closed_at_each_map():
@@ -657,8 +741,11 @@ def test_the_schema_is_json_and_closed_at_each_map():
 
     def walk(node: Any, path: str) -> None:
         if isinstance(node, dict):
-            if "properties" in node and "oneOf" not in node:
+            if "properties" in node and not path.endswith("/if"):
                 assert node.get("additionalProperties") is False, path
+            # One file can be partial: only the header is required, and `if` and `not` forms.
+            assert "required" not in node or path in ("", "/properties/header") or path.endswith(
+                ("/if", "/not")), path
             for key, item in node.items():
                 walk(item, f"{path}/{key}")
         elif isinstance(node, list):
@@ -668,7 +755,7 @@ def test_the_schema_is_json_and_closed_at_each_map():
     walk(schema, "")
     assert schema["properties"]["header"]["properties"]["format"] == {"const": 1}
     angle = schema["properties"]["servos"]["additionalProperties"]["allOf"]
-    assert {"oneOf": [{"required": ["limits_deg"]}, {"required": ["limits_rad"]}]} in angle
+    assert angle == [{"not": {"required": ["limits_deg", "limits_rad"]}}]
     assert schema["properties"]["values"]["propertyNames"] == {"pattern": "^[a-z][a-z0-9_]*$"}
     mass = schema["properties"]["body"]["properties"]["mass_kg"]
     assert mass["type"] == ["number", "string"]

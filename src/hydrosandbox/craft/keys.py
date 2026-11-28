@@ -8,6 +8,16 @@ follow the fields of the constructors of the core.
 table and evaluates no formula: it parses each formula and checks the names in it. Error kinds:
 `UnknownKey`, `MissingKey`, `WrongKind`, `OutOfRange`, `Unit` (an angle with no unit or with
 two), `Conflict` (two keys where one is allowed), `UnknownName`, `ReservedName`, `Formula`.
+A typo gives one error: a required key that is the nearest key of an unknown key is not also
+reported as missing.
+
+In a map of named things (`parts`, `frames`, `flaps`...) a name that is a key of one thing
+(`frame`, `joint`, `kind`...) is a key that slipped one level up: it is refused with one error.
+So a thing cannot have the name of a key of its own entry.
+
+The schema is the schema of one file. One file of a craft can be partial (a variant, a file that
+sets some values), so the schema has no required key except the header; `check` sees the merged
+craft and checks the required keys.
 """
 
 from __future__ import annotations
@@ -18,13 +28,17 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Table
 from hydrosandbox.craft.formula import RESERVED, FormulaError, names_of
 
 __all__ = ["COLUMNS", "KEYS", "Columns", "Fields", "Key", "check", "check_table", "json_schema",
            "piece_schema", "table_kind"]
+
+
+KeyKind = Literal["number", "integer", "text", "bool", "path", "choice", "name", "pair", "vec3",
+                  "mat3", "position", "axes", "map", "named"]
 
 
 @dataclass(frozen=True)
@@ -34,7 +48,7 @@ class Key:
     keys, `<stem>_deg` and `<stem>_rad`, and exactly one of them is given. `needs`: other keys
     that must be there with this one. The limits hold for each plain number of the key."""
 
-    kind: str
+    kind: KeyKind
     doc: str
     required: bool = False
     refers: str = ""
@@ -77,7 +91,7 @@ class Columns:
     other: bool = False
 
 
-KINDS = MappingProxyType({
+KINDS: Mapping[KeyKind, str] = MappingProxyType({
     "number": "a number or a formula text, as 0.5 or beam_m / 2",
     "integer": "a whole number or a formula text",
     "text": "a text",
@@ -85,8 +99,8 @@ KINDS = MappingProxyType({
     "path": "a file path, relative to the folder of this file",
     "choice": "one of the words",
     "name": "a name",
-    "pair": "a list of two numbers, as [-4, 6]",
-    "vec3": "a list of three numbers, as [0, 1, 0]",
+    "pair": "a list of two numbers, [low, high]",
+    "vec3": "a list of three numbers, [x, y, z]",
     "mat3": "three rows of three numbers, as [[1, 0, 0], [0, 1, 0], [0, 0, 1]]",
     "position": "three numbers, a point as rudder.first.le, or {in: <axes>, at_m: [x, y, z]}",
     "axes": "the name of an axes map, or a map of the axes",
@@ -128,6 +142,8 @@ def _pos(doc: str, required: bool = False) -> Key:
     return Key("position", doc, required, fields=_IN_AXES)
 
 
+_PART_KIND = Key("choice", "The kind of the part.", True,
+                 choices=("foil", "strut", "pod", "propeller", "point_mass", "radar"))
 _FRAME = _ref("frames", "The frame that moves the part. The default is body.")
 _LIFTING = ("kind", "frame", "stations", "from", "upper", "lateral")
 
@@ -183,8 +199,7 @@ KEYS = Fields({
                                    })),
                   }))),
     "parts": Key("named", "The parts of the craft.", item=Key("map", "A part.", fields=Fields({
-        "kind": Key("choice", "The kind of the part.", True,
-                    choices=("foil", "strut", "pod", "propeller", "point_mass", "radar")),
+        "kind": _PART_KIND,
         "frame": _FRAME,
         "stations": Key("path", "The table of the stations (CSV)."),
         "from": Key("map", "The source of the geometry.", fields=Fields({
@@ -194,7 +209,7 @@ KEYS = Fields({
                              "bbox_min_m": Key("vec3", "The lowest corner of its box.", True),
                              "bbox_max_m": Key("vec3", "The highest corner of its box.", True),
                              "volume_m3": _num("Its volume.", True, low=0, open_low=True),
-                             "faces": Key("integer", "Its number of faces.", True, low=1),
+                             "faces": Key("integer", "Its number of faces.", True, low=0),
                          })),
         })),
         "symmetric": Key("bool", "A foil through the centre plane: the table gives y >= 0."),
@@ -257,6 +272,7 @@ KEYS = Fields({
 
 PIECE_REFUSED = ("use", "body", "name")
 
+
 COLUMNS = MappingProxyType({
     "stations": Columns("Typed stations, one row for each, in the order of the span.",
                         required=("le_x_m", "le_y_m", "le_z_m", "chord_m", "section"),
@@ -285,6 +301,13 @@ def _suffix(file: object) -> str | None:
     return "." + file.rsplit(".", 1)[1].lower()
 
 
+def _source_suffix(origin: Mapping[str, Any], sources: Mapping[str, Any]) -> str | None:
+    """The suffix of the file of the source that `from` names, or None if it is not known."""
+    name = origin.get("source")
+    source = sources.get(name) if isinstance(name, str) else None
+    return _suffix(source.get("file")) if isinstance(source, dict) else None
+
+
 def table_kind(part: Mapping[str, Any], sources: Mapping[str, Any]) -> str | None:
     """The kind of table (a key of `COLUMNS`) of a part, or None: a part with no table, or a
     source that is not in `sources` or not known."""
@@ -295,9 +318,7 @@ def table_kind(part: Mapping[str, Any], sources: Mapping[str, Any]) -> str | Non
         return "pod" if kind == "pod" else "stations"
     if "solid" in origin:
         return "stations_cad"
-    name = origin.get("source")
-    source = sources.get(name) if isinstance(name, str) else None
-    if kind != "pod" and isinstance(source, dict) and _suffix(source.get("file")) in GOMBOC:
+    if kind != "pod" and _source_suffix(origin, sources) in GOMBOC:
         return "stations_gomboc"
     return None
 
@@ -328,6 +349,11 @@ def _finite(item: object) -> bool:
         return math.isfinite(item)
     except OverflowError:  # an int too large for a float
         return False
+
+
+def _what(doc: str) -> str:
+    """`A frame.` gives `a frame`: the words for one thing of a named map."""
+    return doc[0].lower() + doc[1:].rstrip(".")
 
 
 def _limits(key: Key) -> str:
@@ -378,37 +404,45 @@ class _Walk:
     def map(self, value: dict[str, Any], fields: Fields, path: KeyPath, what: str) -> None:
         names: Iterable[str] = fields.keys
         kind = value.get("kind") if fields.by_kind else None
-        if isinstance(kind, str) and kind in fields.by_kind:
+        known_kind = isinstance(kind, str) and kind in fields.by_kind
+        if isinstance(kind, str) and known_kind:
             names, what = fields.by_kind[kind], f"a {kind}"
         accepted = _keys_of(fields, names)
         stems = {stem for _, stem in accepted.values() if stem}
+        typos: set[str] = set()  # keys that an unknown key was meant to be: not also missing
         for key, item in value.items():
             if key in accepted:
                 self.value(item, accepted[key][0], (*path, key))
             elif key in stems:
+                typos.add(key)
                 self.add("Unit", (*path, key), f"an angle needs its unit in its name: write "
                          f"`{key}_deg` or `{key}_rad`.")
             else:
                 close = difflib.get_close_matches(key, list(accepted), n=1)
+                owners = [f"a {k}" for k, keys in fields.by_kind.items() if key in keys]
+                if close:
+                    typos.add(accepted[close[0]][1] or close[0])
                 hint = f" Did you mean `{close[0]}`?" if close else ""
-                self.add("UnknownKey", (*path, key), f"`{key}` is not a key of {what}. Its "
-                         f"keys are {', '.join(accepted)}.{hint}", close[0] if close else None)
+                where = (f"`{key}` is a key of {' or '.join(owners)}, not of {what}."
+                         if owners and known_kind else f"`{key}` is not a key of {what}.")
+                self.add("UnknownKey", (*path, key), f"{where} The keys of {what} are "
+                         f"{', '.join(accepted)}.{hint}", close[0] if close else None)
         for name in dict.fromkeys(name for _, name in accepted.values() if name):
             given = [f"{name}_{u}" for u in ANGLE_UNITS if f"{name}_{u}" in value]
             if len(given) == 2:
                 self.add("Unit", path, f"give `{name}` one time: `{given[0]}` or "
                          f"`{given[1]}`, not both.")
-            elif not given and fields.keys[name].required and name not in value:
+            elif not given and fields.keys[name].required and name not in typos:
                 self.add("MissingKey", path, f"{what} needs `{name}_deg` or `{name}_rad`: "
                          f"{fields.keys[name].doc}")
-        known_kind = not fields.by_kind or kind in fields.by_kind
         for name in names:
             key = fields.keys[name]
-            if key.required and not key.angle and name not in value and (
-                    known_kind or name == "kind"):
-                self.add("MissingKey", path, f"{what} needs `{name}`: {key.doc}")
+            if key.required and not key.angle and name not in value and name not in typos and (
+                    known_kind or not fields.by_kind or name == "kind"):
+                words = f" Write one of {', '.join(key.choices)}." if key.choices else ""
+                self.add("MissingKey", path, f"{what} needs `{name}`: {key.doc}{words}")
             for need in key.needs if name in value else ():
-                if need not in value:
+                if need not in value and need not in typos:
                     self.add("MissingKey", path, f"`{name}` needs `{need}` with it: "
                              f"{fields.keys[need].doc}")
         for group in fields.one_of:
@@ -416,7 +450,7 @@ class _Walk:
             if len(given) > 1:
                 self.add("Conflict", path, f"give one of {' or '.join(group)}, not "
                          f"{' and '.join(given)}.")
-            elif not given:
+            elif not given and not typos & set(group):
                 self.add("MissingKey", path, f"{what} needs one of "
                          f"{' or '.join(f'`{g}`' for g in group)}. Write one of them.")
 
@@ -472,7 +506,7 @@ class _Walk:
             if kind == "axes" and isinstance(item, str):
                 self.value(item, _ref("axes", key.doc), path)
             elif isinstance(item, dict) and key.fields is not None:
-                self.map(item, key.fields, path, f"`{_dotted(path)}`")
+                self.map(item, key.fields, path, f"`{path[-1]}`")
             else:
                 self.wrong(item, key, path)
         elif not isinstance(item, dict) or key.item is None:
@@ -482,19 +516,25 @@ class _Walk:
 
     def named(self, value: dict[str, Any], key: Key, path: KeyPath) -> None:
         assert key.item is not None
-        item_keys = key.item.fields.keys if key.item.fields is not None else {}
-        what = f"`{_dotted(path)}`"
+        fields = key.item.fields
+        slips = set(_keys_of(fields, fields.keys)) | set(fields.keys) if fields else set()
+        one = _what(key.item.doc)
+        the_one = re.sub(r"^an? ", "the ", one)
         for name, entry in value.items():
             here = (*path, name)
+            if name in slips:
+                self.add("UnknownKey", here, f"`{name}` is a key of {one}, not the name of "
+                         f"{one}: indent it under {the_one} that it belongs to. An entry of "
+                         f"`{path[-1]}` cannot have the name of a key of its own entry.")
+                continue
             if key.refers:
                 if name not in self.names[key.refers]:
                     self.unknown("UnknownName", here, name, self.names[key.refers],
                                  THINGS[key.refers])
             else:
                 self.name(name, here)
-            if name in item_keys and not isinstance(entry, dict):
-                self.add("UnknownKey", here, f"`{name}` is a key of one entry of {what}, not "
-                         "an entry: indent it under its entry.")
+            if fields is not None and isinstance(entry, dict):
+                self.map(entry, fields, here, one)
             else:
                 self.value(entry, key.item, here)
 
@@ -567,8 +607,8 @@ class _Walk:
                          "(the place along the span).")
         if part not in self.names["parts"]:
             self.unknown("UnknownName", path, part, self.names["parts"], "part")
-        elif isinstance(entry := self.parts.get(part), dict) and entry.get("kind") not in (
-                "foil", "strut", None):
+        elif isinstance(entry := self.parts.get(part), dict) and entry.get("kind") in (
+                _PART_KIND.choices) and entry.get("kind") not in ("foil", "strut"):
             self.add("WrongKind", path, f"the part `{part}` is a {entry.get('kind')}: only a "
                      "foil or a strut has points.")
 
@@ -616,9 +656,7 @@ class _Walk:
                 continue
             if not isinstance(origin, dict):
                 continue
-            source = self.sources.get(origin.get("source")) if isinstance(
-                origin.get("source"), str) else None
-            suffix = _suffix(source.get("file")) if isinstance(source, dict) else None
+            suffix = _source_suffix(origin, self.sources)
             here = (*path, "from", "source")
             if "solid" in origin:
                 if suffix is not None and suffix not in STEP:
@@ -665,7 +703,7 @@ def check(description: Description, *, piece: bool = False,
     walk.map(data, top, (), "a piece" if piece else "a top file")
     walk.sources_rules()
     walk.parts_rules()
-    return walk.errors
+    return sorted(walk.errors, key=lambda e: (e["file"], e["line"], e["column"]))
 
 
 def check_table(table: Table, kind: str) -> list[dict[str, Any]]:
@@ -690,12 +728,14 @@ def check_table(table: Table, kind: str) -> list[dict[str, Any]]:
 
     angles = [f"{s}_{u}" for s in columns.angles for u in ANGLE_UNITS]
     valid = [*columns.required, *columns.one_of, *columns.optional, *angles]
+    typos: set[str] = set()  # columns that an unknown column was meant to be: not also missing
     for name in table.columns:
         if name in columns.angles:
             add("Unit", f"the column `{name}` needs its unit in its name: write `{name}_deg` or "
                 f"`{name}_rad`.", name)
         elif name not in valid and not columns.other:
             close = difflib.get_close_matches(name, valid, n=1)
+            typos.update(close)
             hint = f" Did you mean `{close[0]}`?" if close else ""
             add("UnknownKey", f"the column `{name}` is not a column of this table. Its columns "
                 f"are {', '.join(valid)}.{hint}", name, nearest=close[0] if close else None)
@@ -706,10 +746,10 @@ def check_table(table: Table, kind: str) -> list[dict[str, Any]]:
                 "both.", given[1])
     needed = [name for name in columns.required if name in table.columns]
     for name in columns.required:
-        if name not in table.columns:
+        if name not in table.columns and name not in typos:
             add("MissingKey", f"the table has no column `{name}`. {columns.doc}", name)
     chosen = [name for name in columns.one_of if name in table.columns]
-    if columns.one_of and len(chosen) != 1:
+    if columns.one_of and len(chosen) != 1 and not (typos & set(columns.one_of)):
         which = " or ".join(columns.one_of)
         add("Conflict" if chosen else "MissingKey", f"the table needs one column of {which}, "
             f"not {len(chosen)}. {columns.doc}", chosen[-1] if chosen else columns.one_of[0])
@@ -719,7 +759,7 @@ def check_table(table: Table, kind: str) -> list[dict[str, Any]]:
             if not cells[name].strip():
                 add("MissingKey", f"row {row} has no value in the column `{name}`. Write one.",
                     name, row)
-    return errors
+    return sorted(errors, key=lambda e: (e["line"], e["column"]))
 
 
 def _number_schema(key: Key) -> dict[str, Any]:
@@ -770,36 +810,31 @@ def _key_schema(key: Key) -> dict[str, Any]:
 
 
 def _map_schema(fields: Fields) -> dict[str, Any]:
-    if not fields.by_kind:
-        return _fields_schema(fields, fields.keys)
-    forms = []
+    """With `by_kind`: the union of the keys of all kinds, and for each kind an `if` the file
+    has this kind, `then` only its keys."""
+    schema = _fields_schema(fields, fields.keys)
     for kind, names in fields.by_kind.items():
-        form = _fields_schema(fields, names)
-        form["properties"]["kind"] = {"const": kind}
-        forms.append(form)
-    return {"type": "object", "required": ["kind"], "oneOf": forms}
+        schema.setdefault("allOf", []).append({
+            "if": {"properties": {"kind": {"const": kind}}, "required": ["kind"]},
+            "then": {"properties": {name: {} for name in _keys_of(fields, names)},
+                     "additionalProperties": False},
+        })
+    return schema
 
 
 def _fields_schema(fields: Fields, names: Iterable[str]) -> dict[str, Any]:
+    """A closed map of the keys `names`. No key is required: one file can be partial. Two keys
+    that cannot be together (the two units of an angle, a `one_of` group) are refused."""
     names = list(names)
     properties = {each: _key_schema(key) for each, (key, _) in _keys_of(fields, names).items()}
-    required = [n for n in names if fields.keys[n].required and not fields.keys[n].angle]
-    groups = [(n, tuple(f"{n}_{u}" for u in ANGLE_UNITS)) for n in names if fields.keys[n].angle]
-    rules: list[dict[str, Any]] = []
-    for name, group in groups:
-        one = {"oneOf": [{"required": [k]} for k in group]}
-        rules.append(one if fields.keys[name].required else {"not": {"required": list(group)}})
-    rules += [{"oneOf": [{"required": [k]} for k in g]} for g in fields.one_of
-              if set(g) <= set(names)]
+    groups = [tuple(f"{n}_{u}" for u in ANGLE_UNITS) for n in names if fields.keys[n].angle]
+    groups += [g for g in fields.one_of if set(g) <= set(names)]
     schema: dict[str, Any] = {"type": "object", "properties": properties,
                               "additionalProperties": False}
-    if required:
-        schema["required"] = required
+    rules = [{"not": {"required": [a, b]}} for g in groups for i, a in enumerate(g)
+             for b in g[i + 1:]]
     if rules:
         schema["allOf"] = rules
-    needs = {n: list(fields.keys[n].needs) for n in names if fields.keys[n].needs}
-    if needs:
-        schema["dependentRequired"] = needs
     return schema
 
 
@@ -811,14 +846,16 @@ def _schema(piece: bool) -> dict[str, Any]:
         "includes": {"type": "array", "items": {"type": "string", "minLength": 1}},
     }, "required": ["format"], "additionalProperties": False}
     top["properties"] = {"header": header, **top["properties"]}
-    top["required"] = ["header", *top.get("required", [])]
-    title = "A piece of a craft" if piece else "The top file of a craft"
+    top["required"] = ["header"]
+    title = "A piece of a craft" if piece else "A file of a craft"
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": title, **top}
 
 
 def json_schema() -> dict[str, Any]:
-    """A JSON Schema (draft 2020-12) of a top file, made from `KEYS`. It holds the keys, their
-    kinds and their limits; it does not hold the rules that depend on a name or on a file."""
+    """A JSON Schema (draft 2020-12) of one file of a craft (a top file or a file that it
+    includes), made from `KEYS`. It holds the keys, their kinds, their limits and the keys of each
+    kind of part. It requires only the header: one file can be partial. The required keys and the
+    rules that depend on a name or on a file are in `check`, which sees the merged craft."""
     return _schema(piece=False)
 
 
