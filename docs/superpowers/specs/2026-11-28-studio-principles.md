@@ -1,6 +1,7 @@
 # The studio: principles
 
-Status: approved by Denis on 2026-11-28.
+Status: approved by Denis on 2026-11-28; P16, saved scenes (P7) and decision 9 added the same day
+with his approval.
 
 This document gives the rules that each part of the studio follows. It is short on purpose. The
 design of each slice of the studio (the workbench, the editing in the 3-D view, the results)
@@ -31,6 +32,8 @@ The test of the studio: Denis defines the POC himself, with no agent, and trusts
 7. The reference can be a CAD of the whole craft. A Rhino model is a wanted source.
 8. The goal is a desktop program (a shell around a page). For now the studio is a local server
    and a browser page.
+9. Files of an older format need not load while the work is in active change. Compatibility
+   with old formats starts when the studio is released to a wider audience.
 
 ## 3. The principles
 
@@ -79,7 +82,8 @@ lies over a reference: the CAD of the whole craft, the source of a part, or the 
 joint angles. A scene is a mix of layers on the same parts: reference, loft, lattice, section
 outlines, frames and axes, points, distance as colours. A measure says what it measured: the
 colour scale shows its range, what is off the scale, and where the reference has no surface to
-compare with. *Reason:* a correct-looking shape alone proves nothing; the first use is the
+compare with. A scene is saved under a name and applied again (a scene for the check against
+the reference, a scene for the check of the joints). *Reason:* a correct-looking shape alone proves nothing; the first use is the
 comparison. *Forbids:* a distance or a colour computed against the file that the part was cut
 from when the question is the place of the part in the craft, with no word that says so; a
 colour for a point that has no counterpart.
@@ -128,6 +132,14 @@ measured, can be stopped, and leaves nothing half done. *Reason:* a cut takes 24
 person must be able to keep typing. *Forbids:* a page that waits with no sign; a progress bar
 that is a guess; a stop that leaves a part of a result.
 
+**P16. The path is visible.** The studio shows the steps from the sources to a checked craft
+(sources and references, values, parts, frames and joints, mesh plan, checks), where the person
+is on that path, and what is missing. Each action on a thing is one step from the thing.
+*Reason:* in STAR-CCM+ the work was behind right-click actions and deep in a tree, and people
+kept notebooks to remember the order of the steps; the kept recipe must be a path that a person
+sees. *Forbids:* an action that exists only in a context menu or only deep in the tree; a step
+of the path that the screen does not show.
+
 ## 4. Goals, non-goals, anti-goals
 
 Goals: the two checks of decision 6 with no agent; the text edited with the picture live; the
@@ -135,7 +147,7 @@ stations of a part proposed from a CAD or a mesh and corrected by hand; the reci
 
 Non-goals (not now): to run and show simulations (results, loads, wake); a CAD modeller (no
 sketcher, no boolean, no fillet); a repair of meshes; several users at one time; a remote
-server.
+server; the load of files of an older format (decision 9).
 
 Anti-goals (a failure even when it works): a picture that differs from what the simulator
 uses; a craft that can be opened only in the studio; an edit that the text does not show; an
@@ -183,6 +195,7 @@ The reports are in `~/claude-scratch/2026-11-28/studio-recon/` (`ref-*.md`).
 | three.cad | a tool says what it needs picked and the view waits | slice designs |
 | three-mesh-bvh | picking, nearest point and a live plane cut on a large mesh, in the page | P3 (preview) |
 | Polygonjs | a form made from a definition; the error on the step that failed; only what changed runs again | P4, P9, P11 |
+| Three UX case studies on STAR-CCM+ (J. Mariano) | the whole path named and shown in the product; no work hidden behind a right-click or deep in a tree; scenes and layouts saved and applied again; a stop for a long job | P7, P15, P16 |
 | scanruler | the distance to a reference as a full instrument (range, bands, histogram, off-scale, no counterpart); the cut plane as an object with a handle and typed numbers, and no pick on the half that is cut away; a tool with slots (each input is a thing that exists or a pick); a stop of a long job that is read between passes; one command list for the buttons, the help and an agent | P7, P12, P15, slice designs |
 
 ## 8. The slices
