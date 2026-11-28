@@ -6,6 +6,7 @@ from pathlib import Path
 FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol", "vtk", "pyvista",
              "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware"}
 ALLOWED_THIRD_PARTY = {"numpy"}
+YAML_READER = "hydrosandbox.craft.files"  # the one module that imports ruamel, inside its functions only
 KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
 DEVICE = "hydrosandbox.solver.device"  # the GPU engine: its modules alone import warp
 
@@ -56,6 +57,8 @@ def test_core_imports_only_numpy_and_stdlib():
                 continue
             if top == "warp" and module.startswith(DEVICE + "."):
                 continue
+            if top == "ruamel" and module == YAML_READER and in_function:
+                continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
                 bad.append(f"{path}: {name}")
@@ -67,6 +70,14 @@ def test_only_the_kernel_imports_ocp_and_only_inside_its_functions():
              for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "OCP"]
     assert found, "no module imports OCP"
     assert {module for module, _ in found} == {KERNEL}, found
+    assert all(in_function for _, in_function in found), found
+
+
+def test_only_the_yaml_reader_imports_ruamel_and_only_inside_its_functions():
+    found = [(module, in_function) for module, path in _modules()
+             for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "ruamel"]
+    assert found, "no module imports ruamel"
+    assert {module for module, _ in found} == {YAML_READER}, found
     assert all(in_function for _, in_function in found), found
 
 
@@ -115,6 +126,7 @@ LAYERS = {
     "importers": 5,                     # reads source files; may import definition, mesh and cad
     "validation": 5,
     "describe": 6,
+    "craft": 6,                         # reads craft files; may import definition, mesh, cad, importers
     "cli": 7,
     "": 8,                              # hydrosandbox/__init__.py: the public surface
 }

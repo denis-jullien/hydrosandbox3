@@ -11,6 +11,7 @@ numpy = ">=2"                  # one numpy: conda-forge, also for the PyPI requi
 hydrosandbox = { path = ".", editable = true }
 cadquery-ocp-novtk = ">=8.0.1,<9"  # CAD kernel OCP (Apache-2.0), imported by hydrosandbox/cad/kernel.py only
 pytest = ">=9"
+"ruamel.yaml" = ">=0.19"   # YAML 1.2 reader of the vessel file, imported by hydrosandbox/craft/files.py only
 basedpyright = ">=1.40.2"
 ruff = ">=0.14"
 warp-lang = ">=1.19"           # the GPU engine (NVIDIA Warp, CUDA), imported by hydrosandbox/solver/device only

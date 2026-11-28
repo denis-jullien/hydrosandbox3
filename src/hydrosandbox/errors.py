@@ -64,6 +64,19 @@ class InvalidDefinition(HsError):
     """A definition is not valid for a reason that no other kind names."""
 
 
+class InvalidCraft(HsError):
+    """The files of a craft have one error or more. `data["errors"]` is a list with one dictionary
+    for each error: `kind`, `message`, `file`, `line`, `column`, `path` and, where it applies,
+    `nearest`, `row` and `column_name`. The message has one line for each error:
+    `<file>:<line>: <message>`."""
+
+    @classmethod
+    def from_errors(cls, errors: list[dict[str, object]]) -> InvalidCraft:
+        """The error for a list of error dictionaries. The list must not be empty."""
+        lines = [f"{item['file']}:{item['line']}: {item['message']}" for item in errors]
+        return cls("\n".join(lines), data={"errors": list(errors)})
+
+
 class NoDevice(HsError):
     """The GPU engine cannot start: there is no CUDA device, or the name is not that of a CUDA
     device. The message names `engine="reference"`, the engine that needs no GPU."""
