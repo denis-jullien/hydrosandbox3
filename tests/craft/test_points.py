@@ -1,0 +1,112 @@
+# tests/craft/test_points.py
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.craft.files import read_table
+from hydrosandbox.craft.formula import FormulaError, Values
+from hydrosandbox.craft.geometry import point, sections_of_table, symmetric, upper_side
+from hydrosandbox.errors import InvalidGeometry
+
+NACA = hs.Airfoil.naca4("0012")
+
+# A strut from the top to the foot: chord 0.2 at the top, 0.1 at the foot; length 1.
+STRUT = hs.Strut("rudder", sections=(
+    hs.Section((0.0, 0.0, 0.0), 0.2, NACA),
+    hs.Section((0.1, 0.0, 1.0), 0.1, NACA),
+))
+# A foil from port to starboard, with a twist of 10 degrees at the starboard tip.
+FOIL = hs.Foil("wing", sections=(
+    hs.Section((0.0, -1.0, 0.5), 1.0, NACA),
+    hs.Section((0.0, 1.0, 0.5), 1.0, NACA, math.radians(10.0)),
+))
+PARTS = {"rudder": STRUT, "wing": FOIL}
+
+
+def test_first_and_last_follow_the_rows():
+    assert np.array_equal(point(PARTS, "rudder.first.le"), [0.0, 0.0, 0.0])
+    assert np.array_equal(point(PARTS, "rudder.first.te"), [-0.2, 0.0, 0.0])
+    assert np.array_equal(point(PARTS, "rudder.first.qc"), [-0.05, 0.0, 0.0])
+    assert np.array_equal(point(PARTS, "rudder.last.le"), [0.1, 0.0, 1.0])
+    assert np.allclose(point(PARTS, "rudder.last.te"), [0.1 - 0.1, 0.0, 1.0], atol=1e-15)
+
+
+def test_one_coordinate_of_a_point():
+    assert point(PARTS, "rudder.last.le.z") == 1.0
+    assert point(PARTS, "rudder.first.te.x") == -0.2
+
+
+def test_at_eta_is_the_fraction_of_the_length_along_the_leading_edges():
+    # Three stations: the first segment is 1 m long, the second 3 m. eta 0.25 is the middle
+    # station; eta 0.625 is the middle of the second segment.
+    part = hs.Strut("s", sections=(
+        hs.Section((0.0, 0.0, 0.0), 0.4, NACA),
+        hs.Section((0.0, 0.0, 1.0), 0.2, NACA),
+        hs.Section((0.0, 0.0, 4.0), 0.2, NACA),
+    ))
+    parts = {"s": part}
+    assert np.allclose(point(parts, "s.at(0.25).le"), [0.0, 0.0, 1.0])
+    assert np.allclose(point(parts, "s.at(0.125).te"), [-0.3, 0.0, 0.5])
+    assert np.allclose(point(parts, "s.at(0.625).le"), [0.0, 0.0, 2.5])
+    assert np.allclose(point(parts, "s.at(0.0).qc"), point(parts, "s.first.qc"))
+    assert np.allclose(point(parts, "s.at(1.0).te"), point(parts, "s.last.te"))
+
+
+def test_the_trailing_edge_follows_the_twist():
+    # A positive twist moves the trailing edge toward the lower side: for a foil listed from
+    # port to starboard, down (+z). The chord turns about the leading edge.
+    angle = math.radians(10.0)
+    expected = np.array([0.0, 1.0, 0.5]) + np.array([-math.cos(angle), 0.0, math.sin(angle)])
+    assert np.allclose(point(PARTS, "wing.last.te"), expected, atol=1e-15)
+    assert np.allclose(point(PARTS, "wing.last.qc"),
+                       [0.0, 1.0, 0.5] + 0.25 * (expected - [0.0, 1.0, 0.5]), atol=1e-15)
+
+
+@pytest.mark.parametrize(("name", "words"), [
+    ("keel.first.le", "no foil or strut"),
+    ("rudder.at(1.5).le", "from 0 to 1"),
+    ("rudder.first.le.x.y", "not a point"),
+    ("rudder.middle.le", "not a point"),
+    ("rudder.first.le.w", "not a point"),
+])
+def test_a_wrong_point_is_a_formula_error(name, words):
+    with pytest.raises(FormulaError, match=words):
+        point(PARTS, name)
+
+
+def test_the_upper_side_is_the_largest_component_of_c_x_m():
+    assert upper_side(FOIL.sections) == "up"
+    assert upper_side(tuple(reversed(FOIL.sections))) == "down"
+    assert upper_side(STRUT.sections) == "starboard"
+    assert upper_side(tuple(reversed(STRUT.sections))) == "port"
+
+
+def test_the_symmetric_rule_reflects_the_rows_and_keeps_one_centre_section():
+    rows = (hs.Section((0.0, 0.0, 0.45), 0.14, NACA, 0.01),
+            hs.Section((-0.05, 0.4, 0.45), 0.10, NACA, 0.02))
+    full = symmetric(rows)
+    assert [s.le_m for s in full] == [(-0.05, -0.4, 0.45), (0.0, 0.0, 0.45), (-0.05, 0.4, 0.45)]
+    assert [s.twist_rad for s in full] == [0.02, 0.01, 0.02]  # a twist does not change
+    assert upper_side(full) == "up"
+
+
+def test_the_symmetric_rule_refuses_a_row_at_negative_y():
+    rows = (hs.Section((0.0, -0.1, 0.45), 0.14, NACA), hs.Section((0.0, 0.4, 0.45), 0.1, NACA))
+    with pytest.raises(InvalidGeometry, match="y >= 0") as error:
+        symmetric(rows)
+    assert error.value.data["row"] == 1
+
+
+def test_sections_of_a_table(tmp_path: Path):
+    path = tmp_path / "s.stations.csv"
+    path.write_text("le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section\n"
+                    "0,0,0,chord_m,1,naca:0012\n0,half_m,0,0.1,0,naca:0012\n")
+    values = Values({"chord_m": 0.2, "half_m": "1 / 2"})
+    sections = sections_of_table(read_table(path), values, tmp_path)
+    assert sections == (hs.Section((0.0, 0.0, 0.0), 0.2, NACA, math.radians(1.0)),
+                        hs.Section((0.0, 0.5, 0.0), 0.1, NACA))
+    assert [s.declared_at for s in sections] == [f"{path}:2", f"{path}:3"]
+    assert sections[0].airfoil is sections[1].airfoil

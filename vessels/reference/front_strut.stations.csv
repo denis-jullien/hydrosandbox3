@@ -1,0 +1,3 @@
+le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section
+-0.01,0.0,0.0,0.10,0,naca:0012
+-0.01,0.0,0.444,0.10,0,naca:0012

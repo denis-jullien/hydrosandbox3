@@ -1,0 +1,54 @@
+# The reference boat: a synthetic 70 kg T-foil craft, for tests and examples. It is not a real
+# craft. It has the numbers of hs.reference_boat() (src/hydrosandbox/definition/reference.py).
+# Body axes: +x forward, +y starboard, +z down. Positions are at zero joint angles.
+header:
+  format: 1
+
+body:
+  mass_kg: 70
+  cg_m: [0.0, 0.0, 0.0]
+  inertia_cg_kgm2: [[20, 0, 0], [0, 35, 0], [0, 0, 35]]
+
+servos:
+  flap_port: {time_constant_s: 0.05, limits_rad: [-0.35, 0.35]}
+  flap_stbd: {time_constant_s: 0.05, limits_rad: [-0.35, 0.35]}
+  rake: {time_constant_s: 0.05, limits_rad: [-0.26, 0.26]}
+  yaw: {time_constant_s: 0.05, limits_rad: [-0.35, 0.35]}
+
+shafts:
+  motor: {time_constant_s: 0.1, limits_revps: [0, 100]}
+
+frames:
+  aft_rake:                       # the rake servo turns the aft pair about +y
+    at_m: [-0.83, 0.0, 0.0]
+    joint: {axis: [0, 1, 0], servo: rake}
+  aft_yaw:                        # the yaw servo turns the aft pair about +z
+    parent: aft_rake
+    at_m: [0.0, 0.0, 0.0]         # in the parent frame
+    joint: {axis: [0, 0, 1], servo: yaw}
+
+parts:
+  front_foil:
+    kind: foil
+    symmetric: true               # the table gives y >= 0; the part runs port to starboard
+    stations: front_foil.stations.csv
+    flaps:
+      flap_port: {servo: flap_port, hinge_x_over_c: 0.75, eta: [0.0, 0.5]}
+      flap_stbd: {servo: flap_stbd, hinge_x_over_c: 0.75, eta: [0.5, 1.0]}
+  front_strut:                    # from the top (z = 0) to the foot
+    kind: strut
+    stations: front_strut.stations.csv
+  elevator:
+    kind: foil
+    frame: aft_yaw
+    symmetric: true
+    stations: elevator.stations.csv
+  rudder:
+    kind: strut
+    frame: aft_yaw
+    stations: rudder.stations.csv
+  prop:
+    kind: propeller
+    shaft: motor
+    diameter_m: 0.1
+    position_m: [0.0, 0.0, 0.0]
