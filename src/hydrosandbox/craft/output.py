@@ -5,7 +5,9 @@ description, the list of overrides, the first table of a part (design 6, 7 and 1
   `import_report.json` and `cad_binding.json` when the craft has them, `mesh_plan.json` when it
   has a `mesh` key, and `merged.yaml`. The JSON files are those of `hs.Project.save`: with a plan
   the folder is a project folder (`hs.Project.load` reads it). A file of an earlier write that no
-  longer applies is removed. Nothing is written outside the folder.
+  longer applies is removed. It also writes `build/.gitignore` (the one line `*`), so that the
+  derived folder does not show in `git status`. Nothing else is written. The command is
+  `hs build <top file>`.
 - `changed_sources(craft)`: the source files whose SHA-256 is not the one in the
   `import_report.json` of the build folder.
 - `merged(craft)` and `merged_yaml(craft)`: the merged top file (after its includes, with the
@@ -46,11 +48,14 @@ from hydrosandbox.project.project import (
 if TYPE_CHECKING:
     from hydrosandbox.craft.build import Craft
 
-__all__ = ["MERGED_FILE", "build_folder", "changed_sources", "first_table", "merged",
-           "merged_yaml", "overrides", "write"]
+__all__ = ["IGNORE_FILE", "IGNORE_TEXT", "MERGED_FILE", "build_folder", "changed_sources",
+           "first_table", "merged", "merged_yaml", "overrides", "write"]
 
 MERGED_FILE = "merged.yaml"
 """The merged description in the build folder."""
+IGNORE_FILE = ".gitignore"
+IGNORE_TEXT = "*\n"
+"""`build/.gitignore`: git ignores all of `build/`."""
 
 _PLAIN_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PLAIN_TEXT = re.compile(r"[A-Za-z_][A-Za-z0-9_./-]*")
@@ -71,13 +76,15 @@ def build_folder(top: Path) -> Path:
 def write(craft: Craft) -> Path:
     """Write the build folder of `craft` (module docstring) and return it."""
     folder = build_folder(craft.top)
+    for each in (folder.parent, folder):
+        if each.exists() and not each.is_dir():
+            raise InvalidDefinition(f"{each} is not a folder: delete the file, then run hs "
+                                    "build again", data={"folder": str(each)})
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder.parent / IGNORE_FILE).write_text(IGNORE_TEXT)
     if craft.plan is not None:
         Project(craft.vessel, craft.plan, craft.import_report, craft.binding).save(folder)
     else:
-        if folder.exists() and not folder.is_dir():
-            raise InvalidDefinition(f"build folder {folder} is not a folder: delete the file",
-                                    data={"folder": str(folder)})
-        folder.mkdir(parents=True, exist_ok=True)
         (folder / PLAN_FILE).unlink(missing_ok=True)
         for name, obj in ((VESSEL_FILE, craft.vessel), (REPORT_FILE, craft.import_report),
                           (BINDING_FILE, craft.binding)):
@@ -101,11 +108,12 @@ def changed_sources(craft: Craft) -> tuple[str, ...]:
         report = from_document(json.loads(file.read_text(encoding="utf-8")))
     except ValueError as error:
         raise InvalidDefinition(f"{file}: not an import report ({error}). The build folder is "
-                                "made by the loader: delete it.",
+                                "derived: delete it, then run hs build <top file>.",
                                 data={"file": str(file)}) from error
     if not isinstance(report, ImportReport):
         raise InvalidDefinition(f"{file}: a {type(report).__name__} document, not an import "
-                                "report. The build folder is made by the loader: delete it.",
+                                "report. The build folder is derived: delete it, then run hs "
+                                "build <top file>.",
                                 data={"file": str(file)})
     before = {source.path: source.sha256 for source in report.sources}
     return tuple(source.path for source in craft.import_report.sources

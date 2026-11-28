@@ -310,6 +310,7 @@ the source.
 - `class Table(path: Path, columns: tuple[str, ...], rows: tuple[dict[str, str], ...], lines: tuple[int, ...], starts: tuple[tuple[int, ...], ...])`
   - `def origin(self, row: int, column: str) -> Origin`
 - `def load(path: str | Path) -> Craft`
+- `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
 - `def read_table(path: str | Path) -> Table`
 - `def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]`
 

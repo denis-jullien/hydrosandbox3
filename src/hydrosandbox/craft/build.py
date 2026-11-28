@@ -44,6 +44,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import shlex
 from collections import namedtuple
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
@@ -92,8 +93,9 @@ from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import identity, to_document
+from hydrosandbox.project.typegen import retyped
 
-__all__ = ["Craft", "load"]
+__all__ = ["Craft", "load", "load_typed"]
 
 Vec3 = tuple[float, float, float]
 _ORIGIN: Vec3 = (0.0, 0.0, 0.0)
@@ -169,6 +171,16 @@ def load(path: str | Path) -> Craft:
     return Craft(vessel, build.import_report(vessel), build.plan(vessel), build.binding(),
                  description.data, description.top, MappingProxyType(dict(description.origins)),
                  pieces, description.overrides)
+
+
+def load_typed[P: tuple[Any, ...]](path: str | Path, parts_class: type[P]) -> Vessel[P]:
+    """The vessel of the craft of the top file `path`, with its parts as an instance of
+    `parts_class`: the class of the module that `hs project types <top file>` writes. As
+    `hydrosandbox.project.typegen.load_typed`: a field or a type that differs raises
+    `InvalidDefinition` with the command that makes the class again."""
+    top = Path(path)
+    return retyped(load(top).vessel, parts_class, where=f"craft {top}", place={"file": str(top)},
+                   command=f"hs project types {shlex.quote(str(top))}")
 
 
 # The geometry

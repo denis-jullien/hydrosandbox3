@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -127,8 +128,8 @@ def test_write_makes_a_project_folder_with_a_mesh_key(tmp_path):
     craft = hs.craft.load(folder / "reference.yaml")
     build = craft.write()
     assert build == folder / "build" / "reference"
-    assert _files(folder) - before == {f"build/reference/{name}" for name in (
-        "vessel.json", "mesh_plan.json", "merged.yaml")}
+    assert _files(folder) - before == {"build/.gitignore", *(f"build/reference/{name}" for name in (
+        "vessel.json", "mesh_plan.json", "merged.yaml"))}
     project = hs.Project.load(build)
     assert project.vessel.id == craft.vessel.id
     assert craft.plan is not None and project.plan.id == craft.plan.id
@@ -177,7 +178,23 @@ def test_two_top_files_write_two_folders(tmp_path):
         document = json.loads((folder / "build" / name / "vessel.json").read_text())
         assert hs.from_document(document).id == craft.vessel.id
     assert {p.parts[1] for p in (q.relative_to(folder) for q in folder.rglob("*"))
-            if p.parts[0] == "build" and len(p.parts) > 1} == {"twin", "twin_narrow"}
+            if p.parts[0] == "build" and len(p.parts) > 1} == {".gitignore", "twin", "twin_narrow"}
+
+
+def test_the_build_folder_does_not_show_in_git_status(tmp_path):
+    folder = _copy(TWIN, tmp_path)
+    git = ["git", "-C", str(folder)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    def untracked() -> set[str]:
+        out = subprocess.run([*git, "status", "--porcelain", "--untracked-files=all"],
+                             check=True, capture_output=True, text=True).stdout
+        return {line[3:] for line in out.splitlines()}
+    before = untracked()
+    hs.craft.load(folder / "twin.yaml").write()
+    hs.craft.load(folder / "twin_narrow.yaml").write()
+    assert (folder / "build" / ".gitignore").read_text() == "*\n"
+    assert (folder / "build" / "twin" / "vessel.json").is_file()
+    assert untracked() == before and "twin.yaml" in before
 
 
 # The merged description

@@ -12,27 +12,31 @@ Commands:
 - `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the
   ParaView files (and with `--pictures` the PNG files) and print the list of files. When a gate
   fails, print the report and write no file.
+- `hs project types <folder>`: print the module of the typed parts class.
+- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
+  table of a STEP file in body axes and metres: index, box, extent, volume and face count.
+  `--axes` names the CAD axes that are body x, y and z; `--origin` is the CAD point of the body
+  origin, in the unit of the file. The default map is the identity, origin 0.
 
-A craft of files (`hydrosandbox.craft`): `describe`, `check` and `mesh` also take a top file, a
-path that ends with `.yaml` or `.yml` (a folder is a project folder).
+A craft of files (`hydrosandbox.craft`): `describe`, `check`, `mesh` and `project types` also
+take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project folder).
 
-- `hs check <top>`: load the craft and write its build folder (`Craft.write`). With a `mesh` key,
-  make the mesh and run the gates (exit 1 when a gate fails); with none, say so. Also list the
-  source files that changed since the last build and count the overridden values.
+- `hs check <top>`: load the craft; with a `mesh` key, make the mesh and run the gates (exit 1
+  when a gate fails); with none, say so. Also list the source files that changed since the last
+  `hs build` and count the overridden values. It writes nothing (ruling V20).
+- `hs build <top>`: as `hs check`, then write the build folder `build/<stem>/` (`Craft.write`),
+  also when a gate fails. When the craft does not load, write nothing.
 - `hs describe <top> [--merged | --overrides]`: the description of the vessel of the craft; the
   merged description with the origin of each value; the overridden values with both sides.
-- `hs mesh <top> --out <dir>`: as for a folder. The craft needs a `mesh` key.
+- `hs mesh <top> --out <dir>`: as for a folder: it writes only in `<dir>`. The craft needs a
+  `mesh` key.
+- `hs project types <top>`: the module of the typed parts class; its `load` reads the top file.
 - `hs stations <top> <part> --count N --spacing uniform|cosine|shape [--elements a,b]`: write the
   first table of a part from a `.foil` source. It never replaces a file.
 - `hs schema [--piece]`: the JSON Schema of a top file (of a piece).
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
-- `hs project types <folder>`: print the module of the typed parts class.
-- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
-  table of a STEP file in body axes and metres: index, box, extent, volume and face count.
-  `--axes` names the CAD axes that are body x, y and z; `--origin` is the CAD point of the body
-  origin, in the unit of the file. The default map is the identity, origin 0.
 
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
@@ -70,7 +74,7 @@ from hydrosandbox.mesh.mesh import mesh_unchecked
 from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import PLAN_FILE, REPORT_FILE, VESSEL_FILE, Project
-from hydrosandbox.project.typegen import typed_module
+from hydrosandbox.project.typegen import typed_craft_module, typed_module
 
 REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
@@ -181,6 +185,11 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check", parents=[common], help="run the mesh gates")
     check.add_argument("folder", type=Path)
     check.set_defaults(run=_check)
+
+    build = commands.add_parser("build", parents=[common],
+                                help="check a top file and write its build folder")
+    build.add_argument("top", type=Path)
+    build.set_defaults(run=_build)
 
     make = commands.add_parser("mesh", parents=[common], help="write the mesh files")
     make.add_argument("folder", type=Path)
@@ -323,7 +332,7 @@ def _override_lines(listed: list[dict[str, Any]]) -> list[str]:
 
 def _check(args: argparse.Namespace) -> int:
     if _is_top(args.folder):
-        return _check_craft(args)
+        return _check_craft(args.folder, as_json=args.json, write=False)
     project = Project.load(args.folder)
     report = mesh_unchecked(
         project.vessel, project.plan, import_report=project.import_report
@@ -337,26 +346,40 @@ def _check(args: argparse.Namespace) -> int:
     return SUCCESS if report.passed else GATE_FAILED
 
 
-def _check_craft(args: argparse.Namespace) -> int:
-    """`hs check <top>`: the changed sources are read before the build folder is written."""
-    craft = load(args.folder)
+def _build(args: argparse.Namespace) -> int:
+    if not _is_top(args.top):
+        raise InvalidDefinition(f"{args.top}: hs build takes a top file (a .yaml file); a "
+                                "project folder is built already", data={"file": str(args.top)})
+    return _check_craft(args.top, as_json=args.json, write=True)
+
+
+def _check_craft(top: Path, *, as_json: bool, write: bool) -> int:
+    """`hs check <top>`, and with `write` `hs build <top>`: the changed sources are read before
+    the build folder is written."""
+    craft = load(top)
     changed = craft.changed_sources()
     count = len(overrides(craft))
-    build = craft.write()
     report = None
     if craft.plan is not None:
         report = mesh_unchecked(craft.vessel, craft.plan, import_report=craft.import_report).report
-    if args.json:
-        _emit({"vessel": {"name": craft.vessel.name, "id": craft.vessel.id},
-               "gates": None if report is None else report.document(),
-               "note": NO_MESH_NOTE if report is None else None,
-               "changed_sources": list(changed), "overrides": count, "build": str(build)})
+    build = craft.write() if write else None
+    if as_json:
+        document: dict[str, Any] = {
+            "vessel": {"name": craft.vessel.name, "id": craft.vessel.id},
+            "gates": None if report is None else report.document(),
+            "note": NO_MESH_NOTE if report is None else None,
+            "changed_sources": list(changed), "overrides": count}
+        if build is not None:
+            document["build"] = str(build)
+        _emit(document)
     else:
-        print(f"vessel {craft.vessel.name} ({craft.vessel.id}), build folder {build}")
-        print(f"changed sources: {', '.join(changed)}" if changed else
-              "no source file changed since the last build")
+        print(f"vessel {craft.vessel.name} ({craft.vessel.id})")
+        print(f"changed sources since the last hs build: {', '.join(changed)}" if changed else
+              "no source file changed since the last hs build")
         if count:
-            print(f"{count} overridden value(s): hs describe {args.folder} --overrides")
+            print(f"{count} overridden value(s): hs describe {top} --overrides")
+        if build is not None:
+            print(f"build folder {build}")
         if report is None:
             print(NO_MESH_NOTE)
         else:
@@ -422,7 +445,10 @@ def _schema(args: argparse.Namespace) -> int:
 
 
 def _types(args: argparse.Namespace) -> int:
-    source = typed_module(Project.load(args.folder), folder=str(args.folder))
+    if _is_top(args.folder):
+        source = typed_craft_module(load(args.folder).vessel, top=str(args.folder))
+    else:
+        source = typed_module(Project.load(args.folder), folder=str(args.folder))
     if args.json:
         _emit({"module": source})
     else:

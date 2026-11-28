@@ -10,6 +10,7 @@ import hydrosandbox as hs
 from hydrosandbox.cli import main
 from hydrosandbox.craft.keys import json_schema, piece_schema
 from hydrosandbox.craft.sources import first_rows
+from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.importers.gomboc import read_foil
 
 
@@ -344,11 +345,58 @@ def test_check_of_the_reference_top_file(tmp_path, capsys):
     assert code == 0 and err == ""
     assert doc["vessel"] == {"name": "reference", "id": hs.reference_boat().id}
     assert doc["gates"]["passed"] is True and doc["note"] is None
-    assert doc["changed_sources"] == [] and doc["overrides"] == 0
-    assert doc["build"] == str(top.parent / "build" / "reference")
-    assert hs.Project.load(top.parent / "build" / "reference").vessel.id == hs.reference_boat().id
+    assert doc["changed_sources"] == [] and doc["overrides"] == 0 and "build" not in doc
     code, out, err = run_all(capsys, "check", str(top))
     assert code == 0 and err == "" and "all gates passed" in out and "reference" in out
+    assert sorted(p.name for p in top.parent.iterdir()) == sorted(
+        p.name for p in REFERENCE.iterdir() if p.name != "__pycache__")  # ruling V20
+
+
+def test_build_of_the_reference_top_file(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    _, checked, _ = run_all(capsys, "--json", "check", str(top))
+    code, out, err = run_all(capsys, "--json", "build", str(top))
+    doc = json.loads(out)
+    build = top.parent / "build" / "reference"
+    assert code == 0 and err == "" and doc == {**json.loads(checked), "build": str(build)}
+    assert hs.Project.load(build).vessel.id == hs.reference_boat().id
+    assert (top.parent / "build" / ".gitignore").read_text() == "*\n"
+    code, out, _ = run_all(capsys, "build", str(top))
+    assert code == 0 and f"build folder {build}" in out and "all gates passed" in out
+    code, _, err = run_all(capsys, "build", str(top.parent))
+    assert code == 2 and "takes a top file" in err
+
+
+def test_build_writes_the_folder_when_a_gate_fails_and_nothing_when_the_craft_fails(
+        tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    top.write_text(top.read_text().replace("dt_s: 0.005", "dt_s: 0.02"))
+    code, out, _ = run_all(capsys, "--json", "build", str(top))
+    assert code == 1 and json.loads(out)["gates"]["passed"] is False
+    assert hs.Project.load(top.parent / "build" / "reference").plan.dt_s == 0.02
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(HEAD + BODY.replace("mass_kg", "mass_kgg"))
+    code, _, err = run_all(capsys, "build", str(bad))
+    assert code == 2 and "mass_kgg" in err and not (tmp_path / "build").exists()
+
+
+def test_project_types_of_a_top_file(tmp_path, capsys):
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, out, _ = run_all(capsys, "project", "types", str(top))
+    assert code == 0 and "class TwinParts(NamedTuple):" in out
+    assert "    elevator_port: hs.Foil" in out and "hs project types <top>" in out
+    scope: dict[str, object] = {}
+    exec(compile(out, "generated.py", "exec"), scope)  # noqa: S102
+    vessel = scope["load"]()  # type: ignore[operator]
+    craft = hs.craft.load(top)
+    assert type(vessel.parts).__name__ == "TwinParts" and vessel.id == craft.vessel.id
+    assert isinstance(vessel.parts.elevator_port, hs.Foil)
+    top.write_text(top.read_text().replace("  front_foil:", "  front_wing:"))
+    with pytest.raises(InvalidDefinition, match="front_wing") as error:
+        scope["load"]()  # type: ignore[operator]
+    assert error.value.data["file"] == str(top)
+    assert error.value.data["command"] == f"hs project types {top}"
+    assert not (top.parent / "build").exists()
 
 
 def test_check_of_a_top_file_with_no_mesh_key_and_a_failed_gate(tmp_path, capsys):
