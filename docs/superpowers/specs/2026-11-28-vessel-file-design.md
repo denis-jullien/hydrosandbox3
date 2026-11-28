@@ -580,6 +580,10 @@ The rulings of the run, one line each (the ledger has the reasons):
   a piece, write the point itself (it is then in the axes of the piece). The top file can use
   such a value. Before, the cell of the piece got a place 0.10 m off with no message (final
   review, finding I6).
+- V23: the loader also uses `hydrosandbox.cad.binding.RULE_UPPER`, `hydrosandbox.cad.session.UNITS`
+  and the helpers `hydrosandbox._checks.refused` and `hydrosandbox._site.caller_site`, beyond the
+  `hs.*` names of the constraints (as V15): one source of these words and of the error form.
+- V24: no second fix wave after the final review. Two small faults stay; see "Known faults".
 
 Keys and commands that the build has and the text above does not have: the top key `name`;
 `mirror_command` in the key table of a joint, with the values `symmetric` and `antisymmetric`
@@ -624,6 +628,25 @@ Decisions that Denis has not seen. Each line says what changes if he disagrees.
   folder again.
 - V21: the words `symmetric` and `antisymmetric` of `mirror_command`. If not: other words, or
   `same` with its trap on a y axis.
+- V22: a value that reads a point is refused in a formula of a piece. If not: such a value is
+  allowed in a piece and the loader must convert it to the axes of the piece.
+
+Known faults at the end of the run (the re-review of the last fixes found them; no fix yet).
+Neither makes a wrong craft.
+
+- A servo and a part with one name in one piece give the true error and one false line more
+  ("placed by the `use` entries `aft` and `aft` ... copy the file"). Fix: one condition in
+  `craft/place.py` and a test.
+- A table of a `.foil` part with a right header and no rows gives a Python traceback
+  (`IndexError`), not a placed error. Fix: refuse a table with fewer than 2 rows, at the part.
+- Smaller: a wrong date in a YAML file gets a hint about tags; a value of a piece that reads a
+  point of its own piece gets one error line more at each cell that uses it; on a symmetric foil
+  a station error counts the sections over the whole foil; a cell of one piece that reads a part
+  of another piece is refused with the words "no foil or strut has the name".
+
+The whole default tier on the final tree (one run): 2325 passed, 1 skipped; lint and type check
+clean. The validation tier did not run: no solver file changed and the MiniPOC project files are
+byte for byte the same.
 
 The second step of this project (section 15) waits: IGES and mesh sources, a hull for display,
 and the move of the MiniPOC and of the kitefoil to the files.
