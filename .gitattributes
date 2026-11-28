@@ -1,0 +1,2 @@
+# Asset files are byte copies of their sources: no change of line endings.
+vessels/*/assets/* -text

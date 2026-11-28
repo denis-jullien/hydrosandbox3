@@ -1,6 +1,6 @@
 # Sources of the MiniPOC assets
 
-These five files are byte copies from the repository `fcs-sandbox2`, folder
+The first five files are byte copies from the repository `fcs-sandbox2`, folder
 `packages/fcs-vessels/src/fcs_vessels/assets/minipoc/`. The first four are read at commit
 `f465d4779781970e2805e97c08224e23c0c913ec`; the owner of the two repositories approved the copy.
 The fifth, `minipoc_propeller_cfd_curves.csv`, is read at commit
@@ -16,6 +16,8 @@ each file that the import report lists.
 | `articulation.json` | `packages/fcs-vessels/src/fcs_vessels/assets/minipoc/articulation.json` | `f0cbada462746da32cf659676ce07fee8303984b7a33d02cc270d28bbdbe98f5` | 1735 |
 | `positions.json` | `packages/fcs-vessels/src/fcs_vessels/assets/minipoc/positions.json` | `5932cdb4865cd68307cf3d41f4e26460da38cbc2003103b6b4a51afb60270234` | 381 |
 | `minipoc_propeller_cfd_curves.csv` | `packages/fcs-vessels/src/fcs_vessels/assets/minipoc/minipoc_propeller_cfd_curves.csv` | `5659010cdde2a47ce709efed751797215701b969d32ddeb8a496ea4ff713c083` | 432 |
+| `minipoc_surfaces_and_points.stp` | `packages/fcs-vessels/src/fcs_vessels/assets/minipoc/minipoc_surfaces_and_points.stp` | `43cd60330aab381a78a433bbd04e053f3b4689071280790c4ed8488a693ddbb6` | 2243877 |
+| `MINIPOC_2m_cut.stl` | `packages/fcs-vessels/src/fcs_vessels/assets/minipoc/MINIPOC_2m_cut.stl` | `9a20ca89c46ba0da69fed394a62d1ddd36df95fdf5e07193ba32616118719545` | 3101669 |
 
 What each file is:
 
@@ -28,3 +30,12 @@ What each file is:
 - `minipoc_propeller_cfd_curves.csv`: the open-water curve of the MiniPOC propeller from CFD
   (who made the CFD is not stated). Columns `J, KT, 10KQ, EtaO`, 13 rows, `J` 0.2 to 1.6.
   `vessels/minipoc/define.py` fits `K_T` and `K_Q = 10KQ / 10` with cubics in `J` (design 19.36).
+- `minipoc_surfaces_and_points.stp` and `MINIPOC_2m_cut.stl`: read at commit
+  `ab23ddfabd90922482eaf6ac7d1c53f4e337aecf`; Denis approved this copy on 2026-11-28. No part
+  of the vessel is made from them: they are references for display and comparison in the
+  studio. The STEP file (Rhino 8.25, time stamp 2026-03-05) holds the lifting surfaces as
+  shells with the names of the Gomboc elements (`AftStrut`, `AftElevatorStbd`,
+  `AftElevatorPort`, `WingOBStbd`, `WingOBPort`, `WingIBStbd`, `WingIBPort`, `StrutStbd`,
+  `StrutPort`) and 144 points. Its axes and its unit are not stated in the file name; whether
+  it is the same design as the two `.foil` files is not checked yet. The STL file is the hull
+  (ASCII STL).
