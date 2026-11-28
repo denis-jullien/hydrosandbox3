@@ -22,7 +22,7 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
-__all__ = ["RESERVED", "FormulaError", "evaluate", "names_of", "solve"]
+__all__ = ["RESERVED", "FormulaError", "Values", "evaluate", "names_of", "solve"]
 
 MAX_TEXT = 500
 MAX_DEPTH = 50
@@ -47,7 +47,7 @@ _FUNCTIONS: dict[str, tuple[Callable[..., Any], int, int | None]] = {
 RESERVED: frozenset[str] = frozenset(_FUNCTIONS) | {"pi"}
 """Names that a value cannot have: the functions and `pi`."""
 
-_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+_NAME = re.compile(r"[a-z][a-z0-9_]*")
 _CAN_HOLD = (
     "A formula holds numbers, names of values, + - * / **, a unary minus, parentheses, "
     "the functions " + " ".join(_FUNCTIONS) + ", the constant pi, and names of points "
@@ -103,11 +103,16 @@ def _number(node: ast.expr) -> float | None:
     return None
 
 
+def _name_rule(name: str) -> str:
+    return (
+        f"'{name}' is not a valid name. A name is lowercase: it starts with a letter a to z "
+        "and has only the letters a to z, digits and underscores, as in beam_m."
+    )
+
+
 def _check_name(part: str) -> None:
-    if part.startswith("_"):
-        raise _Bad(f"The name '{part}' starts with an underscore. A name starts with a letter.")
     if not _NAME.fullmatch(part):
-        raise _Bad(f"'{part}' is not a name. A name has letters, digits and underscores.")
+        raise _Bad(_name_rule(part))
 
 
 def _dotted(node: ast.expr, inner: bool = False) -> str:
@@ -262,95 +267,180 @@ def evaluate(text: str, lookup: Callable[[str], float]) -> float:
 
 
 def _check_value(name: object, raw: object) -> float | str:
-    """Check one name and one raw value of `solve`. Return a float or the formula text."""
+    """Check one name and one raw value. Return a float or the formula text."""
     if not isinstance(name, str) or not _NAME.fullmatch(name):
-        raise FormulaError(
-            str(name),
-            f"'{name}' is not a name of a value. A name starts with a letter and has only "
-            "letters, digits and underscores.",
-        )
+        raise FormulaError(str(name), _name_rule(str(name)))
     if name in RESERVED:
         raise FormulaError(
             name, f"'{name}' is a function or a constant of formulas. Choose another name."
         )
     if isinstance(raw, str):
         return raw
+    return _plain_number(name, raw)
+
+
+def _plain_number(where: str, raw: object) -> float:
+    """Return a number given where a formula is expected, as a finite float."""
     if isinstance(raw, bool) or not isinstance(raw, int | float):
-        raise FormulaError(
-            name, f"The value '{name}' must be a number or a formula text, not {raw!r}."
-        )
+        raise FormulaError(where, f"'{where}' must be a number or a formula text, not {raw!r}.")
     try:
         number = float(raw)
     except OverflowError:
         number = math.inf
     if not math.isfinite(number):
-        raise FormulaError(name, f"The value '{name}' must be finite.")
+        raise FormulaError(where, f"'{where}' must be a finite number.")
     return number
 
 
-def solve(values: Mapping[str, float | int | str]) -> dict[str, float]:
+class Values:
+    """The values of a craft, solved on demand.
+
+    Each value is a number or a formula text. `get(name)` evaluates a value when it is
+    asked for and keeps the result. A value that is asked for while it is being evaluated is
+    a loop: the `FormulaError` has the names in `chain`. A dotted name in a formula goes to
+    `lookup`. `lookup` can call `get` again, for example when a point needs other values.
+    Without a `lookup`, a dotted name is an error.
+    """
+
+    def __init__(
+        self,
+        values: Mapping[str, float | int | str],
+        lookup: Callable[[str], float] | None = None,
+    ) -> None:
+        """Check each name and each kind of value. Raise `FormulaError`. Evaluate nothing."""
+        self._raw = {name: _check_value(name, value) for name, value in values.items()}
+        self._lookup = lookup
+        self._done: dict[str, float] = {}
+        self._reads: dict[str, frozenset[str]] = {}
+        self._path: list[str] = []
+        self._on_path: dict[str, int] = {}
+
+    def names(self) -> tuple[str, ...]:
+        """Return the names of the values, in the order given."""
+        return tuple(self._raw)
+
+    def _resolve(self, name: str) -> float:
+        """Answer one name of a formula: a point goes to the lookup, a value to `get`."""
+        if "." not in name:
+            return self.get(name)
+        if self._lookup is None:
+            where = self._path[-1] if self._path else name
+            raise FormulaError(where, _unknown(where, name, self._raw))
+        return _finite_or_error(name, self._lookup(name))
+
+    def evaluate(self, text: str | float) -> float:
+        """Evaluate one formula (a table cell, a field) with the rules of the values.
+
+        A number is its own value. A text is a formula that can read values and points.
+        """
+        if not isinstance(text, str):
+            return _plain_number(repr(text), text)
+        tree, _ = _parse(text)
+        try:
+            return _eval(tree, self._resolve)
+        except _Bad as problem:
+            raise FormulaError(text, str(problem)) from None
+
+    def get(self, name: str) -> float:
+        """Return the value `name`. Evaluate it, and the values it reads, if not done."""
+        if name in self._done:
+            return self._done[name]
+        if name not in self._raw:
+            where = self._path[-1] if self._path else name
+            raise FormulaError(where, _unknown(where, name, self._raw))
+        if name in self._on_path:
+            chain = (*self._path[self._on_path[name] :], name)
+            raise FormulaError(
+                chain[-2], "The values read each other: " + " -> ".join(chain) + ".", chain
+            )
+        base = len(self._path)
+        self._push(name)
+        try:
+            # Iterative walk over the plain names, so a long chain of values is safe.
+            while len(self._path) > base:
+                top = self._path[-1]
+                for dep in sorted(self._plain_reads(top)):
+                    if dep in self._done:
+                        continue
+                    if dep not in self._raw:
+                        raise FormulaError(top, _unknown(top, dep, self._raw))
+                    if dep in self._on_path:
+                        chain = (*self._path[self._on_path[dep] :], dep)
+                        raise FormulaError(
+                            top,
+                            "The values read each other: " + " -> ".join(chain) + ".",
+                            chain,
+                        )
+                    self._push(dep)
+                    break
+                else:
+                    self._done[top] = self._finish(top)
+                    self._pop()
+        finally:
+            while len(self._path) > base:
+                self._pop()
+        return self._done[name]
+
+    def _push(self, name: str) -> None:
+        self._on_path[name] = len(self._path)
+        self._path.append(name)
+
+    def _pop(self) -> None:
+        del self._on_path[self._path.pop()]
+
+    def _plain_reads(self, name: str) -> frozenset[str]:
+        """Return the plain (not dotted) names that the value reads."""
+        if name not in self._reads:
+            item = self._raw[name]
+            if isinstance(item, str):
+                try:
+                    found = names_of(item)
+                except FormulaError as error:
+                    raise FormulaError(name, error.message) from None
+            else:
+                found = frozenset()
+            self._reads[name] = frozenset(n for n in found if "." not in n)
+        return self._reads[name]
+
+    def _finish(self, name: str) -> float:
+        """Evaluate the value `name`, when the plain names that it reads are done."""
+        item = self._raw[name]
+        if not isinstance(item, str):
+            return item
+        tree, _ = _parse(item)
+        try:
+            return _eval(tree, self._resolve)
+        except _Bad as problem:
+            raise FormulaError(name, str(problem)) from None
+
+
+def _finite_or_error(name: str, value: object) -> float:
+    try:
+        return _finite(value)
+    except _Bad as problem:
+        raise FormulaError(name, f"The point '{name}': {problem}") from None
+
+
+def solve(
+    values: Mapping[str, float | int | str], lookup: Callable[[str], float] | None = None
+) -> dict[str, float]:
     """Return the number of each value. The values can be in any order.
 
-    A text is a formula. It can read other values by name. Raise `FormulaError` for a loop
+    This is `Values(values, lookup)` asked for each name. Raise `FormulaError` for a loop
     (`chain` has the names, such as `("a", "b", "a")`), a name that no value has, a name that
     a value cannot have, a result that is not finite, a text that does not parse and a
     forbidden syntax.
     """
-    raw = {name: _check_value(name, value) for name, value in values.items()}
-    reads: dict[str, frozenset[str]] = {}
-    for name, item in raw.items():
-        if isinstance(item, str):
-            try:
-                reads[name] = names_of(item)
-            except FormulaError as error:
-                raise FormulaError(name, error.message) from None
-        else:
-            reads[name] = frozenset()
-
-    done: dict[str, float] = {}
-    for root in sorted(raw):
-        if root in done:
-            continue
-        path = [root]
-        on_path = {root: 0}
-        stack = [iter(sorted(reads[root]))]
-        while stack:
-            name = path[-1]
-            for dep in stack[-1]:
-                if dep in done:
-                    continue
-                if dep not in raw:
-                    raise FormulaError(name, _unknown(name, dep, raw))
-                if dep in on_path:
-                    chain = (*path[on_path[dep] :], dep)
-                    raise FormulaError(
-                        name, "The values read each other: " + " -> ".join(chain) + ".", chain
-                    )
-                on_path[dep] = len(path)
-                path.append(dep)
-                stack.append(iter(sorted(reads[dep])))
-                break
-            else:
-                item = raw[name]
-                if isinstance(item, str):
-                    try:
-                        done[name] = evaluate(item, done.__getitem__)
-                    except FormulaError as error:
-                        raise FormulaError(name, error.message) from None
-                else:
-                    done[name] = item
-                stack.pop()
-                path.pop()
-                del on_path[name]
-    return {name: done[name] for name in values}
+    solved = Values(values, lookup)
+    return {name: solved.get(name) for name in solved.names()}
 
 
 def _unknown(name: str, dep: str, known: Mapping[str, object]) -> str:
     """Message for a name that no value has."""
     if "." in dep:
         return (
-            f"The value '{name}' reads the point '{dep}'. A point has no value here. "
-            "Use points in the description, not in the values."
+            f"The value '{name}' reads the point '{dep}'. No point lookup is given here, "
+            "so a point has no value. Use points in the description, not in the values."
         )
     near = difflib.get_close_matches(dep, list(known), n=1)
     hint = f" Did you mean '{near[0]}'?" if near else ""

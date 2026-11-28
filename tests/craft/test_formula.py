@@ -9,6 +9,7 @@ import pytest
 from hydrosandbox.craft.formula import (
     RESERVED,
     FormulaError,
+    Values,
     evaluate,
     names_of,
     solve,
@@ -244,3 +245,119 @@ def test_a_long_chain_of_values_does_not_hit_the_recursion_limit():
     for i in range(1, 3000):
         values[f"v{i}"] = f"v{i - 1} + 1"
     assert solve(values)["v2999"] == 3000.0
+
+
+# Values on demand, with a lookup for points.
+
+
+def test_a_value_can_use_a_point_through_the_lookup():
+    points = {"rudder.first.le.x": -2.5, "rudder.at(0.5).le.z": 0.25}
+    values = Values(
+        {"beam_m": 6.0, "x_pivot_m": "rudder.first.le.x + beam_m / 2", "z": "rudder.at(0.5).le.z"},
+        points.__getitem__,
+    )
+    assert values.get("x_pivot_m") == -2.5 + 3.0
+    assert values.get("z") == 0.25
+    assert solve({"a": "p.first.le.x * 2"}, {"p.first.le.x": 4.0}.__getitem__) == {"a": 8.0}
+
+
+def test_the_lookup_can_ask_for_another_value():
+    calls: list[str] = []
+
+    def lookup(name: str) -> float:
+        calls.append(name)
+        return values.get("offset_m") + 1.0  # the point needs another value
+
+    values = Values({"offset_m": "2 * 3", "a": "p.first.le.x * 2"}, lookup)
+    assert values.get("a") == 14.0
+    assert calls == ["p.first.le.x"]
+
+
+def test_a_loop_through_a_point_is_an_error_with_a_chain():
+    def lookup(name: str) -> float:
+        return values.get("a")  # the point of p needs the value a
+
+    values = Values({"a": "p.first.le.x + 1"}, lookup)
+    with pytest.raises(FormulaError) as info:
+        values.get("a")
+    assert info.value.chain[0] == "a"
+    assert info.value.chain[-1] == "a"
+    assert "a" in str(info.value)
+
+
+def test_a_loop_through_a_point_and_two_values_names_the_values_in_order():
+    def lookup(name: str) -> float:
+        return values.get("b")
+
+    values = Values({"a": "p.first.le.x", "b": "a + 1"}, lookup)
+    with pytest.raises(FormulaError) as info:
+        values.get("a")
+    assert info.value.chain == ("a", "b", "a")
+
+
+def test_evaluate_of_a_number_a_value_and_a_point():
+    values = Values({"beam_m": 6.0}, {"rudder.first.le.x": 1.5}.__getitem__)
+    assert values.evaluate(3) == 3.0
+    assert type(values.evaluate(3)) is float
+    assert values.evaluate(2.5) == 2.5
+    assert values.evaluate("beam_m / 2") == 3.0
+    assert values.evaluate("rudder.first.le.x + beam_m") == 7.5
+    with pytest.raises(FormulaError):
+        values.evaluate(True)  # type: ignore[arg-type]
+    with pytest.raises(FormulaError):
+        values.evaluate("nothing_m")
+    with pytest.raises(FormulaError, match="zero"):
+        values.evaluate("1 / (beam_m - 6)")
+
+
+def test_a_dotted_name_without_a_lookup_is_an_error():
+    with pytest.raises(FormulaError, match="rudder.first.le.x"):
+        Values({"a": 1}).evaluate("rudder.first.le.x")
+
+
+def test_a_value_asked_two_times_is_evaluated_one_time():
+    calls: list[str] = []
+
+    def lookup(name: str) -> float:
+        calls.append(name)
+        return 2.0
+
+    values = Values({"a": "p.first.le.x + 1", "b": "a * 2", "c": "a + b"}, lookup)
+    assert values.get("c") == 9.0
+    assert values.get("c") == 9.0
+    assert values.get("a") == 3.0
+    assert calls == ["p.first.le.x"]
+
+
+def test_values_checks_the_names_when_it_is_built():
+    with pytest.raises(FormulaError, match="sin"):
+        Values({"sin": 1})
+    with pytest.raises(FormulaError, match="pi"):
+        Values({"pi": 1})
+    with pytest.raises(FormulaError):
+        Values({"_a": 1})
+    # A bad formula is not read before it is asked for.
+    values = Values({"good": 1, "bad": "1 +"})
+    assert values.get("good") == 1.0
+    with pytest.raises(FormulaError) as info:
+        values.get("bad")
+    assert info.value.name == "bad"
+
+
+def test_names_lists_the_values_in_the_order_given():
+    assert Values({"b": 1, "a": "b"}).names() == ("b", "a")
+
+
+@pytest.mark.parametrize("name", ["Beam_m", "beamM", "BEAM", "a-b", "é"])
+def test_a_name_with_a_capital_letter_is_refused(name):
+    with pytest.raises(FormulaError, match="lowercase"):
+        solve({name: 1})
+    with pytest.raises(FormulaError, match="lowercase"):
+        names_of(f"{name} + 1" if name.isidentifier() else "Beam_m + 1")
+
+
+def test_a_part_name_in_a_dotted_name_is_lowercase_too():
+    with pytest.raises(FormulaError, match="lowercase"):
+        names_of("Rudder.first.le.x")
+    with pytest.raises(FormulaError, match="lowercase"):
+        names_of("rudder.First.le.x")
