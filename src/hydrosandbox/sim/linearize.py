@@ -116,10 +116,12 @@ class Jacobian:
     - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. It is 0 in the roll and
       pitch columns.
     - `health`: the lines of the engine, the entries whose spread is above 0.1 % of the largest
-      entry of their row (the row, the column and the two values), then the lines of the
-      simulator (the line of `junction_without_core`). It has no line of the section tables:
-      those of the trim point are in `Trim.health`, and the marches of the differences are
-      at points one step from it (`Settled.table_health` is not read).
+      entry of their row (the row, the column and the two values), then the build lines of
+      the simulator (the line of `junction_without_core`, the notes of the propellers on a
+      joint frame, the viscous line and the viscous notes). It has no line of the section
+      tables and no line of the propellers (`propeller_loads`): those of the trim point are in
+      `Trim.health`, and the differences are at points one step from it (`Settled.table_health`
+      and the lines of `with_terms` are not read).
     - `steps`: the count of steps of all the marches. `made_by`: the identities of the
       simulator (the form of `Trim.made_by`).
 

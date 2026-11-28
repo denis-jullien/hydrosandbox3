@@ -1,6 +1,12 @@
 """`hs.build` and the simulator: a vessel, its mesh and a configuration that run cases.
 
-Stage 2a runs in unbounded water and has no viscous effect. There are two engines (design 19.27,
+The simulator runs in unbounded water. With no viscous record and no open-water record it has no
+viscous effect and no thrust (stage 2). With the viscous record of the config (design 19.36) the
+results have the section drag, the junction drag and the pod drag; with an open-water record the
+trim, `linearize` and `advance` have the thrust of the propellers (a captive and a prescribed
+result have no propeller term). The build lines say the setting and the limits that apply:
+`viscous_line`, `propulsion.carried_notes`, the notes of the tables and of the junctions. There
+are two engines (design 19.27,
 decision 1; `hydrosandbox.sim.engines`): `"warp"`, the default, the GPU engine in fp32 on a CUDA
 device (`hydrosandbox.solver.device`), and `"reference"`, the fp64 NumPy reference on the host
 (`hydrosandbox.solver.reference`), the test oracle. Each result gives its engine in
@@ -93,6 +99,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
 from hydrosandbox.sim.config import Config
+from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.layout import Geometry, Layout, layout
@@ -132,9 +139,26 @@ resolved wake of 1.5 to 2 spans behind the last surface" (`alvarez2024a` §IV.A)
 width makes a lattice shorter than its part: 2 lattice spans are 1.94 spans of the front foil of
 the reference boat and 1.33 spans of a part of one strip with two free tips at 0.25."""
 
+CAPTIVE_FAULT = "fault, not a number in gamma"
+"""The health line of a captive solve of the reference engine whose circulation is not a number:
+the text of the fault of a step (`reference.step.step`). The loads are then not a number."""
+
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
 steady turn."""
+
+def viscous_line(config: Config) -> str:
+    """The build line of a simulator with a viscous record (design 19.36, "The config": "A result
+    names its setting"; ruling F12 of the plan `2026-11-27-force-balance`): the transition
+    setting, the viscosity and the count of section tables. Each captive and prescribed result,
+    trim, Jacobian and step of `advance` has it, with the other build notes."""
+    viscous = config.viscous
+    assert viscous is not None
+    return (
+        f"viscous: the {viscous.transition} setting, viscosity {viscous.viscosity_m2s:g} m2/s, "
+        f"{len(viscous.tables)} tables"
+    )
+
 
 def junction_without_core(mesh: Mesh, config: Config) -> tuple[str, ...]:
     """The health line of a simulator with `Lattice.wake_core` 0 on a mesh with a snapped
@@ -260,8 +284,12 @@ def captive_solve(
     drag = None
     if tables is not None:
         flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
-        drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables, flap,
-                            config.density_kgm3)
+        # A `gamma` that is not a number gives a section drag that is not a number (the read of
+        # `drag_tables` keeps it), not an error: the engine gives the fault line
+        # (`CAPTIVE_FAULT`), as `reference.step.step` does for a step.
+        with np.errstate(over="ignore", invalid="ignore"):
+            drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables,
+                                flap, config.density_kgm3)
     return CaptiveSolve(geometry, gamma, wake, out, junction, drag)
 
 
@@ -415,12 +443,14 @@ class Simulator:
         span_m = largest_span_m(lay)
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
         self._build_health = junction_without_core(mesh, config)
+        self._propellers: tuple[PropellerItem, ...] = propeller_items(vessel)
+        self._build_health += carried_notes(vessel.frames, self._propellers)
         self._strip_tables: StripTables | None = None
         self._appendages: Appendages | None = None
         self._drag_check: DragCheck | None = None
         if config.viscous is not None:
             self._strip_tables, notes = strip_tables(vessel, lay, config.viscous)
-            self._build_health += notes
+            self._build_health += (viscous_line(config),) + notes
             self._appendages = appendages(vessel, mesh, lay)
             self._build_health += self._appendages.notes
             self._drag_check = DragCheck(lay, self._strip_tables)
@@ -461,6 +491,9 @@ class Simulator:
                 raise NoDevice(
                     f"build: {error.message}, declared at {site}", data={**error.data, "site": site}
                 ) from None
+        # The lines that each step of `advance` gets last: made one time (the two are fixed at
+        # build).
+        self._step_lines = self._build_health + self._engine.health
         self._id = _identity(self.document())
 
     @property
@@ -530,7 +563,15 @@ class Simulator:
         model"` (`sim.validity`, design 19.29; module docstring): the loads have no value
         then (measured on the reference boat with the yaw joint at +0.35 rad, at 95 to 105
         degrees: 16 to 2,200 times those of a normal case on the reference), and the GPU
-        result has the line `"solve residual ... above 1e-05"` too."""
+        result has the line `"solve residual ... above 1e-05"` too.
+
+        With the viscous record of the config (design 19.36) the result has the section drag of
+        each strip, the junction drag and the pod drag (`PartLoads.viscous_wrench_body`,
+        `PartLoads.strip_drag_n`, `PodLoads`), in its total. The lines of the section tables
+        (`DragCheck`: stall, Reynolds number, flap angle) come after those of the case, then the
+        build lines (`viscous_line`, the notes of the tables and of the junctions). A captive
+        result has no propeller term and no line for it, also for a vessel with an open-water
+        record (a towed craft has no shaft speed)."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
@@ -568,6 +609,7 @@ class Simulator:
             drag_lines=self._trim_drag_lines,
             viscous=self._config.viscous,
             appendages=self._appendages,
+            propellers=self._propellers,
             frames=self._layout.frames,
         )
         return TrimProblem(context, motion, ties)
@@ -579,7 +621,8 @@ class Simulator:
         (`hydrosandbox.sim.linearize`; design 19.32). A trim of another simulator is refused
         (`InvalidDefinition`, naming the two identities). A march that does not settle, or a
         step with a fault, gives `TrimFailed`. `Jacobian.health` gets the build lines last
-        (`junction_without_core` and the viscous notes)."""
+        (`junction_without_core`, the notes of the propellers on a joint frame, `viscous_line`
+        and the viscous notes)."""
         from hydrosandbox.sim.linearize import linearize
 
         self._check_own("linearize", "trim", trim.made_by)
@@ -668,7 +711,7 @@ class Simulator:
         check_type("advance", "command", command, Command, site)
         self._check_own("advance", "state", state.made_by)
         self._check_own("advance", "command", command.made_by)
-        return advance(state, command, outside, self._build_health + self._engine.health)
+        return advance(state, command, outside, self._step_lines)
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
@@ -751,7 +794,13 @@ class Simulator:
         module docstring), after the lines of the march. The march goes on; its loads have no
         value in those steps and can grow step by step (measured on the reference boat: a GPU
         march stops with a fault at steps 33 and 38 at 100.1 and 105.1 degrees, when the fp32
-        values overflow)."""
+        values overflow).
+
+        With the viscous record of the config each step has the section drag of each strip, the
+        junction drag and the pod drag (as `captive`), and each run of steps with a strip
+        outside its table gives one line (`DragCheck.march_lines`). There is no propeller term,
+        also for a vessel with an open-water record. The build lines come last (as
+        `captive`)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         dt_s = self._config.dt_s
         # `+ 1e-9`: a quotient just below an integer in floating point (0.29 / 0.0025 gives
@@ -834,7 +883,8 @@ class Simulator:
                 viscous: _ViscousLoads | None = None) -> Result:
         """The `Result` of `case` from the values `run` of the engine and its viscous loads
         (None with no viscous record). The health: the lines of the engine, `lines` of the
-        case, the build lines (`junction_without_core`, the viscous notes), and the line of the
+        case, the build lines (`junction_without_core`, the notes of the propellers on a joint
+        frame, `viscous_line`, the viscous notes), and the line of the
         test solve of the build (`FP32_LINE`) last."""
         total = run.part_wrench.sum(axis=-2)
         pods = [self._vessel.part(name) for name in self._vessel.part_names()]

@@ -211,19 +211,25 @@ def _read(
     drag = np.zeros(cl_a.shape)
     low = np.zeros(cl_a.shape)
     high = np.zeros(cl_a.shape)
+    # A lift coefficient that is not a number reads node 0 and gives a drag that is not a
+    # number: the caller then gives the fault of its step (`reference.step.step`), not an
+    # `IndexError` from a cast of `nan` to an index.
+    not_number = np.isnan(cl_a)
     for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
         for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
             weight = wf_node * wr_node
             lo, hi = cl_low[f, r], cl_high[f, r]
             span = hi - lo
             fraction = np.where(span > 0.0, (cl_a - lo) / np.where(span > 0.0, span, 1.0), 0.0)
-            z = np.clip(fraction, 0.0, 1.0) * (CL_NODES - 1)
+            z = np.clip(np.where(not_number, 0.0, fraction), 0.0, 1.0) * (CL_NODES - 1)
             j0 = np.minimum(np.floor(z).astype(np.intp), CL_NODES - 2)
             wz = z - j0
             node = cd[f, r, j0] * (1.0 - wz) + cd[f, r, j0 + 1] * wz
             drag += weight * node
             low += weight * lo
             high += weight * hi
+    if not_number.any():
+        drag = np.where(not_number, np.nan, drag)
     return drag, low, high
 
 
@@ -310,31 +316,48 @@ def _table_for(
 ) -> int:
     """The index in `viscous.tables` of the table of one section of `part`, for a strip that
     has the flap with hinge `flap_hinge` (None: no flap). Raise `MissingKeys` when there is no
-    table of the section, or none with the hinge that is needed."""
+    table of the section, or none with the hinge that is needed.
+
+    A strip with no flap takes a table with no hinge. Else it takes the table of the hinge of
+    the flap of its part, and else the table of the one hinge that the tables of the section
+    have (ruling F11 of the plan `2026-11-27-force-balance`): a part with no flap and a foil
+    with a flap can have one section. The strip reads that table at flap angle 0
+    (`read_strip_drag`; a flap angle 0 outside the flap axis of the table gives the flap line
+    of `sim.validity.DragCheck`). Two foils with one section and two hinge places are refused:
+    `scripts/make_section_tables.py` writes one table for each section (`<section>.npz`)."""
     airfoil = part.sections[section_index].airfoil
     sid = section_id(airfoil)
     same = [i for i, table in enumerate(viscous.tables) if table.section == sid]
     part_hinge = part.flaps[0].hinge_x_over_c if isinstance(part, Foil) and part.flaps else None
-    # A strip with no flap takes a table with no hinge, or else the table of the hinge of its
-    # part (read at flap angle 0).
-    wanted = [flap_hinge] if flap_hinge is not None else [None, part_hinge]
+    hinges: list[float] = []
+    for i in same:
+        have = viscous.tables[i].hinge_x_over_c
+        if have is not None and not any(same_hinge(have, h) for h in hinges):
+            hinges.append(have)
+    wanted: list[float | None] = [flap_hinge]
+    if flap_hinge is None:
+        wanted = [None, part_hinge, *(hinges if len(hinges) == 1 else [])]
     for hinge in wanted:
         for i in same:
             have = viscous.tables[i].hinge_x_over_c
             if same_hinge(have, hinge):
                 return i
     where = f"part {part.name!r}, section {airfoil.name!r} (id {sid})"
-    advice = "make the table with scripts/make_section_tables.py"
     if not same:
         raise MissingKeys(
-            f"viscous: {where} has no section table; {advice}",
+            f"viscous: {where} has no section table; make the table with "
+            "scripts/make_section_tables.py",
             data={"part": part.name, "section": sid, "name": airfoil.name, "missing": sid},
         )
-    have_text = ", ".join(_hinge_text(viscous.tables[i].hinge_x_over_c) for i in same)
-    need = _hinge_text(wanted[-1] if flap_hinge is None else flap_hinge)
+    have_text = ", ".join(_hinge_text(h) for h in hinges) or "none"
+    need = _hinge_text(flap_hinge if flap_hinge is not None else part_hinge)
     raise MissingKeys(
-        f"viscous: {where} has no section table with the hinge {need} (the tables of the "
-        f"section have the hinges {have_text}); {advice}",
+        f"viscous: {where} needs a section table with the hinge {need}, but the tables of the "
+        f"section have the hinges {have_text}. One section with two hinge places (two foils "
+        "with a flap, or a part with no flap and two hinged tables) is not supported: "
+        "scripts/make_section_tables.py writes one table for each section. Give the flaps of "
+        "the foils with this section one hinge place, or give one of the foils a section of "
+        "another shape, then make the tables again",
         data={
             "part": part.name, "section": sid, "name": airfoil.name, "hinge": need,
             "available": [viscous.tables[i].hinge_x_over_c for i in same],

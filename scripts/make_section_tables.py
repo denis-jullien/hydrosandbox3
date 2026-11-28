@@ -13,7 +13,9 @@ lifting parts the script writes one table `<section>.npz` into `--out`:
   upper end is `--speed-max` when given) and `c` from the chords of the parts that use the
   section (a call of the plan);
 - flap axis, when a part with this section has a flap: uniform, a step of 5 deg at most, over
-  the limits of the servos (a call of the plan);
+  the limits of the servos (a call of the plan). A part with no flap of that section reads the
+  hinged table at flap angle 0 (ruling F11); when the limits do not hold 0 the run gets the flap
+  line. Two foils with one section and two hinge places stop the script (a stated limit);
 - two settings: free (`xtr` 1.0) and tripped (`xtr` 0.05 on the two sides), `n_crit` 9,
   model `"xlarge"` (numbers of design 19.36).
 
@@ -80,7 +82,15 @@ def sections_needed(vessel: hs.Vessel) -> dict[str, dict]:
                 item = found[hs.section_id(section.airfoil)]
                 lo, hi = servo_limits(vessel, flap)
                 if item["hinge"] not in (None, flap.hinge_x_over_c):
-                    raise SystemExit(f"two hinges for the section {item['airfoil'].name}")
+                    raise SystemExit(
+                        f"the section {item['airfoil'].name} ({hs.section_id(item['airfoil'])})"
+                        f" has two hinge places, {item['hinge']:g} and "
+                        f"{flap.hinge_x_over_c:g} (part {part.name}). Two foils with one "
+                        "section and two hinge places are not supported: this script writes "
+                        "one table for each section (<section>.npz). Give the flaps of these "
+                        "foils one hinge place, or give one of the foils a section of another "
+                        "shape"
+                    )
                 item["hinge"] = flap.hinge_x_over_c
                 old = item["limits"] or (lo, hi)
                 item["limits"] = (min(lo, old[0]), max(hi, old[1]))

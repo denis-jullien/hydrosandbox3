@@ -33,8 +33,12 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    terms enter"): the section drag of the engine step (with the viscous record), and the
    junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the servo angles and the shaft
    speeds of the step (the one path of the trim and `linearize`). The terms are explicit: they
-   use `nu_n`, the velocities at the start of the step. With no record there is no term and the
-   step is that of design 19.34.
+   use `nu_n`, the velocities at the start of the step. The shaft speeds and the joint angles
+   are those after the actuator step of item 2 (`act.speeds`, `act.angles`), as for the lattice.
+   Design 19.36 says that the terms use the state at the start of the step; the shaft speed
+   after the actuator step is a call of the writer (written in "Results of 19.36", "What
+   differs from the design"). With no record there is no term and the step is that of design
+   19.34.
 5. The second half (additions 3 and 4): `body_step`, the body update (`body.body_update`) of the
    held wrench (the lattice, the terms of item 4, the weight, the buoyancy and `outside`) with
    `M`, `K` and the step length. `K` and `Ma` are of the lattice only (`measure_inertia`).
@@ -134,7 +138,10 @@ class JointLoad:
     - `flow_nm`: the flow wrenches of the lifting parts (the lattice and, with the viscous
       record, the section drag and the junction drag of each part) and the drag wrenches of the
       pods (design 19.36, "Where the terms enter"). The thrust of a propeller is not in it
-      (design 19.36 names the drag terms only).
+      (design 19.36 names the drag terms only), and the joint rate is not in the advance speed
+      of a propeller that the joint carries: two limits of this build. Each such propeller has
+      a build note in each health (`propulsion.carried_notes`, ruling F13 of the plan
+      `2026-11-27-force-balance`).
     - `buoyancy_nm`: the buoyancy of the parts with a loft (`sim.statics`).
     - `weight_nm`: the weight of the point masses.
     - `inertia_nm`: minus the mass times the acceleration in fixed axes of each point mass.
@@ -176,7 +183,8 @@ class StepTable:
     centroids at zero joint angles: `statics.point_masses`, `statics.lofts`), the frames that
     move them, the lifting parts and their strips in the order of the lattice, the revolute
     joints, and the speed range of the mesh plan (`MeshPlan.speed_range_ms`, for `speed_line`).
-    The poses of a step are plain arrays (`FrameTree.motion_arrays`).
+    The poses of a step are plain arrays (`FrameTree.motion_arrays`); they also hold the frames
+    of the junction, pod and propeller items, which `trim.terms_of` reads.
 
     The terms of design 19.36: `pods` (the pods of the vessel, in its order: the order of
     `Appendages.pods`), `propellers` (the propellers with an `OpenWater` record, in the order of
@@ -193,9 +201,7 @@ class StepTable:
         self.density_kgm3 = context.density_kgm3
         parts = [vessel.part(name) for name in vessel.part_names()]
         self.pods: tuple[Pod, ...] = tuple(p for p in parts if isinstance(p, Pod))
-        self.propellers: tuple[Propeller, ...] = tuple(
-            p for p in parts if isinstance(p, Propeller) and p.open_water is not None
-        )
+        self.propellers: tuple[Propeller, ...] = tuple(item.prop for item in context.propellers)
         items = context.appendages
         self.junction_parts = np.array(
             [] if items is None else [item.part_index for item in items.junctions], dtype=np.int64
@@ -249,6 +255,10 @@ class StepTable:
         self.joints = MappingProxyType({s: tuple(v) for s, v in joints.items()})
         used = {load.frame for load in (*self.point_masses, *self.lofts)}
         used |= {joint.frame for group in self.joints.values() for joint in group}
+        # The frames of the terms of design 19.36: `terms_of` reads their poses of the step.
+        used |= {item.prop.frame for item in context.propellers}
+        if items is not None:
+            used |= {item.frame for item in (*items.junctions, *items.pods)}
         turning = set()
         for frame in frames.frames()[1:]:
             joint = frames.joint(frame)
@@ -827,9 +837,11 @@ def body_step(
     dt_s: float,
 ) -> body.BodyStep | None:
     """The second half of a step (design 19.34, additions 3 and 4): the body update of the held
-    wrench `wrench` (the flow, the weight, the buoyancy and the wrench from outside) with the
-    matrices `mass` (`M`) and `inertia` (`K`) and the step length `dt_s` (`body.body_update`,
-    scheme C). None when the matrix cannot be solved or a value of the result is not finite."""
+    wrench `wrench` (the lattice, the terms of design 19.36 when there is a record: the section
+    drag, the junction drag, the pod drag and the thrust of the propellers; the weight, the
+    buoyancy and the wrench from outside) with the matrices `mass` (`M`) and `inertia` (`K`)
+    and the step length `dt_s` (`body.body_update`, scheme C). None when the matrix cannot be
+    solved or a value of the result is not finite."""
     try:
         out = body.body_update(
             mass=mass, inertia=inertia, momentum_before=momentum_before,
@@ -1025,14 +1037,16 @@ def advance(
     table_lines: tuple[str, ...] = ()
     if table.terms:
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
-        # junction, pod and propeller terms at `nu_n` and the angles and shaft speeds of the step.
+        # junction, pod and propeller terms at `nu_n` and the angles and shaft speeds of the step
+        # (after the actuator step: module docstring, item 4). The poses of the step serve the
+        # terms too (the same `motion_arrays` at the same angles).
         if flow.drag is not None:
             drag_wrench = np.asarray(flow.drag.part_wrench, dtype=np.float64)
             flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
             strip_drag = np.asarray(flow.drag.strip_drag_n, dtype=np.float64)
             viscous = drag_wrench.copy()
             table_lines = state._context.drag_lines(flow.drag, angles)
-        terms = terms_of(state._context, state._nu, angles, act.speeds)
+        terms = terms_of(state._context, state._nu, angles, act.speeds, poses)
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:
             np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)

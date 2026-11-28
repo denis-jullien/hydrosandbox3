@@ -11,7 +11,13 @@ from table_fixture import make_table
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.plan import station_eta
-from hydrosandbox.solver.drag_tables import StripTables, read_strip_drag, strip_tables
+from hydrosandbox.solver.drag_tables import (
+    StripTables,
+    branch_of,
+    read_drag,
+    read_strip_drag,
+    strip_tables,
+)
 from hydrosandbox.solver.layout import layout
 
 TABLES = Path(__file__).parents[1] / "data" / "tables"
@@ -182,6 +188,82 @@ def test_the_build_refuses_a_table_of_another_hinge(boat):
     assert "front_foil" in text and "make_section_tables" in text and "0.75" in text
 
 
+def _elevator_on_4412():
+    """The reference boat with the elevator on NACA 4412, the section of the flapped front foil
+    (the probe of the final review of the plan `2026-11-27-force-balance`)."""
+    base = hs.reference_boat()
+    elevator = base.parts.elevator
+    sections = tuple(dataclasses.replace(s, airfoil=NACA4412) for s in elevator.sections)
+    vessel = hs.Vessel(
+        "shared_section",
+        base.parts._replace(elevator=dataclasses.replace(elevator, sections=sections)),
+        frames=base.frames,
+    )
+    plan = hs.MeshPlan.for_vessel(
+        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
+    )
+    return vessel, hs.mesh(vessel, plan)
+
+
+def test_a_part_with_no_flap_reads_the_hinged_table_of_its_section():
+    """Ruling F11: the elevator (no flap) has the section of the front foil (a flap, hinge 0.75);
+    the tables have the hinged table only. The build takes it, and the elevator drag is the
+    drag of that table at flap angle 0."""
+    vessel, mesh = _elevator_on_4412()
+    viscous = _viscous()
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, viscous=viscous), engine="reference")
+    lay = sim.layout
+    hinged = next(i for i, t in enumerate(viscous.tables) if t.hinge_x_over_c == 0.75)
+    rows = lay.strip_part == lay.part_names.index("elevator")
+    tables = sim._strip_tables
+    assert tables is not None and (tables.strip_table[rows] == hinged).all()
+    result = sim.captive({hs.flight.surge: 6.0})
+    chord, width = lay.strip_chord_m[rows], lay.strip_width_m[rows]
+    cl = 2.0 * result.fields.gamma[lay.te_ring[rows]] / (6.0 * chord)
+    cd, _, _ = read_drag(
+        branch_of(viscous.tables[hinged], "tripped"), cl, np.log10(6.0 * chord / 1.189e-6),
+        np.zeros_like(cl),
+    )
+    got = result.loads.of(vessel.parts.elevator).strip_drag_n
+    print(f"\nelevator section drag {got[:, 0].sum():.6f} N, cl {cl.min():.4f} to {cl.max():.4f}")
+    np.testing.assert_allclose(got[:, 0], -0.5 * 1025.0 * 6.0**2 * chord * width * cd,
+                               rtol=1e-12)
+    assert np.abs(got[:, 1:]).max() < 1e-12
+    assert not [line for line in result.health if "flap angle" in line]
+
+
+def test_a_flap_axis_without_0_gives_the_flap_line_to_a_strip_with_no_flap():
+    """M6 of the final review: a strip with no flap reads the hinged table at flap angle 0; when
+    0 is outside the flap axis the strip gets the flap line."""
+    vessel, mesh = _elevator_on_4412()
+    tables = tuple(
+        dataclasses.replace(t, flap_rad=t.flap_rad + 0.5) if t.hinge_x_over_c else t
+        for t in hs.read_section_tables(TABLES / "boat")
+    )
+    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, viscous=hs.Viscous(tables)),
+                   engine="reference")
+    health = sim.captive({hs.flight.surge: 6.0}).health
+    lines = [line for line in health if "flap angle 0 deg is outside" in line]
+    print("\n" + "\n".join(lines))
+    assert any(line.startswith("elevator, strips") for line in lines)
+    assert any(line.startswith("front_foil, strips") for line in lines)
+
+
+def test_two_hinge_places_of_one_section_are_refused(boat):
+    """Ruling F11: a part with no flap and two hinged tables of its section (two hinge places)
+    is refused, and the message says what the user can do."""
+    vessel, mesh = _elevator_on_4412()
+    tables = list(hs.read_section_tables(TABLES / "boat"))
+    hinged = next(t for t in tables if t.hinge_x_over_c == 0.75)
+    tables.append(dataclasses.replace(hinged, hinge_x_over_c=0.6))
+    with pytest.raises(hs.MissingKeys) as error:
+        hs.build(vessel, mesh, hs.Config(dt_s=0.005, viscous=hs.Viscous(tuple(tables))),
+                 engine="reference")
+    text = str(error.value)
+    print("\n" + text)
+    assert "elevator" in text and "two hinge places" in text and "one hinge place" in text
+
+
 def _with_confidence(value):
     """The tables of the boat; the tripped confidence of the cambered section is `value` at
     one cell (flap node 3, Reynolds node 2) and 1 elsewhere."""
@@ -229,3 +311,29 @@ def test_an_open_branch_gives_a_build_note(boat):
     )
     _, notes = strip_tables(vessel, lay, hs.Viscous((cut, tables[1])))
     assert any("elevator" in n and "open high" in n for n in notes)
+
+
+def test_a_lift_coefficient_that_is_not_a_number_gives_the_fault_line(boat, monkeypatch):
+    """M3 of the final review: on the reference path a lift coefficient that is not a number
+    gives a drag that is not a number and the fault line of the step, not an `IndexError`."""
+    vessel, mesh = boat
+    tables, _ = strip_tables(vessel, layout(vessel, mesh), _viscous())
+    count = len(tables.strip_mix)
+    cl = np.full(count, 0.3)
+    cl[[0, 5]] = np.nan
+    cd, _, _, _ = read_strip_drag(tables, cl, np.full(count, 6.0), np.full(count, 0.1),
+                                  np.zeros(count))
+    assert np.isnan(cd[[0, 5]]).all() and np.isfinite(np.delete(cd, [0, 5])).all()
+    sim = _build(boat, _viscous())
+    from hydrosandbox.sim import simulator
+
+    solve = simulator.solve_steady
+    monkeypatch.setattr(
+        simulator, "solve_steady", lambda *args, **kwargs: np.full_like(solve(*args, **kwargs),
+                                                                         np.nan)
+    )
+    result = sim.captive({hs.flight.surge: 6.0})
+    print("\n" + "\n".join(result.health))
+    assert simulator.CAPTIVE_FAULT in result.health
+    assert result.health[0] == "fault, not a number in gamma"
+    assert not np.isfinite(result.total_wrench_body).any()

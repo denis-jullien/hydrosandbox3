@@ -85,9 +85,9 @@ from hydrosandbox.errors import (
     nearest,
 )
 from hydrosandbox.flight import flight
-from hydrosandbox.handles import Control, Handle, Quantity, Signal
+from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.sim.appendages import AppendageLoads, appendage_loads
-from hydrosandbox.sim.propulsion import propeller_loads
+from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.units import angle_rad
 
@@ -241,20 +241,24 @@ def terms_of(
     nu: NDArray[np.float64],
     angles: Mapping[Signal, float],
     speeds: Mapping[Signal, float],
+    poses: Mapping[Frame, Any] | None = None,
 ) -> Terms:
     """The junction and pod drag (with the viscous record of the config) and the loads of the
     propellers (with an `OpenWater` record) at the body velocities `nu`, the servo `angles` and
     the shaft `speeds` (design 19.36, "Where the terms enter"). These terms are host functions:
     they need no march. The one path of these terms for the trim, `linearize` and `advance`, so
-    that the three cannot differ. Internal."""
+    that the three cannot differ. `poses`: the motion of the frames at `angles` that `advance`
+    has already (`StepTable.poses`, the same values), or None. Internal."""
     joints = _joints_of(context, angles)
     appendages = None
     if context.viscous is not None and context.appendages is not None:
         appendages = appendage_loads(
             context.appendages, context.frames, nu, joints, context.viscous,
-            context.density_kgm3,
+            context.density_kgm3, poses,
         )
-    loads, lines = propeller_loads(context.vessel, nu, joints, speeds, context.density_kgm3)
+    loads, lines = propeller_loads(
+        context.propellers, context.frames, nu, joints, speeds, context.density_kgm3, poses
+    )
     return Terms(appendages, loads, lines)
 
 
@@ -307,8 +311,9 @@ class TrimContext:
       for the section drag `drag` of one step at the servo `angles`; `settle` and `advance`
       call it.
     - `viscous`: the viscous record of the config, or None. `appendages`: the junction and pod
-      items of the simulator (`sim.appendages`), None with no viscous record. `frames`: the
-      frame tree of the lattice (`Layout.frames`).
+      items of the simulator (`sim.appendages`), None with no viscous record. `propellers`: the
+      items of the propellers with an `OpenWater` record (`propulsion.propeller_items`), made
+      one time at build. `frames`: the frame tree of the lattice (`Layout.frames`).
     """
 
     vessel: Vessel[Any]
@@ -328,6 +333,7 @@ class TrimContext:
     drag_lines: Callable[[StripDrag, Mapping[Signal, float]], tuple[str, ...]]
     viscous: Viscous | None
     appendages: Appendages | None
+    propellers: tuple[PropellerItem, ...]
     frames: FrameTree
 
 
@@ -361,9 +367,7 @@ class TrimProblem:
         recorded = {
             p.shaft_speed for p in parts if isinstance(p, Propeller) and p.open_water is not None
         }
-        self._propellers: tuple[Propeller, ...] = tuple(
-            p for p in parts if isinstance(p, Propeller) and p.open_water is not None
-        )
+        self._propellers: tuple[Propeller, ...] = tuple(item.prop for item in context.propellers)
         self._driven: tuple[Shaft, ...] = tuple(s for s in self._shafts if s.speed in recorded)
         self._solved: tuple[Quantity, ...] = (
             (rows.force_x, *SOLVED_ROWS[motion]) if self._driven else SOLVED_ROWS[motion]

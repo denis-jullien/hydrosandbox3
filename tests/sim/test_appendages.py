@@ -11,6 +11,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.sim.appendages import (
+    JunctionItem,
     appendage_loads,
     appendages,
     friction_free,
@@ -64,6 +65,72 @@ def _viscous(transition: Literal["tripped", "free"] = "tripped"):
 def test_friction_lines():
     assert friction_tripped(1.904e6) == pytest.approx(0.00409, abs=5e-6)
     assert friction_free(1.904e6) == pytest.approx(0.00321, abs=5e-6)
+
+
+def _laminar(re):
+    return 1.327 / np.sqrt(re)
+
+
+def _transition(re):
+    return 0.074 / re**0.2 - 1700.0 / re
+
+
+def _ittc(re):
+    return 0.075 / (np.log10(re) - 2.0) ** 2
+
+
+def test_the_friction_lines_above_the_crossing_keep_their_values():
+    """Ruling F10: above the crossing of the laminar and the transition line (`Re` 4.87e5) the
+    free value is the transition line, bit for bit; above `Re` 1e4 the tripped value is the
+    ITTC 57 line, bit for bit. So the pod drag of the saved craft at 6 m/s does not change."""
+    for re in (4.9e5, 6.348e5, 1.0e6, 1.904e6, 1.0e7):
+        assert friction_free(re) == 0.074 / re**0.2 - 1700.0 / re
+    for re in (1.0e4, 6.348e4, 1.904e6, 1.0e7):
+        assert friction_tripped(re) == 0.075 / (float(np.log10(re)) - 2.0) ** 2
+
+
+def test_the_free_line_is_the_larger_line_and_is_continuous_at_the_crossing():
+    low, high = 1e5, 1e7  # bisection of laminar - transition (another path than the code)
+    for _ in range(200):
+        middle = np.sqrt(low * high)
+        low, high = (middle, high) if _laminar(middle) > _transition(middle) else (low, middle)
+    crossing = low
+    print(f"\ncrossing Re {crossing:.6g}, C_F {_laminar(crossing):.6g}")
+    assert crossing == pytest.approx(4.87e5, rel=1e-3)
+    assert friction_free(crossing * (1 - 1e-9)) == pytest.approx(
+        friction_free(crossing * (1 + 1e-9)), rel=1e-8
+    )
+    assert friction_free(crossing) == pytest.approx(0.00190, abs=5e-6)
+    for re in (100.0, 1e4, 1e5, 2.8e5, 4.8e5):
+        assert friction_free(re) == pytest.approx(_laminar(re), rel=1e-15)
+        assert friction_free(re) > 0.0
+
+
+def test_the_tripped_line_has_a_floor_below_re_1e4():
+    """A numerical floor against the singular point at `Re` 100 (ruling F10): the value at 1e4."""
+    for re in (1e4 * (1 - 1e-9), 5e3, 100.0, 100.0 * (1 + 1e-9), 1.0, 1e-6):
+        assert friction_tripped(re) == pytest.approx(0.01875, rel=1e-15)
+    assert friction_tripped(0.0) == 0.0 and friction_free(0.0) == 0.0
+
+
+@pytest.mark.parametrize("transition", ["tripped", "free"])
+def test_the_pod_drag_is_a_drag_at_low_speed(minipoc, transition):
+    """Ruling F10: the pod of the MiniPOC has `force_x < 0` at each forward speed, also below the
+    crossing of the free lines (1.53 m/s on this pod) and near the singular point of the ITTC 57
+    line (`Re` 100); a speed of 0 gives no force and no error."""
+    vessel, items = minipoc
+    angles = _zero_angles(vessel)
+    length = items.pods[0].length_m
+    at_100 = 100.0 * NU / length
+    speeds = (0.2, 0.5, 0.8, 1.2, 2.0, 6.0, at_100, at_100 * (1 + 1e-9), at_100 * (1 - 1e-9))
+    for speed in speeds:
+        nu = np.array([speed, 0.0, 0.0, 0.0, 0.0, 0.0])
+        loads = appendage_loads(items, vessel.frames, nu, angles, _viscous(transition), RHO)
+        print(f"\n{transition} {speed:.6g} m/s: pod force_x {loads.pod_wrench[:, 0]}")
+        assert np.all(np.isfinite(loads.pod_wrench))
+        assert np.all(loads.pod_wrench[:, 0] < 0.0)
+    still = appendage_loads(items, vessel.frames, np.zeros(6), angles, _viscous(transition), RHO)
+    assert not still.pod_wrench.any()
 
 
 def test_the_junction_coefficient():
@@ -143,6 +210,56 @@ def test_a_junction_on_a_rake_frame_moves_with_it(minipoc):
     # The item at zero angles gives another arm.
     flat = appendage_loads(items, vessel.frames, FORWARD, _zero_angles(vessel), _viscous(), RHO)
     assert not np.allclose(flat.junction_wrench[index, 3:], loads.junction_wrench[index, 3:])
+
+
+def _pod_centre(pod):
+    """The centre of volume of the stations (frusta, by the formula of a frustum), in body axes
+    at zero joint angles: the axis goes from the nose along -x."""
+    volume = moment = 0.0
+    for (x0, r0), (x1, r1) in zip(pod.stations[:-1], pod.stations[1:], strict=True):
+        h, sum_r = x1 - x0, r0 * r0 + r0 * r1 + r1 * r1
+        part = np.pi * h / 3.0 * sum_r
+        volume += part
+        moment += part * (x0 + h * (r0 * r0 + 2.0 * r0 * r1 + 3.0 * r1 * r1) / (4.0 * sum_r))
+    return np.array(pod.nose_m) - np.array([moment / volume, 0.0, 0.0])
+
+
+def test_the_points_of_the_pod_and_the_junction_drag(minipoc):
+    """M8 of the final review: the point of each pod and junction force by another path. The
+    point at zero joint angles comes from the vessel (the centre of volume of the pod stations;
+    the middle of the chord of the welded end of the strut, which has no twist), it is moved by
+    `FrameTree.motion` (a `Pose`), and then the force is the formula and the moment `p x F`."""
+    vessel, items = minipoc
+    nu = np.array([6.0, 0.2, -0.28, 0.0, 0.1, 0.05])
+    angles = {signal: 0.03 for signal in vessel.frames.joint_signals()}
+    loads = appendage_loads(items, vessel.frames, nu, angles, _viscous(), RHO)
+    places = []
+    for item in items.junctions:
+        end = item.part.sections[-1]
+        assert end.twist_rad == 0.0
+        places.append((item.frame, np.array(end.le_m) - np.array([0.5 * end.chord_m, 0.0, 0.0])))
+    places += [(item.frame, _pod_centre(item.pod)) for item in items.pods]
+    wrench = np.concatenate((loads.junction_wrench, loads.pod_wrench))
+    moved = 0
+    for (frame, rest), (force, moment), item in zip(
+        places, wrench.reshape(-1, 2, 3), (*items.junctions, *items.pods), strict=True
+    ):
+        pose = vessel.frames.motion(frame, angles)
+        point = np.array(pose.rotation) @ rest + np.array(pose.position_m)
+        moved += not np.allclose(point, rest)
+        onset = -(nu[:3] + np.cross(nu[3:], point))
+        speed = np.linalg.norm(onset)
+        if isinstance(item, JunctionItem):
+            size = item.thickness_m**2 * max(17.0 * item.t_over_c**2 - 0.05, 0.0)
+        else:
+            d_l = item.diameter_m / item.length_m
+            size = (item.wetted_m2 * _ittc(speed * item.length_m / NU)
+                    * (1.0 + 1.5 * d_l**1.5 + 7.0 * d_l**3))
+        want = 0.5 * RHO * speed**2 * size * onset / speed
+        np.testing.assert_allclose(force, want, rtol=1e-12)
+        np.testing.assert_allclose(moment, np.cross(point, force), rtol=1e-12, atol=1e-14)
+    print(f"\n{len(places)} points, {moved} moved by a joint")
+    assert moved >= 2
 
 
 def test_the_kitefoil_has_no_junction_and_one_pod(kitefoil):

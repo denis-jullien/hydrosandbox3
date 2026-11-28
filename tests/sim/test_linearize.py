@@ -15,7 +15,7 @@ import pytest
 from trim_craft import Craft, Fault, Linear, Solved, boat_craft
 
 import hydrosandbox as hs
-from hydrosandbox.sim.propulsion import propeller_loads
+from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import TrimProblem, context_of, flow_state_of, settle
 
@@ -245,7 +245,7 @@ def _thrust_wrench(craft: Craft, solved: Solved, nu: np.ndarray, revps: float) -
     motor = craft.vessel.parts.motor
     speeds = {**solved.trim.speeds, motor.speed: revps}
     density = context_of(solved.problem).density_kgm3
-    loads, _ = propeller_loads(craft.vessel, nu, dict(solved.trim.angles), speeds, density)
+    loads, _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, nu, dict(solved.trim.angles), speeds, density)
     return sum((load.wrench_body for load in loads), np.zeros(6))
 
 

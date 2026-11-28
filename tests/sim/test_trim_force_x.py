@@ -31,7 +31,7 @@ from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.sim.appendages import appendage_loads, appendages
-from hydrosandbox.sim.propulsion import propeller_loads
+from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import WINDOW, TrimProblem, context_of, flow_state_of
 
@@ -106,7 +106,7 @@ def _terms(craft: Craft, solved: Solved) -> dict[str, np.ndarray]:
     loads = appendage_loads(
         appendages(vessel, sim.mesh, lay), lay.frames, trim.nu, joints, record, 1025.0
     )
-    props, _ = propeller_loads(vessel, trim.nu, dict(trim.angles), trim.speeds, 1025.0)
+    props, _ = propeller_loads(propeller_items(vessel), vessel.frames, trim.nu, dict(trim.angles), trim.speeds, 1025.0)
     pitch = trim[hs.flight.pitch]
     statics = weight_wrench(masses(vessel, trim.angles), 0.0, pitch) + buoyancy_wrench(
         volumes(vessel, sim.mesh, trim.angles), 0.0, pitch, 1025.0
@@ -259,7 +259,7 @@ def test_the_trim_of_the_minipoc_with_the_drag(setting: str, request: pytest.Fix
     terms = _terms(craft, solved)
     drag = -sum(terms[k][0] for k in ("lattice", "section", "junction", "pod", "statics"))
     thrust = float(terms["thrust"][0])
-    props, _ = propeller_loads(craft.vessel, trim.nu, dict(trim.angles), trim.speeds, 1025.0)
+    props, _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, trim.nu, dict(trim.angles), trim.speeds, 1025.0)
     print(
         f"{setting}: pitch {math.degrees(trim[hs.flight.pitch]):.4f} deg, rake "
         f"{math.degrees(trim[craft.rake]):.4f} deg, shaft {shaft:.4f} rev/s, thrust "

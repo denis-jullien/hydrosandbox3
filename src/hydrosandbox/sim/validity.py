@@ -147,7 +147,11 @@ class DragCheck:
     - `"stall"`: the lift coefficient of a strip is outside the range of its table. The lift
       of the lattice has no stall: the lattice lift goes on, and only the drag is limited.
     - `"reynolds"`: the Reynolds number of a strip is outside the axis of its table.
-    - `"flap"`: the flap angle of a strip is outside the axis of its table.
+    - `"flap"`: the flap angle of a strip is outside the axis of its table. A strip with no
+      flap reads its table at flap angle 0. When that table has a hinge (the strip of a flapped
+      foil outside its flap, or a part with no flap whose section has only a hinged table:
+      ruling F11 of the plan `2026-11-27-force-balance`), 0 can be outside the flap axis (servo
+      limits that do not hold 0), and the strip gets this line too.
 
     The check is on the host, in fp64, for the two engines. A strip with no onset is not
     checked.
@@ -204,7 +208,6 @@ class DragCheck:
         speed = np.asarray(drag.strip_speed_ms)
         cl = np.asarray(drag.strip_cl)
         moving = speed > 0.0
-        has_flap = lay.strip_flap >= 0
         re_low, re_high = self._re_low, self._re_high
         flap_low, flap_high = self._flap_low, self._flap_high
         # The short test (class docstring); `log_re` as `read_strip_drag` makes it.
@@ -215,7 +218,9 @@ class DragCheck:
             (cl > self._cl_floor) & (cl < self._cl_ceiling)
             & (log_re >= re_low) & (log_re <= re_high)
         )
-        inside &= ~has_flap | ((strip_flap >= flap_low) & (strip_flap <= flap_high))
+        # Each strip: a strip with no flap reads flap angle 0 (a table with no hinge has the
+        # flap axis 0 only, so it is inside).
+        inside &= (strip_flap >= flap_low) & (strip_flap <= flap_high)
         if inside.all():
             return ()
         _, low, high, log_re = read_strip_drag(tables, cl, speed, lay.strip_chord_m, strip_flap)
@@ -225,7 +230,7 @@ class DragCheck:
             ("reynolds", log_re, np.where(log_re > re_high, re_high, re_low),
              moving & ((log_re > re_high) | (log_re < re_low))),
             ("flap", strip_flap, np.where(strip_flap > flap_high, flap_high, flap_low),
-             has_flap & ((strip_flap > flap_high) | (strip_flap < flap_low))),
+             (strip_flap > flap_high) | (strip_flap < flap_low)),
         )
         events: list[DragEvent] = []
         for index, name in enumerate(lay.part_names):

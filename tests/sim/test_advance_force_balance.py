@@ -32,7 +32,7 @@ from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.sim import body, linear, statics
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.engines import EngineStep
-from hydrosandbox.sim.propulsion import propeller_loads
+from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.trim import ROW_ORDER
 
 pytestmark = pytest.mark.gpu
@@ -72,8 +72,8 @@ def _step_lines(out: hs.Outputs, trim: hs.Trim) -> list[str]:
 
 
 def _thrust_at_trim(craft: Craft, trim: hs.Trim) -> PropellerLoad:
-    (load,), _ = propeller_loads(craft.vessel, trim.nu, dict(trim.angles), trim.speeds,
-                                 _density(craft))
+    (load,), _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, trim.nu,
+                                 dict(trim.angles), trim.speeds, _density(craft))
     return load
 
 
@@ -125,6 +125,26 @@ def test_the_first_step_has_the_thrust_of_the_trim(
         out.loads.of(dataclasses.replace(p.prop, diameter_m=0.2))
 
 
+def test_each_result_names_its_setting(propelled: Craft, propelled_solved: Solved) -> None:
+    """Ruling F12 (design 19.36, "The config": "A result names its setting"): one build line with
+    the setting, the viscosity and the count of tables is in a captive result, a trim and a
+    step."""
+    sim, trim = propelled.sim, propelled_solved.trim
+    record = sim.config.viscous
+    assert record is not None
+    line = (f"viscous: the tripped setting, viscosity 1.189e-06 m2/s, "
+            f"{len(record.tables)} tables")
+    print(f"\n{line}")
+    captive = sim.captive({F.surge: 6.0})
+    out = sim.advance(sim.state(trim), sim.command(trim))
+    for health in (captive.health, trim.health, out.health):
+        assert health.count(line) == 1
+    free = hs.build(sim.vessel, sim.mesh, hs.Config(dt_s=0.005, viscous=viscous_record("free")),
+                    engine="reference")
+    text = f"viscous: the free setting, viscosity 1.189e-06 m2/s, {len(record.tables)} tables"
+    assert sum(h.startswith(text) for h in free.captive({F.surge: 6.0}).health) == 1
+
+
 # Test 7 of design 19.36: the release
 
 
@@ -157,14 +177,11 @@ def test_a_release_of_the_minipoc_holds_its_trim(
     state = sim.state(trim)
     command = sim.command(trim)
     worst = np.zeros(6)
-    worst_pitch = 0.0
     for _ in range(400):
         out = sim.advance(state, command)
         assert out.stepped and _step_lines(out, trim) == [], out.health
         worst = np.maximum(worst, np.abs(_nu(out) - trim.nu))
-        worst_pitch = max(worst_pitch, abs(out[F.pitch] - trim[F.pitch]))
-    print(f"\nMiniPOC release of 2 s, largest change of each body velocity {worst.tolist()}, "
-          f"pitch {math.degrees(worst_pitch):.6f} deg")
+    print(f"\nMiniPOC release of 2 s, largest change of each body velocity {worst.tolist()}")
     assert np.all(worst < RELEASE_BAND)
 
 
@@ -316,7 +333,8 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
         if recorded:
             for prop in props:
                 assert out[prop.shaft_speed] == speeds[prop.shaft_speed]
-            loads, _ = propeller_loads(vessel, nu, angles, speeds, _density(craft))
+            loads, _ = propeller_loads(propeller_items(vessel), vessel.frames, nu, angles, speeds,
+                                       _density(craft))
             by_hand = sum((load.wrench_body for load in loads), np.zeros(6))
             np.testing.assert_allclose(prop_wrench, by_hand, rtol=1e-12)
         assert np.abs(junction).max() > 0.1

@@ -2367,7 +2367,7 @@ def _trim_terms(craft: Any, solved: Any) -> tuple[dict[str, Any], dict[str, Any]
     statics (the weight and the buoyancy at the pitch of the trim). Also the load of each
     propeller."""
     from hydrosandbox.sim.appendages import appendage_loads, appendages
-    from hydrosandbox.sim.propulsion import propeller_loads
+    from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
     from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
     from hydrosandbox.sim.trim import WINDOW, context_of, flow_state_of
 
@@ -2386,7 +2386,8 @@ def _trim_terms(craft: Any, solved: Any) -> tuple[dict[str, Any], dict[str, Any]
     joints = {s: float(trim.angles.get(s, 0.0)) for s in lay.joint_signals}
     loads = appendage_loads(appendages(vessel, sim.mesh, lay), lay.frames, trim.nu, joints,
                             record, density)
-    props, _ = propeller_loads(vessel, trim.nu, dict(trim.angles), trim.speeds, density)
+    props, _ = propeller_loads(propeller_items(vessel), vessel.frames, trim.nu,
+                               dict(trim.angles), trim.speeds, density)
     pitch = trim[hs.flight.pitch]
     statics = weight_wrench(masses(vessel, trim.angles), 0.0, pitch) + buoyancy_wrench(
         volumes(vessel, sim.mesh, trim.angles), 0.0, pitch, density)
@@ -2438,14 +2439,15 @@ def _thrust_slope(craft: Any, trim: hs.Trim) -> float:
     """Item 17: `dT/du` (N s/m) of the propellers of `craft` at `trim`: a central difference of
     the summed thrust of `propeller_loads` with `THRUST_SLOPE_STEP_MS` on the surge, the shaft
     speeds and the angles held."""
-    from hydrosandbox.sim.propulsion import propeller_loads
+    from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 
     density = craft.sim.config.density_kgm3
     thrust = []
     for sign in (1.0, -1.0):
         nu = np.array(trim.nu, dtype=np.float64)
         nu[0] += sign * THRUST_SLOPE_STEP_MS
-        props, _ = propeller_loads(craft.vessel, nu, dict(trim.angles), trim.speeds, density)
+        props, _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, nu,
+                                   dict(trim.angles), trim.speeds, density)
         thrust.append(sum(load.thrust_n for load in props))
     return (thrust[0] - thrust[1]) / (2.0 * THRUST_SLOPE_STEP_MS)
 

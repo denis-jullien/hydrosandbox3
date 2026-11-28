@@ -36,6 +36,7 @@ from hydrosandbox.handles import Signal
 from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.sim.config import Config
 from hydrosandbox.sim.simulator import (
+    CAPTIVE_FAULT,
     FP32_LINE,
     STRAIGHT_WAKE_SPANS,
     captive_solve,
@@ -127,7 +128,8 @@ class ReferenceEngine:
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
-        (`simulator.captive_solve`, with the tables of the settings)."""
+        (`simulator.captive_solve`, with the tables of the settings). A circulation that is not
+        a number gives the line `CAPTIVE_FAULT` (the loads are then not a number)."""
         lay = self._layout
         start = time.perf_counter()
         geometry, gamma, wake, out, junction, drag = captive_solve(
@@ -138,7 +140,7 @@ class ReferenceEngine:
             time_s=None,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=(),
+            health=() if np.all(np.isfinite(gamma)) else (CAPTIVE_FAULT,),
             step_time_s=elapsed,
             corners=geometry.corners,
             gamma=gamma,

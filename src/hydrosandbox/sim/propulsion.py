@@ -1,11 +1,15 @@
 """The thrust, torque and power of the propellers of a craft, as a host function (design 19.36).
 
-`propeller_loads` gives the load of each propeller that has an `OpenWater` record. The trim adds
-it to its rows (`sim.trim`, design 19.36).
+`propeller_items` makes the items of a craft: one for each propeller that has an `OpenWater`
+record, with the constants of its hub and axis. `propeller_loads` gives their loads. The trim
+(its rows), `linearize` (each difference) and `advance` (each step) add them, through
+`sim.trim.terms_of` (design 19.36, "Where the terms enter").
 
 - Advance speed: `U_a = (1 - w) (v + omega x r) . axis`. This is the velocity of the hub against
   the water along the thrust axis (`faltinsen2005` section 2.10.3). The hub place `r` and the
   axis are moved by the joint angles of the frame of the propeller. `w` is the wake fraction.
+  The rate of a joint that carries the propeller is not in the advance speed (a limit of this
+  build; `carried_notes` gives a build note for such a propeller).
 - Advance ratio: `J = U_a / (n D)`, with `n` the shaft speed in rev/s and `D` the diameter.
 - Thrust and torque: `T = rho n^2 D^4 K_T(J)`, `Q = rho n^2 D^5 K_Q(J)`, power `P = 2 pi n Q`
   (`walree1999` eq. 2.96 and 2.97). `K_T` and `K_Q` are cubics in `J` (`lewandowski2004`).
@@ -16,6 +20,8 @@ it to its rows (`sim.trim`, design 19.36).
   the drag of a stopped propeller is not modelled. With `n < 0` there is no force and a line:
   a reversed shaft is outside the range.
 - The torque is not applied to the craft: the definition has no direction of rotation.
+- The thrust is not in the load of a joint that carries the propeller (`advance.JointLoad`; a
+  limit of this build, ruling F13 of the plan `2026-11-27-force-balance`).
 
 Body axes: a thrust has `force_x > 0` for a propeller with the axis `(1, 0, 0)`. A wrench is
 `(force (3), moment (3))` about the body origin.
@@ -24,16 +30,66 @@ Body axes: a thrust has `force_x > 0` for a propeller with the axis `(1, 0, 0)`.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.case.result import PropellerLoad
+from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.handles import BODY, Signal
+from hydrosandbox.handles import BODY, Frame, Signal
 
 _Array = NDArray[np.float64]
+
+
+@dataclass(frozen=True, eq=False)
+class PropellerItem:
+    """One propeller with an `OpenWater` record. `hub_m` (3,) is its position and `axis` (3,)
+    its unit thrust axis, body axes at zero joint angles: constants of the build."""
+
+    prop: Propeller
+    hub_m: _Array
+    axis: _Array
+
+
+def propeller_items(vessel: Vessel[Any]) -> tuple[PropellerItem, ...]:
+    """The items of the propellers of `vessel` that have an `OpenWater` record, in the order of
+    the vessel."""
+    items: list[PropellerItem] = []
+    for name in vessel.part_names():
+        prop = vessel.part(name)
+        if not isinstance(prop, Propeller) or prop.open_water is None:
+            continue
+        items.append(
+            PropellerItem(prop, np.array(prop.position_m),
+                          np.array(prop.axis) / np.linalg.norm(prop.axis))
+        )
+    return tuple(items)
+
+
+def carried_notes(frames: FrameTree, items: tuple[PropellerItem, ...]) -> tuple[str, ...]:
+    """A build note for each propeller of `items` on a frame that a revolute joint carries
+    (ruling F13 of the plan `2026-11-27-force-balance`): its thrust is not in the joint load
+    (`Outputs.joint_load_of`), and the joint rate is not in its advance speed."""
+    notes: list[str] = []
+    for item in items:
+        frame: Frame | None = item.prop.frame
+        signals: list[str] = []
+        while frame is not None and frame != BODY:
+            joint = frames.joint(frame)
+            if joint is not None and joint.angle is not None:
+                signals.append(str(joint.angle))
+            frame = frames.parent(frame)
+        if signals:
+            notes.append(
+                f"propeller {item.prop.name} is on the frame {item.prop.frame}, which the "
+                f"joint of {', '.join(signals)} carries: the thrust is not in the joint load, "
+                "and the joint rate is not in the advance speed"
+            )
+    return tuple(notes)
 
 
 def _cubic(coefficients: tuple[float, float, float, float], j: float) -> float:
@@ -41,47 +97,61 @@ def _cubic(coefficients: tuple[float, float, float, float], j: float) -> float:
     return a0 + j * (a1 + j * (a2 + j * a3))
 
 
+def _stopped(name: str, advance_ratio: float) -> PropellerLoad:
+    zero = np.zeros(6)
+    zero.flags.writeable = False
+    return PropellerLoad(name, 0.0, 0.0, 0.0, advance_ratio, zero)
+
+
 def propeller_loads(
-    vessel: Vessel,
+    items: tuple[PropellerItem, ...],
+    frames: FrameTree,
     nu: _Array,
     angles: Mapping[Signal, float],
     speeds: Mapping[Signal, float],
     density_kgm3: float,
+    poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
 ) -> tuple[tuple[PropellerLoad, ...], tuple[str, ...]]:
-    """The loads of the propellers of `vessel` that have an `OpenWater` record, in the order of
-    the vessel, and the health lines.
+    """The loads of the propellers `items` (`propeller_items`), in their order, and the health
+    lines.
 
     `nu` (6,) is the body velocity, `angles` the joint angles, `speeds` the shaft speed in rev/s
-    for each shaft speed signal. A missing speed raises `KeyError`.
+    for each shaft speed signal. A missing speed raises `KeyError`. `poses`: the motion of the
+    frames at `angles` (`advance.StepTable.poses`: `FrameTree.motion_arrays` at the same
+    angles, so the same values), or None to compute it with `frames`.
+
+    Limits (module docstring): the joint rate of a frame that carries a propeller is not in
+    the advance speed, and the thrust is not in the joint load (`carried_notes`). Each
+    `wrench_body` is read-only, and each stopped propeller has an array of its own.
     """
     nu = np.asarray(nu, dtype=np.float64)
     loads: list[PropellerLoad] = []
     lines: list[str] = []
-    zero = np.zeros(6)
-    for name in vessel.part_names():
-        prop = vessel.part(name)
-        if not isinstance(prop, Propeller) or prop.open_water is None:
-            continue
+    for item in items:
+        prop = item.prop
         record = prop.open_water
+        assert record is not None  # `propeller_items` keeps only the propellers with a record
         n = float(speeds[prop.shaft_speed])
         if n == 0.0:
             lines.append(
                 f"propeller {prop.name}: the shaft is stopped, so there is no force; "
                 "the drag of a stopped propeller is not modelled"
             )
-            loads.append(PropellerLoad(prop.name, 0.0, 0.0, 0.0, float("nan"), zero))
+            loads.append(_stopped(prop.name, float("nan")))
             continue
         if n < 0.0:
             lines.append(
                 f"propeller {prop.name}: the shaft speed {n:g} rev/s is negative; a reversed "
                 "shaft is outside the range, so there is no force"
             )
-            loads.append(PropellerLoad(prop.name, 0.0, 0.0, 0.0, 0.0, zero))
+            loads.append(_stopped(prop.name, 0.0))
             continue
-        hub = np.array(prop.position_m)
-        axis = np.array(prop.axis) / np.linalg.norm(prop.axis)
+        hub, axis = item.hub_m, item.axis
         if prop.frame != BODY:
-            rotation, position = vessel.frames.motion_arrays(prop.frame, angles)
+            rotation, position = (
+                frames.motion_arrays(prop.frame, angles) if poses is None
+                else poses[prop.frame]
+            )
             hub = rotation @ hub + position
             axis = rotation @ axis
         velocity = nu[:3] + np.cross(nu[3:], hub)
@@ -98,5 +168,6 @@ def propeller_loads(
         torque = density_kgm3 * n**2 * prop.diameter_m**5 * _cubic(record.kq, j)
         force = thrust * axis
         wrench = np.concatenate((force, np.cross(hub, force)))
+        wrench.flags.writeable = False
         loads.append(PropellerLoad(prop.name, thrust, torque, 2.0 * np.pi * n * torque, j, wrench))
     return tuple(loads), tuple(lines)

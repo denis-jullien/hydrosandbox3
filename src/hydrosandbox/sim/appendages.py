@@ -2,7 +2,8 @@
 
 `appendages` makes the items of a craft: one for each junction of a strut and one for each pod.
 `appendage_loads` gives their wrenches for a body velocity and joint angles. The captive and
-prescribed results and the trim use them (design 19.36).
+prescribed results, the trim (its rows), `linearize` (each difference) and `advance` (each
+step) use them; the last three through `sim.trim.terms_of` (design 19.36).
 
 - Junction drag: `walree1999` eq. 2.114, from `hoerner1965` chapter VIII eq. 13:
   `D = 1/2 rho |V|^2 t^2 (17 (t/c)^2 - 0.05)`, with `t` and `t/c` of the section of the strut at
@@ -22,6 +23,7 @@ prescribed results and the trim use them (design 19.36).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import NamedTuple
@@ -45,15 +47,47 @@ THIN_STRUT = 0.054
 _Array = NDArray[np.float64]
 
 
+TRIPPED_FLOOR_RE = 1.0e4
+"""Below this Reynolds number the ITTC 57 line is held at its value here (ruling F10 of the
+coordinator of the plan `2026-11-27-force-balance`). A numerical floor, not physics
+(`friction_tripped`)."""
+
+LAMINAR_CROSSING_RE = 4.87e5
+"""The Reynolds number where the Blasius laminar line and the Prandtl-Schlichting transition
+line have the same value, `C_F` 0.00190 (computed, `friction_free`). For information only: the
+code takes the larger line and does not read this value."""
+
+
 def friction_tripped(re: float) -> float:
-    """The ITTC 57 line, `0.075 / (log10 Re - 2)^2` (`walree1999` section 2.7)."""
-    return 0.075 / (float(np.log10(re)) - 2.0) ** 2
+    """The ITTC 57 line, `0.075 / (log10 Re - 2)^2` (`walree1999` section 2.7).
+
+    Below `TRIPPED_FLOOR_RE` (1e4) the line is held at its value at 1e4, 0.01875. This is a
+    numerical floor against the singular point of the line at `Re` 100, not physics: a call of
+    the coordinator (ruling F10). The source gives no lower limit of the line. Its size on a pod
+    of the MiniPOC (length 0.377 m, viscosity 1.189e-6 m2/s): `Re` 1e4 is at 0.0315 m/s, where
+    the pod drag is 6.3e-4 N, and at `Re` 100 (3.2e-4 m/s) it is 6.3e-8 N (computed with
+    `appendage_loads`). `Re` 0 (no flow) gives 0, so no force and no error.
+    """
+    if re <= 0.0:
+        return 0.0
+    return 0.075 / (float(np.log10(max(re, TRIPPED_FLOOR_RE))) - 2.0) ** 2
 
 
 def friction_free(re: float) -> float:
-    """The Prandtl-Schlichting transition line, `0.074 / Re^0.2 - 1700 / Re` (`walree1999`
-    section 2.7)."""
-    return 0.074 / re**0.2 - 1700.0 / re
+    """The larger of the Blasius laminar line `1.327 / sqrt(Re)` and the Prandtl-Schlichting
+    transition line `0.074 / Re^0.2 - 1700 / Re` (`walree1999` section 2.7, which gives the two
+    lines "depending on the flow regime").
+
+    The source gives no Reynolds number for the change from one line to the other. "The larger
+    of the two" is a call of the coordinator (ruling F10). The two lines cross at `Re` 4.87e5
+    (`LAMINAR_CROSSING_RE`, `C_F` 0.00190), so the value is continuous there. Above the
+    crossing the value is that of the transition line. Below it the transition line falls and
+    is negative below `Re` 2.8e5: there the laminar line is used. `Re` 0 (no flow) gives 0, so
+    no force and no error.
+    """
+    if re <= 0.0:
+        return 0.0
+    return max(1.327 / re**0.5, 0.074 / re**0.2 - 1700.0 / re)
 
 
 def junction_coefficient(t_over_c: float) -> float:
@@ -79,7 +113,9 @@ class JunctionItem:
 
 @dataclass(frozen=True, eq=False)
 class PodItem:
-    """One pod. `point_m` (3,) is its centre of volume, body axes at zero joint angles."""
+    """One pod. `point_m` (3,) is its centre of volume, body axes at zero joint angles.
+    `slender` is `d/l` and `factor` is `1 + 1.5 (d/l)^1.5 + 7 (d/l)^3` (`walree1999` eq. 2.116):
+    constants of the build."""
 
     pod: Pod
     point_m: _Array
@@ -87,6 +123,8 @@ class PodItem:
     wetted_m2: float
     length_m: float
     diameter_m: float
+    slender: float
+    factor: float
 
 
 @dataclass(frozen=True, eq=False)
@@ -157,27 +195,38 @@ def appendages(vessel: Vessel, mesh: Mesh, lay: Layout) -> Appendages:
         if not isinstance(pod, Pod):
             continue
         stations = pod.stations
+        length = stations[-1][0] - stations[0][0]
+        diameter = 2.0 * max(radius for _, radius in stations)
+        slender = diameter / length
         pods.append(
             PodItem(
                 pod=pod,
                 point_m=mesh.lofts[pod.name].centroid_m(),
                 frame=pod.frame,
                 wetted_m2=_wetted_m2(stations),
-                length_m=stations[-1][0] - stations[0][0],
-                diameter_m=2.0 * max(radius for _, radius in stations),
+                length_m=length,
+                diameter_m=diameter,
+                slender=slender,
+                factor=1.0 + 1.5 * slender**1.5 + 7.0 * slender**3,
             )
         )
     return Appendages(tuple(junctions), tuple(pods), tuple(notes))
 
 
 def _moved(
-    frames: FrameTree, frame: Frame, angles: dict[Signal, float], point: _Array,
+    frames: FrameTree, frame: Frame, angles: Mapping[Signal, float], point: _Array,
     motions: dict[Frame, tuple[_Array, _Array]],
+    poses: Mapping[Frame, tuple[_Array, _Array]] | None,
 ) -> _Array:
-    """`point` moved by the motion of `frame` at `angles`. `motions` keeps the motion of each
-    frame for one call of `appendage_loads` (the items of one frame share it)."""
+    """`point` moved by the motion of `frame` at `angles`. `poses`, when given, has the motion
+    of the frame already (`advance.StepTable.poses`, the same function at the same angles).
+    Else `motions` keeps the motion of each frame for one call of `appendage_loads` (the items
+    of one frame share it)."""
     if frame == BODY:
         return point
+    if poses is not None:
+        rotation, position = poses[frame]
+        return rotation @ point + position
     if frame not in motions:
         motions[frame] = frames.motion_arrays(frame, angles)
     rotation, position = motions[frame]
@@ -193,21 +242,23 @@ def appendage_loads(
     items: Appendages,
     frames: FrameTree,
     nu: _Array,
-    angles: dict[Signal, float],
+    angles: Mapping[Signal, float],
     viscous: Viscous,
     density_kgm3: float,
+    poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
 ) -> AppendageLoads:
     """The wrenches of the items for the body velocity `nu` (6,) and the joint `angles`.
 
     `viscous` gives the transition setting and the viscosity. A point with `|V| = 0` gives no
-    force.
+    force. `poses`: the motion of the frames at `angles` (`advance.StepTable.poses`), or None
+    to compute it with `frames`.
     """
     nu = np.asarray(nu, dtype=np.float64)
     line = friction_tripped if viscous.transition == "tripped" else friction_free
     motions: dict[Frame, tuple[_Array, _Array]] = {}
     junction = np.zeros((len(items.junctions), 6))
     for row, item in enumerate(items.junctions):
-        point = _moved(frames, item.frame, angles, item.point_m, motions)
+        point = _moved(frames, item.frame, angles, item.point_m, motions, poses)
         onset = onset_of_body(nu, point)
         speed = float(np.linalg.norm(onset))
         if speed == 0.0:
@@ -216,14 +267,12 @@ def appendage_loads(
         junction[row] = _wrench(point, onset, drag, speed)
     pod = np.zeros((len(items.pods), 6))
     for row, item in enumerate(items.pods):
-        point = _moved(frames, item.frame, angles, item.point_m, motions)
+        point = _moved(frames, item.frame, angles, item.point_m, motions, poses)
         onset = onset_of_body(nu, point)
         speed = float(np.linalg.norm(onset))
         if speed == 0.0:
             continue
-        slender = item.diameter_m / item.length_m
         re = speed * item.length_m / viscous.viscosity_m2s
-        factor = 1.0 + 1.5 * slender**1.5 + 7.0 * slender**3
-        drag = 0.5 * density_kgm3 * speed**2 * item.wetted_m2 * line(re) * factor
+        drag = 0.5 * density_kgm3 * speed**2 * item.wetted_m2 * line(re) * item.factor
         pod[row] = _wrench(point, onset, drag, speed)
     return AppendageLoads(junction, pod, junction.sum(axis=0) + pod.sum(axis=0))
