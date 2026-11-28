@@ -583,7 +583,8 @@ The rulings of the run, one line each (the ledger has the reasons):
 - V23: the loader also uses `hydrosandbox.cad.binding.RULE_UPPER`, `hydrosandbox.cad.session.UNITS`
   and the helpers `hydrosandbox._checks.refused` and `hydrosandbox._site.caller_site`, beyond the
   `hs.*` names of the constraints (as V15): one source of these words and of the error form.
-- V24: no second fix wave after the final review. Two small faults stay; see "Known faults".
+- V24: no second fix wave after the final review. Two small faults stayed at the merge; see
+  "Known faults" (fixed after it).
 
 Keys and commands that the build has and the text above does not have: the top key `name`;
 `mirror_command` in the key table of a joint, with the values `symmetric` and `antisymmetric`
@@ -631,15 +632,15 @@ Decisions that Denis has not seen. Each line says what changes if he disagrees.
 - V22: a value that reads a point is refused in a formula of a piece. If not: such a value is
   allowed in a piece and the loader must convert it to the axes of the piece.
 
-Known faults at the end of the run (the re-review of the last fixes found them; no fix yet).
-Neither makes a wrong craft.
+Known faults at the end of the run (the re-review of the last fixes found them). Neither made
+a wrong craft. The first two are fixed (2026-11-28, after the merge), each with a test.
 
-- A servo and a part with one name in one piece give the true error and one false line more
-  ("placed by the `use` entries `aft` and `aft` ... copy the file"). Fix: one condition in
-  `craft/place.py` and a test.
-- A table of a `.foil` part with a right header and no rows gives a Python traceback
-  (`IndexError`), not a placed error. Fix: refuse a table with fewer than 2 rows, at the part.
-- Smaller: a wrong date in a YAML file gets a hint about tags; a value of a piece that reads a
+- Fixed: a servo and a part with one name in one piece gave the true error and one false line
+  more ("placed by the `use` entries `aft` and `aft` ... copy the file").
+- Fixed: a table of a `.foil` part with a right header and no rows gave a Python traceback
+  (`IndexError`). It now gives the error of the core at the part ("0 section(s), give 2 or
+  more"), as a table of typed stations does.
+- Open, smaller: a wrong date in a YAML file gets a hint about tags; a value of a piece that reads a
   point of its own piece gets one error line more at each cell that uses it; on a symmetric foil
   a station error counts the sections over the whole foil; a cell of one piece that reads a part
   of another piece is refused with the words "no foil or strut has the name".

@@ -373,6 +373,18 @@ def test_a_gomboc_part_needs_a_table(tmp_path):
 # Pieces and the mirror
 
 
+@pytest.mark.parametrize("rows", ["", "\n", "AftElevatorStbd,0.0\n"])
+def test_a_gomboc_table_with_fewer_than_two_rows_is_an_error_at_the_part(tmp_path, rows):
+    # A table with its header and no row (or one row) is the error of the core for a part with
+    # too few sections, at the key of the part, as for a table of typed stations.
+    top = _craft(tmp_path, HEAD + BODY + _source() + _part(), wing="element,t\n" + rows)
+    count = 1 if rows.strip() else 0
+    with pytest.raises(InvalidDefinition, match=f"{count} section\\(s\\), give 2 or more") as error:
+        hs.craft.load(top)
+    assert error.value.data["file"] == str(top)
+    assert error.value.data["path"] == ["parts", "wing"]
+
+
 def test_a_gomboc_part_in_a_mirrored_piece_is_the_pair_of_define_py(tmp_path, theirs):
     # The piece is in its own axes: origin at the leg (y = YRud), the source origin and the
     # stations in those axes. The top file places it with the mirror.

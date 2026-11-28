@@ -294,6 +294,12 @@ class FileScope:
         elif "incidence_deg" in given:
             incidence = math.radians(self.number(given["incidence_deg"],
                                                  (*path, "from", "incidence_deg")))
+        kind = Foil if spec["kind"] == "foil" else Strut
+        if not self.tables[name].rows:
+            # A table with no row: the error of the core for a part with no section, at the
+            # part, as for a table of typed stations.
+            with self.at(path):
+                kind(name, (), declared_at=self.site(path))
         try:
             made = sections_of_gomboc(source, self.tables[name], self.values, name=name,
                                       is_symmetric=bool(spec.get("symmetric", False)),
@@ -302,7 +308,6 @@ class FileScope:
             if error.data.get("name") != "incidence_rad" or "file" in error.data:
                 raise
             raise self._incidence_error(name, error) from None
-        kind = Foil if spec["kind"] == "foil" else Strut
         with self.at(path):
             built = kind(name, made.sections, declared_at=self.site(path))
         self._check_upper(name, built, len(built.sections) - made.rows)

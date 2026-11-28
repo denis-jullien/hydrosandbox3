@@ -428,7 +428,8 @@ def _clashes(top: Description, pieces: Iterable[Piece]) -> list[dict[str, Any]]:
                     if first is None:
                         owners[space][final] = (f"{word} of the piece `{piece.use}`", site,
                                                 piece.use)
-                    elif first[2] is not None and files[first[2]] == files[piece.use]:
+                    elif (first[2] is not None and first[2] != piece.use
+                          and files[first[2]] == files[piece.use]):
                         if (first[2], piece.use) not in twice:
                             twice.add((first[2], piece.use))
                             errors.append(_placed_twice(top, first[2], piece.use, final))

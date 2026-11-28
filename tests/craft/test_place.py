@@ -427,6 +427,23 @@ def test_a_name_clash_names_both_places(tmp_path):
     assert f"{piece_file}:4" in str(entry["message"])
 
 
+def test_a_servo_and_a_part_of_one_name_in_a_piece_give_one_error(tmp_path):
+    # The two things are in one piece placed one time: the error is the error of the piece,
+    # with no second line that speaks of two `use` entries.
+    piece = (HEAD + "servos:\n  rudder: {time_constant_s: 0.05, limits_deg: [-10, 10]}\n"
+             "parts:\n  rudder:\n    kind: strut\n    stations: rudder.stations.csv\n")
+    top = HEAD + BODY + "use:\n  aft:\n    file: aft.yaml\n    at_m: [-1.0, 0.0, 0.0]\n"
+    _write(tmp_path, top_yaml=top, aft_yaml=piece, rudder_csv=STRUT_ROWS)
+    with pytest.raises(InvalidCraft, match="rudder") as error:
+        hs.craft.load(tmp_path / "top.yaml")
+    (entry,) = _errors(error)
+    piece_file = tmp_path / "aft.yaml"
+    assert (entry["kind"], entry["file"], entry["path"]) == (
+        "DuplicateName", str(piece_file), ["parts", "rudder"])
+    assert "a servo" in str(entry["message"])
+    assert "placed by the `use` entries" not in str(error.value)
+
+
 def test_two_mirrored_pieces_with_one_name_clash(tmp_path):
     piece = HEAD + "parts:\n  rudder:\n    kind: strut\n    stations: rudder.stations.csv\n"
     top = (HEAD + BODY + "use:\n  aft:\n    file: aft.yaml\n    at_m: [-1.0, 0.5, 0.0]\n"
