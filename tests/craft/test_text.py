@@ -10,7 +10,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.craft.files import Reader
 from hydrosandbox.craft.keys import KEYS, Fields, Key
-from hydrosandbox.craft.text import Text
+from hydrosandbox.craft.result import Text
 from hydrosandbox.errors import InvalidCraft, InvalidGeometry
 
 DATA = Path(__file__).resolve().parent / "data"

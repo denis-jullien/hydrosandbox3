@@ -16,7 +16,7 @@ class HsError(Exception):
     """The base of all hydrosandbox errors. It holds a message and a data dictionary."""
 
     text: Any = None
-    """The text of a craft (`hydrosandbox.craft.text.Text`) when `hs.craft.load` raised the error,
+    """The text of a craft (`hydrosandbox.craft.result.Text`) when `hs.craft.load` raised the error,
     else None."""
 
     def __init__(self, message: str, *, data: dict[str, object] | None = None) -> None:

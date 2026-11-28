@@ -43,18 +43,16 @@ Stated limits:
 - A mirrored propeller has the hand of its source: the core has no direction of rotation.
 
 `placed(description, reader)` reads the pieces and makes the whole text pass of the craft: all
-errors of the top file and of the pieces in one sorted list. `read(path, texts)` gives the text
-pass as a result (`hydrosandbox.craft.text.Text`), with the unsaved texts of `texts` in place of
-the files on the disk. `made_by` gives the key that makes each final name. The build moves the
-things of each copy with a `Move`.
+errors of the top file and of the pieces in one sorted list (`PlacedCraft.errors`). The result
+of the text pass is in `hydrosandbox.craft.result`. The build moves the things of each copy with
+a `Move`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any, Literal
 
 from hydrosandbox.craft.files import (
@@ -70,7 +68,6 @@ from hydrosandbox.craft.files import (
 from hydrosandbox.craft.formula import FormulaError, names_of
 from hydrosandbox.craft.text import (
     LIFTING,
-    Text,
     entry,
     file_errors,
     named,
@@ -81,12 +78,12 @@ from hydrosandbox.craft.text import (
 from hydrosandbox.definition.parts import Section
 from hydrosandbox.errors import InvalidCraft
 
-__all__ = ["Copy", "Made", "Move", "Piece", "PlacedCraft", "made_by", "moved", "placed", "read",
-           "read_placed", "reflect", "reflected_axis"]
+__all__ = ["THINGS", "Copy", "Move", "Piece", "PlacedCraft", "moved", "placed", "reflect",
+           "reflected_axis"]
 
 Vec3 = tuple[float, float, float]
 
-_THINGS = (("frames", "a frame"), ("servos", "a servo"), ("shafts", "a shaft"),
+THINGS = (("frames", "a frame"), ("servos", "a servo"), ("shafts", "a shaft"),
            ("parts", "a part"))
 """The things of a piece that get a final name, and the word for one of them."""
 
@@ -230,7 +227,7 @@ def placed(description: Description, reader: Reader | None = None) -> PlacedCraf
     values = text_values(merged)
     top_known = {kind: [copy.name(name) for _, piece, copies in found for copy in copies
                         for name in named(piece.data, kind)]
-                 for kind, _ in _THINGS}
+                 for kind, _ in THINGS}
     top_known["values"] = list(named(merged.data, "values"))
     lifting = [copy.name(name) for _, piece, copies in found for copy in copies
                for name, part in named(piece.data, "parts").items()
@@ -259,76 +256,6 @@ def placed(description: Description, reader: Reader | None = None) -> PlacedCraf
     unique = {(e["file"], e["line"], e["column"], e["message"]): e for e in errors}
     ordered = sorted(unique.values(), key=lambda e: (e["file"], e["line"], e["column"]))
     return PlacedCraft(merged, tables, tuple(pieces), tuple(ordered), reader)
-
-
-def read_placed(path: str | Path, texts: Mapping[Path, str] | None = None,
-                ) -> tuple[Text, PlacedCraft | None]:
-    """The text pass of the craft of the top file `path` (`read`) and the checked craft for the
-    build; None when the top file or one of its includes is not a correct craft file."""
-    reader = Reader(texts)
-    top = Path(path).resolve()
-    reader.text(top)  # a top file that cannot be read raises
-    try:
-        description = load_description(top, reader)
-    except InvalidCraft as problem:
-        listed = problem.data["errors"]
-        assert isinstance(listed, list)
-        empty = Description(top, {}, {}, (), (), {})
-        return Text(top, empty, MappingProxyType({}), MappingProxyType({}), tuple(listed),
-                    reader.files), None
-    craft = placed(description, reader)
-    tables = [*craft.tables.values(), *(t for p in craft.pieces for t in p.tables.values())]
-    text = Text(top, craft.description,
-                MappingProxyType({piece.use: piece.description for piece in craft.pieces}),
-                MappingProxyType({table.path.resolve(): table for table in tables}),
-                craft.errors, reader.files)
-    return text, craft
-
-
-def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text:
-    """The text pass of the craft of the top file `path`, as a result (`Text`): the
-    descriptions, the tables, all errors of the text, the span and the origin of each value.
-
-    `texts` maps a file (a YAML file or a table) to its text: the reader takes that text in
-    place of the file on the disk (the unsaved buffers of an editor). Its paths are compared
-    after `Path.resolve()`; a path that the craft does not read is not used. A fault of the
-    text is in `Text.errors`: `read` raises `InvalidCraft` only when the top file cannot be
-    read (`FileNotReadable`, `FileNotText`).
-    """
-    return read_placed(path, texts)[0]
-
-
-@dataclass(frozen=True)
-class Made:
-    """The key that makes a final name of the craft (`made_by`): `kind` (`"part"`, `"frame"`,
-    `"servo"` or `"shaft"`), the key in its file (`("parts", "rudder")`), the file that holds the
-    key (the top file, a piece or one of their includes), the `use` entry of the piece (None
-    for the top file) and the copy (`"stbd"`, `"port"`, or None with no mirror)."""
-
-    kind: str
-    key: KeyPath
-    file: Path
-    piece: str | None
-    copy: Literal["stbd", "port"] | None
-
-
-def made_by(craft: PlacedCraft) -> tuple[dict[str, Made], dict[str, Made]]:
-    """The key that makes each final name: of each part, servo and shaft (the names of the
-    vessel; the rigid body is not here), and of each frame (the frames have names of their
-    own: a frame and a servo can have one name). In the order of the files: the top file, then
-    each copy of each piece."""
-    copies = [(craft.description, Copy()), *((piece.description, copy) for piece in craft.pieces
-                                              for copy in piece.copies)]
-    names: dict[str, Made] = {}
-    frames: dict[str, Made] = {}
-    for description, copy in copies:
-        for plural, _ in _THINGS:
-            for name in named(description.data, plural):
-                key: KeyPath = (plural, name)
-                made = Made(plural[:-1], key, Path(description.origin(key).file), copy.use,
-                            copy.side)
-                (frames if plural == "frames" else names)[copy.name(name)] = made
-    return names, frames
 
 
 def _read_pieces(description: Description, errors: list[dict[str, Any]], reader: Reader,
@@ -505,7 +432,7 @@ def _clashes(top: Description, pieces: Iterable[Piece]) -> list[dict[str, Any]]:
     owners: dict[str, dict[str, tuple[str, str, str | None]]] = {"frames": {}, "vessel": {}}
     if ("body",) in top.origins:
         owners["vessel"]["body"] = ("the rigid body", top.origin(("body",)).text(), None)
-    for kind, word in _THINGS:
+    for kind, word in THINGS:
         space = "frames" if kind == "frames" else "vessel"
         for name in named(top.data, kind):
             owners[space].setdefault(name, (f"{word} of the top file",
@@ -513,7 +440,7 @@ def _clashes(top: Description, pieces: Iterable[Piece]) -> list[dict[str, Any]]:
     errors: list[dict[str, Any]] = []
     for piece in pieces:
         for copy in piece.copies:
-            for kind, word in _THINGS:
+            for kind, word in THINGS:
                 space = "frames" if kind == "frames" else "vessel"
                 for name in named(piece.description.data, kind):
                     final, path = copy.name(name), (kind, name)

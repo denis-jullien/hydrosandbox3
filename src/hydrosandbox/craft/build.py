@@ -2,9 +2,9 @@
 
 `load(path, texts)` reads the top file and its includes, then works in two passes. `texts` maps
 a file (a YAML file or a table) to its text: the loader takes that text in place of the file on
-the disk (`hydrosandbox.craft.place.read`).
+the disk (`hydrosandbox.craft.result.read`).
 
-1. The text (`hydrosandbox.craft.place.read`): the pieces of `use` are read, and all errors of
+1. The text (`hydrosandbox.craft.result.read`): the pieces of `use` are read, and all errors of
    the text of the top file and of the pieces come in one `InvalidCraft`.
 2. The geometry. The objects of the core: servos and shafts, the lifting parts (a part is made
    when a point asks for it), the frames, the other parts, the body, the vessel. The first error
@@ -64,25 +64,11 @@ from hydrosandbox.craft import output
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import station_points
-from hydrosandbox.craft.place import (
-    Copy,
-    Made,
-    Move,
-    PlacedCraft,
-    made_by,
-    read_placed,
-    reflected_axis,
-)
+from hydrosandbox.craft.place import Copy, Move, PlacedCraft, reflected_axis
+from hydrosandbox.craft.result import Made, Text, made_by, read_placed
 from hydrosandbox.craft.scope import FileScope
 from hydrosandbox.craft.sources import Replaced, StepCut
-from hydrosandbox.craft.text import (
-    LIFTING,
-    Text,
-    cell_value,
-    named,
-    parse_point,
-    placed_in_table,
-)
+from hydrosandbox.craft.text import LIFTING, cell_value, named, parse_point, placed_in_table
 from hydrosandbox.craft.text import placed as placed_error
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree
@@ -136,10 +122,10 @@ class Craft:
       name of its `use` entry, in the order of `use`.
     - `overrides`: the values of an included file (or of a piece) that a later file replaced or
       removed. The overrides of the includes of a piece are in its description.
-    - `text`: the text pass of the read (`hydrosandbox.craft.text.Text`): the spans and the
+    - `text`: the text pass of the read (`hydrosandbox.craft.result.Text`): the spans and the
       origin of each value.
     - `names`: the key that makes each final name of a part, a servo and a shaft (the names of
-      the vessel, the rigid body aside), as `rudder_port` (`hydrosandbox.craft.place.Made`).
+      the vessel, the rigid body aside), as `rudder_port` (`hydrosandbox.craft.result.Made`).
     - `frames`: the key that makes each final name of a frame. A frame has a name of its own: a
       frame and a servo can have one name (`rake_stbd`).
     """
@@ -180,7 +166,7 @@ class Craft:
 
 
 def load(path: str | Path, texts: Mapping[Path, str] | None = None) -> Craft:
-    """Load a craft from its top file: read (`hydrosandbox.craft.place.read`, with `texts` in
+    """Load a craft from its top file: read (`hydrosandbox.craft.result.read`, with `texts` in
     place of the files on the disk), check, build (module docstring).
 
     Raises `InvalidCraft` with all errors of the text, or the first error of the geometry. The
