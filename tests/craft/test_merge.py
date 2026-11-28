@@ -78,7 +78,23 @@ def test_a_null_with_nothing_to_remove_is_an_error(tmp_path):
     assert error["kind"] == "NullRemovesNothing"
     assert error["line"] == 4
     assert error["path"] == ["values", "a"]
-    assert "write a value or delete the line" in str(error["message"]).lower()
+    assert str(error["message"]).startswith("values.a: the key has no value. Write its value")
+    # A `null` written as a value keeps the rule of the null.
+    top.write_text(HEAD + "values:\n  a: null\n  b: 1\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert str(error["message"]).startswith("values.a: a null removes a key of an included file")
+
+
+def test_a_map_key_with_nothing_under_it_says_to_write_its_content(tmp_path):
+    top = _write(tmp_path, "top.yaml", HEAD + "body:\n# the body is not written yet\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert (error["kind"], error["line"], error["path"]) == ("NullRemovesNothing", 3, ["body"])
+    assert "body: the key has no value" in str(error["message"])
+    assert "its content under it, indented" in str(error["message"])
 
 
 def test_an_empty_value_in_a_file_with_no_includes_is_refused(tmp_path):

@@ -19,7 +19,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.cli import REFERENCE_DT_S, REFERENCE_SPEED_MS, REFERENCE_SPEED_RANGE_MS
 from hydrosandbox.craft.files import read_yaml
-from hydrosandbox.craft.output import merged, overrides
+from hydrosandbox.craft.output import merged, merged_yaml, overrides
 from hydrosandbox.errors import InvalidCraft, InvalidDefinition, MissingKeys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -268,3 +268,16 @@ def test_changed_sources_after_a_source_file_changes(tmp_path):
     assert report["sources"][0]["sha256"] != hashlib.sha256(curve.read_bytes()).hexdigest()
     changed.write()
     assert hs.craft.load(top).changed_sources() == ()
+
+
+def test_merged_yaml_says_that_the_values_of_a_piece_are_in_the_craft_block(tmp_path):
+    folder = _copy(TWIN, tmp_path)
+    piece = folder / "aft.yaml"
+    piece.write_text(piece.read_text().replace("servos:", "values:\n  beam_m: 2.0\n\nservos:", 1))
+    text = merged_yaml(hs.craft.load(folder / "twin.yaml"))
+    values = [line for line in text.splitlines() if line.strip().startswith("values:")]
+    assert values[0] == "  values:  # twin.yaml:6"
+    line = piece.read_text().splitlines().index("values:") + 1
+    assert values[1] == ("    values:  # the values of the whole craft are in the craft block; a "
+                         f"value of the top file wins; aft.yaml:{line}")
+    assert "    beam_m: 1.2  # twin.yaml:7" in text.splitlines()  # the top file wins

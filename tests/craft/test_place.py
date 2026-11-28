@@ -433,13 +433,28 @@ def test_two_mirrored_pieces_with_one_name_clash(tmp_path):
            "    mirror: true\n  mid:\n    file: aft.yaml\n    at_m: [0.0, 0.5, 0.0]\n"
            "    mirror: true\n")
     _write(tmp_path, top_yaml=top, aft_yaml=piece, rudder_csv=STRUT_ROWS)
-    with pytest.raises(InvalidCraft) as error:
+    with pytest.raises(InvalidCraft, match="placed one time, or as a mirrored pair") as error:
         hs.craft.load(tmp_path / "top.yaml")
-    found = sorted(str(e["message"]).split(":")[0] for e in _errors(error))
-    assert [e["kind"] for e in _errors(error)] == ["DuplicateName", "DuplicateName"]
-    assert all("`mid`" in str(e["message"]) and "`aft`" in str(e["message"])
-               for e in _errors(error))
-    assert found == ["parts.rudder", "parts.rudder"]
+    # One error for the two `use` entries, at the second, with the line of each entry.
+    (entry,) = _errors(error)
+    top_file = tmp_path / "top.yaml"
+    assert (entry["kind"], entry["file"], entry["path"]) == (
+        "DuplicateName", str(top_file), ["use", "mid", "file"])
+    assert f"`aft` ({top_file}:{_line(top_file, 'aft:')})" in str(entry["message"])
+    assert f"`mid` ({top_file}:{_line(top_file, 'mid:')})" in str(entry["message"])
+
+
+def test_one_piece_file_placed_two_times_with_no_mirror(tmp_path):
+    piece = HEAD + "parts:\n  rudder:\n    kind: strut\n    stations: rudder.stations.csv\n"
+    top = (HEAD + BODY + "use:\n  aft:\n    file: aft.yaml\n    at_m: [-1.0, 0.5, 0.0]\n"
+           "  mid:\n    file: aft.yaml\n    at_m: [0.0, 0.5, 0.0]\n")
+    _write(tmp_path, top_yaml=top, aft_yaml=piece, rudder_csv=STRUT_ROWS)
+    with pytest.raises(InvalidCraft, match="placed one time, or as a mirrored pair with "
+                       "`mirror: true`") as error:
+        hs.craft.load(tmp_path / "top.yaml")
+    (entry,) = _errors(error)
+    assert (entry["line"], entry["path"]) == (12, ["use", "mid", "file"])
+    assert "`aft`" in str(entry["message"]) and "`rudder`" in str(entry["message"])
 
 
 def test_a_piece_placed_two_times_gives_its_errors_one_time(tmp_path):
@@ -532,8 +547,8 @@ def test_errors_of_the_top_file_and_of_a_piece_come_in_one_pass(tmp_path):
     with pytest.raises(InvalidCraft) as error:
         hs.craft.load(tmp_path / "top.yaml")
     found = [(Path(str(e["file"])).name, e["line"], e["kind"]) for e in _errors(error)]
-    assert found == [("aft.yaml", 6, "UnknownName"), ("top.yaml", 11, "WrongKind"),
-                     ("wing.stations.csv", 1, "FileNotReadable")]
+    assert found == [("aft.yaml", 6, "UnknownName"), ("aft.yaml", 10, "TableNotFound"),
+                     ("top.yaml", 11, "WrongKind")]
 
 
 def test_a_piece_cannot_hold_body_use_name_or_mesh(tmp_path):
@@ -775,3 +790,77 @@ def test_a_piece_placed_two_times_records_no_override_of_its_values(tmp_path):
     craft = hs.craft.load(tmp_path / "top.yaml")
     assert craft.overrides == ()
     assert craft.description["values"] == {"depth_m": 0.4}
+
+
+# Fix wave of the final review
+
+
+def test_a_cell_of_the_top_file_reads_a_point_of_a_part_of_a_piece(tmp_path):
+    shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
+    table = tmp_path / "front_foil.stations.csv"
+    table.write_text(table.read_text().replace("0.05,0.5,0.45,", "0.05,0.5,rudder_stbd.last.le.z,"))
+    parts = hs.craft.load(tmp_path / "twin.yaml").vessel.parts
+    foot = parts.rudder_stbd.sections[-1].le_m[2]  # the last row as written, in body axes
+    assert foot == 0.0 + 0.45  # use.aft.at_m z + le_z_m of the last row of rudder.stations.csv
+    assert parts.front_foil.sections[-1].le_m == (0.05, 0.5, foot)
+    assert parts.front_foil == hs.craft.load(TWIN).vessel.parts.front_foil
+
+
+def test_a_missing_table_of_a_piece_is_placed_at_its_key(tmp_path):
+    shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
+    (tmp_path / "rudder.stations.csv").unlink()
+    with pytest.raises(InvalidCraft, match="'rudder.stations.csv' does not exist") as error:
+        hs.craft.load(tmp_path / "twin.yaml")
+    (entry,) = _errors(error)
+    assert (entry["kind"], entry["file"], entry["path"]) == (
+        "TableNotFound", str(tmp_path / "aft.yaml"), ["parts", "rudder", "stations"])
+    assert entry["line"] == _line(tmp_path / "aft.yaml", "stations: rudder.stations.csv")
+
+
+def _point_value(tmp_path: Path, values: str) -> Path:
+    """The twin craft with `values` added to the values of the top file, and the cells of the
+    elevator (a piece) that read `z_foot_m` in place of the point `rudder.last.le.z`."""
+    shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
+    top = tmp_path / "twin.yaml"
+    top.write_text(top.read_text().replace("  x_aft_m: -0.9\n", f"  x_aft_m: -0.9\n{values}"))
+    table = tmp_path / "elevator.stations.csv"
+    table.write_text(table.read_text().replace("rudder.last.le.z", "z_foot_m"))
+    return top
+
+
+@pytest.mark.parametrize(("values", "through"), [
+    ("  z_foot_m: rudder_stbd.last.le.z\n", ""),
+    ("  z_rudder_m: rudder_stbd.last.le.z\n  z_foot_m: z_rudder_m + 0.0\n", " through `z_rudder_m`"),
+], ids=["direct", "through a value"])
+def test_a_value_that_reads_a_point_is_refused_in_a_cell_of_a_piece(tmp_path, values, through):
+    top = _point_value(tmp_path, values)
+    with pytest.raises(InvalidCraft, match="A value that reads a point is in body axes") as error:
+        hs.craft.load(top)
+    found = [(e["kind"], e["file"], e["row"], e["column_name"]) for e in _errors(error)]
+    table = str(tmp_path / "elevator.stations.csv")
+    assert found == [("PointValueInPiece", table, row, "le_z_m") for row in (1, 2, 3)]
+    message = str(_errors(error)[0]["message"])
+    assert f"`z_foot_m` reads the point `rudder_stbd.last.le.z`{through}." in message
+    assert "write the point itself" in message
+
+
+def test_a_value_that_reads_a_point_is_refused_in_a_key_of_a_piece(tmp_path):
+    top = _point_value(tmp_path, "  z_foot_m: rudder_stbd.last.le.z\n")
+    (tmp_path / "elevator.stations.csv").write_text((DATA / "elevator.stations.csv").read_text())
+    piece = tmp_path / "aft.yaml"
+    piece.write_text(piece.read_text().replace("at_m: [0.0, 0.0, 0.0]", "at_m: [0.0, 0.0, z_foot_m]"))
+    with pytest.raises(InvalidCraft, match="`z_foot_m` reads the point") as error:
+        hs.craft.load(top)
+    (entry,) = _errors(error)
+    assert (entry["kind"], entry["file"], entry["path"]) == (
+        "PointValueInPiece", str(piece), ["frames", "yaw", "at_m", 2])
+
+
+def test_a_value_that_reads_a_point_stays_valid_in_the_top_file(tmp_path):
+    top = _point_value(tmp_path, "  z_foot_m: rudder_stbd.last.le.z\n")
+    (tmp_path / "elevator.stations.csv").write_text((DATA / "elevator.stations.csv").read_text())
+    top.write_text(top.read_text().replace("use:\n", "  ballast:\n    kind: point_mass\n"
+                                           "    mass_kg: 1\n    position_m: [0.0, 0.0, z_foot_m]\n"
+                                           "\nuse:\n"))
+    parts = hs.craft.load(top).vessel.parts
+    assert parts.ballast.position_m == (0.0, 0.0, parts.rudder_stbd.sections[-1].le_m[2])

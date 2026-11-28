@@ -165,7 +165,8 @@ You write the formula one time. Each place that uses `y_rudder_m` gets the same 
 - Each number of a file can be a formula: in a list (`at_m: [x_foil_m, y_foil_m, 0.0]`), and in
   a cell of a table.
 - A formula can read one coordinate of a point of a part: `rudder_stbd.last.le.z` (section 5
-  gives the points). A value of a piece cannot read a point.
+  gives the points). A value of a piece cannot read a point. A value that reads a point (also
+  through other values) is in body axes: the top file can use it, a piece cannot (section 6).
 - The loader does not check the units: `beam_m + mass_kg` is not an error (section 14).
 
 A table cell with a formula: the front foil is at `x_foil_m` and `z_foil_m`, and it has a
@@ -229,8 +230,9 @@ parts:
 **Flaps.** A flap has a servo, a hinge (a fraction of the chord) and `eta`. `eta` is the part
 of the part that the flap covers: a fraction of the length along the leading edges, from 0 (the
 first station) to 1 (the last station). The default is `[0, 1]`. On a symmetric foil, `eta` goes
-over the whole foil, from port to starboard: `[0.0, 0.5]` is the port half. A positive flap angle
-turns the trailing edge toward the lower side.
+over the whole foil, from port to starboard: `[0.0, 0.5]` is the port half. This is not the
+measure of the points of the foil (section 5). A positive flap angle turns the trailing edge
+toward the lower side.
 
 The reference boat (`vessels/reference/reference.yaml`) is another full example of typed
 stations: the reference T-foil craft of the tests, with the numbers of `hs.reference_boat()`.
@@ -267,9 +269,20 @@ pivot moves.
 The points of a lifting part (a foil or a strut) are `<part>.first`, `<part>.last` or
 `<part>.at(eta)`, then `.le` (the leading edge), `.te` (the trailing edge) or `.qc` (the
 quarter-chord point). `first` is the first row of the table, `last` the last row, and `at(0.5)`
-the place at half the length along the leading edges. A formula reads one coordinate with `.x`,
-`.y` or `.z`. `first`, `last`, `at()` and the `eta` of a flap name the rows as written. On the
-port copy of a mirrored piece (section 6), they name the mirror-image place.
+the place at half the length along the leading edges of the rows. A formula reads one coordinate
+with `.x`, `.y` or `.z`. `first`, `last`, `at()` and the `eta` of a flap name the rows as written.
+
+On a symmetric foil, the points and the flaps have two measures:
+
+- `first`, `last` and `at()` name the rows of the table: the starboard half. `first` is the
+  centre station, and `at(0.25)` is a quarter of the half span, on the starboard side.
+- The `eta` of a flap goes over the whole foil, from port to starboard (section 4).
+
+For a foil from y = -0.5 to 0.5: `at(0.25).le` is at y = +0.125, and the flap
+`eta: [0.0, 0.25]` covers y = -0.5 to -0.25.
+
+On the port copy of a mirrored piece (section 6), the points and the `eta` of a flap name the
+mirror-image place.
 
 The aft unit of the catamaran has a yaw joint and a rake joint:
 
@@ -371,6 +384,12 @@ origin of its own. `use.<name>.at_m` is the place of that origin in body axes. E
 the piece (the stations, the frames, the points, the `at_m` of a source) is in the axes of the
 piece. A piece can use the values of the top file (`z_foil_m` above), and it can have values of
 its own: the values are one map for the whole craft, and a value of the top file wins.
+
+**A value that reads a point is for the top file.** A value that reads a point, directly or
+through other values (`z_foot_m: rudder_stbd.last.le.z`), is in body axes. The top file can use
+it. A formula of a piece (a key or a cell) cannot: the loader refuses it at the place of the
+formula (`PointValueInPiece`). In a piece, write the point itself, as `rudder.last.le.z`: it is
+then in the axes of the piece.
 
 **The keys of `use`:** `file`, `at_m`, `frame` (what `body` means inside the piece: the frame
 that carries it; the default is `body`) and `mirror`. A piece has the keys of a top file, except
@@ -976,7 +995,7 @@ is checked on the merged craft: one file can leave a key to another file.
 | `shafts.<name>.limits_revps` | `[low, high]` | yes |  | The lowest and the highest speed. |
 | `frames` | map of named entries |  |  | Frames: a frame with no joint is fixed, one with a joint turns. |
 | `frames.<name>.parent` | name of a frame |  |  | The parent frame. The default is body. |
-| `frames.<name>.at_m` | position: `[x, y, z]`, a point, or `{in, at_m}` | yes |  | The origin of the frame. |
+| `frames.<name>.at_m` | position: `[x, y, z]`, a point, or `{in, at_m}` | yes |  | The origin of the frame, the pivot of its joint. Three numbers: from the origin of the parent frame. A point or {in, at_m}: a place in the axes of the file. |
 | `frames.<name>.joint` | map |  |  | The joint: it turns the frame about an axis. |
 | `frames.<name>.joint.axis` | `[x, y, z]` | yes |  | The axis of the joint. |
 | `frames.<name>.joint.servo` | name of a servo | yes |  | The servo that turns it. |
@@ -993,13 +1012,13 @@ is checked on the merged craft: one file can leave a key to another file.
 | `parts.<name>.from.solid.volume_m3` | number or formula | yes | > 0 | Its volume. |
 | `parts.<name>.from.solid.faces` | whole number or formula | yes | >= 0 | Its number of faces. |
 | `parts.<name>.from.incidence_deg` or `parts.<name>.from.incidence_rad` | number or formula |  |  | A .foil source: one turn of each station about its quarter-chord point, nose up, and of the source surface. The default is 0. |
-| `parts.<name>.symmetric` | `true` or `false` |  |  | A foil through the centre plane: the table gives y >= 0. Parts: foil. |
+| `parts.<name>.symmetric` | `true` or `false` |  |  | A foil through the centre plane: the table gives y >= 0. first, last and at() name the rows of the table (the starboard half); the eta of a flap goes over the whole foil. Parts: foil. |
 | `parts.<name>.upper` | one of `up`, `down`, `port`, `starboard` |  |  | The upper side of the part. The rows must give this side. Parts: foil, strut. |
 | `parts.<name>.lateral` | one of `+y`, `-y`, `+z`, `-z` |  |  | A part cut from a solid: the body axis of its stations. Parts: foil, strut. |
 | `parts.<name>.flaps` | map of named entries |  |  | The flaps of a foil. Parts: foil. |
 | `parts.<name>.flaps.<name>.servo` | name of a servo | yes |  | The servo that turns the flap. |
 | `parts.<name>.flaps.<name>.hinge_x_over_c` | number or formula | yes | > 0 and < 1 | The hinge, as a fraction of the chord. |
-| `parts.<name>.flaps.<name>.eta` | `[low, high]` |  | >= 0 and <= 1 | The span of the flap, from 0 to 1. The default is [0, 1]. |
+| `parts.<name>.flaps.<name>.eta` | `[low, high]` |  | >= 0 and <= 1 | The span of the flap, from 0 to 1, along the rows: on a symmetric foil over the whole foil, from port to starboard. The default is [0, 1]. |
 | `parts.<name>.nose_m` | position: `[x, y, z]`, a point, or `{in, at_m}` |  |  | The nose of the pod. Parts: pod. |
 | `parts.<name>.shaft` | name of a shaft | for propeller |  | The shaft that turns the propeller. Parts: propeller. |
 | `parts.<name>.diameter_m` | number or formula | for propeller | > 0 | The diameter. Parts: propeller. |
@@ -1061,10 +1080,6 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
 - **A fixed frame has no rotation.** A frame with no joint is parallel to its parent.
 - **Not read yet:** IGES files, mesh (STL) files and a hull. A source is a `.foil` file or a STEP
   file.
-- **A point read by the top file is in body axes.** A value of the top file that reads a point of
-  a piece (`rudder_stbd.last.le.z`) is in body axes, also when a cell of that piece uses the
-  value. A point written in the piece itself is in the axes of the piece. A value of a piece
-  cannot read a point.
 - **Stations, not laws.** A part from a Gomboc file is the straight loft through its stations,
   not the spline of Gomboc. The import report gives the distance.
 - **The mirror.** A flap has no name in the vessel, so its `_stbd` or `_port` name shows nowhere.

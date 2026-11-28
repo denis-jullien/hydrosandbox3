@@ -36,7 +36,7 @@ from hydrosandbox.craft.files import Description, KeyPath, Origin, Table
 from hydrosandbox.craft.formula import RESERVED, FormulaError, names_of
 
 __all__ = ["COLUMNS", "KEYS", "Columns", "Fields", "Key", "check", "check_table", "json_schema",
-           "piece_schema", "table_kind"]
+           "piece_schema", "point_value_message", "table_kind"]
 
 
 KeyKind = Literal["number", "integer", "text", "bool", "path", "choice", "name", "pair", "vec3",
@@ -188,7 +188,9 @@ KEYS = Fields({
     "frames": Key("named", "Frames: a frame with no joint is fixed, one with a joint turns.",
                   item=Key("map", "A frame.", fields=Fields({
                       "parent": _ref("frames", "The parent frame. The default is body."),
-                      "at_m": _pos("The origin of the frame.", True),
+                      "at_m": _pos("The origin of the frame, the pivot of its joint. Three "
+                                   "numbers: from the origin of the parent frame. A point or "
+                                   "{in, at_m}: a place in the axes of the file.", True),
                       "joint": Key("map", "The joint: it turns the frame about an axis.",
                                    fields=Fields({
                                        "axis": Key("vec3", "The axis of the joint.", True),
@@ -225,7 +227,9 @@ KEYS = Fields({
                              "quarter-chord point, nose up, and of the source surface. The "
                              "default is 0.", angle=True),
         })),
-        "symmetric": Key("bool", "A foil through the centre plane: the table gives y >= 0."),
+        "symmetric": Key("bool", "A foil through the centre plane: the table gives y >= 0. "
+                         "first, last and at() name the rows of the table (the starboard half); "
+                         "the eta of a flap goes over the whole foil."),
         "upper": Key("choice", "The upper side of the part. The rows must give this side.",
                      choices=("up", "down", "port", "starboard")),
         "lateral": Key("choice", "A part cut from a solid: the body axis of its stations.",
@@ -234,7 +238,9 @@ KEYS = Fields({
             "servo": _ref("servos", "The servo that turns the flap.", True),
             "hinge_x_over_c": _num("The hinge, as a fraction of the chord.", True, low=0,
                                    high=1, open_low=True, open_high=True),
-            "eta": Key("pair", "The span of the flap, from 0 to 1. The default is [0, 1].",
+            "eta": Key("pair", "The span of the flap, from 0 to 1, along the rows: on a "
+                       "symmetric foil over the whole foil, from port to starboard. The default "
+                       "is [0, 1].",
                        low=0, high=1),
         }))),
         "nose_m": _pos("The nose of the pod."),
@@ -379,9 +385,21 @@ def _limits(key: Key) -> str:
     return " and ".join(parts)
 
 
+def point_value_message(name: str, link: tuple[str, ...]) -> str:
+    """The message of `PointValueInPiece` (ruling V22) for the value `name`, with its chain to
+    the point that it reads (the values between, then the point)."""
+    *between, point = link
+    through = f" through {', '.join(f'`{v}`' for v in between)}" if between else ""
+    return (f"the value `{name}` reads the point `{point}`{through}. A value that reads a "
+            "point is in body axes: a formula of a piece cannot use it. Inside a piece write the "
+            "point itself (it is then in the axes of the piece).")
+
+
 class _Walk:
-    def __init__(self, description: Description, known: Mapping[str, Iterable[str]]) -> None:
+    def __init__(self, description: Description, known: Mapping[str, Iterable[str]],
+                 point_values: Mapping[str, tuple[str, ...]]) -> None:
         self.description = description
+        self.point_values = point_values
         self.errors: list[dict[str, Any]] = []
         data = description.data
         self.names = {kind: set(known.get(kind, ())) for kind in THINGS}
@@ -598,6 +616,9 @@ class _Walk:
                 self.point(name, path, coordinate=True)
             elif name not in self.names["values"]:
                 self.unknown("UnknownName", path, name, self.names["values"], "value")
+            elif name in self.point_values:
+                self.add("PointValueInPiece", path,
+                         point_value_message(name, self.point_values[name]))
 
     def point(self, text: str, path: KeyPath, *, coordinate: bool) -> None:
         form = POINT + (r"\.[xyz]" if coordinate else "")
@@ -717,15 +738,18 @@ class _Walk:
 
 
 def check(description: Description, *, piece: bool = False,
-          known: Mapping[str, Iterable[str]] | None = None) -> list[dict[str, Any]]:
+          known: Mapping[str, Iterable[str]] | None = None,
+          point_values: Mapping[str, tuple[str, ...]] | None = None) -> list[dict[str, Any]]:
     """All errors of the text of a merged description, in one pass; `[]` when it is valid.
 
     Each error is `{"kind", "message", "file", "line", "column", "path"}` and, where it applies,
     `"nearest"`. With `piece`, the keys of `PIECE_REFUSED` are refused. `known` maps a kind
     of thing (`THINGS`) to the names that exist outside this description. `body` is always a
-    frame and an axes map.
+    frame and an axes map. A formula that reads a value of `point_values` (a value that reads a
+    point, with its chain to the point) is `PointValueInPiece`: the caller gives them for a
+    piece only.
     """
-    walk = _Walk(description, known or {})
+    walk = _Walk(description, known or {}, point_values or {})
     data = dict(description.data)
     for key in PIECE_REFUSED if piece else ():
         if key in data:
@@ -770,6 +794,9 @@ def check_table(table: Table, kind: str) -> list[dict[str, Any]]:
             close = difflib.get_close_matches(name, valid, n=1)
             typos.update(close)
             hint = f" Did you mean `{close[0]}`?" if close else ""
+            if ";" in name:
+                hint += (" The separator of a table is a comma, not `;`: save the table as CSV "
+                         "with commas.")
             add("UnknownKey", f"the column `{name}` is not a column of this table. Its columns "
                 f"are {', '.join(valid)}.{hint}", name, nearest=close[0] if close else None)
     for stem in columns.angles:
@@ -893,5 +920,6 @@ def json_schema() -> dict[str, Any]:
 
 
 def piece_schema() -> dict[str, Any]:
-    """The JSON Schema of a piece: that of a top file with no `use`, `body` or `name`."""
+    """The JSON Schema of a piece: that of a top file with no `use`, `body`, `name` or
+    `mesh` (`PIECE_REFUSED`)."""
     return _schema(piece=True)

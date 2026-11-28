@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +55,7 @@ from hydrosandbox.craft.text import (
 )
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.parts import Foil, OpenWater, Pod, Strut
-from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry
+from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, LooksLikeDegrees
 from hydrosandbox.importers.gomboc import read_foil
 from hydrosandbox.mesh.import_report import PartDeviation
 from hydrosandbox.project.document import identity, to_document
@@ -244,6 +245,7 @@ class FileScope:
             wake = self.number(spec.get("wake_fraction", 0.0),
                                ("parts", name, "wake_fraction"))
             record, residuals = open_water(table, self.values, wake)
+            record = replace(record, declared_at=self.site(("parts", name, "curve")))
             self.curves[name] = (record, residuals, table.path)
         return self.curves[name][0]
 
@@ -277,7 +279,7 @@ class FileScope:
                 raise
             with self.at(path):
                 built = kind(name, sections, declared_at=site)
-        self._check_upper(name, built)
+        self._check_upper(name, built, len(built.sections) - len(rows))
         return Rows(built, len(built.sections) - len(rows), len(rows))
 
     def _gomboc(self, name: str) -> Rows:
@@ -292,27 +294,69 @@ class FileScope:
         elif "incidence_deg" in given:
             incidence = math.radians(self.number(given["incidence_deg"],
                                                  (*path, "from", "incidence_deg")))
-        made = sections_of_gomboc(source, self.tables[name], self.values, name=name,
-                                  is_symmetric=bool(spec.get("symmetric", False)),
-                                  airfoils=self.airfoils, incidence_rad=incidence)
+        try:
+            made = sections_of_gomboc(source, self.tables[name], self.values, name=name,
+                                      is_symmetric=bool(spec.get("symmetric", False)),
+                                      airfoils=self.airfoils, incidence_rad=incidence)
+        except LooksLikeDegrees as error:
+            if error.data.get("name") != "incidence_rad" or "file" in error.data:
+                raise
+            raise self._incidence_error(name, error) from None
         kind = Foil if spec["kind"] == "foil" else Strut
         with self.at(path):
             built = kind(name, made.sections, declared_at=self.site(path))
-        self._check_upper(name, built)
+        self._check_upper(name, built, len(built.sections) - made.rows)
         with self.at(path):
             self.imported[name] = (made, deviation(made, built,
                                                    identity(to_document(built))))
         return Rows(built, len(built.sections) - made.rows, made.rows)
 
-    def _check_upper(self, name: str, built: Foil | Strut) -> None:
-        """The part must give its `upper` side (a foil: `up` by default)."""
-        spec, path = self.parts[name], ("parts", name)
+    def _incidence_error(self, name: str, error: LooksLikeDegrees) -> LooksLikeDegrees:
+        """An incidence that the angle check of the core refuses, placed at its key. A value of
+        `incidence_deg` gets a message for degrees."""
+        given = self.parts[name]["from"]
+        key = "incidence_rad" if "incidence_rad" in given else "incidence_deg"
+        path = ("parts", name, "from", key)
+        if key == "incidence_deg":
+            error.message = (f"Gomboc surface {name!r}: incidence_deg={given[key]} is too large "
+                             "for an incidence in degrees. Check the value: this key takes "
+                             "degrees.")
+        placed(error, self.description.origin(path), path=list(path))
+        return error
+
+    def _check_upper(self, name: str, built: Foil | Strut, first: int) -> None:
+        """The station rule of the core on the part, and its `upper` side (a foil: `up` by
+        default). The rule runs on each part, also with no `upper`: two rows at one leading
+        edge, a segment along x and a bend are refused here (`_station_error`). `first` is the
+        section of the first row as written."""
+        spec = self.parts[name]
+        try:
+            given = upper_side(built)
+        except HsError as error:
+            raise self._station_error(name, built, first, error) from None
         wanted = spec.get("upper", "up" if spec["kind"] == "foil" else None)
-        if wanted is not None:
-            with self.at(path):
-                given = upper_side(built)
-            if given != wanted:
-                raise self._upper_error(name, wanted, given, "upper" not in spec)
+        if wanted is not None and given != wanted:
+            raise self._upper_error(name, wanted, given, "upper" not in spec)
+
+    def _station_error(self, name: str, built: Foil | Strut, first: int,
+                       error: HsError) -> HsError:
+        """Place an error of the station rule: at the row of the table when the core names a
+        segment (the row of its second station) or a section, else at the part. On the port
+        half of a symmetric foil (`first` > 0) the row is that of the mirror image."""
+        if "file" in error.data:
+            return error
+        segment, section = error.data.get("segment"), error.data.get("section")
+        count = len(built.sections)
+        index: int | None = None
+        if isinstance(segment, int):
+            index = segment + 1 if segment >= first else count - 1 - segment
+        elif isinstance(section, int):
+            index = section if section >= first else count - 1 - section
+        table = self.tables.get(name)
+        if index is not None and table is not None and 0 < index - first + 1 <= len(table.rows):
+            return placed_in_table(error, table, index - first + 1, None)
+        path = ("parts", name)
+        return placed(error, self.description.origin(path), path=list(path))
 
     def _upper_error(self, name: str, wanted: str, given: str, default: bool) -> InvalidGeometry:
         path = ("parts", name)

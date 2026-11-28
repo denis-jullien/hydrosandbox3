@@ -334,7 +334,7 @@ BODY = "body:\n  mass_kg: 70\n  cg_m: [0.0, 0.0, 0.0]\n  gyration_m: [0.5, 0.7, 
 
 def _copy(source, tmp_path):
     folder = tmp_path / source.name
-    shutil.copytree(source, folder)
+    shutil.copytree(source, folder, ignore=shutil.ignore_patterns("build", "__pycache__"))
     return folder
 
 
@@ -349,7 +349,7 @@ def test_check_of_the_reference_top_file(tmp_path, capsys):
     code, out, err = run_all(capsys, "check", str(top))
     assert code == 0 and err == "" and "all gates passed" in out and "reference" in out
     assert sorted(p.name for p in top.parent.iterdir()) == sorted(
-        p.name for p in REFERENCE.iterdir() if p.name != "__pycache__")  # ruling V20
+        p.name for p in REFERENCE.iterdir() if p.name not in ("__pycache__", "build"))  # V20
     assert "no earlier hs build: no source file to compare" in out.splitlines()
     assert run_all(capsys, "build", str(top))[0] == 0
     code, out, _ = run_all(capsys, "check", str(top))
@@ -577,6 +577,17 @@ def test_stations_of_two_parts_with_no_table(tmp_path, capsys):
     assert len(vessel.parts.elevator.sections) == len(vessel.parts.outer.sections) == 3
 
 
+def test_stations_stops_at_a_missing_table_of_a_typed_part(tmp_path, capsys):
+    top = tmp_path / "craft.yaml"
+    top.write_text(STATIONS_CRAFT + "  rudder:\n    kind: strut\n    stations: rudder.stations.csv\n")
+    code, out, _ = run_all(capsys, "--json", "stations", str(top), "elevator", "--count", "3",
+                           "--spacing", "uniform", "--elements", "AftElevatorStbd")
+    (entry,) = json.loads(out)["error"]["data"]["errors"]
+    assert code == 2 and (entry["kind"], entry["path"]) == (
+        "TableNotFound", ["parts", "rudder", "stations"])
+    assert not (tmp_path / "elevator.stations.csv").exists()
+
+
 def test_stations_help_says_what_the_count_is(capsys):
     code, out, _ = run_all(capsys, "stations", "--help")
     assert code == 0 and "on each element" in out and "listed one time" in " ".join(out.split())
@@ -632,3 +643,10 @@ def test_mesh_of_a_top_file_writes_the_paraview_files(tmp_path, capsys):
     code, _, err = run_all(capsys, "mesh", str(twin), "--out", str(tmp_path / "none"))
     assert code == 2 and "mesh:" in err and "dt_s" in err and "reference_speed_ms" in err
     assert "speed_range_ms" in err and not (tmp_path / "none").exists()
+
+
+@pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"], ["project", "types"]])
+def test_the_help_names_a_folder_or_a_top_file(command, capsys):
+    assert main([*command, "--help"]) == 0
+    out = capsys.readouterr().out
+    assert "folder_or_top" in out and "a project folder, or the top file of a craft" in out

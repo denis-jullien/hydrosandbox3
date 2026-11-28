@@ -18,7 +18,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.craft.sources import first_rows, propose
-from hydrosandbox.errors import InvalidCraft, InvalidDefinition
+from hydrosandbox.errors import InvalidCraft, InvalidDefinition, LooksLikeDegrees
 from hydrosandbox.importers.gomboc import (
     GombocPiece,
     GombocSurface,
@@ -646,3 +646,47 @@ def test_the_place_of_a_foil_source_can_be_a_point(tmp_path):
                             ).vessel.parts.wing
     assert np.allclose(_edges(moved) - _edges(at_zero), np.tile([0.1, 0.5, 0.3], (4, 1)),
                        atol=1e-12)
+
+
+# Fix wave of the final review
+
+
+@pytest.mark.parametrize("table", [
+    "elemnt,t\nAftElevatorStbd,0.0\nAftElevatorStbd,1.0\n",  # a typo in the header
+    "element;t\nAftElevatorStbd;0.0\nAftElevatorStbd;1.0\n",  # `;` as the separator
+    ("le_x_m,le_y_m,le_z_m,chord_m,twist_deg,section\n0,0,0,0.1,0,naca:0012\n"
+     "0,0.3,0,0.1,0,naca:0012\n"),  # a table of typed stations on a part with `from`
+], ids=["typo", "semicolons", "typed"])
+def test_a_gomboc_table_with_no_element_column_is_an_error_of_the_table(tmp_path, table):
+    top = _craft(tmp_path, HEAD + BODY + _source() + _part(), wing=table)
+    with pytest.raises(InvalidCraft) as error:
+        hs.craft.load(top)
+    entries = _errors(error)
+    assert {(e["file"], e["line"]) for e in entries} == {(str(tmp_path / "wing.stations.csv"), 1)}
+    assert any(e["kind"] == "MissingKey" and e["column_name"] == "element" for e in entries) or (
+        any(e.get("nearest") == "element" for e in entries))
+    semicolon = [e for e in entries if "separator of a table is a comma" in str(e["message"])]
+    assert len(semicolon) == (1 if ";" in table else 0)
+
+
+@pytest.mark.parametrize(("given", "words"), [
+    ("incidence_rad: 2", "incidence_rad=2 looks like degrees"),
+    ("incidence_deg: 200", "incidence_deg=200 is too large for an incidence in degrees"),
+])
+def test_an_incidence_that_looks_wrong_is_placed_at_its_key(tmp_path, given, words):
+    top = _craft(tmp_path, HEAD + BODY + _source() + _part().replace(
+        "from: {source: aft}", f"from: {{source: aft, {given}}}"),
+        wing="element,t\nAftElevatorStbd,0.0\nAftElevatorStbd,1.0\n")
+    with pytest.raises(LooksLikeDegrees, match=words) as error:
+        hs.craft.load(top)
+    data, key = error.value.data, given.split(":")[0]
+    assert (data["file"], data["line"], data["path"]) == (str(top), 12, ["parts", "wing", "from", key])
+    assert "declared at" not in error.value.message
+    assert ("radians" in error.value.message) == (key == "incidence_rad")
+
+
+def test_the_record_of_a_curve_has_the_line_of_the_curve_key(tmp_path):
+    top = _craft(tmp_path, HEAD + BODY + PROPELLER.replace("{curve}", str(CURVES)))
+    record = hs.craft.load(top).vessel.parts.prop.open_water
+    line = top.read_text().splitlines().index(f"    curve: {CURVES}") + 1
+    assert record is not None and record.declared_at == f"{top}:{line}"

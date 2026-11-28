@@ -20,27 +20,27 @@ axes), `frame` (what `body` means inside the piece; the default is `body`) and `
   A final name that the craft has already is an error that names both places.
 - The values are one map for the whole craft. The values of the pieces come first, in the order
   of `use` (a later one wins), then the values of the top file (they win). Each replaced value
-  is an `Override`, as for an include. A value of a piece cannot read a point.
+  is an `Override`, as for an include. A value of a piece cannot read a point. A value that
+  reads a point (directly or through other values) is in body axes: a formula of a piece that
+  reads it is refused (`PointValueInPiece`, ruling V22); the top file can use it.
 - The mirror. The reflected copy is the mirror image of the placed copy in the centre plane of
   the craft: `y -> -y` in body axes. The stations of a lifting part go in the reverse order, so
   that its upper side is the mirror image (`reflect`); the twist and the section shapes do not
   change. The `eta` of a flap and the points `first`, `last` and `at(eta)` are given for the
-  rows as written: on the reflected copy they name the reflected place. A joint gets the axis
-  `(-ax, ay, -az)` with `mirror_command: symmetric` (the default), or `(ax, -ay, az)` with
-  `mirror_command: antisymmetric` (`reflected_axis`). A flap
-  keeps its sign. Each copy has its own servos and shafts: a mirrored piece that names a servo
-  or a shaft of the top file is refused. A mirrored piece is placed with `y > 0`, and no point
-  of its starboard copy has `y <= 0` (the geometry pass checks the leading and the trailing
-  edge of each station, the nose of a pod less its largest radius, and the position of the
-  other parts).
+  rows as written (on a symmetric foil, `first`, `last` and `at(eta)` name the starboard half
+  of the table, and the `eta` of a flap goes over the whole foil): on the reflected copy they
+  name the reflected place. A joint gets the axis `(-ax, ay, -az)` with `mirror_command:
+  symmetric` (the default), or `(ax, -ay, az)` with `mirror_command: antisymmetric`
+  (`reflected_axis`). A flap keeps its sign. Each copy has its own servos and shafts: a
+  mirrored piece that names a servo or a shaft of the top file is refused. A mirrored piece is
+  placed with `y > 0`, and no point of its starboard copy has `y <= 0` (the geometry pass
+  checks the leading and the trailing edge of each station, the nose of a pod less its largest
+  radius, and the position of the other parts).
 
 Stated limits:
 
 - A flap has no name in the core (`hs.Flap`): the suffix of a flap shows nowhere.
 - A mirrored propeller has the hand of its source: the core has no direction of rotation.
-- A value of the top file that reads a point of a piece is in body axes, also when a cell of
-  that piece uses it (the values are one map; a point written in the piece itself is in the
-  axes of the piece).
 
 `placed(description)` reads the pieces and makes the whole text pass of the craft: all errors
 of the top file and of the pieces in one `InvalidCraft`, sorted. The build moves the things of
@@ -56,7 +56,15 @@ from typing import Any
 
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table, load_description
 from hydrosandbox.craft.formula import FormulaError, names_of
-from hydrosandbox.craft.text import entry, file_errors, named, text_values, value_errors
+from hydrosandbox.craft.text import (
+    LIFTING,
+    entry,
+    file_errors,
+    named,
+    point_values,
+    text_values,
+    value_errors,
+)
 from hydrosandbox.definition.parts import Section
 from hydrosandbox.errors import InvalidCraft
 
@@ -92,7 +100,7 @@ def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
     mirror-image motions. Two rake joints (axis y) both lift the nose; two rudders (axis z) turn
     in opposite directions (both toe in or both toe out).
 
-    `mirror_command: antisymmetric` (`antisymmetric`): `(ax, -ay, az)`, equal commands give the
+    `mirror_command: antisymmetric` (`antisymmetric=True`): `(ax, -ay, az)`, equal commands give the
     opposite of the mirror image. Two rudders (axis z) both turn the craft the same way. Two
     rake joints (axis y) would pitch in opposite directions: it is not for a rake or an elevator
     joint.
@@ -194,7 +202,8 @@ def placed(description: Description) -> PlacedCraft:
     Raise `InvalidCraft` with all errors of the text of the top file and of the pieces: the
     key check of each file (a piece with `piece=True`), the tables, the values of the craft, a
     piece file that cannot be read, a name that two things have, a servo or a shaft of the top
-    file in a mirrored piece, a value of a piece that reads a point.
+    file in a mirrored piece, a value of a piece that reads a point, a formula of a piece that
+    reads a value that reads a point (ruling V22).
     """
     errors: list[dict[str, Any]] = []
     found = _read_pieces(description, errors)
@@ -204,15 +213,19 @@ def placed(description: Description) -> PlacedCraft:
                         for name in named(piece.data, kind)]
                  for kind, _ in _THINGS}
     top_known["values"] = list(named(merged.data, "values"))
-    tables, top_errors = file_errors(description, values, known=top_known)
+    lifting = [copy.name(name) for _, piece, copies in found for copy in copies
+               for name, part in named(piece.data, "parts").items()
+               if isinstance(part, dict) and part.get("kind") in LIFTING]
+    tables, top_errors = file_errors(description, values, known=top_known, lifting=lifting)
     errors += top_errors
     piece_known = {"values": top_known["values"],
                    "servos": list(named(description.data, "servos")),
                    "shafts": list(named(description.data, "shafts"))}
+    reads_points = point_values(named(merged.data, "values"))
     pieces: list[Piece] = []
     for use, piece_description, copies in found:
         piece_tables, piece_errors = file_errors(piece_description, values, piece=True,
-                                                 known=piece_known)
+                                                 known=piece_known, point_values=reads_points)
         piece = Piece(use, piece_description, piece_tables, copies)
         pieces.append(piece)
         errors += piece_errors
@@ -374,10 +387,27 @@ def _point_values(piece: Description) -> list[dict[str, Any]]:
     return errors
 
 
+def _placed_twice(top: Description, first: str, second: str, name: str) -> dict[str, Any]:
+    """The error of one piece file that the `use` entries `first` and `second` place, so that a
+    thing (`name`) has one final name two times."""
+    file = top.data["use"][second]["file"]
+    return entry(top, "DuplicateName", ("use", second, "file"),
+                 f"the piece file {file!r} is placed by the `use` entries `{first}` "
+                 f"({top.origin(('use', first)).text()}) and `{second}` "
+                 f"({top.origin(('use', second)).text()}): the two copies give the name "
+                 f"`{name}` two times. A piece file is placed one time, or as a mirrored pair "
+                 "with `mirror: true`. For a second such piece, copy the file and give its "
+                 "things other names.")
+
+
 def _clashes(top: Description, pieces: Iterable[Piece]) -> list[dict[str, Any]]:
     """A final name of a thing of a piece that the craft has already: a frame among the frames;
     a servo, a shaft or a part among the parts of the vessel (the rigid body included). Two
-    things of one piece with one name are left to the check of the piece."""
+    things of one piece with one name are left to the check of the piece. One piece file that
+    two `use` entries place with the same names gives one error at the second `use` entry."""
+    pieces = list(pieces)
+    files = {piece.use: piece.description.top for piece in pieces}
+    twice: set[tuple[str, str]] = set()
     owners: dict[str, dict[str, tuple[str, str, str | None]]] = {"frames": {}, "vessel": {}}
     if ("body",) in top.origins:
         owners["vessel"]["body"] = ("the rigid body", top.origin(("body",)).text(), None)
@@ -398,6 +428,10 @@ def _clashes(top: Description, pieces: Iterable[Piece]) -> list[dict[str, Any]]:
                     if first is None:
                         owners[space][final] = (f"{word} of the piece `{piece.use}`", site,
                                                 piece.use)
+                    elif first[2] is not None and files[first[2]] == files[piece.use]:
+                        if (first[2], piece.use) not in twice:
+                            twice.add((first[2], piece.use))
+                            errors.append(_placed_twice(top, first[2], piece.use, final))
                     elif first[2] != piece.use:
                         errors.append(entry(
                             piece.description, "DuplicateName", path,

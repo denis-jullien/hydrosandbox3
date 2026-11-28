@@ -6,12 +6,14 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.craft.geometry import point
 from hydrosandbox.errors import (
     InvalidCraft,
     InvalidDefinition,
     InvalidGeometry,
     LooksLikeDegrees,
 )
+from hydrosandbox.mesh.plan import station_eta
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE = ROOT / "vessels/reference/reference.yaml"
@@ -108,6 +110,30 @@ def test_a_symmetric_foil_with_a_first_row_off_the_centre_plane(tmp_path):
                  "    stations: wing.stations.csv\n", wing_stations=table)
     foil = hs.craft.load(top).vessel.parts.wing
     assert [s.le_m[1] for s in foil.sections] == [-0.4, -0.1, 0.1, 0.4]
+
+
+def test_the_points_and_the_flaps_of_a_symmetric_foil_have_two_measures(tmp_path):
+    """On a symmetric foil, `first`, `last` and `at()` name the rows of the table (the starboard
+    half); the `eta` of a flap goes over the whole foil, from port to starboard."""
+    table = COLUMNS + "0.0,0.0,0.45,0.1,0,naca:4412\n0.0,0.5,0.45,0.1,0,naca:4412\n"
+    top = _craft(tmp_path, HEAD + BODY + "servos:\n  s1: {time_constant_s: 0.05, "
+                 "limits_deg: [-10, 10]}\nparts:\n  wing:\n    kind: foil\n    symmetric: true\n"
+                 "    stations: wing.stations.csv\n"
+                 "    flaps:\n      f1: {servo: s1, hinge_x_over_c: 0.75, eta: [0.0, 0.25]}\n"
+                 "  m_first: {kind: point_mass, mass_kg: 1, position_m: wing.first.le}\n"
+                 "  m_quarter: {kind: point_mass, mass_kg: 1, position_m: wing.at(0.25).le}\n",
+                 wing_stations=table)
+    parts = hs.craft.load(top).vessel.parts
+    assert [s.le_m[1] for s in parts.wing.sections] == [-0.5, 0.0, 0.5]
+    assert parts.m_first.position_m == (0.0, 0.0, 0.45)  # the first row: the centre station
+    assert parts.m_quarter.position_m == pytest.approx((0.0, 0.25 * 0.5, 0.45), abs=1e-15)
+    (flap,) = parts.wing.flaps
+    assert (flap.eta_from, flap.eta_to) == (0.0, 0.25)
+    # The core measures the eta of a flap over all sections (`station_eta`): the flap covers
+    # y = -0.5 to -0.25, the first quarter of the whole foil from the port tip.
+    assert list(station_eta(parts.wing)) == [0.0, 0.5, 1.0]
+    whole = point({"wing": parts.wing}, f"wing.at({flap.eta_to}).le")
+    assert whole == pytest.approx((0.0, -0.25, 0.45), abs=1e-15)
 
 
 @pytest.mark.parametrize(("rows", "word"), [
@@ -385,7 +411,37 @@ def test_an_error_of_the_station_rule_names_the_foil(tmp_path):
     with pytest.raises(InvalidGeometry, match="foil 'wing': sections 0 and 1 have the same") as e:
         hs.craft.load(top)
     assert "rows" not in e.value.message
-    assert e.value.data["line"] == _line(top, "wing:")
+    # At the row that repeats the station (row 2, line 3 of the table), with no site of the core.
+    data = e.value.data
+    assert (data["file"], data["row"], data["line"]) == (str(tmp_path / "wing.stations.csv"), 2, 3)
+    assert "declared at" not in e.value.message
+
+
+def test_a_strut_with_no_upper_and_a_repeated_station_is_refused(tmp_path):
+    """The station rule runs on each part, also with no `upper` and with no `mesh` key; with a
+    `mesh` key the error is the same, at the row (not at the `mesh` key)."""
+    rows = RUDDER.replace("\n-0.85,0.0,0.45", "\n-0.85,0.0,0.0,0.08,0,naca:0012\n-0.85,0.0,0.45")
+    mesh = "mesh:\n  dt_s: 0.005\n  reference_speed_ms: 6.0\n  speed_range_ms: [4.0, 10.0]\n"
+    found = []
+    for text in (HEAD + BODY + STRUT, HEAD + BODY + STRUT + mesh):
+        top = _craft(tmp_path, text, rudder_stations=rows)
+        with pytest.raises(InvalidGeometry, match="strut 'rudder': sections 0 and 1 have the "
+                           "same leading edge") as e:
+            hs.craft.load(top)
+        data = e.value.data
+        found.append((data["file"], data["row"], data["line"], data["path"]))
+    assert found == [(str(tmp_path / "rudder.stations.csv"), 2, 3, [])] * 2
+
+
+def test_a_mesh_error_about_a_part_is_placed_at_the_part(tmp_path):
+    """An error of `MeshPlan.for_vessel` that gives the site of a part is placed at the part;
+    one about the mesh values at the `mesh` key, with no site of the caller."""
+    mesh = "mesh:\n  dt_s: 0.005\n  reference_speed_ms: 6.0\n  speed_range_ms: [10.0, 4.0]\n"
+    top = _craft(tmp_path, HEAD + BODY + STRUT + mesh, rudder_stations=RUDDER)
+    with pytest.raises(InvalidDefinition, match="speed_range_ms") as e:
+        hs.craft.load(top)
+    assert (e.value.data["line"], e.value.data["path"]) == (_line(top, "mesh:"), ["mesh"])
+    assert "declared at" not in e.value.message
 
 
 def test_the_origins_of_a_craft_are_read_only():
@@ -485,9 +541,34 @@ def test_all_errors_of_the_text_in_one_pass(tmp_path):
 
 def test_a_table_that_does_not_exist(tmp_path):
     top = _craft(tmp_path, HEAD + BODY + STRUT)
-    with pytest.raises(InvalidCraft, match="cannot read the file") as error:
+    with pytest.raises(InvalidCraft, match="'rudder.stations.csv' does not exist") as error:
         hs.craft.load(top)
-    assert _errors(error)[0]["file"] == str(tmp_path / "rudder.stations.csv")
+    (entry,) = _errors(error)
+    assert (entry["kind"], entry["file"], entry["line"], entry["path"]) == (
+        "TableNotFound", str(top), _line(top, "stations: rudder.stations.csv"),
+        ["parts", "rudder", "stations"])
+    assert str(tmp_path) in str(entry["message"])
+
+
+def test_a_curve_file_that_does_not_exist(tmp_path):
+    top = _craft(tmp_path, HEAD + BODY + "shafts:\n  motor: {time_constant_s: 0.1, "
+                 "limits_revps: [0, 100]}\nparts:\n  prop:\n    kind: propeller\n"
+                 "    shaft: motor\n    diameter_m: 0.2\n    position_m: [0, 0, 0.5]\n"
+                 "    curve: sources/curve.csv\n")
+    with pytest.raises(InvalidCraft, match="the curve file 'sources/curve.csv' does not "
+                       "exist") as error:
+        hs.craft.load(top)
+    (entry,) = _errors(error)
+    assert (entry["kind"], entry["line"], entry["path"]) == (
+        "TableNotFound", _line(top, "curve: sources/curve.csv"), ["parts", "prop", "curve"])
+
+
+def test_a_source_that_no_part_uses_must_exist(tmp_path):
+    top = _craft(tmp_path, HEAD + BODY + "sources:\n  spare: {file: sources/nothing.foil}\n")
+    with pytest.raises(InvalidCraft, match="nothing.foil") as error:
+        hs.craft.load(top)
+    (entry,) = _errors(error)
+    assert (entry["kind"], entry["path"]) == ("SourceNotFound", ["sources", "spare", "file"])
 
 
 def test_a_section_file_that_does_not_exist(tmp_path):

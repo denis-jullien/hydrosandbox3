@@ -92,6 +92,7 @@ NO_MESH_NOTE = "no mesh key: the mesh gates did not run"
 """The note of `hs check` for a craft with no `mesh` key."""
 TOP_SUFFIXES = (".yaml", ".yml")
 """A path with one of these suffixes is a top file of a craft; another path is a folder."""
+_TARGET = "a project folder, or the top file of a craft (a .yaml or .yml file)"
 
 _VALUE_OPTIONS = ("--axes", "--origin")
 """Options whose value can start with "-" ("-x,+y,-z"): `main` joins them to their value
@@ -174,7 +175,7 @@ def _parser() -> argparse.ArgumentParser:
     new.set_defaults(run=_new_reference)
 
     show = commands.add_parser("describe", parents=[common], help="describe the project")
-    show.add_argument("folder", type=Path)
+    show.add_argument("folder", type=Path, metavar="folder_or_top", help=_TARGET)
     views = show.add_mutually_exclusive_group()
     views.add_argument("--merged", action="store_true",
                        help="a top file: the merged description with the origin of each value")
@@ -183,7 +184,7 @@ def _parser() -> argparse.ArgumentParser:
     show.set_defaults(run=_describe)
 
     check = commands.add_parser("check", parents=[common], help="run the mesh gates")
-    check.add_argument("folder", type=Path)
+    check.add_argument("folder", type=Path, metavar="folder_or_top", help=_TARGET)
     check.set_defaults(run=_check)
 
     build = commands.add_parser("build", parents=[common],
@@ -192,7 +193,7 @@ def _parser() -> argparse.ArgumentParser:
     build.set_defaults(run=_build)
 
     make = commands.add_parser("mesh", parents=[common], help="write the mesh files")
-    make.add_argument("folder", type=Path)
+    make.add_argument("folder", type=Path, metavar="folder_or_top", help=_TARGET)
     make.add_argument("--out", type=Path, required=True, help="folder for the files")
     make.add_argument("--pictures", action="store_true", help="also write the PNG files")
     make.set_defaults(run=_mesh)
@@ -217,7 +218,7 @@ def _parser() -> argparse.ArgumentParser:
     project = commands.add_parser("project", parents=[common], help="project tools")
     tools = project.add_subparsers(dest="tool", required=True, metavar="tool")
     types = tools.add_parser("types", parents=[common], help="print the typed parts module")
-    types.add_argument("folder", type=Path)
+    types.add_argument("folder", type=Path, metavar="folder_or_top", help=_TARGET)
     types.set_defaults(run=_types)
 
     cad = commands.add_parser("cad", parents=[common], help="CAD tools")

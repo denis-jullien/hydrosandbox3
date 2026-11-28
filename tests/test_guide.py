@@ -104,7 +104,7 @@ def _copy(tmp_path: Path, folder: str, without: str | None) -> Path:
     """A copy of `folder` of the repository at the same place under `tmp_path`, with a link to
     `vessels/`, and without the files that the caption names."""
     copy = tmp_path / folder
-    shutil.copytree(ROOT / folder, copy)
+    shutil.copytree(ROOT / folder, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
     (tmp_path / "vessels").symlink_to(ROOT / "vessels")
     for name in re.findall(r"`([^`]+)`", without or ""):
         (copy / name).unlink()

@@ -532,8 +532,9 @@ class _Build:
 
     def binding(self) -> Binding | None:
         """The CAD binding of the craft when it cuts parts from one STEP source, else None
-        (`Craft.binding`). A piece placed by two `use` entries cuts its source two times, with
-        one binding."""
+        (`Craft.binding`). The two copies of a mirrored piece share one cut. One piece file
+        placed by a mirrored `use` entry and by one with no mirror is cut two times, with one
+        binding (two `use` entries that give one name two times are refused)."""
         folder = self.top.description.top.parent
         found: list[Binding] = []
         for file in dict.fromkeys(file for file, _ in self.copies):
@@ -547,7 +548,9 @@ class _Build:
 
     def plan(self, vessel: Vessel[Any]) -> MeshPlan | None:
         """The plan of the `mesh` key, or None (module docstring). Each plan has the place of
-        the `mesh` key, or of its `mesh.parts.<part>` entry."""
+        the `mesh` key, or of its `mesh.parts.<part>` entry. An error of the core about a part
+        (it gives the site of the part) is placed at the part; another error at the `mesh`
+        key."""
         file, path = self.top, ("mesh",)
         spec = file.data.get("mesh")
         if spec is None:
@@ -556,9 +559,11 @@ class _Build:
         speed = file.number(spec["reference_speed_ms"], (*path, "reference_speed_ms"))
         low, high = file.numbers(spec["speed_range_ms"], (*path, "speed_range_ms"))
         site = file.site(path)
-        with file.at(path):
+        try:
             made = MeshPlan.for_vessel(vessel, dt_s=dt_s, reference_speed_ms=speed,
                                        speed_range_ms=(low, high))
+        except HsError as error:
+            raise self.plan_error(vessel, error) from None
         changes = named(spec, "parts")
         plans = dict(made.plans)
         for name in changes:
@@ -578,6 +583,20 @@ class _Build:
                 parts.append((name, replace(plan, **fields, declared_at=file.site(here))))
         with file.at(path):
             return replace(made, plans=tuple(parts), declared_at=site)
+
+    def plan_error(self, vessel: Vessel[Any], error: HsError) -> HsError:
+        """Place an error of `MeshPlan.for_vessel`: at the part whose site it gives, else at
+        the `mesh` key."""
+        if isinstance(error, InvalidCraft) or "file" in error.data:
+            return error
+        name = next((p.name for p in vessel.lifting_parts()
+                     if p.declared_at == error.data.get("site")), None)
+        if name is None:
+            path: KeyPath = ("mesh",)
+            return placed_error(error, self.top.description.origin(path), path=list(path))
+        file, _, written = self.owners[("parts", name)]
+        path = ("parts", written)
+        return placed_error(error, file.description.origin(path), path=list(path))
 
     def plan_field(self, raw: str | float, path: KeyPath) -> int | float:
         """A field of `hs.PartPlan`: a whole number for a count (`chordwise`, `least_strips`)."""

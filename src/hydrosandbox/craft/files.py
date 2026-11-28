@@ -78,6 +78,9 @@ def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]:
         kind = "DuplicateKey" if type(problem).__name__ == "DuplicateKeyError" else "YamlSyntax"
         hint = " Type each key one time in a file." if kind == "DuplicateKey" else ""
         raise _error(kind, f"{reason}.{hint}", name, line, column) from problem
+    except ValueError as problem:  # a tag of the YAML core on a value that it does not fit
+        raise _error("TagNotAllowed", f"a value cannot be read ({problem}). Check the tags "
+                     "(as !!int) and delete them: the format has no tags.", name, 1, 1) from None
     if loaded is None:
         loaded = CommentedMap()
     if not isinstance(loaded, CommentedMap):
@@ -358,6 +361,19 @@ def _walk(file: Path, chain: tuple[Path, ...], seen: set[Path],
     order.append((file, data, {k: v for k, v in origins.items() if not _under(k, ("header",))}))
 
 
+def _no_value(origin: Origin, key: str | int) -> bool:
+    """The key at `origin` has nothing after its colon (a comment aside): no `null`, no `~`."""
+    try:
+        line = Path(origin.file).read_text(encoding="utf-8-sig").splitlines()[origin.line - 1]
+    except (OSError, UnicodeDecodeError, IndexError):
+        return False
+    rest = line[origin.column - 1:]
+    head = f"{key}:" if not rest.startswith(("'", '"')) else None
+    if head is None or not rest.startswith(head):
+        return False
+    return rest[len(head):].split("#", 1)[0].strip() == ""
+
+
 def _merge(into: dict[str, Any], new: dict[str, Any], path: KeyPath,
            origins: dict[KeyPath, Origin], new_origins: dict[KeyPath, Origin],
            overrides: list[Override]) -> None:
@@ -367,9 +383,17 @@ def _merge(into: dict[str, Any], new: dict[str, Any], path: KeyPath,
         mine = new_origins[here]
         if key not in into:
             if value is None:
-                raise _error("NullRemovesNothing", "a null removes a key of an included file. "
-                             "There is no such key here. Write a value or delete the line.",
-                             mine.file, mine.line, mine.column, here)
+                dotted = ".".join(map(str, here))
+                if _no_value(mine, key):
+                    message = (f"{dotted}: the key has no value. Write its value after the "
+                               "colon, or its content under it, indented; or delete the line. "
+                               "(A key with no value is a null: it removes a key of an included "
+                               "file, and there is none here.)")
+                else:
+                    message = (f"{dotted}: a null removes a key of an included file. There is "
+                               "no such key here. Write a value or delete the line.")
+                raise _error("NullRemovesNothing", message, mine.file, mine.line, mine.column,
+                             here)
             origins[here] = mine
             if isinstance(value, dict):
                 into[key] = {}

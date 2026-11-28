@@ -85,8 +85,7 @@ def section_error(error: HsError, table: Table, row: int, twist: str | None) -> 
     if isinstance(error, LooksLikeDegrees) and twist == "twist_deg":
         given = table.rows[row - 1][twist].strip()
         error.message = (f"section: twist_deg={given} is too large for a twist in degrees. "
-                         "Check the value: this column takes degrees, declared at "
-                         f"{error.data.get('site')}")
+                         "Check the value: this column takes degrees.")
     return placed_in_table(error, table, row, column)
 
 

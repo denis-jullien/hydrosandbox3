@@ -86,7 +86,7 @@ from hydrosandbox.cad import deviation as cad_deviation
 from hydrosandbox.craft.files import Table
 from hydrosandbox.craft.formula import Values
 from hydrosandbox.craft.geometry import cell_airfoil, section_error, symmetric
-from hydrosandbox.craft.text import TWIST, cell_value, placed_in_table
+from hydrosandbox.craft.text import TWIST, cell_value, core_message, placed_in_table
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.parts import Foil, OpenWater, Pod, Section, Strut
 from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, UnknownKeys, nearest
@@ -583,5 +583,6 @@ def open_water(table: Table, values: Values,
         return OpenWater.fit(j, kt, kq, wake_fraction=wake_fraction)
     except HsError as error:
         raise InvalidCraft.from_errors([{
-            "kind": "Curve", "message": f"the curve ({len(table.rows)} rows): {error.message}",
+            "kind": "Curve", "message": f"the curve ({len(table.rows)} rows): "
+            f"{core_message(error)}",
             "file": str(table.path), "line": 1, "column": 1, "path": []}]) from None

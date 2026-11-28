@@ -178,6 +178,17 @@ def test_a_custom_tag_is_refused_and_a_core_tag_is_read(tmp_path):
     assert type(data["b"]) is float
 
 
+def test_a_core_tag_that_does_not_fit_its_value_is_an_error_of_the_file(tmp_path):
+    f = tmp_path / "a.yaml"
+    f.write_text("values:\n  beam_m: !!int x\n")
+    with pytest.raises(InvalidCraft, match="!!int") as caught:
+        read_yaml(f)
+    errors = caught.value.data["errors"]
+    assert isinstance(errors, list)
+    (entry,) = errors
+    assert (entry["kind"], entry["file"]) == ("TagNotAllowed", str(f))
+
+
 def test_a_cell_with_a_line_break_is_refused_with_its_row(tmp_path):
     f = tmp_path / "t.csv"
     f.write_text('a,b\n1,2\n"x\ny",z\n')

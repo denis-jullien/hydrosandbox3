@@ -28,6 +28,7 @@ import os
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, load_description
@@ -64,6 +65,9 @@ _PLAIN_TEXT = re.compile(r"[A-Za-z_][A-Za-z0-9_./-]*")
 _NOT_PLAIN = frozenset({"true", "false", "null", "yes", "no", "on", "off", "y", "n", "nan",
                         "inf"})
 """Words that a YAML reader can take as a value: such a key or text is written in quotes."""
+_PIECE_VALUES: Mapping[KeyPath, str] = MappingProxyType({("values",): (
+    "the values of the whole craft are in the craft block; a value of the top file wins")})
+"""The note on the `values` of a piece in `merged.yaml`."""
 
 
 # The build folder
@@ -160,7 +164,9 @@ def merged(craft: Craft) -> dict[str, Any]:
 
 def merged_yaml(craft: Craft) -> str:
     """The text of `merged.yaml`: `merged(craft)["merged"]` as YAML, each key with the comment
-    `# <file>:<line>` of its origin. A list is written on one line."""
+    `# <file>:<line>` of its origin. A list is written on one line. The `values` of a piece get
+    a comment: the values of the whole craft are in the `craft` block, and a value of the top
+    file wins."""
     folder = craft.top.parent
     lines = [(f"# The merged description of {craft.top.name}: for reading, the loader does not "
               "read this file."),
@@ -171,7 +177,7 @@ def merged_yaml(craft: Craft) -> str:
     for use, piece in craft.pieces.items():
         lines.append(f"  {_key(use)}:  # {os.path.relpath(piece.top, folder)} after its "
                      f"includes, placed at {_place(craft.origin(('use', use)), folder)}")
-        _emit(piece.data, (), piece.origins, folder, 2, lines)
+        _emit(piece.data, (), piece.origins, folder, 2, lines, _PIECE_VALUES)
     return "\n".join(lines) + "\n"
 
 
@@ -181,12 +187,17 @@ def _key(key: str) -> str:
 
 
 def _emit(data: Mapping[str, Any], path: KeyPath, origins: Mapping[KeyPath, Origin],
-          folder: Path, depth: int, lines: list[str]) -> None:
+          folder: Path, depth: int, lines: list[str],
+          notes: Mapping[KeyPath, str] | None = None) -> None:
+    """Write `data` as YAML lines at `depth`, each key with its place; `notes` puts a text
+    before the place in the comment of a key path."""
     indent = "  " * depth
     for key, value in data.items():
         here = (*path, key)
         origin = origins.get(here)
-        comment = f"  # {_place(origin, folder)}" if origin is not None else ""
+        words = [notes[here]] if notes and here in notes else []
+        words += [_place(origin, folder)] if origin is not None else []
+        comment = f"  # {'; '.join(words)}" if words else ""
         if isinstance(value, dict) and value:
             lines.append(f"{indent}{_key(key)}:{comment}")
             _emit(value, here, origins, folder, depth + 1, lines)
@@ -354,12 +365,38 @@ def _owner(description: Description, part: str) -> tuple[Description, str]:
 def _text_pass(description: Description, *, missing: bool) -> None:
     """The text pass of the craft (`placed`). With `missing`, a missing table of a part from a
     `.foil` source (`TableNotFound`, of this part or of another) is allowed: two such parts can
-    each get their table. Each other error of the text stops the command."""
+    each get their table. Each other error of the text stops the command (a missing table of
+    another kind too)."""
     try:
         placed(description)
     except InvalidCraft as error:
         listed = error.data["errors"]
         assert isinstance(listed, list)
-        left = [e for e in listed if not (missing and e["kind"] == "TableNotFound")]
+        allowed = _foil_tables(description) if missing else set()
+        left = [e for e in listed if not (e["kind"] == "TableNotFound"
+                                          and (e["file"], e["line"]) in allowed)]
         if left:
             raise InvalidCraft.from_errors(left) from None
+
+
+def _foil_tables(description: Description) -> set[tuple[str, int]]:
+    """The place (file, line) of the `stations` key of each part from a `.foil` source, in the
+    top file and in each piece that can be read."""
+    files = [description]
+    for use, spec in named(description.data, "use").items():
+        given = spec.get("file") if isinstance(spec, dict) else None
+        if isinstance(given, str):
+            file = (description.folder_of(("use", use, "file")) / given).resolve()
+            try:
+                files.append(load_description(file))
+            except InvalidCraft:
+                continue  # the text pass reports it
+    found: set[tuple[str, int]] = set()
+    for file in files:
+        sources = named(file.data, "sources")
+        for name, part in named(file.data, "parts").items():
+            if isinstance(part, dict) and table_kind(part, sources) == "stations_gomboc" and (
+                    ("parts", name, "stations") in file.origins):
+                where = file.origin(("parts", name, "stations"))
+                found.add((where.file, where.line))
+    return found

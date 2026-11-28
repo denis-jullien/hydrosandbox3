@@ -4,11 +4,12 @@ The text pass of `load` (design 13) calls, for the top file and for each piece
 (`hydrosandbox.craft.place`):
 
 - `file_errors(description, values)`: the key check (`keys.check`), the frames that are their
-  own parents, two parts of the vessel with one name, `mirror_command` in the top file, a STEP
-  file of a part that does not exist (the text pass does not open it), and each table: its
-  header (`keys.check_table`) and its cells (a number or a formula, a section; for a table of
-  a `.foil` source, an element of the file and a `t` from 0 to 1: the text pass reads the
-  `.foil` file);
+  own parents, two parts of the vessel with one name, `mirror_command` in the top file, a
+  source file that does not exist (the text pass does not open a STEP file), a table or a curve
+  file that does not exist, and each table: its header (`keys.check_table`) and its cells (a
+  number or a formula, a section; for a table of a `.foil` source, an element of the file and a
+  `t` from 0 to 1: the text pass reads the `.foil` file). In a piece, a formula that reads a
+  value that reads a point is refused (`point_values`, ruling V22);
 - `value_errors(description, values)`: the values of the whole craft (a loop, a division by
   zero), with `values` from `text_values`.
 
@@ -34,14 +35,23 @@ import numpy as np
 
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Table, read_table
 from hydrosandbox.craft.formula import FormulaError, Values, names_of
-from hydrosandbox.craft.keys import NAME, POINT, STEP, check, check_table, table_kind
+from hydrosandbox.craft.keys import (
+    GOMBOC,
+    NAME,
+    POINT,
+    STEP,
+    check,
+    check_table,
+    point_value_message,
+    table_kind,
+)
 from hydrosandbox.errors import HsError, InvalidCraft
 from hydrosandbox.importers.gomboc import GombocFoil, read_foil
 
-__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "element_names",
-           "entry", "file_errors", "formula_entry", "named", "parse_point", "placed",
-           "placed_in_table", "section_problem", "source_foil", "stations_command",
-           "text_values", "value_errors"]
+__all__ = ["EDGE", "LIFTING", "NACA", "TWIST", "cell_entry", "cell_value", "core_message",
+           "element_names", "entry", "file_errors", "formula_entry", "named", "parse_point",
+           "placed", "placed_in_table", "point_values", "section_problem", "source_foil",
+           "stations_command", "text_values", "value_errors"]
 
 EDGE = ("le_x_m", "le_y_m", "le_z_m")
 """The columns of the leading edge of a typed station."""
@@ -101,12 +111,23 @@ def formula_entry(table: Table, row: int, column: str, error: FormulaError) -> d
     return cell_entry(table, row, column, kind, f"the formula {text!r}: {error.message}")
 
 
+def core_message(error: HsError) -> str:
+    """The message of an error of the core with no `, declared at <site>` at its end. The core
+    adds the site of its caller (`data["site"]`); the loader gives the place in the file."""
+    site = error.data.get("site")
+    tail = f", declared at {site}"
+    if isinstance(site, str) and error.message.endswith(tail):
+        return error.message.removesuffix(tail)
+    return error.message
+
+
 def placed(error: HsError, origin: Origin, **extra: object) -> HsError:
     """Add the place in the file to an error of the core: `file`, `line`, `column` and `extra`
-    in its data, `<file>:<line>: ` at the start of its message. Return the same error."""
+    in its data, `<file>:<line>: ` at the start of its message (`core_message`: the site of the
+    core is cut). Return the same error."""
     error.data.update({"file": origin.file, "line": origin.line, "column": origin.column,
                        **extra})
-    error.message = f"{origin.text()}: {error.message}"
+    error.message = f"{origin.text()}: {core_message(error)}"
     error.args = (error.message,)
     return error
 
@@ -186,31 +207,66 @@ def text_values(description: Description) -> Values:
 
 def file_errors(description: Description, values: Values, *, piece: bool = False,
                 known: Mapping[str, Iterable[str]] | None = None,
+                lifting: Iterable[str] = (),
+                point_values: Mapping[str, tuple[str, ...]] | None = None,
                 ) -> tuple[dict[str, Table], list[dict[str, Any]]]:
     """The errors of the text of one file of a craft, and the table of each part that has one.
 
     `description` is the top file or, with `piece`, a piece; `known` gives the names that exist
     outside it (`keys.check`). `values` are the values of the whole craft (`text_values`): the
-    cells read them. The values themselves are checked by `value_errors`.
+    cells read them. The values themselves are checked by `value_errors`. `lifting` gives the
+    final names of the foils and struts outside the file whose points a cell can read (the top
+    file reads the parts of the pieces). `point_values` gives the values that read a point
+    (`point_values`); a formula of a piece that reads one of them is `PointValueInPiece`.
     """
-    errors = check(description, piece=piece, known=known)
+    reads_points = point_values or {}
+    errors = check(description, piece=piece, known=known, point_values=reads_points)
     errors += _frame_loops(description)
     errors += _same_names(description)
-    errors += _step_files(description)
+    errors += _source_files(description)
     if not piece:
         errors += _mirror_command(description)
-    lifting = tuple(name for name, part in named(description.data, "parts").items()
-                    if isinstance(part, dict) and part.get("kind") in LIFTING)
+    points = (*(name for name, part in named(description.data, "parts").items()
+                if isinstance(part, dict) and part.get("kind") in LIFTING), *lifting)
     tables: dict[str, Table] = {}
     elements: dict[str, GombocFoil | None] = {}
     for name, (table, kind) in _tables(description, errors, elements).items():
         tables[name] = table
         errors += check_table(table, kind)
-        errors += _cell_errors(table, kind, values, lifting)
-        if kind == "stations_gomboc":
+        errors += _cell_errors(table, kind, values, points, reads_points)
+        if kind == "stations_gomboc" and "element" in table.columns:
             foil = source_foil(description, name, elements, errors)
             errors += _element_errors(table, foil) if foil is not None else []
     return tables, errors
+
+
+def point_values(values: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
+    """The values that read a point, directly or through other values (ruling V22), each with
+    the chain to the first point that it reads: `{"z_foot_m": ("z_r_m",
+    "rudder_stbd.last.le.z")}` for `z_foot_m: z_r_m + 0` and `z_r_m: rudder_stbd.last.le.z`. A
+    value that does not parse, and a loop, are left to the other checks."""
+    found: dict[str, tuple[str, ...] | None] = {}
+
+    def chain(name: str, path: tuple[str, ...]) -> tuple[str, ...] | None:
+        if name in found:
+            return found[name]
+        raw = values.get(name)
+        if name in path or not isinstance(raw, str):
+            return None
+        try:
+            reads = sorted(names_of(raw))
+        except FormulaError:
+            return None
+        result = next(((each,) for each in reads if "." in each), None)
+        for each in reads if result is None else ():
+            below = chain(each, (*path, name)) if each in values else None
+            if below is not None:
+                result = (each, *below)
+                break
+        found[name] = result
+        return result
+
+    return {name: link for name in values if (link := chain(name, ())) is not None}
 
 
 def _usable(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -295,26 +351,27 @@ def _same_names(description: Description) -> list[dict[str, Any]]:
     return errors
 
 
-def _step_files(description: Description) -> list[dict[str, Any]]:
-    """A STEP file that a part cuts and that does not exist, one time for each source."""
-    sources = named(description.data, "sources")
-    used = {part["from"]["source"] for part in named(description.data, "parts").values()
-            if isinstance(part, dict) and isinstance(part.get("from"), dict)
-            and "solid" in part["from"] and isinstance(part["from"].get("source"), str)}
+def _source_files(description: Description) -> list[dict[str, Any]]:
+    """The file of each source (a `.foil` or a STEP file) that does not exist, also when no part
+    uses the source: a typo in a path shows before the part is added. The text pass does not
+    open a STEP file."""
     errors: list[dict[str, Any]] = []
-    for name in sorted(used):
-        spec = sources.get(name)
+    for name, spec in named(description.data, "sources").items():
         given = spec.get("file") if isinstance(spec, dict) else None
-        if not isinstance(given, str) or not given.lower().endswith(STEP):
+        if not isinstance(given, str) or not given.lower().endswith((*STEP, *GOMBOC)):
             continue  # the key check reports it
         path = ("sources", name, "file")
-        file = description.folder_of(path) / given
-        if not file.is_file():
-            errors.append(entry(description, "SourceNotFound", path, f"the source file "
-                                f"{given!r} does not exist (looked for {file}). A path is "
-                                "relative to the folder of the file that names it. Check the "
-                                "name."))
+        if not (description.folder_of(path) / given).is_file():
+            errors.append(_source_not_found(description, path, given))
     return errors
+
+
+def _source_not_found(description: Description, path: KeyPath, given: str) -> dict[str, Any]:
+    """The entry `SourceNotFound` of the source file `given` at `path`."""
+    file = description.folder_of(path) / given
+    return entry(description, "SourceNotFound", path, f"the source file {given!r} does not exist "
+                 f"(looked for {file}). A path is relative to the folder of the file that names "
+                 "it. Check the name.")
 
 
 def _mirror_command(description: Description) -> list[dict[str, Any]]:
@@ -336,8 +393,9 @@ def _tables(description: Description, errors: list[dict[str, Any]],
             elements: dict[str, GombocFoil | None]) -> dict[str, tuple[Table, str]]:
     """The table of each part that has one, and its kind: the stations of a foil, a strut or a
     pod, the curve of a propeller. A table that cannot be read adds its errors to `errors`. A
-    missing table of a part from a `.foil` source is `TableNotFound`, with the `hs stations`
-    command that writes it (`stations_command`); `elements` keeps each `.foil` file read."""
+    missing table is `TableNotFound` at the key that names it; for a part from a `.foil` source
+    the message has the `hs stations` command that writes it (`stations_command`). `elements`
+    keeps each `.foil` file read."""
     data = description.data
     found: dict[str, tuple[Table, str]] = {}
     for name, part in named(data, "parts").items():
@@ -351,14 +409,20 @@ def _tables(description: Description, errors: list[dict[str, Any]],
             continue
         if kind is None or kind not in _NUMBERS:
             continue
-        path = description.folder_of(("parts", name, key)) / part[key]
-        if kind == "stations_gomboc" and not path.exists():
-            foil = source_foil(description, name, elements, errors)
-            errors.append(entry(description, "TableNotFound", ("parts", name, key), f"the table "
-                                f"{part[key]!r} does not exist (looked for {path}). "
-                                f"{stations_command(name, foil)} writes a first table there "
-                                "(for a part of a mirrored piece, give the name with _stbd or "
-                                "_port)."))
+        here = ("parts", name, key)
+        folder = description.folder_of(here)
+        path = folder / part[key]
+        if not path.exists():
+            what = "curve file" if kind == "curve" else "table"
+            message = (f"the {what} {part[key]!r} does not exist (looked for it in {folder}). A "
+                       "path is relative to the folder of the file that names it.")
+            if kind == "stations_gomboc":
+                foil = source_foil(description, name, elements, errors)
+                message += (f" {stations_command(name, foil)} writes a first table there (for a "
+                            "part of a mirrored piece, give the name with _stbd or _port).")
+            else:
+                message += " Check the name."
+            errors.append(entry(description, "TableNotFound", here, message))
             continue
         try:
             found[name] = (read_table(path), kind)
@@ -369,17 +433,18 @@ def _tables(description: Description, errors: list[dict[str, Any]],
     return found
 
 
-def _cell_errors(table: Table, kind: str, values: Values,
-                 lifting: tuple[str, ...]) -> list[dict[str, Any]]:
+def _cell_errors(table: Table, kind: str, values: Values, lifting: tuple[str, ...],
+                 reads_points: Mapping[str, tuple[str, ...]]) -> list[dict[str, Any]]:
     """The errors of the cells of a table: a cell that is not a number or a formula, a name that
-    no value has, a section that is not `naca:<4 digits>` or a `.dat` file."""
+    no value has, a value of `reads_points` (`point_values`), a section that is not
+    `naca:<4 digits>` or a `.dat` file."""
     errors: list[dict[str, Any]] = []
     columns = [c for c in _NUMBERS[kind] if c in table.columns]
     for row in range(1, len(table.rows) + 1):
         for column in columns:
             text = table.rows[row - 1][column].strip()
             if text:
-                errors += _cell_formula(table, row, column, values, lifting)
+                errors += _cell_formula(table, row, column, values, lifting, reads_points)
                 if column == "t":
                     errors += _place_errors(table, row, values)
             elif column in TWIST and kind == "stations":  # the key check reports the empty
@@ -393,8 +458,8 @@ def _cell_errors(table: Table, kind: str, values: Values,
     return errors
 
 
-def _cell_formula(table: Table, row: int, column: str, values: Values,
-                  lifting: tuple[str, ...]) -> list[dict[str, Any]]:
+def _cell_formula(table: Table, row: int, column: str, values: Values, lifting: tuple[str, ...],
+                  reads_points: Mapping[str, tuple[str, ...]]) -> list[dict[str, Any]]:
     text = table.rows[row - 1][column].strip()
     try:
         names = names_of(text)
@@ -412,6 +477,9 @@ def _cell_formula(table: Table, row: int, column: str, values: Values,
         elif name not in values.names():
             return [cell_entry(table, row, column, "UnknownName",
                                f"no value has the name `{name}` (in {text!r}).")]
+        elif name in reads_points:
+            return [cell_entry(table, row, column, "PointValueInPiece",
+                               point_value_message(name, reads_points[name]))]
     try:
         values.evaluate(text)
     except _Deferred:
@@ -464,16 +532,13 @@ def source_foil(description: Description, part: str, read: dict[str, GombocFoil 
         file = description.folder_of(path) / given
         read[source] = None
         if not file.is_file():
-            errors.append(entry(description, "SourceNotFound", path, f"the source file "
-                                f"{given!r} does not exist (looked for {file}). A path is "
-                                "relative to the folder of the file that names it. Check the "
-                                "name."))
+            errors.append(_source_not_found(description, path, given))
         else:
             try:
                 read[source] = read_foil(file)
             except HsError as error:
                 errors.append(entry(description, "Source", path, f"the source file {given!r} "
-                                    f"cannot be read: {error.message}"))
+                                    f"cannot be read: {core_message(error)}"))
     return read[source]
 
 
