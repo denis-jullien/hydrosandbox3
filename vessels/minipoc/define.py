@@ -3,7 +3,7 @@
 `python -m vessels.minipoc.define` writes the project (`vessel.json`, `mesh_plan.json`,
 `import_report.json`) to `vessels/minipoc/project/`.
 
-Sources. The four files of `assets/` (see `assets/SOURCES.md`) and the old simulator that flies
+Sources. The five files of `assets/` (see `assets/SOURCES.md`) and the old simulator that flies
 the craft today, fcs-sandbox2 (commit f465d47). In the comments, `physical.py:N` is the line N of
 `packages/fcs-vessels/src/fcs_vessels/minipoc/physical.py` of fcs-sandbox2; `wings.py` and
 `definition.py` are in its folder `minipoc/cad/`. "assumed" marks a value that the old plant
@@ -47,6 +47,12 @@ Parts.
   it: that row measures the reader and the section count. The placement is tested against the
   old plant itself (`tests/vessels/test_minipoc.py`, with the values that
   `scripts/record_minipoc_placement.py` records from fcs-sandbox2).
+- Propellers: each has the open-water record of the CFD curve file
+  `minipoc_propeller_cfd_curves.csv` (who made the CFD is not stated): `K_T` and `K_Q` are cubics
+  in `J` fitted to its 13 points (`numpy.polyfit`, design 19.36), `K_Q = 10KQ / 10`, the range
+  of `J` is that of the file, and the wake fraction is 0, as in the old plant (physical.py:87,
+  "a pod in clean flow"). The old plant fits a quadratic to `K_T` (physical.py:95-106); the
+  cubic is closer to the points (0.19 % of the largest `K_T`, against 1.02 %).
 - Frames: each side has a yaw frame (parent the body) and a rake frame (parent the yaw frame),
   both at the pivot of that side, the top leading edge of its rudder (wings.py:177-178). The
   rudder and the elevator of a side are on its rake frame.
@@ -105,7 +111,8 @@ FRONT_FILE = "front_251017_v4.foil"  # physical.py:34
 AFT_FILE = "aft_251017_v5_5cm.foil"  # physical.py:35, "the rudder 5 cm longer"
 POSITIONS_FILE = "positions.json"
 ARTICULATION_FILE = "articulation.json"
-SOURCE_FILES = (FRONT_FILE, AFT_FILE, ARTICULATION_FILE, POSITIONS_FILE)
+CURVES_FILE = "minipoc_propeller_cfd_curves.csv"  # physical.py:98-99
+SOURCE_FILES = (FRONT_FILE, AFT_FILE, ARTICULATION_FILE, POSITIONS_FILE, CURVES_FILE)
 
 DEG = math.pi / 180.0
 X_AXIS = np.array([1.0, 0.0, 0.0])
@@ -122,6 +129,7 @@ SERVO_TIME_CONSTANT_S = 0.05  # physical.py:46-47, the six servos
 YAW_LIMIT_DEG = 30.0  # physical.py:56, "hitech_servo.c scales the pilot's helm to +-30 deg"
 PROPELLER_DIAMETER_M = 0.1  # physical.py:86
 PROPELLER_AXIS = (1.0, 0.0, 0.0)  # physical.py:85
+WAKE_FRACTION = 0.0  # physical.py:87, "a pod in clean flow"
 SHAFT_LIMITS_REVPS = (0.0, 120.0)  # physical.py:88, "120 is assumed"
 SHAFT_TIME_CONSTANT_S = 0.1  # physical.py:91, assumed
 # physical.py:108-111: the pod bulb (bulb_250915.igs), stations from the aft end (m), radii (m).
@@ -398,6 +406,8 @@ class _Files(NamedTuple):
     aft: GombocFoil
     positions: dict[str, Any]
     articulation: dict[str, Any]
+    curves: NDArray[np.float64]
+    """The rows of `CURVES_FILE`: `J`, `KT`, `10KQ`, `EtaO`."""
 
 
 def _read_files() -> _Files:
@@ -405,7 +415,31 @@ def _read_files() -> _Files:
     aft = read_foil(ASSETS / AFT_FILE)
     positions = cast(dict[str, Any], json.loads((ASSETS / POSITIONS_FILE).read_text()))
     articulation = cast(dict[str, Any], json.loads((ASSETS / ARTICULATION_FILE).read_text()))
-    return _Files(front, aft, positions, articulation)
+    with (ASSETS / CURVES_FILE).open() as text:
+        header = text.readline().strip().split(",")
+        if header != ["J", "KT", "10KQ", "EtaO"]:
+            raise hs.InvalidDefinition(
+                f"{CURVES_FILE}: columns {header}, expected J, KT, 10KQ, EtaO",
+                data={"file": CURVES_FILE, "columns": header},
+            )
+        curves = np.loadtxt(text, delimiter=",", ndmin=2)
+    return _Files(front, aft, positions, articulation, curves)
+
+
+def _open_water(curves: NDArray[np.float64]) -> hs.OpenWater:
+    """The open-water record of the CFD curve: `K_T(J)` and `K_Q(J)` as cubics in `J` (design
+    19.36, `lewandowski2004`), fitted to all points by least squares (`numpy.polyfit`), with
+    `K_Q = 10KQ / 10`. The range of `J` is that of the points; the wake fraction is
+    `WAKE_FRACTION`."""
+    j = curves[:, 0]
+    kt = np.polyfit(j, curves[:, 1], 3)[::-1]
+    kq = np.polyfit(j, curves[:, 2] / 10.0, 3)[::-1]
+    return hs.OpenWater(
+        kt=cast(Any, tuple(float(c) for c in kt)),
+        kq=cast(Any, tuple(float(c) for c in kq)),
+        j_range=(float(j.min()), float(j.max())),
+        wake_fraction=WAKE_FRACTION,
+    )
 
 
 def _section_of(foil: GombocFoil, element: GombocElement) -> GombocSection:
@@ -706,6 +740,7 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
     )
     pods: dict[str, hs.Pod] = {}
     props: dict[str, hs.Propeller] = {}
+    open_water = _open_water(files.curves)
     for side, sign, shaft in (("port", -1.0, shaft_port), ("stbd", 1.0, shaft_stbd)):
         at = (prop_stbd_at[0], sign * prop_stbd_at[1], prop_stbd_at[2])
         pods[side] = hs.Pod(f"pod_{side}", nose_m=(at[0] + length, at[1], at[2]),
@@ -716,6 +751,7 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
             diameter_m=PROPELLER_DIAMETER_M,
             position_m=at,
             axis=PROPELLER_AXIS,
+            open_water=open_water,
         )
     x, y, z = RADAR_PORT_M
     radar_port = hs.HeightRadar("radar_port", position_m=(x, y, z), boresight=RADAR_BORESIGHT)
@@ -866,7 +902,7 @@ def _mm(value_m: float) -> str:
 
 
 def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
-    """The import report of `vessel`: the four source files, the deviation of each of the seven
+    """The import report of `vessel`: the five source files, the deviation of each of the seven
     lifting parts from its source, and notes on what was not imported or was changed."""
     files = _read_files()
     sources = _sources(files)
@@ -887,9 +923,7 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
             "Not imported (hs has no field for them in this stage): the hull (two demihulls, "
             "MINIPOC_2m_cut.stl at y = +-0.400 m, definition.py:168-187); the inertial unit "
             "(VN300, lever arm (0.8209, 0, 0.052) m, physical.py:118); the motor model of the "
-            "rake and yaw servos (plant.py, a placeholder in the old plant); the thrust curve of "
-            "the propellers (K_T(J) fitted to minipoc_propeller_cfd_curves.csv, "
-            "physical.py:95-106) and the wake fraction 0 (physical.py:87); the ramp of a shaft "
+            "rake and yaw servos (plant.py, a placeholder in the old plant); the ramp of a shaft "
             "(100 rev/s^2, assumed, physical.py:92)."
         ),
         (
@@ -968,6 +1002,18 @@ def project() -> hs.Project:
     plan = mesh_plan(vessel)
     report = import_report(vessel)
     return hs.Project(sited(vessel, SITE), sited(plan, SITE), sited(report, SITE))
+
+
+TABLES = PROJECT / "tables"
+
+
+def tables() -> tuple[hs.SectionTable, ...]:
+    """The section tables of the craft (design 19.36), one for each section shape of its lifting
+    parts, from `project/tables/`. `scripts/make_section_tables.py` made them (`pixi run -e
+    tables python scripts/make_section_tables.py --craft table_craft:minipoc --out
+    vessels/minipoc/project/tables`), over the speed range of the plan. Use them with
+    `hs.Viscous(tables())`."""
+    return hs.read_section_tables(TABLES)
 
 
 def main() -> int:

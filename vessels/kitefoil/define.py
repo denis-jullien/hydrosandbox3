@@ -481,6 +481,19 @@ def project() -> hs.Project:
                       sited(the_binding, SITE))
 
 
+TABLES = PROJECT / "tables"
+
+
+def tables() -> tuple[hs.SectionTable, ...]:
+    """The section tables of the craft (design 19.36), one for each section shape of its lifting
+    parts, from `project/tables/`. `scripts/make_section_tables.py` made them (`pixi run -e
+    tables python scripts/make_section_tables.py --craft table_craft:kitefoil --out
+    vessels/kitefoil/project/tables --speed-max 10`): the speed range of the plan is 3 to 5 m/s,
+    the tables go to 10 m/s for the record at 10 m/s (design 19.36, test 10). Use them with
+    `hs.Viscous(tables())`."""
+    return hs.read_section_tables(TABLES)
+
+
 def main() -> int:
     """Write the project to `vessels/kitefoil/project/`, print the files and the time."""
     start = time.perf_counter()

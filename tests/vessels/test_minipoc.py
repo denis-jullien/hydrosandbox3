@@ -14,6 +14,7 @@ from hydrosandbox.mesh.gates import step_ratios
 from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.stations import mean_surface, station_frames, surface_loops
 from vessels.minipoc.define import (
+    TABLES,
     _cut,
     _loft_s,
     _read_files,
@@ -23,6 +24,7 @@ from vessels.minipoc.define import (
     import_report,
     mesh_plan,
     minipoc,
+    tables,
 )
 
 ROOT = Path(__file__).parents[2]
@@ -248,18 +250,41 @@ def test_the_import_report_lists_what_was_not_imported(saved):
     assert report is not None and report.kind == "gomboc"
     names = sorted(Path(source.path).name for source in report.sources)
     assert names == ["aft_251017_v5_5cm.foil", "articulation.json", "front_251017_v4.foil",
-                     "positions.json"]
+                     "minipoc_propeller_cfd_curves.csv", "positions.json"]
     for source in report.sources:
         assert not Path(source.path).is_absolute()
         assert hashlib.sha256((ROOT / source.path).read_bytes()).hexdigest() == source.sha256
     notes = " ".join(report.notes).lower()
-    for item in ("hull", "inertial unit", "motor model", "thrust curve", "ramp"):
+    for item in ("hull", "inertial unit", "motor model", "ramp"):
         assert item in notes, item
+    assert "thrust curve" not in notes and "wake fraction" not in notes
     for part in ("front_strut_port", "front_strut_stbd"):
         assert any(part in note and "trimmed" in note for note in report.notes), part
     assert "rake" in notes and "right-hand" in notes
     for deviation in report.deviations:
         assert "5 x" in deviation.reference and "between the two end sections" in deviation.reference
+
+
+CURVES = ASSETS / "minipoc_propeller_cfd_curves.csv"
+
+
+def test_the_open_water_record_of_the_minipoc(vessel):
+    """The two propellers have the cubics fitted to the CFD curve file (design 19.36): within
+    0.19 % of the largest `K_T` and 0.93 % of the largest `K_Q` at the 13 points (bands 0.25 %
+    and 1.0 %)."""
+    data = np.loadtxt(CURVES, delimiter=",", skiprows=1)
+    assert data.shape == (13, 4)
+    j, kt, kq = data[:, 0], data[:, 1], data[:, 2] / 10.0
+    for side in ("port", "stbd"):
+        record = getattr(vessel.parts, f"prop_{side}").open_water
+        assert record is not None
+        assert record.kt == pytest.approx((0.503559, -0.42431, 0.125257, -0.039024), abs=1e-5)
+        assert record.kq == pytest.approx((0.099406, -0.08904, 0.051152, -0.020949), abs=1e-5)
+        assert record.j_range == (0.2, 1.6) and record.wake_fraction == 0.0
+        kt_error = np.abs(np.polyval(record.kt[::-1], j) - kt).max() / np.abs(kt).max()
+        kq_error = np.abs(np.polyval(record.kq[::-1], j) - kq).max() / np.abs(kq).max()
+        print(f"{side}: K_T {kt_error:.4%}, K_Q {kq_error:.4%} of the largest value")
+        assert kt_error < 0.0025 and kq_error < 0.010
 
 
 def test_mean_and_p95_of_a_deviation_are_over_the_on_surface_distances(saved, vessel):
@@ -421,3 +446,26 @@ def test_no_part_bends_and_a_bend_swept_the_same_way_is_refused(vessel):
                              hs.Section((0.0, 0.0, 0.0), 0.1, airfoil),
                              hs.Section((-0.1, 0.4, 0.1), 0.1, airfoil)))
     _check_bends(mirrored)  # a V foil with mirrored sweeps: the rule is exact
+
+
+def test_the_tables_of_the_craft_belong_to_it(saved):
+    """Each section of each lifting part has a table with its `section_id` and the hinge of the
+    flap of its part (None with no flap); there is no other table. The Reynolds axis covers
+    `U c / nu` for each chord of the section and each speed up to the top of the speed range (design 19.36)."""
+    found = {table.section: table for table in tables()}
+    needed = {}
+    for part in saved.vessel.lifting_parts():
+        hinges = {flap.hinge_x_over_c for flap in getattr(part, "flaps", ())}
+        hinge = hinges.pop() if hinges else None
+        for section in part.sections:
+            key = hs.section_id(section.airfoil)
+            assert key in found, (part.name, section.airfoil.name)
+            assert found[key].name == section.airfoil.name
+            assert found[key].hinge_x_over_c == hinge, (part.name, key)
+            needed.setdefault(key, []).append(section.chord_m)
+    assert set(found) == set(needed) and len(found) == 4
+    low, high = saved.plan.speed_range_ms[0], saved.plan.speed_range_ms[1]
+    for key, chords in needed.items():
+        re = found[key].re
+        assert re[0] <= low * min(chords) / 1.189e-6 and re[-1] >= high * max(chords) / 1.189e-6
+    print(f"{len(found)} tables, {sum(p.stat().st_size for p in TABLES.glob('*.npz'))} bytes")

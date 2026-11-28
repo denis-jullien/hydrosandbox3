@@ -96,7 +96,7 @@
  "format": 1,
  "kind": "gomboc",
  "notes": [
-  "Not imported (hs has no field for them in this stage): the hull (two demihulls, MINIPOC_2m_cut.stl at y = +-0.400 m, definition.py:168-187); the inertial unit (VN300, lever arm (0.8209, 0, 0.052) m, physical.py:118); the motor model of the rake and yaw servos (plant.py, a placeholder in the old plant); the thrust curve of the propellers (K_T(J) fitted to minipoc_propeller_cfd_curves.csv, physical.py:95-106) and the wake fraction 0 (physical.py:87); the ramp of a shaft (100 rev/s^2, assumed, physical.py:92).",
+  "Not imported (hs has no field for them in this stage): the hull (two demihulls, MINIPOC_2m_cut.stl at y = +-0.400 m, definition.py:168-187); the inertial unit (VN300, lever arm (0.8209, 0, 0.052) m, physical.py:118); the motor model of the rake and yaw servos (plant.py, a placeholder in the old plant); the ramp of a shaft (100 rev/s^2, assumed, physical.py:92).",
   "front_strut_port and front_strut_stbd are trimmed: the foot of the file is at z 0.4244 m, the height of the leading edge of the front foil before its incidence, inside the cambered foil. The foot moved 1.26 mm up along the strut (1.18 mm in z) to the highest point of the mean surface of the front foil under the strut chord, z 0.4232 m. Each strut is 1.26 mm shorter than its source; its coverage counts the source points above that foot only, its uncovered distance the points below it.",
   "rudder_port and rudder_stbd are not trimmed: top z 0.0687 m to foot z 0.4141 m, the foot in the plane of the elevator, its leading edge 0.98 mm forward of the elevator trailing edge at the root (the old plant says 0.8 mm and leaves the foot free, definition.py:124-127); the junction_clearance gate passes.",
   "Flaps: hinge at 0.618 chord (articulation.json flap_hinge_xc, fitted to the morph shapes; the section file says 0.5948 with a y/c of 0.0217, which hs cannot hold). Each flap goes from the centre to y = +-0.5090 m (flap_span_stops_m), 23.00 mm before the tip, on purpose; the old plant puts a flap on the whole half span (wings.py:143-147). A positive flap angle moves the trailing edge down, as a positive MorphValue of the file does.",
@@ -130,6 +130,12 @@
    "declared_at": "vessels/minipoc/define.py",
    "path": "vessels/minipoc/assets/positions.json",
    "sha256": "5932cdb4865cd68307cf3d41f4e26460da38cbc2003103b6b4a51afb60270234",
+   "type": "SourceFile"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "path": "vessels/minipoc/assets/minipoc_propeller_cfd_curves.csv",
+   "sha256": "5659010cdde2a47ce709efed751797215701b969d32ddeb8a496ea4ff713c083",
    "type": "SourceFile"
   }
  ],

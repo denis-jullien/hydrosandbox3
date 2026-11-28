@@ -12,7 +12,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.gates import step_ratios
-from vessels.kitefoil.define import SOLIDS, binding, mesh_plan, project
+from vessels.kitefoil.define import SOLIDS, TABLES, binding, mesh_plan, project, tables
 
 ROOT = Path(__file__).parents[2]
 PROJECT = ROOT / "vessels" / "kitefoil" / "project"
@@ -183,3 +183,26 @@ def test_the_solids_are_found_in_the_file():
             assert find_solid(session, row) == row.index
         for item in the_binding.parts:
             assert find_solid(session, item.solid) == SOLIDS[item.name].index
+
+
+def test_the_tables_of_the_craft_belong_to_it(saved):
+    """Each section of each lifting part has a table with its `section_id` and the hinge of the
+    flap of its part (None with no flap); there is no other table. The Reynolds axis covers
+    `U c / nu` for each chord of the section and each speed up to 10 m/s (the plan goes to 5 m/s) (design 19.36)."""
+    found = {table.section: table for table in tables()}
+    needed = {}
+    for part in saved.vessel.lifting_parts():
+        hinges = {flap.hinge_x_over_c for flap in getattr(part, "flaps", ())}
+        hinge = hinges.pop() if hinges else None
+        for section in part.sections:
+            key = hs.section_id(section.airfoil)
+            assert key in found, (part.name, section.airfoil.name)
+            assert found[key].name == section.airfoil.name
+            assert found[key].hinge_x_over_c == hinge, (part.name, key)
+            needed.setdefault(key, []).append(section.chord_m)
+    assert set(found) == set(needed) and len(found) == 40
+    low, high = saved.plan.speed_range_ms[0], 10.0
+    for key, chords in needed.items():
+        re = found[key].re
+        assert re[0] <= low * min(chords) / 1.189e-6 and re[-1] >= high * max(chords) / 1.189e-6
+    print(f"{len(found)} tables, {sum(p.stat().st_size for p in TABLES.glob('*.npz'))} bytes")
