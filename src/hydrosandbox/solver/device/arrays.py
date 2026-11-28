@@ -30,6 +30,9 @@ class DeviceLayout:
     - `corners` (R, 4) vec3; `collocation`, `normals` (R,) vec3; `area_m2` (R,) fp32.
     - `ring_part`, `ring_strip`, `ring_group`, `ring_flap` (R,) int32 (`ring_flap` -1: no flap).
     - `te_ring` (S,) int32; `te_nodes` (S, 2) vec3; `strip_part` (S,) int32.
+    - `strip_point` (S,) vec3, `strip_flap` (S,) int32 (-1: no flap), `strip_chord_m`,
+      `strip_width_m` (S,) fp32: the values of `Layout` that the section drag reads
+      (`drag.launch_drag`).
     - `hinge_point`, `hinge_axis` (F + 1,) vec3, the last row zero.
     - `seg_start`, `seg_end` (M,) vec3; `seg_plus`, `seg_minus`, `seg_strip`, `seg_strip_other`,
       `seg_group`, `seg_chordwise` (M,) int32 (`seg_chordwise` 1 for a chordwise segment).
@@ -53,6 +56,10 @@ class DeviceLayout:
     te_ring: wp.array
     te_nodes: wp.array
     strip_part: wp.array
+    strip_point: wp.array
+    strip_flap: wp.array
+    strip_chord_m: wp.array
+    strip_width_m: wp.array
     hinge_point: wp.array
     hinge_axis: wp.array
     seg_start: wp.array
@@ -136,6 +143,10 @@ def device_layout(layout: Layout, device: Any) -> DeviceLayout:
         te_ring=ints(layout.te_ring, device),
         te_nodes=vec3s(layout.te_nodes, device),
         strip_part=ints(layout.strip_part, device),
+        strip_point=vec3s(layout.strip_point, device),
+        strip_flap=ints(layout.strip_flap, device),
+        strip_chord_m=floats(layout.strip_chord_m, device),
+        strip_width_m=floats(layout.strip_width_m, device),
         hinge_point=vec3s(np.vstack((layout.hinge_point, zero)), device),
         hinge_axis=vec3s(np.vstack((layout.hinge_axis, zero)), device),
         seg_start=vec3s(layout.seg_start, device),

@@ -1790,7 +1790,7 @@ def _phase_launches(engine: Any) -> dict[str, Callable[[], None]]:
                   inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[e._fault])
         wp.launch(pack, dim=e._out.shape[0], device=device,
                   inputs=[loads.part_wrench, loads.strip_force, solver.residual, e._fault,
-                          wake.flags, patch.sign_flag], outputs=[e._out])
+                          wake.flags, patch.sign_flag, e._flags], outputs=[e._out])
         wp.launch(commit, dim=e._commit_size, device=device,
                   inputs=[e._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
                           patch.lead, geometry.corners, patch.corners],

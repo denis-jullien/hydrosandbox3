@@ -73,11 +73,14 @@ def captive_pack(
     strip_force: wp.array(dtype=wp.vec3),
     residual: wp.array(dtype=wp.float32),
     sign_flag: wp.array(dtype=wp.int32),
+    flags: int,
     out: wp.array(dtype=wp.float32),
 ):
     """One thread for each value of the packed output of a captive case: the part wrenches
-    (parts, 6) by row, the strip forces (S, 3) by row, then the residual of the solve and the
-    sign flag of the patch (an integer is exact in fp32)."""
+    (parts, 6) by row, the strip forces (S, 3) by row, then from `out[flags]` the residual of
+    the solve and the sign flag of the patch (an integer is exact in fp32). The values between
+    the strip forces and `flags` are those of the section drag (`drag.launch_drag` writes
+    them); with no section drag `flags` is `parts * 6 + S * 3`."""
     i = wp.tid()
     wrench = part_wrench.shape[0] * 6
     strips = strip_force.shape[0] * 3
@@ -87,7 +90,7 @@ def captive_pack(
     elif i < wrench + strips:
         j = i - wrench
         out[i] = strip_force[j // 3][j % 3]
-    elif i == wrench + strips:
+    elif i == flags:
         out[i] = residual[0]
-    else:
+    elif i > flags:  # pyright: ignore[reportOperatorIssue]
         out[i] = wp.float32(sign_flag[0])

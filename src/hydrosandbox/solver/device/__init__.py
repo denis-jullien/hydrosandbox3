@@ -17,6 +17,8 @@ does not start Warp (`tests/test_import_boundary.py`). Import the modules by the
 - `loads`: the loads of a step.
 - `free`: the free wake (design 19.31): `FreeWake`, the node arrays, and the phase `wake_free`
   after the loads.
+- `drag`: the section drag of the strips (design 19.36) from the section tables, after the
+  loads; only when the settings have tables.
 - `step`: `DeviceEngine`, one captured graph for a march step, the device state and the march;
   `DeviceEngine.captive`, a captive case.
 - `captive`: the launches of a captive case (the steady solve with a straight wake).

@@ -205,7 +205,9 @@ class ReferenceEngine:
 class WarpEngine:
     """The GPU engine on the CUDA device `device` (None: `"cuda:0"`): one `DeviceEngine` of
     `lay` with `settings`, the low end of `plan.speed_range_ms` and `plan.reference_speed_ms`,
-    and a straight wake of `STRAIGHT_WAKE_SPANS` times `span_m` for a captive case.
+    and a straight wake of `STRAIGHT_WAKE_SPANS` times `span_m` for a captive case. With
+    `settings.tables` each run and each step also gives the section drag of the strips
+    (`DeviceEngine`, design 19.36).
 
     No CUDA device, or a name that is not one: `NoDevice` (`runtime.start`). The build then
     solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
@@ -249,6 +251,7 @@ class WarpEngine:
             wake_gamma=fields.wake_gamma,
             patch_corners=fields.patch_corners,
             patch_gamma=fields.patch_gamma,
+            drag=out.drag,
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
@@ -273,6 +276,7 @@ class WarpEngine:
             wake_gamma=fields.wake_gamma,
             patch_corners=fields.patch_corners,
             patch_gamma=fields.patch_gamma,
+            drag=out.drag,
         )
 
     def new_state(self) -> Any:
@@ -289,8 +293,7 @@ class WarpEngine:
         out = self._engine.step(state, nu, angles)
         if isinstance(out, DeviceStepFault):
             return EngineStep(None, None, out.health, None)
-        # The device engine has no section drag yet: `drag` None.
-        return EngineStep(out.part_wrench, out.strip_force_n, out.health, None)
+        return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag)
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other

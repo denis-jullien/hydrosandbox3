@@ -23,20 +23,22 @@ captured graph of the engine).
 7. the circulation of the straight wake rings, `gamma[te_ring]`;
 8. `loads.launch_loads` with `gamma_rate` 0, the straight wake, the patch and the junction core
    `wake_core` (`captive_solve`: no velocity of the segment middles from a motion);
-9. the packed output: the part wrenches, the strip forces, the residual and the sign flag of
-   the patch (`CAPTIVE_VALUES`).
+9. only with section tables: `drag.launch_drag` (design 19.36; the onset of the body at the
+   strip points, as `captive_solve`: the inputs have no gust and no rate);
+10. the packed output: the part wrenches, the strip forces, with tables the values of
+    `drag.DRAG_LAYOUT`, then the residual and the sign flag of the patch (`CAPTIVE_VALUES`).
 
 `run_captive` reads the packed output. When the residual is not in `RESIDUAL_BAND` (ruling P19 of
 plan 2026-11-24-stage2b-warp-engine: the stored inverse of a straight run holds the band only
 near a straight run), it runs the solve again from its last circulation (`launch_captive_again`,
 5 more iterations) and reads the residual, up to `CAPTIVE_SOLVES` runs in all; then it makes
-steps 7 to 9 again (`launch_captive_loads`). A case that is in the band after the first run has
+steps 7 to 10 again (`launch_captive_loads`). A case that is in the band after the first run has
 one launch and one read.
 
 The phases write the work arrays of the march step of the engine (`StepInputs`, `StepGeometry`,
-`StepPatch`, the matrix, the right side, `StepLoads`; a march step writes each of them before it
-reads it) and the arrays of `CaptiveArrays`; no array of a march state. The kernels are in
-`_captive_kernels`.
+`StepPatch`, the matrix, the right side, `StepLoads`, `StepDrag` and the fault flag; a march
+step writes each of them before it reads it) and the arrays of `CaptiveArrays`; no array of a
+march state. The kernels are in `_captive_kernels`.
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ from hydrosandbox.solver.device._captive_kernels import (
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND
+from hydrosandbox.solver.device.drag import StepDrag, drag_values, launch_drag
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs, launch_geometry
 from hydrosandbox.solver.device.junction import (
     PatchForm,
@@ -93,8 +96,8 @@ surge (120 and 180 degrees) does not converge (`captive_restart.log`); `hs.Capti
 surge of 0 or less."""
 
 CAPTIVE_VALUES = 2
-"""The values after the loads in the packed output of a captive case: the residual of the solve
-and the sign flag of the patch (`captive_pack`)."""
+"""The last values of the packed output of a captive case: the residual of the solve and the
+sign flag of the patch (`captive_pack`)."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -105,7 +108,9 @@ class CaptiveArrays:
     - `solver`: the solver of task 5 with the steady inverse as the preconditioner.
     - `wake`: a wake buffer of one row (S rings): the straight wake.
     - `zeros` (R,) fp32: zeros, the start of the solve and the rate of the circulation.
-    - `out` (parts * 6 + S * 3 + `CAPTIVE_VALUES`,) fp32: the packed output.
+    - `out` (`flags + CAPTIVE_VALUES`,) fp32: the packed output.
+    - `flags`: the index of the residual in `out`: `parts * 6 + S * 3`, plus
+      `drag.drag_values` with section tables.
     - `length_m`: the length of the straight wake.
     """
 
@@ -113,23 +118,28 @@ class CaptiveArrays:
     wake: WakeBuffer
     zeros: wp.array
     out: wp.array
+    flags: int
     length_m: float
 
 
 def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: DeviceLayout,
                    device: Any) -> CaptiveArrays:
     """The arrays of a captive case of `layout` (`dl` on `device`) with `settings` and a straight
-    wake of `length_m` (the steady inverse is made here, on the host in fp64). `ValueError` when
+    wake of `length_m` (the steady inverse is made here, on the host in fp64). The packed output
+    has the values of the section drag when `settings.tables` is not None. `ValueError` when
     `length_m` is not a finite number above 0."""
     length = float(length_m)
     if not (math.isfinite(length) and length > 0.0):
         raise ValueError(f"captive_arrays: length_m={length:g} is not a finite number above 0")
+    flags = dl.parts * 6 + dl.strips * 3
+    if settings.tables is not None:
+        flags += drag_values(dl)
     return CaptiveArrays(
         solver=make_solver(steady_inverse(layout, settings, length), device),
         wake=wake_buffer(dl, 1, device),
         zeros=wp.zeros(dl.rings, dtype=wp.float32, device=device),
-        out=wp.zeros(dl.parts * 6 + dl.strips * 3 + CAPTIVE_VALUES, dtype=wp.float32,
-                     device=device),
+        out=wp.zeros(flags + CAPTIVE_VALUES, dtype=wp.float32, device=device),
+        flags=flags,
         length_m=length,
     )
 
@@ -178,12 +188,13 @@ def launch_steady_right(dl: DeviceLayout, geometry: StepGeometry, out: wp.array,
 
 def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, inputs: StepInputs,
                    geometry: StepGeometry, patch: StepPatch, matrix: wp.array, right: wp.array,
-                   loads: StepLoads, arrays: CaptiveArrays, device: Any) -> None:
-    """The launches of one captive case (module docstring, steps 1 to 9, one run of the
+                   loads: StepLoads, arrays: CaptiveArrays, drag: StepDrag | None,
+                   fault: wp.array, device: Any) -> None:
+    """The launches of one captive case (module docstring, steps 1 to 10, one run of the
     solve), from the inputs `inputs` (written with `layout_aft`), into the work arrays
-    `geometry`, `patch`, `matrix`, `right`, `loads` and the arrays of `arrays`. `settings`: the
-    wake core and the density. No launch size or argument reads a device value: the launches
-    can be in a captured graph."""
+    `geometry`, `patch`, `matrix`, `right`, `loads`, `drag` (None: no section drag) and
+    `fault`, and the arrays of `arrays`. `settings`: the wake core and the density. No launch
+    size or argument reads a device value: the launches can be in a captured graph."""
     wake = arrays.wake
     launch_geometry(dl, inputs, geometry, device)
     launch_patch(dl, form, geometry, settings.wake_core, patch, device)
@@ -192,7 +203,8 @@ def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, in
     launch_steady_matrix(dl, form, geometry, patch, wake, matrix, device)
     launch_steady_right(dl, geometry, right, device)
     launch_solve(arrays.solver, matrix, right, arrays.zeros, device)
-    launch_captive_loads(dl, form, settings, geometry, patch, loads, arrays, device)
+    launch_captive_loads(dl, form, settings, inputs, geometry, patch, loads, arrays, drag, fault,
+                         device)
 
 
 def launch_captive_again(matrix: wp.array, right: wp.array, arrays: CaptiveArrays,
@@ -204,17 +216,23 @@ def launch_captive_again(matrix: wp.array, right: wp.array, arrays: CaptiveArray
 
 
 def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettings,
-                         geometry: StepGeometry, patch: StepPatch, loads: StepLoads,
-                         arrays: CaptiveArrays, device: Any) -> None:
-    """Steps 7 to 9 of a captive case (module docstring) from the circulation `solver.x`: the
-    circulation of the straight wake, the loads and the packed output."""
+                         inputs: StepInputs, geometry: StepGeometry, patch: StepPatch,
+                         loads: StepLoads, arrays: CaptiveArrays, drag: StepDrag | None,
+                         fault: wp.array, device: Any) -> None:
+    """Steps 7 to 10 of a captive case (module docstring) from the circulation `solver.x`:
+    the circulation of the straight wake, the loads, the section drag (only when `drag` is not
+    None; `fault` is the flag of `drag.launch_drag`) and the packed output."""
     solver, wake = arrays.solver, arrays.wake
     wp.launch(wake_circulation, dim=dl.strips, device=device, inputs=[solver.x, dl.te_ring],
               outputs=[wake.gamma])
     launch_loads(dl, form, geometry, wake, patch, solver.x, arrays.zeros, settings.density_kgm3,
                  settings.wake_core, loads, device)
+    if drag is not None:
+        launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, drag, fault,
+                    arrays.out, dl.parts * 6 + dl.strips * 3, device)
     wp.launch(captive_pack, dim=arrays.out.shape[0], device=device,
-              inputs=[loads.part_wrench, loads.strip_force, solver.residual, patch.sign_flag],
+              inputs=[loads.part_wrench, loads.strip_force, solver.residual, patch.sign_flag,
+                      arrays.flags],
               outputs=[arrays.out])
 
 

@@ -18,6 +18,11 @@ the launches of one march step in one graph, in the order of `step.step`:
 7. the rate of the circulation (0 at the first step);
 8. `loads.launch_loads`;
 9. the fault flag of the step (`gamma`, then the loads, not finite);
+9a. only with section tables (`FlowSettings.tables`, design 19.36): `drag.launch_drag`, the
+    section drag of the strips with the onset of the strip points (`step.step`: the body onset,
+    the gust and the velocity from the joints) into the packed output; a drag wrench that is not
+    finite gives the fault of the loads. It comes after the fault flag of the lattice loads, so
+    that it can set that flag; with None the graph has no launch of the drag;
 10. the free wake (design 19.31), only when `settings.free_wake_m` is not None:
     `free.launch_free` moves the free nodes of the work wake buffer with the circulation of the
     step and writes the moved start corners into `FreeWake.lead`; then `free.launch_wake_fault`
@@ -34,7 +39,8 @@ the launches of one march step in one graph, in the order of `step.step`:
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
 The host writes the inputs of the step before the launch (`geometry.write_inputs`) and reads one
-array after it: the part wrenches, the strip forces, the residual of the solve and the flags.
+array after it: the part wrenches, the strip forces, with section tables the values of
+`drag.DRAG_LAYOUT`, then the residual of the solve and the flags.
 
 The state (`DeviceState`): on the device, the wake buffer, the circulation, the start corners,
 the ring corners and the patch triangles of the last valid step; on the host, the count of steps
@@ -91,6 +97,14 @@ from hydrosandbox.solver.device.captive import (
     run_captive,
 )
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND
+from hydrosandbox.solver.device.drag import (
+    StepDrag,
+    drag_values,
+    launch_drag,
+    stacked_drag,
+    step_drag,
+    unpack_drag,
+)
 from hydrosandbox.solver.device.free import FreeWake, free_wake, launch_free, launch_wake_fault
 from hydrosandbox.solver.device.geometry import (
     Gust,
@@ -117,6 +131,7 @@ from hydrosandbox.solver.device.wake import (
     wake_capacity,
     wake_scratch,
 )
+from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
 
@@ -139,8 +154,8 @@ FAULTS = ("gamma", "the loads", "the wake")
 `_step_kernels.merge_wake_fault`)."""
 
 OUTPUT_VALUES = 5
-"""The values after the loads in the packed output: the residual, the fault, the two wake
-flags and the sign flag of the patch (`_step_kernels.RESIDUAL` to `SIGN_FLAG`)."""
+"""The last values of the packed output: the residual, the fault, the two wake flags and the
+sign flag of the patch (`_step_kernels.RESIDUAL` to `SIGN_FLAG`)."""
 
 
 def step_health(
@@ -260,13 +275,15 @@ class DeviceState:
 class DeviceStepOutput:
     """The host values of a step that is done: `time_s` (`steps_done * dt_s` before the step),
     `part_wrench` (parts, 6) N and N m about the body origin, `strip_force_n` (S, 3), the
-    relative `residual` of the solve, and the `health` texts (no step number)."""
+    relative `residual` of the solve, the `health` texts (no step number), and the section
+    `drag` of the strips (design 19.36) when the settings have tables, else None."""
 
     time_s: float
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
     residual: float
     health: tuple[str, ...]
+    drag: StripDrag | None
 
 
 @dataclass(frozen=True)
@@ -308,7 +325,9 @@ class DeviceMarchOutput:
     """The result of `DeviceEngine.march`: K steps done in this call. `time_s` (K,),
     `part_wrench` (K, parts, 6), `strip_force_n` (K, S, 3), `residual` (K,); `health`: one line
     for each event with its step number (`march_lines`); `state`: the state
-    after the march; `fields`: the fields of that state. The arrays are read-only."""
+    after the march; `fields`: the fields of that state; `drag`: with section tables the drag
+    of the K steps (each array with the axis of the steps first, as `MarchOutput.drag`), else
+    None. The arrays are read-only."""
 
     time_s: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
@@ -317,6 +336,7 @@ class DeviceMarchOutput:
     health: tuple[str, ...]
     state: DeviceState
     fields: DeviceFields
+    drag: StripDrag | None
 
 
 @dataclass(frozen=True)
@@ -328,7 +348,9 @@ class DeviceCaptive:
     `solve_runs`: the count of runs of the solve (1 to `captive.CAPTIVE_SOLVES`, ruling P19),
     and the `fields`: the ring corners of the captive geometry (the aft corners of the layout),
     the circulation, the straight wake (S rings, one for each strip, with the circulation of
-    its trailing-edge ring) and the patch triangles with an area. The arrays are read-only."""
+    its trailing-edge ring) and the patch triangles with an area; the section `drag` of the
+    strips (the onset of the body at the strip points, as `captive_solve`) when the settings
+    have tables, else None. The arrays are read-only."""
 
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
@@ -336,6 +358,7 @@ class DeviceCaptive:
     health: tuple[str, ...]
     solve_runs: int
     fields: DeviceFields
+    drag: StripDrag | None
 
 
 def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[Any],
@@ -371,11 +394,13 @@ class DeviceEngine:
     Build: the device layout, the patch form, the solver with the group inverse of the reference
     speed `reference_speed_ms` (`solve.group_inverse`), the wake buffers of `wake_capacity` with
     the low speed `speed_low_ms` of the mesh plan, every work array (with `settings.free_wake_m`
-    not None, the arrays of `free.free_wake` in `_free`; else `_free` is None), and the graph of
-    one step; for a captive case, the arrays of `captive.captive_arrays` (the solver with the steady
-    inverse of a straight wake of `straight_wake_m`: `STRAIGHT_WAKE_SPANS` times
-    `largest_span_m` in `Simulator.captive`) and three more graphs. `graph` False runs the same
-    launches one by one with no graph (for the test of the capture).
+    not None, the arrays of `free.free_wake` in `_free`; else `_free` is None; with
+    `settings.tables` not None, the arrays of `drag.step_drag` in `_drag`; else `_drag` is None),
+    and the graph of one step; for a captive case, the arrays of `captive.captive_arrays` (the
+    solver with the steady inverse of a straight wake of `straight_wake_m`:
+    `STRAIGHT_WAKE_SPANS` times `largest_span_m` in `Simulator.captive`) and three more graphs.
+    `graph` False runs the same launches one by one with no graph (for the test of the
+    capture).
     """
 
     def __init__(self, layout: Layout, settings: FlowSettings, speed_low_ms: float,
@@ -404,10 +429,15 @@ class DeviceEngine:
         self._free: FreeWake | None = None
         if settings.free_wake_m is not None:
             self._free = free_wake(layout, dl, self.capacity, device)
+        # The arrays of the section drag (design 19.36): none with `tables` None.
+        self._drag: StepDrag | None = None
         self._wrench_values = dl.parts * 6
         self._strip_values = dl.strips * 3
-        self._out = wp.zeros(self._wrench_values + self._strip_values + OUTPUT_VALUES,
-                             dtype=wp.float32, device=device)
+        self._flags = self._wrench_values + self._strip_values
+        if settings.tables is not None:
+            self._drag = step_drag(dl, settings.tables, device)
+            self._flags += drag_values(dl)
+        self._out = wp.zeros(self._flags + OUTPUT_VALUES, dtype=wp.float32, device=device)
         self._resident_arrays = self._new_arrays()
         self._resident: DeviceState | None = None
         self._patch_ring = np.asarray(layout.te_ring)[np.asarray(form.tables.tri_strip)]
@@ -497,6 +527,9 @@ class DeviceEngine:
                      settings.density_kgm3, settings.wake_core, loads, device)
         wp.launch(find_fault, dim=1, device=device,
                   inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[self._fault])
+        if self._drag is not None:
+            launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, self._drag,
+                        self._fault, self._out, self._wrench_values + self._strip_values, device)
         lead = patch.lead
         free = self._free
         if free is not None and settings.free_wake_m is not None:
@@ -509,7 +542,7 @@ class DeviceEngine:
             lead = free.lead
         wp.launch(pack, dim=self._out.shape[0], device=device,
                   inputs=[loads.part_wrench, loads.strip_force, solver.residual, self._fault,
-                          wake.flags, patch.sign_flag],
+                          wake.flags, patch.sign_flag, self._flags],
                   outputs=[self._out])
         wp.launch(commit, dim=self._commit_size, device=device,
                   inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
@@ -547,7 +580,7 @@ class DeviceEngine:
         else:
             wp.capture_launch(self._graph)
         out = self._out.numpy().astype(np.float64)
-        after = out[self._wrench_values + self._strip_values:]
+        after = out[self._flags:]
         residual = float(after[RESIDUAL])
         fault = int(after[FAULT])
         no_wake = bool(after[NO_WAKE])
@@ -570,7 +603,17 @@ class DeviceEngine:
                     dl.strips, 3), np.float64),
             residual=residual,
             health=health,
+            drag=self._unpack_drag(out),
         )
+
+    def _unpack_drag(self, out: NDArray[np.float64]) -> StripDrag | None:
+        """The section drag of a packed output `out` (of a step or of a captive case), or None
+        with no tables."""
+        if self._drag is None:
+            return None
+        dl = self._dl
+        start = self._wrench_values + self._strip_values
+        return unpack_drag(out[start: start + drag_values(dl)], dl.strips, dl.parts)
 
     def fields(self, state: DeviceState) -> DeviceFields:
         """The fields of the last valid step of `state` (`DeviceFields`), host fp64."""
@@ -591,13 +634,14 @@ class DeviceEngine:
 
         def first() -> None:
             launch_captive(dl, form, settings, self._inputs, geometry, patch, self._matrix,
-                           self._right, loads, arrays, device)
+                           self._right, loads, arrays, self._drag, self._fault, device)
 
         def again() -> None:
             launch_captive_again(self._matrix, self._right, arrays, device)
 
         def last() -> None:
-            launch_captive_loads(dl, form, settings, geometry, patch, loads, arrays, device)
+            launch_captive_loads(dl, form, settings, self._inputs, geometry, patch, loads, arrays,
+                                 self._drag, self._fault, device)
 
         return first, again, last
 
@@ -645,6 +689,7 @@ class DeviceEngine:
             health=health,
             solve_runs=runs,
             fields=fields,
+            drag=self._unpack_drag(out),
         )
 
     # The march.
@@ -681,6 +726,7 @@ class DeviceEngine:
         wrenches: list[NDArray[np.float64]] = []
         strip_forces: list[NDArray[np.float64]] = []
         residuals: list[float] = []
+        drags: list[StripDrag] = []
         health: list[tuple[int, str]] = []
         for n in range(steps):
             number = state.steps_done
@@ -693,6 +739,8 @@ class DeviceEngine:
             wrenches.append(out.part_wrench)
             strip_forces.append(out.strip_force_n)
             residuals.append(out.residual)
+            if out.drag is not None:
+                drags.append(out.drag)
         done, dl = len(times), self._dl
         return DeviceMarchOutput(
             time_s=read_only(times, np.float64),
@@ -702,5 +750,6 @@ class DeviceEngine:
             health=march_lines(health),
             state=state,
             fields=self.fields(state),
+            drag=None if self._drag is None else stacked_drag(drags, dl.strips, dl.parts),
         )
 

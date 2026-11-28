@@ -114,11 +114,14 @@ def pack(
     fault: wp.array(dtype=wp.int32),
     wake_flags: wp.array(dtype=wp.int32),
     sign_flag: wp.array(dtype=wp.int32),
+    flags: int,
     out: wp.array(dtype=wp.float32),
 ):
     """One thread for each value of the packed output of a step: the part wrenches (parts, 6)
-    by row, the strip forces (S, 3) by row, then the residual of the solve, the fault, the two
-    wake flags and the sign flag of the patch (the integers are exact in fp32)."""
+    by row, the strip forces (S, 3) by row, then from `out[flags]` the residual of the solve,
+    the fault, the two wake flags and the sign flag of the patch (the integers are exact in
+    fp32). The values between the strip forces and `flags` are those of the section drag
+    (`drag.launch_drag` writes them); with no section drag `flags` is `parts * 6 + S * 3`."""
     i = wp.tid()
     wrench = part_wrench.shape[0] * 6
     strips = strip_force.shape[0] * 3
@@ -128,8 +131,8 @@ def pack(
     elif i < wrench + strips:
         j = i - wrench
         out[i] = strip_force[j // 3][j % 3]
-    else:
-        k = i - wrench - strips
+    elif i >= flags:  # pyright: ignore[reportOperatorIssue]
+        k = i - flags  # pyright: ignore[reportOperatorIssue]
         value = wp.float32(0.0)
         if k == RESIDUAL:
             value = residual[0]

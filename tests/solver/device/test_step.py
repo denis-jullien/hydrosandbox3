@@ -138,6 +138,7 @@ def test_the_first_step_is_the_twin_of_the_first_reference_step(gpu, name):
     assert band_error(out.strip_force_n, case.loads.strip_force_n) <= KERNEL_BAND
     assert len(fields.wake_gamma) == 0 == case.phase.rows.shape[0]
     assert state.steps_done == 1
+    assert out.drag is None  # no section tables in the settings
 
 
 def boat_inputs(count: int, stop: range = range(0)) -> list[tuple[NDArray[np.float64],
@@ -169,12 +170,22 @@ def same_state(engine: DeviceEngine, state, other) -> None:
         assert np.array_equal(found[key], expected[key]), key
 
 
+def same_drag(found, expected) -> None:
+    """Two section drags (`StripDrag` or None) have the same bits."""
+    if found is None or expected is None:
+        assert found is expected is None
+        return
+    for name in found._fields:
+        assert np.array_equal(getattr(found, name), getattr(expected, name)), name
+
+
 def same_step(found: DeviceStepOutput, expected: DeviceStepOutput) -> None:
     assert found.time_s == expected.time_s
     assert np.array_equal(found.part_wrench, expected.part_wrench)
     assert np.array_equal(found.strip_force_n, expected.strip_force_n)
     assert found.residual == expected.residual
     assert found.health == expected.health
+    same_drag(found.drag, expected.drag)
 
 
 def same_march(found: DeviceMarchOutput, expected: DeviceMarchOutput) -> None:
@@ -183,6 +194,7 @@ def same_march(found: DeviceMarchOutput, expected: DeviceMarchOutput) -> None:
     for name in ("time_s", "part_wrench", "strip_force_n", "residual"):
         assert np.array_equal(getattr(found, name), getattr(expected, name)), name
     assert found.health == expected.health
+    same_drag(found.drag, expected.drag)
     for field in dataclasses.fields(found.fields):
         assert np.array_equal(getattr(found.fields, field.name),
                               getattr(expected.fields, field.name)), field.name
