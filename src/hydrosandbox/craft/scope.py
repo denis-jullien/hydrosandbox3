@@ -421,7 +421,15 @@ class FileScope:
         """The STEP source `name` of the file: its full path, its unit and its axes map, with
         the origin in the unit of the file."""
         spec, path = self.data["sources"][name], ("sources", name)
-        unit, raw, here = spec["unit"], spec["axes"], (*path, "axes")
+        unit = spec["unit"]
+        axes = self.file_axes(spec["axes"], unit, (*path, "axes"))
+        file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
+        return StepSource(name, file, unit, axes)
+
+    def file_axes(self, raw: str | Mapping[str, Any], unit: str, here: KeyPath) -> AxesMap:
+        """The axes map of a file of another tool (a STEP source, a reference), with the origin
+        in the unit of the file. `raw` is the name of an axes map (`body`: the axes of this
+        file) or the map, at the key `here`."""
         if isinstance(raw, str):
             given = AxesMap("+x", "+y", "+z", (0.0, 0.0, 0.0), declared_at=self.site(here)) if (
                 raw == "body") else self.axes_map(raw)
@@ -431,10 +439,8 @@ class FileScope:
             origin = self.vec3(raw["origin_m"], (*here, "origin_m"))
         scale = UNITS[unit]
         with self.at(here):
-            axes = AxesMap(*words, (origin[0] / scale, origin[1] / scale, origin[2] / scale),
+            return AxesMap(*words, (origin[0] / scale, origin[1] / scale, origin[2] / scale),
                            declared_at=self.site(here))
-        file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
-        return StepSource(name, file, unit, axes)
 
     def _step_cut(self, source: str, name: str) -> StepCut:
         """The cut of all parts of the STEP source `source`, made one time

@@ -30,6 +30,8 @@ def _form(key: Key) -> str:
             return "whole number or formula"
         case "text":
             return "text"
+        case "texts":
+            return "list of texts"
         case "bool":
             return "`true` or `false`"
         case "path":
@@ -37,7 +39,8 @@ def _form(key: Key) -> str:
         case "choice":
             return "one of " + ", ".join(f"`{c}`" for c in key.choices)
         case "name":
-            return f"name of a {_THING[key.refers]}"
+            word = _THING[key.refers]
+            return f"name of {'an' if word[0] in 'aeiou' else 'a'} {word}"
         case "pair":
             return "`[low, high]`"
         case "vec3":
@@ -51,7 +54,8 @@ def _form(key: Key) -> str:
         case "map":
             return "map"
         case _:
-            return "map of named entries"
+            each = f", each a {_form(key.item)}" if key.item and key.item.kind == "texts" else ""
+            return "map of named entries" + each
 
 
 def _limits(key: Key) -> str:

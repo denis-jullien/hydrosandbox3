@@ -267,6 +267,7 @@ the source.
 - `def mesh(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
 - `def mesh_unchecked(vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None) -> Mesh`
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
+- `reference`: module, `hydrosandbox.reference`
 - `def reference_boat() -> Vessel[ReferenceParts]`
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
@@ -304,7 +305,7 @@ the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), pending: PendingReport | None = None)`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), pending: PendingReport | None = None, references: tuple[ReferenceSpec, ...] = ())`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`

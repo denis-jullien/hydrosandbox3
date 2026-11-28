@@ -221,6 +221,15 @@ def test_the_key_reference_names_each_key_of_the_table():
     assert "| `frames.<name>.joint.mirror_command` |" in text
 
 
+def test_the_guide_quotes_the_axes_and_the_references_of_the_minipoc():
+    # `test_each_quoted_file_is_the_file_on_disk` keeps the quoted lines equal to the file.
+    quoted = [b.text for b in GUIDE_BLOCKS
+              if (part := PART.match(b.caption)) and part[1] == "vessels/minipoc/minipoc.yaml"]
+    assert any(text.startswith("axes:\n  minipoc_cad:") for text in quoted), quoted
+    assert any(text.startswith("references:") and "\n  lifting_surfaces:" in text
+               and "\n  hull:" in text for text in quoted), quoted
+
+
 def test_shown_lines_and_gaps():
     got = ["a", "b", "c", "d"]
     assert _shown(["a", "b", "c", "d"], got)

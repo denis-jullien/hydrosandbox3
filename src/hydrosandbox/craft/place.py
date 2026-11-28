@@ -230,11 +230,15 @@ def placed(description: Description, reader: Reader | None = None) -> PlacedCraf
                         for name in named(piece.data, kind)]
                  for kind, _ in THINGS}
     top_known["values"] = list(named(merged.data, "values"))
-    lifting = [copy.name(name) for _, piece, copies in found for copy in copies
-               for name, part in named(piece.data, "parts").items()
-               if isinstance(part, dict) and part.get("kind") in LIFTING]
+    lifting: list[str] = []  # the foils and struts of the pieces: a cell can read their points
+    shapes: list[str] = []  # their foils, struts and pods: a reference can match them
+    for _, piece, copies in found:
+        for name, part in named(piece.data, "parts").items():
+            kind = part.get("kind") if isinstance(part, dict) else None
+            lifting += [copy.name(name) for copy in copies] if kind in LIFTING else []
+            shapes += [copy.name(name) for copy in copies] if kind in (*LIFTING, "pod") else []
     tables, top_errors = file_errors(description, values, reader, known=top_known,
-                                     lifting=lifting)
+                                     lifting=lifting, shapes=shapes)
     errors += top_errors
     piece_known = {"values": top_known["values"],
                    "servos": list(named(description.data, "servos")),

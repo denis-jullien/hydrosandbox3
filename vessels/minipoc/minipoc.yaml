@@ -45,6 +45,13 @@ values:
   y_radar_m: 0.145
   z_radar_m: -0.0669
 
+axes:
+  minipoc_cad:                        # the two reference files: x forward from the transom, y to
+    forward: +x                       # port, z up (measured 2026-11-28 from the boxes of the
+    starboard: -y                     # STEP shells: x_file = (x_body + 0.85) * 1000,
+    down: -z                          # y_file = -y_body * 1000, z_file = -z_body * 1000)
+    origin_m: [0.85, 0.0, 0.0]        # the body origin in the file: x_ref_lcb_m, z = 0
+
 sources:
   front:
     file: assets/front_251017_v4.foil
@@ -116,3 +123,24 @@ mesh:                                 # define.py:142-151
   dt_s: 0.005
   reference_speed_ms: 6.0
   speed_range_ms: [4.5, 8.0]
+
+references:                           # assets/SOURCES.md; no part is made from them
+  lifting_surfaces:                   # shells with the names of the Gomboc elements
+    file: assets/minipoc_surfaces_and_points.stp
+    unit: mm
+    axes: minipoc_cad
+    match:                            # the second shell of one name is <name>#2
+      front_foil: [WingIBPort, WingIBStbd, WingOBPort, WingOBStbd]
+      front_strut_stbd: [StrutStbd]
+      front_strut_port: [StrutPort]
+      rudder_port: [AftStrut]
+      rudder_stbd: [AftStrut#2]
+      elevator_port: [AftElevatorStbd, AftElevatorPort]   # each unit has both halves
+      elevator_stbd: [AftElevatorPort#2, AftElevatorStbd#2]
+      pod_port: []                    # the file has no pod: not measured
+      pod_stbd: []
+  hull:
+    file: assets/MINIPOC_2m_cut.stl
+    unit: mm
+    axes: minipoc_cad
+    measure: false                    # shown; not a target of the distance

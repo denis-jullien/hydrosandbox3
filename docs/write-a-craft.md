@@ -27,12 +27,13 @@ Contents:
 6. [A piece and the mirror](#6-a-piece-and-the-mirror)
 7. [A part from a Gomboc file](#7-a-part-from-a-gomboc-file)
 8. [A part from a STEP file](#8-a-part-from-a-step-file)
-9. [A variant](#9-a-variant)
-10. [The build folder, the mesh and ParaView](#10-the-build-folder-the-mesh-and-paraview)
-11. [The editor](#11-the-editor)
-12. [Read an error](#12-read-an-error)
-13. [Reference: all keys and columns](#13-reference-all-keys-and-columns)
-14. [Limits](#14-limits)
+9. [A reference to measure against](#9-a-reference-to-measure-against)
+10. [A variant](#10-a-variant)
+11. [The build folder, the mesh and ParaView](#11-the-build-folder-the-mesh-and-paraview)
+12. [The editor](#12-the-editor)
+13. [Read an error](#13-read-an-error)
+14. [Reference: all keys and columns](#14-reference-all-keys-and-columns)
+15. [Limits](#15-limits)
 
 ## 1. The smallest craft
 
@@ -79,7 +80,7 @@ no mesh key: the mesh gates did not run
 ```
 
 The first line gives the name of the vessel and its identity (a hash of the whole vessel). A
-second line says if a source file changed since the last `hs build` (section 10), or that there
+second line says if a source file changed since the last `hs build` (section 11), or that there
 is no earlier build. The craft has
 no `mesh` key, so the gates of the mesh did not run.
 
@@ -123,13 +124,13 @@ header:
 
 The files of `includes` are read first, in the order of the list, and then the file itself. A
 later file wins: maps merge key by key, and a number, a text or a list replaces the earlier one.
-Section 9 shows a variant.
+Section 10 shows a variant.
 
 The top keys of a file are `name` (the name of the vessel; the default is the name of the top
 file without `.yaml`), `values`, `axes`, `sources`, `body`, `servos`, `shafts`, `frames`, `parts`,
-`use` and `mesh`. Section 13 gives each key. A key that the format does not have is an error, with
-the nearest key. Each thing with a name (a value, a frame, a servo, a part...) is a key of its map,
-so a later file can change one of them.
+`use`, `mesh` and `references`. Section 14 gives each key. A key that the format does not have is
+an error, with the nearest key. Each thing with a name (a value, a frame, a servo, a part...) is a
+key of its map, so a later file can change one of them.
 
 The example of this guide is a small catamaran: a front foil on two struts, and an aft unit under
 each hull (a rudder with an elevator). Its files are in `tests/craft/data/guide/`. It is not a
@@ -167,7 +168,7 @@ You write the formula one time. Each place that uses `y_rudder_m` gets the same 
 - A formula can read one coordinate of a point of a part: `rudder_stbd.last.le.z` (section 5
   gives the points). A value of a piece cannot read a point. A value that reads a point (also
   through other values) is in body axes: the top file can use it, a piece cannot (section 6).
-- The loader does not check the units: `beam_m + mass_kg` is not an error (section 14).
+- The loader does not check the units: `beam_m + mass_kg` is not an error (section 15).
 
 A table cell with a formula: the front foil is at `x_foil_m` and `z_foil_m`, and it has a
 station where each front strut meets it, at `y_foil_m`.
@@ -203,7 +204,7 @@ the part is `c x m`: `c` is the chord direction (from the leading edge to the tr
 The key `upper` (`up`, `down`, `port` or `starboard`) says the side that you want. The default of
 a foil is `up`. A strut has no default: with no `upper`, it takes the side that its rows give.
 When the rows give another side, the loader refuses the
-part and tells you to reverse the rows (section 12). The loader never changes the order of the
+part and tells you to reverse the rows (section 13). The loader never changes the order of the
 rows.
 
 **The twist.** A positive twist turns the trailing edge toward the lower side. On a foil with its
@@ -630,7 +631,7 @@ spline of Gomboc. The loader measures the distance from the loft to the surface 
 between the stations. A row with a replaced cell is your choice, not an error of the import: the
 segments next to it are not in the distance, and the import report lists the row.
 
-The gate `source_position` runs only with a `mesh` key (section 10). Its value is the distance
+The gate `source_position` runs only with a `mesh` key (section 11). Its value is the distance
 divided by the mean chord, and it fails above 0.01 (1 % of the mean chord). The message of the
 gate speaks of the position, the axes and the unit of the import. In a craft of files, the usual
 cause is too few stations: add stations where the chord or the path bends.
@@ -662,7 +663,7 @@ distance to the source (uncovered: source points outside the end sections, not j
 ```
 
 Two limits: an element with a twist law in the `.foil` file is refused, and the rows of a part
-take one section of the source (section 14).
+take one section of the source (section 15).
 
 ## 8. A part from a STEP file
 
@@ -760,7 +761,69 @@ vessel wing (a13830ba6116050a)
 no mesh key: the mesh gates did not run
 ```
 
-## 9. A variant
+## 9. A reference to measure against
+
+A reference is a CAD or mesh file of the whole craft, to show and to measure the built parts
+against: a STEP file (`.stp`, `.step`), an STL file (`.stl`) or a Rhino file (`.3dm`). No part
+is made from it. The vessel does not depend on it: the identity of the vessel stays the same.
+
+`references` is a key of the top file. A piece cannot hold it. The MiniPOC has two references:
+its lifting surfaces (a STEP file) and its hull (an STL file). The two files have one axes map:
+
+Part of `vessels/minipoc/minipoc.yaml`:
+
+```yaml
+axes:
+  minipoc_cad:                        # the two reference files: x forward from the transom, y to
+    forward: +x                       # port, z up (measured 2026-11-28 from the boxes of the
+    starboard: -y                     # STEP shells: x_file = (x_body + 0.85) * 1000,
+    down: -z                          # y_file = -y_body * 1000, z_file = -z_body * 1000)
+    origin_m: [0.85, 0.0, 0.0]        # the body origin in the file: x_ref_lcb_m, z = 0
+```
+
+Part of `vessels/minipoc/minipoc.yaml`:
+
+```yaml
+references:                           # assets/SOURCES.md; no part is made from them
+  lifting_surfaces:                   # shells with the names of the Gomboc elements
+    file: assets/minipoc_surfaces_and_points.stp
+    unit: mm
+    axes: minipoc_cad
+    match:                            # the second shell of one name is <name>#2
+      front_foil: [WingIBPort, WingIBStbd, WingOBPort, WingOBStbd]
+      front_strut_stbd: [StrutStbd]
+      front_strut_port: [StrutPort]
+      rudder_port: [AftStrut]
+      rudder_stbd: [AftStrut#2]
+      elevator_port: [AftElevatorStbd, AftElevatorPort]   # each unit has both halves
+      elevator_stbd: [AftElevatorPort#2, AftElevatorStbd#2]
+      pod_port: []                    # the file has no pod: not measured
+      pod_stbd: []
+  hull:
+    file: assets/MINIPOC_2m_cut.stl
+    unit: mm
+    axes: minipoc_cad
+    measure: false                    # shown; not a target of the distance
+```
+
+- `file`: the path of the file. Its extension is one of the four, in any case. The file is not
+  copied.
+- `unit` and `axes`: the length unit of the file and the name of its axes map, as for a STEP
+  source (section 8). `origin_m` is the point of the file, in metres, that is the body origin.
+- `measure`: `false` keeps the reference for display only. The default is `true`.
+- `match`: for a foil, a strut or a pod, by its final name (`rudder_port` is the port copy of
+  the rudder of a mirrored piece), the names of the groups of the file that it is measured
+  against. A name that the file gives two times gets `#2`, `#3` in the order of the file:
+  `AftStrut#2` is the second `AftStrut`. An empty list: the part is not measured against this
+  reference. A part that is not in `match` is measured against all groups.
+- `deflection_mm`: the largest distance of the triangles of a CAD file from its surface. The
+  default comes from the size of the model.
+
+`hs check` checks the keys, the extension and that the file exists. A name in `match` that is
+not a foil, a strut or a pod of the craft is an error, with the nearest name. `hs check` does not
+open the file, so it does not check the names of the groups.
+
+## 10. A variant
 
 A variant is a small top file that includes the base and changes some values. The POC has three
 beams: write the craft one time, and one small file for each other beam.
@@ -799,7 +862,7 @@ values.beam_m = 0.8 at cat_narrow.yaml:7
 `hs describe cat_narrow.yaml --merged` prints the whole merged craft, with the file and the line
 of each value. `hs check` gives the number of overridden values.
 
-## 10. The build folder, the mesh and ParaView
+## 11. The build folder, the mesh and ParaView
 
 The `mesh` key gives the mesh plan of the craft: the time step, the reference speed and the speed
 range. The plan sets the number of rings of each lifting part. `mesh.parts.<final name>` can
@@ -865,7 +928,7 @@ Open). For each lifting part: `loft_<part>.vtp` is the surface, `lattice_<part>.
 are in display axes: x forward, y to port, z up. `hs mesh <top> --out <folder> --pictures` also
 writes four PNG pictures (it needs `pvpython` of ParaView).
 
-## 11. The editor
+## 12. The editor
 
 An editor with a YAML extension (for example the YAML extension of Red Hat for VS Code) can
 complete and check the keys while you type. Write the schema one time:
@@ -888,7 +951,7 @@ relative to the YAML file. The schema knows the keys, their forms, their limits 
 each kind of part. It has no required key, because one file can be partial (a variant). `hs check`
 checks the whole craft.
 
-## 12. Read an error
+## 13. Read an error
 
 An error gives the file, the line, the path of the key, what is wrong and what to write. The
 loader gives all errors of the text in one pass. An error of the geometry comes alone.
@@ -954,12 +1017,12 @@ key `upper`.
 
 An error in a table cell names the table, its row and its column.
 
-## 13. Reference: all keys and columns
+## 14. Reference: all keys and columns
 
 <!-- key reference: made by scripts/craft_keys.py, do not edit by hand -->
 
 Each key of a top file, with its path. `<name>` is a name that you choose. A piece has
-the same keys, except `use`, `body`, `name`, `mesh`. "Must be there"
+the same keys, except `use`, `body`, `name`, `mesh`, `references`. "Must be there"
 is checked on the merged craft: one file can leave a key to another file.
 
 | Key | Form | Must be there | Limits | What it is |
@@ -1042,6 +1105,13 @@ is checked on the merged craft: one file can leave a key to another file.
 | `mesh.parts.<name>.max_ring_aspect` | number or formula |  | > 0 | The largest aspect of a ring. |
 | `mesh.parts.<name>.tip_inset` | number or formula |  | >= 0 and < 1 | The free tip width over the strip width. |
 | `mesh.parts.<name>.least_strips` | whole number or formula |  | >= 1 | The least number of strips. |
+| `references` | map of named entries |  |  | Files of the whole craft (CAD or mesh) to show and to measure against. No part is made from them. |
+| `references.<name>.file` | file path | yes |  | The path of the file: .stp, .step, .stl or .3dm. |
+| `references.<name>.unit` | one of `mm`, `m`, `inch` | yes |  | The length unit of the file. |
+| `references.<name>.axes` | name of an axes map | yes |  | The name of the axes map of the file. |
+| `references.<name>.measure` | `true` or `false` |  |  | Measure the built parts against this reference. The default is true. |
+| `references.<name>.match` | map of named entries, each a list of texts |  |  | For a foil, a strut or a pod (its final name): the names of the groups of the file that it is measured against. A name that the file gives two times gets #2, #3 in the order of the file. An empty list: the part is not measured against this reference. A part that is not here is measured against all groups. |
+| `references.<name>.deflection_mm` | number or formula |  | > 0 | The largest distance of the triangles of a CAD file from its surface. The default comes from the size of the model. |
 
 The kinds of table. The kind follows the part: typed stations (no `from`), a part
 from a `.foil` source, a part cut from a solid, a pod, a propeller curve.
@@ -1061,7 +1131,7 @@ Names. A name of a thing cannot be a key of its own entry: a part cannot be name
 `joint`. `body` is the frame and the axes of the body. A value cannot have the name of a part, a
 frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`...).
 
-## 14. Limits
+## 15. Limits
 
 - **No check of units.** A formula can add metres and kilograms. A value with a wrong unit gives
   a wrong craft with no message. The unit at the end of each name is the only guard.
@@ -1070,7 +1140,7 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
 - **Indentation carries meaning.** The check of keys finds a slip that makes a wrong key. It does
   not find a key that lands in another map where it is valid.
 - **Names that are refused:** a name with a capital letter; a name of a function or a constant of
-  formulas; a thing with the name of a key of its own entry (section 13); a value with the name of
+  formulas; a thing with the name of a key of its own entry (section 14); a value with the name of
   a part, a frame, a servo, a shaft or a source; `body` as a frame or an axes map.
 - **A Gomboc element with a twist law** in the `.foil` file is refused. Today each `.foil` file of
   the POC and of the MiniPOC has twist laws that are 0.

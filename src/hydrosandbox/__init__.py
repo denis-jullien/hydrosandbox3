@@ -1,6 +1,6 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
-from hydrosandbox import cad, craft, export, importers, store
+from hydrosandbox import cad, craft, export, importers, reference, store
 from hydrosandbox._version import __version__
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
@@ -168,6 +168,7 @@ __all__ = [
     "mesh",
     "mesh_unchecked",
     "read_section_tables",
+    "reference",
     "reference_boat",
     "rows",
     "section_id",

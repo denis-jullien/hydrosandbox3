@@ -53,7 +53,7 @@ class ValueOrigin:
       `section` in a table of a `.foil` source. `result` is None: the value is in the part.
     - `default`: the text does not give the key and the key table has a default for it
       (`Key.default`). `result` is the default number; None for a default that is not a number
-      (`frame: body`) or a list.
+      (`frame: body`, `measure: true`) or a list.
     """
 
     kind: Literal["typed", "formula", "source", "default"]
@@ -202,7 +202,9 @@ class Text:
             if not isinstance(value, tuple) or not 0 <= int(index[0]) < len(value):
                 return None
             value = value[int(index[0])]
-        return ValueOrigin("default", (), float(value) if isinstance(value, int | float) else None)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return ValueOrigin("default")  # not a number: a name, a bool
+        return ValueOrigin("default", (), float(value))
 
 
 def _value_at(data: Any, path: KeyPath) -> Any:

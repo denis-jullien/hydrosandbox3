@@ -854,7 +854,7 @@ def test_the_schema_has_exactly_the_keys_of_the_table():
     assert _schema_paths(json_schema(), "") == _table_paths(KEYS, "") | header
     piece = _schema_paths(piece_schema(), "")
     assert piece == {p for p in _table_paths(KEYS, "") | header
-                     if p.split("/")[1] not in ("use", "body", "name", "mesh")}
+                     if p.split("/")[1] not in ("use", "body", "name", "mesh", "references")}
 
 
 def test_the_piece_schema_refuses_use_and_accepts_a_piece(tmp_path):
@@ -863,6 +863,51 @@ def test_the_piece_schema_refuses_use_and_accepts_a_piece(tmp_path):
     piece = BASE.split("body:")[0] + "servos:" + BASE.split("servos:")[1]
     assert _validate(_yaml(tmp_path, piece), schema) == []
     assert _validate(_yaml(tmp_path, piece + "use: {}\n"), schema)
+
+
+REFERENCES = """\
+references:
+  surfaces:
+    file: cad/boat.stp
+    unit: mm
+    axes: body
+    measure: true
+    deflection_mm: 0.5
+    match:
+      rudder: [AftStrut, AftStrut#2]
+      pod: []
+"""
+
+
+def test_the_schema_accepts_references_in_a_top_file_and_refuses_them_in_a_piece(tmp_path):
+    top = _yaml(tmp_path, BASE + REFERENCES)
+    assert _validate(top, json_schema()) == []
+    assert "/references: not allowed" in _validate(top, piece_schema())
+    reference = json_schema()["properties"]["references"]["additionalProperties"]
+    assert set(reference["properties"]) == {"file", "unit", "axes", "measure", "match",
+                                            "deflection_mm"}
+    match = reference["properties"]["match"]["additionalProperties"]
+    assert match["type"] == "array" and match["items"]["type"] == "string"
+    for old, new in [("measure: true", "measure: 1"), ("deflection_mm: 0.5", "deflection_mm: 0"),
+                     ("pod: []", "pod: [3]"), ("pod: []", "pod: hull"),
+                     ("unit: mm", "unit: cm"), ("surfaces:", "Surfaces:")]:
+        assert _validate(_yaml(tmp_path, BASE + REFERENCES.replace(old, new)), json_schema()), new
+
+
+def test_references_are_checked_in_a_top_file_and_refused_in_a_piece(tmp_path):
+    text = BASE + REFERENCES.replace("      pod: []\n", "")  # BASE has no pod
+    assert _check(tmp_path, text) == []
+    error = _one(_check(tmp_path, text.replace("rudder: [", "ruder: [")))
+    assert (error["kind"], error["path"], error["nearest"]) == (
+        "UnknownName", ["references", "surfaces", "match", "ruder"], "rudder")
+    error = _one(_check(tmp_path, text.replace("boat.stp", "boat.igs")))
+    assert (error["kind"], error["path"]) == ("WrongKind", ["references", "surfaces", "file"])
+    piece = BASE.split("body:")[0] + "servos:" + BASE.split("servos:")[1] + REFERENCES
+    error = _one(_check(tmp_path, piece.replace("      pod: []\n", ""), piece=True))
+    assert (error["kind"], error["path"], error["line"]) == ("UnknownKey", ["references"],
+                                                            piece.splitlines().index(
+                                                                "references:") + 1)
+    assert "top file" in error["message"]
 
 
 def test_each_column_kind_is_in_the_table():

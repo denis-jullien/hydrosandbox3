@@ -29,6 +29,10 @@ store. With `costly="kept"` no step runs: a cut that the store does not have rai
 (the craft needs it), and a distance that the store does not have waits (`Craft.waiting`; the
 craft has no import report until `measure` puts the distances in).
 
+The `references` key of the top file gives `Craft.references` (`hs.reference.ReferenceSpec`):
+the files to show and to measure against. The build does not open them, and the vessel does not
+depend on them.
+
 The `mesh` key of the top file gives `Craft.plan`: `hs.MeshPlan.for_vessel` with `dt_s`,
 `reference_speed_ms` and `speed_range_ms`, then the fields of `mesh.parts.<part>` (final names)
 replace those of the plan of that part. `Craft.write` and the other outputs are in
@@ -104,6 +108,7 @@ from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceF
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
 from hydrosandbox.project.document import identity, to_document
 from hydrosandbox.project.typegen import retyped
+from hydrosandbox.reference import ReferenceSpec
 from hydrosandbox.store import Store
 
 __all__ = ["Craft", "PendingReport", "load", "load_typed", "measure"]
@@ -152,6 +157,8 @@ class Craft:
       the distances in.
     - `pending`: the import report with a place for each waiting distance; None when nothing
       waits.
+    - `references`: the references of the `references` key, in the order of the file
+      (`hs.reference.ReferenceSpec`). The vessel does not depend on them.
     """
 
     vessel: Vessel[Any]
@@ -168,6 +175,7 @@ class Craft:
     overrides: tuple[Override, ...] = ()
     waiting: tuple[Waiting, ...] = ()
     pending: PendingReport | None = field(default=None, repr=False)
+    references: tuple[ReferenceSpec, ...] = ()
 
     def origin(self, path: KeyPath) -> Origin:
         """The place where the value at `path` was set, as `("parts", "rudder")`. Raises
@@ -229,7 +237,8 @@ def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store
                      craft.description.data, text.top,
                      MappingProxyType(dict(craft.description.origins)), text.pieces, text,
                      MappingProxyType(names), MappingProxyType(frame_names),
-                     craft.description.overrides, waiting, pending if waiting else None)
+                     craft.description.overrides, waiting, pending if waiting else None,
+                     build.references())
     except HsError as error:
         error.text = text
         raise
@@ -663,6 +672,26 @@ class _Build:
                 if binding not in found:
                     found.append(binding)
         return found[0] if len(found) == 1 else None
+
+    # The references
+
+    def references(self) -> tuple[ReferenceSpec, ...]:
+        """The references of the top file, in the order of the file (`Craft.references`). The
+        file is not opened: the text pass checks that it exists."""
+        file, found = self.top, list[ReferenceSpec]()
+        for name, spec in named(file.data, "references").items():
+            path = ("references", name)
+            unit = spec["unit"]
+            axes = file.file_axes(spec["axes"], unit, (*path, "axes"))
+            measure = spec.get("measure", default_of((*path, "measure"), bool))
+            deflection = spec.get("deflection_mm")
+            deflection_m = None if deflection is None else file.number(
+                deflection, (*path, "deflection_mm")) / 1000.0
+            with file.at(path):
+                found.append(ReferenceSpec(
+                    name, (file.description.folder_of((*path, "file")) / spec["file"]).resolve(),
+                    unit, axes, measure, named(spec, "match"), deflection_m))
+        return tuple(found)
 
     # The mesh plan
 

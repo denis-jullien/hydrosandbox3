@@ -124,9 +124,10 @@ LAYERS = {
     "sim": 4,                           # joins case and solver
     "export": 5, "project": 5,          # one layer, and none of them imports another
     "importers": 5,                     # reads source files; may import definition, mesh and cad
+    "reference": 5,                     # reads a reference file; may import definition, mesh and cad
     "validation": 5,
     "describe": 6,
-    "craft": 6,                         # reads craft files; may import store, definition, mesh, cad, importers
+    "craft": 6,                         # reads craft files; may import store, definition, mesh, cad, importers, reference
     "cli": 7,
     "": 8,                              # hydrosandbox/__init__.py: the public surface
 }

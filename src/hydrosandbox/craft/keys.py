@@ -39,8 +39,8 @@ __all__ = ["COLUMNS", "KEYS", "Columns", "Fields", "Key", "check", "check_table"
            "json_schema", "key_at", "piece_schema", "point_value_message", "table_kind"]
 
 
-KeyKind = Literal["number", "integer", "text", "bool", "path", "choice", "name", "pair", "vec3",
-                  "mat3", "position", "axes", "map", "named"]
+KeyKind = Literal["number", "integer", "text", "texts", "bool", "path", "choice", "name", "pair",
+                  "vec3", "mat3", "position", "axes", "map", "named"]
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ class Key:
     needs: tuple[str, ...] = ()
     fields: Fields | None = None
     item: Key | None = None
-    default: float | str | tuple[float, ...] | None = None
+    default: bool | float | str | tuple[float, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -101,6 +101,7 @@ KINDS: Mapping[KeyKind, str] = MappingProxyType({
     "number": "a number or a formula text, as 0.5 or beam_m / 2",
     "integer": "a whole number or a formula text",
     "text": "a text",
+    "texts": "a list of texts, as [WingIBPort, WingIBStbd]",
     "bool": "true or false",
     "path": "a file path, relative to the folder of this file",
     "choice": "one of the words",
@@ -118,6 +119,8 @@ NAME = r"[a-z][a-z0-9_]*"
 POINT = NAME + r"\.(first|last|at\(([^()]*)\))\.(le|te|qc)"
 GOMBOC = (".foil",)
 STEP = (".step", ".stp")
+REFERENCE = (".stp", ".step", ".stl", ".3dm")
+"""The extensions of the file of a reference (in any case)."""
 AXIS_WORDS = ("+x", "-x", "+y", "-y", "+z", "-z")
 
 
@@ -152,6 +155,7 @@ def _pos(doc: str, required: bool = False,
 _PART_KIND = Key("choice", "The kind of the part.", True,
                  choices=("foil", "strut", "pod", "propeller", "point_mass", "radar"))
 _FRAME = _ref("frames", "The frame that moves the part. The default is body.", default="body")
+_UNIT = ("mm", "m", "inch")
 _LIFTING = ("kind", "frame", "stations", "from", "upper", "lateral")
 
 KEYS = Fields({
@@ -169,8 +173,7 @@ KEYS = Fields({
                        "at_m": _pos("A .foil file: the place of the origin of the file, in the "
                                     "axes of this file. The default is the origin.",
                                     default=(0.0, 0.0, 0.0)),
-                       "unit": Key("choice", "The length unit of a STEP file.",
-                                   choices=("mm", "m", "inch")),
+                       "unit": Key("choice", "The length unit of a STEP file.", choices=_UNIT),
                    }))),
     "body": Key("map", "The rigid body of the craft.", True, fields=Fields({
         "mass_kg": _num("The mass of the craft.", True, low=0, open_low=True),
@@ -296,11 +299,33 @@ KEYS = Fields({
                          "least_strips": Key("integer", "The least number of strips.", low=1),
                      }))),
     })),
+    "references": Key("named", "Files of the whole craft (CAD or mesh) to show and to measure "
+                      "against. No part is made from them.", item=Key("map", "A reference.",
+                      fields=Fields({
+                          "file": Key("path", "The path of the file: .stp, .step, .stl or .3dm.",
+                                      True),
+                          "unit": Key("choice", "The length unit of the file.", True,
+                                      choices=_UNIT),
+                          "axes": _ref("axes", "The name of the axes map of the file.", True),
+                          "measure": Key("bool", "Measure the built parts against this "
+                                         "reference. The default is true.", default=True),
+                          "match": Key("named", "For a foil, a strut or a pod (its final name): "
+                                       "the names of the groups of the file that it is measured "
+                                       "against. A name that the file gives two times gets #2, "
+                                       "#3 in the order of the file. An empty list: the part is "
+                                       "not measured against this reference. A part that is not "
+                                       "here is measured against all groups.", refers="parts",
+                                       item=Key("texts", "The names of groups of the file.")),
+                          "deflection_mm": _num("The largest distance of the triangles of a CAD "
+                                                "file from its surface. The default comes from "
+                                                "the size of the model.", low=0, open_low=True),
+                      }))),
 })
 """The keys of a top file. A piece has the same keys except `PIECE_REFUSED`."""
 
-PIECE_REFUSED = ("use", "body", "name", "mesh")
-"""The keys that only a top file holds. The mesh plan is for the whole craft."""
+PIECE_REFUSED = ("use", "body", "name", "mesh", "references")
+"""The keys that only a top file holds. The mesh plan and the references are for the whole
+craft."""
 
 
 COLUMNS = MappingProxyType({
@@ -482,6 +507,7 @@ class _Walk:
         self.names["axes"].add("body")
         self.parts = data["parts"] if isinstance(data.get("parts"), dict) else {}
         self.sources = data["sources"] if isinstance(data.get("sources"), dict) else {}
+        self.references = data["references"] if isinstance(data.get("references"), dict) else {}
 
     def origin(self, path: KeyPath) -> Origin:
         for end in range(len(path), 0, -1):
@@ -567,6 +593,10 @@ class _Walk:
             self.number(item, key, path)
         elif kind in ("text", "path"):
             if not isinstance(item, str) or not item.strip():
+                self.wrong(item, key, path)
+        elif kind == "texts":
+            if not isinstance(item, list) or not all(isinstance(e, str) and e.strip()
+                                                     for e in item):
                 self.wrong(item, key, path)
         elif kind == "bool":
             if not isinstance(item, bool):
@@ -748,6 +778,14 @@ class _Walk:
                 self.add("WrongKind", (*path, "file"), "a source is a Gomboc .foil file or "
                          "a STEP file (.step, .stp). Give a file of one of these kinds.")
 
+    def references_rules(self) -> None:
+        for name, spec in self.references.items():
+            given = spec.get("file") if isinstance(spec, dict) else None
+            if isinstance(given, str) and given.strip() and _suffix(given) not in REFERENCE:
+                self.add("WrongKind", ("references", name, "file"), "a reference is a STEP file "
+                         "(.stp, .step), an STL file (.stl) or a Rhino file (.3dm), in any case. "
+                         "Give a file of one of these kinds.")
+
     def parts_rules(self) -> None:
         for name, part in self.parts.items():
             kind = part.get("kind") if isinstance(part, dict) else None
@@ -832,6 +870,8 @@ def check(description: Description, *, piece: bool = False,
     walk.map(data, top, (), "a piece" if piece else "a top file")
     walk.sources_rules()
     walk.parts_rules()
+    if not piece:
+        walk.references_rules()
     return sorted(walk.errors, key=lambda e: (e["file"], e["line"], e["column"]))
 
 
@@ -911,6 +951,8 @@ def _key_schema(key: Key) -> dict[str, Any]:
         schema = _number_schema(key)
     elif kind in ("text", "path"):
         schema = {"type": "string", "minLength": 1}
+    elif kind == "texts":
+        schema = {"type": "array", "items": {"type": "string", "minLength": 1}}
     elif kind == "bool":
         schema = {"type": "boolean"}
     elif kind == "choice":
@@ -992,6 +1034,6 @@ def json_schema() -> dict[str, Any]:
 
 
 def piece_schema() -> dict[str, Any]:
-    """The JSON Schema of a piece: that of a top file with no `use`, `body`, `name` or
-    `mesh` (`PIECE_REFUSED`)."""
+    """The JSON Schema of a piece: that of a top file with no `use`, `body`, `name`, `mesh` or
+    `references` (`PIECE_REFUSED`)."""
     return _schema(piece=True)

@@ -5,11 +5,13 @@ The text pass of `read` and `load` (design 13) calls, for the top file and for e
 
 - `file_errors(description, values)`: the key check (`keys.check`), the frames that are their
   own parents, two parts of the vessel with one name, `mirror_command` in the top file, a
-  source file that does not exist (the text pass does not open a STEP file), a table or a curve
-  file that does not exist, and each table: its header (`keys.check_table`) and its cells (a
-  number or a formula, a section; for a table of a `.foil` source, an element of the file and a
-  `t` from 0 to 1: the text pass reads the `.foil` file). In a piece, a formula that reads a
-  value that reads a point is refused (`point_values`, ruling V22);
+  source file that does not exist (the text pass does not open a STEP file), the file of a
+  reference that does not exist (it is not opened) and a part of its `match` that is not a foil,
+  a strut or a pod, a table or a curve file that does not exist, and each table: its header
+  (`keys.check_table`) and its cells (a number or a formula, a section; for a table of a `.foil`
+  source, an element of the file and a `t` from 0 to 1: the text pass reads the `.foil` file).
+  In a piece, a formula that reads a value that reads a point is refused (`point_values`,
+  ruling V22);
 - `value_errors(description, values)`: the values of the whole craft (a loop, a division by
   zero), with `values` from `text_values`.
 
@@ -39,6 +41,7 @@ from hydrosandbox.craft.keys import (
     GOMBOC,
     NAME,
     POINT,
+    REFERENCE,
     STEP,
     check,
     check_table,
@@ -207,7 +210,7 @@ def text_values(description: Description) -> Values:
 
 def file_errors(description: Description, values: Values, reader: Reader, *,
                 piece: bool = False, known: Mapping[str, Iterable[str]] | None = None,
-                lifting: Iterable[str] = (),
+                lifting: Iterable[str] = (), shapes: Iterable[str] = (),
                 point_values: Mapping[str, tuple[str, ...]] | None = None,
                 ) -> tuple[dict[str, Table], list[dict[str, Any]]]:
     """The errors of the text of one file of a craft, and the table of each part that has one
@@ -217,8 +220,10 @@ def file_errors(description: Description, values: Values, reader: Reader, *,
     outside it (`keys.check`). `values` are the values of the whole craft (`text_values`): the
     cells read them. The values themselves are checked by `value_errors`. `lifting` gives the
     final names of the foils and struts outside the file whose points a cell can read (the top
-    file reads the parts of the pieces). `point_values` gives the values that read a point
-    (`point_values`); a formula of a piece that reads one of them is `PointValueInPiece`.
+    file reads the parts of the pieces). `shapes` gives the final names of the foils, struts
+    and pods outside the file: the `match` of a reference of the top file can name them.
+    `point_values` gives the values that read a point (`point_values`); a formula of a piece that
+    reads one of them is `PointValueInPiece`.
     """
     reads_points = point_values or {}
     errors = check(description, piece=piece, known=known, point_values=reads_points)
@@ -227,6 +232,7 @@ def file_errors(description: Description, values: Values, reader: Reader, *,
     errors += _source_files(description)
     if not piece:
         errors += _mirror_command(description)
+        errors += _references(description, known or {}, shapes)
     points = (*(name for name, part in named(description.data, "parts").items()
                 if isinstance(part, dict) and part.get("kind") in LIFTING), *lifting)
     tables: dict[str, Table] = {}
@@ -367,12 +373,48 @@ def _source_files(description: Description) -> list[dict[str, Any]]:
     return errors
 
 
-def _source_not_found(description: Description, path: KeyPath, given: str) -> dict[str, Any]:
-    """The entry `SourceNotFound` of the source file `given` at `path`."""
+def _source_not_found(description: Description, path: KeyPath, given: str,
+                      what: str = "source file") -> dict[str, Any]:
+    """The entry `SourceNotFound` of the file `given` at `path` (a source file, or `what`)."""
     file = description.folder_of(path) / given
-    return entry(description, "SourceNotFound", path, f"the source file {given!r} does not exist "
+    return entry(description, "SourceNotFound", path, f"the {what} {given!r} does not exist "
                  f"(looked for {file}). A path is relative to the folder of the file that names "
                  "it. Check the name.")
+
+
+def _references(description: Description, known: Mapping[str, Iterable[str]],
+                shapes: Iterable[str]) -> list[dict[str, Any]]:
+    """The file of each reference that does not exist (the text pass does not open it), and a
+    part of a `match` that is not a foil, a strut or a pod. `known` gives the final names of the
+    parts of the pieces, `shapes` those of their foils, struts and pods. A name that no part has
+    is left to the key check."""
+    parts = named(description.data, "parts")
+    every = set(parts) | set(known.get("parts", ()))
+    measured = {name for name, part in parts.items()
+                if isinstance(part, dict) and part.get("kind") in (*LIFTING, "pod")}
+    measured |= set(shapes)
+    errors: list[dict[str, Any]] = []
+    for name, spec in named(description.data, "references").items():
+        if not isinstance(spec, dict):
+            continue  # the key check reports it
+        given = spec.get("file")
+        path = ("references", name, "file")
+        if isinstance(given, str) and given.lower().endswith(REFERENCE) and not (
+                description.folder_of(path) / given).is_file():
+            errors.append(_source_not_found(description, path, given, "reference file"))
+        for part in named(spec, "match"):
+            if part in every and part not in measured:
+                kind = parts[part].get("kind") if isinstance(parts.get(part), dict) else None
+                what = f"a {kind}" if isinstance(kind, str) else "not a foil, a strut or a pod"
+                close = difflib.get_close_matches(part, sorted(measured), n=1)
+                hint = f" Did you mean `{close[0]}`?" if close else ""
+                found = entry(description, "WrongKind", ("references", name, "match", part),
+                              f"the part `{part}` is {what}: a reference measures a foil, a "
+                              f"strut or a pod. Delete the entry.{hint}")
+                if close:
+                    found["nearest"] = close[0]
+                errors.append(found)
+    return errors
 
 
 def _mirror_command(description: Description) -> list[dict[str, Any]]:
