@@ -10,6 +10,7 @@ that imports `ruamel.yaml`, and it imports it inside its functions.
 from __future__ import annotations
 
 import csv
+import difflib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -271,10 +272,23 @@ class Description:
 
 
 _FORMAT = 1
+_HEADER_KEYS = ("format", "includes")
 
 
 def _under(key: KeyPath, prefix: KeyPath) -> bool:
     return key[: len(prefix)] == prefix
+
+
+def _copy_children(origins: dict[KeyPath, Origin], source: dict[KeyPath, Origin],
+                   path: KeyPath) -> None:
+    """Copy the origins of all values under `path` from `source`."""
+    origins.update({k: v for k, v in source.items() if len(k) > len(path) and _under(k, path)})
+
+
+def _drop_children(origins: dict[KeyPath, Origin], path: KeyPath) -> None:
+    """Delete the origins of all values under `path`."""
+    for gone in [k for k in origins if len(k) > len(path) and _under(k, path)]:
+        del origins[gone]
 
 
 def _read_header(data: dict[str, Any], origins: dict[KeyPath, Origin], file: Path) -> list[str]:
@@ -285,6 +299,19 @@ def _read_header(data: dict[str, Any], origins: dict[KeyPath, Origin], file: Pat
         raise _error("HeaderMissing", "the file has no header. Start it with `header:` and "
                      "`format: 1` under it.", name, 1, 1, ("header",))
     here = origins[("header",)]
+    for key in header:
+        if key not in _HEADER_KEYS:
+            where = origins.get(("header", key), here)
+            close = difflib.get_close_matches(key, _HEADER_KEYS, n=1)
+            entry: dict[str, object] = {
+                "kind": "HeaderKeyUnknown", "file": name, "line": where.line,
+                "column": where.column, "path": ["header", key],
+                "message": f"the header key {key!r} is not known. The header has only "
+                           f"{' and '.join(f'`{k}`' for k in _HEADER_KEYS)}."
+                           + (f" Did you mean `{close[0]}`?" if close else "")}
+            if close:
+                entry["nearest"] = close[0]
+            raise InvalidCraft.from_errors([entry])
     format_ = header.get("format")
     if type(format_) is not int or format_ != _FORMAT:
         where = origins.get(("header", "format"), here)
@@ -347,31 +374,28 @@ def _merge(into: dict[str, Any], new: dict[str, Any], path: KeyPath,
                 _merge(into[key], value, here, origins, new_origins, overrides)
             else:
                 into[key] = value
-                origins.update({k: v for k, v in new_origins.items()
-                                if len(k) > len(here) and _under(k, here)})
+                _copy_children(origins, new_origins, here)
             continue
         old = into[key]
         before = origins[here]
         if value is None:
             overrides.append(Override(here, mine, before))
             del into[key]
-            for gone in [k for k in origins if _under(k, here)]:
-                del origins[gone]
+            _drop_children(origins, here)
+            del origins[here]
             continue
         origins[here] = mine
         if isinstance(value, dict) and isinstance(old, dict):
             _merge(old, value, here, origins, new_origins, overrides)
             continue
         overrides.append(Override(here, mine, before))
-        for gone in [k for k in origins if len(k) > len(here) and _under(k, here)]:
-            del origins[gone]
+        _drop_children(origins, here)
         if isinstance(value, dict):
             into[key] = {}
             _merge(into[key], value, here, origins, new_origins, overrides)
             continue
         into[key] = value
-        origins.update({k: v for k, v in new_origins.items()
-                        if len(k) > len(here) and _under(k, here)})
+        _copy_children(origins, new_origins, here)
 
 
 def load_description(top: str | Path) -> Description:

@@ -201,3 +201,93 @@ def test_a_map_that_exists_in_two_files_has_the_origin_of_the_later_one(tmp_path
     assert d.overrides == ()
     with pytest.raises(KeyError):
         d.origin(("values", "zzz"))
+
+
+def test_an_unknown_header_key_is_refused_with_the_nearest(tmp_path):
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  include: [a.yaml]\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "HeaderKeyUnknown"
+    assert error["line"] == 3
+    assert error["nearest"] == "includes"
+    assert "`format` and `includes`" in str(error["message"])
+
+
+def test_an_unknown_header_key_with_nothing_close_has_no_nearest(tmp_path):
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  zzzzzz: 1\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "HeaderKeyUnknown"
+    assert "nearest" not in error
+
+
+def test_three_levels_of_includes_give_the_overrides_in_order(tmp_path):
+    inc = "header:\n  format: 1\n  includes: [{}]\nx: {}\n"
+    _write(tmp_path, "c.yaml", HEAD + "x: 1\n")
+    _write(tmp_path, "a.yaml", inc.format("c.yaml", 2))
+    _write(tmp_path, "b.yaml", HEAD + "x: 3\n")
+    top = _write(tmp_path, "top.yaml", inc.format("a.yaml, b.yaml", 4))
+    d = load_description(top)
+    assert d.data["x"] == 4
+    assert [p.name for p in d.files] == ["c.yaml", "a.yaml", "b.yaml", "top.yaml"]
+    pairs = [(Path(o.loser.file).name, Path(o.winner.file).name) for o in d.overrides]
+    assert pairs == [("c.yaml", "a.yaml"), ("a.yaml", "b.yaml"), ("b.yaml", "top.yaml")]
+
+
+def test_a_diamond_is_not_a_loop_and_has_one_override(tmp_path):
+    _write(tmp_path, "shared.yaml", HEAD + "x: 1\n")
+    _write(tmp_path, "a.yaml", "header:\n  format: 1\n  includes: [shared.yaml]\nx: 2\n")
+    _write(tmp_path, "b.yaml", "header:\n  format: 1\n  includes: [shared.yaml]\n")
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: [a.yaml, b.yaml]\n")
+    d = load_description(top)
+    assert d.data["x"] == 2
+    assert [p.name for p in d.files] == ["shared.yaml", "a.yaml", "b.yaml", "top.yaml"]
+    [o] = d.overrides
+    assert Path(o.loser.file).name == "shared.yaml"
+    assert Path(o.winner.file).name == "a.yaml"
+
+
+def test_folder_of_is_the_folder_of_the_included_file(tmp_path):
+    _write(tmp_path, "sub/base.yaml", HEAD + "table: t.csv\n")
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: [sub/base.yaml]\n"
+                 "other: 1\n")
+    d = load_description(top)
+    assert d.folder_of(("table",)) == (tmp_path / "sub").resolve()
+    assert d.folder_of(("other",)) == tmp_path.resolve()
+
+
+def test_includes_as_one_text_is_refused(tmp_path):
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: base.yaml\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "IncludesNotList"
+    assert error["line"] == 3
+
+
+def test_an_include_item_that_is_not_text_is_refused(tmp_path):
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes:\n    - 5\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "IncludeNotText"
+    assert error["line"] == 4
+
+
+def test_an_include_that_names_a_folder_is_refused(tmp_path):
+    (tmp_path / "folder").mkdir()
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: [folder]\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "IncludeNotFound"
+    assert error["line"] == 3
+
+
+def test_an_empty_include_list_is_fine(tmp_path):
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: []\nx: 1\n")
+    d = load_description(top)
+    assert d.data == {"x": 1}
+    assert [p.name for p in d.files] == ["top.yaml"]
