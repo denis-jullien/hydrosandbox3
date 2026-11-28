@@ -28,6 +28,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import numpy as np
@@ -36,7 +37,7 @@ from numpy.typing import NDArray
 from hydrosandbox.cad import AxesMap, LiftingBinding, PodBinding, SolidInfo
 from hydrosandbox.cad.binding import RULE_UPPER
 from hydrosandbox.cad.session import UNITS
-from hydrosandbox.craft.files import Description, KeyPath, Table
+from hydrosandbox.craft.files import Description, KeyPath, Reader, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import Rows, point, sections_of_table, symmetric, upper_side
 from hydrosandbox.craft.keys import default_of
@@ -56,7 +57,6 @@ from hydrosandbox.craft.steps import (
     gomboc_job,
     gomboc_key,
     kept,
-    read_source,
     run,
     step_job,
     step_key,
@@ -128,15 +128,18 @@ class FileScope:
     piece share it). Its numbers, positions and points are in the axes of the file. `others`
     answers a point of a part of another file (the top file names the parts of the pieces by
     their final names), or None. `store` and `compute` say how the costly steps are made
-    (module docstring)."""
+    (module docstring). `reader` reads the `.foil` source files: the reader of the load, so
+    that each file is read one time in a load."""
 
     def __init__(self, description: Description, tables: Mapping[str, Table], values: Values,
                  airfoils: dict[str, Airfoil],
                  others: Callable[[str], NDArray[np.float64] | None] | None = None, *,
-                 store: Store | None = None, compute: bool = True) -> None:
+                 store: Store | None = None, compute: bool = True,
+                 reader: Reader | None = None) -> None:
         self.description = description
         self.store = store
         self.compute = compute
+        self.reader = Reader() if reader is None else reader
         self.data = description.data
         self.tables = tables
         self.parts = named(self.data, "parts")
@@ -255,7 +258,7 @@ class FileScope:
                                    (*path, "at_m"))
             file = (self.description.folder_of((*path, "file")) / spec["file"]).resolve()
             with self.at((*path, "file")):
-                foil = read_source(file)
+                foil = self.reader.foil(file)
             self.sources[name] = GombocSource(name, foil, file, origin)
         return self.sources[name]
 
@@ -338,16 +341,23 @@ class FileScope:
 
     def _distance(self, name: str, made: GombocPart,
                   built: Foil | Strut) -> PartDeviation | Waiting | None:
-        """The distance of the part to its source (`hydrosandbox.craft.steps.gomboc_distance`):
-        None when no segment is measured; a `Waiting` (named as written) when the result is not
-        in the store and is not computed."""
+        """The distance of the part to its source (`hydrosandbox.craft.steps.gomboc_distance`,
+        with the `.foil` file that this load read): None when no segment is measured; a
+        `Waiting` (named as written, at the `file` key of its source) when the result is not in
+        the store and is not computed."""
         if not made.kept.any():
             return None
         job = gomboc_job(made, built)
         key = gomboc_key(job)
-        found = kept(self.store, "gomboc_distance", key, job, compute=self.compute)
+        found = kept(self.store, "gomboc_distance", key, job, compute=self.compute,
+                     foil=made.source.foil)
         if found is None:
-            return Waiting("gomboc_distance", key, name, job)
+            path: KeyPath = ("sources", made.source.name, "file")
+            origin = self.description.origin(path)
+            place = {"file": origin.file, "line": origin.line, "column": origin.column,
+                     "path": list(path)}
+            return Waiting("gomboc_distance", key, name, MappingProxyType(job),
+                           MappingProxyType(place))
         return deviation_of(found[1])
 
     def _incidence_error(self, name: str, error: LooksLikeDegrees) -> LooksLikeDegrees:

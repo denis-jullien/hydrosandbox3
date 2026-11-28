@@ -305,7 +305,7 @@ the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), pending: PendingReport | None = None, references: tuple[ReferenceSpec, ...] = ())`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), references: tuple[ReferenceSpec, ...] = ())`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`
@@ -322,7 +322,7 @@ the source.
   - `def cell(self, table: Path, row: int, column: str) -> Span`
   - `def origin_of(self, path: KeyPath, piece: str | None = None) -> ValueOrigin`
 - `class ValueOrigin(kind: Literal['typed', 'formula', 'source', 'default'], names: tuple[str, ...] = (), result: float | None = None)`
-- `class Waiting(kind: str, key: str, part: str, job: Mapping[str, Any])`
+- `class Waiting(kind: str, key: str, part: str, job: Mapping[str, Any], place: Mapping[str, Any])`
 - `def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store | None = None, costly: Literal['compute', 'kept'] = 'compute') -> Craft`
 - `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
 - `def measure(craft: Craft, store: Store) -> Craft`

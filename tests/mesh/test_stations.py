@@ -281,20 +281,24 @@ def test_a_swept_winglet_corner_is_off_a_prism_by_the_stated_limit():
 
 def test_no_module_of_the_package_holds_a_writable_array_or_container():
     # No global state: no module-level object that can change. Widened in the fix wave of 1b
-    # from arrays to dict, list, set and bytearray objects. The names of Python (`__all__`,
-    # `__builtins__`) are not state of the package.
+    # from arrays to dict, list, set and bytearray objects, and in the studio plan (task 4, fix
+    # 1) to each mutable mapping, sequence and set of `collections.abc` and the weak containers
+    # of `weakref`. The names of Python (`__all__`, `__builtins__`) are not state of the package.
     import importlib
     import pkgutil
+    import weakref
+    from collections.abc import MutableMapping, MutableSequence, MutableSet
 
     import hydrosandbox
+    containers = (dict, list, set, bytearray, MutableMapping, MutableSequence, MutableSet,
+                  weakref.WeakValueDictionary, weakref.WeakKeyDictionary, weakref.WeakSet)
     writable = []
     for info in pkgutil.walk_packages(hydrosandbox.__path__, "hydrosandbox."):
         module = importlib.import_module(info.name)
         writable += [f"{info.name}.{name}" for name, value in vars(module).items()
                      if isinstance(value, np.ndarray) and value.flags.writeable]
         writable += [f"{info.name}.{name}" for name, value in vars(module).items()
-                     if not name.startswith("__")
-                     and isinstance(value, dict | list | set | bytearray)]
+                     if not name.startswith("__") and isinstance(value, containers)]
     assert writable == []
 
 

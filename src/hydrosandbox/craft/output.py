@@ -31,7 +31,14 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, load_description
+from hydrosandbox.craft.files import (
+    Description,
+    KeyPath,
+    Origin,
+    Override,
+    Reader,
+    load_description,
+)
 from hydrosandbox.craft.keys import GOMBOC, STEP, table_kind
 from hydrosandbox.craft.place import placed
 from hydrosandbox.craft.sources import Spacing, first_rows
@@ -303,7 +310,7 @@ def first_table(top: str | Path, part: str, count: int, spacing: Spacing,
             "another file in `stations`.")])
     _text_pass(description, missing=True)
     errors: list[dict[str, Any]] = []
-    foil = source_foil(file, written, {}, errors)
+    foil = source_foil(file, written, {}, errors, Reader())
     if foil is None:
         raise InvalidCraft.from_errors(errors)
     source_path: KeyPath = ("sources", spec["from"]["source"], "file")

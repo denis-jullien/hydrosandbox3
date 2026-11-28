@@ -6,8 +6,8 @@ span (`Span`): the place of the value itself, from its first column to one after
 Lines and columns start at 1.
 
 `Reader` is the one way to read a file of a craft: it takes the text of a file from `texts` (the
-unsaved buffers of an editor) before the disk. `read_yaml` and `read_table` read one file from
-the disk.
+unsaved buffers of an editor) before the disk, and it reads each `.foil` source file of a load
+one time (`Reader.foil`). `read_yaml` and `read_table` read one file from the disk.
 
 This module reads one file only. Includes and merge are in another module. It is the one module
 that imports `ruamel.yaml`, and it imports it inside its functions.
@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from hydrosandbox.errors import InvalidCraft
+from hydrosandbox.importers.gomboc import GombocFoil, read_foil
 
 KeyPath = tuple[str | int, ...]
 """The place of a value in a file: the keys and the list indexes from the top, e.g. `("a", 2)`."""
@@ -72,18 +73,22 @@ _MERGE = "<<"
 
 
 class Reader:
-    """The one way to read a file of a craft (a YAML file or a table).
+    """The one way to read a file of a craft (a YAML file, a table, a `.foil` source file).
 
     The text of a file is the text that `texts` gives for it (an unsaved buffer of an editor),
     else the text of the file on the disk. The paths of `texts` are compared after
     `Path.resolve()`; a path that no read asks for is not used. A file read two times gives the
     same text. `files` are the files read, resolved, in the order of the first read.
+
+    One reader is one load: the text pass and the build use the same reader, so each `.foil`
+    file of the load is read and parsed one time (`foil`).
     """
 
     def __init__(self, texts: Mapping[Path, str] | None = None) -> None:
         self._texts = {Path(path).resolve(): text.removeprefix("\ufeff")
                        for path, text in (texts or {}).items()}
         self._read: dict[Path, str] = {}
+        self._foils: dict[Path, GombocFoil] = {}
 
     @property
     def files(self) -> tuple[Path, ...]:
@@ -146,6 +151,16 @@ class Reader:
         """Read a CSV table (`read_table`)."""
         file = Path(path)
         return _table(self.text(file), file)
+
+    def foil(self, path: Path) -> GombocFoil:
+        """The Gomboc `.foil` file at `path` (`hydrosandbox.importers.gomboc.read_foil`), read
+        from the disk one time for this reader: a second call for the same file (after
+        `Path.resolve()`) gives the same object. `texts` does not give a `.foil` file. A file
+        that cannot be read raises the error of `read_foil` at each call."""
+        file = path.resolve()
+        if file not in self._foils:
+            self._foils[file] = read_foil(path)
+        return self._foils[file]
 
 
 def _disk_text(path: Path) -> str:

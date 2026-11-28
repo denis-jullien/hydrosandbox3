@@ -49,7 +49,7 @@ from hydrosandbox.craft.keys import (
     table_kind,
 )
 from hydrosandbox.errors import HsError, InvalidCraft
-from hydrosandbox.importers.gomboc import GombocFoil, read_foil
+from hydrosandbox.importers.gomboc import GombocFoil
 
 __all__ = ["EDGE", "LIFTING", "NACA", "NUMBERS", "TWIST", "Deferred", "cell_entry", "cell_value",
            "core_message", "element_names", "entry", "file_errors", "formula_entry", "named",
@@ -242,7 +242,7 @@ def file_errors(description: Description, values: Values, reader: Reader, *,
         errors += check_table(table, kind)
         errors += _cell_errors(table, kind, values, points, reads_points)
         if kind == "stations_gomboc" and "element" in table.columns:
-            foil = source_foil(description, name, elements, errors)
+            foil = source_foil(description, name, elements, errors, reader)
             errors += _element_errors(table, foil) if foil is not None else []
     return tables, errors
 
@@ -461,7 +461,7 @@ def _tables(description: Description, errors: list[dict[str, Any]],
             message = (f"the {what} {part[key]!r} does not exist (looked for it in {folder}). A "
                        "path is relative to the folder of the file that names it.")
             if kind == "stations_gomboc":
-                foil = source_foil(description, name, elements, errors)
+                foil = source_foil(description, name, elements, errors, reader)
                 message += (f" {stations_command(name, foil)} writes a first table there (for a "
                             "part of a mirrored piece, give the name with _stbd or _port).")
             else:
@@ -566,9 +566,10 @@ def stations_command(part: str, foil: GombocFoil | None) -> str:
 
 
 def source_foil(description: Description, part: str, read: dict[str, GombocFoil | None],
-                errors: list[dict[str, Any]]) -> GombocFoil | None:
-    """The `.foil` file of the source of a part (`read` keeps it for each source), or None
-    when the file cannot be read: its error goes to `errors` one time."""
+                errors: list[dict[str, Any]], reader: Reader) -> GombocFoil | None:
+    """The `.foil` file of the source of a part (`read` keeps it for each source; `reader`
+    reads each file of a load one time), or None when the file cannot be read: its error goes
+    to `errors` one time."""
     source = description.data["parts"][part]["from"]["source"]
     if source not in read:
         path = ("sources", source, "file")
@@ -579,7 +580,7 @@ def source_foil(description: Description, part: str, read: dict[str, GombocFoil 
             errors.append(_source_not_found(description, path, given))
         else:
             try:
-                read[source] = read_foil(file)
+                read[source] = reader.foil(file)
             except HsError as error:
                 errors.append(entry(description, "Source", path, f"the source file {given!r} "
                                     f"cannot be read: {core_message(error)}"))
