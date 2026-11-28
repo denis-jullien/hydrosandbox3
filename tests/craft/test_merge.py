@@ -70,11 +70,36 @@ def test_null_removes_a_key(tmp_path):
     assert d.overrides[0].winner.file.endswith("top.yaml")
 
 
-def test_null_with_nothing_to_remove_leaves_no_key(tmp_path):
+def test_a_null_with_nothing_to_remove_is_an_error(tmp_path):
     top = _write(tmp_path, "top.yaml", HEAD + "values:\n  a:\n  b: 1\n")
-    d = load_description(top)
-    assert d.data["values"] == {"b": 1}
-    assert d.overrides == ()
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "NullRemovesNothing"
+    assert error["line"] == 4
+    assert error["path"] == ["values", "a"]
+    assert "write a value or delete the line" in str(error["message"]).lower()
+
+
+def test_an_empty_value_in_a_file_with_no_includes_is_refused(tmp_path):
+    top = _write(tmp_path, "top.yaml", HEAD + "frame:\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "NullRemovesNothing"
+    assert error["line"] == 3
+
+
+def test_a_null_inside_a_new_map_is_refused(tmp_path):
+    _write(tmp_path, "base.yaml", HEAD + "values: {a: 1}\n")
+    top = _write(tmp_path, "top.yaml", "header:\n  format: 1\n  includes: [base.yaml]\n"
+                 "new_map:\n  k:\n")
+    with pytest.raises(InvalidCraft) as raised:
+        load_description(top)
+    [error] = _errors(raised.value)
+    assert error["kind"] == "NullRemovesNothing"
+    assert error["line"] == 5
+    assert error["path"] == ["new_map", "k"]
 
 
 def _pair(tmp_path, base, over):

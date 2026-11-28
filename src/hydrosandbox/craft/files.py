@@ -367,7 +367,9 @@ def _merge(into: dict[str, Any], new: dict[str, Any], path: KeyPath,
         mine = new_origins[here]
         if key not in into:
             if value is None:
-                continue
+                raise _error("NullRemovesNothing", "a null removes a key of an included file. "
+                             "There is no such key here. Write a value or delete the line.",
+                             mine.file, mine.line, mine.column, here)
             origins[here] = mine
             if isinstance(value, dict):
                 into[key] = {}
@@ -404,7 +406,8 @@ def load_description(top: str | Path) -> Description:
     The files of `header.includes` come first, in the order of the list, depth first. The file
     comes after them, so it wins. Two maps merge key by key. Any other value replaces the value
     before it whole, whatever the two kinds are (a later step checks the kind of each key). A key
-    set to `null` removes the key. The header is checked (`format: 1`) and is not in `data`.
+    set to `null` removes the key of an included file; a null that
+    removes nothing is an error. The header is checked (`format: 1`) and is not in `data`.
     """
     file = Path(top).resolve()
     order: list[tuple[Path, dict[str, Any], dict[KeyPath, Origin]]] = []
