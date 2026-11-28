@@ -41,7 +41,8 @@ The solve has two stages (`TrimProblem.solve`):
 
 The seam: the engine runs through `captive` (stage 1) and through `new_state`, `copy_state` and
 `step` (the march). `settle`, `with_terms` and the context (`context_of`, `flow_state_of`,
-`problem_of`) are internal and are what `linearize` uses. A command outside the limits of its
+`problem_of`) are internal and are what `linearize` uses; `terms_of` is the path of the host terms
+of design 19.36 for the trim, `linearize` and `advance`. A command outside the limits of its
 servo is not clipped and not refused (design 19.32); it is a health line.
 
 The result is a `Trim`: the values by handle with their roles, the six rows left, the weight and
@@ -67,11 +68,12 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.definition.parts import Propeller, Servo, Shaft
 from hydrosandbox.errors import (
     IllPosedTrim,
@@ -84,7 +86,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
-from hydrosandbox.sim.appendages import appendage_loads
+from hydrosandbox.sim.appendages import AppendageLoads, appendage_loads
 from hydrosandbox.sim.propulsion import propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.units import angle_rad
@@ -203,6 +205,59 @@ def context_of(problem: TrimProblem) -> TrimContext:
     return problem._context
 
 
+class Terms(NamedTuple):
+    """The host terms of design 19.36 at one point ("Where the terms enter"). Internal.
+
+    - `appendages`: the junction and pod wrenches (`appendage_loads`); None with no viscous
+      record.
+    - `propellers`: the load of each propeller with an `OpenWater` record (`propeller_loads`), in
+      the order of the vessel; empty with no record.
+    - `lines`: the health lines of `propeller_loads`.
+    """
+
+    appendages: AppendageLoads | None
+    propellers: tuple[PropellerLoad, ...]
+    lines: tuple[str, ...]
+
+    def add_to(self, wrench: NDArray[np.float64]) -> NDArray[np.float64]:
+        """`wrench` (6,) plus the sum of the junction and pod wrenches, then plus the propeller
+        wrenches. With no term, `wrench` with the same values."""
+        out = np.asarray(wrench, dtype=np.float64)
+        if self.appendages is not None:
+            out = out + self.appendages.total
+        if self.propellers:
+            out = out + sum((load.wrench_body for load in self.propellers), np.zeros(6))
+        return out
+
+
+def _joints_of(context: TrimContext, angles: Mapping[Signal, float]) -> dict[Signal, float]:
+    """The joint angles of a point: each joint of the lattice (0 when no servo drives it), then
+    the servo `angles`."""
+    return {**dict.fromkeys(context.layout.joint_signals, 0.0), **angles}
+
+
+def terms_of(
+    context: TrimContext,
+    nu: NDArray[np.float64],
+    angles: Mapping[Signal, float],
+    speeds: Mapping[Signal, float],
+) -> Terms:
+    """The junction and pod drag (with the viscous record of the config) and the loads of the
+    propellers (with an `OpenWater` record) at the body velocities `nu`, the servo `angles` and
+    the shaft `speeds` (design 19.36, "Where the terms enter"). These terms are host functions:
+    they need no march. The one path of these terms for the trim, `linearize` and `advance`, so
+    that the three cannot differ. Internal."""
+    joints = _joints_of(context, angles)
+    appendages = None
+    if context.viscous is not None and context.appendages is not None:
+        appendages = appendage_loads(
+            context.appendages, context.frames, nu, joints, context.viscous,
+            context.density_kgm3,
+        )
+    loads, lines = propeller_loads(context.vessel, nu, joints, speeds, context.density_kgm3)
+    return Terms(appendages, loads, lines)
+
+
 def with_terms(
     problem: TrimProblem,
     wrench: NDArray[np.float64],
@@ -210,22 +265,11 @@ def with_terms(
     angles: Mapping[Signal, float],
     speeds: Mapping[Signal, float],
 ) -> NDArray[np.float64]:
-    """`wrench` (6,) plus the junction and pod drag (with the viscous record of the config) and
-    the wrench of the propellers (with an `OpenWater` record) at the body velocities `nu`, the
-    servo `angles` and the shaft `speeds` (design 19.36, "Where the terms enter"). These terms are
-    host functions: they need no march. With no record no term is added and `wrench` is given
-    back with the same values. The health lines of `propeller_loads` are not kept: those of the
-    trim point are in `Trim.health`. Internal: for `TrimProblem.residual` and `linearize`."""
-    out = np.asarray(wrench, dtype=np.float64)
-    context = problem._context
-    if context.viscous is not None and context.appendages is not None:
-        out = out + appendage_loads(
-            context.appendages, context.frames, nu, problem._joints(angles), context.viscous,
-            context.density_kgm3,
-        ).total
-    if problem._driven:
-        out = out + problem._propeller_loads(nu, angles, speeds)[0]
-    return out
+    """`wrench` (6,) plus the terms of `terms_of` at `nu`, `angles` and `speeds` (`Terms.add_to`).
+    With no record no term is added and `wrench` is given back with the same values. The health
+    lines of `propeller_loads` are not kept: those of the trim point are in `Trim.health`.
+    Internal: for `TrimProblem.residual` and `linearize`."""
+    return terms_of(problem._context, nu, angles, speeds).add_to(wrench)
 
 
 def flow_state_of(trim: Trim) -> Any:
@@ -260,7 +304,8 @@ class TrimContext:
       health lines of `Simulator.captive` with no line of the section tables. It has no
       servo-limit check: a trim does not clip a command (design 19.32).
     - `drag_lines(drag, angles)`: the lines of the section tables (`DragCheck.captive_lines`)
-      for the section drag `drag` of one step at the servo `angles`; `settle` calls it.
+      for the section drag `drag` of one step at the servo `angles`; `settle` and `advance`
+      call it.
     - `viscous`: the viscous record of the config, or None. `appendages`: the junction and pod
       items of the simulator (`sim.appendages`), None with no viscous record. `frames`: the
       frame tree of the lattice (`Layout.frames`).
@@ -550,22 +595,6 @@ class TrimProblem:
         start = min(max(start, low), high)
         return start if start > 0.0 else high
 
-    def _joints(self, angles: Mapping[Signal, float]) -> dict[Signal, float]:
-        """The joint angles of a point: each joint of the lattice (0 when no servo drives it),
-        then the servo angles."""
-        return {**dict.fromkeys(self._context.layout.joint_signals, 0.0), **angles}
-
-    def _propeller_loads(
-        self,
-        nu: NDArray[np.float64],
-        angles: Mapping[Signal, float],
-        speeds: Mapping[Signal, float],
-    ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
-        """The sum of the propeller wrenches (6,) and the health lines (`propeller_loads`)."""
-        joints = self._joints(angles)
-        loads, lines = propeller_loads(self._vessel, nu, joints, speeds, self._density)
-        return sum((load.wrench_body for load in loads), np.zeros(6)), lines
-
     def solve(
         self, pins: Mapping[Handle, float], guess: Mapping[Handle, float] | None = None
     ) -> Trim:
@@ -686,7 +715,7 @@ class TrimProblem:
         )
         health = list(lines)
         if self._driven:
-            health.extend(self._propeller_loads(nu, angles, speeds)[1])
+            health.extend(terms_of(self._context, nu, angles, speeds).lines)
         for servo in self._servos:
             low, high = servo.limits_rad
             if not low <= angles[servo.angle] <= high:

@@ -151,7 +151,20 @@ class DragCheck:
 
     The check is on the host, in fp64, for the two engines. A strip with no onset is not
     checked.
+
+    A step with no event is found first by a short test (a call of Task 10 of the plan
+    `2026-11-27-force-balance`, for the step time of `advance`; the lines do not change). The
+    range of the lift coefficient that `read_strip_drag` gives for a strip is a mean of the
+    ranges of the cells of its two tables, with weights that are not negative. So it holds the
+    range from the largest lower end to the smallest upper end of those cells. A step whose
+    strips all have a lift coefficient inside that inner range (with a margin of
+    `INNER_MARGIN`), a Reynolds number and a flap angle inside the axes, has no event, and the
+    table is not read.
     """
+
+    INNER_MARGIN = 1e-9
+    """The margin of the short test, in units of the lift coefficient: it is far above the
+    round-off of the mean of the ranges (about 1e-16)."""
 
     def __init__(self, lay: Layout, tables: StripTables) -> None:
         self._layout = lay
@@ -160,6 +173,28 @@ class DragCheck:
         for index in range(len(lay.part_names)):
             rows = np.flatnonzero(lay.strip_part == index)
             self._local[rows] = np.arange(len(rows))
+        # The two tables of a strip: the axes of a table count where its weight is not zero.
+        weight = np.stack((tables.strip_mix < 1.0, tables.strip_mix > 0.0), axis=1)
+        table = tables.strip_table
+        self._re_low = np.where(weight, tables.log_re0[table], np.inf).min(axis=1)
+        self._re_high = np.where(
+            weight, tables.log_re0[table] + tables.dlog_re[table] * (tables.n_re[table] - 1.0),
+            -np.inf).max(axis=1)
+        self._flap_low = np.where(weight, tables.flap0[table], np.inf).min(axis=1)
+        self._flap_high = np.where(
+            weight, tables.flap0[table] + tables.dflap[table] * (tables.n_flap[table] - 1.0),
+            -np.inf).max(axis=1)
+        # The inner range of the lift coefficient of each strip, over all the cells that a read
+        # can take of its two tables (a table with fewer cells repeats its last one).
+        floor = np.full(len(table), -np.inf)
+        ceiling = np.full(len(table), np.inf)
+        for strip, pair in enumerate(table):
+            for t in pair:
+                cells = (slice(0, int(tables.n_flap[t])), slice(0, int(tables.n_re[t])))
+                floor[strip] = max(floor[strip], float(tables.cl_low[t][cells].max()))
+                ceiling[strip] = min(ceiling[strip], float(tables.cl_high[t][cells].min()))
+        self._cl_floor = floor + self.INNER_MARGIN
+        self._cl_ceiling = ceiling - self.INNER_MARGIN
 
     def _events(self, drag: StripDrag, flap: NDArray[np.float64]) -> tuple[DragEvent, ...]:
         """The events of one step: `drag` of the step and the flap angles `flap` (F,) in the
@@ -168,20 +203,22 @@ class DragCheck:
         strip_flap = np.append(np.asarray(flap, dtype=np.float64), 0.0)[lay.strip_flap]
         speed = np.asarray(drag.strip_speed_ms)
         cl = np.asarray(drag.strip_cl)
-        _, low, high, log_re = read_strip_drag(tables, cl, speed, lay.strip_chord_m, strip_flap)
         moving = speed > 0.0
-        # The two tables of a strip: the axes of a table count where its weight is not zero.
-        weight = np.stack((tables.strip_mix < 1.0, tables.strip_mix > 0.0), axis=1)
-        table = tables.strip_table
-        re_low = np.where(weight, tables.log_re0[table], np.inf).min(axis=1)
-        re_high = np.where(
-            weight, tables.log_re0[table] + tables.dlog_re[table] * (tables.n_re[table] - 1.0),
-            -np.inf).max(axis=1)
-        flap_low = np.where(weight, tables.flap0[table], np.inf).min(axis=1)
-        flap_high = np.where(
-            weight, tables.flap0[table] + tables.dflap[table] * (tables.n_flap[table] - 1.0),
-            -np.inf).max(axis=1)
         has_flap = lay.strip_flap >= 0
+        re_low, re_high = self._re_low, self._re_high
+        flap_low, flap_high = self._flap_low, self._flap_high
+        # The short test (class docstring); `log_re` as `read_strip_drag` makes it.
+        log_re = np.log10(np.maximum(
+            np.abs(speed.astype(np.float64)) * lay.strip_chord_m / tables.viscosity_m2s, 1e-300
+        ))
+        inside = ~moving | (
+            (cl > self._cl_floor) & (cl < self._cl_ceiling)
+            & (log_re >= re_low) & (log_re <= re_high)
+        )
+        inside &= ~has_flap | ((strip_flap >= flap_low) & (strip_flap <= flap_high))
+        if inside.all():
+            return ()
+        _, low, high, log_re = read_strip_drag(tables, cl, speed, lay.strip_chord_m, strip_flap)
         # (kind, value, limit, outside); `value - limit` is the excess of each outside strip.
         tests = (
             ("stall", cl, np.where(cl > high, high, low), moving & ((cl > high) | (cl < low))),

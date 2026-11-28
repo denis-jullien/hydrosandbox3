@@ -29,9 +29,15 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    the weight and the buoyancy at these angles and at the attitude of the state, before the
    update (design 19.32, `sim.statics`).
 4. The first half (design 19.34, addition 4): `flow_loads`, the loads of the flow at `nu_n` and
-   the angles of the step (one step of the engine seam).
+   the angles of the step (one step of the engine seam). The terms of design 19.36 ("Where the
+   terms enter"): the section drag of the engine step (with the viscous record), and the
+   junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the servo angles and the shaft
+   speeds of the step (the one path of the trim and `linearize`). The terms are explicit: they
+   use `nu_n`, the velocities at the start of the step. With no record there is no term and the
+   step is that of design 19.34.
 5. The second half (additions 3 and 4): `body_step`, the body update (`body.body_update`) of the
-   held flow wrench with `M`, `K` and the step length.
+   held wrench (the lattice, the terms of item 4, the weight, the buoyancy and `outside`) with
+   `M`, `K` and the step length. `K` and `Ma` are of the lattice only (`measure_inertia`).
 6. `nu_{n+1} = nu_n + dt a_n`; the attitude turns by `dt` times the new rotation rate
    (`body.attitude_step`); the position moves by `dt R(q_{n+1}) v_{n+1}` in NED (the NEW
    attitude turns the new velocity, as in the test of the moving mass of `tests/sim/test_body.py`;
@@ -55,8 +61,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real
-from hydrosandbox.case.result import LoadsView, PartLoads
-from hydrosandbox.definition.parts import LiftingPart, Servo, Shaft
+from hydrosandbox.case.result import LoadsView, PartLoads, PodLoads, PropellerLoad
+from hydrosandbox.definition.parts import LiftingPart, Pod, Propeller, Servo, Shaft
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
@@ -65,11 +71,13 @@ from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
 from hydrosandbox.sim.trim import (
     ROW_ORDER,
+    Terms,
     Trim,
     TrimContext,
     context_of,
     flow_state_of,
     problem_of,
+    terms_of,
 )
 
 
@@ -123,7 +131,10 @@ class JointLoad:
     step, of the loads on what the joint carries (its frame and each frame below it), positive
     about the axis by the right-hand rule:
 
-    - `flow_nm`: the flow wrenches of the lifting parts.
+    - `flow_nm`: the flow wrenches of the lifting parts (the lattice and, with the viscous
+      record, the section drag and the junction drag of each part) and the drag wrenches of the
+      pods (design 19.36, "Where the terms enter"). The thrust of a propeller is not in it
+      (design 19.36 names the drag terms only).
     - `buoyancy_nm`: the buoyancy of the parts with a loft (`sim.statics`).
     - `weight_nm`: the weight of the point masses.
     - `inertia_nm`: minus the mass times the acceleration in fixed axes of each point mass.
@@ -145,8 +156,8 @@ SPEED_RANGE_TEXT = "outside the speed range of the mesh plan"
 
 class _Joint(NamedTuple):
     """A revolute joint for the joint load: its frame, its place and its unit axis in body axes
-    at zero joint angles, and the indices of the lifting parts, the lofts and the point masses
-    on the frames that it carries."""
+    at zero joint angles, and the indices of the lifting parts, the lofts, the point masses and
+    the pods (in `StepTable.pods`) on the frames that it carries."""
 
     frame: Frame
     place_m: NDArray[np.float64]
@@ -154,6 +165,7 @@ class _Joint(NamedTuple):
     parts: NDArray[np.int64]
     lofts: tuple[int, ...]
     masses: tuple[int, ...]
+    pods: NDArray[np.int64]
 
 
 class StepTable:
@@ -164,7 +176,13 @@ class StepTable:
     centroids at zero joint angles: `statics.point_masses`, `statics.lofts`), the frames that
     move them, the lifting parts and their strips in the order of the lattice, the revolute
     joints, and the speed range of the mesh plan (`MeshPlan.speed_range_ms`, for `speed_line`).
-    The poses of a step are plain arrays (`FrameTree.motion_arrays`)."""
+    The poses of a step are plain arrays (`FrameTree.motion_arrays`).
+
+    The terms of design 19.36: `pods` (the pods of the vessel, in its order: the order of
+    `Appendages.pods`), `propellers` (the propellers with an `OpenWater` record, in the order of
+    `propeller_loads`), `junction_parts` (the index in the lattice of the strut of each junction
+    item; empty with no viscous record) and `terms` (True with the viscous record or an
+    `OpenWater` record: a step then adds the terms)."""
 
     def __init__(self, context: TrimContext) -> None:
         vessel = context.vessel
@@ -173,6 +191,16 @@ class StepTable:
         self.vessel = vessel
         self.dt_s = context.dt_s
         self.density_kgm3 = context.density_kgm3
+        parts = [vessel.part(name) for name in vessel.part_names()]
+        self.pods: tuple[Pod, ...] = tuple(p for p in parts if isinstance(p, Pod))
+        self.propellers: tuple[Propeller, ...] = tuple(
+            p for p in parts if isinstance(p, Propeller) and p.open_water is not None
+        )
+        items = context.appendages
+        self.junction_parts = np.array(
+            [] if items is None else [item.part_index for item in items.junctions], dtype=np.int64
+        )
+        self.terms = context.viscous is not None or bool(self.propellers)
         low, high = context.mesh.plan.speed_range_ms
         self.speed_range_ms = (float(low), float(high))
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
@@ -212,6 +240,10 @@ class StepTable:
                     ),
                     tuple(i for i, load in enumerate(self.lofts) if load.frame in carried),
                     tuple(i for i, load in enumerate(self.point_masses) if load.frame in carried),
+                    np.array(
+                        [i for i, pod in enumerate(self.pods) if pod.frame in carried],
+                        dtype=np.int64,
+                    ),
                 )
             )
         self.joints = MappingProxyType({s: tuple(v) for s, v in joints.items()})
@@ -464,7 +496,10 @@ def _value_of(owner: str, values: Mapping[Handle, float], handle: Handle) -> flo
 
 
 class _StepLoads(NamedTuple):
-    """What an `Outputs` of a step keeps for its loads and its joint loads."""
+    """What an `Outputs` of a step keeps for its loads and its joint loads. `viscous` (parts, 6):
+    the section drag and the junction drag of each lifting part, `strip_drag` (S, 3) and
+    `pod_wrench` (pods, 6): None with no viscous record. `propellers`: the loads of the
+    propellers with an `OpenWater` record (empty with none)."""
 
     table: StepTable
     part_wrench: NDArray[np.float64]
@@ -474,6 +509,10 @@ class _StepLoads(NamedTuple):
     mass_places: NDArray[np.float64]
     mass_accel: NDArray[np.float64]
     loft_places: NDArray[np.float64]
+    viscous: NDArray[np.float64] | None
+    strip_drag: NDArray[np.float64] | None
+    pod_wrench: NDArray[np.float64] | None
+    propellers: tuple[PropellerLoad, ...]
 
 
 @dataclass(frozen=True, eq=False)
@@ -486,15 +525,27 @@ class Outputs:
       `flight.pitch`, `flight.speed`, each servo `angle` and `rate`, each shaft `speed`.
     - `acceleration_of(quantity)`: the acceleration `a_n` of a body velocity over the step
       (0 for a held one).
-    - `loads`: the loads of the flow step by part (`out.loads.of(part).wrench_body` (6,),
-      `.strip_force_n` (strips, 3)), N and N m about the body origin, body axes.
+    - `loads`: the loads of the step by part, N and N m about the body origin, body axes
+      (design 19.36, "Outputs"). `out.loads.of(part)` gives:
+      - for a lifting part, its `PartLoads`: `wrench_body` (6,) and `strip_force_n` (strips, 3)
+        of the lattice; `viscous_wrench_body` (6,), the section drag and the junction drag of the
+        part, and `strip_drag_n` (strips, 3), the section drag of each strip (zero with no
+        viscous record);
+      - for a pod, its `PodLoads`: `wrench_body` (6,), the pod drag (zero with no viscous
+        record);
+      - for a propeller with an `OpenWater` record, its `PropellerLoad` (`case.result`): the
+        thrust, the torque, the power, the advance ratio and `wrench_body` (6,). A propeller with
+        no record has no loads (`UnknownKeys`).
+      The wrench of the step is the sum of all these, the weight, the buoyancy and `outside`.
     - `joint_load_of(servo)`: the `JointLoad` of the revolute joint that `servo` turns.
     - `held_wrench`: the wrench that the holder gives, a read-only mapping by the rows of
       `hs.rows` (0 in a row that is not held): the held rows of
       `(M + K) a_n - f_n - K a_{n-1} + (M nu_n + b - p_n) / dt` (design 19.34, "Held degrees of
       freedom").
     - `mass_rigid`: `M` of the step; `mass_added`: `Ma` of the state (`WrenchMatrix`).
-    - `health`: the lines of the actuators, of the engine, of a speed outside the speed range
+    - `health`: the lines of the actuators, of the engine, of the section tables of the step
+      (stall, Reynolds number, flap angle: `DragCheck`) and of the propellers (`propeller_loads`)
+      (these two with the prefix `"advance: step <n>: "`), of a speed outside the speed range
       of the mesh plan (`speed_line`) and of a fault, then the lines of the simulator
       (`Result.health` has the same last lines).
     - `flow_step_s`: the wall time of the flow step (on the GPU it includes the read of the
@@ -555,27 +606,38 @@ class Outputs:
 
     @cached_property
     def loads(self) -> LoadsView:
-        """The loads of the flow step by part: `out.loads.of(part)`."""
+        """The loads of the step by part: `out.loads.of(part)` (the class docstring)."""
         step = self._made("loads")
-        # A flow step has no viscous loads yet: the section drag is on the captive and prescribed
-        # results only (design 19.36, Task 7); the viscous fields are zero.
-        return LoadsView({
-            part.name: PartLoads(
-                part, step.part_wrench[index], step.strip_force_n[strips], np.zeros(6),
-                np.zeros((len(step.strip_force_n[strips]), 3)),
+        table = step.table
+        parts: dict[str, PartLoads] = {}
+        for index, (part, strips) in enumerate(zip(table.lifting, table.strips, strict=True)):
+            if step.viscous is None or step.strip_drag is None:
+                viscous, strip_drag = np.zeros(6), np.zeros((len(strips), 3))
+            else:
+                viscous, strip_drag = step.viscous[index], step.strip_drag[strips]
+            parts[part.name] = PartLoads(
+                part, step.part_wrench[index], step.strip_force_n[strips], viscous, strip_drag
             )
-            for index, (part, strips) in enumerate(
-                zip(step.table.lifting, step.table.strips, strict=True)
-            )
-        })
+        pod_wrench = step.pod_wrench
+        pods = {
+            pod.name: PodLoads(pod, np.zeros(6) if pod_wrench is None else pod_wrench[row])
+            for row, pod in enumerate(table.pods)
+        }
+        propellers = {
+            prop.name: (prop, load)
+            for prop, load in zip(table.propellers, step.propellers, strict=True)
+        }
+        return LoadsView(parts, pods, propellers)
 
     def joint_load_of(self, servo: Servo) -> JointLoad:
         """The `JointLoad` of the revolute joint that `servo` turns (design 19.34, "The joint
         load"), at the joint angles of the step. The joint is at its place and its axis turned by
         the joints above it (`FrameTree.motion_arrays`).
 
-        - The flow: `(M_o - a x F) . e` of each lifting part on a carried frame, with `(F, M_o)`
-          its wrench about the body origin, `a` the place and `e` the unit axis of the joint.
+        - The flow: `(M_o - a x F) . e` of each lifting part and each pod on a carried frame,
+          with `(F, M_o)` its wrench about the body origin (a lifting part: the lattice wrench
+          plus the viscous wrench; a pod: its drag wrench; design 19.36), `a` the place and `e`
+          the unit axis of the joint.
         - The buoyancy: `(r - a) x (R^T (0, 0, -rho g V)) . e` of each loft on a carried frame
           (`fossen2011` Eq. 4.4, 4.5), at the attitude of the state before the step (that of the
           weight of the step).
@@ -618,6 +680,10 @@ class Outputs:
         place = rotation @ joint.place_m + position
         axis = rotation @ joint.axis
         wrench = step.part_wrench[joint.parts]
+        if step.viscous is not None:
+            wrench = wrench + step.viscous[joint.parts]
+        if step.pod_wrench is not None:
+            wrench = np.concatenate((wrench, step.pod_wrench[joint.pods]))
         flow_nm = float(((wrench[:, 3:] - np.cross(place, wrench[:, :3])) @ axis).sum())
         g = statics.G_MS2
         buoyancy_nm = sum(
@@ -660,9 +726,10 @@ def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
 
 def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     """The state at `trim`: the body at the origin of NED with roll 0, the pitch of the trim and
-    yaw 0; `nu` and the servo angles of the trim; servo rates and shaft speeds 0; a copy of the
-    settled flow state; `p = M nu`; `K` and `Ma` measured. The caller checked that the trim is
-    its own."""
+    yaw 0; `nu` and the servo angles of the trim; servo rates 0; the shaft speeds of the trim
+    (`Trim.speeds`; 0 for a shaft that the trim does not have; design 19.36: a start at 0 would
+    give a jump of the whole thrust); a copy of the settled flow state; `p = M nu`; `K` and `Ma`
+    measured. The caller checked that the trim is its own."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)
@@ -676,7 +743,7 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
             angles[part.angle] = trim.angles[part.angle]
             rates[part.rate] = 0.0
         elif isinstance(part, Shaft):
-            speeds[part.speed] = 0.0
+            speeds[part.speed] = float(trim.speeds.get(part.speed, 0.0))
     state = State(
         context=context, table=StepTable(context), made_by=trim.made_by, held=held_in_order,
         nu=np.array(trim.nu, dtype=np.float64),
@@ -952,7 +1019,28 @@ def advance(
         state._faulted = line
         return _no_step(state, (*act.health, *out_of_range, line, *lines), flow_s)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
-    wrench = part_wrench.sum(axis=0) + still
+    flow_wrench = part_wrench.sum(axis=0)
+    terms: Terms | None = None
+    viscous = strip_drag = pod_wrench = None
+    table_lines: tuple[str, ...] = ()
+    if table.terms:
+        # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
+        # junction, pod and propeller terms at `nu_n` and the angles and shaft speeds of the step.
+        if flow.drag is not None:
+            drag_wrench = np.asarray(flow.drag.part_wrench, dtype=np.float64)
+            flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
+            strip_drag = np.asarray(flow.drag.strip_drag_n, dtype=np.float64)
+            viscous = drag_wrench.copy()
+            table_lines = state._context.drag_lines(flow.drag, angles)
+        terms = terms_of(state._context, state._nu, angles, act.speeds)
+        flow_wrench = terms.add_to(flow_wrench)
+        if terms.appendages is not None and viscous is not None:
+            np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)
+            pod_wrench = terms.appendages.pod_wrench
+        table_lines = tuple(
+            f"advance: step {number}: {line}" for line in (*table_lines, *terms.lines)
+        )
+    wrench = flow_wrench + still
     step = body_step(
         mass=mass, inertia=state._k.matrix, momentum_before=state._momentum,
         relative_now=relative, nu=state._nu, accel_before=state._accel, wrench=wrench,
@@ -970,7 +1058,9 @@ def advance(
             "make a new state"
         )
         state._faulted = line
-        return _no_step(state, (*act.health, *flow.health, *out_of_range, line, *lines), flow_s)
+        return _no_step(
+            state, (*act.health, *flow.health, *table_lines, *out_of_range, line, *lines), flow_s
+        )
     nu = step.nu
     attitude = body.attitude_step(state._attitude, nu[3:], dt)
     rotation = body.rotation(attitude)
@@ -995,7 +1085,7 @@ def advance(
                                               strict=True))),
         mass_rigid=_matrix(mass),
         mass_added=state._ma,
-        health=(*act.health, *flow.health, *out_of_range, *lines),
+        health=(*act.health, *flow.health, *table_lines, *out_of_range, *lines),
         flow_step_s=flow_s,
         stepped=True,
         made_by=state._made_by,
@@ -1004,7 +1094,7 @@ def advance(
         _step=_StepLoads(
             table, part_wrench, np.asarray(flow.strip_force_n, dtype=np.float64), poses,
             statics.attitude(roll, pitch).T @ np.array([0.0, 0.0, 1.0]), places, mass_accel,
-            loft_places,
+            loft_places, viscous, strip_drag, pod_wrench, () if terms is None else terms.propellers,
         ),
     )
 

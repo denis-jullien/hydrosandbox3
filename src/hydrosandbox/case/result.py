@@ -9,13 +9,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, overload
+from typing import Any, NamedTuple, overload
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
+from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Strut
 from hydrosandbox.errors import UnknownKeys, nearest
 
 
@@ -87,13 +87,37 @@ class PodLoads:
         object.__setattr__(self, "wrench_body", _read_only(self.wrench_body, np.float64))
 
 
-class LoadsView:
-    """The loads of the parts and the pods of a result, by part."""
+class PropellerLoad(NamedTuple):
+    """The load of one propeller (`sim.propulsion.propeller_loads`, design 19.36).
+    `advance_ratio` is the `J` that the curve used (clipped to the range), or `nan` for a stopped
+    shaft. `wrench_body` (6,) is the force and the moment about the body origin; it is zero for a
+    stopped or a reversed shaft."""
 
-    def __init__(self, parts: Mapping[str, PartLoads], pods: Mapping[str, PodLoads] | None = None
-                 ) -> None:
+    propeller: str
+    thrust_n: float
+    torque_nm: float
+    power_w: float
+    advance_ratio: float
+    wrench_body: NDArray[np.float64]
+
+
+class LoadsView:
+    """The loads of the parts, the pods and the propellers of a result, by part.
+
+    `propellers`: the part and the `PropellerLoad` of each propeller with an
+    `OpenWater` record, by name, for a step of `advance` (design 19.36, "Outputs"). None for a
+    result with no propeller term (a captive or a prescribed case): a propeller is then not a
+    key."""
+
+    def __init__(
+        self,
+        parts: Mapping[str, PartLoads],
+        pods: Mapping[str, PodLoads] | None = None,
+        propellers: Mapping[str, tuple[Propeller, PropellerLoad]] | None = None,
+    ) -> None:
         self._parts = MappingProxyType(dict(parts))
         self._pods = MappingProxyType(dict(pods or {}))
+        self._propellers = None if propellers is None else MappingProxyType(dict(propellers))
 
     @overload
     def of(self, part: LiftingPart) -> PartLoads: ...
@@ -101,16 +125,25 @@ class LoadsView:
     @overload
     def of(self, part: Pod) -> PodLoads: ...
 
-    def of(self, part: LiftingPart | Pod) -> PartLoads | PodLoads:
-        """The loads of `part`, a lifting part or a pod object of the vessel of the simulator
-        (for example `vessel.parts.front_foil`). A part equal to it is the same key.
+    @overload
+    def of(self, part: Propeller) -> PropellerLoad: ...
 
-        Raise `UnknownKeys` for another key: a text, a part that is not a lifting part or a pod,
-        a part with an unknown name, or a part with the name of a known part and another
-        definition. The error gives the nearest name, the names of the lifting parts and of the
-        pods, and the site of the call."""
+    def of(self, part: LiftingPart | Pod | Propeller) -> PartLoads | PodLoads | PropellerLoad:
+        """The loads of `part`, a lifting part, a pod or (in a step of `advance`) a propeller
+        with an `OpenWater` record: a part object of the vessel of the simulator (for example
+        `vessel.parts.front_foil`). A part equal to it is the same key.
+
+        Raise `UnknownKeys` for another key: a text, a part of another kind, a propeller with no
+        `OpenWater` record, a part with an unknown name, or a part with the name of a known part
+        and another definition. The error gives the nearest name, the names of the lifting
+        parts, of the pods and of the propellers, and the site of the call."""
+        props = self._propellers
+        if props is not None and isinstance(part, Propeller):
+            held = props.get(part.name)
+            if held is not None and held[0] == part:
+                return held[1]
         pods = list(self._pods)
-        known = list(self._parts) + pods
+        known = list(self._parts) + pods + list(props or {})
         is_pod = isinstance(part, Pod)
         lifting = isinstance(part, Foil | Strut) or is_pod
         found: PartLoads | PodLoads | None = None
@@ -122,7 +155,8 @@ class LoadsView:
         name = part if isinstance(part, str) else getattr(part, "name", None)
         key = name if isinstance(name, str) else repr(part)
         hint = nearest(key, known)
-        if found is not None:
+        propeller = props is not None and isinstance(part, Propeller)
+        if found is not None or (propeller and key in (props or {})):
             reason = (
                 f"the given part is not the part {key!r} of the vessel of the simulator (same "
                 "name, other definition)"
@@ -133,11 +167,18 @@ class LoadsView:
         elif lifting:
             shown = f"; did you mean {hint}?" if hint is not None else ""
             reason = f"no loads of the part {key!r}{shown}"
+        elif propeller:
+            reason = (
+                f"no loads of the propeller {key!r}: a propeller has loads only with an "
+                "open-water record"
+            )
         else:
             reason = f"{key!r} is a {type(part).__name__}, not a lifting part or a pod"
         listed = ", ".join(self._parts)
         if pods:
             listed += f"; the pods are {', '.join(pods)}"
+        if props:
+            listed += f"; the propellers with an open-water record are {', '.join(props)}"
         raise UnknownKeys(
             f"result: loads.of: {reason}. The lifting parts of the vessel of the simulator are "
             f"{listed}; called at {site}",

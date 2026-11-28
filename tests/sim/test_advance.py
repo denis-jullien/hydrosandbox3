@@ -502,6 +502,29 @@ def test_the_joint_load_of_a_point_mass(mass_craft: Craft, mass_solved: Solved) 
     assert got[10] < 0.0
 
 
+def test_the_loads_of_a_step_with_no_record(minipoc: Craft, minipoc_solved: Solved) -> None:
+    """The MiniPOC with no viscous record and no open-water record (design 19.36, "Outputs"): the
+    viscous fields of each lifting part are zero, each pod has its `PodLoads` with zeros, and a
+    propeller has no loads."""
+    trim = minipoc_solved.trim
+    sim, vessel = minipoc.sim, minipoc.vessel
+    out = sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim))
+    for part in vessel.lifting_parts():
+        loads = out.loads.of(part)
+        assert not loads.viscous_wrench_body.any() and loads.viscous_wrench_body.shape == (6,)
+        assert not loads.strip_drag_n.any()
+        assert loads.strip_drag_n.shape == loads.strip_force_n.shape
+    parts = [vessel.part(name) for name in vessel.part_names()]
+    pods = [part for part in parts if isinstance(part, hs.Pod)]
+    assert pods
+    for pod in pods:
+        loads = out.loads.of(pod)
+        assert loads.part == pod and not loads.wrench_body.any()
+    prop = next(part for part in parts if isinstance(part, hs.Propeller))
+    with pytest.raises(hs.UnknownKeys, match="propeller 'prop_port'.*open-water record"):
+        out.loads.of(prop)
+
+
 # 5. Wrong inputs make no step (Review Focus 1)
 
 

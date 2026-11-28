@@ -170,15 +170,21 @@ def appendages(vessel: Vessel, mesh: Mesh, lay: Layout) -> Appendages:
     return Appendages(tuple(junctions), tuple(pods), tuple(notes))
 
 
-def _moved(frames: FrameTree, frame: Frame, angles: dict[Signal, float], point: _Array) -> _Array:
+def _moved(
+    frames: FrameTree, frame: Frame, angles: dict[Signal, float], point: _Array,
+    motions: dict[Frame, tuple[_Array, _Array]],
+) -> _Array:
+    """`point` moved by the motion of `frame` at `angles`. `motions` keeps the motion of each
+    frame for one call of `appendage_loads` (the items of one frame share it)."""
     if frame == BODY:
         return point
-    rotation, position = frames.motion_arrays(frame, angles)
+    if frame not in motions:
+        motions[frame] = frames.motion_arrays(frame, angles)
+    rotation, position = motions[frame]
     return rotation @ point + position
 
 
-def _wrench(point: _Array, nu: _Array, drag: float, speed: float) -> _Array:
-    onset = onset_of_body(nu, point)
+def _wrench(point: _Array, onset: _Array, drag: float, speed: float) -> _Array:
     force = drag * onset / speed
     return np.concatenate((force, np.cross(point, force)))
 
@@ -198,23 +204,26 @@ def appendage_loads(
     """
     nu = np.asarray(nu, dtype=np.float64)
     line = friction_tripped if viscous.transition == "tripped" else friction_free
+    motions: dict[Frame, tuple[_Array, _Array]] = {}
     junction = np.zeros((len(items.junctions), 6))
     for row, item in enumerate(items.junctions):
-        point = _moved(frames, item.frame, angles, item.point_m)
-        speed = float(np.linalg.norm(onset_of_body(nu, point)))
+        point = _moved(frames, item.frame, angles, item.point_m, motions)
+        onset = onset_of_body(nu, point)
+        speed = float(np.linalg.norm(onset))
         if speed == 0.0:
             continue
         drag = 0.5 * density_kgm3 * speed**2 * item.thickness_m**2 * item.coefficient
-        junction[row] = _wrench(point, nu, drag, speed)
+        junction[row] = _wrench(point, onset, drag, speed)
     pod = np.zeros((len(items.pods), 6))
     for row, item in enumerate(items.pods):
-        point = _moved(frames, item.frame, angles, item.point_m)
-        speed = float(np.linalg.norm(onset_of_body(nu, point)))
+        point = _moved(frames, item.frame, angles, item.point_m, motions)
+        onset = onset_of_body(nu, point)
+        speed = float(np.linalg.norm(onset))
         if speed == 0.0:
             continue
         slender = item.diameter_m / item.length_m
         re = speed * item.length_m / viscous.viscosity_m2s
         factor = 1.0 + 1.5 * slender**1.5 + 7.0 * slender**3
         drag = 0.5 * density_kgm3 * speed**2 * item.wetted_m2 * line(re) * factor
-        pod[row] = _wrench(point, nu, drag, speed)
+        pod[row] = _wrench(point, onset, drag, speed)
     return AppendageLoads(junction, pod, junction.sum(axis=0) + pod.sum(axis=0))

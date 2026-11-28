@@ -24,29 +24,16 @@ Body axes: a thrust has `force_x > 0` for a propeller with the axis `(1, 0, 0)`.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import BODY, Signal
 
 _Array = NDArray[np.float64]
-
-
-class PropellerLoad(NamedTuple):
-    """The load of one propeller. `advance_ratio` is the `J` that the curve used (clipped to the
-    range), or `nan` for a stopped shaft. `wrench_body` (6,) is the force and the moment about
-    the body origin; it is zero for a stopped or a reversed shaft."""
-
-    propeller: str
-    thrust_n: float
-    torque_nm: float
-    power_w: float
-    advance_ratio: float
-    wrench_body: _Array
 
 
 def _cubic(coefficients: tuple[float, float, float, float], j: float) -> float:

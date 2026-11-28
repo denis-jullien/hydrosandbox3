@@ -961,8 +961,12 @@ it has no source. A servo is of the first order: its angle goes toward the comma
 answer of a lag to a held command over one step. A point mass on a turning joint gives a reaction to
 the body, because the body and the mass are one system (`uicker2017` section 12.14); a craft that
 has no point mass has no such term. You can hold some of the six body velocities (`held=`); the
-force that the holder gives is in `out.held_wrench`. The thrust is a stand-in: `sim.thrust_of(trim)`
-gives the thrust that the trim needed, along +x, with no moment.
+force that the holder gives is in `out.held_wrench`. For a vessel with no open-water record the
+thrust is a stand-in: `sim.thrust_of(trim)` gives the thrust that the trim needed, along +x, with no
+moment. With an open-water record the propellers give the thrust at the shaft speeds of the step,
+and `sim.thrust_of(trim)` gives no force; with the viscous record of the config each step also has
+the section drag, the junction drag and the pod drag (design 19.36). A state starts at the shaft
+speeds of the trim.
 
 ```python
 import hydrosandbox as hs
@@ -1021,7 +1025,8 @@ print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
 - **The step.** `sim.advance(state, command, outside=None)` makes one flow step and one body
   update and writes `state`. `outside` is a mapping by `hs.rows` (N and N m, body axes, about the
   body origin). It gives `hs.Outputs`: `out[handle]`, `out.time_s`,
-  `out.acceleration_of(velocity)`, `out.loads.of(part)`, `out.joint_load_of(servo)` (a
+  `out.acceleration_of(velocity)`, `out.loads.of(part)` (a lifting part, a pod, or a propeller
+  with an open-water record: its thrust, torque, power and advance ratio), `out.joint_load_of(servo)` (a
   `hs.JointLoad` with `flow_nm`, `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`),
   `out.held_wrench`, `out.mass_rigid`, `out.mass_added`, `out.health`, `out.flow_step_s`,
   `out.stepped` (True when the call made a step) and `out.made_by` (the identities of the
@@ -1116,7 +1121,8 @@ The limits of 19.34:
 
 - Unbounded water. A free craft is not stable in roll here (1.46 1/s on the boat; 0.67 1/s on
   the MiniPOC): a flight needs a roll loop or held lateral velocities. The height has no effect.
-- The thrust is a stand-in with no moment, and there is no viscous drag (stage 3).
+- With no record, the thrust is a stand-in with no moment, and there is no viscous drag (design
+  19.36 adds them with its records).
 - The matrices `K` and `Ma` are those of the start state. A large change of the speed, a foil
   that leaves the water or a change of depth make them old; measure them again with
   `sim.measure_inertia`.

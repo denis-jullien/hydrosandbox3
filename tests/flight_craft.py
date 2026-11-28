@@ -65,6 +65,38 @@ def mass_in_body(rake_rad: float) -> hs.Vessel[MassOnJointParts]:
     return hs.Vessel(vessel.name, parts, frames=vessel.frames)
 
 
+class PodOnJointParts(NamedTuple):
+    """The parts of the reference boat and the pod `pod`."""
+
+    body: hs.RigidBody
+    front_foil: hs.Foil
+    front_strut: hs.Strut
+    elevator: hs.Foil
+    rudder: hs.Strut
+    flap_port: hs.Servo
+    flap_stbd: hs.Servo
+    rake: hs.Servo
+    yaw: hs.Servo
+    motor: hs.Shaft
+    prop: hs.Propeller
+    pod: hs.Pod
+
+
+def pod_on_joint() -> hs.Vessel[PodOnJointParts]:
+    """The reference boat with a pod of 0.2 m (diameter 0.03 m) on the frame `aft_yaw`, beside
+    the rudder at y 0.12 m and z 0.40 m: the rake and the yaw joints carry it (the joint load of
+    the pod drag, design 19.36). No saved craft has a pod on a joint."""
+    vessel = hs.reference_boat()
+    aft_yaw = next(frame for frame in vessel.frames.frames() if frame.name == "aft_yaw")
+    pod = hs.Pod(
+        "pod",
+        nose_m=(-0.80, 0.12, 0.40),
+        stations=((0.0, 0.0), (0.04, 0.015), (0.16, 0.015), (0.2, 0.0)),
+        frame=aft_yaw,
+    )
+    return hs.Vessel(vessel.name, PodOnJointParts(*vessel.parts, pod), frames=vessel.frames)
+
+
 def light_boat(factor: float = 10.0) -> hs.Vessel[ReferenceParts]:
     """The reference boat with the mass and the inertia of its rigid body divided by `factor`,
     with the same centre of gravity (the light boat of design 19.34: 7 kg for 10)."""

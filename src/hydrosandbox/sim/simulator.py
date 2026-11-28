@@ -619,11 +619,11 @@ class Simulator:
     def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State:
         """The `State` of a flight that starts at `trim` (design 19.34): the body at the origin of
         NED, roll 0, the pitch of the trim, yaw 0; `nu` and the servo angles of the trim; the
-        shaft speeds 0; a copy of the settled flow state of the trim; `K` and `Ma` measured (24
-        flow steps). `held` gives body velocities to hold (`flight.surge` ... `flight.yaw_rate`;
-        the order does not matter and a quantity given two times is taken one time); any other
-        handle gives `UnknownKeys`. A trim of another simulator is refused (`InvalidDefinition`,
-        naming the two identities)."""
+        shaft speeds of the trim (`Trim.speeds`, design 19.36); a copy of the settled flow state
+        of the trim; `K` and `Ma` measured (24 flow steps). `held` gives body velocities to hold
+        (`flight.surge` ... `flight.yaw_rate`; the order does not matter and a quantity given two
+        times is taken one time); any other handle gives `UnknownKeys`. A trim of another
+        simulator is refused (`InvalidDefinition`, naming the two identities)."""
         from hydrosandbox.sim.advance import make_state
 
         self._check_own("state", "trim", trim.made_by)
@@ -644,7 +644,10 @@ class Simulator:
         """One step of the flight of `state` with `command` held over the step and the wrench
         `outside` (a mapping by the rows of `hs.rows`, N and N m about the body origin in body
         axes; None: no wrench), design 19.34 "One step" (`hydrosandbox.sim.advance`). It writes
-        `state` and gives `Outputs`.
+        `state` and gives `Outputs`. With the viscous record of the config the wrench of the step
+        has the section drag, the junction drag and the pod drag; with an `OpenWater` record it
+        has the thrust of the propellers at the shaft speeds of the step (design 19.36, "Where
+        the terms enter"); `Outputs.loads` and `Outputs.health` give them.
 
         Refused before anything is written: a `state` or a `command` of another type or of
         another simulator, or with no simulator identity (`InvalidDefinition`); a command with

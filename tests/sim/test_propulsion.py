@@ -8,9 +8,10 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.project.document import from_document, identity, to_document
-from hydrosandbox.sim.propulsion import PropellerLoad, propeller_loads
+from hydrosandbox.sim.propulsion import propeller_loads
 
 RHO = 1025.0
 KT = (0.503559, -0.42431, 0.125257, -0.039024)

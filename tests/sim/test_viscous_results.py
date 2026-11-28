@@ -188,6 +188,39 @@ def test_a_march_gives_one_line_for_a_run_of_steps():
     assert lines[2].startswith("step 5: front_foil")
 
 
+def test_the_short_test_of_the_drag_check_gives_the_same_events():
+    """The short test of `DragCheck` (a step with no event does not read the tables) gives the
+    events of the full check: 600 steps of random lift coefficients, speeds and flap angles:
+    near the trim, across the limits of the tables, and near the trim with three strips within
+    0.01 of an end of their inner range of the lift coefficient."""
+    _, _, _, sim = boat()
+    lay = sim.layout
+    check = DragCheck(lay, sim._strip_tables)
+    full = DragCheck(lay, sim._strip_tables)
+    full._cl_floor = np.full(len(lay.strip_part), np.inf)  # the short test never passes
+    n, flaps = len(lay.strip_part), len(lay.flap_signals)
+    rng = np.random.default_rng(10)
+    short = with_events = 0
+    ends = np.stack((check._cl_floor, check._cl_ceiling))
+    for k in range(600):
+        wide = k % 3 == 1
+        cl = rng.uniform(-0.6, 2.0, n) if wide else rng.uniform(0.0, 0.6, n)
+        speed = rng.uniform(0.0, 14.0, n) if wide else rng.uniform(5.5, 6.5, n)
+        if wide:
+            speed[rng.random(n) < 0.1] = 0.0
+        if k % 3 == 2:
+            near = rng.choice(n, 3, replace=False)
+            cl[near] = ends[rng.integers(0, 2, 3), near] + rng.uniform(-0.01, 0.01, 3)
+        flap = rng.uniform(-0.4, 0.4, flaps) if wide else rng.uniform(-0.1, 0.1, flaps)
+        drag = StripDrag(np.zeros((n, 3)), np.zeros((len(lay.part_names), 6)), cl, speed)
+        events = check._events(drag, flap)
+        assert events == full._events(drag, flap), k
+        short += not events
+        with_events += bool(events)
+    print(f"steps with no event {short}, with events {with_events}")
+    assert short >= 300 and with_events >= 150
+
+
 @pytest.fixture(scope="module")
 def minipoc():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
