@@ -185,15 +185,22 @@ def _marks(block: Block) -> list[pytest.MarkDecorator]:
     return [pytest.mark.cad_slow] if match is not None and match[3] else []
 
 
+def _tree(folder: Path) -> list[tuple[str, int]]:
+    """Each path under `folder` with its time of change, in order."""
+    return sorted((str(p.relative_to(folder)), p.stat().st_mtime_ns) for p in folder.rglob("*"))
+
+
 @pytest.mark.parametrize("block", [pytest.param(b, id=_id(b), marks=_marks(b)) for b in RUNS])
 def test_each_command_runs_with_the_exit_code_and_the_output_of_the_guide(block, tmp_path):
+    match = RUN.match(block.caption)
+    assert match is not None
+    before = _tree(ROOT / match[1])
     copy = _check_run(block, tmp_path)
     after = GUIDE_BLOCKS.index(block) + 1
     written = WRITTEN.match(GUIDE_BLOCKS[after].caption) if after < len(GUIDE_BLOCKS) else None
     if written:
         assert (copy / written[1]).read_text() == GUIDE_BLOCKS[after].text
-    folder = ROOT / copy.relative_to(tmp_path)
-    assert not (folder / "build").exists()  # the commands wrote in the copy only
+    assert _tree(ROOT / match[1]) == before  # the commands wrote in the copy only
 
 
 def test_the_key_reference_of_the_guide_is_current():

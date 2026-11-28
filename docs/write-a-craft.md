@@ -226,10 +226,11 @@ parts:
       front_flap_stbd: {servo: front_flap_stbd, hinge_x_over_c: 0.75, eta: [0.5, 1.0]}
 ```
 
-**Flaps.** A flap has a servo, a hinge (a fraction of the chord) and `eta`: the part of the span
-that it covers, from 0 (the first station) to 1 (the last station). The default is `[0, 1]`. On a
-symmetric foil, `eta` goes over the whole span, from port to starboard: `[0.0, 0.5]` is the port
-half. A positive flap angle turns the trailing edge toward the lower side.
+**Flaps.** A flap has a servo, a hinge (a fraction of the chord) and `eta`. `eta` is the part
+of the part that the flap covers: a fraction of the length along the leading edges, from 0 (the
+first station) to 1 (the last station). The default is `[0, 1]`. On a symmetric foil, `eta` goes
+over the whole foil, from port to starboard: `[0.0, 0.5]` is the port half. A positive flap angle
+turns the trailing edge toward the lower side.
 
 The reference boat (`vessels/reference/reference.yaml`) is another full example of typed
 stations: the reference T-foil craft of the tests, with the numbers of `hs.reference_boat()`.
@@ -251,9 +252,10 @@ of the joint gives the angle. A frame with no `joint` is fixed. Each frame has a
 default is `body`). A part names its frame with `frame` (the default is `body`).
 
 **Parts are in body axes at zero joint angles.** You write each part where it is when all joint
-angles are 0, in the axes of its file (the body axes in the top file; the axes of the piece,
-parallel to the body axes, in a piece). The frame moves the part; it does not place it. When you move the origin of a
-frame, its parts do not move: only the pivot moves.
+angles are 0. You write it in the axes of its file. In the top file, these are the body axes. In
+a piece, these are the axes of the piece, which are parallel to the body axes. The frame moves the
+part; it does not place it. When you move the origin of a frame, its parts do not move: only the
+pivot moves.
 
 **The `at_m` of a frame** is its origin, the pivot of its joint. It has three forms:
 
@@ -266,7 +268,8 @@ The points of a lifting part (a foil or a strut) are `<part>.first`, `<part>.las
 `<part>.at(eta)`, then `.le` (the leading edge), `.te` (the trailing edge) or `.qc` (the
 quarter-chord point). `first` is the first row of the table, `last` the last row, and `at(0.5)`
 the place at half the length along the leading edges. A formula reads one coordinate with `.x`,
-`.y` or `.z`.
+`.y` or `.z`. `first`, `last`, `at()` and the `eta` of a flap name the rows as written. On the
+port copy of a mirrored piece (section 6), they name the mirror-image place.
 
 The aft unit of the catamaran has a yaw joint and a rake joint:
 
@@ -276,7 +279,7 @@ Part of `tests/craft/data/guide/aft.yaml`:
 frames:
   yaw:                                # the yaw servo turns the unit about +z
     at_m: rudder.first.qc             # a point: the quarter chord of the top of the rudder
-    joint: {axis: [0, 0, 1], servo: yaw, mirror_command: same}   # both rudders turn one way
+    joint: {axis: [0, 0, 1], servo: yaw, mirror_command: antisymmetric}  # both rudders turn one way
   rake:                               # the rake servo turns the unit about +y
     parent: yaw
     at_m: [0.0, 0.0, 0.05]            # three numbers: from the yaw pivot, 5 cm down
@@ -384,13 +387,19 @@ names of the piece stay as they are. With `mirror: true`, the loader makes the p
   stations of each part go in the reverse order, so that the upper side is the mirror image too.
 - The top file names a thing of a piece by its final name: `rudder_stbd.last.le.z`.
 
-**The joints of the port copy.** A joint of the port copy has the mirror-image axis. There are
-two rules:
+**The joints of the port copy.** The key `mirror_command` of a joint sets the axis of the port
+joint. The starboard axis is `(ax, ay, az)`. In both cases the hinge line of the port joint is
+the mirror image of the starboard one; only its direction differs.
 
-- With no `mirror_command`, equal commands give mirror-image motions. Two rake servos with the
-  same command both lift the nose of their elevator.
-- With `mirror_command: same`, equal commands give the same rotation in body axes. Two rudders
-  with the same yaw command both turn the craft the same way.
+- `symmetric` (the default; you can write it): the port axis is `(-ax, ay, -az)`. Equal commands
+  give mirror-image motions. Two rake joints (axis y) both lift the nose. Two rudders (axis z)
+  turn in opposite directions: both toe in, or both toe out.
+- `antisymmetric`: the port axis is `(ax, -ay, az)`. Equal commands give the opposite of the
+  mirror image. Two rudders (axis z) both turn the craft the same way. Do not use it for a rake
+  or an elevator joint (axis y): the two elevators would pitch in opposite directions.
+
+In the aft unit, the rake joint has no `mirror_command` (symmetric), and the yaw joint has
+`mirror_command: antisymmetric`.
 
 A flap keeps its sign on the two copies: a positive angle turns the trailing edge toward the
 lower side.
@@ -423,13 +432,38 @@ sources:
 Here the source is the aft file of the MiniPOC in the repository. In your craft, put the file in
 `sources/` and write `file: sources/aft.foil`.
 
-- The loader turns the axes of the `.foil` format to body axes (Gomboc `y` is to port and `z` is
-  up). You do not give the axes.
-- `at_m` of the source is the place of the origin of the `.foil` file in the axes of the file
-  that declares the source. The default is the origin. Here the origin of the `.foil` file is the
-  origin of the piece, and `use.aft.at_m` places the piece. From Gomboc positions in the root
-  frame of Gomboc (z up): x is the Gomboc x less your reference x, and z is your datum less the
-  Gomboc z.
+- The loader turns the content of the `.foil` file to body axes: in the file, `y` is to port and
+  `z` is up. You do not give the axes.
+- `at_m` of the source is the place of the origin of the `.foil` file, in the axes of the file
+  that declares the source. It moves the whole `.foil` file. The default is the origin. Here the
+  origin of the `.foil` file is the origin of the piece, and `use.aft.at_m` places the piece.
+
+**Place a `.foil` file from Gomboc positions.** The positions file of a Gomboc project gives the
+origin of each foil file in the root frame of Gomboc (x forward, z up). Make two values: your
+reference x (`x_ref_lcb_m`) and your datum z (`z_datum_m`), the Gomboc x and z of the body origin.
+The MiniPOC elevator in the files places its file so:
+
+Part of `tests/craft/data/minipoc_elevator/elevator.yaml`:
+
+```yaml
+values:
+  x_ref_lcb_m: 0.85                 # positions.json xRefLCB: body x = Gomboc x - xRefLCB
+  z_datum_m: 0.135                  # body z = 0.135 - Gomboc z (define.py GOMBOC_Z_DATUM_M)
+
+sources:
+  aft:                              # the origin of the file: XRud, YRud, ZRud of positions.json
+    file: ../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil
+    at_m: [0.084641 - x_ref_lcb_m, 0.381541, z_datum_m - 0.066301]
+```
+
+- x: the Gomboc x less your reference x (`XRud - xRefLCB`). Gomboc x is forward, as body x.
+- y: `at_m` is in body axes, so its y is to starboard. The loader turns only the content of the
+  file, not `at_m`. The MiniPOC positions give `YRud`, the distance of the aft unit from the
+  centre plane, and the starboard unit is at `+YRud`. The front foil of the MiniPOC
+  (`tests/craft/data/minipoc_front_foil/front_foil.yaml`) has a y that puts the inboard edge of
+  `WingIBStbd` on the centre plane. Check the result with a point (`elevator_stbd.first.le`) or
+  with `hs describe`.
+- z: your datum less the Gomboc z (`z_datum_m - ZRud`). Gomboc z is up and body z is down.
 
 **The part.** It names the source with `from` and a table with `stations`. The table can use
 the elements of the file that you choose: the rudder uses `AftStrut`, the elevator uses
@@ -453,10 +487,12 @@ parts:
 ```
 
 **The first table.** `hs stations` writes the first table of a part. Give the final name of the
-part, the number of stations on each element (`--count`) and the spacing: `uniform`, `cosine` (closer at the
-two ends) or `shape` (closer where the chord or the path bends more). A file with more than one
-element needs `--elements`, in the order of the span. With no `--elements`, the error gives the
-names of the elements. `hs stations` never replaces a file.
+part, the number of stations on each element (`--count`) and the spacing. The spacing is
+`uniform`, `cosine` (closer at the two ends) or `shape` (closer where the chord or the path bends
+more). A file with more than one element needs `--elements`, in the order of the span. For a
+foil, that is from port to starboard: the other order gives the upper side down, and the loader
+refuses it and tells you to reverse the rows. With no `--elements`, the error gives the names of
+the elements. `hs stations` never replaces a file.
 
 Run in a copy of `tests/craft/data/guide/`, without `rudder.stations.csv`:
 
@@ -506,8 +542,11 @@ place on the element:
   of the file that holds the part. A coordinate that the path has at two places is an error.
 
 The rows go in the order of the span, and they set the upper side as in section 4. A part can use
-more than one element. Where two elements meet, write the station one time. The elevator of the
-catamaran goes from the port tip to the starboard tip on two elements, placed by `at_y_m`:
+more than one element. Where two elements meet, write the station one time.
+
+The first table is a start: edit it as you need. For the elevator of the catamaran, the table of
+`hs stations` was replaced by hand with 21 rows placed by `at_y_m`. They go from the port tip to
+the starboard tip on two elements, closer at the tips and at the joint:
 
 File `tests/craft/data/guide/elevator.stations.csv`:
 
@@ -570,9 +609,12 @@ parts:
 **The distance to the source.** The part is the straight loft through its stations, not the
 spline of Gomboc. The loader measures the distance from the loft to the surface of the source,
 between the stations. A row with a replaced cell is your choice, not an error of the import: the
-segments next to it are not in the distance, and the import report lists the row. The gate
-`source_position` of `hs check` fails when the distance is more than 1 % of the mean chord. Then
-add stations where the chord or the path bends.
+segments next to it are not in the distance, and the import report lists the row.
+
+The gate `source_position` runs only with a `mesh` key (section 10). Its value is the distance
+divided by the mean chord, and it fails above 0.01 (1 % of the mean chord). The message of the
+gate speaks of the position, the axes and the unit of the import. In a craft of files, the usual
+cause is too few stations: add stations where the chord or the path bends.
 
 Read the distance in three places: the `source_position` rows of `hs check`, the import report of
 `hs describe`, and `build/<name>/import_report.json` after `hs build`.
@@ -645,9 +687,10 @@ solid  box min (m)                   box max (m)                   extent (m)   
 ```
 
 Solid 0 is the front wing: its extent in y is 0.634 m. Copy its row into the part: the corners
-of the box, the volume and the number of faces. The loader takes the one solid of the file with
-this box and this volume (within 1e-3 of the largest extent and of the volume) and this number of
-faces. The four digits of the table are enough; `hs cad solids ... --json` gives all digits.
+of the box, the volume and the number of faces. The loader finds the one solid of the file that
+has this row. The corners must agree within 1e-3 of the largest extent. The volume must agree
+within 1e-3 of the volume. The number of faces must be equal. So the four digits of the table are
+enough. `hs cad solids ... --json` gives all digits.
 
 Part of `tests/craft/data/kitefoil_wing/wing.yaml`:
 
@@ -937,7 +980,7 @@ is checked on the merged craft: one file can leave a key to another file.
 | `frames.<name>.joint` | map |  |  | The joint: it turns the frame about an axis. |
 | `frames.<name>.joint.axis` | `[x, y, z]` | yes |  | The axis of the joint. |
 | `frames.<name>.joint.servo` | name of a servo | yes |  | The servo that turns it. |
-| `frames.<name>.joint.mirror_command` | one of `same` |  |  | `same`: in the reflected copy of a piece, equal commands give the same rotation in body axes. Absent: a mirror-image motion. |
+| `frames.<name>.joint.mirror_command` | one of `symmetric`, `antisymmetric` |  |  | A joint of a mirrored piece: the axis of its port copy. `symmetric` (the default): (-ax, ay, -az), equal commands give mirror-image motions (two rake joints both lift the nose; two rudders turn in opposite directions). `antisymmetric`: (ax, -ay, az), equal commands give the opposite of the mirror image (two rudders both turn the craft the same way; not for a rake or an elevator joint: the two would pitch in opposite directions). |
 | `parts` | map of named entries |  |  | The parts of the craft. |
 | `parts.<name>.kind` | one of `foil`, `strut`, `pod`, `propeller`, `point_mass`, `radar` | yes |  | The kind of the part. |
 | `parts.<name>.frame` | name of a frame |  |  | The frame that moves the part. The default is body. |
