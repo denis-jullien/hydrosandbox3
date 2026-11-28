@@ -474,7 +474,7 @@ def test_mirror_command_in_the_top_file_is_refused(tmp_path):
     with pytest.raises(InvalidCraft, match="mirrored piece") as error:
         hs.craft.load(tmp_path / "top.yaml")
     (entry,) = _errors(error)
-    assert entry["kind"] == "UnknownKey"
+    assert entry["kind"] == "TopFileKey"
     assert entry["path"] == ["frames", "yaw", "joint", "mirror_command"]
     assert entry["line"] == 12
 
@@ -630,3 +630,115 @@ def test_a_variant_can_swap_the_file_of_a_piece(tmp_path):
     assert parts.rudder_port.declared_at == f"{short}:{_line(short, 'rudder:')}"
     (override,) = craft.overrides
     assert override.path == ("use", "aft", "file")
+
+
+# Fix 1 of the review
+
+
+TAB = (HEAD + "frames:\n  hinge:\n    at_m: [0.0, 0.0, 0.0]\n"
+       "parts:\n  weight: {kind: point_mass, mass_kg: 1, position_m: [0.0, 0.0, 0.1]}\n")
+
+
+def _with_tab(tmp_path: Path, frame: str) -> Path:
+    """The twin craft with a mirrored piece `tab` placed on `frame`. `tab` comes before `aft` in
+    `use`: the order of `use` does not matter."""
+    shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
+    (tmp_path / "tab.yaml").write_text(TAB)
+    top = tmp_path / "twin.yaml"
+    top.write_text(top.read_text().replace("use:\n", (
+        f"use:\n  tab:\n    file: tab.yaml\n    at_m: [-0.9, 0.7, 0.2]\n    frame: {frame}\n"
+        "    mirror: true\n")))
+    return top
+
+
+def test_a_mirrored_piece_on_a_stbd_frame_puts_its_port_copy_on_the_twin(tmp_path):
+    vessel = hs.craft.load(_with_tab(tmp_path, "rake_stbd")).vessel
+    parts, frames = vessel.parts, vessel.frames
+    assert frames.parent(hs.Frame("hinge_stbd")) == hs.Frame("rake_stbd")
+    assert frames.parent(hs.Frame("hinge_port")) == hs.Frame("rake_port")
+    assert parts.weight_stbd.frame == hs.Frame("rake_stbd")
+    assert parts.weight_port.frame == hs.Frame("rake_port")
+    assert np.allclose(_origin(frames, "hinge_port"), _origin(frames, "hinge_stbd") @ MIRROR,
+                       rtol=0, atol=1e-15)
+    # A rake of each side moves only the copy of that side, and the two motions are mirror
+    # images (the rake joints give mirror-image motions).
+    stbd, port = np.array(parts.weight_stbd.position_m), np.array(parts.weight_port.position_m)
+    rake_stbd, rake_port = parts.rake_stbd.angle, parts.rake_port.angle
+    moved_stbd = frames.motion(hs.Frame("rake_stbd"), {rake_stbd: 0.01, rake_port: 0.0})
+    still_port = frames.motion(hs.Frame("rake_port"), {rake_stbd: 0.01, rake_port: 0.0})
+    moved_port = frames.motion(hs.Frame("rake_port"), {rake_stbd: 0.0, rake_port: 0.01})
+    assert not np.allclose(moved_stbd.apply(stbd), stbd)
+    assert np.array_equal(still_port.apply(port), port)
+    assert np.allclose(moved_port.apply(port) - port, (moved_stbd.apply(stbd) - stbd) @ MIRROR,
+                       rtol=0, atol=1e-15)
+
+
+def test_a_mirrored_piece_cannot_name_a_port_frame(tmp_path):
+    with pytest.raises(InvalidCraft, match="frame: rake_stbd") as error:
+        hs.craft.load(_with_tab(tmp_path, "rake_port"))
+    (entry,) = _errors(error)
+    assert (entry["kind"], entry["path"]) == ("MirrorFrame", ["use", "tab", "frame"])
+
+
+def test_a_centre_frame_carries_both_copies(tmp_path):
+    top = _with_tab(tmp_path, "mount")
+    top.write_text(top.read_text().replace("use:\n", "frames:\n  mount:\n    at_m: [-0.5, 0, 0]\n"
+                                           "\nuse:\n"))
+    vessel = hs.craft.load(top).vessel
+    assert vessel.parts.weight_stbd.frame == vessel.parts.weight_port.frame == hs.Frame("mount")
+    assert vessel.frames.parent(hs.Frame("hinge_port")) == hs.Frame("mount")
+
+
+def test_a_piece_with_no_mirror_on_a_stbd_frame_has_one_copy_there(tmp_path):
+    top = _with_tab(tmp_path, "rake_stbd")
+    top.write_text(top.read_text().replace("    frame: rake_stbd\n    mirror: true\n",
+                                           "    frame: rake_stbd\n"))
+    parts = hs.craft.load(top).vessel.parts
+    assert parts.weight.frame == hs.Frame("rake_stbd")
+
+
+def test_a_top_point_of_a_part_of_a_piece_that_has_no_points(tmp_path):
+    top = (HEAD + BODY + "parts:\n  lamp:\n    kind: radar\n    position_m: prop_stbd.first.le\n"
+           "use:\n  aft:\n    file: aft.yaml\n    at_m: [-1.0, 0.5, 0.1]\n    mirror: true\n")
+    _write(tmp_path, top_yaml=top, aft_yaml=PIECE_PARTS, rudder_csv=STRUT_ROWS)
+    with pytest.raises(InvalidCraft, match="prop_stbd") as error:
+        hs.craft.load(tmp_path / "top.yaml")
+    (entry,) = _errors(error)
+    assert "'prop'" not in str(entry["message"])
+    assert entry["path"] == ["parts", "lamp", "position_m"]
+
+
+def test_a_pod_of_a_mirrored_piece_that_crosses_the_centre_plane_is_refused(tmp_path):
+    piece = HEAD + "parts:\n  pod:\n    kind: pod\n    nose_m: [0.0, 0.0, 0.3]\n" \
+        "    stations: pod.stations.csv\n"
+    top = (HEAD + BODY + "use:\n  aft:\n    file: aft.yaml\n    at_m: [-1.0, 0.01, 0.0]\n"
+           "    mirror: true\n")
+    _write(tmp_path, top_yaml=top, aft_yaml=piece)
+    (tmp_path / "pod.stations.csv").write_text("x_m,radius_m\n0.0,0.0\n0.1,0.03\n0.4,0.02\n")
+    with pytest.raises(InvalidGeometry, match="y = -0.02") as error:
+        hs.craft.load(tmp_path / "top.yaml")
+    assert error.value.data["kind"] == "MirrorSide"
+
+
+def test_a_rudder_whose_trailing_edge_crosses_the_centre_plane_is_refused(tmp_path):
+    rows = COLUMNS + "0.0,0.0,0.0,0.2,20,naca:0012\n0.0,0.0,0.4,0.2,20,naca:0012\n"
+    piece = HEAD + "parts:\n  rudder:\n    kind: strut\n    stations: rudder.stations.csv\n"
+    top = (HEAD + BODY + "use:\n  aft:\n    file: aft.yaml\n    at_m: [-1.0, 0.05, 0.0]\n"
+           "    mirror: true\n")
+    _write(tmp_path, top_yaml=top, aft_yaml=piece, rudder_csv=rows)
+    te_y = 0.05 - 0.2 * math.sin(math.radians(20))  # a positive twist: the TE goes to port
+    with pytest.raises(InvalidGeometry, match=f"y = {te_y:g}") as error:
+        hs.craft.load(tmp_path / "top.yaml")
+    assert error.value.data["kind"] == "MirrorSide"
+    (tmp_path / "rudder.stations.csv").write_text(rows.replace(",20,", ",0,"))
+    assert hs.craft.load(tmp_path / "top.yaml").vessel.parts.rudder_port is not None
+
+
+def test_a_piece_placed_two_times_records_no_override_of_its_values(tmp_path):
+    piece = HEAD + "values:\n  depth_m: 0.4\n"
+    top = (HEAD + BODY + "use:\n  aft:\n    file: aft.yaml\n    at_m: [-1.0, 0.5, depth_m]\n"
+           "  mid:\n    file: aft.yaml\n    at_m: [0.0, 0.5, depth_m]\n")
+    _write(tmp_path, top_yaml=top, aft_yaml=piece)
+    craft = hs.craft.load(tmp_path / "top.yaml")
+    assert craft.overrides == ()
+    assert craft.description["values"] == {"depth_m": 0.4}

@@ -9,7 +9,9 @@ axes), `frame` (what `body` means inside the piece; the default is `body`) and `
   of an axes map and the centre plane of a symmetric foil. `use.at_m` moves all of them.
 - The frames. A frame of the piece under `body` with three numbers is at `use.at_m + at_m` in
   body axes, and its parent is the frame of the placement. A frame under another frame of the
-  piece keeps its numbers (relative to its parent).
+  piece keeps its numbers (relative to its parent). A mirrored piece placed on the `_stbd`
+  frame of another mirrored piece puts its port copy on the `_port` twin of that frame; it
+  cannot name a `_port` frame. Any other frame of the placement carries both copies.
 - The names. Inside a piece a name means a thing of the same piece and of the same copy. A piece
   with no mirror can name a servo or a shaft of the top file. The axes maps and the sources of a
   piece are known only inside it. The top file names a thing of a piece by its final name: the
@@ -27,7 +29,17 @@ axes), `frame` (what `body` means inside the piece; the default is `body`) and `
   `(-ax, ay, -az)`, or `(ax, -ay, az)` with `mirror_command: same` (`reflected_axis`). A flap
   keeps its sign. Each copy has its own servos and shafts: a mirrored piece that names a servo
   or a shaft of the top file is refused. A mirrored piece is placed with `y > 0`, and no point
-  of its starboard copy has `y <= 0` (the geometry pass checks this).
+  of its starboard copy has `y <= 0` (the geometry pass checks the leading and the trailing
+  edge of each station, the nose of a pod less its largest radius, and the position of the
+  other parts).
+
+Stated limits:
+
+- A flap has no name in the core (`hs.Flap`): the suffix of a flap shows nowhere.
+- A mirrored propeller has the hand of its source: the core has no direction of rotation.
+- A value of the top file that reads a point of a piece is in body axes, also when a cell of
+  that piece uses it (the values are one map; a point written in the piece itself is in the
+  axes of the piece).
 
 `placed(description)` reads the pieces and makes the whole text pass of the craft: all errors
 of the top file and of the pieces in one `InvalidCraft`, sorted. The build moves the things of
@@ -212,9 +224,10 @@ def placed(description: Description) -> PlacedCraft:
 
 def _read_pieces(description: Description, errors: list[dict[str, Any]],
                  ) -> list[tuple[str, Description, tuple[Copy, ...]]]:
-    """Read the file of each entry of `use` that names one. An entry that the key check refuses
-    is left to it. A file that does not exist, or that cannot be read, adds to `errors`."""
-    found: list[tuple[str, Description, tuple[Copy, ...]]] = []
+    """Read the file of each entry of `use` that names one, and make its copies (`_copies`). An
+    entry that the key check refuses is left to it. A file that does not exist, or that cannot be
+    read, adds to `errors`."""
+    read: list[tuple[str, Description, bool, str]] = []
     for use, spec in named(description.data, "use").items():
         if not isinstance(spec, dict) or not isinstance(spec.get("file"), str) or not spec[
                 "file"].strip():
@@ -235,12 +248,38 @@ def _read_pieces(description: Description, errors: list[dict[str, Any]],
             errors += listed
             continue
         frame = spec.get("frame", "body")
-        frame = frame if isinstance(frame, str) else "body"
-        if spec.get("mirror") is True:
-            copies = (Copy(use, "stbd", frame), Copy(use, "port", frame))
-        else:
-            copies = (Copy(use, None, frame),)
-        found.append((use, piece, copies))
+        read.append((use, piece, spec.get("mirror") is True,
+                     frame if isinstance(frame, str) else "body"))
+    return _copies(description, read, errors)
+
+
+def _copies(description: Description, read: list[tuple[str, Description, bool, str]],
+            errors: list[dict[str, Any]]) -> list[tuple[str, Description, tuple[Copy, ...]]]:
+    """The copies of each piece and the frame that `body` means in each copy (ruling V17).
+
+    A mirrored piece placed on the `_stbd` frame of another mirrored piece puts its port copy on
+    the `_port` twin of that frame. A mirrored piece placed on a `_port` frame is refused: it
+    names the `_stbd` frame. Any other frame (`body`, a frame of the top file, a frame of a piece
+    with no mirror) carries both copies. The order of `use` does not matter.
+    """
+    twins: dict[str, tuple[str, str]] = {}  # final name -> (twin, piece) of a mirrored piece
+    for use, piece, mirror, _ in read:
+        for name in named(piece.data, "frames") if mirror else ():
+            twins[f"{name}_stbd"] = (f"{name}_port", use)
+            twins[f"{name}_port"] = (f"{name}_stbd", use)
+    found: list[tuple[str, Description, tuple[Copy, ...]]] = []
+    for use, piece, mirror, frame in read:
+        if not mirror:
+            found.append((use, piece, (Copy(use, None, frame),)))
+            continue
+        twin, owner = twins.get(frame, (frame, ""))
+        if owner and frame.endswith("_port"):
+            errors.append(entry(description, "MirrorFrame", ("use", use, "frame"),
+                                f"`{frame}` is the port copy of a frame of the mirrored piece "
+                                f"`{owner}`. A mirrored piece names the starboard frame: write "
+                                f"`frame: {twin}`. Its port copy goes on `{frame}`."))
+            twin = frame
+        found.append((use, piece, (Copy(use, "stbd", frame), Copy(use, "port", twin))))
     return found
 
 
@@ -254,6 +293,8 @@ def _merged_values(top: Description, pieces: Iterable[Description]) -> Descripti
     for source in (*pieces, top):
         for name, raw in named(source.data, "values").items():
             here = ("values", name)
+            if origins.get(here) == source.origin(here):
+                continue  # one piece file placed two times: one value
             if here in origins:
                 overrides.append(Override(here, source.origin(here), origins[here]))
                 for gone in [k for k in origins if k[:2] == here and len(k) > 2]:

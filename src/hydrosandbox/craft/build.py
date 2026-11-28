@@ -38,7 +38,7 @@ import hashlib
 import math
 import os
 from collections import namedtuple
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -49,6 +49,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox.craft.files import KeyPath, Origin, Override, Table, load_description
 from hydrosandbox.craft.formula import FormulaError, Values
+from hydrosandbox.craft.geometry import station_points
 from hydrosandbox.craft.place import Copy, Move, PlacedCraft, placed, reflected_axis
 from hydrosandbox.craft.scope import FileScope
 from hydrosandbox.craft.sources import Replaced
@@ -201,6 +202,8 @@ class _Build:
         if owner is None or owner[1].use is None:
             return None
         file, copy, written = owner
+        if written not in file.lifting:
+            return None  # the error of the top file names the final name
         text = name.strip()
         if axis is not None:
             text = text[: text.rfind(".")]
@@ -212,11 +215,13 @@ class _Build:
         placed_error(error, file.description.origin(path), path=list(path))
         return error
 
-    def starboard(self, file: FileScope, copy: Copy, written: str, places: list[Vec3]) -> None:
-        """The starboard copy of a mirrored piece has no point at `y <= 0`."""
+    def starboard(self, file: FileScope, copy: Copy, written: str, places: Iterable[float]) -> None:
+        """The starboard copy of a mirrored piece has no point at `y <= 0`. `places` are the y
+        of the points that are checked: the leading and the trailing edge of each station, the
+        nose of a pod less its largest radius, the position of another part."""
         if copy.side != "stbd":
             return
-        low = min(place[1] for place in places)
+        low = min(places)
         if low > 0.0:
             return
         raise self.side_error(file, ("parts", written), f"the part `{written}` of the piece "
@@ -327,16 +332,21 @@ class _Build:
         move = self.move(copy)
         if kind in LIFTING:
             sections = move.sections(file.lifting[written].part.sections)
-            self.starboard(file, copy, written, [s.le_m for s in sections])
             with file.at(path):
                 if kind == "strut":
-                    return Strut(name, sections, frame=frame, declared_at=site)
-                return Foil(name, sections, self.flaps(file, copy, written), frame=frame,
-                            declared_at=site)
+                    made: Foil | Strut = Strut(name, sections, frame=frame, declared_at=site)
+                else:
+                    made = Foil(name, sections, self.flaps(file, copy, written), frame=frame,
+                                declared_at=site)
+            if copy.side == "stbd":
+                with file.at(path):
+                    edges = (station_points(made, 0.0), station_points(made, 1.0))
+                self.starboard(file, copy, written, [float(y) for e in edges for y in e[:, 1]])
+            return made
         if kind == "pod":
             return self.pod(file, copy, written, frame)
         position = move.point(file.position(spec["position_m"], (*path, "position_m")))
-        self.starboard(file, copy, written, [position])
+        self.starboard(file, copy, written, [position[1]])
         if kind == "propeller":
             axis = move.direction(file.vec3(spec.get("axis", [1.0, 0.0, 0.0]), (*path, "axis")))
             diameter = file.number(spec["diameter_m"], (*path, "diameter_m"))
@@ -372,11 +382,11 @@ class _Build:
     def pod(self, file: FileScope, copy: Copy, written: str, frame: Frame) -> Pod:
         spec, path, table = file.parts[written], ("parts", written), file.tables[written]
         nose = self.move(copy).point(file.position(spec["nose_m"], (*path, "nose_m")))
-        self.starboard(file, copy, written, [nose])
         stations = tuple(
             (cell_value(table, row, "x_m", file.values),
              cell_value(table, row, "radius_m", file.values))
             for row in range(1, len(table.rows) + 1))
+        self.starboard(file, copy, written, [nose[1] - max((r for _, r in stations), default=0.0)])
         try:
             return Pod(copy.name(written), nose, stations, frame=frame,
                        declared_at=file.site(path))

@@ -310,7 +310,7 @@ def _mirror_command(description: Description) -> list[dict[str, Any]]:
     for name, frame in named(description.data, "frames").items():
         joint = frame.get("joint") if isinstance(frame, dict) else None
         if isinstance(joint, dict) and "mirror_command" in joint:
-            errors.append(entry(description, "UnknownKey",
+            errors.append(entry(description, "TopFileKey",
                                 ("frames", name, "joint", "mirror_command"),
                                 "`mirror_command` is for a joint of a mirrored piece (a piece "
                                 "that the top file places with `mirror: true`): it sets the "
