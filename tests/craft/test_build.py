@@ -6,7 +6,12 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.errors import InvalidCraft, InvalidDefinition, InvalidGeometry
+from hydrosandbox.errors import (
+    InvalidCraft,
+    InvalidDefinition,
+    InvalidGeometry,
+    LooksLikeDegrees,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE = ROOT / "vessels/reference/reference.yaml"
@@ -250,8 +255,6 @@ def test_a_frame_whose_parent_is_written_after_it(tmp_path):
     frames = hs.craft.load(top).vessel.frames
     assert frames.frames() == (hs.BODY, hs.Frame("high"), hs.Frame("low"))
     assert frames.parent(hs.Frame("low")) == hs.Frame("high")
-    joint = frames.joint(hs.Frame("low"))
-    assert joint is not None and joint.at_m == (0.0 - 1.0, 0.0, 1.0)
 
 
 def _joint_at(frames: hs.FrameTree, name: str) -> tuple[float, float, float]:
@@ -260,37 +263,55 @@ def _joint_at(frames: hs.FrameTree, name: str) -> tuple[float, float, float]:
     return joint.at_m
 
 
-def test_the_at_m_of_a_frame_is_in_body_axes(tmp_path):
-    # Ruling V13: the file gives the place in body axes; the tree gets it in the parent frame.
+def _origin(frames: hs.FrameTree, name: str) -> tuple[float, ...]:
+    """The place of the origin of a frame in body axes at zero joint angles."""
+    return tuple(float(v) for v in frames.pose(hs.Frame(name)).apply([0.0, 0.0, 0.0]))
+
+
+def test_three_numbers_place_a_frame_in_its_parent(tmp_path):
     top = _craft(tmp_path, HEAD + BODY + "frames:\n  base:\n    at_m: [1, 2, 3]\n"
-                 "  arm:\n    parent: base\n    at_m: [1.5, 2, 3]\n")
+                 "  arm:\n    parent: base\n    at_m: [0.5, 0, 0]\n")
     frames = hs.craft.load(top).vessel.frames
     assert _joint_at(frames, "base") == (1.0, 2.0, 3.0)
     assert _joint_at(frames, "arm") == (0.5, 0.0, 0.0)
-    # The pose of the tree gives back the place of the file.
-    assert np.allclose(frames.pose(hs.Frame("arm")).apply([0.0, 0.0, 0.0]), [1.5, 2.0, 3.0])
+    assert _origin(frames, "arm") == (1.5, 2.0, 3.0)
+
+
+@pytest.mark.parametrize("at_m", ["rudder.first.le", "{in: body, at_m: [1.5, 2, 3]}"])
+def test_a_point_or_a_map_places_a_frame_in_body_axes(tmp_path, at_m):
+    # The body place (1.5, 2, 3) under a parent at (1, 2, 3) gives the joint (0.5, 0, 0).
+    rows = COLUMNS + "1.5,2.0,3.0,0.08,0,naca:0012\n1.5,2.0,3.45,0.08,0,naca:0012\n"
+    top = _craft(tmp_path, HEAD + BODY + "frames:\n  base:\n    at_m: [1, 2, 3]\n"
+                 f"  arm:\n    parent: base\n    at_m: {at_m}\n" + STRUT,
+                 rudder_stations=rows)
+    frames = hs.craft.load(top).vessel.frames
+    assert _joint_at(frames, "arm") == (0.5, 0.0, 0.0)
+    assert _origin(frames, "arm") == (1.5, 2.0, 3.0)
 
 
 def test_a_chain_of_three_frames(tmp_path):
     top = _craft(tmp_path, HEAD + BODY + "frames:\n  c:\n    parent: b\n    at_m: [0.5, 0.5, 1]\n"
-                 "  a:\n    at_m: [-1, 0, 0]\n  b:\n    parent: a\n    at_m: [-1, 0, 0.25]\n")
+                 "  a:\n    at_m: [-1, 0, 0]\n  b:\n    parent: a\n    at_m: [0, 0, 0.25]\n")
     frames = hs.craft.load(top).vessel.frames
     assert frames.frames() == (hs.BODY, hs.Frame("a"), hs.Frame("b"), hs.Frame("c"))
     assert _joint_at(frames, "a") == (-1.0, 0.0, 0.0)
-    assert _joint_at(frames, "b") == (-1.0 - -1.0, 0.0, 0.25)
-    assert _joint_at(frames, "c") == (0.5 - -1.0, 0.5, 1.0 - 0.25)
-    assert np.allclose(frames.pose(hs.Frame("c")).apply([0.0, 0.0, 0.0]), [0.5, 0.5, 1.0])
+    assert _joint_at(frames, "b") == (0.0, 0.0, 0.25)
+    assert _joint_at(frames, "c") == (0.5, 0.5, 1.0)
+    assert _origin(frames, "c") == (-1.0 + 0.5, 0.5, 0.25 + 1.0)
 
 
-def test_a_frame_under_a_parent_placed_by_a_point(tmp_path):
+def test_a_point_under_a_chain_places_the_frame_in_body_axes(tmp_path):
+    # The parent `foot` is at the body place (-0.85, 0, 0.45) through `aft`; a point gives the
+    # body place of `tip`, and the tree gets it in `foot`.
     top = _craft(tmp_path, HEAD + BODY + "servos:\n  rake: {time_constant_s: 0.05, "
                  "limits_deg: [-4, 6]}\nframes:\n  aft:\n    at_m: rudder.first.le\n"
                  "    joint: {axis: [0, 1, 0], servo: rake}\n  foot:\n    parent: aft\n"
-                 "    at_m: rudder.last.le\n" + STRUT + "    frame: foot\n",
-                 rudder_stations=RUDDER)
+                 "    at_m: [0, 0, 0.45]\n  tip:\n    parent: foot\n    at_m: rudder.last.te\n"
+                 + STRUT + "    frame: foot\n", rudder_stations=RUDDER)
     frames = hs.craft.load(top).vessel.frames
     assert _joint_at(frames, "aft") == (-0.85, 0.0, 0.0)
-    assert _joint_at(frames, "foot") == (-0.85 - -0.85, 0.0, 0.45)
+    assert _joint_at(frames, "foot") == (0.0, 0.0, 0.45)
+    assert _joint_at(frames, "tip") == pytest.approx((-0.08, 0.0, 0.0), abs=1e-15)
 
 
 @pytest.mark.parametrize(("text", "chain"), [
@@ -334,6 +355,43 @@ def test_an_error_of_the_core_names_the_line_of_the_file(tmp_path):
         table, 3, 2, "chord_m")
     assert error.value.message.startswith(f"{table}:3: ")
     assert data["field"] == "chord_m"  # the data of the core stays
+    assert data["path"] == []  # as an error entry of a cell
+
+
+def test_a_twist_in_degrees_in_a_rad_column_names_the_column(tmp_path):
+    rows = "le_x_m,le_y_m,le_z_m,chord_m,twist_rad,section\n" + (
+        "-0.85,0.0,0.0,0.08,0,naca:0012\n-0.85,0.0,0.45,0.08,5,naca:0012\n")
+    top = _craft(tmp_path, HEAD + BODY + STRUT, rudder_stations=rows)
+    with pytest.raises(LooksLikeDegrees, match="give radians") as error:
+        hs.craft.load(top)
+    data = error.value.data
+    assert (data["row"], data["column_name"], data["line"], data["column"]) == (
+        2, "twist_rad", 3, 21)
+
+
+def test_a_twist_too_large_in_a_degree_column(tmp_path):
+    rows = COLUMNS + "-0.85,0.0,0.0,0.08,0,naca:0012\n-0.85,0.0,0.45,0.08,400,naca:0012\n"
+    top = _craft(tmp_path, HEAD + BODY + STRUT, rudder_stations=rows)
+    with pytest.raises(LooksLikeDegrees, match="twist_deg=400 is too large for a twist in "
+                       "degrees") as error:
+        hs.craft.load(top)
+    assert "radians" not in error.value.message
+    assert (error.value.data["row"], error.value.data["column_name"]) == (2, "twist_deg")
+
+
+def test_an_error_of_the_station_rule_names_the_foil(tmp_path):
+    rows = COLUMNS + "0.0,0.0,0.45,0.1,0,naca:4412\n0.0,0.0,0.45,0.1,0,naca:4412\n"
+    top = _craft(tmp_path, HEAD + BODY + FOIL, wing_stations=rows)
+    with pytest.raises(InvalidGeometry, match="foil 'wing': sections 0 and 1 have the same") as e:
+        hs.craft.load(top)
+    assert "rows" not in e.value.message
+    assert e.value.data["line"] == _line(top, "wing:")
+
+
+def test_the_origins_of_a_craft_are_read_only():
+    craft = hs.craft.load(REFERENCE)
+    with pytest.raises(TypeError):
+        craft.origins[("x",)] = craft.origin(("body",))  # type: ignore[index]
 
 
 def test_an_error_of_the_core_in_a_key(tmp_path):

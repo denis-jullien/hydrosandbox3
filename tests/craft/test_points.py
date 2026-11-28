@@ -8,8 +8,9 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.craft.files import read_table
 from hydrosandbox.craft.formula import FormulaError, Values
-from hydrosandbox.craft.geometry import point, sections_of_table, symmetric, upper_side
+from hydrosandbox.craft.geometry import Rows, point, sections_of_table, symmetric, upper_side
 from hydrosandbox.errors import InvalidGeometry
+from hydrosandbox.mesh.stations import mean_surface
 
 NACA = hs.Airfoil.naca4("0012")
 
@@ -78,10 +79,17 @@ def test_a_wrong_point_is_a_formula_error(name, words):
 
 
 def test_the_upper_side_is_the_largest_component_of_c_x_m():
-    assert upper_side(FOIL.sections) == "up"
-    assert upper_side(tuple(reversed(FOIL.sections))) == "down"
-    assert upper_side(STRUT.sections) == "starboard"
-    assert upper_side(tuple(reversed(STRUT.sections))) == "port"
+    assert upper_side(FOIL) == "up"
+    assert upper_side(hs.Foil("wing", tuple(reversed(FOIL.sections)))) == "down"
+    assert upper_side(STRUT) == "starboard"
+    assert upper_side(hs.Strut("rudder", tuple(reversed(STRUT.sections)))) == "port"
+
+
+def test_an_error_of_the_station_rule_names_the_part():
+    part = hs.Foil("wing", (hs.Section((0.0, 0.0, 0.5), 0.1, NACA),
+                            hs.Section((0.0, 0.0, 0.5), 0.1, NACA)))
+    with pytest.raises(InvalidGeometry, match="foil 'wing': sections 0 and 1 have the same"):
+        upper_side(part)
 
 
 def test_the_symmetric_rule_reflects_the_rows_and_keeps_one_centre_section():
@@ -90,7 +98,7 @@ def test_the_symmetric_rule_reflects_the_rows_and_keeps_one_centre_section():
     full = symmetric(rows)
     assert [s.le_m for s in full] == [(-0.05, -0.4, 0.45), (0.0, 0.0, 0.45), (-0.05, 0.4, 0.45)]
     assert [s.twist_rad for s in full] == [0.02, 0.01, 0.02]  # a twist does not change
-    assert upper_side(full) == "up"
+    assert upper_side(hs.Foil("wing", full)) == "up"
 
 
 def test_the_symmetric_rule_refuses_a_row_at_negative_y():
@@ -110,3 +118,22 @@ def test_sections_of_a_table(tmp_path: Path):
                         hs.Section((0.0, 0.5, 0.0), 0.1, NACA))
     assert [s.declared_at for s in sections] == [f"{path}:2", f"{path}:3"]
     assert sections[0].airfoil is sections[1].airfoil
+
+
+def test_the_points_of_a_symmetric_foil_are_on_the_built_part():
+    # 10 degrees of dihedral, 3 degrees of twist at the centre, chord 0.2. The rows as written
+    # are the starboard half; on the built part the centre station is a mitre.
+    dihedral = math.radians(10.0)
+    rows = (hs.Section((0.0, 0.0, 0.0), 0.2, NACA, math.radians(3.0)),
+            hs.Section((0.0, math.cos(dihedral), -math.sin(dihedral)), 0.2, NACA))
+    part = hs.Foil("wing", symmetric(rows))
+    parts = {"wing": Rows(part, 1, 2)}
+    te = point(parts, "wing.first.te")
+    assert abs(te[1]) < 1e-15  # on the centre plane
+    nodes, _ = mean_surface(part, np.array([0.5]), np.array([0.0, 1.0]))  # eta 0.5: the centre
+    assert np.allclose(te, nodes[0, 1], atol=1e-15)  # NACA 0012: the chord line is the camber
+    assert np.allclose(point(parts, "wing.first.le"), nodes[0, 0], atol=1e-15)
+    assert np.array_equal(point(parts, "wing.last.le"), [0.0, math.cos(dihedral),
+                                                         -math.sin(dihedral)])
+    # at(eta) goes along the rows as written: eta 0.5 is half way out on the starboard half.
+    assert np.allclose(point(parts, "wing.at(0.5).le"), 0.5 * np.array(rows[1].le_m))

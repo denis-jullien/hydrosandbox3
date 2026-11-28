@@ -2,22 +2,20 @@
 
 `load(path)` reads the top file and its includes, then works in two passes.
 
-1. The text. The key check (`keys.check`), the frames that are their own parents, two things
-   with one name, the keys that a later version builds (`NotBuiltYet`), the values (a loop, a
-   division by zero), and each table: its header (`keys.check_table`) and its cells (a number
-   or a formula, a section). All errors are raised together in one `InvalidCraft`, sorted by
-   file and line.
-2. The geometry. The objects of the core: servos and shafts, the stations of the lifting parts
-   (a part is made when a point asks for it), the frames, the parts, the body, the vessel. The
-   first error is raised alone: an error of the core keeps its class and gets the place in the
-   file (`file`, `line`, and `row` and `column_name` for a table) in its data and at the start of
-   its message. A formula error or a loop of points raises `InvalidCraft` with its place.
+1. The text (`hydrosandbox.craft.text.check_text`): all errors of the text in one
+   `InvalidCraft`.
+2. The geometry. The objects of the core: servos and shafts, the lifting parts (a part is made
+   when a point asks for it), the frames, the other parts, the body, the vessel. The first error
+   is raised alone: an error of the core keeps its class and gets the place in the file
+   (`file`, `line`, and `row`, `column_name` and `path` for a table) in its data and at the start
+   of its message. A formula error or a loop of points raises `InvalidCraft` with its place.
 
 A position is three numbers, a point (`rudder.first.le`), or `{in: <axes>, at_m: [x, y, z]}` in
-the axes of a source (`hs.cad.AxesMap`, unit m; `in: body` is body axes). Each position of a
-file is in the axes of the file (body axes for the top file), at zero joint angles: the `at_m`
-of a frame too, whatever its parent is (ruling V13). A frame with no joint is fixed, with no
-rotation (ruling V9).
+the axes of a source (`hs.cad.AxesMap`, unit m; `in: body` is body axes). The parts, pods,
+propellers and all other positions are in body axes at zero joint angles (the rule of the core).
+A frame is the one exception for three numbers: its `at_m` as three numbers is in its parent
+frame, as `FrameTree` takes it; as a point or `{in, at_m}` it is a place in body axes (`frame`).
+A frame with no joint is fixed, with no rotation (ruling V9).
 
 The fields of the vessel: the body; the foils, struts and pods in the order of `parts`; the
 servos in the order of `servos`; the shafts; then the propellers, point masses and radars in
@@ -26,7 +24,6 @@ the order of `parts`. Each field has the name of its part.
 
 from __future__ import annotations
 
-import keyword
 import math
 from collections import namedtuple
 from collections.abc import Callable, Iterator, Mapping
@@ -40,31 +37,19 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.cad.session import AxesMap
-from hydrosandbox.craft.files import (
-    Description,
-    KeyPath,
-    Origin,
-    Override,
-    Table,
-    load_description,
-    read_table,
-)
-from hydrosandbox.craft.formula import FormulaError, Values, names_of
-from hydrosandbox.craft.geometry import (
-    EDGE,
-    TWIST,
-    cell_entry,
+from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table, load_description
+from hydrosandbox.craft.formula import FormulaError, Values
+from hydrosandbox.craft.geometry import Rows, point, sections_of_table, symmetric, upper_side
+from hydrosandbox.craft.text import (
+    LIFTING,
     cell_value,
-    formula_entry,
+    check_text,
+    entry,
+    named,
     parse_point,
     placed,
-    point,
-    section_problem,
-    sections_of_table,
-    symmetric,
-    upper_side,
+    placed_in_table,
 )
-from hydrosandbox.craft.keys import check, check_table, table_kind
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import (
@@ -76,7 +61,6 @@ from hydrosandbox.definition.parts import (
     PointMass,
     Propeller,
     RigidBody,
-    Section,
     Servo,
     Shaft,
     Strut,
@@ -90,10 +74,6 @@ from hydrosandbox.mesh.plan import MeshPlan
 __all__ = ["Craft", "load"]
 
 Vec3 = tuple[float, float, float]
-_LIFTING = ("foil", "strut")
-_TABLE_NUMBERS = MappingProxyType({"stations": (*EDGE, "chord_m", *TWIST),
-                                   "pod": ("x_m", "radius_m")})
-"""The number columns of each kind of table that this version builds."""
 
 
 @dataclass(frozen=True)
@@ -105,6 +85,7 @@ class Craft:
     - `plan`: the mesh plan; None (the `mesh` key is not built yet).
     - `description`: the merged description as plain data.
     - `top`: the top file.
+    - `origins`: the place of each value (read-only).
     - `overrides`: the values of an included file that a later file replaced or removed.
     """
 
@@ -131,251 +112,27 @@ def load(path: str | Path) -> Craft:
     Raises `InvalidCraft` with all errors of the text, or the first error of the geometry.
     """
     description = load_description(path)
-    tables = _check_text(description)
+    tables = check_text(description)
     vessel = _Build(description, tables).vessel()
     return Craft(vessel, None, None, description.data, description.top,
-                 dict(description.origins), description.overrides)
-
-
-# The text
-
-
-class _Deferred(Exception):
-    """Internal: a formula reads a point. The text pass leaves it to the geometry."""
-
-
-def _defer(name: str) -> float:
-    raise _Deferred(name)
-
-
-def _entry(description: Description, kind: str, path: KeyPath, message: str) -> dict[str, Any]:
-    where = description.origin(path)
-    return {"kind": kind, "message": f"{'.'.join(map(str, path))}: {message}",
-            "file": where.file, "line": where.line, "column": where.column, "path": list(path)}
-
-
-def _named(data: Mapping[str, Any], key: str) -> dict[str, Any]:
-    """The map of named things under `key`; `{}` if it is not a map."""
-    found = data.get(key)
-    return found if isinstance(found, dict) else {}
-
-
-def _check_text(description: Description) -> dict[str, Table]:
-    """All errors of the text in one `InvalidCraft`. Give the table of each part."""
-    errors = check(description)
-    errors += _frame_loops(description)
-    errors += _same_names(description)
-    errors += _not_built_yet(description)
-    values = Values(_usable(_named(description.data, "values")), _defer)
-    done = {tuple(e["path"]) for e in errors}
-    errors += [e for e in _value_errors(description, values) if tuple(e["path"]) not in done]
-    tables: dict[str, Table] = {}
-    for name, (table, kind) in _tables(description, errors).items():
-        tables[name] = table
-        errors += check_table(table, kind)
-        errors += _cell_errors(table, kind, values, _lifting_names(description))
-    if errors:
-        errors.sort(key=lambda e: (e["file"], e["line"], e["column"]))
-        raise InvalidCraft.from_errors(errors)
-    return tables
-
-
-def _usable(values: Mapping[str, Any]) -> dict[str, Any]:
-    """The values that `Values` takes (the key check reports the others)."""
-    usable: dict[str, Any] = {}
-    for name, raw in values.items():
-        try:
-            Values({name: raw})
-        except FormulaError:
-            continue
-        usable[name] = raw
-    return usable
-
-
-def _value_errors(description: Description, values: Values) -> list[dict[str, Any]]:
-    """The errors of the values that read no point: a loop, a division by zero. One entry for
-    each loop and for each value with an error."""
-    errors: list[dict[str, Any]] = []
-    seen: set[object] = set()
-    for name in values.names():
-        try:
-            values.get(name)
-        except _Deferred:
-            continue
-        except FormulaError as error:
-            where = error.name if error.name in values.names() else name
-            key = frozenset(error.chain) if error.chain else where
-            if key in seen:
-                continue
-            seen.add(key)
-            kind = "Loop" if error.chain else "Formula"
-            errors.append(_entry(description, kind, ("values", where), error.message))
-    return errors
-
-
-def _frame_loops(description: Description) -> list[dict[str, Any]]:
-    """A frame that is its own parent, through other frames or not."""
-    frames = _named(description.data, "frames")
-    errors: list[dict[str, Any]] = []
-    seen: set[frozenset[str]] = set()
-    for name in frames:
-        chain = [name]
-        while isinstance(spec := frames.get(chain[-1]), dict) and isinstance(
-                parent := spec.get("parent"), str) and parent in frames:
-            if parent in chain:
-                loop = chain[chain.index(parent):]
-                if frozenset(loop) not in seen:
-                    seen.add(frozenset(loop))
-                    text = " -> ".join([*loop, parent])
-                    errors.append(_entry(description, "Loop", ("frames", parent, "parent"),
-                                         f"the frames are their own parents: {text}. Give one "
-                                         "of them another parent, or body."))
-                break
-            chain.append(parent)
-    return errors
-
-
-def _same_names(description: Description) -> list[dict[str, Any]]:
-    """Two parts of the vessel with one name: the rigid body, a servo, a shaft or a part."""
-    data = description.data
-    owners: dict[str, tuple[str, KeyPath]] = {}
-    if isinstance(data.get("body"), dict):
-        owners["body"] = ("the rigid body", ("body",))
-    errors: list[dict[str, Any]] = []
-    for key, word in (("servos", "a servo"), ("shafts", "a shaft"), ("parts", "a part")):
-        for name in _named(data, key):
-            if keyword.iskeyword(name):
-                errors.append(_entry(description, "ReservedName", (key, name),
-                                     f"the name `{name}` is a word of Python: the vessel cannot "
-                                     "have a part with this name. Choose another name."))
-            elif name in owners:
-                first, where = owners[name]
-                at = description.origin(where).text()
-                errors.append(_entry(
-                    description, "DuplicateName", (key, name),
-                    f"the name `{name}` is the name of {first} ({at}) and of {word}. The "
-                    "vessel names each servo, shaft and part by its name: give each one its "
-                    "own name."))
-            else:
-                owners[name] = (word, (key, name))
-    return errors
-
-
-def _not_built_yet(description: Description) -> list[dict[str, Any]]:
-    """The keys that a later version of the loader builds."""
-    data = description.data
-    errors: list[dict[str, Any]] = []
-    if "use" in data:
-        errors.append(_entry(description, "NotBuiltYet", ("use",),
-                             "`use` (placed pieces) is not built yet. Write the parts in the "
-                             "top file for now."))
-    for name, part in _named(data, "parts").items():
-        if not isinstance(part, dict):
-            continue
-        if "from" in part:
-            errors.append(_entry(description, "NotBuiltYet", ("parts", name, "from"),
-                                 "`from` (stations from a source file) is not built yet. Give "
-                                 "the stations in a table: `stations: <file>.csv`."))
-        if "curve" in part:
-            errors.append(_entry(description, "NotBuiltYet", ("parts", name, "curve"),
-                                 "`curve` (the open-water curve of a propeller) is not built "
-                                 "yet. Delete it for now: the propeller has no thrust curve."))
-    return errors
-
-
-def _lifting_names(description: Description) -> tuple[str, ...]:
-    return tuple(name for name, part in _named(description.data, "parts").items()
-                 if isinstance(part, dict) and part.get("kind") in _LIFTING)
-
-
-def _tables(description: Description,
-            errors: list[dict[str, Any]]) -> dict[str, tuple[Table, str]]:
-    """The table of each part that has one, and its kind. A table that cannot be read adds its
-    errors to `errors`."""
-    data = description.data
-    found: dict[str, tuple[Table, str]] = {}
-    for name, part in _named(data, "parts").items():
-        if not isinstance(part, dict) or "from" in part or not isinstance(
-                part.get("stations"), str):
-            continue
-        kind = table_kind(part, _named(data, "sources"))
-        if kind is None or kind not in _TABLE_NUMBERS:
-            continue
-        path = description.folder_of(("parts", name, "stations")) / part["stations"]
-        try:
-            found[name] = (read_table(path), kind)
-        except InvalidCraft as problem:
-            listed = problem.data["errors"]
-            assert isinstance(listed, list)
-            errors += listed
-    return found
-
-
-def _cell_errors(table: Table, kind: str, values: Values,
-                 lifting: tuple[str, ...]) -> list[dict[str, Any]]:
-    """The errors of the cells of a table: a cell that is not a number or a formula, a name that
-    no value has, a section that is not `naca:<4 digits>` or a `.dat` file."""
-    errors: list[dict[str, Any]] = []
-    columns = [c for c in _TABLE_NUMBERS[kind] if c in table.columns]
-    for row in range(1, len(table.rows) + 1):
-        for column in columns:
-            text = table.rows[row - 1][column].strip()
-            if text:
-                errors += _cell_formula(table, row, column, values, lifting)
-            elif column in TWIST:  # the key check reports the empty cells of other columns
-                errors.append(cell_entry(table, row, column, "MissingKey",
-                                         "the cell is empty. Write the twist, 0 for none."))
-        if kind == "stations" and "section" in table.columns:
-            text = table.rows[row - 1]["section"]
-            problem = section_problem(text, table.path.parent) if text.strip() else None
-            if problem is not None:
-                errors.append(cell_entry(table, row, "section", "Section", problem))
-    return errors
-
-
-def _cell_formula(table: Table, row: int, column: str, values: Values,
-                  lifting: tuple[str, ...]) -> list[dict[str, Any]]:
-    text = table.rows[row - 1][column].strip()
-    try:
-        names = names_of(text)
-    except FormulaError as error:
-        return [formula_entry(table, row, column, error)]
-    for name in sorted(names):
-        if "." in name:
-            try:
-                part = parse_point(name)[0]
-            except FormulaError as error:
-                return [cell_entry(table, row, column, "Formula", error.message)]
-            if part not in lifting:
-                return [cell_entry(table, row, column, "UnknownName", f"no foil or strut has "
-                                   f"the name `{part}` (in {text!r}).")]
-        elif name not in values.names():
-            return [cell_entry(table, row, column, "UnknownName",
-                               f"no value has the name `{name}` (in {text!r}).")]
-    try:
-        values.evaluate(text)
-    except _Deferred:
-        pass
-    except FormulaError as error:
-        if error.name not in values.names():  # an error of a value is reported at the value
-            return [formula_entry(table, row, column, error)]
-    return []
+                 MappingProxyType(dict(description.origins)), description.overrides)
 
 
 # The geometry
 
 
-class _Parts(Mapping[str, Foil | Strut]):
-    """The lifting parts with their rows as written, each one made when it is asked for. A part
-    that asks for a point of itself, through its cells and the values, is a loop."""
+class _Parts(Mapping[str, Rows]):
+    """The lifting parts (as built, with their rows as written), each one made when it is
+    asked for. A part that asks for a point of itself, through its cells and the values, is a
+    loop."""
 
-    def __init__(self, names: tuple[str, ...], make: Callable[[str], Foil | Strut]) -> None:
+    def __init__(self, names: tuple[str, ...], make: Callable[[str], Rows]) -> None:
         self._names = names
         self._make = make
-        self._made: dict[str, Foil | Strut] = {}
+        self._made: dict[str, Rows] = {}
         self._making: list[str] = []
 
-    def __getitem__(self, name: str) -> Foil | Strut:
+    def __getitem__(self, name: str) -> Rows:
         if name not in self._names:
             raise KeyError(name)
         if name in self._made:
@@ -413,18 +170,17 @@ class _Build:
         self.description = description
         self.data = description.data
         self.tables = tables
-        self.parts = _named(self.data, "parts")
+        self.parts = named(self.data, "parts")
         self.airfoils: dict[str, Airfoil] = {}
         self.axes: dict[str, AxesMap] = {}
-        self.values = Values(_named(self.data, "values"), self._lookup)
-        self.written = _Parts(tuple(n for n, p in self.parts.items() if p["kind"] in _LIFTING),
-                              self._written)
+        self.values = Values(named(self.data, "values"), self._lookup)
+        self.lifting = _Parts(tuple(n for n, p in self.parts.items() if p["kind"] in LIFTING),
+                              self._rows)
         self.servos: dict[str, Servo] = {}
         self.shafts: dict[str, Shaft] = {}
         self.frames = FrameTree()
         self.handles: dict[str, Frame] = {"body": BODY}
         self.places: dict[str, Vec3] = {"body": (0.0, 0.0, 0.0)}
-        self.full: dict[str, tuple[Section, ...]] = {}
 
     # Places and numbers
 
@@ -443,7 +199,7 @@ class _Build:
 
     def _formula_error(self, path: KeyPath, error: FormulaError) -> InvalidCraft:
         kind = "Loop" if error.chain else "Formula"
-        return InvalidCraft.from_errors([_entry(self.description, kind, path, error.message)])
+        return InvalidCraft.from_errors([entry(self.description, kind, path, error.message)])
 
     def number(self, raw: str | float, path: KeyPath) -> float:
         try:
@@ -494,10 +250,10 @@ class _Build:
         """A point of a lifting part. An error of the core about the part (a segment along x)
         gets the place of the part."""
         part = parse_point(name)[0]
-        if part not in self.written:
-            return point(self.written, name)  # the error names the part
+        if part not in self.lifting:
+            return point(self.lifting, name)  # the error names the part
         with self.at(("parts", part)):
-            return point(self.written, name)
+            return point(self.lifting, name)
 
     def _lookup(self, name: str) -> float:
         found = self.point(name)
@@ -508,38 +264,34 @@ class _Build:
 
     # Lifting parts
 
-    def _written(self, name: str) -> Foil | Strut:
-        """The part with its rows as written, for its points. A symmetric foil: the starboard
-        half."""
-        path = ("parts", name)
-        table = self.tables[name]
-        sections = sections_of_table(table, self.values, table.path.parent,
-                                     airfoils=self.airfoils)
-        kind = Foil if self.parts[name]["kind"] == "foil" else Strut
-        with self.at(path):
-            return kind(name, sections, declared_at=self.site(path))
-
-    def sections(self, name: str) -> tuple[Section, ...]:
-        """The sections of a lifting part, checked against its `upper` side."""
+    def _rows(self, name: str) -> Rows:
+        """The lifting part as built (no flap, no frame: those come with `part`), with the
+        place of its rows as written. A symmetric foil gets its port half. The part must give
+        its `upper` side (a foil: `up` by default)."""
         spec, path = self.parts[name], ("parts", name)
-        sections = self.written[name].sections
+        table = self.tables[name]
+        rows = sections_of_table(table, self.values, table.path.parent, airfoils=self.airfoils)
+        kind = Foil if spec["kind"] == "foil" else Strut
+        site = self.site(path)
+        with self.at(path):
+            built = kind(name, rows, declared_at=site)
         if spec.get("symmetric", False):
             try:
-                sections = symmetric(sections)
+                sections = symmetric(rows)
             except InvalidGeometry as error:
                 row = error.data["row"]
                 assert isinstance(row, int)
-                placed(error, self.tables[name].origin(row, "le_y_m"), row=row,
-                       column_name="le_y_m")
+                placed_in_table(error, table, row, "le_y_m")
                 raise
-        default = "up" if spec["kind"] == "foil" else None
-        wanted = spec.get("upper", default)
+            with self.at(path):
+                built = kind(name, sections, declared_at=site)
+        wanted = spec.get("upper", "up" if spec["kind"] == "foil" else None)
         if wanted is not None:
             with self.at(path):
-                given = upper_side(sections)
+                given = upper_side(built)
             if given != wanted:
                 raise self._upper_error(name, wanted, given, "upper" not in spec)
-        return sections
+        return Rows(built, len(built.sections) - len(rows), len(rows))
 
     def _upper_error(self, name: str, wanted: str, given: str, default: bool) -> InvalidGeometry:
         path = ("parts", name)
@@ -557,14 +309,14 @@ class _Build:
     # Servos, shafts, frames
 
     def make_servos(self) -> None:
-        for name, spec in _named(self.data, "servos").items():
+        for name, spec in named(self.data, "servos").items():
             path = ("servos", name)
             time_constant = self.number(spec["time_constant_s"], (*path, "time_constant_s"))
             low, high = self.angles(spec, "limits", path)
             with self.at(path):
                 self.servos[name] = Servo(name, time_constant, (low, high),
                                           declared_at=self.site(path))
-        for name, spec in _named(self.data, "shafts").items():
+        for name, spec in named(self.data, "shafts").items():
             path = ("shafts", name)
             time_constant = self.number(spec["time_constant_s"], (*path, "time_constant_s"))
             low, high = self.numbers(spec["limits_revps"], (*path, "limits_revps"))
@@ -574,26 +326,31 @@ class _Build:
 
     def make_frames(self) -> None:
         """The frames in the order of the file; a parent that is written later comes first."""
-        for name in _named(self.data, "frames"):
+        for name in named(self.data, "frames"):
             self.frame(name)
 
     def frame(self, name: str) -> Frame:
-        """Make the frame `name`, after its parent.
+        """Make the frame `name`, after its parent (a parent can be written later).
 
-        The `at_m` of the file is the place of the frame in body axes at zero joint angles (a
-        list of three, a point or `{in, at_m}`). `FrameTree` wants the place in the parent
-        frame: the loader subtracts the place of the parent in body axes. At zero joint angles
-        a frame has no rotation (ruling V9), so the subtraction is the whole change (ruling
-        V13). The text pass refuses a loop of parents.
+        The `at_m` of a frame as three numbers (or formulas) is relative to its parent frame,
+        as `FrameTree` takes it. As a point name (`rudder.first.le`) or `{in, at_m}`, it is a
+        place in the axes of the file (body axes), at zero joint angles: the loader subtracts
+        the place of the parent in body axes. At zero joint angles a frame has no rotation
+        (ruling V9), so the subtraction is the whole change. The text pass refuses a loop of
+        parents.
         """
         if name in self.handles:
             return self.handles[name]
         spec, path = self.data["frames"][name], ("frames", name)
         parent_name = spec.get("parent", "body")
         parent = self.frame(parent_name)
-        place = self.position(spec["at_m"], (*path, "at_m"))
-        base = self.places[parent_name]
-        at = (place[0] - base[0], place[1] - base[1], place[2] - base[2])
+        raw, base = spec["at_m"], self.places[parent_name]
+        if isinstance(raw, list):
+            at = self.vec3(raw, (*path, "at_m"))
+            place = (base[0] + at[0], base[1] + at[1], base[2] + at[2])
+        else:
+            place = self.position(raw, (*path, "at_m"))
+            at = (place[0] - base[0], place[1] - base[1], place[2] - base[2])
         self.places[name] = place
         with self.at(path):
             joint = spec.get("joint")
@@ -614,8 +371,8 @@ class _Build:
         spec, path = self.parts[name], ("parts", name)
         kind, site = spec["kind"], self.site(path)
         frame = self.handles[spec.get("frame", "body")]
-        if kind in _LIFTING:
-            sections = self.full[name]
+        if kind in LIFTING:
+            sections = self.lifting[name].part.sections
             with self.at(path):
                 if kind == "strut":
                     return Strut(name, sections, frame=frame, declared_at=site)
@@ -639,7 +396,7 @@ class _Build:
 
     def flaps(self, name: str) -> tuple[Flap, ...]:
         flaps: list[Flap] = []
-        for flap, spec in _named(self.parts[name], "flaps").items():
+        for flap, spec in named(self.parts[name], "flaps").items():
             path = ("parts", name, "flaps", flap)
             hinge = self.number(spec["hinge_x_over_c"], (*path, "hinge_x_over_c"))
             low, high = self.numbers(spec.get("eta", [0.0, 1.0]), (*path, "eta"))
@@ -661,8 +418,7 @@ class _Build:
             index = error.data.get("index")
             if isinstance(index, int):
                 column = "radius_m" if "radius" in error.message else "x_m"
-                placed(error, table.origin(index + 1, column), row=index + 1,
-                       column_name=column)
+                placed_in_table(error, table, index + 1, column)
             else:
                 placed(error, self.description.origin(path), path=list(path))
             raise
@@ -687,7 +443,8 @@ class _Build:
 
     def vessel(self) -> Vessel[Any]:
         self.make_servos()
-        self.full = {name: self.sections(name) for name in self.written}
+        for name in self.lifting:
+            _ = self.lifting[name]  # each part in the order of `parts`: its first error first
         self.make_frames()
         made = {name: self.part(name) for name in self.parts}
         first = [p for p in made.values() if isinstance(p, Foil | Strut | Pod)]

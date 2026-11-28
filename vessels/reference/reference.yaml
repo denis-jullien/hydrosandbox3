@@ -24,7 +24,7 @@ frames:
     joint: {axis: [0, 1, 0], servo: rake}
   aft_yaw:                        # the yaw servo turns the aft pair about +z
     parent: aft_rake
-    at_m: [-0.83, 0.0, 0.0]       # in body axes, as each position of a file
+    at_m: [0.0, 0.0, 0.0]         # three numbers: in the parent frame
     joint: {axis: [0, 0, 1], servo: yaw}
 
 parts:
