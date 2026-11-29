@@ -757,9 +757,13 @@ Commands (each takes a top file; an option can come before or after the file):
   distance, share within the tolerance, points with no counterpart, what it was measured
   against; the notes; the tolerance of the triangles of each reference. Exit code 0.
 - `hs pose <top> --set NAME=VALUE ... [--json]`: the angles, each frame after the motion, the
-  named points of each foil and strut, the move of the trailing edge of each flap. Exit code 0.
+  named points of each foil and strut, and for each flap the move of the mean of the lattice
+  nodes on its trailing edge (geometry for the person: the simulator moves no panel). Exit
+  code 0.
 - `hs export rhino <top> [--out FILE] [--axes NAME|body] [--unit mm|m|inch]`: the built craft
-  as a `.3dm` file in the axes and the unit of the first reference. Exit code 0.
+  as a `.3dm` file in the axes and the unit of the first reference. An `--out` that is a file
+  of the craft (a reference, a source, a table, a YAML file) is refused before any write (exit
+  code 2, the message names the key that reads the file). Exit code 0.
 
 Functions:
 
@@ -799,12 +803,13 @@ Each named test exists (checked on 2026-11-29). "slow" = marker `cad_slow`, task
 | The budget refusal | `tests/reference/test_read.py`: `test_over_the_budget_is_refused_before_arrays`, `test_a_step_over_the_budget_stops_at_the_first_shape_that_passes`, `test_one_face_too_fine_is_refused_by_the_estimate_before_its_mesh`; `tests/reference/test_rhino_reference.py`: `test_the_budget_holds_for_a_rhino_file` | no reader makes more triangles than the budget | |
 | The distance on made cases | `tests/reference/test_distance.py`: `test_points_over_a_plane`, `test_a_foil_turned_two_degrees_about_its_quarter_chord` | known heights; a turned copy of a foil | 0.075 sin(2 deg) = 2.617 mm |
 | The scene arrays of the reference boat | `tests/export/test_scene.py`: `test_the_scene_of_the_reference_boat` | lofts, lattice, frames, propellers in body axes | |
-| The poses against the motion of the frames | `tests/export/test_scene.py`: `test_poses_are_the_motion_of_the_frame_tree` | `pose` is `FrameTree.motion` | review: 4.4e-16 m against `Layout.geometry(angles)` on four crafts |
+| The poses against the motion of the frames | `tests/export/test_scene.py`: `test_poses_are_the_motion_of_the_frame_tree` | `pose` is `FrameTree.motion` | 4.4e-16 m against `Layout.geometry(angles)` on four crafts (a separate script) |
 | The overlay load | `tests/craft/test_text.py`: `test_a_load_with_texts_equals_the_load_of_the_same_text_on_disk` | a text in `texts` gives the craft of the same text on the disk | |
 | The store: a second load reads no source again | `tests/craft/test_costly.py`: `test_a_second_load_with_a_store_measures_nothing` | 0 step calls on the second load | |
 | `costly="kept"` with an empty store | `tests/craft/test_costly.py`: `test_kept_with_an_empty_store_gives_the_picture_and_waits` | the picture comes, the measures wait | |
 | The turned rings of a flap | `tests/export/test_scene.py`: `test_the_turned_rings_of_a_flap_have_the_kinematic_normals` | the turned normals are the normals of the core | 1.1e-16 (bound 1.1e-15) |
-| A Rhino file of the reference boat, read back | `tests/export/test_rhino_export.py`: `test_the_layers_and_the_names_of_the_reference_boat`, `test_a_named_point_is_at_its_place_on_the_layer_of_its_part`, `test_the_axes_and_the_unit_of_a_cad_model` | layers, names, a point at its place in CAD axes | review: MiniPOC file within 1.1e-13 mm of an independent map |
+| The trailing edge of a flap | `tests/export/test_scene.py`: `test_the_trailing_edge_of_a_flap_turns_about_the_hinge_line` | the nodes are on the trailing edge of the loft; each moves `2 d sin(angle / 2)`; a node outside the flap does not move | 0.0 m from the trailing edge of the loft (bound 1e-12 m) |
+| A Rhino file of the reference boat, read back | `tests/export/test_rhino_export.py`: `test_the_layers_and_the_names_of_the_reference_boat`, `test_a_named_point_is_at_its_place_on_the_layer_of_its_part`, `test_the_axes_and_the_unit_of_a_cad_model` | layers, names, a point at its place in CAD axes | MiniPOC file within 1.1e-13 mm of an independent map (a separate script) |
 | A reference from a small Rhino file | `tests/reference/test_rhino_reference.py`: `test_a_whole_surface_with_no_stored_mesh_is_evaluated`, `test_a_mesh_object_is_read_with_its_name_and_layer`, `test_a_hidden_layer_gives_groups_that_are_not_visible` | a NURBS face with no stored mesh within the deflection; a mesh object; a layer | |
 | The MiniPOC against its STEP (regression) | `tests/vessels/test_minipoc_reference.py`: `test_the_minipoc_against_its_step` (slow) | the 95th percentiles of the hand check, the 2 degree note | item 4 |
 | An option after the top file | `tests/test_cli.py`: `test_each_option_after_the_top_file_does_what_it_does_before_it` | the same output before and after the file (5 commands) | |
@@ -852,8 +857,9 @@ evaluation `clamped_bspline` 0.45 s, of it `_de_boor` 0.32 s; the station bisect
 0.33 s); the text pass `read_placed` 0.38 s, of it the parse of the two `.foil` files
 (`read_foil`) 0.22 s; the identity of the vessel (`_canonical`) 0.16 s. `hs.mesh` (0.45 s under
 the profiler): the junction ends 0.17 s, `vessel.id` 0.15 s, the snap of the strut feet 0.13 s.
-Ruling W12 keeps no parse across loads; a session of the server could keep the parsed `.foil`
-files and the sections of a part whose inputs did not change. That is for Denis to rule (item 7).
+Ruling W12 keeps no parse across loads. Kept sections and a kept parse alone do not reach the
+0.5 s target: with a build of 0 s, the text pass (0.171 s), the mesh (0.320 s) and the scene
+(0.052 s) are 0.543 s (the rows of the table above). Question 5 of item 7 gives a proposal.
 
 ### 4. The MiniPOC against its CAD
 
@@ -881,9 +887,10 @@ The front foil is built with `incidence_deg: 2` (from `articulation.json`); the 
 at 0 degrees. With `incidence_deg: 0` (a `texts` overlay, same command path) the front foil
 gives a 95th percentile of 0.323 mm, a mean of 0.093 mm and 100 % within 1 mm. The hand check
 gave 0.12, 0.31, 0.49, 1.03 and 2.63 mm; the starboard front strut moved from 0.49 to 0.433 mm
-because the reader cuts one face into other triangles (review of task 8: the same points give
-0.4913 mm on the triangles of the hand check). A difference under 1.024 mm can come from the
-triangles of the reference (this replaces the sentence of 7.4 on the error of the measure).
+because the reader cuts one face into other triangles (the same points give 0.4913 mm on the
+triangles of the hand check). A difference under 1.024 mm can come from the triangles of the
+reference (this replaces the sentence of 7.4 on the error of the measure). The measure goes one
+way (item 6): a part that is shorter than its CAD reads as right.
 
 ### 5. What differs from the design
 
@@ -921,8 +928,19 @@ The rulings of the run, in order (the ledger of the run has the reasons):
   functions of points and triangles.
 - W25: a part that `match` does not limit names the groups of its nearest triangles.
 - W26: the cap applies only to a part that `match` does not limit.
-- W27: an option after the top file works on each command (it worked already at the start of
-  task 11; a test now guards it).
+- W27: an option after the top file works on each command; a test guards it.
+- W28: a STEP file over 150 MB and a Rhino file over 500 MB are refused before they are read
+  (`OverBudget`: at `references.<name>.file` for a reference, at `sources.<name>.file` for a
+  STEP source). Denis confirms the two limits (item 7).
+- W29: the comment of `y_front_m` in `minipoc.yaml` gives the true cause of the long digits. The
+  loader rule for a station near the asked value comes after the merge (item 7).
+- W30: `hs distance`, its doc texts and the guide say that the measure goes one way. The
+  reverse measure is not built (item 7).
+- W31: before the merge, 11 fixes: the flap move of `hs pose`, the `--out` guard, the size
+  guard, the words of the one-way measure, the comments of the MiniPOC files, the message of a
+  `match` name of a mirrored part, the message of a missing libigl, old texts, a test that ties
+  the lists typed in two places, the guide, this block. The other findings wait for the first
+  tasks of plan B.
 
 Parts of the text above that are now older than the build:
 
@@ -955,14 +973,34 @@ Parts of the text above that are now older than the build:
   on the MiniPOC): only `Craft.waiting` tells it.
 - A `.3dm` reference needs the meshes that Rhino stored for its trimmed faces; only a face that
   is its whole surface is made from the exact surface.
-- The load now makes every axes map of the top file: an axes map that nothing uses and that is
-  wrong stops the load (review of task 10; no test).
+- The text pass checks every axes map of the top file: a map that nothing uses and that is
+  not a rotation is an error of the text (`NotARotation`), with tests.
+- The distance goes one way: from each vertex of the built part to the nearest triangle of the
+  reference. A surface of the reference that no built vertex is near is not seen: a part that
+  is shorter than its CAD reads as right. Measured with `hs distance` on a copy of the MiniPOC
+  with its front foil 84 mm short at each tip (`y_tip_m: 0.820 + y_front_m`, `incidence_deg:
+  0`, `flap_eta: 0.95`): mean 0.103 mm, 95 % 0.377 mm, 100 % within 1 mm.
+- A STEP file over 150 MB and a Rhino file over 500 MB are refused before they are read. The
+  STEP reader holds about 11 bytes of memory for each byte of the file (one file measured: 24 MB
+  for the 2.24 MB MiniPOC file), so a STEP file at the limit takes about 1.7 GB (an estimate).
+- At the default deflection the count of a STEP shape is known only after its mesh, at about
+  360 B for each triangle: one solid that gives 20 million triangles would take about 7 GB
+  before the budget refuses it (an estimate). The memory limit of the worker of plan B closes
+  this.
+- `hs pose` prints the move of the mean of the lattice nodes on the trailing edge of a flap.
+  The simulator moves no panel: it turns the normals of the rings behind the hinge. On the
+  MiniPOC at 5 degrees: (0.0005, 0.0000, 0.0035) m, 3.537 mm, equal to `2 d sin(angle / 2)`
+  with `d` = 40.55 mm to the hinge line.
+- `y_front_m: -0.372` (the round value) gives a front foil with 6 sections, two of them at
+  y = -5.6e-17 and +5.6e-17 m; all gates pass and numpy warns of a division by zero
+  (`mesh/junctions.py`); the vessel id is ec0b9397a58455d8, not 5dd83142eda9162e (a copy,
+  `hs check`). The file keeps `-0.3719999999999999` and its comment says why.
 - A rename of a source key or of a source file measures the Gomboc part again (the names are in
   the key). `NeedsKept` names only the first STEP source that is missing.
 - scipy is now in the default environment, as a dependency of libigl; `src/` does not import it
   (a test checks).
 - A real Rhino file of 211 MB: 4 853 265 triangles, 22.5 s and 825 MB for the first read, 0.53 s
-  from the store (task 7, one run).
+  from the store (one run).
 
 ### 7. What waits for Denis
 
@@ -979,14 +1017,31 @@ Parts of the text above that are now older than the build:
    has it at 0. 95th percentile 2.629 mm at 2 degrees, 0.323 mm at 0 degrees. Which is right?
 5. The time targets of an edit: the picture of a light edit takes 1.02 s in the core (target
    0.5 s), and of a Gomboc edit 1.02 s (target 1 s). Most of it makes again the Gomboc sections
-   that did not change (item 3). Rule: a kept parse and kept sections across loads in a session
-   (W12 kept none), another target, or both.
+   that did not change (item 3). Kept sections and a kept parse alone do not reach 0.5 s:
+   0.171 + 0.320 + 0.052 = 0.543 s with a build of 0 s. The proposal, for the first tasks of
+   plan B: a holder of parsed sources that the session owns, kept sections of a Gomboc part,
+   and the vessel id computed one time; then the mesh (0.320 s) is the next cost.
 6. scipy is in the default environment (a dependency of libigl). Keep it?
 7. Two new optional libraries: libigl (MPL-2.0, its core only) and rhino3dm (MIT).
 8. The Rhino file of the MiniPOC for a look in Rhino:
    `~/claude-scratch/2026-11-28/workbench-core/task10/minipoc_built.3dm` (millimetres, 13 layers,
    209 objects). It lies on the STEP model, not on the hull STL (for the STL:
-   `--axes gomboc_root --unit m`). The pods have no shell in the STEP and are not measured.
+   `--axes gomboc_root`, which takes metres, the unit of the hull reference). The pods have no
+   shell in the STEP and are not measured.
+9. The two size limits: 150 MB for a STEP file (about 1.7 GB of memory before the first count,
+   an estimate from one file) and 500 MB for a Rhino file (the 211 MB file took 825 MB,
+   measured). A real CAD file over a limit is refused until the constant changes.
+10. The reverse measure: for a part with named groups, the share of the surface of its groups
+    with no built surface near. It is a new number and needs a design line.
+11. The loader rule for a station near the asked value: a station that a table asks at a value
+    takes that value when the law gives it within a small tolerance, and two sections of one
+    part nearer than that tolerance are an error that names both rows. Until then
+    `y_front_m: -0.372` builds a foil with a zero-width segment (item 6).
+12. The name of `hs.craft.measure`: it measures the parts against their `.foil` sources. The key
+    `measure: true` of a reference is another thing, and a person who reads it expects
+    `hs.craft.measure` to act on it. A name such as `hs.craft.measure_sources`?
+13. Should `hs export rhino` refuse to replace any `.3dm` that hydrosandbox did not write? Today
+    it refuses only a file that the craft reads. The wider rule costs one read of the old file.
 
 ### 8. Carry-over for plan B (the server and the page)
 
