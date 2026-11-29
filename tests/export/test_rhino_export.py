@@ -191,14 +191,38 @@ def test_the_document_text(boat, tmp_path):
     assert texts["top_file"] == "reference.yaml"
     assert texts["made_by"] == "a test"                   # the caller replaces a key
     assert texts["unit"] == "mm"
-    assert texts["axes"] == ("body x (forward) is file +x, body y (starboard) is file -y, body z "
-                             "(down) is file -z; the body origin is the file point "
-                             "(850, 0, 0) mm")
+    assert texts["axes"] == "file x forward, y port, z up; body origin at file (850, 0, 0) mm"
     plain = dict(rhino.open_file(built.write(craft.vessel, mesh, tmp_path / "body.3dm"),
                                  SITE).texts)
     assert plain["made_by"] == f"hydrosandbox {hs.__version__}"
-    assert plain["axes"] == "body axes: x forward, y starboard, z down; the origin is the body origin"
+    assert plain["axes"] == "body axes: x forward, y starboard, z down"
     assert plain["unit"] == "m" and "top_file" not in plain
+
+
+def test_the_axes_in_words_name_each_file_axis_and_the_origin_to_a_micrometre():
+    assert built.axes_text(MINIPOC_CAD_MM.in_unit("mm", "inch"), "inch") == (
+        "file x forward, y port, z up; body origin at file (33.46457, 0, 0) inch")  # 850/25.4
+    kitefoil = AxesMap("-x", "+y", "-z", (0.0, 88.0, 0.0))
+    assert built.axes_text(kitefoil, "mm") == (
+        "file x aft, y starboard, z up; body origin at file (0, 88, 0) mm")
+    turned = AxesMap("+y", "-z", "-x", (0.1, -0.000_000_4, 1.0 / 3.0))
+    assert built.axes_text(turned, "m") == (
+        "file x up, y forward, z port; body origin at file (0.1, 0, 0.333333) m")
+
+
+def test_a_wrong_path_or_point_is_refused_before_a_file_is_written(boat, tmp_path):
+    craft, mesh = boat
+    with pytest.raises(InvalidDefinition) as error:
+        built.write(craft.vessel, mesh, tmp_path / "boat.txt")
+    assert error.value.data["argument"] == "path" and ".3dm" in error.value.message
+    for value in ((0.0, float("nan"), 0.0), (1.0, 2.0), "abc", None):
+        with pytest.raises(InvalidDefinition) as error:
+            built.write(craft.vessel, mesh, tmp_path / "boat.3dm",
+                        points={"rudder.first.le": value})  # pyright: ignore[reportArgumentType]
+        assert error.value.data == {"argument": "points", "point": "rudder.first.le"}
+        assert "rudder.first.le" in error.value.message and "3 finite numbers" in error.value.message
+    assert list(tmp_path.iterdir()) == []
+    built.write(craft.vessel, mesh, tmp_path / "BOAT.3DM")  # the suffix in any case
 
 
 def test_the_propellers_of_the_minipoc(tmp_path):

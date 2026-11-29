@@ -33,6 +33,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import numpy as np
@@ -62,6 +63,12 @@ AXIS_LINE_LENGTH_M = 0.1
 """The drawn length of the axis line of a joint, so that its direction shows. For display."""
 DISC_POINTS = 64
 """The points of the circle of a propeller disc. For display."""
+SUFFIX = ".3dm"
+"""The suffix of a Rhino file (in any case): Rhino chooses how to read a file by its suffix."""
+ORIGIN_DECIMALS = MappingProxyType({"mm": 3, "m": 6, "inch": 5})
+"""The decimals of the origin in `axes_text`, for each unit: 1 micrometre or finer."""
+_AXIS_WORDS = (("forward", "aft"), ("starboard", "port"), ("down", "up"))
+"""The words of the + and the - direction of body x, y and z."""
 
 
 def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | None = None,
@@ -74,8 +81,13 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
     `unit`), then to `unit` (`mm`, `m` or `inch`; the unit of the file). With no `axes`, the
     file is in body axes. `points`: named points in body axes and metres, as
     `hs.craft.points(craft)` gives them; `<part>.first.le` goes on the layer of `<part>`. With
-    none, no named point is written. `text`: texts of the document to add or replace.
+    none, no named point is written. `text`: texts of the document to add or replace. A `path`
+    that does not end with `.3dm` (in any case) is refused.
     """
+    if Path(path).suffix.lower() != SUFFIX:
+        raise InvalidDefinition(f"Rhino file {path}: a Rhino file ends with {SUFFIX}; give a "
+                                f"path that ends with {SUFFIX}",
+                                data={"argument": "path", "file": str(path)})
     out = new_file(unit)
     picture = scene(vessel, mesh)
     owners = {part.name for part in picture.parts if part.kind != "pod"}
@@ -87,7 +99,7 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
                 f"Rhino file: the point {name!r} does not name a point of a foil or a strut of "
                 f"{vessel.name!r} (<part>.first.le); its parts: {', '.join(sorted(owners))}",
                 data={"argument": "points", "point": name})
-        placed.setdefault(part, []).append((name, np.asarray(value, dtype=np.float64)))
+        placed.setdefault(part, []).append((name, _point_m(name, value)))
 
     def to_file(points_body_m: ArrayLike) -> NDArray[np.float64]:
         """Points in body axes and metres to the axes and the unit of the file."""
@@ -135,14 +147,37 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
 
 
 def axes_text(axes: AxesMap | None, unit: str) -> str:
-    """The axes of a file in words, as the text `axes` of the document gives them. The origin
-    of `axes` is in `unit`."""
+    """The axes of a file in words, as the text `axes` of the document gives them: the body
+    direction of each file axis, and the body origin as a point of the file in `unit` (the unit
+    of the origin of `axes`), with `ORIGIN_DECIMALS`."""
     if axes is None:
-        return "body axes: x forward, y starboard, z down; the origin is the body origin"
-    origin = ", ".join(f"{value:g}" for value in axes.origin)
-    return (f"body x (forward) is file {axes.forward}, body y (starboard) is file "
-            f"{axes.starboard}, body z (down) is file {axes.down}; the body origin is the file "
-            f"point ({origin}) {unit}")
+        return "body axes: x forward, y starboard, z down"
+    words = (axes.forward, axes.starboard, axes.down)
+    directions = []
+    for letter in "xyz":
+        body = next(k for k, word in enumerate(words) if word[1] == letter)
+        directions.append(f"{letter} {_AXIS_WORDS[body][words[body][0] == '-']}")
+    origin = ", ".join(_number(value, ORIGIN_DECIMALS[unit]) for value in axes.origin)
+    return f"file {', '.join(directions)}; body origin at file ({origin}) {unit}"
+
+
+def _number(value: float, decimals: int) -> str:
+    """`value` with `decimals` decimals, with no zeros at the end and no -0."""
+    text = f"{value:.{decimals}f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+def _point_m(name: str, value: object) -> NDArray[np.float64]:
+    """The named point `value` as 3 finite numbers, or `InvalidDefinition` that names it."""
+    try:
+        point = np.asarray(value, dtype=np.float64)
+    except (TypeError, ValueError):
+        point = np.empty(0)
+    if point.shape != (3,) or not np.isfinite(point).all():
+        raise InvalidDefinition(f"Rhino file: the point {name!r} must be 3 finite numbers (body "
+                                f"axes, metres); got {value!r}",
+                                data={"argument": "points", "point": name})
+    return point
 
 
 def _circle_m(centre_m: NDArray[np.float64], axis: NDArray[np.float64],

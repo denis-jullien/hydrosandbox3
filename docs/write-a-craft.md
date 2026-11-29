@@ -680,7 +680,8 @@ measures the distance of the loft to the faces of the solid.
 
 **The axes of the file.** A STEP file has its own axes and unit. An axes map says which axis of
 the file points forward, to starboard and down, and which point of the file is the origin
-(`origin_m`, in metres). The source gives the unit and the axes:
+(`origin_m`, in metres). Each axes map of a file is checked, also a map that nothing uses: a map
+that is a mirror image is an error. The source gives the unit and the axes:
 
 Part of `tests/craft/data/kitefoil_wing/wing.yaml`:
 
@@ -1174,11 +1175,15 @@ the pivot and the axis of each joint (`built::frames`).
 `hs export rhino <top>` writes the built craft, at zero joint angles, as a Rhino file (`.3dm`).
 The file is in the axes and the unit of the first reference of the craft. So when you open the
 CAD model of that reference in Rhino and import this file, the built craft lies on the model.
-`--axes NAME` gives another axes map of the top file (`body`: body axes), and `--unit` another
-unit (`mm`, `m` or `inch`). `--axes` does not change the unit: give `--unit` with it when the
-file of that map has another unit (the hull of the MiniPOC: `--axes gomboc_root --unit m`).
-With no reference, the file is in body axes and metres, and the output says so. The default
-file is `build/<name>/<name>.3dm`; `--out` gives another file.
+`--axes NAME` gives another axes map of the top file (`body`: body axes). The unit is then the
+unit of the first reference that uses that map (the hull of the MiniPOC: `--axes gomboc_root`
+gives metres, the unit of its STL file), or metres when no reference uses it. `--unit` gives
+another unit (`mm`, `m` or `inch`) in each case. With no reference, the file is in body axes and
+metres, and the output says so and how to lay the file on a CAD model. The default file is
+`build/<name>/<name>.3dm`; `--out` gives another file, which must end with `.3dm`.
+
+The line `axes:` gives the direction of each axis of the file (`file x forward, y port, z up`),
+the body origin as a point of the file in its unit, and where the axes come from.
 
 The file has a top layer `built`, with:
 
@@ -1203,8 +1208,8 @@ Run in a copy of `tests/craft/data/guide/`:
 $ hs export rhino cat.yaml
 vessel cat (65632fcb2595aadb)
 file build/cat/cat.3dm
-axes: body x (forward) is file +x, body y (starboard) is file -y, body z (down) is file -z; the body origin is the file point (0, 0, 0) mm (the axes of the reference planform)
-unit: mm (the unit of the reference planform)
+axes: file x forward, y port, z up; body origin at file (0, 0, 0) mm (reference planform)
+unit: mm (reference planform)
 layers 9, objects 201
 ```
 

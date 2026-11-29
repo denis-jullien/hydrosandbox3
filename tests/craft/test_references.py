@@ -81,6 +81,45 @@ def _line(path: Path, text: str) -> int:
     return lines.index(text) + 1
 
 
+# The axes maps of the top file
+
+UNUSED_MIRROR = """
+axes:
+  mirrored:                         # nothing uses it: a mirror image (+z is up, not down)
+    forward: +x
+    starboard: +y
+    down: -z
+    origin_m: [0.0, 0.0, 0.0]
+"""
+
+
+def test_an_axes_map_that_nothing_uses_and_that_is_a_mirror_is_an_error_of_the_text(tmp_path):
+    top = _twin(tmp_path, UNUSED_MIRROR)
+    (error,) = _errors(top)
+    assert (error["kind"], error["file"], error["line"], error["path"]) == (
+        "NotARotation", str(top), _line(top, "mirrored:"), ["axes", "mirrored"])
+    assert error["message"] == ("axes.mirrored: (+x, +y, -z) is a reflection, not a rotation "
+                                "(determinant -1, give +1). Change the sign of one axis.")
+    # An inline map of a STEP source is checked by the same rule.
+    folder = top.parent
+    top.write_text(top.read_text().replace(UNUSED_MIRROR, "") + (
+        "sources:\n  boat:\n    file: cad/boat.stp\n    unit: mm\n    axes: {forward: +x, "
+        "starboard: +x, down: +z, origin_m: [0, 0, 0]}\n"))
+    (error,) = _errors(folder / "twin.yaml")
+    assert (error["kind"], error["path"]) == ("NotARotation", ["sources", "boat", "axes"])
+    assert "not a rotation: a CAD axis is used two times" in error["message"]
+
+
+def test_an_axes_map_that_nothing_uses_keeps_the_vessel_id_and_is_in_craft_axes(tmp_path):
+    plain = hs.craft.load(_twin(tmp_path / "a", ""))
+    craft = hs.craft.load(_twin(tmp_path / "b", AXES))
+    assert craft.vessel.id == plain.vessel.id
+    assert dict(plain.axes) == {}
+    assert dict(craft.axes) == {"cad": AxesMap("+x", "-y", "-z", (0.85, 0.0, 0.0))}
+    with pytest.raises(TypeError):
+        craft.axes["other"] = AxesMap("+x", "+y", "+z", (0.0, 0.0, 0.0))  # pyright: ignore[reportIndexIssue]
+
+
 # The record
 
 

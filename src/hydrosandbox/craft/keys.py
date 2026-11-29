@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Literal, cast
 
+from hydrosandbox.cad.session import rotation_problem
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Table
 from hydrosandbox.craft.formula import RESERVED, FormulaError, names_of
 
@@ -780,6 +781,28 @@ class _Walk:
                 self.add("WrongKind", (*path, "file"), "a source is a Gomboc .foil file or "
                          "a STEP file (.step, .stp). Give a file of one of these kinds.")
 
+    def axes_rules(self) -> None:
+        """Each axes map (of the `axes` key, and the map of a STEP source) is a rotation: the
+        rule of `AxesMap` (`rotation_problem`). It is checked here, so that a map that nothing
+        uses is an error of the text too."""
+        maps = self.description.data.get("axes")
+        found = [(("axes", name), spec) for name, spec in maps.items()] if isinstance(
+            maps, dict) else []
+        found += [(("sources", name, "axes"), source.get("axes"))
+                  for name, source in self.sources.items() if isinstance(source, dict)]
+        for path, spec in found:
+            words = [spec.get(key) for key in ("forward", "starboard", "down")] if isinstance(
+                spec, dict) else []
+            if len(words) != 3 or not all(word in AXIS_WORDS for word in words):
+                continue  # no map, or a wrong word: the walk gives its error
+            forward, starboard, down = (str(word) for word in words)
+            problem = rotation_problem(forward, starboard, down)
+            if problem is not None:
+                letters = {forward[1], starboard[1], down[1]}
+                hint = ("Change the sign of one axis." if len(letters) == 3
+                        else "Use each of x, y and z one time.")
+                self.add("NotARotation", path, f"{problem}. {hint}")
+
     def references_rules(self) -> None:
         for name, spec in self.references.items():
             given = spec.get("file") if isinstance(spec, dict) else None
@@ -871,6 +894,7 @@ def check(description: Description, *, piece: bool = False,
     top = Fields({k: v for k, v in KEYS.keys.items() if not (piece and k in PIECE_REFUSED)})
     walk.map(data, top, (), "a piece" if piece else "a top file")
     walk.sources_rules()
+    walk.axes_rules()
     walk.parts_rules()
     if not piece:
         walk.references_rules()

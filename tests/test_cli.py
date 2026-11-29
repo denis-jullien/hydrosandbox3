@@ -1043,9 +1043,8 @@ def test_pose_help_says_that_a_failed_gate_gives_0(capsys):
 
 # hs export rhino: the built craft as a Rhino file (design 7.9)
 
-PLANFORM_AXES = ("body x (forward) is file +x, body y (starboard) is file -y, body z (down) is "
-                 "file -z; the body origin is the file point (0, 0, 0) mm")
-BODY_AXES = "body axes: x forward, y starboard, z down; the origin is the body origin"
+PLANFORM_AXES = "file x forward, y port, z up; body origin at file (0, 0, 0) mm"
+BODY_AXES = "body axes: x forward, y starboard, z down"
 
 
 def _points(item):
@@ -1071,8 +1070,8 @@ def test_export_rhino_writes_the_built_craft_in_the_axes_of_the_first_reference(
     assert out.splitlines() == [
         f"vessel cat ({craft.vessel.id})",
         f"file {file}",
-        f"axes: {PLANFORM_AXES} (the axes of the reference planform)",
-        "unit: mm (the unit of the reference planform)",
+        f"axes: {PLANFORM_AXES} (reference planform)",
+        "unit: mm (reference planform)",
         f"layers {len(opened.layers)}, objects {len(objects)}",
     ]
     assert opened.unit == "mm" and len(opened.layers) == 1 + 7 + 1   # built, 7 parts, frames
@@ -1095,9 +1094,8 @@ def test_export_rhino_out_axes_and_unit(tmp_path, capsys):
                              "--axes", "planform_cad", "--unit", "m")
     assert code == 0 and err == ""
     assert f"file {out_file}" in out.splitlines()
-    assert ("axes: body x (forward) is file +x, body y (starboard) is file -y, body z (down) is "
-            "file -z; the body origin is the file point (0, 0, 0) m (the axes map planform_cad, "
-            "--axes)") in out.splitlines()
+    assert ("axes: file x forward, y port, z up; body origin at file (0, 0, 0) m (--axes "
+            "planform_cad)") in out.splitlines()
     assert "unit: m (--unit)" in out.splitlines()
     opened, objects = _rhino_file(out_file)
     assert opened.unit == "m"
@@ -1111,6 +1109,9 @@ def test_export_rhino_out_axes_and_unit(tmp_path, capsys):
     data = json.loads(out)["error"]["data"]
     assert code == 2 and (data["field"], data["nearest"], data["file"]) == (
         "--axes", "planform_cad", str(top))
+    code, out, err = run_all(capsys, "export", "rhino", str(top), "--out", str(tmp_path / "a.txt"))
+    assert code == 2 and out == "" and not (tmp_path / "a.txt").exists()
+    assert err.startswith("InvalidDefinition: --out ") and "a Rhino file ends with .3dm" in err
     code, _, err = run_all(capsys, "export", "rhino", str(top), "--unit", "cm")
     assert code == 2 and "invalid choice: 'cm'" in err
     code, _, err = run_all(capsys, "export", "rhino", str(top.parent))
@@ -1126,8 +1127,11 @@ def test_export_rhino_of_a_craft_with_no_reference_is_in_body_axes_and_metres(tm
     lines = out.splitlines()
     assert lines[1] == ("plan: display plan: the file has no mesh key (step 5 ms, reference "
                         "speed 6 m/s, range 4 to 10 m/s)")
-    assert f"axes: {BODY_AXES} (the craft has no reference: --axes names an axes map)" in lines
-    assert "unit: m (the craft has no reference: --unit gives another)" in lines
+    assert lines[-4:-1] == [
+        f"axes: {BODY_AXES} (the craft has no reference)",
+        "unit: m (the craft has no reference)",
+        ("note: to lay the file on a CAD model, add an axes map and a references entry to the "
+        "top file")]
     opened, objects = _rhino_file(top.parent / "build" / "twin" / "twin.3dm")
     assert opened.unit == "m" and opened.texts["axes"] == BODY_AXES
     craft = hs.craft.load(top)
@@ -1177,3 +1181,63 @@ def test_each_option_after_the_top_file_does_what_it_does_before_it(command, tmp
     after = run_all(capsys, *words, str(top), *options)
     assert before[0] == 0 and before[2] == "" and json.loads(before[1])
     assert after == before
+
+
+TWO_MAPS = """
+axes:
+  cad:                              # the CAD model in mm
+    forward: +x
+    starboard: -y
+    down: -z
+    origin_m: [0.85, 0.0, 0.0]
+  hull_frame:                       # the hull STL in m
+    forward: +x
+    starboard: -y
+    down: -z
+    origin_m: [0.85, 0.0, 0.135]
+  spare:                            # no reference uses it
+    forward: +x
+    starboard: +y
+    down: +z
+    origin_m: [0.0, 0.0, 0.0]
+
+references:
+  plate:
+    file: plate.stl
+    unit: mm
+    axes: cad
+  hull:
+    file: hull.stl
+    unit: m
+    axes: hull_frame
+"""
+
+
+def test_export_rhino_axes_takes_the_unit_of_the_reference_that_uses_the_map(tmp_path, capsys):
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    top.write_text(top.read_text() + TWO_MAPS)
+    (top.parent / "plate.stl").write_text(PLATE)
+    (top.parent / "hull.stl").write_text(PLATE)
+    out_file = top.parent / "build" / "twin" / "twin.3dm"
+    cases = [
+        ((), "mm", ("axes: file x forward, y port, z up; body origin at file (850, 0, 0) mm "
+                   "(reference plate)"), "unit: mm (reference plate)"),
+        (("--axes", "hull_frame"), "m",
+         ("axes: file x forward, y port, z up; body origin at file (0.85, 0, 0.135) m "
+         "(--axes hull_frame)"), "unit: m (reference hull, which uses the axes map hull_frame)"),
+        (("--axes", "spare"), "m",
+         ("axes: file x forward, y starboard, z down; body origin at file (0, 0, 0) m "
+         "(--axes spare)"), "unit: m (no reference uses the axes map spare)"),
+        (("--axes", "hull_frame", "--unit", "mm"), "mm",
+         ("axes: file x forward, y port, z up; body origin at file (850, 0, 135) mm "
+         "(--axes hull_frame)"), "unit: mm (--unit)"),
+    ]
+    for options, unit, axes_line, unit_line in cases:
+        code, out, err = run_all(capsys, "export", "rhino", str(top), *options)
+        assert (code, err) == (0, ""), options
+        lines = out.splitlines()
+        assert lines[-3:-1] == [axes_line, unit_line], options
+        assert rhino.open_file(out_file, "test").unit == unit
+    code, out, _ = run_all(capsys, "export", "rhino", str(top), "--axes", "body")
+    assert ("axes: body axes: x forward, y starboard, z down (--axes body)" in out.splitlines()
+            and "unit: m (no reference uses the axes map body)" in out.splitlines())

@@ -89,6 +89,27 @@ _SI_UNIT = re.compile(r"SI_UNIT\(([^,]*),\.METRE\.\)")
 _CONVERSION = re.compile(r"CONVERSION_BASED_UNIT\('([^']*)'")
 
 
+def _rotation(forward: str, starboard: str, down: str) -> NDArray[np.float64]:
+    rows = []
+    for name in (forward, starboard, down):
+        row = np.zeros(3)
+        row["xyz".index(name[1])] = 1.0 if name[0] == "+" else -1.0
+        rows.append(row)
+    return np.array(rows)
+
+
+def rotation_problem(forward: str, starboard: str, down: str) -> str | None:
+    """None when the three CAD axes (each one of `AXES`) of body x, y and z make a rotation
+    (determinant +1); else the problem in words. The rule of `AxesMap`; the text pass of a craft
+    file uses it too."""
+    determinant = round(float(np.linalg.det(_rotation(forward, starboard, down))))
+    if determinant == 1:
+        return None
+    what = ("a reflection, not a rotation" if determinant == -1
+            else "not a rotation: a CAD axis is used two times")
+    return f"({forward}, {starboard}, {down}) is {what} (determinant {determinant}, give +1)"
+
+
 @dataclass(frozen=True)
 class AxesMap:
     """How the axes of a CAD file map to body axes.
@@ -113,27 +134,15 @@ class AxesMap:
                     owner, f"{label}={value!r} is not one of {', '.join(AXES)}", site, field=label
                 )
         object.__setattr__(self, "origin", check_vec3(owner, "origin", self.origin, site))
-        determinant = round(float(np.linalg.det(self.rotation)))
-        if determinant != 1:
-            what = ("a reflection, not a rotation" if determinant == -1
-                    else "not a rotation: a CAD axis is used two times")
-            raise refused(
-                owner,
-                f"({self.forward}, {self.starboard}, {self.down}) is {what} "
-                f"(determinant {determinant}, give +1)",
-                site,
-                determinant=determinant,
-            )
+        problem = rotation_problem(self.forward, self.starboard, self.down)
+        if problem is not None:
+            determinant = round(float(np.linalg.det(self.rotation)))
+            raise refused(owner, problem, site, determinant=determinant)
 
     @property
     def rotation(self) -> NDArray[np.float64]:
         """The 3 x 3 matrix whose rows are body x, y and z in CAD axes: body = R (cad - origin)."""
-        rows = []
-        for name in (self.forward, self.starboard, self.down):
-            row = np.zeros(3)
-            row["xyz".index(name[1])] = 1.0 if name[0] == "+" else -1.0
-            rows.append(row)
-        return np.array(rows)
+        return _rotation(self.forward, self.starboard, self.down)
 
     def to_body(self, points_cad_m: ArrayLike, *, unit: str) -> NDArray[np.float64]:
         """Points in CAD axes and metres to body axes and metres. `unit` is the unit of the

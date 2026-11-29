@@ -66,12 +66,14 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
 - `hs export rhino <top> [--out FILE] [--axes NAME] [--unit mm|m|inch]`: write the built craft
   at zero joint angles as a Rhino file (`hs.export.rhino.write`), in the axes and the unit of a
   CAD model, so that it lies on that model in Rhino. The default axes and unit are those of the
-  first reference of the craft; with no reference, body axes and metres. `--axes` names an axes
-  map of the top file (or `body`); `--unit` replaces the unit. The default file is
-  `build/<stem>/<stem>.3dm` (the command can make the folder and `build/.gitignore`). It prints
-  the file, the axes and the unit used, and the count of layers and objects; for a craft with
-  no `mesh` key (display plan) or a failed gate, the same lines as `hs pose`. The file is an
-  output: nothing reads it back as a craft.
+  first reference of the craft; with no reference, body axes and metres (a note says how to
+  lay the file on a CAD model). `--axes` names an axes map of the top file (or `body`); its unit
+  is that of the first reference that uses the map, else metres. `--unit` wins. `--out` must end
+  with `.3dm`. The default file is `build/<stem>/<stem>.3dm` (the command can make the folder
+  and `build/.gitignore`). It prints the file, the axes in words (the body direction of each
+  file axis, the body origin in the file) and the unit with where each comes from, and the count
+  of layers and objects; for a craft with no `mesh` key (display plan) or a failed gate, the
+  same lines as `hs pose`. The file is an output: nothing reads it back as a craft.
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -369,14 +371,16 @@ def _parser() -> argparse.ArgumentParser:
     to_rhino.add_argument("top", type=Path)
     to_rhino.add_argument(
         "--out", type=Path, default=None,
-        help="the file to write (default: build/<name of the top file>/<name>.3dm)")
+        help="the file to write, ending with .3dm (default: build/<name of the top "
+             "file>/<name>.3dm)")
     to_rhino.add_argument(
         "--axes", default=None, metavar="NAME",
         help="the name of an axes map of the top file (its axes key), or body (default: the "
              "axes of the first reference)")
     to_rhino.add_argument(
         "--unit", choices=tuple(UNITS), default=None,
-        help="the unit of the file (default: the unit of the first reference, else m)")
+        help="the unit of the file (default: with --axes, the unit of the first reference that "
+             "uses that map, else m; with no --axes, the unit of the first reference, else m)")
     to_rhino.set_defaults(run=_export_rhino)
 
     schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")
@@ -901,30 +905,12 @@ def _export_rhino(args: argparse.Namespace) -> int:
     if not _is_top(args.top):
         raise InvalidDefinition(f"{args.top}: hs export rhino takes a top file (a .yaml file)",
                                 data={"file": str(args.top)})
+    if args.out is not None and args.out.suffix.lower() != rhino_export.SUFFIX:
+        raise InvalidDefinition(f"--out {args.out}: a Rhino file ends with {rhino_export.SUFFIX}; "
+                                f"give a file that ends with {rhino_export.SUFFIX}",
+                                data={"field": "--out", "file": str(args.out)})
     craft = load(args.top)
-    first = craft.references[0] if craft.references else None
-    unit = args.unit or (first.unit if first is not None else "m")
-    unit_from = ("--unit" if args.unit else f"the unit of the reference {first.name}"
-                 if first is not None else "the craft has no reference: --unit gives another")
-    axes: AxesMap | None = None
-    if args.axes is not None:
-        if args.axes in craft.axes:
-            axes = craft.axes[args.axes].in_unit("m", unit)
-        elif args.axes != "body":
-            known = ["body", *craft.axes]
-            near = nearest(args.axes, known)
-            hint = f"; did you mean {near}?" if near is not None else ""
-            raise UnknownKeys(
-                f"--axes {args.axes}: the axes key of {args.top} has no axes map {args.axes} "
-                f"(give one of {', '.join(known)}){hint}",
-                data={"field": "--axes", "file": str(args.top), "unknown": [args.axes],
-                      "nearest": near, "known": known})
-        axes_from = "--axes body" if args.axes == "body" else f"the axes map {args.axes}, --axes"
-    elif first is not None:
-        axes = first.axes if unit == first.unit else first.axes.in_unit(first.unit, unit)
-        axes_from = f"the axes of the reference {first.name}"
-    else:
-        axes_from = "the craft has no reference: --axes names an axes map"
+    axes, unit, axes_from, unit_from = _export_axes(craft, args)
     vessel = craft.vessel
     display = craft.plan is None
     plan = display_plan(vessel) if display else craft.plan
@@ -960,8 +946,49 @@ def _export_rhino(args: argparse.Namespace) -> int:
     print(f"file {file}")
     print(f"axes: {words} ({axes_from})")
     print(f"unit: {unit} ({unit_from})")
+    if args.axes is None and not craft.references:
+        print("note: to lay the file on a CAD model, " + (
+            "add a references entry to the top file, or give --axes with one of its axes maps: "
+            + ", ".join(craft.axes) if craft.axes else
+            "add an axes map and a references entry to the top file"))
     print(f"layers {layers}, objects {objects}")
     return SUCCESS
+
+
+def _export_axes(craft: Craft, args: argparse.Namespace) -> tuple[AxesMap | None, str, str, str]:
+    """The axes map and the unit of `hs export rhino`, and where each comes from, in words.
+
+    `--unit` wins. With `--axes NAME` the unit is that of the first reference whose axes map is
+    NAME, else metres; with no `--axes`, the axes and the unit of the first reference; with no
+    reference, body axes and metres. The origin of the map is in the unit."""
+    if args.axes is not None and args.axes != "body" and args.axes not in craft.axes:
+        known = ["body", *craft.axes]
+        near = nearest(args.axes, known)
+        hint = f"; did you mean {near}?" if near is not None else ""
+        raise UnknownKeys(
+            f"--axes {args.axes}: the axes key of {args.top} has no axes map {args.axes} "
+            f"(give one of {', '.join(known)}){hint}",
+            data={"field": "--axes", "file": str(args.top), "unknown": [args.axes],
+                  "nearest": near, "known": known})
+    listed = craft.description.get("references") or {}
+    if args.axes is not None:
+        users = [spec for spec in craft.references
+                 if listed.get(spec.name, {}).get("axes") == args.axes]
+        source = users[0] if users else None
+        unit = args.unit or (source.unit if source is not None else "m")
+        unit_from = ("--unit" if args.unit else f"reference {source.name}, which uses the axes "
+                     f"map {args.axes}" if source is not None else
+                     f"no reference uses the axes map {args.axes}")
+        axes = None if args.axes == "body" else craft.axes[args.axes].in_unit("m", unit)
+        return axes, unit, f"--axes {args.axes}", unit_from
+    if craft.references:
+        first = craft.references[0]
+        unit = args.unit or first.unit
+        axes = first.axes if unit == first.unit else first.axes.in_unit(first.unit, unit)
+        return (axes, unit, f"reference {first.name}",
+                "--unit" if args.unit else f"reference {first.name}")
+    return (None, args.unit or "m", "the craft has no reference",
+            "--unit" if args.unit else "the craft has no reference")
 
 
 def _pose_angles(craft: Craft, items: Sequence[str]) -> dict[str, float]:

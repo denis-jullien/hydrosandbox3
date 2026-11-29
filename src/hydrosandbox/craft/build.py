@@ -160,7 +160,10 @@ class Craft:
       (`hs.reference.ReferenceSpec`). The vessel does not depend on them.
     - `axes`: the axes maps of the `axes` key of the top file, by name, in the order of the
       file, with the origin in metres as the file gives it (`AxesMap.in_unit` gives it in the
-      unit of a file). The vessel does not depend on them.
+      unit of a file). Read-only. The vessel does not depend on them. Each map is checked, also
+      a map that nothing uses: the text pass refuses a map that is not a rotation (with the
+      other errors of the text), and the load makes each map, so an `origin_m` that cannot be
+      computed stops the load with a placed error.
     - `_points`: the named points of the lifting parts that `points` gives, made by the load.
     """
 
