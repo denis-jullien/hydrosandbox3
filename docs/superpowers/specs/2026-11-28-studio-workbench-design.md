@@ -737,3 +737,269 @@ build of the page is put so that `hs studio` finds it.
   differ by more than round-off, that is a finding about the row order of a strut.
 - **Draw of a reference of several million triangles** in the page is not measured.
 - **libigl** is a new optional library with the licence MPL-2.0.
+
+## Results of plan A (2026-11-29)
+
+This block is the record of the build of plan A (the core, no page), on the branch
+`studio-design`. The text above is the approved design and is not changed. Where the build
+differs from it, item 5 says so. Each number says how it was measured. "The time script" is
+`scripts/measure_workbench_core.py` (run under a 6 GB memory cap; the median of 5 calls after
+one call, on this machine, no GPU).
+
+### 1. What exists
+
+Commands (each takes a top file; an option can come before or after the file):
+
+- `hs references <top>`: read each reference file; print its file, unit, deflection, triangle
+  count, box in body axes, groups and notes. The triangles are kept in `build/<name>/kept/`.
+- `hs distance <top> [--tolerance-mm X] [--cap-mm Y] [--json]`: one row for each foil, strut and
+  pod against the references with `measure: true`: points, mean, 95th percentile, largest
+  distance, share within the tolerance, points with no counterpart, what it was measured
+  against; the notes; the tolerance of the triangles of each reference. Exit code 0.
+- `hs pose <top> --set NAME=VALUE ... [--json]`: the angles, each frame after the motion, the
+  named points of each foil and strut, the move of the trailing edge of each flap. Exit code 0.
+- `hs export rhino <top> [--out FILE] [--axes NAME|body] [--unit mm|m|inch]`: the built craft
+  as a `.3dm` file in the axes and the unit of the first reference. Exit code 0.
+
+Functions:
+
+- `hs.craft.read(path, texts=None) -> Text`: the text pass with all its errors; `Span(file,
+  line, column, end_line, end_column)` and `ValueOrigin` for each value and cell.
+- `hs.craft.load(path, texts=None, store=None, costly="compute"|"kept") -> Craft`; the craft
+  has `text`, `names` (parts, servos, shafts), `frame_names`, `waiting`, `references`, `axes`.
+- `hs.craft.measure(craft, store) -> Craft`: the measures that wait (the distance of a Gomboc
+  part to its source).
+- `hs.craft.points(craft)`: the named points (`<part>.first.le` ...) as a formula names them.
+- `hs.craft.reference(craft, name, *, budget, store) -> Reference`: a reference of the craft;
+  each error is placed at its key in the top file.
+- `hs.craft.distances(craft, mesh, *, tolerance_m, cap_m=None, store=None, budget, references=None)`:
+  the `Distance` and the `PartSummary` of each part.
+- `hs.reference.read(spec, *, budget, store)`, `hs.reference.distance(points, reference, *,
+  groups, cap_m)`, `hs.reference.summary(...)`, with `Reference`, `Group`, `ReferenceSpec`,
+  `Distance`, `PartSummary`.
+- `hs.store.Store(folder=None, on_disk=None)` with `get` and `put`; `hs.store.ON_DISK` names the
+  kinds that are kept on the disk (`reference`, `gomboc_distance`, `step_cut`).
+- `hs.export.scene(vessel, mesh) -> Scene`, `hs.export.pose(scene, angles) -> Poses`,
+  `hs.export.display_plan(vessel)`.
+- `hs.export.rhino.write(vessel, mesh, path, *, axes, unit, points, text)`; the module
+  `hydrosandbox.rhino` is the one importer of rhino3dm (read and write).
+- `vessels/minipoc/minipoc.yaml`: the MiniPOC in the files, with the keys `axes` and
+  `references` (the STEP file of the lifting surfaces and the STL file of the hull).
+- `scripts/measure_workbench_core.py`: the times of item 3.
+
+### 2. The tests of section 10
+
+Each named test exists (checked on 2026-11-29). "slow" = marker `cad_slow`, task `test-cad`.
+
+| What | Test (file and name) | What it proves | Measured |
+|---|---|---|---|
+| The MiniPOC of the files against `define.py` | `tests/vessels/test_minipoc_files.py`: `test_each_part_has_the_sections_of_define_py`, `test_the_rows_of_two_port_parts_are_in_the_opposite_order`, `test_one_captive_case_gives_the_same_loads`, `test_the_craft_of_the_files_is_mirror_symmetric` | equal sections (1e-12), the two port parts in the opposite order, equal loads on the reference engine with those two parts of `define.py` reversed | sections equal to 1.7e-16; loads differ by 9.1e-12 N (bound 9.09e-11 N) |
+| A reference from a small STL | `tests/reference/test_read.py`: `test_an_stl_in_millimetres_with_axes_lands_in_body_axes` | unit and axes give body axes and metres | |
+| A reference from the MiniPOC STEP | `tests/reference/test_read.py`: `test_the_minipoc_step` (slow) | the 13 group names, the count, the box of `WingOBStbd` in body axes | 839 416 triangles at 1.0245 mm |
+| The budget refusal | `tests/reference/test_read.py`: `test_over_the_budget_is_refused_before_arrays`, `test_a_step_over_the_budget_stops_at_the_first_shape_that_passes`, `test_one_face_too_fine_is_refused_by_the_estimate_before_its_mesh`; `tests/reference/test_rhino_reference.py`: `test_the_budget_holds_for_a_rhino_file` | no reader makes more triangles than the budget | |
+| The distance on made cases | `tests/reference/test_distance.py`: `test_points_over_a_plane`, `test_a_foil_turned_two_degrees_about_its_quarter_chord` | known heights; a turned copy of a foil | 0.075 sin(2 deg) = 2.617 mm |
+| The scene arrays of the reference boat | `tests/export/test_scene.py`: `test_the_scene_of_the_reference_boat` | lofts, lattice, frames, propellers in body axes | |
+| The poses against the motion of the frames | `tests/export/test_scene.py`: `test_poses_are_the_motion_of_the_frame_tree` | `pose` is `FrameTree.motion` | review: 4.4e-16 m against `Layout.geometry(angles)` on four crafts |
+| The overlay load | `tests/craft/test_text.py`: `test_a_load_with_texts_equals_the_load_of_the_same_text_on_disk` | a text in `texts` gives the craft of the same text on the disk | |
+| The store: a second load reads no source again | `tests/craft/test_costly.py`: `test_a_second_load_with_a_store_measures_nothing` | 0 step calls on the second load | |
+| `costly="kept"` with an empty store | `tests/craft/test_costly.py`: `test_kept_with_an_empty_store_gives_the_picture_and_waits` | the picture comes, the measures wait | |
+| The turned rings of a flap | `tests/export/test_scene.py`: `test_the_turned_rings_of_a_flap_have_the_kinematic_normals` | the turned normals are the normals of the core | 1.1e-16 (bound 1.1e-15) |
+| A Rhino file of the reference boat, read back | `tests/export/test_rhino_export.py`: `test_the_layers_and_the_names_of_the_reference_boat`, `test_a_named_point_is_at_its_place_on_the_layer_of_its_part`, `test_the_axes_and_the_unit_of_a_cad_model` | layers, names, a point at its place in CAD axes | review: MiniPOC file within 1.1e-13 mm of an independent map |
+| A reference from a small Rhino file | `tests/reference/test_rhino_reference.py`: `test_a_whole_surface_with_no_stored_mesh_is_evaluated`, `test_a_mesh_object_is_read_with_its_name_and_layer`, `test_a_hidden_layer_gives_groups_that_are_not_visible` | a NURBS face with no stored mesh within the deflection; a mesh object; a layer | |
+| The MiniPOC against its STEP (regression) | `tests/vessels/test_minipoc_reference.py`: `test_the_minipoc_against_its_step` (slow) | the 95th percentiles of the hand check, the 2 degree note | item 4 |
+| An option after the top file | `tests/test_cli.py`: `test_each_option_after_the_top_file_does_what_it_does_before_it` | the same output before and after the file (5 commands) | |
+
+The tests of the server and of the page are plan B.
+
+### 3. The times
+
+From the time script (2026-11-29; peak memory of the process 1133 MB). "Core part" is the sum
+of the calls that the server makes; the page part (the transfer and the draw) is plan B and is
+not measured.
+
+| Call | Median s |
+|---|---|
+| a new Python process that imports hydrosandbox | 0.202 |
+| `hs.craft.read` (the text pass alone) | 0.171 |
+| `load`, `costly="compute"`, no store | 2.165 |
+| `load`, `costly="kept"`, a new store on the kept folder | 0.652 |
+| `load`, `costly="kept"`, after an edit of the body mass (light edit) | 0.649 |
+| `load`, `costly="kept"`, after an edit of `incidence_deg` of the front foil | 0.651 |
+| `measure` after that edit (the distance to the `.foil` source) | 0.633 |
+| `hs.mesh` | 0.320 |
+| `hs.export.scene` | 0.052 |
+| `hs.export.pose`, one angle | 0.001 |
+| STEP reference, nothing kept / from a new store | 5.137 / 0.022 |
+| STL hull reference, nothing kept / from a new store | 0.059 / 0.002 |
+| `hs.craft.distances`, nothing kept / kept in the session | 0.252 / 0.051 |
+| `hs.craft.distances` after the incidence edit (the other parts kept) | 0.094 |
+
+Import of OCP and of libigl in a new process (3 runs, not in the script): 0.36 s and 0.06 s.
+
+| Target of section 4 | Core part (sum) | Result |
+|---|---|---|
+| Picture of an edit that changes no source part: under 0.5 s | load 0.649 + mesh 0.320 + scene 0.052 = 1.021 s | **missed** (the load alone is 0.649 s) |
+| Picture of an edit of a Gomboc part: under 1 s | load 0.651 + mesh 0.320 + scene 0.052 = 1.023 s | **missed** by 0.023 s |
+| From the picture to the new measures: under 2 s | measure 0.633 + distances 0.094 = 0.727 s | met |
+| A slider move: under 50 ms | pose 0.001 s | core part met; the page part is not measured |
+| Open with results kept: under 3 s | process 0.202 + load 0.652 + mesh 0.320 + scene 0.052 + references 0.024 + distances 0.252 (not kept on the disk) + libigl import 0.06 = 1.56 s | core part met |
+| Open with nothing kept: under 30 s, with progress | process 0.202 + load 2.165 + mesh 0.320 + scene 0.052 + references 5.196 + distances 0.252 + imports 0.42 = 8.61 s | time of the core met; progress is the page (plan B) |
+
+Where the time of a light edit goes (`cProfile` of one load with the mass edit, 1.16 s under
+the profiler, 0.65 s without): the sections of the two Gomboc parts are made again from the
+`.foil` laws, although they did not change: `sources.sections_of_gomboc` 0.54 s (the B-spline
+evaluation `clamped_bspline` 0.45 s, of it `_de_boor` 0.32 s; the station bisection `_solve_t`
+0.33 s); the text pass `read_placed` 0.38 s, of it the parse of the two `.foil` files
+(`read_foil`) 0.22 s; the identity of the vessel (`_canonical`) 0.16 s. `hs.mesh` (0.45 s under
+the profiler): the junction ends 0.17 s, `vessel.id` 0.15 s, the snap of the strut feet 0.13 s.
+Ruling W12 keeps no parse across loads; a session of the server could keep the parsed `.foil`
+files and the sections of a part whose inputs did not change. That is for Denis to rule (item 7).
+
+### 4. The MiniPOC against its CAD
+
+`hs distance vessels/minipoc/minipoc.yaml`, run under the memory cap on 2026-11-29 (first run
+9.4 s and 623 MB; second run, with the triangles kept, 3.5 s and 151 MB):
+
+```text
+part              points   mean mm   95 % mm    max mm  within %  no counterpart  against
+front_foil           861     1.066     2.629     2.777      55.7               0  lifting_surfaces: WingIBPort, WingIBStbd, WingOBPort, WingOBStbd
+pod_port          not measured: an empty match list in references.lifting_surfaces
+pod_stbd          not measured: an empty match list in references.lifting_surfaces
+front_strut_stbd     410     0.164     0.433     0.746     100.0               0  lifting_surfaces: StrutStbd
+front_strut_port     410     0.515     1.033     1.241      92.7               0  lifting_surfaces: StrutPort
+rudder_stbd          533     0.085     0.317     0.662     100.0               0  lifting_surfaces: AftStrut#2
+elevator_stbd       1517     0.035     0.115     0.300     100.0               0  lifting_surfaces: AftElevatorPort#2, AftElevatorStbd#2
+rudder_port          533     0.082     0.312     0.662     100.0               0  lifting_surfaces: AftStrut
+elevator_port       1517     0.035     0.115     0.300     100.0               0  lifting_surfaces: AftElevatorStbd, AftElevatorPort
+notes:
+  front_foil: turned 2 degrees nose up about the quarter chord (from.incidence_deg)
+references (a difference under this value can come from the triangles):
+  lifting_surfaces: triangles within 1.024 mm of the CAD surface (deflection)
+```
+
+The front foil is built with `incidence_deg: 2` (from `articulation.json`); the STEP file has it
+at 0 degrees. With `incidence_deg: 0` (a `texts` overlay, same command path) the front foil
+gives a 95th percentile of 0.323 mm, a mean of 0.093 mm and 100 % within 1 mm. The hand check
+gave 0.12, 0.31, 0.49, 1.03 and 2.63 mm; the starboard front strut moved from 0.49 to 0.433 mm
+because the reader cuts one face into other triangles (review of task 8: the same points give
+0.4913 mm on the triangles of the hand check). A difference under 1.024 mm can come from the
+triangles of the reference (this replaces the sentence of 7.4 on the error of the measure).
+
+### 5. What differs from the design
+
+The rulings of the run, in order (the ledger of the run has the reasons):
+
+- W1: `hs.store.ON_DISK` names the kinds kept on the disk; a store with a folder uses it.
+- W2: `ReferenceSpec` is in `hydrosandbox.reference`; `craft` imports it (layer rule).
+- W3: the distance measures every vertex of a loft; no vertex is inside an end face.
+- W4: the captive test compares the files with `define.py` with the rows of its port front
+  strut and port rudder reversed; the side force of `define.py` as it is goes to Denis.
+- W5: the plans of the two crafts are compared part by part by name, not by one identity.
+- W6: the captive case is that of `tests/sim/test_viscous_results.py` (6 m/s, no joint angles).
+- W7: `minipoc.yaml` gives each long number as a formula or with its origin, and
+  `vessels/minipoc/make_tables.py` makes its tables.
+- W8: frames have their own map `Craft.frame_names`; `Craft.names` holds parts, servos, shafts.
+- W9: the build reads each default from the key table; no default is typed in the build.
+- W10: `Span` has an end line and covers a value over several lines.
+- W11: the result of the text pass is in `craft/result.py`.
+- W12: no cache of parsed `.foil` files across loads; one parse of each file in a load.
+- W13: `references` in a piece is `UnknownKey`, as `mesh` and `name`.
+- W14: `Craft.waiting` is the one public field of the measures that wait.
+- W15: the key of each kept kind holds a version of its step (`steps.VERSIONS`).
+- W16: the guide and the key texts say only what exists: a reference is listed, measured and
+  written beside the craft in Rhino; nothing shows it on a screen yet.
+- W17: a deflection finer than the default is estimated from the mesh at the default and
+  refused before the fine mesh (the memory guard).
+- W18: `hs.craft.reference` places each error of a reference in the top file.
+- W19: the names of STEP groups come from the transfer map of the kernel, not from the order
+  of the text.
+- W20: the MiniPOC hull STL is in metres, in its own axes map `gomboc_root`.
+- W21: a face that the mesher does not make into triangles is counted and noted.
+- W22: `Scene` has no named points; `hs.craft.points(craft)` gives them as a formula names them.
+- W23: `pose(scene, angles)` takes the scene; the scene checks the vessel and the mesh one time.
+- W24: the distance of a craft is `hs.craft.distances`; `hydrosandbox.reference` has the
+  functions of points and triangles.
+- W25: a part that `match` does not limit names the groups of its nearest triangles.
+- W26: the cap applies only to a part that `match` does not limit.
+- W27: an option after the top file works on each command (it worked already at the start of
+  task 11; a test now guards it).
+
+Parts of the text above that are now older than the build:
+
+- 7.2: the example has the hull in mm and `minipoc_cad`; the file has it in m, in
+  `gomboc_root` (W20). `#2` follows the order of the groups that
+  `hs references` lists, not the order of the text.
+- 7.3: `read(path, unit, axes, ...)` is `read(spec, *, budget, store)`, with
+  `hs.craft.reference` for a craft (W18); the names of STEP groups come from the kernel, not
+  from the order of the text (W19; also section 14); 839 416 triangles, not 872 000; the memory
+  guard with its estimate (W17).
+- 7.4: the module is `reference/measure.py`; the distance of a craft is `hs.craft.distances`
+  (W24); the cap applies only to a part that `match` does not limit (W26); the sentence on the
+  error of the measure is replaced by item 4.
+- 7.5: `Scene` has no named points (W22); `pose(scene, angles)`, not `pose(vessel, mesh,
+  angles)` (W23).
+- 7.6: `Span` has an end line (W10); the map of final names is two maps (W8).
+- 7.8: `hs distance` also has `--cap-mm`; in `hs pose` a flap is set through its servo (a
+  flap name is refused).
+- 7.9: `write` also takes `points` and `text`; `--unit` takes `inch` too.
+
+### 6. Limits
+
+- The worst single face that a STEP reference accepts peaks at 1.70 GB (a full sphere at the
+  one-face cap). A read at the default deflection of a file of many shapes keeps its triangles
+  until the budget refuses it (2000 spheres: 34 s, 767 MB).
+- A search tree of libigl is made at each call of `hs.craft.distances` (about 3.3 s for 4.8 M
+  triangles, an estimate from 1 M). The kept distance is in memory only: a new process measures
+  again (0.25 s for the MiniPOC).
+- The gate report of a craft whose measures wait says "passed" with fewer rows (58 against 65
+  on the MiniPOC): only `Craft.waiting` tells it.
+- A `.3dm` reference needs the meshes that Rhino stored for its trimmed faces; only a face that
+  is its whole surface is made from the exact surface.
+- The load now makes every axes map of the top file: an axes map that nothing uses and that is
+  wrong stops the load (review of task 10; no test).
+- A rename of a source key or of a source file measures the Gomboc part again (the names are in
+  the key). `NeedsKept` names only the first STEP source that is missing.
+- scipy is now in the default environment, as a dependency of libigl; `src/` does not import it
+  (a test checks).
+- A real Rhino file of 211 MB: 4 853 265 triangles, 22.5 s and 825 MB for the first read, 0.53 s
+  from the store (task 7, one run).
+
+### 7. What waits for Denis
+
+1. Which MiniPOC is the reference from now on? `define.py` gives a side force of 3.2e-4 N
+   (3.165e-4 N) and a yaw moment of 1.3e-4 N m on a straight run at 6 m/s, because its port
+   front strut and port rudder have their rows in the starboard order. The craft of the files is
+   symmetric to about 1e-12 N.
+2. What does the shell `shell_1` of the STEP file hold, and what is the hull STL? `shell_1` has
+   a half beam of 0.538 m; the STL has 0.135 m. The STL is read in the Gomboc root frame, in
+   metres (box x 0 to 2.0 m, z 0.0024 to 0.409 m).
+3. With the STL where it is now: the front strut tops are 49 mm inside the hull bottom, the
+   rudder tops 13 mm; the struts stand 0.11 to 0.25 m outboard of the hull side.
+4. The front foil: the files build it with `incidence_deg: 2` (`articulation.json`), the STEP
+   has it at 0. 95th percentile 2.629 mm at 2 degrees, 0.323 mm at 0 degrees. Which is right?
+5. The time targets of an edit: the picture of a light edit takes 1.02 s in the core (target
+   0.5 s), and of a Gomboc edit 1.02 s (target 1 s). Most of it makes again the Gomboc sections
+   that did not change (item 3). Rule: a kept parse and kept sections across loads in a session
+   (W12 kept none), another target, or both.
+6. scipy is in the default environment (a dependency of libigl). Keep it?
+7. Two new optional libraries: libigl (MPL-2.0, its core only) and rhino3dm (MIT).
+8. The Rhino file of the MiniPOC for a look in Rhino:
+   `~/claude-scratch/2026-11-28/workbench-core/task10/minipoc_built.3dm` (millimetres, 13 layers,
+   209 objects). It lies on the STEP model, not on the hull STL (for the STL:
+   `--axes gomboc_root --unit m`). The pods have no shell in the STEP and are not measured.
+
+### 8. Carry-over for plan B (the server and the page)
+
+- A gate that waits (`Craft.waiting`) must show as waiting, not as passed.
+- The display plan fails the gate `step_ratio` on the elevators of the twin: a craft with no
+  `mesh` key shows a failed gate.
+- Keep the search tree of a reference (`igl.AABB`) in the session for the distance; today it is
+  made at each call.
+- A column of a `Span` counts code points, not UTF-16 units: the page converts.
+- The motion of a frame: a point `x0` moves to `x = R @ x0 + p` (`Poses.frames`).
+- The station numbers of the scene and of the Rhino file follow the built sections; the page
+  needs the map from a built station to its row as written.
+- The named points come from `hs.craft.points(craft)`, not from the scene.
+- `hs.export.scene` takes 50 ms, most of it one `vessel.id` check.
+- The picture of an edit is about 1.0 s in the core (item 3): the page target needs the ruling
+  of question 5 of item 7.
