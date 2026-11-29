@@ -38,7 +38,9 @@ export type SessionMessage = Timed & {
   files: SessionFile[];
 };
 
-/** An error of the text or of the build. `path` is the key path in the description. */
+/** An error of the text or of the build. `path` is the key path in the description. `step`:
+ *  the label of the step of the tree that the error belongs to (the server decides it), or
+ *  null for an error of no one step (a fault of a whole file: it is in each text step). */
 export type CraftError = {
   kind: string | null;
   message: string | null;
@@ -46,6 +48,7 @@ export type CraftError = {
   line: number | null;
   column: number | null;
   path: (string | number)[];
+  step: string | null;
 };
 
 export type TreeNode = {

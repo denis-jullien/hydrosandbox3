@@ -2,15 +2,7 @@ import { expect, test } from "vitest";
 import type { CraftMessage } from "#lib/link/protocol.ts";
 import { recordedCraft, textOf } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
-import {
-  blockEnd,
-  firstErrorOf,
-  keyRange,
-  offsetOf,
-  placeOf,
-  stepOfError,
-  thingsAt,
-} from "./places.ts";
+import { blockEnd, keyRange, offsetOf, placeOf, thingsAt } from "./places.ts";
 
 const minipoc = recordedCraft("minipoc");
 const { things, places } = minipoc.craft;
@@ -135,46 +127,6 @@ test("the cursor in a comment or in a file that makes nothing gives no thing", (
   expect(at("aft.yaml", 30, 2)).toEqual([]); // `parts:` makes no thing itself
   expect(at("minipoc.yaml", 9, 2)).toEqual([]); // `values:`
   expect(at("notes.txt", 1, 1)).toEqual([]); // a file with no place and named by no key
-});
-
-test("the step of an error: the first key of its path, else a table is Parts", () => {
-  const error = {
-    kind: "K",
-    message: "m",
-    file: "a.yaml",
-    line: 1,
-    column: 1,
-  };
-  expect(stepOfError({ ...error, path: ["parts", "x"] })).toBe("parts");
-  expect(stepOfError({ ...error, path: ["use", "aft"] })).toBe("parts");
-  expect(stepOfError({ ...error, path: ["axes", "cad"] })).toBe("sources");
-  expect(stepOfError({ ...error, path: ["mesh"] })).toBe("mesh");
-  expect(stepOfError({ ...error, file: "r.csv", path: [] })).toBe("parts");
-  expect(stepOfError({ ...error, path: [] })).toBe(null);
-});
-
-test("the first error of a step gives its file and its offset", () => {
-  const mistake = recordedCraft("mistake_key");
-  const { errors, tree } = mistake.craft;
-  const files = mistake.session.files;
-  const found = firstErrorOf("parts", errors, tree, files);
-  expect(found).not.toBe(null);
-  expect(found!.error.kind).toBe("UnknownKey");
-  expect(found!.file).toBe("mistake_key.yaml");
-  expect(found!.line).toBe(8);
-  const text = textOf(mistake, "mistake_key.yaml");
-  expect(text.slice(found!.offset!).startsWith("symetric: true")).toBe(true);
-  // a step with no error
-  expect(firstErrorOf("values", errors, tree, files)).toBe(null);
-  // an error with no step (a whole file) belongs to each step in error
-  const whole = [{ ...errors[0], path: [] }];
-  expect(firstErrorOf("parts", whole, tree, files)?.line).toBe(8);
-  // an error in a file that the session does not have: no offset
-  const away = [{ ...errors[0], file: "gone.yaml" }];
-  expect(firstErrorOf("parts", away, tree, files)).toMatchObject({
-    file: "gone.yaml",
-    offset: null,
-  });
 });
 
 test("the place of a thing of the catamaran: the place of its key in the file of its piece", () => {

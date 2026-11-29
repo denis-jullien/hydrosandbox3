@@ -1,7 +1,7 @@
 // What the page asks of the text panel, and what the panel shows (design 9.4). `Show text`
 // and its key ask to go to the selected thing; a click on a step of the tree with an error asks
 // to show its first error. The panel reads `asked` and `fault`; it writes `shown`.
-import type { Fault } from "#lib/text/places.ts";
+import type { Fault } from "#lib/text/faults.ts";
 
 export class TextFocus {
   /** True when the text panel is small (its title only). */

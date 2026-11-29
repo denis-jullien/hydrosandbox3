@@ -10,6 +10,9 @@ export class Selection {
   things = $state.raw<readonly string[]>([]);
   /** The source of the last selection; null when nothing is selected. */
   from = $state<SelectionSource | null>(null);
+  /** The count of the selections from the tree or the view, also of the same things again (a
+   *  second click on one node): the text panel goes to the line of the thing at each one. */
+  picks = $state(0);
 
   /** Select `things` (a list of no thing is a clear). */
   select(things: readonly string[], from: SelectionSource): void {
@@ -24,6 +27,7 @@ export class Selection {
       unique.every((thing, k) => thing === this.things[k]);
     if (!same) this.things = unique;
     this.from = from;
+    if (from !== "text") this.picks += 1;
   }
 
   /** The cursor in the text holds `things` (text/places.ts, `thingsAt`). A place that makes

@@ -122,22 +122,28 @@
     });
   });
 
-  // The selection, a new craft, and the asks of `focus`.
+  // The selection, a new craft, and the asks of `focus`. Each pick in the tree or the view
+  // (`selection.picks`, also of the same thing again) goes to the line; a selection from the
+  // text and a new craft only mark.
   let lastThings: readonly string[] = [];
   let lastAsked = 0;
+  let lastPicks = 0;
   $effect(() => {
     const things = selection.things;
     const from = selection.from;
+    const picks = selection.picks;
     const asked = focus.asked;
     void shown;
     if (!ready) return;
     untrack(() => {
-      const changed = things !== lastThings;
+      const changed = things !== lastThings || picks !== lastPicks;
+      const picked = picks !== lastPicks;
       const ask = asked !== lastAsked;
       lastThings = things;
+      lastPicks = picks;
       lastAsked = asked;
       if (changed && !ask) focus.clearFault();
-      show(ask || (changed && from !== "text" && things.length > 0));
+      show(ask || (picked && from !== "text" && things.length > 0));
     });
   });
 

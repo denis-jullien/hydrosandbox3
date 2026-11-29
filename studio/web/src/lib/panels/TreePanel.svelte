@@ -1,8 +1,8 @@
 <script lang="ts">
   // The tree panel at the left (design 9.2): the seven steps of the work, each with its state
   // as a sign and a word and its count; a filter box at the top. A click on a node with a
-  // thing selects that thing; a click on a step with an error shows its first error in the
-  // text (design 9.2).
+  // thing selects that thing; a click on a step or a reference in error also shows its first
+  // fault in the text (design 9.2).
   import Panel from "#lib/blocks/Panel.svelte";
   import TextInput from "#lib/blocks/TextInput.svelte";
   import Tree, { type TreeNode as ShownNode } from "#lib/blocks/Tree.svelte";
@@ -25,7 +25,7 @@
     open: ReadonlySet<string>;
     ontoggle: (id: string, open: boolean) => void;
     onpick: (thing: string) => void;
-    /** A click on the step `id`, which has the state `error`. */
+    /** A click on the node `id` (a step or a reference), which has the state `error`. */
     onfault: (id: string) => void;
     small?: boolean;
     width?: number;
@@ -70,8 +70,9 @@
     clicked = id;
     const node = tree === null ? null : findNode(tree, id);
     if (node?.thing) onpick(node.thing);
-    else if (node?.state === "error" && tree!.some((step) => step.id === id))
-      onfault(id);
+    const step = tree!.some((s) => s.id === id);
+    const reference = node?.thing?.startsWith("references.") === true;
+    if (node?.state === "error" && (step || reference)) onfault(id);
   }
 
   function toggle(id: string, isOpen: boolean) {

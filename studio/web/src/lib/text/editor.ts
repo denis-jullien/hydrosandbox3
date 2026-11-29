@@ -118,6 +118,15 @@ const signs = gutter({
   initialSpacer: () => THING_SIGN,
 });
 
+/** The close button of the search panel of CodeMirror is the icon `×` only: it gets the word
+ *  `Close` (each button has a text label). The panel does not draw that button again. */
+const closeWord = EditorView.updateListener.of((update) => {
+  const close = update.view.dom.querySelector<HTMLElement>(
+    '.cm-search button[name="close"]',
+  );
+  if (close && close.textContent !== "Close") close.textContent = "Close";
+});
+
 /** The extensions of each file: `yaml` for a `.yaml` or `.yml` file. */
 function extensionsOf(path: string, listen: Extension): Extension[] {
   const base = [
@@ -128,6 +137,8 @@ function extensionsOf(path: string, listen: Extension): Extension[] {
     marksField,
     EditorView.decorations.compute([marksField], decorationsOf),
     search({ top: true }),
+    EditorState.phrases.of({ close: "Close" }),
+    closeWord,
     highlightSelectionMatches(),
     keymap.of(searchKeymap),
     syntaxHighlighting(highlight),
@@ -168,6 +179,7 @@ export class TextEditor {
     this.view.dom.addEventListener("pointerdown", this.down);
     window.addEventListener("pointerup", this.up);
     window.addEventListener("pointercancel", this.cancel);
+    window.addEventListener("blur", this.cancel);
   }
 
   /** The path of the open file, or null. */
@@ -232,6 +244,7 @@ export class TextEditor {
     this.view.dom.removeEventListener("pointerdown", this.down);
     window.removeEventListener("pointerup", this.up);
     window.removeEventListener("pointercancel", this.cancel);
+    window.removeEventListener("blur", this.cancel);
     this.view.destroy();
   }
 
@@ -244,10 +257,12 @@ export class TextEditor {
     held.scroll = this.view.scrollSnapshot();
   }
 
+  /** A press on the text itself: not on the gutters (line numbers, signs), the scroll bar or
+   *  the search panel, which do not move the cursor. */
   private readonly down = (event: PointerEvent) => {
-    // a press in the search panel does not put the cursor
-    const inPanel = (event.target as Element | null)?.closest(".cm-panels");
-    if (event.isPrimary && event.button === 0 && !inPanel) this.pressed = true;
+    const target = event.target as Node | null;
+    const onText = target !== null && this.view.contentDOM.contains(target);
+    if (event.isPrimary && event.button === 0 && onText) this.pressed = true;
   };
 
   private readonly up = () => {
@@ -257,6 +272,7 @@ export class TextEditor {
     setTimeout(() => this.oncursor(this.view.state.selection.main.head), 0);
   };
 
+  /** The press ends with no pointer up here (a cancel, or the window lost the focus). */
   private readonly cancel = () => {
     this.pressed = false;
   };

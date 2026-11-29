@@ -64,3 +64,20 @@ test("a selection of the same things keeps its list: the view does not draw agai
   selection.select(["b", "a"], "text");
   expect(selection.things).not.toBe(before);
 });
+
+test("each selection from the tree or the view counts, also of the same things; the text and a clear do not", () => {
+  const selection = new Selection();
+  expect(selection.picks).toBe(0);
+  selection.select(["a"], "tree");
+  const list = selection.things;
+  selection.select(["a"], "tree"); // a second click on the same node
+  expect(selection.picks).toBe(2);
+  expect(selection.things).toBe(list); // the same list: the view draws nothing
+  selection.select(["a"], "view");
+  expect(selection.picks).toBe(3);
+  selection.fromText(["a"]);
+  selection.fromText([]);
+  selection.clear();
+  selection.keep([]);
+  expect(selection.picks).toBe(3);
+});

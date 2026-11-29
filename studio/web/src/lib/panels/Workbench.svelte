@@ -9,7 +9,7 @@
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
-  import { firstErrorOf } from "#lib/text/places.ts";
+  import { faultOfNode } from "#lib/text/faults.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import JobStrip from "./JobStrip.svelte";
   import LayersPanel from "./LayersPanel.svelte";
@@ -17,7 +17,7 @@
   import ThingPanel from "./ThingPanel.svelte";
   import TreePanel from "./TreePanel.svelte";
   import ViewBar from "./ViewBar.svelte";
-  import { openNodes, withReferenceGroups } from "./tree.ts";
+  import { findNode, openNodes, withReferenceGroups } from "./tree.ts";
 
   type Props = {
     session: Session;
@@ -108,10 +108,17 @@
     });
   });
 
-  /** A click on a step with an error: its first error in the text. */
+  /** A click on a node in error (a step, a reference): its first fault in the text. */
   function showFault(id: string) {
-    if (craft === null) return;
-    const fault = firstErrorOf(id, craft.errors, craft.tree, session.files);
+    const node = tree === null ? null : findNode(tree, id);
+    if (craft === null || tree === null || node === null) return;
+    const fault = faultOfNode(
+      node,
+      tree,
+      craft,
+      session.references,
+      session.files,
+    );
     if (fault !== null) focus.showFault(fault);
   }
 

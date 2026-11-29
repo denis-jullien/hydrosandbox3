@@ -1,6 +1,6 @@
 // The places of the text (design 9.3; the `places` of the `craft` message): the offset in the
 // editor of a line and a column of the server, the place of the key that makes a thing, the
-// things whose key holds the cursor, and the first error of a step of the tree. Pure functions.
+// things whose key holds the cursor. Pure functions. (The errors: faults.ts.)
 //
 // What the record shows (the MiniPOC, scripts/record_studio_session.py): the place of a key
 // path is the span of its VALUE. For a block mapping (`rudder:` with its keys on the next
@@ -16,24 +16,9 @@
 // table: its things are those with a key whose text names the file (`stations:
 // rudder.stations.csv` in aft.yaml names `rudder.stations.csv`). The records have no place
 // in a table (no cell, no row), so the cursor in a table gives the whole part.
-import type {
-  CraftError,
-  Place,
-  SessionFile,
-  Thing,
-  TreeNode,
-} from "#lib/link/protocol.ts";
+import type { Place, Thing } from "#lib/link/protocol.ts";
 
 type Path = readonly (string | number)[];
-
-/** The first error of a step: the error, its file and its line, and its UTF-16 offset in the
- *  text of the session (null when the session has no such file or the error has no line). */
-export type Fault = {
-  error: CraftError;
-  file: string | null;
-  line: number | null;
-  offset: number | null;
-};
 
 const same = (a: Path, b: Path) =>
   a.length === b.length && a.every((v, k) => v === b[k]);
@@ -227,56 +212,4 @@ function ordered(
   return [...names].sort(
     (a, b) => first.get(group(a))! - first.get(group(b))! || rank(a) - rank(b),
   );
-}
-
-/** The step of the tree of an error, by the first key of its path. The same table as the
- *  server (studio/server/hydrosandbox_studio/tree.py, `STEP_OF`), by the ids of the steps. */
-const STEP_OF: Readonly<Record<string, string>> = {
-  sources: "sources",
-  axes: "sources",
-  references: "references",
-  values: "values",
-  parts: "parts",
-  use: "parts",
-  body: "parts",
-  servos: "parts",
-  shafts: "parts",
-  name: "parts",
-  frames: "frames",
-  mesh: "mesh",
-};
-
-/** The id of the step of `error`: by the first key of its path; an error of a table with no
- *  path is of Parts; null for an error of no one step (a whole file). */
-export function stepOfError(error: CraftError): string | null {
-  const first = error.path[0];
-  if (first !== undefined && String(first) in STEP_OF)
-    return STEP_OF[String(first)];
-  if (error.file?.toLowerCase().endsWith(".csv")) return "parts";
-  return null;
-}
-
-/**
- * The first error of the step `step` (an id of the tree) when the tree gives that step the
- * state `error`: the first error of that step, else the first error of no one step (the
- * server puts it in each step that it marks). Null for a step with no error.
- */
-export function firstErrorOf(
-  step: string,
-  errors: readonly CraftError[],
-  tree: readonly TreeNode[],
-  files: readonly SessionFile[],
-): Fault | null {
-  const node = tree.find((n) => n.id === step);
-  if (node === undefined || node.state !== "error") return null;
-  const error =
-    errors.find((e) => stepOfError(e) === step) ??
-    errors.find((e) => stepOfError(e) === null);
-  if (error === undefined) return null;
-  const text = files.find((f) => f.path === error.file)?.text;
-  const offset =
-    text === undefined || error.line === null
-      ? null
-      : offsetOf(text, error.line, error.column ?? 1);
-  return { error, file: error.file, line: error.line, offset };
 }

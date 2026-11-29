@@ -5,6 +5,7 @@
 // first error (the recorded mistake of the guide, mistake_key.yaml).
 import { expect, test, type Page } from "@playwright/test";
 import { recordedCraft } from "../src/lib/testing/crafts.ts";
+import { recorded } from "../src/lib/testing/record.ts";
 import { framesOf, replay } from "./replay.ts";
 
 /** Open the page and replay the whole record; wait for the parts and the first view. */
@@ -162,20 +163,22 @@ test("the text cannot be changed: a typed key changes nothing; the cursor moves"
   await page.keyboard.press("Enter");
   await page.keyboard.press("Backspace");
   expect(await content.innerText()).toBe(before);
-  // the cursor moves with the keyboard and selects the thing of its line
-  await lineOf(page, "front_foil:").click({ position: { x: 20, y: 6 } });
-  await expect(marked(page)).toHaveText("front_foil");
-  await page.keyboard.press("ArrowDown");
-  // the search of CodeMirror on its key, inside the panel
+  // the search of CodeMirror on its key, inside the panel; its close button has a word
   await page.keyboard.press("Control+f");
-  await expect(panel(page).locator(".cm-search")).toBeVisible();
+  const search = panel(page).locator(".cm-search");
+  await expect(search).toBeVisible();
+  await expect(search.locator('button[name="close"]')).toHaveText("Close");
   await page.keyboard.press("Escape");
+  // the cursor moves with the keyboard and selects the thing of its new line
+  await panel(page).getByRole("tab", { name: "aft.yaml" }).click();
+  await lineOf(page, "stations: rudder").click({ position: { x: 20, y: 6 } });
   await expect
     .poll(() => selectionOf(page))
-    .toEqual({
-      things: ["front_foil"],
-      from: "text",
-    });
+    .toEqual({ things: ["rudder_stbd", "rudder_port"], from: "text" });
+  await page.keyboard.press("ArrowDown"); // to the line `elevator:`
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["elevator_stbd", "elevator_port"], from: "text" });
 });
 
 test("the view stays idle after a click in the text that does not change the selection", async ({
@@ -220,5 +223,108 @@ test("a click on a step with an error opens the file of its first error at its l
   );
   await expect(panel(page).locator(".fault")).toContainText(
     "UnknownKey: parts.front_foil.symetric:",
+  );
+});
+
+const scrollerTop = (page: Page) =>
+  panel(page)
+    .locator(".cm-scroller")
+    .evaluate((e) => e.scrollTop);
+
+test("a click on a line number or on a sign does not select the thing at an old cursor", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickInTree(page, "aft (4)", "rudder_port");
+  await lineOf(page, "elevator:").click({ position: { x: 30, y: 6 } });
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["elevator_stbd", "elevator_port"], from: "text" });
+  // the tree: the text goes to `rudder`; the cursor of the text stays on `elevator`
+  await page
+    .locator('[data-panel="tree"]')
+    .getByRole("treeitem", { name: /^rudder_port/ })
+    .first()
+    .click();
+  await expect(marked(page)).toHaveText("rudder");
+  const gutter = panel(page).locator(".cm-lineNumbers .cm-gutterElement", {
+    hasText: /^25$/,
+  });
+  await gutter.click();
+  // the first sign element is the hidden spacer of the gutter
+  await panel(page).locator(".cm-thing-sign:visible").first().click();
+  await page.waitForTimeout(100);
+  expect(await selectionOf(page)).toEqual({
+    things: ["rudder_port"],
+    from: "tree",
+  });
+});
+
+test("a selection from the text does not scroll; the same part from the tree brings its line back", async ({
+  page,
+}) => {
+  await opened(page);
+  await lineOf(page, "front_foil:").click({ position: { x: 30, y: 6 } });
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["front_foil"], from: "text" });
+  const top = await scrollerTop(page);
+  await lineOf(page, "kind: foil").click({ position: { x: 30, y: 6 } });
+  await page.waitForTimeout(200);
+  expect(await scrollerTop(page)).toBe(top); // from the text: no scroll
+  // scroll the text away, then the same part from the tree: its line comes back
+  await panel(page)
+    .locator(".cm-scroller")
+    .evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await expect(marked(page)).not.toBeInViewport();
+  await pickInTree(page, null, "front_foil");
+  await expect(marked(page)).toBeInViewport();
+  // a second click on the same node: again
+  await panel(page)
+    .locator(".cm-scroller")
+    .evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await expect(marked(page)).not.toBeInViewport();
+  await pickInTree(page, null, "front_foil");
+  await expect(marked(page)).toBeInViewport();
+});
+
+test("a click on a reference that failed to read opens the line of its key with its error", async ({
+  page,
+}) => {
+  // the record with the read of `planform` failed: its message has an error and no arrays
+  const record = recorded().map(({ message, frames }) =>
+    message.type === "reference"
+      ? {
+          message: {
+            type: "reference" as const,
+            t_s: 0,
+            name: message.name,
+            file: message.file,
+            error: {
+              kind: "ReferenceRead",
+              message: "the file has no triangle",
+              file: message.file,
+              line: null,
+              column: null,
+            },
+          },
+          frames: [],
+        }
+      : { message, frames },
+  );
+  const { open, send, end } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  const tree = page.locator('[data-panel="tree"]');
+  await tree.getByRole("treeitem", { name: /^✓ References/ }).click();
+  await tree.getByRole("treeitem", { name: /^planform.* error/ }).click();
+  await expect(openTab(page)).toHaveText("cat.yaml");
+  await expect(panel(page).locator(".cm-error-line")).toHaveText(
+    /^\s*planform:/,
+  );
+  await expect(panel(page).locator(".fault")).toContainText(
+    "ReferenceRead: the file has no triangle",
   );
 });
