@@ -80,7 +80,9 @@ class Loft:
     - `loops` (count + 1,): where each loop starts in `points`, then the end of the last loop.
       Loop `j` is `points[loops[j]:loops[j + 1]]`: a loop of a lifting part (span station `j`,
       in the order of `eta`), or a ring of a pod (in the order of the stations). A pod has its
-      nose point and its tail point after `loops[-1]`.
+      nose point and its tail point after `loops[-1]`. The loops follow each other from point
+      0, with no gap and no overlap; a loft whose `loops` does not do so is refused
+      (`InvalidDefinition`).
 
     A loft is a computed value: it compares and hashes by identity.
     """
@@ -98,6 +100,43 @@ class Loft:
         object.__setattr__(self, "tris", _read_only(self.tris, np.int64).reshape(-1, 3))
         object.__setattr__(self, "pairs", _read_only(self.pairs, np.int64).reshape(-1, 2))
         object.__setattr__(self, "loops", _read_only(self.loops, np.int64).reshape(-1))
+        loops = self.loops
+        if (
+            loops.size == 0
+            or loops[0] != 0
+            or np.any(np.diff(loops) <= 0)
+            or loops[-1] > self.points.shape[0]
+        ):
+            raise refused(
+                owner_text("loft", self.part),
+                f"loops {loops.tolist()} must start at 0 and increase to at most the "
+                f"{self.points.shape[0]} points, one loop after the other",
+                caller_site(),
+                field="loops",
+            )
+
+    def places(self) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
+        """The loop of each point and its place on the loop, (n,) and (n,), read-only.
+
+        The place is the fraction of the point index around the loop, not a chord fraction:
+        point `k` of a loop of `size` points is at `k / (2 (size // 2))`. On a lifting part
+        (module docstring: a loop has `2m` points with a closed trailing edge, `2m + 1` with an
+        open one) it is 0 at the upper trailing edge, 0.5 at the leading edge (`k = m`), and 1
+        at the lower trailing edge of an open trailing edge; the upper side comes first. On a
+        pod ring (an even count of points) it is `i / around`, the angle around the axis over
+        a turn. The nose and the tail point of a pod are on the first and the last ring, at 0.
+        """
+        sizes = np.diff(self.loops)
+        count = int(self.loops[-1])
+        station = np.repeat(np.arange(sizes.size), sizes)
+        around = (np.arange(count) - self.loops[station]) / (2 * (sizes[station] // 2))
+        ends = self.points.shape[0] - count
+        last = max(sizes.size - 1, 0)
+        station = np.concatenate((station, np.array([0, last][:ends], dtype=np.int64)))
+        around = np.concatenate((around, np.zeros(ends))).astype(np.float64)
+        station.setflags(write=False)
+        around.setflags(write=False)
+        return station, around
 
     def volume_m3(self) -> float:
         """The signed volume by the divergence theorem. Each quad is two triangles."""

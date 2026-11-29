@@ -105,13 +105,13 @@ from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry
 from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
-from hydrosandbox.mesh.stations import station_points
+from hydrosandbox.mesh.stations import CHORD_POINTS, station_points
 from hydrosandbox.project.document import identity, to_document
 from hydrosandbox.project.typegen import retyped
 from hydrosandbox.reference import ReferenceSpec
 from hydrosandbox.store import Store
 
-__all__ = ["Craft", "load", "load_typed", "measure"]
+__all__ = ["Craft", "load", "load_typed", "measure", "points"]
 
 COSTLY = ("compute", "kept")
 """The values of `costly` of `load`."""
@@ -158,6 +158,7 @@ class Craft:
       distances complete (a craft made by `dataclasses.replace` keeps them with the tuple).
     - `references`: the references of the `references` key, in the order of the file
       (`hs.reference.ReferenceSpec`). The vessel does not depend on them.
+    - `_points`: the named points of the lifting parts that `points` gives, made by the load.
     """
 
     vessel: Vessel[Any]
@@ -174,6 +175,8 @@ class Craft:
     overrides: tuple[Override, ...] = ()
     waiting: tuple[Waiting, ...] = ()
     references: tuple[ReferenceSpec, ...] = ()
+    _points: Mapping[str, NDArray[np.float64]] = field(
+        default_factory=lambda: MappingProxyType({}), repr=False, compare=False)
 
     def origin(self, path: KeyPath) -> Origin:
         """The place where the value at `path` was set, as `("parts", "rudder")`. Raises
@@ -235,10 +238,24 @@ def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store
                      craft.description.data, text.top,
                      MappingProxyType(dict(craft.description.origins)), text.pieces, text,
                      MappingProxyType(names), MappingProxyType(frame_names),
-                     craft.description.overrides, waiting, build.references())
+                     craft.description.overrides, waiting, build.references(),
+                     build.points(vessel))
     except HsError as error:
         error.text = text
         raise
+
+
+def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]:
+    """The named points of each lifting part of `craft`, by its final name: `<part>.first.le`,
+    `.first.te`, `.first.qc`, `.last.le`, `.last.te` and `.last.qc`, in body axes, metres, at
+    zero joint angles. Read-only.
+
+    Each point is the point that a formula with that name in the top file gives: the load
+    finds it with the lookup of the formulas (`first` and `last` are the rows as written). On a
+    symmetric foil `first` is the first row as written (the centre section); on the reflected
+    copy of a mirrored piece it is the reflected place of the first row of the piece.
+    """
+    return craft._points
 
 
 def measure(craft: Craft, store: Store) -> Craft:
@@ -412,6 +429,19 @@ class _Build:
             text = text[: text.rfind(".")]
         place = self.move(copy).point(file.point(written + text[len(part):]))
         return np.array(place if axis is None else place["xyz".index(axis)])
+
+    def points(self, vessel: Vessel[Any]) -> Mapping[str, NDArray[np.float64]]:
+        """The points of `hs.craft.points`: each by the lookup of a formula of the top file
+        (`FileScope.point`, which asks `piece_point` for a part of a piece)."""
+        found: dict[str, NDArray[np.float64]] = {}
+        for part in vessel.lifting_parts():
+            for place in ("first", "last"):
+                for edge in CHORD_POINTS:
+                    name = f"{part.name}.{place}.{edge}"
+                    value = np.array(self.top.point(name), dtype=np.float64)
+                    value.setflags(write=False)
+                    found[name] = value
+        return MappingProxyType(found)
 
     def side_error(self, file: FileScope, path: KeyPath, message: str) -> InvalidGeometry:
         error = InvalidGeometry(message, data={"kind": "MirrorSide"})

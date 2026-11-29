@@ -11,6 +11,8 @@
   build: the descriptions, the tables, the errors, the `Span` and the `ValueOrigin` of each
   value (`hydrosandbox.craft.result`). `Craft.names` gives the key
   that makes each final name (`Made`).
+- `points(craft)`: the points `<part>.first.le` (and `te`, `qc`, `last`) of each foil and
+  strut, by final name, as a formula of the top file gives them.
 - `reference(craft, name, budget=..., store=None)`: the triangles of a reference of the craft
   (`hs.reference.read`), with each error placed in the craft file
   (`hydrosandbox.craft.references`).
@@ -22,12 +24,12 @@ imports it inside its functions.
 """
 
 from hydrosandbox.craft import steps
-from hydrosandbox.craft.build import Craft, load, load_typed, measure
+from hydrosandbox.craft.build import Craft, load, load_typed, measure, points
 from hydrosandbox.craft.files import KeyPath, Origin, Span, Table, read_table, read_yaml
 from hydrosandbox.craft.references import reference
 from hydrosandbox.craft.result import Made, Text, ValueOrigin, read
 from hydrosandbox.craft.steps import Waiting
 
 __all__ = ["Craft", "KeyPath", "Made", "Origin", "Span", "Table", "Text", "ValueOrigin",
-           "Waiting", "load", "load_typed", "measure", "read", "read_table", "read_yaml",
-           "reference", "steps"]
+           "Waiting", "load", "load_typed", "measure", "points", "read", "read_table",
+           "read_yaml", "reference", "steps"]

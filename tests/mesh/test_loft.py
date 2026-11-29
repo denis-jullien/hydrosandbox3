@@ -286,3 +286,14 @@ def test_the_centroid_of_a_loft_is_inside_its_points_and_is_the_pod_axis_mean():
     assert c.shape == (3,)
     assert abs(c[1]) < 1e-12 and abs(c[2] - 0.45) < 1e-12
     assert L.points[:, 0].min() < c[0] < L.points[:, 0].max()
+
+
+def test_the_loops_of_a_loft_follow_each_other_from_point_0():
+    from hydrosandbox.mesh.loft import Loft
+    points = np.zeros((10, 3))
+    none2, none3, none4 = (np.zeros((0, n), dtype=np.int64) for n in (2, 3, 4))
+    Loft("ok", points, none4, none3, none2, np.array([0, 4, 10]))
+    Loft("pod ends", points, none4, none3, none2, np.array([0, 4, 8]))   # 2 points after the rings
+    for bad in ([], [1, 10], [0, 5, 5, 10], [0, 6, 4, 10], [0, 11]):
+        with pytest.raises(InvalidDefinition, match="loops"):
+            Loft("bad", points, none4, none3, none2, np.array(bad, dtype=np.int64))

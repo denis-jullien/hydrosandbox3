@@ -137,3 +137,44 @@ def test_the_points_of_a_symmetric_foil_are_on_the_built_part():
                                                          -math.sin(dihedral)])
     # at(eta) goes along the rows as written: eta 0.5 is half way out on the starboard half.
     assert np.allclose(point(parts, "wing.at(0.5).le"), 0.5 * np.array(rows[1].le_m))
+
+
+# Fix 1 of the scene task (ruling W22): hs.craft.points gives each point as a formula names it.
+
+TWIN = Path(__file__).parent / "data" / "twin"
+PROBES = """
+frames:
+  probe_port: {at_m: rudder_port.first.le}
+  probe_stbd: {at_m: rudder_stbd.first.le}
+  probe_port_te: {at_m: elevator_port.last.te}
+  probe_front: {at_m: front_foil.first.qc}
+"""
+
+
+def test_the_points_of_a_craft_are_those_of_its_formulas(tmp_path: Path):
+    import shutil
+
+    from hydrosandbox.handles import Frame
+    folder = tmp_path / "twin"
+    shutil.copytree(TWIN, folder, ignore=shutil.ignore_patterns("build", "__pycache__"))
+    top = folder / "twin.yaml"
+    top.write_text(top.read_text() + PROBES)
+    craft = hs.craft.load(top)
+    points = hs.craft.points(craft)
+    names = [part.name for part in craft.vessel.lifting_parts()]
+    assert list(points) == [f"{n}.{w}.{e}" for n in names for w in ("first", "last") for e in ("le", "qc", "te")]
+    for probe, name in (("probe_port", "rudder_port.first.le"), ("probe_stbd", "rudder_stbd.first.le"),
+                        ("probe_port_te", "elevator_port.last.te"), ("probe_front", "front_foil.first.qc")):
+        np.testing.assert_array_equal(points[name], craft.vessel.frames.pose(Frame(probe)).position_m)
+    # The reflected copy has its sections in reverse order, so `first` is the top of the rudder
+    # (z 0.05), not the first section of the part (its foot, z 0.45).
+    assert points["rudder_port.first.le"][2] == pytest.approx(0.05)
+    rudder, foil = craft.vessel.part("rudder_port"), craft.vessel.part("front_foil")
+    assert isinstance(rudder, hs.Strut) and isinstance(foil, hs.Foil)
+    assert rudder.sections[0].le_m[2] == pytest.approx(0.45)
+    # A symmetric foil: `first` is the first row as written, the centre section (y 0).
+    assert points["front_foil.first.qc"][1] == 0.0
+    assert foil.sections[0].le_m[1] < 0.0
+    assert not any(value.flags.writeable for value in points.values())
+    with pytest.raises(TypeError):
+        points["x"] = np.zeros(3)  # type: ignore[index]
