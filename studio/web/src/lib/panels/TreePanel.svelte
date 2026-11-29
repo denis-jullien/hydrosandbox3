@@ -1,9 +1,9 @@
 <script lang="ts">
   // The tree panel at the left (design 7 of the page redesign): the two sections and their
   // groups as the server gives them, each row with its icon, its label and its mark; a filter
-  // box at the top. A click on a row with a thing selects that thing; a click on a row with
-  // rows below it also opens or closes it; a click on a group or a reference in error also
-  // shows its first fault in the text.
+  // box at the top. A row with a thing selects that thing; a group or a reference in error
+  // also shows its first fault in the text, and a click on it does not close it. (The block
+  // Tree opens and closes a row with rows below it at a click.)
   import Card from "#lib/blocks/Card.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
   import TextInput from "#lib/blocks/TextInput.svelte";
@@ -71,10 +71,6 @@
     clicked = id;
     const node = findNode(tree, id);
     if (node === null) return;
-    if (node.children.length > 0) {
-      const isOpen = openNow.has(id);
-      if (!(isOpen && keepOpen.has(id))) toggle(id, !isOpen);
-    }
     if (node.thing) onpick(node.thing, node.inside);
     const faulty = node.icon === "group" || node.icon === "reference";
     if (node.state === "error" && faulty) onfault(id);
@@ -97,7 +93,9 @@
     </div>
     {#if tree === null}
       <p class="words">
-        <Mark mark="busy" word="waiting" /> waiting for the craft
+        <!-- the words beside the mark say it: a screen reader does not say it two times -->
+        <span class="sign" aria-hidden="true"><Mark mark="busy" /></span>
+        waiting for the craft
       </p>
     {:else if rows.length === 0}
       <p class="words">no row holds “{filter.trim()}”</p>
@@ -108,6 +106,7 @@
           {selected}
           open={openNow}
           label={`The tree of ${title}`}
+          {keepOpen}
           onselect={select}
           ontoggle={toggle}
         />
@@ -138,6 +137,9 @@
   .rows {
     --tree-top: 38px;
     margin: 0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad) + 4px);
+  }
+  .sign {
+    display: inline-flex;
   }
   .words {
     display: flex;

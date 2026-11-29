@@ -222,12 +222,24 @@
     else next.delete(id);
     opens = opens.map((set, each) => (each === k ? next : set));
   };
-  /** Three rows for the states of a row. */
+  /** One row for the states of a row: the group Parts, with its rows below it. */
   const FEW: Row[] = rowsOf(recorded)[1].children.slice(1, 2);
+  let fewOpen = $state.raw<ReadonlySet<string>>(new Set());
+  const fewToggled = (id: string, open: boolean) => {
+    const next = new Set(fewOpen);
+    if (open) next.add(id);
+    else next.delete(id);
+    fewOpen = next;
+  };
 
   // the state of the samples: each control of the gallery acts
   let last = $state("none");
-  let own = $state({ loft: true, lattice: false, outlines: true });
+  let own = $state({
+    loft: true,
+    lattice: false,
+    outlines: true,
+    hinges: false,
+  });
   let camera = $state("perspective");
   let file = $state("aft.yaml");
   let filter = $state("");
@@ -371,10 +383,10 @@
   <div class="few">
     <Tree
       rows={FEW}
-      open={new Set()}
+      open={fewOpen}
       selected={null}
       label="one row"
-      ontoggle={() => {}}
+      ontoggle={fewToggled}
       onselect={(id) => (last = id)}
     />
   </div>
@@ -618,8 +630,9 @@
   <section class="trees" aria-labelledby="tree-title">
     <h2 id="tree-title">The tree</h2>
     <p class="muted">
-      The arrow keys move the focus, Enter selects, a click on a section or on a
-      chevron opens and closes. Selected: {chosen
+      The arrow keys move the focus and open and close, Enter selects. A click
+      on a row selects it and opens or closes it; a click on a section or on a
+      chevron only opens or closes. Selected: {chosen
         .map((id) => id ?? "nothing")
         .join(", ")}.
     </p>
@@ -728,8 +741,8 @@
       <Tool
         label="Hinges"
         icon="flap"
-        pressed={false}
-        onclick={() => (last = "Hinges")}
+        pressed={own.hinges}
+        onclick={() => (own.hinges = !own.hinges)}
       />
     </div>
   </section>

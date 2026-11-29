@@ -14,7 +14,7 @@
   let { label, value, placeholder, onchange }: Props = $props();
 </script>
 
-<div class="text-input">
+<div class="input-box">
   <span class="sign" aria-hidden="true"><SearchIcon /></span>
   <Input
     type="search"
@@ -26,7 +26,7 @@
 </div>
 
 <style>
-  .text-input {
+  .input-box {
     position: relative;
     display: flex;
     align-items: center;

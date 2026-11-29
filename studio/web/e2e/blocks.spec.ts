@@ -135,6 +135,100 @@ test("a row has its level, a group below an open row, and a hover text with its 
   );
 });
 
+test("Enter on an open group row selects it and leaves it open; a click on it also closes it", async ({
+  page,
+}) => {
+  const tree = await opened(page);
+  const parts = tree.getByRole("treeitem", { name: "Parts", exact: true });
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await parts.focus();
+  for (const key of ["Enter", " "]) {
+    await page.keyboard.press(key);
+    await expect(parts).toHaveAttribute("aria-selected", "true");
+    await expect(parts).toHaveAttribute("aria-expanded", "true");
+  }
+  // a click selects, and opens or closes as a click on the chevron
+  const joints = tree.getByRole("treeitem", { name: "Joints", exact: true });
+  await expect(joints).toHaveAttribute("aria-expanded", "false");
+  await joints.click();
+  await expect(joints).toHaveAttribute("aria-selected", "true");
+  await expect(joints).toHaveAttribute("aria-expanded", "true");
+  await parts.click();
+  await expect(parts).toHaveAttribute("aria-selected", "true");
+  await expect(parts).toHaveAttribute("aria-expanded", "false");
+  // a click on the chevron only opens or closes
+  await parts.locator(".twisty").click();
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await joints.locator(".twisty").click();
+  await expect(joints).toHaveAttribute("aria-expanded", "false");
+  await expect(parts).toHaveAttribute("aria-selected", "true");
+  // the sample row of the states table opens too
+  const sample = page
+    .locator("tr", { hasText: "A row of the tree" })
+    .locator("td")
+    .first();
+  await sample.getByRole("treeitem", { name: "Parts" }).press("ArrowRight");
+  await expect(sample.getByRole("treeitem")).toHaveCount(6);
+});
+
+test("a group row draws no icon: its name starts at the place of an icon and is a heading", async ({
+  page,
+}) => {
+  const tree = await opened(page);
+  const parts = tree.getByRole("treeitem", { name: "Parts", exact: true });
+  const foil = tree.getByRole("treeitem", { name: "front_foil", exact: true });
+  await expect(parts.locator("[data-icon]")).toHaveCount(0);
+  await expect(foil.locator("[data-icon]")).toHaveCount(1);
+  const left = async (part: Locator) => (await part.boundingBox())!.x;
+  // the row of the foil is one level deeper: one step of 16 px to the right
+  expect(await left(parts.locator(".label"))).toBe(
+    (await left(foil.locator("[data-icon]"))) - 16,
+  );
+  const weight = (row: Locator) =>
+    row.locator(".label").evaluate((e) => getComputedStyle(e).fontWeight);
+  expect(await weight(parts)).toBe("500");
+  expect(await weight(foil)).toBe("400");
+});
+
+test("the selected row stays in view when rows come above it, and a scroll of the person stays", async ({
+  page,
+}) => {
+  const tree = await opened(page);
+  const card = page.locator('[data-tree="as recorded"] [data-card]');
+  const body = card.locator(".body");
+  const row = (name: string) =>
+    tree.getByRole("treeitem", { name, exact: true });
+  /** True when all of the row is inside the body of the card. */
+  const shows = (name: string) =>
+    row(name).evaluate((element) => {
+      const at = element.getBoundingClientRect();
+      const view = element.closest(".body")!.getBoundingClientRect();
+      return at.top >= view.top - 1 && at.bottom <= view.bottom + 1;
+    });
+  const scrollTop = () => body.evaluate((element) => element.scrollTop);
+
+  // Sensors is selected and in view; the 21 rows of Values open above it and push it out
+  await row("Sensors").click();
+  expect(await shows("Sensors")).toBe(true);
+  await row("Values").locator(".twisty").click();
+  await expect(row("x_ref_lcb_m")).toBeVisible();
+  expect(await shows("Sensors")).toBe(true);
+
+  // the person scrolls to the top: Sensors is out of view; rows that open do not bring it back
+  await body.evaluate((element) => (element.scrollTop = 0));
+  expect(await shows("Sensors")).toBe(false);
+  await row("Source files").locator(".twisty").click();
+  await expect(row("front")).toBeVisible();
+  expect(await scrollTop()).toBe(0);
+  expect(await shows("Sensors")).toBe(false);
+
+  // a new selection comes into view
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(row("step_ratio")).toHaveAttribute("aria-selected", "true");
+  expect(await shows("step_ratio")).toBe(true);
+});
+
 test("Escape closes the open popover and the command list", async ({
   page,
 }) => {
@@ -228,6 +322,44 @@ test("each text of the gallery is 13 px or more", async ({ page }) => {
   await opened(page);
   await page.evaluate(() => document.fonts.ready);
   expect(await leastText(page)).toBeGreaterThanOrEqual(13);
+});
+
+test("the typed text of a text input has a contrast of 4.5:1 or more on its ground", async ({
+  page,
+}) => {
+  await opened(page);
+  const input = page
+    .getByRole("searchbox", { name: "Filter the tree" })
+    .first();
+  await input.fill("rudder");
+  await expect(input).toHaveValue("rudder");
+  // the colour of the text, and the first ground behind it that is not clear
+  const { text, ground } = await input.evaluate((element) => {
+    const text = getComputedStyle(element).color;
+    for (let box: Element | null = element; box; box = box.parentElement) {
+      const ground = getComputedStyle(box).backgroundColor;
+      if (!/^rgba\(.*, 0\)$|^transparent$/.test(ground))
+        return { text, ground };
+    }
+    return { text, ground: "rgb(255, 255, 255)" };
+  });
+  /** The relative luminance of `rgb(r, g, b)` (WCAG 2). */
+  const luminance = (colour: string): number => {
+    const parts = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(colour);
+    expect(parts, `${colour} is rgb(r, g, b)`).not.toBeNull();
+    const [r, g, b] = parts!.slice(1).map((part) => {
+      const c = Number(part) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [low, high] = [luminance(text), luminance(ground)].sort(
+    (a, b) => a - b,
+  );
+  expect(
+    (high + 0.05) / (low + 0.05),
+    `${text} on ${ground}`,
+  ).toBeGreaterThanOrEqual(4.5);
 });
 
 test("a tool that is a switch says its state; an action has no state", async ({

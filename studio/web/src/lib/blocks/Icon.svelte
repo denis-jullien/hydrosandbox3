@@ -30,7 +30,6 @@
   //   reference   a CAD body: a box in cabinet projection
   //   source      a file with a wing section in it
   //   value       the sign of equality in a cell
-  //   group       a folder
   //   cadgroup    a patch of surface of a CAD body
   const files = import.meta.glob<string>("./icons/*.svg", {
     query: "?raw",

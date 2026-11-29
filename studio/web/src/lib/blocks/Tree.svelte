@@ -6,20 +6,27 @@
   // The tree of the page, a component of our own (design 7.2 of the page redesign): each row
   // has the icon of its kind, its name and, only when there is something to say, the mark of
   // its state at the right. A header row (a section) shows its name in capitals with a
-  // chevron; it opens and closes and is not selected. A row is `--row-height` high. A name
-  // that does not fit ends with an ellipsis; the hover text of the row has the full name, then
-  // the word of the mark and the note. Thin lines show which rows are below a row.
+  // chevron; it opens and closes and is not selected. A group row (its icon is `group`) draws
+  // no icon: its name, a little heavier, is the heading of its rows. A row is `--row-height`
+  // high. A name that does not fit ends with an ellipsis; the hover text of the row has the
+  // full name, then the word of the mark and the note. Thin lines show which rows are below a
+  // row.
   //
   // The roles and the keys are those of the WAI-ARIA tree: `tree`, `treeitem`, `group`,
   // `aria-level`, `aria-expanded`, `aria-selected`; one row is in the tab order and the arrow
   // keys move the focus (tree_keys.ts). A row and the group of its children are siblings (the
   // text of a row is its own name only); `aria-owns` puts the group below its row.
   //
-  // A click on a row selects it; a click on a header, or on the chevron of a row, opens or
-  // closes it. The page owns the open rows and the selection. The selected row scrolls into
-  // view when it changes and when it comes to show.
+  // A click on a row selects it, and opens or closes it when it has rows below it (a row of
+  // `keepOpen` only opens). A click on a header, or on the chevron of a row, only opens or
+  // closes it. Enter and the space key select a row and do not open or close it; the arrow
+  // keys do that. The page owns the open rows and the selection.
+  //
+  // The selected row scrolls into view one time when the selection changes or comes to show.
+  // When the open rows or the rows change, it stays in view if it was in view. A scroll of the
+  // person is never undone: a row that the person scrolled away from stays away.
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import Mark from "./Mark.svelte";
   import { moveOf, shownIds, type Row } from "./tree_keys.ts";
@@ -32,10 +39,21 @@
     selected: string | null;
     /** The name of the tree for a screen reader. */
     label: string;
+    /** The ids of the rows that a click on the row does not close (a group in error: the
+     *  click shows its fault). Its chevron and the arrow keys still close it. */
+    keepOpen?: ReadonlySet<string>;
     ontoggle: (id: string, open: boolean) => void;
     onselect: (id: string) => void;
   };
-  let { rows, open, selected, label, ontoggle, onselect }: Props = $props();
+  let {
+    rows,
+    open,
+    selected,
+    label,
+    keepOpen = new Set(),
+    ontoggle,
+    onselect,
+  }: Props = $props();
   const uid = $props.id();
 
   let host: HTMLDivElement;
@@ -62,24 +80,62 @@
       (element) => element.dataset.row === id,
     ) ?? null;
 
-  /** Bring the row into view in the box that scrolls the tree. Only that box moves, not the
-   *  page around it. The row keeps its `scroll-margin-top` free at the top (a parent sets
+  /** The box that scrolls the tree, with the part of the window in which a row shows: from
+   *  `top` to `bottom`. The row keeps its `scroll-margin-top` free at the top (a parent sets
    *  `--tree-top` to the height of what stays at the top of the box, as a filter). */
-  function intoView(row: HTMLElement) {
+  function viewOf(
+    row: HTMLElement,
+  ): { box: HTMLElement; top: number; bottom: number } | null {
     let box = row.parentElement;
     while (box !== null && !/auto|scroll/.test(getComputedStyle(box).overflowY))
       box = box.parentElement;
-    if (box === null) return;
-    const at = row.getBoundingClientRect();
+    if (box === null) return null;
     const view = box.getBoundingClientRect();
     const top = view.top + parseFloat(getComputedStyle(row).scrollMarginTop);
-    if (at.top < top) box.scrollTop -= top - at.top;
-    else if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom;
+    return { box, top, bottom: view.bottom };
   }
 
+  /** True when a part of the row shows in the box that scrolls the tree. */
+  function inView(row: HTMLElement): boolean {
+    const view = viewOf(row);
+    const at = row.getBoundingClientRect();
+    return view === null || (at.bottom > view.top && at.top < view.bottom);
+  }
+
+  /** Bring the row into view. Only the box that scrolls the tree moves, not the page around
+   *  it. */
+  function intoView(row: HTMLElement) {
+    const view = viewOf(row);
+    if (view === null) return;
+    const at = row.getBoundingClientRect();
+    if (at.top < view.top) view.box.scrollTop -= view.top - at.top;
+    else if (at.bottom > view.bottom)
+      view.box.scrollTop += at.bottom - view.bottom;
+  }
+
+  /** The selected row that the last change showed, and if it was in view just before the
+   *  rows of this change were drawn. */
+  let shownBefore: string | null = null;
+  let inViewBefore = false;
+
+  $effect.pre(() => {
+    void [rows, open, selectedShown];
+    inViewBefore = untrack(() => {
+      const row = shownBefore === null || !host ? null : elementOf(shownBefore);
+      return row !== null && inView(row);
+    });
+  });
+
+  // One scroll for each change of the selection, of the open rows or of the rows. A new
+  // selected row always comes into view. The same selected row comes back into view only if
+  // it was in view before the change (rows above it opened or came): if the person scrolled
+  // away from it, it stays away.
   $effect(() => {
-    const row = selectedShown === null ? null : elementOf(selectedShown);
-    if (row !== null) intoView(row);
+    void [rows, open];
+    const id = selectedShown;
+    const row = id === null ? null : elementOf(id);
+    if (row !== null && (id !== shownBefore || inViewBefore)) intoView(row);
+    shownBefore = id;
   });
 
   const hoverOf = (row: Row): string =>
@@ -91,8 +147,10 @@
 
   function click(row: Row) {
     focus = row.id;
-    if (row.header) toggle(row);
-    else onselect(row.id);
+    if (row.header) return toggle(row);
+    // as a click on its chevron, but a row of `keepOpen` stays open
+    if (!(open.has(row.id) && keepOpen.has(row.id))) toggle(row);
+    onselect(row.id);
   }
 
   function key(event: KeyboardEvent) {
@@ -121,6 +179,7 @@
     <div
       class="row"
       class:header={row.header}
+      class:heading={row.icon === "group"}
       class:selected={row.id === selected}
       role="treeitem"
       aria-level={level}
@@ -150,7 +209,7 @@
       >
         {#if branch}<ChevronRightIcon />{/if}
       </span>
-      {#if !row.header}<Icon name={row.icon} />{/if}
+      {#if !row.header && row.icon !== "group"}<Icon name={row.icon} />{/if}
       <span class="label">{row.label}</span>
       {#if row.mark !== null}
         <!-- the row is described by its mark: a screen reader says the word after the name -->
@@ -253,6 +312,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* a group: no icon; its name is the heading of its rows */
+  .row.heading {
+    font-weight: 500;
   }
   /* a section: its name in capitals, a rule above it but for the first */
   .row.header {

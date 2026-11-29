@@ -69,6 +69,23 @@ test("a click on a part node selects it; the panel of the thing shows its name, 
   );
 });
 
+test("Enter on an open group row of the tree leaves it open; a click on it closes it", async ({
+  page,
+}) => {
+  const tree = await opened(page);
+  const parts = tree.getByRole("treeitem", { name: "Parts", exact: true });
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await parts.focus();
+  await page.keyboard.press("Enter");
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowLeft"); // the arrow key closes it
+  await expect(parts).toHaveAttribute("aria-expanded", "false");
+  await parts.click();
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await parts.click();
+  await expect(parts).toHaveAttribute("aria-expanded", "false");
+});
+
 test("the filter keeps only the nodes that match and the nodes above them", async ({
   page,
 }) => {
