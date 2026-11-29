@@ -649,7 +649,9 @@ async def test_a_reload_whose_page_fails_gives_the_true_end_of_the_new_generatio
         top.write_text(top.read_text().replace("mass_kg: 71.1", "mass_kg: 81.1"))
         with pytest.raises(Closed):
             await session.open(fails_at_craft)
-        await until(lambda: job_of("stopped", 1) == old, "the job of generation 1 stopped")
+        # The jobs that waited can give `stopped` before the job that ran: wait for this job.
+        await until(lambda: session._jobs[old].message["state"] == "stopped",
+                    "the job of generation 1 that ran stopped")
         assert 2 not in session._finished
         assert all(waits(m) for m in got_a if m["type"] == "craft" and m["generation"] == 2)
         assert session._started == 2 and {session._jobs[n].generation
