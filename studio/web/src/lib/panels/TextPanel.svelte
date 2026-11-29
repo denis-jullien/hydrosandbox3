@@ -6,7 +6,7 @@
   // cursor in the text selects the things of its key (text/places.ts, `thingsAt`). `Show text`
   // and a click on a group with an error ask through `focus` (state/text.svelte.ts).
   import { onMount, untrack } from "svelte";
-  import Panel from "#lib/blocks/Panel.svelte";
+  import Card from "#lib/blocks/Card.svelte";
   import Tabs from "#lib/blocks/Tabs.svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
@@ -158,35 +158,35 @@
   }
 </script>
 
-<Panel
-  title="Text"
-  name="text"
-  edge="left"
-  bind:small={focus.small}
-  bind:width
-  {minWidth}
-  maxWidth={900}
-  maxHeight={`${height}px`}
->
-  <div class="head" bind:offsetHeight={headHeight}>
-    <Tabs {tabs} value={active} ariaLabel="files" onchange={choose} />
-    {#if focus.fault}
-      <p class="fault" role="status">
-        <span class="sign" aria-hidden="true">✗</span>
-        {focus.fault.error.kind ?? "error"}: {focus.fault.error.message ?? ""}
-        {#if focus.fault.file}({focus.fault.file}:{focus.fault.line}){/if}
-      </p>
-    {/if}
-    {#each shown.missing as name (name)}
-      <p class="missing">no line makes {name}</p>
-    {/each}
-  </div>
-  <div
-    class="editor"
-    bind:this={host}
-    style:height={`${Math.max(120, height - headHeight)}px`}
-  ></div>
-</Panel>
+<div data-panel="text">
+  <Card
+    title="Text"
+    edge="left"
+    bind:small={focus.small}
+    bind:width
+    {minWidth}
+    maxWidth={900}
+  >
+    <div class="head" bind:offsetHeight={headHeight}>
+      <Tabs {tabs} value={active} ariaLabel="files" onchange={choose} />
+      {#if focus.fault}
+        <p class="fault" role="status">
+          <span class="sign" aria-hidden="true">✗</span>
+          {focus.fault.error.kind ?? "error"}: {focus.fault.error.message ?? ""}
+          {#if focus.fault.file}({focus.fault.file}:{focus.fault.line}){/if}
+        </p>
+      {/if}
+      {#each shown.missing as name (name)}
+        <p class="missing">no line makes {name}</p>
+      {/each}
+    </div>
+    <div
+      class="editor"
+      bind:this={host}
+      style:height={`${Math.max(120, height - headHeight)}px`}
+    ></div>
+  </Card>
+</div>
 
 <style>
   .head {
@@ -208,7 +208,7 @@
   }
   .editor {
     border: 1px solid var(--panel-border);
-    border-radius: 6px;
+    border-radius: var(--control-radius);
     overflow: hidden;
   }
 </style>

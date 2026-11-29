@@ -60,10 +60,8 @@
   }: Props = $props();
 
   const GAP = 8;
-  /** The height of the title of a panel and of the space under its body, CSS pixels. */
-  const TITLE = 56;
 
-  let treeWidth = $state(320);
+  let treeWidth = $state(260);
   let thingWidth = $state(340);
   let layersHeight = $state(0);
   let innerHeight = $state(800);
@@ -100,8 +98,9 @@
         `${barHeight}px`,
       );
   });
+  /** The largest height of a card above the layers. */
   const upper = $derived(
-    `${Math.max(120, innerHeight - 3 * GAP - layersHeight - TITLE)}px`,
+    `${Math.max(160, innerHeight - 3 * GAP - layersHeight)}px`,
   );
 
   // The open nodes: at the first tree, the sections and each group with a fault; after that

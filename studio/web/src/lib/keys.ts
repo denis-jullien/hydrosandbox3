@@ -1,6 +1,6 @@
 // The key map of the page (design 9.4: one file). The table of the actions by name with their
 // words, and the table of a key to an action name. The page gives the function of each action;
-// a later task lists the same actions in SvCommand (one list of all actions, P12).
+// a later task lists the same actions in the block Command (one list of all actions, P12).
 
 /** Each action of the page, by its name, with the words that say what it does. */
 export const ACTIONS = {

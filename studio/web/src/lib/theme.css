@@ -132,7 +132,7 @@
   --band-border: #a35f00;
 
   /* The text panel (CodeMirror, text/editor.ts). Each colour of text meets WCAG AA on the
-     panel, on the mark of the selected thing, on a selection of text (--sg-selection-bg), on
+     panel, on the mark of the selected thing, on a selection of text (--chosen-background), on
      an error line and on the gutter. The ratios, in that order:
      --panel-text 15.7, 13.9, 12.7, 13.2, 13.8; --code-key 8.3, 7.3, 6.7, 7.0, 7.3;
      --code-string 7.4, 6.6, 6.0, 6.2, 6.5; --code-comment and --panel-muted 6.4, 5.7, 5.2,
@@ -148,22 +148,6 @@
   --code-mark: #fff1c2; /* the key of the selected thing */
   --code-error-line: #fde7e5; /* the line of an error */
   --code-gutter: #eef1f4;
-
-  /* the tokens of @svgrid/grid */
-  --sg-bg: var(--panel-background);
-  --sg-fg: var(--panel-text);
-  --sg-muted: var(--panel-muted);
-  --sg-border: var(--panel-border);
-  --sg-header-bg: var(--hover-background);
-  --sg-row-hover-bg: var(--hover-background);
-  --sg-selection-bg: var(--chosen-background);
-  --sg-input-bg: var(--panel-background);
-  --sg-input-border: var(--control-border);
-  --sg-accent: var(--accent);
-  --sg-on-accent: #ffffff;
-  --sg-focus-ring: var(--accent);
-  --sg-radius: var(--control-radius);
-  --sg-font: var(--font);
 
   /* The variables of the kit (shadcn-svelte), from the tokens above. The kit has a variable
      with the name `--accent` too: its ground of a row under the pointer. That name is ours

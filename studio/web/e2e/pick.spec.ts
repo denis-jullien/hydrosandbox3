@@ -52,7 +52,7 @@ test("a click on a part selects it; its panel says its name and selected; a clic
     from: "view",
   });
   const thing = page.locator('[data-panel="thing"]');
-  await expect(thing.locator(".sv-collapse__trigger")).toHaveText("front_foil");
+  await expect(thing.locator("[data-card-title]")).toHaveText("front_foil");
   await expect(thing).toContainText("selected: front_foil");
   await settles(page, before); // the outline: frames, then none
 

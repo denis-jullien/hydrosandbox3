@@ -29,8 +29,9 @@
   }: Props = $props();
 
   const GAP = 8;
-  /** The height of the title of a panel and of the space under its body, CSS pixels. */
-  const TITLE = 56;
+  /** The height of a card around the editor and its head: the title row, the borders and the
+   *  space above and below the body (blocks/Card.svelte), CSS pixels. */
+  const TITLE = 60;
   /** The least width of the text panel, CSS pixels. */
   const LEAST = 280;
   /** The least width of view between the text panel and the panels at the left. */

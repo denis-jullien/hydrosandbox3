@@ -1,33 +1,45 @@
 <script lang="ts">
   // The gallery of the look: the type, the tokens of theme.css, the colours of the 3-D view and
-  // each component of the kit in its states. It needs no server. It is the page that a person
-  // reads to judge the look, and that the picture script of a task takes.
+  // each block of the page (src/lib/blocks) in its states. It needs no server. It is the page
+  // that a person reads to judge the look, and that the picture script of a task takes.
   //
-  // The cells `data-force="hover"` and `data-force="focus"` hold a control with `data-probe`:
-  // the picture script forces that state on it (a page cannot hold a pointer on two controls).
-  // In a browser, point at the control or press Tab.
+  // A cell `data-force="hover"` or `data-force="focus"` holds a sample of a block: the picture
+  // script forces that state on the last control of the cell (a page cannot hold a pointer on
+  // two controls). In a browser, point at the control or press Tab.
+  //
+  // The tree is the tree of the MiniPOC from the recorded session of the tests. The second
+  // sample has marks that the record has not (a fault, a busy check, a check that did not
+  // run): they are made here, for the look only.
   import type { Snippet } from "svelte";
-  import CheckIcon from "@lucide/svelte/icons/check";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
-  import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
-  import CircleDashedIcon from "@lucide/svelte/icons/circle-dashed";
-  import LayersIcon from "@lucide/svelte/icons/layers";
-  import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import ScanIcon from "@lucide/svelte/icons/scan";
-  import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
-  import { Button, buttonVariants } from "#lib/kit/button/index.ts";
+  import Button from "#lib/blocks/Button.svelte";
+  import Card from "#lib/blocks/Card.svelte";
+  import Chip from "#lib/blocks/Chip.svelte";
+  import Command from "#lib/blocks/Command.svelte";
+  import Icon, { ICON_NAMES } from "#lib/blocks/Icon.svelte";
+  import Mark from "#lib/blocks/Mark.svelte";
+  import Popover from "#lib/blocks/Popover.svelte";
+  import Segmented from "#lib/blocks/Segmented.svelte";
+  import Switch from "#lib/blocks/Switch.svelte";
+  import Tabs from "#lib/blocks/Tabs.svelte";
+  import TextInput from "#lib/blocks/TextInput.svelte";
+  import Tool from "#lib/blocks/Tool.svelte";
+  import Tooltip from "#lib/blocks/Tooltip.svelte";
+  import Tree, { type Row } from "#lib/blocks/Tree.svelte";
+  // the kit has no block yet for these four: no panel of the page uses them
+  import { buttonVariants } from "#lib/kit/button/index.ts";
   import * as Collapsible from "#lib/kit/collapsible/index.ts";
-  import * as Command from "#lib/kit/command/index.ts";
   import * as DropdownMenu from "#lib/kit/dropdown-menu/index.ts";
-  import { Input } from "#lib/kit/input/index.ts";
-  import * as Popover from "#lib/kit/popover/index.ts";
   import { ScrollArea } from "#lib/kit/scroll-area/index.ts";
   import { Separator } from "#lib/kit/separator/index.ts";
-  import { Switch } from "#lib/kit/switch/index.ts";
-  import * as Tabs from "#lib/kit/tabs/index.ts";
-  import * as ToggleGroup from "#lib/kit/toggle-group/index.ts";
-  import * as Tooltip from "#lib/kit/tooltip/index.ts";
+  import type {
+    CraftMessage,
+    Mark as MarkName,
+    TreeNode,
+  } from "#lib/link/protocol.ts";
+  import { rowsOf } from "#lib/panels/tree.ts";
+  import record from "#lib/testing/minipoc/craft.json";
 
   /** The words of Tol for the eight part colours, in the order of the tokens. */
   const PARTS = [
@@ -95,6 +107,158 @@
     "prop_stbd",
   ];
 
+  const MARKS: { mark: MarkName; word: string; token: string }[] = [
+    { mark: "checked", word: "checked", token: "--mark-checked" },
+    { mark: "fault", word: "fault", token: "--mark-fault" },
+    { mark: "busy", word: "waits, runs", token: "--mark-busy" },
+    { mark: "unchecked", word: "not checked", token: "--mark-unchecked" },
+  ];
+
+  /** The tree of the recorded MiniPOC. */
+  const recorded = (record.craft as unknown as CraftMessage).tree;
+  /** The marks of the second sample, by the id of the row, with the note of the row. */
+  const SAMPLE_MARKS: Record<string, [MarkName, string]> = {
+    references: ["unchecked", "sample: a file is not read"],
+    "references/hull": ["unchecked", "sample: the file is not read"],
+    parts: ["fault", "sample: a part has a fault"],
+    "parts/front_foil": ["fault", "sample: a check of this part failed"],
+    mesh: ["busy", "sample: a gate runs"],
+    "mesh/normals": ["busy", "sample: the check runs"],
+    "mesh/step_ratio": ["unchecked", "sample: the check did not run"],
+  };
+  const withMarks = (nodes: TreeNode[]): TreeNode[] =>
+    nodes.map((node) => {
+      const sample = SAMPLE_MARKS[node.id];
+      const children = withMarks(node.children);
+      return sample === undefined
+        ? { ...node, children }
+        : { ...node, mark: sample[0], note: sample[1], children };
+    });
+  /** A deep row with a long name, for the ellipsis and the hover text. */
+  const LONG: Row = {
+    id: "long",
+    label: "front_foil_planform_from_the_step_file_of_october",
+    icon: "cadgroup",
+    mark: "checked",
+    hover: "checked · 2104 triangles",
+    header: false,
+    children: [],
+  };
+  const TREES: { name: string; note: string; rows: Row[]; width: number }[] = [
+    {
+      name: "as recorded",
+      note: "The marks of the record: each check of the MiniPOC is good.",
+      rows: rowsOf(recorded),
+      width: 260,
+    },
+    {
+      name: "each mark",
+      note: "A fault, a busy gate and two checks that did not run, made for this sample.",
+      rows: rowsOf(withMarks(recorded)),
+      width: 260,
+    },
+    {
+      name: "narrow",
+      note: "At the least width, a long name ends with an ellipsis; its hover text has all of it.",
+      rows: [
+        {
+          id: "s",
+          label: "SOURCES",
+          icon: "section",
+          mark: null,
+          hover: null,
+          header: true,
+          children: [
+            {
+              id: "r",
+              label: "References",
+              icon: "group",
+              mark: "checked",
+              hover: "checked (1)",
+              header: false,
+              children: [
+                {
+                  id: "f",
+                  label: "lifting_surfaces",
+                  icon: "reference",
+                  mark: "checked",
+                  hover:
+                    "checked · assets/minipoc_surfaces_and_points.stp (13)",
+                  header: false,
+                  children: [LONG],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      width: 220,
+    },
+  ];
+  const START = [
+    "s/sources",
+    "s/craft",
+    "references",
+    "parts",
+    "parts/aft",
+    "parts/front_foil",
+    "mesh",
+    "s",
+    "r",
+    "f",
+  ];
+  /** The open rows of the second sample: each mark shows with no scroll. */
+  const FEWER = ["s/sources", "s/craft", "references", "parts", "mesh"];
+  /** The open rows and the selected row of each sample tree. */
+  let opens = $state.raw(TREES.map((_, k) => new Set(k === 1 ? FEWER : START)));
+  let chosen = $state<(string | null)[]>([
+    "parts/aft/rudder_port",
+    "parts/front_foil",
+    null,
+  ]);
+  const toggled = (k: number, id: string, open: boolean) => {
+    const next = new Set(opens[k]);
+    if (open) next.add(id);
+    else next.delete(id);
+    opens = opens.map((set, each) => (each === k ? next : set));
+  };
+  /** Three rows for the states of a row. */
+  const FEW: Row[] = rowsOf(recorded)[1].children.slice(1, 2);
+
+  // the state of the samples: each control of the gallery acts
+  let last = $state("none");
+  let own = $state({ loft: true, lattice: false, outlines: true });
+  let camera = $state("perspective");
+  let file = $state("aft.yaml");
+  let filter = $state("");
+  let small = $state(true);
+  let width = $state(340);
+  let closed = $state(0);
+  let layersOpen = $state(false);
+  let findOpen = $state(false);
+  const FILES = [
+    "minipoc.yaml",
+    "front_strut.yaml",
+    "aft.yaml",
+    "front_foil.stations.csv",
+  ].map((id) => ({ id, label: id, title: `vessels/minipoc/${id}` }));
+  const CAMERAS = [
+    { value: "perspective", label: "Perspective" },
+    { value: "orthographic", label: "Orthographic" },
+  ];
+  /** The items of Quick find: the parts of the record and three actions. */
+  const FIND = [
+    ...rowsOf(recorded)[1]
+      .children.filter((group) => group.id === "parts")
+      .flatMap((group) => group.children)
+      .flatMap((row) => (row.children.length > 0 ? row.children : [row]))
+      .filter((row) => row.icon !== "flap")
+      .map((row) => ({ id: row.id, label: row.label, hint: row.icon })),
+    { id: "fit", label: "Fit", hint: "action" },
+    { id: "isolate", label: "Isolate", hint: "action" },
+    { id: "show_text", label: "Show text", hint: "F8" },
+  ];
+
   /** The values of the tokens, read from the style sheet: the gallery has no copy of them. */
   let values = $state.raw<Record<string, string>>({});
   $effect(() => {
@@ -115,96 +279,111 @@
 
 {#snippet swatch(name: string, note: string)}
   <li class="swatch">
-    <span class="chip" style:background={`var(${name})`}></span>
+    <span class="sample" style:background={`var(${name})`}></span>
     <span class="token">{name}</span>
     <span class="value">{values[name]}</span>
     <span class="note">{note}</span>
   </li>
 {/snippet}
 
-{#snippet states(name: string, sample: Snippet<[boolean]>)}
+{#snippet states(name: string, sample: Snippet<[boolean]>, disabled: boolean)}
   <tr>
     <th scope="row">{name}</th>
     <td>{@render sample(false)}</td>
     <td data-force="hover">{@render sample(false)}</td>
     <td data-force="focus">{@render sample(false)}</td>
-    <td>{@render sample(true)}</td>
+    <td>
+      {#if disabled}{@render sample(true)}{:else}
+        <span class="muted">no such state</span>
+      {/if}
+    </td>
   </tr>
 {/snippet}
 
-{#snippet primary(disabled: boolean)}
-  <Button {disabled} data-probe>Show text</Button>
-{/snippet}
-{#snippet outline(disabled: boolean)}
-  <Button variant="outline" {disabled} data-probe>Isolate</Button>
-{/snippet}
-{#snippet ghost(disabled: boolean)}
-  <Button variant="ghost" {disabled} data-probe>
-    <ScanIcon data-icon="inline-start" /> Fit
-  </Button>
-{/snippet}
-{#snippet large(disabled: boolean)}
-  <Button variant="outline" size="lg" {disabled} data-probe>
-    Quick find <kbd>Ctrl K</kbd>
-  </Button>
-{/snippet}
-{#snippet small(disabled: boolean)}
+{#snippet button(disabled: boolean)}
   <Button
-    variant="ghost"
-    size="icon-sm"
+    label="Isolate"
+    title="Isolate: hide the other parts"
     {disabled}
-    aria-label="Close the panel"
-    title="Close the panel"
-    data-probe
-  >
-    <ChevronRightIcon />
-  </Button>
+    onclick={() => (last = "Isolate")}
+  />
 {/snippet}
-{#snippet toggles(disabled: boolean)}
-  <ToggleGroup.Root
-    type="multiple"
-    variant="outline"
-    value={["loft", "outlines"]}
-    {disabled}
-  >
-    <ToggleGroup.Item value="loft">Loft</ToggleGroup.Item>
-    <ToggleGroup.Item value="lattice" data-probe>Lattice</ToggleGroup.Item>
-    <ToggleGroup.Item value="outlines">Outlines</ToggleGroup.Item>
-    <ToggleGroup.Item value="frames">Frames</ToggleGroup.Item>
-  </ToggleGroup.Root>
+{#snippet action(_disabled: boolean)}
+  <Tool
+    label="Fit"
+    icon="fit"
+    title="Fit: show all of the selected thing"
+    onclick={() => (last = "Fit")}
+  />
 {/snippet}
-{#snippet tabs(disabled: boolean)}
-  <Tabs.Root value="aft">
-    <Tabs.List>
-      <Tabs.Trigger value="minipoc" {disabled} data-probe>
-        minipoc.yaml
-      </Tabs.Trigger>
-      <Tabs.Trigger value="aft" {disabled}>aft.yaml</Tabs.Trigger>
-      <Tabs.Trigger value="strut" {disabled}>front_strut.yaml</Tabs.Trigger>
-    </Tabs.List>
-  </Tabs.Root>
+{#snippet toolOn(_disabled: boolean)}
+  <Tool
+    label="Loft"
+    icon="loft"
+    pressed={own.loft}
+    onclick={() => (own.loft = !own.loft)}
+  />
+{/snippet}
+{#snippet toolOff(_disabled: boolean)}
+  <Tool
+    label="Lattice"
+    icon="lattice"
+    pressed={own.lattice}
+    onclick={() => (own.lattice = !own.lattice)}
+  />
+{/snippet}
+{#snippet segmented(_disabled: boolean)}
+  <Segmented
+    ariaLabel="camera"
+    options={CAMERAS}
+    value={camera}
+    onchange={(value) => (camera = value)}
+  />
+{/snippet}
+{#snippet tabs(_disabled: boolean)}
+  <Tabs
+    tabs={FILES.slice(0, 3)}
+    value={file}
+    ariaLabel="files"
+    onchange={(id) => (file = id)}
+  />
 {/snippet}
 {#snippet switches(disabled: boolean)}
-  <div class="pair">
-    <label><Switch checked {disabled} data-probe /> Loft</label>
-    <label><Switch {disabled} /> Lattice</label>
+  <Switch
+    label="Loft"
+    checked={own.loft}
+    {disabled}
+    reason={disabled ? "not in this step" : undefined}
+    onchange={(on) => (own.loft = on)}
+  />
+{/snippet}
+{#snippet input(_disabled: boolean)}
+  <div class="narrow">
+    <TextInput
+      label="Filter the tree"
+      value={filter}
+      placeholder="Filter the tree"
+      onchange={(value) => (filter = value)}
+    />
   </div>
 {/snippet}
-{#snippet input(disabled: boolean)}
-  <Input
-    class="w-48"
-    aria-label="Filter the tree"
-    placeholder="a name or a part of it"
-    {disabled}
-    data-probe
-  />
+{#snippet row(_disabled: boolean)}
+  <div class="few">
+    <Tree
+      rows={FEW}
+      open={new Set()}
+      selected={null}
+      label="one row"
+      ontoggle={() => {}}
+      onselect={(id) => (last = id)}
+    />
+  </div>
 {/snippet}
 {#snippet menu(disabled: boolean)}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
       class={buttonVariants({ variant: "outline" })}
       {disabled}
-      data-probe
     >
       Views <ChevronDownIcon data-icon="inline-end" />
     </DropdownMenu.Trigger>
@@ -227,46 +406,9 @@
     </DropdownMenu.Content>
   </DropdownMenu.Root>
 {/snippet}
-{#snippet popover(disabled: boolean)}
-  <Popover.Root>
-    <Popover.Trigger
-      class={buttonVariants({ variant: "outline" })}
-      {disabled}
-      data-probe
-    >
-      <LayersIcon data-icon="inline-start" /> Layers
-    </Popover.Trigger>
-    <Popover.Content align="start" class="w-56">
-      <Popover.Header>
-        <Popover.Title>Layers of all parts</Popover.Title>
-        <Popover.Description>What the view draws.</Popover.Description>
-      </Popover.Header>
-      <div class="stack">
-        <label><Switch checked /> Loft</label>
-        <label><Switch /> Lattice</label>
-        <label><Switch checked /> Section outlines</label>
-      </div>
-    </Popover.Content>
-  </Popover.Root>
-{/snippet}
-{#snippet tooltip(disabled: boolean)}
-  <Tooltip.Root>
-    <Tooltip.Trigger
-      class={buttonVariants({ variant: "outline", size: "icon" })}
-      aria-label="Fit all in the view"
-      {disabled}
-      data-probe
-    >
-      <ScanIcon />
-    </Tooltip.Trigger>
-    <Tooltip.Content side="bottom" sideOffset={6}>
-      Fit all in the view <kbd>F</kbd>
-    </Tooltip.Content>
-  </Tooltip.Root>
-{/snippet}
 {#snippet collapsible(disabled: boolean)}
   <Collapsible.Root open={!disabled} {disabled} class="group/fold fold">
-    <Collapsible.Trigger class="fold-title" data-probe>
+    <Collapsible.Trigger class="fold-title">
       <ChevronRightIcon
         class="size-3.5 transition-transform group-data-[state=open]/fold:rotate-90"
       />
@@ -283,302 +425,450 @@
   </Collapsible.Root>
 {/snippet}
 
-<Tooltip.Provider delayDuration={200}>
-  <main class="gallery">
-    <header>
-      <h1>The look of the studio</h1>
-      <p>
-        The type, the tokens of <code>theme.css</code>, the colours of the 3-D
-        view and each component of the kit. Text is 13 px, a row is 28 px, a
-        control is 24 px.
-      </p>
-    </header>
+<main class="gallery">
+  <header>
+    <h1>The look of the studio</h1>
+    <p>
+      The type, the tokens of <code>theme.css</code>, the colours of the 3-D
+      view and each block of the page. Text is 13 px, a row is 28 px, a control
+      is 24 px.
+    </p>
+  </header>
 
-    <section class="card type" aria-labelledby="type-title">
-      <h2 id="type-title">Type</h2>
-      <dl>
-        <dt>Heading, 18 px on 26, weight 600</dt>
-        <dd class="heading">MiniPOC, two foils and two rudders</dd>
-        <dt>Title, 15 px on 22, weight 600</dt>
-        <dd class="title">rudder_port</dd>
-        <dt>Text, 13 px on 20, weight 400</dt>
-        <dd>
-          The port copy of the piece aft. Its frame is aft_rake, and its
-          stations come from one file.
-        </dd>
-        <dt>Label of a control, 13 px, weight 500</dt>
-        <dd class="label">Show text</dd>
-        <dt>Text of less weight, 13 px</dt>
-        <dd class="muted">from aft.yaml, line 31</dd>
-        <dt>Numbers, IBM Plex Mono 13 px</dt>
-        <dd class="numbers">
-          <span>0.485</span><span>-0.013361</span><span>12.5</span>
-          <span>1.06 m</span><span>0O 1lI</span>
-        </dd>
-        <dt>Text of a craft file, IBM Plex Mono</dt>
-        <dd class="code">
-          rake: {"{"}axis: [0, 1, 0], servo: rake{"}"}
-          <i># the rake axis of the aft frame</i>
-        </dd>
-      </dl>
-    </section>
+  <section class="card type" aria-labelledby="type-title">
+    <h2 id="type-title">Type</h2>
+    <dl>
+      <dt>Heading, 18 px on 26, weight 600</dt>
+      <dd class="heading">MiniPOC, two foils and two rudders</dd>
+      <dt>Title, 15 px on 22, weight 600</dt>
+      <dd class="title">rudder_port</dd>
+      <dt>Text, 13 px on 20, weight 400</dt>
+      <dd>
+        The port copy of the piece aft. Its frame is aft_rake, and its stations
+        come from one file.
+      </dd>
+      <dt>Label of a control, 13 px, weight 500</dt>
+      <dd class="label">Show text</dd>
+      <dt>Text of less weight, 13 px</dt>
+      <dd class="muted">from aft.yaml, line 31</dd>
+      <dt>Numbers, IBM Plex Mono 13 px</dt>
+      <dd class="numbers">
+        <span>0.485</span><span>-0.013361</span><span>12.5</span>
+        <span>1.06 m</span><span>0O 1lI</span>
+      </dd>
+      <dt>Text of a craft file, IBM Plex Mono</dt>
+      <dd class="code">
+        rake: {"{"}axis: [0, 1, 0], servo: rake{"}"}
+        <i># the rake axis of the aft frame</i>
+      </dd>
+    </dl>
+  </section>
 
-    <section class="card density" aria-labelledby="density-title">
-      <h2 id="density-title">Rows and controls</h2>
-      <div class="rows">
-        <div class="row"><ChevronDownIcon class="size-3.5" /> Parts</div>
-        <div class="row inset hover">front_foil</div>
-        <div class="row inset chosen">
-          rudder_port
-          <CircleCheckIcon class="mark size-3.5" aria-label="checked" />
-        </div>
-        <div class="row inset">elevator_port</div>
+  <section class="card density" aria-labelledby="density-title">
+    <h2 id="density-title">Rows and chips</h2>
+    <div class="rows">
+      <div class="row field">
+        <span class="muted">kind</span><span>strut</span>
+        <Chip text="typed" />
       </div>
-      <div class="rows">
-        <div class="row field">
-          <span class="muted">kind</span><span>strut</span>
-        </div>
-        <div class="row field">
-          <span class="muted">incidence</span>
-          <span class="number">-1.250 deg</span>
-        </div>
-        <div class="row field">
-          <span class="muted">frame</span>
-          <Input class="w-32" aria-label="frame" value="aft_rake" />
-        </div>
-        <div class="row field">
-          <span class="muted">symmetric</span>
-          <Switch checked aria-label="symmetric" />
-        </div>
+      <div class="row field">
+        <span class="muted">frame</span><span>aft_rake</span>
+        <Chip text="file" />
       </div>
-    </section>
+      <div class="row field">
+        <span class="muted">incidence_deg</span>
+        <span class="number">-1.250</span>
+        <Chip text="formula" tone="accent" />
+      </div>
+      <div class="row field">
+        <span class="muted">upper</span><span>starboard</span>
+        <Chip text="default" />
+      </div>
+    </div>
+    <div class="rows chips">
+      <Chip text="plain" />
+      <Chip text="accent" tone="accent" />
+      <Chip text="7 of 7 good" tone="good" />
+      <Chip text="1 not good" tone="fault" />
+    </div>
+  </section>
 
-    <section class="card tokens" aria-labelledby="tokens-title">
-      <h2 id="tokens-title">Grounds, borders and text</h2>
-      <ul>
-        {#each GROUNDS as [name, note] (name)}
-          {@render swatch(name, note)}
-        {/each}
-      </ul>
-      <ul>
-        {#each TEXTS as [name, note] (name)}
-          <li class="swatch">
-            <span class="glyphs" style:color={`var(${name})`}>Aa 0.485</span>
-            <span class="token">{name}</span>
-            <span class="value">{values[name]}</span>
-            <span class="note">{note}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
+  <section class="card tokens" aria-labelledby="tokens-title">
+    <h2 id="tokens-title">Grounds, borders and text</h2>
+    <ul>
+      {#each GROUNDS as [name, note] (name)}
+        {@render swatch(name, note)}
+      {/each}
+    </ul>
+    <ul>
+      {#each TEXTS as [name, note] (name)}
+        <li class="swatch">
+          <span class="glyphs" style:color={`var(${name})`}>Aa 0.485</span>
+          <span class="token">{name}</span>
+          <span class="value">{values[name]}</span>
+          <span class="note">{note}</span>
+        </li>
+      {/each}
+    </ul>
+  </section>
 
-    <section class="card marks" aria-labelledby="marks-title">
-      <h2 id="marks-title">Marks of a state</h2>
-      <p class="muted">A mark is a shape and a word, never a colour only.</p>
-      <ul>
+  <section class="card marks" aria-labelledby="marks-title">
+    <h2 id="marks-title">Marks of a state</h2>
+    <p class="muted">A mark is a shape and a word, never a colour only.</p>
+    <ul>
+      {#each MARKS as each (each.mark)}
         <li>
-          <CircleCheckIcon class="size-4" style="color: var(--mark-checked)" />
-          checked <span class="value">{values["--mark-checked"]}</span>
+          <Mark mark={each.mark} word={each.word} />
+          {each.word} <span class="value">{values[each.token]}</span>
         </li>
+      {/each}
+    </ul>
+    <h2>Sizes</h2>
+    <ul class="sizes">
+      {#each SIZES as name (name)}
         <li>
-          <TriangleAlertIcon class="size-4" style="color: var(--mark-fault)" />
-          fault <span class="value">{values["--mark-fault"]}</span>
+          <span class="token">{name}</span>
+          <span class="value">{values[name]}</span>
         </li>
-        <li>
-          <LoaderCircleIcon class="size-4" style="color: var(--mark-busy)" />
-          busy <span class="value">{values["--mark-busy"]}</span>
-        </li>
-        <li>
-          <CircleDashedIcon
-            class="size-4"
-            style="color: var(--mark-unchecked)"
-          />
-          not checked <span class="value">{values["--mark-unchecked"]}</span>
-        </li>
-      </ul>
-      <h2>Sizes</h2>
-      <ul class="sizes">
-        {#each SIZES as name (name)}
+      {/each}
+    </ul>
+  </section>
+
+  <section class="view" aria-labelledby="view-title">
+    <h2 id="view-title">On the ground of the 3-D view</h2>
+    <div class="strip">
+      <h3>The eight colours of the parts</h3>
+      <ol>
+        {#each PARTS as word, k (word)}
           <li>
-            <span class="token">{name}</span>
-            <span class="value">{values[name]}</span>
+            <span class="flat" style:background={`var(--part-${k + 1})`}></span>
+            <span class="token">--part-{k + 1}</span>
+            <span class="value">{values[`--part-${k + 1}`]}</span>
+            <span class="note">{word}</span>
           </li>
         {/each}
-      </ul>
-    </section>
-
-    <section class="view" aria-labelledby="view-title">
-      <h2 id="view-title">On the ground of the 3-D view</h2>
-      <div class="strip">
-        <h3>The eight colours of the parts</h3>
-        <ol>
-          {#each PARTS as word, k (word)}
-            <li>
-              <span class="flat" style:background={`var(--part-${k + 1})`}
-              ></span>
-              <span class="token">--part-{k + 1}</span>
-              <span class="value">{values[`--part-${k + 1}`]}</span>
-              <span class="note">{word}</span>
-            </li>
-          {/each}
-        </ol>
-      </div>
-      <div class="strip">
-        <h3>A selected part: the outline, 3 px on a casing of 5 px</h3>
-        <ol>
-          {#each PARTS as word, k (word)}
-            <li>
-              <span
-                class="flat outlined"
-                style:background={`var(--part-${k + 1})`}
-              ></span>
-            </li>
-          {/each}
-          <li class="legend">
-            <span class="token">--selection-colour</span>
-            <span class="value">{values["--selection-colour"]}</span>
-            <span class="token">--selection-casing</span>
-            <span class="value">{values["--selection-casing"]}</span>
-          </li>
-        </ol>
-      </div>
-      <div class="strip">
-        <h3>
-          The marks over a part: the axis of a frame, 2 px; a hinge line, 3 px
-        </h3>
-        <ol>
-          {#each PARTS as word, k (word)}
-            <li>
-              <span
-                class="flat lined"
-                style:background={`var(--part-${k + 1})`}
-              >
-                <span class="axis"></span><span class="hinge"></span>
-              </span>
-            </li>
-          {/each}
-          <li class="legend">
-            <span class="token">--frame-colour</span>
-            <span class="value">{values["--frame-colour"]}</span>
-            <span class="token">--hinge-colour</span>
-            <span class="value">{values["--hinge-colour"]}</span>
-          </li>
-        </ol>
-      </div>
-      <div class="strip reference">
-        <h3>The ghost of a reference</h3>
-        <ol>
+      </ol>
+    </div>
+    <div class="strip">
+      <h3>A selected part: the outline, 3 px on a casing of 5 px</h3>
+      <ol>
+        {#each PARTS as word, k (word)}
           <li>
-            <span class="flat" style:background="var(--reference-colour)"
+            <span
+              class="flat outlined"
+              style:background={`var(--part-${k + 1})`}
             ></span>
-            <span class="token">--reference-colour</span>
-            <span class="value">{values["--reference-colour"]}</span>
-            <span class="note">flat</span>
           </li>
+        {/each}
+        <li class="legend">
+          <span class="token">--selection-colour</span>
+          <span class="value">{values["--selection-colour"]}</span>
+          <span class="token">--selection-casing</span>
+          <span class="value">{values["--selection-casing"]}</span>
+        </li>
+      </ol>
+    </div>
+    <div class="strip">
+      <h3>
+        The marks over a part: the axis of a frame, 2 px; a hinge line, 3 px
+      </h3>
+      <ol>
+        {#each PARTS as word, k (word)}
           <li>
-            <span class="flat ghost">
-              <span style:background="var(--part-1)"></span>
-              <span style:background="var(--part-4)"></span>
+            <span class="flat lined" style:background={`var(--part-${k + 1})`}>
+              <span class="axis"></span><span class="hinge"></span>
             </span>
-            <span class="note">as drawn: 35 %, parts inside</span>
           </li>
-          <li>
-            <span class="flat ghost selected">
-              <span style:background="var(--part-1)"></span>
-              <span style:background="var(--part-4)"></span>
-            </span>
-            <span class="note">selected: the selection colour, 55 %</span>
-          </li>
-        </ol>
-      </div>
-    </section>
+        {/each}
+        <li class="legend">
+          <span class="token">--frame-colour</span>
+          <span class="value">{values["--frame-colour"]}</span>
+          <span class="token">--hinge-colour</span>
+          <span class="value">{values["--hinge-colour"]}</span>
+        </li>
+      </ol>
+    </div>
+    <div class="strip reference">
+      <h3>The ghost of a reference</h3>
+      <ol>
+        <li>
+          <span class="flat" style:background="var(--reference-colour)"></span>
+          <span class="token">--reference-colour</span>
+          <span class="value">{values["--reference-colour"]}</span>
+          <span class="note">flat</span>
+        </li>
+        <li>
+          <span class="flat ghost">
+            <span style:background="var(--part-1)"></span>
+            <span style:background="var(--part-4)"></span>
+          </span>
+          <span class="note">as drawn: 35 %, parts inside</span>
+        </li>
+        <li>
+          <span class="flat ghost selected">
+            <span style:background="var(--part-1)"></span>
+            <span style:background="var(--part-4)"></span>
+          </span>
+          <span class="note">selected: the selection colour, 55 %</span>
+        </li>
+      </ol>
+    </div>
+  </section>
 
-    <section class="card kit" aria-labelledby="kit-title">
-      <h2 id="kit-title">The components of the kit</h2>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Component</th>
-            <th scope="col">Rest</th>
-            <th scope="col">Pointer on it</th>
-            <th scope="col">Keyboard focus</th>
-            <th scope="col">Disabled</th>
-          </tr>
-        </thead>
-        <tbody>
-          {@render states("Button", primary)}
-          {@render states("Button, outline", outline)}
-          {@render states("Button, ghost with an icon", ghost)}
-          {@render states("Button, 28 px", large)}
-          {@render states("Button, icon 20 px", small)}
-          {@render states("Toggle group", toggles)}
-          {@render states("Tabs", tabs)}
-          {@render states("Switch", switches)}
-          {@render states("Input", input)}
-          {@render states("Dropdown menu", menu)}
-          {@render states("Popover", popover)}
-          {@render states("Tooltip", tooltip)}
-          {@render states("Collapsible", collapsible)}
-        </tbody>
-      </table>
-    </section>
-
-    <section class="card lists" aria-labelledby="lists-title">
-      <h2 id="lists-title">Command, scroll area, separator</h2>
-      <div class="three">
-        <figure>
-          <figcaption>
-            Command: the first row is the pointed row, the last is disabled
-          </figcaption>
-          <Command.Root class="command" disableInitialScroll>
-            <Command.Input placeholder="Find a thing or an action" />
-            <Command.List>
-              <Command.Empty>No thing has this name.</Command.Empty>
-              <Command.Group heading="Parts">
-                <Command.Item value="rudder_port">rudder_port</Command.Item>
-                <Command.Item value="rudder_stbd">rudder_stbd</Command.Item>
-                <Command.Item value="elevator_port">elevator_port</Command.Item>
-              </Command.Group>
-              <Command.Separator />
-              <Command.Group heading="Actions">
-                <Command.Item value="fit">
-                  Fit all in the view <Command.Shortcut>F</Command.Shortcut>
-                </Command.Item>
-                <Command.Item value="isolate" disabled>
-                  Isolate the selected thing
-                </Command.Item>
-              </Command.Group>
-            </Command.List>
-          </Command.Root>
-        </figure>
-        <figure>
-          <figcaption>
-            Scroll area: eleven rows in the height of four
-          </figcaption>
-          <ScrollArea class="scroll">
-            {#each THINGS as thing (thing)}
-              <div class="row inset">{thing}</div>
-            {/each}
-          </ScrollArea>
-        </figure>
-        <figure>
-          <figcaption>Separator: a rule between rows, between tools</figcaption>
-          <div class="rules">
-            <span>Loft</span>
-            <Separator orientation="vertical" />
-            <span>Lattice</span>
-            <Separator orientation="vertical" />
-            <span>Outlines</span>
-          </div>
-          <Separator />
-          <div class="rules">
-            <CheckIcon class="size-3.5" /> 7 of 7 jobs done
+  <section class="trees" aria-labelledby="tree-title">
+    <h2 id="tree-title">The tree</h2>
+    <p class="muted">
+      The arrow keys move the focus, Enter selects, a click on a section or on a
+      chevron opens and closes. Selected: {chosen
+        .map((id) => id ?? "nothing")
+        .join(", ")}.
+    </p>
+    <div class="columns">
+      {#each TREES as tree, k (tree.name)}
+        <figure style:width={`${tree.width}px`} data-tree={tree.name}>
+          <figcaption>{tree.note}</figcaption>
+          <div class="holder">
+            <Card title="minipoc">
+              <div class="bleed">
+                <Tree
+                  rows={tree.rows}
+                  open={opens[k]}
+                  selected={chosen[k]}
+                  label={`The tree of the MiniPOC, ${tree.name}`}
+                  ontoggle={(id, open) => toggled(k, id, open)}
+                  onselect={(id) => (chosen[k] = id)}
+                />
+              </div>
+            </Card>
           </div>
         </figure>
+      {/each}
+      <div class="beside">
+        <figure>
+          <figcaption>
+            A card with a kind, a close button, a foot and a drag edge ({width} px;
+            closed {closed} times)
+          </figcaption>
+          <Card
+            title="rudder_port"
+            kind="strut"
+            bind:width
+            minWidth={240}
+            maxWidth={420}
+            onclose={() => (closed += 1)}
+          >
+            <div class="row field">
+              <span class="muted">frame</span><span>aft_rake_port</span>
+              <Chip text="typed" />
+            </div>
+            <div class="row field">
+              <span class="muted">stations</span>
+              <span>rudder.stations.csv</span>
+              <Chip text="file" />
+            </div>
+            <div class="row field">
+              <span class="muted">from.incidence_deg</span>
+              <span class="number">0.0</span>
+              <Chip text="default" />
+            </div>
+            {#snippet foot()}
+              <span class="jobs">
+                <Mark mark="checked" word="done" /> 7 of 7 jobs done
+              </span>
+            {/snippet}
+          </Card>
+        </figure>
+        <figure>
+          <figcaption>A small card: its title only</figcaption>
+          <div class="one">
+            <Card title="Job status" bind:small>
+              <p class="muted">2 jobs, 1 runs</p>
+            </Card>
+          </div>
+        </figure>
       </div>
-    </section>
-  </main>
-</Tooltip.Provider>
+    </div>
+  </section>
+
+  <section class="card ribbon" aria-labelledby="ribbon-title">
+    <h2 id="ribbon-title">Tools of the ribbon</h2>
+    <p class="muted">
+      An icon above its label. An action runs; a switch stays on. Last action: {last}.
+    </p>
+    <div class="bar" role="toolbar" aria-label="sample tools of a part">
+      <span class="kind">Strut</span>
+      <span class="rule" aria-hidden="true"></span>
+      <Tool
+        label="Show text"
+        icon="text"
+        title="Show text (F8)"
+        onclick={() => (last = "Show text")}
+      />
+      <Tool label="Isolate" icon="isolate" onclick={() => (last = "Isolate")} />
+      <Tool label="Fit" icon="fit" onclick={() => (last = "Fit")} />
+      <span class="rule" aria-hidden="true"></span>
+      <Tool
+        label="Loft"
+        icon="loft"
+        pressed={own.loft}
+        onclick={() => (own.loft = !own.loft)}
+      />
+      <Tool
+        label="Lattice"
+        icon="lattice"
+        pressed={own.lattice}
+        onclick={() => (own.lattice = !own.lattice)}
+      />
+      <Tool
+        label="Outlines"
+        icon="outlines"
+        pressed={own.outlines}
+        onclick={() => (own.outlines = !own.outlines)}
+      />
+      <Tool
+        label="Hinges"
+        icon="flap"
+        pressed={false}
+        onclick={() => (last = "Hinges")}
+      />
+    </div>
+  </section>
+
+  <section class="card icons" aria-labelledby="icons-title">
+    <h2 id="icons-title">Icons</h2>
+    <p class="muted">
+      The kinds of the things of a craft are our drawings; the actions are icons
+      of Lucide. A name with no drawing is a dot.
+    </p>
+    <ul>
+      {#each [...ICON_NAMES, "a_new_kind"] as name (name)}
+        <li><Icon {name} /> {name}</li>
+      {/each}
+    </ul>
+  </section>
+
+  <section class="card kit" aria-labelledby="kit-title">
+    <h2 id="kit-title">The blocks in their states</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Block</th>
+          <th scope="col">Rest</th>
+          <th scope="col">Pointer on it</th>
+          <th scope="col">Keyboard focus</th>
+          <th scope="col">Disabled</th>
+        </tr>
+      </thead>
+      <tbody>
+        {@render states("Button", button, true)}
+        {@render states("Tool, an action", action, false)}
+        {@render states("Tool, a switch that is on", toolOn, false)}
+        {@render states("Tool, a switch that is off", toolOff, false)}
+        {@render states("Segmented", segmented, false)}
+        {@render states("Tabs", tabs, false)}
+        {@render states("Switch", switches, true)}
+        {@render states("Text input", input, false)}
+        {@render states("A row of the tree", row, false)}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card lists" aria-labelledby="open-title">
+    <h2 id="open-title">Popover, tooltip, command list</h2>
+    <div class="three">
+      <figure>
+        <figcaption>
+          Popover: a small card from a button. It is {layersOpen
+            ? "open"
+            : "closed"}; Escape closes it.
+        </figcaption>
+        <Popover bind:open={layersOpen}>
+          {#snippet trigger()}
+            <Icon name="layers" /> Layers
+          {/snippet}
+          <Switch
+            label="Loft"
+            checked={own.loft}
+            onchange={(on) => (own.loft = on)}
+          />
+          <Switch
+            label="Lattice"
+            checked={own.lattice}
+            onchange={(on) => (own.lattice = on)}
+          />
+          <Switch
+            label="Section outlines"
+            checked={own.outlines}
+            onchange={(on) => (own.outlines = on)}
+          />
+        </Popover>
+      </figure>
+      <figure>
+        <figcaption>
+          Tooltip: a hover text with content, on the pointer and on the focus
+        </figcaption>
+        <Tooltip>
+          {#snippet trigger(props)}
+            <button type="button" class="origin" {...props}>
+              <Chip text="formula" tone="accent" />
+            </button>
+          {/snippet}
+          <span class="formula">0.86759 - x_ref_lcb_m = 0.01759</span>
+        </Tooltip>
+      </figure>
+      <figure>
+        <figcaption>
+          Command list: Quick find. It is {findOpen ? "open" : "closed"}; Escape
+          closes it. Last: {last}.
+        </figcaption>
+        <Button
+          label="Quick find"
+          title="Quick find (Ctrl K)"
+          onclick={() => (findOpen = true)}
+        />
+        <Command
+          bind:open={findOpen}
+          items={FIND}
+          placeholder="Find a part or an action"
+          onrun={(id) => (last = id)}
+        />
+      </figure>
+    </div>
+  </section>
+
+  <section class="card lists" aria-labelledby="lists-title">
+    <h2 id="lists-title">Components of the kit with no block yet</h2>
+    <div class="three">
+      <figure>
+        <figcaption>Dropdown menu and collapsible</figcaption>
+        <div class="pair">
+          {@render menu(false)}
+          {@render collapsible(false)}
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Scroll area: eleven rows in the height of four</figcaption>
+        <ScrollArea class="scroll">
+          {#each THINGS as thing (thing)}
+            <div class="row inset">{thing}</div>
+          {/each}
+        </ScrollArea>
+      </figure>
+      <figure>
+        <figcaption>Separator: a rule between rows, between tools</figcaption>
+        <div class="rules">
+          <span>Loft</span>
+          <Separator orientation="vertical" />
+          <span>Lattice</span>
+          <Separator orientation="vertical" />
+          <span>Outlines</span>
+        </div>
+        <Separator />
+        <div class="rules">7 of 7 jobs done</div>
+      </figure>
+    </div>
+  </section>
+</main>
 
 <style>
   .gallery {
@@ -592,6 +882,9 @@
   }
   header,
   .view,
+  .trees,
+  .ribbon,
+  .icons,
   .kit,
   .lists {
     grid-column: 1 / -1;
@@ -644,17 +937,11 @@
   .number,
   .numbers,
   .code,
-  code,
-  kbd {
+  code {
     font-family: var(--font-numbers);
   }
   .value {
     color: var(--panel-muted);
-  }
-  kbd {
-    color: inherit;
-    opacity: 0.75;
-    margin-left: 6px;
   }
 
   /* the type scale */
@@ -689,7 +976,7 @@
     color: var(--code-comment);
   }
 
-  /* rows of 28 px with controls of 24 px */
+  /* rows of 28 px: a key, its value, the origin of the value as a chip */
   .density {
     display: flex;
     flex-direction: column;
@@ -699,31 +986,99 @@
     border-top: 1px solid var(--panel-border);
     padding-top: var(--gap);
   }
+  .rows.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   .row {
     height: var(--row-height);
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 0 8px;
-    border-radius: var(--control-radius);
   }
   .row.inset {
     padding-left: 28px;
   }
-  .row.hover {
-    background: var(--hover-background);
-  }
-  .row.chosen {
-    background: var(--chosen-background);
-    font-weight: 500;
-  }
-  .row :global(.mark) {
-    margin-left: auto;
-    color: var(--mark-checked);
-  }
   .row.field {
-    justify-content: space-between;
     padding: 0;
+  }
+  .row.field > :nth-child(2) {
+    margin-left: auto;
+  }
+
+  /* the tree in its card, and a card with all its parts */
+  .trees h2 {
+    margin-bottom: 0;
+  }
+  .columns {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    margin-top: var(--gap);
+  }
+  .columns figcaption {
+    min-height: 60px;
+  }
+  .holder {
+    display: flex;
+    flex-direction: column;
+    max-height: 800px;
+  }
+  .bleed {
+    margin: -8px calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad) + 4px);
+    padding-top: 4px;
+  }
+  .beside {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .one {
+    width: var(--tree-width);
+  }
+  .jobs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--panel-muted);
+  }
+
+  /* a strip of tools at the height of the ribbon */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: var(--ribbon-height);
+    margin-top: var(--gap);
+    padding: 0 var(--gap);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--control-radius);
+  }
+  .bar .kind {
+    padding: 0 12px 0 4px;
+    font-size: var(--font-size-title);
+    font-weight: 600;
+  }
+  .bar .rule {
+    align-self: stretch;
+    width: 1px;
+    margin: 8px 6px;
+    background: var(--panel-border);
+  }
+  .icons ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 0 16px;
+    margin-top: var(--gap);
+  }
+  .icons li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--row-height);
+    color: var(--panel-muted);
   }
 
   /* the swatches */
@@ -744,7 +1099,7 @@
     margin-top: -4px;
     margin-bottom: 4px;
   }
-  .chip {
+  .sample {
     grid-row: span 2;
     height: 36px;
     border: 1px solid var(--control-border);
@@ -879,20 +1234,28 @@
   thead th {
     border-top: 0;
   }
-  .pair,
-  .stack {
+  .pair {
     display: flex;
+    align-items: flex-start;
     gap: 16px;
   }
-  .stack {
-    flex-direction: column;
-    gap: 0;
+  .narrow {
+    width: 14em;
   }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: var(--row-height);
+  .few {
+    width: 14em;
+  }
+  .formula {
+    font-family: var(--font-numbers);
+    white-space: nowrap;
+  }
+  .origin {
+    display: inline-flex;
+    border-radius: 10px;
+  }
+  .origin:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .gallery :global(.fold) {
     width: 12em;
@@ -933,11 +1296,6 @@
   figcaption {
     color: var(--panel-muted);
     margin-bottom: 6px;
-  }
-  .three :global(.command) {
-    height: auto;
-    border: 1px solid var(--panel-border);
-    border-radius: var(--card-radius);
   }
   .three :global(.scroll) {
     height: calc(4 * var(--row-height));

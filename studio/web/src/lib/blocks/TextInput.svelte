@@ -1,7 +1,9 @@
 <script lang="ts">
-  // A line of text with its label, on SvTextInput of @svgrid/grid. The label of SvField is
-  // 12.5 px: this block shows a label of its own at the size of the page (13 px or more).
-  import { SvTextInput } from "@svgrid/grid";
+  // A line of text to find or to filter, on the input of the kit. The label is the name of
+  // the input for a screen reader; it is not drawn (a row of a card is for content). The
+  // placeholder says what to type. The input has the clear button of a search input.
+  import SearchIcon from "@lucide/svelte/icons/search";
+  import { Input } from "#lib/kit/input/index.ts";
 
   type Props = {
     label: string;
@@ -10,33 +12,34 @@
     onchange: (value: string) => void;
   };
   let { label, value, placeholder, onchange }: Props = $props();
-  const id = $props.id();
 </script>
 
 <div class="text-input">
-  <label for={id}>{label}</label>
-  <SvTextInput
-    {id}
-    {value}
-    {placeholder}
+  <span class="sign" aria-hidden="true"><SearchIcon /></span>
+  <Input
     type="search"
-    clearable
-    block
-    onChange={onchange}
+    class="pl-6"
+    aria-label={label}
+    {placeholder}
+    bind:value={() => value, (next) => onchange(String(next ?? ""))}
   />
 </div>
 
 <style>
   .text-input {
+    position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
   }
-  label {
-    font-size: var(--font-size-small);
-    font-weight: 600;
+  .sign {
+    position: absolute;
+    left: 6px;
+    display: inline-flex;
+    color: var(--panel-muted);
+    pointer-events: none;
   }
-  .text-input :global(.sv-text__input) {
-    font-size: var(--font-size);
+  .sign :global(svg) {
+    width: 14px;
+    height: 14px;
   }
 </style>

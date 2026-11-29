@@ -1,0 +1,24 @@
+<script lang="ts">
+  // A small card that opens from a button, on the popover of the kit. The snippet `trigger`
+  // is the content of the button (a label, or an icon with a label). Escape, a click outside
+  // and a second click on the button close it; the focus goes back to the button.
+  import type { Snippet } from "svelte";
+  import { buttonVariants } from "#lib/kit/button/index.ts";
+  import * as Popover from "#lib/kit/popover/index.ts";
+
+  type Props = {
+    open?: boolean;
+    trigger: Snippet;
+    children: Snippet;
+  };
+  let { open = $bindable(false), trigger, children }: Props = $props();
+</script>
+
+<Popover.Root bind:open>
+  <Popover.Trigger class={buttonVariants({ variant: "outline" })}>
+    {@render trigger()}
+  </Popover.Trigger>
+  <Popover.Content align="start" class="w-auto min-w-56 gap-0">
+    {@render children()}
+  </Popover.Content>
+</Popover.Root>

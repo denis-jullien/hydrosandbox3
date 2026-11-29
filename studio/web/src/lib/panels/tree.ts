@@ -1,8 +1,10 @@
 // The tree of the craft (design 7 of the page redesign) as data: the filter, the groups of the
 // references, the nodes that are open, the words of a row, the target of a row, the node of
-// the selection, the crumb and the keys that a selection can hold. The server gives the
-// sections, the groups, the rows, their keys and their marks; the page has no copy of these
-// tables. The functions are pure; TreePanel.svelte shows their result.
+// the selection, the crumb, the keys that a selection can hold and the rows of the block
+// Tree. The server gives the sections, the groups, the rows, their keys and their marks; the
+// page has no copy of these tables. The functions are pure; TreePanel.svelte shows their
+// result.
+import type { Row } from "#lib/blocks/tree_keys.ts";
 import type { Mark, State, TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 import type { Selection } from "#lib/state/selection.svelte.ts";
@@ -113,7 +115,7 @@ export function withReferenceGroups(
         count: cad.count,
         note: cad.layer.length > 0 ? cad.layer.join(" / ") : null,
         thing,
-        icon: "cad_group",
+        icon: "cadgroup",
         mark: null,
         inside: null,
         group: null,
@@ -209,6 +211,20 @@ export function hoverOf(node: TreeNode): string | null {
   const count = node.count === null ? "" : `(${node.count})`;
   const text = [words, count].filter((part) => part !== "").join(" ");
   return text === "" ? null : text;
+}
+
+/** The rows of the block Tree for `tree`: each node with its id, its label, its icon, its mark
+ *  and its hover text; a section is a header row. */
+export function rowsOf(tree: readonly TreeNode[]): Row[] {
+  return tree.map((node) => ({
+    id: node.id,
+    label: labelOf(node),
+    icon: node.icon,
+    mark: node.mark,
+    hover: hoverOf(node),
+    header: node.icon === "section",
+    children: rowsOf(node.children),
+  }));
 }
 
 /** The ids of the nodes above the node `id`, the outermost first; empty when `id` is a

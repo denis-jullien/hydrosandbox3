@@ -19,6 +19,7 @@ import {
   meshShown,
   nodeOfSelection,
   openNodes,
+  rowsOf,
   targetOf,
   withReferenceGroups,
 } from "./tree.ts";
@@ -124,7 +125,7 @@ test("the groups of a reference are rows below its row inside SOURCES after its 
     count: 4, // its triangles
     note: null,
     thing: "references.planform",
-    icon: "cad_group",
+    icon: "cadgroup",
     mark: null,
     inside: null,
     group: null,
@@ -573,4 +574,50 @@ test("the lattice of each part shows for the group whose rows are gates and for 
   ).toBe(false);
   expect(meshShown(minipoc, things(["front_foil"]))).toBe(false);
   expect(meshShown(minipoc, none)).toBe(false);
+});
+
+test("the rows of the block Tree: the icon and the mark of each node, its label, its hover text; a section is a header", () => {
+  const rows = rowsOf(minipoc);
+  expect(ids(minipoc)).toEqual(
+    rows.flatMap(function walk(row): string[] {
+      return [row.id, ...row.children.flatMap(walk)];
+    }),
+  );
+  // the two sections are headers; no other row is one
+  expect(rows.map((row) => [row.label, row.header, row.icon])).toEqual([
+    ["SOURCES", true, "section"],
+    ["CRAFT", true, "section"],
+  ]);
+  const craft = rows[1].children;
+  expect(craft.every((row) => !row.header && row.icon === "group")).toBe(true);
+  const parts = craft.find((row) => row.id === "parts")!;
+  expect(parts).toMatchObject({
+    label: "Parts",
+    mark: "checked",
+    hover: "checked (9)",
+  });
+  const aft = parts.children.find((row) => row.id === "parts/aft")!;
+  expect(aft).toMatchObject({
+    label: "aft",
+    icon: "piece",
+    mark: "checked",
+    hover: "checked · piece aft.yaml (4)",
+    header: false,
+  });
+  expect(aft.children.map((row) => [row.label, row.icon])).toContainEqual([
+    "rudder_port",
+    "strut",
+  ]);
+  // a row with no mark, no note and no count has no hover text
+  const servos = craft.find((row) => row.id === "servos")!;
+  expect(servos.children[0]).toEqual({
+    id: "servos/flap_port",
+    label: "flap_port",
+    icon: "servo",
+    mark: null,
+    hover: null,
+    header: false,
+    children: [],
+  });
+  expect(rowsOf([])).toEqual([]);
 });

@@ -1,138 +1,292 @@
 <script lang="ts" module>
-  export type TreeNode = { id: string; label: string; children?: TreeNode[] };
+  export type { Row } from "./tree_keys.ts";
 </script>
 
 <script lang="ts">
-  // A tree on SvTree of @svgrid/grid. SvTree selects on a click of a label and opens a node
-  // only with its arrow or a key. Here a click on the label of a node with children also
-  // opens or closes it: this block sends the WAI-ARIA key of the tree (right: open, left: close)
-  // to the row that the click selected. A click on the label of a node of `keepOpen` only
-  // opens it (its arrow and the keys still close it). A label wraps: no word is cut. The
-  // selected row is scrolled into view when the selection changes.
+  // The tree of the page, a component of our own (design 7.2 of the page redesign): each row
+  // has the icon of its kind, its name and, only when there is something to say, the mark of
+  // its state at the right. A header row (a section) shows its name in capitals with a
+  // chevron; it opens and closes and is not selected. A row is `--row-height` high. A name
+  // that does not fit ends with an ellipsis; the hover text of the row has the full name, then
+  // the word of the mark and the note. Thin lines show which rows are below a row.
   //
-  // The open nodes. SvTree reads its open nodes one time and then keeps them itself; it tells
-  // each change with `onToggle`. This block keeps a copy of them. When the page gives open
-  // nodes that differ from that copy (a new fault opens a group, the filter opens all), the
-  // block makes SvTree again with them.
-  import { SvTree } from "@svgrid/grid";
-  import { untrack } from "svelte";
+  // The roles and the keys are those of the WAI-ARIA tree: `tree`, `treeitem`, `group`,
+  // `aria-level`, `aria-expanded`, `aria-selected`; one row is in the tab order and the arrow
+  // keys move the focus (tree_keys.ts). A row and the group of its children are siblings (the
+  // text of a row is its own name only); `aria-owns` puts the group below its row.
+  //
+  // A click on a row selects it; a click on a header, or on the chevron of a row, opens or
+  // closes it. The page owns the open rows and the selection. The selected row scrolls into
+  // view when it changes and when it comes to show.
+  import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
+  import { tick } from "svelte";
+  import Icon from "./Icon.svelte";
+  import Mark from "./Mark.svelte";
+  import { moveOf, shownIds, type Row } from "./tree_keys.ts";
 
   type Props = {
-    nodes: TreeNode[];
-    selected: string | null;
-    /** The ids of the open nodes. */
+    rows: Row[];
+    /** The ids of the open rows. */
     open: ReadonlySet<string>;
-    /** The ids of the nodes that a click on their label does not close. */
-    keepOpen?: ReadonlySet<string>;
-    onselect: (id: string) => void;
+    /** The id of the selected row, or null. */
+    selected: string | null;
+    /** The name of the tree for a screen reader. */
+    label: string;
     ontoggle: (id: string, open: boolean) => void;
+    onselect: (id: string) => void;
   };
-  let {
-    nodes,
-    selected,
-    open,
-    keepOpen = new Set(),
-    onselect,
-    ontoggle,
-  }: Props = $props();
+  let { rows, open, selected, label, ontoggle, onselect }: Props = $props();
+  const uid = $props.id();
+
   let host: HTMLDivElement;
-  /** The node of the last select of SvTree: the click on a row selects it before the click
-   *  comes to this block. */
-  let lastSelect: string | null = null;
+  /** The row that had the focus last. */
+  let focus = $state<string | null>(null);
 
-  function select(id: string) {
-    lastSelect = id;
-    onselect(id);
+  const shown = $derived(shownIds(rows, open));
+  /** The one row in the tab order: the row of the focus, else the selected row, else the
+   *  first row. */
+  const tabbed = $derived(
+    focus !== null && shown.includes(focus)
+      ? focus
+      : selected !== null && shown.includes(selected)
+        ? selected
+        : (shown[0] ?? null),
+  );
+  /** The selected row when it shows (no row above it is closed). */
+  const selectedShown = $derived(
+    selected !== null && shown.includes(selected) ? selected : null,
+  );
+
+  const elementOf = (id: string): HTMLElement | null =>
+    [...host.querySelectorAll<HTMLElement>("[data-row]")].find(
+      (element) => element.dataset.row === id,
+    ) ?? null;
+
+  /** Bring the row into view in the box that scrolls the tree. Only that box moves, not the
+   *  page around it. The row keeps its `scroll-margin-top` free at the top (a parent sets
+   *  `--tree-top` to the height of what stays at the top of the box, as a filter). */
+  function intoView(row: HTMLElement) {
+    let box = row.parentElement;
+    while (box !== null && !/auto|scroll/.test(getComputedStyle(box).overflowY))
+      box = box.parentElement;
+    if (box === null) return;
+    const at = row.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    const top = view.top + parseFloat(getComputedStyle(row).scrollMarginTop);
+    if (at.top < top) box.scrollTop -= top - at.top;
+    else if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom;
   }
 
-  /** The open nodes that SvTree holds now (not reactive: SvTree owns them). */
-  const held = new Set<string>(untrack(() => open));
-  /** A new value makes SvTree again. */
-  let made = $state(0);
-
-  $effect.pre(() => {
-    const want = open;
-    if (want.size === held.size && [...want].every((id) => held.has(id)))
-      return;
-    held.clear();
-    for (const id of want) held.add(id);
-    untrack(() => (made += 1));
-  });
-
-  // the selected row comes into view. SvTree, made again with new open nodes, makes its rows
-  // and the panel takes its new height over a few frames: the row is brought into view in each
-  // of `ROW_FRAMES` frames (a row that is in view does not move).
-  const ROW_FRAMES = 10;
   $effect(() => {
-    const id = selected;
-    void made;
-    if (id === null) return;
-    let frame = 0;
-    let left = ROW_FRAMES;
-    const look = () => {
-      host
-        ?.querySelector<HTMLElement>('[role="treeitem"][aria-selected="true"]')
-        ?.scrollIntoView({ block: "nearest" });
-      if ((left -= 1) > 0) frame = requestAnimationFrame(look);
-    };
-    frame = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(frame);
+    const row = selectedShown === null ? null : elementOf(selectedShown);
+    if (row !== null) intoView(row);
   });
 
-  function toggled(id: string, isOpen: boolean) {
-    if (isOpen) held.add(id);
-    else held.delete(id);
-    ontoggle(id, isOpen);
+  const hoverOf = (row: Row): string =>
+    row.hover === null ? row.label : `${row.label}\n${row.hover}`;
+
+  function toggle(row: Row) {
+    if (row.children.length > 0) ontoggle(row.id, !open.has(row.id));
   }
 
-  function openOnClick(event: MouseEvent) {
-    const row = (event.target as Element).closest<HTMLElement>(
-      '[role="treeitem"]',
-    );
-    const expanded = row?.getAttribute("aria-expanded");
-    // not a row, or a row with no children
-    if (!row || expanded === null || expanded === undefined) return;
-    if (expanded === "true" && lastSelect !== null && keepOpen.has(lastSelect))
-      return;
-    const key = expanded === "true" ? "ArrowLeft" : "ArrowRight";
-    row.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  function click(row: Row) {
+    focus = row.id;
+    if (row.header) toggle(row);
+    else onselect(row.id);
+  }
+
+  function key(event: KeyboardEvent) {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const from =
+      (event.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset
+        .row ?? null;
+    const move = moveOf(rows, open, from, event.key);
+    if (move.focus === null) return; // not a key of the tree
+    event.preventDefault();
+    if (move.toggle !== null) ontoggle(move.toggle.id, move.toggle.open);
+    if (move.select !== null) onselect(move.select);
+    const to = move.focus;
+    focus = to;
+    if (to !== from) void tick().then(() => elementOf(to)?.focus());
   }
 </script>
 
-<!-- The keys of the tree are in SvTree (arrows, Enter); this only adds the click. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="tree" onclick={openOnClick} bind:this={host}>
-  {#key made}
-    <SvTree
-      {nodes}
-      {selected}
-      expandedIds={[...held]}
-      onSelect={select}
-      onToggle={toggled}
-      ariaLabel="tree"
-    />
-  {/key}
+{#snippet list(items: Row[], level: number, path: string)}
+  {#each items as row, k (row.id)}
+    {@const branch = row.children.length > 0}
+    {@const isOpen = branch && open.has(row.id)}
+    {@const group = `${uid}-${path}${k}`}
+    <!-- the keys are on the tree: a key of a row comes to it -->
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <div
+      class="row"
+      class:header={row.header}
+      class:selected={row.id === selected}
+      role="treeitem"
+      aria-level={level}
+      aria-expanded={branch ? isOpen : undefined}
+      aria-selected={row.header ? undefined : row.id === selected}
+      aria-owns={isOpen ? group : undefined}
+      aria-label={row.label}
+      aria-describedby={row.mark === null ? undefined : `${group}-mark`}
+      title={hoverOf(row)}
+      tabindex={row.id === tabbed ? 0 : -1}
+      data-row={row.id}
+      style:--depth={Math.max(0, level - 2)}
+      onclick={() => click(row)}
+      onfocus={() => (focus = row.id)}
+    >
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <span
+        class="twisty"
+        class:open={isOpen}
+        aria-hidden="true"
+        onclick={(event) => {
+          if (!branch) return;
+          event.stopPropagation();
+          focus = row.id;
+          toggle(row);
+        }}
+      >
+        {#if branch}<ChevronRightIcon />{/if}
+      </span>
+      {#if !row.header}<Icon name={row.icon} />{/if}
+      <span class="label">{row.label}</span>
+      {#if row.mark !== null}
+        <!-- the row is described by its mark: a screen reader says the word after the name -->
+        <span class="state" id={`${group}-mark`}>
+          <Mark mark={row.mark} word={row.hover} />
+        </span>
+      {/if}
+    </div>
+    {#if isOpen}
+      <div
+        class="group"
+        class:guide={level >= 2}
+        role="group"
+        id={group}
+        style:--depth={Math.max(0, level - 2)}
+      >
+        {@render list(row.children, level + 1, `${path}${k}-`)}
+      </div>
+    {/if}
+  {/each}
+{/snippet}
+
+<!-- the rows take the focus, not the tree: one row is in the tab order -->
+<!-- svelte-ignore a11y_interactive_supports_focus -->
+<div
+  class="tree"
+  role="tree"
+  aria-label={label}
+  bind:this={host}
+  onkeydown={key}
+>
+  {@render list(rows, 1, "")}
 </div>
 
 <style>
-  .tree :global(.sv-tree) {
-    width: auto;
-    border: 0;
-    padding: 0;
+  .tree {
+    /* the space at the left of a row, and the step of a level */
+    --pad: 8px;
+    --step: 16px;
     font-size: var(--font-size);
+    line-height: var(--line-height);
+    user-select: none;
   }
-  /* the tree is not virtual: the rows are in the normal flow, and a long label wraps */
-  .tree :global(.sv-tree__row) {
-    height: auto !important;
-    min-height: 30px;
-    align-items: flex-start;
-    padding-top: 4px;
-    padding-bottom: 4px;
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     box-sizing: border-box;
+    height: var(--row-height);
+    padding-left: calc(var(--pad) + var(--depth) * var(--step));
+    padding-right: 10px;
+    scroll-margin-top: var(--tree-top, 0px);
+    color: var(--panel-text);
+    cursor: default;
+    /* the icon of the kind is quieter than the name */
+    --icon-colour: var(--panel-muted);
   }
-  .tree :global(.sv-tree__label) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-overflow: clip;
+  .row:hover {
+    background: var(--hover-background);
+  }
+  /* the selected row: the chosen ground and a bar at its left (a shape, not a colour only) */
+  .row.selected {
+    background: var(--chosen-background);
+    box-shadow: inset 2px 0 0 var(--accent);
+    font-weight: 500;
+    --icon-colour: var(--accent);
+  }
+  .row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .row > :global(.icon) {
+    color: var(--icon-colour);
+  }
+  .twisty {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 100%;
+    margin-right: -2px;
+    color: var(--panel-muted);
+  }
+  .twisty :global(svg) {
+    width: 14px;
+    height: 14px;
+    transition: transform 100ms ease-out;
+  }
+  .twisty.open :global(svg) {
+    transform: rotate(90deg);
+  }
+  .state {
+    display: inline-flex;
+    flex: none;
+  }
+  .label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* a section: its name in capitals, a rule above it but for the first */
+  .row.header {
+    margin-top: 4px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .tree > .row.header:first-child {
+    margin-top: 0;
+  }
+  .group + .row.header,
+  .row.header + .row.header {
+    border-top: 1px solid var(--panel-border);
+    height: calc(var(--row-height) + 5px);
+    padding-top: 4px;
+  }
+  /* the line of a group: below the chevron of its row */
+  .group {
+    position: relative;
+  }
+  .group.guide::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 3px;
+    left: calc(var(--pad) + var(--depth) * var(--step) + 7.5px);
+    width: 1px;
+    background: var(--panel-border);
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .twisty :global(svg) {
+      transition: none;
+    }
   }
 </style>

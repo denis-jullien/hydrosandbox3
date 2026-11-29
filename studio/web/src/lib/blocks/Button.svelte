@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A button with a text label, on SvButton of @svgrid/grid. SvButton has no title: a `title`
-  // (the key of the action, shown on hover) is on a box around it with no box of its own.
-  import { SvButton } from "@svgrid/grid";
+  // A button with a text label, on the button of the kit (the outline look: a card ground and
+  // a thin border).
+  import { Button } from "#lib/kit/button/index.ts";
 
   type Props = {
     label: string;
@@ -15,20 +15,12 @@
   let { label, ariaLabel, title, disabled = false, onclick }: Props = $props();
 </script>
 
-{#if title}
-  <span class="titled" {title}>
-    <SvButton variant="secondary" {ariaLabel} {disabled} {onclick}>
-      {label}
-    </SvButton>
-  </span>
-{:else}
-  <SvButton variant="secondary" {ariaLabel} {disabled} {onclick}>
-    {label}
-  </SvButton>
-{/if}
-
-<style>
-  .titled {
-    display: contents;
-  }
-</style>
+<Button
+  variant="outline"
+  aria-label={ariaLabel}
+  {title}
+  {disabled}
+  onclick={(event: MouseEvent) => onclick(event)}
+>
+  {label}
+</Button>

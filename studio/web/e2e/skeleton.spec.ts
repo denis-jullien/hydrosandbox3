@@ -98,9 +98,7 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
     from: "view",
   });
   const thing = thingOf(page);
-  await expect(thing.locator(".sv-collapse__trigger")).toHaveText(
-    "rudder_port",
-  );
+  await expect(thing.locator("[data-card-title]")).toHaveText("rudder_port");
   await expect(thing).toContainText("port copy of the piece 'aft' (aft.yaml)");
   await expect(text.locator(".cm-selected-thing")).toHaveText("rudder");
   expect(await page.evaluate(() => (window as any).__studio.text)).toEqual({

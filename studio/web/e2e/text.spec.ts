@@ -66,9 +66,7 @@ test("a click in the text on the line of another part selects it; the tree and t
     });
   await expect(marked(page)).toHaveText("elevator");
   const thing = page.locator('[data-panel="thing"]');
-  await expect(thing.locator(".sv-collapse__trigger")).toHaveText(
-    "elevator_stbd",
-  );
+  await expect(thing.locator("[data-card-title]")).toHaveText("elevator_stbd");
   const tree = page.locator('[data-panel="tree"]');
   await expect(
     tree.getByRole("treeitem", { name: /^elevator_stbd/ }).first(),
@@ -129,17 +127,14 @@ test("Show text and its key open a text panel that was made small, at the line o
   page,
 }) => {
   await opened(page);
-  const trigger = panel(page).locator(".sv-collapse__trigger");
+  const trigger = panel(page).locator("[data-card-title]");
   await trigger.click(); // made small
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await pickInTree(page, "aft", "rudder_port");
   const button = page
     .locator('[data-panel="thing"]')
     .getByRole("button", { name: /^Show text/ });
-  await expect(button.locator("xpath=..")).toHaveAttribute(
-    "title",
-    "Show text (F8)",
-  );
+  await expect(button).toHaveAttribute("title", "Show text (F8)");
   await button.click();
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   await expect(marked(page)).toBeInViewport();
@@ -189,12 +184,27 @@ test("the view stays idle after a click in the text that does not change the sel
   await pickInTree(page, null, "front_foil");
   await page.waitForTimeout(400); // the outline of the selection
   const before = await framesOf(page);
+  // The line comes into view first, with no move sideways (the start of a line stays right
+  // of the line numbers), and the editor reads the new scroll position. Then the click is at
+  // a place of the window: a click that scrolls and presses in one step lands on the line
+  // that was there before (CodeMirror puts its old scroll position back).
+  const clickLine = async (start: string) => {
+    const line = lineOf(page, start);
+    await line.evaluate((element) =>
+      element.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+    await page.waitForTimeout(100);
+    const box = (await line.boundingBox())!;
+    await page.mouse.click(box.x + 60, box.y + 6); // in the first word of the line
+  };
   // a comment: the selection came from the tree and stays
-  await lineOf(page, "# A small catamaran").click({
-    position: { x: 30, y: 6 },
+  await clickLine("# A small catamaran");
+  expect(await selectionOf(page)).toEqual({
+    things: ["front_foil"],
+    from: "tree",
   });
   // a line of the key of the selected part: the same things, now from the text
-  await lineOf(page, "kind: foil").click({ position: { x: 30, y: 6 } });
+  await clickLine("kind: foil");
   await page.waitForTimeout(500);
   expect(await framesOf(page)).toBe(before);
   expect(await selectionOf(page)).toEqual({

@@ -45,7 +45,6 @@
     "@internationalized/date": "3.12.4",
     "@lezer/highlight": "1.2.5",
     "@lucide/svelte": "1.84.0",
-    "@svgrid/grid": "3.0.40",
     "bits-ui": "2.22.0",
     "cn": "0.5.2",
     "tailwind-variants": "4.1.0",

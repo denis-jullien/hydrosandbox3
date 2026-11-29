@@ -1,8 +1,8 @@
 <script lang="ts">
-  // An on/off switch with its words beside it, on SvSwitchButton of @svgrid/grid. The words
-  // say the state too (`on`, `off`): the position and the colour are not the only signal. A
-  // switch that cannot act now is disabled with the reason beside it.
-  import { SvSwitchButton } from "@svgrid/grid";
+  // An on/off switch with its words beside it, on the switch of the kit. The words say the
+  // state too (`on`, `off`): the position and the colour are not the only signal. A switch
+  // that cannot act now is disabled with the reason beside it.
+  import { Switch } from "#lib/kit/switch/index.ts";
 
   type Props = {
     label: string;
@@ -17,7 +17,8 @@
 </script>
 
 <div class="switch" class:disabled>
-  <SvSwitchButton {id} {checked} {disabled} size="sm" onChange={onchange} />
+  <!-- the page owns the state: the switch shows `checked` and asks for a change -->
+  <Switch {id} {disabled} bind:checked={() => checked, (on) => onchange(on)} />
   <label for={id}>{label}</label>
   <span class="state" aria-hidden="true">{checked ? "on" : "off"}</span>
   {#if reason}<span class="reason">{reason}</span>{/if}
@@ -28,7 +29,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 26px;
+    min-height: var(--row-height);
   }
   label {
     cursor: pointer;

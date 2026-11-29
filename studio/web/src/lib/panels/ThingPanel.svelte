@@ -4,7 +4,7 @@
   // part, a frame, a reference), its keys with their values (a default has the word
   // `default`), and its actions as buttons.
   import Button from "#lib/blocks/Button.svelte";
-  import Panel from "#lib/blocks/Panel.svelte";
+  import Card from "#lib/blocks/Card.svelte";
   import { keyOf } from "#lib/keys.ts";
   import type { Place, SceneMessage, Thing } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
@@ -36,6 +36,7 @@
     onshowtext: () => void;
     small?: boolean;
     width?: number;
+    /** The largest height of the card (a CSS length); its body scrolls. */
     maxHeight?: string;
   };
   let {
@@ -76,80 +77,87 @@
   }
 </script>
 
-<Panel
-  title={shownName}
-  name="thing"
-  bind:small
-  bind:width
-  minWidth={240}
-  maxWidth={600}
-  {maxHeight}
->
-  <p class="selected">
-    <span class="sign" aria-hidden="true">●</span>
-    selected: <strong>{shownName}</strong>, {thing.kind}
-  </p>
-  {#if thing.note}<p class="note">{thing.note}</p>{/if}
-  <p class="place">
-    {place ? `${place.file}:${place.line}` : `${thing.file} (no line)`}
-  </p>
+<div class="panel" data-panel="thing" style:max-height={maxHeight}>
+  <Card
+    title={shownName}
+    kind={thing.kind}
+    bind:small
+    bind:width
+    minWidth={240}
+    maxWidth={600}
+  >
+    <p class="selected">
+      <span class="sign" aria-hidden="true">●</span>
+      selected: <strong>{shownName}</strong>, {thing.kind}
+    </p>
+    {#if thing.note}<p class="note">{thing.note}</p>{/if}
+    <p class="place">
+      {place ? `${place.file}:${place.line}` : `${thing.file} (no line)`}
+    </p>
 
-  {#if typeof facts === "string"}
-    <p class="muted">{facts}</p>
-  {:else if facts.length > 0}
-    <dl class="facts">
-      {#each facts as fact, k (k)}
-        <dt>{fact.name}</dt>
-        <dd title={fact.full}>{fact.text}</dd>
-      {/each}
-    </dl>
-  {/if}
-
-  {#if keys.length > 0}
-    <table class="keys">
-      <caption>keys</caption>
-      <tbody>
-        {#each keys as row (row.key)}
-          <tr>
-            <th scope="row">{row.key}</th>
-            <td>{row.text}</td>
-            <td class="mark">{row.mark ?? ""}</td>
-          </tr>
+    {#if typeof facts === "string"}
+      <p class="muted">{facts}</p>
+    {:else if facts.length > 0}
+      <dl class="facts">
+        {#each facts as fact, k (k)}
+          <dt>{fact.name}</dt>
+          <dd title={fact.full}>{fact.text}</dd>
         {/each}
-      </tbody>
-    </table>
-  {/if}
-
-  <div class="actions">
-    <Button
-      label="Show text"
-      ariaLabel={`Show text: the line of ${shownName} in its file`}
-      title={key ? `Show text (${key})` : "Show text"}
-      onclick={onshowtext}
-    />
-    {#if isolated}
-      <Button
-        label="Show all"
-        ariaLabel="Show all: end the isolation"
-        onclick={onshowall}
-      />
-    {:else}
-      <Button
-        label="Isolate"
-        ariaLabel={`Isolate: hide the parts other than ${shownName}`}
-        onclick={onisolate}
-      />
+      </dl>
     {/if}
-    <Button
-      label="Fit"
-      ariaLabel={`Fit: show all of ${shownName}`}
-      disabled={!canFit}
-      onclick={onfit}
-    />
-  </div>
-</Panel>
+
+    {#if keys.length > 0}
+      <table class="keys">
+        <caption>keys</caption>
+        <tbody>
+          {#each keys as row (row.key)}
+            <tr>
+              <th scope="row">{row.key}</th>
+              <td>{row.text}</td>
+              <td class="mark">{row.mark ?? ""}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+
+    <div class="actions">
+      <Button
+        label="Show text"
+        ariaLabel={`Show text: the line of ${shownName} in its file`}
+        title={key ? `Show text (${key})` : "Show text"}
+        onclick={onshowtext}
+      />
+      {#if isolated}
+        <Button
+          label="Show all"
+          ariaLabel="Show all: end the isolation"
+          onclick={onshowall}
+        />
+      {:else}
+        <Button
+          label="Isolate"
+          ariaLabel={`Isolate: hide the parts other than ${shownName}`}
+          onclick={onisolate}
+        />
+      {/if}
+      <Button
+        label="Fit"
+        ariaLabel={`Fit: show all of ${shownName}`}
+        disabled={!canFit}
+        onclick={onfit}
+      />
+    </div>
+  </Card>
+</div>
 
 <style>
+  /* the card is not higher than this box: its body scrolls */
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
   p {
     margin: 4px 0;
   }
@@ -194,7 +202,7 @@
     padding: 2px 6px 2px 0;
     text-align: start;
     vertical-align: top;
-    border-top: 1px solid var(--sg-header-bg);
+    border-top: 1px solid var(--hover-background);
   }
   .keys th {
     font-weight: 400;

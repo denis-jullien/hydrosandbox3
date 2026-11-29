@@ -66,12 +66,12 @@ test("the buttons of the view draw frames and then stop; the switch says the cam
 
   const ortho = page.getByRole("radio", { name: /Orthographic/ });
   const perspective = page.getByRole("radio", { name: /Perspective/ });
-  await expect(perspective).toHaveText("✓ Perspective");
-  await expect(ortho).toHaveText("Orthographic");
+  await expect(perspective).toBeChecked();
+  await expect(ortho).not.toBeChecked();
   before = await framesOf(page);
   await ortho.click();
-  await expect(ortho).toHaveText("✓ Orthographic");
-  await expect(perspective).toHaveText("Perspective");
+  await expect(ortho).toBeChecked();
+  await expect(perspective).not.toBeChecked();
   expect((await viewOf(page)).ortho).toBe(true);
   await settles(page, before);
 

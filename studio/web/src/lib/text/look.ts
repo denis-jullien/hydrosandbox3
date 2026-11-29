@@ -49,7 +49,7 @@ export const theme = EditorView.theme({
   ".cm-sign-gutter .cm-gutterElement": { padding: "0 4px", minWidth: "1em" },
   // the same selectors as the base theme of CodeMirror, so that this colour wins
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
-    { backgroundColor: "var(--sg-selection-bg)" },
+    { backgroundColor: "var(--chosen-background)" },
   ".cm-cursor": { borderLeftColor: "var(--panel-text)" },
   ".cm-panels": { fontSize: "var(--font-size-small)" },
   // the search panel: CodeMirror gives its buttons and fields 70 % and its labels 80 % (with

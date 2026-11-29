@@ -38,7 +38,7 @@ test("the tree shows the two sections and their groups", async ({ page }) => {
   await expect(rows(page, 2).nth(4)).toHaveAttribute("aria-expanded", "false");
   // the title of the panel is the name of the vessel
   await expect(
-    page.locator('[data-panel="tree"] .sv-collapse__trigger'),
+    page.locator('[data-panel="tree"] [data-card-title]'),
   ).toHaveText("cat");
 });
 
@@ -49,9 +49,7 @@ test("a click on a part node selects it; the panel of the thing shows its name, 
   await tree.getByRole("treeitem", { name: "aft", exact: true }).click(); // opens the piece
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   const thing = page.locator('[data-panel="thing"]');
-  await expect(thing.locator(".sv-collapse__trigger")).toHaveText(
-    "rudder_port",
-  );
+  await expect(thing.locator("[data-card-title]")).toHaveText("rudder_port");
   await expect(thing).toContainText("selected: rudder_port");
   await expect(thing).toContainText("port copy of the piece 'aft' (aft.yaml)");
   await expect(thing.locator(".place")).toHaveText(/^aft\.yaml:\d+$/);
