@@ -13,6 +13,7 @@
   --font-size: 14px;
   --font-size-small: 13px;
   --gap: 8px;
+  --view-bar-height: 48px; /* the bar of the view at the top centre */
 
   /* The colours of the parts, used in this order (part k gets colour k mod 8). They are the
      "light" scheme of Paul Tol (SRON technical note EPS/TN/09-002, "Colour schemes"), in his

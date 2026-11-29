@@ -30,7 +30,9 @@
 <style>
   .band {
     position: fixed;
-    top: var(--gap);
+    top: calc(
+      2 * var(--gap) + var(--view-bar-height)
+    ); /* below the bar of the view */
     left: 50%;
     transform: translateX(-50%);
     max-width: 60vw;

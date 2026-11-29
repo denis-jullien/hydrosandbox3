@@ -1,17 +1,25 @@
 <script lang="ts">
-  // The page of the studio: the link to the server, the drawn craft, the band and the jobs.
+  // The page of the studio: the link to the server, the drawn craft, the camera and its bar,
+  // the axes marker, the band and the jobs.
   import "#lib/theme.css";
-  import {
-    Box3,
-    DirectionalLight,
-    HemisphereLight,
-    Sphere,
-    Vector3,
-  } from "three/webgpu";
+  import { Box3, DirectionalLight, HemisphereLight } from "three/webgpu";
   import { Link } from "#lib/link/client.ts";
   import { bandOf, Session } from "#lib/link/session.svelte.ts";
   import Band from "#lib/panels/Band.svelte";
   import JobStrip from "#lib/panels/JobStrip.svelte";
+  import ViewBar from "#lib/panels/ViewBar.svelte";
+  import { AxesMarker } from "#lib/view/axes.ts";
+  import {
+    fit,
+    freeArea,
+    preset,
+    START_VIEW,
+    withCamera,
+    type PresetName,
+    type Rect,
+    type ViewState,
+  } from "#lib/view/camera.ts";
+  import { Controls } from "#lib/view/controls.ts";
   import { CraftView } from "#lib/view/craft.ts";
   import {
     backendOfParameter,
@@ -21,12 +29,24 @@
   } from "#lib/view/renderer.ts";
   import { Stage } from "#lib/view/stage.ts";
 
-  type Studio = { backend: Backend; readonly frames: number };
+  /** What the end-to-end tests read. */
+  type Studio = {
+    backend: Backend;
+    readonly frames: number;
+    readonly view: ViewState;
+    /** A test hook: fit all in `free` as if panels covered the rest of the window. */
+    fitIn(free: Rect): void;
+  };
 
   const session = new Session();
   let canvas: HTMLCanvasElement;
   let stage = $state.raw<Stage | null>(null);
   let craft = $state.raw<CraftView | null>(null);
+  /** The view state of the stage, for the bar. */
+  let view = $state.raw<ViewState>(START_VIEW);
+  /** True after the first view of a craft (each part of its scene drawn); then the camera is
+   *  the person's. */
+  let fitted = false;
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -39,7 +59,9 @@
   // The view. A component that is destroyed during the start sets nothing and keeps nothing.
   $effect(() => {
     let made: Stage | null = null;
-    let view: CraftView | null = null;
+    let drawn: CraftView | null = null;
+    let controls: Controls | null = null;
+    let marker: AxesMarker | null = null;
     let stopped = false;
     start(() => stopped)
       .then((started) => {
@@ -49,16 +71,32 @@
           return;
         }
         const s = started.stage;
-        view = new CraftView(partColours(), cssValue("--reference-colour"));
-        s.add(view.group);
+        drawn = new CraftView(partColours(), cssValue("--reference-colour"));
+        s.add(drawn.group);
+        controls = new Controls(s, canvas);
+        const m = new AxesMarker();
+        marker = m;
+        document.body.append(m.element);
+        m.update(s.view);
+        s.watchView((v) => {
+          view = v;
+          m.update(v);
+        });
         made = s;
         stage = s;
-        craft = view;
+        craft = drawn;
+        view = s.view;
         session.backend = `Back end: ${started.text}`;
         const studio: Studio = {
           backend: started.backend,
           get frames() {
             return s.frames;
+          },
+          get view() {
+            return s.view;
+          },
+          fitIn(free: Rect) {
+            fitAll(s, s.view, free);
           },
         };
         (window as { __studio?: Studio }).__studio = studio;
@@ -68,8 +106,10 @@
       });
     return () => {
       stopped = true;
-      view?.dispose();
-      made?.dispose();
+      controls?.dispose();
+      marker?.dispose();
+      drawn?.dispose();
+      made?.dispose(); // the stage forgets its watchers
       craft = null;
       stage = null;
       delete (window as { __studio?: Studio }).__studio;
@@ -103,32 +143,40 @@
     return { stage: s, backend, text };
   }
 
-  // The craft: the objects follow the session; one frame for each change.
+  // The craft: the objects follow the session; one frame for each change. The first craft
+  // with parts gets the three-quarter view, fitted to all that is drawn: the parts come one by
+  // one, so the fit is made again for each new part until each part of the scene is drawn.
+  // After that a new scene does not move the camera.
   $effect(() => {
     const s = stage;
-    const view = craft;
-    if (s === null || view === null) return;
-    if (view.sync(session.scene, session.parts, session.references)) {
-      fit(s);
+    const drawn = craft;
+    if (s === null || drawn === null) return;
+    if (drawn.sync(session.scene, session.parts, session.references)) {
+      if (!fitted && drawn.parts.size > 0) {
+        fitAll(s, preset("three_quarter", s.view));
+        fitted = drawn.parts.size >= (session.scene?.parts.length ?? 0);
+      }
       s.invalidate();
     }
   });
 
-  /** A temporary first camera on all that is drawn, after each change: ahead, to starboard and
-   *  above. Task 7 replaces it. */
-  function fit(s: Stage): void {
+  /** Show all that is drawn in the free area of the window, seen as in `from`. */
+  function fitAll(
+    s: Stage,
+    from: ViewState = s.view,
+    free: Rect = freeArea(s.size, []), // no panel yet: Task 8
+  ): void {
     s.scene.updateMatrixWorld();
-    const box = new Box3().setFromObject(s.root);
-    if (box.isEmpty()) return;
-    const sphere = box.getBoundingSphere(new Sphere());
-    const half = (s.camera.fov * Math.PI) / 360;
-    const distance = (1.15 * sphere.radius) / Math.sin(half);
-    const direction = new Vector3(1, -1.2, 0.7).normalize(); // world: x forward, -y starboard, z up
-    s.camera.position.copy(sphere.center).addScaledVector(direction, distance);
-    s.camera.near = distance / 100;
-    s.camera.far = distance * 10;
-    s.camera.updateProjectionMatrix();
-    s.camera.lookAt(sphere.center);
+    const box = new Box3().setFromObject(s.root); // view axes: the root is turned
+    s.setView(fit(box, from, s.size, free));
+  }
+
+  function showPreset(name: PresetName): void {
+    if (stage) stage.setView(preset(name, stage.view));
+  }
+
+  function showCamera(ortho: boolean): void {
+    if (stage) stage.setView(withCamera(stage.view, ortho));
   }
 
   function cssValue(name: string): string {
@@ -145,6 +193,12 @@
 
 <canvas bind:this={canvas} class="view"></canvas>
 
+<ViewBar
+  ortho={view.ortho}
+  onfit={() => stage && fitAll(stage)}
+  onpreset={showPreset}
+  oncamera={showCamera}
+/>
 <Band lines={bandOf(session)} backend={session.backend} />
 <JobStrip jobs={session.jobs} onstop={(job) => session.stop(job)} />
 

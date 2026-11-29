@@ -1,23 +1,29 @@
-// The 3-D view: one scene, one camera, a frame only on demand (no animation loop).
+// The 3-D view: one scene, two cameras (perspective and orthographic) set from one view state,
+// a frame only on demand (no animation loop).
 import {
   Color,
   Group,
   Object3D,
+  OrthographicCamera,
   PerspectiveCamera,
   Scene,
   Vector3,
 } from "three/webgpu";
 import type { WebGPURenderer } from "three/webgpu";
+import { applyView, START_VIEW, type Size, type ViewState } from "./camera.ts";
 
 export class Stage {
   /** The world: z up. Lights go here. */
   readonly scene = new Scene();
   /** Body axes (+x forward, +y starboard, +z down): half a turn about x shows them with z up. */
   readonly root = new Group();
-  readonly camera = new PerspectiveCamera(45, 1, 0.01, 1000);
   /** The number of frames drawn. */
   frames = 0;
 
+  private readonly perspective = new PerspectiveCamera();
+  private readonly orthographic = new OrthographicCamera();
+  private current: ViewState = Object.freeze({ ...START_VIEW });
+  private readonly watchers = new Set<(view: ViewState) => void>();
   private readonly renderer: WebGPURenderer;
   private readonly canvas: HTMLCanvasElement;
   private readonly resize: ResizeObserver;
@@ -29,12 +35,41 @@ export class Stage {
     this.canvas = renderer.domElement;
     this.root.rotation.x = Math.PI; // the one root rotation; no array is changed
     this.scene.add(this.root);
-    this.camera.up.set(0, 0, 1);
     renderer.setClearColor(new Color(background), 1);
     renderer.setPixelRatio(window.devicePixelRatio);
+    this.applyView(); // the cameras are ready (z up) before the first resize
     this.resize = new ResizeObserver(() => this.fit());
     this.resize.observe(this.canvas);
     this.fit();
+  }
+
+  /** The view state of the cameras (frozen). */
+  get view(): ViewState {
+    return this.current;
+  }
+
+  /** The camera that the view state names (`view.ortho`). The orbit controls move it. */
+  get camera(): PerspectiveCamera | OrthographicCamera {
+    return this.current.ortho ? this.orthographic : this.perspective;
+  }
+
+  /** The size of the canvas in CSS pixels. */
+  get size(): Size {
+    return { w: this.canvas.clientWidth, h: this.canvas.clientHeight };
+  }
+
+  /** Set the two cameras from `view`, tell each watcher, and draw one frame. */
+  setView(view: ViewState): void {
+    this.current = Object.freeze({ ...view });
+    this.applyView();
+    for (const watcher of this.watchers) watcher(this.current);
+    this.invalidate();
+  }
+
+  /** Call `watcher` after each `setView`. The result removes it. */
+  watchView(watcher: (view: ViewState) => void): () => void {
+    this.watchers.add(watcher);
+    return () => this.watchers.delete(watcher);
   }
 
   /** Add an object in body axes. */
@@ -67,18 +102,27 @@ export class Stage {
 
   dispose(): void {
     this.resize.disconnect();
+    this.watchers.clear();
     cancelAnimationFrame(this.request);
     this.wanted = false;
     this.renderer.dispose();
   }
 
+  /** Set both cameras, so that a switch of the camera finds the other one ready. A canvas
+   *  with no size yet gets a square; the first resize sets the cameras again. */
+  private applyView(): void {
+    const size = this.size;
+    const window = size.w > 0 && size.h > 0 ? size : { w: 1, h: 1 };
+    applyView(this.perspective, this.current, window);
+    applyView(this.orthographic, this.current, window);
+  }
+
+  /** A new size of the canvas keeps the view state. */
   private fit(): void {
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    if (width === 0 || height === 0) return;
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    const { w, h } = this.size;
+    if (w === 0 || h === 0) return;
+    this.renderer.setSize(w, h, false);
+    this.applyView();
     this.invalidate();
   }
 }
