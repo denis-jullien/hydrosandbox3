@@ -13,6 +13,26 @@
   --font-size-small: 13px;
   --gap: 8px;
 
+  /* The colours of the parts, used in this order (part k gets colour k mod 8). They are the
+     "light" scheme of Paul Tol (SRON technical note EPS/TN/09-002, "Colour schemes"), in his
+     order, without its pale grey: a scheme that stays distinct for a person with a colour vision
+     deficiency, and light colours that read on a dark ground. Each has a contrast of 3.9:1 or
+     more on --view-background. A colour is never the only signal: a name goes with it. */
+  --part-1: #77aadd; /* light blue */
+  --part-2: #ee8866; /* orange */
+  --part-3: #eedd88; /* light yellow */
+  --part-4: #ffaabb; /* pink */
+  --part-5: #99ddff; /* light cyan */
+  --part-6: #44bb99; /* mint */
+  --part-7: #bbcc33; /* pear */
+  --part-8: #aaaa00; /* olive */
+  --reference-colour: #dddddd; /* the pale grey of the same scheme: the ghost of a reference */
+
+  /* The band: a state that a person must see (no link, an old picture). */
+  --band-background: #fff1c2;
+  --band-text: #1f2328; /* 15:1 on the band */
+  --band-border: #a35f00;
+
   /* the tokens of @svgrid/grid */
   --sg-bg: var(--panel-background);
   --sg-fg: var(--panel-text);

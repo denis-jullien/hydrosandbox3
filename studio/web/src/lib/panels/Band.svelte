@@ -1,0 +1,72 @@
+<script lang="ts">
+  // The band at the top of the view: each state that a person must see, with a sign and words
+  // (no link to the server, a refusal, an old picture). The line of the back end of the 3-D
+  // view is at the foot, at the right.
+  import type { BandLine } from "#lib/link/session.svelte.ts";
+
+  type Props = { lines: BandLine[]; backend: string };
+  let { lines, backend }: Props = $props();
+
+  // the line says why there is no view: it is a fault
+  let failed = $derived(!backend.startsWith("Back end:"));
+</script>
+
+{#if lines.length > 0}
+  <div class="band" role="status">
+    {#each lines as line (line.text)}
+      <p class="line">
+        <span class="sign" aria-hidden="true">{line.sign}</span>
+        <span class="words">{line.text}</span>
+      </p>
+    {/each}
+  </div>
+{/if}
+
+<p class="backend" class:failed>
+  {#if failed}<span class="sign" aria-hidden="true">✗</span>{/if}
+  <span class="words">{backend}</span>
+</p>
+
+<style>
+  .band {
+    position: fixed;
+    top: var(--gap);
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 60vw;
+    padding: 6px 12px;
+    border: 2px solid var(--band-border);
+    border-radius: 8px;
+    background: var(--band-background);
+    color: var(--band-text);
+    box-shadow: var(--panel-shadow);
+    font-size: var(--font-size);
+  }
+  .line {
+    margin: 0;
+    display: flex;
+    gap: 8px;
+  }
+  .line + .line {
+    margin-top: 4px;
+  }
+  .sign {
+    font-weight: 700;
+  }
+  .backend {
+    position: fixed;
+    right: var(--gap);
+    bottom: var(--gap);
+    margin: 0;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--panel-background);
+    color: var(--panel-text);
+    font-size: var(--font-size-small);
+  }
+  .backend.failed {
+    border: 2px solid var(--band-border);
+    background: var(--band-background);
+    color: var(--band-text);
+  }
+</style>

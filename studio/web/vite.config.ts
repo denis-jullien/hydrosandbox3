@@ -13,7 +13,15 @@ export default defineConfig({
   // The WebGPU build of three.js is one chunk of about 840 kB; the page is served locally.
   build: { chunkSizeWarningLimit: 1000 },
   preview: { host: "127.0.0.1", port: 4173, strictPort: true },
-  server: { host: "127.0.0.1" },
+  server: {
+    host: "127.0.0.1",
+    // The dev server sends the websocket of the page to a studio server on port 8765:
+    //   pixi run -e studio hs studio <top.yaml> --port 8765 --no-open
+    // The studio server accepts only the origin of its own host and port. For the page of the
+    // dev server (port 5173), start it with this variable:
+    //   HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173
+    proxy: { "/ws": { target: "ws://127.0.0.1:8765", ws: true } },
+  },
   test: {
     include: ["src/**/*.test.ts"],
     environment: "happy-dom",

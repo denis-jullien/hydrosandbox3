@@ -1,0 +1,120 @@
+// copied from fcs-webgui at commit 95c7625
+// (src/lib/vessel/vortexLines.ts; its styles made general: lattice, outline, axis, hinge.)
+//
+// Wide lines: the line primitive of WebGPU is 1 px wide, so a batch is a LineSegments2 of
+// three.js with a Line2NodeMaterial, instanced: one draw for each batch, whatever the number of
+// segments. The buffers are written in place and grow (doubled) only when a batch gets more
+// segments than they hold. One colour for each batch.
+
+import {
+  Box3,
+  Color,
+  Sphere,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
+  Line2NodeMaterial,
+  type ColorRepresentation,
+} from "three/webgpu";
+import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+
+export type LineStyleName = "lattice" | "outline" | "axis" | "hinge";
+
+/** The width (CSS pixels) and the opacity of each style of line. */
+export const LINE_STYLES: Record<
+  LineStyleName,
+  { width: number; opacity: number }
+> = {
+  lattice: { width: 1, opacity: 0.8 },
+  outline: { width: 1.5, opacity: 1 },
+  axis: { width: 2, opacity: 1 },
+  hinge: { width: 3, opacity: 1 },
+};
+
+/** Line2NodeMaterial whose transparency is plain alpha blending: the transparent path of three.js
+ *  blends against a mip-mapped copy of the whole opaque frame (a full-screen copy each frame). */
+class BlendedLineMaterial extends Line2NodeMaterial {
+  override setupDiffuseColor(builder: unknown): void {
+    const transparent = this.transparent;
+    this.transparent = false;
+    try {
+      (
+        Line2NodeMaterial.prototype as unknown as {
+          setupDiffuseColor(b: unknown): void;
+        }
+      ).setupDiffuseColor.call(this, builder);
+    } finally {
+      this.transparent = transparent;
+    }
+  }
+}
+
+/** A batch of line segments of one style and one colour. */
+export class LineBatch {
+  readonly lines: LineSegments2;
+  readonly geometry = new LineSegmentsGeometry();
+  readonly material: Line2NodeMaterial;
+  private capacity = 0;
+
+  constructor(style: LineStyleName, colour: ColorRepresentation) {
+    const s = LINE_STYLES[style];
+    this.material = new BlendedLineMaterial({
+      linewidth: s.width,
+      color: new Color(colour),
+      transparent: s.opacity < 1,
+      opacity: s.opacity,
+      depthWrite: s.opacity >= 1,
+    });
+    this.lines = new LineSegments2(this.geometry, this.material);
+    this.lines.name = style;
+    this.lines.renderOrder = s.opacity < 1 ? 2 : 1;
+    this.allocate(64);
+    this.set(new Float32Array(0));
+  }
+
+  private allocate(capacity: number): void {
+    const positions = new InstancedInterleavedBuffer(
+      new Float32Array(capacity * 6),
+      6,
+      1,
+    );
+    this.geometry.setAttribute(
+      "instanceStart",
+      new InterleavedBufferAttribute(positions, 3, 0),
+    );
+    this.geometry.setAttribute(
+      "instanceEnd",
+      new InterleavedBufferAttribute(positions, 3, 3),
+    );
+    this.capacity = capacity;
+  }
+
+  /** The segments: six numbers for each (start x, y, z, end x, y, z), in body axes. */
+  set(segments: Float32Array): void {
+    const count = segments.length / 6;
+    if (count > this.capacity) {
+      let capacity = this.capacity;
+      while (capacity < count) capacity *= 2;
+      this.allocate(capacity);
+    }
+    const start = this.geometry.getAttribute(
+      "instanceStart",
+    ) as InterleavedBufferAttribute;
+    const positions = start.data as InstancedInterleavedBuffer;
+    (positions.array as Float32Array).set(segments);
+    positions.addUpdateRange(0, count * 6);
+    positions.needsUpdate = true;
+    this.geometry.instanceCount = count;
+    // the bounds of the segments only: the buffer can hold more (zeros)
+    const box = new Box3().setFromArray(segments);
+    this.geometry.boundingBox = box;
+    this.geometry.boundingSphere = box.getBoundingSphere(new Sphere());
+    this.lines.visible = count > 0;
+  }
+
+  dispose(): void {
+    this.lines.removeFromParent();
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}

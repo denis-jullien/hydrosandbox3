@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Link } from "./client.ts";
+import type { CraftMessage } from "./protocol.ts";
+import { bandOf, Session } from "./session.svelte.ts";
+import { recorded } from "#lib/testing/record.ts";
+import { fakeSockets } from "#lib/testing/socket.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** A session on a link of fake sockets. */
+function connected() {
+  const sockets = fakeSockets();
+  const link = new Link("ws://127.0.0.1:8765/ws", sockets.make);
+  const session = new Session();
+  session.connect(link);
+  return { session, link, sockets };
+}
+
+test("the recorded session fills the state of the page", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  sockets.made[0].play(recorded());
+  expect(session.top).toBe("cat.yaml");
+  expect(session.files.map((file) => file.path)).toContain("aft.yaml");
+  expect(session.craft?.vessel?.name).toBe("cat");
+  expect(session.scene?.parts).toHaveLength(7);
+  expect([...session.parts.keys()]).toEqual(
+    session.scene!.parts.map((part) => part.name),
+  );
+  expect(session.parts.get("front_foil")?.arrays.loft_points).toBeInstanceOf(
+    Float32Array,
+  );
+  const planform = session.references.get("planform");
+  expect(planform && "groups" in planform.message).toBe(true);
+  expect(planform?.arrays?.points.length).toBe(6 * 3);
+  expect(session.jobs.map((job) => [job.id, job.state])).toEqual([
+    [1, "done"],
+    [2, "done"],
+    [3, "done"],
+  ]);
+  expect(session.craft?.checks.some((row) => row.state === "waiting")).toBe(
+    false,
+  );
+  expect(bandOf(session)).toEqual([]);
+});
+
+test("a craft message that is old keeps the parts and sets the band", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  sockets.made[0].play(record);
+  const scene = session.scene;
+  const good = record.find(({ message }) => message.type === "craft")!
+    .message as CraftMessage;
+  const error = {
+    kind: "InvalidCraft",
+    message: "a value is not a number",
+    file: "cat.yaml",
+    line: 9,
+    column: 3,
+    path: ["values", "beam_m"],
+  };
+  sockets.made[0].frame(
+    JSON.stringify({ ...good, generation: 2, old: true, errors: [error] }),
+  );
+  expect(session.craft?.old).toBe(true);
+  expect(session.scene).toBe(scene);
+  expect(session.parts.size).toBe(7);
+  expect(bandOf(session)).toEqual([
+    { sign: "⚠", text: "old: the text has 1 error" },
+  ]);
+  sockets.made[0].frame(
+    JSON.stringify({
+      ...good,
+      generation: 3,
+      old: true,
+      errors: [error, error],
+    }),
+  );
+  expect(bandOf(session)[0].text).toBe("old: the text has 2 errors");
+  // a good text again: a new picture, whose scene comes next
+  sockets.made[0].frame(JSON.stringify({ ...good, generation: 4 }));
+  expect(session.scene).toBe(null);
+  expect(session.parts.size).toBe(7); // a part with the same hash is not sent again
+  expect(bandOf(session)).toEqual([]);
+});
+
+test("a craft with no vessel and no old picture hides the picture", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  sockets.made[0].play(record);
+  const good = record.find(({ message }) => message.type === "craft")!
+    .message as CraftMessage;
+  // the same generation too: a craft with no vessel has no picture
+  sockets.made[0].frame(JSON.stringify({ ...good, vessel: null }));
+  expect(session.scene).toBe(null);
+  expect(session.parts.size).toBe(7); // a later scene removes the parts it does not have
+});
+
+test("while the link is closed the session says so", () => {
+  const { session, link, sockets } = connected();
+  expect(session.link).toBe("connecting");
+  sockets.made[0].open();
+  expect(session.link).toBe("open");
+  sockets.made[0].play(recorded());
+  sockets.made[0].close();
+  expect(session.link).toBe("closed");
+  expect(bandOf(session)).toEqual([
+    { sign: "⚠", text: "no link to the server (trying again)" },
+  ]);
+  expect(session.parts.size).toBe(7); // the last picture stays
+  vi.advanceTimersByTime(1000);
+  expect(session.link).toBe("connecting");
+  expect(bandOf(session)).toHaveLength(1); // a try does not hide the line
+  sockets.made[1].open();
+  expect(bandOf(session)).toEqual([]);
+  link.close();
+});
+
+test("a refusal of the server is in the band until a session opens", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  sockets.made[0].frame(
+    JSON.stringify({
+      type: "refused",
+      message: "the page uses protocol 2 and the server uses protocol 1",
+      t_s: 0,
+    }),
+  );
+  sockets.made[0].close();
+  expect(bandOf(session)).toEqual([
+    {
+      sign: "✗",
+      text: "the server refused the page: the page uses protocol 2 and the server uses protocol 1",
+    },
+    { sign: "⚠", text: "no link to the server (trying again)" },
+  ]);
+  vi.advanceTimersByTime(1000);
+  sockets.made[1].open();
+  sockets.made[1].play(recorded().slice(0, 1));
+  expect(bandOf(session)).toEqual([]);
+});
+
+test("a new session forgets the jobs and the references of the last one", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  sockets.made[0].play(record);
+  sockets.made[0].close();
+  vi.advanceTimersByTime(1000);
+  sockets.made[1].open();
+  sockets.made[1].play(record.slice(0, 1));
+  expect(session.jobs).toEqual([]);
+  expect(session.references.size).toBe(0);
+  expect(session.parts.size).toBe(7); // until the next scene says which parts stay
+});
+
+test("a scene keeps only its parts; a reference error replaces the read", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  sockets.made[0].play(record);
+  const scene = record.find(({ message }) => message.type === "scene")!.message;
+  if (scene.type !== "scene") throw new Error("no scene");
+  const parts = scene.parts.filter((part) => part.name !== "front_foil");
+  sockets.made[0].frame(JSON.stringify({ ...scene, parts }));
+  expect(session.parts.has("front_foil")).toBe(false);
+  expect(session.parts.size).toBe(6);
+  const error = {
+    kind: "Stopped",
+    message: "the reading of the reference was stopped",
+    file: null,
+    line: null,
+    column: null,
+  };
+  sockets.made[0].frame(
+    JSON.stringify({
+      type: "reference",
+      name: "planform",
+      file: "planform.stl",
+      error,
+      t_s: 0,
+    }),
+  );
+  const planform = session.references.get("planform");
+  expect(planform?.arrays).toBe(null);
+  expect(
+    planform && "error" in planform.message && planform.message.error,
+  ).toEqual(error);
+});
+
+test("stop sends the stop message of the job", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  session.stop(3);
+  expect(JSON.parse(sockets.made[0].sent.at(-1)!)).toEqual({
+    type: "stop",
+    job: 3,
+  });
+});
