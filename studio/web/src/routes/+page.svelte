@@ -2,7 +2,6 @@
   // The page of the studio: the link to the server, the drawn view (view/drawing.ts) with the
   // layers and the one selection, the floating panels (panels/Workbench.svelte) with the text
   // panel, the band, and the key map (keys.ts).
-  import "#lib/theme.css";
   import { untrack } from "svelte";
   import { Vector3 } from "three/webgpu";
   import { keyHandler } from "#lib/keys.ts";

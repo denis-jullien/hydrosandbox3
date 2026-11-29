@@ -1,60 +1,145 @@
-/* The colours and sizes of the page. The panels and the blocks of @svgrid/grid read them.
-   Text is 13 px or more; each text colour meets WCAG AA on its background (design 9.1). */
+/* The look of the page: the tokens (colours, sizes, fonts), the fonts, and the entry of
+   Tailwind for the kit (src/lib/kit, components of shadcn-svelte). The panels, the blocks, the
+   kit and the 3-D view read the tokens of `:root`. Text is 13 px or more; each text colour
+   meets WCAG AA on its ground; each ratio in a comment is the WCAG 2 contrast ratio.
+   theme.test.ts checks the tokens that the page reads. */
+
+/* Tailwind reads the classes of src/ only, and not the recorded sessions. */
+@import "tailwindcss" source("../");
+@source not "./testing";
+@import "tw-animate-css";
+@import "shadcn-svelte/tailwind.css";
+
+/* The page has one look. The `dark:` classes of the kit do nothing: no element has the class
+   `dark`. Without this line they follow the colour scheme of the system. */
+@custom-variant dark (&:is(.dark *));
+
+/* The fonts are files of the repository (the page loads nothing from the network): IBM Plex
+   Sans (variable, weights 100 to 700) and IBM Plex Mono, Latin subset, from the npm packages
+   @fontsource-variable/ibm-plex-sans 5.3.0 and @fontsource/ibm-plex-mono 5.3.0. Licence: SIL
+   Open Font License 1.1 (fonts/IBM-Plex-Sans-OFL.txt, fonts/IBM-Plex-Mono-OFL.txt). */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-sans-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-mono-latin-400-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+}
+
 :root {
-  --view-background: #3a4350; /* the 3-D view where nothing is drawn */
-  --panel-background: #ffffff; /* not transparent */
-  --panel-text: #1f2328;
-  --panel-muted: #4d5560; /* 7.4:1 on white */
-  --panel-border: #b8c0ca;
-  --panel-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-  --accent: #0a5cc2; /* 6.4:1 on white */
-  --fault-text: #b3261e; /* a fault (a failed job): 6.5:1 on --panel-background */
-  --font: system-ui, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
-  --font-size: 14px;
-  --font-size-small: 13px;
+  /* The sizes of the areas of the screen (design 6) and the density (design 15). */
+  --header-height: 40px;
+  --ribbon-height: 56px;
+  --foot-height: 24px;
+  --tree-width: 260px;
+  --panel-width: 340px;
+  --row-height: 28px; /* a row of the tree, of a panel, of a menu */
+  --control-height: 24px; /* a button, an input: it fits a row with 2 px above and below */
   --gap: 8px;
-  --view-bar-height: 48px; /* the bar of the view at the top centre */
+  --view-bar-height: 48px; /* the bar of the view at the top centre; the page sets it */
+
+  /* The type: one family for text, one with tabular figures for numbers and for the text of
+     the craft files. Three sizes, no size under 13 px. Weights: 400 text, 500 a label of a
+     control, 600 a title. */
+  --font: "IBM Plex Sans", system-ui, "Segoe UI", "Noto Sans", sans-serif;
+  --font-numbers:
+    "IBM Plex Mono", ui-monospace, "DejaVu Sans Mono", Menlo, Consolas,
+    monospace;
+  --font-size: 13px;
+  --font-size-small: 13px;
+  --font-size-title: 15px; /* the title of a card, the name of the craft */
+  --font-size-heading: 18px; /* a heading of a document page */
+  --line-height: 20px; /* the line of 13 px text: a row is this line and 4 px each side */
+
+  /* The grounds and the text. */
+  --view-background: #eef1f4; /* the 3-D view where nothing is drawn: light, a little cool */
+  --panel-background: #ffffff; /* a card: not transparent */
+  --panel-text: #1b2430; /* 15.7:1 on the card */
+  --panel-muted: #55606e; /* 6.4:1 on the card, 5.2:1 on --chosen-background */
+  --panel-border: #cdd4dc; /* the thin border of a card, a rule between rows */
+  --control-border: #808b99; /* the edge of an input, a switch that is off: 3.5:1 on the card */
+  --hover-background: #eef1f4; /* a row or a control under the pointer */
+  --chosen-background: #dde8fa; /* the selected row, a tool that is on */
+  --accent: #1c58c7; /* the one accent: 6.4:1 on the card, 5.2:1 on --chosen-background */
+  --fault-text: #b3261e; /* a fault (a failed job): 6.5:1 on the card */
+  --card-radius: 6px;
+  --control-radius: 4px;
+  --card-shadow:
+    0 1px 2px rgb(27 36 48 / 8%), 0 6px 16px -4px rgb(27 36 48 / 14%);
+
+  /* The marks of the state of a thing. Each has a shape and a word too (a colour is never
+     the only signal). Ratios on the card, on --hover-background, on --chosen-background. */
+  --mark-checked: #1a7f37; /* 5.1, 4.5, 4.1 */
+  --mark-fault: #b3261e; /* 6.5, 5.8, 5.3 */
+  --mark-busy: #a86400; /* 4.7, 4.1, 3.8 */
+  --mark-unchecked: #6a7480; /* 4.8, 4.2, 3.8 */
 
   /* The colours of the parts, used in this order (part k gets colour k mod 8). They are the
-     "light" scheme of Paul Tol (SRON technical note EPS/TN/09-002, "Colour schemes"), in his
-     order, without its pale grey: a scheme that stays distinct for a person with a colour vision
-     deficiency, and light colours that read on a dark ground. Each has a contrast of 3.9:1 or
-     more on --view-background. A colour is never the only signal: a name goes with it. */
-  --part-1: #77aadd; /* light blue */
-  --part-2: #ee8866; /* orange */
-  --part-3: #eedd88; /* light yellow */
-  --part-4: #ffaabb; /* pink */
-  --part-5: #99ddff; /* light cyan */
-  --part-6: #44bb99; /* mint */
-  --part-7: #bbcc33; /* pear */
-  --part-8: #aaaa00; /* olive */
-  --reference-colour: #dddddd; /* the pale grey of the same scheme: the ghost of a reference */
-  /* The marks drawn over the parts, from the "vibrant" scheme of Tol: they read on the dark
-     view, on the pale ghost and on the parts. */
-  --frame-colour: #ee3377; /* magenta: the pivot and the axis of a frame */
-  --hinge-colour: #ee7733; /* orange: the hinge line of a flap */
-  /* The outline of a selected part: white on a dark casing. It is not one of the colours of the
-     parts, of the marks or of a selected reference (#aa3377); the casing makes it read on the
-     light parts and the white on the dark view. The panel says `selected` with the name. */
-  --selection-colour: #ffffff;
-  --selection-casing: #1f2328;
+     "muted" scheme of Paul Tol (SRON technical note EPS/TN/09-002, "Colour schemes"), in his
+     order, without its sand: a scheme that stays distinct for a person with a colour vision
+     deficiency. No ground gives 3:1 to each colour of the scheme (indigo to sand is 8.1:1), so
+     the three that are too light for a light ground (cyan #88ccee, teal #44aa99, olive
+     #999933) are darker here, at the hue of Tol (OKLCH), to 3:1 or more; the five others are
+     his values. Sand is out: darker, it is the same as olive. The ratio of each on
+     --view-background is in its comment. A colour is never the only signal: a name goes with
+     it. */
+  --part-1: #cc6677; /* rose, 3.2 */
+  --part-2: #332288; /* indigo, 10.7 */
+  --part-3: #117733; /* green, 5.0 */
+  --part-4: #4e91b1; /* cyan of Tol, darker: 3.1 */
+  --part-5: #882255; /* wine, 7.7 */
+  --part-6: #299484; /* teal of Tol, darker: 3.3 */
+  --part-7: #8e8e25; /* olive of Tol, darker: 3.1 */
+  --part-8: #aa4499; /* purple, 4.6 */
+  /* The ghost of a reference: a slate grey, drawn at a low opacity. 4.9:1 on the view. */
+  --reference-colour: #5f6975;
+  /* The marks drawn over the parts. They are not colours of the parts: an ink for the pivot
+     and the axis of a frame (the centre line of a drawing), the red of the "vibrant" scheme of
+     Tol for the hinge line of a flap. On the view: 16.2:1 and 4.6:1. */
+  --frame-colour: #10151c;
+  --hinge-colour: #cc3311;
+  /* The outline of a selected part: the accent on a white casing. The accent reads on the
+     light view (5.7:1); the casing parts it from each part colour (3.5:1 or more). The panel
+     says the name of the selected thing too. */
+  --selection-colour: #1c58c7;
+  --selection-casing: #ffffff;
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;
-  --band-text: #1f2328; /* 15:1 on the band */
+  --band-text: #1b2430; /* 13.9:1 on the band */
   --band-border: #a35f00;
 
   /* The text panel (CodeMirror, text/editor.ts). Each colour of text meets WCAG AA on the
      panel, on the mark of the selected thing, on a selection of text (--sg-selection-bg), on
-     an error line and on the gutter. The ratios (WCAG 2.1 formula), in that order:
-     --panel-text 15.8, 14.0, 12.8, 13.3, 13.9; --code-key 8.3, 7.3, 6.7, 7.0, 7.3;
-     --code-string 7.4, 6.6, 6.0, 6.2, 6.5; --code-comment 6.4, 5.7, 5.2, 5.4, 5.6;
-     --code-punctuation and --panel-muted 7.5, 6.7, 6.1, 6.4, 6.7; --accent 6.3, 5.6, 5.1,
-     5.3, 5.6; --fault-text 6.5, 5.8, 5.3, 5.5, 5.8. A mark is never a colour only: the key of
-     the selected thing has an outline and the sign ▶ in the gutter; an error line the sign ✗. */
-  --code-font:
-    ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas,
-    monospace;
+     an error line and on the gutter. The ratios, in that order:
+     --panel-text 15.7, 13.9, 12.7, 13.2, 13.8; --code-key 8.3, 7.3, 6.7, 7.0, 7.3;
+     --code-string 7.4, 6.6, 6.0, 6.2, 6.5; --code-comment and --panel-muted 6.4, 5.7, 5.2,
+     5.4, 5.6; --code-punctuation 7.5, 6.7, 6.1, 6.4, 6.7; --accent 6.4, 5.7, 5.2, 5.4, 5.7;
+     --fault-text 6.5, 5.8, 5.3, 5.5, 5.8. A mark is never a colour only: the key of the
+     selected thing has an outline and the sign ▶ in the gutter; an error line the sign ✗. */
+  --code-font: var(--font-numbers);
   --code-font-size: 13px;
   --code-key: #7a2a8c; /* the key of a mapping */
   --code-string: #116329; /* a quoted string */
@@ -69,16 +154,97 @@
   --sg-fg: var(--panel-text);
   --sg-muted: var(--panel-muted);
   --sg-border: var(--panel-border);
-  --sg-header-bg: #eef1f4;
-  --sg-row-hover-bg: #eef1f4;
-  --sg-selection-bg: #dbe9fb;
+  --sg-header-bg: var(--hover-background);
+  --sg-row-hover-bg: var(--hover-background);
+  --sg-selection-bg: var(--chosen-background);
   --sg-input-bg: var(--panel-background);
-  --sg-input-border: var(--panel-border);
+  --sg-input-border: var(--control-border);
   --sg-accent: var(--accent);
   --sg-on-accent: #ffffff;
   --sg-focus-ring: var(--accent);
-  --sg-radius: 6px;
+  --sg-radius: var(--control-radius);
   --sg-font: var(--font);
+
+  /* The variables of the kit (shadcn-svelte), from the tokens above. The kit has a variable
+     with the name `--accent` too: its ground of a row under the pointer. That name is ours
+     (the one accent colour), so the kit gets --hover-background in the theme block below and
+     no variable of that name is made here. */
+  --background: var(--panel-background);
+  --foreground: var(--panel-text);
+  --card: var(--panel-background);
+  --card-foreground: var(--panel-text);
+  --popover: var(--panel-background);
+  --popover-foreground: var(--panel-text);
+  --primary: var(--accent);
+  --primary-foreground: #ffffff; /* 6.4:1 on the accent */
+  --secondary: var(--hover-background);
+  --secondary-foreground: var(--panel-text);
+  --muted: var(--hover-background);
+  --muted-foreground: var(--panel-muted);
+  --destructive: var(--fault-text);
+  --border: var(--panel-border);
+  --input: var(--control-border);
+  --ring: var(--accent);
+  --radius: var(--card-radius);
+}
+
+/* The names that the classes of Tailwind read. The sizes are in px: the kit does not follow
+   the font size of the root. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(
+    --hover-background
+  ); /* the `accent` of the kit, see above */
+  --color-accent-foreground: var(--panel-text);
+  --color-chosen: var(--chosen-background);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font);
+  --font-mono: var(--font-numbers);
+
+  /* The density. `h-row` and `h-control` are the heights of a row and of a control. */
+  --spacing: 4px;
+  --spacing-row: var(--row-height);
+  --spacing-control: var(--control-height);
+  /* No size under 13 px: `text-xs` and `text-sm` of the kit are the text size. */
+  --text-xs: var(--font-size-small);
+  --text-xs--line-height: var(--line-height);
+  --text-sm: var(--font-size);
+  --text-sm--line-height: var(--line-height);
+  --text-base: var(--font-size-title);
+  --text-base--line-height: 22px;
+  --text-lg: var(--font-size-heading);
+  --text-lg--line-height: 26px;
+  --leading-relaxed: var(--line-height);
+
+  /* A mark 2 px, a control 4 px, a card 6 px. */
+  --radius-sm: 2px;
+  --radius-md: var(--control-radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --shadow-md: var(--card-shadow);
+  --shadow-lg: var(--card-shadow);
+}
+
+@layer base {
+  /* A border with no colour class is the thin border of a card. */
+  * {
+    @apply border-border outline-ring;
+  }
 }
 
 html,
@@ -90,4 +256,5 @@ body {
   color: var(--panel-text);
   font-family: var(--font);
   font-size: var(--font-size);
+  line-height: var(--line-height);
 }

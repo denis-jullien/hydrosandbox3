@@ -55,8 +55,8 @@ export class SceneMarks {
   private readonly hingeColour: ColorRepresentation;
 
   constructor(
-    frameColour: ColorRepresentation = "#ee3377",
-    hingeColour: ColorRepresentation = "#ee7733",
+    frameColour: ColorRepresentation = "#10151c",
+    hingeColour: ColorRepresentation = "#cc3311",
   ) {
     this.group.name = "marks";
     this.frameColour = frameColour;

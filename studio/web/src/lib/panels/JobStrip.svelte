@@ -110,7 +110,7 @@
     border-radius: 10px;
     background: var(--panel-background);
     color: var(--panel-text);
-    box-shadow: var(--panel-shadow);
+    box-shadow: var(--card-shadow);
     font-size: var(--font-size-small);
   }
   ul {

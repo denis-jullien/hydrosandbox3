@@ -32,7 +32,7 @@ export const LINE_STYLES: Record<
   axis: { width: 2, opacity: 1 },
   hinge: { width: 3, opacity: 1 },
   selection: { width: 3, opacity: 1 }, // the outline of a selected part
-  casing: { width: 5, opacity: 1 }, // the dark edge under the outline of a selected part
+  casing: { width: 5, opacity: 1 }, // the white edge under the outline of a selected part
 };
 
 /** Line2NodeMaterial whose transparency is plain alpha blending: the transparent path of three.js

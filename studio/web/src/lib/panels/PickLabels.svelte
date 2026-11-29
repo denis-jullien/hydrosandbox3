@@ -84,7 +84,7 @@
     color: var(--panel-text);
     border: 1px solid var(--panel-border);
     border-radius: 4px;
-    box-shadow: var(--panel-shadow);
+    box-shadow: var(--card-shadow);
     font-size: var(--font-size-small);
     white-space: nowrap;
   }

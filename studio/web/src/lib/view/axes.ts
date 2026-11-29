@@ -75,7 +75,7 @@ export class AxesMarker {
       background: "var(--panel-background)",
       color: "var(--panel-text)",
       borderRadius: "10px",
-      boxShadow: "var(--panel-shadow)",
+      boxShadow: "var(--card-shadow)",
       pointerEvents: "none",
       lineHeight: "0",
     });

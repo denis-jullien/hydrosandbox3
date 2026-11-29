@@ -1,6 +1,6 @@
 // The outline of the selected parts (design 9.5): for each marked part, the outlines of its
-// stations and its silhouette, in the selection colour, 3 px, on a dark casing of 5 px (thus the
-// line reads on the dark view and on the light colours of the parts).
+// stations and its silhouette, in the selection colour, 3 px, on a white casing of 5 px (thus the
+// line reads on the light view and the casing parts it from the colours of the parts).
 //
 // The silhouette is the set of the edges of the loft between a face that looks to the camera
 // and a face that looks away, with each edge of only one face. It is made again on the CPU
@@ -150,8 +150,8 @@ export class SelectionOutline {
   private view: ViewState | null = null;
 
   constructor(
-    private readonly colour: ColorRepresentation = "#ffffff",
-    private readonly casing: ColorRepresentation = "#1f2328",
+    private readonly colour: ColorRepresentation = "#1c58c7",
+    private readonly casing: ColorRepresentation = "#ffffff",
   ) {
     this.group.name = "selection outline";
     this.sections = this.pair(true);

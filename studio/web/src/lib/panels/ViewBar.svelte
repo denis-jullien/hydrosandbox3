@@ -59,7 +59,7 @@
     border-radius: 10px;
     background: var(--panel-background);
     color: var(--panel-text);
-    box-shadow: var(--panel-shadow);
+    box-shadow: var(--card-shadow);
     font-size: var(--font-size);
     white-space: nowrap;
     /* a narrow strip: the bar wraps to two rows; no button goes out of the window */

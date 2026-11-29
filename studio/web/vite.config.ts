@@ -1,10 +1,13 @@
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 
 // SvelteKit 3 takes its options here: it refuses a svelte.config.js file.
 export default defineConfig({
   plugins: [
+    // Tailwind makes the classes of the kit (src/lib/kit); its entry is src/lib/theme.css.
+    tailwindcss(),
     sveltekit({
       // One page; the server sends index.html for each path.
       adapter: adapter({ fallback: "index.html" }),

@@ -24,12 +24,13 @@ import { isolation, marked } from "./sets.ts";
 export const DIM = 0.7;
 /** The factor of the colour of a part for its lattice while its loft shows: a dark ink that
  *  reads on the loft. With no loft the lattice has the colour of
- *  the part, which reads on the dark view. The lattice shows through the skin of its loft
+ *  the part, which reads on the light view. The lattice shows through the skin of its loft
  *  (parts.ts, `LATTICE_BIAS`). */
 export const LATTICE_INK = 0.45;
-/** The colour and the opacity of the ghost of a selected reference: purple of the "bright"
- *  scheme of Tol, against the pale grey of the ghost. */
-export const SELECTED_REFERENCE = "#aa3377";
+/** The colour and the opacity of the ghost of a selected reference: the selection colour
+ *  (`--selection-colour` of theme.css), against the slate grey of the ghost. It is not a
+ *  colour of a part. */
+export const SELECTED_REFERENCE = "#1c58c7";
 const SELECTED_OPACITY = 0.55;
 
 /** What the view shows: a loft of a part, a group of a reference (the layers and the

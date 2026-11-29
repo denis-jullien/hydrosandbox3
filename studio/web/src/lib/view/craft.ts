@@ -17,16 +17,16 @@ import {
 
 /** The colours of the parts and of the ghost when the page gives none (the values of theme.css). */
 const PART_COLOURS = [
-  "#77aadd",
-  "#ee8866",
-  "#eedd88",
-  "#ffaabb",
-  "#99ddff",
-  "#44bb99",
-  "#bbcc33",
-  "#aaaa00",
+  "#cc6677",
+  "#332288",
+  "#117733",
+  "#4e91b1",
+  "#882255",
+  "#299484",
+  "#8e8e25",
+  "#aa4499",
 ];
-const GHOST_COLOUR = "#dddddd";
+const GHOST_COLOUR = "#5f6975";
 
 /** Run `job` after the next frame, when the page is idle. The result cancels it. */
 export type Later = (job: () => void) => () => void;

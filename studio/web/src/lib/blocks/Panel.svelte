@@ -96,7 +96,7 @@
     background: var(--panel-background);
     color: var(--panel-text);
     border-radius: 10px;
-    box-shadow: var(--panel-shadow);
+    box-shadow: var(--card-shadow);
     font-size: var(--font-size);
     pointer-events: auto;
   }

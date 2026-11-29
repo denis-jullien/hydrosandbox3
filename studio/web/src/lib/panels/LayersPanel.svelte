@@ -125,6 +125,7 @@
   h3 {
     margin: 8px 0 2px;
     font-size: var(--font-size);
+    font-weight: 600; /* the reset of Tailwind takes the weight of a heading away */
   }
   .groups {
     padding-left: 22px;

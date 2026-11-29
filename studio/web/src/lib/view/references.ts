@@ -17,7 +17,7 @@ import { freeTree } from "./pick.ts";
 export const GHOST_OPACITY = 0.35;
 /** The draw order of the ghost: after the lofts (0) and the lines (1, 2). */
 const GHOST_ORDER = 3;
-const NO_COLOUR = "#dddddd";
+const NO_COLOUR = "#5f6975";
 /** A reference of more triangles than this gets its search tree after its first frame (its
  *  build takes more than about 0.1 s); a smaller one gets it when it is made (craft.ts). */
 export const TREE_LATER_TRIANGLES = 100_000;

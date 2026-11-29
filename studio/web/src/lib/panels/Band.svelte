@@ -50,7 +50,7 @@
     border-radius: 8px;
     background: var(--band-background);
     color: var(--band-text);
-    box-shadow: var(--panel-shadow);
+    box-shadow: var(--card-shadow);
     font-size: var(--font-size);
   }
   .line {
