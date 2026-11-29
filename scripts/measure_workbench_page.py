@@ -161,7 +161,8 @@ def summary(values: list[float]) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description="Measure the times of the studio page on the "
+                                                 "MiniPOC (design section 4).")
     parser.add_argument("--out", type=Path, required=True,
                         help="the folder of the results and of the kept results of the servers")
     parser.add_argument("--runs", type=int, default=5, help="the counted runs of each measure")
