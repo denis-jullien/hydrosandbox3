@@ -338,6 +338,11 @@ test("a click on a reference that failed to read opens the line of its key with 
               line: null,
               column: null,
             },
+            // as the server gives them for a reference that failed
+            marks: {
+              [`references/${message.name}`]: "fault" as const,
+              references: "fault" as const,
+            },
           },
           frames: [],
         }

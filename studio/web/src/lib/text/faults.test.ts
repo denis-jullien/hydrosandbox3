@@ -37,9 +37,26 @@ test("the first error of a group gives its file and its offset", () => {
   expect(text.slice(found!.offset!).startsWith("symetric: true")).toBe(true);
   // a group with no error
   expect(firstErrorOf("values", errors, tree, files)).toBe(null);
-  // an error of no one group (a whole file) is not the error of a group
+  // an error of no one group (a whole file) belongs to each group in error
   const whole: CraftError[] = [{ ...errors[0], group: null }];
-  expect(firstErrorOf("parts", whole, tree, files)).toBe(null);
+  expect(firstErrorOf("parts", whole, tree, files)?.line).toBe(8);
+  const values = mapped(tree, (n) =>
+    n.id === "values"
+      ? { ...n, state: "error" as const, mark: "fault" as const }
+      : n,
+  );
+  expect(firstErrorOf("values", whole, values, files)?.line).toBe(8);
+  const click = faultOfNode(
+    findNode(values, "values")!,
+    values,
+    { ...mistake.craft, errors: whole, tree: values },
+    new Map(),
+    files,
+  );
+  expect(click?.line).toBe(8); // a click on any group with the fault finds it
+  // an error of its own group comes first
+  const both: CraftError[] = [...whole, { ...errors[0], line: 9 }];
+  expect(firstErrorOf("parts", both, tree, files)?.line).toBe(9);
   // an error of another group is not the error of Parts
   const other: CraftError[] = [{ ...errors[0], group: "values" }];
   expect(firstErrorOf("parts", other, tree, files)).toBe(null);
@@ -70,6 +87,7 @@ function failed(): ReadonlyMap<string, ReferenceData> {
       line: null,
       column: null,
     },
+    marks: { "references/lifting_surfaces": "fault", references: "fault" },
   };
   return new Map([
     ["lifting_surfaces", { message, arrays: null, current: true }],

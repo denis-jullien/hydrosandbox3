@@ -81,6 +81,9 @@ def test_a_top_file_with_a_syntax_error_opens_with_its_error(tmp_path):
     assert craft["errors"][0]["group"] is None  # a whole file: no one group
     assert [section["id"] for section in craft["tree"]] == ["s/sources", "s/craft"]
     assert (step(craft, "mesh")["state"], step(craft, "mesh")["mark"]) == ("missing", "unchecked")
+    # it is in each group but Mesh (ruling S9)
+    assert all(group["mark"] == "fault" for section in craft["tree"]
+               for group in section["children"] if group["id"] != "mesh")
     assert got[0][0]["files"][0]["path"] == "cat.yaml"
 
 
@@ -467,8 +470,8 @@ def test_a_failed_load_job_gives_an_error_row_and_no_new_job(tmp_path, monkeypat
     (row,) = last["checks"]
     assert (row["name"], row["state"], row["message"]) == ("step_cut", "error",
                                                            "a fault of a test")
-    # the row of the load is on no thing: it is not a gate, and Mesh (missing) is unchecked
-    assert step(last, "mesh")["mark"] == "unchecked" and step(last, "mesh")["children"] == []
+    # the row of the load is on no thing: it is not a gate, and its fault is the mark of Mesh
+    assert step(last, "mesh")["mark"] == "fault" and step(last, "mesh")["children"] == []
     assert step(last, "mesh")["note"] == NO_CUT_NOTE and last["vessel"] is None
 
 
@@ -520,6 +523,28 @@ def test_a_broken_reference_does_not_stop_the_other_reference(tmp_path):
     children = {c["label"]: c["state"] for c in step(last_craft(got), "references")["children"]}
     assert children == {"planform": "good", "broken": "error"}
     assert step(last_craft(got), "references")["state"] == "error"
+    # the marks of each message, as the session knows the references then (ruling S10)
+    assert references["planform"][0]["marks"] == {"references/planform": None,
+                                                  "references": "busy"}  # broken waits
+    assert references["broken"][0]["marks"] == {"references/broken": "fault",
+                                                "references": "fault"}
+    assert step(last_craft(got), "references")["mark"] == "fault"
+
+
+def test_a_reference_message_gives_the_marks_of_its_row_and_of_references(tmp_path):
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        got = settled_open(client)
+    (ref,) = [m for m, _ in got if m["type"] == "reference"]
+    assert ref["marks"] == {"references/planform": None, "references": None}
+    # a second reference: the group waits in the message of the first, not of the second
+    top, _ = guide_copy(tmp_path / "guide")
+    top.write_text(top.read_text() + "  second:\n    file: planform.stl\n    unit: mm\n"
+                   "    axes: planform_cad\n")
+    with TestClient(app(top, kept=tmp_path / "kept")) as client:
+        got = settled_open(client)
+    assert [m["marks"] for m, _ in got if m["type"] == "reference"] == [
+        {"references/planform": None, "references": "busy"},
+        {"references/second": None, "references": None}]
 
 
 def places_of(craft, file):

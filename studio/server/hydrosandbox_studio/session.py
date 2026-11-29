@@ -18,8 +18,9 @@ the worker process (`hydrosandbox_studio.worker`), which `Session.run` drives (t
 the app; with no `run`, no job runs). After the first picture: one `reference` job for each
 reference of the craft (in the order of the file), then one `measure` job for each measure
 that waits (one for the two copies of a mirrored piece: they share one key). A `reference` job
-that is done gives a `reference` message from the store; the tree of the next `craft` message
-has its state and its count of groups. When the last `measure` job is done, the session puts
+that is done gives a `reference` message from the store, with the marks of its row and of
+References (`marks`); the tree of the next `craft` message has its state, its count of groups
+and its marks. When the last `measure` job is done, the session puts
 the measures in (`hs.craft.measure`), makes the mesh report again and sends a new `craft`
 message (no part is sent again). A load that needs a kept cut (`NeedsKept`) gives a `craft`
 message with `vessel: null` and one check that waits, then one `load` job, then the new
@@ -64,7 +65,7 @@ from hydrosandbox_studio.picture import (
     session_message,
 )
 from hydrosandbox_studio.scene import reference_error
-from hydrosandbox_studio.tree import waits, with_references
+from hydrosandbox_studio.tree import reference_marks, waits, with_references
 
 LOG = logging.getLogger("hydrosandbox_studio")
 """The log of the server (the logger of `hydrosandbox_studio.picture`)."""
@@ -318,14 +319,17 @@ class Session:
     async def _reference_sent(self, name: str, header: dict[str, Any], frames: list[bytes],
                               bad: str = "error") -> None:
         """Send a `reference` message, keep it for a later connection, and keep the state of
-        its node (`good` with the count of groups, else `bad`) in the kept `craft` message."""
+        its node (`good` with the count of groups, else `bad`) in the kept `craft` message. The
+        message has `marks`: the marks of its row and of References in that tree (the page
+        does not make marks)."""
         self._read[name] = (bad, None) if "error" in header else ("good", len(header["groups"]))
-        self._references[name] = (header, frames)
-        await self._broadcast(header, frames)
         picture = self._picture
         assert picture is not None
-        self._picture = replace(picture, craft={
-            **picture.craft, "tree": with_references(picture.craft["tree"], self._read)})
+        nodes = with_references(picture.craft["tree"], self._read)
+        self._picture = replace(picture, craft={**picture.craft, "tree": nodes})
+        header = {**header, "marks": reference_marks(nodes, name)}
+        self._references[name] = (header, frames)
+        await self._broadcast(header, frames)
 
     async def _finish(self) -> None:
         """When no job of the current picture waits or runs and its first `craft` message

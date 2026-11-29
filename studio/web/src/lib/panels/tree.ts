@@ -58,9 +58,11 @@ function changed(
  * `reference` message (the count is the number of its triangles). A reference whose message
  * came in this session (`current`) has the state of that message: `good` when it was read,
  * `error` with the message of the error as its note, `missing` when it was stopped; the group
- * then takes the state of its children (an `error` or `missing` group stays). A reference of
- * an earlier session keeps the state of the craft message. The marks stay as the server gave
- * them. The tree of the message is not changed.
+ * then takes the state of its children (an `error` or `missing` group stays). The rows and the
+ * group take the `marks` that the server gives in each message of this session, in the order
+ * of the messages (the group ends with the mark of the last). A reference of an earlier
+ * session keeps the state and the mark of the craft message. The tree of the message is not
+ * changed.
  */
 export function withReferenceGroups(
   tree: TreeNode[],
@@ -112,7 +114,14 @@ export function withReferenceGroups(
       children.length === 0
         ? group.state
         : stateOfChildren(children);
-    return { ...group, state, children };
+    const marks = new Map<string, Mark | null>();
+    for (const data of references.values())
+      if (data.current)
+        for (const [id, mark] of Object.entries(data.message.marks))
+          marks.set(id, mark);
+    const marked = (node: TreeNode): TreeNode =>
+      marks.has(node.id) ? { ...node, mark: marks.get(node.id) ?? null } : node;
+    return marked({ ...group, state, children: children.map(marked) });
   });
 }
 

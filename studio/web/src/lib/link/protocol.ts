@@ -216,6 +216,10 @@ export type ReferenceFault = {
 /** The arrays of a reference that was read: `points` f4 (n, 3), `triangles` u4 (m, 3). */
 export type ReferenceArrays = { points: Float32Array; triangles: Uint32Array };
 
+/** The marks of the tree after a `reference` message, by node id: of the row of that
+ *  reference (`references/<name>`) and of the group `references`. The server makes them. */
+export type ReferenceMarks = Record<string, Mark | null>;
+
 export type ReferenceRead = Timed & {
   type: "reference";
   name: string;
@@ -225,6 +229,7 @@ export type ReferenceRead = Timed & {
   notes: string[];
   groups: ReferenceGroup[];
   arrays: ArrayEntry[];
+  marks: ReferenceMarks;
 };
 
 export type ReferenceFailed = Timed & {
@@ -232,6 +237,7 @@ export type ReferenceFailed = Timed & {
   name: string;
   file: string;
   error: ReferenceFault;
+  marks: ReferenceMarks;
 };
 
 export type ReferenceMessage = ReferenceRead | ReferenceFailed;

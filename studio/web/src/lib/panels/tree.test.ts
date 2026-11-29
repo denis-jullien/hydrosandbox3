@@ -144,6 +144,7 @@ test("the groups of a reference are rows below its row inside SOURCES after its 
       line: null,
       column: null,
     },
+    marks: { "references/planform": "fault", references: "fault" },
   };
   const broken = withReferenceGroups(
     tree,
@@ -154,6 +155,9 @@ test("the groups of a reference are rows below its row inside SOURCES after its 
   expect(bad.note).toBe("the file has no triangle");
   expect(bad.children).toEqual([]);
   expect(at(broken, "references").state).toBe("error");
+  // the marks of the message, as the server gives them
+  expect(at(broken, "references/planform").mark).toBe("fault");
+  expect(at(broken, "references").mark).toBe("fault");
   // a tree with no References is the same
   const none = mapped(tree, (n) => ({
     ...n,
@@ -170,13 +174,24 @@ test("a reference read in this session is good at once; one of an earlier sessio
     new Map<string, ReferenceData>([
       ["planform", { message: reference, arrays: null, current }],
     ]);
+  expect([group(tree).mark, group(tree).children[0].mark]).toEqual([
+    "busy",
+    "busy",
+  ]);
   const now = group(withReferenceGroups(tree, read(true)));
   expect([now.state, now.children[0].state]).toEqual(["good", "good"]);
+  // the marks of the recorded message: the reference is read, nothing waits
+  expect(reference.marks).toEqual({
+    "references/planform": null,
+    references: null,
+  });
+  expect([now.mark, now.children[0].mark]).toEqual([null, null]);
   const before = group(withReferenceGroups(tree, read(false)));
   expect([before.state, before.children[0].state]).toEqual([
     "waiting",
     "waiting",
   ]);
+  expect([before.mark, before.children[0].mark]).toEqual(["busy", "busy"]);
   expect(before.children[0].children).toHaveLength(1); // its groups are still listed
   // a stopped read is missing, as in the tree of the server
   const stopped: ReferenceMessage = {
@@ -191,6 +206,7 @@ test("a reference read in this session is good at once; one of an earlier sessio
       line: null,
       column: null,
     },
+    marks: { "references/planform": "unchecked", references: "unchecked" },
   };
   const gone = group(
     withReferenceGroups(
@@ -201,6 +217,10 @@ test("a reference read in this session is good at once; one of an earlier sessio
     ),
   );
   expect([gone.state, gone.children[0].state]).toEqual(["missing", "missing"]);
+  expect([gone.mark, gone.children[0].mark]).toEqual([
+    "unchecked",
+    "unchecked",
+  ]);
 });
 
 test("the ancestors of a node, the outermost first, two levels deeper than the groups", () => {
@@ -257,6 +277,22 @@ test("at the first tree both sections are open, each group with a fault, and Par
   const withFault = mapped(crafts[1].tree, (n) =>
     n.id === "values" ? { ...n, mark: "fault" as const } : n,
   );
+  // a fault of a whole file: the server marks each group but Mesh; each opens
+  const whole = mapped(mistake.craft.tree, (n) =>
+    n.icon === "group" && n.id !== "mesh"
+      ? { ...n, state: "error" as const, mark: "fault" as const }
+      : n,
+  );
+  expect([...openNodes(null, null, whole, false)].sort()).toEqual([
+    "joints",
+    "parts",
+    "references",
+    "s/craft",
+    "s/sources",
+    "servos",
+    "sources",
+    "values",
+  ]);
   const start = openNodes(null, null, withFault, true);
   expect(start.has("values")).toBe(true);
   expect(start.has("joints")).toBe(false);

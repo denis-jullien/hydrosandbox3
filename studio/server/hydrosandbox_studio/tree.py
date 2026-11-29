@@ -7,9 +7,11 @@ of the page: `icon` (`section`, `group`, or the kind of the row), `mark` (`check
 key path inside the thing or the group), `group` and `gate`. The page makes no key and has no
 copy of these tables.
 
-A group with no row is not in the tree, unless an error has that group. `Mesh` is always in
-the tree. The marks are made again from the rows of `checks` (`with_checks`) and from the
-states of the references (`with_references`), so that the jobs can change them.
+A group with no row is not in the tree, unless an error has that group. An error of no one
+group (a fault of a whole file) is in each group but Mesh, as step 1 put it in each text step.
+`Mesh` is always in the tree. The marks are made again from the rows of `checks`
+(`with_checks`) and from the states of the references (`with_references`), so that the jobs
+can change them.
 """
 
 from __future__ import annotations
@@ -60,9 +62,9 @@ def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateRepor
          failure: hs.HsError | None = None, names: Names | None = None,
          needs: hs.NeedsKept | None = None) -> list[dict[str, Any]]:
     """The two section nodes of the tree (`SECTIONS`). A group with an error has the state
-    `error`. `names` (None: those of `craft`) give the things; a node has the same id with a
-    craft and without one (the page keeps its open nodes). `needs`: the craft (None) waits
-    for a kept cut."""
+    `error`; an error of no one group is in each group but Mesh. `names` (None: those of
+    `craft`) give the things; a node has the same id with a craft and without one (the page
+    keeps its open nodes). `needs`: the craft (None) waits for a kept cut."""
     names = names_of(craft) if names is None else names
     rows = checks(craft, report, needs)
     things = _things(text, names)
@@ -74,7 +76,10 @@ def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateRepor
         rows_of = [_thing_node(f"{group}/{name}", name, kind, text, made)
                    for name, (kind, made) in things.items() if _group_of_kind(kind) == group]
         groups[group] = node(group, "", count=len(rows_of), children=rows_of)
-    failed = {group for group in error_groups(text, craft, failure) if group is not None}
+    found = error_groups(text, craft, failure)
+    failed = {group for group in found if group is not None}
+    if None in found:  # a fault of a whole file
+        failed.update(id for id, _ in GROUPS if id != "mesh")
     labels = dict(GROUPS)
     sections = []
     for section, label, ids in SECTIONS:
@@ -120,6 +125,13 @@ def with_references(nodes: list[dict[str, Any]],
                                     if state in states), "good")
     _mark(references, [])  # no row of `checks` is on a reference
     return out
+
+
+def reference_marks(nodes: list[dict[str, Any]], name: str) -> dict[str, str | None]:
+    """The marks of the `reference` message of the reference `name`: of its row and of the group
+    References, as the tree `nodes` (made by `with_references`) has them."""
+    return {id: None if each is None else each["mark"]
+            for id in (f"references/{name}", "references") for each in [find(nodes, id)]}
 
 
 def with_checks(nodes: list[dict[str, Any]],
@@ -371,9 +383,10 @@ def _mark(group: dict[str, Any], rows: Sequence[dict[str, Any]]) -> None:
       reference: the mark of its own state, None for `good`. A flap, a value, a source and a
       frame that is not a thing have no mark; a piece takes the worst mark of its rows.
     - A gate: the worst state of its rows.
-    - Mesh: `fault` for the state `error`; `busy` while the craft waits for a kept cut (a row
-      of `checks` on no thing waits); `unchecked` for the state `missing`; else the worst mark
-      of its gates. The cut is before `missing`: a craft that waits for its cut has no mesh.
+    - Mesh: the worst of `fault` for the state `error`, `unchecked` for the state `missing`,
+      the marks of its gates, and the mark of each row of `checks` on no thing (the row of a
+      load job: it waits for a kept cut, or the job failed or stopped). A fault must have a
+      mark in the tree.
     - Another group: `fault` for the state `error` (an error has that group, or a reference
       has an error), else the worst mark of its rows."""
     on: dict[str, list[str]] = {}
@@ -396,12 +409,11 @@ def _mark(group: dict[str, Any], rows: Sequence[dict[str, Any]]) -> None:
         return _worst([each["mark"], *below])
 
     worst = _worst(mark(child) for child in group["children"])
-    if group["state"] == "error":
+    if group["id"] == "mesh":
+        own = {"error": "fault", "missing": "unchecked"}.get(group["state"])
+        group["mark"] = _worst([own, worst, *(MARK_OF_STATE[row["state"]] for row in rows
+                                              if row["thing"] is None)])
+    elif group["state"] == "error":
         group["mark"] = "fault"
-    elif group["id"] == "mesh" and any(row["thing"] is None and row["state"] == "waiting"
-                                       for row in rows):
-        group["mark"] = "busy"
-    elif group["state"] == "missing" and group["id"] == "mesh":
-        group["mark"] = "unchecked"
     else:
         group["mark"] = worst

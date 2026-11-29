@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from hydrosandbox_studio.craft import WAITING_GATE, checks, names_of, places, things
+from hydrosandbox_studio.jobs import Outcome, final_craft
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import text_names
 from hydrosandbox_studio.scene import frames_of, part_message, scene_message
@@ -15,6 +16,7 @@ from hydrosandbox_studio.tree import (
     SECTIONS,
     error_groups,
     find,
+    reference_marks,
     tree,
     with_checks,
     with_references,
@@ -216,6 +218,11 @@ def test_a_reference_row_has_the_mark_of_its_state(cat):
         assert at(read, "references/planform")["mark"] == mark, state
         assert at(read, "references")["mark"] == mark, state
     assert at(nodes, "references/planform")["mark"] == "busy"  # a copy
+    # the marks of a `reference` message: the marks of the tree (ruling S10)
+    assert reference_marks(with_references(nodes, {"planform": ("error", None)}),
+                           "planform") == {"references/planform": "fault", "references": "fault"}
+    assert reference_marks(nodes, "planform") == {"references/planform": "busy",
+                                                  "references": "busy"}
     unbuilt = tree(cat.text, None, None, names=names_of(cat.craft))
     assert at(unbuilt, "references/planform")["mark"] == "unchecked"
     assert with_references(tree(cat.text, None, None), {}) == tree(cat.text, None, None)
@@ -231,9 +238,48 @@ def test_the_mark_of_mesh(cat, twin):
     waiting = with_checks(unbuilt, [row("step_cut", "waiting", None)])
     assert at(waiting, "mesh")["mark"] == "busy" and at(waiting, "mesh")["children"] == []
     assert at(with_checks(unbuilt, [row("step_cut", "error", None)]), "mesh")["mark"] == (
-        "unchecked")
+        "fault")
     failed = tree(twin.text, twin.craft, None, failure=hs.InvalidGeometry("a test fault"))
     assert (at(failed, "mesh")["state"], at(failed, "mesh")["mark"]) == ("error", "fault")
+
+
+def test_mesh_takes_the_rows_on_no_thing_as_the_jobs_end_them(cat):
+    # ruling S8: the row of a load job that failed or stopped has a mark in the tree
+    unbuilt = tree(cat.text, None, None, names=names_of(cat.craft))
+    rows = [row("step_cut", "waiting", None)]
+    craft = {"type": "craft", "tree": with_checks(unbuilt, rows), "checks": rows}
+    for state, mark in (("failed", "fault"), ("stopped", "unchecked"), ("done", "fault")):
+        out = final_craft(craft, [], [Outcome("load", "", state, "a test fault")])
+        assert at(out["tree"], "mesh")["mark"] == mark, state
+    # the worst of the state of Mesh, its gates and the rows on no thing
+    built = tree(cat.text, cat.craft, cat.report)
+    gates = [*checks(cat.craft, cat.report), row("step_cut", "missing", None)]
+    assert at(with_checks(built, gates), "mesh")["mark"] == "unchecked"
+
+
+def test_an_error_of_no_group_marks_each_group_but_mesh():
+    # ruling S9: a fault of a whole file is in each group, as step 1 put it in each text step
+    lines = CAT.read_text().splitlines(keepends=True)
+    lines[2] = "a: b: c\n"  # a YAML syntax error in the top file
+    texts = {CAT: "".join(lines)}
+    message = craft_message(1, hs.craft.read(CAT, texts), None, None, old=False,
+                            names=text_names(CAT, texts))
+    assert [error["group"] for error in message["errors"]] == [None]
+    groups = [group for section in message["tree"] for group in section["children"]]
+    assert [group["id"] for group in groups] == [id for id, _ in GROUPS]
+    assert all(group["mark"] == "fault" and group["state"] == "error" for group in groups
+               if group["id"] != "mesh")
+    assert (at(message["tree"], "mesh")["state"], at(message["tree"], "mesh")["mark"]) == (
+        "missing", "unchecked")
+    # a syntax error in a piece: the groups with rows also have the fault
+    aft = CAT.parent / "aft.yaml"
+    texts = {aft: aft.read_text().replace("servos:\n", "servos:\n a: b: c\n", 1)}
+    message = craft_message(1, hs.craft.read(CAT, texts), None, None, old=False,
+                            names=text_names(CAT, texts))
+    assert None in [error["group"] for error in message["errors"]]
+    assert at(message["tree"], "values")["children"]
+    assert all(group["mark"] == "fault" for section in message["tree"]
+               for group in section["children"] if group["id"] != "mesh")
 
 
 def test_the_rows_of_sources_and_values_select_a_place_in_their_group(minipoc):

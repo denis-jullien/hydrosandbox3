@@ -41,9 +41,9 @@ function faultAt(
 
 /**
  * The first error of the group `group` (an id of the tree) when the tree gives that group the
- * state `error`: the first error whose `group` is that id. Null for a group with no error. An
- * error of no one group (a fault of a whole file) is the error of no group: the text opens at
- * it when the craft does not build (`firstFault`).
+ * state `error`: the first error whose `group` is that id, else the first error of no one
+ * group (`group` null, a fault of a whole file: the server puts it in each group but Mesh).
+ * Null for a group with no error.
  */
 export function firstErrorOf(
   group: string,
@@ -53,7 +53,9 @@ export function firstErrorOf(
 ): Fault | null {
   const node = findNode(tree, group);
   if (node === null || node.state !== "error") return null;
-  const error = errors.find((e) => e.group === group);
+  const error =
+    errors.find((e) => e.group === group) ??
+    errors.find((e) => e.group === null);
   if (error === undefined) return null;
   return faultAt(error, error.file, error.line, error.column, files);
 }
