@@ -1616,6 +1616,8 @@ Run them with `pixi run`, for example `pixi run hs check boat`.
 `hs describe`, `hs check`, `hs mesh` and `hs project types` also take the top file of a craft in
 text files (a `.yaml` file); `hs build`, `hs stations` and `hs schema` are for those files. See
 `docs/write-a-craft.md`.
+`hs export rhino <top>.yaml` writes the built craft as a Rhino file in the axes and the unit of
+its first reference, so that it lies on the CAD model in Rhino (an output; nothing reads it).
 
 ## Importers
 

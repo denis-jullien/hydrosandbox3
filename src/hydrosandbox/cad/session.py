@@ -30,7 +30,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType, TracebackType
 from typing import Self
@@ -145,6 +145,13 @@ class AxesMap:
         """Points in body axes and metres to CAD axes and metres (the inverse of `to_body`)."""
         body = np.asarray(points_body_m, dtype=float)
         return body @ self.rotation + self._origin_m(unit)
+
+    def in_unit(self, unit_of_origin: str, unit: str) -> AxesMap:
+        """This map with its origin in `unit` (it is given in `unit_of_origin`): the same points
+        in metres map to the same points."""
+        self._origin_m(unit)  # the error of a wrong unit
+        x, y, z = (float(v) / UNITS[unit] for v in self._origin_m(unit_of_origin))
+        return replace(self, origin=(x, y, z))
 
     def _origin_m(self, unit: str) -> NDArray[np.float64]:
         if unit not in UNITS:

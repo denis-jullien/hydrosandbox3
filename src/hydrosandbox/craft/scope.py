@@ -36,7 +36,6 @@ from numpy.typing import NDArray
 
 from hydrosandbox.cad import AxesMap, LiftingBinding, PodBinding, SolidInfo
 from hydrosandbox.cad.binding import RULE_UPPER
-from hydrosandbox.cad.session import UNITS
 from hydrosandbox.craft.files import Description, KeyPath, Reader, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.geometry import Rows, point, sections_of_table, symmetric, upper_side
@@ -447,10 +446,8 @@ class FileScope:
         else:
             words = (raw["forward"], raw["starboard"], raw["down"])
             origin = self.vec3(raw["origin_m"], (*here, "origin_m"))
-        scale = UNITS[unit]
         with self.at(here):
-            return AxesMap(*words, (origin[0] / scale, origin[1] / scale, origin[2] / scale),
-                           declared_at=self.site(here))
+            return AxesMap(*words, origin, declared_at=self.site(here)).in_unit("m", unit)
 
     def _step_cut(self, source: str, name: str) -> StepCut:
         """The cut of all parts of the STEP source `source`, made one time

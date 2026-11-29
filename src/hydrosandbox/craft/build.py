@@ -73,7 +73,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.cad import Binding
+from hydrosandbox.cad import AxesMap, Binding
 from hydrosandbox.craft import output
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
 from hydrosandbox.craft.formula import FormulaError, Values
@@ -158,6 +158,9 @@ class Craft:
       distances complete (a craft made by `dataclasses.replace` keeps them with the tuple).
     - `references`: the references of the `references` key, in the order of the file
       (`hs.reference.ReferenceSpec`). The vessel does not depend on them.
+    - `axes`: the axes maps of the `axes` key of the top file, by name, in the order of the
+      file, with the origin in metres as the file gives it (`AxesMap.in_unit` gives it in the
+      unit of a file). The vessel does not depend on them.
     - `_points`: the named points of the lifting parts that `points` gives, made by the load.
     """
 
@@ -175,6 +178,8 @@ class Craft:
     overrides: tuple[Override, ...] = ()
     waiting: tuple[Waiting, ...] = ()
     references: tuple[ReferenceSpec, ...] = ()
+    axes: Mapping[str, AxesMap] = field(default_factory=lambda: MappingProxyType({}),
+                                        repr=False)
     _points: Mapping[str, NDArray[np.float64]] = field(
         default_factory=lambda: MappingProxyType({}), repr=False, compare=False)
 
@@ -239,7 +244,7 @@ def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store
                      MappingProxyType(dict(craft.description.origins)), text.pieces, text,
                      MappingProxyType(names), MappingProxyType(frame_names),
                      craft.description.overrides, waiting, build.references(),
-                     build.points(vessel))
+                     build.axes(), build.points(vessel))
     except HsError as error:
         error.text = text
         raise
@@ -429,6 +434,11 @@ class _Build:
             text = text[: text.rfind(".")]
         place = self.move(copy).point(file.point(written + text[len(part):]))
         return np.array(place if axis is None else place["xyz".index(axis)])
+
+    def axes(self) -> Mapping[str, AxesMap]:
+        """The axes maps of the top file (`Craft.axes`), origin in metres."""
+        return MappingProxyType({name: self.top.axes_map(name)
+                                 for name in named(self.top.data, "axes")})
 
     def points(self, vessel: Vessel[Any]) -> Mapping[str, NDArray[np.float64]]:
         """The points of `hs.craft.points`: each by the lookup of a formula of the top file

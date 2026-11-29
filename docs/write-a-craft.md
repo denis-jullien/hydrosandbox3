@@ -973,6 +973,41 @@ The MiniPOC measured against its STEP file shows the front foil 2.6 mm off at th
 percentile, with the note `turned 2 degrees nose up about the quarter chord
 (from.incidence_deg)`: the STEP file has the foil at 0 degrees.
 
+**See the built craft in Rhino.** `hs export rhino <top>` writes the built craft, at zero joint
+angles, as a Rhino file (`.3dm`). The file is in the axes and the unit of the first reference of
+the craft. So when you open the CAD model of that reference in Rhino and import this file, the
+built craft lies on the model. `--axes NAME` gives another axes map of the top file (`body`: body
+axes), and `--unit` another unit (`mm`, `m` or `inch`). With no reference, the file is in body
+axes and metres, and the output says so. The default file is `build/<name>/<name>.3dm`; `--out`
+gives another file.
+
+The file has a top layer `built`, with:
+
+- one layer for each foil, strut and pod, by its final name (`built::rudder_port`): the loft as
+  one mesh (`rudder_port loft`), the outline of each station as a closed curve
+  (`rudder_port station 1`, from the first row as built), the named points of the part as point
+  objects (`rudder_port.first.le`: the point that a formula with this name gives), and the hinge
+  line of each flap (`front_foil flap 1 hinge`);
+- one layer for each propeller: its centre, its axis (as long as its radius) and its disc;
+- the layer `built::frames`: the pivot of each frame as a point (`yaw_stbd pivot`), and for a
+  joint its axis as a line of 0.1 m from the pivot (`yaw_stbd axis`).
+
+The texts of the document (Rhino: Document User Text) give the identity of the vessel, the top
+file, the axes and the unit. The numbers that you read in Rhino are in the axes of the CAD; the
+craft files keep body axes. The file is an output: no command reads it back, and a change in
+Rhino does not change the craft. Change the craft files, then write the file again.
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs export rhino cat.yaml
+vessel cat (65632fcb2595aadb)
+file build/cat/cat.3dm
+axes: body x (forward) is file +x, body y (starboard) is file -y, body z (down) is file -z; the body origin is the file point (0, 0, 0) mm (the axes of the reference planform)
+unit: mm (the unit of the reference planform)
+layers 9, objects 201
+```
+
 ## 10. A variant
 
 A variant is a small top file that includes the base and changes some values. The POC has three

@@ -63,6 +63,15 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
   not set is at 0. A craft with no `mesh` key uses the display plan
   (`hs.export.display_plan`). A craft that fails a gate is shown all the same: the output names
   each failed gate, and the exit code is 0 (a pose is a picture; `hs check` is the gate).
+- `hs export rhino <top> [--out FILE] [--axes NAME] [--unit mm|m|inch]`: write the built craft
+  at zero joint angles as a Rhino file (`hs.export.rhino.write`), in the axes and the unit of a
+  CAD model, so that it lies on that model in Rhino. The default axes and unit are those of the
+  first reference of the craft; with no reference, body axes and metres. `--axes` names an axes
+  map of the top file (or `body`); `--unit` replaces the unit. The default file is
+  `build/<stem>/<stem>.3dm` (the command can make the folder and `build/.gitignore`). It prints
+  the file, the axes and the unit used, and the count of layers and objects; for a craft with
+  no `mesh` key (display plan) or a failed gate, the same lines as `hs pose`. The file is an
+  output: nothing reads it back as a craft.
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -75,8 +84,9 @@ document and nothing else; an error is `{"error": HsError.document()}`. Without 
 error goes to stderr as one line: the kind and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
-that cannot be read or written. Two exceptions: `hs pose` and `hs distance` give 0 when a gate
-fails (they name the gate; a pose is a picture and a distance is a measure, not a gate). A fault
+that cannot be read or written. Three exceptions: `hs pose`, `hs distance` and `hs export rhino`
+give 0 when a gate fails (they name the gate; a pose and a Rhino file are pictures and a
+distance is a measure, not a gate). A fault
 that is not one of these is a bug: it is not caught.
 """
 
@@ -92,7 +102,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
-from hydrosandbox.cad.session import AxesMap, open_step
+from hydrosandbox.cad.session import UNITS, AxesMap, open_step
 from hydrosandbox.craft.build import Craft, load
 from hydrosandbox.craft.build import points as craft_points
 from hydrosandbox.craft.keys import json_schema, piece_schema
@@ -119,6 +129,7 @@ from hydrosandbox.errors import (
     UnknownKeys,
     nearest,
 )
+from hydrosandbox.export import rhino as rhino_export
 from hydrosandbox.export.paraview import paraview
 from hydrosandbox.export.pictures import pictures
 from hydrosandbox.export.scene import (
@@ -137,6 +148,7 @@ from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import PLAN_FILE, REPORT_FILE, VESSEL_FILE, Project
 from hydrosandbox.project.typegen import typed_craft_module, typed_module
 from hydrosandbox.reference import Reference
+from hydrosandbox.rhino import open_file
 from hydrosandbox.store import Store
 
 REFERENCE_DT_S = 0.005
@@ -145,6 +157,8 @@ REFERENCE_SPEED_RANGE_MS = (4.0, 10.0)
 """The mesh plan settings of `hs new-reference`."""
 REFERENCE_SITE = "hs new-reference"
 """The declaration site of each record of a project that `hs new-reference` writes."""
+EXPORT_RHINO_SITE = "hs export rhino"
+"""The declaration site of the axes map and the file read of `hs export rhino`."""
 CAD_SOLIDS_SITE = "hs cad solids"
 """The declaration site of the axes map and the CAD session that `hs cad solids` makes: the
 command, not the line of the launcher script of one machine."""
@@ -339,6 +353,31 @@ def _parser() -> argparse.ArgumentParser:
              "of the servo of the flap (flap_stbd, flap_stbd.angle). A later --set of a servo "
              "replaces an earlier one")
     moved.set_defaults(run=_pose)
+
+    export = commands.add_parser("export", parents=[common],
+                                 help="write the built craft for another tool")
+    export_tools = export.add_subparsers(dest="tool", required=True, metavar="tool")
+    to_rhino = export_tools.add_parser(
+        "rhino", parents=[common], help="write the built craft as a Rhino file",
+        description="Write the built craft at zero joint angles as a Rhino file (.3dm) in the "
+                    "axes and the unit of a CAD model, so that it lies on that model in Rhino: "
+                    "a layer for each part (the loft, the station outlines, the named points, "
+                    "the flap hinges), for each propeller, and for the frames. The default axes "
+                    "and unit are those of the first reference of the craft; with no reference, "
+                    "body axes and metres. The file is an output: nothing reads it back. A craft "
+                    "that fails a gate is written all the same and the exit code is 0.")
+    to_rhino.add_argument("top", type=Path)
+    to_rhino.add_argument(
+        "--out", type=Path, default=None,
+        help="the file to write (default: build/<name of the top file>/<name>.3dm)")
+    to_rhino.add_argument(
+        "--axes", default=None, metavar="NAME",
+        help="the name of an axes map of the top file (its axes key), or body (default: the "
+             "axes of the first reference)")
+    to_rhino.add_argument(
+        "--unit", choices=tuple(UNITS), default=None,
+        help="the unit of the file (default: the unit of the first reference, else m)")
+    to_rhino.set_defaults(run=_export_rhino)
 
     schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")
     schema.add_argument("--piece", action="store_true", help="the schema of a piece")
@@ -737,14 +776,21 @@ def _deflection_text(file: Path, deflection_m: float | None,
 def _kept_folder(top: Path) -> Path:
     """`build/<stem>/kept/` of a top file. It writes `build/.gitignore` (as `hs build`), so that
     git does not see the kept files; the store makes the folder when it keeps a result."""
+    return _ignored_build_folder(top, KEPT_FOLDER) / KEPT_FOLDER
+
+
+def _ignored_build_folder(top: Path, *inside: str) -> Path:
+    """`build/<stem>/` of a top file. It makes `build/` and writes `build/.gitignore` (as `hs
+    build`), so that git does not see the files. A file in the place of the folder or of a
+    folder of `inside` is an error."""
     folder = build_folder(top)
-    for each in (folder.parent, folder, folder / KEPT_FOLDER):
+    for each in (folder.parent, folder, *(folder / name for name in inside)):
         if each.exists() and not each.is_dir():
             raise InvalidDefinition(f"{each} is not a folder: delete the file, then run the "
                                     "command again", data={"folder": str(each)})
     folder.parent.mkdir(parents=True, exist_ok=True)
     (folder.parent / IGNORE_FILE).write_text(IGNORE_TEXT)
-    return folder / KEPT_FOLDER
+    return folder
 
 
 def _reference_row(made: Reference, file: str, unit: str) -> dict[str, Any]:
@@ -848,6 +894,73 @@ def _pose(args: argparse.Namespace) -> int:
         print(f"flap {name} ({item['signal']} {math.degrees(item['angle_rad']):.3f} deg): the "
               f"middle of its trailing edge moved {_vec(item['trailing_edge_moved_m'])} m "
               "(body axes)")
+    return SUCCESS
+
+
+def _export_rhino(args: argparse.Namespace) -> int:
+    if not _is_top(args.top):
+        raise InvalidDefinition(f"{args.top}: hs export rhino takes a top file (a .yaml file)",
+                                data={"file": str(args.top)})
+    craft = load(args.top)
+    first = craft.references[0] if craft.references else None
+    unit = args.unit or (first.unit if first is not None else "m")
+    unit_from = ("--unit" if args.unit else f"the unit of the reference {first.name}"
+                 if first is not None else "the craft has no reference: --unit gives another")
+    axes: AxesMap | None = None
+    if args.axes is not None:
+        if args.axes in craft.axes:
+            axes = craft.axes[args.axes].in_unit("m", unit)
+        elif args.axes != "body":
+            known = ["body", *craft.axes]
+            near = nearest(args.axes, known)
+            hint = f"; did you mean {near}?" if near is not None else ""
+            raise UnknownKeys(
+                f"--axes {args.axes}: the axes key of {args.top} has no axes map {args.axes} "
+                f"(give one of {', '.join(known)}){hint}",
+                data={"field": "--axes", "file": str(args.top), "unknown": [args.axes],
+                      "nearest": near, "known": known})
+        axes_from = "--axes body" if args.axes == "body" else f"the axes map {args.axes}, --axes"
+    elif first is not None:
+        axes = first.axes if unit == first.unit else first.axes.in_unit(first.unit, unit)
+        axes_from = f"the axes of the reference {first.name}"
+    else:
+        axes_from = "the craft has no reference: --axes names an axes map"
+    vessel = craft.vessel
+    display = craft.plan is None
+    plan = display_plan(vessel) if display else craft.plan
+    assert plan is not None
+    # The mesh of `hs.mesh`; its report says which gate fails. The file is written all the same.
+    made = mesh_unchecked(vessel, plan, import_report=craft.import_report)
+    if args.out is None:
+        file = _ignored_build_folder(args.top) / f"{args.top.stem}.3dm"
+        file.parent.mkdir(exist_ok=True)
+    else:
+        file = args.out
+        file.parent.mkdir(parents=True, exist_ok=True)
+    rhino_export.write(vessel, made, file, axes=axes, unit=unit, points=craft_points(craft),
+                       text={"top_file": args.top.name})
+    opened = open_file(file, EXPORT_RHINO_SITE)
+    layers, objects = len(opened.layers), sum(1 for _ in opened.objects())
+    failed = [f"{result.name} on {result.part}" for result in made.report.failed()]
+    words = rhino_export.axes_text(axes, unit)
+    if args.json:
+        _emit({"vessel": {"name": vessel.name, "id": vessel.id},
+               "plan": {"display": display, "dt_s": plan.dt_s,
+                        "reference_speed_ms": plan.reference_speed_ms,
+                        "speed_range_ms": list(plan.speed_range_ms)},
+               "gates": {"passed": not failed, "failed": failed},
+               "file": str(file), "axes": words, "unit": unit, "layers": layers,
+               "objects": objects})
+        return SUCCESS
+    print(f"vessel {vessel.name} ({vessel.id})")
+    if display:
+        print(f"plan: {DISPLAY_PLAN_NOTE}")
+    for each in failed:
+        print(f"gate failed: {each}")
+    print(f"file {file}")
+    print(f"axes: {words} ({axes_from})")
+    print(f"unit: {unit} ({unit_from})")
+    print(f"layers {layers}, objects {objects}")
     return SUCCESS
 
 

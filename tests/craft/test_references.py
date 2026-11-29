@@ -283,3 +283,7 @@ def test_the_references_of_the_minipoc():
     # Each foil, strut and pod of the vessel is in the match.
     shaped = {p.name for p in craft.vessel.parts if isinstance(p, hs.Foil | hs.Strut | hs.Pod)}
     assert set(surfaces.match) == shaped
+    # The axes maps of the top file, by name, with the origin in metres as the file gives it.
+    assert dict(craft.axes) == {"minipoc_cad": AxesMap("+x", "-y", "-z", (0.85, 0.0, 0.0)),
+                                "gomboc_root": AxesMap("+x", "-y", "-z", (0.85, 0.0, 0.135))}
+    assert craft.axes["minipoc_cad"].in_unit("m", "mm") == surfaces.axes

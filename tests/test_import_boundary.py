@@ -194,7 +194,7 @@ LAYERS = {
     "cad": 3,                           # the CAD session and binding; may import definition and mesh
     "solver": 3,                        # the flow solver; may import definition and mesh, not case
     "sim": 4,                           # joins case and solver
-    "export": 5, "project": 5,          # one layer, and none of them imports another
+    "export": 5, "project": 5,          # one layer, and none of them imports another; export may import rhino (export.rhino)
     "importers": 5,                     # reads source files; may import definition, mesh and cad
     "reference": 5,                     # reads a reference file; may import definition, mesh, cad and rhino
     "validation": 5,

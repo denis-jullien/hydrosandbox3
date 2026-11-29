@@ -4,9 +4,11 @@ import os
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox import rhino
 from hydrosandbox.cli import main
 from hydrosandbox.craft.keys import json_schema, piece_schema
 from hydrosandbox.craft.sources import first_rows
@@ -1037,3 +1039,118 @@ def test_pose_help_says_that_a_failed_gate_gives_0(capsys):
     out = " ".join(capsys.readouterr().out.split())
     assert "exit code is 0" in out and "hs check` is the gate" in out
     assert "flap_stbd.angle" in out
+
+
+# hs export rhino: the built craft as a Rhino file (design 7.9)
+
+PLANFORM_AXES = ("body x (forward) is file +x, body y (starboard) is file -y, body z (down) is "
+                 "file -z; the body origin is the file point (0, 0, 0) mm")
+BODY_AXES = "body axes: x forward, y starboard, z down; the origin is the body origin"
+
+
+def _points(item):
+    found = item.points()
+    assert found is not None, item.name
+    return found
+
+
+def _rhino_file(path):
+    opened = rhino.open_file(path, "test")
+    return opened, list(opened.objects())
+
+
+def test_export_rhino_writes_the_built_craft_in_the_axes_of_the_first_reference(tmp_path, capsys):
+    top = _cat(tmp_path)
+    folder = top.parent
+    craft = hs.craft.load(top)
+    code, out, err = run_all(capsys, "export", "rhino", str(top))
+    file = folder / "build" / "cat" / "cat.3dm"
+    assert code == 0 and err == ""
+    opened, objects = _rhino_file(file)
+    assert (folder / "build" / ".gitignore").read_text() == "*\n"
+    assert out.splitlines() == [
+        f"vessel cat ({craft.vessel.id})",
+        f"file {file}",
+        f"axes: {PLANFORM_AXES} (the axes of the reference planform)",
+        "unit: mm (the unit of the reference planform)",
+        f"layers {len(opened.layers)}, objects {len(objects)}",
+    ]
+    assert opened.unit == "mm" and len(opened.layers) == 1 + 7 + 1   # built, 7 parts, frames
+    assert opened.texts["top_file"] == "cat.yaml" and opened.texts["vessel_id"] == craft.vessel.id
+    le = _points(next(item for item in objects if item.name == "front_foil.first.le"))[0]
+    np.testing.assert_allclose(le, [20.0, 0.0, -400.0], atol=1e-9)    # x_foil_m, z_foil_m in mm
+    code, out, _ = run_all(capsys, "--json", "export", "rhino", str(top))
+    document = json.loads(out)
+    assert code == 0 and document["file"] == str(file)
+    assert document["unit"] == "mm" and document["axes"] == PLANFORM_AXES
+    assert (document["layers"], document["objects"]) == (len(opened.layers), len(objects))
+    assert document["gates"] == {"passed": True, "failed": []}
+    assert document["vessel"] == {"name": "cat", "id": craft.vessel.id}
+
+
+def test_export_rhino_out_axes_and_unit(tmp_path, capsys):
+    top = _cat(tmp_path)
+    out_file = tmp_path / "new" / "cat_in_m.3dm"
+    code, out, err = run_all(capsys, "export", "rhino", str(top), "--out", str(out_file),
+                             "--axes", "planform_cad", "--unit", "m")
+    assert code == 0 and err == ""
+    assert f"file {out_file}" in out.splitlines()
+    assert ("axes: body x (forward) is file +x, body y (starboard) is file -y, body z (down) is "
+            "file -z; the body origin is the file point (0, 0, 0) m (the axes map planform_cad, "
+            "--axes)") in out.splitlines()
+    assert "unit: m (--unit)" in out.splitlines()
+    opened, objects = _rhino_file(out_file)
+    assert opened.unit == "m"
+    le = _points(next(item for item in objects if item.name == "front_foil.first.le"))[0]
+    np.testing.assert_allclose(le, [0.02, 0.0, -0.4], atol=1e-12)
+    assert not (top.parent / "build").exists()
+    code, out, err = run_all(capsys, "export", "rhino", str(top), "--axes", "planfrom_cad")
+    assert code == 2 and out == ""
+    assert err.startswith("UnknownKeys: --axes planfrom_cad: ") and "did you mean planform_cad?" in err
+    code, out, _ = run_all(capsys, "--json", "export", "rhino", str(top), "--axes", "planfrom_cad")
+    data = json.loads(out)["error"]["data"]
+    assert code == 2 and (data["field"], data["nearest"], data["file"]) == (
+        "--axes", "planform_cad", str(top))
+    code, _, err = run_all(capsys, "export", "rhino", str(top), "--unit", "cm")
+    assert code == 2 and "invalid choice: 'cm'" in err
+    code, _, err = run_all(capsys, "export", "rhino", str(top.parent))
+    assert code == 2 and "takes a top file" in err
+    code, _, err = run_all(capsys, "export")
+    assert code == 2 and "tool" in err
+
+
+def test_export_rhino_of_a_craft_with_no_reference_is_in_body_axes_and_metres(tmp_path, capsys):
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, out, err = run_all(capsys, "export", "rhino", str(top))
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    assert lines[1] == ("plan: display plan: the file has no mesh key (step 5 ms, reference "
+                        "speed 6 m/s, range 4 to 10 m/s)")
+    assert f"axes: {BODY_AXES} (the craft has no reference: --axes names an axes map)" in lines
+    assert "unit: m (the craft has no reference: --unit gives another)" in lines
+    opened, objects = _rhino_file(top.parent / "build" / "twin" / "twin.3dm")
+    assert opened.unit == "m" and opened.texts["axes"] == BODY_AXES
+    craft = hs.craft.load(top)
+    le = _points(next(item for item in objects if item.name == "rudder_port.first.le"))[0]
+    np.testing.assert_array_equal(le, hs.craft.points(craft)["rudder_port.first.le"])
+    code, out, _ = run_all(capsys, "export", "rhino", str(top), "--unit", "mm")
+    assert code == 0 and "unit: mm (--unit)" in out.splitlines()
+    opened, objects = _rhino_file(top.parent / "build" / "twin" / "twin.3dm")
+    assert opened.unit == "mm"
+    le = _points(next(item for item in objects if item.name == "rudder_port.first.le"))[0]
+    np.testing.assert_allclose(le, hs.craft.points(craft)["rudder_port.first.le"] * 1000.0,
+                               rtol=1e-15)
+
+
+def test_export_rhino_of_a_craft_that_fails_a_gate_names_the_gate(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    top.write_text(top.read_text().replace("dt_s: 0.005", "dt_s: 0.02"))
+    craft = hs.craft.load(top)
+    assert craft.plan is not None
+    failed = [f"{r.name} on {r.part}" for r in
+              hs.mesh_unchecked(craft.vessel, craft.plan).report.failed()]
+    assert failed
+    code, out, err = run_all(capsys, "export", "rhino", str(top))
+    assert code == 0 and err == ""
+    assert out.splitlines()[1:1 + len(failed)] == [f"gate failed: {item}" for item in failed]
+    assert (top.parent / "build" / "reference" / "reference.3dm").is_file()

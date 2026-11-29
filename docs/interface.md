@@ -284,6 +284,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
   - `property rotation: NDArray[np.float64]`
   - `def to_body(self, points_cad_m: ArrayLike, *, unit: str) -> NDArray[np.float64]`
   - `def to_cad(self, points_body_m: ArrayLike, *, unit: str) -> NDArray[np.float64]`
+  - `def in_unit(self, unit_of_origin: str, unit: str) -> AxesMap`
 - `class Binding(source: SourceFile, unit: str, axes: AxesMap, parts: tuple[LiftingBinding | PodBinding, ...], declared_at: str = <factory>)`
 - `class BoundParts(parts: Mapping[str, Foil | Strut | Pod], cuts: Mapping[str, tuple[SectionCut, ...]])`
 - `class CadSession(source: SourceFile, unit: str, axes: AxesMap, model: kernel.Model, site: str)`
@@ -309,7 +310,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), references: tuple[ReferenceSpec, ...] = (), _points: Mapping[str, NDArray[np.float64]] = <factory>)`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), references: tuple[ReferenceSpec, ...] = (), axes: Mapping[str, AxesMap] = <factory>, _points: Mapping[str, NDArray[np.float64]] = <factory>)`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`
@@ -352,6 +353,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
 - `def pose(scene: Scene, angles: Mapping[str, float]) -> Poses`
 - `def result(result: Result, folder: str | Path) -> list[Path]`
+- `rhino`: module, `hydrosandbox.export.rhino`
 - `def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> Scene`
 
 ## `hydrosandbox.importers.gomboc`

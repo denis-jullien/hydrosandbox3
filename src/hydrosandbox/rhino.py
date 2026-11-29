@@ -13,6 +13,7 @@ Read: `open_file(path, site)` gives a `RhinoFile`.
   name in lower case, such as `centimeters`; an empty text when the file gives no unit).
 - `RhinoFile.layers`: the full path of each layer, in the order of the layer table;
   `RhinoFile.layers_visible`: for each layer, true when it and each parent layer are visible.
+- `RhinoFile.texts`: the texts of the document (Rhino: document user text), by key.
 - `RhinoFile.objects()` gives the objects of the model in the order of the file. An object of a
   block definition is not given alone. A block instance gives the objects of its definition,
   with the transform of the instance (and of each instance that holds it) applied to their
@@ -29,9 +30,12 @@ Read: `open_file(path, site)` gives a `RhinoFile`.
   `Curve`, `SubD`, `Annotation`, ...).
 - Faces: `RhinoObject.faces()` gives the faces of a `Brep`, of a `Surface` (one face), and of
   an `Extrusion` (the faces of the Brep that rhino3dm makes from it). A `Mesh` and an
-  `Extrusion` have one stored mesh for the whole object (`RhinoObject.stored_mesh`); a face of
-  a Brep has its own (`RhinoFace.stored_mesh`). Rhino stores the meshes in the file when it
-  saves it; a file saved with the option that leaves them out has none.
+  `Extrusion` have one stored mesh for the whole object (`RhinoObject.stored_mesh`; its count
+  of quads and triangles as stored: `RhinoObject.stored_face_counts`); a face of a Brep has its
+  own (`RhinoFace.stored_mesh`). Rhino stores the meshes in the file when it saves it; a file
+  saved with the option that leaves them out has none.
+- Points: `RhinoObject.points()` gives the place of a point object, and the points of a
+  polyline or a line (a closed polyline gives its first point again at its end).
 - A stored mesh as arrays: one call `ToPoint3dArray` for the points, then `np.fromiter` over
   their coordinates; the faces one at a time (`Faces[i]`, four indices, the last two equal for
   a triangle). rhino3dm 8.35 has no array access that is faster (measured 2026-11-29 on a mesh
@@ -62,7 +66,8 @@ Read: `open_file(path, site)` gives a `RhinoFile`.
   divided by the largest scale of the transform.
 
 Write: `new_file(unit)` gives a `RhinoWriter` with layers, meshes, polylines, points, lines
-and texts of the document; `write(path)` writes a file of version `FILE_VERSION`.
+and texts of the document; `write(path)` writes a file of version `FILE_VERSION`. The points of
+a mesh are written in double precision (`AddPoint3d`; `Add` keeps float32).
 
 Limits of rhino3dm 8.35 (measured 2026-11-29): no mesher, no closest point, no intersection,
 no 2-D trim curve. `SetMesh` of a face or an extrusion takes the mesh that it is given and
@@ -174,6 +179,9 @@ class RhinoFile:
         unit = model.Settings.ModelUnitSystem
         name = str(unit.name)
         self.unit: str = UNIT_NAMES.get(name, "" if name in ("None", "Unset") else name.lower())
+        strings = model.Strings
+        self.texts: MappingProxyType[str, str] = MappingProxyType(
+            {str(key): str(value) for key, value in (strings[k] for k in range(len(strings)))})
 
     def objects(self) -> Iterator[RhinoObject]:
         """The objects of the model (module docstring), in the order of the file."""
@@ -297,6 +305,28 @@ class RhinoObject:
         None when the object has none."""
         mesh = self._mesh()
         return None if mesh is None else _arrays(mesh, self._matrix)
+
+    def stored_face_counts(self) -> tuple[int, int] | None:
+        """(quads, triangles) of the stored mesh of a Mesh or an Extrusion, as stored (a quad
+        is one face); None when the object has none."""
+        mesh = self._mesh()
+        if mesh is None:
+            return None
+        quads = int(mesh.Faces.QuadCount)
+        return quads, len(mesh.Faces) - quads
+
+    def points(self) -> NDArray[np.float64] | None:
+        """The place (1, 3) of a point object, or the points (n, 3) of a polyline or a line (a
+        closed polyline gives its first point again at its end); None for another object."""
+        geometry = self._geometry
+        if self.kind == "Point":
+            location = geometry.Location
+            corners = [(location.X, location.Y, location.Z)]
+        elif self.kind == "Curve" and (line := geometry.TryGetPolyline()) is not None:
+            corners = [(point.X, point.Y, point.Z) for point in line]
+        else:
+            return None
+        return _moved(np.array(corners, dtype=np.float64).reshape(-1, 3), self._matrix)
 
     def box(self) -> tuple[NDArray[np.float64], NDArray[np.float64]] | None:
         """The lower and upper corner of a box that holds the object: the box that rhino3dm
@@ -593,21 +623,19 @@ class RhinoWriter:
         return attributes
 
     def add_mesh(self, points: ArrayLike, triangles: ArrayLike, *, name: str,
-                 layer: Sequence[str]) -> None:
-        """A mesh of `points` (n, 3) and `triangles` (m, 3): integer indices of `points`."""
+                 layer: Sequence[str], quads: ArrayLike | None = None) -> None:
+        """A mesh of `points` (n, 3), `triangles` (m, 3) and `quads` (q, 4): integer indices
+        of `points`. A quad is one face of the mesh; the quads come first."""
         attributes = self._attributes(name, layer)
         corners = _rows(points, "points")
-        faces = np.asarray(triangles)
-        if (faces.ndim != 2 or faces.shape[1] != 3 or not (
-                faces.size == 0 or np.issubdtype(faces.dtype, np.integer))
-                or (faces.size and (faces.min() < 0 or faces.max() >= len(corners)))):
-            raise InvalidDefinition(f"Rhino file: the argument triangles of the mesh {name!r} "
-                                    f"must be (m, 3) integer indices of its {len(corners)} "
-                                    f"points; got {faces.dtype} {list(faces.shape)}",
-                                    data={"argument": "triangles", "name": name})
+        faces = _faces(triangles, 3, "triangles", name, len(corners))
+        fours = _faces(np.empty((0, 4), dtype=np.int64) if quads is None else quads, 4, "quads",
+                       name, len(corners))
         mesh = self._library.Mesh()
         for x, y, z in corners.tolist():
-            mesh.Vertices.Add(x, y, z)
+            mesh.Vertices.AddPoint3d(x, y, z)
+        for a, b, c, d in fours.tolist():
+            mesh.Faces.AddFace(a, b, c, d)
         for a, b, c in faces.tolist():
             mesh.Faces.AddFace(a, b, c)
         mesh.Normals.ComputeNormals()
@@ -671,6 +699,21 @@ def _rows(values: ArrayLike | Sequence[ArrayLike], argument: str) -> NDArray[np.
         raise InvalidDefinition(f"Rhino file: the argument {argument} must be finite numbers, "
                                 "3 for each point", data={"argument": argument})
     return rows
+
+
+def _faces(values: ArrayLike, width: int, argument: str, name: str,
+           count: int) -> NDArray[np.int64]:
+    """`values` as (m, `width`) integer indices of `count` points, or `InvalidDefinition`
+    that names the argument."""
+    faces = np.asarray(values)
+    if (faces.ndim != 2 or faces.shape[1] != width or not (
+            faces.size == 0 or np.issubdtype(faces.dtype, np.integer))
+            or (faces.size and (faces.min() < 0 or faces.max() >= count))):
+        raise InvalidDefinition(f"Rhino file: the argument {argument} of the mesh {name!r} must "
+                                f"be (m, {width}) integer indices of its {count} points; got "
+                                f"{faces.dtype} {list(faces.shape)}",
+                                data={"argument": argument, "name": name})
+    return faces.astype(np.int64)
 
 
 def _text(value: object, argument: str, *, empty: bool = False) -> str:
