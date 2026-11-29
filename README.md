@@ -1622,8 +1622,28 @@ Run them with `pixi run`, for example `pixi run hs check boat`.
 
 `hs describe`, `hs check`, `hs mesh` and `hs project types` also take the top file of a craft in
 text files (a `.yaml` file); `hs build`, `hs stations`, `hs schema`, `hs references`,
-`hs distance`, `hs pose` and `hs export rhino` are for those files (section "A craft in text
-files"). See `docs/write-a-craft.md`.
+`hs distance`, `hs pose`, `hs export rhino` and `hs studio` are for those files (section "A
+craft in text files"). See `docs/write-a-craft.md`.
+
+## The studio
+
+`hs studio <top.yaml>` shows a craft in text files in a page of your browser: the built parts,
+the lattice, the frames and the CAD references, with a tree of the craft and the text of its
+files (you cannot edit them in the page yet). It is a server on your machine (`studio/server/`, the package
+`hydrosandbox_studio`) and a page (`studio/web/`: SvelteKit, three.js, CodeMirror). Both are in
+the pixi environment `studio`, not in the `hydrosandbox` package. The server answers on
+`127.0.0.1` only, for one craft.
+
+```bash
+pixi install -e studio
+pixi run -e studio build-page    # build the page one time (Node.js is in the environment)
+pixi run -e studio hs studio vessels/minipoc/minipoc.yaml
+pixi run -e studio test-studio   # the tests of the server
+pixi run -e studio test-page     # the unit tests of the page
+pixi run -e studio e2e-page      # build the page, then its tests in the Chrome of the machine
+```
+
+Section 14 of `docs/write-a-craft.md` tells what the page shows and how to use it.
 
 ## Importers
 
@@ -1722,6 +1742,7 @@ The ParaView files use display axes, z up. `index.json` names this frame.
 ## Documents
 
 - Design: `docs/superpowers/specs/2026-11-19-simulator-design.md`.
+- Design of the studio: `docs/superpowers/specs/2026-11-28-studio-workbench-design.md`.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.
 - Write a craft in text files: `docs/write-a-craft.md`. Its key reference is made again with

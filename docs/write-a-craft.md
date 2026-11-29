@@ -5,7 +5,8 @@ the vessel of the simulator (`hs.Vessel`), or it gives each error with its file 
 `hs build` writes the vessel, and `hs mesh` writes the mesh for ParaView. To check the built
 craft against a CAD model of it, `hs references` lists the reference files, `hs distance`
 measures the parts against them, `hs pose` moves the joints, and `hs export rhino` writes the
-built craft as a Rhino file (sections 11 to 13).
+built craft as a Rhino file (sections 11 to 13). `hs studio` shows the built craft in a page of
+your browser (section 14).
 
 This guide shows how, with real files of the repository. A test (`tests/test_guide.py`) keeps
 each example true:
@@ -35,10 +36,11 @@ Contents:
 11. [A reference to measure against](#11-a-reference-to-measure-against)
 12. [Move the joints](#12-move-the-joints)
 13. [See the built craft in Rhino](#13-see-the-built-craft-in-rhino)
-14. [The editor](#14-the-editor)
-15. [Read an error](#15-read-an-error)
-16. [Reference: all keys and columns](#16-reference-all-keys-and-columns)
-17. [Limits](#17-limits)
+14. [See the craft in the studio](#14-see-the-craft-in-the-studio)
+15. [The editor](#15-the-editor)
+16. [Read an error](#16-read-an-error)
+17. [Reference: all keys and columns](#17-reference-all-keys-and-columns)
+18. [Limits](#18-limits)
 
 ## 1. The smallest craft
 
@@ -175,7 +177,7 @@ You write the formula one time. Each place that uses `y_rudder_m` gets the same 
 - A formula can read one coordinate of a point of a part: `rudder_stbd.last.le.z` (section 5
   gives the points). A value of a piece cannot read a point. A value that reads a point (also
   through other values) is in body axes: the top file can use it, a piece cannot (section 6).
-- The loader does not check the units: `beam_m + mass_kg` is not an error (section 17).
+- The loader does not check the units: `beam_m + mass_kg` is not an error (section 18).
 
 A table cell with a formula: the front foil is at `x_foil_m` and `z_foil_m`, and it has a
 station where each front strut meets it, at `y_foil_m`.
@@ -211,7 +213,7 @@ the part is `c x m`: `c` is the chord direction (from the leading edge to the tr
 The key `upper` (`up`, `down`, `port` or `starboard`) says the side that you want. The default of
 a foil is `up`. A strut has no default: with no `upper`, it takes the side that its rows give.
 When the rows give another side, the loader refuses the
-part and tells you to reverse the rows (section 15). The loader never changes the order of the
+part and tells you to reverse the rows (section 16). The loader never changes the order of the
 rows.
 
 **The twist.** A positive twist turns the trailing edge toward the lower side. On a foil with its
@@ -671,7 +673,7 @@ distance to the source (uncovered: source points outside the end sections, not j
 ```
 
 Two limits: an element with a twist law in the `.foil` file is refused, and the rows of a part
-take one section of the source (section 17).
+take one section of the source (section 18).
 
 ## 8. A part from a STEP file
 
@@ -1220,7 +1222,86 @@ unit: mm (reference planform)
 layers 9, objects 201
 ```
 
-## 14. The editor
+## 14. See the craft in the studio
+
+The studio shows the built craft in a page of your browser: the lofts, the lattice, the frames
+and the references, with a tree of the craft and the text of its files. It is a server on your
+machine and a page. It reads the files. It does not change them.
+
+Install the studio and build its page one time (the page needs Node.js, which the environment
+`studio` has):
+
+```bash
+pixi install -e studio
+pixi run -e studio build-page
+```
+
+Then give the top file:
+
+```bash
+pixi run -e studio hs studio tests/craft/data/guide/cat.yaml
+```
+
+The command prints the address of the page (`hs studio: http://127.0.0.1:<port>`) and opens it
+in the browser. Ctrl-C stops the server. `--port N` gives the port (default: a free port).
+`--no-open` does not open the browser. `--kept FOLDER` gives the folder of the kept results
+(default `build/<name>/kept/` beside the top file, as for `hs references` and `hs distance`).
+
+What the page shows:
+
+- **The view** fills the window, with z up. Each part has its colour. A reference is a grey
+  ghost, so that the parts show through it. The axes marker gives the body axes in words
+  (`x forward`, `y starboard`, `z down`).
+- **The tree** (at the left) has the steps of the work in order: Sources, References, Values,
+  Parts, Frames, Mesh, Checks. Each step has its state as a sign and a word (`✓ good`,
+  `✗ error`, `○ waiting`) and a count. Under Parts, a placed piece has its copies. Under
+  References, each file has its groups. The filter box keeps the nodes whose name has the
+  words that you type.
+- **The panel of the selected thing** gives where it comes from (its file and line), its keys
+  with their values (a default has the mark `default`), and the buttons Show text, Isolate and
+  Fit. A copy of a mirrored piece says so: `port copy of the piece 'aft' (aft.yaml)`.
+- **The layers** (under the tree): Loft, Lattice, Section outlines, Frames and axes, Hinge lines
+  of flaps, for all parts or for the selected part; each reference and each of its groups.
+- **The text** (at the right): each file of the craft in a tab. You can read it and copy from
+  it. You cannot change it here.
+- **The jobs** (at the foot): a slow step (the read of a reference, a measure against a source)
+  is a job with its state and a Stop button. The parts come first; the references come when
+  their jobs end. A second start reads the kept results and has no job.
+- **The band** (at the top) tells what you must know: no link to the server, or a picture that
+  is not current.
+
+How to use it:
+
+- Click a node of the tree, a part in the view, or a line of the text. The three show the same
+  selection: the outline in the view, the node in the tree, the key in the text.
+- A click on a reference gives the name of its group and the point in body axes.
+- Drag to turn the view, drag with the right button to move it, and turn the wheel to zoom.
+  The bar at the top gives Fit, Top, Side, Front, Back, 3/4, and Perspective or Orthographic.
+- F8 (or Show text) opens the text at the line of the selected thing. F9 hides all panels and
+  shows the view alone; F9 again shows them.
+
+What it does not do yet:
+
+- You cannot edit the text in the page. Edit the files in your editor, then load the page
+  again.
+- No colours of the distance to a reference: use `hs distance`.
+- No sliders for the joints: use `hs pose`.
+- No saved scenes: a new load of the page starts with the three-quarter view.
+
+Limits:
+
+- One server shows one craft. Start one more server, on another port, for another craft.
+- The server answers only on `127.0.0.1`: only your machine can open the page.
+- A reference over the triangle budget is refused with its counts, not thinned (section 18).
+- The page draws with WebGPU when the browser has it, else with WebGL2. The page parameter
+  `?gl=webgl2` forces WebGL2. The foot of the page gives the one in use.
+- A port can be taken by another program (on one machine, 8765 is). With no `--port`, the
+  server takes a free port.
+- To work on the page itself: its dev server (`npm --prefix studio/web run dev`, port 5173)
+  sends the websocket to port 8790. Start the studio server with `--port 8790 --no-open` and the
+  variable `HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173`.
+
+## 15. The editor
 
 An editor with a YAML extension (for example the YAML extension of Red Hat for VS Code) can
 complete and check the keys while you type. Write the schema one time:
@@ -1243,7 +1324,7 @@ relative to the YAML file. The schema knows the keys, their forms, their limits 
 each kind of part. It has no required key, because one file can be partial (a variant). `hs check`
 checks the whole craft.
 
-## 15. Read an error
+## 16. Read an error
 
 An error gives the file, the line, the path of the key, what is wrong and what to write. The
 loader gives all errors of the text in one pass. An error of the geometry comes alone.
@@ -1309,7 +1390,7 @@ key `upper`.
 
 An error in a table cell names the table, its row and its column.
 
-## 16. Reference: all keys and columns
+## 17. Reference: all keys and columns
 
 <!-- key reference: made by scripts/craft_keys.py, do not edit by hand -->
 
@@ -1423,7 +1504,7 @@ Names. A name of a thing cannot be a key of its own entry: a part cannot be name
 `joint`. `body` is the frame and the axes of the body. A value cannot have the name of a part, a
 frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`...).
 
-## 17. Limits
+## 18. Limits
 
 - **No check of units.** A formula can add metres and kilograms. A value with a wrong unit gives
   a wrong craft with no message. The unit at the end of each name is the only guard.
@@ -1432,7 +1513,7 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
 - **Indentation carries meaning.** The check of keys finds a slip that makes a wrong key. It does
   not find a key that lands in another map where it is valid.
 - **Names that are refused:** a name with a capital letter; a name of a function or a constant of
-  formulas; a thing with the name of a key of its own entry (section 16); a value with the name of
+  formulas; a thing with the name of a key of its own entry (section 17); a value with the name of
   a part, a frame, a servo, a shaft or a source; `body` as a frame or an axes map.
 - **A Gomboc element with a twist law** in the `.foil` file is refused. Today each `.foil` file of
   the POC and of the MiniPOC has twist laws that are 0.
