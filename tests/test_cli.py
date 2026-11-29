@@ -1274,3 +1274,8 @@ def test_export_rhino_axes_takes_the_unit_of_the_reference_that_uses_the_map(tmp
     code, out, _ = run_all(capsys, "export", "rhino", str(top), "--axes", "body")
     assert ("axes: body axes: x forward, y starboard, z down (--axes body)" in out.splitlines()
             and "unit: m (no reference uses the axes map body)" in out.splitlines())
+
+
+def test_hs_studio_names_the_environment_when_the_server_is_not_installed(capsys):
+    assert main(["studio", "tests/craft/data/guide/cat.yaml", "--no-open"]) == 2
+    assert "pixi run -e studio hs studio" in capsys.readouterr().err

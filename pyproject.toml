@@ -32,7 +32,7 @@ markers = [
 ]
 
 [tool.basedpyright]
-exclude = ["references", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules"]
+exclude = ["references", "studio", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules"]
 typeCheckingMode = "standard"
 strict = ["examples", "tests/typing"]
 extraPaths = ["src", "tests"]

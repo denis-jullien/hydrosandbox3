@@ -81,6 +81,7 @@ OUTSIDE_ALLOWED = {
     "tests": {"warp"},
     "scripts": {"warp", "pterasoftware", "aerosandbox"},
     "vessels": set(),
+    "studio/server": set(),  # the studio server (environment `studio`)
 }
 
 
@@ -279,3 +280,15 @@ def test_importers_is_an_attribute_of_hs_and_ocp_is_not_imported():
             "assert 'importers' in hs.__all__\n"
             "assert 'OCP' not in sys.modules, 'OCP imported'\n")
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_the_core_names_the_studio_server_only_as_a_string_of_the_studio_command():
+    # The core does not import `hydrosandbox_studio` (design 4 of the studio workbench): only
+    # `cli/studio.py` names it, as a text for `find_spec` and `python -m`.
+    named = sorted(path.relative_to(SRC).as_posix() for path in SRC.rglob("*")
+                   if path.is_file() and "__pycache__" not in path.parts
+                   and b"hydrosandbox_studio" in path.read_bytes())
+    assert named == ["hydrosandbox/cli/studio.py"], named
+    studio = PACKAGE / "cli" / "studio.py"
+    imported = [name for name, _, _ in _imports("hydrosandbox.cli.studio", studio)]
+    assert not [name for name in imported if name.partition(".")[0] == "hydrosandbox_studio"]

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hydrosandbox-studio"
+version = "0.1.0"
+description = "The local server of the hydrosandbox studio: the page and one session of a craft."
+requires-python = ">=3.14"
+dependencies = ["hydrosandbox", "starlette", "uvicorn", "websockets"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["hydrosandbox_studio"]
+
+[tool.basedpyright]
+include = ["hydrosandbox_studio", "tests"]
+typeCheckingMode = "standard"
+pythonVersion = "3.14"

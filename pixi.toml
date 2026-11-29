@@ -44,8 +44,9 @@ neuralfoil = "==0.3.3"   # the version that installs with Python 3.14
 [feature.tables.tasks]
 make-tables = "python scripts/make_section_tables.py"
 
-# The page of the studio (studio/web): Node.js for its build and its tests. The npm packages of
-# the page are pinned in studio/web/package.json.
+# The studio: the page (studio/web), with Node.js for its build and its tests, and the server
+# (studio/server, the package hydrosandbox-studio). The npm packages of the page are pinned in
+# studio/web/package.json. No file of src/ imports the server (tests/test_import_boundary.py).
 [feature.studio.dependencies]
 nodejs = "24.*"
 
@@ -53,6 +54,16 @@ nodejs = "24.*"
 build-page = "npm --prefix studio/web run build"
 test-page = "npm --prefix studio/web test"
 e2e-page = "npm --prefix studio/web run e2e"
+test-studio = "pytest -q studio/server/tests"
+lint-studio = "ruff check studio/server"
+typecheck-studio = "basedpyright -p studio/server"
+
+[feature.studio.pypi-dependencies]
+starlette = ">=1.10.0, <2"
+uvicorn = ">=0.55.0, <0.56"
+websockets = ">=17.4, <18"
+httpx = ">=0.29.0, <0.30"   # the test client of Starlette
+hydrosandbox-studio = { path = "studio/server", editable = true }
 
 [environments]
 crosscheck = ["crosscheck"]

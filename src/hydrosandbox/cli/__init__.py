@@ -74,6 +74,10 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
   file axis, the body origin in the file) and the unit with where each comes from, and the count
   of layers and objects; for a craft with no `mesh` key (display plan) or a failed gate, the
   same lines as `hs pose`. The file is an output: nothing reads it back as a craft.
+- `hs studio <top> [--port N] [--no-open]`: start the studio server of the top file (the
+  package of `studio/server`, environment `studio` of pixi) as a child process and wait for it.
+  It prints the address `http://127.0.0.1:<port>` and opens the page in the browser. Ctrl-C
+  ends it. Outside the environment `studio`, it says so (exit 2).
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -114,6 +118,7 @@ from hydrosandbox.cli.project import (
     run_types,
 )
 from hydrosandbox.cli.reference import DEFAULT_TOLERANCE_MM, run_distance, run_references
+from hydrosandbox.cli.studio import run_studio
 from hydrosandbox.craft.sources import SPACINGS
 from hydrosandbox.errors import GateFailed, HsError
 
@@ -311,6 +316,16 @@ def _parser() -> argparse.ArgumentParser:
         help="the unit of the file (default: with --axes, the unit of the first reference that "
              "uses that map, else m; with no --axes, the unit of the first reference, else m)")
     to_rhino.set_defaults(run=run_export_rhino)
+
+    studio = commands.add_parser(
+        "studio", help="show a top file in the studio page",
+        description="Start the studio server of the top file (environment studio of pixi) and "
+                    "wait for it. The server binds 127.0.0.1 only, prints its address and opens "
+                    "the page in the browser. Ctrl-C ends it.")
+    studio.add_argument("top", type=Path)
+    studio.add_argument("--port", type=int, default=0, help="the port (default 0: a free port)")
+    studio.add_argument("--no-open", action="store_true", help="do not open the browser")
+    studio.set_defaults(run=run_studio)
 
     schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")
     schema.add_argument("--piece", action="store_true", help="the schema of a piece")
