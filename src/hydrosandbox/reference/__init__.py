@@ -5,15 +5,16 @@ A reference is a file (`.stp`, `.step`, `.stl` or `.3dm`) that a person gives un
 `hs references` lists it. No part is made from it, and it does not change the vessel: the
 identity of the vessel does not depend on it. `ReferenceSpec` is the record of one entry.
 `read(spec)` gives a `Reference`: the triangles of the file in body axes and metres, with their
-`Group`s (`hydrosandbox.reference.reader`). `distance(points_body_m, reference, cap_m=...)`
-gives the distance of points to its triangles and `summary` the numbers of one part (the module
-`hydrosandbox.reference.measure`; `hydrosandbox.craft.distances` measures the parts of a
-craft).
+`Group`s (`hydrosandbox.reference.reader`). With a store, `key(spec, budget)` names the result of
+a read (`BUDGET` is the default budget) and `kept(name, key, store)` gives it back with no read
+of the file. `distance(points_body_m, reference, cap_m=...)` gives the distance of points to its
+triangles and `summary` the numbers of one part (the module `hydrosandbox.reference.measure`;
+`hydrosandbox.craft.distances` measures the parts of a craft).
 """
 
 from hydrosandbox.reference.measure import Distance, PartSummary, distance, summary
-from hydrosandbox.reference.reader import Group, Reference, read
+from hydrosandbox.reference.reader import BUDGET, Group, Reference, kept, key, read
 from hydrosandbox.reference.spec import ReferenceSpec
 
-__all__ = ["Distance", "Group", "PartSummary", "Reference", "ReferenceSpec", "distance", "read",
-           "summary"]
+__all__ = ["BUDGET", "Distance", "Group", "PartSummary", "Reference", "ReferenceSpec", "distance",
+           "kept", "key", "read", "summary"]

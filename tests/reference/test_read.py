@@ -212,6 +212,22 @@ def test_a_kept_reference_is_not_read_again(tmp_path, monkeypatch):
         read(_spec(path, unit="mm", axes=SAME), store=Store(tmp_path / "kept"))
 
 
+def test_kept_gives_the_reference_of_a_read_with_no_read_of_the_file(tmp_path, monkeypatch):
+    spec = _spec(_text_stl(tmp_path / "t.stl", TWO), unit="mm", axes=MINIPOC_CAD)
+    store = Store(tmp_path / "kept")
+    ref = read(spec, store=store)
+    assert ref.key == hs.reference.key(spec, hs.reference.BUDGET)
+    monkeypatch.setattr(stl, "read", lambda *args: pytest.fail("the file was read again"))
+    again = hs.reference.kept("other", str(ref.key), Store(tmp_path / "kept"))  # from the disk
+    assert again is not None and again.name == "other" and again.key == ref.key
+    np.testing.assert_array_equal(again.points, ref.points)
+    np.testing.assert_array_equal(again.triangles, ref.triangles)
+    np.testing.assert_array_equal(again.group, ref.group)
+    assert again.groups == ref.groups and again.notes == ref.notes
+    assert again.deflection_m == ref.deflection_m
+    assert hs.reference.kept("ref", "0123456789abcdef", store) is None
+
+
 def test_a_changed_file_is_read_again(tmp_path):
     path = _text_stl(tmp_path / "t.stl", TWO)
     store = Store(tmp_path / "kept")

@@ -395,11 +395,14 @@ and property that a class of hydrosandbox defines, in the order of the source.
 
 ## `hydrosandbox.reference`
 
+- `BUDGET`: int, `6000000`
 - `class Distance(distance_m: NDArray[np.float64], group: NDArray[np.int32], groups: tuple[str, ...], no_counterpart: NDArray[np.bool_], cap_m: float, deflection_m: float | None)`
 - `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int, faces: int = 0, faces_with_no_triangles: int = 0, faces_evaluated: int = 0)`
 - `class PartSummary(part: str, points: int, mean_m: float | None, p95_m: float | None, max_m: float | None, within: float | None, no_counterpart: int, measured: bool, against: tuple[str, ...], nearest: tuple[tuple[str, float], ...], notes: tuple[str, ...])`
 - `class Reference(name: str, points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32], groups: tuple[Group, ...], deflection_m: float | None, notes: tuple[str, ...], key: str | None = None)`
 - `class ReferenceSpec(name: str, file: Path, unit: str, axes: AxesMap, measure: bool, match: Mapping[str, tuple[str, ...]], deflection_m: float | None)`
 - `def distance(points_body_m: ArrayLike, reference: Reference, *, groups: Collection[str] | None = None, cap_m: float) -> Distance`
+- `def kept(name: str, key: str, store: Store) -> Reference | None`
+- `def key(spec: ReferenceSpec, budget: int) -> str`
 - `def read(spec: ReferenceSpec, *, budget: int = 6000000, store: Store | None = None) -> Reference`
 - `def summary(part: str, distance: Distance | None, *, tolerance_m: float, against: Iterable[str], notes: Iterable[str]) -> PartSummary`

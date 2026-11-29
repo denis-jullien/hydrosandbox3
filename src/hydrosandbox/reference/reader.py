@@ -31,10 +31,11 @@ the reference; `hydrosandbox.craft.reference` places it in the craft file.
   arrays, and the grid of each evaluated face before its points, with `kernel.FACE_BUDGET` for
   one face).
 - Kept: with a store, the result is kept under the kind `"reference"` (on the disk when the
-  store has a folder). The key is made from `VERSION`, the SHA-256 of the file, the unit, the
-  axes map, the deflection of the spec, the budget, and the rules of the kernel
-  (`DEFLECTION_OF_SIZE`, `ANGULAR_DEFLECTION_RAD`): a changed file is read again; the path and
-  the name of the entry are not in the key. For a Rhino file the key also has the sorted names
+  store has a folder); `kept(name, key, store)` gives it back with no read of the file. The
+  key is made from `VERSION`, the SHA-256 of the file, the unit, the axes map, the deflection
+  of the spec, the budget, and the rules of the kernel (`DEFLECTION_OF_SIZE`,
+  `ANGULAR_DEFLECTION_RAD`): a changed file is read again; the path and the name of the entry
+  are not in the key. For a Rhino file the key also has the sorted names
   of the groups that a `match` list of the spec names (they select the faces that are made from
   the exact surface); the names of the parts in `match` are not in it. `match` does not change
   the triangles of a STEP or an STL file: it is not in their key.
@@ -58,8 +59,8 @@ from hydrosandbox.reference import stl
 from hydrosandbox.reference.spec import ReferenceSpec, numbered
 from hydrosandbox.store import Store, file_hash, key_of
 
-__all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "Reference", "key",
-           "read"]
+__all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "Reference", "kept",
+           "key", "read"]
 
 KIND = "reference"
 """The kind of a kept reference in a `Store`."""
@@ -200,6 +201,15 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
         kept = store.put(KIND, found, arrays, record)
         del arrays
     return _reference(spec.name, kept.arrays, kept.record, found)
+
+
+def kept(name: str, key: str, store: Store) -> Reference | None:
+    """The `Reference` that a read kept in `store` under `key` (`Reference.key`, or
+    `key(spec, budget)`), with the name `name`; None when the store does not have it. It does
+    not open the file of the reference: a process that did not read it (the server of the studio
+    after its worker) gets the result of the read."""
+    found = store.get(KIND, key)
+    return None if found is None else _reference(name, found.arrays, found.record, key)
 
 
 Arrays = dict[str, NDArray[Any]]
