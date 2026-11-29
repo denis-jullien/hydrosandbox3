@@ -11,6 +11,9 @@
   build: the descriptions, the tables, the errors, the `Span` and the `ValueOrigin` of each
   value (`hydrosandbox.craft.result`). `Craft.names` gives the key
   that makes each final name (`Made`).
+- `reference(craft, name, budget=..., store=None)`: the triangles of a reference of the craft
+  (`hs.reference.read`), with each error placed in the craft file
+  (`hydrosandbox.craft.references`).
 - `hydrosandbox.craft.files`: reads one YAML file or one CSV table, with the origin (file, line,
   column) of each value.
 
@@ -21,9 +24,10 @@ imports it inside its functions.
 from hydrosandbox.craft import steps
 from hydrosandbox.craft.build import Craft, load, load_typed, measure
 from hydrosandbox.craft.files import KeyPath, Origin, Span, Table, read_table, read_yaml
+from hydrosandbox.craft.references import reference
 from hydrosandbox.craft.result import Made, Text, ValueOrigin, read
 from hydrosandbox.craft.steps import Waiting
 
 __all__ = ["Craft", "KeyPath", "Made", "Origin", "Span", "Table", "Text", "ValueOrigin",
            "Waiting", "load", "load_typed", "measure", "read", "read_table", "read_yaml",
-           "steps"]
+           "reference", "steps"]

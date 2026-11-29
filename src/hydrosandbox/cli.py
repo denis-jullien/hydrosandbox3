@@ -34,10 +34,11 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
 - `hs stations <top> <part> --count N --spacing uniform|cosine|shape [--elements a,b]`: write the
   first table of a part from a `.foil` source. It never replaces a file.
 - `hs schema [--piece]`: the JSON Schema of a top file (of a piece).
-- `hs references <top>`: read each reference file of the craft (`hs.reference.read`) and print
-  its file, its unit, the deflection used, its triangle count, its box in body axes and its
-  groups with their counts. The triangles are kept in `build/<stem>/kept/`: the first run can
-  make that folder (and `build/.gitignore`); a later run reads them from it.
+- `hs references <top>`: read each reference file of the craft (`hs.craft.reference`: an error
+  is placed in the craft file) and print its file, its unit, the deflection used, its triangle
+  count, its box in body axes, its groups with their counts (a group with faces that gave no
+  triangles is marked) and the notes. The triangles are kept in `build/<stem>/kept/`: the first
+  run can make that folder (and `build/.gitignore`); a later run reads them from it.
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -74,6 +75,7 @@ from hydrosandbox.craft.output import (
     merged_yaml,
     overrides,
 )
+from hydrosandbox.craft.references import reference
 from hydrosandbox.craft.sources import SPACINGS
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.definition.vessel import Vessel
@@ -87,7 +89,7 @@ from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import PLAN_FILE, REPORT_FILE, VESSEL_FILE, Project
 from hydrosandbox.project.typegen import typed_craft_module, typed_module
-from hydrosandbox.reference import Reference, read
+from hydrosandbox.reference import Reference
 from hydrosandbox.store import Store
 
 REFERENCE_DT_S = 0.005
@@ -486,7 +488,7 @@ def _references(args: argparse.Namespace) -> int:
             print(NO_REFERENCE_NOTE)
         return SUCCESS
     store = Store(_kept_folder(craft.top))
-    rows = [_reference_row(read(spec, store=store), str(spec.file), spec.unit)
+    rows = [_reference_row(reference(craft, spec.name, store=store), str(spec.file), spec.unit)
             for spec in craft.references]
     if args.json:
         _emit({"references": rows})
@@ -497,14 +499,17 @@ def _references(args: argparse.Namespace) -> int:
         print(f"  file: {row['file']}")
         print(f"  unit: {row['unit']}")
         print("  deflection: " + ("none (a mesh file)" if deflection is None
-                                  else f"{deflection * 1000.0:.3g} mm"))
+                                  else f"{deflection * 1000.0:.4g} mm"))
         print(f"  triangles: {row['triangles']}")
         print(f"  box min (m): {_vec(row['box_min_m'])}")
         print(f"  box max (m): {_vec(row['box_max_m'])}")
         print(f"  groups: {len(row['groups'])}")
         width = max(len(group["name"]) for group in row["groups"])
         for group in row["groups"]:
-            print(f"    {group['name']:<{width}}  {group['count']}")
+            lacking = group["faces_with_no_triangles"]
+            mark = (f"  ({lacking} of {group['faces']} faces gave no triangles)" if lacking
+                    else "")
+            print(f"    {group['name']:<{width}}  {group['count']}{mark}")
         for note in row["notes"]:
             print(f"  note: {note}")
     return SUCCESS
@@ -523,16 +528,17 @@ def _kept_folder(top: Path) -> Path:
     return folder / KEPT_FOLDER
 
 
-def _reference_row(reference: Reference, file: str, unit: str) -> dict[str, Any]:
-    low, high = reference.points.min(axis=0), reference.points.max(axis=0)
+def _reference_row(made: Reference, file: str, unit: str) -> dict[str, Any]:
+    low, high = made.points.min(axis=0), made.points.max(axis=0)
     return {
-        "name": reference.name, "file": file, "unit": unit,
-        "deflection_m": reference.deflection_m, "triangles": len(reference.triangles),
-        "points": len(reference.points),
+        "name": made.name, "file": file, "unit": unit,
+        "deflection_m": made.deflection_m, "triangles": len(made.triangles),
+        "points": len(made.points),
         "box_min_m": [float(v) for v in low], "box_max_m": [float(v) for v in high],
-        "groups": [{"name": g.name, "first": g.first, "count": g.count}
-                   for g in reference.groups],
-        "notes": list(reference.notes),
+        "groups": [{"name": g.name, "first": g.first, "count": g.count, "faces": g.faces,
+                    "faces_with_no_triangles": g.faces_with_no_triangles}
+                   for g in made.groups],
+        "notes": list(made.notes),
     }
 
 

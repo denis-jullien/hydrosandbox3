@@ -332,6 +332,7 @@ hydrosandbox defines, in the order of the source.
 - `def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text`
 - `def read_table(path: str | Path) -> Table`
 - `def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]`
+- `def reference(craft: Craft, name: str, *, budget: int = 6000000, store: Store | None = None) -> Reference`
 - `steps`: module, `hydrosandbox.craft.steps`
 
 ## `hydrosandbox.importers.gomboc`
@@ -373,7 +374,7 @@ hydrosandbox defines, in the order of the source.
 
 ## `hydrosandbox.reference`
 
-- `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int)`
+- `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int, faces: int = 0, faces_with_no_triangles: int = 0)`
 - `class Reference(name: str, points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32], groups: tuple[Group, ...], deflection_m: float | None, notes: tuple[str, ...])`
 - `class ReferenceSpec(name: str, file: Path, unit: str, axes: AxesMap, measure: bool, match: Mapping[str, tuple[str, ...]], deflection_m: float | None)`
 - `def read(spec: ReferenceSpec, *, budget: int = 6000000, store: Store | None = None) -> Reference`

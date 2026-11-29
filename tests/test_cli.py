@@ -713,7 +713,8 @@ def test_references_prints_each_reference_and_keeps_its_triangles(tmp_path, caps
     found = json.loads(out)["references"]
     assert code == 0 and [(r["name"], r["triangles"], r["points"]) for r in found] == [
         ("plate", 2, 4)]
-    assert found[0]["groups"] == [{"name": "plate", "first": 0, "count": 2}]
+    assert found[0]["groups"] == [{"name": "plate", "first": 0, "count": 2, "faces": 0,
+                                   "faces_with_no_triangles": 0}]
     assert found[0]["box_min_m"] == pytest.approx([0.0, 0.1, 0.2])
 
 
@@ -722,11 +723,15 @@ def test_references_of_a_wrong_file_is_an_error(tmp_path, capsys):
     top = folder / "twin.yaml"
     top.write_text(top.read_text() + REFERENCE_KEYS)
     (folder / "plate.stl").write_text(PLATE.replace("endsolid plate\n", ""))
+    line = top.read_text().splitlines().index("    file: plate.stl") + 1
     code, out, err = run_all(capsys, "references", str(top))
     assert code == 2 and out == ""
-    assert err.startswith(f"InvalidDefinition: STL file {folder / 'plate.stl'}: the file is cut "
-                          "short")
+    assert err.startswith(f"InvalidDefinition: {top}:{line}: references.plate.file: STL file "
+                          f"{folder / 'plate.stl'}: the file is cut short")
     code, out, _ = run_all(capsys, "--json", "references", str(top))
-    assert code == 2 and json.loads(out)["error"]["data"]["file"] == str(folder / "plate.stl")
+    data = json.loads(out)["error"]["data"]
+    assert code == 2 and (data["file"], data["line"]) == (str(top), line)
+    assert data["path"] == ["references", "plate", "file"]
+    assert data["reference_file"] == str(folder / "plate.stl")
     code, _, err = run_all(capsys, "references", str(folder))
     assert code == 2 and "takes a top file" in err

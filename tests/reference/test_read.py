@@ -1,10 +1,11 @@
 # tests/reference/test_read.py
 """A reference as triangles (design 7.3 of the studio workbench): `hs.reference.read`.
 
-The STL tests write small files by hand. The STEP tests write a small file with the kernel (a
-box solid and two plates, each an open shell) and give names to its items in the text. The
-MiniPOC STEP file is read by the one slow test (marker `cad_slow`): run it under a memory cap
-(`systemd-run --user --scope -p MemoryMax=6G ...`).
+The STL tests write small files by hand. The STEP tests write small files with the kernel and
+give names to their items in the text. No test fills the memory: a budget test asks for a fine
+deflection of a small made shape and checks that the guard stops it first. The tests with the
+marker `cad_slow` read the MiniPOC and the kitefoil STEP files: run them under a memory cap
+(`systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 ...`).
 """
 
 import contextlib
@@ -12,8 +13,12 @@ import ctypes
 import importlib
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tracemalloc
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -23,14 +28,15 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.cad import AxesMap, kernel
+from hydrosandbox.cli import main
 from hydrosandbox.errors import HsError, OverBudget
-from hydrosandbox.reference import Reference, ReferenceSpec, read, stl
+from hydrosandbox.reference import Reference, ReferenceSpec, read, reader, stl
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
 MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 MINIPOC_CAD = AxesMap(forward="+x", starboard="-y", down="-z", origin=(850.0, 0.0, 0.0))
-READ = importlib.import_module("hydrosandbox.reference.read")  # the module, not the function
+KITEFOIL = ROOT / "vessels" / "kitefoil" / "assets" / "V05_final_view_003_clean2.STEP"
 SAME = AxesMap(forward="+x", starboard="+y", down="+z", origin=(0.0, 0.0, 0.0))
 
 ONE = [((850.0, -100.0, -200.0), (860.0, -100.0, -200.0), (850.0, -110.0, -200.0))]
@@ -143,7 +149,7 @@ def _wrong_size(path):
     (_no_triangle_text, "no triangle"),
     (_no_triangle_binary, "no triangle"),
     (_nan, "not a finite number"),
-    (_wrong_size, "3 triangles"),
+    (_wrong_size, "neither a text STL"),
 ], ids=["cut short", "no triangle (text)", "no triangle (binary)", "nan", "binary size"])
 def test_a_wrong_stl_is_an_error_with_its_path(tmp_path, make, words):
     # cut short; no triangle; a NaN: HsError, data["file"]
@@ -175,7 +181,7 @@ def test_over_the_budget_is_refused_before_arrays(tmp_path, monkeypatch, write):
     monkeypatch.setattr(stl, "_binary_vertices", no_arrays)
     with pytest.raises(OverBudget) as error:
         read(_spec(path), budget=1)
-    assert error.value.data == {"count": 2, "budget": 1, "file": str(path)}
+    assert error.value.data == {"count": 2, "budget": 1, "file": str(path), "estimated": False}
     assert "budget" in error.value.message and "smaller" in error.value.message
     assert hs.OverBudget is OverBudget
 
@@ -233,37 +239,66 @@ def test_a_missing_file_a_3dm_and_another_kind_are_errors(tmp_path):
         read(_spec(_text_stl(tmp_path / "t.stl", TWO)), budget=0)
 
 
-# The names of a STEP text (no kernel)
-
-STEP_TEXT = """ISO-10303-21;
-HEADER;
-/* a comment with a ; and a 'quote */
-FILE_NAME('a;b','2026',(''),(''),'','','');
-ENDSEC;
-DATA;
-#10=SHELL_BASED_SURFACE_MODEL('Wing''s top',(#30));
-#11 = MANIFOLD_SOLID_BREP ( 'Pod' , #31 ) ;
-#12=SHELL_BASED_SURFACE_MODEL(
-'Strut',(#32));
-#13=MANIFOLD_SOLID_BREP('',#33);
-#14=CARTESIAN_POINT('MANIFOLD_SOLID_BREP(''x''',(0.,0.,0.));
-ENDSEC;
-END-ISO-10303-21;
-"""
+def test_a_text_stl_in_capitals_is_read(tmp_path):
+    path = tmp_path / "caps.stl"
+    path.write_text(_text_stl(tmp_path / "t.stl", TWO, name="HULL").read_text().upper())
+    ref = read(_spec(path))
+    assert ref.points.shape == (4, 3) and [g.name for g in ref.groups] == ["HULL"]
 
 
-def test_the_names_of_a_step_text_come_in_the_order_of_the_kernel(tmp_path):
-    # The kernel gives the solids first, then the shells: so do the names. Each in the order
-    # of the file; an item can span lines; a ";" in a text or a comment does not end it.
-    path = tmp_path / "names.stp"
-    path.write_text(STEP_TEXT)
-    assert kernel.shape_names(str(path)) == ["Pod", "", "Wing's top", "Strut"]
-    # A surface model of two shells is two shapes for one name: the count cannot agree.
-    path.write_text(STEP_TEXT.replace("'Strut',(#32)", "'Strut',(#32,#34)"))
-    assert kernel.shape_names(str(path)) == []
+def test_the_version_and_the_rules_of_the_kernel_are_in_the_key(tmp_path, monkeypatch):
+    spec = _spec(_text_stl(tmp_path / "t.stl", TWO))
+    first = reader.key(spec, reader.BUDGET)
+    for module, name, value in ((reader, "VERSION", reader.VERSION + 1),
+                                (kernel, "DEFLECTION_OF_SIZE", 1e-3),
+                                (kernel, "ANGULAR_DEFLECTION_RAD", 0.2)):
+        with monkeypatch.context() as patch:
+            patch.setattr(module, name, value)
+            assert reader.key(spec, reader.BUDGET) != first, name
+    assert reader.key(spec, reader.BUDGET) == first
 
 
-# A small STEP file through the kernel
+def _grid_triangles(count):
+    """`count` triangles of a grid of 225 x 225 points (each inner point in 6 triangles)."""
+    side = 225
+    xs, ys = np.meshgrid(np.arange(side, dtype=np.float32), np.arange(side, dtype=np.float32),
+                         indexing="ij")
+    grid = np.stack([xs, ys, np.sin(0.1 * xs) * 0.01 * ys], axis=-1).astype(np.float32)
+    a, b = grid[:-1, :-1].reshape(-1, 3), grid[1:, :-1].reshape(-1, 3)
+    c, d = grid[1:, 1:].reshape(-1, 3), grid[:-1, 1:].reshape(-1, 3)
+    return np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])[:count]
+
+
+@pytest.mark.parametrize("kind", ["binary", "text"])
+def test_the_stl_readers_need_under_250_bytes_for_each_triangle(tmp_path, kind):
+    # Measured 2026-11-29 with `read` (tracemalloc counts the numpy buffers): 120 B for each
+    # triangle of a binary STL, 156 B of a text STL (the arrays of the result included).
+    count = 100_000
+    corners = _grid_triangles(count)
+    path = tmp_path / f"{kind}.stl"
+    if kind == "binary":
+        records = np.zeros(count, dtype=stl._BINARY)
+        records["corners"] = corners
+        path.write_bytes(b"grid".ljust(80) + struct.pack("<I", count) + records.tobytes())
+    else:
+        rows = corners.astype(np.float64).reshape(count, 9)
+        facet = ("facet normal 0 0 1\nouter loop\nvertex %r %r %r\nvertex %r %r %r\n"
+                 "vertex %r %r %r\nendloop\nendfacet\n")
+        path.write_text("solid grid\n" + "".join(facet % tuple(row) for row in rows.tolist())
+                        + "endsolid grid\n")
+    tracemalloc.start()
+    try:
+        base = tracemalloc.get_traced_memory()[0]
+        ref = read(_spec(path, unit="mm"))
+        peak = tracemalloc.get_traced_memory()[1] - base
+    finally:
+        tracemalloc.stop()
+    assert len(ref.triangles) == count
+    assert len(ref.points) == len(np.unique(corners.reshape(-1, 3), axis=0))
+    assert peak / count < 250, f"{peak / count:.0f} B for each triangle"
+
+
+# STEP files made by the kernel
 
 
 @contextlib.contextmanager
@@ -282,49 +317,79 @@ def _quiet_stdout():
             os.close(saved)
 
 
-@pytest.fixture(scope="module")
-def small_step(tmp_path_factory):
-    """A STEP file in millimetres: two plates (each an open shell of one face, 40 x 30 mm, at
-    z = 100 and z = 200 mm), then a box solid (100 x 50 x 20 mm at the origin), in this order
-    in the text. The items are named "Plate", "Plate" and "Block"."""
+def _ocp() -> Any:
     pytest.importorskip("OCP")
-    ocp: Any = SimpleNamespace(**{name: importlib.import_module(f"OCP.{name}") for name in (
+    return SimpleNamespace(**{name: importlib.import_module(f"OCP.{name}") for name in (
         "BRep", "BRepBuilderAPI", "BRepPrimAPI", "IFSelect", "Interface", "STEPControl", "TopoDS",
         "gp")})
+
+
+def _write_step(path, shapes, *, assembly=True):
+    """Write the shapes as one compound in millimetres. `assembly=False`: one representation
+    that lists the shapes as its items, in this order."""
+    ocp = _ocp()
     builder = ocp.BRep.BRep_Builder()
     compound = ocp.TopoDS.TopoDS_Compound()
     builder.MakeCompound(compound)
-    for z_mm in (100.0, 200.0):
-        polygon = ocp.BRepBuilderAPI.BRepBuilderAPI_MakePolygon(
-            ocp.gp.gp_Pnt(0, 0, z_mm), ocp.gp.gp_Pnt(40, 0, z_mm), ocp.gp.gp_Pnt(40, 30, z_mm),
-            ocp.gp.gp_Pnt(0, 30, z_mm), True)
-        face = ocp.BRepBuilderAPI.BRepBuilderAPI_MakeFace(polygon.Wire(), True).Face()
-        shell = ocp.TopoDS.TopoDS_Shell()
-        builder.MakeShell(shell)
-        builder.Add(shell, face)
-        builder.Add(compound, shell)
-    box = ocp.BRepPrimAPI.BRepPrimAPI_MakeBox(ocp.gp.gp_Pnt(0, 0, 0), 100.0, 50.0, 20.0)
-    builder.Add(compound, box.Shape())
-    path = tmp_path_factory.mktemp("small") / "small.stp"
-    ocp.Interface.Interface_Static.SetCVal_s("write.step.unit", "MM")
+    for shape in shapes:
+        builder.Add(compound, shape)
+    static = ocp.Interface.Interface_Static
     writer = ocp.STEPControl.STEPControl_Writer()
-    with _quiet_stdout():
-        assert writer.Transfer(compound, ocp.STEPControl.STEPControl_AsIs) == (
-            ocp.IFSelect.IFSelect_RetDone)
-        assert writer.Write(str(path)) == ocp.IFSelect.IFSelect_RetDone
-    text = path.read_text()
-    text = re.sub(r"SHELL_BASED_SURFACE_MODEL\(''", "SHELL_BASED_SURFACE_MODEL('Plate'", text)
-    text = re.sub(r"MANIFOLD_SOLID_BREP\(''", "MANIFOLD_SOLID_BREP('Block'", text)
-    assert text.index("'Plate'") < text.index("'Block'") and text.count("'Plate'") == 2
-    path.write_text(text)
+    static.SetCVal_s("write.step.unit", "MM")
+    before = static.IVal_s("write.step.assembly")
+    static.SetIVal_s("write.step.assembly", 2 if assembly else 0)
+    try:
+        with _quiet_stdout():
+            assert writer.Transfer(compound, ocp.STEPControl.STEPControl_AsIs) == (
+                ocp.IFSelect.IFSelect_RetDone)
+            assert writer.Write(str(path)) == ocp.IFSelect.IFSelect_RetDone
+    finally:
+        static.SetIVal_s("write.step.assembly", before)
     return path
 
 
-def test_a_small_step_gives_named_groups_in_body_axes(small_step):
-    ref = read(_spec(small_step, unit="mm", axes=MINIPOC_CAD, deflection_m=1e-3))
+def _box(corner_mm, size_mm):
+    ocp = _ocp()
+    return ocp.BRepPrimAPI.BRepPrimAPI_MakeBox(ocp.gp.gp_Pnt(*corner_mm), *size_mm).Shape()
+
+
+def _plate(z_mm):
+    """An open shell of one face, 40 x 30 mm, at z = z_mm."""
+    ocp = _ocp()
+    polygon = ocp.BRepBuilderAPI.BRepBuilderAPI_MakePolygon(
+        ocp.gp.gp_Pnt(0, 0, z_mm), ocp.gp.gp_Pnt(40, 0, z_mm), ocp.gp.gp_Pnt(40, 30, z_mm),
+        ocp.gp.gp_Pnt(0, 30, z_mm), True)
+    face = ocp.BRepBuilderAPI.BRepBuilderAPI_MakeFace(polygon.Wire(), True).Face()
+    builder = ocp.BRep.BRep_Builder()
+    shell = ocp.TopoDS.TopoDS_Shell()
+    builder.MakeShell(shell)
+    builder.Add(shell, face)
+    return shell
+
+
+@pytest.fixture(scope="module")
+def small_steps(tmp_path_factory):
+    """Two STEP files in millimetres of two plates (z = 100 and 200 mm), then a box solid
+    (100 x 50 x 20 mm at the origin), in this order in the text: `named.stp` with the items
+    named "Plate", "Plate" and "Block", `unnamed.stp` with the names of the writer (empty)."""
+    folder = tmp_path_factory.mktemp("small")
+    unnamed = _write_step(folder / "unnamed.stp",
+                          [_plate(100.0), _plate(200.0), _box((0, 0, 0), (100.0, 50.0, 20.0))])
+    text = unnamed.read_text()
+    text = re.sub(r"SHELL_BASED_SURFACE_MODEL\(''", "SHELL_BASED_SURFACE_MODEL('Plate'", text)
+    text = re.sub(r"MANIFOLD_SOLID_BREP\(''", "MANIFOLD_SOLID_BREP('Block'", text)
+    assert text.index("'Plate'") < text.index("'Block'") and text.count("'Plate'") == 2
+    named = folder / "named.stp"
+    named.write_text(text)
+    return SimpleNamespace(named=named, unnamed=unnamed)
+
+
+def test_a_small_step_gives_named_groups_in_body_axes(small_steps):
+    ref = read(_spec(small_steps.named, unit="mm", axes=MINIPOC_CAD, deflection_m=1e-3))
     assert [g.name for g in ref.groups] == ["Block", "Plate", "Plate#2"]
     assert ref.notes == () and ref.deflection_m == 1e-3
-    assert [g.count for g in ref.groups] == [12, 2, 2]
+    assert [(g.count, g.faces, g.faces_with_no_triangles) for g in ref.groups] == [
+        (12, 6, 0), (2, 1, 0), (2, 1, 0)]
     assert [g.first for g in ref.groups] == [0, 12, 14]
     assert ref.group.tolist() == [0] * 12 + [1] * 2 + [2] * 2
     # The order by geometry: file z up is body z down; file x 850 mm is body x 0.
@@ -336,39 +401,167 @@ def test_a_small_step_gives_named_groups_in_body_axes(small_step):
         np.testing.assert_allclose(plate[:, 2], z_m, atol=1e-9)
 
 
-def test_the_default_deflection_comes_from_the_size_of_the_shapes(small_step):
-    # The box of the shapes: 100 x 50 x 200 mm, so 5e-4 * 0.2 m.
-    ref = read(_spec(small_step, unit="mm"))
-    assert ref.deflection_m == pytest.approx(1e-4, rel=1e-4)
-    assert kernel.default_deflection_m(str(small_step), "test") == ref.deflection_m
-
-
-def test_a_deflection_far_under_the_size_is_a_unit_fault(small_step):
-    with pytest.raises(HsError, match="unit") as error:
-        read(_spec(small_step, unit="mm", deflection_m=1e-7))  # under 1e-6 * 0.2 m
-    assert error.value.data["file"] == str(small_step)
-    assert error.value.data["deflection_m"] == 1e-7
-
-
-def test_a_step_over_the_budget_stops_at_the_first_shape_that_passes(small_step):
-    with pytest.raises(OverBudget) as error:
-        read(_spec(small_step, unit="mm", deflection_m=1e-3), budget=13)
-    assert error.value.data == {"count": 14, "budget": 13, "file": str(small_step)}
-    with pytest.raises(OverBudget):
-        kernel.triangles(str(small_step), 1e-3, 0.1, 11, "test")
-    assert len(kernel.triangles(str(small_step), 1e-3, 0.1, 16, "test")) == 3
-
-
-def test_names_that_do_not_agree_with_the_shapes_give_shape_names_and_a_note(
-        small_step, monkeypatch):
-    monkeypatch.setattr(kernel, "shape_names", lambda path: ["Block", "Plate"])
-    ref = read(_spec(small_step, unit="mm", deflection_m=1e-3))
+def test_shapes_with_no_name_get_shape_names_and_a_note(small_steps):
+    ref = read(_spec(small_steps.unnamed, unit="mm", deflection_m=1e-3))
     assert [g.name for g in ref.groups] == ["shape_1", "shape_2", "shape_3"]
-    assert len(ref.notes) == 1 and "2 names" in ref.notes[0] and "3 shapes" in ref.notes[0]
-    assert READ.VERSION >= 1
+    assert ref.notes == ("3 of 3 shapes have no name in the file: shape_1, shape_2, shape_3",)
 
 
-# The MiniPOC STEP file
+def test_the_names_come_from_the_kernel_not_from_the_order_of_the_ids(tmp_path):
+    # Two solids in one representation; the text lists them as items in the opposite order of
+    # their entity ids (as the kitefoil file does): the kernel follows the items.
+    path = _write_step(tmp_path / "two.stp", [_box((0, 0, 0), (10.0, 10.0, 10.0)),
+                                              _box((100, 0, 0), (10.0, 10.0, 10.0))],
+                       assembly=False)
+    text = path.read_text()
+    solids = re.findall(r"#(\d+) = MANIFOLD_SOLID_BREP\(''", text)
+    assert len(solids) == 2 and int(solids[0]) < int(solids[1])
+    low, high = solids
+    assert text.count(f"#{low},#{high})") == 1
+    text = text.replace(f"#{low},#{high})", f"#{high},#{low})")
+    text = text.replace(f"#{low} = MANIFOLD_SOLID_BREP(''", f"#{low} = MANIFOLD_SOLID_BREP('Near'")
+    text = text.replace(f"#{high} = MANIFOLD_SOLID_BREP(''",
+                        f"#{high} = MANIFOLD_SOLID_BREP('Far'")
+    path.write_text(text)
+    ref = read(_spec(path, unit="mm", deflection_m=1e-3))
+    assert [g.name for g in ref.groups] == ["Far", "Near"]
+    for name, x_m in (("Far", 0.1), ("Near", 0.0)):
+        solid = ref.points[np.unique(ref.triangles[_of(ref, name)])]
+        np.testing.assert_allclose(solid[:, 0].min(), x_m, atol=1e-9)
+
+
+def test_the_default_deflection_comes_from_the_size_of_the_shapes(small_steps):
+    # The box of the shapes: 100 x 50 x 200 mm, so 5e-4 * 0.2 m.
+    ref = read(_spec(small_steps.named, unit="mm"))
+    assert ref.deflection_m == pytest.approx(1e-4, rel=1e-4)
+    made = kernel.triangles(str(small_steps.named), None, 0.1, 100, "test")
+    assert made.deflection_m == ref.deflection_m and made.size_m == pytest.approx(0.2, rel=1e-4)
+
+
+def test_a_deflection_far_under_the_size_is_a_unit_fault(small_steps):
+    with pytest.raises(HsError, match="unit fault") as error:
+        read(_spec(small_steps.named, unit="mm", deflection_m=1e-7))  # under 1e-6 * 0.2 m
+    assert error.value.data["file"] == str(small_steps.named)
+    assert error.value.data["deflection_m"] == 1e-7
+    assert error.value.data["smallest_deflection_m"] == pytest.approx(2e-7, rel=1e-4)
+    for wrong in (0.0, -1e-3, float("nan")):
+        with pytest.raises(HsError, match="finite number over 0"):
+            read(_spec(small_steps.named, unit="mm", deflection_m=wrong))
+
+
+def test_a_step_over_the_budget_stops_at_the_first_shape_that_passes(small_steps):
+    # At the default deflection or coarser, the real counts: 12 (Block), then 2 and 2.
+    path = small_steps.named
+    with pytest.raises(OverBudget) as error:
+        read(_spec(path, unit="mm", deflection_m=1e-3), budget=13)
+    assert error.value.data == {"count": 14, "budget": 13, "file": str(path),
+                                "estimated": False, "deflection_m": 1e-3}
+    with pytest.raises(OverBudget):
+        kernel.triangles(str(path), 1e-3, 0.1, 11, "test")
+    made = kernel.triangles(str(path), 1e-3, 0.1, 16, "test")
+    assert [(s.name, len(s.triangles), s.faces) for s in made.shapes] == [
+        ("Block", 12, 6), ("Plate", 2, 1), ("Plate", 2, 1)]
+
+
+def test_faces_with_no_triangles_are_counted_and_noted(small_steps, monkeypatch):
+    made = kernel.triangles(str(small_steps.named), 1e-3, 0.1, 100, "test")
+    first = made.shapes[0]
+    lacking = kernel.ShapeTriangles(first.name, first.points, first.triangles, 7, 1)
+    monkeypatch.setattr(kernel, "triangles", lambda *args: kernel.FileTriangles(
+        (lacking, *made.shapes[1:]), made.deflection_m, made.size_m))
+    ref = read(_spec(small_steps.named, unit="mm", deflection_m=1e-3))
+    assert (ref.groups[0].faces, ref.groups[0].faces_with_no_triangles) == (7, 1)
+    assert ref.notes == ("group Block: 1 of 7 faces gave no triangles at a deflection of 1 mm",)
+
+
+def test_geometry_with_no_end_is_refused():
+    ocp = _ocp()
+    plane = ocp.gp.gp_Pln(ocp.gp.gp_Pnt(0, 0, 0), ocp.gp.gp_Dir(0, 0, 1))
+    face = ocp.BRepBuilderAPI.BRepBuilderAPI_MakeFace(plane).Face()  # its natural bounds
+    with pytest.raises(HsError, match="no end") as error:
+        kernel._size_m(kernel._ocp("test"), [face], ["Ground"], "plane.stp", "test")
+    assert error.value.data["shape"] == 1 and error.value.data["name"] == "Ground"
+
+
+@pytest.fixture(scope="module")
+def sphere(tmp_path_factory):
+    """A STEP file of one sphere of radius 100 mm: one face. Its default deflection is
+    5e-4 * 0.2 m = 1e-4 m."""
+    ocp = _ocp()
+    shape = ocp.BRepPrimAPI.BRepPrimAPI_MakeSphere(100.0).Shape()
+    return _write_step(tmp_path_factory.mktemp("sphere") / "sphere.stp", [shape])
+
+
+SPHERE_AT_ONE_MICROMETRE = """\
+import resource, sys, time
+from pathlib import Path
+from hydrosandbox.cad import AxesMap
+from hydrosandbox.errors import OverBudget
+from hydrosandbox.cad import kernel
+from hydrosandbox.reference import ReferenceSpec, read
+kernel._ocp("test")  # the libraries of the kernel are loaded before the measure
+spec = ReferenceSpec("s", Path(sys.argv[1]), "mm", AxesMap("+x", "+y", "+z", (0, 0, 0)), True,
+                     {}, 1e-6)
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+start = time.perf_counter()
+data = {}
+try:
+    read(spec)
+except OverBudget as error:
+    data = error.data
+grown = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024
+print(time.perf_counter() - start, grown, data["estimated"], data["count"], data["face_budget"],
+      data["group"], data["finest_deflection_m"])
+"""
+
+
+def test_one_face_too_fine_is_refused_by_the_estimate_before_its_mesh(sphere):
+    # The review of Task 6 read this file at 1e-6 m: the mesher went over a cap of 4 GB. The
+    # guard makes it at 1e-4 m (about 10 000 triangles) and stops. In a new process, so that its
+    # peak memory is its own.
+    out = subprocess.run([sys.executable, "-c", SPHERE_AT_ONE_MICROMETRE, str(sphere)],
+                         check=True, capture_output=True, text=True).stdout.split()
+    seconds, grown_mb = float(out[0]), float(out[1])
+    assert out[2] == "True" and out[4] == "500000" and out[5] == "shape_1", out
+    assert 1_000_000 < int(out[3]) < 2_000_000       # 1.5 * about 10 000 * 100
+    assert seconds < 5.0 and grown_mb < 200.0, (seconds, grown_mb)
+    assert 2e-6 < float(out[6]) < 4e-6               # the finest deflection that the face allows
+
+
+def test_the_estimate_allows_a_finer_sphere_and_is_above_its_count(sphere):
+    coarse = read(_spec(sphere, unit="mm"))
+    assert coarse.deflection_m == pytest.approx(1e-4, rel=1e-3)
+    assert coarse.deflection_m is not None
+    estimate = kernel.estimated_count(len(coarse.triangles), coarse.deflection_m, 3e-5)
+    fine = read(_spec(sphere, unit="mm", deflection_m=3e-5))
+    assert len(coarse.triangles) < len(fine.triangles) < estimate
+    # The estimate of the file against a small budget: refused before the fine mesh, with the
+    # finest deflection that this budget allows; that deflection is read.
+    with pytest.raises(OverBudget, match="an estimate") as error:
+        read(_spec(sphere, unit="mm", deflection_m=3e-5), budget=40_000)
+    data = error.value.data
+    assert data["estimated"] and data["count"] == round(estimate) and "face_budget" not in data
+    finest = data["finest_deflection_m"]
+    assert isinstance(finest, float) and 3e-5 < finest < 1e-4
+    allowed = read(_spec(sphere, unit="mm", deflection_m=finest * 1.001), budget=40_000)
+    assert len(allowed.triangles) <= 40_000
+
+
+# The MiniPOC and the kitefoil STEP files
+
+MINIPOC_DEFAULT_M = 1.0245e-3
+MINIPOC_COUNT = 839_416
+MINIPOC_LARGEST_FACE = 53_874
+"""Measured 2026-11-29 at the default deflection: the deflection, the count of the file and the
+count of its largest face (the one face of StrutStbd)."""
+
+
+def test_the_estimate_accepts_the_minipoc_at_a_quarter_millimetre():
+    budget = reader.BUDGET
+    assert kernel.estimated_count(MINIPOC_COUNT, MINIPOC_DEFAULT_M, 0.25e-3) < budget
+    assert kernel.estimated_count(MINIPOC_LARGEST_FACE, MINIPOC_DEFAULT_M,
+                                  0.25e-3) < kernel.FACE_BUDGET
+    assert kernel.estimated_count(MINIPOC_COUNT, MINIPOC_DEFAULT_M, 0.2e-3) > budget
 
 
 def _minipoc_spec(name):
@@ -385,4 +578,127 @@ def test_the_minipoc_step():
         "AftElevatorPort#2", "AftElevatorStbd#2"]
     wing = ref.points[np.unique(ref.triangles[_of(ref, "WingOBStbd")])]
     assert 0.32 < wing[:, 1].min() and wing[:, 1].max() < 0.54 and 0.41 < wing[:, 2].min() < 0.44   # starboard, below
-    assert ref.deflection_m is not None and 0.9e-3 < ref.deflection_m < 1.1e-3
+    assert ref.deflection_m == pytest.approx(MINIPOC_DEFAULT_M, rel=1e-3)
+    assert len(ref.triangles) == MINIPOC_COUNT
+    assert ref.notes == () and all(g.faces_with_no_triangles == 0 for g in ref.groups)
+
+
+@pytest.mark.cad_slow
+def test_the_minipoc_step_at_a_quarter_millimetre():
+    ref = read(replace(_minipoc_spec("lifting_surfaces"), deflection_m=0.25e-3))
+    estimate = kernel.estimated_count(MINIPOC_COUNT, MINIPOC_DEFAULT_M, 0.25e-3)
+    assert 1_000_000 <= len(ref.triangles) <= 1_200_000 < estimate
+
+
+@pytest.mark.cad_slow
+def test_the_kitefoil_names_are_in_the_order_of_the_kernel():
+    # The text gives the ids in the order [2], [1], Sweep-Körper, [3]; the kernel gives the
+    # shapes in the order of the items of the representation. The file writes the ö of the
+    # sweep as \X2\00f6\X0\.
+    ref = read(_spec(KITEFOIL, unit="mm"))
+    assert [g.name for g in ref.groups] == [
+        "Skin mit Leitprofilen[1]", "Skin mit Leitprofilen[2]", "Skin mit Leitprofilen[3]",
+        "Sweep-Körper[1]"]
+
+
+
+
+# Errors placed in the craft file (`hs.craft.reference`)
+
+TWIN = ROOT / "tests" / "craft" / "data" / "twin"
+
+
+def _craft(tmp_path, file, deflection_mm=None):
+    """The twin test craft with one reference `ref` to `file` (millimetres, x forward, y to
+    port, z up)."""
+    folder = tmp_path / "twin"
+    shutil.copytree(TWIN, folder)
+    top = folder / "twin.yaml"
+    extra = ("\naxes:\n  cad:\n    forward: +x\n    starboard: -y\n    down: -z\n"
+             "    origin_m: [0.0, 0.0, 0.0]\n\nreferences:\n  ref:\n"
+             f"    file: {file}\n    unit: mm\n    axes: cad\n")
+    if deflection_mm is not None:
+        extra += f"    deflection_mm: {deflection_mm}\n"
+    top.write_text(top.read_text() + extra)
+    return top
+
+
+def _line_of(top, text):
+    return top.read_text().splitlines().index(text) + 1
+
+
+def _placed(top, name, **kwargs):
+    with pytest.raises(HsError) as error:
+        hs.craft.reference(hs.craft.load(top, costly="kept"), name, **kwargs)
+    assert error.value.text is not None
+    return error.value
+
+
+def test_a_fault_of_the_file_is_placed_at_its_file_key(tmp_path):
+    stl_path = _text_stl(tmp_path / "plate.stl", TWO)
+    stl_path.write_text(stl_path.read_text().replace("endsolid plate\n", ""))
+    top = _craft(tmp_path, stl_path)
+    error = _placed(top, "ref")
+    line = _line_of(top, f"    file: {stl_path}")
+    assert (error.data["file"], error.data["line"]) == (str(top), line)
+    assert error.data["path"] == ["references", "ref", "file"]
+    assert error.data["reference_file"] == str(stl_path)
+    assert error.message.startswith(f"{top}:{line}: references.ref.file: STL file {stl_path}: "
+                                    "the file is cut short")
+    with pytest.raises(HsError, match="no reference 'reff'; did you mean 'ref'"):
+        hs.craft.reference(hs.craft.load(top, costly="kept"), "reff")
+
+
+def test_a_unit_fault_of_the_deflection_is_placed_at_its_key_in_millimetres(tmp_path,
+                                                                            small_steps):
+    top = _craft(tmp_path, small_steps.named, deflection_mm="0.000001")
+    error = _placed(top, "ref")
+    line = _line_of(top, "    deflection_mm: 0.000001")
+    assert (error.data["line"], error.data["path"]) == (line, ["references", "ref",
+                                                                "deflection_mm"])
+    # The box of OpenCascade is a little larger than 200 mm: 0.0002001, rounded up.
+    assert re.fullmatch(
+        rf"{re.escape(str(top))}:{line}: references\.ref\.deflection_mm: deflection_mm 1e-06: "
+        r"under (0\.0002\d*) mm, 1e-06 of the size of the shapes of the file \(200(\.\d)? mm\): "
+        r"a value that small is a unit fault\. The value is in millimetres: write \1 or more "
+        r"\(with no deflection_mm the deflection is 0\.1 mm\)", error.message), error.message
+
+
+def test_over_the_budget_is_placed_at_the_deflection_or_at_the_entry(tmp_path, sphere):
+    top = _craft(tmp_path / "a", sphere, deflection_mm="0.001")
+    error = _placed(top, "ref")
+    assert isinstance(error, OverBudget)
+    line = _line_of(top, "    deflection_mm: 0.001")
+    assert (error.data["line"], error.data["path"]) == (line, ["references", "ref",
+                                                                "deflection_mm"])
+    finest_m = error.data["finest_deflection_m"]
+    assert isinstance(finest_m, float)
+    finest_mm = finest_m * 1000.0
+    assert re.fullmatch(
+        rf"{re.escape(str(top))}:{line}: references\.ref\.deflection_mm: deflection_mm 0\.001: "
+        r"face 1 of the group shape_1 would have about \d+ triangles, more than the budget of "
+        r"500000 for one face \(an estimate from the count at the default deflection, 0\.1 mm\)"
+        r"\. Write deflection_mm: (0\.00\d+) or more", error.message)
+    written = float(error.message.rsplit("deflection_mm: ", 1)[1].split()[0])
+    assert finest_mm <= written < finest_mm * 1.001  # rounded up to 4 digits
+    # With no deflection_mm: at the entry.
+    top = _craft(tmp_path / "b", _text_stl(tmp_path / "two.stl", TWO))
+    error = _placed(top, "ref", budget=1)
+    assert isinstance(error, OverBudget)
+    assert error.data["path"] == ["references", "ref"]
+    assert error.data["line"] == _line_of(top, "  ref:")
+
+
+def test_hs_references_marks_a_group_with_faces_with_no_triangles(tmp_path, small_steps,
+                                                                    monkeypatch, capsys):
+    top = _craft(tmp_path, small_steps.named, deflection_mm="1")
+    made = kernel.triangles(str(small_steps.named), 1e-3, 0.1, 100, "test")
+    first = made.shapes[0]
+    lacking = kernel.ShapeTriangles(first.name, first.points, first.triangles, 7, 1)
+    monkeypatch.setattr(kernel, "triangles", lambda *args: kernel.FileTriangles(
+        (lacking, *made.shapes[1:]), made.deflection_m, made.size_m))
+    assert main(["references", str(top)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert "    Block    12  (1 of 7 faces gave no triangles)" in out
+    assert "    Plate    2" in out
+    assert out[-1] == "  note: group Block: 1 of 7 faces gave no triangles at a deflection of 1 mm"

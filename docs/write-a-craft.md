@@ -820,7 +820,7 @@ references:                           # assets/SOURCES.md; no part is made from 
 - `measure`: `false` keeps the reference for display only. The default is `true`.
 - `match`: for a foil, a strut or a pod, by its final name (`rudder_port` is the port copy of
   the rudder of a mirrored piece), the names of the groups of the file that it is measured
-  against. A name that the file gives two times gets `#2`, `#3` in the order of the file:
+  against. A name that the file gives two times gets `#2`, `#3` in the order of the shapes:
   `AftStrut#2` is the second `AftStrut`. An empty list: the part is not measured against this
   reference. A part that is not in `match` is measured against all groups.
 - `deflection_mm`: the largest distance of the triangles of a CAD file from its surface. The
@@ -831,18 +831,24 @@ not a foil, a strut or a pod of the craft is an error, with the nearest name. `h
 open the file, so it does not check the names of the groups.
 
 `hs references <top>` opens each reference file and makes it into triangles. It prints the file,
-the unit, the deflection used, the count of triangles, the box in body axes (metres) and the
-groups with their counts:
+the unit, the deflection used, the count of triangles, the box in body axes (metres), the groups
+with their counts, and notes:
 
-- A STEP file gives one group for each solid, then for each shell that is in no solid. The name
-  of a group is the name that the file gives to the solid or the shell. When the names do not
-  agree with the shapes, the groups are `shape_1`, `shape_2`, ... and a note says so.
+- A STEP file gives one group for each solid, then for each shell that is in no solid, in the
+  order of the CAD kernel. The name of a group is the name that the file gives to the solid, or
+  to the surface model that holds the shell. A shape with no name is `shape_1`, `shape_2`, ...
+  (its place in the file), and a note says so. A group with faces that gave no triangles is
+  marked, and a note says so: the reference lacks a part of its surface there.
 - An STL file (text or binary) gives one group: the name after `solid` in a text file, else the
   name of the file. Points that are equal in the file are one point.
 - A `.3dm` file is not read yet.
 - The default deflection of a STEP file is 5e-4 of the longest side of the box of its shapes
-  (1.0 mm for the MiniPOC). A file with more than 6 million triangles is refused
-  (`OverBudget`): give a larger `deflection_mm`, or take shapes out of the file.
+  (1.02 mm for the MiniPOC). A reference has a budget of 6 million triangles (`OverBudget`).
+  A `deflection_mm` finer than the default is first estimated from the count at the default
+  (1.5 times the count, times the ratio of the two deflections): when the estimate passes the
+  budget, or 500 000 triangles in one face, the error gives the finest `deflection_mm` that the
+  estimate allows (for the MiniPOC about 0.22 mm). A `deflection_mm` under 1e-6 of the size of
+  the shapes is a unit fault. Each error names the line of the key in the top file.
 
 The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (a STEP file
 can take some seconds the first time). It can make that folder and `build/.gitignore`. The

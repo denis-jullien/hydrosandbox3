@@ -2,27 +2,29 @@
 No physics.
 
 `read(spec, budget=..., store=...)` gives a `Reference`: the points, the triangles, the group of
-each triangle and the groups (design 7.3 of the studio workbench).
+each triangle and the groups (design 7.3 of the studio workbench). An error names the file of
+the reference; `hydrosandbox.craft.reference` places it in the craft file.
 
 - STL (`.stl`): `hydrosandbox.reference.stl`, one group. The points of the file are in its unit:
   they are made metres with the unit of the spec.
 - STEP (`.stp`, `.step`): `hydrosandbox.cad.kernel.triangles`, one group for each shape (each
-  solid, then each shell that is in no solid, then each face that is in no shell). The kernel
-  gives metres. The linear deflection is the one of the spec, else
-  `kernel.default_deflection_m` (5e-4 of the size of the shapes); the angular deflection is
-  `kernel.ANGULAR_DEFLECTION_RAD`. The names of the groups come from the text of the file
-  (`kernel.shape_names`). When the count of names does not agree with the count of shapes, the
-  groups are `shape_1`, `shape_2`, ... and `Reference.notes` says so. An empty name gives
-  `shape_<k>` for that shape alone.
+  solid, then each shell that is in no solid, then each face that is in no shell), from one
+  read of the file. The kernel gives metres. The linear deflection is the one of the spec, else
+  `kernel.DEFLECTION_OF_SIZE` of the size of the shapes; the angular deflection is
+  `kernel.ANGULAR_DEFLECTION_RAD`. The name of a group is the name of its shape in the
+  transfer map of the kernel; a shape with no name gets `shape_<k>`, and a note says so. A
+  group with faces that the mesher did not make into triangles gets a note too.
 - `.3dm`: not read yet (an `InvalidDefinition` says so).
-- Names: a name that the file gives two times gets `#2`, `#3` in the order of the file.
+- Names: a name that the file gives two times gets `#2`, `#3` in the order of the shapes.
 - Axes: `AxesMap.to_body` of the spec, as for a STEP source; its origin is in the unit of the
   file.
-- The budget: no reader makes more triangles than `budget` (`OverBudget`).
+- The budget: no reader makes more triangles than `budget` (`OverBudget`; for a STEP file the
+  guards of `kernel.triangles`).
 - Kept: with a store, the result is kept under the kind `"reference"` (on the disk when the
   store has a folder). The key is made from `VERSION`, the SHA-256 of the file, the unit, the
-  axes map, the deflection of the spec and the budget: a changed file is read again; the path
-  and the name of the entry are not in the key.
+  axes map, the deflection of the spec, the budget, and the rules of the kernel
+  (`DEFLECTION_OF_SIZE`, `ANGULAR_DEFLECTION_RAD`): a changed file is read again; the path and
+  the name of the entry are not in the key.
 """
 
 from __future__ import annotations
@@ -42,14 +44,15 @@ from hydrosandbox.reference import stl
 from hydrosandbox.reference.spec import ReferenceSpec
 from hydrosandbox.store import Store, file_hash, key_of
 
-__all__ = ["BUDGET", "KIND", "VERSION", "Group", "Reference", "read"]
+__all__ = ["BUDGET", "KIND", "VERSION", "Group", "Reference", "key", "read"]
 
 KIND = "reference"
 """The kind of a kept reference in a `Store`."""
 
-VERSION = 1
+VERSION = 2
 """The version of the code of the reader; it is part of the key. Raise it when a change of the
-code changes the result of a read: the results kept on the disk then are not used again."""
+code changes the result of a read: the results kept on the disk then are not used again.
+2: names from the transfer map of the kernel, the face counts of the groups."""
 
 BUDGET = 6_000_000
 """The default largest count of triangles of one reference (design 7.3)."""
@@ -65,7 +68,9 @@ class Group:
 
     `name` is unique in the reference. `layer` is the path of the layer in the file (empty when
     the format has no layers), `colour` its RGB colour (None when the file gives none),
-    `visible` its first visibility. Its triangles are `first` to `first + count - 1`."""
+    `visible` its first visibility. Its triangles are `first` to `first + count - 1`. `faces` is
+    the count of faces of a CAD shape and `faces_with_no_triangles` those that the mesher did
+    not make into triangles (both 0 for a mesh file)."""
 
     name: str
     layer: tuple[str, ...]
@@ -73,6 +78,8 @@ class Group:
     visible: bool
     first: int
     count: int
+    faces: int = 0
+    faces_with_no_triangles: int = 0
 
 
 @dataclass(frozen=True, eq=False)
@@ -88,9 +95,10 @@ class Reference:
     - `groups`: the groups, in the order of the file.
     - `deflection_m`: the linear deflection that made the triangles of a CAD file, in metres;
       None for a mesh file.
-    - `notes`: what the reader says about the result (a name rule that did not apply).
+    - `notes`: what the reader says about the result (shapes with no name, faces with no
+      triangles).
 
-    All arrays are read-only."""
+    All arrays are read-only (an array that can be written is copied)."""
 
     name: str
     points: NDArray[np.float64]
@@ -107,6 +115,17 @@ class Reference:
                 array = array.copy()
                 array.setflags(write=False)
                 object.__setattr__(self, label, array)
+
+
+def key(spec: ReferenceSpec, budget: int) -> str:
+    """The key of the kept result of a read (module docstring). It reads the bytes of the
+    file."""
+    axes = spec.axes
+    return key_of(KIND, VERSION, file_hash(Path(spec.file)), spec.unit,
+                  {"forward": axes.forward, "starboard": axes.starboard, "down": axes.down,
+                   "origin": list(axes.origin)}, spec.deflection_m, budget,
+                  {"deflection_of_size": kernel.DEFLECTION_OF_SIZE,
+                   "angular_deflection_rad": kernel.ANGULAR_DEFLECTION_RAD})
 
 
 def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = None) -> Reference:
@@ -131,16 +150,14 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
         raise InvalidDefinition(f"reference {spec.name!r}: unit={spec.unit!r} is not one of "
                                 f"{', '.join(map(repr, UNITS))}", data={"file": str(file),
                                                                         "unit": spec.unit})
-    axes = spec.axes
-    key = key_of(KIND, VERSION, file_hash(file), spec.unit,
-                 {"forward": axes.forward, "starboard": axes.starboard, "down": axes.down,
-                  "origin": list(axes.origin)}, spec.deflection_m, budget)
-    kept = None if store is None else store.get(KIND, key)
+    found = key(spec, budget)
+    kept = None if store is None else store.get(KIND, found)
     if kept is None:
         arrays, record = (_stl if suffix in STL_SUFFIXES else _step)(spec, file, budget)
         if store is None:
             return _reference(spec.name, arrays, record)
-        kept = store.put(KIND, key, arrays, record)
+        kept = store.put(KIND, found, arrays, record)
+        del arrays
     return _reference(spec.name, kept.arrays, kept.record)
 
 
@@ -150,54 +167,65 @@ Record = dict[str, Any]
 
 def _stl(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]:
     points, triangles, name = stl.read(file, budget)
-    body = spec.axes.to_body(points * UNITS[spec.unit], unit=spec.unit)
-    return _result(file, body, [triangles], [name], None, [])
+    points *= UNITS[spec.unit]  # the reader gives a new float64 array: made metres in place
+    body = spec.axes.to_body(points, unit=spec.unit)
+    del points
+    group = _group(name, 0, len(triangles), 0, 0)
+    return _arrays(body, triangles, np.zeros(len(triangles), dtype=np.int32), [group], None,
+                   [])
 
 
 def _step(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]:
     path, site = str(file), f"references.{spec.name}"
-    deflection_m = spec.deflection_m
-    if deflection_m is None:
-        deflection_m = kernel.default_deflection_m(path, site)
-    shapes = kernel.triangles(path, deflection_m, kernel.ANGULAR_DEFLECTION_RAD, budget, site)
-    if not shapes:
-        raise InvalidDefinition(f"reference {spec.name!r}: {file} has no solid, no shell and "
-                                "no face", data={"file": path})
-    names = kernel.shape_names(path)
-    notes: list[str] = []
-    if len(names) != len(shapes):
-        notes.append(f"the text of the file gives {len(names)} names for {len(shapes)} shapes: "
-                     f"the groups are shape_1 to shape_{len(shapes)}")
-        names = [""] * len(shapes)
-    names = [name or f"shape_{k + 1}" for k, name in enumerate(names)]
-    offsets = np.cumsum([0] + [len(points) for points, _ in shapes])
-    points_m = np.concatenate([points for points, _ in shapes])
-    body = spec.axes.to_body(points_m, unit=spec.unit)
-    triangles = [corners + offset
-                 for (_, corners), offset in zip(shapes, offsets[:-1], strict=True)]
-    return _result(file, body, triangles, names, float(deflection_m), notes)
-
-
-def _result(file: Path, points: NDArray[np.float64], triangles: Sequence[NDArray[np.int64]],
-            names: Sequence[str], deflection_m: float | None,
-            notes: Sequence[str]) -> tuple[Arrays, Record]:
-    """The arrays and the record of a reference: one block of triangles for each name."""
-    counts = [len(block) for block in triangles]
+    made = kernel.triangles(path, spec.deflection_m, kernel.ANGULAR_DEFLECTION_RAD, budget, site)
+    shapes = made.shapes
+    counts = [len(shape.triangles) for shape in shapes]
     if sum(counts) == 0:
-        raise InvalidDefinition(f"{file}: the kernel gives no triangle for its shapes",
-                                data={"file": str(file)})
+        raise InvalidDefinition(f"reference {spec.name!r}: {file}: the kernel gives no triangle "
+                                "for its shapes", data={"file": path})
+    names = _numbered([shape.name or f"shape_{k + 1}" for k, shape in enumerate(shapes)])
+    notes: list[str] = []
+    unnamed = [names[k] for k, shape in enumerate(shapes) if not shape.name]
+    if unnamed:
+        notes.append(f"{len(unnamed)} of {len(shapes)} shapes have no name in the file: "
+                     f"{', '.join(unnamed)}")
+    points = np.empty((sum(len(shape.points) for shape in shapes), 3))
+    triangles = np.empty((sum(counts), 3), dtype=np.int64)
+    group = np.empty(sum(counts), dtype=np.int32)
     groups: list[dict[str, Any]] = []
-    first = 0
-    for name, count in zip(_numbered(names), counts, strict=True):
-        groups.append({"name": name, "layer": [], "colour": None, "visible": True,
-                       "first": first, "count": count})
-        first += count
-    arrays: Arrays = {
-        "points": np.asarray(points, dtype=np.float64).reshape(-1, 3),
-        "triangles": np.concatenate(triangles).astype(np.int64).reshape(-1, 3),
-        "group": np.repeat(np.arange(len(counts), dtype=np.int32), counts),
-    }
-    return arrays, {"groups": groups, "notes": list(notes), "deflection_m": deflection_m}
+    at_point = at_triangle = 0
+    for k, (shape, name) in enumerate(zip(shapes, names, strict=True)):
+        n, m = len(shape.points), len(shape.triangles)
+        points[at_point:at_point + n] = shape.points
+        np.add(shape.triangles, at_point, out=triangles[at_triangle:at_triangle + m])
+        group[at_triangle:at_triangle + m] = k
+        groups.append(_group(name, at_triangle, m, shape.faces, shape.faces_with_no_triangles))
+        if shape.faces_with_no_triangles:
+            notes.append(f"group {name}: {shape.faces_with_no_triangles} of {shape.faces} faces "
+                         f"gave no triangles at a deflection of "
+                         f"{made.deflection_m * 1000.0:.4g} mm")
+        at_point += n
+        at_triangle += m
+    deflection_m = made.deflection_m
+    del made, shapes
+    body = spec.axes.to_body(points, unit=spec.unit)
+    del points
+    return _arrays(body, triangles, group, groups, deflection_m, notes)
+
+
+def _group(name: str, first: int, count: int, faces: int, empty: int) -> dict[str, Any]:
+    return {"name": name, "layer": [], "colour": None, "visible": True, "first": first,
+            "count": count, "faces": faces, "faces_with_no_triangles": empty}
+
+
+def _arrays(points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32],
+            groups: Sequence[Mapping[str, Any]], deflection_m: float | None,
+            notes: Sequence[str]) -> tuple[Arrays, Record]:
+    """The arrays (made read-only, not copied) and the record of a reference."""
+    for array in (points, triangles, group):
+        array.setflags(write=False)
+    return ({"points": points, "triangles": triangles, "group": group},
+            {"groups": list(groups), "notes": list(notes), "deflection_m": deflection_m})
 
 
 def _numbered(names: Sequence[str]) -> list[str]:
@@ -213,7 +241,8 @@ def _numbered(names: Sequence[str]) -> list[str]:
 def _reference(name: str, arrays: Mapping[str, NDArray[Any]],
                record: Mapping[str, Any]) -> Reference:
     groups = tuple(Group(str(g["name"]), tuple(str(n) for n in g["layer"]), _colour(g["colour"]),
-                         bool(g["visible"]), int(g["first"]), int(g["count"]))
+                         bool(g["visible"]), int(g["first"]), int(g["count"]), int(g["faces"]),
+                         int(g["faces_with_no_triangles"]))
                    for g in record["groups"])
     deflection = record["deflection_m"]
     return Reference(name, arrays["points"], arrays["triangles"], arrays["group"], groups,
