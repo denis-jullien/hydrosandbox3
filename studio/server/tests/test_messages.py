@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 from hydrosandbox_studio.craft import checks, names_of, places, things
 from hydrosandbox_studio.messages import craft_message
+from hydrosandbox_studio.picture import text_names
 from hydrosandbox_studio.scene import frames_of, part_message, scene_message
-from hydrosandbox_studio.session import text_names
 from hydrosandbox_studio.tree import DISPLAY_NOTE, tree
 
 import hydrosandbox as hs

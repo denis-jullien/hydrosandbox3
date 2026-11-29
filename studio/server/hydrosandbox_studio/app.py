@@ -20,8 +20,9 @@ from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from hydrosandbox.craft.output import KEPT_FOLDER, build_folder
+from hydrosandbox_studio.picture import NotReadable
 from hydrosandbox_studio.protocol import refusal, stop_of
-from hydrosandbox_studio.session import NotReadable, Session
+from hydrosandbox_studio.session import Session
 
 PAGE_VARIABLE = "HYDROSANDBOX_STUDIO_PAGE"
 """The environment variable that names the folder of the built page."""
