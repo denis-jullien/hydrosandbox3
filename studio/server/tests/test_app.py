@@ -14,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import httpx2
+import uvicorn
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL, stop_of
@@ -68,6 +69,27 @@ def test_a_top_file_that_does_not_exist_ends_the_module_with_code_2(tmp_path, ca
     assert main([str(missing), "--no-open"]) == 2
     err = capsys.readouterr().err
     assert len(err.splitlines()) == 1 and str(missing) in err
+
+
+def test_the_kept_option_of_the_module_gives_the_folder_of_the_kept_results(tmp_path, monkeypatch,
+                                                                            capsys):
+    configs = []
+
+    class Server:  # the server of uvicorn, which runs no loop here
+        def __init__(self, config):
+            configs.append(config)
+
+        def run(self, sockets):
+            sockets[0].close()
+
+    monkeypatch.setattr(uvicorn, "Server", Server)
+    monkeypatch.chdir(tmp_path)
+    assert main([str(CAT), "--no-open", "--kept", "kept"]) == 0
+    assert configs[0].app.state.kept == tmp_path / "kept"  # a relative folder from the cwd
+    assert main([str(CAT), "--no-open"]) == 0
+    assert configs[1].app.state.kept == CAT.parent / "build" / "cat" / "kept"
+    assert not (tmp_path / "kept").exists()  # the folder is made only when a result is kept
+    assert capsys.readouterr().out.count("hs studio: http://127.0.0.1:") == 2
 
 
 def test_the_module_prints_its_address_and_binds_the_loop_address_only():

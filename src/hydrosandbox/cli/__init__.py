@@ -74,10 +74,12 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
   file axis, the body origin in the file) and the unit with where each comes from, and the count
   of layers and objects; for a craft with no `mesh` key (display plan) or a failed gate, the
   same lines as `hs pose`. The file is an output: nothing reads it back as a craft.
-- `hs studio <top> [--port N] [--no-open]`: start the studio server of the top file (the
-  package of `studio/server`, environment `studio` of pixi) as a child process and wait for it.
-  It prints the address `http://127.0.0.1:<port>` and opens the page in the browser. Ctrl-C
-  ends it. Outside the environment `studio`, it says so (exit 2).
+- `hs studio <top> [--port N] [--no-open] [--kept FOLDER]`: start the studio server of the top
+  file (the package of `studio/server`, environment `studio` of pixi) as a child process and
+  wait for it. It prints the address `http://127.0.0.1:<port>` and opens the page in the
+  browser. Ctrl-C ends it. `--kept` is the folder of the kept results (default
+  `build/<stem>/kept/` beside the top file). Outside the environment `studio`, it says so
+  (exit 2).
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -325,6 +327,9 @@ def _parser() -> argparse.ArgumentParser:
     studio.add_argument("top", type=Path)
     studio.add_argument("--port", type=int, default=0, help="the port (default 0: a free port)")
     studio.add_argument("--no-open", action="store_true", help="do not open the browser")
+    studio.add_argument("--kept", type=Path, default=None,
+                        help="the folder of the kept results (default: build/<stem>/kept/ beside "
+                             "the top file)")
     studio.set_defaults(run=run_studio)
 
     schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")

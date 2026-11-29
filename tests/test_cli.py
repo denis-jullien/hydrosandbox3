@@ -1280,3 +1280,25 @@ def test_hs_studio_names_the_environment_when_the_server_is_not_installed(capsys
     monkeypatch.setattr("hydrosandbox.cli.studio.find_spec", lambda name: None)
     assert main(["studio", "tests/craft/data/guide/cat.yaml", "--no-open"]) == 2
     assert "pixi run -e studio hs studio" in capsys.readouterr().err
+
+
+def test_hs_studio_gives_the_port_and_the_options_to_the_server(monkeypatch):
+    commands = []
+
+    class Child:  # the server process, which ends at once here
+        def __init__(self, command):
+            commands.append(command)
+
+        def wait(self):
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr("hydrosandbox.cli.studio.find_spec", lambda name: object())
+    monkeypatch.setattr("hydrosandbox.cli.studio.subprocess.Popen", Child)
+    assert main(["studio", "cat.yaml", "--port", "8791", "--no-open", "--kept", "kept"]) == 0
+    assert commands[0][1:] == ["-m", "hydrosandbox_studio", "cat.yaml", "--port", "8791",
+                               "--no-open", "--kept", "kept"]
+    assert main(["studio", "cat.yaml"]) == 0
+    assert commands[1][1:] == ["-m", "hydrosandbox_studio", "cat.yaml", "--port", "0"]

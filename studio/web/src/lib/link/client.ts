@@ -1,5 +1,5 @@
 // The link to the server: one websocket. It joins each JSON message with the binary frames of
-// its arrays, and it tries again after a close.
+// its arrays, and it tries again after a close or after a connect that takes too long.
 import {
   PROTOCOL,
   type ArrayEntry,
@@ -26,6 +26,13 @@ export type SocketLike = {
 /** The delays before each new try after a close: 1 s, 2 s, 4 s, then each 10 s. */
 export const RETRY_MS = [1000, 2000, 4000, 10000] as const;
 
+/** The time limit of a connect. A socket that is not open after it is closed, and the link
+ *  tries again as after a close. */
+export const CONNECT_LIMIT_MS = 5000;
+
+/** A connect that takes longer than this is slow (`Link.slow`): the page says so. */
+export const SLOW_CONNECT_MS = 1000;
+
 /** The frames that a message waits for. */
 type Waiting = {
   message: ServerMessage;
@@ -38,15 +45,20 @@ const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 
 export class Link {
   state: LinkState = "connecting";
+  /** True while a connect takes longer than `SLOW_CONNECT_MS`. */
+  slow = false;
 
   private readonly url: string;
   private readonly makeSocket: (url: string) => SocketLike;
   private socket: SocketLike | null = null;
   private handlers: Handler[] = [];
   private watchers: ((state: LinkState) => void)[] = [];
+  private slowWatchers: ((slow: boolean) => void)[] = [];
   private waiting: Waiting | null = null;
   private tries = 0; // the closes since the last session that opened
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** The timers of the connect in progress: slow, and the time limit. */
+  private connectTimers: ReturnType<typeof setTimeout>[] = [];
   private ended = false;
 
   constructor(
@@ -69,6 +81,11 @@ export class Link {
     this.watchers.push(handler);
   }
 
+  /** Call `handler` each time `slow` changes. */
+  onslow(handler: (slow: boolean) => void): void {
+    this.slowWatchers.push(handler);
+  }
+
   /** Send a message to the server. False when the link is not open (the message is lost). */
   send(message: PageMessage): boolean {
     if (this.state !== "open" || this.socket === null) return false;
@@ -81,16 +98,11 @@ export class Link {
     this.ended = true;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    this.endConnect();
     const socket = this.socket;
     this.socket = null;
     this.waiting = null;
-    if (socket) {
-      socket.onopen = null;
-      socket.onmessage = null;
-      socket.onerror = null;
-      socket.onclose = null;
-      socket.close();
-    }
+    if (socket) drop(socket);
     this.change("closed");
   }
 
@@ -101,7 +113,12 @@ export class Link {
     const socket = this.makeSocket(this.url);
     this.socket = socket;
     socket.binaryType = "arraybuffer";
+    this.connectTimers = [
+      setTimeout(() => this.setSlow(true), SLOW_CONNECT_MS),
+      setTimeout(() => this.giveUp(socket), CONNECT_LIMIT_MS),
+    ];
     socket.onopen = () => {
+      this.endConnect();
       this.change("open");
       socket.send(JSON.stringify({ type: "open", protocol: PROTOCOL }));
     };
@@ -120,10 +137,34 @@ export class Link {
     socket.onerror = () => {}; // a close follows
     socket.onclose = () => {
       if (this.socket !== socket) return;
+      this.endConnect();
       this.socket = null;
       this.change("closed");
       this.retry();
     };
+  }
+
+  /** The connect of `socket` passed its time limit: close it and try again. */
+  private giveUp(socket: SocketLike): void {
+    if (this.socket !== socket) return;
+    this.endConnect();
+    this.socket = null;
+    drop(socket);
+    this.change("closed");
+    this.retry();
+  }
+
+  /** The connect in progress ended (open, closed or given up): clear its timers. */
+  private endConnect(): void {
+    for (const timer of this.connectTimers) clearTimeout(timer);
+    this.connectTimers = [];
+    this.setSlow(false);
+  }
+
+  private setSlow(slow: boolean): void {
+    if (this.slow === slow) return;
+    this.slow = slow;
+    for (const watcher of this.slowWatchers) watcher(slow);
   }
 
   private retry(): void {
@@ -164,6 +205,15 @@ export class Link {
     this.state = state;
     for (const watcher of this.watchers) watcher(state);
   }
+}
+
+/** Take the handlers off `socket` and close it: nothing of it reaches the link after this. */
+function drop(socket: SocketLike): void {
+  socket.onopen = null;
+  socket.onmessage = null;
+  socket.onerror = null;
+  socket.onclose = null;
+  socket.close();
 }
 
 /** A WebSocket of the browser. Its handlers take an event; the link reads only `data`. */

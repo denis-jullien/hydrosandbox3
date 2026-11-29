@@ -16,6 +16,7 @@
   import { Pointed } from "#lib/state/pointed.svelte.ts";
   import { Selection } from "#lib/state/selection.svelte.ts";
   import { TextFocus } from "#lib/state/text.svelte.ts";
+  import { OpenTimes } from "#lib/state/times.ts";
   import {
     START_VIEW,
     type PresetName,
@@ -47,6 +48,8 @@
     readonly treeMs: Record<string, number>;
     /** A test hook: fit all in `free` as if panels covered the rest of the window. */
     fitIn(free: Rect): void;
+    /** The times of the open (a measure, read only). */
+    readonly times: OpenTimes;
   };
 
   const session = new Session();
@@ -54,6 +57,7 @@
   const layers = new Layers();
   const pointed = new Pointed();
   const focus = new TextFocus();
+  const times = new OpenTimes();
   let canvas: HTMLCanvasElement;
   let drawing = $state.raw<Drawing | null>(null);
   /** The view state of the stage, for the bar. */
@@ -69,6 +73,7 @@
   $effect(() => {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const link = new Link(`${scheme}//${location.host}/ws`);
+    link.onmessage((message) => times.message(message, performance.now()));
     session.connect(link);
     return () => link.close();
   });
@@ -87,6 +92,7 @@
         }
         const s = started.stage;
         const d = new Drawing(s, canvas, free, (v) => (view = v));
+        s.afterDraw(() => times.frame(performance.now()));
         pointer = new ViewPointer(canvas, {
           click: (x, y) =>
             pointed.click(d.pick(x, y, session, layers), selection),
@@ -128,6 +134,7 @@
             d.person();
             d.fitAll(s.view, area);
           },
+          times,
         };
         (window as { __studio?: Studio }).__studio = studio;
       })
@@ -161,6 +168,7 @@
   // The view follows the session, the layers and the selection.
   $effect(() => {
     const removed = drawing?.update(session, layers, selection.things);
+    if (drawing) untrack(() => times.applied(session, performance.now()));
     // the box and the hover of a thing that went or was made again go too
     if (removed) untrack(() => pointed.forget(removed));
   });

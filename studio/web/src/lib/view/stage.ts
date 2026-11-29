@@ -28,6 +28,7 @@ export class Stage {
   private current: ViewState = Object.freeze({ ...START_VIEW });
   private readonly watchers = new Set<(view: ViewState) => void>();
   private readonly beforeDraws = new Set<() => void>();
+  private readonly afterDraws = new Set<() => void>();
   private readonly renderer: WebGPURenderer;
   private readonly canvas: HTMLCanvasElement;
   private readonly resize: ResizeObserver;
@@ -83,6 +84,12 @@ export class Stage {
     return () => this.beforeDraws.delete(hook);
   }
 
+  /** Call `hook` just after each frame is drawn. The result removes it. */
+  afterDraw(hook: () => void): () => void {
+    this.afterDraws.add(hook);
+    return () => this.afterDraws.delete(hook);
+  }
+
   /** Add an object in body axes. */
   add(object: Object3D): void {
     this.root.add(object);
@@ -98,6 +105,7 @@ export class Stage {
       for (const hook of this.beforeDraws) hook();
       this.renderer.render(this.scene, this.camera);
       this.frames += 1;
+      for (const hook of this.afterDraws) hook();
     });
   }
 
@@ -130,6 +138,7 @@ export class Stage {
     this.resize.disconnect();
     this.watchers.clear();
     this.beforeDraws.clear();
+    this.afterDraws.clear();
     cancelAnimationFrame(this.request);
     this.wanted = false;
     this.renderer.dispose();

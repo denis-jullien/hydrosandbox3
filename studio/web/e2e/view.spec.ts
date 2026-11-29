@@ -1,6 +1,7 @@
-// The page under `vite preview`: there is no studio server. The first tests have no link and no
-// craft; the tests of the first view replay the recorded session on a routed websocket.
-// Task 11 replaces this file with the end-to-end test on the server.
+// The view under `vite preview`, with no studio server: the back end of each page parameter,
+// the frames on demand, the band with no link, the buttons of the camera; then the first view
+// on the recorded session of the guide catamaran, replayed on a routed websocket. The test on
+// a real server is skeleton.spec.ts (npm run e2e:server).
 import { expect, test } from "@playwright/test";
 import {
   framesOf,

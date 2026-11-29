@@ -53,7 +53,7 @@ nodejs = "24.*"
 [feature.studio.tasks]
 build-page = "npm --prefix studio/web run build"
 test-page = "npm --prefix studio/web test"
-e2e-page = "npm --prefix studio/web run e2e"
+e2e-page = "npm --prefix studio/web run build && npm --prefix studio/web run e2e && npm --prefix studio/web run e2e:server"
 test-studio = "pytest -q studio/server/tests"
 lint-studio = "ruff check studio/server"
 typecheck-studio = "basedpyright -p studio/server"

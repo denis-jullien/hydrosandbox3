@@ -153,6 +153,30 @@ test("while the link is closed the session says so", () => {
   link.close();
 });
 
+test("a first connect that is slow says so; at its time limit the band says no link", () => {
+  const { session, link, sockets } = connected();
+  expect(bandOf(session)).toEqual([]); // a connect of less than 1 s shows nothing
+  vi.advanceTimersByTime(1000);
+  expect(bandOf(session)).toEqual([
+    { sign: "○", text: "connecting to the server" },
+  ]);
+  vi.advanceTimersByTime(4000); // the time limit of the connect: 5 s
+  expect(sockets.made[0].closed).toBe(true);
+  expect(bandOf(session)).toEqual([
+    { sign: "⚠", text: "no link to the server (trying again)" },
+  ]);
+  // a later try that is slow keeps only the line of no link
+  vi.advanceTimersByTime(1000 + 1000);
+  expect(sockets.made).toHaveLength(2);
+  expect(bandOf(session)).toEqual([
+    { sign: "⚠", text: "no link to the server (trying again)" },
+  ]);
+  sockets.made[1].open();
+  sockets.made[1].play(recorded().slice(0, 1)); // the session message
+  expect(bandOf(session)).toEqual([]);
+  link.close();
+});
+
 test("a refusal of the server is in the band until a session opens", () => {
   const { session, sockets } = connected();
   sockets.made[0].open();

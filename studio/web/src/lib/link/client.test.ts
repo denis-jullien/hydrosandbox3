@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { Link, RETRY_MS } from "./client.ts";
+import { CONNECT_LIMIT_MS, Link, RETRY_MS, SLOW_CONNECT_MS } from "./client.ts";
 import { PROTOCOL, type Arrays, type ServerMessage } from "./protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { fakeSockets } from "#lib/testing/socket.ts";
@@ -182,4 +182,56 @@ test("send gives false while the link is not open", () => {
     type: "stop",
     job: 1,
   });
+});
+
+test("a connect that hangs is closed at its time limit and the link tries again", () => {
+  const { link, sockets } = linked();
+  const states: string[] = [];
+  link.onstate((state) => states.push(state));
+  const hung = sockets.made[0];
+  vi.advanceTimersByTime(CONNECT_LIMIT_MS - 1);
+  expect(link.state).toBe("connecting");
+  expect(hung.closed).toBe(false);
+  vi.advanceTimersByTime(1);
+  expect(hung.closed).toBe(true);
+  expect(hung.onopen).toBe(null); // nothing of the hung socket reaches the link
+  expect(link.state).toBe("closed");
+  // then as after a close: 1 s, and a new socket
+  vi.advanceTimersByTime(RETRY_MS[0]);
+  expect(sockets.made).toHaveLength(2);
+  expect(states).toEqual(["closed", "connecting"]);
+  hung.open(); // a late open of the old socket changes nothing
+  expect(link.state).toBe("connecting");
+  sockets.made[1].open();
+  expect(link.state).toBe("open");
+  vi.advanceTimersByTime(CONNECT_LIMIT_MS * 2); // an open socket has no time limit
+  expect(link.state).toBe("open");
+  expect(sockets.made[1].closed).toBe(false);
+  link.close();
+});
+
+test("a connect is slow after its slow time, until it opens or closes", () => {
+  const { link, sockets } = linked();
+  const slow: boolean[] = [];
+  link.onslow((value) => slow.push(value));
+  vi.advanceTimersByTime(SLOW_CONNECT_MS - 1);
+  expect(link.slow).toBe(false);
+  vi.advanceTimersByTime(1);
+  expect(link.slow).toBe(true);
+  sockets.made[0].open();
+  expect(link.slow).toBe(false);
+  expect(slow).toEqual([true, false]);
+  // a fast connect is never slow
+  sockets.made[0].close();
+  vi.advanceTimersByTime(RETRY_MS[0]);
+  sockets.made[1].open();
+  vi.advanceTimersByTime(SLOW_CONNECT_MS * 2);
+  expect(slow).toEqual([true, false]);
+  // a slow connect that the time limit ends is not slow after it
+  sockets.made[1].close(); // the second close: the next try is after 2 s
+  vi.advanceTimersByTime(RETRY_MS[1] + CONNECT_LIMIT_MS);
+  expect(slow).toEqual([true, false, true, false]);
+  expect(link.state).toBe("closed");
+  link.close();
+  expect(link.slow).toBe(false);
 });

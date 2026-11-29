@@ -1,4 +1,5 @@
-"""`hs studio <top> [--port N] [--no-open]`: start the studio server as a child process.
+"""`hs studio <top> [--port N] [--no-open] [--kept FOLDER]`: start the studio server as a child
+process.
 
 The core does not import the server package: this module names it only as a text, for
 `find_spec` and `python -m`. The server package is in the environment `studio` of pixi only.
@@ -45,6 +46,8 @@ def run_studio(args: argparse.Namespace) -> int:
     command = [sys.executable, "-m", SERVER, str(args.top), "--port", str(args.port)]
     if args.no_open:
         command.append("--no-open")
+    if args.kept is not None:
+        command += ["--kept", str(args.kept)]
     before = {number: signal.signal(number, stop) for number in STOP_SIGNALS}
     try:
         child = subprocess.Popen(command)

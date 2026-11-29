@@ -28,6 +28,8 @@ export class Session {
   /** True from a close of the link to the `session` message of the next link: the tries
    *  and the open of a new socket do not hide it. */
   lost = $state(false);
+  /** True while a connect of the link takes longer than its slow time (`Link.slow`). */
+  slow = $state(false);
   /** True from a good `craft` of a new picture to its `scene`: the old picture stays. */
   awaitingScene = $state(false);
   /** The message of the last refusal of the server, until a session opens. */
@@ -57,6 +59,7 @@ export class Session {
       this.link = state;
       if (state === "closed") this.lost = true;
     });
+    link.onslow((slow) => (this.slow = slow));
     link.onmessage((message, arrays) => this.receive(message, arrays));
   }
 
@@ -134,7 +137,7 @@ export class Session {
 /** One line of the band: a sign and words. */
 export type BandLine = { sign: string; text: string };
 
-/** The lines of the band: a refusal, no link, an old picture. */
+/** The lines of the band: a refusal, a slow first connect, no link, an old picture. */
 export function bandOf(session: Session): BandLine[] {
   const lines: BandLine[] = [];
   if (session.refused !== null) {
@@ -143,7 +146,10 @@ export function bandOf(session: Session): BandLine[] {
       text: `the server refused the page: ${session.refused}`,
     });
   }
-  if (session.lost && session.link === "open") {
+  if (!session.lost && session.slow) {
+    // the first connect of the page: no link was lost yet
+    lines.push({ sign: "○", text: "connecting to the server" });
+  } else if (session.lost && session.link === "open") {
     lines.push({ sign: "○", text: "link open, waiting for the session" });
   } else if (session.lost) {
     lines.push({ sign: "⚠", text: "no link to the server (trying again)" });
