@@ -70,20 +70,30 @@ def node(id: str, label: str, state: str = "good", count: int | None = None,
             "thing": thing, "children": list(children)}
 
 
-def _error_steps(text: hs.craft.Text, craft: hs.craft.Craft | None,
-                 failure: hs.HsError | None) -> set[str]:
-    found: set[str] = set()
-    if not text.errors and failure is not None and craft is not None:
-        return {"Mesh"}  # the craft builds and its mesh fails
+def error_steps(text: hs.craft.Text, craft: hs.craft.Craft | None,
+                failure: hs.HsError | None) -> list[str | None]:
+    """The step (a label of `STEPS`) of each error of `craft.entries`, in its order: by the
+    first key of its path (`STEP_OF`); a table or the geometry is Parts; when the craft builds
+    and its mesh fails, Mesh. None for an error of no one step (a fault of a whole file): it
+    is in each step of `TEXT_STEPS`. The `step` of each error of the `craft` message."""
+    found: list[str | None] = []
     for entry in entries(text, failure):
         path = entry.get("path") or []
         step = STEP_OF.get(str(path[0])) if path else None
-        if step is not None:
-            found.add(step)
-        elif str(entry.get("file") or "").lower().endswith(".csv") or failure is not None:
-            found.add("Parts")  # a table, or the geometry
-        else:
-            found.update(TEXT_STEPS)
+        if not text.errors and failure is not None and craft is not None:
+            step = "Mesh"  # the craft builds and its mesh fails
+        elif step is None and (str(entry.get("file") or "").lower().endswith(".csv")
+                               or failure is not None):
+            step = "Parts"  # a table, or the geometry
+        found.append(step)
+    return found
+
+
+def _error_steps(text: hs.craft.Text, craft: hs.craft.Craft | None,
+                 failure: hs.HsError | None) -> set[str]:
+    found: set[str] = set()
+    for step in error_steps(text, craft, failure):
+        found.update(TEXT_STEPS if step is None else (step,))
     return found
 
 

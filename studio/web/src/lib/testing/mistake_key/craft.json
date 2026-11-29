@@ -12,7 +12,8 @@
      "parts",
      "front_foil",
      "symetric"
-    ]
+    ],
+    "step": "Parts"
    }
   ],
   "generation": 1,

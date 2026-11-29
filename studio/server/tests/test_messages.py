@@ -210,7 +210,8 @@ def test_a_text_error_gives_its_place_and_marks_its_step():
     message = craft_message(1, text, None, None, old=False)
     assert message["errors"] == [{
         "kind": "UnknownKey", "message": text.errors[0]["message"], "file": "mistake_key.yaml",
-        "line": 8, "column": 5, "path": ["parts", "front_foil", "symetric"]}]
+        "line": 8, "column": 5, "path": ["parts", "front_foil", "symetric"],
+        "step": "Parts"}]
     states = {each["label"]: each["state"] for each in message["tree"]}
     assert states == {"Sources": "good", "References": "missing", "Values": "good",
                       "Parts": "error", "Frames": "good", "Mesh": "missing",
@@ -228,6 +229,7 @@ def test_an_error_of_the_build_has_its_place_without_the_path_of_the_machine():
                                                             "mistake_upper.yaml", 7)
     assert error["message"].startswith("the foil `wing`")
     assert node(message["tree"], "Parts")["state"] == "error"
+    assert error["step"] == "Parts"  # an error of the build is of Parts
 
 
 def _ids(nodes):
