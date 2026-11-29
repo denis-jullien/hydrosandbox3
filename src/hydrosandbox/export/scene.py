@@ -2,21 +2,26 @@
 
 These arrays are for display only. No physics is here: nothing in this module changes what the
 simulator computes. Each number comes from the core: the loft and the lattice of `Mesh`, the
-flat arrays of `hydrosandbox.solver.layout.layout`, the frame tree (`FrameTree.pose` and
-`FrameTree.motion`) and the station rule (`hydrosandbox.mesh.stations.station_points`). A viewer
-draws the arrays and applies the motion; it holds no rule of geometry.
+flat arrays of `hydrosandbox.solver.layout.layout` and the frame tree (`FrameTree.pose` and
+`FrameTree.motion`). A viewer draws the arrays and applies the motion; it holds no rule of
+geometry.
 
 - `scene(vessel, mesh)`: the picture at zero joint angles, body axes (+x forward, +y starboard,
   +z down), metres. One record for each part with a loft, each frame and each propeller, by its
   final name.
-- `pose(vessel, mesh, angles)`: the motion for a set of servo angles. The rotation and the
-  position of each frame are `FrameTree.motion`: the viewer applies them to the things of that
-  frame. A flap does not move a panel in the simulator: the simulator turns the normals of the
-  rings behind the hinge in its boundary condition and does not move their corners
-  (`hydrosandbox.solver.layout`). For display, `pose` also gives those rings turned about the
-  hinge line of the layout.
+- `pose(scene, angles)`: the motion for a set of servo angles. The rotation `R` and the
+  position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a thing of that frame,
+  in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move
+  to `P0 @ R.T + p`. A flap does not move a panel in the simulator: the simulator turns the
+  normals of the rings behind the hinge in its boundary condition and does not move their
+  corners (`hydrosandbox.solver.layout`). For display, `pose` also gives those rings turned
+  about the hinge line of the layout.
 - `display_plan(vessel)`: the mesh plan of a craft with no `mesh` key (the values of the
   reference boat).
+
+A point of a part by the name of a formula (`rudder.first.le`) is not here: on a symmetric foil
+and on the reflected copy of a mirrored piece, the rows that the name follows are known only to
+the craft loader (`hs.craft.points`).
 
 The records are frozen. Their arrays are read-only and their mappings are read-only.
 """
@@ -24,7 +29,7 @@ The records are frozen. Their arrays are read-only and their mappings are read-o
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
@@ -36,12 +41,11 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.definition.frames import Joint
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Servo, Strut
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.errors import InvalidDefinition, UnknownKeys, nearest
+from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.plan import MeshPlan
-from hydrosandbox.mesh.stations import CHORD_POINTS, station_points
 from hydrosandbox.solver.layout import Layout, layout
 from hydrosandbox.units import angle_rad
 
@@ -89,6 +93,8 @@ class FlapScene:
     - `eta`: `(eta_from, eta_to)` of the flap, fractions of the span length.
     - `rings` (r,): the indices of the lattice rings behind the hinge, in
       `PartScene.lattice_corners`.
+
+    After a motion the hinge moves with the frame of its part, as the other points of the part.
     """
 
     signal: str
@@ -106,13 +112,14 @@ class PartScene:
       moves the part.
     - `loft_points` (n, 3), `loft_quads` (m, 4), `loft_tris` (k, 3): the arrays of
       `Mesh.lofts[name]` as they are (`hydrosandbox.mesh.loft`).
-    - `loft_station` (n,): the loop of each point (`Loft.loops`): the span station of a lifting
+    - `loft_station` (n,): the loop of each point (`Loft.places`): the span station of a lifting
       part, from 0 at the first section; the ring of a pod. The nose point of a pod has the
       first ring and its tail point the last ring.
-    - `loft_around` (n,): the place of each point on its loop, from 0 to 1. A lifting part: 0
-      at the upper trailing edge, 0.5 at the leading edge, 1 at the lower trailing edge (a
-      closed trailing edge has one point, at 0); the steps follow the point order of the loop.
-      A pod: `i / around` for point `i` of a ring, 0 for the nose and the tail point.
+    - `loft_around` (n,): the place of each point on its loop (`Loft.places`): the fraction of
+      the point index around the loop, not a chord fraction. A lifting part: 0 at the upper
+      trailing edge, 0.5 at the leading edge, 1 at the lower trailing edge of an open trailing
+      edge; the upper side comes first. A pod: `i / around` for point `i` of a ring, 0 for the
+      nose and the tail point.
     - `end_faces`: the ranges of the triangles of `loft_tris` that close the first and the
       last end of a foil or a strut. `end_quads`: the ranges of the quads of `loft_quads` that
       close them. An end face is flat: it has the triangles next to the leading edge (and to a
@@ -123,6 +130,10 @@ class PartScene:
     - `outlines`: one closed outline for each span station of a lifting part, the loop of loft
       points of that station (the last point joins the first); `()` for a pod.
     - `flaps`: the flaps of a foil, in the order of `Foil.flaps`.
+
+    After a motion, with `rotation, position = Poses.frames[frame]`, the points of the part
+    (`loft_points`, `lattice_corners`, `outlines`, the hinge ends) move to
+    `points @ rotation.T + position`.
     """
 
     name: str
@@ -151,6 +162,11 @@ class FrameScene:
       angle turns the frame by the right-hand rule about it.
     - `limits_rad`: the limits of the servo that drives the joint; None with no servo.
     - `signal`: the name of the angle signal of the joint, as `yaw.angle`; None with none.
+
+    After a motion, move the pivot and the axis with the pose of the PARENT frame: with
+    `rotation, position = Poses.frames[parent]`, the pivot is at `rotation @ pivot + position`
+    and the axis is `rotation @ axis`. (The joint turns the frame about its own pivot and axis,
+    so the pose of the frame itself gives the same pivot and axis.)
     """
 
     name: str
@@ -165,7 +181,9 @@ class FrameScene:
 @dataclass(frozen=True, eq=False)
 class PropellerScene:
     """A propeller as a disc, body axes at zero joint angles: the centre of the disc, the unit
-    thrust direction, the diameter and the frame that moves it."""
+    thrust direction, the diameter and the frame that moves it. After a motion the centre moves
+    to `rotation @ centre_m + position` and the axis to `rotation @ axis`, with the pose of the
+    frame."""
 
     name: str
     centre_m: NDArray[np.float64]
@@ -180,29 +198,28 @@ class Scene:
 
     - `parts`: the foils, struts and pods, in the field order of the vessel.
     - `frames`: all frames, `body` first, parents before children.
-    - `points`: `"<part>.first.le"`, `.te`, `.qc` and the same with `last`, for each foil and
-      strut: on the chord line of the first and the last section of the part
-      (`station_points`). For a part that is not a symmetric foil of a craft file these are the
-      points of the formula `<part>.first.le`; on a symmetric foil the formula names the rows as
-      written (the centre section first), and this record names the sections of the part (the
-      port tip first).
     - `propellers`: a disc for each propeller.
     - `plan_is_display`: True when the mesh uses the display plan (`display_plan`), not the
       plan of the craft.
+
+    `vessel` and `layout` are what `pose` reads: the vessel and the layout of its mesh, which
+    `scene` made from a mesh of that vessel. They are not part of the picture.
     """
 
     parts: tuple[PartScene, ...]
     frames: tuple[FrameScene, ...]
-    points: Mapping[str, NDArray[np.float64]]
     propellers: tuple[PropellerScene, ...]
     plan_is_display: bool
+    vessel: Vessel[Any] = field(repr=False, compare=False)
+    layout: Layout = field(repr=False, compare=False)
 
 
 @dataclass(frozen=True, eq=False)
 class FlapPose:
     """The rings behind the hinge of a flap, turned about the hinge line by the flap angle, for
-    display. In the frame of the part at zero joint angles: the viewer applies the motion of
-    the frame of the part to them, as to the other things of that frame.
+    display. In the frame of the part at zero joint angles: with `rotation, position =
+    Poses.frames[frame of the part]`, the corners move to `corners @ rotation.T + position`
+    and the normals to `normals @ rotation.T`, as the other things of that frame.
 
     - `corners` (r, 4, 3): the corners of the rings of `FlapScene.rings`, turned.
     - `normals` (r, 3): the normals of the same rings, turned.
@@ -219,9 +236,10 @@ class FlapPose:
 class Poses:
     """The motion of a vessel for a set of servo angles, for display (`pose`).
 
-    - `frames`: for each frame by name, the rotation (3, 3) and the position (3,) of
-      `FrameTree.motion(frame, angles)`: it moves a point of a thing of that frame from its
-      place at zero joint angles to its place at the angles, body axes.
+    - `frames`: for each frame by name, the rotation `R` (3, 3) and the position `p` (3,) of
+      `FrameTree.motion(frame, angles)`. A point `x0` (3,) of a thing of that frame, in body
+      axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move to
+      `P0 @ R.T + p`. A direction `d0` turns to `R @ d0`.
     - `flaps`: for each flap, by `"<part>.flaps[<k>]"` (`k` in the order of `Foil.flaps`), its
       turned rings (`FlapPose`).
     - `outside`: the angle signals whose value is outside the limits of their servo, in the
@@ -251,40 +269,13 @@ def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> 
     """The picture of `vessel` at zero joint angles, from `mesh`, for display (`Scene`).
 
     `mesh` can be a mesh that fails a gate (`mesh_unchecked`): the picture shows it as it is.
-    A mesh made for another vessel is refused. `plan_is_display` says that the mesh uses
-    `display_plan`.
+    A mesh made for another vessel is refused (the identity of the vessel is compared one time,
+    here). `plan_is_display` says that the mesh uses `display_plan`.
     """
-    _same_vessel("scene", vessel, mesh, caller_site())
-    lay = layout(vessel, mesh)
-    parts: list[PartScene] = []
-    for part in vessel.parts:
-        if isinstance(part, Foil | Strut):
-            parts.append(_lifting(part, mesh, lay))
-        elif isinstance(part, Pod):
-            parts.append(_pod(part, mesh.loft_of(part)))
-    points: dict[str, NDArray[np.float64]] = {}
-    for part in vessel.lifting_parts():
-        for edge, fraction in CHORD_POINTS.items():
-            stations = station_points(part, fraction)
-            points[f"{part.name}.first.{edge}"] = _read_only(stations[0])
-            points[f"{part.name}.last.{edge}"] = _read_only(stations[-1])
-    order = [f"{p.name}.{w}.{e}" for p in vessel.lifting_parts() for w in ("first", "last")
-             for e in CHORD_POINTS]
-    return Scene(
-        parts=tuple(parts),
-        frames=_frames(vessel),
-        points=MappingProxyType({key: points[key] for key in order}),
-        propellers=tuple(
-            _propeller(part) for part in vessel.parts if isinstance(part, Propeller)
-        ),
-        plan_is_display=plan_is_display,
-    )
-
-
-def _same_vessel(owner: str, vessel: Vessel[Any], mesh: Mesh, site: str) -> None:
+    site = caller_site()
     if mesh.vessel_id != vessel.id:
         raise refused(
-            owner,
+            "scene",
             f"the mesh was made for the vessel {mesh.vessel_id}, not for {vessel.name!r} "
             f"({vessel.id}); make the mesh of this vessel",
             site,
@@ -292,17 +283,28 @@ def _same_vessel(owner: str, vessel: Vessel[Any], mesh: Mesh, site: str) -> None
             mesh_vessel=mesh.vessel_id,
             vessel=vessel.id,
         )
+    lay = layout(vessel, mesh)
+    parts: list[PartScene] = []
+    for part in vessel.parts:
+        if isinstance(part, Foil | Strut):
+            parts.append(_lifting(part, mesh, lay))
+        elif isinstance(part, Pod):
+            parts.append(_pod(part, mesh.loft_of(part)))
+    return Scene(
+        parts=tuple(parts),
+        frames=_frames(vessel),
+        propellers=tuple(
+            _propeller(part) for part in vessel.parts if isinstance(part, Propeller)
+        ),
+        plan_is_display=plan_is_display,
+        vessel=vessel,
+        layout=lay,
+    )
 
 
 def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
     loft = mesh.loft_of(part)
-    station = np.repeat(np.arange(len(loft.loops) - 1), np.diff(loft.loops))
-    # Place on the loop: point k of a loop of 2m (closed) or 2m + 1 (open) points is at k / 2m
-    # (the loop order of `hydrosandbox.mesh.loft`: upper trailing edge, leading edge at k = m,
-    # lower trailing edge).
-    start = loft.loops[station]
-    half = np.diff(loft.loops)[station] // 2
-    around = (np.arange(len(loft.points)) - start) / (2 * half)
+    station, around = loft.places()
     last = len(loft.loops) - 2
     index = lay.part_names.index(part.name)
     rings = np.flatnonzero(lay.ring_part == index)
@@ -326,10 +328,10 @@ def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
         loft_points=loft.points,
         loft_quads=loft.quads,
         loft_tris=loft.tris,
-        loft_station=_read_only(station, np.int64),
-        loft_around=_read_only(around),
-        end_faces=(_on(station, loft.tris, 0), _on(station, loft.tris, last)),
-        end_quads=(_on(station, loft.quads, 0), _on(station, loft.quads, last)),
+        loft_station=station,
+        loft_around=around,
+        end_faces=(_on(loft, station, loft.tris, 0), _on(loft, station, loft.tris, last)),
+        end_quads=(_on(loft, station, loft.quads, 0), _on(loft, station, loft.quads, last)),
         lattice_corners=lay.corners[first_ring:first_ring + len(rings)],
         outlines=tuple(
             loft.points[loft.loops[j]:loft.loops[j + 1]] for j in range(len(loft.loops) - 1)
@@ -338,23 +340,25 @@ def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
     )
 
 
-def _on(station: NDArray[np.int64], faces: NDArray[np.int64], end: int) -> range:
+def _on(loft: Loft, station: NDArray[np.int64], faces: NDArray[np.int64], end: int) -> range:
     """The range of the faces with all their points on the end station `end`. The loft makes
     the faces of each end after the faces between two stations, one end after the other
-    (`hydrosandbox.mesh.loft`), so the range holds them all."""
+    (`hydrosandbox.mesh.loft`), so the faces of one end are together: else raise
+    `InvalidGeometry`."""
     found = np.flatnonzero(np.all(station[faces] == end, axis=1))
     if found.size == 0:
         return range(0)
+    if found.size != found[-1] - found[0] + 1:
+        raise InvalidGeometry(
+            f"the loft of {loft.part}: the faces of the end at station {end} are not together "
+            "in its face array, so they are not one range",
+            data={"part": loft.part, "station": end},
+        )
     return range(int(found[0]), int(found[-1]) + 1)
 
 
 def _pod(part: Pod, loft: Loft) -> PartScene:
-    rings = len(loft.loops) - 1
-    count = int(loft.loops[-1])
-    size = np.diff(loft.loops)
-    station = np.repeat(np.arange(rings), size)
-    around = (np.arange(count) - loft.loops[station]) / size[station]
-    ends = len(loft.points) - count  # the nose point, then the tail point
+    station, around = loft.places()
     return PartScene(
         name=part.name,
         kind="pod",
@@ -362,10 +366,8 @@ def _pod(part: Pod, loft: Loft) -> PartScene:
         loft_points=loft.points,
         loft_quads=loft.quads,
         loft_tris=loft.tris,
-        loft_station=_read_only(
-            np.concatenate((station, [0, max(rings - 1, 0)][:ends])), np.int64
-        ),
-        loft_around=_read_only(np.concatenate((around, np.zeros(ends)))),
+        loft_station=station,
+        loft_around=around,
         end_faces=_NO_FACES,
         end_quads=_NO_FACES,
         lattice_corners=None,
@@ -421,8 +423,8 @@ def _propeller(part: Propeller) -> PropellerScene:
 # The motion
 
 
-def pose(vessel: Vessel[Any], mesh: Mesh, angles: Mapping[str, float]) -> Poses:
-    """The motion of `vessel` for the servo angles `angles`, for display (`Poses`).
+def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
+    """The motion of the vessel of `scene` for the servo angles `angles`, for display (`Poses`).
 
     `angles` maps the name of an angle signal (the angle of a servo, as `yaw.angle`) to its
     value in rad. A flap moves through the angle of its servo. A signal that is not given is 0.
@@ -431,18 +433,18 @@ def pose(vessel: Vessel[Any], mesh: Mesh, angles: Mapping[str, float]) -> Poses:
     rules of `FrameTree.pose` apply to each value (a real number; `LooksLikeDegrees` above 1.6
     rad).
 
-    The rotation and the position of each frame are `FrameTree.motion(frame, angles)`. For each
-    flap, the rings behind the hinge are turned about the hinge line of the layout
-    (`Layout.hinge_point`, `Layout.hinge_axis`) by the flap angle, with the rotation of a
-    revolute joint on that line (`Joint.pose`). The simulator turns the normals of the rings
-    behind a hinge in the boundary condition and does not move their corners; the turned
-    corners are for display.
+    The rotation `R` and the position `p` of each frame are `FrameTree.motion(frame, angles)`:
+    a point `x0` of a thing of that frame moves to `R @ x0 + p`. For each flap, the rings behind
+    the hinge are turned about the hinge line of the layout (`Layout.hinge_point`,
+    `Layout.hinge_axis`) by the flap angle, with the rotation of a revolute joint on that line
+    (`Joint.pose`). The simulator turns the normals of the rings behind a hinge in the boundary
+    condition and does not move their corners; the turned corners are for display.
 
-    Give the vessel and the mesh that `scene` took: `pose` does not compare the identity of the
-    vessel with the mesh, as `scene` does (that costs 50 ms for the MiniPOC, and `pose` runs at
-    each move of a slider).
+    `pose` reads the vessel and the layout that `scene` made, so the mesh and the vessel always
+    belong together.
     """
     site = caller_site()
+    vessel, lay = scene.vessel, scene.layout
     servos = [part for part in vessel.parts if isinstance(part, Servo)]
     by_name = {str(servo.angle): servo for servo in servos}
     for name, value in angles.items():
@@ -473,7 +475,6 @@ def pose(vessel: Vessel[Any], mesh: Mesh, angles: Mapping[str, float]) -> Poses:
         moved = tree.motion(frame, joints)
         frames[frame.name] = (moved.rotation, moved.position_m)
 
-    lay = layout(vessel, mesh)
     flaps: dict[str, FlapPose] = {}
     number = 0
     for part in vessel.lifting_parts():

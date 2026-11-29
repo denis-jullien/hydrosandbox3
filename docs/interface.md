@@ -97,6 +97,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
   - `def a_of(self, state_row: Handle, state_column: Handle) -> float`
   - `def b_of(self, state_row: Handle, input_column: Signal) -> float`
 - `class Loft(part: str, points: NDArray[np.float64], quads: NDArray[np.int64], tris: NDArray[np.int64], pairs: NDArray[np.int64], loops: NDArray[np.int64])`
+  - `def places(self) -> tuple[NDArray[np.int64], NDArray[np.float64]]`
   - `def volume_m3(self) -> float`
   - `def centroid_m(self) -> NDArray[np.float64]`
   - `def min_thickness_m(self) -> float`
@@ -308,7 +309,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), references: tuple[ReferenceSpec, ...] = ())`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), references: tuple[ReferenceSpec, ...] = (), _points: Mapping[str, NDArray[np.float64]] = <factory>)`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`
@@ -329,6 +330,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
 - `def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store | None = None, costly: Literal['compute', 'kept'] = 'compute') -> Craft`
 - `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
 - `def measure(craft: Craft, store: Store) -> Craft`
+- `def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]`
 - `def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text`
 - `def read_table(path: str | Path) -> Table`
 - `def read_yaml(path: str | Path) -> tuple[dict[str, Any], dict[KeyPath, Origin]]`
@@ -343,11 +345,11 @@ and property that a class of hydrosandbox defines, in the order of the source.
 - `class PartScene(name: str, kind: str, frame: str, loft_points: NDArray[np.float64], loft_quads: NDArray[np.int64], loft_tris: NDArray[np.int64], loft_station: NDArray[np.int64], loft_around: NDArray[np.float64], end_faces: tuple[range, range], end_quads: tuple[range, range], lattice_corners: NDArray[np.float64] | None, outlines: tuple[NDArray[np.float64], ...], flaps: tuple[FlapScene, ...])`
 - `class Poses(frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]], flaps: Mapping[str, FlapPose], outside: tuple[str, ...])`
 - `class PropellerScene(name: str, centre_m: NDArray[np.float64], axis: NDArray[np.float64], diameter_m: float, frame: str)`
-- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], points: Mapping[str, NDArray[np.float64]], propellers: tuple[PropellerScene, ...], plan_is_display: bool)`
+- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], plan_is_display: bool, vessel: Vessel[Any], layout: Layout)`
 - `def display_plan(vessel: Vessel[Any]) -> MeshPlan`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
-- `def pose(vessel: Vessel[Any], mesh: Mesh, angles: Mapping[str, float]) -> Poses`
+- `def pose(scene: Scene, angles: Mapping[str, float]) -> Poses`
 - `def result(result: Result, folder: str | Path) -> list[Path]`
 - `def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> Scene`
 

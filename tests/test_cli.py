@@ -861,3 +861,48 @@ def test_pose_errors(tmp_path, capsys):
     assert code == 2 and "rudder_stbd" in err
     code, _, err = run_all(capsys, "pose", str(top.parent))
     assert code == 2 and "takes a top file" in err
+
+
+def test_pose_prints_the_points_as_their_formulas_name_them(tmp_path, capsys):
+    # Ruling W22: the reflected copy has its sections in reverse order; `rudder_port.first.le`
+    # names the top of the port rudder (z 0.05), as a formula does, not its foot (z 0.45).
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, doc, _ = _pose(capsys, top)
+    assert code == 0
+    assert doc["points"]["rudder_port.first.le"] == [-0.92, -0.6, 0.05]
+    assert doc["points"]["rudder_stbd.first.le"] == [-0.92, 0.6, 0.05]
+    assert doc["points"]["front_foil.first.le"][1] == 0.0               # symmetric: the centre row
+    craft = hs.craft.load(top)
+    assert doc["points"]["elevator_port.last.te"] == pytest.approx(
+        hs.craft.points(craft)["elevator_port.last.te"], abs=5e-5)
+    code, out, _ = run_all(capsys, "pose", str(top))
+    row = next(line for line in out.splitlines() if line.startswith("  rudder_port.first.le "))
+    assert row.endswith("(-0.9200, -0.6000, 0.0500)")
+    assert "frames after the motion (body axes; position in m, the axes are unit vectors):" in out
+
+
+def test_pose_of_a_flap_moves_its_trailing_edge_down_on_both_copies(tmp_path, capsys):
+    import math
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, doc, _ = _pose(capsys, top, "flap=10deg")
+    assert code == 0 and doc["angles"]["flap_stbd.angle"] == doc["angles"]["flap_port.angle"] == round(math.radians(10), 6)
+    assert sorted(doc["flaps"]) == ["elevator_port.flaps[0]", "elevator_stbd.flaps[0]"]
+    stbd = doc["flaps"]["elevator_stbd.flaps[0]"]["trailing_edge_moved_m"]
+    port = doc["flaps"]["elevator_port.flaps[0]"]["trailing_edge_moved_m"]
+    assert stbd[2] > 0.003 and port[2] == stbd[2] and port[1] == -stbd[1]   # down (+z), mirrored
+    assert doc["flaps"]["elevator_stbd.flaps[0]"]["signal"] == "flap_stbd.angle"
+    code, doc, _ = _pose(capsys, top, "flap_port.angle=-10deg")          # the name of the signal
+    assert list(doc["flaps"]) == ["elevator_port.flaps[0]"]
+    assert doc["flaps"]["elevator_port.flaps[0]"]["trailing_edge_moved_m"][2] < -0.003
+    code, out, _ = run_all(capsys, "pose", str(top), "--set", "flap_stbd=10deg")
+    line = next(line for line in out.splitlines() if line.startswith("flap "))
+    assert line.startswith("flap elevator_stbd.flaps[0] (flap_stbd.angle 10.000 deg): the middle of its "
+                           "trailing edge moved (")
+    assert len([line for line in out.splitlines() if line.startswith("flap ")]) == 1
+
+
+def test_pose_help_says_that_a_failed_gate_gives_0(capsys):
+    assert main(["pose", "--help"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "exit code is 0" in out and "hs check` is the gate" in out
+    assert "flap_stbd.angle" in out

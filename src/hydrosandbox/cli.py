@@ -40,12 +40,15 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
   triangles is marked) and the notes. The triangles are kept in `build/<stem>/kept/`: the first
   run can make that folder (and `build/.gitignore`); a later run reads them from it.
 - `hs pose <top> [--set <name>=<number><deg|rad> ...]`: move the servos and print, in body axes,
-  the position and the three axes of each frame and the points `first.le`, `last.le`,
-  `first.te`, `last.te` of each foil and strut (`hs.export.pose`). `<name>` is the final name of
-  a servo, or the name of a servo of a mirrored piece without its side (both copies get the
-  value); a flap moves through its servo. A servo that is not set is at 0. A craft with no
-  `mesh` key uses the display plan (`hs.export.display_plan`); a craft that fails a gate is
-  shown all the same, and the output names each failed gate.
+  the position and the three axes of each frame, the points `first.le`, `first.te`, `last.le`,
+  `last.te` of each foil and strut (`hs.craft.points`, as a formula of the top file names them)
+  moved by the frame of their part, and for each flap that is not at 0 how far the middle of
+  its trailing edge moved (`hs.export.pose`). `<name>` is the final name of a servo or its
+  angle signal (`flap_stbd` or `flap_stbd.angle`), or the name of a servo of a mirrored piece
+  without its side (both copies get the value). A flap moves through its servo. A servo that is
+  not set is at 0. A craft with no `mesh` key uses the display plan
+  (`hs.export.display_plan`). A craft that fails a gate is shown all the same: the output names
+  each failed gate, and the exit code is 0 (a pose is a picture; `hs check` is the gate).
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -58,7 +61,8 @@ document and nothing else; an error is `{"error": HsError.document()}`. Without 
 error goes to stderr as one line: the kind and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
-that cannot be read or written. A fault that is not one of these is a bug: it is not caught.
+that cannot be read or written. One exception: `hs pose` gives 0 when a gate fails (it names the
+gate). A fault that is not one of these is a bug: it is not caught.
 """
 
 from __future__ import annotations
@@ -74,6 +78,7 @@ from typing import Any, NoReturn, cast
 
 from hydrosandbox.cad.session import AxesMap, open_step
 from hydrosandbox.craft.build import Craft, load
+from hydrosandbox.craft.build import points as craft_points
 from hydrosandbox.craft.keys import json_schema, piece_schema
 from hydrosandbox.craft.output import (
     IGNORE_FILE,
@@ -277,14 +282,19 @@ def _parser() -> argparse.ArgumentParser:
     moved = commands.add_parser(
         "pose", parents=[common], help="move the servos of a top file and print the frames",
         description="Move the servos and print, in body axes, the position and the axes of "
-                    "each frame and the leading and trailing edges of the first and the last "
-                    "section of each foil and strut. A servo that is not set is at 0.")
+                    "each frame, the leading and trailing edges of the first and the last row "
+                    "of each foil and strut (as a formula names them), and the move of the "
+                    "trailing edge of each flap that is not at 0. A servo that is not set is "
+                    "at 0. A craft that fails a gate is shown all the same and the exit code is "
+                    "0: a pose is a picture of the craft, `hs check` is the gate.")
     moved.add_argument("top", type=Path)
     moved.add_argument(
         "--set", action="append", default=[], metavar="NAME=VALUE",
-        help="a servo angle, as rake_stbd=2deg or yaw=-0.05rad: the final name of a servo, or "
-             "the name of a servo of a mirrored piece without its side (both copies); a later "
-             "--set of a servo replaces an earlier one")
+        help="a servo angle, as rake_stbd=2deg or yaw=-0.05rad: the final name of a servo or "
+             "its angle signal (rake_stbd.angle), or the name of a servo of a mirrored piece "
+             "without its side (both copies). A flap moves through its servo: give the name "
+             "of the servo of the flap (flap_stbd, flap_stbd.angle). A later --set of a servo "
+             "replaces an earlier one")
     moved.set_defaults(run=_pose)
 
     schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")
@@ -603,7 +613,7 @@ def _pose(args: argparse.Namespace) -> int:
     made = mesh_unchecked(vessel, plan, import_report=craft.import_report)
     angles = _pose_angles(craft, args.set)
     picture = scene(vessel, made, plan_is_display=display)
-    moved = pose(vessel, made, angles)
+    moved = pose(picture, angles)
     signals = [str(part.angle) for part in vessel.parts if isinstance(part, Servo)]
     frames: dict[str, Any] = {}
     for item in picture.frames:
@@ -611,13 +621,30 @@ def _pose(args: argparse.Namespace) -> int:
         axes = rotation @ vessel.frames.pose(Frame(item.name)).rotation
         frames[item.name] = {"position_m": _fixed(rotation @ item.pivot + position),
                              "axes": {name: _fixed(axes[:, k]) for k, name in enumerate("xyz")}}
+    named = craft_points(craft)
     points: dict[str, list[float]] = {}
+    flaps: dict[str, Any] = {}
     for part in picture.parts:
         if part.kind == "pod":
             continue
         rotation, position = moved.frames[part.frame]
         for key in (f"{part.name}.{w}.{e}" for w in ("first", "last") for e in ("le", "te")):
-            points[key] = _fixed(rotation @ picture.points[key] + position)
+            points[key] = _fixed(rotation @ named[key] + position)
+        chord = made.lattices[part.name].flap.shape[1]
+        assert part.lattice_corners is not None
+        for k, flap in enumerate(part.flaps):
+            value = angles.get(flap.signal, 0.0)
+            if value == 0.0:
+                continue
+            # The middle of the trailing edge: the mean of the aft corners of the rings of the
+            # last chordwise row behind the hinge, at zero and turned; the frame turns the move.
+            last = flap.rings % chord == chord - 1
+            turned = moved.flaps[f"{part.name}.flaps[{k}]"].corners[last][:, 2:]
+            rest = part.lattice_corners[flap.rings[last]][:, 2:]
+            shift = rotation @ (turned.mean(axis=(0, 1)) - rest.mean(axis=(0, 1)))
+            flaps[f"{part.name}.flaps[{k}]"] = {
+                "part": part.name, "signal": flap.signal, "angle_rad": round(value, 6) + 0.0,
+                "trailing_edge_moved_m": _fixed(shift)}
     failed = [f"{result.name} on {result.part}" for result in made.report.failed()]
     document: dict[str, Any] = {
         "vessel": {"name": vessel.name, "id": vessel.id},
@@ -629,6 +656,7 @@ def _pose(args: argparse.Namespace) -> int:
         "outside": list(moved.outside),
         "frames": frames,
         "points": points,
+        "flaps": flaps,
     }
     if args.json:
         _emit(document)
@@ -642,9 +670,9 @@ def _pose(args: argparse.Namespace) -> int:
         print(f"  {name:<{width}}  {value:>9.6f} rad {math.degrees(value):>8.3f} deg")
     if moved.outside:
         print(f"outside the servo limits (shown all the same): {', '.join(moved.outside)}")
-    print("frames after the motion (body axes, m):")
+    print("frames after the motion (body axes; position in m, the axes are unit vectors):")
     width = max(len(name) for name in frames)
-    print(f"  {'frame':<{width}}  {'position':<26}  {'x axis':<26}  {'y axis':<26}  z axis")
+    print(f"  {'frame':<{width}}  {'position (m)':<26}  {'x axis':<26}  {'y axis':<26}  z axis")
     for name, item in frames.items():
         cells = [item["position_m"], *(item["axes"][axis] for axis in "xyz")]
         print(f"  {name:<{width}}  " + "  ".join(f"{_vec(cell):<26}" for cell in cells).rstrip())
@@ -653,6 +681,10 @@ def _pose(args: argparse.Namespace) -> int:
         width = max(len(name) for name in points)
         for name, value in points.items():
             print(f"  {name:<{width}}  {_vec(value)}")
+    for name, item in flaps.items():
+        print(f"flap {name} ({item['signal']} {math.degrees(item['angle_rad']):.3f} deg): the "
+              f"middle of its trailing edge moved {_vec(item['trailing_edge_moved_m'])} m "
+              "(body axes)")
     return SUCCESS
 
 
@@ -673,6 +705,7 @@ def _pose_angles(craft: Craft, items: Sequence[str]) -> dict[str, float]:
             raise InvalidDefinition(f"--set {item}: give <name>=<number><deg|rad>, as rake=2deg",
                                     data={"field": "--set", "value": item})
         name, number, unit = found["name"], float(found["number"]), found["unit"]
+        name = name.removesuffix(".angle")
         if unit is None:
             raise InvalidDefinition(f"--set {item}: the number has no unit; write deg or rad, as "
                                     f"{name}={found['number']}deg",
