@@ -98,9 +98,16 @@
         s.afterDraw(() => times.frame(performance.now()));
         pointer = new ViewPointer(canvas, {
           click: (x, y) =>
-            pointed.click(d.pick(x, y, session, layers), selection),
+            pointed.click(
+              d.pick(x, y, session, layers, selection.things),
+              selection,
+            ),
           hover: (x, y) =>
-            pointed.hovered(d.pick(x, y, session, layers, "hover"), x, y),
+            pointed.hovered(
+              d.pick(x, y, session, layers, selection.things, "hover"),
+              x,
+              y,
+            ),
           leave: () => pointed.hovered(null, 0, 0),
         });
         made = d;
@@ -163,9 +170,9 @@
   $effect(() => {
     const craft = session.craft;
     const names = Object.keys(craft?.things ?? {});
-    const { groups, gates } = keysOfTree(craft?.tree ?? []);
+    const { groups, gates, places } = keysOfTree(craft?.tree ?? []);
     untrack(() => {
-      selection.keep(names, groups, gates);
+      selection.keep(names, groups, gates, places);
       layers.keepIsolated(names);
     });
   });
@@ -198,7 +205,11 @@
     // group that is hidden or isolated away goes
     if (removed) untrack(() => pointed.forget(removed));
     if (drawing)
-      untrack(() => pointed.keepShown(shownOf(session.scene, layers)));
+      untrack(() =>
+        pointed.keepShown(
+          shownOf(session.scene, layers, mesh, selection.things),
+        ),
+      );
   });
 
   // The axes marker hides with the panels. The bar of the view centres in the strip right of

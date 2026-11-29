@@ -33,8 +33,7 @@ import {
 import { SceneMarks } from "./marks.ts";
 import { SelectionOutline } from "./outline.ts";
 import { nearest, type Hit, type PickMode } from "./pick.ts";
-import { marked } from "./sets.ts";
-import { applyShown, shownOf } from "./show.ts";
+import { applyShown, outlinedOf, shownOf } from "./show.ts";
 import type { Stage } from "./stage.ts";
 import { cssValue, partColours } from "./start.ts";
 
@@ -95,12 +94,12 @@ export class Drawing {
     changed =
       applyShown(craft, marks, session.scene, layers, selected, mesh) ||
       changed;
-    // a marked part has its outline when its loft is drawn: also a selected part whose loft
-    // layer is off (applyShown draws it)
-    const outlined = new Set(
-      [...marked(session.scene, selected).parts].filter(
-        (name) => craft.parts.get(name)?.loft.visible === true,
-      ),
+    const shown = shownOf(session.scene, layers, mesh, selected);
+    const outlined = outlinedOf(
+      session.scene,
+      shown,
+      selected,
+      craft.parts.keys(),
     );
     changed = this.outline.set(outlined, craft.parts) || changed;
     const events: FirstViewEvent[] = [];
@@ -132,16 +131,18 @@ export class Drawing {
     return craft.removed;
   }
 
-  /** The shown thing at (x, y), CSS pixels of the window, or null (pick.ts). */
+  /** The shown thing at (x, y), CSS pixels of the window, or null (pick.ts). `selected`:
+   *  the selected things, which are shown whatever the layers say (show.ts, `shownOf`). */
   pick(
     x: number,
     y: number,
     session: Session,
     layers: Layers,
+    selected: readonly string[],
     mode: PickMode = "click",
   ): Hit | null {
     const ray = this.stage.rayAt(x, y);
-    const shown = shownOf(session.scene, layers);
+    const shown = shownOf(session.scene, layers, false, selected);
     const { parts, references } = this.craft;
     return nearest(ray, parts, references, shown, mode);
   }

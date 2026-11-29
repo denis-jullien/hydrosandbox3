@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
 import { Color } from "three/webgpu";
 import { drawn } from "#lib/testing/drawn.ts";
-import { DIM, LATTICE_INK, SELECTED_REFERENCE, shownOf } from "./show.ts";
+import {
+  DIM,
+  LATTICE_INK,
+  SELECTED_REFERENCE,
+  outlinedOf,
+  shownOf,
+} from "./show.ts";
 import { LATTICE_BIAS } from "./parts.ts";
 
 test("the defaults: lofts and outlines shown, lattice, frames and hinges hidden, the reference shown", () => {
@@ -237,4 +243,45 @@ test("with the mesh shown the lattice of each part shows also when its layer is 
   apply();
   for (const objects of view.parts.values())
     expect(objects.lattice.visible).toBe(false);
+});
+
+test("the one rule of what is shown holds a selected part whose loft layer is off and a selected reference whose layer is off", () => {
+  const { session, view, layers, apply } = drawn();
+  layers.set("loft", false);
+  layers.setReference("planform", false);
+  const selected = ["rudder_port", "references.planform"];
+  const shown = shownOf(session.scene, layers, false, selected);
+  expect(shown.loft("rudder_port")).toBe(true);
+  expect(shown.loft("front_foil")).toBe(false);
+  expect(shown.group("planform", "front_foil_planform")).toBe(true);
+  const none = shownOf(session.scene, layers);
+  expect(none.loft("rudder_port")).toBe(false);
+  expect(none.group("planform", "front_foil_planform")).toBe(false);
+  // the visible flags follow the same rule
+  apply(selected);
+  for (const [name, objects] of view.parts)
+    expect(objects.loft.visible).toBe(shown.loft(name));
+  for (const [name, meshes] of view.references)
+    for (const [group, mesh] of meshes)
+      expect(mesh.visible).toBe(shown.group(name, group));
+});
+
+test("a selected part whose loft layer is off has its outline; a part that is not drawn has none", () => {
+  const { session, view, layers } = drawn();
+  layers.set("loft", false);
+  const outlined = (selected: string[]) =>
+    outlinedOf(
+      session.scene,
+      shownOf(session.scene, layers, false, selected),
+      selected,
+      view.parts.keys(),
+    );
+  expect(outlined(["rudder_port"])).toEqual(new Set(["rudder_port"]));
+  // a selected frame marks its parts, but the selection does not draw them
+  expect(outlined(["frames.yaw_port"])).toEqual(new Set());
+  layers.set("loft", true);
+  expect(outlined(["frames.yaw_port"])).toEqual(
+    new Set(["rudder_port", "elevator_port"]),
+  );
+  expect(outlined([])).toEqual(new Set());
 });

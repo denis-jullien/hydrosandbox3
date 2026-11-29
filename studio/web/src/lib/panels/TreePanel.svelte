@@ -8,13 +8,13 @@
   import TextInput from "#lib/blocks/TextInput.svelte";
   import Tree, { type TreeNode as ShownNode } from "#lib/blocks/Tree.svelte";
   import type { TreeNode } from "#lib/link/protocol.ts";
-  import type { Selection } from "#lib/state/selection.svelte.ts";
   import {
     branchIds,
     filterTree,
     findNode,
     labelOf,
     nodeOfSelection,
+    type Selected,
   } from "./tree.ts";
 
   type Props = {
@@ -22,7 +22,7 @@
     /** The tree of the craft with the groups of the references, or null before a craft. */
     tree: TreeNode[] | null;
     /** The selection of the page: its forms that a row shows. */
-    selection: Pick<Selection, "things" | "inside" | "group" | "gate">;
+    selection: Selected;
     /** The ids of the open nodes. */
     open: ReadonlySet<string>;
     /** The ids of the nodes that a click on their label does not close (the groups in error:

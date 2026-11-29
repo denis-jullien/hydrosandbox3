@@ -1,12 +1,11 @@
 // What the view shows: the layer state, the isolation and the selection applied to the drawn
 // objects. The layer state is the one owner of each `visible` flag (a LineBatch.set shows its
 // lines again): the page calls `applyShown` after each sync of the view and after each change
-// of the layers or of the selection. `shownOf` is the rule of what the layers and the
-// isolation show: the visible flags and the pick (pick.ts) use it. The selection adds to it
-// (page redesign 8): a selected part or reference is drawn whatever the layers and the
-// isolation say, and `mesh` (Mesh or a gate is selected) shows the lattice of each part. The
-// pick does not take the selection: a selected thing that only the selection draws is not
-// picked.
+// of the layers or of the selection. `shownOf` is the one rule of what is shown: the visible
+// flags, the outlines, the pick and the hover (pick.ts) and the box of a pick (pointed.svelte.ts)
+// use it. It takes the layers, the isolation and the selection (page redesign 8): a selected
+// part or reference is shown whatever the layers and the isolation say, and `mesh` (Mesh or a
+// gate is selected) shows the lattice of each part.
 //
 // The selection (sets.ts, `marked`): the main mark of a marked part is its outline
 // (outline.ts). The other parts are also drawn a little darker, only when a part is marked (a
@@ -43,30 +42,53 @@ export type ShownLayers = Shown & {
   lattice(part: string): boolean;
 };
 
-/** What the view shows: a loft and a lattice of a part, a group of a reference (the layers
- *  and the isolation). `mesh`: the lattice of each part shows, whatever its layer says. */
+/** What the view shows: a loft and a lattice of a part, a group of a reference. The layers
+ *  and the isolation decide, but a part or a reference in `selected` is shown whatever they
+ *  say (the parts on a selected frame are not: only the selected part itself). `mesh`: the
+ *  lattice of each part shows, whatever its layer says. */
 export function shownOf(
   scene: SceneMessage | null,
   layers: Layers,
   mesh = false,
+  selected: readonly string[] = [],
 ): ShownLayers {
   const only = isolation(scene, layers.isolated);
+  const parts = new Set(selected);
+  const references = marked(scene, selected).references;
   return {
     loft: (part) =>
-      (only === null || only.parts.has(part)) && layers.visibleOf("loft", part),
+      parts.has(part) ||
+      ((only === null || only.parts.has(part)) &&
+        layers.visibleOf("loft", part)),
     lattice: (part) =>
       (only === null || only.parts.has(part)) &&
       (mesh || layers.visibleOf("lattice", part)),
     group: (reference, group) =>
-      (only === null || only.references.has(reference)) &&
-      layers.referenceVisible(reference) &&
-      layers.groupVisible(reference, group),
+      references.has(reference) ||
+      ((only === null || only.references.has(reference)) &&
+        layers.referenceVisible(reference) &&
+        layers.groupVisible(reference, group)),
   };
 }
 
-/** Set the visible flags and the colours of the drawn objects. True when something changed
- *  (the page then draws one frame). A part or a reference in `selected` is drawn whatever
- *  the layers and the isolation say; `mesh` shows the lattice of each part (`shownOf`). */
+/** The parts that have the outline of the selection: each part that `selected` marks (sets.ts,
+ *  `marked`), that is in `drawn` and whose loft `shown` shows. */
+export function outlinedOf(
+  scene: SceneMessage | null,
+  shown: Shown,
+  selected: readonly string[],
+  drawn: Iterable<string>,
+): Set<string> {
+  const have = new Set(drawn);
+  return new Set(
+    [...marked(scene, selected).parts].filter(
+      (name) => have.has(name) && shown.loft(name),
+    ),
+  );
+}
+
+/** Set the visible flags and the colours of the drawn objects by `shownOf`. True when
+ *  something changed (the page then draws one frame). */
 export function applyShown(
   view: Pick<CraftView, "parts" | "references">,
   marks: SceneMarks,
@@ -82,14 +104,12 @@ export function applyShown(
     changed = true;
   };
   const only = isolation(scene, layers.isolated);
-  const shown = shownOf(scene, layers, mesh);
+  const shown = shownOf(scene, layers, mesh, selected);
   const mark = marked(scene, selected);
-  // the selected parts themselves, not the parts on a selected frame
-  const chosen = new Set(selected);
   const dimOthers = mark.parts.size > 0;
   for (const [name, objects] of view.parts) {
     const on = only === null || only.parts.has(name);
-    const loft = shown.loft(name) || chosen.has(name);
+    const loft = shown.loft(name);
     set(objects.loft, loft);
     // a part with no lattice (a pod) has no segment: it stays hidden
     const lattice = objects.lattice.geometry.instanceCount > 0;
@@ -125,7 +145,7 @@ export function applyShown(
   for (const [name, meshes] of view.references) {
     const picked = mark.references.has(name);
     for (const [group, groupMesh] of meshes) {
-      set(groupMesh, picked || shown.group(name, group));
+      set(groupMesh, shown.group(name, group));
       const ghost = groupMesh.material[groupMesh.userData.group as number];
       if (ghost && paint(ghost, picked)) changed = true;
     }

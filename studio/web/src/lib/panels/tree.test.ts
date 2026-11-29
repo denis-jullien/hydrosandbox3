@@ -474,6 +474,17 @@ test("the node of each form of the selection on the MiniPOC tree", () => {
   expect(nodeOfSelection(minipoc, { ...none, group: "mesh" }, null)).toBe(
     "mesh",
   );
+  // a place inside that no row has: the row of the group, as for a thing
+  expect(
+    nodeOfSelection(
+      minipoc,
+      { ...none, group: "values", inside: "gone" },
+      null,
+    ),
+  ).toBe("values");
+  expect(
+    nodeOfSelection(minipoc, things(["front_foil"], "flaps.gone"), null),
+  ).toBe("parts/front_foil");
   expect(nodeOfSelection(minipoc, none, "mesh")).toBe(null);
   expect(nodeOfSelection(minipoc, { ...none, gate: "gone" }, null)).toBe(null);
 });
@@ -527,7 +538,29 @@ test("the keys of a tree: each group and each gate that its rows give, one time 
     "normals",
     "step_ratio",
   ]);
-  expect(keysOfTree([])).toEqual({ groups: [], gates: [] });
+  // the place of each row with a place inside: each flap, value and source row
+  expect(keys.places.length).toBe(2 + 21 + 3);
+  expect(keys.places).toContainEqual({
+    thing: "front_foil",
+    group: null,
+    inside: "flaps.port_half",
+  });
+  expect(keys.places).toContainEqual({
+    thing: "front_foil",
+    group: null,
+    inside: "flaps.stbd_half",
+  });
+  expect(keys.places).toContainEqual({
+    thing: null,
+    group: "values",
+    inside: "flap_eta",
+  });
+  expect(keys.places).toContainEqual({
+    thing: null,
+    group: "sources",
+    inside: "front_strut/front",
+  });
+  expect(keysOfTree([])).toEqual({ groups: [], gates: [], places: [] });
 });
 
 test("the lattice of each part shows for the group whose rows are gates and for a gate", () => {

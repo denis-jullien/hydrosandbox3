@@ -18,6 +18,10 @@ import {
   type Shown,
 } from "./pick.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
+import { shownOf } from "./show.ts";
+import { drawn } from "#lib/testing/drawn.ts";
+import { Pointed } from "#lib/state/pointed.svelte.ts";
+import { Selection } from "#lib/state/selection.svelte.ts";
 
 /** A unit square (two triangles) at body height `z`, from (0, 0) to (1, 1) in x and y. */
 function square(z: number): number[] {
@@ -231,4 +235,55 @@ test("the text of a hover: the final name of a part, or the reference and its gr
       point: [0, 0, 0],
     }),
   ).toBe("hull: Deck");
+});
+
+test("a click on a part that only the selection draws hits it and keeps the selection", () => {
+  const { session, view, layers, apply } = drawn();
+  layers.set("loft", false);
+  const selection = new Selection();
+  selection.select(["rudder_port"], "tree");
+  apply([...selection.things]);
+  const loft = view.parts.get("rudder_port")!.loft;
+  expect(loft.visible).toBe(true);
+  // a ray along +y of the body through the middle of the rudder, from its port side
+  loft.geometry.computeBoundingBox();
+  const centre = loft.geometry.boundingBox!.getCenter(new Vector3());
+  const ray = new Ray(
+    new Vector3(centre.x, centre.y - 10, centre.z),
+    new Vector3(0, 1, 0),
+  );
+  const shown = shownOf(session.scene, layers, false, selection.things);
+  const hit = nearest(ray, view.parts, view.references, shown);
+  expect(hit?.kind).toBe("part");
+  expect(hit?.name).toBe("rudder_port");
+  const pointed = new Pointed();
+  pointed.click(hit, selection);
+  expect(selection.things).toEqual(["rudder_port"]);
+  // with the rule of the layers alone the rudder is not picked
+  const missed = nearest(
+    ray,
+    view.parts,
+    view.references,
+    shownOf(session.scene, layers),
+  );
+  expect(missed?.kind === "part" && missed.name === "rudder_port").toBe(false);
+});
+
+test("the box of a selected reference that only the selection draws stays", () => {
+  const { session, layers } = drawn();
+  layers.setReference("planform", false);
+  const pointed = new Pointed();
+  pointed.box = {
+    text: "t",
+    title: "t",
+    point: [0, 0, 0],
+    reference: "planform",
+    group: "front_foil_planform",
+  };
+  pointed.keepShown(
+    shownOf(session.scene, layers, false, ["references.planform"]),
+  );
+  expect(pointed.box).not.toBe(null);
+  pointed.keepShown(shownOf(session.scene, layers));
+  expect(pointed.box).toBe(null);
 });

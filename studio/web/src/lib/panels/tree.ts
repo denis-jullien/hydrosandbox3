@@ -1,8 +1,8 @@
 // The tree of the craft (design 7 of the page redesign) as data: the filter, the groups of the
 // references, the nodes that are open, the words of a row, the target of a row, the node of
-// the selection, the crumb and the keys that a selection can hold. The
-// server gives the sections, the groups, the rows, their keys and their marks; the page has
-// no copy of these tables. The functions are pure; TreePanel.svelte shows their result.
+// the selection, the crumb and the keys that a selection can hold. The server gives the
+// sections, the groups, the rows, their keys and their marks; the page has no copy of these
+// tables. The functions are pure; TreePanel.svelte shows their result.
 import type { Mark, State, TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 import type { Selection } from "#lib/state/selection.svelte.ts";
@@ -15,7 +15,14 @@ export type Target =
   | { gate: string };
 
 /** The forms of the selection that the tree shows. */
-type Selected = Pick<Selection, "things" | "inside" | "group" | "gate">;
+export type Selected = Pick<Selection, "things" | "inside" | "group" | "gate">;
+
+/** A place inside a thing or a group that a row of the tree gives (`TreeNode.inside`). */
+export type Place = {
+  thing: string | null;
+  group: string | null;
+  inside: string;
+};
 
 /** The word of each mark in the hover text of a row (design 7.2). */
 const MARK_WORD: Record<Mark, string> = {
@@ -293,16 +300,13 @@ export function nodeOfSelection(
   const node = clicked === null ? null : findNode(tree, clicked);
   if (node !== null && holds(node, selection)) return node.id;
   if (gate !== null) return firstNode(tree, (n) => n.gate === gate)?.id ?? null;
-  if (group !== null)
-    return (
-      firstNode(tree, (n) => n.group === group && n.inside === inside)?.id ??
-      null
-    );
-  const exact = firstNode(
-    tree,
-    (n) => n.thing === things[0] && n.inside === inside,
+  // the row of the place inside, else the row of the group or of the thing itself
+  const same = (n: TreeNode) =>
+    group !== null ? n.group === group : n.thing === things[0];
+  const exact = firstNode(tree, (n) => same(n) && n.inside === inside);
+  return (
+    (exact ?? firstNode(tree, (n) => same(n) && n.inside === null))?.id ?? null
   );
-  return (exact ?? firstNode(tree, (n) => n.thing === things[0]))?.id ?? null;
 }
 
 /** The crumb of the row `id`: each row from its section down to it. The first item is the
@@ -329,23 +333,32 @@ export function crumbOf(
   ];
 }
 
-/** The keys of groups and of gates that the rows of `tree` give, each one time, depth first:
- *  a selection keeps a group or a gate that is in them (Selection.keep). */
+/** The keys that the rows of `tree` give, depth first: each group and each gate one time, and
+ *  the place of each row with a place inside (its thing or its group, and the place). A
+ *  selection keeps what is in them (Selection.keep). */
 export function keysOfTree(tree: TreeNode[]): {
   groups: string[];
   gates: string[];
+  places: Place[];
 } {
   const groups = new Set<string>();
   const gates = new Set<string>();
+  const places: Place[] = [];
   const walk = (nodes: readonly TreeNode[]) => {
     for (const node of nodes) {
       if (node.group !== null) groups.add(node.group);
       if (node.gate !== null) gates.add(node.gate);
+      if (node.inside !== null)
+        places.push({
+          thing: node.thing,
+          group: node.group,
+          inside: node.inside,
+        });
       walk(node.children);
     }
   };
   walk(tree);
-  return { groups: [...groups], gates: [...gates] };
+  return { groups: [...groups], gates: [...gates], places };
 }
 
 /** True when the selection shows the lattice of each part (design 8): a gate, or the group

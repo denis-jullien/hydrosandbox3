@@ -116,13 +116,20 @@ export class Selection {
   }
 
   /** Keep only what a new craft still has: the selected things that are in `names` (its
-   *  things), a group that is in `groups` and a gate that is in `gates` (the keys of its tree,
-   *  tree.ts `keysOfTree`). A reload keeps the selection by name. The place inside goes with
-   *  its thing (the first) or its group. Not an act of the person. */
+   *  things), a group that is in `groups` and a gate that is in `gates`, and a place inside
+   *  that is in `places` (the keys of its tree, tree.ts `keysOfTree`). A reload keeps the
+   *  selection by name. The place inside goes with its thing (the first) or its group; a
+   *  place that the tree has no more goes alone, its thing or its group stays. Not an act of
+   *  the person. */
   keep(
     names: Iterable<string>,
     groups: Iterable<string>,
     gates: Iterable<string>,
+    places: Iterable<{
+      thing: string | null;
+      group: string | null;
+      inside: string;
+    }>,
   ): void {
     const have = new Set(names);
     const kept = this.things.filter((thing) => have.has(thing));
@@ -135,6 +142,16 @@ export class Selection {
       this.inside = null;
     }
     if (this.gate !== null && !new Set(gates).has(this.gate)) this.gate = null;
+    if (this.inside !== null) {
+      const { inside, group } = this;
+      const thing = this.things.length > 0 ? this.things[0] : null;
+      const found = [...places].some((place) =>
+        thing !== null
+          ? place.thing === thing && place.inside === inside
+          : place.group === group && place.inside === inside,
+      );
+      if (!found) this.inside = null;
+    }
     if (this.empty) {
       this.inside = null;
       this.from = null;
