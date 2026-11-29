@@ -65,9 +65,8 @@ a solid. This module keeps no state: two sessions can be open at one time.
   2026-11-28 a deflection of 2e-5 given in the wrong unit made a mesh of 50 GB); a deflection
   finer than the default is first estimated from a mesh at the default (`estimated_count`), for
   the file and for each face (`FACE_BUDGET`), shape by shape with a running total and a clean of
-  each shape after its count, before a triangle is made at it (measured by the review of fix 1:
-  about 33 B for each triangle at the default while it is kept); and the real count is added
-  shape by shape.
+  each shape after its count, before a triangle is made at it (measured: about 33 B for each
+  triangle at the default while it is kept); and the real count is added shape by shape.
 - Names of the shapes: from the transfer map of the reader, in the same read as the triangles.
   For a solid, the name of its entity (`MANIFOLD_SOLID_BREP`); for a shell, the name of the
   `SHELL_BASED_SURFACE_MODEL` that lists it, found by identity; never the name of the shell

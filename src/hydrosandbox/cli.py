@@ -321,10 +321,12 @@ def _parser() -> argparse.ArgumentParser:
         help="measure the built parts against the references of a top file",
         description="Measure each foil, strut and pod against the references with measure: "
                     "true: the distance of each vertex of its loft, at zero joint angles, to "
-                    "the nearest triangle. Print one row for each part, the notes, and the "
-                    "tolerance of the triangles of each reference. A craft that fails a gate is "
-                    "measured all the same and the exit code is 0: a distance is a measure, not "
-                    "a gate (`hs check` is the gate).")
+                    "the nearest triangle. The measure goes one way: a surface of the "
+                    "reference that no built vertex is near is not seen, so a part that is "
+                    "shorter than its CAD reads as right. Print one row for each part, the "
+                    "notes, and the tolerance of the triangles of each reference. A craft that "
+                    "fails a gate is measured all the same and the exit code is 0: a distance "
+                    "is a measure, not a gate (`hs check` is the gate).")
     measured.add_argument("top", type=Path)
     measured.add_argument(
         "--tolerance-mm", type=float, default=None,
@@ -705,6 +707,8 @@ def _distance(args: argparse.Namespace) -> int:
         print(f"gate failed: {each}")
     print("measured: each vertex of the loft of each part (body axes, zero joint angles) to the "
           "nearest triangle of the references with measure: true, with no sign")
+    print("not seen: a surface of the reference that no built vertex is near (a part that is "
+          "shorter than its CAD reads as right)")
     print(f"tolerance {tolerance_mm:g} mm ("
           + ("the default; " if args.tolerance_mm is None else "") + "--tolerance-mm)")
     if cap_m is not None:

@@ -233,6 +233,9 @@ def test_a_match_name_is_a_final_name(tmp_path):
     assert (entry["kind"], entry["path"]) == (
         "UnknownName", ["references", "surfaces", "match", "rudder"])
     assert entry["nearest"] in ("rudder_port", "rudder_stbd")
+    assert entry["message"].endswith(
+        "no part has the name `rudder`. The mirrored piece makes two copies of it: `rudder_stbd` "
+        "and `rudder_port`. Name each copy that you mean.")
 
 
 def test_a_match_name_of_a_part_that_is_not_a_foil_a_strut_or_a_pod(tmp_path):

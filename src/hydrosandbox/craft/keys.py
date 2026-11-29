@@ -420,7 +420,7 @@ def key_at(path: KeyPath, data: Mapping[str, Any]) -> Key | None:
 
 def default_of[T](path: KeyPath, kind: type[T]) -> T:
     """The default of the key at `path` in the key table (`Key.default`), as `kind` (`float`,
-    `str`, or `list` for a list of numbers). The names of the path are as written:
+    `str`, `bool`, or `list` for a list of numbers). The names of the path are as written:
     `("parts", "rudder", "frame")`; an angle key gives its default in radians. A key with no
     default, or with a default of another kind, raises: it is a fault of the program."""
     key = key_at(path, {})
@@ -529,8 +529,13 @@ class _Walk:
 
     def unknown(self, kind: str, path: KeyPath, name: str, things: Iterable[str],
                 what: str) -> None:
-        close = difflib.get_close_matches(name, sorted(things), n=1)
+        known = set(things)
+        close = difflib.get_close_matches(name, sorted(known), n=1)
         hint = f" Did you mean `{close[0]}`?" if close else ""
+        copies = [f"{name}_stbd", f"{name}_port"]
+        if all(copy in known for copy in copies):  # a thing of a mirrored piece
+            hint = (f" The mirrored piece makes two copies of it: `{copies[0]}` and "
+                    f"`{copies[1]}`. Name each copy that you mean.")
         self.add(kind, path, f"no {what} has the name `{name}`.{hint}",
                  close[0] if close else None)
 

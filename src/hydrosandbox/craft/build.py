@@ -30,8 +30,8 @@ store. With `costly="kept"` no step runs: a cut that the store does not have rai
 craft has no import report until `measure` puts the distances in).
 
 The `references` key of the top file gives `Craft.references` (`hs.reference.ReferenceSpec`):
-the files to show and to measure against. The build does not open them, and the vessel does not
-depend on them.
+the files to measure the built craft against and to list. The build does not open them, and
+the vessel does not depend on them.
 
 The `mesh` key of the top file gives `Craft.plan`: `hs.MeshPlan.for_vessel` with `dt_s`,
 `reference_speed_ms` and `speed_range_ms`, then the fields of `mesh.parts.<part>` (final names)

@@ -11,9 +11,10 @@ values:
   x_ref_lcb_m: 0.85                   # positions.json xRefLCB
   z_datum_m: 0.135                    # define.py GOMBOC_Z_DATUM_M, physical.py:25
   # The front .foil file: xFoil, zFoil of positions.json. In y, define.py `_sources` moves the
-  # inboard edge of WingIBStbd to the centre plane: that edge is at y = 0.372 in the file (the
-  # laws give 0.3719999999999999; the digits keep the flaps of define.py bit for bit).
-  # positions.json yFoil (0.372125) is 0.125 mm off it.
+  # inboard edge of WingIBStbd to the centre plane. The laws of the file put that edge at
+  # 0.3719999999999999. The round value -0.372 gives a front foil with two centre sections
+  # 1.1e-16 m apart: do not use it until the loader has a rule for it.
+  # positions.json yFoil (0.372125) is 0.125 mm off the edge.
   x_front_m: 0.86759 - x_ref_lcb_m
   y_front_m: -0.3719999999999999
   z_front_m: z_datum_m - 0.04861
@@ -47,13 +48,13 @@ values:
 
 axes:
   minipoc_cad:                        # the STEP reference: x forward from the transom, y to
-    forward: +x                       # port, z up (measured 2026-11-28 from the boxes of the
-    starboard: -y                     # STEP shells: x_file = (x_body + 0.85) * 1000,
-    down: -z                          # y_file = -y_body * 1000, z_file = -z_body * 1000)
+    forward: +x                       # port, z up, from the boxes of the STEP shells:
+    starboard: -y                     # x_file = (x_body + 0.85) * 1000,
+    down: -z                          # y_file = -y_body * 1000, z_file = -z_body * 1000
     origin_m: [0.85, 0.0, 0.0]        # the body origin in the file: x_ref_lcb_m, z = 0
   gomboc_root:                        # the STL hull: the Gomboc root frame, in metres: x forward
     forward: +x                       # from the transom, y to port, z up from the base line
-    starboard: -y                     # (measured 2026-11-29: x 0 to 2.0, y -0.1347 to 0.1347,
+    starboard: -y                     # (the box of the file: x 0 to 2.0, y -0.1347 to 0.1347,
     down: -z                          # z 0.0024 to 0.409)
     origin_m: [x_ref_lcb_m, 0.0, z_datum_m]
 
@@ -90,7 +91,7 @@ parts:
   pod_port:
     kind: pod
     nose_m: [x_prop_m + pod_length_m, -y_prop_m, z_prop_m]
-    stations: pod.stations.csv  # 9 stations of the pod bulb from the nose (physical.py:108-111); make_tables
+    stations: pod.stations.csv  # 9 stations of the pod bulb from the nose (physical.py:108-111); make again with `pixi run python -m vessels.minipoc.make_tables`
   pod_stbd:
     kind: pod
     nose_m: [x_prop_m + pod_length_m, y_prop_m, z_prop_m]
@@ -145,7 +146,7 @@ references:                           # assets/SOURCES.md; no part is made from 
       pod_port: []                    # the file has no pod: not measured
       pod_stbd: []
   hull:                               # half beam 0.135 m; the shell shell_1 of the STEP file
-    file: assets/MINIPOC_2m_cut.stl   # has a half beam of 0.538 m: what shell_1 holds is a
-    unit: m                           # question for the owner
+    file: assets/MINIPOC_2m_cut.stl   # has a half beam of 0.538 m: it is not known what
+    unit: m                           # shell_1 holds
     axes: gomboc_root
     measure: false                    # listed by hs references; hs distance does not use it

@@ -44,7 +44,8 @@ class ReferenceSpec:
 
 def numbered(names: Sequence[str]) -> list[str]:
     """The names with `#2`, `#3`, ... on the second, third, ... use of one name, in the order of
-    the file: the names of the groups of a reference, as `match` gives them."""
+    `names` (the order of the groups of a reference: for a STEP file the order of the kernel):
+    the names of the groups of a reference, as `match` gives them."""
     seen: dict[str, int] = {}
     out: list[str] = []
     for name in names:

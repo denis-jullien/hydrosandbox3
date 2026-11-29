@@ -17,4 +17,4 @@ parts:
     # 2 rows at body z: 0.08639, the top of StrutStbd (GombocSurface.range_m; z_front_m to
     # round-off); 0.423212380429836, the foot on the mean surface of the front foil (define.py
     # `_strut_foot`), 1.18 mm above the foot of the file.
-    stations: front_strut.stations.csv  # 2 rows, top to foot; make again: python -m vessels.minipoc.make_tables
+    stations: front_strut.stations.csv  # 2 rows, top to foot; make again with `pixi run python -m vessels.minipoc.make_tables`

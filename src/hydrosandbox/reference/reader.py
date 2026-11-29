@@ -120,7 +120,8 @@ class Reference:
     - `triangles` (m, 3): int64, indices of `points`.
     - `group` (m,): int32, the index in `groups` of each triangle. The triangles of one group
       are contiguous.
-    - `groups`: the groups, in the order of the file.
+    - `groups`: the groups: for a STEP file in the order of the kernel (module docstring),
+      for the other files in the order of the file.
     - `deflection_m`: the linear deflection that made the triangles of a CAD file, in metres;
       None for a mesh file, and for a Rhino file in which no face was evaluated (all its
       triangles are the meshes that Rhino stored).

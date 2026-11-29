@@ -896,13 +896,13 @@ Part of `vessels/minipoc/minipoc.yaml`:
 ```yaml
 axes:
   minipoc_cad:                        # the STEP reference: x forward from the transom, y to
-    forward: +x                       # port, z up (measured 2026-11-28 from the boxes of the
-    starboard: -y                     # STEP shells: x_file = (x_body + 0.85) * 1000,
-    down: -z                          # y_file = -y_body * 1000, z_file = -z_body * 1000)
+    forward: +x                       # port, z up, from the boxes of the STEP shells:
+    starboard: -y                     # x_file = (x_body + 0.85) * 1000,
+    down: -z                          # y_file = -y_body * 1000, z_file = -z_body * 1000
     origin_m: [0.85, 0.0, 0.0]        # the body origin in the file: x_ref_lcb_m, z = 0
   gomboc_root:                        # the STL hull: the Gomboc root frame, in metres: x forward
     forward: +x                       # from the transom, y to port, z up from the base line
-    starboard: -y                     # (measured 2026-11-29: x 0 to 2.0, y -0.1347 to 0.1347,
+    starboard: -y                     # (the box of the file: x 0 to 2.0, y -0.1347 to 0.1347,
     down: -z                          # z 0.0024 to 0.409)
     origin_m: [x_ref_lcb_m, 0.0, z_datum_m]
 ```
@@ -926,8 +926,8 @@ references:                           # assets/SOURCES.md; no part is made from 
       pod_port: []                    # the file has no pod: not measured
       pod_stbd: []
   hull:                               # half beam 0.135 m; the shell shell_1 of the STEP file
-    file: assets/MINIPOC_2m_cut.stl   # has a half beam of 0.538 m: what shell_1 holds is a
-    unit: m                           # question for the owner
+    file: assets/MINIPOC_2m_cut.stl   # has a half beam of 0.538 m: it is not known what
+    unit: m                           # shell_1 holds
     axes: gomboc_root
     measure: false                    # listed by hs references; hs distance does not use it
 ```
@@ -1011,14 +1011,12 @@ body axes (metres), the groups with their counts, and notes:
   the shapes is a unit fault. Each error names the line of the key in the top file.
 - A Rhino file is counted before its meshes are read. When it has too many triangles, the error
   gives the count of each top layer of the whole file, hidden layers too (a hidden layer is
-  marked: it is read all the same). Delete layers or objects in a copy of the file.
-- When a STEP file is refused, give a larger `deflection_mm` (or none: the default), or export
-  fewer bodies from the CAD tool. When a Rhino file is refused, delete layers or objects in a
-  copy of the file and give the copy: a hidden layer is read all the same.
+  marked: it is read all the same). Delete layers or objects in a copy of the file and give the
+  copy. When a STEP file is refused, give a larger `deflection_mm` (or none: the default), or
+  export fewer bodies from the CAD tool.
 
 The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (the STEP file
 of the MiniPOC takes about 5 s the first time). It can make that folder and `build/.gitignore`.
-
 
 Run in a copy of `tests/craft/data/guide/`:
 
@@ -1041,6 +1039,10 @@ each foil, strut and pod against the references with `measure: true`:
 - The points of a part are the vertices of its loft (the closed surface of the part, as in
   ParaView), in body axes at zero joint angles. The distance of a point is the distance to the
   nearest triangle of the reference, with no sign (exact, with libigl).
+- The measure goes one way, from the built part to the reference. A surface of the reference
+  that no built vertex is near is not seen: a part that is shorter than its CAD reads as right.
+  Look at the box of the reference (`hs references`) and at the built craft in Rhino (section
+  13) to see a part that is too short.
 - `match` gives the groups of each part. A part with an empty list in each reference is not
   measured, and its row says why. A name in `match` that the file does not have is an error at
   the line of the part, with the nearest group name. Named groups whose faces all gave no
@@ -1080,6 +1082,7 @@ Run in a copy of `tests/craft/data/guide/`:
 $ hs distance cat.yaml
 vessel cat (65632fcb2595aadb)
 measured: each vertex of the loft of each part (body axes, zero joint angles) to the nearest triangle of the references with measure: true, with no sign
+not seen: a surface of the reference that no built vertex is near (a part that is shorter than its CAD reads as right)
 tolerance 1 mm (the default; --tolerance-mm)
 no cap: match names the groups of each part measured, so each point is in the numbers
 part              points   mean mm   95 % mm    max mm  within %  no counterpart  against
@@ -1456,6 +1459,9 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
   over 500 MB are refused before they are read: the reader holds the whole file in memory
   before it can count. Export only the parts to compare.
 - **The distance has no sign.** `hs distance` does not tell inside from outside.
+- **The distance goes one way.** `hs distance` measures from each vertex of the built part to
+  the reference. A surface of the reference that no built vertex is near is not seen: a part
+  that is shorter than its CAD (a foil that is too short at its tips) reads as right.
 - **The tolerance of the triangles.** The triangles of a CAD reference are up to the deflection
   from the exact surface (1.024 mm for the MiniPOC STEP file). A difference under this value can
   come from the triangles, not from the craft.

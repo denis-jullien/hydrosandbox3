@@ -36,6 +36,6 @@ What each file is:
   studio. The STEP file (Rhino 8.25, time stamp 2026-03-05) holds the lifting surfaces as
   shells with the names of the Gomboc elements (`AftStrut`, `AftElevatorStbd`,
   `AftElevatorPort`, `WingOBStbd`, `WingOBPort`, `WingIBStbd`, `WingIBPort`, `StrutStbd`,
-  `StrutPort`) and 144 points. Its axes and its unit are not stated in the file name; whether
-  it is the same design as the two `.foil` files is not checked yet. The STL file is the hull
-  (ASCII STL).
+  `StrutPort`) and 144 points. Its axes and its unit are not stated in the file name.
+  `hs distance vessels/minipoc/minipoc.yaml` measures the parts built from the two `.foil`
+  files against its shells. The STL file is the hull (ASCII STL).

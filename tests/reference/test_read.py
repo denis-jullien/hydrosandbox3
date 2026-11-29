@@ -680,7 +680,7 @@ def _minipoc_spec(name):
 @pytest.mark.cad_slow
 def test_the_minipoc_step():
     ref = read(_minipoc_spec("lifting_surfaces"))
-    assert 500_000 <= len(ref.triangles) <= 1_500_000        # 872 000 measured; a unit fault fails this
+    assert 500_000 <= len(ref.triangles) <= 1_500_000        # 839 416 measured; a unit fault fails this
     assert [g.name for g in ref.groups] == ["shell_1", "StrutPort", "StrutStbd", "WingIBPort", "WingIBStbd",
         "WingOBPort", "WingOBStbd", "AftElevatorStbd", "AftStrut", "AftElevatorPort", "AftStrut#2",
         "AftElevatorPort#2", "AftElevatorStbd#2"]

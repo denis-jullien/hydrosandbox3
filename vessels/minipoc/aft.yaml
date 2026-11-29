@@ -33,9 +33,9 @@ parts:
     frame: aft_rake
     upper: starboard
     from: {source: aft}
-    stations: rudder.stations.csv     # 5 heights, top to foot of AftStrut (define.py RUDDER_SECTIONS); make_tables
+    stations: rudder.stations.csv     # 5 heights, top to foot of AftStrut (define.py RUDDER_SECTIONS); make again with `pixi run python -m vessels.minipoc.make_tables`
   elevator:                           # from port to starboard: AftElevatorPort (the reflection)
     kind: foil                        # to the leg, then AftElevatorStbd to the tip
     frame: aft_rake
     from: {source: aft}
-    stations: elevator.stations.csv   # 21 rows, tip to tip, root at the leg (y 0); make_tables
+    stations: elevator.stations.csv   # 21 rows, tip to tip, root at the leg (y 0); make again with `pixi run python -m vessels.minipoc.make_tables`

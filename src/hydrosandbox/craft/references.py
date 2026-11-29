@@ -23,6 +23,9 @@ measures each foil, strut and pod of the mesh against the references with `measu
 
 - The points of a part are all vertices of its loft (`Mesh.lofts`), body axes at zero joint
   angles. The flat end faces of a loft add no vertex of their own.
+- The measure goes one way: from each vertex of the built part to the nearest triangle of the
+  reference. A surface of the reference that no built vertex is near is not seen, so a part
+  that is shorter than its CAD reads as right.
 - `match` of a reference: for a part that is a key of it, an empty list means "not measured
   against this reference" and a list of names "against these groups only"; a part that is not a
   key is measured against all groups. A name that the reference does not have is an error at
@@ -119,7 +122,9 @@ def distances(craft: Craft, mesh: Mesh, *, tolerance_m: float, cap_m: float | No
     `measure: true`, and its numbers, by the final name of the part in the order of the mesh
     (module docstring). `{}` when no reference has `measure: true`. `mesh` must be a mesh of
     the vessel of the craft (`hs.mesh` or `mesh_unchecked`). The cap applies only to a part that
-    `match` does not limit."""
+    `match` does not limit. The measure goes one way, from each vertex of the built part to the
+    nearest triangle: a surface of the reference that no built vertex is near is not seen, so a
+    part that is shorter than its CAD reads as right."""
     if mesh.vessel_id != craft.vessel.id:
         raise InvalidDefinition(f"the mesh is not a mesh of the craft {craft.top}: make it "
                                 "from craft.vessel", data={"file": str(craft.top)})
