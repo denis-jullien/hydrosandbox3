@@ -646,6 +646,7 @@ async def test_a_reload_whose_page_fails_gives_the_true_end_of_the_new_generatio
         await session.open(send_a)
         await until(lambda: job_of("running", 1) is not None, "a job of generation 1 runs")
         old = job_of("running", 1)
+        assert old is not None
         top.write_text(top.read_text().replace("mass_kg: 71.1", "mass_kg: 81.1"))
         with pytest.raises(Closed):
             await session.open(fails_at_craft)
