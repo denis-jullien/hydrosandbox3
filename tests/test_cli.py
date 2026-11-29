@@ -271,12 +271,12 @@ def test_new_reference_writes_a_site_with_a_meaning(tmp_path, capsys):
 # Added in the fix wave: a fault that is not an HsError is a bug and is not caught.
 
 def test_a_fault_that_is_not_an_hs_error_raises_out_of_main(tmp_path, capsys, monkeypatch):
-    from hydrosandbox import cli
+    from hydrosandbox.cli import project
     boat = _new(tmp_path, capsys)
 
     def broken(*args, **kwargs):
         raise RuntimeError("a bug")
-    monkeypatch.setattr(cli, "describe", broken)
+    monkeypatch.setattr(project, "describe", broken)
     with pytest.raises(RuntimeError, match="a bug"):
         main(["describe", str(boat)])
 

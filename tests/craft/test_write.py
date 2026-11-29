@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.cli import REFERENCE_DT_S, REFERENCE_SPEED_MS, REFERENCE_SPEED_RANGE_MS
+from hydrosandbox.cli.project import REFERENCE_DT_S, REFERENCE_SPEED_MS, REFERENCE_SPEED_RANGE_MS
 from hydrosandbox.craft.files import read_yaml
 from hydrosandbox.craft.output import merged, merged_yaml, overrides
 from hydrosandbox.errors import InvalidCraft, InvalidDefinition, MissingKeys
