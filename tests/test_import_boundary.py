@@ -71,6 +71,34 @@ def test_core_imports_only_numpy_and_stdlib():
     assert not bad, "\n".join(bad)
 
 
+ROOT = SRC.parent
+OUTSIDE_ALLOWED = {
+    # The FORBIDDEN names that a file outside the package may import directly, by folder.
+    # tests/: the tests of the GPU engine (tests/solver/device, tests/validation) drive warp.
+    # scripts/: stage 2a validation (warp), the cross-check of the `crosscheck` environment
+    # (pterasoftware) and the section tables of the `tables` environment (aerosandbox, from
+    # NeuralFoil). scipy is in none: it is in the default environment only because libigl needs it.
+    "tests": {"warp"},
+    "scripts": {"warp", "pterasoftware", "aerosandbox"},
+    "vessels": set(),
+}
+
+
+def test_tests_scripts_and_vessels_import_no_forbidden_name_but_the_allowed_ones():
+    bad, seen = [], 0
+    for folder, allowed in OUTSIDE_ALLOWED.items():
+        for path in sorted((ROOT / folder).rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            seen += 1
+            for name, _, _ in _imports(folder, path):
+                top = name.partition(".")[0]
+                if top in FORBIDDEN and top not in allowed:
+                    bad.append(f"{path.relative_to(ROOT)}: {name}")
+    assert seen > 50, f"only {seen} files under {', '.join(OUTSIDE_ALLOWED)}"
+    assert not bad, "\n".join(bad)
+
+
 def test_only_the_kernel_imports_ocp_and_only_inside_its_functions():
     found = [(module, in_function) for module, path in _modules()
              for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "OCP"]
