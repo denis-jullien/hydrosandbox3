@@ -64,16 +64,20 @@ a solid. This module keeps no state: two sessions can be open at one time.
   deflection under `SMALLEST_DEFLECTION_OF_SIZE` of the size is refused as a unit fault (on
   2026-11-28 a deflection of 2e-5 given in the wrong unit made a mesh of 50 GB); a deflection
   finer than the default is first estimated from a mesh at the default (`estimated_count`), for
-  the file and for each face (`FACE_BUDGET`), before a triangle is made at it; and the real count
-  is added shape by shape.
+  the file and for each face (`FACE_BUDGET`), shape by shape with a running total and a clean of
+  each shape after its count, before a triangle is made at it (measured by the review of fix 1:
+  about 33 B for each triangle at the default while it is kept); and the real count is added
+  shape by shape.
 - Names of the shapes: from the transfer map of the reader, in the same read as the triangles.
   For a solid, the name of its entity (`MANIFOLD_SOLID_BREP`); for a shell, the name of the
-  `SHELL_BASED_SURFACE_MODEL` that lists it (the shell entity itself has no name in the files
-  of this repository); for a face, the name of its entity. OpenCascade decodes the names
-  (`\\X2\\00f6\\X0\\` is `ö`). The order of the entity ids in the text is not the order of the
-  shapes (the kitefoil file: ids `[2], [1], Sweep-Körper, [3]`, shapes `[1], [2], [3],
-  Sweep-Körper`). The binding of OCP gives no number for an entity (`Number` gives 0), so a
-  shell is found by its Python wrapper: pybind gives one wrapper for one object while it lives.
+  `SHELL_BASED_SURFACE_MODEL` that lists it, found by identity; never the name of the shell
+  entity itself (an exporter can write `'NONE'` there): a shell that no surface model lists
+  has no name (`shape_<k>` and a note in the reader); for a face, the name of its entity.
+  OpenCascade decodes the names (`\\X2\\00f6\\X0\\` is `ö`). The order of the entity ids in
+  the text is not the order of the shapes (the kitefoil file: ids `[2], [1], Sweep-Körper, [3]`,
+  shapes `[1], [2], [3], Sweep-Körper`). The binding of OCP gives no number for an entity
+  (`Number` gives 0), so a shell is found by its Python wrapper: pybind gives one wrapper for one
+  object while it lives.
 """
 
 from __future__ import annotations
@@ -278,13 +282,17 @@ class ShapeTriangles:
     - `name`: the name of the shape in the file (module docstring); `""` when it has none.
     - `points` (n, 3): metres, axes of the file. `triangles` (m, 3): indices of `points`.
     - `faces`: the count of faces of the shape; `faces_with_no_triangles`: the faces that the
-      mesher did not make into triangles (they are not in the arrays)."""
+      mesher did not make into triangles (they are not in the arrays).
+    - `deflection_m`: the deflection that made the shape: the one of the file, or the default
+      when a finer one was asked and a face of the shape gave no triangles at the default (the
+      estimate cannot see such a face, so the shape is not made finer)."""
 
     name: str
     points: NDArray[np.float64]
     triangles: NDArray[np.int64]
     faces: int
     faces_with_no_triangles: int
+    deflection_m: float
 
 
 @dataclass(frozen=True, eq=False)
@@ -323,7 +331,7 @@ def _shapes(ocp: ModuleType, shape: Any) -> list[Any]:
 
 def _names(ocp: ModuleType, reader: Any, shapes: list[Any]) -> list[str]:
     """The name of each shape from the transfer map of the reader (module docstring); `""` for
-    a shape with no entity or no name."""
+    a shape with no entity or no name, and for a shell that no surface model lists."""
     session = reader.WS()
     transfer = session.TransferReader()
     owners: dict[int, str] = {}
@@ -358,10 +366,12 @@ def _names(ocp: ModuleType, reader: Any, shapes: list[Any]) -> list[str]:
             if isinstance(entity, item):
                 break
             entity = None
-        if entity is None:
+        if shape.ShapeType() == ocp.TopAbs.TopAbs_SHELL:
+            # Only the surface model that lists the shell by identity names it; the name of the
+            # shell entity itself is never taken (an exporter can write 'NONE' there).
+            names.append("" if entity is None else owners.get(id(entity), ""))
+        elif entity is None:
             names.append("")
-        elif id(entity) in owners:
-            names.append(owners[id(entity)])
         else:
             name = getattr(entity, "Name", None)
             names.append("" if name is None else name().ToCString())
@@ -410,7 +420,11 @@ def triangles(path: str, deflection_m: float | None, angular_rad: float, budget:
       (`estimated_count`). When the estimate of the file passes `budget`, or that of one face
       passes `FACE_BUDGET`, the read stops before a triangle is made at the fine deflection;
       the data has the estimate and `finest_deflection_m`, the finest deflection that the
-      estimates allow. Then as above, with the real counts.
+      estimates allow. The pass is a running total: each shape is cleaned after its count, and
+      the pass stops at the first shape that passes a budget (also the count at `d0` alone);
+      then `complete` is False and `finest_deflection_m` is a lower bound. A shape with a face
+      that gives no triangles at `d0` is made at `d0` only. Then as above, with the real
+      counts.
 
     When `OverBudget` is raised, the triangles that the kernel holds are cleaned. No shape, or
     a shape with no end, raises `InvalidDefinition`."""
@@ -440,7 +454,8 @@ def triangles(path: str, deflection_m: float | None, angular_rad: float, budget:
     if wanted_m < smallest_m:
         raise refused(
             owner,
-            f"the deflection {wanted_m:.4g} m of {path} is under {smallest_m:.4g} m "
+            f"the deflection {_apart(wanted_m, smallest_m)} m of {path} is under "
+            f"{_apart(smallest_m, wanted_m)} m "
             f"({SMALLEST_DEFLECTION_OF_SIZE:g} of the size of its shapes, {size_m:.4g} m): a "
             "tolerance that small is a unit fault",
             site, file=path, deflection_m=wanted_m, smallest_deflection_m=smallest_m,
@@ -449,12 +464,14 @@ def triangles(path: str, deflection_m: float | None, angular_rad: float, budget:
     found: list[ShapeTriangles] = []
     faces: list[tuple[Any, Any, Any]] = []
     try:
+        coarse: set[int] = set()
         if wanted_m < default_m:
-            _check_estimate(ocp, shapes, names, meshed, path, default_m, wanted_m, angular_rad,
-                            budget)
+            coarse = _check_estimate(ocp, shapes, names, meshed, path, default_m, wanted_m,
+                                     angular_rad, budget)
         total = 0
-        for shape, name in zip(shapes, names, strict=True):
-            faces, count, empty = _mesh(ocp, shape, wanted_m, angular_rad)
+        for k, (shape, name) in enumerate(zip(shapes, names, strict=True)):
+            made_m = default_m if k in coarse else wanted_m
+            faces, count, empty = _mesh(ocp, shape, made_m, angular_rad)
             meshed.append(shape)
             total += count
             if total > budget:
@@ -465,7 +482,7 @@ def triangles(path: str, deflection_m: float | None, angular_rad: float, budget:
                     data={"count": total, "budget": budget, "file": path, "estimated": False,
                           "deflection_m": wanted_m})
             points, corners = _face_arrays(ocp, [face for face in faces if face[1] is not None])
-            found.append(ShapeTriangles(name, points, corners, len(faces), empty))
+            found.append(ShapeTriangles(name, points, corners, len(faces), empty, made_m))
     except OverBudget:
         faces.clear()  # the handles to the triangulations go, then the clean frees them
         for shape in meshed:
@@ -475,6 +492,15 @@ def triangles(path: str, deflection_m: float | None, angular_rad: float, budget:
         shapes.clear()
         raise
     return FileTriangles(tuple(found), float(wanted_m), size_m)
+
+
+def _apart(value: float, other: float) -> str:
+    """`value` with 4 significant digits, or more until its text differs from that of `other`
+    (so that a message never says "2e-07 is under 2e-07")."""
+    for digits in range(4, 18):
+        if f"{value:.{digits}g}" != f"{other:.{digits}g}":
+            return f"{value:.{digits}g}"
+    return repr(value)
 
 
 def _mesh(ocp: ModuleType, shape: Any, deflection_m: float, angular_rad: float
@@ -510,45 +536,73 @@ def _face_counts(ocp: ModuleType, shape: Any, deflection_m: float, angular_rad: 
 
 def _check_estimate(ocp: ModuleType, shapes: list[Any], names: list[str], meshed: list[Any],
                     path: str, default_m: float, wanted_m: float, angular_rad: float,
-                    budget: int) -> None:
-    """Make each shape at the default deflection, estimate the counts at `wanted_m`, and raise
-    `OverBudget` when the file or one face passes its budget (`triangles`). The triangles at
-    the default are cleaned after."""
-    counts: list[int] = []
+                    budget: int) -> set[int]:
+    """The estimate pass of `triangles`, a running total: make one shape at the default
+    deflection, count the triangles of each of its faces, clean its triangles at once, add its
+    estimate at `wanted_m`, and raise `OverBudget` as soon as the count at the default, the
+    estimate of the file or that of one face passes its budget. A refusal before the last shape
+    has `complete` False in its data: the finest deflection that it gives is then a lower bound.
+
+    Return the shapes with a face that has no triangles at the default: they are made at the
+    default only (their count there, not an estimate, goes in the total)."""
+    coarse: set[int] = set()
+    counted = estimate = 0.0
     largest: tuple[int, int, int] = (0, 0, 0)  # count at the default, shape, face (from 1)
     for k, shape in enumerate(shapes):
         meshed.append(shape)
         each = _face_counts(ocp, shape, default_m, angular_rad)
-        counts.append(sum(each))
-        for j, count in enumerate(each):
-            if count > largest[0]:
-                largest = (count, k, j + 1)
-    for shape in shapes:
         ocp.BRepTools.BRepTools.Clean_s(shape)
-    meshed.clear()
-    finest_m = max(estimated_count(sum(counts), default_m, budget),
-                   estimated_count(largest[0], default_m, FACE_BUDGET))
-    estimate = estimated_count(sum(counts), default_m, wanted_m)
-    face_estimate = estimated_count(largest[0], default_m, wanted_m)
-    common = {"budget": budget, "file": path, "estimated": True, "deflection_m": wanted_m,
-              "default_deflection_m": default_m, "finest_deflection_m": finest_m}
-    advice = (f"The finest deflection that the estimate allows for this file is "
-              f"{finest_m * 1000.0:.4g} mm: give that or a larger deflection.")
-    if face_estimate > FACE_BUDGET:
-        label = names[largest[1]] or f"shape_{largest[1] + 1}"
+        meshed.pop()
+        counted += sum(each)
+        if 0 in each:
+            coarse.add(k)
+            estimate += sum(each)
+        else:
+            estimate += estimated_count(sum(each), default_m, wanted_m)
+            for j, count in enumerate(each):
+                if count > largest[0]:
+                    largest = (count, k, j + 1)
+        complete = k == len(shapes) - 1
+        common = {"budget": budget, "file": path, "deflection_m": wanted_m,
+                  "default_deflection_m": default_m, "complete": complete,
+                  "shapes_counted": k + 1, "shapes": len(shapes)}
+        read = ("" if complete else f" (the file was not read to its end: {k + 1} of "
+                f"{len(shapes)} shapes counted)")
+        if counted > budget:
+            raise OverBudget(
+                f"{path}: at least {round(counted)} triangles at the default deflection of "
+                f"{default_m * 1000.0:.4g} mm{read}, more than the budget of {budget}; a finer "
+                "deflection gives more. Make the reference smaller: give a deflection larger "
+                "than the default, or take shapes out of the file",
+                data={"count": round(counted), **common, "estimated": False,
+                      "counted_at_deflection_m": default_m})
+        face_estimate = estimated_count(largest[0], default_m, wanted_m)
+        if face_estimate <= FACE_BUDGET and estimate <= budget:
+            continue
+        finest_m = max(estimated_count(round(counted), default_m, budget),
+                       estimated_count(largest[0], default_m, FACE_BUDGET))
+        advice = (f"The finest deflection that the estimate allows for this file is "
+                  f"{finest_m * 1000.0:.4g} mm: give that or a larger deflection." if complete
+                  else f"The finest deflection that the estimate can allow is at least "
+                  f"{finest_m * 1000.0:.4g} mm; a deflection near it may still be refused by the "
+                  "shapes that were not counted.")
+        common |= {"estimated": True, "finest_deflection_m": finest_m}
+        if face_estimate > FACE_BUDGET:
+            label = names[largest[1]] or f"shape_{largest[1] + 1}"
+            raise OverBudget(
+                f"{path}: face {largest[2]} of {label} would have about {round(face_estimate)} "
+                f"triangles at a deflection of {wanted_m * 1000.0:.4g} mm (an estimate from its "
+                f"{largest[0]} triangles at {default_m * 1000.0:.4g} mm), more than the budget "
+                f"of {FACE_BUDGET} for one face{read}. {advice}",
+                data={"count": round(face_estimate), **common, "face_budget": FACE_BUDGET,
+                      "group": label, "face": largest[2], "face_count": largest[0]})
         raise OverBudget(
-            f"{path}: face {largest[2]} of {label} would have about {round(face_estimate)} "
-            f"triangles at a deflection of {wanted_m * 1000.0:.4g} mm (an estimate from its "
-            f"{largest[0]} triangles at {default_m * 1000.0:.4g} mm), more than the budget of "
-            f"{FACE_BUDGET} for one face. {advice}",
-            data={"count": round(face_estimate), **common, "face_budget": FACE_BUDGET,
-                  "group": label, "face": largest[2], "face_count": largest[0]})
-    if estimate > budget:
-        raise OverBudget(
-            f"{path}: about {round(estimate)} triangles at a deflection of "
-            f"{wanted_m * 1000.0:.4g} mm (an estimate from its {sum(counts)} triangles at "
-            f"{default_m * 1000.0:.4g} mm), more than the budget of {budget}. {advice}",
+            f"{path}: {'about' if complete else 'at least about'} {round(estimate)} triangles at "
+            f"a deflection of {wanted_m * 1000.0:.4g} mm (an estimate from {round(counted)} "
+            f"triangles at {default_m * 1000.0:.4g} mm){read}, more than the budget of "
+            f"{budget}. {advice}",
             data={"count": round(estimate), **common})
+    return coarse
 
 
 def _face_arrays(ocp: ModuleType, faces: list[tuple[Any, Any, Any]]

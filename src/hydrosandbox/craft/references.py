@@ -88,12 +88,24 @@ def _deflection_message(spec: ReferenceSpec, error: HsError, written: bool) -> s
     if data.get("estimated"):
         finest = _up(_number(data, "finest_deflection_m"))
         default = _mm(_number(data, "default_deflection_m"))
+        complete = data.get("complete", True)
         what = (f"face {data['face']} of the group {data['group']} would have about {count} "
                 f"triangles, more than the budget of {data['face_budget']} for one face"
                 if "face_budget" in data else
-                f"about {count} triangles, more than the budget of {budget}")
+                f"{'about' if complete else 'at least about'} {count} triangles, more than the "
+                f"budget of {budget}")
+        if complete:
+            return (f"{given}{what} (an estimate from the count at the default deflection, "
+                    f"{default} mm). Write deflection_mm: {finest} or more")
         return (f"{given}{what} (an estimate from the count at the default deflection, "
-                f"{default} mm). Write deflection_mm: {finest} or more")
+                f"{default} mm; the file was not read to its end). Write deflection_mm: at least "
+                f"{finest}; a value near it may still be refused by the shapes that were not "
+                "counted")
+    if "counted_at_deflection_m" in data:  # over the budget at the default already
+        default = _mm(_number(data, "counted_at_deflection_m"))
+        return (f"{given}at least {count} triangles at the default deflection of {default} mm "
+                f"already, more than the budget of {budget}: write deflection_mm larger than "
+                f"{default}, or take shapes out of the file")
     advice = "write a larger deflection_mm" if written else (
         f"add deflection_mm larger than {deflection} (the deflection that was used)")
     return (f"{given}at least {count} triangles at a deflection of {deflection} mm, more than "

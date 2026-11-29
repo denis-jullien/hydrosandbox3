@@ -466,7 +466,8 @@ def test_a_step_over_the_budget_stops_at_the_first_shape_that_passes(small_steps
 def test_faces_with_no_triangles_are_counted_and_noted(small_steps, monkeypatch):
     made = kernel.triangles(str(small_steps.named), 1e-3, 0.1, 100, "test")
     first = made.shapes[0]
-    lacking = kernel.ShapeTriangles(first.name, first.points, first.triangles, 7, 1)
+    lacking = kernel.ShapeTriangles(first.name, first.points, first.triangles, 7, 1,
+                                    first.deflection_m)
     monkeypatch.setattr(kernel, "triangles", lambda *args: kernel.FileTriangles(
         (lacking, *made.shapes[1:]), made.deflection_m, made.size_m))
     ref = read(_spec(small_steps.named, unit="mm", deflection_m=1e-3))
@@ -545,6 +546,113 @@ def test_the_estimate_allows_a_finer_sphere_and_is_above_its_count(sphere):
     assert isinstance(finest, float) and 3e-5 < finest < 1e-4
     allowed = read(_spec(sphere, unit="mm", deflection_m=finest * 1.001), budget=40_000)
     assert len(allowed.triangles) <= 40_000
+
+
+def _counting_mesher(monkeypatch):
+    """Replace `kernel._mesh` with a wrapper that keeps each shape it makes, in order."""
+    made: list[Any] = []
+    original = kernel._mesh
+
+    def mesh(ocp, shape, deflection_m, angular_rad):
+        made.append(shape)
+        return original(ocp, shape, deflection_m, angular_rad)
+
+    monkeypatch.setattr(kernel, "_mesh", mesh)
+    return made
+
+
+def _has_triangles(shape):
+    ocp = kernel._ocp("test")
+    explorer = ocp.TopExp.TopExp_Explorer(shape, ocp.TopAbs.TopAbs_FACE)
+    while explorer.More():
+        face = ocp.TopoDS.TopoDS.Face(explorer.Current())
+        if ocp.BRep.BRep_Tool.Triangulation_s(face, ocp.TopLoc.TopLoc_Location()) is not None:
+            return True
+        explorer.Next()
+    return False
+
+
+def test_the_estimate_pass_stops_at_the_first_shape_that_passes_the_budget(tmp_path,
+                                                                           monkeypatch):
+    # The re-review of fix 1 made 2000 spheres: all were made at the default before the
+    # refusal (68 s, 789 MB). Here 40 spheres of radius 10 mm, 30 mm apart; each one has n
+    # triangles at the default, and its estimate at 0.9 of the default is 1.5 n / 0.9.
+    ocp = _ocp()
+    spheres = [ocp.BRepPrimAPI.BRepPrimAPI_MakeSphere(ocp.gp.gp_Pnt(30.0 * k, 0.0, 0.0),
+                                                      10.0).Shape() for k in range(40)]
+    path = _write_step(tmp_path / "spheres.stp", spheres, assembly=False)
+    default = read(_spec(path, unit="mm"))
+    assert default.deflection_m is not None
+    n = default.groups[0].count
+    assert len(default.groups) == 40 and all(g.count == n for g in default.groups)
+    made = _counting_mesher(monkeypatch)
+    with pytest.raises(OverBudget) as error:
+        read(_spec(path, unit="mm", deflection_m=0.9 * default.deflection_m),
+             budget=round(4.5 * n))   # 1.67 n, 3.33 n, 5 n: the third shape passes
+    assert len(made) == 3
+    assert not any(_has_triangles(shape) for shape in made)  # each one cleaned
+    data = error.value.data
+    assert (data["complete"], data["shapes_counted"], data["shapes"]) == (False, 3, 40)
+    assert "at least" in error.value.message and "not read to its end" in error.value.message
+    finest = data["finest_deflection_m"]
+    assert isinstance(finest, float) and finest > 0.9 * default.deflection_m
+
+
+def test_a_shape_with_a_face_with_no_triangles_at_the_default_is_not_made_finer(
+        small_steps, monkeypatch):
+    # No face of a made file fails in the mesher, so the mesher is made to lose face 1 of the
+    # box (the only solid) at the default deflection, 1e-4 m.
+    original = kernel._mesh
+
+    def lossy(ocp, shape, deflection_m, angular_rad):
+        faces, count, empty = original(ocp, shape, deflection_m, angular_rad)
+        if shape.ShapeType() == ocp.TopAbs.TopAbs_SOLID and deflection_m > 9e-5:
+            face, mesh, location = faces[0]
+            faces = [(face, None, location), *faces[1:]]
+            return faces, count - mesh.NbTriangles(), empty + 1
+        return faces, count, empty
+
+    monkeypatch.setattr(kernel, "_mesh", lossy)
+    made = kernel.triangles(str(small_steps.named), 1e-5, 0.1, 1000, "test")
+    assert [(s.name, s.deflection_m, s.faces_with_no_triangles) for s in made.shapes] == [
+        ("Block", pytest.approx(1e-4, rel=1e-3), 1), ("Plate", 1e-5, 0), ("Plate", 1e-5, 0)]
+    ref = read(_spec(small_steps.named, unit="mm", deflection_m=1e-5))
+    assert ref.groups[0].faces_with_no_triangles == 1
+    assert ref.notes == (("group Block: 1 of 6 faces gave no triangles at a deflection of "
+                          "0.1 mm (the default), so the group was made at that deflection, not "
+                          "at 0.01 mm"),)
+
+
+def test_shell_names_come_from_their_surface_model_by_identity(tmp_path):
+    # Two plates, each a surface model of one shell, in one representation that lists them in
+    # the opposite order of their ids. The shell entities are named 'NONE' (as some exporters
+    # do): that name is never taken.
+    path = _write_step(tmp_path / "plates.stp", [_plate(100.0), _plate(200.0)], assembly=False)
+    text = path.read_text()
+    models = re.findall(r"#(\d+) = SHELL_BASED_SURFACE_MODEL\(''", text)
+    assert len(models) == 2 and int(models[0]) < int(models[1])
+    low, high = models
+    assert text.count(f"#{low},#{high})") == 1
+    text = text.replace(f"#{low},#{high})", f"#{high},#{low})")
+    text = text.replace(f"#{low} = SHELL_BASED_SURFACE_MODEL(''",
+                        f"#{low} = SHELL_BASED_SURFACE_MODEL('Low'")
+    text = text.replace(f"#{high} = SHELL_BASED_SURFACE_MODEL(''",
+                        f"#{high} = SHELL_BASED_SURFACE_MODEL('High'")
+    text = text.replace("OPEN_SHELL(''", "OPEN_SHELL('NONE'")
+    path.write_text(text)
+    ref = read(_spec(path, unit="mm", deflection_m=1e-3))
+    assert [g.name for g in ref.groups] == ["High", "Low"] and ref.notes == ()
+    for name, z_mm in (("High", 200.0), ("Low", 100.0)):
+        plate = ref.points[np.unique(ref.triangles[_of(ref, name)])]
+        np.testing.assert_allclose(plate[:, 2], z_mm / 1000.0, atol=1e-9)
+
+
+def test_the_floor_message_gives_two_numbers_that_differ(sphere):
+    # The size of the sphere is a little over 0.2 m, so its floor is a little over 2e-7 m.
+    with pytest.raises(HsError, match="unit fault") as error:
+        kernel.triangles(str(sphere), 2e-7, 0.1, 100, "test")
+    found = re.search(r"the deflection (\S+) m of .* is under (\S+) m", error.value.message)
+    assert found is not None and found[1] != found[2], error.value.message
 
 
 # The MiniPOC and the kitefoil STEP files
@@ -694,7 +802,8 @@ def test_hs_references_marks_a_group_with_faces_with_no_triangles(tmp_path, smal
     top = _craft(tmp_path, small_steps.named, deflection_mm="1")
     made = kernel.triangles(str(small_steps.named), 1e-3, 0.1, 100, "test")
     first = made.shapes[0]
-    lacking = kernel.ShapeTriangles(first.name, first.points, first.triangles, 7, 1)
+    lacking = kernel.ShapeTriangles(first.name, first.points, first.triangles, 7, 1,
+                                    first.deflection_m)
     monkeypatch.setattr(kernel, "triangles", lambda *args: kernel.FileTriangles(
         (lacking, *made.shapes[1:]), made.deflection_m, made.size_m))
     assert main(["references", str(top)]) == 0

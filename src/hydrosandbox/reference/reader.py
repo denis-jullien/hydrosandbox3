@@ -201,9 +201,12 @@ def _step(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]
         group[at_triangle:at_triangle + m] = k
         groups.append(_group(name, at_triangle, m, shape.faces, shape.faces_with_no_triangles))
         if shape.faces_with_no_triangles:
-            notes.append(f"group {name}: {shape.faces_with_no_triangles} of {shape.faces} faces "
-                         f"gave no triangles at a deflection of "
+            note = (f"group {name}: {shape.faces_with_no_triangles} of {shape.faces} faces gave "
+                    f"no triangles at a deflection of {shape.deflection_m * 1000.0:.4g} mm")
+            if shape.deflection_m != made.deflection_m:
+                note += (f" (the default), so the group was made at that deflection, not at "
                          f"{made.deflection_m * 1000.0:.4g} mm")
+            notes.append(note)
         at_point += n
         at_triangle += m
     deflection_m = made.deflection_m
