@@ -737,6 +737,87 @@ def test_references_of_a_wrong_file_is_an_error(tmp_path, capsys):
     assert code == 2 and "takes a top file" in err
 
 
+# hs distance: the built parts against the references (design 7.4)
+
+GUIDE_CRAFT = ROOT / "tests" / "craft" / "data" / "guide"
+
+
+def _cat(tmp_path):
+    """A copy of the catamaran of the guide at its place under `tmp_path`, with a link to
+    `vessels/` (its aft piece reads a .foil file there)."""
+    folder = tmp_path / GUIDE_CRAFT.relative_to(ROOT)
+    shutil.copytree(GUIDE_CRAFT, folder, ignore=shutil.ignore_patterns("build", "__pycache__"))
+    (tmp_path / "vessels").symlink_to(ROOT / "vessels")
+    return folder / "cat.yaml"
+
+
+def _mm(value_m):
+    return f"{value_m * 1000.0:.3f}"
+
+
+def test_distance_prints_a_row_for_each_part(tmp_path, capsys):
+    top = _cat(tmp_path)
+    craft = hs.craft.load(top)
+    assert craft.plan is not None
+    found = hs.craft.distances(craft, hs.mesh(craft.vessel, craft.plan), tolerance_m=1e-3)
+    code, out, err = run_all(capsys, "distance", str(top))
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    assert lines[0] == f"vessel {craft.vessel.name} ({craft.vessel.id})"
+    assert "tolerance 1 mm (the default; --tolerance-mm)" in out
+    rows = {line.split()[0]: line.split() for line in lines
+            if line.split() and line.split()[0] in found}
+    assert set(rows) == set(found)
+    _, s = found["front_foil"]
+    assert s.measured and s.p95_m is not None and s.max_m is not None and s.within is not None
+    assert rows["front_foil"][1:6] == [str(s.points), _mm(s.mean_m), _mm(s.p95_m),
+                                       _mm(s.max_m), f"{s.within * 100.0:.1f}"]
+    assert "planform: a mesh file (STL): its triangles are the surface" in out
+    code, out, _ = run_all(capsys, "--json", "distance", str(top), "--tolerance-mm", "0.5",
+                           "--cap-mm", "20")
+    document = json.loads(out)
+    assert code == 0 and document["tolerance_m"] == 0.5e-3 and document["cap_m"] == 0.02
+    parts = {row["part"]: row for row in document["parts"]}
+    assert set(parts) == set(found)
+    assert parts["front_foil"]["against"] == ["planform: front_foil_planform"]
+    assert parts["rudder_stbd"]["measured"] is False
+    assert document["references"] == [{"name": "planform", "file": str(top.parent / "planform.stl"),
+                                       "deflection_m": None}]
+
+
+def test_distance_of_a_part_that_is_not_measured_and_of_no_measured_reference(tmp_path, capsys):
+    top = _cat(tmp_path)
+    text = top.read_text()
+    assert "      front_foil: [front_foil_planform]\n" in text
+    top.write_text(text.replace("      front_foil: [front_foil_planform]\n",
+                                "      front_foil: []\n"))
+    code, out, err = run_all(capsys, "distance", str(top))
+    assert code == 0 and err == ""
+    (row,) = [line for line in out.splitlines() if line.startswith("front_foil ")]
+    assert row.split()[1:] == ["not", "measured:", "an", "empty", "match", "list", "in",
+                               "references.planform"]
+    code, out, _ = run_all(capsys, "--json", "distance", str(top))
+    (part,) = [row for row in json.loads(out)["parts"] if row["part"] == "front_foil"]
+    assert part["measured"] is False and part["p95_m"] is None
+    assert part["reason"] == "an empty match list in references.planform"
+    top.write_text(text.replace("    axes: planform_cad\n",
+                                "    axes: planform_cad\n    measure: false\n"))
+    note = "the craft has no reference with measure: true: nothing is measured\n"
+    assert run_all(capsys, "distance", str(top)) == (0, note, "")
+    code, out, _ = run_all(capsys, "--json", "distance", str(top))
+    assert code == 0 and json.loads(out) == {"parts": [], "note": note.strip()}
+    code, _, err = run_all(capsys, "distance", str(top.parent))
+    assert code == 2 and "takes a top file" in err
+    code, _, err = run_all(capsys, "distance", str(top), "--tolerance-mm", "0")
+    assert code == 2 and "--tolerance-mm" in err
+
+
+def test_the_help_of_distance_says_it_is_a_measure(capsys):
+    assert main(["distance", "--help"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "exit code is 0" in out and "a measure, not a gate" in out
+
+
 # hs pose: the motion of the joints as text (design 7.5)
 
 def _pose(capsys, top, *sets):

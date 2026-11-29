@@ -16,6 +16,9 @@
 - `reference(craft, name, budget=..., store=None)`: the triangles of a reference of the craft
   (`hs.reference.read`), with each error placed in the craft file
   (`hydrosandbox.craft.references`).
+- `distances(craft, mesh, tolerance_m=..., cap_m=None, store=None)`: the distance of each foil,
+  strut and pod of the mesh to the references with `measure: true`, and its numbers (a
+  measure; `hydrosandbox.craft.references`).
 - `hydrosandbox.craft.files`: reads one YAML file or one CSV table, with the origin (file, line,
   column) of each value.
 
@@ -26,10 +29,10 @@ imports it inside its functions.
 from hydrosandbox.craft import steps
 from hydrosandbox.craft.build import Craft, load, load_typed, measure, points
 from hydrosandbox.craft.files import KeyPath, Origin, Span, Table, read_table, read_yaml
-from hydrosandbox.craft.references import reference
+from hydrosandbox.craft.references import distances, reference
 from hydrosandbox.craft.result import Made, Text, ValueOrigin, read
 from hydrosandbox.craft.steps import Waiting
 
 __all__ = ["Craft", "KeyPath", "Made", "Origin", "Span", "Table", "Text", "ValueOrigin",
-           "Waiting", "load", "load_typed", "measure", "points", "read", "read_table",
-           "read_yaml", "reference", "steps"]
+           "Waiting", "distances", "load", "load_typed", "measure", "points", "read",
+           "read_table", "read_yaml", "reference", "steps"]

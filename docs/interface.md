@@ -327,6 +327,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
   - `def origin_of(self, path: KeyPath, piece: str | None = None) -> ValueOrigin`
 - `class ValueOrigin(kind: Literal['typed', 'formula', 'source', 'default'], names: tuple[str, ...] = (), result: float | None = None)`
 - `class Waiting(kind: str, key: str, part: str, job: Mapping[str, Any], place: Mapping[str, Any])`
+- `def distances(craft: Craft, mesh: Mesh, *, tolerance_m: float, cap_m: float | None = None, store: Store | None = None, budget: int = 6000000) -> dict[str, tuple[Distance | None, PartSummary]]`
 - `def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store | None = None, costly: Literal['compute', 'kept'] = 'compute') -> Craft`
 - `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
 - `def measure(craft: Craft, store: Store) -> Craft`
@@ -392,7 +393,11 @@ and property that a class of hydrosandbox defines, in the order of the source.
 
 ## `hydrosandbox.reference`
 
+- `class Distance(distance_m: NDArray[np.float64], group: NDArray[np.int32], groups: tuple[str, ...], no_counterpart: NDArray[np.bool_], cap_m: float, deflection_m: float | None)`
 - `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int, faces: int = 0, faces_with_no_triangles: int = 0)`
+- `class PartSummary(part: str, points: int, mean_m: float | None, p95_m: float | None, max_m: float | None, within: float | None, no_counterpart: int, measured: bool, against: tuple[str, ...], notes: tuple[str, ...])`
 - `class Reference(name: str, points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32], groups: tuple[Group, ...], deflection_m: float | None, notes: tuple[str, ...])`
 - `class ReferenceSpec(name: str, file: Path, unit: str, axes: AxesMap, measure: bool, match: Mapping[str, tuple[str, ...]], deflection_m: float | None)`
+- `def distance(points_body_m: ArrayLike, reference: Reference, *, groups: Collection[str] | None = None, cap_m: float) -> Distance`
 - `def read(spec: ReferenceSpec, *, budget: int = 6000000, store: Store | None = None) -> Reference`
+- `def summary(part: str, distance: Distance | None, *, tolerance_m: float, against: Iterable[str], notes: Iterable[str]) -> PartSummary`

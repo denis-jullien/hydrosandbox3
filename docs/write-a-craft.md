@@ -763,9 +763,10 @@ no mesh key: the mesh gates did not run
 
 ## 9. A reference to measure against
 
-A reference is a CAD or mesh file of the whole craft, to show and to measure the built parts
-against: a STEP file (`.stp`, `.step`), an STL file (`.stl`) or a Rhino file (`.3dm`). No part
-is made from it. The vessel does not depend on it: the identity of the vessel stays the same.
+A reference is a CAD or mesh file of the whole craft, to measure the built parts against
+(`hs distance`): a STEP file (`.stp`, `.step`), an STL file (`.stl`) or a Rhino file (`.3dm`).
+No part is made from it. The vessel does not depend on it: the identity of the vessel stays the
+same.
 
 `references` is a key of the top file. A piece cannot hold it. The MiniPOC has two references:
 its lifting surfaces (a STEP file in millimetres) and its hull (an STL file in metres, in the
@@ -817,7 +818,8 @@ references:                           # assets/SOURCES.md; no part is made from 
 - `unit` and `axes`: the length unit of the file and the name of its axes map, as for a STEP
   source (section 8). `origin_m` is the point of the file, in metres, that is the body origin;
   each number can be a formula of the values.
-- `measure`: `false` keeps the reference for display only. The default is `true`.
+- `measure`: `false`: `hs distance` does not measure against this reference (`hs references`
+  reads it all the same). The default is `true`.
 - `match`: for a foil, a strut or a pod, by its final name (`rudder_port` is the port copy of
   the rudder of a mirrored piece), the names of the groups of the file that it is measured
   against. A name that the file gives two times gets `#2`, `#3` in the order of the shapes:
@@ -828,7 +830,7 @@ references:                           # assets/SOURCES.md; no part is made from 
 
 `hs check` checks the keys, the extension and that the file exists. A name in `match` that is
 not a foil, a strut or a pod of the craft is an error, with the nearest name. `hs check` does not
-open the file, so it does not check the names of the groups.
+open the file, so it does not check the names of the groups: `hs distance` does (below).
 
 `hs references <top>` opens each reference file and makes it into triangles. It prints the file,
 the unit, the deflection used, the count of triangles, the box in body axes (metres), the groups
@@ -867,16 +869,25 @@ with their counts, and notes:
 The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (a STEP file
 can take some seconds the first time). It can make that folder and `build/.gitignore`. The
 catamaran has a small reference: the planform of its front foil, four triangles in a text STL
-file:
+file, in the plane of the chords of the foil. The planform has no strut, rudder or elevator, so
+`match` gives them an empty list:
 
 Part of `tests/craft/data/guide/cat.yaml`:
 
 ```yaml
 references:
-  planform:                           # the planform of the front foil: 4 triangles
-    file: planform.stl
+  planform:                           # the planform of the front foil: 4 triangles at the
+    file: planform.stl                # height of its leading edge, the plane of its chords
     unit: mm
     axes: planform_cad
+    match:                            # the planform has no strut, rudder or elevator
+      front_foil: [front_foil_planform]
+      front_strut_stbd: []
+      front_strut_port: []
+      rudder_stbd: []
+      rudder_port: []
+      elevator_stbd: []
+      elevator_port: []
 ```
 
 Run in a copy of `tests/craft/data/guide/`:
@@ -893,6 +904,58 @@ reference planform
   groups: 1
     front_foil_planform  4
 ```
+
+**Measure the built craft against a reference.** `hs distance <top>` makes the mesh and measures
+each foil, strut and pod against the references with `measure: true`:
+
+- The points of a part are the vertices of its loft (the closed surface of the part, as in
+  ParaView), in body axes at zero joint angles. The distance of a point is the distance to the
+  nearest triangle of the reference, with no sign (exact, with libigl).
+- `match` gives the groups of each part. A part with an empty list in each reference is not
+  measured, and its row says why. A name in `match` that the file does not have is an error at
+  the line of the part, with the nearest group name. With two references or more, the distance
+  of a point is the smallest of them.
+- A point farther than the cap has no counterpart: it is counted, and it is not in the numbers.
+  The default cap is 5 % of the longest side of the box of all lofts (`--cap-mm` gives another).
+- The row of a part gives the points in the numbers, the mean, the 95th percentile and the
+  largest distance in millimetres, the share of the points within the tolerance (default 1 mm,
+  `--tolerance-mm`), the count with no counterpart, and what it was measured against.
+- Under the table, the notes give the facts of the files that move a part away from its
+  reference: the incidence of a part from a Gomboc file (`from.incidence_deg`), the count of
+  rows with replaced cells, and a group of the reference with faces that gave no triangles. The
+  last lines give the tolerance of the triangles of each reference: the error of the measure is
+  not smaller than it.
+- A craft that fails a gate is measured all the same (the output names the gate). The exit code
+  is 0: a distance is a measure, not a gate.
+
+The planform of the catamaran is the plane of the chords of its front foil. So the distance of a
+point is the height of the skin of the foil above or below its chord. The largest, 11.855 mm,
+is a vertex near the highest point of the NACA 4412 section on the root chord (0.0988 of
+0.12 m, 11.857 mm):
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs distance cat.yaml
+vessel cat (65632fcb2595aadb)
+measured: each vertex of the loft of each part (body axes, zero joint angles) to the nearest triangle of the references with measure: true, with no sign
+tolerance 1 mm (the default; --tolerance-mm)
+no counterpart: farther than 53.0 mm (5 % of the longest side of the box of the lofts; --cap-mm); not in the numbers
+part              points   mean mm   95 % mm    max mm  within %  no counterpart  against
+front_foil           840     3.273     9.723    11.855      30.2               0  planform: front_foil_planform
+front_strut_stbd  not measured: an empty match list in references.planform
+front_strut_port  not measured: an empty match list in references.planform
+rudder_stbd       not measured: an empty match list in references.planform
+elevator_stbd     not measured: an empty match list in references.planform
+rudder_port       not measured: an empty match list in references.planform
+elevator_port     not measured: an empty match list in references.planform
+references (the error of the measure is not under the tolerance of the triangles):
+  planform: a mesh file (STL): its triangles are the surface
+```
+
+The MiniPOC measured against its STEP file shows the front foil 2.6 mm off at the 95th
+percentile, with the note `turned 2 degrees nose up about the quarter chord
+(from.incidence_deg)`: the STEP file has the foil at 0 degrees.
 
 ## 10. A variant
 
@@ -1176,7 +1239,7 @@ is checked on the merged craft: one file can leave a key to another file.
 | `mesh.parts.<name>.max_ring_aspect` | number or formula |  | > 0 | The largest aspect of a ring. |
 | `mesh.parts.<name>.tip_inset` | number or formula |  | >= 0 and < 1 | The free tip width over the strip width. |
 | `mesh.parts.<name>.least_strips` | whole number or formula |  | >= 1 | The least number of strips. |
-| `references` | map of named entries |  |  | Files of the whole craft (CAD or mesh) to show and to measure against. No part is made from them. |
+| `references` | map of named entries |  |  | Files of the whole craft (CAD or mesh) to measure the built parts against (hs distance). No part is made from them. |
 | `references.<name>.file` | file path | yes |  | The path of the file: .stp, .step, .stl or .3dm. |
 | `references.<name>.unit` | one of `mm`, `m`, `inch` | yes |  | The length unit of the file. |
 | `references.<name>.axes` | name of an axes map | yes |  | The name of the axes map of the file. |

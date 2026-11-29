@@ -39,6 +39,17 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
   count, its box in body axes, its groups with their counts (a group with faces that gave no
   triangles is marked) and the notes. The triangles are kept in `build/<stem>/kept/`: the first
   run can make that folder (and `build/.gitignore`); a later run reads them from it.
+- `hs distance <top> [--tolerance-mm X] [--cap-mm Y]`: measure each foil, strut and pod of the
+  craft against the references with `measure: true` (`hs.craft.distances`): the vertices of
+  each loft, at zero joint angles, to the nearest triangle. One row for each part: the part,
+  the points in the numbers, the mean, the 95th percentile and the largest distance (mm), the
+  share within the tolerance (default 1 mm), the count with no counterpart (farther than the
+  cap; default 5 % of the longest side of the box of the lofts) and what it was measured
+  against; a part that is not measured says why. Under the table: the notes, and the tolerance
+  of the triangles of each reference. A craft with no reference with `measure: true` gives one
+  line. The triangles are kept as for `hs references`. A craft that fails a gate is measured all
+  the same (the output names each failed gate); the exit code is 0: a distance is a measure,
+  not a gate.
 - `hs pose <top> [--set <name>=<number><deg|rad> ...]`: move the servos and print, in body axes,
   the position and the three axes of each frame, the points `first.le`, `first.te`, `last.le`,
   `last.te` of each foil and strut (`hs.craft.points`, as a formula of the top file names them)
@@ -61,13 +72,15 @@ document and nothing else; an error is `{"error": HsError.document()}`. Without 
 error goes to stderr as one line: the kind and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
-that cannot be read or written. One exception: `hs pose` gives 0 when a gate fails (it names the
-gate). A fault that is not one of these is a bug: it is not caught.
+that cannot be read or written. Two exceptions: `hs pose` and `hs distance` give 0 when a gate
+fails (they name the gate; a pose is a picture and a distance is a measure, not a gate). A fault
+that is not one of these is a bug: it is not caught.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import math
 import re
@@ -89,7 +102,7 @@ from hydrosandbox.craft.output import (
     merged_yaml,
     overrides,
 )
-from hydrosandbox.craft.references import reference
+from hydrosandbox.craft.references import distances, reference
 from hydrosandbox.craft.sources import SPACINGS
 from hydrosandbox.definition.parts import Servo
 from hydrosandbox.definition.reference import reference_boat
@@ -139,6 +152,11 @@ NO_MESH_NOTE = "no mesh key: the mesh gates did not run"
 """The note of `hs check` for a craft with no `mesh` key."""
 NO_REFERENCE_NOTE = "the craft has no reference (no references key in the top file)"
 """The note of `hs references` for a craft with no reference."""
+NO_MEASURED_NOTE = "the craft has no reference with measure: true: nothing is measured"
+"""The line of `hs distance` for a craft with no reference that has `measure: true`."""
+DEFAULT_TOLERANCE_MM = 1.0
+"""The default tolerance of `hs distance`, in millimetres."""
+_MM_PER_M = 1000.0
 KEPT_FOLDER = "kept"
 """The folder in `build/<stem>/` where `hs references` keeps the triangles of the references."""
 TOP_SUFFIXES = (".yaml", ".yml")
@@ -278,6 +296,26 @@ def _parser() -> argparse.ArgumentParser:
                     "can make that folder and build/.gitignore.")
     references.add_argument("top", type=Path)
     references.set_defaults(run=_references)
+
+    measured = commands.add_parser(
+        "distance", parents=[common],
+        help="measure the built parts against the references of a top file",
+        description="Measure each foil, strut and pod against the references with measure: "
+                    "true: the distance of each vertex of its loft, at zero joint angles, to "
+                    "the nearest triangle. Print one row for each part, the notes, and the "
+                    "tolerance of the triangles of each reference. A craft that fails a gate is "
+                    "measured all the same and the exit code is 0: a distance is a measure, not "
+                    "a gate (`hs check` is the gate).")
+    measured.add_argument("top", type=Path)
+    measured.add_argument(
+        "--tolerance-mm", type=float, default=None,
+        help=f"the share of the points within this distance is printed (default "
+             f"{DEFAULT_TOLERANCE_MM:g} mm)")
+    measured.add_argument(
+        "--cap-mm", type=float, default=None,
+        help="a point farther than this from each triangle has no counterpart and is not in "
+             "the numbers (default: 5 %% of the longest side of the box of the lofts)")
+    measured.set_defaults(run=_distance)
 
     moved = commands.add_parser(
         "pose", parents=[common], help="move the servos of a top file and print the frames",
@@ -570,6 +608,98 @@ def _references(args: argparse.Namespace) -> int:
         for note in row["notes"]:
             print(f"  note: {note}")
     return SUCCESS
+
+
+def _distance(args: argparse.Namespace) -> int:
+    if not _is_top(args.top):
+        raise InvalidDefinition(f"{args.top}: hs distance takes a top file (a .yaml file)",
+                                data={"file": str(args.top)})
+    tolerance_mm = DEFAULT_TOLERANCE_MM if args.tolerance_mm is None else args.tolerance_mm
+    for option, value in (("--tolerance-mm", tolerance_mm), ("--cap-mm", args.cap_mm)):
+        if value is not None and not (math.isfinite(value) and value > 0.0):
+            raise InvalidDefinition(f"{option} {value:g}: give a number of millimetres > 0",
+                                    data={"field": option, "value": value})
+    craft = load(args.top)
+    specs = [spec for spec in craft.references if spec.measure]
+    if not specs:
+        if args.json:
+            _emit({"parts": [], "note": NO_MEASURED_NOTE})
+        else:
+            print(NO_MEASURED_NOTE)
+        return SUCCESS
+    vessel = craft.vessel
+    plan = display_plan(vessel) if craft.plan is None else craft.plan
+    # One build: `mesh_unchecked` gives the mesh of `hs.mesh`, and its report says which gate
+    # fails. A craft that fails a gate is measured all the same.
+    made = mesh_unchecked(vessel, plan, import_report=craft.import_report)
+    store = Store(_kept_folder(craft.top))
+    found = distances(craft, made, tolerance_m=tolerance_mm / _MM_PER_M,
+                      cap_m=None if args.cap_mm is None else args.cap_mm / _MM_PER_M,
+                      store=store)
+    cap_m = next((d.cap_m for d, _ in found.values() if d is not None), None)
+    failed = [f"{result.name} on {result.part}" for result in made.report.failed()]
+    rows: list[dict[str, Any]] = []
+    for name, (_, summary) in found.items():
+        row = dataclasses.asdict(summary)
+        if not summary.measured:
+            empty = [spec.name for spec in specs if spec.match.get(name) == ()]
+            row["reason"] = (f"an empty match list in "
+                             f"{', '.join(f'references.{each}' for each in empty)}")
+        rows.append(row)
+    kept = [(spec, reference(craft, spec.name, store=store)) for spec in specs]
+    references = [{"name": spec.name, "file": str(spec.file),
+                   "deflection_m": each.deflection_m} for spec, each in kept]
+    if args.json:
+        _emit({"vessel": {"name": vessel.name, "id": vessel.id},
+               "gates": {"passed": not failed, "failed": failed},
+               "tolerance_m": tolerance_mm / _MM_PER_M, "cap_m": cap_m, "parts": rows,
+               "references": references})
+        return SUCCESS
+    print(f"vessel {vessel.name} ({vessel.id})")
+    for each in failed:
+        print(f"gate failed: {each}")
+    print("measured: each vertex of the loft of each part (body axes, zero joint angles) to the "
+          "nearest triangle of the references with measure: true, with no sign")
+    print(f"tolerance {tolerance_mm:g} mm ("
+          + ("the default; " if args.tolerance_mm is None else "") + "--tolerance-mm)")
+    if cap_m is not None:
+        print(f"no counterpart: farther than {cap_m * _MM_PER_M:.1f} mm ("
+              + ("5 % of the longest side of the box of the lofts; " if args.cap_mm is None
+                 else "") + "--cap-mm); not in the numbers")
+    width = max(len("part"), *(len(row["part"]) for row in rows))
+    print(f"{'part':<{width}}  {'points':>6}  {'mean mm':>8}  {'95 % mm':>8}  {'max mm':>8}  "
+          f"{'within %':>8}  {'no counterpart':>14}  against")
+    for row in rows:
+        if not row["measured"]:
+            print(f"{row['part']:<{width}}  not measured: {row['reason']}")
+            continue
+        numbers = [_fixed_mm(row[key]) for key in ("mean_m", "p95_m", "max_m")]
+        within = "-" if row["within"] is None else f"{row['within'] * 100.0:.1f}"
+        print(f"{row['part']:<{width}}  {row['points']:>6}  {numbers[0]:>8}  {numbers[1]:>8}  "
+              f"{numbers[2]:>8}  {within:>8}  {row['no_counterpart']:>14}  "
+              f"{'; '.join(row['against'])}")
+    notes = [f"  {row['part']}: {note}" for row in rows for note in row["notes"]]
+    if notes:
+        print("notes:")
+        print("\n".join(notes))
+    print("references (the error of the measure is not under the tolerance of the triangles):")
+    for spec, each in kept:
+        print(f"  {spec.name}: {_triangle_tolerance(spec.file, each.deflection_m)}")
+    return SUCCESS
+
+
+def _fixed_mm(value_m: float | None) -> str:
+    return "-" if value_m is None else f"{value_m * _MM_PER_M:.3f}"
+
+
+def _triangle_tolerance(file: Path, deflection_m: float | None) -> str:
+    """The tolerance of the triangles of a reference, as `hs distance` prints it."""
+    if deflection_m is not None:
+        return (f"triangles within {deflection_m * _MM_PER_M:.4g} mm of the CAD surface "
+                "(deflection)")
+    if file.suffix.lower() == ".stl":
+        return "a mesh file (STL): its triangles are the surface"
+    return "the meshes that the file stored: their distance to the surface is not known"
 
 
 def _kept_folder(top: Path) -> Path:

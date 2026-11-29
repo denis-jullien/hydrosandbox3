@@ -54,7 +54,15 @@ axes:
     origin_m: [0.0, 0.0, 0.0]
 
 references:
-  planform:                           # the planform of the front foil: 4 triangles
-    file: planform.stl
+  planform:                           # the planform of the front foil: 4 triangles at the
+    file: planform.stl                # height of its leading edge, the plane of its chords
     unit: mm
     axes: planform_cad
+    match:                            # the planform has no strut, rudder or elevator
+      front_foil: [front_foil_planform]
+      front_strut_stbd: []
+      front_strut_port: []
+      rudder_stbd: []
+      rudder_port: []
+      elevator_stbd: []
+      elevator_port: []

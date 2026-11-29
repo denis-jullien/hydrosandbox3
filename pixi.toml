@@ -22,7 +22,7 @@ libigl = ">=2.6"   # exact point to triangle distance (libigl, MPL-2.0; it bring
 test = "pytest -q"
 typecheck = "basedpyright"
 lint = "ruff check ."
-test-cad = "pytest -q -m \"cad_slow or not cad_slow\" tests/cad tests/vessels/test_kitefoil.py tests/craft/test_step_source.py tests/test_guide.py tests/reference/test_read.py"
+test-cad = "pytest -q -m \"cad_slow or not cad_slow\" tests/cad tests/vessels/test_kitefoil.py tests/craft/test_step_source.py tests/test_guide.py tests/reference/test_read.py tests/vessels/test_minipoc_reference.py"
 test-validation = "pytest -q --oracle live -m \"validation_slow or reference_slow\" tests/validation tests/solver tests/sim"
 test-oracle = "pytest -q --oracle check"
 validate-2a = "python scripts/validate_stage2a.py"

@@ -9,6 +9,7 @@ ALLOWED_THIRD_PARTY = {"numpy"}
 YAML_READER = "hydrosandbox.craft.files"  # the one module that imports ruamel, inside its functions only
 KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
 RHINO = "hydrosandbox.rhino"  # the one module that imports rhino3dm, inside its functions only
+DISTANCE = "hydrosandbox.reference.distance"  # the one module that imports igl (libigl), inside its functions only
 DEVICE = "hydrosandbox.solver.device"  # the GPU engine: its modules alone import warp
 
 # Paths from this file, so that the test reads the package from any working folder.
@@ -62,6 +63,8 @@ def test_core_imports_only_numpy_and_stdlib():
                 continue
             if top == "rhino3dm" and module == RHINO and in_function:
                 continue
+            if top == "igl" and module == DISTANCE and in_function:
+                continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
                 bad.append(f"{path}: {name}")
@@ -91,6 +94,25 @@ def test_only_the_rhino_module_imports_rhino3dm_and_only_inside_its_functions():
     assert found, "no module imports rhino3dm"
     assert {module for module, _ in found} == {RHINO}, found
     assert all(in_function for _, in_function in found), found
+
+
+def test_only_the_distance_module_imports_igl_and_only_inside_its_functions():
+    found = [(module, in_function) for module, path in _modules()
+             for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "igl"]
+    assert found, "no module imports igl"
+    assert {module for module, _ in found} == {DISTANCE}, found
+    assert all(in_function for _, in_function in found), found
+
+
+def test_import_hydrosandbox_does_not_import_igl():
+    # Design 7.4 of the studio workbench: libigl (and the scipy that it imports) is optional for
+    # the core.
+    import subprocess
+
+    code = ("import sys, hydrosandbox, hydrosandbox.reference, hydrosandbox.reference.distance\n"
+            "assert 'igl' not in sys.modules, 'igl imported'\n"
+            "assert 'scipy' not in sys.modules, 'scipy imported'\n")
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_import_hydrosandbox_does_not_import_rhino3dm():
