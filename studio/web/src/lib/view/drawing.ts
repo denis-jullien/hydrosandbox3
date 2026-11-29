@@ -157,9 +157,18 @@ export class Drawing {
     return { x: rect.left + at.x, y: rect.top + at.y };
   }
 
-  /** The person moved the camera: the first view ends. */
+  /** An act of the person (the camera, a selection, the text): the first view ends, when it
+   *  started (first_view.ts). */
   person(): void {
     this.first = firstView(this.first, { type: "person" }).state;
+  }
+
+  /** The rectangles that the panels cover changed (the job strip): a fit while the first view
+   *  is open (first_view.ts). */
+  covers(): void {
+    const step = firstView(this.first, { type: "covers" });
+    this.first = step.state;
+    if (step.fit) this.fitAll(preset("three_quarter", this.stage.view));
   }
 
   /** Show `box` (or all that is shown: boxes.ts) in `free`, seen as in `from`. */

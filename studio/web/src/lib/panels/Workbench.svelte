@@ -9,7 +9,7 @@
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
-  import { faultOfNode } from "#lib/text/faults.ts";
+  import { faultOfNode, firstFault } from "#lib/text/faults.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import JobStrip from "./JobStrip.svelte";
   import LayersPanel from "./LayersPanel.svelte";
@@ -17,7 +17,13 @@
   import ThingPanel from "./ThingPanel.svelte";
   import TreePanel from "./TreePanel.svelte";
   import ViewBar from "./ViewBar.svelte";
-  import { findNode, openNodes, withReferenceGroups } from "./tree.ts";
+  import {
+    ancestorsOf,
+    findNode,
+    nodeOfSelection,
+    openNodes,
+    withReferenceGroups,
+  } from "./tree.ts";
 
   type Props = {
     session: Session;
@@ -34,6 +40,8 @@
     freeLeft?: number;
     /** The width of the text panel at the right and its gaps, CSS pixels. */
     freeRight?: number;
+    /** The height of the job strip, CSS pixels (0 when it does not show). */
+    stripHeight?: number;
   };
   let {
     session,
@@ -47,6 +55,7 @@
     onfitthings,
     freeLeft = $bindable(0),
     freeRight = $bindable(0),
+    stripHeight = $bindable(0),
   }: Props = $props();
 
   const GAP = 8;
@@ -108,6 +117,43 @@
     });
   });
 
+  // A craft that does not build: the text opens at its first error with no click, one time
+  // for each generation.
+  let faultShown: number | null = null;
+  $effect(() => {
+    const now = craft;
+    if (now === null || now.vessel !== null || now.errors.length === 0) return;
+    if (now.generation === faultShown) return;
+    untrack(() => {
+      const fault = firstFault(now, session.files);
+      if (fault === null) return;
+      faultShown = now.generation;
+      focus.showFault(fault);
+    });
+  });
+
+  // A selection that did not come from the tree (the view, the text): the nodes above its
+  // node open, so that the tree shows it (TreePanel scrolls it into view).
+  $effect(() => {
+    const things = selection.things;
+    const from = selection.from;
+    void selection.acts;
+    if (tree === null || from === null || from === "tree") return;
+    const id = nodeOfSelection(tree, things, null);
+    if (id === null) return;
+    untrack(() => {
+      const above = ancestorsOf(tree, id).filter((each) => !open.has(each));
+      if (above.length > 0) open = new Set([...open, ...above]);
+    });
+  });
+
+  /** The steps in error: a click on their label shows the fault and does not close them. */
+  const keepOpen = $derived(
+    new Set(
+      (tree ?? []).filter((step) => step.state === "error").map((s) => s.id),
+    ),
+  );
+
   /** A click on a node in error (a step, a reference): its first fault in the text. */
   function showFault(id: string) {
     const node = tree === null ? null : findNode(tree, id);
@@ -142,6 +188,7 @@
     {tree}
     things={selection.things}
     {open}
+    {keepOpen}
     ontoggle={toggle}
     onpick={(thing) => selection.select([thing], "tree")}
     onfault={showFault}
@@ -182,7 +229,11 @@
 
 <TextSide {session} {selection} {focus} {freeLeft} bind:freeRight />
 
-<JobStrip jobs={session.jobs} onstop={(job) => session.stop(job)} />
+<JobStrip
+  jobs={session.jobs}
+  onstop={(job) => session.stop(job)}
+  bind:height={stripHeight}
+/>
 
 <style>
   .left {

@@ -200,7 +200,7 @@ function strip(count: number, hash = "s"): ReferenceData {
       { name: "all", layer: [], colour: null, visible: true, first: 0, count },
     ],
   } as unknown as ReferenceRead;
-  return { message, arrays: { points, triangles } };
+  return { message, arrays: { points, triangles }, current: true };
 }
 
 /** A `Later` that keeps each job; `cancelled` holds the index of each job cancelled. */

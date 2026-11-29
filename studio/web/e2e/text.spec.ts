@@ -202,7 +202,7 @@ test("the view stays idle after a click in the text that does not change the sel
   });
 });
 
-test("a click on a step with an error opens the file of its first error at its line", async ({
+test("a craft that does not build: the band says it and the text is at its first error with no click; a click on the step keeps it open", async ({
   page,
 }) => {
   const mistake = recordedCraft("mistake_key");
@@ -214,9 +214,14 @@ test("a click on a step with an error opens the file of its first error at its l
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  const tree = page.locator('[data-panel="tree"]');
-  const parts = tree.getByRole("treeitem", { name: /^✗ Parts: error/ });
-  await parts.click();
+  const first = mistake.craft.errors[0];
+  await expect(page.locator(".band")).toContainText(
+    `the craft does not build: ${mistake.craft.errors.length} error`,
+  );
+  await expect(page.locator(".band")).toContainText(
+    `The first: ${first.kind}, ${first.file}:${first.line}`,
+  );
+  // no click: the text is at the error, with its line marked and its message
   await expect(openTab(page)).toHaveText("mistake_key.yaml");
   await expect(panel(page).locator(".cm-error-line")).toHaveText(
     /^\s*symetric: true/,
@@ -224,6 +229,32 @@ test("a click on a step with an error opens the file of its first error at its l
   await expect(panel(page).locator(".fault")).toContainText(
     "UnknownKey: parts.front_foil.symetric:",
   );
+  // a click on the step with the error shows it again and does not close the step
+  const tree = page.locator('[data-panel="tree"]');
+  const parts = tree.getByRole("treeitem", { name: /^✗ Parts: error/ });
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await parts.click();
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await expect(panel(page).locator(".cm-error-line")).toHaveText(
+    /^\s*symetric: true/,
+  );
+});
+
+test("the search panel of the text has text of 13 px or more", async ({
+  page,
+}) => {
+  await opened(page);
+  await lineOf(page, "beam_m:").click({ position: { x: 30, y: 6 } });
+  await page.keyboard.press("Control+f");
+  const search = panel(page).locator(".cm-search");
+  await expect(search).toBeVisible();
+  const sizes = await search.evaluate((root) =>
+    [...root.querySelectorAll("button, input, label")].map((e) =>
+      parseFloat(getComputedStyle(e).fontSize),
+    ),
+  );
+  expect(sizes.length).toBeGreaterThan(3);
+  for (const size of sizes) expect(size).toBeGreaterThanOrEqual(13);
 });
 
 const scrollerTop = (page: Page) =>
@@ -318,8 +349,9 @@ test("a click on a reference that failed to read opens the line of its key with 
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
   const tree = page.locator('[data-panel="tree"]');
-  await tree.getByRole("treeitem", { name: /^✓ References/ }).click();
-  await tree.getByRole("treeitem", { name: /^planform.* error/ }).click();
+  // the step takes the state of its reference that failed (as in the tree of the server)
+  await tree.getByRole("treeitem", { name: /^✗ References: error/ }).click();
+  await tree.getByRole("treeitem", { name: /^✗ planform.*: error/ }).click();
   await expect(openTab(page)).toHaveText("cat.yaml");
   await expect(panel(page).locator(".cm-error-line")).toHaveText(
     /^\s*planform:/,

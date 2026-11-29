@@ -203,13 +203,16 @@ test("the server stops: the band says no link; it starts again: the picture is c
     children.push(await startServer(port, kept));
     // the tries come after 1 s, 2 s, 4 s, then each 10 s
     await expect(band).toHaveCount(0, { timeout: 30_000 });
-    const sessions = await page.evaluate(
-      () =>
-        (window as any).__studio.times.server.filter(
-          (m: { type: string }) => m.type === "session",
-        ).length,
+    // when the band goes, the page has the session of the new server AND its craft: the old
+    // picture is not shown as current while the new server loads
+    const types: string[] = await page.evaluate(() =>
+      (window as any).__studio.times.server.map(
+        (m: { type: string }) => m.type,
+      ),
     );
-    expect(sessions).toBe(2); // the page has the session of the new server
+    const second = types.indexOf("session", types.indexOf("session") + 1);
+    expect(types.filter((type) => type === "session")).toHaveLength(2);
+    expect(types.indexOf("craft", second)).toBeGreaterThan(second);
     await page.waitForFunction(
       (parts) => (window as any).__studio.drawnParts === parts,
       PARTS,

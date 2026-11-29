@@ -25,9 +25,23 @@ export type PartObjects = {
 /** The colour of a part when the page gives none. */
 const NO_COLOUR = "#bbbbbb";
 
-/** The loft (a mesh, with its search tree for the pick), the lattice (the four edges of each ring of corners) and the outlines
- *  (one closed line for each station) of a part. The outlines are on the loft: dark against
- *  its colour. The lattice is inside the loft: the colour of the part. A part with no lattice (a pod) gets an empty lattice that is not drawn. */
+/** The depth bias of the lattice (a polygon offset of its line quads; WebGL2 gives it to
+ *  `gl.polygonOffset`, WebGPU to the depth bias of the pipeline): the lattice is drawn nearer
+ *  than it is, so that it shows through the skin of its loft (it lies on the mean surface,
+ *  half a thickness under the skin). One unit is the smallest step of a depth buffer of 24
+ *  bits: with near = d / 100 (camera.ts), -4000 units bring a line at the distance d nearer
+ *  by about 0.024 d (96 mm at 4 m, 24 mm at 1 m; less for a line nearer than the target).
+ *  A lattice farther than that behind a loft stays hidden. The loft, the outlines and the
+ *  references have no bias. */
+export const LATTICE_BIAS = { factor: -1, units: -4000 };
+
+/** The loft (a mesh, with its search tree for the pick), the lattice (the four edges of each
+ *  ring of corners) and the outlines (one closed line for each station) of a part. The
+ *  outlines are on the loft: dark against its colour. The lattice is inside the loft (on the
+ *  mean surface): it is drawn with a depth bias (`LATTICE_BIAS`) so that it shows through the
+ *  near skin, and show.ts gives it a dark ink while the loft shows, the colour of the part
+ *  when it does not. A part with no lattice (a pod) gets an
+ *  empty lattice that is not drawn. */
 export function partObjects(
   part: ScenePart,
   arrays: PartArrays,
@@ -49,7 +63,10 @@ export function partObjects(
   loft.name = part.name;
 
   const ink = new Color(colour).multiplyScalar(0.35);
-  const lattice = new LineBatch("lattice", colour); // inside the loft: seen with no loft
+  const lattice = new LineBatch("lattice", colour); // show.ts sets its colour
+  lattice.material.polygonOffset = true;
+  lattice.material.polygonOffsetFactor = LATTICE_BIAS.factor;
+  lattice.material.polygonOffsetUnits = LATTICE_BIAS.units;
   lattice.set(latticeSegments(arrays.lattice_corners));
   lattice.lines.name = `${part.name}:lattice`;
   const outlines = new LineBatch("outline", ink);

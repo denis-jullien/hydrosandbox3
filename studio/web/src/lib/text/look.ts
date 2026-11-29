@@ -52,4 +52,8 @@ export const theme = EditorView.theme({
     { backgroundColor: "var(--sg-selection-bg)" },
   ".cm-cursor": { borderLeftColor: "var(--panel-text)" },
   ".cm-panels": { fontSize: "var(--font-size-small)" },
+  // the search panel: CodeMirror gives its buttons and fields 70 % and its labels 80 % (with
+  // selectors of three classes); these selectors have four, so they win
+  ".cm-panels .cm-panel.cm-search .cm-button, .cm-panels .cm-panel.cm-search .cm-textfield, .cm-panels .cm-panel.cm-search label":
+    { fontSize: "var(--font-size-small)" },
 });

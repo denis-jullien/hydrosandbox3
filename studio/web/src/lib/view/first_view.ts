@@ -3,13 +3,19 @@
 // The phase starts at the first scene of the session. While it is open, each new part and each
 // new reference that is drawn gives a fit (the three-quarter view, fitted to all that is drawn).
 // The phase ends at the first of:
-//   - an action of the person on the camera (a drag, a zoom, a pan, a button of the view bar,
-//     the camera switch);
+//   - an act of the person (`person`): an action on the camera (a drag, a zoom, a pan, a
+//     button of the view bar, the camera switch), a selection (in the view, the tree or the
+//     text) or a place of the cursor in the text: the person started to work, and the camera
+//     must not move under him;
 //   - the session is settled (`settled`: no job waits or runs, and each reference of the craft
 //     came), the parts are complete (`partsComplete`) and a part is drawn (or the scene has no
 //     part);
 //   - a scene of a later generation (that scene gives no fit).
-// After the end, only the person moves the camera.
+// While the phase is open and a part is drawn, a change of the rectangles that the panels
+// cover (`covers`: the job strip shows, grows or goes) also gives a fit, so that the strip does
+// not lie on the craft.
+// After the end, only the person moves the camera. An act of the person before the first scene
+// (nothing is drawn yet) does not end the phase: the first scene still gets its first view.
 //
 // The parts are complete when each part of the scene is drawn, or when a job message came. The
 // server sends the `part` messages of a scene just after the `scene` message, before any job:
@@ -38,8 +44,10 @@ export type FirstViewEvent =
   | { type: "reference" }
   /** The session is settled (see `settled`). `partsComplete`: see `partsComplete`. */
   | { type: "settled"; sceneHasParts: boolean; partsComplete: boolean }
-  /** The person moved the camera. */
-  | { type: "person" };
+  /** An act of the person: on the camera, on the selection, in the text. */
+  | { type: "person" }
+  /** The rectangles that the panels cover changed. */
+  | { type: "covers" };
 
 export const FIRST_VIEW: FirstView = {
   phase: "before",
@@ -57,7 +65,7 @@ export function firstView(
   if (state.phase === "ended") return same;
   switch (event.type) {
     case "person":
-      return ended;
+      return state.phase === "before" ? same : ended;
     case "scene":
       if (state.phase === "before") {
         return {
@@ -71,6 +79,8 @@ export function firstView(
       return { state: { ...state, drawn: true }, fit: true };
     case "reference":
       return { state, fit: state.phase === "open" };
+    case "covers":
+      return { state, fit: state.phase === "open" && state.drawn };
     case "settled":
       if (state.phase !== "open" || !event.partsComplete) return same;
       return state.drawn || !event.sceneHasParts ? ended : same;

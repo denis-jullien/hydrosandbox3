@@ -2,7 +2,8 @@
   // A floating panel on SvCollapsible of @svgrid/grid: a title, and a click on it makes the
   // panel small (its title only) or full again. A drag edge of our own at the right side (or
   // at the left side, for a panel at the right of the window) makes it wider or narrower,
-  // between a least and a largest width; the arrow keys move the edge too. (SvSplitter divides a box into two panes; a floating panel has no second pane.)
+  // between a least and a largest width; the arrow keys move the edge too. (SvSplitter
+  // divides a box into two panes; a floating panel has no second pane.)
   // The panel has `data-covers`: the page reads its rectangle for the free area of the view.
   import { SvCollapsible } from "@svgrid/grid";
   import type { Snippet } from "svelte";

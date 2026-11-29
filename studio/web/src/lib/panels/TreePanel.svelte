@@ -23,6 +23,9 @@
     things: readonly string[];
     /** The ids of the open nodes. */
     open: ReadonlySet<string>;
+    /** The ids of the nodes that a click on their label does not close (the steps in error:
+     *  the click shows the fault). */
+    keepOpen?: ReadonlySet<string>;
     ontoggle: (id: string, open: boolean) => void;
     onpick: (thing: string) => void;
     /** A click on the node `id` (a step or a reference), which has the state `error`. */
@@ -36,6 +39,7 @@
     tree,
     things,
     open,
+    keepOpen = new Set(),
     ontoggle,
     onpick,
     onfault,
@@ -67,10 +71,11 @@
   }
 
   function select(id: string) {
+    if (tree === null) return;
     clicked = id;
-    const node = tree === null ? null : findNode(tree, id);
+    const node = findNode(tree, id);
     if (node?.thing) onpick(node.thing);
-    const step = tree!.some((s) => s.id === id);
+    const step = tree.some((s) => s.id === id);
     const reference = node?.thing?.startsWith("references.") === true;
     if (node?.state === "error" && (step || reference)) onfault(id);
   }
@@ -98,7 +103,7 @@
     />
   </div>
   {#if tree === null}
-    <p class="words">○ waiting for the craft</p>
+    <p class="words">◷ waiting for the craft</p>
   {:else if nodes.length === 0}
     <p class="words">no node holds “{filter.trim()}”</p>
   {:else}
@@ -106,6 +111,7 @@
       {nodes}
       {selected}
       open={openNow}
+      {keepOpen}
       onselect={select}
       ontoggle={toggle}
     />

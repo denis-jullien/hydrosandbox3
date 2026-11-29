@@ -22,6 +22,11 @@ import { isolation, marked } from "./sets.ts";
 /** The factor of the colour of a part that is not marked while a part is marked: a light dim,
  *  the outline is the main mark. */
 export const DIM = 0.7;
+/** The factor of the colour of a part for its lattice while its loft shows: a dark ink that
+ *  reads on the loft. With no loft the lattice has the colour of
+ *  the part, which reads on the dark view. The lattice shows through the skin of its loft
+ *  (parts.ts, `LATTICE_BIAS`). */
+export const LATTICE_INK = 0.45;
 /** The colour and the opacity of the ghost of a selected reference: purple of the "bright"
  *  scheme of Tol, against the pale grey of the ghost. */
 export const SELECTED_REFERENCE = "#aa3377";
@@ -66,6 +71,14 @@ export function applyShown(
     // a part with no lattice (a pod) has no segment: it stays hidden
     const lattice = objects.lattice.geometry.instanceCount > 0;
     set(objects.lattice, on && lattice && layers.visibleOf("lattice", name));
+    const lines = objects.lattice.material;
+    const own = (lines.userData.colour ??= lines.color.getHex());
+    const ink = new Color(own);
+    if (shown.loft(name)) ink.multiplyScalar(LATTICE_INK);
+    if (!lines.color.equals(ink)) {
+      lines.color.copy(ink);
+      changed = true;
+    }
     const outlines = objects.outlines.geometry.instanceCount > 0;
     set(objects.outlines, on && outlines && layers.visibleOf("outlines", name));
     const material = objects.loft.material;

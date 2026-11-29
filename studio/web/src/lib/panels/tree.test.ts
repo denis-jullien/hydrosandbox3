@@ -7,6 +7,7 @@ import type {
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 import { recorded } from "#lib/testing/record.ts";
 import {
+  ancestorsOf,
   filterTree,
   labelOf,
   nodeOfSelection,
@@ -81,7 +82,7 @@ test("the groups of a reference are nodes under its file after its message", () 
   const before = tree.find((n) => n.id === "references")!;
   expect(before.children[0].children).toEqual([]);
   const references = new Map<string, ReferenceData>([
-    ["planform", { message: reference, arrays: null }],
+    ["planform", { message: reference, arrays: null, current: true }],
   ]);
   const after = withReferenceGroups(tree, references);
   const file = after.find((n) => n.id === "references")!.children[0];
@@ -110,11 +111,62 @@ test("the groups of a reference are nodes under its file after its message", () 
   };
   const bad = withReferenceGroups(
     tree,
-    new Map([["planform", { message: failed, arrays: null }]]),
+    new Map([["planform", { message: failed, arrays: null, current: true }]]),
   ).find((n) => n.id === "references")!.children[0];
   expect(bad.state).toBe("error");
   expect(bad.note).toBe("the file has no triangle");
   expect(bad.children).toEqual([]);
+});
+
+test("a reference read in this session is good at once; one of an earlier session keeps the state of the craft", () => {
+  const tree = crafts[0].tree; // the reference waits for its job
+  const step = (nodes: TreeNode[]) => nodes.find((n) => n.id === "references")!;
+  expect(step(tree).state).toBe("waiting");
+  const read = (current: boolean) =>
+    new Map<string, ReferenceData>([
+      ["planform", { message: reference, arrays: null, current }],
+    ]);
+  const now = step(withReferenceGroups(tree, read(true)));
+  expect([now.state, now.children[0].state]).toEqual(["good", "good"]);
+  const before = step(withReferenceGroups(tree, read(false)));
+  expect([before.state, before.children[0].state]).toEqual([
+    "waiting",
+    "waiting",
+  ]);
+  expect(before.children[0].children).toHaveLength(1); // its groups are still listed
+  // a stopped read is missing, as in the tree of the server
+  const stopped: ReferenceMessage = {
+    type: "reference",
+    t_s: 0,
+    name: "planform",
+    file: "planform.stl",
+    error: {
+      kind: "Stopped",
+      message: "the reading of the reference was stopped",
+      file: null,
+      line: null,
+      column: null,
+    },
+  };
+  const gone = step(
+    withReferenceGroups(
+      tree,
+      new Map([
+        ["planform", { message: stopped, arrays: null, current: true }],
+      ]),
+    ),
+  );
+  expect([gone.state, gone.children[0].state]).toEqual(["missing", "missing"]);
+});
+
+test("the ancestors of a node, the outermost first", () => {
+  const tree = crafts[1].tree;
+  expect(ancestorsOf(tree, "parts/aft/rudder_port")).toEqual([
+    "parts",
+    "parts/aft",
+  ]);
+  expect(ancestorsOf(tree, "parts")).toEqual([]);
+  expect(ancestorsOf(tree, "no/such/node")).toEqual([]);
 });
 
 test("a step with an error is open; a good step is closed", () => {
@@ -157,7 +209,7 @@ test("a step shows its state as a sign and a word, and its count", () => {
   expect(labelOf(parts, true)).toBe("✓ Parts: good, 7");
   const checks = crafts[0].tree.find((n) => n.id === "checks")!;
   expect(labelOf(checks, true)).toBe(
-    "◐ Checks: waiting, 60 · 56 good, 0 failed, 4 waiting",
+    "◷ Checks: waiting, 60 · 56 good, 0 failed, 4 waiting",
   );
   const mesh = crafts[1].tree.find((n) => n.id === "mesh")!;
   expect(labelOf(mesh, true)).toBe("✓ Mesh: good · the plan of the `mesh` key");
@@ -166,7 +218,8 @@ test("a step shows its state as a sign and a word, and its count", () => {
   expect(labelOf(aft, false)).toBe("aft (4) · piece aft.yaml");
   const waiting = crafts[0].tree.find((n) => n.id === "references")!
     .children[0];
-  expect(labelOf(waiting, false)).toBe("planform · planform.stl ◐ waiting");
+  // the sign and the state word come before the note, as for a step
+  expect(labelOf(waiting, false)).toBe("◷ planform: waiting · planform.stl");
 });
 
 test("the node of the selection: the clicked node when it holds the thing, else the first node of the thing", () => {

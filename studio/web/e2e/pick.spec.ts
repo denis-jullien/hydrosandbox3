@@ -165,3 +165,59 @@ test("a click on the reference shows its group and the point in body axes; the s
   await expect(box).toHaveCount(0);
   await idle(page);
 });
+
+test("a click in the view on a part in a closed piece opens the piece in the tree, marks the row and shows it", async ({
+  page,
+}) => {
+  await opened(page);
+  const tree = page.locator('[data-panel="tree"]');
+  // the piece aft is closed: no row of rudder_port
+  await expect(
+    tree.getByRole("treeitem", { name: /^rudder_port/ }),
+  ).toHaveCount(0);
+  const rudder = await projectOf(page, "rudder_port");
+  expect(await onCanvas(page, rudder)).toBe(true);
+  await page.mouse.click(rudder.x, rudder.y);
+  expect(await selectionOf(page)).toEqual({
+    things: ["rudder_port"],
+    from: "view",
+  });
+  const row = tree.locator('[role="treeitem"][aria-selected="true"]');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveText(/^\s*rudder_port/);
+  await expect(row).toBeInViewport();
+});
+
+test("the box of a pick on the reference goes when its group is hidden", async ({
+  page,
+}) => {
+  const record = await opened(page);
+  const entry = record.find((r) => r.message.type === "reference")!;
+  const arrays = "arrays" in entry.message ? entry.message.arrays : [];
+  const points = new Float32Array(
+    entry.frames[arrays.findIndex((a) => a.name === "points")],
+  );
+  const triangles = new Uint32Array(
+    entry.frames[arrays.findIndex((a) => a.name === "triangles")],
+  );
+  const middle = [0, 1, 2].map(
+    (axis) =>
+      [0, 1, 2].reduce((sum, k) => sum + points[3 * triangles[k] + axis], 0) /
+      3,
+  );
+  const at: Point = await page.evaluate(
+    (body) => (window as any).__studio.toScreen(body),
+    middle,
+  );
+  await page.mouse.click(at.x, at.y);
+  const box = page.locator("[data-point-box]");
+  await expect(box).toHaveCount(1);
+  await page.evaluate(() =>
+    (window as any).__studio.layers.setGroup(
+      "planform",
+      "front_foil_planform",
+      false,
+    ),
+  );
+  await expect(box).toHaveCount(0);
+});

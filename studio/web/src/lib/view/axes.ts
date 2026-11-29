@@ -1,5 +1,5 @@
-// The axes marker: a small panel in the lower right corner of the window, under the text panel, with an arrow for each
-// BODY axis (x forward, y starboard, z down). Each arrow points where its axis points on the
+// The axes marker: a small panel in the lower right corner of the window, under the text
+// panel, with an arrow for each BODY axis (x forward, y starboard, z down). Each arrow points where its axis points on the
 // screen now. It is an SVG overlay that the page sets again after each change of the view:
 // it is the same on the two back ends, and it needs no frame of the renderer.
 //

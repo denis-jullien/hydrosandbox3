@@ -26,6 +26,7 @@
   import { Drawing } from "#lib/view/drawing.ts";
   import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
+  import { shownOf } from "#lib/view/show.ts";
   import { startStage } from "#lib/view/start.ts";
 
   /** What the end-to-end tests read. */
@@ -68,6 +69,8 @@
   let freeLeft = $state(0);
   /** The width of the text panel at the right with its gaps, CSS pixels. */
   let freeRight = $state(0);
+  /** The height of the job strip at the foot, CSS pixels. */
+  let stripHeight = $state(0);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -165,12 +168,33 @@
     });
   });
 
+  // An act of the person on the selection or in the text ends the first view (first_view.ts).
+  let lastActs = 0;
+  $effect(() => {
+    const acts = selection.acts;
+    if (acts === lastActs) return;
+    lastActs = acts;
+    untrack(() => drawing?.person());
+  });
+
+  // The job strip shows, grows or goes: the first view fits again (first_view.ts).
+  let lastStrip = 0;
+  $effect(() => {
+    const height = stripHeight;
+    if (height === lastStrip) return;
+    lastStrip = height;
+    untrack(() => drawing?.covers());
+  });
+
   // The view follows the session, the layers and the selection.
   $effect(() => {
     const removed = drawing?.update(session, layers, selection.things);
     if (drawing) untrack(() => times.applied(session, performance.now()));
-    // the box and the hover of a thing that went or was made again go too
+    // the box and the hover of a thing that went or was made again go too; the box of a
+    // group that is hidden or isolated away goes
     if (removed) untrack(() => pointed.forget(removed));
+    if (drawing)
+      untrack(() => pointed.keepShown(shownOf(session.scene, layers)));
   });
 
   // The axes marker hides with the panels. The bar of the view centres in the strip right of
@@ -239,6 +263,7 @@
     onfitthings={() => byPerson((d) => d.fitThings(selection.things, session))}
     bind:freeLeft
     bind:freeRight
+    bind:stripHeight
   />
 </div>
 <PickLabels

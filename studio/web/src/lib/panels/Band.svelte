@@ -1,6 +1,7 @@
 <script lang="ts">
   // The band at the top of the view: each state that a person must see, with a sign and words
-  // (no link to the server, a refusal, an old picture). The line of the back end of the 3-D
+  // (no link to the server, a refusal, a link that waits for its craft, an old picture, a
+  // craft that does not build or that waits for its cut). The line of the back end of the 3-D
   // view is at the foot, at the right, under the axes marker and the text panel.
   import type { BandLine } from "#lib/link/session.svelte.ts";
 

@@ -3,9 +3,16 @@
 // axes). A click on a part selects it; a click on empty space clears the selection; a click on
 // a reference does not change the selection: it shows the box. Each click closes the box that
 // was open. The box and the hover go when the drawn object of their thing goes or is made
-// again (a new craft, a new reference message), and when the drawing is disposed.
+// again (a new craft, a new reference message), and when the drawing is disposed. The box goes
+// when its group is no longer shown (a switch of the layers, an isolation).
 import type { Vec3 } from "#lib/view/camera.ts";
-import { hoverText, pointText, pointTitle, type Hit } from "#lib/view/pick.ts";
+import {
+  hoverText,
+  pointText,
+  pointTitle,
+  type Hit,
+  type Shown,
+} from "#lib/view/pick.ts";
 import type { Selection } from "./selection.svelte.ts";
 
 /** A text at a place of the window, CSS pixels, for the thing `kind` `name`. */
@@ -24,6 +31,7 @@ export type PointBox = {
   title: string;
   point: Vec3;
   reference: string;
+  group: string;
 };
 
 /** Names of drawn objects that went or were made again (craft.ts, `removed`). */
@@ -64,6 +72,7 @@ export class Pointed {
         title: pointTitle(hit.point),
         point: hit.point,
         reference: hit.name,
+        group: hit.group,
       };
   }
 
@@ -90,6 +99,12 @@ export class Pointed {
     if (hover === null) return;
     const names = hover.kind === "part" ? removed.parts : removed.references;
     if (names.has(hover.name)) this.hover = null;
+  }
+
+  /** The box goes when its group is not shown now (`shown`: show.ts, `shownOf`). */
+  keepShown(shown: Pick<Shown, "group">): void {
+    const box = this.box;
+    if (box !== null && !shown.group(box.reference, box.group)) this.box = null;
   }
 
   /** No box and no hover (the drawing is disposed). */

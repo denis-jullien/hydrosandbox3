@@ -4,12 +4,14 @@
 import type { State, TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 
-/** The sign of each state: a colour is never the only signal, and the word goes with it. */
+/** The sign of each state: a colour is never the only signal, and the word goes with it. The
+ *  signs are drawn at the height of the capitals of the text or more (the small circles ○ and
+ *  ◐ of the fonts of the machine were 6 and 7 px high in text of 13 px). */
 export const STATE_SIGN: Record<State, string> = {
   good: "✓",
-  missing: "○",
+  missing: "∅",
   error: "✗",
-  waiting: "◐",
+  waiting: "◷",
 };
 
 /**
@@ -28,11 +30,24 @@ export function filterTree(nodes: TreeNode[], text: string): TreeNode[] {
   return keep(nodes);
 }
 
+/** The state of a step from the states of its children: `error` when one has an error, else
+ *  `waiting`, else `missing`, else `good` (the rule of the server for References). */
+function stateOfChildren(children: readonly TreeNode[]): State {
+  const states = new Set(children.map((child) => child.state));
+  return (
+    (["error", "waiting", "missing"] as const).find((s) => states.has(s)) ??
+    "good"
+  );
+}
+
 /**
  * A copy of `tree` in which each file under References has a node for each group of its
- * `reference` message (the count is the number of its triangles). A reference with an error
- * has the state `error` and the message of the error as its note. The tree of the message
- * is not changed.
+ * `reference` message (the count is the number of its triangles). A reference whose message
+ * came in this session (`current`) has the state of that message: `good` when it was read,
+ * `error` with the message of the error as its note, `missing` when it was stopped; the step
+ * then takes the state of its children (an `error` or `missing` step stays). A reference of an
+ * earlier session keeps the state of the craft message. The tree of the message is not
+ * changed.
  */
 export function withReferenceGroups(
   tree: TreeNode[],
@@ -46,10 +61,14 @@ export function withReferenceGroups(
       const thing = file.thing ?? `references.${file.label}`;
       const { message } = data;
       if ("error" in message) {
+        if (!data.current) return { ...file, thing, children: [] };
         return {
           ...file,
           thing,
-          state: "error" as const,
+          state:
+            message.error.kind === "Stopped"
+              ? ("missing" as const)
+              : ("error" as const),
           note: message.error.message,
           children: [],
         };
@@ -63,9 +82,20 @@ export function withReferenceGroups(
         thing,
         children: [],
       }));
-      return { ...file, thing, children: groups };
+      return {
+        ...file,
+        thing,
+        state: data.current ? ("good" as const) : file.state,
+        children: groups,
+      };
     });
-    return { ...step, children };
+    const state =
+      step.state === "error" ||
+      step.state === "missing" ||
+      children.length === 0
+        ? step.state
+        : stateOfChildren(children);
+    return { ...step, state, children };
   });
 }
 
@@ -95,8 +125,9 @@ export function openNodes(
 
 /**
  * The words of a node. A step (`step` true): its sign, its label, its state as a word, its
- * count and its note, as `✓ Parts: good, 7`. A node under a step: its label, its count, its
- * note, and its sign and state when it is not good.
+ * count and its note, as `✓ Parts: good, 7`. A node under a step: its label, its count and
+ * its note; when it is not good, its sign first and its state after the label, as for a step
+ * (`◷ hull: waiting · assets/hull.stl`), so that the state comes before the long note.
  */
 export function labelOf(node: TreeNode, step: boolean): string {
   const note = node.note ? ` · ${node.note}` : "";
@@ -105,9 +136,20 @@ export function labelOf(node: TreeNode, step: boolean): string {
     return `${STATE_SIGN[node.state]} ${node.label}: ${node.state}${count}${note}`;
   }
   const count = node.count === null ? "" : ` (${node.count})`;
-  const state =
-    node.state === "good" ? "" : ` ${STATE_SIGN[node.state]} ${node.state}`;
-  return `${node.label}${count}${note}${state}`;
+  if (node.state === "good") return `${node.label}${count}${note}`;
+  return `${STATE_SIGN[node.state]} ${node.label}${count}: ${node.state}${note}`;
+}
+
+/** The ids of the nodes above the node `id`, the outermost first; empty when `id` is a step
+ *  or is not in the tree. */
+export function ancestorsOf(nodes: TreeNode[], id: string): string[] {
+  for (const node of nodes) {
+    if (node.id === id) return [];
+    const below = ancestorsOf(node.children, id);
+    if (below.length > 0 || findNode(node.children, id) !== null)
+      return [node.id, ...below];
+  }
+  return [];
 }
 
 /** The ids of the nodes that have children. */

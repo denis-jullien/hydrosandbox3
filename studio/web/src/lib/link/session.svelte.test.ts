@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Link } from "./client.ts";
 import type { CraftMessage } from "./protocol.ts";
 import { bandOf, Session } from "./session.svelte.ts";
+import { recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { fakeSockets } from "#lib/testing/socket.ts";
 
@@ -144,10 +145,16 @@ test("while the link is closed the session says so", () => {
   sockets.made[1].open();
   expect(session.link).toBe("open");
   expect(bandOf(session)).toEqual([
-    { sign: "○", text: "link open, waiting for the session" },
+    { sign: "◷", text: "link open, waiting for the session" },
   ]);
   expect(session.current).toBe(false);
   sockets.made[1].play(recorded().slice(0, 1)); // the session message
+  // the server loads: the picture on the page is the last one, not that of the server now
+  expect(bandOf(session)).toEqual([
+    { sign: "◷", text: "link open, waiting for the craft" },
+  ]);
+  expect(session.current).toBe(false);
+  sockets.made[1].play(recorded().slice(1, 2)); // the craft of the same picture
   expect(bandOf(session)).toEqual([]);
   expect(session.current).toBe(true);
   link.close();
@@ -158,7 +165,7 @@ test("a first connect that is slow says so; at its time limit the band says no l
   expect(bandOf(session)).toEqual([]); // a connect of less than 1 s shows nothing
   vi.advanceTimersByTime(1000);
   expect(bandOf(session)).toEqual([
-    { sign: "○", text: "connecting to the server" },
+    { sign: "◷", text: "connecting to the server" },
   ]);
   vi.advanceTimersByTime(4000); // the time limit of the connect: 5 s
   expect(sockets.made[0].closed).toBe(true);
@@ -172,7 +179,7 @@ test("a first connect that is slow says so; at its time limit the band says no l
     { sign: "⚠", text: "no link to the server (trying again)" },
   ]);
   sockets.made[1].open();
-  sockets.made[1].play(recorded().slice(0, 1)); // the session message
+  sockets.made[1].play(recorded().slice(0, 2)); // the session and the craft messages
   expect(bandOf(session)).toEqual([]);
   link.close();
 });
@@ -197,22 +204,93 @@ test("a refusal of the server is in the band until a session opens", () => {
   ]);
   vi.advanceTimersByTime(1000);
   sockets.made[1].open();
-  sockets.made[1].play(recorded().slice(0, 1));
+  sockets.made[1].play(recorded().slice(0, 2));
   expect(bandOf(session)).toEqual([]);
 });
 
-test("a new session forgets the jobs and the references of the last one", () => {
+test("a new session forgets the jobs; the references stay until the craft says which stay", () => {
   const { session, sockets } = connected();
   sockets.made[0].open();
   const record = recorded();
   sockets.made[0].play(record);
+  const read = session.references.get("planform")!;
   sockets.made[0].close();
   vi.advanceTimersByTime(1000);
   sockets.made[1].open();
   sockets.made[1].play(record.slice(0, 1));
   expect(session.jobs).toEqual([]);
-  expect(session.references.size).toBe(0);
   expect(session.parts.size).toBe(7); // until the next scene says which parts stay
+  // the reference stays drawn (the same message), but it is not of this session
+  expect(session.references.get("planform")?.message).toBe(read.message);
+  expect(session.references.get("planform")?.current).toBe(false);
+  const craft = record[1].message as CraftMessage;
+  sockets.made[1].play(record.slice(1, 2)); // a craft that has the reference: it stays
+  expect(session.references.has("planform")).toBe(true);
+  const things = Object.fromEntries(
+    Object.entries(craft.things).filter(
+      ([key]) => !key.startsWith("references."),
+    ),
+  );
+  sockets.made[1].frame(JSON.stringify({ ...craft, things })); // a craft with no reference
+  expect(session.references.size).toBe(0);
+});
+
+test("a craft whose mesh failed does not wait for a scene", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  sockets.made[0].play(record);
+  const good = record[1].message as CraftMessage;
+  const tree = good.tree.map((step) =>
+    step.id === "mesh" ? { ...step, state: "error" as const } : step,
+  );
+  sockets.made[0].frame(JSON.stringify({ ...good, generation: 2, tree }));
+  expect(session.scene).toBe(null);
+  expect(session.awaitingScene).toBe(false);
+  expect(session.current).toBe(true);
+});
+
+test("a craft that does not build says so in the band with its first error", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const { session: opened, craft } = recordedCraft("mistake_key");
+  sockets.made[0].frame(JSON.stringify(opened));
+  sockets.made[0].frame(JSON.stringify(craft));
+  const first = craft.errors[0];
+  const count = craft.errors.length;
+  expect(bandOf(session)).toEqual([
+    {
+      sign: "✗",
+      text:
+        `the craft does not build: ${count} error${count === 1 ? "" : "s"}. ` +
+        `The first: ${first.kind}, ${first.file}:${first.line}`,
+    },
+  ]);
+});
+
+test("a craft that waits for its cut says so in the band", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  sockets.made[0].play(record.slice(0, 1));
+  const good = record[1].message as CraftMessage;
+  const checks = [
+    {
+      name: "step_cut",
+      state: "waiting" as const,
+      value: null,
+      limit: null,
+      thing: null,
+      message:
+        "the parts cut from a STEP solid wait for the job 'build the CAD parts'",
+    },
+  ];
+  sockets.made[0].frame(
+    JSON.stringify({ ...good, vessel: null, errors: [], checks }),
+  );
+  expect(bandOf(session)).toEqual([
+    { sign: "◷", text: "the craft waits for the job 'build the CAD parts'" },
+  ]);
 });
 
 test("a scene keeps only its parts; a reference error replaces the read", () => {

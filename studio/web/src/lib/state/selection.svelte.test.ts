@@ -81,3 +81,17 @@ test("each selection from the tree or the view counts, also of the same things; 
   selection.keep([]);
   expect(selection.picks).toBe(3);
 });
+
+test("each act of the person counts; a new craft that drops a thing does not", () => {
+  const selection = new Selection();
+  selection.select(["rudder_port"], "view");
+  selection.fromText([]); // a place in a comment: no change, but an act in the text
+  expect(selection.things).toEqual(["rudder_port"]);
+  expect(selection.acts).toBe(2);
+  selection.keep([]); // a new craft with no rudder_port
+  expect(selection.things).toEqual([]);
+  expect(selection.from).toBe(null);
+  expect(selection.acts).toBe(2);
+  selection.clear();
+  expect(selection.acts).toBe(3);
+});

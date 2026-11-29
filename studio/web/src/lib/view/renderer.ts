@@ -3,7 +3,8 @@ import { WebGPURenderer } from "three/webgpu";
 
 export type Backend = "webgpu" | "webgl2";
 
-/** The back end to use. The page parameter `gl=webgl2` wins; WebGPU only when the browser has it. */
+/** The back end to use. The page parameter `gl=webgl2` wins; WebGPU only when the browser has
+ *  it. */
 export function chooseBackend(
   want: Backend | null,
   hasWebGpu: boolean,

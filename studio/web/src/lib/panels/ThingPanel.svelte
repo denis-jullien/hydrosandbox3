@@ -69,7 +69,7 @@
     }
     if (name.startsWith("references.")) {
       const data = references.get(shownName);
-      return data ? referenceFacts(data.message) : "○ waiting for its file";
+      return data ? referenceFacts(data.message) : "◷ waiting for its file";
     }
     const part = scene?.parts.find((p) => p.name === name);
     return part ? partFacts(part) : [];

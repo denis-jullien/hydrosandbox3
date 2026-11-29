@@ -59,6 +59,17 @@ export function firstErrorOf(
   return faultAt(error, error.file, error.line, error.column, files);
 }
 
+/** The fault of the first error of `craft` at its place, or null when it has no error (the
+ *  text opens at it when a craft does not build). */
+export function firstFault(
+  craft: Pick<CraftMessage, "errors">,
+  files: readonly SessionFile[],
+): Fault | null {
+  const error = craft.errors[0];
+  if (error === undefined) return null;
+  return faultAt(error, error.file, error.line, error.column, files);
+}
+
 /**
  * The fault of the reference `name` when its read failed (its `reference` message has an
  * `error`), as an error of the step References with the path `references.<name>`. Its place:

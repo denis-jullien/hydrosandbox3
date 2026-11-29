@@ -37,6 +37,7 @@ test("a click on a reference keeps the selection and opens the box; the next cli
     title: "(0.94812, -0.37249, 0.288) m body axes",
     point: [0.94812, -0.37249, 0.288],
     reference: "lifting_surfaces",
+    group: "StrutPort",
   });
   pointed.click(part, selection);
   expect(pointed.box).toBeNull();
@@ -107,4 +108,16 @@ test("clear removes the box and the hover (the drawing is disposed)", () => {
   pointed.clear();
   expect(pointed.box).toBeNull();
   expect(pointed.hover).toBeNull();
+});
+
+test("the box goes when its group is no longer shown", () => {
+  const pointed = new Pointed();
+  pointed.click(hull, new Selection());
+  pointed.keepShown({ group: () => true });
+  expect(pointed.box).not.toBeNull();
+  pointed.keepShown({
+    group: (reference, group) =>
+      !(reference === "lifting_surfaces" && group === "StrutPort"),
+  });
+  expect(pointed.box).toBeNull();
 });

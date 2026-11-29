@@ -1,25 +1,71 @@
 <script lang="ts">
   // The strip at the foot: each job of the session with its name, its state as a sign and a
-  // word, and a button that stops it while it waits or runs.
+  // word, and a button that stops it while it waits or runs. A job that is done or stopped
+  // leaves the strip 5 s after its end; a failed job stays until its button Clear (jobs.ts).
+  import { untrack } from "svelte";
   import Button from "#lib/blocks/Button.svelte";
   import { ENDED, type JobMessage, type JobState } from "#lib/link/protocol.ts";
+  import { JobEnds, jobKey } from "./jobs.ts";
 
-  type Props = { jobs: JobMessage[]; onstop: (job: number) => void };
-  let { jobs, onstop }: Props = $props();
+  type Props = {
+    jobs: JobMessage[];
+    onstop: (job: number) => void;
+    /** The height of the strip, CSS pixels (0 when it does not show). */
+    height?: number;
+  };
+  let { jobs, onstop, height = $bindable(0) }: Props = $props();
 
   const SIGN: Record<JobState, string> = {
-    waiting: "○",
-    running: "◐",
+    waiting: "◷",
+    running: "▶",
     done: "✓",
     failed: "✗",
-    stopped: "■",
+    stopped: "◼",
   };
+
+  const ends = new JobEnds();
+  /** A new value shows the jobs again (a job left, a job was cleared). */
+  let now = $state(performance.now());
+
+  $effect(() => {
+    const list = jobs;
+    untrack(() => {
+      if (ends.see(list, performance.now())) now = performance.now();
+    });
+  });
+
+  // a timer for the next job that leaves the strip
+  $effect(() => {
+    const next = ends.nextLeave(jobs, now);
+    if (next === null) return;
+    const timer = setTimeout(
+      () => (now = performance.now()),
+      Math.max(0, next - now) + 20,
+    );
+    return () => clearTimeout(timer);
+  });
+
+  const shown = $derived(ends.shown(jobs, now));
+
+  function clear(job: JobMessage) {
+    ends.clear(job);
+    now = performance.now();
+  }
+
+  $effect(() => {
+    if (shown.length === 0) height = 0;
+  });
 </script>
 
-{#if jobs.length > 0}
-  <section class="strip" aria-label="jobs" data-covers>
+{#if shown.length > 0}
+  <section
+    class="strip"
+    aria-label="jobs"
+    data-covers
+    bind:offsetHeight={height}
+  >
     <ul>
-      {#each jobs as job (job.id)}
+      {#each shown as job (jobKey(job))}
         <li class="job" data-state={job.state}>
           <span class="sign" aria-hidden="true">{SIGN[job.state]}</span>
           <span class="name">{job.name}</span>
@@ -30,6 +76,12 @@
               label="Stop"
               ariaLabel={`Stop: ${job.name}`}
               onclick={() => onstop(job.id)}
+            />
+          {:else if job.state === "failed"}
+            <Button
+              label="Clear"
+              ariaLabel={`Clear: ${job.name}`}
+              onclick={() => clear(job)}
             />
           {/if}
         </li>

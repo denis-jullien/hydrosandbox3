@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { Color } from "three/webgpu";
 import { drawn } from "#lib/testing/drawn.ts";
-import { DIM, SELECTED_REFERENCE, shownOf } from "./show.ts";
+import { DIM, LATTICE_INK, SELECTED_REFERENCE, shownOf } from "./show.ts";
+import { LATTICE_BIAS } from "./parts.ts";
 
 test("the defaults: lofts and outlines shown, lattice, frames and hinges hidden, the reference shown", () => {
   const { view, marks, apply } = drawn();
@@ -154,4 +155,21 @@ test("shownOf is the rule of the visible flags: a loft and a group are shown whe
   layers.setReference("planform", false);
   apply();
   check();
+});
+
+test("the lattice is a dark ink on a shown loft and the colour of the part with no loft; it has its depth bias", () => {
+  const { view, layers, apply } = drawn();
+  layers.set("lattice", true);
+  apply();
+  const objects = view.parts.get("front_foil")!;
+  const own = new Color(objects.lattice.material.userData.colour as number);
+  expect(objects.lattice.material.color.getHex()).toBe(
+    own.clone().multiplyScalar(LATTICE_INK).getHex(),
+  );
+  expect(objects.lattice.material.polygonOffset).toBe(true);
+  expect(objects.lattice.material.polygonOffsetUnits).toBe(LATTICE_BIAS.units);
+  expect(objects.loft.material.polygonOffset).toBe(false);
+  layers.set("loft", false);
+  expect(apply()).toBe(true);
+  expect(objects.lattice.material.color.getHex()).toBe(own.getHex());
 });

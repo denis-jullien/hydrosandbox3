@@ -57,7 +57,9 @@ function failed(): ReadonlyMap<string, ReferenceData> {
       column: null,
     },
   };
-  return new Map([["lifting_surfaces", { message, arrays: null }]]);
+  return new Map([
+    ["lifting_surfaces", { message, arrays: null, current: true }],
+  ]);
 }
 
 test("a reference that failed to read: its error at the line of its key", () => {
@@ -89,6 +91,7 @@ test("a reference that failed to read: its error at the line of its key", () => 
       {
         message: { type: "reference", name: "hull" } as ReferenceMessage,
         arrays: null,
+        current: true,
       },
     ],
   ]);

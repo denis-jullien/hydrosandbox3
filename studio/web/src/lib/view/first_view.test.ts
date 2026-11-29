@@ -60,10 +60,10 @@ test("a move of the person ends the phase: a later reference or part gives no fi
   expect(state.phase).toBe("ended");
 });
 
-test("a move of the person before the first scene: the first scene gives no fit", () => {
-  expect(play([{ type: "person" }, scene(), { type: "part" }]).fits).toEqual(
-    [],
-  );
+test("an act of the person before the first scene does not lose the first view", () => {
+  const run = play([{ type: "person" }, scene(), { type: "part" }]);
+  expect(run.fits).toEqual(["part"]);
+  expect(run.state.phase).toBe("open");
 });
 
 test("idle jobs after a job message end the phase when a part is drawn, even when a part of the scene has no data", () => {
@@ -179,4 +179,12 @@ test("added: true when a name is new, also when another name went", () => {
   // one object removed and one added: the count stays, the event comes
   expect(added(new Set(["a", "b"]), ["a", "c"])).toBe(true);
   expect(added(new Set(["a", "b"]), ["a"])).toBe(false);
+});
+
+test("a change of the covered rectangles fits while the phase is open and a part is drawn", () => {
+  expect(play([scene(), { type: "covers" }]).fits).toEqual([]); // nothing drawn yet
+  const run = play([scene(), { type: "part" }, { type: "covers" }]);
+  expect(run.fits).toEqual(["part", "covers"]);
+  const ended = play([{ type: "person" }, { type: "covers" }], run.state);
+  expect(ended.fits).toEqual([]);
 });

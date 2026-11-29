@@ -53,7 +53,7 @@ function referenceWith(groups: Partial<ReferenceGroup>[]): ReferenceData {
     count: 1,
     ...g,
   }));
-  return { message: { ...message, groups: full }, arrays: null };
+  return { message: { ...message, groups: full }, arrays: null, current: true };
 }
 
 test("a reference and its groups start as the message says; a choice of the person stays for the same group", () => {
