@@ -81,10 +81,11 @@
         }
         const s = started.stage;
         const d = new Drawing(s, canvas, free, (v) => (view = v));
-        const pick = (x: number, y: number) => d.pick(x, y, session, layers);
         pointer = new ViewPointer(canvas, {
-          click: (x, y) => pointed.click(pick(x, y), selection),
-          hover: (x, y) => pointed.hovered(pick(x, y), x, y),
+          click: (x, y) =>
+            pointed.click(d.pick(x, y, session, layers), selection),
+          hover: (x, y) =>
+            pointed.hovered(d.pick(x, y, session, layers, "hover"), x, y),
           leave: () => pointed.hovered(null, 0, 0),
         });
         made = d;
@@ -128,6 +129,7 @@
       stopped = true;
       pointer?.dispose();
       made?.dispose();
+      pointed.clear();
       drawing = null;
       delete (window as { __studio?: Studio }).__studio;
     };
@@ -149,7 +151,9 @@
 
   // The view follows the session, the layers and the selection.
   $effect(() => {
-    drawing?.update(session, layers, selection.things);
+    const removed = drawing?.update(session, layers, selection.things);
+    // the box and the hover of a thing that went or was made again go too
+    if (removed) untrack(() => pointed.forget(removed));
   });
 
   // The axes marker hides with the panels. The bar of the view and the band centre in the

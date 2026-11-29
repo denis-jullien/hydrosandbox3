@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { InterleavedBufferAttribute } from "three/webgpu";
-import { partObjects } from "./parts.ts";
+import { disposePart, partObjects } from "./parts.ts";
 import { referenceObjects } from "./references.ts";
 import type {
   Arrays,
@@ -152,4 +152,13 @@ test("a reference has one draw group for each group of the file", () => {
     true,
   ]);
   expect(left.renderOrder).toBeGreaterThan(0); // after the lofts
+});
+
+test("a loft gets its search tree when it is made, and loses it when it is disposed", () => {
+  const part = scene.parts[0];
+  const objects = partObjects(part, parts.get(part.name)!);
+  const geometry = objects.loft.geometry;
+  expect(geometry.boundsTree).toBeDefined();
+  disposePart(objects);
+  expect(geometry.boundsTree ?? null).toBeNull();
 });

@@ -5,6 +5,7 @@
 import { Group } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
+import type { Removed } from "#lib/state/pointed.svelte.ts";
 import { disposePart, partObjects, type PartObjects } from "./parts.ts";
 import { buildTree } from "./pick.ts";
 import {
@@ -67,6 +68,8 @@ export class CraftView {
   private readonly treesLater = new Map<string, () => void>();
   /** The time of the build of the search tree of each reference, ms (a measure). */
   readonly treeMs = new Map<string, number>();
+  /** The parts and the references that the last sync removed or made again (by name). */
+  removed: Removed = { parts: new Set(), references: new Set() };
 
   /** `colours`: the colours of the parts (part k of the scene gets colour k mod their count);
    *  `ghost`: the colour of the references; `later`: when a large reference gets its search
@@ -100,6 +103,8 @@ export class CraftView {
     references: ReadonlyMap<string, ReferenceData>,
   ): boolean {
     let changed = false;
+    const removed = { parts: new Set<string>(), references: new Set<string>() };
+    this.removed = removed;
     const wanted = new Map<string, { index: number; data: PartData }>();
     (scene?.parts ?? []).forEach((part, index) => {
       const data = parts.get(part.name);
@@ -111,6 +116,7 @@ export class CraftView {
       disposePart(objects);
       this.partObjects.delete(name);
       this.partHashes.delete(name);
+      removed.parts.add(name);
       changed = true;
     }
     for (const [name, { index, data }] of wanted) {
@@ -132,6 +138,7 @@ export class CraftView {
       disposeReference(meshes);
       this.referenceMeshes.delete(name);
       this.referenceMessages.delete(name);
+      removed.references.add(name);
       changed = true;
     }
     for (const [name, data] of references) {

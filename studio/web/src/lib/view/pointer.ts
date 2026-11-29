@@ -3,7 +3,8 @@
 //
 // The listeners are on the canvas, not on the window: the panels are elements over the
 // canvas, so a pointer event on a panel does not reach the canvas (a pick does not go through a
-// panel). A press of the main button that moves more than CLICK_PX between down and up is a
+// panel). Only the primary pointer clicks: a second finger (a pinch) ends the press of the
+// first. A press of the main button that moves more than CLICK_PX between down and up is a
 // drag, not a click. A hover asks for at most one pick in each animation frame; it draws no
 // frame (the name is an element of the page, not of the scene).
 
@@ -56,7 +57,8 @@ export class ViewPointer {
 
   private readonly down = (event: PointerEvent): void => {
     this.stopHover();
-    if (event.button !== 0) {
+    // only the primary pointer clicks; a second finger makes a gesture, not a click
+    if (event.button !== 0 || !event.isPrimary) {
       this.press = null;
       return;
     }

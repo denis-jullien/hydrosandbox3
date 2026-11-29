@@ -2,17 +2,35 @@
 // (the hover), and the small box of a pick on a reference (its group and the point in body
 // axes). A click on a part selects it; a click on empty space clears the selection; a click on
 // a reference does not change the selection: it shows the box. Each click closes the box that
-// was open.
+// was open. The box and the hover go when the drawn object of their thing goes or is made
+// again (a new craft, a new reference message), and when the drawing is disposed.
 import type { Vec3 } from "#lib/view/camera.ts";
 import { hoverText, pointText, pointTitle, type Hit } from "#lib/view/pick.ts";
 import type { Selection } from "./selection.svelte.ts";
 
-/** A text at a place of the window, CSS pixels. */
-export type Label = { text: string; x: number; y: number };
+/** A text at a place of the window, CSS pixels, for the thing `kind` `name`. */
+export type Label = {
+  text: string;
+  x: number;
+  y: number;
+  kind: Hit["kind"];
+  name: string;
+};
 
 /** The box of a pick on a reference: its text, the full values for its title, and the point
  *  in body axes (the page puts the box at its place on the screen). */
-export type PointBox = { text: string; title: string; point: Vec3 };
+export type PointBox = {
+  text: string;
+  title: string;
+  point: Vec3;
+  reference: string;
+};
+
+/** Names of drawn objects that went or were made again (craft.ts, `removed`). */
+export type Removed = {
+  parts: ReadonlySet<string>;
+  references: ReadonlySet<string>;
+};
 
 /** The top left corner of a text of `size` beside the place `at`: `offset` right of it and
  *  under it, or left of it and over it where the window has no room; never out of the window
@@ -45,6 +63,7 @@ export class Pointed {
         text: pointText(hit),
         title: pointTitle(hit.point),
         point: hit.point,
+        reference: hit.name,
       };
   }
 
@@ -57,10 +76,25 @@ export class Pointed {
     const text = hoverText(hit);
     const old = this.hover;
     if (old && old.text === text && old.x === x && old.y === y) return;
-    this.hover = { text, x, y };
+    this.hover = { text, x, y, kind: hit.kind, name: hit.name };
   }
 
   closeBox(): void {
     this.box = null;
+  }
+
+  /** The drawn objects `removed` went or were made again: their box and hover go. */
+  forget(removed: Removed): void {
+    if (this.box && removed.references.has(this.box.reference)) this.box = null;
+    const hover = this.hover;
+    if (hover === null) return;
+    const names = hover.kind === "part" ? removed.parts : removed.references;
+    if (names.has(hover.name)) this.hover = null;
+  }
+
+  /** No box and no hover (the drawing is disposed). */
+  clear(): void {
+    this.box = null;
+    this.hover = null;
   }
 }

@@ -15,7 +15,6 @@ import {
   hoverText,
   nearest,
   pointText,
-  SAME_PLACE_M,
   type Shown,
 } from "./pick.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
@@ -130,14 +129,18 @@ for (const withTrees of [false, true]) {
 
   test(`a hidden part is not picked; the thing behind it is (${how})`, () => {
     const { parts, references } = stage(withTrees);
+    // upper (0.2) hidden: lower (0.5) is the shown part behind it
     const noUpper: Shown = { loft: (p) => p !== "upper", group: () => true };
     const hit = nearest(rayFromAbove(), parts, references, noUpper);
-    expect(hit).toMatchObject({
+    expect(hit).toMatchObject({ kind: "part", name: "lower" });
+    expect(hit!.point[2]).toBeCloseTo(0.5, 6);
+    // each loft hidden: the reference
+    const noLoft: Shown = { loft: () => false, group: () => true };
+    expect(nearest(rayFromAbove(), parts, references, noLoft)).toMatchObject({
       kind: "reference",
       name: "hull",
       group: "near",
     });
-    expect(hit!.point[2]).toBeCloseTo(0.3, 6);
     const nothing: Shown = { loft: () => false, group: () => false };
     expect(nearest(rayFromAbove(), parts, references, nothing)).toBeNull();
   });
@@ -159,14 +162,34 @@ for (const withTrees of [false, true]) {
     expect(hit!.point[2]).toBeCloseTo(0.6, 6);
   });
 
-  test(`the nearest thing wins: a part in front of a reference, and a reference in front of a part (${how})`, () => {
+  test(`a shown part under the cursor wins over a reference at any depth; between parts the nearer wins (${how})`, () => {
     const { parts, references } = stage(withTrees);
-    // upper (0.2) is in front of the hull (0.3)
+    // upper (0.2) is in front of the hull (0.3) and of lower (0.5)
     expect(nearest(rayFromAbove(), parts, references, ALL)?.name).toBe("upper");
-    // with upper hidden, the hull (0.3) is in front of lower (0.5)
+    // upper hidden: the hull (0.3) is in front of lower (0.5), and lower wins
     const noUpper: Shown = { loft: (p) => p !== "upper", group: () => true };
-    expect(nearest(rayFromAbove(), parts, references, noUpper)?.kind).toBe(
+    expect(nearest(rayFromAbove(), parts, references, noUpper)?.name).toBe(
+      "lower",
+    );
+    // no part on the ray: the reference
+    expect(nearest(rayFromAbove(), new Map(), references, ALL)?.kind).toBe(
       "reference",
+    );
+  });
+
+  test(`a hover takes a reference only when it has its search tree; a part always (${how})`, () => {
+    const { parts, references } = stage(withTrees);
+    const noLoft: Shown = { loft: () => false, group: () => true };
+    const hover = nearest(rayFromAbove(), parts, references, noLoft, "hover");
+    if (withTrees)
+      expect(hover).toMatchObject({ kind: "reference", group: "near" });
+    else expect(hover).toBeNull(); // no raycast over each triangle at each frame
+    // a click takes the reference with or without the tree
+    expect(
+      nearest(rayFromAbove(), parts, references, noLoft, "click"),
+    ).toMatchObject({ kind: "reference", group: "near" });
+    expect(nearest(rayFromAbove(), parts, references, ALL, "hover")?.name).toBe(
+      "upper",
     );
   });
 }
@@ -208,24 +231,4 @@ test("the text of a hover: the final name of a part, or the reference and its gr
       point: [0, 0, 0],
     }),
   ).toBe("hull: Deck");
-});
-
-test("a reference on a part (a CAD copy, 1 cm or less in front of its loft) does not hide the part", () => {
-  const r = root();
-  const parts = new Map([["upper", loft(0.2)]]);
-  // the group `near` of the hull at body z = 0.3: move it to 0.192 and 0.15 (the ray is along +z)
-  const references = new Map([["hull", hull()]]);
-  r.add(parts.get("upper")!.loft);
-  const meshes = references.get("hull")!;
-  for (const mesh of meshes.values()) r.add(mesh);
-  const position = meshes.get("near")!.geometry.getAttribute("position");
-  const at = (z: number) => {
-    for (let k = 0; k < 4; k += 1) position.setZ(k, z);
-    meshes.get("near")!.geometry.computeBoundingSphere();
-    r.updateMatrixWorld(true);
-    return nearest(rayFromAbove(), parts, references, ALL);
-  };
-  expect(SAME_PLACE_M).toBe(0.01);
-  expect(at(0.192)?.name).toBe("upper"); // 8 mm in front: on the part
-  expect(at(0.15)).toMatchObject({ kind: "reference", group: "near" }); // 5 cm in front
 });

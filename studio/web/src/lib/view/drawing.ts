@@ -8,6 +8,7 @@
 import { Box3, Vector3 } from "three/webgpu";
 import type { Session } from "#lib/link/session.svelte.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
+import type { Removed } from "#lib/state/pointed.svelte.ts";
 import { AxesMarker } from "./axes.ts";
 import { boxOfThings, shownBox } from "./boxes.ts";
 import {
@@ -31,7 +32,7 @@ import {
 } from "./first_view.ts";
 import { SceneMarks } from "./marks.ts";
 import { SelectionOutline } from "./outline.ts";
-import { nearest, type Hit } from "./pick.ts";
+import { nearest, type Hit, type PickMode } from "./pick.ts";
 import { marked } from "./sets.ts";
 import { applyShown, shownOf } from "./show.ts";
 import type { Stage } from "./stage.ts";
@@ -80,8 +81,12 @@ export class Drawing {
   }
 
   /** Make the view equal to the session, the layers and the selection; one frame for each
-   *  change. */
-  update(session: Session, layers: Layers, selected: readonly string[]): void {
+   *  change. The result names the parts and references that went or were made again. */
+  update(
+    session: Session,
+    layers: Layers,
+    selected: readonly string[],
+  ): Removed {
     const { stage, craft, marks } = this;
     let changed = craft.sync(session.scene, session.parts, session.references);
     changed = marks.sync(session.scene) || changed;
@@ -120,13 +125,21 @@ export class Drawing {
     }
     if (fitNow) this.fitAll(preset("three_quarter", stage.view));
     else if (changed) stage.invalidate();
+    return craft.removed;
   }
 
-  /** The nearest shown thing at (x, y), CSS pixels of the window, or null. */
-  pick(x: number, y: number, session: Session, layers: Layers): Hit | null {
+  /** The shown thing at (x, y), CSS pixels of the window, or null (pick.ts). */
+  pick(
+    x: number,
+    y: number,
+    session: Session,
+    layers: Layers,
+    mode: PickMode = "click",
+  ): Hit | null {
     const ray = this.stage.rayAt(x, y);
     const shown = shownOf(session.scene, layers);
-    return nearest(ray, this.craft.parts, this.craft.references, shown);
+    const { parts, references } = this.craft;
+    return nearest(ray, parts, references, shown, mode);
   }
 
   /** The place in CSS pixels of the window of the centre of the box of a shown part, or null

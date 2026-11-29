@@ -13,13 +13,16 @@ function pointer(
   x: number,
   y: number,
   buttons = 0,
+  pointerId = 1,
+  isPrimary = true,
 ): PointerEvent {
   return new PointerEvent(type, {
     clientX: x,
     clientY: y,
     button: 0,
     buttons,
-    pointerId: 1,
+    pointerId,
+    isPrimary,
   });
 }
 
@@ -55,5 +58,24 @@ test("a hover asks for one pick in each animation frame, at the last place", asy
   await new Promise((resolve) => requestAnimationFrame(resolve));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(hovers).toEqual([[9, 5]]);
+  p.dispose();
+});
+
+test("only the primary pointer clicks: a second finger that lifts with no move does not select", () => {
+  const element = document.createElement("canvas");
+  const clicks: number[][] = [];
+  const p = new ViewPointer(element, {
+    click: (x, y) => clicks.push([x, y]),
+    hover: () => {},
+    leave: () => {},
+  });
+  // a pinch: finger 1 down, finger 2 down, finger 2 up with no move
+  element.dispatchEvent(pointer("pointerdown", 100, 100, 1, 1, true));
+  element.dispatchEvent(pointer("pointerdown", 200, 100, 1, 2, false));
+  element.dispatchEvent(pointer("pointerup", 200, 100, 0, 2, false));
+  expect(clicks).toEqual([]);
+  // a second finger ends the click of the first one: a gesture, not a click
+  element.dispatchEvent(pointer("pointerup", 100, 100, 0, 1, true));
+  expect(clicks).toEqual([]);
   p.dispose();
 });

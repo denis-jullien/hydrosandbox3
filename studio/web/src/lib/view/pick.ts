@@ -1,5 +1,13 @@
-// The pick in the 3-D view (design 9.5): the nearest shown thing under the cursor, on the
-// lofts of the parts and on the references, with the search trees of three-mesh-bvh.
+// The pick in the 3-D view (design 9.5): the shown thing under the cursor, on the lofts of the
+// parts and on the references, with the search trees of three-mesh-bvh.
+//
+// The rule (a ruling of the run; it differs from "the nearest thing" of design 9.5): a SHOWN
+// PART under the cursor wins over a reference at any depth. A reference is picked only where no
+// shown part is on the ray. Reason: the reference is drawn as a transparent ghost so that the
+// parts show through it, and a person who clicks a part that he sees must get that part. Thus a
+// group of a CAD reference in front of a part is picked only when the loft of that part is
+// switched off (or hidden by an isolation). Between two parts the nearer wins; between two
+// reference groups the nearer wins. The hover uses the same rule.
 //
 // Only the loft of a part is picked (not its lattice, outlines or marks). What is hidden is not
 // picked: `Shown` comes from the same layer state and isolation as the visible flags
@@ -68,40 +76,41 @@ const raycaster = new Raycaster();
 const EMPTY = new BufferGeometry();
 const probe = new Mesh(EMPTY, new MeshBasicNodeMaterial({ side: DoubleSide }));
 
-/** A reference hit nearer than a part hit by this distance or less (metres, along the ray)
- *  is on the part: the part wins. A reference is often a CAD copy of the parts, a few
- *  millimetres from the loft; the draw shows the loft there (the ghost is pushed back, and it
- *  is transparent), so the pick takes the loft too. */
-export const SAME_PLACE_M = 0.01;
+/** A click may test a reference that has no search tree yet (each of its triangles, one
+ *  time); a hover, at each frame, tests only the references that have their tree. */
+export type PickMode = "click" | "hover";
 
-/** The nearest shown thing on `ray` (view axes), or null. The world matrices must be current. */
+/** The shown thing on `ray` (view axes) by the rule above, or null. The world matrices must be
+ *  current. */
 export function nearest(
   ray: Ray,
   parts: ReadonlyMap<string, Pick<PartObjects, "loft">>,
   references: ReadonlyMap<string, ReferenceMeshes>,
   shown: Shown,
+  mode: PickMode = "click",
 ): Hit | null {
   raycaster.ray.copy(ray);
   let part: Hit | null = null;
-  let partDistance = Infinity;
+  let distance = Infinity;
   raycaster.firstHitOnly = true;
   for (const [name, { loft }] of parts) {
     if (!shown.loft(name)) continue;
     const hits: Intersection[] = [];
     loft.raycast(raycaster, hits);
     const hit = closest(hits);
-    if (hit === null || hit.distance >= partDistance) continue;
-    partDistance = hit.distance;
+    if (hit === null || hit.distance >= distance) continue;
+    distance = hit.distance;
     part = { kind: "part", name, point: bodyPoint(loft, hit) };
   }
+  if (part !== null) return part; // a shown part wins at any depth
   // each hit on the ray: the nearest one may be in a hidden group
   let reference: Hit | null = null;
-  let distance = partDistance - SAME_PLACE_M;
   raycaster.firstHitOnly = false;
   for (const [name, meshes] of references) {
     const groupOf = shownGroups(name, meshes, shown);
     if (groupOf.size === 0) continue;
     const any = meshes.values().next().value!;
+    if (mode === "hover" && !any.geometry.boundsTree) continue;
     probe.geometry = any.geometry;
     probe.matrixWorld.copy(any.matrixWorld);
     const hits: Intersection[] = [];
@@ -122,7 +131,7 @@ export function nearest(
     }
   }
   probe.geometry = EMPTY; // the probe keeps no geometry of the view
-  return reference ?? part;
+  return reference;
 }
 
 /** The shown groups of a reference: the name of each, by the index of its draw group. */

@@ -1,13 +1,19 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { BufferGeometry, Material, type Object3D } from "three/webgpu";
-import { CraftView } from "./craft.ts";
+import { CraftView, type Later } from "./craft.ts";
+import { buildTree } from "./pick.ts";
+import {
+  disposeReference,
+  referenceObjects,
+  TREE_LATER_TRIANGLES,
+} from "./references.ts";
 import { Link } from "#lib/link/client.ts";
 import type {
   PartMessage,
   ReferenceRead,
   SceneMessage,
 } from "#lib/link/protocol.ts";
-import { Session } from "#lib/link/session.svelte.ts";
+import { Session, type ReferenceData } from "#lib/link/session.svelte.ts";
 import { recorded, type Recorded } from "#lib/testing/record.ts";
 import { fakeSockets, type FakeSocket } from "#lib/testing/socket.ts";
 
@@ -173,4 +179,143 @@ test("dispose() disposes each geometry and material one time", () => {
   expect(view.group.children).toHaveLength(0);
   expect(view.parts.size).toBe(0);
   expect(view.references.size).toBe(0);
+});
+
+/** A reference of `count` triangles (a strip along x, one group), as the session holds it. */
+function strip(count: number, hash = "s"): ReferenceData {
+  const points = new Float32Array((count + 2) * 3);
+  for (let k = 0; k < count + 2; k += 1)
+    points.set([k * 0.01, k % 2, 0], 3 * k);
+  const triangles = new Uint32Array(count * 3);
+  for (let k = 0; k < count; k += 1) triangles.set([k, k + 1, k + 2], 3 * k);
+  const message = {
+    type: "reference",
+    t_s: 0,
+    name: "strip",
+    file: "strip.stl",
+    hash,
+    deflection_m: null,
+    notes: [],
+    groups: [
+      { name: "all", layer: [], colour: null, visible: true, first: 0, count },
+    ],
+  } as unknown as ReferenceRead;
+  return { message, arrays: { points, triangles } };
+}
+
+/** A `Later` that keeps each job; `cancelled` holds the index of each job cancelled. */
+function fakeLater() {
+  const jobs: (() => void)[] = [];
+  const cancelled: number[] = [];
+  const later: Later = (job) => {
+    const k = jobs.push(job) - 1;
+    return () => cancelled.push(k);
+  };
+  return { jobs, cancelled, later };
+}
+
+const geometryOf = (view: CraftView, name = "strip") =>
+  view.references.get(name)!.values().next().value!.geometry;
+
+test("a reference of more than TREE_LATER_TRIANGLES gets its search tree only when `later` runs; a small one at once", () => {
+  const { jobs, later } = fakeLater();
+  const view = new CraftView(undefined, undefined, later);
+  view.sync(
+    null,
+    new Map(),
+    new Map([["strip", strip(TREE_LATER_TRIANGLES + 1)]]),
+  );
+  expect(geometryOf(view).boundsTree).toBeUndefined();
+  expect(jobs).toHaveLength(1);
+  jobs[0]();
+  expect(geometryOf(view).boundsTree).toBeDefined();
+  expect(view.treeMs.get("strip")).toBeGreaterThanOrEqual(0);
+  const small = new CraftView(undefined, undefined, later);
+  small.sync(
+    null,
+    new Map(),
+    new Map([["strip", strip(TREE_LATER_TRIANGLES)]]),
+  );
+  expect(geometryOf(small).boundsTree).toBeDefined();
+  expect(jobs).toHaveLength(1); // no job for the small one
+  view.dispose();
+  small.dispose();
+});
+
+test("dispose before the job cancels the job; the geometry has no tree", () => {
+  const { jobs, cancelled, later } = fakeLater();
+  const view = new CraftView(undefined, undefined, later);
+  view.sync(
+    null,
+    new Map(),
+    new Map([["strip", strip(TREE_LATER_TRIANGLES + 1)]]),
+  );
+  const geometry = geometryOf(view);
+  view.dispose();
+  expect(jobs).toHaveLength(1);
+  expect(cancelled).toEqual([0]);
+  expect(geometry.boundsTree ?? null).toBeNull();
+});
+
+test("a new message of the reference before the job cancels the old job and asks for a new one", () => {
+  const { jobs, cancelled, later } = fakeLater();
+  const view = new CraftView(undefined, undefined, later);
+  view.sync(
+    null,
+    new Map(),
+    new Map([["strip", strip(TREE_LATER_TRIANGLES + 1)]]),
+  );
+  const old = geometryOf(view);
+  view.sync(
+    null,
+    new Map(),
+    new Map([["strip", strip(TREE_LATER_TRIANGLES + 1, "t")]]),
+  );
+  expect(cancelled).toEqual([0]);
+  expect(jobs).toHaveLength(2);
+  expect(view.removed.references).toEqual(new Set(["strip"]));
+  jobs[1]();
+  expect(geometryOf(view)).not.toBe(old);
+  expect(geometryOf(view).boundsTree).toBeDefined();
+  expect(old.boundsTree ?? null).toBeNull();
+  view.dispose();
+});
+
+test("disposeReference frees the search tree of the geometry", () => {
+  const data = strip(10);
+  const meshes = referenceObjects(data.message as ReferenceRead, data.arrays!);
+  const geometry = meshes.values().next().value!.geometry;
+  buildTree(geometry);
+  expect(geometry.boundsTree).toBeDefined();
+  disposeReference(meshes);
+  expect(geometry.boundsTree ?? null).toBeNull();
+});
+
+test("`removed` names the parts and the references that the last sync removed or made again", () => {
+  const { socket, view, sync } = synced();
+  sync();
+  expect(view.removed.parts.size).toBe(0);
+  const scene = sceneOf();
+  const part = partOf("front_foil");
+  socket.play([
+    {
+      message: {
+        ...scene,
+        generation: 2,
+        parts: scene.parts.map((p) =>
+          p.name === "front_foil" ? { ...p, hash: "0123456789abcdef" } : p,
+        ),
+      },
+      frames: [],
+    },
+    {
+      frames: part.frames,
+      message: { ...(part.message as PartMessage), hash: "0123456789abcdef" },
+    },
+  ]);
+  sync();
+  expect(view.removed.parts).toEqual(new Set(["front_foil"]));
+  expect(view.removed.references.size).toBe(0);
+  sync();
+  expect(view.removed.parts.size).toBe(0); // only the last sync
 });

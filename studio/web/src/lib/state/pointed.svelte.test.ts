@@ -36,6 +36,7 @@ test("a click on a reference keeps the selection and opens the box; the next cli
     text: "lifting_surfaces: StrutPort at (0.948, -0.372, 0.288) m body axes",
     title: "(0.94812, -0.37249, 0.288) m body axes",
     point: [0.94812, -0.37249, 0.288],
+    reference: "lifting_surfaces",
   });
   pointed.click(part, selection);
   expect(pointed.box).toBeNull();
@@ -51,6 +52,8 @@ test("a hover names the thing under the cursor; nothing under it: no name", () =
     text: "lifting_surfaces: StrutPort",
     x: 10,
     y: 20,
+    kind: "reference",
+    name: "lifting_surfaces",
   });
   const same = pointed.hover;
   pointed.hovered(hull, 10, 20);
@@ -74,4 +77,34 @@ test("a text goes right of and under its place, or left and over it at the edge 
   });
   // a text wider than the window starts at its left edge
   expect(beside({ x: 500, y: 100 }, { w: 1200, h: 40 }, window, 14).x).toBe(0);
+});
+
+test("the box and the hover go when their reference or part is removed or made again", () => {
+  const pointed = new Pointed();
+  const selection = new Selection();
+  const none = { parts: new Set<string>(), references: new Set<string>() };
+  pointed.click(hull, selection);
+  pointed.hovered(part, 5, 5);
+  pointed.forget(none);
+  expect(pointed.box).not.toBeNull();
+  expect(pointed.hover).not.toBeNull();
+  pointed.forget({ parts: new Set(["rudder_port"]), references: new Set() });
+  expect(pointed.hover).toBeNull(); // the hovered part was made again
+  expect(pointed.box).not.toBeNull();
+  pointed.hovered(hull, 5, 5);
+  pointed.forget({
+    parts: new Set(),
+    references: new Set(["lifting_surfaces"]),
+  });
+  expect(pointed.box).toBeNull();
+  expect(pointed.hover).toBeNull();
+});
+
+test("clear removes the box and the hover (the drawing is disposed)", () => {
+  const pointed = new Pointed();
+  pointed.click(hull, new Selection());
+  pointed.hovered(part, 1, 1);
+  pointed.clear();
+  expect(pointed.box).toBeNull();
+  expect(pointed.hover).toBeNull();
 });
