@@ -1,0 +1,230 @@
+// The measures of the page in a headless Chrome (channel "chrome", the WebGL2 back end), for
+// scripts/measure_workbench_page.py. It opens the page of a running studio server once, and it
+// writes one JSON document. The times come from the page itself: `window.__studio.times`
+// (performance.now(), ms from the start of the navigation) and the hooks that this script
+// puts in the page. Each wait has a time limit.
+//
+//   node scripts/measure_page.mjs '<json>'
+//
+// The JSON: {url, out, mode: "open" | "interact", cold, shot, viewport: [w, h]}.
+// "open": the times of the open and the bytes of the websocket frames (until the view is
+// complete and, with `cold`, the craft with no waiting check has come; then 1 s more); with `shot`, a screenshot when a job runs (that run is not a
+// measure). "interact": after the open, 50 orbit steps and 20 picks.
+import { writeFileSync } from "node:fs";
+import { chromium } from "@playwright/test";
+
+const LIMIT_MS = 180_000;
+const ORBIT_STEPS = 50;
+const PICKS = 20;
+/** The parts that the picks take in turn (MiniPOC). */
+const PICKED = ["rudder_stbd", "front_foil"];
+
+const args = JSON.parse(process.argv[2]);
+const [width, height] = args.viewport ?? [1600, 900];
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage({ viewport: { width, height } });
+  const result = { mode: args.mode, url: args.url };
+  const frames = { json: 0, arrays: 0, jsonCount: 0, arrayCount: 0 };
+  let complete = false; // the bytes of the open only
+  page.on("websocket", (ws) =>
+    ws.on("framereceived", ({ payload }) => {
+      if (complete) return;
+      if (typeof payload === "string") {
+        frames.json += Buffer.byteLength(payload);
+        frames.jsonCount += 1;
+      } else {
+        frames.arrays += payload.length;
+        frames.arrayCount += 1;
+      }
+    }),
+  );
+  await page.goto(args.url);
+  if (args.shot) {
+    await page.waitForSelector('.strip .job[data-state="running"]', {
+      timeout: LIMIT_MS,
+    });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: args.shot });
+  }
+  await page.waitForFunction(
+    () => window.__studio?.times?.firstFrame != null,
+    null,
+    { timeout: LIMIT_MS, polling: 50 },
+  );
+  if (args.cold)
+    await page.waitForFunction(
+      () => window.__studio.times.noWaiting != null,
+      null,
+      { timeout: LIMIT_MS, polling: 50 },
+    );
+  // the frames of the open: until the view is complete and no check waits, and 1 s more
+  await page.waitForTimeout(1000);
+  complete = true;
+  result.frames = frames;
+  result.times = await page.evaluate(() =>
+    JSON.parse(JSON.stringify(window.__studio.times)),
+  );
+  result.backend = await page.evaluate(() => window.__studio.backend);
+  if (args.mode === "interact") {
+    await page.waitForTimeout(1000); // the search trees of the references
+    result.orbit_ms = await orbit(page);
+    result.pick_ms = await picks(page);
+  }
+  writeFileSync(args.out, JSON.stringify(result, null, 1));
+} finally {
+  await browser.close();
+}
+
+/** The time from one pointer move of an orbit drag to the frame that it draws, ms: one step
+ *  before the measured steps. */
+async function orbit(page) {
+  const free = await page.evaluate(() => window.__studio.free);
+  let x = free.x + free.w / 2 - 150;
+  const y = free.y + free.h / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  const times = [];
+  for (let k = 0; k <= ORBIT_STEPS; k += 1) {
+    const done = page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          let start = null;
+          const limit = setTimeout(() => reject(new Error("no frame")), 5000);
+          addEventListener("pointermove", () => (start = performance.now()), {
+            capture: true,
+            once: true,
+          });
+          const look = () => {
+            const drawn = window.__studio.times.lastFrame;
+            if (start !== null && drawn > start) {
+              clearTimeout(limit);
+              resolve(drawn - start);
+            } else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+    await page.waitForTimeout(30); // the hooks are in place
+    x += 6;
+    await page.mouse.move(x, y);
+    const ms = await done;
+    if (k > 0) times.push(ms);
+  }
+  await page.mouse.up();
+  return times;
+}
+
+/** The time from the pointer up of a click on a part to the mark of its key in the text, ms.
+ *  One click on each part first gives the mark to wait for; the counted clicks then start
+ *  with the first part of PICKED, so that each of them changes the selection. */
+async function picks(page) {
+  // the panel of the thing opens at the first selection: Fit after it puts the craft in the
+  // free area, so that no part is under a panel
+  const first = await page.evaluate(
+    (n) => window.__studio.project(n),
+    PICKED[0],
+  );
+  await page.mouse.click(first.x, first.y);
+  await page.waitForTimeout(500);
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  await page.waitForTimeout(500);
+  const want = {};
+  // two rounds: in the second each part is clicked with the panel of the other part open
+  for (const name of [...PICKED, ...PICKED]) {
+    const at = await page.evaluate((n) => window.__studio.project(n), name);
+    await onCanvas(page, at, name);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(500);
+    want[name] = await page.evaluate(() => ({
+      things: window.__studio.selection.things,
+      text: window.__studio.text,
+      mark:
+        document.querySelector('[data-panel="text"] .cm-selected-thing')
+          ?.textContent ?? null,
+    }));
+    if (want[name].things[0] !== name || want[name].text === null)
+      throw new Error(
+        `the click on ${name} gave ${JSON.stringify(want[name])}`,
+      );
+    want[name].at = at;
+  }
+  const times = [];
+  for (let k = 0; k < PICKS; k += 1) {
+    const name = PICKED[k % PICKED.length];
+    const { at, text, mark } = want[name];
+    const done = page.evaluate(
+      ({ name, text, mark }) =>
+        new Promise((resolve, reject) => {
+          let start = null;
+          const limit = setTimeout(() => {
+            const s = window.__studio;
+            const marked = document.querySelector(
+              '[data-panel="text"] .cm-selected-thing',
+            );
+            reject(
+              new Error(
+                `no mark: ${JSON.stringify({ start, things: s.selection.things, text: s.text, mark: marked?.textContent })}`,
+              ),
+            );
+          }, 5000);
+          const look = () => {
+            const s = window.__studio;
+            const marked = document.querySelector(
+              '[data-panel="text"] .cm-selected-thing',
+            );
+            if (
+              start !== null &&
+              s.selection.things[0] === name &&
+              s.text?.file === text.file &&
+              s.text?.line === text.line &&
+              marked?.textContent === mark
+            ) {
+              const ms = performance.now() - start;
+              observer.disconnect();
+              clearTimeout(limit);
+              resolve(ms);
+              return true;
+            }
+            return false;
+          };
+          const observer = new MutationObserver(look);
+          observer.observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            characterData: true,
+          });
+          const poll = () => {
+            if (!look()) requestAnimationFrame(poll);
+          };
+          addEventListener(
+            "pointerup",
+            () => {
+              start = performance.now();
+              queueMicrotask(poll);
+            },
+            { capture: true, once: true },
+          );
+        }),
+      { name, text, mark },
+    );
+    await page.waitForTimeout(30);
+    await onCanvas(page, at, name);
+    await page.mouse.click(at.x, at.y);
+    times.push(await done);
+    await page.waitForTimeout(100);
+  }
+  return times;
+}
+
+/** Throw when a panel covers the place `at` of the part `name`. */
+async function onCanvas(page, at, name) {
+  const top = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+    at,
+  );
+  if (top !== "CANVAS") throw new Error(`${name} is under a ${top}`);
+}
