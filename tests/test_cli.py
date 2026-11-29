@@ -1154,3 +1154,26 @@ def test_export_rhino_of_a_craft_that_fails_a_gate_names_the_gate(tmp_path, caps
     assert code == 0 and err == ""
     assert out.splitlines()[1:1 + len(failed)] == [f"gate failed: {item}" for item in failed]
     assert (top.parent / "build" / "reference" / "reference.3dm").is_file()
+
+
+# An option after the top file (ruling W27): a person types `hs distance cat.yaml --cap-mm 1`.
+
+AFTER_THE_FILE = {
+    "references": (["references"], ["--json"]),
+    "distance": (["distance"], ["--tolerance-mm", "0.5", "--cap-mm", "1", "--json"]),
+    "pose": (["pose"], ["--set", "rake=-2deg", "--set", "front_flap_stbd=5deg", "--json"]),
+    "export rhino": (["export", "rhino"], ["--out", "OUT", "--axes", "planform_cad",
+                                           "--unit", "mm", "--json"]),
+    "check": (["check"], ["--json"]),
+}
+
+
+@pytest.mark.parametrize("command", AFTER_THE_FILE)
+def test_each_option_after_the_top_file_does_what_it_does_before_it(command, tmp_path, capsys):
+    top = _cat(tmp_path)
+    words, options = AFTER_THE_FILE[command]
+    options = [str(tmp_path / "cat_mm.3dm") if each == "OUT" else each for each in options]
+    before = run_all(capsys, *words, *options, str(top))
+    after = run_all(capsys, *words, str(top), *options)
+    assert before[0] == 0 and before[2] == "" and json.loads(before[1])
+    assert after == before
