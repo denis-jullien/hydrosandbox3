@@ -1,4 +1,5 @@
-"""Record the session of the guide catamaran for the unit tests of the studio page.
+"""Record the sessions of the unit tests of the studio page: the guide catamaran, the MiniPOC
+and a mistake of the guide.
 
 Run in the environment `studio`:
 
@@ -19,6 +20,11 @@ Two runs give the same bytes. The server package is imported in `record`, not at
 worker process of the jobs imports this file again (the `spawn` method), and it must not import
 the core before its memory limit. `studio/server/tests/test_session.py` checks that the files are
 current: run the script again after a change of the messages.
+
+It also writes, for the tests of the text panel, `studio/web/src/lib/testing/<name>/craft.json`
+for each craft of `CRAFTS`: `{"session": ..., "craft": ...}`, the `session` message and the last
+`craft` message of the session (after each job ended: for the MiniPOC, after its measures), with
+`t_s` 0 and the same `folder` rule. These two messages have no arrays.
 """
 
 from __future__ import annotations
@@ -30,46 +36,83 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
-OUT = ROOT / "studio" / "web" / "src" / "lib" / "testing" / "cat"
+TESTING = ROOT / "studio" / "web" / "src" / "lib" / "testing"
+OUT = TESTING / "cat"
 SESSION_FILE = "session.json"
+CRAFT_FILE = "craft.json"
+CRAFTS = {
+    "minipoc": ROOT / "vessels" / "minipoc" / "minipoc.yaml",
+    "mistake_key": ROOT / "tests" / "craft" / "data" / "guide" / "mistake_key.yaml",
+}
+"""The crafts of `record_craft`, by the name of their folder in `TESTING`."""
 
 
-def record(out: Path, kept: Path) -> list[Path]:
-    """Write the record of the session of the guide catamaran to `out` (made if needed; the
-    old record files in it are removed), with the store of the folder `kept`. Return the
-    files, in the order of the session."""
+def messages_of(top: Path, kept: Path) -> list[tuple[dict, list[bytes]]]:
+    """The messages of the session of `top`, with their frames, until each job ended."""
     # The server package and Starlette are in the environment `studio` only.
     from hydrosandbox_studio.app import app  # pyright: ignore[reportMissingImports]
     from hydrosandbox_studio.protocol import PROTOCOL  # pyright: ignore[reportMissingImports]
     from hydrosandbox_studio.testing import settled  # pyright: ignore[reportMissingImports]
     from starlette.testclient import TestClient  # pyright: ignore[reportMissingImports]
 
-    with TestClient(app(CAT, kept=kept)) as client, client.websocket_connect("/ws") as ws:
+    with TestClient(app(top, kept=kept)) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": PROTOCOL})
-        messages = settled(ws)
+        return settled(ws)
+
+
+def document_of(message: dict, top: Path) -> dict:
+    """`message` with `t_s` 0, and for a `session` message its folder from the root."""
+    document = {**message, "t_s": 0}
+    if document["type"] == "session":
+        document["folder"] = top.parent.relative_to(ROOT).as_posix()
+    return document
+
+
+def json_text(data: object) -> str:
+    """The JSON text of a record file: the same bytes for the same data."""
+    return json.dumps(data, indent=1, sort_keys=True, allow_nan=False, ensure_ascii=False) + "\n"
+
+
+def record(out: Path, kept: Path) -> list[Path]:
+    """Write the record of the session of the guide catamaran to `out` (made if needed; the
+    old record files in it are removed), with the store of the folder `kept`. Return the
+    files, in the order of the session."""
+    messages = messages_of(CAT, kept)
     out.mkdir(parents=True, exist_ok=True)
     for old in [*out.glob("frame-*.bin"), out / SESSION_FILE]:
         old.unlink(missing_ok=True)
     documents = []
     files = [out / SESSION_FILE]
     for message, frames in messages:
-        document = {**message, "t_s": 0}
-        if document["type"] == "session":
-            document["folder"] = CAT.parent.relative_to(ROOT).as_posix()
-        documents.append(document)
+        documents.append(document_of(message, CAT))
         for frame in frames:
             files.append(out / f"frame-{len(files) - 1:03d}.bin")
             files[-1].write_bytes(frame)
-    text = json.dumps(documents, indent=1, sort_keys=True, allow_nan=False, ensure_ascii=False)
-    files[0].write_text(text + "\n", encoding="utf-8")
+    files[0].write_text(json_text(documents), encoding="utf-8")
     return files
+
+
+def record_craft(top: Path, out: Path, kept: Path) -> Path:
+    """Write `out/craft.json` (`out` is made if needed): the `session` message and the last
+    `craft` message of the session of `top`, with the store of the folder `kept`. Return the
+    file."""
+    messages = [message for message, _ in messages_of(top, kept)]
+    session = next(message for message in messages if message["type"] == "session")
+    craft = [message for message in messages if message["type"] == "craft"][-1]
+    out.mkdir(parents=True, exist_ok=True)
+    file = out / CRAFT_FILE
+    file.write_text(json_text({"session": document_of(session, top),
+                               "craft": document_of(craft, top)}), encoding="utf-8")
+    return file
 
 
 def main() -> int:
     with tempfile.TemporaryDirectory() as kept:
-        files = record(OUT, Path(kept))
+        files = record(OUT, Path(kept) / "cat")
+        for name, top in CRAFTS.items():
+            files.append(record_craft(top, TESTING / name, Path(kept) / name))
     size = sum(file.stat().st_size for file in files)
-    print(f"{len(files)} files, {size} bytes in {OUT.relative_to(ROOT)}")
+    print(f"{len(files)} files, {size} bytes in {TESTING.relative_to(ROOT)}")
     return 0
 
 

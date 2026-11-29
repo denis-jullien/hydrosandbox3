@@ -3,5 +3,7 @@ build/
 .svelte-kit/
 test-results/
 package-lock.json
-# The recorded session of the server: scripts/record_studio_session.py writes it.
+# The recorded sessions of the server: scripts/record_studio_session.py writes them.
 src/lib/testing/cat/
+src/lib/testing/minipoc/
+src/lib/testing/mistake_key/

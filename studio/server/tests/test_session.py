@@ -1,6 +1,7 @@
 """The session: from a top file to the messages of the picture, on the websocket."""
 
 import importlib.util
+import json
 import shutil
 from pathlib import Path
 
@@ -111,6 +112,22 @@ def test_the_recorded_session_of_the_page_is_current(tmp_path):
         assert (RECORD / file.name).read_bytes() == file.read_bytes(), (
             f"{file.name} differs: run pixi run -e studio python scripts/record_studio_session.py")
     assert str(ROOT) not in (tmp_path / "cat" / "session.json").read_text()
+
+
+def test_the_recorded_crafts_of_the_text_panel_are_current(tmp_path):
+    spec = importlib.util.spec_from_file_location("record_studio_session", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    for name, top in script.CRAFTS.items():
+        file = script.record_craft(top, tmp_path / name, tmp_path / "kept" / name)
+        kept = RECORD.parent / name / file.name
+        assert kept.exists() and kept.read_bytes() == file.read_bytes(), (
+            f"{name}/{file.name} differs: run pixi run -e studio python "
+            "scripts/record_studio_session.py")
+        text = file.read_text()
+        assert str(ROOT) not in text
+        assert all(m["type"] in ("session", "craft") for m in json.loads(text).values())
 
 
 def step(craft, label):
