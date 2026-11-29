@@ -1,6 +1,7 @@
 <script lang="ts" module>
   import type { Component } from "svelte";
   import BoxIcon from "@lucide/svelte/icons/box";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FocusIcon from "@lucide/svelte/icons/focus";
@@ -58,6 +59,7 @@
     find: SearchIcon,
     stop: SquareIcon,
     close: XIcon,
+    chevron: ChevronDownIcon,
   };
 
   /** The names that have a drawing, ours first. */

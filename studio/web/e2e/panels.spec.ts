@@ -41,7 +41,7 @@ test("the tree shows the two sections and their groups", async ({ page }) => {
   await expect(page.locator('[data-area="header"] h1')).toHaveText("cat");
 });
 
-test("a click on a part node selects it; the panel card shows its name, its place and the word selected", async ({
+test("a click on a part node selects it; the panel card shows its name, its kind, the line of its piece and its keys", async ({
   page,
 }) => {
   const tree = await opened(page);
@@ -49,10 +49,14 @@ test("a click on a part node selects it; the panel card shows its name, its plac
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   const thing = page.locator('[data-panel="selection"]');
   await expect(thing.locator("[data-card-title]")).toHaveText("rudder_port");
-  await expect(thing).toContainText("selected: rudder_port");
+  await expect(thing.locator("header")).toContainText("strut");
   await expect(thing).toContainText("port copy of the piece 'aft' (aft.yaml)");
-  await expect(thing.locator(".thing-place")).toHaveText(/^aft\.yaml:\d+$/);
-  await expect(thing).toContainText("from.incidence_deg");
+  await expect(
+    thing.getByRole("button", { name: /^aft\.yaml:\d+$/ }),
+  ).toBeVisible();
+  await expect(thing.locator('[data-key="from.incidence_deg"]')).toContainText(
+    "incidence_deg",
+  );
   await expect(
     thing.locator(".key-origin", { hasText: "default" }),
   ).toHaveCount(1);

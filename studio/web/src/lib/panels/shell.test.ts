@@ -3,7 +3,13 @@ import type { CraftMessage } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { placeOf } from "#lib/text/places.ts";
-import { headerLines, linkWords, placeWords, subjectOf } from "./shell.ts";
+import {
+  headerLines,
+  kindOf,
+  linkWords,
+  placeWords,
+  subjectOf,
+} from "./shell.ts";
 import { findNode } from "./tree.ts";
 
 /** The last craft message of the recorded session of the guide catamaran. */
@@ -30,19 +36,19 @@ test("nothing selected: no subject and no place", () => {
   expect(placeWords(null, ["front_foil"])).toBe(null);
 });
 
-test("a thing: its name on the screen and its kind; a reference has no prefix", () => {
+test("a thing: its name on the screen and the kind of its row; a reference has no prefix", () => {
   const selected = { ...NOTHING, things: ["front_foil"] };
   expect(subjectOf(craft, selected, null)).toEqual({
     thing: "front_foil",
     title: "front_foil",
-    kind: craft.things.front_foil.kind,
+    kind: "foil",
   });
   expect(placeWords(craft, ["front_foil"])).toBe("cat.yaml:26");
   const reference = { ...NOTHING, things: ["references.planform"] };
   expect(subjectOf(craft, reference, null)).toEqual({
     thing: "references.planform",
     title: "planform",
-    kind: craft.things["references.planform"].kind,
+    kind: "reference",
   });
 });
 
@@ -63,7 +69,53 @@ test("a flap: the subject is its foil (the crumb has the flap)", () => {
     things: ["front_foil"],
     inside: "flaps.front_flap_port",
   };
-  expect(subjectOf(craft, selected, row)?.title).toBe("front_foil");
+  expect(subjectOf(craft, selected, row)).toEqual({
+    thing: "front_foil",
+    title: "front_foil",
+    kind: "flap",
+  });
+});
+
+test("the kind of a thing is the kind of its row (the icon of the server), not Thing.kind", () => {
+  const tree = craft.tree;
+  expect(craft.things.rudder_port.kind).toBe("part");
+  expect(kindOf(tree, craft, "rudder_port", null)).toBe("strut");
+  expect(kindOf(tree, craft, "front_foil", null)).toBe("foil");
+  expect(kindOf(tree, craft, "front_foil", "flaps.front_flap_stbd")).toBe(
+    "flap",
+  );
+  expect(kindOf(tree, craft, "frames.rake_port", null)).toBe("joint");
+  expect(kindOf(tree, craft, "yaw_port", null)).toBe("servo");
+  // a place inside that no row has: the row of the thing
+  expect(kindOf(tree, craft, "front_foil", "flaps.no_such_flap")).toBe("foil");
+  // a CAD group row holds its reference: the reference row comes first
+  const cad = {
+    ...findNode(tree, "references/planform")!,
+    id: "references/planform/wing",
+    icon: "cadgroup",
+    children: [],
+  };
+  const withCad = tree.map((section) =>
+    section.id !== "s/sources"
+      ? section
+      : {
+          ...section,
+          children: section.children.map((group) =>
+            group.id !== "references"
+              ? group
+              : {
+                  ...group,
+                  children: group.children.map((file) => ({
+                    ...file,
+                    children: [cad],
+                  })),
+                },
+          ),
+        },
+  );
+  expect(kindOf(withCad, craft, "references.planform", null)).toBe("reference");
+  // a thing with no row: the kind of the thing
+  expect(kindOf([], craft, "rudder_port", null)).toBe("part");
 });
 
 test("a group and a value: the label and the kind of the row; no thing, no place", () => {

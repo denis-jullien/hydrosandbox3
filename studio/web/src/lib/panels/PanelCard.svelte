@@ -1,34 +1,53 @@
 <script lang="ts">
   // The panel card, beside the tree (design 8 of the page redesign). It is in the page only
-  // when the selection is not empty; its close button clears the selection. For a thing it
-  // shows its name and the word `selected`, the note of a copy of a mirrored piece, its place
-  // `file:line`, its facts (a part, a frame, a reference) and its keys with their values (a
-  // default has the word `default`). For a group or a gate it shows its title only: a later
-  // task fills it. The actions of the thing (Show text, Isolate, Fit) are in the ribbon.
+  // when the selection is not empty; its close button clears the selection. Its title is the
+  // name of what is selected and its kind word the kind of the row. Its content:
+  // - a thing: PanelThing.svelte (its keys in groups, its facts, its checks), and at the foot
+  //   the jobs of the thing with their state;
+  // - a group: PanelTable.svelte (the table of the group);
+  // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
+  // The card is read-only. The actions of a thing (Show text, Isolate, Fit) are in the ribbon.
   import Card from "#lib/blocks/Card.svelte";
-  import type { Place, SceneMessage, Thing } from "#lib/link/protocol.ts";
+  import type {
+    CraftMessage,
+    JobMessage,
+    SceneMessage,
+    TreeNode,
+  } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
-  import { placeOf } from "#lib/text/places.ts";
-  import {
-    displayName,
-    frameFacts,
-    keyRows,
-    partFacts,
-    referenceFacts,
-    type Fact,
-  } from "./thing.ts";
+  import type { Layers } from "#lib/state/layers.svelte.ts";
+  import CheckRows from "./CheckRows.svelte";
+  import type { PanelState } from "./panel_state.svelte.ts";
+  import PanelTable from "./PanelTable.svelte";
+  import PanelThing from "./PanelThing.svelte";
+  import { kindOf } from "./shell.ts";
+  import { displayName, rowsOfGate } from "./thing.ts";
+  import { firstNode } from "./tree.ts";
 
   type Props = {
     /** The name of the selected thing, group or gate. */
     title: string;
-    /** The kind of the thing, or the kind of the row (`group`, `gate`). */
+    /** The kind of the row of the selection (`strut`, `flap`, `group`, `gate`). */
     kind: string | null;
-    /** The key of the selected thing in `things`; null for a group or a gate. */
+    /** The key of the selected thing in `craft.things`; null for a group or a gate. */
     name: string | null;
-    things: Readonly<Record<string, Thing>>;
-    places: readonly Place[];
+    /** The place inside the thing or the group, or null. */
+    inside: string | null;
+    group: string | null;
+    gate: string | null;
+    /** The count of the picks of the selection. */
+    picks: number;
+    craft: CraftMessage;
+    tree: readonly TreeNode[];
     scene: SceneMessage | null;
     references: ReadonlyMap<string, ReferenceData>;
+    layers: Layers;
+    jobs: readonly JobMessage[];
+    groupState: PanelState;
+    /** Select the row `id` of the tree (a link of the card). */
+    onrow: (id: string) => void;
+    /** Open the text at the line of the selected thing. */
+    ontext: () => void;
     /** The close button: clear the selection. */
     onclose: () => void;
     small?: boolean;
@@ -38,80 +57,88 @@
     title,
     kind,
     name,
-    things,
-    places,
+    inside,
+    group,
+    gate,
+    picks,
+    craft,
+    tree,
     scene,
     references,
+    layers,
+    jobs,
+    groupState,
+    onrow,
+    ontext,
     onclose,
     small = $bindable(false),
     width = $bindable(340),
   }: Props = $props();
 
-  const thing = $derived(name === null ? null : (things[name] ?? null));
-  const place = $derived(name === null ? null : placeOf(name, things, places));
-  const facts = $derived(name === null ? [] : factsOf(name));
-  const keys = $derived(thing === null ? [] : keyRows(thing.keys));
+  const thing = $derived(name === null ? null : (craft.things[name] ?? null));
+  /** The kind of the row of the thing itself (a flap gives its foil): the key of the small
+   *  groups. */
+  const ownKind = $derived(
+    name === null ? "" : kindOf(tree, craft, name, null),
+  );
+  const thingJobs = $derived(
+    name === null ? [] : jobs.filter((job) => job.things.includes(name)),
+  );
 
-  function factsOf(key: string): Fact[] | string {
-    const shown = displayName(key);
-    if (key.startsWith("frames.")) {
-      const frame = scene?.frames.find((f) => f.name === shown);
-      return frame ? frameFacts(frame) : "the scene has no such frame";
-    }
-    if (key.startsWith("references.")) {
-      const data = references.get(shown);
-      return data ? referenceFacts(data.message) : "◷ waiting for its file";
-    }
-    const part = scene?.parts.find((p) => p.name === key);
-    return part ? partFacts(part) : [];
+  /** Select the row of the thing `thing` in the tree. */
+  function pickThing(thing: string) {
+    const id = firstNode(
+      tree,
+      (n) => n.thing === thing && n.inside === null,
+    )?.id;
+    if (id !== undefined) onrow(id);
   }
 </script>
+
+{#snippet jobsFoot()}
+  <ul class="panel-jobs" aria-label="jobs of this thing">
+    {#each thingJobs as job (job.id)}
+      <li class="panel-job" data-job={job.id}>
+        <span class="panel-job-name" title={job.name}>{job.name}</span>
+        <span class="panel-job-state">{job.state}</span>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 
 <div class="panel-card" data-panel="selection">
   <Card
     {title}
     {kind}
     {onclose}
+    foot={thingJobs.length > 0 ? jobsFoot : undefined}
     bind:small
     bind:width
     minWidth={240}
     maxWidth={600}
   >
-    {#if thing !== null}
-      <p class="thing-selected">
-        <span class="thing-sign" aria-hidden="true">●</span>
-        selected: <strong>{title}</strong>, {thing.kind}
-      </p>
-      {#if thing.note}<p class="thing-note">{thing.note}</p>{/if}
-      <p class="thing-place">
-        {place ? `${place.file}:${place.line}` : `${thing.file} (no line)`}
-      </p>
-
-      {#if typeof facts === "string"}
-        <p class="thing-wait">{facts}</p>
-      {:else if facts.length > 0}
-        <dl class="thing-facts">
-          {#each facts as fact, k (k)}
-            <dt>{fact.name}</dt>
-            <dd title={fact.full}>{fact.text}</dd>
-          {/each}
-        </dl>
-      {/if}
-
-      {#if keys.length > 0}
-        <table class="thing-keys">
-          <caption>keys</caption>
-          <tbody>
-            {#each keys as row (row.key)}
-              <tr>
-                <th scope="row">{row.key}</th>
-                <td>{row.text}</td>
-                <td class="key-origin">{row.mark ?? ""}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
+    {#if name !== null && thing !== null}
+      <PanelThing
+        {name}
+        {thing}
+        kind={ownKind}
+        {inside}
+        {picks}
+        {craft}
+        {scene}
+        {references}
+        {layers}
+        {groupState}
+        {ontext}
+      />
+    {:else if gate !== null}
+      <CheckRows
+        rows={rowsOfGate(craft, gate)}
+        label={(check) => displayName(check.thing ?? "")}
+        onpick={(check) => check.thing !== null && pickThing(check.thing)}
+      />
+    {:else if group !== null}
+      <PanelTable {group} {inside} {tree} {craft} {scene} {onrow} />
     {/if}
   </Card>
 </div>
@@ -124,57 +151,26 @@
     flex-direction: column;
     min-height: 0;
   }
-  p {
-    margin: 4px 0;
-    overflow-wrap: anywhere; /* a long name wraps; it does not go out of the card */
-  }
-  .thing-sign {
-    color: var(--accent);
-  }
-  .thing-note,
-  .thing-place,
-  .thing-wait {
-    color: var(--panel-muted);
-  }
-  .thing-facts {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 2px 10px;
-    margin: 8px 0;
-  }
-  dt {
-    color: var(--panel-muted);
-  }
-  dd {
+  .panel-jobs {
     margin: 0;
-    overflow-wrap: anywhere;
-    font-variant-numeric: tabular-nums;
+    padding: 0;
+    list-style: none;
   }
-  .thing-keys {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 8px 0 0;
+  .panel-job {
+    display: flex;
+    gap: 8px;
+    min-height: 24px;
+    align-items: center;
   }
-  caption {
-    text-align: start;
-    font-weight: 600;
-    padding-bottom: 2px;
-  }
-  .thing-keys th,
-  .thing-keys td {
-    overflow-wrap: anywhere; /* a long value wraps; it is not cut */
-    padding: 2px 6px 2px 0;
-    text-align: start;
-    vertical-align: top;
-    border-top: 1px solid var(--hover-background);
-  }
-  .thing-keys th {
-    font-weight: 400;
-    color: var(--panel-muted);
-  }
-  .thing-keys td.key-origin {
-    overflow-wrap: normal;
+  .panel-job-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .panel-job-state {
+    flex: none;
     color: var(--panel-muted);
   }
 </style>

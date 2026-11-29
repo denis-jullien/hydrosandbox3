@@ -10,7 +10,7 @@ import {
 } from "#lib/link/session.svelte.ts";
 import { placeOf } from "#lib/text/places.ts";
 import { displayName } from "./thing.ts";
-import type { Selected } from "./tree.ts";
+import { firstNode, type Selected } from "./tree.ts";
 
 /** What is selected, in words. `thing`: the key of the selected thing in `craft.things`, or
  *  null for a group or a gate. */
@@ -29,10 +29,30 @@ function firstThing(
 }
 
 /**
+ * The kind of the thing `thing` on the screen: the kind of its row in `tree` (the icon that
+ * the server gives: `strut`, `foil`, `joint`, `servo`, ...), not `Thing.kind` (`part` for each
+ * part). With a place `inside`, the row of that place (a flap row: `flap`). The row is the
+ * first, depth first: the row of a reference comes before the rows of its CAD groups. A thing
+ * with no row has the kind of the thing.
+ */
+export function kindOf(
+  tree: readonly TreeNode[],
+  craft: CraftMessage,
+  thing: string,
+  inside: string | null,
+): string {
+  const rowOf = (place: string | null) =>
+    firstNode(tree, (n) => n.thing === thing && n.inside === place);
+  const row = (inside === null ? null : rowOf(inside)) ?? rowOf(null);
+  return row?.icon ?? craft.things[thing]?.kind ?? "";
+}
+
+/**
  * The subject of the selection: the first selected thing that the craft has (its name on the
- * screen and its kind), else the row of the group or of the gate (its label and the kind of
- * the row; with no row, the key and no kind). A flap gives its foil: the place inside a thing
- * does not change the subject. Null when nothing is selected or there is no craft.
+ * screen and the kind of its row, `kindOf`; a flap gives `flap`), else the row of the group or
+ * of the gate (its label and the kind of the row; with no row, the key and no kind). A flap
+ * gives its foil as the thing and the title. Null when nothing is selected or there is no
+ * craft.
  */
 export function subjectOf(
   craft: CraftMessage | null,
@@ -45,7 +65,12 @@ export function subjectOf(
     return {
       thing,
       title: displayName(thing),
-      kind: craft.things[thing].kind,
+      kind: kindOf(
+        craft.tree,
+        craft,
+        thing,
+        thing === selection.things[0] ? selection.inside : null,
+      ),
     };
   const key = selection.gate ?? selection.group;
   if (key === null) return null;

@@ -1,0 +1,157 @@
+<script lang="ts">
+  // The key rows of a group of the panel card (design 8 of the page redesign): at the left the
+  // key as the file writes it, at the right its text, the result of a formula as `= <result>`
+  // and the chip of its origin. No unit column: the unit is in the name of the key. A long
+  // text (a formula) goes to a line of its own below the key, and wraps there; a long key
+  // takes the ellipsis, and its hover text is the whole key. A marked row (the value
+  // of the selection) has the ground of the selection and comes into view. With `onpick`, a
+  // row is a button.
+  import { tick } from "svelte";
+  import Chip from "#lib/blocks/Chip.svelte";
+  import type { KeyRow } from "./thing.ts";
+
+  type Props = {
+    rows: readonly KeyRow[];
+    /** The key on the screen (`servo` for `flaps.port_half.servo`); null: the key. */
+    label?: ((key: string) => string) | null;
+    /** The key of the marked row, or null. */
+    marked?: string | null;
+    /** A click on a row; null: the rows are not buttons. */
+    onpick?: ((key: string) => void) | null;
+  };
+  let { rows, label = null, marked = null, onpick = null }: Props = $props();
+
+  let list: HTMLElement;
+
+  $effect(() => {
+    if (marked === null) return;
+    void tick().then(() =>
+      list
+        ?.querySelector("[data-marked]")
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  });
+
+  const valueTitle = (row: KeyRow) =>
+    row.result === null ? row.text : `${row.text} = ${row.result}`;
+</script>
+
+{#snippet cells(row: KeyRow)}
+  {@const shown = label === null ? row.key : label(row.key)}
+  <span class="key-main">
+    <span class="key-name" title={row.key}>{shown}</span>
+    <span class="key-value" title={valueTitle(row)}>
+      <span class="key-text">
+        {row.text}
+      </span>{#if row.result !== null}{" "}<span class="key-result">
+          = {row.result}
+        </span>{/if}
+    </span>
+  </span>
+  <span class="key-origin">
+    {#if row.origin !== null}<Chip text={row.origin} />{/if}
+  </span>
+{/snippet}
+
+<ul class="key-rows" bind:this={list}>
+  {#each rows as row (row.key)}
+    <li
+      class="key-row"
+      class:key-marked={row.key === marked}
+      data-key={row.key}
+      data-marked={row.key === marked ? "" : undefined}
+      aria-current={row.key === marked ? "true" : undefined}
+    >
+      {#if onpick !== null}
+        <button type="button" class="key-cells" onclick={() => onpick(row.key)}>
+          {@render cells(row)}
+        </button>
+      {:else}
+        <div class="key-cells">{@render cells(row)}</div>
+      {/if}
+    </li>
+  {/each}
+</ul>
+
+<style>
+  /* one grid for all rows (each row is a subgrid): the chips of the rows have one column, so
+     the texts end at one line */
+  .key-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .key-row,
+  .key-cells {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+  .key-row + .key-row {
+    border-top: 1px solid var(--hover-background);
+  }
+  .key-cells {
+    align-items: center;
+    min-height: var(--row-height);
+    padding: 0 2px;
+    text-align: start;
+  }
+  button.key-cells {
+    border-radius: var(--control-radius);
+    cursor: pointer;
+  }
+  button.key-cells:hover {
+    background: var(--hover-background);
+  }
+  button.key-cells:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  /* the marked row: the chosen ground and a bar at its left (a shape, not a colour only) */
+  .key-marked {
+    background: var(--chosen-background);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  /* the key at the left, the text at the right; a text with no room beside the key goes to
+     the next line (the flex line wraps) and takes the whole width */
+  .key-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 12px;
+    min-width: 0;
+    padding: 4px 0;
+  }
+  .key-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-numbers);
+    color: var(--panel-muted);
+  }
+  .key-marked .key-name {
+    color: var(--panel-text);
+  }
+  .key-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: end;
+    font-family: var(--font-numbers);
+  }
+  .key-result {
+    color: var(--panel-muted);
+    white-space: nowrap;
+  }
+  .key-origin {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+</style>

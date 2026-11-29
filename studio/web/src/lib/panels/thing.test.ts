@@ -1,13 +1,28 @@
 import { expect, test } from "vitest";
 import type { CraftMessage, SceneMessage } from "#lib/link/protocol.ts";
+import { recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
-import { displayName, formatNumber, frameFacts, keyRows } from "./thing.ts";
+import {
+  checksOf,
+  displayName,
+  formatNumber,
+  frameFacts,
+  groupsOf,
+  keyRows,
+  madeFrom,
+  markOf,
+  rowsOfGate,
+  shortKey,
+  tableOfGroup,
+} from "./thing.ts";
 
 const record = recorded();
 const craft = record.filter((r) => r.message.type === "craft").at(-1)!
   .message as CraftMessage;
 const scene = record.find((r) => r.message.type === "scene")!
   .message as SceneMessage;
+/** The MiniPOC after its measures: a craft message with no scene. */
+const minipoc = recordedCraft("minipoc").craft;
 
 test("a number on the screen: 6 significant digits at most, no digit made up, the unit", () => {
   expect(formatNumber(0.38154099999999996, "m")).toBe("0.381541 m");
@@ -42,23 +57,231 @@ test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in
   ]);
 });
 
-test("the keys of a thing: the defaults are marked with the word default, a formula shows its result", () => {
-  const rows = keyRows(craft.things.rudder_port.keys);
-  expect(rows.at(-1)).toEqual({
-    key: "from.incidence_deg",
-    text: "0.0",
-    mark: "default",
-  });
-  expect(rows[0]).toEqual({ key: "kind", text: "strut", mark: null });
-  expect(
-    keyRows([
-      { key: "y", text: "beam_m / 2", origin: "formula", result: 0.47 },
-    ]),
-  ).toEqual([{ key: "y", text: "beam_m / 2 = 0.47", mark: "formula" }]);
-});
-
 test("the name of a thing on the screen", () => {
   expect(displayName("frames.rake_port")).toBe("rake_port");
   expect(displayName("references.planform")).toBe("planform");
   expect(displayName("rudder_port")).toBe("rudder_port");
+});
+
+test("the keys of a thing as rows: the origin is the word of the chip, a formula has its result", () => {
+  const rows = keyRows(craft.things.rudder_port.keys);
+  expect(rows[0]).toEqual({
+    key: "kind",
+    text: "strut",
+    origin: "typed",
+    result: null,
+  });
+  expect(rows.at(-1)).toEqual({
+    key: "from.incidence_deg",
+    text: "0.0",
+    origin: "default",
+    result: null,
+  });
+  // the origin `source` of the server is the chip `file`; a typed number has no result
+  expect(
+    keyRows([
+      { key: "y", text: "beam_m / 2", origin: "formula", result: 0.47 },
+      { key: "x", text: "1.5", origin: "source", result: 1.5 },
+      { key: "z", text: null, origin: "computed", result: null },
+    ]),
+  ).toEqual([
+    { key: "y", text: "beam_m / 2", origin: "formula", result: "0.47" },
+    { key: "x", text: "1.5", origin: "file", result: null },
+    { key: "z", text: "", origin: "computed", result: null },
+  ]);
+});
+
+test("the groups of the front foil of the catamaran: Keys, then one group for each flap, in the order of the keys", () => {
+  const groups = groupsOf(craft.things.front_foil);
+  expect(groups.map((g) => [g.id, g.title])).toEqual([
+    ["keys", "Keys"],
+    ["flaps.front_flap_port", "front_flap_port"],
+    ["flaps.front_flap_stbd", "front_flap_stbd"],
+  ]);
+  // the default `frame` comes after the flaps in the keys; it is in Keys
+  expect(groups[0].rows.map((r) => r.key)).toEqual([
+    "kind",
+    "symmetric",
+    "stations",
+    "frame",
+  ]);
+  expect(groups[0].rows.at(-1)).toEqual({
+    key: "frame",
+    text: "body",
+    origin: "default",
+    result: null,
+  });
+  expect(groups[1].rows.map((r) => r.key)).toEqual([
+    "flaps.front_flap_port.servo",
+    "flaps.front_flap_port.hinge_x_over_c",
+    "flaps.front_flap_port.eta.0",
+    "flaps.front_flap_port.eta.1",
+  ]);
+  // in its group, a key is written as the file writes it there
+  expect(shortKey(groups[1], groups[1].rows[0].key)).toBe("servo");
+  expect(shortKey(groups[1], "flaps.front_flap_port.eta.0")).toBe("eta.0");
+  expect(shortKey(groups[0], "symmetric")).toBe("symmetric");
+});
+
+test("a formula row of the MiniPOC front foil has its result; `from` is a group of its own", () => {
+  const groups = groupsOf(minipoc.things.front_foil);
+  expect(groups.map((g) => g.id)).toEqual([
+    "keys",
+    "from",
+    "flaps.port_half",
+    "flaps.stbd_half",
+  ]);
+  const eta = groups[2].rows.find((r) => r.key === "flaps.port_half.eta.0")!;
+  expect(eta).toEqual({
+    key: "flaps.port_half.eta.0",
+    text: "1 - flap_eta",
+    origin: "formula",
+    result: "0.0216165",
+  });
+  expect(groups[1].rows.map((r) => r.key)).toEqual([
+    "from.source",
+    "from.incidence_deg",
+  ]);
+});
+
+test("the groups of a frame: Keys (a list index is not a step) and joint", () => {
+  const groups = groupsOf(minipoc.things["frames.aft_rake_port"]);
+  expect(groups.map((g) => [g.id, g.title])).toEqual([
+    ["keys", "Keys"],
+    ["joint", "joint"],
+  ]);
+  expect(groups[0].rows.map((r) => r.key)).toEqual([
+    "parent",
+    "at_m.0",
+    "at_m.1",
+    "at_m.2",
+  ]);
+  expect(groups[1].rows.map((r) => r.key)).toEqual([
+    "joint.axis.0",
+    "joint.axis.1",
+    "joint.axis.2",
+    "joint.servo",
+    "joint.mirror_command",
+  ]);
+  expect(shortKey(groups[1], "joint.axis.0")).toBe("axis.0");
+});
+
+test("the checks of a part: its gate rows and its source_position row", () => {
+  const rows = checksOf(minipoc, "front_foil");
+  expect(rows.map((r) => r.name)).toEqual([
+    "loft_volume_positive",
+    "loft_min_thickness",
+    "chordwise_min",
+    "ring_aspect",
+    "ring_min_width",
+    "junction_clearance",
+    "normals",
+    "step_ratio",
+    "source_position",
+  ]);
+  expect(rows.every((r) => r.thing === "front_foil")).toBe(true);
+  expect(checksOf(minipoc, "flap_port")).toEqual([]);
+});
+
+test("the rows of a gate: the rows of that gate name only, one for each part", () => {
+  const rows = rowsOfGate(minipoc, "ring_aspect");
+  expect(rows).toHaveLength(7);
+  expect(rows.every((r) => r.name === "ring_aspect")).toBe(true);
+  expect(rows.map((r) => r.thing)).toContain("front_foil");
+  expect(rowsOfGate(minipoc, "loft_volume_positive")).toHaveLength(9);
+  expect(rowsOfGate(minipoc, "no_such_gate")).toEqual([]);
+});
+
+test("the state of a check as a mark: good is checked, error a fault, waiting busy, missing not checked", () => {
+  expect(markOf("good")).toBe("checked");
+  expect(markOf("error")).toBe("fault");
+  expect(markOf("waiting")).toBe("busy");
+  expect(markOf("missing")).toBe("unchecked");
+});
+
+test("made from a source: the things of its piece (or of the top file) whose from.source is its name", () => {
+  expect(madeFrom(minipoc.things, "/front")).toEqual(["front_foil"]);
+  expect(madeFrom(minipoc.things, "front_strut/front")).toEqual([
+    "front_strut_port",
+    "front_strut_stbd",
+  ]);
+  expect(madeFrom(minipoc.things, "aft/aft")).toEqual([
+    "elevator_port",
+    "elevator_stbd",
+    "rudder_port",
+    "rudder_stbd",
+  ]);
+  expect(madeFrom(minipoc.things, "/no_such_source")).toEqual([]);
+});
+
+test("the table of Parts of the MiniPOC: one row for each foil, strut and pod, with its kind of row and its frame", () => {
+  const rows = tableOfGroup(minipoc.tree, minipoc, null, "parts");
+  expect(rows.map((r) => [r.name, r.kind])).toEqual([
+    ["front_foil", "foil"],
+    ["pod_port", "pod"],
+    ["pod_stbd", "pod"],
+    ["front_strut_stbd", "strut"],
+    ["front_strut_port", "strut"],
+    ["rudder_stbd", "strut"],
+    ["elevator_stbd", "foil"],
+    ["rudder_port", "strut"],
+    ["elevator_port", "foil"],
+  ]);
+  // with no scene: the key `frame` of a thing that is not a copy; a copy names the frame of
+  // its piece, so it has none here
+  const frames = Object.fromEntries(rows.map((r) => [r.name, r.frame]));
+  expect(frames.front_foil).toBe("body");
+  expect(frames.pod_port).toBe("body");
+  expect(frames.rudder_port).toBe(null);
+  // each row is the row of the tree: its id selects it, its mark is the mark of the server
+  expect(rows[0]).toEqual({
+    id: "parts/front_foil",
+    name: "front_foil",
+    kind: "foil",
+    frame: "body",
+    mark: "checked",
+  });
+});
+
+test("the table of a group with the scene: the frame of a part is the frame of the scene", () => {
+  const rows = tableOfGroup(craft.tree, craft, scene, "parts");
+  const frames = Object.fromEntries(rows.map((r) => [r.name, r.frame]));
+  expect(frames.rudder_port).toBe("rake_port");
+  expect(frames.front_strut_port).toBe("body");
+  // a flap row is a place inside its foil, not a thing of the group
+  expect(rows.filter((r) => r.name === "front_foil")).toHaveLength(1);
+  expect(rows.map((r) => r.kind)).not.toContain("flap");
+});
+
+test("the table of References: one row for each reference, not for its CAD groups", () => {
+  const withGroups = minipoc.tree.map((section) => ({
+    ...section,
+    children: section.children.map((group) =>
+      group.id !== "references"
+        ? group
+        : {
+            ...group,
+            children: group.children.map((file) => ({
+              ...file,
+              children: [
+                {
+                  ...file,
+                  id: `${file.id}/wing`,
+                  label: "wing",
+                  icon: "cadgroup",
+                  children: [],
+                },
+              ],
+            })),
+          },
+    ),
+  }));
+  const rows = tableOfGroup(withGroups, minipoc, null, "references");
+  expect(rows.map((r) => [r.name, r.kind])).toEqual([
+    ["lifting_surfaces", "reference"],
+    ["hull", "reference"],
+  ]);
+  expect(tableOfGroup(minipoc.tree, minipoc, null, "no_such_group")).toEqual(
+    [],
+  );
 });

@@ -1,21 +1,54 @@
-// The facts of the selected thing as words (design 9.2): its keys, the facts of a part, a
-// frame or a reference (its place in the text is text/places.ts). The numbers are those of the
-// messages (P13): the screen shows at most 6 significant digits, with the unit; the full value
-// is in the title.
+// The content of the panel card as data (design 8 of the page redesign): the keys of a thing
+// in groups, its facts (a part, a frame or a reference; its place in the text is
+// text/places.ts), its checks, the table of a group, the rows of a gate and the things made
+// from a source. The server gives the keys, the rows of the tree and the checks; the page has
+// no copy of their tables. The numbers are those of the messages (P13): the screen shows at
+// most 6 significant digits, with the unit; the full value is in the title.
 // Body axes: +x forward, +y starboard, +z down, metres.
 import type {
+  Check,
+  CraftMessage,
+  Mark,
   ReferenceMessage,
   SceneFrame,
+  SceneMessage,
   ScenePart,
+  State,
+  Thing,
   ThingKey,
+  TreeNode,
 } from "#lib/link/protocol.ts";
+import { firstNode } from "./tree.ts";
 
 /** A fact: its name, its text on the screen, and its full value (the title on hover). */
 export type Fact = { name: string; text: string; full: string };
 
-/** A key of a thing as a row: `mark` says a value that is not typed (`default`, `formula`,
- *  `source`), or null. */
-export type KeyRow = { key: string; text: string; mark: string | null };
+/** A key of a thing as a row: the key as the server gives it (`flaps.port_half.servo`), its
+ *  text in the file, the word of the chip of its origin (`typed`, `formula`, `file`,
+ *  `default`, `computed`), and the result of a formula as text (null for another origin). */
+export type KeyRow = {
+  key: string;
+  text: string;
+  origin: string | null;
+  result: string | null;
+};
+
+/** A group of the keys of a thing: its id (the first steps of its keys, `from`,
+ *  `flaps.port_half`; `keys` for the keys with one step), its title and its rows. */
+export type Group = { id: string; title: string; rows: KeyRow[] };
+
+/** A row of the table of a group: the id of the row of the tree (a click selects through it),
+ *  the name of the thing, the kind of the row, the frame of the thing and the mark. */
+export type TableRow = {
+  id: string;
+  name: string;
+  kind: string;
+  frame: string | null;
+  mark: Mark | null;
+};
+
+/** The id of the group of the keys with one step. */
+export const KEYS_GROUP = "keys";
 
 /** The significant digits on the screen. */
 const DIGITS = 6;
@@ -87,8 +120,8 @@ export function partFacts(part: ScenePart): Fact[] {
   return facts;
 }
 
-/** The facts of a reference: its file, its notes, its groups with their triangles, or the
- *  message of its error. */
+/** The facts of a reference: its file and its notes, or the message of its error. Its groups
+ *  are a group of the card of their own (each with a switch). */
 export function referenceFacts(message: ReferenceMessage): Fact[] {
   const plain = (name: string, text: string): Fact => ({
     name,
@@ -101,27 +134,172 @@ export function referenceFacts(message: ReferenceMessage): Fact[] {
     return facts;
   }
   for (const note of message.notes) facts.push(plain("note", note));
-  for (const group of message.groups) {
-    const layer =
-      group.layer.length > 0 ? `, layer ${group.layer.join(" / ")}` : "";
-    facts.push(
-      plain("group", `${group.name}: ${group.count} triangles${layer}`),
-    );
-  }
   return facts;
 }
 
-/** The keys of a thing as rows: a default is marked `default`; a formula shows its result. */
+/** The word of the chip of an origin of the server: `source` (a value read from a file) is
+ *  `file`; the other words stay. */
+function originWord(origin: string): string | null {
+  if (origin === "") return null;
+  return origin === "source" ? "file" : origin;
+}
+
+/** The keys of a thing as rows: the origin as the word of its chip; a formula has its
+ *  result. */
 export function keyRows(keys: readonly ThingKey[]): KeyRow[] {
-  return keys.map((k) => {
-    const text = k.text ?? "";
-    if (k.origin === "formula" && k.result !== null) {
-      return {
-        key: k.key,
-        text: `${text} = ${formatNumber(k.result)}`,
-        mark: "formula",
-      };
+  return keys.map((k) => ({
+    key: k.key,
+    text: k.text ?? "",
+    origin: originWord(k.origin),
+    result:
+      k.origin === "formula" && k.result !== null
+        ? formatNumber(k.result)
+        : null,
+  }));
+}
+
+/** The named steps of a key: a step of digits is an index of a list (`at_m.0` is one value of
+ *  the key `at_m`), not a step of a map. */
+function namedSteps(key: string): string[] {
+  return key.split(".").filter((step) => !/^\d+$/.test(step));
+}
+
+/**
+ * The keys of a thing in groups, in the order of the keys of the server (a group is where its
+ * first key is). A key with one named step goes to `Keys`. A key with two goes to the group of
+ * its first step (`from.source` to `from`, `joint.axis.0` to `joint`). A key with three or
+ * more is in a map of named maps: it goes to the group of its first two steps, with the second
+ * as its title (`flaps.port_half.servo` to `flaps.port_half`, title `port_half`: one group for
+ * each flap; its id is the place inside that the flap row of the tree gives).
+ */
+export function groupsOf(thing: Thing): Group[] {
+  const groups = new Map<string, Group>();
+  for (const row of keyRows(thing.keys)) {
+    const steps = namedSteps(row.key);
+    const [id, title] =
+      steps.length <= 1
+        ? [KEYS_GROUP, "Keys"]
+        : steps.length === 2
+          ? [steps[0], steps[0]]
+          : [`${steps[0]}.${steps[1]}`, steps[1]];
+    let group = groups.get(id);
+    if (group === undefined) {
+      group = { id, title, rows: [] };
+      groups.set(id, group);
     }
-    return { key: k.key, text, mark: k.origin === "typed" ? null : k.origin };
-  });
+    group.rows.push(row);
+  }
+  return [...groups.values()];
+}
+
+/** The key `key` as the file writes it in the group `group`: without the steps of the group
+ *  (`servo` in the group `flaps.port_half`). */
+export function shortKey(group: Group, key: string): string {
+  if (group.id === KEYS_GROUP) return key;
+  const head = `${group.id}.`;
+  return key.startsWith(head) ? key.slice(head.length) : key;
+}
+
+/** The mark of the state of a check (design 7.2): a good check is checked, an error is a
+ *  fault, a check that waits is busy, a missing check is not checked. */
+const MARK_OF: Record<State, Mark> = {
+  good: "checked",
+  error: "fault",
+  waiting: "busy",
+  missing: "unchecked",
+};
+
+export function markOf(state: State): Mark {
+  return MARK_OF[state];
+}
+
+/** The rows of `checks` of the thing `thing`: its gate rows and its measures, in their
+ *  order. */
+export function checksOf(craft: CraftMessage, thing: string): Check[] {
+  return craft.checks.filter((check) => check.thing === thing);
+}
+
+/** The rows of `checks` of the gate `gate`: one for each part, in their order. */
+export function rowsOfGate(craft: CraftMessage, gate: string): Check[] {
+  return craft.checks.filter((check) => check.name === gate);
+}
+
+/** The text of the key `key` of `thing`, or null. */
+function keyText(thing: Thing, key: string): string | null {
+  return thing.keys.find((k) => k.key === key)?.text ?? null;
+}
+
+/**
+ * The things made from the source of a source row. `source` is the place inside that the row
+ * gives, `<piece>/<name>` (`''` for the top file: `/front`). The things are those of that
+ * piece (or of the top file) whose key `from.source` has the text `<name>`, in the order of
+ * `things`.
+ */
+export function madeFrom(
+  things: Readonly<Record<string, Thing>>,
+  source: string,
+): string[] {
+  const cut = source.indexOf("/");
+  if (cut < 0) return [];
+  const piece = source.slice(0, cut) === "" ? null : source.slice(0, cut);
+  const name = source.slice(cut + 1);
+  return Object.entries(things)
+    .filter(
+      ([, thing]) =>
+        thing.piece === piece && keyText(thing, "from.source") === name,
+    )
+    .map(([key]) => key);
+}
+
+/** The frame of the thing `key`: the frame of the scene (a part, a propeller), else the key
+ *  `frame` of a thing that is not a copy. The key of a copy names the frame of its piece
+ *  (`rake`), not the frame of the copy (`rake_port`): with no scene it has none. */
+function frameOf(
+  craft: CraftMessage,
+  scene: SceneMessage | null,
+  key: string,
+): string | null {
+  const drawn =
+    scene?.parts.find((p) => p.name === key)?.frame ??
+    scene?.propellers.find((p) => p.name === key)?.frame;
+  if (drawn !== undefined) return drawn;
+  const thing = craft.things[key];
+  if (thing === undefined || thing.copy !== null) return null;
+  return keyText(thing, "frame");
+}
+
+/**
+ * The table of the group `group` (a key of the tree): each thing of its rows, at any depth,
+ * one time, in the order of the tree. A row with a place inside (a flap) and a second row of
+ * the same thing (a CAD group of a reference) are not things of their own. The kind is the
+ * kind of the row (its icon); the mark is the mark of the server.
+ */
+export function tableOfGroup(
+  tree: readonly TreeNode[],
+  craft: CraftMessage,
+  scene: SceneMessage | null,
+  group: string,
+): TableRow[] {
+  const top = firstNode(tree, (n) => n.group === group && n.inside === null);
+  if (top === null) return [];
+  const seen = new Set<string>();
+  const rows: TableRow[] = [];
+  const walk = (nodes: readonly TreeNode[]) => {
+    for (const node of nodes) {
+      const thing = node.thing;
+      if (thing !== null && node.inside === null && !seen.has(thing)) {
+        seen.add(thing);
+        rows.push({
+          id: node.id,
+          name: node.label,
+          kind: node.icon,
+          frame: frameOf(craft, scene, thing),
+          mark: node.mark,
+        });
+      }
+      walk(node.children);
+    }
+  };
+  walk(top.children);
+  return rows;
 }

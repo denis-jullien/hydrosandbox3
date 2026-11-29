@@ -39,7 +39,7 @@ async function idle(page: Page) {
   expect(await framesOf(page)).toBe(before);
 }
 
-test("a click on a part selects it; its panel says its name and selected; a click on empty space clears", async ({
+test("a click on a part selects it; its panel card has its name and its kind; a click on empty space clears", async ({
   page,
 }) => {
   await opened(page);
@@ -53,7 +53,7 @@ test("a click on a part selects it; its panel says its name and selected; a clic
   });
   const thing = page.locator('[data-panel="selection"]');
   await expect(thing.locator("[data-card-title]")).toHaveText("front_foil");
-  await expect(thing).toContainText("selected: front_foil");
+  await expect(thing.locator("header")).toContainText("foil");
   await settles(page, before); // the outline: frames, then none
 
   // empty space: a corner of the free area, away from the craft

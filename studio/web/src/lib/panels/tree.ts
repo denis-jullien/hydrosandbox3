@@ -286,7 +286,7 @@ function holds(node: TreeNode, selection: Selected): boolean {
 }
 
 /** The first node, depth first, for which `test` is true, or null. */
-function firstNode(
+export function firstNode(
   nodes: readonly TreeNode[],
   test: (node: TreeNode) => boolean,
 ): TreeNode | null {

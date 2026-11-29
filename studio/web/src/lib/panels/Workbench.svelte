@@ -25,6 +25,7 @@
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
   import PanelCard from "./PanelCard.svelte";
+  import { PanelState } from "./panel_state.svelte.ts";
   import Ribbon from "./Ribbon.svelte";
   import { headerLines, linkWords, placeWords, subjectOf } from "./shell.ts";
   import TextCard from "./TextCard.svelte";
@@ -87,6 +88,8 @@
   /** True while the layers card is open (the popover of the bar of the view). */
   let layersOpen = $state(false);
   let open = $state.raw<ReadonlySet<string>>(new Set());
+  /** Which groups of the panel card are small, by kind: it lives while the page is open. */
+  const groupState = new PanelState();
   /** The row of the last click: a thing can have more than one row (a foil and its flaps). */
   let clicked = $state<string | null>(null);
   let lastTree: TreeNode[] | null = null;
@@ -246,7 +249,8 @@
     if (fault !== null) focus.showFault(fault);
   }
 
-  /** A click on a step of the crumb: as a click on its row; the tree shows the row. */
+  /** A click on a step of the crumb or on a link of the panel card: as a click on its row;
+   *  the tree shows the row. */
   function pickCrumb(id: string) {
     pickRow(id);
     openAbove(id);
@@ -333,16 +337,25 @@
       <JobCard jobs={session.jobs} onstop={(job) => session.stop(job)} />
     </div>
 
-    {#if craft !== null && subject !== null}
+    {#if craft !== null && tree !== null && subject !== null}
       <div class="panel-place">
         <PanelCard
           title={subject.title}
           kind={subject.kind}
           {name}
-          things={craft.things}
-          places={craft.places}
+          inside={selection.inside}
+          group={selection.group}
+          gate={selection.gate}
+          picks={selection.picks}
+          {craft}
+          {tree}
           scene={session.scene}
           references={session.references}
+          {layers}
+          jobs={session.jobs}
+          {groupState}
+          onrow={pickCrumb}
+          ontext={() => focus.goToSelected()}
           onclose={() => selection.clear()}
           bind:width={() => panelDrawn, (w) => (panelWidth = w)}
         />

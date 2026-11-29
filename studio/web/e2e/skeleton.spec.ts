@@ -82,8 +82,8 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
   await expect(text).toHaveCount(0);
   await page.keyboard.press("F8");
   await expect(text.locator(".cm-selected-thing")).toContainText("front_foil");
-  await expect(thingOf(page).locator(".thing-place")).toHaveText(
-    /^cat\.yaml:\d+$/,
+  await expect(thingOf(page).locator("[data-card-title]")).toHaveText(
+    "front_foil",
   );
   await expect(page.locator('[data-area="foot"]')).toContainText(
     /front_foil.*cat\.yaml:\d+/,
