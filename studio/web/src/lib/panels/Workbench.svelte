@@ -52,6 +52,8 @@
   let open = $state.raw<ReadonlySet<string>>(new Set());
   let lastTree: TreeNode[] | null = null;
   let seen = false;
+  /** True when a craft of this page built: Parts opened then. */
+  let built = false;
 
   const craft = $derived(session.craft);
   const tree = $derived(
@@ -74,15 +76,16 @@
     `${Math.max(120, innerHeight - 3 * GAP - layersHeight - TITLE)}px`,
   );
 
-  // The open nodes: at the first tree, each step with an error and Parts when the craft
-  // builds; after that they stay by id, and a step with a new error opens.
+  // The open nodes: at the first tree, each step with an error; after that they stay by id,
+  // and a step with a new error opens. Parts opens at the first craft that builds.
   $effect(() => {
     const now = craft?.tree;
     if (!now) return;
     const builds = craft.vessel !== null;
     untrack(() => {
-      open = openNodes(seen ? open : null, lastTree, now, builds);
+      open = openNodes(seen ? open : null, lastTree, now, builds, built);
       seen = true;
+      built ||= builds;
       lastTree = now;
     });
   });

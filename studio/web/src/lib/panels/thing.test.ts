@@ -44,8 +44,8 @@ test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in
   expect(facts.map((f) => [f.name, f.text])).toEqual([
     ["parent", "yaw_port"],
     ["kind", "revolute"],
-    ["pivot x, y, z", "-0.766815 m, -0.381541 m, 0.119 m"],
-    ["axis x, y, z", "0, 1, 0"],
+    ["pivot x, y, z (m, body axes)", "-0.766815, -0.381541, 0.119"],
+    ["axis x, y, z (body axes)", "0, 1, 0"],
     ["limits", "-4° to 6°"],
     ["signal", "rake_port.angle"],
   ]);
@@ -57,7 +57,7 @@ test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in
   expect(body.map((f) => [f.name, f.text])).toEqual([
     ["parent", "none"],
     ["kind", "no joint"],
-    ["pivot x, y, z", "0 m, 0 m, 0 m"],
+    ["pivot x, y, z (m, body axes)", "0, 0, 0"],
   ]);
 });
 

@@ -17,14 +17,17 @@ export const KEY_MAP: Readonly<Record<string, ActionName>> = {
 
 type KeyLike = {
   key: string;
+  /** True for the repeated keydown of a held key. */
+  repeat?: boolean;
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
   shiftKey?: boolean;
 };
 
-/** The action of a key press, or null. */
+/** The action of a key press, or null. A held key runs its action one time. */
 export function actionOfKey(event: KeyLike): ActionName | null {
+  if (event.repeat) return null;
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
     return null;
   return KEY_MAP[event.key] ?? null;

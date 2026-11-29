@@ -8,7 +8,7 @@ import { Box3 } from "three/webgpu";
 import type { Session } from "#lib/link/session.svelte.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import { AxesMarker } from "./axes.ts";
-import { boxOfThings } from "./boxes.ts";
+import { boxOfThings, shownBox } from "./boxes.ts";
 import {
   fit,
   preset,
@@ -58,6 +58,8 @@ export class Drawing {
     this.controls = new Controls(stage, canvas, () => this.person());
     document.body.append(this.marker.element);
     this.marker.update(stage.view);
+    // the pivot marks have one size on the screen: scaled for the view of each frame
+    stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
     stage.watchView((view) => {
       this.marker.update(view);
       onview(view);
@@ -105,7 +107,7 @@ export class Drawing {
     this.first = firstView(this.first, { type: "person" }).state;
   }
 
-  /** Show `box` (or all that is drawn) in `free`, seen as in `from`. */
+  /** Show `box` (or all that is shown: boxes.ts) in `free`, seen as in `from`. */
   fitAll(
     from: ViewState = this.stage.view,
     free: Rect = this.free(),
@@ -113,7 +115,7 @@ export class Drawing {
   ): void {
     const s = this.stage;
     s.scene.updateMatrixWorld();
-    const shown = box ?? new Box3().setFromObject(s.root); // view axes: the root is turned
+    const shown = box ?? shownBox(this.craft); // view axes: the root is turned
     s.setView(fit(shown, from, s.size, free));
   }
 

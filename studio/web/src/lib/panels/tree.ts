@@ -71,27 +71,25 @@ export function withReferenceGroups(
 
 /**
  * The ids of the open nodes after a new tree. At the first tree of the page (`previous` is
- * null): each step with an error, and Parts when the craft builds (a person wants to see the
- * parts). After that: the nodes that were open stay open by id, and a step that has an error
- * now, and had none in `before`, opens.
+ * null): each step with an error. After that: the nodes that were open stay open by id, and a
+ * step that has an error now, and had none in `before`, opens. Parts opens at the first craft
+ * that builds (a person wants to see the parts): `builds` is true and `builtBefore` (a craft
+ * of this page built before) is false.
  */
 export function openNodes(
   previous: ReadonlySet<string> | null,
   before: TreeNode[] | null,
   tree: TreeNode[],
   builds: boolean,
+  builtBefore = false,
 ): Set<string> {
   const failed = (nodes: TreeNode[] | null) =>
     new Set((nodes ?? []).filter((n) => n.state === "error").map((n) => n.id));
-  const now = failed(tree);
-  if (previous === null) {
-    const open = new Set(now);
-    if (builds && tree.some((n) => n.id === "parts")) open.add("parts");
-    return open;
-  }
-  const was = failed(before);
-  const open = new Set(previous);
-  for (const id of now) if (!was.has(id)) open.add(id);
+  const was = previous === null ? new Set<string>() : failed(before);
+  const open = new Set(previous ?? []);
+  for (const id of failed(tree)) if (!was.has(id)) open.add(id);
+  if (builds && !builtBefore && tree.some((n) => n.id === "parts"))
+    open.add("parts");
   return open;
 }
 

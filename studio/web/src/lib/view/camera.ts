@@ -251,6 +251,21 @@ export function project(
   return { x: cx + (k * x) / z, y: cy - (k * y) / z };
 }
 
+/** The size in metres of one CSS pixel of the window at `point` (view axes): the orthographic
+ *  height over the window height, or for the perspective camera the same at the depth of the
+ *  point. Zero for a point at or behind the camera plane. */
+export function metresPerPixel(
+  point: Vec3,
+  view: ViewState,
+  window: Size,
+): number {
+  if (window.h <= 0) return 0;
+  if (view.ortho) return view.orthoHeight / window.h;
+  const depth = dot(sub(point, view.position), basis(view).forward);
+  if (depth <= 0) return 0;
+  return (2 * depth * Math.tan((view.fovDeg * Math.PI) / 360)) / window.h;
+}
+
 /** The near and far planes of the camera of `view` (see the text at the top). */
 export function clipPlanes(view: ViewState): { near: number; far: number } {
   const d = distance(view);

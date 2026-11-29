@@ -113,15 +113,18 @@
     };
   });
 
-  // The layers follow the references of the session; the selection keeps the things of a
-  // new craft by name. (These come before the effect of the view: it reads them.)
+  // The layers follow the references of the session; the selection and the isolation keep
+  // the things of a new craft by name. (These come before the effect of the view: it reads them.)
   $effect(() => {
     const references = new Map(session.references);
     untrack(() => layers.takeReferences(references));
   });
   $effect(() => {
     const names = Object.keys(session.craft?.things ?? {});
-    untrack(() => selection.keep(names));
+    untrack(() => {
+      selection.keep(names);
+      layers.keepIsolated(names);
+    });
   });
 
   // The view follows the session, the layers and the selection.

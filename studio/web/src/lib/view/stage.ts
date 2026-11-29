@@ -24,6 +24,7 @@ export class Stage {
   private readonly orthographic = new OrthographicCamera();
   private current: ViewState = Object.freeze({ ...START_VIEW });
   private readonly watchers = new Set<(view: ViewState) => void>();
+  private readonly beforeDraws = new Set<() => void>();
   private readonly renderer: WebGPURenderer;
   private readonly canvas: HTMLCanvasElement;
   private readonly resize: ResizeObserver;
@@ -72,6 +73,13 @@ export class Stage {
     return () => this.watchers.delete(watcher);
   }
 
+  /** Call `hook` just before each frame is drawn (the view and the size are those of that
+   *  frame). The result removes it. */
+  beforeDraw(hook: () => void): () => void {
+    this.beforeDraws.add(hook);
+    return () => this.beforeDraws.delete(hook);
+  }
+
   /** Add an object in body axes. */
   add(object: Object3D): void {
     this.root.add(object);
@@ -84,6 +92,7 @@ export class Stage {
     this.wanted = true;
     this.request = requestAnimationFrame(() => {
       this.wanted = false;
+      for (const hook of this.beforeDraws) hook();
       this.renderer.render(this.scene, this.camera);
       this.frames += 1;
     });
@@ -103,6 +112,7 @@ export class Stage {
   dispose(): void {
     this.resize.disconnect();
     this.watchers.clear();
+    this.beforeDraws.clear();
     cancelAnimationFrame(this.request);
     this.wanted = false;
     this.renderer.dispose();

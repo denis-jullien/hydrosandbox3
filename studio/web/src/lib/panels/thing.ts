@@ -68,14 +68,14 @@ export function frameFacts(frame: SceneFrame): Fact[] {
     plain("parent", frame.parent ?? "none"),
     plain("kind", frame.kind ?? "no joint"),
     {
-      name: "pivot x, y, z",
-      text: frame.pivot.map((v) => formatNumber(v, "m")).join(", "),
+      name: "pivot x, y, z (m, body axes)",
+      text: frame.pivot.map((v) => formatNumber(v)).join(", "),
       full: `${frame.pivot.join(", ")} (m, body axes)`,
     },
   ];
   if (frame.axis) {
     facts.push({
-      name: "axis x, y, z",
+      name: "axis x, y, z (body axes)",
       text: frame.axis.map((v) => formatNumber(v)).join(", "),
       full: `${frame.axis.join(", ")} (unit vector, body axes)`,
     });

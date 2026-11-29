@@ -1,53 +1,95 @@
 import { expect, test } from "vitest";
-import { Box3, Group } from "three/webgpu";
-import { Link } from "#lib/link/client.ts";
-import { Session } from "#lib/link/session.svelte.ts";
-import { recorded } from "#lib/testing/record.ts";
-import { fakeSockets } from "#lib/testing/socket.ts";
-import { boxOfThings } from "./boxes.ts";
-import { CraftView } from "./craft.ts";
+import { Box3, Group, Vector3 } from "three/webgpu";
+import { drawn } from "#lib/testing/drawn.ts";
+import { boxOfThings, shownBox } from "./boxes.ts";
 
-function drawn() {
-  const sockets = fakeSockets();
-  const session = new Session();
-  session.connect(new Link("ws://127.0.0.1:8791/ws", sockets.make));
-  sockets.made[0].open();
-  sockets.made[0].play(recorded());
-  const view = new CraftView();
-  view.sync(session.scene, session.parts, session.references);
+/** A drawn view under a root turned as the stage turns it (body axes shown with z up). */
+function rooted(...args: Parameters<typeof drawn>) {
+  const d = drawn(...args);
   const root = new Group();
-  root.rotation.x = Math.PI; // as the stage: body axes shown with z up
-  root.add(view.group);
+  root.rotation.x = Math.PI;
+  root.add(d.view.group, d.marks.group);
   root.updateMatrixWorld();
-  return { session, view, root };
+  return { ...d, root };
 }
 
-test("the box of a part is the box of its loft in view axes", () => {
-  const { session, view, root } = drawn();
-  const box = boxOfThings(["rudder_port"], view, session.scene, root);
-  const loft = new Box3().setFromObject(view.parts.get("rudder_port")!.loft);
-  expect(box.equals(loft)).toBe(true);
-  // the port rudder is at -y (body): +y in view axes
-  expect(box.min.y).toBeGreaterThan(0);
+/** The box in view axes of the triangles `first` to `first + count - 1` of the reference. */
+function trianglesBox(
+  d: ReturnType<typeof rooted>,
+  first: number,
+  count: number,
+): Box3 {
+  const { points, triangles } = d.session.references.get("planform")!.arrays!;
+  const box = new Box3();
+  for (let k = first * 3; k < (first + count) * 3; k += 1) {
+    const i = triangles[k] * 3;
+    box.expandByPoint(new Vector3(points[i], -points[i + 1], -points[i + 2]));
+  }
+  return box;
+}
+
+const close = (a: Box3, b: Box3) => {
+  for (const key of ["min", "max"] as const)
+    for (const axis of ["x", "y", "z"] as const)
+      expect(a[key][axis]).toBeCloseTo(b[key][axis], 5);
+};
+
+test("Isolate, then Fit: the box of what is shown is the box of the isolated part", () => {
+  const d = rooted();
+  d.layers.isolate(["rudder_port"]);
+  d.apply();
+  const box = shownBox(d.view);
+  const loft = new Box3().setFromObject(d.view.parts.get("rudder_port")!.loft);
+  close(box, loft);
 });
 
-test("the box of a frame is its pivot in view axes; the box of a reference is its meshes", () => {
-  const { session, view, root } = drawn();
-  const rake = session.scene!.frames.find((f) => f.name === "rake_port")!;
-  const box = boxOfThings(["frames.rake_port"], view, session.scene, root);
-  expect(box.min.x).toBeCloseTo(rake.pivot[0], 6);
-  expect(box.min.y).toBeCloseTo(-rake.pivot[1], 6);
-  expect(box.min.z).toBeCloseTo(-rake.pivot[2], 6);
-  expect(box.max.equals(box.min)).toBe(true); // `fit` gives it its least extent
-  const planform = boxOfThings(
-    ["references.planform"],
-    view,
-    session.scene,
-    root,
+test("the lattice, the outlines and the marks never widen the box; a part with its loft off still counts", () => {
+  const d = rooted();
+  d.apply();
+  const before = shownBox(d.view);
+  d.layers.set("lattice", true);
+  d.layers.set("frames", true);
+  d.layers.set("hinges", true);
+  d.layers.set("loft", false);
+  d.apply();
+  close(shownBox(d.view), before);
+});
+
+test("a group that the message hides is not in the box; a reference with one shown group gives the box of that group", () => {
+  const d = rooted([
+    { name: "shown", first: 0, count: 2, visible: true },
+    { name: "hidden", first: 2, count: 2, visible: false },
+  ]);
+  d.layers.isolate(["references.planform"]); // no part: the box is that of the reference
+  d.apply();
+  const group = trianglesBox(d, 0, 2);
+  expect(group.equals(trianglesBox(d, 0, 4))).toBe(false); // the test can see a difference
+  close(shownBox(d.view), group);
+  // the Fit of the thing panel for the reference: its shown groups too
+  close(
+    boxOfThings(["references.planform"], d.view, d.session.scene, d.root),
+    group,
   );
-  expect(planform.isEmpty()).toBe(false);
-  // a servo has nothing drawn: no box
-  expect(boxOfThings(["rake_port"], view, session.scene, root).isEmpty()).toBe(
-    true,
+});
+
+test("the box of a part is its loft; of a frame its pivot; a servo has none", () => {
+  const d = rooted();
+  d.apply();
+  const box = boxOfThings(["rudder_port"], d.view, d.session.scene, d.root);
+  close(box, new Box3().setFromObject(d.view.parts.get("rudder_port")!.loft));
+  expect(box.min.y).toBeGreaterThan(0); // port: -y body, +y view
+  const rake = d.session.scene!.frames.find((f) => f.name === "rake_port")!;
+  const pivot = boxOfThings(
+    ["frames.rake_port"],
+    d.view,
+    d.session.scene,
+    d.root,
   );
+  expect(pivot.min.x).toBeCloseTo(rake.pivot[0], 6);
+  expect(pivot.min.y).toBeCloseTo(-rake.pivot[1], 6);
+  expect(pivot.min.z).toBeCloseTo(-rake.pivot[2], 6);
+  expect(pivot.max.equals(pivot.min)).toBe(true);
+  expect(
+    boxOfThings(["rake_port"], d.view, d.session.scene, d.root).isEmpty(),
+  ).toBe(true);
 });

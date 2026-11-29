@@ -105,3 +105,12 @@ test("isolate is its own state: the switches stay", () => {
   layers.showAll();
   expect(layers.isolated).toBe(null);
 });
+
+test("a new craft prunes the isolation by name: no isolated thing left ends it", () => {
+  const layers = new Layers();
+  layers.isolate(["rudder_port", "frames.rake_port"]);
+  layers.keepIsolated(["rudder_port", "front_foil"]);
+  expect(layers.isolated).toEqual(["rudder_port"]);
+  layers.keepIsolated(["front_foil"]);
+  expect(layers.isolated).toBe(null);
+});

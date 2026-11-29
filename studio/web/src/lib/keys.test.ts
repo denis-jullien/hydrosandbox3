@@ -7,6 +7,8 @@ test("each key of the map names an action of the table", () => {
   expect(actionOfKey({ key: "F9" })).toBe("toggle_panels");
   expect(actionOfKey({ key: "F9", ctrlKey: true })).toBe(null);
   expect(actionOfKey({ key: "a" })).toBe(null);
+  // a held key repeats its keydown: the action runs one time only
+  expect(actionOfKey({ key: "F9", repeat: true })).toBe(null);
 });
 
 test("the handler runs the action of the key and stops the default of the browser", () => {

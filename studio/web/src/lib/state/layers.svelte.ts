@@ -119,4 +119,14 @@ export class Layers {
   showAll(): void {
     this.isolated = null;
   }
+
+  /** Keep only the isolated things that are in `names` (the things of a new craft); no
+   *  isolated thing left ends the isolation. */
+  keepIsolated(names: Iterable<string>): void {
+    if (this.isolated === null) return;
+    const have = new Set(names);
+    const kept = this.isolated.filter((thing) => have.has(thing));
+    if (kept.length === this.isolated.length) return;
+    this.isolated = kept.length > 0 ? kept : null;
+  }
 }

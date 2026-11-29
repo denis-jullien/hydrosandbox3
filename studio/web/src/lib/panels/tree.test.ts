@@ -131,10 +131,25 @@ test("a step with an error is open; a good step is closed", () => {
   expect(start.has("sources")).toBe(false);
   // a new craft: the open nodes stay by id, a person's close stays, a new error opens
   const closed = new Set(["frames/body"]); // the person closed Parts and opened a frame
-  const next = openNodes(closed, crafts[1].tree, withError, true);
+  const next = openNodes(closed, crafts[1].tree, withError, true, true);
   expect([...next].sort()).toEqual(["frames/body", "values"]);
   // the same error again does not open it again
-  expect([...openNodes(new Set(), withError, withError, true)]).toEqual([]);
+  expect([...openNodes(new Set(), withError, withError, true, true)]).toEqual(
+    [],
+  );
+});
+
+test("Parts opens at the first craft that builds, also after crafts that did not build", () => {
+  const broken = openNodes(null, null, crafts[0].tree, false);
+  expect(broken.has("parts")).toBe(false);
+  // a later craft builds: Parts opens one time
+  const built = openNodes(broken, crafts[0].tree, crafts[1].tree, true, false);
+  expect(built.has("parts")).toBe(true);
+  // the person closes it; a next craft that builds keeps it closed
+  const closed = new Set([...built].filter((id) => id !== "parts"));
+  expect(
+    openNodes(closed, crafts[1].tree, crafts[1].tree, true, true).has("parts"),
+  ).toBe(false);
 });
 
 test("a step shows its state as a sign and a word, and its count", () => {

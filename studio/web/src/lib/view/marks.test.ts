@@ -2,31 +2,59 @@ import { expect, test } from "vitest";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
 import {
+  basis,
+  project,
+  START_VIEW,
+  type Vec3,
+  type ViewState,
+} from "./camera.ts";
+import {
   AXIS_LENGTH_M,
-  frameSegments,
+  axisSegments,
   hingeSegments,
-  PIVOT_HALF_M,
+  PIVOT_PX,
   SceneMarks,
 } from "./marks.ts";
 
 const scene = recorded().find((r) => r.message.type === "scene")!
   .message as SceneMessage;
 
-test("a frame: its pivot as a point (a cross of three short lines) and a revolute axis of 0.1 m", () => {
+test("a frame: a revolute axis of 0.1 m through its pivot, in body axes; a frame with no joint has none", () => {
   const rake = scene.frames.find((f) => f.name === "rake_port")!;
-  const segments = frameSegments(rake);
-  expect(segments.length).toBe(4 * 6); // the cross, then the axis
+  const axis = Array.from(axisSegments(rake));
   const [px, py, pz] = rake.pivot;
-  // the axis: from pivot - 0.05 axis to pivot + 0.05 axis, in body axes
-  const axis = Array.from(segments.subarray(18, 24));
   [px, py - AXIS_LENGTH_M / 2, pz, px, py + AXIS_LENGTH_M / 2, pz].forEach(
     (v, k) => expect(axis[k]).toBeCloseTo(v, 6),
   );
-  // the first line of the cross is along x
-  expect(segments[0]).toBeCloseTo(px - PIVOT_HALF_M, 6);
-  expect(segments[3]).toBeCloseTo(px + PIVOT_HALF_M, 6);
-  // the body frame has no joint: the cross only
-  expect(frameSegments(scene.frames[0]).length).toBe(3 * 6);
+  expect(axisSegments(scene.frames[0]).length).toBe(0);
+});
+
+test("the pivot mark has the same size on the screen at each distance: its arms are PIVOT_PX pixels", () => {
+  const marks = new SceneMarks();
+  marks.sync(scene);
+  const window = { w: 1600, h: 900 };
+  const rake = scene.frames.find((f) => f.name === "rake_port")!;
+  const atView = [rake.pivot[0], -rake.pivot[1], -rake.pivot[2]] as const;
+  for (const ortho of [false, true]) {
+    for (const d of [1, 10]) {
+      const view: ViewState = {
+        ...START_VIEW,
+        ortho,
+        orthoHeight: d,
+        target: atView,
+        position: [atView[0] + d, atView[1], atView[2]],
+      };
+      marks.scalePivots(view, window);
+      const cross = marks.pivot("rake_port")!;
+      const arm = cross.scale.x; // metres: the cross is a unit cross scaled
+      const { right } = basis(view);
+      const end = atView.map((v, k) => v + right[k] * arm) as unknown as Vec3;
+      const a = project(atView, view, window);
+      const b = project(end, view, window);
+      expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(PIVOT_PX, 6);
+    }
+  }
+  marks.dispose();
 });
 
 test("the hinge lines of a part: one segment from hinge_a to hinge_b for each flap", () => {

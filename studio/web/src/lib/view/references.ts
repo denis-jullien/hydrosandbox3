@@ -59,6 +59,7 @@ export function referenceObjects(
     );
     const mesh = new Mesh(geometry, materials);
     mesh.name = `${reference.name}:${group.name}`;
+    mesh.userData.group = index; // its material and its draw group in the geometry
     mesh.visible = group.visible;
     mesh.renderOrder = GHOST_ORDER;
     meshes.set(group.name, mesh);

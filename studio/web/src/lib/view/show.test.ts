@@ -1,31 +1,7 @@
 import { expect, test } from "vitest";
 import { Color } from "three/webgpu";
-import { Link } from "#lib/link/client.ts";
-import { Session } from "#lib/link/session.svelte.ts";
-import { Layers } from "#lib/state/layers.svelte.ts";
-import { recorded } from "#lib/testing/record.ts";
-import { fakeSockets } from "#lib/testing/socket.ts";
-import { CraftView } from "./craft.ts";
-import { SceneMarks } from "./marks.ts";
-import { applyShown, DIM, shownParts } from "./show.ts";
-
-/** A view and its marks synced on the whole record, with layers that follow its references. */
-function drawn() {
-  const sockets = fakeSockets();
-  const session = new Session();
-  session.connect(new Link("ws://127.0.0.1:8791/ws", sockets.make));
-  sockets.made[0].open();
-  sockets.made[0].play(recorded());
-  const view = new CraftView();
-  view.sync(session.scene, session.parts, session.references);
-  const marks = new SceneMarks();
-  marks.sync(session.scene);
-  const layers = new Layers();
-  layers.takeReferences(session.references);
-  const apply = (selected: string[] = []) =>
-    applyShown(view, marks, session.scene, layers, selected);
-  return { session, view, marks, layers, apply };
-}
+import { drawn } from "#lib/testing/drawn.ts";
+import { DIM, SELECTED_REFERENCE } from "./show.ts";
 
 test("the defaults: lofts and outlines shown, lattice, frames and hinges hidden, the reference shown", () => {
   const { view, marks, apply } = drawn();
@@ -70,8 +46,8 @@ test("a hidden group or a hidden reference hides its meshes", () => {
   expect(mesh.visible).toBe(false);
 });
 
-test("isolate shows only the isolated parts; a frame isolates the parts that it carries", () => {
-  const { session, view, layers, apply } = drawn();
+test("isolate shows only the isolated parts; a frame isolates the parts on it and on its child frames; the marks follow", () => {
+  const { view, marks, layers, apply } = drawn();
   layers.isolate(["rudder_port"]);
   apply();
   for (const [name, objects] of view.parts)
@@ -79,14 +55,22 @@ test("isolate shows only the isolated parts; a frame isolates the parts that it 
   expect(
     view.references.get("planform")!.get("front_foil_planform")!.visible,
   ).toBe(false);
-  expect([...shownParts(session.scene, ["frames.rake_port"])!].sort()).toEqual([
-    "elevator_port",
-    "rudder_port",
-  ]);
+  layers.set("frames", true);
+  layers.set("hinges", true);
+  layers.isolate(["frames.yaw_port"]); // rudder_port and elevator_port are on its child rake_port
+  apply();
+  for (const [name, objects] of view.parts)
+    expect(objects.loft.visible).toBe(
+      name === "rudder_port" || name === "elevator_port",
+    );
+  for (const [name, mark] of marks.frames)
+    expect(mark.visible).toBe(name === "yaw_port" || name === "rake_port");
+  expect(marks.hinges.get("front_foil")!.visible).toBe(false); // its part is hidden
   layers.showAll();
   apply();
   for (const objects of view.parts.values())
     expect(objects.loft.visible).toBe(true);
+  for (const mark of marks.frames.values()) expect(mark.visible).toBe(true);
 });
 
 test("a selection keeps the colour of the selected parts and draws the others darker", () => {
@@ -109,5 +93,45 @@ test("a selection keeps the colour of the selected parts and draws the others da
   expect(colourOf("front_foil")).toBe(base.foil);
   expect(view.parts.get("rudder_port")!.loft.material.emissive.getHex()).toBe(
     0,
+  );
+});
+
+test("a selected frame marks the parts that it carries and shows its own mark", () => {
+  const { view, marks, apply } = drawn();
+  const colourOf = (name: string) =>
+    view.parts.get(name)!.loft.material.color.getHex();
+  const foil = colourOf("front_foil");
+  const rudder = colourOf("rudder_port");
+  apply(["frames.yaw_port"]); // the frames layer is off
+  expect(colourOf("rudder_port")).toBe(rudder);
+  expect(colourOf("front_foil")).toBe(
+    new Color(foil).multiplyScalar(DIM).getHex(),
+  );
+  expect(marks.frames.get("yaw_port")!.visible).toBe(true);
+  expect(marks.frames.get("rake_port")!.visible).toBe(false);
+});
+
+test("a selected reference dims no part and is drawn in the colour of the selection", () => {
+  const { view, apply } = drawn();
+  const mesh = view.references.get("planform")!.get("front_foil_planform")!;
+  const ghost = () => mesh.material[0];
+  const before = ghost().color.getHex();
+  const foil = view.parts.get("front_foil")!.loft.material.color.getHex();
+  apply(["references.planform"]);
+  expect(view.parts.get("front_foil")!.loft.material.color.getHex()).toBe(foil);
+  expect(ghost().color.getHex()).toBe(new Color(SELECTED_REFERENCE).getHex());
+  apply([]);
+  expect(ghost().color.getHex()).toBe(before);
+});
+
+test("a servo with no frame (a flap) dims nothing; a servo of a frame marks that frame", () => {
+  const { view, marks, apply } = drawn();
+  const foil = view.parts.get("front_foil")!.loft.material.color.getHex();
+  apply(["front_flap_port"]);
+  expect(view.parts.get("front_foil")!.loft.material.color.getHex()).toBe(foil);
+  apply(["rake_port"]);
+  expect(marks.frames.get("rake_port")!.visible).toBe(true);
+  expect(view.parts.get("front_foil")!.loft.material.color.getHex()).not.toBe(
+    foil,
   );
 });
