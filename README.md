@@ -1601,7 +1601,8 @@ A project is a folder with `vessel.json` and `mesh_plan.json`, and `import_repor
 importer made the vessel. A project made from a STEP file also has `cad_binding.json`: which
 solid makes which part. Add `--json` to a command to get one JSON document. The exit code is 0
 on success, 1 when a gate fails, and 2 on another error (a definition error, a usage error, or a
-file or folder that cannot be read or written).
+file or folder that cannot be read or written). `hs studio` takes no `--json`; its exit code is
+that of its server, or 128 + the number of a signal that stopped it (SIGTERM, SIGHUP).
 
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
 - `hs describe <folder>`: print the parts, the frames, the controls, the signals, the mesh plan
@@ -1629,10 +1630,12 @@ craft in text files"). See `docs/write-a-craft.md`.
 
 `hs studio <top.yaml>` shows a craft in text files in a page of your browser: the built parts,
 the lattice, the frames and the CAD references, with a tree of the craft and the text of its
-files (you cannot edit them in the page yet). It is a server on your machine (`studio/server/`, the package
-`hydrosandbox_studio`) and a page (`studio/web/`: SvelteKit, three.js, CodeMirror). Both are in
-the pixi environment `studio`, not in the `hydrosandbox` package. The server answers on
-`127.0.0.1` only, for one craft.
+files (you cannot edit them in the page yet: edit them in your editor, then load the page
+again). It is a server on your machine (`studio/server/`, the package `hydrosandbox_studio`)
+and a page (`studio/web/`: SvelteKit, three.js, CodeMirror). Both are in the pixi environment
+`studio`, not in the `hydrosandbox` package. The server answers on `127.0.0.1` only, for one
+craft. Options: `--port N`, `--no-open`, `--kept FOLDER` (the folder of the kept results) and
+`--memory-gb N` (the memory limit of the process of the slow steps, default 8).
 
 ```bash
 pixi install -e studio

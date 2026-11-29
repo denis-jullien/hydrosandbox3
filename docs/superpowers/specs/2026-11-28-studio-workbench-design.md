@@ -1062,51 +1062,79 @@ Parts of the text above that are now older than the build:
 ## Results of plan B, step 1 (2026-11-29)
 
 This block is the record of the build of step 1 of plan B ("the skeleton"), on the branch
-`studio-page-skeleton`. The text above is the approved design and is not changed. Where the
-build differs from it, item 5 says so. Each number says how it was measured. "The page script"
-is `scripts/measure_workbench_page.py` (the MiniPOC; each server under a 6 GB memory cap; a
-headless Chrome through Playwright; the median of 5 opens after one open, each open a new server
-and a new browser).
+`studio-page-skeleton`, after the fix wave of the final review. The text above is the approved
+design and is not changed. Where the build differs from it, item 5 says so. Each number says
+how it was measured. "The page script" is `scripts/measure_workbench_page.py` (the MiniPOC;
+each server under a 6 GB memory cap; a headless Chrome through Playwright; the median of 5
+opens after one open, each open a new server and a new browser).
 
 ### 1. What exists
 
-The command: `hs studio <top> [--port N] [--no-open] [--kept FOLDER]` (environment `studio` of
-pixi) starts `python -m hydrosandbox_studio` as a child process. The server binds `127.0.0.1`
-only (port 0: a free port), prints `hs studio: http://127.0.0.1:<port>` and opens the page.
-Ctrl-C ends it with code 0; SIGTERM or SIGHUP to `hs studio` ends the server too. `--kept` gives
-the folder of the kept results (default `build/<stem>/kept/`). The listener has `SO_REUSEADDR`:
-a server can start again on the port of a server that just ended. The page is built with
+The command: `hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]`
+(environment `studio` of pixi) starts `python -m hydrosandbox_studio` as a child process. The
+server binds `127.0.0.1` only (port 0: a free port), prints `hs studio: http://127.0.0.1:<port>`
+and opens the page. Ctrl-C ends it with code 0; SIGTERM or SIGHUP to `hs studio` ends the
+server too (`hs studio` waits 12 s for it, more than two times the 5 s that the server gives
+its worker). `--kept` gives the folder of the kept results (default `build/<stem>/kept/`);
+`--memory-gb` the memory limit of the worker (default 8). A `--kept` that is a file or cannot
+be written, a `--memory-gb` that is not a positive number, or a port that cannot be bound ends
+the command with code 2 and one line. `hs studio` takes no `--json`. The listener has
+`SO_REUSEADDR`: a server can start again on the port of a server that just ended. The
+websocket has no compression (the link is local). The page is built with
 `pixi run -e studio build-page`; with no built page, `/` says how to build it.
 
 The server (`studio/server/hydrosandbox_studio/`, Starlette and uvicorn):
 
 - `app.py`: the page at `/`, the websocket at `/ws` (an `Origin` only of its own host and port,
-  or of `HYDROSANDBOX_STUDIO_ORIGINS`), the lifespan that runs the jobs; `__main__.py`: the
-  module `python -m`.
+  or of `HYDROSANDBOX_STUDIO_ORIGINS`), the lifespan that runs the jobs; a send that fails
+  closes its link (code 1011). `__main__.py`: the module `python -m`.
 - `session.py`: one session of a top file: the load (`costly="kept"`, in a thread), the
-  generation, the jobs, the messages to each open page. `picture.py`: one load, from the top file
-  to the messages. `jobs.py`: what a job gives the worker and what the session makes of its
-  answer. `worker.py`: the worker process, one job at a time, a memory limit of 8 GB
-  (`resource.setrlimit`); a stop ends the process and starts a new one.
+  generation, the jobs, the messages to each open page. Each open reads the YAML and CSV files
+  of the craft for its `session` message. When they differ from those of the last load (an edit
+  in an editor), the session loads again from the texts of that message under a new
+  generation, stops the jobs of the old picture, and sends the new `session` message and the
+  new picture to each open page. So the text and the picture of one generation always agree.
+  `picture.py`: one load, from the texts to the messages. `jobs.py`: what a job gives the
+  worker and what the session makes of its answer. `worker.py`: the worker process, one job at
+  a time, a memory limit (`resource.setrlimit`, address space; 8 GB by default); a stop ends
+  the process and starts a new one; a worker whose parent is not the server ends at once.
 - `messages.py`, `craft.py`, `tree.py`, `scene.py`, `values.py`: the messages, as plain
-  functions of the results of the core. `protocol.py`: the version and the messages of the page.
+  functions of the results of the core. The Checks node of the tree has a child for each row
+  of `checks` (each gate on each part, then each check that waits), the rows that are not good
+  first, each with its value (`repr` of the number of the core: no rounding), its limit and its
+  message (texts of the core). `protocol.py`: the version and the messages of the page.
   `testing.py`: the helpers of the tests and of the records of the page tests.
 
 The page (`studio/web/`, SvelteKit 3 static build, Svelte 5, three.js 0.187, CodeMirror 6):
 
 - `link/`: the websocket (`client.ts`: a message joined with its binary frames; tries again
   after 1, 2, 4, then each 10 s; a connect has a time limit of 5 s; a connect of more than 1 s
-  says so in the band), the protocol types, the state of the session.
+  says so in the band), the protocol types, the state of the session. The picture is current
+  only when the `craft` message after the last `session` message came (`awaitingCraft`) and no
+  new picture waits for its scene; a craft whose Mesh step has an error waits for no scene. The
+  references stay drawn over a new session until a `craft` message drops them; a new
+  `reference` message replaces its entry.
 - `view/`: the stage (one root rotation, frames on demand), the renderer (WebGPU, or WebGL2 with
   `?gl=webgl2` or when WebGPU does not start), the drawn craft (lofts, lattice, section outlines,
   references as a ghost), the marks of frames and hinges, the selection outline, the pick
   (three-mesh-bvh), the camera (perspective and orthographic, the presets, fit to the free
-  area), the first view, the axes marker.
+  area), the first view, the axes marker. The lattice has a depth bias (a polygon offset of
+  -4000 units on its line quads, the same on both back ends) so that it shows through the
+  skin of its loft, and a dark ink (0.45 of the colour of the part) while the loft shows.
 - `panels/`: the tree, the panel of the selected thing, the layers, the text panel, the bar of
   the view, the job strip, the band, the labels of a pick. `text/`: CodeMirror read only, the
   places of the keys, the marks of a selection, the first error of a step. `state/`: the one
   selection, the layers and the isolation, the pick labels, the text focus, the times of the
   open. `blocks/`: one thin component for each block of `@svgrid/grid`. `keys.ts`: F8, F9.
+- A craft that does not build: the band says `✗ the craft does not build: N errors. The first:
+  <kind>, <file>:<line>`, and the text opens at the first error with its line marked and its
+  message, with no click. A craft that waits for its cut says `◷ the craft waits for the job
+  'build the CAD parts'`. A selection from the view or the text opens the tree to its node and
+  scrolls the node into view. The labels of the tree wrap; a child that is not good has its
+  sign and its state first. The signs of the states are `✓`, `✗`, `◷` (waiting), `∅`
+  (missing); in the job strip `◷` waiting, `▶` running, `✓`, `✗`, `◼` stopped. A job that is
+  done or stopped leaves the strip 5 s after the page saw it end; a failed job stays until its
+  button Clear.
 
 The protocol, version 1, as built. From the page: `open {protocol}`, `stop {job}`. From the
 server: `session {protocol, top, folder, files}`, `craft {generation, vessel, old, errors,
@@ -1114,26 +1142,31 @@ tree, things, places, checks}` (each error with `step`), `scene {generation, pla
 frames, propellers, parts}`, `part {name, hash}` with 5 or 6 arrays, `reference {name, file,
 hash, deflection_m, notes, groups}` with `points` and `triangles` (or with `error`), `job {id,
 name, state, fraction, message, thing, things}`, `refused {message}`. Each message has `t_s`.
-The messages `buffer`, `save`, `angles`, `measure`, `view`, `distance`, `pose` and `file` of
-section 8 are not built (steps 2 to 5).
+A `session` message can come again on an open link (new files). The messages `buffer`, `save`,
+`angles`, `measure`, `view`, `distance`, `pose` and `file` of section 8 are not built (steps 2
+to 5).
 
 ### 2. The two trials of section 14
 
 - **The WebGL2 back end** draws the scene with z up (Task 1, and each picture of this step).
-  The scene uses wide lines; they work on WebGL2. A headless Chrome on this machine has no
-  WebGPU adapter. In the Chrome of the developer tools the page drew with WebGPU on the
-  software adapter SwiftShader, the same picture as on WebGL2. The NVIDIA adapter of this
-  machine is not tried (item 7). All tests and all times of this step are on WebGL2.
+  The scene uses wide lines; they work on WebGL2. In the Chrome of the developer tools the page
+  drew with WebGPU on the software adapter SwiftShader, the same picture as on WebGL2. A
+  headless Chrome gave no WebGPU adapter to the page; the reviewer of the page saw a headless
+  Chrome with Vulkan give null at its first `requestAdapter()` and the NVIDIA adapter at its
+  second, and the page asks one time only (item 6). The NVIDIA adapter of this machine is not
+  tried with WebGPU (item 7). All tests and all times of this step are on WebGL2; the times are
+  on the GL of the NVIDIA card (item 4).
 - **The blocks of `@svgrid/grid` 3.0.40**: used through `studio/web/src/lib/blocks/`:
   `SvTree`, `SvCollapsible` (the panel), `SvTabs`, `SvButton`, `SvSegmented` (the camera),
-  `SvSwitchButton`, `SvTextInput`. No block failed. Two additions of our own: `SvTree` opens a
-  node only with its arrow or a key, so `Tree.svelte` sends the arrow key of the tree after a
-  click on a label (a click on the label of an open node closes it); and the width of a panel
-  is a drag edge of our own, because `SvSplitter` divides a box into two panes and a floating
-  panel has no second pane. The band and the job strip are components of our own on
-  `SvButton`; `SvAlert`, `SvToaster` and `SvProgress` were not tried (no job measures a
-  fraction yet). `SvSlider`, `SvNumberInput`, `SvGrid`, `SvCommand`, `SvTooltip` and
-  `SvContextMenu` are not used in this step.
+  `SvSwitchButton`, `SvTextInput`. No block failed. Additions of our own: `SvTree` opens a node
+  only with its arrow or a key, so `Tree.svelte` sends the arrow key of the tree after a click
+  on a label (a click on the label of an open node closes it, but not on a step in error); the
+  rows of `SvTree` have a fixed height and cut their label, so `Tree.svelte` lets a row grow
+  and its label wrap; the width of a panel is a drag edge of our own, because `SvSplitter`
+  divides a box into two panes and a floating panel has no second pane. The band and the job
+  strip are components of our own on `SvButton`; `SvAlert`, `SvToaster` and `SvProgress` were
+  not tried (no job measures a fraction yet). `SvSlider`, `SvNumberInput`, `SvGrid`,
+  `SvCommand`, `SvTooltip` and `SvContextMenu` are not used in this step.
 
 ### 3. The tests of section 10 that this step owns
 
@@ -1143,64 +1176,100 @@ Server (`pixi run -e studio test-studio`, `studio/server/tests/`):
 |---|---|
 | open | `test_session.py`: `test_open_gives_the_session_the_craft_the_scene_and_each_part_one_time`; `test_app.py`: `test_open_gives_the_session_with_the_text_of_each_file` |
 | parts sent one time | `test_session.py`: `test_open_gives_the_session_the_craft_the_scene_and_each_part_one_time`, `test_two_opens_at_one_time_share_one_load_and_each_gets_each_part`, `test_a_reload_during_the_jobs_gets_the_current_state_and_no_job_runs_twice` |
+| an edit, then a new load of the page | `test_session.py`: `test_an_edit_then_a_new_open_loads_the_new_text_under_a_new_generation`, `test_a_new_open_with_no_change_of_files_keeps_the_generation_and_does_not_load`, `test_an_edit_that_makes_an_error_goes_to_each_connection_with_no_vessel`, `test_an_edit_during_the_jobs_stops_the_jobs_of_the_old_picture`, `test_a_top_file_that_goes_away_after_session_gives_the_craft_of_the_text_of_session` |
+| the checks with their values | `test_session.py`: `test_the_checks_node_has_a_child_for_each_row_with_its_value_and_limit` (MiniPOC, twin); `test_messages.py`: `test_a_failed_gate_is_a_check_with_its_value` |
 | a stopped job leaves nothing | `test_worker.py`: `test_a_stopped_job_leaves_nothing_and_the_next_job_runs`; `test_session.py`: `test_stop_of_a_reference_job_gives_stopped_and_the_server_answers` |
-| a job over its memory limit fails and the server answers | `test_worker.py`: `test_a_job_over_the_memory_limit_fails_and_the_worker_answers_after_it`, `test_a_process_killed_by_the_system_fails_its_job_and_a_new_process_answers` |
+| a job over its memory limit fails and the server answers | `test_worker.py`: `test_a_job_over_the_memory_limit_fails_and_the_worker_answers_after_it` (the message names `--memory-gb`), `test_a_process_killed_by_the_system_fails_its_job_and_a_new_process_answers`, `test_a_worker_whose_parent_is_not_the_server_ends_at_once` |
+| the options and the link | `test_app.py`: `test_the_memory_option_of_the_module_gives_the_limit_of_the_worker`, `test_a_kept_option_that_is_a_file_or_cannot_be_written_ends_with_code_2`, `test_the_websocket_of_the_module_offers_no_compression`, `test_a_send_that_fails_closes_the_websocket`; `test_hs_studio.py`: `test_hs_studio_waits_for_the_server_longer_than_the_server_waits_for_its_worker`; `tests/test_cli.py`: `test_hs_studio_gives_the_port_and_the_options_to_the_server` |
 
 Page (`npm test` in `studio/web`, vitest): the places of the keys in the text, read only:
 `text/places.test.ts` (a column counts code points; the place of `rudder_port` is the key
 `parts.rudder` of `aft.yaml`; the cursor in the key of a mirrored piece gives both copies),
-with `text/shown.test.ts` and `text/faults.test.ts`. Places that follow the text while a person
-types wait for step 2 (the text cannot change in this step).
+with `text/shown.test.ts` and `text/faults.test.ts`. The state of the link and the band
+(`link/session.svelte.test.ts`: a link that waits for its craft, a craft that does not build,
+a craft that waits for its cut, a Mesh error waits for no scene, the references over a new
+session), the tree (`panels/tree.test.ts`: a reference read now, the ancestors of a node, the
+labels), the job strip (`panels/jobs.test.ts`), the first view (`view/first_view.test.ts`: an
+act before the first scene, a change of the covered rectangles), the selection
+(`state/selection.svelte.test.ts`: the acts), the box of a pick (`state/pointed.svelte.test.ts`)
+and the lattice (`view/show.test.ts`). Places that follow the text while a person types wait
+for step 2 (the text cannot change in this step).
 
 The end-to-end run (`npm run e2e:server`, `studio/web/e2e/skeleton.spec.ts`, a real server of
 the guide catamaran on port 8791, WebGL2): `open the catamaran, pick a part in the tree, see
 its line; pick in the view` and `the server stops: the band says no link; it starts again: the
-picture is current`. The 27 tests of `npm run e2e` (`view.spec.ts`, `panels.spec.ts`,
-`pick.spec.ts`, `text.spec.ts`) replay the recorded session of the catamaran on a routed
-websocket, with no server.
+picture is current` (the band stays until the `craft` message after the second `session`
+message). The 30 tests of `npm run e2e` (`view.spec.ts`, `panels.spec.ts`, `pick.spec.ts`,
+`text.spec.ts`) replay recorded sessions on a routed websocket, with no server; new in the fix
+wave: a pick in the view on a part of a closed piece shows its row; the box of a pick goes
+with its group; a craft that does not build is in the band and the text with no click, and a
+click on its step keeps the step open; the search panel of the text is 13 px or more.
 
 Wait for a later step: a buffer with a fault gives the error with its line, a good buffer gives
 only the parts that changed (step 2); angles give poses (step 4); the CSV document, the undo
 history across files (step 2); the joining of cut segments (step 3).
 
+The tiers on the final tree of the fix wave (one run each): `pixi run pytest -q` 2615 passed,
+1 skipped (14 min 16 s); `pixi run lint` and `pixi run typecheck` clean; `test-studio` 82
+passed; `lint-studio` and `typecheck-studio` clean; in `studio/web`: `npm test` 184 passed
+(28 files), `npm run check` 0 errors, `npm run lint` clean, `npm run build` done (the chunk
+warning of item 6), `npm run e2e` 30 passed, `npm run e2e:server` 2 passed.
+
 ### 4. The times
 
-The page script, 2026-11-29, WebGL2 back end (a headless Chrome has no WebGPU adapter: no
-WebGPU time is given). The time starts at the start of the navigation; the server runs before
-(its start to its address line: 0.22 s). "First frame" is the first frame that the page draws
-after all parts of the scene and all references of the craft are in the view
-(`window.__studio.times`).
+The page script, 2026-11-29, after the fix wave (no compression of the websocket), WebGL2
+back end, Chrome headless with `--enable-gpu --ignore-gpu-blocklist --use-angle=gl`. The GL
+renderer of each run: `ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5060 Ti/PCIe/SSE2, OpenGL
+ES 3.2)` (the script refuses a run on SwiftShader unless it is named software). The time starts
+at the start of the navigation; the server runs before (its start to its address line:
+0.24 s). "First frame" is the first frame that the page draws after all parts of the scene and
+all references of the craft are in the view (`window.__studio.times`). The results are in
+`~/claude-scratch/2026-11-29/workbench-skeleton/fix-wave/measure/page_times.json`.
 
 | What | Target of section 4 | Median | The 5 values | Result |
 |---|---|---|---|---|
-| Open with results kept, to the first frame with all parts and both references | under 3 s | 3.50 s | 3.50, 3.90, 3.43, 3.84, 3.42 | **missed** |
-| Open with nothing kept, to the same frame | under 30 s, with progress | 9.91 s | 9.89, 9.91, 9.87, 9.95, 9.96 | met; the job strip shows each job while it waits and runs |
-| Open with nothing kept, to the `craft` message with no waiting check | | 11.82 s | 11.87, 11.77, 11.82, 11.90, 11.78 | |
-| An orbit step of the mouse to its frame (median of 50) | none | 1.2 ms | 1.0 to 1.7 ms | |
-| A pick click to the mark of its key in the text (median of 20) | none | 6.9 ms | 4.4 to 11.3 ms | |
+| Open with results kept, to the first frame with all parts and both references | under 3 s | 2.12 s | 2.38, 2.12, 2.06, 2.10, 2.26 | met |
+| Open with nothing kept, to the same frame | under 30 s, with progress | 10.04 s | 10.04, 9.66, 9.73, 10.96, 10.71 | met; the job strip shows each job while it waits and runs |
+| Open with nothing kept, to the `craft` message with no waiting check | | 12.55 s | 12.47, 12.23, 12.55, 13.43, 13.62 | |
+| An orbit step, from the pointer move to the next animation frame after its draw (median of 50) | none | 33.4 ms | 33.2 to 33.5 ms; no long task | |
+| A pick click to the mark of its key in the text (median of 20) | none | 8.0 ms | 4.9 to 13.3 ms; no long task | |
 | To the new picture of an edit; a slider move | 0.5 s, 1 s, 2 s; 50 ms | | | not in this step |
 
-The orbit time is from the pointer move in the page to the end of the draw call of its frame,
-in the same animation frame; the screen shows it at the next refresh (16.7 ms at 60 Hz). The
-pick time is from the pointer up to the mark in the text, with the thing panel and the tree.
+The orbit time is two frames at 60 Hz: the move comes in one frame, the page draws in the next
+animation frame, and the measure ends at the animation frame after the draw. The pick time is
+from the pointer up to the mark in the text, with the thing panel and the tree. "Long task":
+a task of the main thread of 50 ms or more.
 
-Where the time of the open with results kept goes (one open; the other opens are within
-0.4 s): the first message at 0.72 s (the page loads, the link opens, the server reads the
-texts); the `craft` message 1.15 s later (the load, the mesh and the scene in the server); the
-nine parts in the view at 2.32 s; the STEP reference at 2.71 s; the hull at 3.41 s. The server
-sends the hull 0.72 s after the STEP reference. The page gets each part up to 0.43 s, and each
-reference about 0.76 s, after the server sends it (the two clocks are set equal at the
-`session` message; the transfer is in this time). The cause of the 0.72 s in the server is not
-measured.
+Where the time of the open with results kept goes (the fifth open; the other opens are within
+0.3 s): the first message at 0.54 s (the page loads, the link opens, the server reads the
+texts); the `craft` message 1.43 s later (the load, the mesh and the scene in the server; 1.25
+to 1.44 s in the five opens); the nine parts in the view at 2.04 s; the STEP reference at
+2.13 s; the hull at 2.25 s; the first frame at 2.26 s. The server sends the hull 0.03 s after
+the STEP reference: the 0.72 s of the run before the fix wave was the compression of the 15.7 MB
+of arrays on the loop of the server (the reviewer measured 0.79 to 0.81 s with compression and
+0.005 to 0.009 s without). The main thread of the page has three long tasks in each open: about
+0.1 to 0.3 s, 0.08 s and 0.28 s.
 
-Peak memory (VmHWM), open with nothing kept, 5 opens: server 158 to 160 MB, worker 590 to
-603 MB, one more child process of the server 14 MB (a helper of `multiprocessing`; not checked
-by its name).
+The same script on SwiftShader (`--gl software`, one run after one, for the record;
+`ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader
+driver)`): open with results kept 3.76 s, nothing kept 11.03 s and 13.53 s, an orbit step
+601 ms (51 long tasks in the 50 steps), a pick 8.3 ms. The table of the run before the fix wave
+(3.50 s, with compression) was measured on SwiftShader too, and the block did not say so.
+
+Peak memory (VmHWM), open with nothing kept, 5 opens: server 158 to 161 MB, worker 594 to
+614 MB, one more child process of the server 14 MB (the resource tracker of
+`multiprocessing`). The memory limit of the worker counts address space, not resident memory:
+the reviewer of the core measured the steps of the worker on the MiniPOC
+(`exp5_vmpeak.py`): an address space peak (VmPeak) of 5.92 GB of the 8 GB limit for a resident
+peak of 0.6 GB, at the read of the STEP reference (839 416 triangles); 3.2 GB of it is the
+thread pool of numpy (with `OPENBLAS_NUM_THREADS=1` the import takes 0.24 GB in place of
+3.44 GB).
 
 What crosses the websocket at the open with results kept (all frames until the view is complete
-and 1 s more): JSON 201 454 B in 15 frames, arrays 15 661 564 B in 54 frames. The built page:
-1 500 895 B (gzip 438 608 B); the largest chunks: the page with three.js 1 032 758 B (gzip
-284 242 B), CodeMirror 328 524 B (gzip 105 920 B, loaded by the text panel).
+and 1 s more): JSON 253 288 B in 15 frames (the Checks node now has a child for each of the
+65 rows), arrays 15 661 564 B in 54 frames. The built page: 1 505 968 B (gzip 440 102 B); the
+largest chunks: the page with three.js 1 037 416 B (gzip 285 662 B), CodeMirror 328 688 B
+(gzip 105 944 B, loaded by the text panel).
 
 Server numbers of the tasks (a test client, no browser): with results kept, the last part
 1.30 s and the last reference 1.40 s after the open; with nothing kept, the last part 1.26 s,
@@ -1239,12 +1308,15 @@ The rulings of the run, in order (the ledger of the run has the reasons):
   why.
 - P14: six first reads of the server tests have no time limit (deferred).
 - P15: the dev server of the page sends the websocket to port 8790; the end-to-end server uses
-  8791 (8765 is taken on this machine).
+  8791.
 - P16: the scene stays until the new one comes; "not current" from a lost link to the next
-  `session`; the other page fixes of Task 6.
+  `session` (amended in the fix wave: to the `craft` message after it); the other page fixes of
+  Task 6.
 - P17: "fitted to all" is the shown parts and references; the first view fits again for each
   reference of the first open, and ends at the first camera action of the person or when no job
-  of the first picture waits or runs.
+  of the first picture waits or runs (amended in the fix wave: also at a selection or an act in
+  the text; an act before the first scene does not end it; a change of the job strip fits again
+  while it is open).
 - P18: a finding of Task 7 (no fit after the first part of a craft with no reference) was
   fixed in Task 8.
 - P19: Fit uses only shown objects; isolation and the marks follow the frames; F9 ignores a key
@@ -1257,6 +1329,17 @@ The rulings of the run, in order (the ledger of the run has the reasons):
 - P23: each error of the `craft` message has `step`; the page has no copy of the step table.
 - P24: the replay end-to-end tests stay; `trial.spec.ts` is renamed `view.spec.ts`; the
   real-server test is a second Playwright config (`playwright.server.config.ts`).
+- P25: the three wrong numbers of the first block waited for the fix wave, which made the
+  times table again.
+- P26: the final review was two reviewers (the core, the server and the documents; the page).
+- P27: an open whose files changed loads again under a new generation and sends the new
+  picture to each open page (so "edit, then load the page again" is true).
+- P28: no compression of the websocket; the times are measured again on the GL of the GPU,
+  with the renderer named; SwiftShader numbers only under that name.
+- P29: the option `--memory-gb N` (default 8) on the module and on `hs studio`; fewer BLAS
+  threads in the worker is a question for Denis (item 7).
+- P30: the fix wave took each Critical and Important of both reviews and the Minor items that
+  a person meets first; the other Minor items are limits (item 6).
 
 Also in Task 11: the link has a connect time limit (5 s) and a band line `connecting to the
 server` after 1 s; `--kept FOLDER` on `hs studio` and on the module; `SO_REUSEADDR` on the
@@ -1264,39 +1347,92 @@ listener (without it, the restart test failed with "Address already in use").
 
 ### 6. Limits
 
-These are the limits that a person can meet first.
+These are the limits that a person can meet.
 
-- The page cannot change the text. An edit in an editor needs a new load of the page.
-- A craft that does not build at the first open gives an empty view. The tree (the step with
-  `✗ error`, Mesh `missing · the craft does not build`) says why; the view and the band say
-  nothing. A click on the step shows the error above the text and marks its line; this click
-  also closes the step.
-- The Checks step lists only the checks that are not good. The values of the good gates are not
-  on the page.
+- The page cannot change the text. An edit in an editor and a new load of the page give the
+  new picture, but only for a change of a YAML or CSV file: after a change of a STEP, STL or
+  `.foil` file, start the server again.
+- The load reads the texts of the `session` message. For a file with Windows line ends or a
+  byte order mark, the hash of that text differs from the hash of the bytes on the disk: the
+  import report shows the file as changed, and a kept result of `hs` for it is not used (it is
+  made again).
+- A new load of the page with changed files stops the jobs of the old picture; their job
+  messages say `stopped: the files changed and the craft was loaded again`.
+- A job that is stopped does not start again until the server starts again. One measure that
+  fails or is stopped hides the result of each other measure (P13): their rows are `missing`
+  until the server starts again.
+- The memory limit of the worker counts address space: the MiniPOC uses 5.92 GB of the 8 GB
+  for 0.6 GB in use. A reference about two times the MiniPOC STEP, or a machine with more
+  threads, can pass it; `--memory-gb` raises it.
+- The page is open to each program of this machine (a request with no `Origin` header is
+  accepted), not only to the browser of the person: on a machine that other people use, they
+  can read the texts of the craft.
+- One page that does not read its messages (a suspended tab with a full buffer) holds the
+  sends to each other page; the sends have no time limit.
+- If the job loop of the session ends on a fault (a worker answer that cannot be read, a
+  process that cannot start), the server goes on with no worker: each later job stays
+  `waiting` and Stop does nothing.
+- If the kept folder is removed while the server runs, the final measures can be computed in
+  the server process, with no memory limit.
+- A done or stopped job leaves the strip 5 s after the page saw its end; a new load of the page
+  shows the done jobs of the session again for 5 s.
+- The lattice shows through the skin of its loft by a depth bias of about 2.4 % of the distance
+  to the target: very near the camera a lattice inside a thick part can hide again, and a
+  lattice up to that distance behind another loft shows through it.
 - A selected reference is drawn in one colour (purple), all of it.
-- With the loft on, the lattice of a foil is hidden in its loft: switch the loft off to see it.
-- The small box of a pick on a reference stays open when that reference is hidden or isolated
-  away, and a click on a panel does not close it. It can be under the axes marker.
+- The small box of a pick on a reference stays when the person clicks a panel; it can be under
+  the axes marker.
 - The panel of the selected thing opens over the view; the view does not fit again (use Fit).
-- The tree does not scroll to a node that a pick in the view selects.
-- The marks of frames and hinges are drawn with no depth test: they show through the hull.
+  At 1280 x 800 its buttons Show text, Isolate and Fit are under the foot of the panel until
+  the person scrolls it.
+- The marks of frames and hinges are drawn with no depth test: they show through the hull. The
+  mark of a selected frame shows also when isolation hides the frame.
 - The hover over a large reference names nothing until its search tree exists (0.26 s for the
-  MiniPOC STEP).
+  MiniPOC STEP). The first box of a reference group walks its triangles on the main thread (a
+  long task of about 0.3 s at the open of the MiniPOC).
+- With no `reference` message (a server fault), the first view stays open until the person
+  acts.
+- A fault of the studio in the messages gives `vessel: null` also when the craft built (the log
+  of the server has the traceback).
+- Ctrl-C of the server while a job is in native code can take up to 10 s (the worker gets 5 s
+  after SIGTERM, then a kill).
+- The page asks for a WebGPU adapter one time: a Chrome whose first answer is null draws with
+  WebGL2 and says `this browser has no WebGPU`.
+- A fault in the stream of the server shows as `no link to the server (trying again)`; after a
+  good first message the page connects again each second and loads the picture each time.
+- A part keeps the colour of its index in the first scene where it was drawn: after a scene
+  with one more part before it, two parts can have one colour.
+- The line batches add an update range for each frame even when a batch is not drawn, and the
+  old buffer of a batch that grows is not freed.
+- A reference with N groups has N meshes with N materials each; a group name that comes two
+  times draws only one of the two.
+- `window.__studio` (the hooks of the tests and of the measures) is in the product page, and
+  its list of server messages grows for the whole session.
+- Fields of the protocol that the page does not use yet: `job.thing`, `job.things`,
+  `scene.plan_is_display`, `propellers`, `end_faces`, `loft_station`, `deflection_m` and the
+  `colour` of a group. Fields were added in this step with protocol 1: a page built before a
+  server change can miss a field (a click on a step in error then shows nothing). Build the
+  page again after a change of the server.
+- The tab strip of the text scrolls and does not wrap; a held drag near the lower edge of the
+  editor scrolls the text.
+- The axes marker is large (270 x 128 px).
 - A change of the pixel ratio of the screen (a window moved to another screen) is not followed.
 - At 1100 x 700 the view between the panels is small (137 px), and a resize does not fit again.
 - With the panels hidden (F9), the free area does not keep the band free.
 - `t_s` counts from the start of the server, not from the start of the session.
 - After a refusal of the server, the band also says `link open, waiting for the session`.
 - After a second `NeedsKept`, a new load of the page submits one more "build the CAD parts" job.
-- The sign of a step that waits (in the tree) and of a job that runs (in the job strip) shows
-  very small, about half the size of `✓`.
-- The build of the page warns of a chunk over 1000 kB (1 033 kB, gzip 284 kB).
+- The build of the page warns of a chunk over 1000 kB (1 037 kB, gzip 286 kB).
+- The tests: 26 end-to-end steps wait a fixed time; no unit test of `Drawing.update` and of the
+  zoom of the orthographic camera.
 
 ### 7. What waits for Denis
 
 1. **WebGPU on his card is not tried.** The page ran on WebGPU only on the software adapter
    SwiftShader. Open the page in his Chrome with no page parameter; the line at the foot right
-   says the back end. The selection outline on WebGPU is not seen yet.
+   says the back end. If it says `this browser has no WebGPU` on a Chrome that has WebGPU, the
+   first request for an adapter gave null (item 6). The selection outline on WebGPU is not seen
+   yet.
 2. **The pick rule P21** differs from section 9.5: a part always wins over a reference, so a CAD
    group in front of a part is picked only when the loft of that part is off. Keep it?
 3. **`httpx2`** replaces `httpx` in the feature `studio`, on his word of 2026-11-29 (it replaces
@@ -1307,28 +1443,36 @@ These are the limits that a person can meet first.
    the catamaran; `07-hull-stl-alone.png` shows the hull STL alone: one narrow hull on the centre
    plane. In the top view (`08-top-ortho.png`) the two outlines do not agree. Which one is the
    hull of the MiniPOC (question 2 of plan A)?
-6. **The open with results kept misses 3 s** (3.50 s, item 4). The server part is 1.9 s of it
-   (the load 1.15 s, the references 0.78 s); the page start is 0.72 s; each reference reaches
-   the page about 0.76 s after the server sends it. Is the target for the open of the page, as
-   measured here?
-7. **The two numbers of the link**: a connect time limit of 5 s and the band line after 1 s
-   were chosen by the controller.
-8. **The pictures of this step** are in `~/claude-scratch/2026-11-29/workbench-skeleton/show/`
+6. **The open with results kept** is now 2.12 s on the GL of his card (target 3 s: met); on the
+   software rasteriser SwiftShader it is 3.76 s (one run). Is the target for a machine with a
+   GPU, as measured here?
+7. **The threads of numpy in the worker**: 3.2 GB of the address space limit of 8 GB is the
+   thread pool of numpy (24 threads on this machine). Fewer BLAS threads in the worker (set
+   before the import of a step) give back about 3 GB; it is not measured whether a step needs
+   those threads for its speed. Set fewer threads, or keep the option `--memory-gb` only?
+8. **The two numbers of the link**: a connect time limit of 5 s and the band line after 1 s
+   were chosen by the controller. The 5 s of a done job in the strip was chosen in the fix
+   wave.
+9. **The pictures of this step** are in `~/claude-scratch/2026-11-29/workbench-skeleton/show/`
+   and, after the fix wave, `~/claude-scratch/2026-11-29/workbench-skeleton/fix-wave/show/`
    (1600 x 900, WebGL2). They are not in the repository.
 
 ### 8. Carry-over for step 2 (the editor)
 
-- `Session.texts` exists and is empty: no message gives a buffer yet. Each load already passes
-  `texts` to `hs.craft.read` and `load`.
+- The load reads the texts of the `session` message (`Session._texts`), and the jobs get the
+  same texts. The buffers of step 2 go there; a change of a buffer is then a new generation.
 - `Session.current` and the band line `old: the text has N errors` exist; "less colour" for an
-  old picture (section 9.9) is not built, and nothing in the page reads `current` yet.
+  old picture (section 9.9) is not built. The band reads `lost` and `awaitingCraft`; nothing
+  in the page reads `current` yet.
+- A change of a field of a message must raise `PROTOCOL` after the merge: `git pull` changes
+  the server and not the built page (`build-page` is by hand).
 - The page makes the shown name of a thing from its key (`frames.` and `references.` are taken
   away in `panels/thing.ts` `displayName`): a copy of the key rule P8. The server can send the
   shown name.
 - The station numbers of the scene follow the built sections. The grid of step 2 needs the map
   from a built station to its row as written (carry-over of plan A).
 - The time of an edit needs the ruling of question 5 of plan A (kept sections, a kept parse);
-  the load of the MiniPOC in the server is 1.15 s today (item 4).
+  the load of the MiniPOC in the server is 1.25 to 1.44 s today (item 4).
 - The places of the keys are in code points (`text/places.ts`, `offsetOf`); marks that follow
   the text while a person types are not built.
 - The text panel keeps one `EditorState` for each file and is read only by

@@ -1246,6 +1246,13 @@ The command prints the address of the page (`hs studio: http://127.0.0.1:<port>`
 in the browser. Ctrl-C stops the server. `--port N` gives the port (default: a free port).
 `--no-open` does not open the browser. `--kept FOLDER` gives the folder of the kept results
 (default `build/<name>/kept/` beside the top file, as for `hs references` and `hs distance`).
+`--memory-gb N` gives the memory limit of the process that does the slow steps (default 8). The
+limit counts the address space of that process, not only the memory that it uses: a large
+reference can pass it with about 1 GB in use. When a job passes the limit, its message names
+this option. A `--kept` that is a file or a folder that you cannot write, a `--memory-gb` that
+is not a positive number, or a port that is taken stops the command at once with exit code 2
+and one line. `hs studio` takes no `--json`. Its exit code is that of the server, 0 after
+Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP.
 
 What the page shows:
 
@@ -1253,10 +1260,12 @@ What the page shows:
   ghost, so that the parts show through it. The axes marker gives the body axes in words
   (`x forward`, `y starboard`, `z down`).
 - **The tree** (at the left) has the steps of the work in order: Sources, References, Values,
-  Parts, Frames, Mesh, Checks. Each step has its state as a sign and a word (`✓ good`,
-  `✗ error`, `○ waiting`) and a count. Under Parts, a placed piece has its copies. Under
-  References, each file has its groups. The filter box keeps the nodes whose name has the
-  words that you type.
+  Parts, Frames, Mesh, Checks. Each step has its state as a sign and a word and a count. The
+  four states: `✓ good`, `✗ error`, `◷ waiting` (a job works on it) and `∅ missing` (it cannot
+  be made: for example the mesh of a craft that does not build, or a job that was stopped).
+  Under Parts, a placed piece has its copies. Under References, each file has its groups.
+  Under Checks, each gate on each part has its value and its limit; the gates that are not good
+  come first. The filter box keeps the nodes whose name has the words that you type.
 - **The panel of the selected thing** gives where it comes from (its file and line), its keys
   with their values (a default has the mark `default`), and the buttons Show text, Isolate and
   Fit. A copy of a mirrored piece says so: `port copy of the piece 'aft' (aft.yaml)`.
@@ -1266,14 +1275,26 @@ What the page shows:
   it. You cannot change it here.
 - **The jobs** (at the foot): a slow step (the read of a reference, a measure against a source)
   is a job with its state and a Stop button. The parts come first; the references come when
-  their jobs end. A second start reads the kept results and has no job.
-- **The band** (at the top) tells what you must know: no link to the server, or a picture that
-  is not current.
+  their jobs end. A second start reads the kept results and has no job. A job that is done or
+  stopped leaves the strip 5 s after its end. A failed job stays with its message until you
+  click its Clear button.
+- **The band** (at the top) tells what you must know: no link to the server, a link that waits
+  for the craft (the server loads it), a craft that does not build, or a craft that waits for
+  the job that cuts its STEP solids.
+
+A craft that does not build (an error in a file) shows no part. The band says
+`✗ the craft does not build: <count> errors. The first: <kind>, <file>:<line>`, and the text
+opens at the first error, with its line marked and its message above the text. The step with
+the error is open in the tree; a click on it shows its first error again.
 
 How to use it:
 
 - Click a node of the tree, a part in the view, or a line of the text. The three show the same
-  selection: the outline in the view, the node in the tree, the key in the text.
+  selection: the outline in the view, the node in the tree (the tree opens to it), the key in
+  the text.
+- Edit the files in your editor, save them, then load the page again. The server reads the
+  YAML and CSV files at each load of the page. When one changed, it builds the craft again and
+  stops the jobs of the old craft; each open page gets the new text and the new craft.
 - A click on a reference gives the name of its group and the point in body axes.
 - Drag to turn the view, drag with the right button to move it, and turn the wheel to zoom.
   The bar at the top gives Fit, Top, Side, Front, Back, 3/4, and Perspective or Orthographic.
@@ -1283,7 +1304,7 @@ How to use it:
 What it does not do yet:
 
 - You cannot edit the text in the page. Edit the files in your editor, then load the page
-  again.
+  again (see above).
 - No colours of the distance to a reference: use `hs distance`.
 - No sliders for the joints: use `hs pose`.
 - No saved scenes: a new load of the page starts with the three-quarter view.
@@ -1291,12 +1312,18 @@ What it does not do yet:
 Limits:
 
 - One server shows one craft. Start one more server, on another port, for another craft.
-- The server answers only on `127.0.0.1`: only your machine can open the page.
+- The server answers only on `127.0.0.1`: only programs on your machine can open the page. On a
+  machine that other people use, they can open it too.
+- A new load of the page sees a change of a YAML or CSV file only. After a change of a STEP, STL
+  or `.foil` file, stop the server and start it again.
+- A job that you stop does not start again until the server starts again. When one measure
+  fails or is stopped, the other measures are not shown either: the checks of their parts say
+  `missing` with the cause.
 - A reference over the triangle budget is refused with its counts, not thinned (section 18).
 - The page draws with WebGPU when the browser has it, else with WebGL2. The page parameter
   `?gl=webgl2` forces WebGL2. The foot of the page gives the one in use.
-- A port can be taken by another program (on one machine, 8765 is). With no `--port`, the
-  server takes a free port.
+- A port can be taken by another program: then use `--port` with another port. With no
+  `--port`, the server takes a free port.
 - To work on the page itself: its dev server (`npm --prefix studio/web run dev`, port 5173)
   sends the websocket to port 8790. Start the studio server with `--port 8790 --no-open` and the
   variable `HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173`.

@@ -11,7 +11,9 @@ its value. Below a class, one indented line for each public method, class method
 and property that a class of hydrosandbox defines, in the order of the source.
 
 The command line `hs` (the package `hydrosandbox.cli`) is not in this list: the README gives its
-commands. `hs studio <top>` starts the studio server as a child process. The studio is not part
+commands. `hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]` starts the
+studio server as a child process (it takes no `--json`; `--kept` is the folder of the kept
+results, `--memory-gb` the memory limit of its worker process). The studio is not part
 of this interface: its server is the package `hydrosandbox_studio` in `studio/server/`, and its
 page is in `studio/web/`. Both are in the pixi environment `studio`, and no module of
 `hydrosandbox` imports them. The server uses names of this list (for example `hs.craft.load`,
