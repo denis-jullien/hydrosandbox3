@@ -140,6 +140,9 @@ export class Session {
         });
         return;
       case "reference":
+        // the map is in the order in which the messages came (a new session keeps the old
+        // entries): the marks of the last message win (withReferenceGroups)
+        this.references.delete(message.name);
         this.references.set(message.name, {
           message,
           arrays:

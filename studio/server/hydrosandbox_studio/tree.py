@@ -22,7 +22,15 @@ from pathlib import Path
 from typing import Any
 
 import hydrosandbox as hs
-from hydrosandbox_studio.craft import WAITING_GATE, Names, checks, entries, keys_of, names_of
+from hydrosandbox_studio.craft import (
+    WAITING_GATE,
+    Names,
+    checks,
+    entries,
+    errors,
+    keys_of,
+    names_of,
+)
 from hydrosandbox_studio.values import descriptions, named, relative, value_at, written
 
 GROUPS: tuple[tuple[str, str], ...] = (
@@ -80,6 +88,12 @@ def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateRepor
     failed = {group for group in found if group is not None}
     if None in found:  # a fault of a whole file
         failed.update(id for id, _ in GROUPS if id != "mesh")
+    # the note of a group in error: the message of its first error (the hover of `fault`)
+    listed = list(zip(found, (error["message"] for error in errors(text, failure)),
+                      strict=True))
+    message_of = {group: next((words for each, words in listed if each == group),
+                              next((words for each, words in listed if each is None), None))
+                  for group in failed}
     labels = dict(GROUPS)
     sections = []
     for section, label, ids in SECTIONS:
@@ -89,6 +103,8 @@ def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateRepor
             each.update(label=labels[group], icon="group", group=group)
             if group in failed:
                 each["state"] = "error"
+                if group != "mesh" and each["note"] is None:
+                    each["note"] = message_of[group]
             if each["children"] or group in failed or group == "mesh":
                 shown.append(each)
         sections.append(node(f"s/{section}", label, icon="section", children=shown))
@@ -250,7 +266,7 @@ def _sources(text: hs.craft.Text) -> dict[str, Any]:
     children = [node(f"sources/{piece or ''}/{name}",
                      name if piece is None else f"{name} (piece {piece})",
                      note=_file_of(text, description, "sources", name), icon="source",
-                     inside=name, group="sources")
+                     inside=f"{piece or ''}/{name}", group="sources")
                 for piece, description in descriptions(text)
                 for name in named(description.data, "sources")]
     return node("sources", "", count=len(children), children=children)
@@ -379,7 +395,9 @@ def _marked(nodes: list[dict[str, Any]], rows: Sequence[dict[str, Any]]) -> list
 def _mark(group: dict[str, Any], rows: Sequence[dict[str, Any]]) -> None:
     """The marks of the group `group` and of its rows (in place).
 
-    - A thing: the worst state of the rows of `checks` on that thing; None with no row. A
+    - A thing: the worst state of the rows of `checks` on that thing; None with no row. The
+      note of a part, a servo or a shaft is the message of its first failed row (the hover
+      text of `fault`), or None; it is made again at each pass. A
       reference: the mark of its own state, None for `good`. A flap, a value, a source and a
       frame that is not a thing have no mark; a piece takes the worst mark of its rows.
     - A gate: the worst state of its rows.
@@ -390,9 +408,12 @@ def _mark(group: dict[str, Any], rows: Sequence[dict[str, Any]]) -> None:
     - Another group: `fault` for the state `error` (an error has that group, or a reference
       has an error), else the worst mark of its rows."""
     on: dict[str, list[str]] = {}
+    failed: dict[str, str | None] = {}
     for row in rows:
         if row["thing"] is not None:
             on.setdefault(row["thing"], []).append(MARK_OF_STATE[row["state"]])
+            if row["state"] == "error":
+                failed.setdefault(row["thing"], row["message"])
 
     def mark(each: dict[str, Any]) -> str | None:
         below = [mark(child) for child in each["children"]]
@@ -406,6 +427,8 @@ def _mark(group: dict[str, Any], rows: Sequence[dict[str, Any]]) -> None:
             each["mark"] = None
         else:
             each["mark"] = _worst(on.get(each["thing"], ()))
+            if each["icon"] not in ("frame", "joint"):  # a frame has its own note
+                each["note"] = failed.get(each["thing"])
         return _worst([each["mark"], *below])
 
     worst = _worst(mark(child) for child in group["children"])

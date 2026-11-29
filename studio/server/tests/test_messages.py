@@ -13,6 +13,7 @@ from hydrosandbox_studio.scene import frames_of, part_message, scene_message
 from hydrosandbox_studio.tree import (
     DISPLAY_NOTE,
     GROUPS,
+    PLAN_NOTE,
     SECTIONS,
     error_groups,
     find,
@@ -207,6 +208,29 @@ def test_the_mark_of_a_thing_is_the_worst_state_of_its_checks(cat):
     assert [section["mark"] for section in nodes] == [None, None]
 
 
+def test_the_note_of_a_fault_is_the_message_of_the_core(cat):
+    # ruling S13: the hover text of the mark fault is the message of the core
+    made = [row("normals", "good", "elevator_stbd"), row("normals", "error", "elevator_stbd"),
+            row("ring_aspect", "error", "elevator_stbd")]
+    nodes = with_checks(tree(cat.text, cat.craft, cat.report), made)
+    elevator = at(nodes, "parts/aft/elevator_stbd")
+    assert (elevator["mark"], elevator["note"]) == ("fault", "normals is error")
+    assert at(nodes, "parts/aft/rudder_stbd")["note"] is None
+    gate = at(nodes, "mesh/normals")
+    assert (gate["mark"], gate["note"]) == ("fault", "1 of 2 good")  # a gate keeps its note
+    assert at(nodes, "mesh")["note"] == PLAN_NOTE  # a note of step 1 stays
+    assert at(nodes, "parts")["note"] is None  # a fault of checks: no error of the group
+    # the check is good again: the message goes
+    again = with_checks(nodes, [row("normals", "good", "elevator_stbd")])
+    assert at(again, "parts/aft/elevator_stbd")["note"] is None
+    # a text error under `parts`: the note of the group is the message of the error
+    text = hs.craft.read(ROOT / "tests" / "craft" / "data" / "guide" / "mistake_key.yaml")
+    message = craft_message(1, text, None, None, old=False)
+    parts = at(message["tree"], "parts")
+    assert (parts["mark"], parts["note"]) == ("fault", message["errors"][0]["message"])
+    assert at(with_checks(message["tree"], []), "parts")["note"] == parts["note"]
+
+
 def test_a_reference_row_has_the_mark_of_its_state(cat):
     nodes = tree(cat.text, cat.craft, cat.report)
     reference = at(nodes, "references/planform")
@@ -287,8 +311,13 @@ def test_the_rows_of_sources_and_values_select_a_place_in_their_group(minipoc):
     source = at(nodes, "sources/aft/aft")
     assert (source["label"], source["icon"], source["group"], source["inside"],
             source["thing"], source["note"], source["mark"]) == (
-        "aft (piece aft)", "source", "sources", "aft", None, "assets/aft_251017_v5_5cm.foil",
-        None)
+        "aft (piece aft)", "source", "sources", "aft/aft", None,
+        "assets/aft_251017_v5_5cm.foil", None)
+    # ruling S12: the key of a source row is unique; `inside` is the tail of its id
+    sources = at(nodes, "sources")["children"]
+    assert [each["inside"] for each in sources] == ["/front", "front_strut/front", "aft/aft"]
+    assert len({(each["group"], each["inside"]) for each in sources}) == len(sources)
+    assert all(each["id"] == f"sources/{each['inside']}" for each in sources)
     value = at(nodes, "values/x_front_m")
     assert (value["icon"], value["group"], value["inside"], value["thing"], value["note"],
             value["mark"]) == ("value", "values", "x_front_m", None, "0.86759 - x_ref_lcb_m",

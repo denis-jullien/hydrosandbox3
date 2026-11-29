@@ -333,7 +333,16 @@ test("a row shows its label alone; its hover gives the word of its mark, its not
   expect(hoverOf(at(crafts[0].tree, "references/planform"))).toBe(
     "waits · planform.stl",
   );
-  expect(hoverOf(at(mistake.craft.tree, "parts"))).toBe("fault (7)");
+  // a fault: the note is the message of the core, after the word of the mark (one time)
+  const message = mistake.craft.errors[0].message!;
+  expect(at(mistake.craft.tree, "parts").note).toBe(message);
+  expect(hoverOf(at(mistake.craft.tree, "parts"))).toBe(
+    `fault · ${message} (7)`,
+  );
+  // a fault with no note: the word
+  expect(hoverOf({ ...at(tree, "parts/front_foil"), mark: "fault" })).toBe(
+    "fault",
+  );
   expect(hoverOf(at(mistake.craft.tree, "mesh"))).toBe(
     "not checked · the craft does not build",
   );

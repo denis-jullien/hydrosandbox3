@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Link } from "./client.ts";
-import type { CraftMessage } from "./protocol.ts";
+import { withReferenceGroups } from "#lib/panels/tree.ts";
+import type { CraftMessage, ReferenceFailed } from "./protocol.ts";
 import { bandOf, Session } from "./session.svelte.ts";
 import { recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
@@ -328,6 +329,42 @@ test("a scene keeps only its parts; a reference error replaces the read", () => 
   expect(
     planform && "error" in planform.message && planform.message.error,
   ).toEqual(error);
+});
+
+test("the references are in the order in which their messages came, also in a new session", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  const craft = record[1].message as CraftMessage;
+  sockets.made[0].frame(JSON.stringify(record[0].message));
+  sockets.made[0].frame(JSON.stringify(craft));
+  // two references read by jobs: X then Y; the group waits in the message of X
+  const failed = (name: string, group: "busy" | null): ReferenceFailed => ({
+    type: "reference",
+    t_s: 0,
+    name,
+    file: `${name}.stl`,
+    error: {
+      kind: "Stopped",
+      message: "m",
+      file: null,
+      line: null,
+      column: null,
+    },
+    marks: { [`references/${name}`]: "unchecked", references: group },
+  });
+  sockets.made[0].frame(JSON.stringify(failed("x", "busy")));
+  sockets.made[0].frame(JSON.stringify(failed("y", null)));
+  expect([...session.references.keys()]).toEqual(["x", "y"]);
+  // a new generation: y is kept and comes first (the group waits for x), x comes last
+  sockets.made[0].frame(JSON.stringify(record[0].message));
+  sockets.made[0].frame(JSON.stringify(failed("y", "busy")));
+  sockets.made[0].frame(JSON.stringify(failed("x", null)));
+  expect([...session.references.keys()]).toEqual(["y", "x"]);
+  // the group has the mark of the message that came last
+  const tree = withReferenceGroups(craft.tree, session.references);
+  const group = tree[0].children.find((n) => n.id === "references")!;
+  expect(group.mark).toBe(null);
 });
 
 test("stop sends the stop message of the job", () => {

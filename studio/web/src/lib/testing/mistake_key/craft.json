@@ -2846,7 +2846,7 @@
         "group": "sources",
         "icon": "source",
         "id": "sources/aft/aft",
-        "inside": "aft",
+        "inside": "aft/aft",
         "label": "aft (piece aft)",
         "mark": null,
         "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
@@ -3162,7 +3162,7 @@
       "inside": null,
       "label": "Parts",
       "mark": "fault",
-      "note": null,
+      "note": "parts.front_foil.symetric: `symetric` is not a key of a foil. The keys of a foil are kind, frame, stations, from, upper, lateral, symmetric, flaps. Did you mean `symmetric`?",
       "state": "error",
       "thing": null
      },

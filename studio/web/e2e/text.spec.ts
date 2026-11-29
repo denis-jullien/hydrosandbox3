@@ -169,6 +169,7 @@ test("the text cannot be changed: a typed key changes nothing; the cursor moves"
   const search = panel(page).locator(".cm-search");
   await expect(search).toBeVisible();
   await expect(search.locator('button[name="close"]')).toHaveText("Close");
+  await page.keyboard.press("Escape");
   // the cursor moves with the keyboard and selects the thing of its new line
   await panel(page).getByRole("tab", { name: "aft.yaml" }).click();
   await lineOf(page, "stations: rudder").click({ position: { x: 20, y: 6 } });
