@@ -14,10 +14,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import httpx2
+import pytest
 import uvicorn
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL, stop_of
+from hydrosandbox_studio.testing import deadline, received
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from websockets.sync.client import connect
@@ -234,3 +236,82 @@ def test_a_stop_message_names_its_job_and_other_messages_are_dropped():
     for text in (None, "not json", '{"type": "stop", "job": "3"}', '{"type": "stop", "job": true}',
                  '{"type": "buffer", "job": 3}', "[1]"):
         assert stop_of(text) is None
+
+
+def test_the_memory_option_of_the_module_gives_the_limit_of_the_worker(monkeypatch, capsys):
+    configs = []
+
+    class Server:  # the server of uvicorn, which runs no loop here
+        def __init__(self, config):
+            configs.append(config)
+
+        def run(self, sockets):
+            sockets[0].close()
+
+    monkeypatch.setattr(uvicorn, "Server", Server)
+    assert main([str(CAT), "--no-open", "--memory-gb", "12.5"]) == 0
+    assert configs[0].app.state.session.memory_limit_bytes == int(12.5 * 2**30)
+    assert main([str(CAT), "--no-open"]) == 0
+    assert configs[1].app.state.session.memory_limit_bytes == 8 * 2**30
+    capsys.readouterr()
+    for wrong in ("0", "-2", "eight", "nan", "inf"):
+        assert main([str(CAT), "--no-open", "--memory-gb", wrong]) == 2
+        err = capsys.readouterr().err
+        assert err == f"hs studio: --memory-gb {wrong} is not a positive number\n"
+    assert len(configs) == 2
+
+
+def test_a_kept_option_that_is_a_file_or_cannot_be_written_ends_with_code_2(tmp_path, capsys):
+    file = tmp_path / "file"
+    file.write_text("x")
+    assert main([str(CAT), "--no-open", "--kept", str(file)]) == 2
+    assert capsys.readouterr().err == f"hs studio: the kept folder {file} is not a folder\n"
+    assert main([str(CAT), "--no-open", "--kept", str(file / "under")]) == 2
+    err = capsys.readouterr().err
+    assert len(err.splitlines()) == 1 and "cannot be made" in err
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o500)
+    try:
+        assert main([str(CAT), "--no-open", "--kept", str(locked / "kept")]) == 2
+        err = capsys.readouterr().err
+        assert len(err.splitlines()) == 1 and "cannot be written" in err
+    finally:
+        locked.chmod(0o700)
+
+
+def test_the_websocket_of_the_module_offers_no_compression():
+    child = subprocess.Popen([sys.executable, "-m", "hydrosandbox_studio", str(CAT), "--no-open"],
+                             stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout is not None
+        ready, _, _ = select.select([child.stdout], [], [], 10.0)
+        assert ready, "no output in 10 s"
+        found = ADDRESS.match(child.stdout.readline().rstrip("\n"))
+        assert found, "the first line is not the address"
+        with socket.create_connection(("127.0.0.1", int(found[1])), timeout=10.0) as raw:
+            raw.sendall(b"GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\n"
+                        b"Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                        b"Sec-WebSocket-Version: 13\r\n"
+                        b"Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n"
+                        b"\r\n")
+            answer = b""
+            while b"\r\n\r\n" not in answer:
+                answer += raw.recv(4096)
+        head = answer.split(b"\r\n\r\n")[0].decode().lower()
+        assert head.startswith("http/1.1 101") and "permessage-deflate" not in head
+    finally:
+        child.terminate()
+        child.wait(timeout=10.0)
+
+
+def test_a_send_that_fails_closes_the_websocket(tmp_path):
+    with TestClient(app(CAT, kept=tmp_path)) as client, client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "open", "protocol": PROTOCOL})
+        received(ws)
+        session = client.app.state.session  # type: ignore[attr-defined]
+        assert client.portal is not None
+        client.portal.call(session._broadcast, {"type": "job", "value": float("nan")}, [])
+        with pytest.raises(WebSocketDisconnect) as closed, deadline(30.0, "a close"):
+            while True:
+                ws.receive_json()
+    assert closed.value.code == 1011

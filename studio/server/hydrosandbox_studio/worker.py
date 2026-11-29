@@ -9,7 +9,8 @@ one plain document. The process:
   imports a step, so that the limit holds for all of the step (`EARLY` names the modules of the
   core that were there before the limit: none). This module imports no module of the core at
   its top for that reason. The worker does not use the GPU.
-- ends at once when the server process ends (`PR_SET_PDEATHSIG`), and ignores Ctrl-C (the
+- ends at once when the server process ends (`PR_SET_PDEATHSIG`; a server that ended before
+  that call is seen by the parent process id, and the worker ends too), and ignores Ctrl-C (the
   server ends it with `close`).
 - turns `SIGTERM` into `SystemExit`, so that a step that writes through a temporary file and a
   rename removes the temporary file when it is stopped. A step in native code that does not
@@ -18,7 +19,8 @@ one plain document. The process:
 The results come from `results()`, as `(id, state, document)`: `done` with the document of the
 step, `failed` with a plain error document (`kind`, `message`, `data`: `HsError.document()` for
 an error of the core), `stopped` with None. A `MemoryError` gives `failed` with the message
-`the job passed its memory limit of <N> GB`, and its process ends (a new one takes the next
+`the job passed its memory limit of <N> GB` (with the option that sets the limit,
+`LIMIT_OPTION`), and its process ends (a new one takes the next
 job). A process that ends with no answer (a kill by the
 system) gives `failed` for its job with a plain message, and a new process starts for the next
 job. `stop(id)` of the running job ends the process (nothing of the job is kept but what it
@@ -33,6 +35,7 @@ import ctypes
 import importlib
 import logging
 import multiprocessing
+import os
 import resource
 import signal
 import sys
@@ -48,6 +51,8 @@ import anyio.to_thread
 
 DEFAULT_LIMIT = 8 * 2**30
 """The default memory limit of the worker process: 8 GB of address space (design 8)."""
+LIMIT_OPTION = "the option --memory-gb of hs studio sets the limit"
+"""The words that name the option of the limit, in the message of a job that passed it."""
 STOP_S = 5.0
 """The time that a stopped process has to end after `SIGTERM`, before `SIGKILL`."""
 POLL_S = 0.1
@@ -187,7 +192,8 @@ class Worker:
         """Start a new process. In the thread of the loop: the end of the server process ends
         it (`PR_SET_PDEATHSIG` follows the thread that made it)."""
         mine, theirs = self._context.Pipe()
-        process = self._context.Process(target=_serve, args=(theirs, self._steps, self._limit),
+        process = self._context.Process(target=_serve,
+                                        args=(theirs, self._steps, self._limit, os.getpid()),
                                         name="hydrosandbox_studio worker", daemon=True)
         process.start()
         theirs.close()
@@ -216,8 +222,8 @@ def _ended_document(code: int | None, limit: int) -> dict[str, Any]:
            else f"exit code {code}")
     return {"kind": "WorkerEnded",
             "message": f"the worker process ended with no answer ({how}): the job may have "
-                       f"passed its memory limit of {_gb(limit)} GB, or the system ended the "
-                       "process",
+                       f"passed its memory limit of {_gb(limit)} GB ({LIMIT_OPTION}), or the "
+                       "system ended the process",
             "data": {"exit_code": code}}
 
 
@@ -228,8 +234,10 @@ def _gb(limit: int) -> str:
 # The worker process
 
 
-def _serve(connection: Connection, steps: Mapping[str, str], limit: int) -> None:
-    """The loop of the worker process: one job at a time, until the pipe closes."""
+def _serve(connection: Connection, steps: Mapping[str, str], limit: int, parent: int) -> None:
+    """The loop of the worker process: one job at a time, until the pipe closes. `parent` is
+    the process id of the server: when the parent is another process, the server ended before
+    the parent-death signal was set, and the worker ends at once."""
     global EARLY
     EARLY = tuple(name for name in ("hydrosandbox", "warp") if name in sys.modules)
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
@@ -239,6 +247,8 @@ def _serve(connection: Connection, steps: Mapping[str, str], limit: int) -> None
         ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
     except (OSError, AttributeError):  # not Linux: the daemon flag ends it at a normal exit
         pass
+    if os.getppid() != parent:
+        return
     functions: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {}
     while True:
         try:
@@ -255,7 +265,7 @@ def _serve(connection: Connection, steps: Mapping[str, str], limit: int) -> None
             # ends after its answer, and a new one takes the next job.
             connection.send(("failed", job, {"kind": "MemoryError",
                                              "message": f"the job passed its memory limit of "
-                                                        f"{_gb(limit)} GB",
+                                                        f"{_gb(limit)} GB ({LIMIT_OPTION})",
                                              "data": {"limit_bytes": limit}}))
             return
         except Exception as error:

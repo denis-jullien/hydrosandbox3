@@ -12,7 +12,7 @@ from hydrosandbox_studio.app import app
 from hydrosandbox_studio.jobs import NO_CUT_NOTE
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
-from hydrosandbox_studio.testing import received, settled, until_running
+from hydrosandbox_studio.testing import LIMIT_S, deadline, received, settled, until_running
 from hydrosandbox_studio.tree import DISPLAY_NOTE
 from starlette.testclient import TestClient
 
@@ -192,7 +192,7 @@ def guide_copy(folder):
 
 
 def test_a_reference_file_that_cannot_be_read_gives_its_error_and_the_craft_stays(tmp_path):
-    # Review Focus 2: the error is placed at the `file` key of the reference in the top file.
+    # The error is placed at the `file` key of the reference in the top file.
     top, line = guide_copy(tmp_path / "guide")
     (top.parent / "planform.stl").write_text("solid broken\n  facet normal 0 0 1\n")
     with TestClient(app(top, kept=tmp_path / "kept")) as client:
@@ -299,7 +299,7 @@ def test_a_craft_that_needs_a_kept_cut_waits_for_its_load_job_then_opens(tmp_pat
 
 
 def test_a_craft_with_no_mesh_key_comes_with_the_display_plan_and_its_failed_gate(tmp_path):
-    # Review Focus 5, through the session: the plan choice is the one of the session.
+    # A craft with no `mesh` key: the session says that its mesh is the display plan.
     got = opened(TestClient(app(TWIN, kept=tmp_path)))
     kinds = [message["type"] for message, _ in got]
     parts = [part.name for part in scene_of(TWIN).parts]
@@ -361,8 +361,9 @@ def test_a_fault_of_the_studio_in_the_load_gives_a_craft_with_no_vessel(tmp_path
     assert step(craft, "Checks")["state"] == "missing"
 
 
-def test_a_top_file_that_goes_away_after_session_is_an_error_of_the_craft(
+def test_a_top_file_that_goes_away_after_session_gives_the_craft_of_the_text_of_session(
         tmp_path, monkeypatch):
+    # The load reads the texts of the `session` message: the text and the picture agree.
     folder = tmp_path / "twin"
     shutil.copytree(TWIN.parent, folder)
     top = folder / "twin.yaml"
@@ -374,10 +375,10 @@ def test_a_top_file_that_goes_away_after_session_is_an_error_of_the_craft(
         return message
     monkeypatch.setattr(session_module, "session_message", then_removed)
     got = opened(TestClient(app(top, kept=tmp_path / "kept")))
-    assert [message["type"] for message, _ in got] == ["session", "craft"]
+    assert types(got)[:3] == ["session", "craft", "scene"]
     craft = got[1][0]
-    assert craft["vessel"] is None and craft["errors"][0]["file"] == "twin.yaml"
-    assert step(craft, "Mesh")["state"] == "missing"
+    assert craft["vessel"]["name"] == "twin" and craft["errors"] == []
+    assert not top.exists()
 
 
 def last_craft(got):
@@ -482,8 +483,8 @@ def test_a_fault_after_a_job_fails_that_job_and_the_others_go_on(tmp_path, monke
 
 
 def test_a_reference_over_the_budget_gives_its_error_at_its_entry(tmp_path, monkeypatch):
-    # Review Focus 2. With no `deflection_mm`, the core places `OverBudget` at the entry of the
-    # reference (`references.planform`), not at its `file` key (hs.craft.reference, W18).
+    # With no `deflection_mm`, the core places `OverBudget` at the entry of the reference
+    # (`references.planform`), not at its `file` key (hs.craft.reference).
     monkeypatch.setattr(hs.reference, "BUDGET", 1)
     lines = CAT.read_text().splitlines()
     (line,) = [k + 1 for k, text in enumerate(lines) if text.startswith("  planform:")]
@@ -511,3 +512,110 @@ def test_a_broken_reference_does_not_stop_the_other_reference(tmp_path):
     children = {c["label"]: c["state"] for c in step(last_craft(got), "References")["children"]}
     assert children == {"planform": "good", "broken": "error"}
     assert step(last_craft(got), "References")["state"] == "error"
+
+
+def places_of(craft, file):
+    """The line of each value of `file` in a `craft` message, by its path."""
+    return {tuple(p["path"]): p["line"] for p in craft["places"] if p["file"] == file}
+
+
+def test_an_edit_then_a_new_open_loads_the_new_text_under_a_new_generation(tmp_path):
+    top, _ = guide_copy(tmp_path / "guide")
+    client = TestClient(app(top, kept=tmp_path / "kept"))
+    first = opened(client)
+    top.write_text("# one\n# two\n" + top.read_text().replace("mass_kg: 71.1", "mass_kg: 81.1"))
+    second = opened(client)
+    before, after = first[1][0], second[1][0]
+    assert after["generation"] == before["generation"] + 1
+    assert after["vessel"]["id"] != before["vessel"]["id"]
+    assert hs.craft.load(top, costly="kept", store=hs.store.Store(None)).vessel.id == (
+        after["vessel"]["id"])
+    files = {f["path"]: f["text"] for f in second[0][0]["files"]}
+    assert files["cat.yaml"] == top.read_text()
+    old, new = places_of(before, "cat.yaml"), places_of(after, "cat.yaml")
+    assert old.keys() == new.keys() and all(new[k] == old[k] + 2 for k in old)
+    assert types(second)[:3] == ["session", "craft", "scene"]
+    assert after["generation"] == second[2][0]["generation"]
+
+
+def test_a_new_open_with_no_change_of_files_keeps_the_generation_and_does_not_load(
+        tmp_path, monkeypatch):
+    loads = []
+    first_load = session_module.load_picture
+
+    def counted(*args):
+        loads.append(args)
+        return first_load(*args)
+    monkeypatch.setattr(session_module, "load_picture", counted)
+    client = TestClient(app(CAT, kept=tmp_path))
+    first, second = opened(client), opened(client)
+    assert len(loads) == 1
+    assert first[1][0]["generation"] == second[1][0]["generation"] == 1
+
+
+def test_an_edit_that_makes_an_error_goes_to_each_connection_with_no_vessel(tmp_path):
+    top, _ = guide_copy(tmp_path / "guide")
+    client = TestClient(app(top, kept=tmp_path / "kept"))
+    with client.websocket_connect("/ws") as a:
+        a.send_json({"type": "open", "protocol": PROTOCOL})
+        received(a)
+        top.write_text(top.read_text().replace("mass_kg: 71.1", "mass_kgg: 71.1"))
+        second = opened(client)
+        pushed = received(a)  # the open of the other page loads again: this page gets it too
+    for got in (second, pushed):
+        assert types(got) == ["session", "craft"]
+        session, craft = got[0][0], got[1][0]
+        assert "mass_kgg" in {f["path"]: f["text"] for f in session["files"]}["cat.yaml"]
+        assert craft["generation"] == 2 and craft["vessel"] is None and craft["old"] is False
+        assert craft["errors"] and craft["errors"][0]["file"] == "cat.yaml"
+        assert step(craft, "Mesh")["state"] == "missing"
+
+
+def test_an_edit_during_the_jobs_stops_the_jobs_of_the_old_picture(tmp_path, monkeypatch):
+    monkeypatch.setitem(session_module.STEPS, "reference", "hydrosandbox_studio.testing:sleep_long")
+    top, _ = guide_copy(tmp_path / "guide")
+    with (TestClient(app(top, kept=tmp_path / "kept")) as client,
+          client.websocket_connect("/ws") as a):
+        a.send_json({"type": "open", "protocol": PROTOCOL})
+        got = until_running(a)
+        top.write_text(top.read_text().replace("mass_kg: 71.1", "mass_kg: 81.1"))
+        first = got[-1][0]["id"]
+        with client.websocket_connect("/ws") as b:
+            b.send_json({"type": "open", "protocol": PROTOCOL})
+            got_b = received(b)
+            with deadline(LIMIT_S, "the job of the new picture runs"):
+                while not (got_b[-1][0]["type"] == "job" and got_b[-1][0]["id"] != first
+                           and got_b[-1][0]["state"] == "running"):
+                    message = b.receive_json()
+                    got_b.append((message, [b.receive_bytes() for _ in message.get("arrays", ())]))
+            b.send_json({"type": "stop", "job": got_b[-1][0]["id"]})
+            got_b += settled(b, got_b)
+    states = job_states(got_b)
+    assert states[first][-1] == "stopped"  # the job of the old picture
+    stale = [m for m, _ in got_b if m["type"] == "job" and m["id"] == first][-1]
+    assert "files changed" in stale["message"]
+    crafts = [m for m, _ in got_b if m["type"] == "craft"]
+    assert {craft["generation"] for craft in crafts} == {2}
+    assert job_states(got)[first][:2] == ["waiting", "running"]
+
+
+@pytest.mark.parametrize("top", [MINIPOC, TWIN], ids=["minipoc", "twin"])
+def test_the_checks_node_has_a_child_for_each_row_with_its_value_and_limit(tmp_path, top):
+    craft = opened(TestClient(app(top, kept=tmp_path)))[1][0]
+    rows, node = craft["checks"], step(craft, "Checks")
+    assert len(node["children"]) == len(rows) > 0
+    states = [child["state"] for child in node["children"]]
+    assert states == sorted(states, key=lambda state: state == "good")  # not good first
+    for child in node["children"]:
+        row = rows[int(child["id"].removeprefix("checks/"))]
+        assert child["label"] == (row["name"] if row["thing"] is None
+                                  else f"{row['name']} on {row['thing']}")
+        assert (child["state"], child["thing"]) == (row["state"], row["thing"])
+        if row["value"] is None:
+            assert child["note"] == row["message"]
+        else:  # the exact number of the core and the texts of the core
+            assert child["note"] == (f"value {row['value']!r}, limit {row['limit']}: "
+                                     f"{row['message']}")
+            assert float(child["note"].split(",")[0].removeprefix("value ")) == row["value"]
+    if top == TWIN:
+        assert states[0] == "error" and "good" in states

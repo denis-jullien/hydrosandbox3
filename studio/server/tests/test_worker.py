@@ -1,11 +1,12 @@
 """The worker process of the costly steps: one job at a time, a memory limit, stop and close."""
 
+import multiprocessing
 import os
 import signal
 
 import anyio
 import pytest
-from hydrosandbox_studio.worker import Worker
+from hydrosandbox_studio.worker import Worker, _serve
 
 pytestmark = pytest.mark.anyio
 
@@ -83,7 +84,8 @@ async def test_a_job_over_the_memory_limit_fails_and_the_worker_answers_after_it
         worker.submit("allocate", {"bytes": 4 * 2**30})
         _, state, error = await next_result(worker)
         assert state == "failed" and "memory" in error["message"]
-        assert error["message"] == "the job passed its memory limit of 2 GB"
+        assert error["message"] == ("the job passed its memory limit of 2 GB (the option "
+                                    "--memory-gb of hs studio sets the limit)")
         _, state, after = await next_result_of(worker, worker.submit("limits", {}))
         assert state == "done" and after["pid"] != before  # a new process after the error
         with pytest.raises(ProcessLookupError):
@@ -116,7 +118,7 @@ async def test_a_process_killed_by_the_system_fails_its_job_and_a_new_process_an
     number, state, error = await next_result(worker)
     assert (number, state) == (job, "failed")
     assert "ended with no answer" in error["message"] and "memory limit of 8 GB" in (
-        error["message"])
+        error["message"]) and "--memory-gb" in error["message"]
     assert (await next_result_of(worker, worker.submit("echo", {})))[1] == "done"
 
 
@@ -127,3 +129,21 @@ async def test_close_ends_the_process():
     worker.close()
     with pytest.raises(ProcessLookupError):
         os.kill(found["pid"], 0)
+
+
+async def test_a_worker_whose_parent_is_not_the_server_ends_at_once():
+    # The server ended before the worker asked for the parent-death signal: the parent of the
+    # worker is then another process, and the worker must not run a job as an orphan.
+    context = multiprocessing.get_context("spawn")
+    mine, theirs = context.Pipe()
+    process = context.Process(target=_serve, args=(theirs, STEPS, 8 * 2**30, 1), daemon=True)
+    process.start()
+    theirs.close()
+    try:
+        process.join(LIMIT_S)
+        assert process.exitcode == 0
+        with pytest.raises(EOFError):  # it read no job and gives no answer
+            mine.recv()
+    finally:
+        process.kill()
+        mine.close()

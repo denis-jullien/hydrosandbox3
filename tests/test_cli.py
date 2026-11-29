@@ -1302,3 +1302,6 @@ def test_hs_studio_gives_the_port_and_the_options_to_the_server(monkeypatch):
                                "--no-open", "--kept", "kept"]
     assert main(["studio", "cat.yaml"]) == 0
     assert commands[1][1:] == ["-m", "hydrosandbox_studio", "cat.yaml", "--port", "0"]
+    assert main(["studio", "cat.yaml", "--memory-gb", "16"]) == 0
+    assert commands[2][1:] == ["-m", "hydrosandbox_studio", "cat.yaml", "--port", "0",
+                               "--memory-gb", "16"]

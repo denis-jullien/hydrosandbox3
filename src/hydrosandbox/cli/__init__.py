@@ -74,12 +74,15 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
   file axis, the body origin in the file) and the unit with where each comes from, and the count
   of layers and objects; for a craft with no `mesh` key (display plan) or a failed gate, the
   same lines as `hs pose`. The file is an output: nothing reads it back as a craft.
-- `hs studio <top> [--port N] [--no-open] [--kept FOLDER]`: start the studio server of the top
-  file (the package of `studio/server`, environment `studio` of pixi) as a child process and
-  wait for it. It prints the address `http://127.0.0.1:<port>` and opens the page in the
-  browser. Ctrl-C ends it. `--kept` is the folder of the kept results (default
-  `build/<stem>/kept/` beside the top file). Outside the environment `studio`, it says so
-  (exit 2).
+- `hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]`: start the studio
+  server of the top file (the package of `studio/server`, environment `studio` of pixi) as a
+  child process and wait for it. It prints the address `http://127.0.0.1:<port>` and opens the
+  page in the browser. Ctrl-C ends it. `--kept` is the folder of the kept results (default
+  `build/<stem>/kept/` beside the top file). `--memory-gb` is the memory limit of the worker
+  process of the server, in GB of address space (default 8). Outside the environment `studio`,
+  it says so (exit 2). `hs studio` takes no `--json`. Its exit code is that of the server (2
+  for a wrong option or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal
+  number after SIGTERM or SIGHUP.
 
 An `InvalidCraft` error without `--json` is one line for each of its errors on stderr:
 `<file>:<line>: <message>`.
@@ -87,15 +90,16 @@ An `InvalidCraft` error without `--json` is one line for each of its errors on s
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
 
-`--json` is accepted before and after the command. With `--json`, stdout holds one JSON
-document and nothing else; an error is `{"error": HsError.document()}`. Without `--json`, an
-error goes to stderr as one line: the kind and the message.
+`--json` is accepted before and after each command but `hs studio`. With `--json`, stdout
+holds one JSON document and nothing else; an error is `{"error": HsError.document()}`. Without
+`--json`, an error goes to stderr as one line: the kind and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
 that cannot be read or written. Three exceptions: `hs pose`, `hs distance` and `hs export rhino`
 give 0 when a gate fails (they name the gate; a pose and a Rhino file are pictures and a
-distance is a measure, not a gate). A fault
-that is not one of these is a bug: it is not caught.
+distance is a measure, not a gate). `hs studio` gives the exit code of its server, or
+128 + a signal number (see above). A fault that is not one of these is a bug: it is not
+caught.
 """
 
 from __future__ import annotations
@@ -330,6 +334,9 @@ def _parser() -> argparse.ArgumentParser:
     studio.add_argument("--kept", type=Path, default=None,
                         help="the folder of the kept results (default: build/<stem>/kept/ beside "
                              "the top file)")
+    studio.add_argument("--memory-gb", default=None, metavar="N",
+                        help="the memory limit of the worker process of the server, GB of "
+                             "address space (default 8)")
     studio.set_defaults(run=run_studio)
 
     schema = commands.add_parser("schema", parents=[common], help="print the JSON Schema")

@@ -60,3 +60,12 @@ def test_sigterm_to_hs_studio_ends_the_server_too():
                 pass
         parent.kill()
         parent.wait(timeout=10.0)
+
+
+def test_hs_studio_waits_for_the_server_longer_than_the_server_waits_for_its_worker():
+    # The server gives its worker STOP_S after SIGTERM, then a kill and STOP_S again.
+    from hydrosandbox_studio.worker import STOP_S
+
+    from hydrosandbox.cli.studio import END_WAIT_S
+
+    assert END_WAIT_S > 2 * STOP_S

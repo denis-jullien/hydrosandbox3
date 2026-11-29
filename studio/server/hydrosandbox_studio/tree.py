@@ -21,7 +21,8 @@ STEP_OF = {"sources": "Sources", "axes": "Sources", "references": "References",
            "mesh": "Mesh"}
 """The step of an error, by the first key of its path."""
 DISPLAY_NOTE = "display plan: the file has no `mesh` key"
-"""The note of the step Mesh for a craft with no `mesh` key (Review Focus 5)."""
+"""The note of the step Mesh for a craft with no `mesh` key: the page must say that the mesh
+is not the one of the file."""
 PLAN_NOTE = "the plan of the `mesh` key"
 NO_CRAFT_NOTE = "the craft does not build"
 NEEDS_NOTE = "the craft waits for the cut of its STEP solids"
@@ -211,8 +212,9 @@ def _checks(craft: hs.craft.Craft | None, report: hs.GateReport | None,
 
 def checks_node(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """The node Checks of the rows of `checks`: `error` when a row failed, else `waiting` when
-    one waits, else `missing` when one is missing, else `good`. A child for each row that is
-    not good."""
+    one waits, else `missing` when one is missing, else `good`. A child for each row, the rows
+    that are not good first (each group in the order of the rows): its label is the name of
+    the gate and its thing, its note the value and the limit (`check_note`)."""
     states = [row["state"] for row in rows]
     good, failed, waiting, missing = (states.count(each)
                                       for each in ("good", "error", "waiting", "missing"))
@@ -220,11 +222,21 @@ def checks_node(rows: list[dict[str, Any]]) -> dict[str, Any]:
              else "good")
     note = f"{good} good, {failed} failed, {waiting} waiting" + (
         f", {missing} missing" if missing else "")
-    children = [node(f"checks/{k}", row["name"] if row["thing"] is None
-                     else f"{row['name']} on {row['thing']}", row["state"],
-                     note=row["message"], thing=row["thing"])
-                for k, row in enumerate(rows) if row["state"] != "good"]
+    order = sorted(range(len(rows)), key=lambda k: rows[k]["state"] == "good")
+    children = [node(f"checks/{k}", rows[k]["name"] if rows[k]["thing"] is None
+                     else f"{rows[k]['name']} on {rows[k]['thing']}", rows[k]["state"],
+                     note=check_note(rows[k]), thing=rows[k]["thing"])
+                for k in order]
     return node("checks", "Checks", state, len(rows), note, children=children)
+
+
+def check_note(row: dict[str, Any]) -> str | None:
+    """The note of the node of a row of `checks`: `value <v>, limit <l>: <message>`. The value
+    is the number of the core in its shortest exact text (`repr`: no rounding), the limit and
+    the message are the texts of the core. A row with no value (one that waits): its message."""
+    if row["value"] is None:
+        return row["message"]
+    return f"value {row['value']!r}, limit {row['limit']}: {row['message']}"
 
 
 def waits(craft: dict[str, Any]) -> bool:

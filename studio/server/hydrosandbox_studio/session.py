@@ -1,12 +1,17 @@
 """One session of a top file: the files, the load, the generation, the picture, the jobs, and
 what was sent on each connection.
 
-`Session.open(send)` sends `session`, then the picture of the last load: `craft`, and when the
-craft has a mesh `scene` and one `part` for each part; then each `reference` already read and
-the current state of each job. The first open loads the craft (in a thread, under a generation
-number); a later open (a reload of the page, a second tab) gets the same picture and the jobs
-do not run again. For each connection the session keeps the hash of each part that it sent
-there, and sends a `part` only when its hash changed.
+`Session.open(send)` reads the files of the craft and sends `session`, then the picture of the
+last load: `craft`, and when the craft has a mesh `scene` and one `part` for each part; then
+each `reference` already read and the current state of each job. The first open loads the
+craft (in a thread, under a generation number). A later open (a reload of the page, a second
+tab) with the same files gets the same picture, and the jobs do not run again. A later open
+whose files differ from those of the last load (an edit in an editor) loads again under a new
+generation: the jobs of the old picture stop, and each open connection gets the new `session`
+message and the new picture. The load reads the texts of the `session` message (`texts`), so
+that the text and the picture of one generation always agree. For each connection the
+session keeps the hash of each part that it sent there, and sends a `part` only when its hash
+changed.
 
 The load uses `costly="kept"`: no costly step runs in the server. The costly steps are jobs of
 the worker process (`hydrosandbox_studio.worker`), which `Session.run` drives (the lifespan of
@@ -20,7 +25,7 @@ message (no part is sent again). A load that needs a kept cut (`NeedsKept`) give
 message with `vessel: null` and one check that waits, then one `load` job, then the new
 picture and its jobs. Each change of a job sends `job` to every connection. The effects of a
 job (`reference`, `craft`, a new picture and the next jobs) come before its final `job`
-message.
+message. A job of an older generation has no effect.
 
 The load and the messages of the picture are in `hydrosandbox_studio.picture`; the jobs of a
 picture and the use of their results in `hydrosandbox_studio.jobs`. This module holds the
@@ -70,6 +75,8 @@ Send = Callable[[dict[str, Any], list[bytes]], Awaitable[None]]
 STEPS: dict[str, str] = dict(worker.STEPS)
 """The steps of the jobs of a session, by kind (a test can replace one)."""
 STOPPED = "the job was stopped"
+STALE = "stopped: the files changed and the craft was loaded again"
+"""The message of a job of an older picture that the session stopped."""
 FINAL = ("done", "failed", "stopped")
 """The states of a job that ended."""
 JOB_FAULT = "a fault of the studio after a job"
@@ -77,14 +84,19 @@ JOB_FAULT = "a fault of the studio after a job"
 
 class Session:
     """The session of the top file `top`. `kept` is the folder of the kept results (None:
-    `build/<stem>/kept/` beside the top file, `kept_folder`, made at the first load). `texts`
-    maps a file to an unsaved text that the load takes in place of the file (empty for now).
-    `t_s` of a message counts from the creation of the session."""
+    `build/<stem>/kept/` beside the top file, `kept_folder`, made at the first load).
+    `memory_limit_bytes` is the memory limit of the worker process (`worker.Worker`). `t_s` of
+    a message counts from the creation of the session."""
 
-    def __init__(self, top: Path, kept: Path | None = None) -> None:
+    def __init__(self, top: Path, kept: Path | None = None,
+                 memory_limit_bytes: int = worker.DEFAULT_LIMIT) -> None:
         self.top = Path(top).resolve()
         self.kept = kept
-        self.texts: dict[Path, str] = {}
+        self.memory_limit_bytes = memory_limit_bytes
+        self._files: list[dict[str, str]] | None = None
+        """The files of the `session` message of the last load."""
+        self._texts: dict[Path, str] = {}
+        """The texts of the last load, by path: the load and its jobs read them."""
         self.start = time.monotonic()
         self._generation = 0
         self._picture: Picture | None = None
@@ -103,22 +115,24 @@ class Session:
 
     async def open(self, send: Send) -> None:
         """Send `session`, the picture, the references read and the jobs on a new connection.
+        When the files differ from those of the last load, load again first (`_load`).
         Raises `NotReadable` when the `session` message cannot be made: a file of the craft
-        cannot be read (the connection gets `refused`, the first answer). A file that goes
-        away after `session` is an error of the `craft` message (`load_picture`)."""
-        message = await anyio.to_thread.run_sync(session_message, self.top)
-        await self._send(send, message, [])
-        await self._current()
-        async with self._sending:
-            sent: dict[str, str] = {}
-            assert self._picture is not None
-            await self._send_picture(send, self._picture, sent)
-            for header, frames in self._references.values():
-                await self._send(send, header, frames)
-            for job in self._jobs.values():
-                await self._send(send, job.message, [])
-            self._sent[send] = sent
-            await self._submit()
+        cannot be read (the connection gets `refused`, the first answer)."""
+        async with self._lock:  # one open at a time: its text and its picture agree
+            message = await anyio.to_thread.run_sync(session_message, self.top)
+            await self._send(send, message, [])
+            async with self._sending:
+                if self._picture is None or message["files"] != self._files:
+                    await self._load(message)
+                sent: dict[str, str] = {}
+                assert self._picture is not None
+                await self._send_picture(send, self._picture, sent)
+                for header, frames in self._references.values():
+                    await self._send(send, header, frames)
+                for job in self._jobs.values():
+                    await self._send(send, job.message, [])
+                self._sent[send] = sent
+                await self._submit()
 
     def close(self, send: Send) -> None:
         """Forget a connection that closed."""
@@ -133,7 +147,7 @@ class Session:
     async def run(self) -> None:
         """Run the jobs of the session in a worker process until the task is cancelled; then
         end the process."""
-        made = worker.Worker(STEPS)
+        made = worker.Worker(STEPS, self.memory_limit_bytes)
         self._worker = made
         try:
             async with self._sending:
@@ -145,13 +159,30 @@ class Session:
             self._worker = None
             made.close()
 
-    async def _current(self) -> None:
-        async with self._lock:
-            if self._picture is None:
-                self._generation += 1
-                self._picture = await anyio.to_thread.run_sync(
-                    load_picture, self.top, dict(self.texts), self.kept, self._generation)
-                self._first[self._generation] = self._picture.craft
+    async def _load(self, message: dict[str, Any]) -> None:
+        """Load the texts of the `session` message `message` under a new generation (the
+        locks `_lock` and `_sending` are held). After an older picture: stop its jobs, forget
+        its references, and send `message` and the new picture to each open connection."""
+        folder = self.top.parent
+        self._files = message["files"]
+        self._texts = {folder / each["path"]: each["text"] for each in message["files"]}
+        self._generation += 1
+        old = self._picture
+        picture = self._picture = await anyio.to_thread.run_sync(
+            load_picture, self.top, dict(self._texts), self.kept, self._generation)
+        self._first[picture.generation] = picture.craft
+        if old is None:
+            return
+        self._references.clear()
+        self._read.clear()
+        for number, job in self._jobs.items():
+            if job.message["state"] not in FINAL and self._worker is not None:
+                self._worker.stop(number)
+
+        async def again(send: Send, sent: dict[str, str]) -> None:
+            await self._send(send, message, [])
+            await self._send_picture(send, picture, sent)
+        await self._each(again)
 
     async def _send(self, send: Send, message: dict[str, Any], frames: list[bytes]) -> None:
         await send({**message, "t_s": time.monotonic() - self.start}, frames)
@@ -191,7 +222,7 @@ class Session:
         self._started = picture.generation
         self._planned = []
         folder = self._folder()
-        base = {"top": str(self.top), "texts": {str(k): v for k, v in self.texts.items()},
+        base = {"top": str(self.top), "texts": {str(k): v for k, v in self._texts.items()},
                 "folder": str(folder)}
         specs = {} if picture.built is None else {s.name: s for s in picture.built.references}
         for each in planned(picture, base):
@@ -204,7 +235,7 @@ class Session:
                     continue
             job = self._worker.submit(each.kind, each.document)
             self._planned.append(job)
-            self._jobs[job] = Job(each.kind, each.what, {
+            self._jobs[job] = Job(each.kind, each.what, picture.generation, {
                 "type": "job", "id": job, "name": each.name,
                 "thing": each.things[0] if each.things else None, "things": list(each.things),
                 "state": "waiting", "fraction": None, "message": None})
@@ -222,17 +253,21 @@ class Session:
     async def _ended(self, number: int, state: str, document: Any) -> None:
         """The end of a job: its effects, the final `craft` message when it was the last job
         of its picture, then its final `job` message. A fault of the studio in the effects
-        makes the job `failed` with its message; the other jobs go on."""
+        makes the job `failed` with its message; the other jobs go on. A job of an older
+        picture has no effect."""
         job = self._jobs.get(number)
         if job is None:
             return
         message = (str(document.get("message")) if state == "failed"
                    else STOPPED if state == "stopped" else None)
         async with self._sending:
+            current = self._picture is not None and job.generation == self._picture.generation
+            if not current and state == "stopped":
+                message = STALE
             try:
-                if job.kind == "reference":
+                if current and job.kind == "reference":
                     await self._reference_ended(job.what, state, document)
-                elif job.kind == "load" and state == "done":
+                elif current and job.kind == "load" and state == "done":
                     await self._load_ended()
             except Exception as error:
                 LOG.exception(JOB_FAULT)
@@ -323,11 +358,13 @@ class Session:
         await self._broadcast(message, [])
 
     async def _load_ended(self) -> None:
-        """After the `load` job: the new picture on each connection, then its jobs. A cut that
-        is still not kept does not run again: `_finish` gives its row an error."""
+        """After the `load` job: the new picture of the same texts on each connection, then
+        its jobs. When the cut is still not kept, the new picture waits for a cut again and
+        gets no job: `_finish` gives its row an error. (A later open of a page then submits a
+        `load` job again: `_submit` runs one time for each generation.)"""
         self._generation += 1
         picture = await anyio.to_thread.run_sync(
-            load_picture, self.top, dict(self.texts), self.kept, self._generation)
+            load_picture, self.top, dict(self._texts), self.kept, self._generation)
         self._picture = picture
         self._first[picture.generation] = picture.craft
         self._references.clear()

@@ -36,10 +36,11 @@ NO_CUT_NOTE = "the craft has no cut of its STEP solids: see Checks"
 @dataclass
 class Job:
     """A job of the session: its kind, what it works on (the name of a reference, the key of a
-    measure) and its last `job` message (no `t_s`)."""
+    measure), the generation of its picture and its last `job` message (no `t_s`)."""
 
     kind: str
     what: str
+    generation: int
     message: dict[str, Any]
 
 

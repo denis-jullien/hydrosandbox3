@@ -1,5 +1,5 @@
-"""`hs studio <top> [--port N] [--no-open] [--kept FOLDER]`: start the studio server as a child
-process.
+"""`hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]`: start the studio
+server as a child process.
 
 The core does not import the server package: this module names it only as a text, for
 `find_spec` and `python -m`. The server package is in the environment `studio` of pixi only.
@@ -19,8 +19,10 @@ from hydrosandbox.cli.output import ERROR, SUCCESS
 SERVER = "hydrosandbox_studio"
 """The module of the studio server."""
 
-END_WAIT_S = 5.0
-"""The time that the child gets to stop after SIGTERM. After it, the child is killed."""
+END_WAIT_S = 12.0
+"""The time that the child gets to stop after SIGTERM. After it, the child is killed. It is
+more than two times the 5 s that the server gives its worker process to end (SIGTERM, then a
+kill), so that the server ends its worker before it is killed."""
 
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 """The signals to `hs studio` that also end the child (Ctrl-C is SIGINT)."""
@@ -48,6 +50,8 @@ def run_studio(args: argparse.Namespace) -> int:
         command.append("--no-open")
     if args.kept is not None:
         command += ["--kept", str(args.kept)]
+    if args.memory_gb is not None:
+        command += ["--memory-gb", args.memory_gb]
     before = {number: signal.signal(number, stop) for number in STOP_SIGNALS}
     try:
         child = subprocess.Popen(command)

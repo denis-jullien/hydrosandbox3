@@ -23,6 +23,7 @@ from hydrosandbox.craft.output import KEPT_FOLDER, build_folder
 from hydrosandbox_studio.picture import NotReadable
 from hydrosandbox_studio.protocol import refusal, stop_of
 from hydrosandbox_studio.session import Session
+from hydrosandbox_studio.worker import DEFAULT_LIMIT
 
 PAGE_VARIABLE = "HYDROSANDBOX_STUDIO_PAGE"
 """The environment variable that names the folder of the built page."""
@@ -39,6 +40,9 @@ DEFAULT_PORTS = {"http": 80, "https": 443}
 
 POLICY_VIOLATION = 1008
 """The close code of a websocket whose origin is refused."""
+
+INTERNAL_ERROR = 1011
+"""The close code of a websocket on which a send failed."""
 
 NO_PAGE = """<!doctype html>
 <html lang="en">
@@ -61,13 +65,15 @@ def page_folder() -> Path | None:
     return folder if (folder / "index.html").is_file() else None
 
 
-def app(top: Path, page: Path | None = None, kept: Path | None = None) -> Starlette:
+def app(top: Path, page: Path | None = None, kept: Path | None = None,
+        memory_limit_bytes: int = DEFAULT_LIMIT) -> Starlette:
     """The app of the session of the top file `top` (`Session`).
 
     `page` is the folder of the built page (None: `page_folder()`). A folder with no
     `index.html` is no built page: `/` then gives a page that says how to build it. `kept` is
     the folder of the kept results (None: `build/<stem of the top file>/kept/` beside the top
-    file, `state.kept`). The origins of the variable `HYDROSANDBOX_STUDIO_ORIGINS` are read here
+    file, `state.kept`). `memory_limit_bytes` is the memory limit of the worker process. The
+    origins of the variable `HYDROSANDBOX_STUDIO_ORIGINS` are read here
     (`origin_allowed`). The lifespan of the app runs the jobs of the session (`Session.run`)
     and ends the worker process at its end; a message `{type: "stop", job}` of the page stops a
     job. With no lifespan (a test client that is not used as a context manager) no job runs.
@@ -76,7 +82,7 @@ def app(top: Path, page: Path | None = None, kept: Path | None = None) -> Starle
     folder = page_folder() if page is None else page
     more = frozenset(each.strip().rstrip("/")
                      for each in os.environ.get(ORIGINS_VARIABLE, "").split(",") if each.strip())
-    one = Session(top, kept)
+    one = Session(top, kept, memory_limit_bytes)
 
     async def connect(websocket: WebSocket) -> None:
         if not origin_allowed(websocket.headers.get("origin"), websocket.headers.get("host"),
@@ -86,9 +92,16 @@ def app(top: Path, page: Path | None = None, kept: Path | None = None) -> Starle
         await websocket.accept()
 
         async def send(message: dict[str, Any], frames: list[bytes]) -> None:
-            await websocket.send_text(json.dumps(message, allow_nan=False))
-            for frame in frames:
-                await websocket.send_bytes(frame)
+            # A send that fails closes the link: the page then says so and connects again. A
+            # link that stays open after a failed send gets no more messages.
+            try:
+                await websocket.send_text(json.dumps(message, allow_nan=False))
+                for frame in frames:
+                    await websocket.send_bytes(frame)
+            except Exception:
+                with contextlib.suppress(Exception):
+                    await websocket.close(code=INTERNAL_ERROR)
+                raise
 
         try:
             first = await websocket.receive()

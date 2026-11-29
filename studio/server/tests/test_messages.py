@@ -195,7 +195,11 @@ def test_a_failed_gate_is_a_check_with_its_value(twin):
     assert all(r["value"] == pytest.approx(2.7248, abs=1e-4) for r in failed)
     checks_node = node(tree(twin.text, twin.craft, twin.report), "Checks")
     assert checks_node["state"] == "error"
-    assert [c["thing"] for c in checks_node["children"]] == ["elevator_stbd", "elevator_port"]
+    children = checks_node["children"]
+    assert len(children) == len(rows)  # a child for each row, the failed rows first
+    assert [c["thing"] for c in children[:2]] == ["elevator_stbd", "elevator_port"]
+    assert [c["state"] for c in children[:3]] == ["error", "error", "good"]
+    assert children[0]["note"].startswith(f"value {failed[0]['value']!r}, limit ")
 
 
 def test_a_craft_message_is_valid_json_with_no_absolute_path(minipoc):
