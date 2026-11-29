@@ -273,9 +273,10 @@ def test_the_records_are_read_only(reference):
     p = pose(scene(boat, mesh), {"flap_port.angle": 0.1})
     part = s.parts[0]
     arrays = [part.loft_station, part.loft_around, part.lattice_corners, *part.outlines, part.flaps[0].hinge_a,
-              part.flaps[0].hinge_b, part.flaps[0].rings, s.frames[1].pivot, s.frames[1].axis,
+              part.flaps[0].hinge_b, part.flaps[0].rings, part.flaps[0].trailing_edge, s.frames[1].pivot, s.frames[1].axis,
               s.propellers[0].centre_m, s.propellers[0].axis, *(a for pair in p.frames.values() for a in pair),
-              p.flaps["front_foil.flaps[0]"].corners, p.flaps["front_foil.flaps[0]"].normals]
+              p.flaps["front_foil.flaps[0]"].corners, p.flaps["front_foil.flaps[0]"].normals,
+              p.flaps["front_foil.flaps[0]"].trailing_edge]
     assert not any(array.flags.writeable for array in arrays)
     with pytest.raises(TypeError):
         p.frames["x"] = (np.eye(3), np.zeros(3))  # type: ignore[index]
@@ -392,6 +393,60 @@ def test_the_flap_sign_on_a_reflected_copy_and_on_the_port_half_of_a_symmetric_f
 
 def _signal(s, text):
     return next(p.angle for p in s.vessel.parts if isinstance(p, hs.Servo) and str(p.angle) == text)
+
+
+def _on_polyline(points, line):
+    """The distance of each point to the polyline `line` (k, 3)."""
+    start, along = line[:-1], np.diff(line, axis=0)
+    t = np.clip(np.einsum("pkj,kj->pk", points[:, None] - start, along) / np.sum(along * along, axis=1), 0.0, 1.0)
+    return np.min(np.linalg.norm(points[:, None] - (start + t[..., None] * along), axis=-1), axis=1)
+
+
+def test_the_trailing_edge_of_a_flap_turns_about_the_hinge_line(reference):
+    # The nodes of FlapScene.trailing_edge are on the trailing edge of the loft (at each loft
+    # station: the trailing-edge point of a closed trailing edge, the middle of the upper and the
+    # lower trailing-edge point of an open one), not a quarter of a ring chord behind it. Each
+    # node moves on a circle about the hinge line: by 2 d sin(angle / 2), with d its distance to
+    # the line. A trailing-edge node of the same part outside the flap does not move.
+    craft = hs.craft.load(TWIN)
+    mesh = hs.mesh_unchecked(craft.vessel, display_plan(craft.vessel))
+    s = scene(craft.vessel, mesh)
+    part = next(p for p in s.parts if p.name == "elevator_stbd")
+    flap = part.flaps[0]                                              # eta 0 to 0.4 of the span
+    at_edge = (part.loft_around == 0.0) | (part.loft_around == 1.0)    # Loft.places: 0 and 1 at the edge
+    edge = np.array([part.loft_points[at_edge & (part.loft_station == j)].mean(axis=0)
+                     for j in range(len(part.outlines))])
+    # Measured: 0.0 m. Bound: 1e-12 m (round-off of the loft and of the lattice).
+    assert _on_polyline(flap.trailing_edge, edge).max() <= 1e-12
+    start = edge[np.argmin(np.abs(edge[:, 1] - flap.trailing_edge[0, 1]))]
+    assert abs(flap.trailing_edge[0, 1] - start[1]) < 0.01           # the flap starts at the first station
+    assert flap.trailing_edge[-1, 1] < edge[:, 1].max() - 0.1        # and ends 0.1 m or more before the tip
+    angle = 0.12
+    turned = pose(s, {"flap_stbd.angle": angle}).flaps["elevator_stbd.flaps[0]"]
+    axis = (flap.hinge_b - flap.hinge_a) / np.linalg.norm(flap.hinge_b - flap.hinge_a)
+    arm = flap.trailing_edge - flap.hinge_a
+    d = np.linalg.norm(arm - (arm @ axis)[:, None] * axis, axis=1)
+    assert np.all(d > 0.01)
+    moved = np.linalg.norm(turned.trailing_edge - flap.trailing_edge, axis=1)
+    np.testing.assert_allclose(moved, 2.0 * d * math.sin(angle / 2.0), rtol=0, atol=1e-15)
+    np.testing.assert_allclose(turned.trailing_edge, (flap.trailing_edge - flap.hinge_a) @ _rodrigues(axis, angle).T
+                               + flap.hinge_a, rtol=0, atol=1e-15)
+    # The aft corners of the last ring row are a quarter of a ring chord behind the trailing edge:
+    # they move more than the trailing edge.
+    chord = mesh.lattices["elevator_stbd"].flap.shape[1]
+    last = flap.rings % chord == chord - 1
+    assert part.lattice_corners is not None
+    aft = np.linalg.norm(turned.corners[last][:, 2:] - part.lattice_corners[flap.rings[last]][:, 2:], axis=-1)
+    assert aft.mean() > moved.mean() * 1.05
+    # Outside the flap: the front foil of the reference boat has two flaps, port (y < 0) and
+    # starboard (y > 0). With the starboard flap only, the port trailing edge does not move.
+    boat, boat_mesh = reference
+    front = scene(boat, boat_mesh).parts[0]
+    port, stbd = front.flaps
+    assert np.all(port.trailing_edge[:, 1] <= 0.0) and np.all(stbd.trailing_edge[:, 1] >= 0.0)
+    p = pose(scene(boat, boat_mesh), {"flap_stbd.angle": angle})
+    np.testing.assert_allclose(p.flaps["front_foil.flaps[0]"].trailing_edge, port.trailing_edge, rtol=0, atol=1e-16)
+    assert np.all(np.linalg.norm(p.flaps["front_foil.flaps[1]"].trailing_edge - stbd.trailing_edge, axis=1) > 1e-4)
 
 
 def test_a_flap_moved_with_the_joint_of_its_frame():

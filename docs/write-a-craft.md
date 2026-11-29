@@ -1153,17 +1153,21 @@ above them (at zero angles `elevator_stbd.first.le` is at x = -0.7635 m).
 
 **A flap.** A flap moves through its servo: give the servo of the flap. In the simulator a flap
 moves no panel: it turns the normals of the rings behind its hinge. So `hs pose` gives, for
-each flap that is not at 0, how far the middle of its trailing edge would move:
+each flap that is not at 0, how far its trailing edge would move: the mean of the lattice nodes
+on the trailing edge of the flap, turned about the hinge line. This is geometry for you, not a
+number of the simulator:
 
 Run in a copy of `tests/craft/data/guide/`:
 
 ```console
 $ hs pose cat.yaml --set front_flap_stbd=5deg
 ...
-flap front_foil.flaps[1] (front_flap_stbd.angle 5.000 deg): the middle of its trailing edge moved (0.0004, 0.0000, 0.0027) m (body axes)
+flap front_foil.flaps[1] (front_flap_stbd.angle 5.000 deg): the mean of its trailing-edge nodes moved (0.0003, 0.0000, 0.0022) m (body axes)
 ```
 
-A positive flap angle turns the trailing edge toward the lower side: 2.7 mm down here (+z).
+A positive flap angle turns the trailing edge toward the lower side: 2.2 mm down here (+z).
+Each node of the trailing edge moves `2 d sin(angle / 2)`, with `d` its distance to the hinge
+line: on this foil `d` is 20 to 30 mm.
 `front_foil.flaps[1]` is the second flap of the front foil, in the order of `flaps` (the
 vessel has no names for flaps).
 
@@ -1456,7 +1460,7 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
   `match` names has each of its points in the numbers.
 - **A flap moves no panel.** In the simulator a flap turns the normals of the rings behind its
   hinge; the panels do not move. `hs pose` prints how far the trailing edge of a flap would
-  move, and the loft in the Rhino file is at zero angles.
+  move (the mean of the lattice nodes on it), and the loft in the Rhino file is at zero angles.
 - **The mirror.** A flap has no name in the vessel, so its `_stbd` or `_port` name shows nowhere.
   A mirrored propeller turns the same way as the one you wrote: the vessel has no direction of
   rotation.

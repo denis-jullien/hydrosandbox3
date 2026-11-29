@@ -843,18 +843,14 @@ def _pose(args: argparse.Namespace) -> int:
         rotation, position = moved.frames[part.frame]
         for key in (f"{part.name}.{w}.{e}" for w in ("first", "last") for e in ("le", "te")):
             points[key] = _fixed(rotation @ named[key] + position)
-        chord = made.lattices[part.name].flap.shape[1]
-        assert part.lattice_corners is not None
         for k, flap in enumerate(part.flaps):
             value = angles.get(flap.signal, 0.0)
             if value == 0.0:
                 continue
-            # The middle of the trailing edge: the mean of the aft corners of the rings of the
-            # last chordwise row behind the hinge, at zero and turned; the frame turns the move.
-            last = flap.rings % chord == chord - 1
-            turned = moved.flaps[f"{part.name}.flaps[{k}]"].corners[last][:, 2:]
-            rest = part.lattice_corners[flap.rings[last]][:, 2:]
-            shift = rotation @ (turned.mean(axis=(0, 1)) - rest.mean(axis=(0, 1)))
+            # The mean of the lattice nodes on the trailing edge of the flap, at zero and turned;
+            # the frame turns the move. Geometry for the person: the simulator moves no panel.
+            turned = moved.flaps[f"{part.name}.flaps[{k}]"].trailing_edge
+            shift = rotation @ (turned.mean(axis=0) - flap.trailing_edge.mean(axis=0))
             flaps[f"{part.name}.flaps[{k}]"] = {
                 "part": part.name, "signal": flap.signal, "angle_rad": round(value, 6) + 0.0,
                 "trailing_edge_moved_m": _fixed(shift)}
@@ -896,7 +892,7 @@ def _pose(args: argparse.Namespace) -> int:
             print(f"  {name:<{width}}  {_vec(value)}")
     for name, item in flaps.items():
         print(f"flap {name} ({item['signal']} {math.degrees(item['angle_rad']):.3f} deg): the "
-              f"middle of its trailing edge moved {_vec(item['trailing_edge_moved_m'])} m "
+              f"mean of its trailing-edge nodes moved {_vec(item['trailing_edge_moved_m'])} m "
               "(body axes)")
     return SUCCESS
 

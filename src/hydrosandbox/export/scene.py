@@ -93,6 +93,8 @@ class FlapScene:
     - `eta`: `(eta_from, eta_to)` of the flap, fractions of the span length.
     - `rings` (r,): the indices of the lattice rings behind the hinge, in
       `PartScene.lattice_corners`.
+    - `trailing_edge` (s + 1, 3): the lattice nodes on the trailing edge at the span ends of the
+      `s` strips of the flap (`LatticeMesh.nodes[:, -1]`, chord fraction 1).
 
     After a motion the hinge moves with the frame of its part, as the other points of the part.
     """
@@ -102,6 +104,7 @@ class FlapScene:
     hinge_b: NDArray[np.float64]
     eta: tuple[float, float]
     rings: NDArray[np.int64]
+    trailing_edge: NDArray[np.float64]
 
 
 @dataclass(frozen=True, eq=False)
@@ -216,13 +219,17 @@ class Scene:
 
 @dataclass(frozen=True, eq=False)
 class FlapPose:
-    """The rings behind the hinge of a flap, turned about the hinge line by the flap angle, for
-    display. In the frame of the part at zero joint angles: with `rotation, position =
-    Poses.frames[frame of the part]`, the corners move to `corners @ rotation.T + position`
-    and the normals to `normals @ rotation.T`, as the other things of that frame.
+    """The rings behind the hinge of a flap and its trailing edge, turned about the hinge line
+    by the flap angle, for display. In the frame of the part at zero joint angles: with
+    `rotation, position = Poses.frames[frame of the part]`, the points move to
+    `points @ rotation.T + position` and the normals to `normals @ rotation.T`, as the other
+    things of that frame.
 
-    - `corners` (r, 4, 3): the corners of the rings of `FlapScene.rings`, turned.
+    - `corners` (r, 4, 3): the corners of the rings of `FlapScene.rings`, turned. The aft
+      corners of the last ring row are a quarter of a ring chord behind the trailing edge
+      (`LatticeMesh.ring_nodes`), so they move more than the trailing edge.
     - `normals` (r, 3): the normals of the same rings, turned.
+    - `trailing_edge` (s + 1, 3): the nodes of `FlapScene.trailing_edge`, turned.
 
     The simulator turns the normals of these rings in its boundary condition and does not move
     their corners; the turned corners are for display.
@@ -230,6 +237,7 @@ class FlapPose:
 
     corners: NDArray[np.float64]
     normals: NDArray[np.float64]
+    trailing_edge: NDArray[np.float64]
 
 
 @dataclass(frozen=True, eq=False)
@@ -320,6 +328,7 @@ def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
             hinge_b=_read_only(lattice.nodes[strips[-1] + 1, lattice.hinge_index]),
             eta=(flap.eta_from, flap.eta_to),
             rings=_read_only(np.flatnonzero(behind.reshape(-1)), np.int64),
+            trailing_edge=_read_only(lattice.nodes[strips[0]:strips[-1] + 2, -1]),
         ))
     return PartScene(
         name=part.name,
@@ -435,7 +444,8 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
 
     The rotation `R` and the position `p` of each frame are `FrameTree.motion(frame, angles)`:
     a point `x0` of a thing of that frame moves to `R @ x0 + p`. For each flap, the rings behind
-    the hinge are turned about the hinge line of the layout (`Layout.hinge_point`,
+    the hinge and the trailing-edge nodes are turned about the hinge line of the layout
+    (`Layout.hinge_point`,
     `Layout.hinge_axis`) by the flap angle, with the rotation of a revolute joint on that line
     (`Joint.pose`). The simulator turns the normals of the rings behind a hinge in the boundary
     condition and does not move their corners; the turned corners are for display.
@@ -476,6 +486,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
         frames[frame.name] = (moved.rotation, moved.position_m)
 
     flaps: dict[str, FlapPose] = {}
+    pictures = {item.name: item for item in scene.parts}
     number = 0
     for part in vessel.lifting_parts():
         for k, flap in enumerate(part.flaps if isinstance(part, Foil) else ()):
@@ -487,6 +498,8 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
                 corners=_read_only(turn.apply((lay.corners[rings] - hinge).reshape(-1, 3))
                                    .reshape(-1, 4, 3)),
                 normals=_read_only(lay.normals[rings] @ turn.rotation.T),
+                trailing_edge=_read_only(
+                    turn.apply(pictures[part.name].flaps[k].trailing_edge - hinge)),
             )
             number += 1
     return Poses(

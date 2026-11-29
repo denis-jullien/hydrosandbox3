@@ -1022,15 +1022,25 @@ def test_pose_of_a_flap_moves_its_trailing_edge_down_on_both_copies(tmp_path, ca
     assert sorted(doc["flaps"]) == ["elevator_port.flaps[0]", "elevator_stbd.flaps[0]"]
     stbd = doc["flaps"]["elevator_stbd.flaps[0]"]["trailing_edge_moved_m"]
     port = doc["flaps"]["elevator_port.flaps[0]"]["trailing_edge_moved_m"]
-    assert stbd[2] > 0.003 and port[2] == stbd[2] and port[1] == -stbd[1]   # down (+z), mirrored
+    assert stbd[2] > 0.0025 and port[2] == stbd[2] and port[1] == -stbd[1]   # down (+z), mirrored
+    # The move of the mean of the trailing-edge nodes of the flap (on the trailing edge, not the
+    # aft ring corners a quarter of a ring chord behind it), turned about the hinge line by hand.
+    vessel = hs.craft.load(top).vessel
+    picture = hs.export.scene(vessel, hs.mesh_unchecked(vessel, hs.export.display_plan(vessel)))
+    flap = next(p for p in picture.parts if p.name == "elevator_stbd").flaps[0]
+    axis = (flap.hinge_b - flap.hinge_a) / np.linalg.norm(flap.hinge_b - flap.hinge_a)
+    k = np.array([[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]])
+    turn = np.eye(3) + math.sin(math.radians(10)) * k + (1.0 - math.cos(math.radians(10))) * (k @ k)
+    expected = ((flap.trailing_edge - flap.hinge_a) @ turn.T + flap.hinge_a - flap.trailing_edge).mean(axis=0)
+    assert stbd == pytest.approx(expected, abs=5e-5)                      # 4 decimals of a metre
     assert doc["flaps"]["elevator_stbd.flaps[0]"]["signal"] == "flap_stbd.angle"
     code, doc, _ = _pose(capsys, top, "flap_port.angle=-10deg")          # the name of the signal
     assert list(doc["flaps"]) == ["elevator_port.flaps[0]"]
-    assert doc["flaps"]["elevator_port.flaps[0]"]["trailing_edge_moved_m"][2] < -0.003
+    assert doc["flaps"]["elevator_port.flaps[0]"]["trailing_edge_moved_m"][2] < -0.0025
     code, out, _ = run_all(capsys, "pose", str(top), "--set", "flap_stbd=10deg")
     line = next(line for line in out.splitlines() if line.startswith("flap "))
-    assert line.startswith("flap elevator_stbd.flaps[0] (flap_stbd.angle 10.000 deg): the middle of its "
-                           "trailing edge moved (")
+    assert line.startswith("flap elevator_stbd.flaps[0] (flap_stbd.angle 10.000 deg): the mean of its "
+                           "trailing-edge nodes moved (")
     assert len([line for line in out.splitlines() if line.startswith("flap ")]) == 1
 
 
