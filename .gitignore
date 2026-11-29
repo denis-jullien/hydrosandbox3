@@ -4,3 +4,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+node_modules/
+studio/web/build/
+studio/web/.svelte-kit/
+studio/web/test-results/

@@ -44,6 +44,17 @@ neuralfoil = "==0.3.3"   # the version that installs with Python 3.14
 [feature.tables.tasks]
 make-tables = "python scripts/make_section_tables.py"
 
+# The page of the studio (studio/web): Node.js for its build and its tests. The npm packages of
+# the page are pinned in studio/web/package.json.
+[feature.studio.dependencies]
+nodejs = "24.*"
+
+[feature.studio.tasks]
+build-page = "npm --prefix studio/web run build"
+test-page = "npm --prefix studio/web test"
+e2e-page = "npm --prefix studio/web run e2e"
+
 [environments]
 crosscheck = ["crosscheck"]
 tables = ["tables"]
+studio = ["studio"]

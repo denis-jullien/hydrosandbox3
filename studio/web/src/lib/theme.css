@@ -1,0 +1,42 @@
+/* The colours and sizes of the page. The panels and the blocks of @svgrid/grid read them.
+   Text is 13 px or more; each text colour meets WCAG AA on its background (design 9.1). */
+:root {
+  --view-background: #3a4350; /* the 3-D view where nothing is drawn */
+  --panel-background: #ffffff; /* not transparent */
+  --panel-text: #1f2328;
+  --panel-muted: #4d5560; /* 7.4:1 on white */
+  --panel-border: #b8c0ca;
+  --panel-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+  --accent: #0a5cc2; /* 6.4:1 on white */
+  --font: system-ui, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --font-size: 14px;
+  --font-size-small: 13px;
+  --gap: 8px;
+
+  /* the tokens of @svgrid/grid */
+  --sg-bg: var(--panel-background);
+  --sg-fg: var(--panel-text);
+  --sg-muted: var(--panel-muted);
+  --sg-border: var(--panel-border);
+  --sg-header-bg: #eef1f4;
+  --sg-row-hover-bg: #eef1f4;
+  --sg-selection-bg: #dbe9fb;
+  --sg-input-bg: var(--panel-background);
+  --sg-input-border: var(--panel-border);
+  --sg-accent: var(--accent);
+  --sg-on-accent: #ffffff;
+  --sg-focus-ring: var(--accent);
+  --sg-radius: 6px;
+  --sg-font: var(--font);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--view-background);
+  color: var(--panel-text);
+  font-family: var(--font);
+  font-size: var(--font-size);
+}
