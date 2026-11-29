@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL
@@ -74,7 +74,7 @@ def test_the_module_prints_its_address_and_binds_the_loop_address_only():
         found = ADDRESS.match(child.stdout.readline().rstrip("\n"))
         assert found, "the first line is not the address"
         port = int(found[1])
-        assert httpx.get(f"http://127.0.0.1:{port}/", timeout=10.0).status_code == 200
+        assert httpx2.get(f"http://127.0.0.1:{port}/", timeout=10.0).status_code == 200
         with socket.socket() as other:  # another address of the loop device
             assert other.connect_ex(("127.0.0.2", port)) != 0
     finally:

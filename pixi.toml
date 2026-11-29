@@ -62,7 +62,7 @@ typecheck-studio = "basedpyright -p studio/server"
 starlette = ">=1.10.0, <2"
 uvicorn = ">=0.55.0, <0.56"
 websockets = ">=17.4, <18"
-httpx = ">=0.29.0, <0.30"   # the test client of Starlette
+httpx2 = ">=2.16.2, <3"   # the test client of Starlette (BSD-3-Clause; it brings httpcore2)
 hydrosandbox-studio = { path = "studio/server", editable = true }
 
 [environments]

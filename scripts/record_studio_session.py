@@ -20,21 +20,14 @@ current: run the script again after a change of the messages.
 from __future__ import annotations
 
 import json
-import re
 import sys
 import tempfile
-import warnings
 from pathlib import Path
 
 # The server package and Starlette are in the environment `studio` only.
 from hydrosandbox_studio.app import app  # pyright: ignore[reportMissingImports]
 from hydrosandbox_studio.protocol import PROTOCOL  # pyright: ignore[reportMissingImports]
 from hydrosandbox_studio.testing import received  # pyright: ignore[reportMissingImports]
-
-# Starlette 1.10.0 asks for httpx2 in place of httpx for its test client: an open question for
-# the owner (as in studio/server/tests/conftest.py). Only that one warning is ignored.
-warnings.filterwarnings("ignore", message=re.escape(
-    "Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead."))
 from starlette.testclient import TestClient  # pyright: ignore[reportMissingImports]
 
 ROOT = Path(__file__).resolve().parents[1]
