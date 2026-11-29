@@ -5,17 +5,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from hydrosandbox_studio.messages import (
-    DISPLAY_NOTE,
-    checks,
-    craft_message,
-    frames_of,
-    part_message,
-    places,
-    scene_message,
-    things,
-    tree,
-)
+from hydrosandbox_studio.craft import checks, places, things
+from hydrosandbox_studio.messages import craft_message
+from hydrosandbox_studio.scene import frames_of, part_message, scene_message
+from hydrosandbox_studio.tree import DISPLAY_NOTE, tree
 
 import hydrosandbox as hs
 

@@ -25,8 +25,9 @@ import anyio.to_thread
 
 import hydrosandbox as hs
 from hydrosandbox.craft.output import kept_folder
-from hydrosandbox_studio.messages import craft_message, part_message, scene_message
+from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.protocol import PROTOCOL
+from hydrosandbox_studio.scene import part_message, scene_message
 
 Send = Callable[[dict[str, Any], list[bytes]], Awaitable[None]]
 """Send one message and its frames on one connection."""
