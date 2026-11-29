@@ -1,9 +1,21 @@
 // The tree of the craft (design 7 of the page redesign) as data: the filter, the groups of the
-// references, the nodes that are open, the words of a row, and the node of the selection. The
+// references, the nodes that are open, the words of a row, the target of a row, the node of
+// the selection, the crumb and the keys that a selection can hold. The
 // server gives the sections, the groups, the rows, their keys and their marks; the page has
 // no copy of these tables. The functions are pure; TreePanel.svelte shows their result.
 import type { Mark, State, TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
+import type { Selection } from "#lib/state/selection.svelte.ts";
+
+/** What a row selects (design 7.4): things with a place inside the first, a group with a place
+ *  inside it, or a gate. */
+export type Target =
+  | { things: string[]; inside: string | null }
+  | { group: string; inside: string | null }
+  | { gate: string };
+
+/** The forms of the selection that the tree shows. */
+type Selected = Pick<Selection, "things" | "inside" | "group" | "gate">;
 
 /** The word of each mark in the hover text of a row (design 7.2). */
 const MARK_WORD: Record<Mark, string> = {
@@ -224,26 +236,124 @@ export function findNode(
   return null;
 }
 
+/** What the row `node` selects, from the keys that the server gives: its gate, else its
+ *  thing, else its group. Null for a row with none of them (a section, a piece, a frame with
+ *  no joint). */
+export function targetOf(node: TreeNode): Target | null {
+  if (node.gate !== null) return { gate: node.gate };
+  if (node.thing !== null) return { things: [node.thing], inside: node.inside };
+  if (node.group !== null) return { group: node.group, inside: node.inside };
+  return null;
+}
+
+/** True when the row `node` selects what `selection` holds: the gate, the group with the same
+ *  place inside, or a selected thing with the same place inside. */
+function holds(node: TreeNode, selection: Selected): boolean {
+  const target = targetOf(node);
+  if (target === null) return false;
+  if ("gate" in target) return target.gate === selection.gate;
+  if ("group" in target)
+    return (
+      target.group === selection.group && target.inside === selection.inside
+    );
+  return (
+    selection.things.includes(target.things[0]) &&
+    target.inside === selection.inside
+  );
+}
+
+/** The first node, depth first, for which `test` is true, or null. */
+function firstNode(
+  nodes: readonly TreeNode[],
+  test: (node: TreeNode) => boolean,
+): TreeNode | null {
+  for (const node of nodes) {
+    if (test(node)) return node;
+    const found = firstNode(node.children, test);
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
- * The id of the node that shows the selection `things`: the node `clicked` when it holds a
- * selected thing (a flap row holds its foil), else the first node, depth first, of the first
- * selected thing. Null when nothing is selected or no node has it.
+ * The id of the node that shows the selection: the node `clicked` when it selects what the
+ * selection holds (a group row of a reference holds the thing of its file), else the first
+ * node, depth first, of the gate, of the group with its place inside, or of the first selected
+ * thing with its place inside (a flap row holds its foil with the path of the flap). A place
+ * inside that no row has gives the row of the thing. Null when nothing is selected or no node
+ * has it.
  */
 export function nodeOfSelection(
   tree: TreeNode[],
-  things: readonly string[],
+  selection: Selected,
   clicked: string | null,
 ): string | null {
-  if (things.length === 0) return null;
+  const { things, inside, group, gate } = selection;
+  if (things.length === 0 && group === null && gate === null) return null;
   const node = clicked === null ? null : findNode(tree, clicked);
-  if (node?.thing && things.includes(node.thing)) return node.id;
-  const first = (nodes: TreeNode[]): string | null => {
-    for (const n of nodes) {
-      if (n.thing === things[0]) return n.id;
-      const found = first(n.children);
-      if (found) return found;
+  if (node !== null && holds(node, selection)) return node.id;
+  if (gate !== null) return firstNode(tree, (n) => n.gate === gate)?.id ?? null;
+  if (group !== null)
+    return (
+      firstNode(tree, (n) => n.group === group && n.inside === inside)?.id ??
+      null
+    );
+  const exact = firstNode(
+    tree,
+    (n) => n.thing === things[0] && n.inside === inside,
+  );
+  return (exact ?? firstNode(tree, (n) => n.thing === things[0]))?.id ?? null;
+}
+
+/** The crumb of the row `id`: each row from its section down to it. The first item is the
+ *  section, with the id "" and its label with one capital ("Craft", "Sources"). Empty when
+ *  `id` is not in the tree. */
+export function crumbOf(
+  tree: TreeNode[],
+  id: string,
+): { id: string; label: string }[] {
+  const node = findNode(tree, id);
+  if (node === null) return [];
+  const rows = [
+    ...ancestorsOf(tree, id).map((above) => findNode(tree, above)!),
+    node,
+  ];
+  const [section, ...below] = rows;
+  const label = section.label;
+  return [
+    {
+      id: "",
+      label: label.charAt(0).toUpperCase() + label.slice(1).toLowerCase(),
+    },
+    ...below.map((row) => ({ id: row.id, label: row.label })),
+  ];
+}
+
+/** The keys of groups and of gates that the rows of `tree` give, each one time, depth first:
+ *  a selection keeps a group or a gate that is in them (Selection.keep). */
+export function keysOfTree(tree: TreeNode[]): {
+  groups: string[];
+  gates: string[];
+} {
+  const groups = new Set<string>();
+  const gates = new Set<string>();
+  const walk = (nodes: readonly TreeNode[]) => {
+    for (const node of nodes) {
+      if (node.group !== null) groups.add(node.group);
+      if (node.gate !== null) gates.add(node.gate);
+      walk(node.children);
     }
-    return null;
   };
-  return first(tree);
+  walk(tree);
+  return { groups: [...groups], gates: [...gates] };
+}
+
+/** True when the selection shows the lattice of each part (design 8): a gate, or the group
+ *  whose rows are gates (Mesh). The page reads this from the tree; it has no key of Mesh. */
+export function meshShown(tree: TreeNode[], selection: Selected): boolean {
+  if (selection.gate !== null) return true;
+  const { group } = selection;
+  if (group === null || selection.inside !== null) return false;
+  const row = firstNode(tree, (n) => n.group === group && n.inside === null);
+  return row?.children.some((child) => child.gate !== null) ?? false;
 }

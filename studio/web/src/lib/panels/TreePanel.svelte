@@ -8,6 +8,7 @@
   import TextInput from "#lib/blocks/TextInput.svelte";
   import Tree, { type TreeNode as ShownNode } from "#lib/blocks/Tree.svelte";
   import type { TreeNode } from "#lib/link/protocol.ts";
+  import type { Selection } from "#lib/state/selection.svelte.ts";
   import {
     branchIds,
     filterTree,
@@ -20,15 +21,16 @@
     title: string;
     /** The tree of the craft with the groups of the references, or null before a craft. */
     tree: TreeNode[] | null;
-    /** The selected things. */
-    things: readonly string[];
+    /** The selection of the page: its forms that a row shows. */
+    selection: Pick<Selection, "things" | "inside" | "group" | "gate">;
     /** The ids of the open nodes. */
     open: ReadonlySet<string>;
     /** The ids of the nodes that a click on their label does not close (the groups in error:
      *  the click shows the fault). */
     keepOpen?: ReadonlySet<string>;
     ontoggle: (id: string, open: boolean) => void;
-    onpick: (thing: string) => void;
+    /** A click on a row of a thing: the thing, with the place inside it (a flap). */
+    onpick: (thing: string, inside: string | null) => void;
     /** A click on the node `id` (a group or a reference), which has the state `error`. */
     onfault: (id: string) => void;
     small?: boolean;
@@ -38,7 +40,7 @@
   let {
     title,
     tree,
-    things,
+    selection,
     open,
     keepOpen = new Set(),
     ontoggle,
@@ -59,7 +61,7 @@
   // while the filter acts, each node that holds a match is open
   const openNow = $derived(filtering ? new Set(branchIds(shown)) : open);
   const selected = $derived(
-    tree === null ? null : nodeOfSelection(tree, things, clicked),
+    tree === null ? null : nodeOfSelection(tree, selection, clicked),
   );
 
   function display(node: TreeNode): ShownNode {
@@ -75,7 +77,7 @@
     if (tree === null) return;
     clicked = id;
     const node = findNode(tree, id);
-    if (node?.thing) onpick(node.thing);
+    if (node?.thing) onpick(node.thing, node.inside);
     const faulty = node?.icon === "group" || node?.icon === "reference";
     if (node?.state === "error" && faulty) onfault(id);
   }

@@ -9,13 +9,17 @@ import { recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
 import {
   ancestorsOf,
+  crumbOf,
   filterTree,
   findNode,
   groupsInError,
   hoverOf,
+  keysOfTree,
   labelOf,
+  meshShown,
   nodeOfSelection,
   openNodes,
+  targetOf,
   withReferenceGroups,
 } from "./tree.ts";
 
@@ -26,6 +30,7 @@ const crafts = record
 const reference = record.find((r) => r.message.type === "reference")!
   .message as ReferenceMessage;
 const mistake = recordedCraft("mistake_key");
+const minipoc = recordedCraft("minipoc").craft.tree;
 
 const node = (
   id: string,
@@ -358,25 +363,181 @@ test("the groups in error are found at any depth", () => {
   expect(groupsInError(row)).toEqual([]);
 });
 
+/** A selection of `things` only. */
+const things = (list: string[], inside: string | null = null) => ({
+  things: list,
+  inside,
+  group: null,
+  gate: null,
+});
+
 test("the node of the selection: the clicked node when it holds the thing, else the first node of the thing", () => {
   const tree = crafts[1].tree;
-  expect(nodeOfSelection(tree, ["rudder_port"], null)).toBe(
+  expect(nodeOfSelection(tree, things(["rudder_port"]), null)).toBe(
     "parts/aft/rudder_port",
   );
-  // a flap row holds its foil
+  expect(nodeOfSelection(tree, things(["front_foil"]), null)).toBe(
+    "parts/front_foil",
+  );
   expect(
-    nodeOfSelection(
-      tree,
-      ["front_foil"],
-      "parts/front_foil/flaps/front_flap_port",
-    ),
-  ).toBe("parts/front_foil/flaps/front_flap_port");
-  expect(nodeOfSelection(tree, ["front_foil"], null)).toBe("parts/front_foil");
-  expect(nodeOfSelection(tree, ["rudder_port"], "parts/front_foil")).toBe(
-    "parts/aft/rudder_port",
-  );
-  expect(nodeOfSelection(tree, ["frames.rake_port"], null)).toBe(
+    nodeOfSelection(tree, things(["rudder_port"]), "parts/front_foil"),
+  ).toBe("parts/aft/rudder_port");
+  expect(nodeOfSelection(tree, things(["frames.rake_port"]), null)).toBe(
     "joints/rake_port",
   );
-  expect(nodeOfSelection(tree, [], "parts/front_foil")).toBe(null);
+  expect(nodeOfSelection(tree, things([]), "parts/front_foil")).toBe(null);
+  // a group row of a reference holds the thing of its file: the clicked row stays
+  const withGroups = withReferenceGroups(
+    tree,
+    new Map<string, ReferenceData>([
+      ["planform", { message: reference, arrays: null, current: true }],
+    ]),
+  );
+  const groupRow = at(withGroups, "references/planform").children[0].id;
+  expect(
+    nodeOfSelection(withGroups, things(["references.planform"]), groupRow),
+  ).toBe(groupRow);
+});
+
+test("the target of a row: a thing with its place inside, a group with its place inside, a gate; none for a section, a piece and a frame with no joint", () => {
+  expect(targetOf(at(minipoc, "parts/front_foil/flaps/port_half"))).toEqual({
+    things: ["front_foil"],
+    inside: "flaps.port_half",
+  });
+  expect(targetOf(at(minipoc, "parts/aft/rudder_port"))).toEqual({
+    things: ["rudder_port"],
+    inside: null,
+  });
+  expect(targetOf(at(minipoc, "values/flap_eta"))).toEqual({
+    group: "values",
+    inside: "flap_eta",
+  });
+  expect(targetOf(at(minipoc, "sources/front_strut/front"))).toEqual({
+    group: "sources",
+    inside: "front_strut/front",
+  });
+  expect(targetOf(at(minipoc, "mesh"))).toEqual({
+    group: "mesh",
+    inside: null,
+  });
+  expect(targetOf(at(minipoc, "mesh/normals"))).toEqual({ gate: "normals" });
+  expect(targetOf(at(minipoc, "parts/aft"))).toBe(null);
+  expect(targetOf(at(minipoc, "s/craft"))).toBe(null);
+  expect(targetOf(at(minipoc, "joints/body"))).toBe(null);
+});
+
+test("the node of each form of the selection on the MiniPOC tree", () => {
+  const none = { things: [], inside: null, group: null, gate: null };
+  // a place inside a thing: the row of the flap, also with no click
+  expect(
+    nodeOfSelection(minipoc, things(["front_foil"], "flaps.stbd_half"), null),
+  ).toBe("parts/front_foil/flaps/stbd_half");
+  // the clicked flap row with the foil alone (a pick in the view): the row of the foil
+  expect(
+    nodeOfSelection(
+      minipoc,
+      things(["front_foil"]),
+      "parts/front_foil/flaps/port_half",
+    ),
+  ).toBe("parts/front_foil");
+  expect(
+    nodeOfSelection(
+      minipoc,
+      things(["front_foil"], "flaps.port_half"),
+      "parts/front_foil/flaps/port_half",
+    ),
+  ).toBe("parts/front_foil/flaps/port_half");
+  // a part in a piece: the row of the part, not of the piece
+  expect(nodeOfSelection(minipoc, things(["rudder_port"]), null)).toBe(
+    "parts/aft/rudder_port",
+  );
+  expect(nodeOfSelection(minipoc, { ...none, group: "values" }, null)).toBe(
+    "values",
+  );
+  expect(
+    nodeOfSelection(
+      minipoc,
+      { ...none, group: "values", inside: "flap_eta" },
+      null,
+    ),
+  ).toBe("values/flap_eta");
+  expect(
+    nodeOfSelection(
+      minipoc,
+      { ...none, group: "sources", inside: "front_strut/front" },
+      null,
+    ),
+  ).toBe("sources/front_strut/front");
+  expect(nodeOfSelection(minipoc, { ...none, gate: "normals" }, null)).toBe(
+    "mesh/normals",
+  );
+  expect(nodeOfSelection(minipoc, { ...none, group: "mesh" }, null)).toBe(
+    "mesh",
+  );
+  expect(nodeOfSelection(minipoc, none, "mesh")).toBe(null);
+  expect(nodeOfSelection(minipoc, { ...none, gate: "gone" }, null)).toBe(null);
+});
+
+test("the crumb of a row: the section as its first item, then each row down to the row", () => {
+  const labels = (id: string) => crumbOf(minipoc, id).map((item) => item.label);
+  expect(labels("parts/aft/rudder_port")).toEqual([
+    "Craft",
+    "Parts",
+    "aft",
+    "rudder_port",
+  ]);
+  expect(crumbOf(minipoc, "parts/aft/rudder_port")).toEqual([
+    { id: "", label: "Craft" },
+    { id: "parts", label: "Parts" },
+    { id: "parts/aft", label: "aft" },
+    { id: "parts/aft/rudder_port", label: "rudder_port" },
+  ]);
+  expect(labels("references/hull")).toEqual(["Sources", "References", "hull"]);
+  expect(labels("parts/front_foil/flaps/port_half")).toEqual([
+    "Craft",
+    "Parts",
+    "front_foil",
+    "port_half",
+  ]);
+  expect(labels("mesh")).toEqual(["Craft", "Mesh"]);
+  expect(crumbOf(minipoc, "s/craft")).toEqual([{ id: "", label: "Craft" }]);
+  expect(crumbOf(minipoc, "no/such/row")).toEqual([]);
+});
+
+test("the keys of a tree: each group and each gate that its rows give, one time each", () => {
+  const keys = keysOfTree(minipoc);
+  expect(keys.groups).toEqual([
+    "references",
+    "sources",
+    "values",
+    "parts",
+    "joints",
+    "servos",
+    "propulsion",
+    "sensors",
+    "mesh",
+  ]);
+  expect(keys.gates).toEqual([
+    "loft_volume_positive",
+    "loft_min_thickness",
+    "chordwise_min",
+    "ring_aspect",
+    "ring_min_width",
+    "junction_clearance",
+    "normals",
+    "step_ratio",
+  ]);
+  expect(keysOfTree([])).toEqual({ groups: [], gates: [] });
+});
+
+test("the lattice of each part shows for the group whose rows are gates and for a gate", () => {
+  const none = { things: [], inside: null, group: null, gate: null };
+  expect(meshShown(minipoc, { ...none, group: "mesh" })).toBe(true);
+  expect(meshShown(minipoc, { ...none, gate: "normals" })).toBe(true);
+  expect(meshShown(minipoc, { ...none, group: "parts" })).toBe(false);
+  expect(
+    meshShown(minipoc, { ...none, group: "values", inside: "flap_eta" }),
+  ).toBe(false);
+  expect(meshShown(minipoc, things(["front_foil"]))).toBe(false);
+  expect(meshShown(minipoc, none)).toBe(false);
 });

@@ -40,7 +40,7 @@ export function drawn(groups?: Partial<ReferenceGroup>[]) {
   marks.sync(session.scene);
   const layers = new Layers();
   layers.takeReferences(session.references);
-  const apply = (selected: string[] = []) =>
-    applyShown(view, marks, session.scene, layers, selected);
+  const apply = (selected: string[] = [], mesh = false) =>
+    applyShown(view, marks, session.scene, layers, selected, mesh);
   return { session, view, marks, layers, apply };
 }

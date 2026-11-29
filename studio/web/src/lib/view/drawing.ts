@@ -81,21 +81,25 @@ export class Drawing {
   }
 
   /** Make the view equal to the session, the layers and the selection; one frame for each
-   *  change. The result names the parts and references that went or were made again. */
+   *  change. `mesh`: the selection shows the lattice of each part (show.ts). The result names
+   *  the parts and references that went or were made again. */
   update(
     session: Session,
     layers: Layers,
     selected: readonly string[],
+    mesh = false,
   ): Removed {
     const { stage, craft, marks } = this;
     let changed = craft.sync(session.scene, session.parts, session.references);
     changed = marks.sync(session.scene) || changed;
     changed =
-      applyShown(craft, marks, session.scene, layers, selected) || changed;
-    const shown = shownOf(session.scene, layers);
+      applyShown(craft, marks, session.scene, layers, selected, mesh) ||
+      changed;
+    // a marked part has its outline when its loft is drawn: also a selected part whose loft
+    // layer is off (applyShown draws it)
     const outlined = new Set(
       [...marked(session.scene, selected).parts].filter(
-        (name) => craft.parts.has(name) && shown.loft(name),
+        (name) => craft.parts.get(name)?.loft.visible === true,
       ),
     );
     changed = this.outline.set(outlined, craft.parts) || changed;

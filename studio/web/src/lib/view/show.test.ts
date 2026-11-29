@@ -173,3 +173,68 @@ test("the lattice is a dark ink on a shown loft and the colour of the part with 
   expect(apply()).toBe(true);
   expect(objects.lattice.material.color.getHex()).toBe(own.getHex());
 });
+
+test("a selected part is drawn when its loft layer is off for all parts or for that part; the others follow the layers", () => {
+  const { view, layers, apply } = drawn();
+  layers.set("loft", false);
+  apply(["rudder_port"]);
+  for (const [name, objects] of view.parts)
+    expect(objects.loft.visible).toBe(name === "rudder_port");
+  layers.set("loft", true);
+  layers.set("loft", false, "rudder_port");
+  apply(["rudder_port"]);
+  for (const objects of view.parts.values())
+    expect(objects.loft.visible).toBe(true);
+  // with nothing selected the layers decide
+  apply();
+  for (const [name, objects] of view.parts)
+    expect(objects.loft.visible).toBe(name !== "rudder_port");
+});
+
+test("an isolation of other things does not hide a selected part or a selected reference", () => {
+  const { view, layers, apply } = drawn();
+  layers.isolate(["front_foil"]);
+  apply(["rudder_port"]);
+  for (const [name, objects] of view.parts)
+    expect(objects.loft.visible).toBe(
+      name === "front_foil" || name === "rudder_port",
+    );
+  const mesh = view.references.get("planform")!.get("front_foil_planform")!;
+  apply(["references.planform"]);
+  expect(mesh.visible).toBe(true);
+  apply();
+  expect(mesh.visible).toBe(false);
+});
+
+test("a selected reference is drawn when its layer or its group is off", () => {
+  const { view, layers, apply } = drawn();
+  const mesh = view.references.get("planform")!.get("front_foil_planform")!;
+  layers.setReference("planform", false);
+  apply(["references.planform"]);
+  expect(mesh.visible).toBe(true);
+  apply();
+  expect(mesh.visible).toBe(false);
+  layers.setReference("planform", true);
+  layers.setGroup("planform", "front_foil_planform", false);
+  apply(["references.planform"]);
+  expect(mesh.visible).toBe(true);
+  apply(["rudder_port"]);
+  expect(mesh.visible).toBe(false);
+});
+
+test("with the mesh shown the lattice of each part shows also when its layer is off; a part with no lattice stays hidden", () => {
+  const { session, view, layers, apply } = drawn();
+  const segments = (name: string) =>
+    view.parts.get(name)!.lattice.geometry.instanceCount > 0;
+  expect([...view.parts.keys()].filter(segments).length).toBeGreaterThan(0);
+  expect(layers.visibleOf("lattice")).toBe(false);
+  expect(apply([], true)).toBe(true);
+  for (const [name, objects] of view.parts)
+    expect(objects.lattice.visible).toBe(segments(name));
+  const shown = shownOf(session.scene, layers, true);
+  for (const name of view.parts.keys()) expect(shown.lattice(name)).toBe(true);
+  expect(shownOf(session.scene, layers).lattice("front_foil")).toBe(false);
+  apply();
+  for (const objects of view.parts.values())
+    expect(objects.lattice.visible).toBe(false);
+});

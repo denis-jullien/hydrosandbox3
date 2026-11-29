@@ -137,11 +137,10 @@
   // A selection that did not come from the tree (the view, the text): the nodes above its
   // node open, so that the tree shows it (TreePanel scrolls it into view).
   $effect(() => {
-    const things = selection.things;
     const from = selection.from;
     void selection.acts;
     if (tree === null || from === null || from === "tree") return;
-    const id = nodeOfSelection(tree, things, null);
+    const id = nodeOfSelection(tree, selection, null);
     if (id === null) return;
     untrack(() => {
       const above = ancestorsOf(tree, id).filter((each) => !open.has(each));
@@ -184,11 +183,11 @@
   <TreePanel
     {title}
     {tree}
-    things={selection.things}
+    {selection}
     {open}
     {keepOpen}
     ontoggle={toggle}
-    onpick={(thing) => selection.select([thing], "tree")}
+    onpick={(thing, inside) => selection.select([thing], "tree", inside)}
     onfault={showFault}
     bind:width={treeWidth}
     maxHeight={upper}

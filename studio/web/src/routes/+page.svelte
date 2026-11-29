@@ -10,6 +10,7 @@
   import Band from "#lib/panels/Band.svelte";
   import PickLabels from "#lib/panels/PickLabels.svelte";
   import { freeNow } from "#lib/panels/covers.ts";
+  import { keysOfTree, meshShown } from "#lib/panels/tree.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
   import { Layers } from "#lib/state/layers.svelte.ts";
   import { Pointed } from "#lib/state/pointed.svelte.ts";
@@ -160,9 +161,11 @@
     untrack(() => layers.takeReferences(references));
   });
   $effect(() => {
-    const names = Object.keys(session.craft?.things ?? {});
+    const craft = session.craft;
+    const names = Object.keys(craft?.things ?? {});
+    const { groups, gates } = keysOfTree(craft?.tree ?? []);
     untrack(() => {
-      selection.keep(names);
+      selection.keep(names, groups, gates);
       layers.keepIsolated(names);
     });
   });
@@ -186,8 +189,10 @@
   });
 
   // The view follows the session, the layers and the selection.
+  // Mesh or a gate is selected: the lattice of each part shows.
+  const mesh = $derived(meshShown(session.craft?.tree ?? [], selection));
   $effect(() => {
-    const removed = drawing?.update(session, layers, selection.things);
+    const removed = drawing?.update(session, layers, selection.things, mesh);
     if (drawing) untrack(() => times.applied(session, performance.now()));
     // the box and the hover of a thing that went or was made again go too; the box of a
     // group that is hidden or isolated away goes
