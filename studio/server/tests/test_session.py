@@ -13,7 +13,7 @@ from hydrosandbox_studio.jobs import NO_CUT_NOTE
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.testing import LIMIT_S, deadline, received, settled, until_running
-from hydrosandbox_studio.tree import DISPLAY_NOTE
+from hydrosandbox_studio.tree import DISPLAY_NOTE, waits
 from starlette.testclient import TestClient
 
 import hydrosandbox as hs
@@ -597,6 +597,94 @@ def test_an_edit_during_the_jobs_stops_the_jobs_of_the_old_picture(tmp_path, mon
     crafts = [m for m, _ in got_b if m["type"] == "craft"]
     assert {craft["generation"] for craft in crafts} == {2}
     assert job_states(got)[first][:2] == ["waiting", "running"]
+
+
+class Closed(Exception):
+    """The send of a page that closed."""
+
+
+async def fails_at_craft(message, frames):
+    """The send of a page that closes at the `craft` message (after the load)."""
+    if message["type"] == "craft":
+        raise Closed("the page closed")
+
+
+async def until(test, what):
+    """Wait until `test()` is true, with a deadline."""
+    with anyio.fail_after(LIMIT_S):
+        while not test():
+            await anyio.sleep(0.05)
+    assert test(), what
+
+
+def ended(session, generation):
+    """Each job of `generation` that the session submitted ended."""
+    jobs = [job for job in session._jobs.values() if job.generation == generation]
+    return bool(jobs) and all(job.message["state"] in session_module.FINAL for job in jobs)
+
+
+@pytest.mark.anyio
+async def test_a_reload_whose_page_fails_gives_the_true_end_of_the_new_generation(
+        tmp_path, monkeypatch):
+    # Page B opens after an edit and closes during the load: the jobs of generation 1, which
+    # the load stops, do not finish generation 2, and the jobs of generation 2 run with no
+    # other open.
+    monkeypatch.setitem(session_module.STEPS, "reference", "hydrosandbox_studio.testing:sleep_long")
+    top, _ = guide_copy(tmp_path / "guide")
+    session = Session(top, tmp_path / "kept")
+    got_a: list[dict] = []
+
+    async def send_a(message, frames):
+        got_a.append(message)
+
+    def job_of(state, generation):
+        return next((m["id"] for m in got_a if m["type"] == "job" and m["state"] == state
+                     and session._jobs[m["id"]].generation == generation), None)
+
+    async with anyio.create_task_group() as group:
+        group.start_soon(session.run)
+        await session.open(send_a)
+        await until(lambda: job_of("running", 1) is not None, "a job of generation 1 runs")
+        old = job_of("running", 1)
+        top.write_text(top.read_text().replace("mass_kg: 71.1", "mass_kg: 81.1"))
+        with pytest.raises(Closed):
+            await session.open(fails_at_craft)
+        await until(lambda: job_of("stopped", 1) == old, "the job of generation 1 stopped")
+        assert 2 not in session._finished
+        assert all(waits(m) for m in got_a if m["type"] == "craft" and m["generation"] == 2)
+        assert session._started == 2 and {session._jobs[n].generation
+                                          for n in session._planned} == {2}
+        await until(lambda: job_of("running", 2) is not None, "a job of generation 2 runs")
+        new = job_of("running", 2)
+        assert new is not None
+        session.stop(new)  # the reference job: then the measures run
+        await until(lambda: any(m["type"] == "craft" and m["generation"] == 2 and not waits(m)
+                                for m in got_a), "the final craft of generation 2")
+        assert ended(session, 2) and 2 in session._finished
+        group.cancel_scope.cancel()
+    final = [m for m in got_a if m["type"] == "craft" and m["generation"] == 2 and not waits(m)]
+    assert len(final) == 1
+    rows = [row for row in final[0]["checks"] if row["name"] == "source_position"]
+    assert len(rows) == 4 and all(row["state"] == "good" for row in rows), rows
+    nothing_waits(final[0])
+
+
+@pytest.mark.anyio
+async def test_a_first_open_whose_page_fails_after_the_load_still_submits_its_jobs(tmp_path):
+    session = Session(CAT, kept=tmp_path)
+    async with anyio.create_task_group() as group:
+        group.start_soon(session.run)
+        await until(lambda: session._worker is not None, "the worker of the session")
+        with pytest.raises(Closed):
+            await session.open(fails_at_craft)
+        assert session._started == 1 and session._planned  # with no later open
+        await until(lambda: ended(session, 1) and 1 in session._finished,
+                    "the end of the jobs of generation 1")
+        group.cancel_scope.cancel()
+    assert session._picture is not None
+    nothing_waits(session._picture.craft)
+    states = {job.kind: job.message["state"] for job in session._jobs.values()}
+    assert states == {"reference": "done", "measure": "done"}
 
 
 @pytest.mark.parametrize("top", [MINIPOC, TWIN], ids=["minipoc", "twin"])

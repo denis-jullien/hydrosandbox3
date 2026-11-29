@@ -1,7 +1,8 @@
 // The axes marker: a small panel in the lower right corner of the window, under the text
-// panel, with an arrow for each BODY axis (x forward, y starboard, z down). Each arrow points where its axis points on the
-// screen now. It is an SVG overlay that the page sets again after each change of the view:
-// it is the same on the two back ends, and it needs no frame of the renderer.
+// panel, with an arrow for each BODY axis (x forward, y starboard, z down). Each arrow points
+// where its axis points on the screen now. It is an SVG overlay that the page sets again after
+// each change of the view: it is the same on the two back ends, and it needs no frame of the
+// renderer.
 //
 // The direction of an axis on the screen is the rotation of the camera only, so it is exact at
 // the target. An axis that points to the person or away from the person is short on the screen:

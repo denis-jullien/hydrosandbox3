@@ -117,22 +117,26 @@ class Session:
         """Send `session`, the picture, the references read and the jobs on a new connection.
         When the files differ from those of the last load, load again first (`_load`).
         Raises `NotReadable` when the `session` message cannot be made: a file of the craft
-        cannot be read (the connection gets `refused`, the first answer)."""
+        cannot be read (the connection gets `refused`, the first answer). A send on this
+        connection that fails raises; the jobs of a new picture are submitted all the same, so
+        that no job of an older picture can end the new one (`_finish`)."""
         async with self._lock:  # one open at a time: its text and its picture agree
             message = await anyio.to_thread.run_sync(session_message, self.top)
             await self._send(send, message, [])
             async with self._sending:
-                if self._picture is None or message["files"] != self._files:
-                    await self._load(message)
-                sent: dict[str, str] = {}
-                assert self._picture is not None
-                await self._send_picture(send, self._picture, sent)
-                for header, frames in self._references.values():
-                    await self._send(send, header, frames)
-                for job in self._jobs.values():
-                    await self._send(send, job.message, [])
-                self._sent[send] = sent
-                await self._submit()
+                try:
+                    if self._picture is None or message["files"] != self._files:
+                        await self._load(message)
+                    sent: dict[str, str] = {}
+                    assert self._picture is not None
+                    await self._send_picture(send, self._picture, sent)
+                    for header, frames in self._references.values():
+                        await self._send(send, header, frames)
+                    for job in self._jobs.values():
+                        await self._send(send, job.message, [])
+                    self._sent[send] = sent
+                finally:
+                    await self._submit()
 
     def close(self, send: Send) -> None:
         """Forget a connection that closed."""
