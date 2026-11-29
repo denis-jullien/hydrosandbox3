@@ -6,10 +6,17 @@
 //
 //   node scripts/measure_page.mjs '<json>'
 //
-// The JSON: {url, out, mode: "open" | "interact", cold, shot, viewport: [w, h]}.
+// The JSON: {url, out, mode: "open" | "interact", cold, shot, viewport: [w, h], gl}.
 // "open": the times of the open and the bytes of the websocket frames (until the view is
-// complete and, with `cold`, the craft with no waiting check has come; then 1 s more); with `shot`, a screenshot when a job runs (that run is not a
-// measure). "interact": after the open, 50 orbit steps and 20 picks.
+// complete and, with `cold`, the craft with no waiting check has come; then 1 s more); with
+// `shot`, a screenshot when a job runs (that run is not a measure). "interact": after the
+// open, 50 orbit steps and 20 picks.
+//
+// `gl`: "hardware" (the default) launches Chrome with the GPU flags (`HARDWARE_FLAGS`) and
+// refuses the run when the GL renderer is SwiftShader (a software rasteriser: its times are
+// not those of a machine with a GPU). "software": Chrome with no flag (SwiftShader), a run
+// for the record under its own name. The JSON has the GL renderer of the page
+// (`UNMASKED_RENDERER_WEBGL`) and the long tasks of the main thread.
 import { writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
@@ -19,12 +26,36 @@ const PICKS = 20;
 /** The parts that the picks take in turn (MiniPOC). */
 const PICKED = ["rudder_stbd", "front_foil"];
 
+/** The flags of Chrome for the GL of the GPU in a headless run. */
+const HARDWARE_FLAGS = [
+  "--enable-gpu",
+  "--ignore-gpu-blocklist",
+  "--use-angle=gl",
+];
+
 const args = JSON.parse(process.argv[2]);
 const [width, height] = args.viewport ?? [1600, 900];
-const browser = await chromium.launch({ channel: "chrome" });
+const gl = args.gl ?? "hardware";
+if (gl !== "hardware" && gl !== "software")
+  throw new Error(`gl must be hardware or software, not ${gl}`);
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: gl === "hardware" ? HARDWARE_FLAGS : [],
+});
 try {
   const page = await browser.newPage({ viewport: { width, height } });
-  const result = { mode: args.mode, url: args.url };
+  // the long tasks of the main thread (50 ms or more), from the start of the navigation
+  await page.addInitScript(() => {
+    window.__longTasks = [];
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        window.__longTasks.push({
+          start: entry.startTime,
+          duration: entry.duration,
+        });
+    }).observe({ type: "longtask", buffered: true });
+  });
+  const result = { mode: args.mode, url: args.url, gl };
   const frames = { json: 0, arrays: 0, jsonCount: 0, arrayCount: 0 };
   let complete = false; // the bytes of the open only
   page.on("websocket", (ws) =>
@@ -66,18 +97,48 @@ try {
     JSON.parse(JSON.stringify(window.__studio.times)),
   );
   result.backend = await page.evaluate(() => window.__studio.backend);
+  result.renderer = await page.evaluate(() => {
+    const context = document.createElement("canvas").getContext("webgl2");
+    if (context === null) return null;
+    const info = context.getExtension("WEBGL_debug_renderer_info");
+    return context.getParameter(
+      info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER,
+    );
+  });
+  if (
+    gl === "hardware" &&
+    /swiftshader/i.test(result.renderer ?? "swiftshader")
+  )
+    throw new Error(
+      `the GL renderer is ${result.renderer}: a software rasteriser, not the GPU. ` +
+        "Run with gl software to keep such a run under its own name.",
+    );
+  result.long_tasks_open = await longTasks(page, 0);
   if (args.mode === "interact") {
     await page.waitForTimeout(1000); // the search trees of the references
+    let from = await page.evaluate(() => performance.now());
     result.orbit_ms = await orbit(page);
+    result.orbit_long_tasks = await longTasks(page, from);
+    from = await page.evaluate(() => performance.now());
     result.pick_ms = await picks(page);
+    result.pick_long_tasks = await longTasks(page, from);
   }
   writeFileSync(args.out, JSON.stringify(result, null, 1));
 } finally {
   await browser.close();
 }
 
-/** The time from one pointer move of an orbit drag to the frame that it draws, ms: one step
- *  before the measured steps. */
+/** The long tasks of the main thread that started at `from` (ms of the page) or later. */
+async function longTasks(page, from) {
+  return page.evaluate(
+    (t) => window.__longTasks.filter((task) => task.start >= t),
+    from,
+  );
+}
+
+/** The time from one pointer move of an orbit drag to the next animation frame after the frame
+ *  that it draws, ms (the draw call ends before the GPU has the frame: the next animation
+ *  frame comes when the browser can draw again). One step before the measured steps. */
 async function orbit(page) {
   const free = await page.evaluate(() => window.__studio.free);
   let x = free.x + free.w / 2 - 150;
@@ -99,7 +160,7 @@ async function orbit(page) {
             const drawn = window.__studio.times.lastFrame;
             if (start !== null && drawn > start) {
               clearTimeout(limit);
-              resolve(drawn - start);
+              requestAnimationFrame(() => resolve(performance.now() - start));
             } else requestAnimationFrame(look);
           };
           requestAnimationFrame(look);
@@ -166,7 +227,12 @@ async function picks(page) {
             );
             reject(
               new Error(
-                `no mark: ${JSON.stringify({ start, things: s.selection.things, text: s.text, mark: marked?.textContent })}`,
+                `no mark: ${JSON.stringify({
+                  start,
+                  things: s.selection.things,
+                  text: s.text,
+                  mark: marked?.textContent,
+                })}`,
               ),
             );
           }, 5000);

@@ -8,7 +8,9 @@ such run at a time:
 
 Each server runs under a memory cap of 6 GB (`systemd-run --user --scope`). The page runs in
 a headless Chrome through Playwright (`studio/web/scripts/measure_page.mjs`), with the WebGL2
-back end (`?gl=webgl2`): a headless Chrome on this machine has no WebGPU adapter. Each open is
+back end (`?gl=webgl2`). `--gl hardware` (the default) gives Chrome the flags of the GPU and
+refuses a run on a software rasteriser (SwiftShader); `--gl software` is a run on SwiftShader,
+for the record, under its own name. The GL renderer of each run is in the results. Each open is
 a new server process and a new browser; the time starts at the start of the navigation.
 
 - open with results kept: the kept folder of the repository is copied to `FOLDER/kept`; the
@@ -16,8 +18,9 @@ a new server process and a new browser; the time starts at the start of the navi
 - open with nothing kept: an empty kept folder for each open; also the time to the `craft`
   message with no waiting check, and the peak memory (VmHWM) of the server and of its worker;
   the first open (not counted) gives the screenshot `FOLDER/cold-jobs.png` while a job runs;
-- on one more server with the results kept: 50 steps of an orbit drag, each to its frame,
-  and 20 picks, each to the mark of the key in the text;
+- on one more server with the results kept: 50 steps of an orbit drag, each from the pointer
+  move to the next animation frame after its draw, and 20 picks, each to the mark of the key
+  in the text, with the long tasks of the main thread of each;
 - the size of the built page (each chunk, raw and gzip).
 
 Each measure is the median of `--runs` runs (default 5) after one run. The script writes
@@ -110,18 +113,19 @@ def stop(child: subprocess.Popen[str]) -> None:
         child.stdout.close()
 
 
-def page(port: int, out: Path, mode: str, *, cold: bool = False,
+def page(port: int, out: Path, mode: str, gl: str, *, cold: bool = False,
          shot: Path | None = None) -> dict[str, Any]:
-    """Run the node script on the page of the server on `port`; its JSON document."""
+    """Run the node script on the page of the server on `port` with the GL `gl` (`hardware` or
+    `software`); its JSON document."""
     document = {"url": f"http://127.0.0.1:{port}/?gl=webgl2", "out": str(out), "mode": mode,
                 "cold": cold, "shot": None if shot is None else str(shot),
-                "viewport": [1600, 900]}
+                "viewport": [1600, 900], "gl": gl}
     subprocess.run(["node", str(NODE_SCRIPT), json.dumps(document)], cwd=WEB, check=True,
                    timeout=NODE_LIMIT_S)
     return json.loads(out.read_text())
 
 
-def opens(port: int, folder: Path, runs: int, *, cold: bool) -> list[dict[str, Any]]:
+def opens(port: int, folder: Path, runs: int, gl: str, *, cold: bool) -> list[dict[str, Any]]:
     """`runs` + 1 opens, each on a new server; the first is not counted."""
     name = "cold" if cold else "kept"
     found = []
@@ -132,7 +136,8 @@ def opens(port: int, folder: Path, runs: int, *, cold: bool) -> list[dict[str, A
         child, start_s = start(port, kept)
         try:
             shot = folder / "cold-jobs.png" if cold and k == 0 else None
-            document = page(port, folder / f"{name}-{k}.json", "open", cold=cold, shot=shot)
+            document = page(port, folder / f"{name}-{k}.json", "open", gl, cold=cold,
+                            shot=shot)
             document["server_start_s"] = start_s
             document["peak_mb"] = peak_mb(child.pid)
         finally:
@@ -166,6 +171,9 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True,
                         help="the folder of the results and of the kept results of the servers")
     parser.add_argument("--runs", type=int, default=5, help="the counted runs of each measure")
+    parser.add_argument("--gl", choices=("hardware", "software"), default="hardware",
+                        help="hardware: the GL of the GPU (a run on SwiftShader is refused); "
+                             "software: SwiftShader, for the record")
     args = parser.parse_args()
     if find_spec("hydrosandbox_studio") is None:
         print("run it in the environment studio: pixi run -e studio python ...", file=sys.stderr)
@@ -180,19 +188,22 @@ def main() -> int:
         shutil.copytree(KEPT, folder / "kept")
     port = free_port()
 
-    kept = opens(port, folder, args.runs, cold=False)
-    cold = opens(port, folder, args.runs, cold=True)
+    kept = opens(port, folder, args.runs, args.gl, cold=False)
+    cold = opens(port, folder, args.runs, args.gl, cold=True)
     shutil.rmtree(folder / "kept-cold", ignore_errors=True)
     child, _ = start(port, folder / "kept")
     try:
-        interact = page(port, folder / "interact.json", "interact")
+        interact = page(port, folder / "interact.json", "interact", args.gl)
     finally:
         stop(child)
 
     def times(found: list[dict[str, Any]], key: str) -> dict[str, Any]:
         return summary([each["times"][key] for each in found])
 
+    renderers = sorted({each["renderer"] for each in [*kept, *cold, interact]})
     results = {
+        "gl": args.gl,
+        "renderer": renderers[0] if len(renderers) == 1 else renderers,
         "backend": kept[0]["backend"],
         "kept": {key: times(kept, key)
                  for key in ("firstMessage", "scene", "lastPart", "firstFrame")},
@@ -209,7 +220,11 @@ def main() -> int:
         "server_messages_cold": cold[-1]["times"]["server"],
         "websocket_at_open": kept[-1]["frames"],
         "orbit_step_ms": summary(interact["orbit_ms"]),
+        "orbit_long_tasks": interact["orbit_long_tasks"],
         "pick_to_text_ms": summary(interact["pick_ms"]),
+        "pick_long_tasks": interact["pick_long_tasks"],
+        "kept_long_tasks_open": [each["long_tasks_open"] for each in kept],
+        "cold_long_tasks_open": [each["long_tasks_open"] for each in cold],
         "built_page": built(),
     }
     (folder / "page_times.json").write_text(json.dumps(results, indent=1))
@@ -218,6 +233,7 @@ def main() -> int:
         values = ", ".join(f"{v:.0f}" for v in value["values"])
         print(f"{name:<52} {value['median']:>8.0f} {unit}   ({values})")
 
+    print(f"GL {args.gl}: {results['renderer']}")
     print(f"back end: {results['backend']}; {args.runs} runs after one; median (values)")
     for key, value in results["kept"].items():
         row(f"kept: {key}", value)
@@ -227,8 +243,11 @@ def main() -> int:
         row(f"nothing kept: {key}", value)
     for name, value in results["cold_references"].items():
         row(f"nothing kept: reference {name}", value)
-    row("orbit step to its frame", results["orbit_step_ms"])
+    row("orbit step to the frame after its draw", results["orbit_step_ms"])
     row("pick to the mark in the text", results["pick_to_text_ms"])
+    for name in ("orbit_long_tasks", "pick_long_tasks"):
+        tasks = results[name]
+        print(f"{name}: {len(tasks)}, {sum(task['duration'] for task in tasks):.0f} ms in all")
     start_s = results["server_start_s"]
     print(f"server start to its address line: median {start_s['median']:.2f} s (not in the "
           "times of the page)")
