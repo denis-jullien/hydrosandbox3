@@ -47,13 +47,27 @@ async function backgroundOf(page: Page): Promise<Rgb> {
 const difference = (a: Rgb, b: Rgb) =>
   a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0);
 
+/** The four lines of the page that say the back end in use and why. */
+const BACKEND_LINES = [
+  "Back end: WebGPU",
+  "Back end: WebGL2 (asked by the page parameter)",
+  "Back end: WebGL2 (this browser has no WebGPU)",
+  "Back end: WebGL2 (WebGPU did not start)",
+];
+
+const framesOf = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as any).__studio.frames);
+
 for (const gl of ["webgl2", ""]) {
   test(`the trial page draws with gl=${gl || "default"}`, async ({ page }) => {
     await page.goto(`/?gl=${gl}`);
     await page.waitForFunction(() => (window as any).__studio?.frames > 0);
     const backend = await page.evaluate(() => (window as any).__studio.backend);
     if (gl === "webgl2") expect(backend).toBe("webgl2");
-    test.info().annotations.push({ type: "backend", description: backend });
+    const line = (await page.locator("p.backend").textContent())?.trim();
+    if (gl === "webgl2") expect(line).toBe(BACKEND_LINES[1]);
+    else expect(BACKEND_LINES).toContain(line);
+    test.info().annotations.push({ type: "backend", description: line });
     const before = await page.evaluate(() => (window as any).__studio.frames);
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as any).__studio.frames)).toBe(
@@ -73,6 +87,7 @@ for (const gl of ["webgl2", ""]) {
     const background = await backgroundOf(page);
     expect(difference(atCorner, background)).toBeLessThanOrEqual(6); // the clear colour is the theme
     expect(difference(atBox, background)).toBeGreaterThan(60);
+    expect(await framesOf(page)).toBe(before); // the click drew no frame
   });
 }
 
@@ -81,6 +96,8 @@ test("the tree block opens, closes and selects; the panel becomes small", async 
 }) => {
   await page.goto("/?gl=webgl2");
   await page.waitForFunction(() => (window as any).__studio?.frames > 0);
+  await page.waitForTimeout(200); // the frames of the start
+  const before = await framesOf(page);
   const first = page.getByRole("treeitem", { name: "first node" });
   await expect(page.getByText("child of first")).toHaveCount(0); // closed at the start
   await first.click();
@@ -118,4 +135,6 @@ test("the tree block opens, closes and selects; the panel becomes small", async 
   // the button block takes a click
   await page.getByRole("button", { name: "Count a click" }).click();
   await expect(page.getByText("Clicks: 1")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(before); // the clicks in the panels drew no frame
 });

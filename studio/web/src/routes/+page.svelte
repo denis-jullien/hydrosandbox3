@@ -14,11 +14,9 @@
   import Panel from "#lib/blocks/Panel.svelte";
   import Tree, { type TreeNode } from "#lib/blocks/Tree.svelte";
   import {
-    backendOf,
     backendOfParameter,
-    browserHasWebGpu,
-    chooseBackend,
-    makeRenderer,
+    failureText,
+    startRenderer,
   } from "#lib/view/renderer.ts";
   import { Stage } from "#lib/view/stage.ts";
 
@@ -46,67 +44,63 @@
   let canvas: HTMLCanvasElement;
   let selected = $state<string | null>(null);
   let clicks = $state(0);
-  let backendText = $state("");
+  let statusText = $state("Back end: starting"); // the back end in use, or why there is no view
 
   $effect(() => {
     let stage: Stage | null = null;
     let stopped = false;
-    (async () => {
-      const want = backendOfParameter(location.search);
-      const hasWebGpu = await browserHasWebGpu();
-      const renderer = await makeRenderer(
-        canvas,
-        chooseBackend(want, hasWebGpu),
-      );
-      if (stopped) {
-        renderer.dispose();
-        return;
-      }
-      const backend = backendOf(renderer);
-      backendText =
-        backend === "webgpu"
-          ? "WebGPU"
-          : want === "webgl2"
-            ? "WebGL2 (asked by the page parameter)"
-            : "WebGL2 (this browser has no WebGPU)";
-
-      const background = getComputedStyle(document.documentElement)
-        .getPropertyValue("--view-background")
-        .trim();
-      const s = new Stage(renderer, background);
-      stage = s;
-      s.camera.position.set(3.2, -3.6, 1.6); // world, z up: ahead of the box, to starboard, above
-      s.camera.lookAt(0.5, -0.25, -0.15);
-
-      const sky = new HemisphereLight(0xffffff, 0x445566, 1.2);
-      sky.position.set(0, 0, 1);
-      const sun = new DirectionalLight(0xffffff, 2);
-      sun.position.set(2, -1, 4);
-      s.scene.add(sky, sun);
-
-      const box = new Mesh(
-        new BoxGeometry(0.4, 0.2, 0.1),
-        new MeshStandardNodeMaterial({ color: 0xe8a33d }),
-      );
-      box.position.copy(BOX_CENTRE);
-      s.add(box);
-      s.add(new AxesHelper(0.5)); // body axes: red x forward, green y starboard, blue z down
-
-      const studio = {
-        backend,
-        get frames() {
-          return s.frames;
-        },
-        /** The centre of the box in CSS pixels, for the end-to-end test. */
-        boxCentre: () => s.toScreen(BOX_CENTRE),
-      };
-      (window as unknown as { __studio: typeof studio }).__studio = studio;
-    })();
+    start()
+      .then((s) => {
+        if (stopped) s.dispose();
+        else stage = s;
+      })
+      .catch((error: unknown) => {
+        statusText = failureText(error);
+      });
     return () => {
       stopped = true;
       stage?.dispose();
     };
   });
+
+  /** Start the view: the renderer, the stage, the trial scene. */
+  async function start(): Promise<Stage> {
+    const want = backendOfParameter(location.search);
+    const { renderer, backend, text } = await startRenderer(canvas, want);
+    statusText = `Back end: ${text}`;
+
+    const background = getComputedStyle(document.documentElement)
+      .getPropertyValue("--view-background")
+      .trim();
+    const s = new Stage(renderer, background);
+    s.camera.position.set(3.2, -3.6, 1.6); // world, z up: ahead of the box, to starboard, above
+    s.camera.lookAt(0.5, -0.25, -0.15);
+
+    const sky = new HemisphereLight(0xffffff, 0x445566, 1.2);
+    sky.position.set(0, 0, 1);
+    const sun = new DirectionalLight(0xffffff, 2);
+    sun.position.set(2, -1, 4);
+    s.scene.add(sky, sun);
+
+    const box = new Mesh(
+      new BoxGeometry(0.4, 0.2, 0.1),
+      new MeshStandardNodeMaterial({ color: 0xe8a33d }),
+    );
+    box.position.copy(BOX_CENTRE);
+    s.add(box);
+    s.add(new AxesHelper(0.5)); // body axes: red x forward, green y starboard, blue z down
+
+    const studio = {
+      backend,
+      get frames() {
+        return s.frames;
+      },
+      /** The centre of the box in CSS pixels, for the end-to-end test. */
+      boxCentre: () => s.toScreen(BOX_CENTRE),
+    };
+    (window as unknown as { __studio: typeof studio }).__studio = studio;
+    return s;
+  }
 </script>
 
 <canvas bind:this={canvas} class="view"></canvas>
@@ -125,7 +119,7 @@
   </Panel>
 </div>
 
-<p class="backend">Back end: {backendText || "starting"}</p>
+<p class="backend">{statusText}</p>
 
 <style>
   .view {
