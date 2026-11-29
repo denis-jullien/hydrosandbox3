@@ -841,7 +841,19 @@ with their counts, and notes:
   marked, and a note says so: the reference lacks a part of its surface there.
 - An STL file (text or binary) gives one group: the name after `solid` in a text file, else the
   name of the file. Points that are equal in the file are one point.
-- A `.3dm` file is not read yet.
+- A Rhino file (`.3dm`) gives one group for each object: a mesh, a polysurface, an extrusion or
+  a surface, and each object in a block. The name of a group is the name of its object. An
+  object with no name gets the name of its block, else `<layer>_1`, `<layer>_2`, ... (the last
+  name of its layer). A group keeps the layer path of its object, its colour and its first
+  visibility. Objects on hidden layers are read too. Curves, points, dimensions and SubD objects
+  are not read; a note counts them.
+- The `unit` of a Rhino reference must be the unit of the model in Rhino. If they are not the
+  same, the error gives the two units.
+- A Rhino file gives the meshes that Rhino stored in it. A file saved without them (`SaveSmall`
+  in Rhino) shows only the faces that are a whole surface (not trimmed): hydrosandbox makes
+  their triangles from the exact surface, at the deflection. A trimmed face with no stored mesh
+  gives no triangle, and a note names its group. The faces of a group that `match` names are
+  made from the exact surface too, so that a coarse Rhino mesh does not limit the measure.
 - The default deflection of a STEP file is 5e-4 of the longest side of the box of its shapes
   (1.02 mm for the MiniPOC). A reference has a budget of 6 million triangles (`OverBudget`).
   A `deflection_mm` finer than the default is first estimated from the count at the default
@@ -849,6 +861,8 @@ with their counts, and notes:
   budget, or 500 000 triangles in one face, the error gives the finest `deflection_mm` that the
   estimate allows (for the MiniPOC about 0.22 mm). A `deflection_mm` under 1e-6 of the size of
   the shapes is a unit fault. Each error names the line of the key in the top file.
+- A Rhino file is counted before its meshes are read. When it has too many triangles, the error
+  gives the count of each top layer: delete layers or objects in a copy of the file.
 
 The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (a STEP file
 can take some seconds the first time). It can make that folder and `build/.gitignore`. The
