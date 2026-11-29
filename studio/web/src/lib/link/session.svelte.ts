@@ -25,8 +25,11 @@ export type ReferenceData = {
 export class Session {
   /** The state of the link to the server. */
   link = $state<LinkState>("connecting");
-  /** True from a close of the link to the next open: the tries of the link do not hide it. */
+  /** True from a close of the link to the `session` message of the next link: the tries
+   *  and the open of a new socket do not hide it. */
   lost = $state(false);
+  /** True from a good `craft` of a new picture to its `scene`: the old picture stays. */
+  awaitingScene = $state(false);
   /** The message of the last refusal of the server, until a session opens. */
   refused = $state<string | null>(null);
   /** The top file, from `folder`. */
@@ -34,7 +37,8 @@ export class Session {
   folder = $state<string | null>(null);
   files = $state.raw<SessionFile[]>([]);
   craft = $state.raw<CraftMessage | null>(null);
-  /** The scene of the picture on the page; null until the scene of a new picture comes. */
+  /** The scene of the picture on the page. A new picture keeps the old scene until its own
+   *  comes (`current` is false for that time); null when there is no picture. */
   scene = $state.raw<SceneMessage | null>(null);
   readonly parts = new SvelteMap<string, PartData>();
   readonly references = new SvelteMap<string, ReferenceData>();
@@ -51,9 +55,15 @@ export class Session {
     this.link = link.state;
     link.onstate((state) => {
       this.link = state;
-      if (state !== "connecting") this.lost = state === "closed";
+      if (state === "closed") this.lost = true;
     });
     link.onmessage((message, arrays) => this.receive(message, arrays));
+  }
+
+  /** True when the picture on the page is that of the server now: the link has its session
+   *  and no new picture waits for its scene. */
+  get current(): boolean {
+    return !this.lost && !this.awaitingScene;
   }
 
   /** Ask the server to stop the job `job`. */
@@ -66,6 +76,7 @@ export class Session {
       case "session":
         // a new connection: the server sends the references and the jobs again
         this.refused = null;
+        this.lost = false;
         this.top = message.top;
         this.folder = message.folder;
         this.files = message.files;
@@ -78,18 +89,20 @@ export class Session {
       case "craft":
         this.craft = message;
         if (message.old) return; // the last good picture stays
-        // No picture, or a new picture whose scene comes next. The parts stay: the server
-        // does not send again a part with the same hash on this connection; a scene removes
-        // the parts that it does not have.
-        if (
-          message.vessel === null ||
-          this.scene?.generation !== message.generation
-        ) {
-          this.scene = null;
+        if (message.vessel === null) {
+          this.scene = null; // no picture
+          this.awaitingScene = false;
+        } else if (this.scene?.generation !== message.generation) {
+          // a new picture: the old one stays until its scene comes, so that the view does
+          // not make each part again. The parts stay too: the server does not send again a
+          // part with the same hash on this connection; a scene removes the parts it does
+          // not have.
+          this.awaitingScene = true;
         }
         return;
       case "scene": {
         this.scene = message;
+        this.awaitingScene = false;
         const names = new Set(message.parts.map((part) => part.name));
         for (const name of [...this.parts.keys()]) {
           if (!names.has(name)) this.parts.delete(name);
@@ -130,7 +143,9 @@ export function bandOf(session: Session): BandLine[] {
       text: `the server refused the page: ${session.refused}`,
     });
   }
-  if (session.lost) {
+  if (session.lost && session.link === "open") {
+    lines.push({ sign: "○", text: "link open, waiting for the session" });
+  } else if (session.lost) {
     lines.push({ sign: "⚠", text: "no link to the server (trying again)" });
   }
   if (session.craft?.old) {

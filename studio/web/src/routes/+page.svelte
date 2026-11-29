@@ -3,25 +3,16 @@
   import "#lib/theme.css";
   import {
     Box3,
-    BufferGeometry,
     DirectionalLight,
     HemisphereLight,
-    Mesh,
-    MeshBasicNodeMaterial,
     Sphere,
     Vector3,
   } from "three/webgpu";
   import { Link } from "#lib/link/client.ts";
-  import type { ReferenceMessage } from "#lib/link/protocol.ts";
   import { bandOf, Session } from "#lib/link/session.svelte.ts";
   import Band from "#lib/panels/Band.svelte";
   import JobStrip from "#lib/panels/JobStrip.svelte";
-  import {
-    disposePart,
-    partObjects,
-    type PartObjects,
-  } from "#lib/view/parts.ts";
-  import { disposeReference, referenceObjects } from "#lib/view/references.ts";
+  import { CraftView } from "#lib/view/craft.ts";
   import {
     backendOfParameter,
     failureText,
@@ -31,18 +22,11 @@
   import { Stage } from "#lib/view/stage.ts";
 
   type Studio = { backend: Backend; readonly frames: number };
-  type Ghost = Map<string, Mesh<BufferGeometry, MeshBasicNodeMaterial[]>>;
 
   const session = new Session();
   let canvas: HTMLCanvasElement;
   let stage = $state.raw<Stage | null>(null);
-
-  /** The objects in the view, by the name of the part or of the reference. */
-  const drawnParts = new Map<string, { hash: string; objects: PartObjects }>();
-  const drawnReferences = new Map<
-    string,
-    { message: ReferenceMessage; meshes: Ghost }
-  >();
+  let craft = $state.raw<CraftView | null>(null);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -55,6 +39,7 @@
   // The view. A component that is destroyed during the start sets nothing and keeps nothing.
   $effect(() => {
     let made: Stage | null = null;
+    let view: CraftView | null = null;
     let stopped = false;
     start(() => stopped)
       .then((started) => {
@@ -64,8 +49,11 @@
           return;
         }
         const s = started.stage;
+        view = new CraftView(partColours(), cssValue("--reference-colour"));
+        s.add(view.group);
         made = s;
         stage = s;
+        craft = view;
         session.backend = `Back end: ${started.text}`;
         const studio: Studio = {
           backend: started.backend,
@@ -80,12 +68,9 @@
       });
     return () => {
       stopped = true;
-      for (const { objects } of drawnParts.values()) disposePart(objects);
-      for (const { meshes } of drawnReferences.values())
-        disposeReference(meshes);
-      drawnParts.clear();
-      drawnReferences.clear();
+      view?.dispose();
       made?.dispose();
+      craft = null;
       stage = null;
       delete (window as { __studio?: Studio }).__studio;
     };
@@ -118,64 +103,19 @@
     return { stage: s, backend, text };
   }
 
-  // The craft: one loft, lattice and outlines for each part of the scene, one ghost for each
-  // reference. An object changes only when the hash of its message changes.
+  // The craft: the objects follow the session; one frame for each change.
   $effect(() => {
     const s = stage;
-    const scene = session.scene;
-    if (s === null) return;
-    const colours = partColours();
-    let added = false;
-    let changed = false;
-    const wanted = new Map(
-      (scene?.parts ?? []).flatMap((part, index) => {
-        const data = session.parts.get(part.name);
-        return data && data.hash === part.hash
-          ? [
-              [
-                part.name,
-                { part, data, colour: colours[index % colours.length] },
-              ] as const,
-            ]
-          : [];
-      }),
-    );
-    for (const [name, drawn] of drawnParts) {
-      if (wanted.get(name)?.data.hash === drawn.hash) continue;
-      disposePart(drawn.objects);
-      drawnParts.delete(name);
-      changed = true;
+    const view = craft;
+    if (s === null || view === null) return;
+    if (view.sync(session.scene, session.parts, session.references)) {
+      fit(s);
+      s.invalidate();
     }
-    for (const [name, { part, data, colour }] of wanted) {
-      if (drawnParts.has(name)) continue;
-      const objects = partObjects(part, data.arrays, colour);
-      objects.lattice.visible = false; // inside the loft; Task 8 adds the switch of the layer
-      s.add(objects.loft);
-      s.add(objects.lattice);
-      s.add(objects.outlines);
-      drawnParts.set(name, { hash: data.hash, objects });
-      added = true;
-    }
-    const ghost = cssValue("--reference-colour");
-    for (const [name, drawn] of drawnReferences) {
-      if (session.references.get(name)?.message === drawn.message) continue;
-      disposeReference(drawn.meshes);
-      drawnReferences.delete(name);
-      changed = true;
-    }
-    for (const [name, data] of session.references) {
-      if (drawnReferences.has(name)) continue;
-      if (data.arrays === null || "error" in data.message) continue;
-      const meshes = referenceObjects(data.message, data.arrays, ghost);
-      for (const mesh of meshes.values()) s.add(mesh);
-      drawnReferences.set(name, { message: data.message, meshes });
-      added = true;
-    }
-    if (added) fit(s);
-    if (added || changed) s.invalidate();
   });
 
-  /** A first camera on all that is drawn: ahead, to starboard and above. Task 7 replaces it. */
+  /** A temporary first camera on all that is drawn, after each change: ahead, to starboard and
+   *  above. Task 7 replaces it. */
   function fit(s: Stage): void {
     s.scene.updateMatrixWorld();
     const box = new Box3().setFromObject(s.root);

@@ -18,6 +18,12 @@ export const GHOST_OPACITY = 0.35;
 const GHOST_ORDER = 3;
 const NO_COLOUR = "#dddddd";
 
+/** The meshes of a reference, by the name of their group. */
+export type ReferenceMeshes = Map<
+  string,
+  Mesh<BufferGeometry, MeshBasicNodeMaterial[]>
+>;
+
 /** A mesh for each group of the reference, by the name of the group. The meshes share one
  *  geometry; mesh `k` draws only the group `k` (the materials of the other groups are not
  *  visible). A group with `visible: false` in the file starts hidden. */
@@ -25,7 +31,7 @@ export function referenceObjects(
   reference: ReferenceRead,
   arrays: ReferenceArrays,
   colour: ColorRepresentation = NO_COLOUR,
-): Map<string, Mesh<BufferGeometry, MeshBasicNodeMaterial[]>> {
+): ReferenceMeshes {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(arrays.points, 3));
   geometry.setIndex(new BufferAttribute(arrays.triangles, 1));
@@ -46,10 +52,7 @@ export function referenceObjects(
     polygonOffsetUnits: 4,
   });
   const hidden = new MeshBasicNodeMaterial({ visible: false });
-  const meshes = new Map<
-    string,
-    Mesh<BufferGeometry, MeshBasicNodeMaterial[]>
-  >();
+  const meshes: ReferenceMeshes = new Map();
   reference.groups.forEach((group, index) => {
     const materials = reference.groups.map((_, k) =>
       k === index ? ghost : hidden,
@@ -63,15 +66,16 @@ export function referenceObjects(
   return meshes;
 }
 
-/** Free the geometry and the materials of the meshes of a reference. */
-export function disposeReference(
-  meshes: Map<string, Mesh<BufferGeometry, MeshBasicNodeMaterial[]>>,
-): void {
+/** Free the geometry and the materials of the meshes of a reference, each one time (the
+ *  meshes share them). */
+export function disposeReference(meshes: ReferenceMeshes): void {
+  const geometries = new Set<BufferGeometry>();
   const materials = new Set<MeshBasicNodeMaterial>();
   for (const mesh of meshes.values()) {
     mesh.removeFromParent();
-    mesh.geometry.dispose();
+    geometries.add(mesh.geometry);
     for (const material of mesh.material) materials.add(material);
   }
+  for (const geometry of geometries) geometry.dispose();
   for (const material of materials) material.dispose();
 }

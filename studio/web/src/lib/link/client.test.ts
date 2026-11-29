@@ -80,11 +80,42 @@ test("a frame of the wrong size closes the socket and the link tries again", () 
   expect(error.mock.calls[0][1]).toEqual(
     new Error("the frame of points has 20 bytes, not 24"),
   );
-  error.mockRestore();
   expect(got).toEqual([]);
   expect(socket.closed).toBe(true);
+  // a frame that the socket still gives after the fault does not throw again
+  socket.frame(new ArrayBuffer(4 * 6));
+  socket.frame(JSON.stringify({ type: "session", t_s: 0 }));
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(got).toEqual([]);
+  error.mockRestore();
   vi.advanceTimersByTime(RETRY_MS[0]);
   expect(sockets.made).toHaveLength(2);
+  // the new socket starts with no half-joined message
+  sockets.made[1].open();
+  sockets.made[1].play(recorded().slice(0, 1));
+  expect(got.map(({ message }) => message.type)).toEqual(["session"]);
+});
+
+test("close() takes the handlers off the socket and drops a half-joined message", () => {
+  const { link, got, sockets } = linked();
+  const socket = sockets.made[0];
+  socket.open();
+  socket.frame(
+    JSON.stringify({
+      type: "reference",
+      arrays: [{ name: "points", dtype: "f4", shape: [2, 3] }],
+    }),
+  );
+  link.close();
+  expect(socket.closed).toBe(true);
+  expect([
+    socket.onopen,
+    socket.onmessage,
+    socket.onerror,
+    socket.onclose,
+  ]).toEqual([null, null, null, null]);
+  socket.frame(new ArrayBuffer(4 * 6)); // nothing listens
+  expect(got).toEqual([]);
 });
 
 test("after a close the link tries again and sends open", () => {

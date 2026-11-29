@@ -85,9 +85,30 @@ test("a craft message that is old keeps the parts and sets the band", () => {
   expect(bandOf(session)[0].text).toBe("old: the text has 2 errors");
   // a good text again: a new picture, whose scene comes next
   sockets.made[0].frame(JSON.stringify({ ...good, generation: 4 }));
-  expect(session.scene).toBe(null);
+  expect(session.scene).toBe(scene); // until the new scene comes
   expect(session.parts.size).toBe(7); // a part with the same hash is not sent again
   expect(bandOf(session)).toEqual([]);
+});
+
+test("a good craft of a new generation keeps the old picture until its scene comes", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  const record = recorded();
+  sockets.made[0].play(record);
+  expect(session.current).toBe(true);
+  const scene = session.scene!;
+  const good = record.find(({ message }) => message.type === "craft")!
+    .message as CraftMessage;
+  sockets.made[0].frame(JSON.stringify({ ...good, generation: 2 }));
+  expect(session.scene).toBe(scene); // the old picture stays on the page
+  expect(session.parts.size).toBe(7);
+  expect(session.current).toBe(false); // but it is not the picture of this craft
+  // the final craft of the same generation (after its jobs) changes nothing
+  sockets.made[0].frame(JSON.stringify({ ...good, generation: 2 }));
+  expect(session.current).toBe(false);
+  sockets.made[0].frame(JSON.stringify({ ...scene, generation: 2 }));
+  expect(session.scene?.generation).toBe(2);
+  expect(session.current).toBe(true);
 });
 
 test("a craft with no vessel and no old picture hides the picture", () => {
@@ -118,8 +139,17 @@ test("while the link is closed the session says so", () => {
   vi.advanceTimersByTime(1000);
   expect(session.link).toBe("connecting");
   expect(bandOf(session)).toHaveLength(1); // a try does not hide the line
+  expect(session.current).toBe(false);
+  // the socket is open, but the session of the new link has not come
   sockets.made[1].open();
+  expect(session.link).toBe("open");
+  expect(bandOf(session)).toEqual([
+    { sign: "○", text: "link open, waiting for the session" },
+  ]);
+  expect(session.current).toBe(false);
+  sockets.made[1].play(recorded().slice(0, 1)); // the session message
   expect(bandOf(session)).toEqual([]);
+  expect(session.current).toBe(true);
   link.close();
 });
 

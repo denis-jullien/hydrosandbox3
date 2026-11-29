@@ -185,7 +185,7 @@ export type ReferenceGroup = {
   count: number;
 };
 
-export type ReferenceError = {
+export type ReferenceFault = {
   kind: string | null;
   message: string;
   file: string | null;
@@ -211,7 +211,7 @@ export type ReferenceFailed = Timed & {
   type: "reference";
   name: string;
   file: string;
-  error: ReferenceError;
+  error: ReferenceFault;
 };
 
 export type ReferenceMessage = ReferenceRead | ReferenceFailed;

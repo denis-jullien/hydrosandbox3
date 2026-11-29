@@ -8,6 +8,7 @@
   --panel-border: #b8c0ca;
   --panel-shadow: 0 2px 8px rgb(0 0 0 / 35%);
   --accent: #0a5cc2; /* 6.4:1 on white */
+  --fault-text: #b3261e; /* a fault (a failed job): 6.5:1 on --panel-background */
   --font: system-ui, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
   --font-size: 14px;
   --font-size-small: 13px;

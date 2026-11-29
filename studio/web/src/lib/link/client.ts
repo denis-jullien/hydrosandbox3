@@ -83,7 +83,11 @@ export class Link {
     this.timer = null;
     const socket = this.socket;
     this.socket = null;
+    this.waiting = null;
     if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
       socket.onclose = null;
       socket.close();
     }
@@ -105,7 +109,11 @@ export class Link {
       try {
         this.receive(event.data);
       } catch (error) {
+        // a fault in the stream: drop the half-joined message and each later frame of this
+        // socket; the close gives a new socket
         console.error("the link closes after a fault in a message", error);
+        this.waiting = null;
+        socket.onmessage = null;
         socket.close();
       }
     };

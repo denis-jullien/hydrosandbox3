@@ -26,7 +26,11 @@
           <span class="state">{job.state}</span>
           {#if job.message}<span class="message">{job.message}</span>{/if}
           {#if !ENDED.includes(job.state)}
-            <Button label="Stop" onclick={() => onstop(job.id)} />
+            <Button
+              label="Stop"
+              ariaLabel={`Stop: ${job.name}`}
+              onclick={() => onstop(job.id)}
+            />
           {/if}
         </li>
       {/each}
@@ -69,7 +73,7 @@
   }
   .job[data-state="failed"] .state,
   .job[data-state="failed"] .message {
-    color: #b3261e; /* 6.2:1 on white */
+    color: var(--fault-text);
   }
   .message {
     color: var(--panel-muted);
