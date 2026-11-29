@@ -351,3 +351,80 @@ test("the job status card is small with one line; open, it lists the jobs, and S
   await expect(jobs.locator("[data-job]")).toHaveCount(2);
   await expect(jobs).toContainText("2 jobs, 0 runs");
 });
+
+test("a click on a gate row, a flap row and a value row selects through the key of the row", async ({
+  page,
+}) => {
+  await opened(page);
+  const steps = crumb(page).locator("[data-crumb]");
+  const title = panel(page).locator("[data-card-title]");
+  const row = (name: string) =>
+    tree(page).getByRole("treeitem", { name, exact: true });
+  // a gate below Mesh: the panel card has its name alone; the ribbon has no tool for it
+  await row("Mesh").click();
+  await expect(steps).toHaveText(["Craft", "Mesh"]);
+  await row("ring_aspect").click();
+  await expect(steps).toHaveText(["Craft", "Mesh", "ring_aspect"]);
+  await expect(row("ring_aspect")).toHaveAttribute("aria-selected", "true");
+  await expect(title).toHaveText("ring_aspect");
+  await expect(foot(page)).toContainText("ring_aspect");
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Text"]);
+  expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
+  // a flap below its foil: the foil is selected, the crumb ends with the flap, the panel
+  // card is the card of the foil
+  await row("front_foil").click();
+  await row("front_flap_port").click();
+  await expect(steps).toHaveText([
+    "Craft",
+    "Parts",
+    "front_foil",
+    "front_flap_port",
+  ]);
+  await expect(row("front_flap_port")).toHaveAttribute("aria-selected", "true");
+  await expect(row("front_foil")).toHaveAttribute("aria-selected", "false");
+  await expect(title).toHaveText("front_foil");
+  expect(await selectionOf(page)).toEqual({
+    things: ["front_foil"],
+    from: "tree",
+  });
+  await expect(
+    ribbon(page).getByRole("button", { name: "Isolate" }),
+  ).toBeVisible();
+  // a value below Values: the group with the place of the value inside it
+  await row("Values").click();
+  await row("beam_m").click();
+  await expect(steps).toHaveText(["Craft", "Values", "beam_m"]);
+  await expect(title).toHaveText("beam_m");
+  expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
+});
+
+test("a wider tree card moves the panel card; a small card keeps its width; F9 keeps both", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickRudder(page);
+  const card = tree(page).locator("[data-card]");
+  const beside = panel(page).locator("[data-card]");
+  expect((await card.boundingBox())!.width).toBe(260);
+  expect((await beside.boundingBox())!.x).toBe(8 + 260 + 8);
+  // the drag edge of the tree card with the keyboard: three steps of 16 px
+  await tree(page).getByRole("separator").focus();
+  for (let k = 0; k < 3; k += 1) await page.keyboard.press("ArrowRight");
+  expect((await card.boundingBox())!.width).toBe(308);
+  expect((await beside.boundingBox())!.x).toBe(8 + 308 + 8);
+  await expectPlaced(page, ["tree", "jobs", "selection"]);
+  // small: the title only, with the same width
+  const title = tree(page).locator("[data-card-title]");
+  await title.click();
+  await expect(title).toHaveAttribute("aria-expanded", "false");
+  const small = (await card.boundingBox())!;
+  expect(small.width).toBe(308);
+  expect(small.height).toBeLessThan(44);
+  await expectPlaced(page, ["tree", "jobs", "selection"]);
+  // F9 two times: the width and the small state stay
+  await page.keyboard.press("F9");
+  await expect(card).toBeHidden();
+  await page.keyboard.press("F9");
+  await expect(title).toHaveAttribute("aria-expanded", "false");
+  expect((await card.boundingBox())!.width).toBe(308);
+});
