@@ -20,6 +20,12 @@
     type ViewState,
   } from "#lib/view/camera.ts";
   import { Controls } from "#lib/view/controls.ts";
+  import {
+    FIRST_VIEW,
+    firstView,
+    settled,
+    type FirstViewEvent,
+  } from "#lib/view/first_view.ts";
   import { CraftView } from "#lib/view/craft.ts";
   import {
     backendOfParameter,
@@ -44,9 +50,11 @@
   let craft = $state.raw<CraftView | null>(null);
   /** The view state of the stage, for the bar. */
   let view = $state.raw<ViewState>(START_VIEW);
-  /** True after the first view of a craft (each part of its scene drawn); then the camera is
-   *  the person's. */
-  let fitted = false;
+  /** The first view of the session (first_view.ts). Not reactive: the effects write it. */
+  let first = FIRST_VIEW;
+  /** The numbers of parts and references drawn after the last sync. */
+  let drawnParts = 0;
+  let drawnReferences = 0;
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -73,7 +81,7 @@
         const s = started.stage;
         drawn = new CraftView(partColours(), cssValue("--reference-colour"));
         s.add(drawn.group);
-        controls = new Controls(s, canvas);
+        controls = new Controls(s, canvas, () => person());
         const m = new AxesMarker();
         marker = m;
         document.body.append(m.element);
@@ -96,6 +104,7 @@
             return s.view;
           },
           fitIn(free: Rect) {
+            person();
             fitAll(s, s.view, free);
           },
         };
@@ -143,22 +152,46 @@
     return { stage: s, backend, text };
   }
 
-  // The craft: the objects follow the session; one frame for each change. The first craft
-  // with parts gets the three-quarter view, fitted to all that is drawn: the parts come one by
-  // one, so the fit is made again for each new part until each part of the scene is drawn.
-  // After that a new scene does not move the camera.
+  // The craft: the objects follow the session; one frame for each change. The camera moves
+  // by itself only in the first view of the session (first_view.ts): the three-quarter view,
+  // fitted to all that is drawn, again for each new part or reference, until the person moves
+  // the camera or the session is settled.
   $effect(() => {
     const s = stage;
     const drawn = craft;
     if (s === null || drawn === null) return;
-    if (drawn.sync(session.scene, session.parts, session.references)) {
-      if (!fitted && drawn.parts.size > 0) {
-        fitAll(s, preset("three_quarter", s.view));
-        fitted = drawn.parts.size >= (session.scene?.parts.length ?? 0);
-      }
-      s.invalidate();
+    const changed = drawn.sync(
+      session.scene,
+      session.parts,
+      session.references,
+    );
+    const events: FirstViewEvent[] = [];
+    if (session.scene)
+      events.push({ type: "scene", generation: session.scene.generation });
+    if (drawn.parts.size > drawnParts) events.push({ type: "part" });
+    if (drawn.references.size > drawnReferences)
+      events.push({ type: "reference" });
+    drawnParts = drawn.parts.size;
+    drawnReferences = drawn.references.size;
+    const things = Object.keys(session.craft?.things ?? {});
+    if (settled(session.jobs, things, session.references.keys())) {
+      const sceneHasParts = (session.scene?.parts.length ?? 0) > 0;
+      events.push({ type: "settled", sceneHasParts });
     }
+    let fitNow = false;
+    for (const event of events) {
+      const step = firstView(first, event);
+      first = step.state;
+      fitNow ||= step.fit;
+    }
+    if (fitNow) fitAll(s, preset("three_quarter", s.view));
+    else if (changed) s.invalidate();
   });
+
+  /** The person moved the camera: the first view ends. */
+  function person(): void {
+    first = firstView(first, { type: "person" }).state;
+  }
 
   /** Show all that is drawn in the free area of the window, seen as in `from`. */
   function fitAll(
@@ -171,11 +204,18 @@
     s.setView(fit(box, from, s.size, free));
   }
 
+  function showFit(): void {
+    person();
+    if (stage) fitAll(stage);
+  }
+
   function showPreset(name: PresetName): void {
+    person();
     if (stage) stage.setView(preset(name, stage.view));
   }
 
   function showCamera(ortho: boolean): void {
+    person();
     if (stage) stage.setView(withCamera(stage.view, ortho));
   }
 
@@ -195,7 +235,7 @@
 
 <ViewBar
   ortho={view.ortho}
-  onfit={() => stage && fitAll(stage)}
+  onfit={showFit}
   onpreset={showPreset}
   oncamera={showCamera}
 />

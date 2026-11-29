@@ -283,3 +283,46 @@ describe("the free area", () => {
     });
   });
 });
+
+describe("the guards of the fit", () => {
+  test("a free area with no width or no height does not change the view", () => {
+    for (const free of [
+      { x: 100, y: 0, w: 0, h: 900 },
+      { x: 0, y: 100, w: 1600, h: 0 },
+      { x: 0, y: 0, w: -5, h: 900 },
+    ]) {
+      for (const ortho of [false, true]) {
+        const view = { ...start, ortho };
+        expect(fit(box, view, win, free)).toEqual(view);
+      }
+    }
+  });
+
+  test("a point or a flat box is shown as a box of 0.1 m at least", () => {
+    const point = new Box3(new Vector3(1, 2, 3), new Vector3(1, 2, 3));
+    const flat = new Box3(new Vector3(-1, -1, 0), new Vector3(1, 1, 0));
+    const cube = new Box3(
+      new Vector3(0.95, 1.95, 2.95),
+      new Vector3(1.05, 2.05, 3.05),
+    );
+    for (const ortho of [false, true]) {
+      const free = { x: 0, y: 0, ...win };
+      const p = fit(point, { ...start, ortho }, win, free);
+      expect(p.target).toEqual([1, 2, 3]);
+      // the same view as a cube of 0.1 m at the same place
+      const c = fit(cube, { ...start, ortho }, win, free);
+      expect(p.orthoHeight).toBeCloseTo(c.orthoHeight, 9);
+      expect(distanceOf(p)).toBeCloseTo(distanceOf(c), 9);
+      expect(p.orthoHeight).toBeGreaterThan(0.1);
+      // a flat box seen on its edge (side view): its thickness is taken as 0.1 m
+      const edge = fit(flat, preset("side", { ...start, ortho }), win, free);
+      expect(Number.isFinite(edge.orthoHeight)).toBe(true);
+      expect(distanceOf(edge)).toBeGreaterThan(0.1);
+      for (const corner of corners(flat))
+        expect(inside(project(corner, edge, win), free)).toBe(true);
+    }
+  });
+});
+
+const distanceOf = (v: ViewState) =>
+  new Vector3(...v.position).distanceTo(new Vector3(...v.target));

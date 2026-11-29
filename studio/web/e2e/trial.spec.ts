@@ -1,6 +1,8 @@
-// The page under `vite preview`: there is no studio server, so the page has no link and no
-// craft. Task 11 replaces this file with the end-to-end test on the server.
-import { expect, test, type Page } from "@playwright/test";
+// The page under `vite preview`: there is no studio server. The first tests have no link and no
+// craft; the tests of the first view replay the recorded session on a routed websocket.
+// Task 11 replaces this file with the end-to-end test on the server.
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { recorded } from "../src/lib/testing/record.ts";
 
 /** The four lines of the page that say the back end in use and why. */
 const BACKEND_LINES = [
@@ -97,4 +99,89 @@ test("the buttons of the view draw frames and then stop; the switch says the cam
   await expect(page.getByText("x forward")).toBeVisible();
   await expect(page.getByText("y starboard")).toBeVisible();
   await expect(page.getByText("z down")).toBeVisible();
+});
+
+/** Replay the recorded session of the guide catamaran on the websocket of the page, by parts:
+ *  `send(from, to)` sends the messages from..to-1 with their binary frames. */
+async function replay(page: Page) {
+  const record = recorded();
+  // The recorded reference (a planform) is inside the box of the front foil, so it does not
+  // change the fit. Its points move 1 m forward here, so that a new fit shows.
+  const reference = record.findIndex((r) => r.message.type === "reference");
+  const { message, frames } = record[reference];
+  const arrays = "arrays" in message ? message.arrays : [];
+  const k = arrays.findIndex((a) => a.name === "points");
+  const points = new Float32Array(frames[k].slice(0));
+  for (let i = 0; i < points.length; i += 3) points[i] += 1;
+  frames[k] = points.buffer;
+  let socket: WebSocketRoute | null = null;
+  let opened!: () => void;
+  const open = new Promise<void>((resolve) => (opened = resolve));
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    socket = ws;
+    ws.onMessage((text) => {
+      if (typeof text === "string" && JSON.parse(text).type === "open")
+        opened();
+    });
+  });
+  const send = (from: number, to: number) => {
+    for (const { message, frames } of record.slice(from, to)) {
+      socket!.send(JSON.stringify(message));
+      for (const frame of frames) socket!.send(Buffer.from(frame));
+    }
+  };
+  return { open, send, reference, end: record.length };
+}
+
+/** The unit vector from the target to the camera. */
+const directionOf = (view: View) => {
+  const d = view.position.map((p, k) => p - view.target[k]);
+  const n = Math.hypot(...d);
+  return d.map((v) => v / n);
+};
+const THREE_QUARTER = [1, -1.2, 0.7].map((v) => v / Math.hypot(1, 1.2, 0.7));
+
+test("the first view fits the parts, then again with the reference that comes after them", async ({
+  page,
+}) => {
+  const { open, send, reference, end } = await replay(page);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, reference); // the session, the craft, the scene, the parts, the first jobs
+  await page.waitForFunction(
+    () => (window as any).__studio?.view.target[0] !== 0,
+  );
+  const parts = await viewOf(page);
+  directionOf(parts).forEach((v, k) =>
+    expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
+  );
+  send(reference, end); // the reference, then the jobs end
+  await expect
+    .poll(async () => (await viewOf(page)).target[0])
+    .toBeGreaterThan(parts.target[0] + 0.4); // the box goes 1 m more forward
+  const all = await viewOf(page);
+  directionOf(all).forEach((v, k) =>
+    expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
+  );
+  const before = await framesOf(page);
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(before); // settled: no frame while idle
+});
+
+test("a button of the person ends the first view: the reference that comes later does not move the camera", async ({
+  page,
+}) => {
+  const { open, send, reference, end } = await replay(page);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, reference);
+  await page.waitForFunction(
+    () => (window as any).__studio?.view.target[0] !== 0,
+  );
+  await page.getByRole("button", { name: /^Side/ }).click();
+  const side = await viewOf(page);
+  send(reference, end);
+  await expect(page.getByText("read the reference planform")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await viewOf(page)).toEqual(side);
 });

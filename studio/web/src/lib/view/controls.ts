@@ -8,6 +8,9 @@
 //
 // The zoom of the orthographic camera changes `camera.zoom`; we put it into `orthoHeight`
 // (orthoHeight / zoom) and set the zoom back to 1, so the view state holds all of the view.
+//
+// A `change` of OrbitControls comes only from the person (we never call `update`), so it
+// calls `onperson`. A `setView` of the code goes through `follow`, which calls nothing.
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Vec3 } from "./camera.ts";
 import type { Stage } from "./stage.ts";
@@ -16,10 +19,13 @@ export class Controls {
   private readonly orbit: OrbitControls;
   private readonly stage: Stage;
   private readonly unwatch: () => void;
+  private readonly onperson: () => void;
 
-  /** `element`: the element that gets the pointer events (the canvas of the stage). */
-  constructor(stage: Stage, element: HTMLElement) {
+  /** `element`: the element that gets the pointer events (the canvas of the stage);
+   *  `onperson`: called after each move of the camera by the person. */
+  constructor(stage: Stage, element: HTMLElement, onperson: () => void) {
     this.stage = stage;
+    this.onperson = onperson;
     this.orbit = new OrbitControls(stage.camera, element);
     this.orbit.enableDamping = false;
     this.orbit.target.set(...stage.view.target);
@@ -51,6 +57,7 @@ export class Controls {
       ? view.orthoHeight / camera.zoom
       : view.orthoHeight;
     this.stage.setView({ ...view, position, target, orthoHeight });
+    this.onperson();
   };
 
   /** A new view state (a button, a fit, a switch of the camera): the controls follow it. */

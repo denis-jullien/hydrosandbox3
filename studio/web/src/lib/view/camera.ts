@@ -70,6 +70,9 @@ export const START_VIEW: ViewState = {
 
 /** The margin of a fit: 5 % of the width (height) of the free area on each side. */
 const MARGIN = 0.05;
+/** The smallest size of a fitted box along each axis, metres: a point or a flat box is shown
+ *  as if it had this size, so that the view stays useful. */
+const MIN_EXTENT = 0.1;
 /** The angle from the vertical of the top view, radians. */
 const TOP_TILT = 1e-4;
 
@@ -93,7 +96,8 @@ export function preset(name: PresetName, view: ViewState): ViewState {
  * The view that shows all of `box` (view axes) in the rectangle `free` of the window: the
  * eight corners are inside `free` with a margin of 5 % of its width and height on each side,
  * and the centre of the box is at the centre of `free`. The direction of the view stays.
- * An empty box gives `view`.
+ * Each side of the box counts as 0.1 m at least (MIN_EXTENT). An empty box, or a free area or
+ * a window with no width or no height, gives `view`.
  */
 export function fit(
   box: Box3,
@@ -102,20 +106,27 @@ export function fit(
   free: Rect,
 ): ViewState {
   if (box.isEmpty()) return view;
+  if (!(free.w > 0 && free.h > 0 && window.w > 0 && window.h > 0)) return view;
   const c = box.getCenter(new Vector3());
+  const grown = box.clone();
+  for (const axis of ["x", "y", "z"] as const) {
+    if (grown.max[axis] - grown.min[axis] >= MIN_EXTENT) continue;
+    grown.min[axis] = c[axis] - MIN_EXTENT / 2;
+    grown.max[axis] = c[axis] + MIN_EXTENT / 2;
+  }
   const target: Vec3 = [c.x, c.y, c.z];
   const back = direction(view);
   const { right, up } = basis({ ...view, target, position: add(target, back) });
   const hx = free.w * (0.5 - MARGIN);
   const hy = free.h * (0.5 - MARGIN);
-  const size = box.getSize(new Vector3()).length();
+  const size = grown.getSize(new Vector3()).length();
   const tan = Math.tan((view.fovDeg * Math.PI) / 360);
   const k = window.h / 2 / tan; // pixels for each unit of x / depth
   let ex = 0; // the largest |x| of a corner on the screen plane, metres
   let ey = 0;
   let d = 0; // the smallest perspective distance that holds each corner
   let nearest = -Infinity; // the largest step of a corner toward the camera
-  for (const corner of cornersOf(box)) {
+  for (const corner of cornersOf(grown)) {
     const rel = sub(corner, target);
     const x = Math.abs(dot(rel, right));
     const y = Math.abs(dot(rel, up));
@@ -127,12 +138,11 @@ export function fit(
   }
   let orthoHeight: number;
   if (view.ortho) {
-    const floor = 1e-6 * size + 1e-9; // a flat box keeps a finite scale
-    const s = Math.min(hx / Math.max(ex, floor), hy / Math.max(ey, floor));
-    orthoHeight = window.h / s;
+    const pixels = Math.min(hx / ex, hy / ey); // per metre; ex, ey > 0 (MIN_EXTENT)
+    orthoHeight = window.h / pixels;
     d = orthoHeight / (2 * tan); // the distance that the switch to perspective gives
   } else {
-    d = Math.max(d, nearest + 0.01 * size + 1e-6);
+    d = Math.max(d, nearest + 0.01 * size);
     orthoHeight = 2 * d * tan; // the height that the switch to orthographic gives
   }
   return {
