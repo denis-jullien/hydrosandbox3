@@ -10,7 +10,7 @@ from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
-from hydrosandbox_studio.testing import received
+from hydrosandbox_studio.testing import received, settled
 from hydrosandbox_studio.tree import DISPLAY_NOTE
 from starlette.testclient import TestClient
 
@@ -19,6 +19,8 @@ import hydrosandbox as hs
 ROOT = Path(__file__).resolve().parents[3]
 CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
 TWIN = ROOT / "tests" / "craft" / "data" / "twin" / "twin.yaml"
+MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
+COSTLY = ROOT / "tests" / "craft" / "test_costly.py"
 RECORD = ROOT / "studio" / "web" / "src" / "lib" / "testing" / "cat"
 SCRIPT = ROOT / "scripts" / "record_studio_session.py"
 
@@ -112,6 +114,174 @@ def test_the_recorded_session_of_the_page_is_current(tmp_path):
 
 def step(craft, label):
     return next(each for each in craft["tree"] if each["label"] == label)
+
+
+def settled_open(client):
+    """The messages and frames of one new connection, until each job of the session ended."""
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "open", "protocol": PROTOCOL})
+        return settled(ws)
+
+
+def types(got):
+    return [message["type"] for message, _ in got]
+
+
+def job_states(got):
+    """The states of each job, in the order of its messages, by job id."""
+    states: dict[int, list[str]] = {}
+    for message, _ in got:
+        if message["type"] == "job":
+            states.setdefault(message["id"], []).append(message["state"])
+    return states
+
+
+def test_a_reference_comes_as_float32_points_and_uint32_triangles(tmp_path):
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        got = settled_open(client)
+    (header, frames), = [(m, f) for m, f in got if m["type"] == "reference"]
+    assert [a["dtype"] for a in header["arrays"]] == ["f4", "u4"]
+    assert [a["name"] for a in header["arrays"]] == ["points", "triangles"]
+    (points_shape, triangles_shape) = (a["shape"] for a in header["arrays"])
+    assert triangles_shape == [4, 3] and points_shape[1] == 3
+    assert [len(frame) for frame in frames] == [points_shape[0] * 12, 4 * 12]
+    assert header["name"] == "planform" and header["file"] == "planform.stl"
+    assert header["groups"] == [{"name": "front_foil_planform", "layer": [], "colour": None,
+                                 "visible": True, "first": 0, "count": 4}]
+    jobs = {m["id"]: m["name"] for m, _ in got if m["type"] == "job"}
+    assert jobs[1] == "read the reference planform"
+    assert all(name.startswith("measure ") for job, name in jobs.items() if job > 1)
+    assert job_states(got)[1] == ["waiting", "running", "done"]
+    assert all(states[-1] == "done" for states in job_states(got).values())
+    last = [m for m, _ in got if m["type"] == "craft"][-1]
+    reference = step(last, "References")["children"][0]
+    assert (reference["state"], reference["count"]) == ("good", 1)
+
+
+def guide_copy(folder):
+    """A copy of the guide catamaran in `folder` (its `.foil` source by its absolute path) and
+    the line of the key `file: planform.stl` of its top file."""
+    shutil.copytree(CAT.parent, folder, ignore=shutil.ignore_patterns("build"))
+    aft = folder / "aft.yaml"  # its source is a path from the folder of the guide
+    aft.write_text(aft.read_text().replace("../../../../vessels", str(ROOT / "vessels")))
+    lines = (folder / "cat.yaml").read_text().splitlines()
+    (line,) = [k + 1 for k, text in enumerate(lines) if "file: planform.stl" in text]
+    return folder / "cat.yaml", line
+
+
+def test_a_reference_file_that_cannot_be_read_gives_its_error_and_the_craft_stays(tmp_path):
+    # Review Focus 2: the error is placed at the `file` key of the reference in the top file.
+    top, line = guide_copy(tmp_path / "guide")
+    (top.parent / "planform.stl").write_text("solid broken\n  facet normal 0 0 1\n")
+    with TestClient(app(top, kept=tmp_path / "kept")) as client:
+        got = settled_open(client)
+    kinds = types(got)
+    ref = next(m for m, _ in got if m["type"] == "reference")
+    assert ref["error"]["line"] == line and "part" in kinds
+    assert ref["error"]["file"] == "cat.yaml" and ref["error"]["kind"] == "InvalidDefinition"
+    assert ref["error"]["message"].startswith("references.planform.file: STL file ")
+    assert "arrays" not in ref and ref["file"] == "planform.stl"
+    assert job_states(got)[1][-1] == "failed"
+    last = [m for m, _ in got if m["type"] == "craft"][-1]
+    assert step(last, "References")["children"][0]["state"] == "error"
+    assert last["vessel"] is not None
+
+
+def test_a_missing_reference_file_is_an_error_of_the_text_at_its_file_key(tmp_path):
+    # The text pass of the core refuses a reference file that does not exist: the craft does
+    # not build, and no reference job runs.
+    top, line = guide_copy(tmp_path / "guide")
+    (top.parent / "planform.stl").unlink()
+    with TestClient(app(top, kept=tmp_path / "kept")) as client:
+        got = settled_open(client)
+    assert types(got) == ["session", "craft"]
+    (error,) = got[1][0]["errors"]
+    assert (error["file"], error["line"], error["path"]) == (
+        "cat.yaml", line, ["references", "planform", "file"])
+
+
+def test_the_checks_stop_waiting_when_the_measures_are_done(tmp_path):
+    with TestClient(app(MINIPOC, kept=tmp_path)) as client:
+        got = settled_open(client)
+    kinds = types(got)
+    first = next(m for m, _ in got if m["type"] == "craft")
+    assert any(row["state"] == "waiting" for row in first["checks"])
+    last = [m for m, _ in got if m["type"] == "craft"][-1]
+    assert all(r["state"] != "waiting" for r in last["checks"])
+    assert any(r["name"] == "source_position" for r in last["checks"])
+    parts = [part.name for part in scene_of(MINIPOC).parts]
+    assert kinds.count("part") == len(parts)  # no part sent twice
+    assert kinds.count("scene") == 1
+    names = [m["name"] for m, _ in got if m["type"] == "job" and m["state"] == "waiting"]
+    assert names[0] == "read the reference lifting_surfaces"
+    assert "measure front_foil against its source" in names
+    ended = {m["name"]: (m["state"], m["message"]) for m, _ in got
+             if m["type"] == "job" and m["state"] not in ("waiting", "running")}
+    assert all(state == "done" for name, (state, _) in ended.items()
+               if name.startswith("measure ")), ended
+
+
+def test_stop_of_a_reference_job_gives_stopped_and_the_server_answers(tmp_path, monkeypatch):
+    monkeypatch.setitem(session_module.STEPS, "reference", "hydrosandbox_studio.testing:sleep_long")
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        with client.websocket_connect("/ws") as ws:
+            ws.send_json({"type": "open", "protocol": PROTOCOL})
+            got = until_running(ws)
+            assert got[-1][0]["id"] == 1
+            ws.send_json({"type": "stop", "job": 1})
+            got += settled(ws, got)
+        assert job_states(got)[1] == ["waiting", "running", "stopped"]
+        assert all(states[-1] == "done" for job, states in job_states(got).items() if job > 1)
+        again = opened(client)  # the server answers a new connection
+        assert types(again)[:3] == ["session", "craft", "scene"]
+        assert step(again[1][0], "References")["children"][0]["state"] == "missing"
+
+
+def test_a_reload_during_the_jobs_gets_the_current_state_and_no_job_runs_twice(
+        tmp_path, monkeypatch):
+    monkeypatch.setitem(session_module.STEPS, "reference", "hydrosandbox_studio.testing:sleep_long")
+    with (TestClient(app(CAT, kept=tmp_path)) as client, client.websocket_connect("/ws") as a,
+          client.websocket_connect("/ws") as b):
+        a.send_json({"type": "open", "protocol": PROTOCOL})
+        got_a = until_running(a)
+        b.send_json({"type": "open", "protocol": PROTOCOL})
+        got_b = until_running(b)
+        b.send_json({"type": "stop", "job": 1})
+        got_a += settled(a, got_a)
+        got_b += settled(b, got_b)
+    assert job_states(got_b)[1] == ["running", "stopped"]  # the current state, then the change
+    assert job_states(got_a)[1] == ["waiting", "running", "stopped"]
+    assert set(job_states(got_a)) == set(job_states(got_b))
+    assert all(states.count("running") == 1 for states in job_states(got_a).values())
+    assert types(got_b)[:3] == ["session", "craft", "scene"]
+
+
+def until_running(ws):
+    """The picture of one open, then its job messages up to the first one of a running job."""
+    got = received(ws)
+    while not (got[-1][0]["type"] == "job" and got[-1][0]["state"] == "running"):
+        got.append((ws.receive_json(), []))
+    return got
+
+
+def test_a_craft_that_needs_a_kept_cut_waits_for_its_load_job_then_opens(tmp_path):
+    costly = importlib.util.spec_from_file_location("test_costly", COSTLY)
+    assert costly is not None and costly.loader is not None
+    module = importlib.util.module_from_spec(costly)
+    costly.loader.exec_module(module)
+    top = module._small_wing(tmp_path / "craft")
+    with TestClient(app(top, kept=tmp_path / "kept")) as client:
+        got = settled_open(client)
+    crafts = [m for m, _ in got if m["type"] == "craft"]
+    assert crafts[0]["vessel"] is None and crafts[0]["errors"] == []
+    (row,) = crafts[0]["checks"]
+    assert (row["name"], row["state"]) == ("step_cut", "waiting")
+    assert step(crafts[0], "Checks")["state"] == "waiting"
+    jobs = [m for m, _ in got if m["type"] == "job"]
+    assert jobs[0]["name"] == "build the CAD parts" and jobs[-1]["state"] == "done"
+    assert crafts[-1]["vessel"] is not None and crafts[-1]["generation"] == 2
+    assert types(got).count("part") == 1 and "scene" in types(got)
+    assert any(path.suffix == ".npz" for path in (tmp_path / "kept").rglob("*"))
 
 
 def test_a_craft_with_no_mesh_key_comes_with_the_display_plan_and_its_failed_gate(tmp_path):

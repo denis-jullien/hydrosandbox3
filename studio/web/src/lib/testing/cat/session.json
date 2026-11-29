@@ -4359,5 +4359,3676 @@
   "name": "elevator_port",
   "t_s": 0,
   "type": "part"
+ },
+ {
+  "fraction": null,
+  "id": 1,
+  "message": null,
+  "name": "read the reference planform",
+  "state": "waiting",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "fraction": null,
+  "id": 2,
+  "message": null,
+  "name": "measure rudder_stbd and rudder_port against their source",
+  "state": "waiting",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "fraction": null,
+  "id": 3,
+  "message": null,
+  "name": "measure elevator_stbd and elevator_port against their source",
+  "state": "waiting",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "fraction": null,
+  "id": 1,
+  "message": null,
+  "name": "read the reference planform",
+  "state": "running",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "arrays": [
+   {
+    "dtype": "f4",
+    "name": "points",
+    "shape": [
+     6,
+     3
+    ]
+   },
+   {
+    "dtype": "u4",
+    "name": "triangles",
+    "shape": [
+     4,
+     3
+    ]
+   }
+  ],
+  "deflection_m": null,
+  "file": "planform.stl",
+  "groups": [
+   {
+    "colour": null,
+    "count": 4,
+    "first": 0,
+    "layer": [],
+    "name": "front_foil_planform",
+    "visible": true
+   }
+  ],
+  "hash": "cf92fe229b328f5a",
+  "name": "planform",
+  "notes": [],
+  "t_s": 0,
+  "type": "reference"
+ },
+ {
+  "fraction": null,
+  "id": 1,
+  "message": null,
+  "name": "read the reference planform",
+  "state": "done",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "fraction": null,
+  "id": 2,
+  "message": null,
+  "name": "measure rudder_stbd and rudder_port against their source",
+  "state": "running",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "fraction": null,
+  "id": 2,
+  "message": null,
+  "name": "measure rudder_stbd and rudder_port against their source",
+  "state": "done",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "fraction": null,
+  "id": 3,
+  "message": null,
+  "name": "measure elevator_stbd and elevator_port against their source",
+  "state": "running",
+  "t_s": 0,
+  "type": "job"
+ },
+ {
+  "checks": [
+   {
+    "limit": "> 0 m3",
+    "message": "loft volume 0.000903 m3",
+    "name": "loft_volume_positive",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 0.0009030390044369256
+   },
+   {
+    "limit": "> 1.02e-05 m (0.0001 x mean chord)",
+    "message": "smallest thickness 0.00313 m from x/c 0.05 to 0.9, limit 1.02e-05 m",
+    "name": "loft_min_thickness",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 0.003126702704560891
+   },
+   {
+    "limit": ">= 2",
+    "message": "3 ring(s) along the chord",
+    "name": "chordwise_min",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 3.0
+   },
+   {
+    "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "message": "widest ring 0.062 m over mean ring chord 0.0338 m = 1.832, in the strip from eta 0.733934 to 0.792417; local ring width over its own ring chord from 1.39 to 2.54",
+    "name": "ring_aspect",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 1.8320277367294897
+   },
+   {
+    "limit": ">= 0.00338 m (0.1 x mean ring chord)",
+    "message": "narrowest ring 0.0486 m wide, in the strip from eta 0.942654 to 0.988531",
+    "name": "ring_min_width",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 0.048627917501210295
+   },
+   {
+    "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "message": "a collocation point of front_foil is 0.0243 m (0.696 x its ring chord) from a ring edge of front_strut_stbd, limit 0.00175 m",
+    "name": "junction_clearance",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 0.6959344852655192
+   },
+   {
+    "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9936; 17 of 17 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
+    "name": "normals",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 0.9935939637168181
+   },
+   {
+    "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "message": "U dt / trailing ring chord = 0.8771 at 4.5 m/s and 1.559 at 8 m/s (dt 0.005 s, trailing ring chord 0.02565 m); local value of each strip from 0.759 to 1.906",
+    "name": "step_ratio",
+    "state": "good",
+    "thing": "front_foil",
+    "value": 1.559362319884527
+   },
+   {
+    "limit": "> 0 m3",
+    "message": "loft volume 0.0002307 m3",
+    "name": "loft_volume_positive",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 0.00023068537129329234
+   },
+   {
+    "limit": "> 9e-06 m (0.0001 x mean chord)",
+    "message": "smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
+    "name": "loft_min_thickness",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 0.0034989257592304424
+   },
+   {
+    "limit": ">= 2",
+    "message": "3 ring(s) along the chord",
+    "name": "chordwise_min",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 3.0
+   },
+   {
+    "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "message": "widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.515152 to 0.636364; local ring width over its own ring chord from 1.4 to 1.41",
+    "name": "ring_aspect",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 1.403099429767237
+   },
+   {
+    "limit": ">= 0.003 m (0.1 x mean ring chord)",
+    "message": "narrowest ring 0.0421 m wide, in the strip from eta 0.393939 to 0.515152",
+    "name": "ring_min_width",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 0.04207066772134915
+   },
+   {
+    "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "message": "a collocation point of front_strut_stbd is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
+    "name": "junction_clearance",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 0.6895933230032797
+   },
+   {
+    "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
+    "name": "normals",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 1.0
+   },
+   {
+    "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "message": "U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
+    "name": "step_ratio",
+    "state": "good",
+    "thing": "front_strut_stbd",
+    "value": 0.7494032615262415
+   },
+   {
+    "limit": "> 0 m3",
+    "message": "loft volume 0.0002307 m3",
+    "name": "loft_volume_positive",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 0.00023068537129329226
+   },
+   {
+    "limit": "> 9e-06 m (0.0001 x mean chord)",
+    "message": "smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
+    "name": "loft_min_thickness",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 0.0034989257592304424
+   },
+   {
+    "limit": ">= 2",
+    "message": "3 ring(s) along the chord",
+    "name": "chordwise_min",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 3.0
+   },
+   {
+    "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "message": "widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.363636 to 0.484848; local ring width over its own ring chord from 1.4 to 1.41",
+    "name": "ring_aspect",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 1.403099429767237
+   },
+   {
+    "limit": ">= 0.003 m (0.1 x mean ring chord)",
+    "message": "narrowest ring 0.0421 m wide, in the strip from eta 0.484848 to 0.606061",
+    "name": "ring_min_width",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 0.04207066772134915
+   },
+   {
+    "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "message": "a collocation point of front_strut_port is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
+    "name": "junction_clearance",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 0.6895933230032797
+   },
+   {
+    "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
+    "name": "normals",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 1.0
+   },
+   {
+    "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "message": "U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
+    "name": "step_ratio",
+    "state": "good",
+    "thing": "front_strut_port",
+    "value": 0.7494032615262416
+   },
+   {
+    "limit": "> 0 m3",
+    "message": "loft volume 0.00022 m3",
+    "name": "loft_volume_positive",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 0.00021998233849273912
+   },
+   {
+    "limit": "> 7.09e-06 m (0.0001 x mean chord)",
+    "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
+    "name": "loft_min_thickness",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 0.0029858071306447798
+   },
+   {
+    "limit": ">= 2",
+    "message": "2 ring(s) along the chord",
+    "name": "chordwise_min",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 2.0
+   },
+   {
+    "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "message": "widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.151515 to 0.272727; local ring width over its own ring chord from 0.915 to 1.61",
+    "name": "ring_aspect",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 1.1898189319976649
+   },
+   {
+    "limit": ">= 0.00354 m (0.1 x mean ring chord)",
+    "message": "narrowest ring 0.0417 m wide, in the strip from eta 0.030303 to 0.151515",
+    "name": "ring_min_width",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 0.04174678198306778
+   },
+   {
+    "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "message": "a collocation point of rudder_stbd is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_stbd, limit 0.00131 m",
+    "name": "junction_clearance",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 0.8623195130178976
+   },
+   {
+    "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
+    "name": "normals",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 1.0
+   },
+   {
+    "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "message": "U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
+    "name": "step_ratio",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 0.6419320230352333
+   },
+   {
+    "limit": "<= 0.01 x mean chord (0.709 mm); part id of the report is current",
+    "message": "rudder_stbd is 0.233 mm from its source: on surface 0.233 mm, coverage 0.189 mm, mean 0.0742 mm, p95 0.217 mm over 4260 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftStrut, section RudderSec, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The rows with a replaced cell (1 of rudder.stations.csv) are a choice of the user: the segments next to them are left out. The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.709 mm (0.01 x mean chord 0.0709 m)",
+    "name": "source_position",
+    "state": "good",
+    "thing": "rudder_stbd",
+    "value": 0.003282761660505992
+   },
+   {
+    "limit": "> 0 m3",
+    "message": "loft volume 9.266e-05 m3",
+    "name": "loft_volume_positive",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 9.266157950207027e-05
+   },
+   {
+    "limit": "> 4.95e-06 m (0.0001 x mean chord)",
+    "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
+    "name": "loft_min_thickness",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 0.000976932983987766
+   },
+   {
+    "limit": ">= 2",
+    "message": "2 ring(s) along the chord",
+    "name": "chordwise_min",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 2.0
+   },
+   {
+    "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.257576 to 0.318182; local ring width over its own ring chord from 0.542 to 1.23",
+    "name": "ring_aspect",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 0.7518281142708493
+   },
+   {
+    "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+    "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
+    "name": "ring_min_width",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 0.016256575021160465
+   },
+   {
+    "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "message": "a collocation point of elevator_stbd is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_stbd, limit 0.0017 m",
+    "name": "junction_clearance",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 0.4851830779885133
+   },
+   {
+    "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
+    "name": "normals",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 0.9982078863555816
+   },
+   {
+    "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "message": "U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
+    "name": "step_ratio",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 1.578774401384821
+   },
+   {
+    "limit": "<= 0.01 x mean chord (0.495 mm); part id of the report is current",
+    "message": "elevator_stbd is 0.229 mm from its source: on surface 0.17 mm, coverage 0.229 mm, mean 0.055 mm, p95 0.144 mm over 26985 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftElevatorPort, AftElevatorStbd, section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.495 mm (0.01 x mean chord 0.0495 m)",
+    "name": "source_position",
+    "state": "good",
+    "thing": "elevator_stbd",
+    "value": 0.004616053447508465
+   },
+   {
+    "limit": "> 0 m3",
+    "message": "loft volume 0.00022 m3",
+    "name": "loft_volume_positive",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 0.00021998233849273934
+   },
+   {
+    "limit": "> 7.09e-06 m (0.0001 x mean chord)",
+    "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
+    "name": "loft_min_thickness",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 0.0029858071306447798
+   },
+   {
+    "limit": ">= 2",
+    "message": "2 ring(s) along the chord",
+    "name": "chordwise_min",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 2.0
+   },
+   {
+    "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "message": "widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.727273 to 0.848485; local ring width over its own ring chord from 0.915 to 1.61",
+    "name": "ring_aspect",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 1.1898189319976644
+   },
+   {
+    "limit": ">= 0.00354 m (0.1 x mean ring chord)",
+    "message": "narrowest ring 0.0417 m wide, in the strip from eta 0.848485 to 0.969697",
+    "name": "ring_min_width",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 0.041746781983067804
+   },
+   {
+    "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "message": "a collocation point of rudder_port is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_port, limit 0.00131 m",
+    "name": "junction_clearance",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 0.8623195130178976
+   },
+   {
+    "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
+    "name": "normals",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 1.0
+   },
+   {
+    "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "message": "U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
+    "name": "step_ratio",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 0.641932023035234
+   },
+   {
+    "limit": "<= 0.01 x mean chord (0.709 mm); part id of the report is current",
+    "message": "rudder_port is 0.233 mm from its source: on surface 0.233 mm, coverage 0.189 mm, mean 0.0742 mm, p95 0.217 mm over 4260 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftStrut, section RudderSec, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The rows with a replaced cell (1 of rudder.stations.csv) are a choice of the user: the segments next to them are left out. The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.709 mm (0.01 x mean chord 0.0709 m)",
+    "name": "source_position",
+    "state": "good",
+    "thing": "rudder_port",
+    "value": 0.003282761660505992
+   },
+   {
+    "limit": "> 0 m3",
+    "message": "loft volume 9.266e-05 m3",
+    "name": "loft_volume_positive",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 9.266157950207026e-05
+   },
+   {
+    "limit": "> 4.95e-06 m (0.0001 x mean chord)",
+    "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
+    "name": "loft_min_thickness",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 0.000976932983987766
+   },
+   {
+    "limit": ">= 2",
+    "message": "2 ring(s) along the chord",
+    "name": "chordwise_min",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 2.0
+   },
+   {
+    "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.681818 to 0.742424; local ring width over its own ring chord from 0.542 to 1.23",
+    "name": "ring_aspect",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 0.7518281142708492
+   },
+   {
+    "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+    "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
+    "name": "ring_min_width",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 0.016256575021160465
+   },
+   {
+    "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "message": "a collocation point of elevator_port is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_port, limit 0.0017 m",
+    "name": "junction_clearance",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 0.48518307798851684
+   },
+   {
+    "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
+    "name": "normals",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 0.9982078863555814
+   },
+   {
+    "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "message": "U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
+    "name": "step_ratio",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 1.5787744013848217
+   },
+   {
+    "limit": "<= 0.01 x mean chord (0.495 mm); part id of the report is current",
+    "message": "elevator_port is 0.229 mm from its source: on surface 0.17 mm, coverage 0.229 mm, mean 0.055 mm, p95 0.144 mm over 26985 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftElevatorPort, AftElevatorStbd, section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.495 mm (0.01 x mean chord 0.0495 m)",
+    "name": "source_position",
+    "state": "good",
+    "thing": "elevator_port",
+    "value": 0.004616053447508465
+   }
+  ],
+  "errors": [],
+  "generation": 1,
+  "old": false,
+  "places": [
+   {
+    "column": 1,
+    "end_column": 7,
+    "end_line": 7,
+    "file": "cat.yaml",
+    "line": 7,
+    "path": [
+     "values"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 15,
+    "end_line": 8,
+    "file": "cat.yaml",
+    "line": 8,
+    "path": [
+     "values",
+     "beam_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 13,
+    "end_column": 31,
+    "end_line": 9,
+    "file": "cat.yaml",
+    "line": 9,
+    "path": [
+     "values",
+     "y_foil_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 15,
+    "end_column": 36,
+    "end_line": 10,
+    "file": "cat.yaml",
+    "line": 10,
+    "path": [
+     "values",
+     "y_rudder_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 13,
+    "end_column": 17,
+    "end_line": 11,
+    "file": "cat.yaml",
+    "line": 11,
+    "path": [
+     "values",
+     "x_foil_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 13,
+    "end_column": 17,
+    "end_line": 12,
+    "file": "cat.yaml",
+    "line": 12,
+    "path": [
+     "values",
+     "z_foil_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 15,
+    "end_column": 21,
+    "end_line": 13,
+    "file": "cat.yaml",
+    "line": 13,
+    "path": [
+     "values",
+     "x_rudder_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 15,
+    "end_column": 20,
+    "end_line": 14,
+    "file": "cat.yaml",
+    "line": 14,
+    "path": [
+     "values",
+     "z_rudder_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 5,
+    "end_line": 16,
+    "file": "cat.yaml",
+    "line": 16,
+    "path": [
+     "body"
+    ],
+    "piece": null
+   },
+   {
+    "column": 12,
+    "end_column": 16,
+    "end_line": 17,
+    "file": "cat.yaml",
+    "line": 17,
+    "path": [
+     "body",
+     "mass_kg"
+    ],
+    "piece": null
+   },
+   {
+    "column": 9,
+    "end_column": 24,
+    "end_line": 18,
+    "file": "cat.yaml",
+    "line": 18,
+    "path": [
+     "body",
+     "cg_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 10,
+    "end_column": 13,
+    "end_line": 18,
+    "file": "cat.yaml",
+    "line": 18,
+    "path": [
+     "body",
+     "cg_m",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 15,
+    "end_column": 18,
+    "end_line": 18,
+    "file": "cat.yaml",
+    "line": 18,
+    "path": [
+     "body",
+     "cg_m",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 20,
+    "end_column": 23,
+    "end_line": 18,
+    "file": "cat.yaml",
+    "line": 18,
+    "path": [
+     "body",
+     "cg_m",
+     2
+    ],
+    "piece": null
+   },
+   {
+    "column": 15,
+    "end_column": 35,
+    "end_line": 19,
+    "file": "cat.yaml",
+    "line": 19,
+    "path": [
+     "body",
+     "gyration_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 16,
+    "end_column": 21,
+    "end_line": 19,
+    "file": "cat.yaml",
+    "line": 19,
+    "path": [
+     "body",
+     "gyration_m",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 23,
+    "end_column": 27,
+    "end_line": 19,
+    "file": "cat.yaml",
+    "line": 19,
+    "path": [
+     "body",
+     "gyration_m",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 29,
+    "end_column": 34,
+    "end_line": 19,
+    "file": "cat.yaml",
+    "line": 19,
+    "path": [
+     "body",
+     "gyration_m",
+     2
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 7,
+    "end_line": 21,
+    "file": "cat.yaml",
+    "line": 21,
+    "path": [
+     "servos"
+    ],
+    "piece": null
+   },
+   {
+    "column": 20,
+    "end_column": 66,
+    "end_line": 22,
+    "file": "cat.yaml",
+    "line": 22,
+    "path": [
+     "servos",
+     "front_flap_port"
+    ],
+    "piece": null
+   },
+   {
+    "column": 38,
+    "end_column": 42,
+    "end_line": 22,
+    "file": "cat.yaml",
+    "line": 22,
+    "path": [
+     "servos",
+     "front_flap_port",
+     "time_constant_s"
+    ],
+    "piece": null
+   },
+   {
+    "column": 56,
+    "end_column": 65,
+    "end_line": 22,
+    "file": "cat.yaml",
+    "line": 22,
+    "path": [
+     "servos",
+     "front_flap_port",
+     "limits_deg"
+    ],
+    "piece": null
+   },
+   {
+    "column": 57,
+    "end_column": 60,
+    "end_line": 22,
+    "file": "cat.yaml",
+    "line": 22,
+    "path": [
+     "servos",
+     "front_flap_port",
+     "limits_deg",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 62,
+    "end_column": 64,
+    "end_line": 22,
+    "file": "cat.yaml",
+    "line": 22,
+    "path": [
+     "servos",
+     "front_flap_port",
+     "limits_deg",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 20,
+    "end_column": 66,
+    "end_line": 23,
+    "file": "cat.yaml",
+    "line": 23,
+    "path": [
+     "servos",
+     "front_flap_stbd"
+    ],
+    "piece": null
+   },
+   {
+    "column": 38,
+    "end_column": 42,
+    "end_line": 23,
+    "file": "cat.yaml",
+    "line": 23,
+    "path": [
+     "servos",
+     "front_flap_stbd",
+     "time_constant_s"
+    ],
+    "piece": null
+   },
+   {
+    "column": 56,
+    "end_column": 65,
+    "end_line": 23,
+    "file": "cat.yaml",
+    "line": 23,
+    "path": [
+     "servos",
+     "front_flap_stbd",
+     "limits_deg"
+    ],
+    "piece": null
+   },
+   {
+    "column": 57,
+    "end_column": 60,
+    "end_line": 23,
+    "file": "cat.yaml",
+    "line": 23,
+    "path": [
+     "servos",
+     "front_flap_stbd",
+     "limits_deg",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 62,
+    "end_column": 64,
+    "end_line": 23,
+    "file": "cat.yaml",
+    "line": 23,
+    "path": [
+     "servos",
+     "front_flap_stbd",
+     "limits_deg",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 6,
+    "end_line": 25,
+    "file": "cat.yaml",
+    "line": 25,
+    "path": [
+     "parts"
+    ],
+    "piece": null
+   },
+   {
+    "column": 3,
+    "end_column": 13,
+    "end_line": 26,
+    "file": "cat.yaml",
+    "line": 26,
+    "path": [
+     "parts",
+     "front_foil"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 15,
+    "end_line": 27,
+    "file": "cat.yaml",
+    "line": 27,
+    "path": [
+     "parts",
+     "front_foil",
+     "kind"
+    ],
+    "piece": null
+   },
+   {
+    "column": 16,
+    "end_column": 20,
+    "end_line": 28,
+    "file": "cat.yaml",
+    "line": 28,
+    "path": [
+     "parts",
+     "front_foil",
+     "symmetric"
+    ],
+    "piece": null
+   },
+   {
+    "column": 15,
+    "end_column": 38,
+    "end_line": 29,
+    "file": "cat.yaml",
+    "line": 29,
+    "path": [
+     "parts",
+     "front_foil",
+     "stations"
+    ],
+    "piece": null
+   },
+   {
+    "column": 5,
+    "end_column": 10,
+    "end_line": 30,
+    "file": "cat.yaml",
+    "line": 30,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps"
+    ],
+    "piece": null
+   },
+   {
+    "column": 24,
+    "end_column": 87,
+    "end_line": 31,
+    "file": "cat.yaml",
+    "line": 31,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_port"
+    ],
+    "piece": null
+   },
+   {
+    "column": 32,
+    "end_column": 47,
+    "end_line": 31,
+    "file": "cat.yaml",
+    "line": 31,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_port",
+     "servo"
+    ],
+    "piece": null
+   },
+   {
+    "column": 65,
+    "end_column": 69,
+    "end_line": 31,
+    "file": "cat.yaml",
+    "line": 31,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_port",
+     "hinge_x_over_c"
+    ],
+    "piece": null
+   },
+   {
+    "column": 76,
+    "end_column": 86,
+    "end_line": 31,
+    "file": "cat.yaml",
+    "line": 31,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_port",
+     "eta"
+    ],
+    "piece": null
+   },
+   {
+    "column": 77,
+    "end_column": 80,
+    "end_line": 31,
+    "file": "cat.yaml",
+    "line": 31,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_port",
+     "eta",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 82,
+    "end_column": 85,
+    "end_line": 31,
+    "file": "cat.yaml",
+    "line": 31,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_port",
+     "eta",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 24,
+    "end_column": 87,
+    "end_line": 32,
+    "file": "cat.yaml",
+    "line": 32,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_stbd"
+    ],
+    "piece": null
+   },
+   {
+    "column": 32,
+    "end_column": 47,
+    "end_line": 32,
+    "file": "cat.yaml",
+    "line": 32,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_stbd",
+     "servo"
+    ],
+    "piece": null
+   },
+   {
+    "column": 65,
+    "end_column": 69,
+    "end_line": 32,
+    "file": "cat.yaml",
+    "line": 32,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_stbd",
+     "hinge_x_over_c"
+    ],
+    "piece": null
+   },
+   {
+    "column": 76,
+    "end_column": 86,
+    "end_line": 32,
+    "file": "cat.yaml",
+    "line": 32,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_stbd",
+     "eta"
+    ],
+    "piece": null
+   },
+   {
+    "column": 77,
+    "end_column": 80,
+    "end_line": 32,
+    "file": "cat.yaml",
+    "line": 32,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_stbd",
+     "eta",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 82,
+    "end_column": 85,
+    "end_line": 32,
+    "file": "cat.yaml",
+    "line": 32,
+    "path": [
+     "parts",
+     "front_foil",
+     "flaps",
+     "front_flap_stbd",
+     "eta",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 4,
+    "end_line": 34,
+    "file": "cat.yaml",
+    "line": 34,
+    "path": [
+     "use"
+    ],
+    "piece": null
+   },
+   {
+    "column": 3,
+    "end_column": 14,
+    "end_line": 35,
+    "file": "cat.yaml",
+    "line": 35,
+    "path": [
+     "use",
+     "front_strut"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 27,
+    "end_line": 36,
+    "file": "cat.yaml",
+    "line": 36,
+    "path": [
+     "use",
+     "front_strut",
+     "file"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 36,
+    "end_line": 37,
+    "file": "cat.yaml",
+    "line": 37,
+    "path": [
+     "use",
+     "front_strut",
+     "at_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 12,
+    "end_column": 20,
+    "end_line": 37,
+    "file": "cat.yaml",
+    "line": 37,
+    "path": [
+     "use",
+     "front_strut",
+     "at_m",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 22,
+    "end_column": 30,
+    "end_line": 37,
+    "file": "cat.yaml",
+    "line": 37,
+    "path": [
+     "use",
+     "front_strut",
+     "at_m",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 32,
+    "end_column": 35,
+    "end_line": 37,
+    "file": "cat.yaml",
+    "line": 37,
+    "path": [
+     "use",
+     "front_strut",
+     "at_m",
+     2
+    ],
+    "piece": null
+   },
+   {
+    "column": 13,
+    "end_column": 17,
+    "end_line": 38,
+    "file": "cat.yaml",
+    "line": 38,
+    "path": [
+     "use",
+     "front_strut",
+     "mirror"
+    ],
+    "piece": null
+   },
+   {
+    "column": 3,
+    "end_column": 6,
+    "end_line": 39,
+    "file": "cat.yaml",
+    "line": 39,
+    "path": [
+     "use",
+     "aft"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 19,
+    "end_line": 40,
+    "file": "cat.yaml",
+    "line": 40,
+    "path": [
+     "use",
+     "aft",
+     "file"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 47,
+    "end_line": 41,
+    "file": "cat.yaml",
+    "line": 41,
+    "path": [
+     "use",
+     "aft",
+     "at_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 12,
+    "end_column": 22,
+    "end_line": 41,
+    "file": "cat.yaml",
+    "line": 41,
+    "path": [
+     "use",
+     "aft",
+     "at_m",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 24,
+    "end_column": 34,
+    "end_line": 41,
+    "file": "cat.yaml",
+    "line": 41,
+    "path": [
+     "use",
+     "aft",
+     "at_m",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 36,
+    "end_column": 46,
+    "end_line": 41,
+    "file": "cat.yaml",
+    "line": 41,
+    "path": [
+     "use",
+     "aft",
+     "at_m",
+     2
+    ],
+    "piece": null
+   },
+   {
+    "column": 13,
+    "end_column": 17,
+    "end_line": 42,
+    "file": "cat.yaml",
+    "line": 42,
+    "path": [
+     "use",
+     "aft",
+     "mirror"
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 5,
+    "end_line": 44,
+    "file": "cat.yaml",
+    "line": 44,
+    "path": [
+     "mesh"
+    ],
+    "piece": null
+   },
+   {
+    "column": 9,
+    "end_column": 14,
+    "end_line": 45,
+    "file": "cat.yaml",
+    "line": 45,
+    "path": [
+     "mesh",
+     "dt_s"
+    ],
+    "piece": null
+   },
+   {
+    "column": 23,
+    "end_column": 26,
+    "end_line": 46,
+    "file": "cat.yaml",
+    "line": 46,
+    "path": [
+     "mesh",
+     "reference_speed_ms"
+    ],
+    "piece": null
+   },
+   {
+    "column": 19,
+    "end_column": 29,
+    "end_line": 47,
+    "file": "cat.yaml",
+    "line": 47,
+    "path": [
+     "mesh",
+     "speed_range_ms"
+    ],
+    "piece": null
+   },
+   {
+    "column": 20,
+    "end_column": 23,
+    "end_line": 47,
+    "file": "cat.yaml",
+    "line": 47,
+    "path": [
+     "mesh",
+     "speed_range_ms",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 25,
+    "end_column": 28,
+    "end_line": 47,
+    "file": "cat.yaml",
+    "line": 47,
+    "path": [
+     "mesh",
+     "speed_range_ms",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 5,
+    "end_line": 49,
+    "file": "cat.yaml",
+    "line": 49,
+    "path": [
+     "axes"
+    ],
+    "piece": null
+   },
+   {
+    "column": 3,
+    "end_column": 15,
+    "end_line": 50,
+    "file": "cat.yaml",
+    "line": 50,
+    "path": [
+     "axes",
+     "planform_cad"
+    ],
+    "piece": null
+   },
+   {
+    "column": 14,
+    "end_column": 16,
+    "end_line": 51,
+    "file": "cat.yaml",
+    "line": 51,
+    "path": [
+     "axes",
+     "planform_cad",
+     "forward"
+    ],
+    "piece": null
+   },
+   {
+    "column": 16,
+    "end_column": 18,
+    "end_line": 52,
+    "file": "cat.yaml",
+    "line": 52,
+    "path": [
+     "axes",
+     "planform_cad",
+     "starboard"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 13,
+    "end_line": 53,
+    "file": "cat.yaml",
+    "line": 53,
+    "path": [
+     "axes",
+     "planform_cad",
+     "down"
+    ],
+    "piece": null
+   },
+   {
+    "column": 15,
+    "end_column": 30,
+    "end_line": 54,
+    "file": "cat.yaml",
+    "line": 54,
+    "path": [
+     "axes",
+     "planform_cad",
+     "origin_m"
+    ],
+    "piece": null
+   },
+   {
+    "column": 16,
+    "end_column": 19,
+    "end_line": 54,
+    "file": "cat.yaml",
+    "line": 54,
+    "path": [
+     "axes",
+     "planform_cad",
+     "origin_m",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 21,
+    "end_column": 24,
+    "end_line": 54,
+    "file": "cat.yaml",
+    "line": 54,
+    "path": [
+     "axes",
+     "planform_cad",
+     "origin_m",
+     1
+    ],
+    "piece": null
+   },
+   {
+    "column": 26,
+    "end_column": 29,
+    "end_line": 54,
+    "file": "cat.yaml",
+    "line": 54,
+    "path": [
+     "axes",
+     "planform_cad",
+     "origin_m",
+     2
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 11,
+    "end_line": 56,
+    "file": "cat.yaml",
+    "line": 56,
+    "path": [
+     "references"
+    ],
+    "piece": null
+   },
+   {
+    "column": 3,
+    "end_column": 11,
+    "end_line": 57,
+    "file": "cat.yaml",
+    "line": 57,
+    "path": [
+     "references",
+     "planform"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 23,
+    "end_line": 58,
+    "file": "cat.yaml",
+    "line": 58,
+    "path": [
+     "references",
+     "planform",
+     "file"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 13,
+    "end_line": 59,
+    "file": "cat.yaml",
+    "line": 59,
+    "path": [
+     "references",
+     "planform",
+     "unit"
+    ],
+    "piece": null
+   },
+   {
+    "column": 11,
+    "end_column": 23,
+    "end_line": 60,
+    "file": "cat.yaml",
+    "line": 60,
+    "path": [
+     "references",
+     "planform",
+     "axes"
+    ],
+    "piece": null
+   },
+   {
+    "column": 5,
+    "end_column": 10,
+    "end_line": 61,
+    "file": "cat.yaml",
+    "line": 61,
+    "path": [
+     "references",
+     "planform",
+     "match"
+    ],
+    "piece": null
+   },
+   {
+    "column": 19,
+    "end_column": 40,
+    "end_line": 62,
+    "file": "cat.yaml",
+    "line": 62,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "front_foil"
+    ],
+    "piece": null
+   },
+   {
+    "column": 20,
+    "end_column": 39,
+    "end_line": 62,
+    "file": "cat.yaml",
+    "line": 62,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "front_foil",
+     0
+    ],
+    "piece": null
+   },
+   {
+    "column": 25,
+    "end_column": 27,
+    "end_line": 63,
+    "file": "cat.yaml",
+    "line": 63,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "front_strut_stbd"
+    ],
+    "piece": null
+   },
+   {
+    "column": 25,
+    "end_column": 27,
+    "end_line": 64,
+    "file": "cat.yaml",
+    "line": 64,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "front_strut_port"
+    ],
+    "piece": null
+   },
+   {
+    "column": 20,
+    "end_column": 22,
+    "end_line": 65,
+    "file": "cat.yaml",
+    "line": 65,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "rudder_stbd"
+    ],
+    "piece": null
+   },
+   {
+    "column": 20,
+    "end_column": 22,
+    "end_line": 66,
+    "file": "cat.yaml",
+    "line": 66,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "rudder_port"
+    ],
+    "piece": null
+   },
+   {
+    "column": 22,
+    "end_column": 24,
+    "end_line": 67,
+    "file": "cat.yaml",
+    "line": 67,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "elevator_stbd"
+    ],
+    "piece": null
+   },
+   {
+    "column": 22,
+    "end_column": 24,
+    "end_line": 68,
+    "file": "cat.yaml",
+    "line": 68,
+    "path": [
+     "references",
+     "planform",
+     "match",
+     "elevator_port"
+    ],
+    "piece": null
+   },
+   {
+    "column": 1,
+    "end_column": 6,
+    "end_line": 6,
+    "file": "front_strut.yaml",
+    "line": 6,
+    "path": [
+     "parts"
+    ],
+    "piece": "front_strut"
+   },
+   {
+    "column": 3,
+    "end_column": 14,
+    "end_line": 7,
+    "file": "front_strut.yaml",
+    "line": 7,
+    "path": [
+     "parts",
+     "front_strut"
+    ],
+    "piece": "front_strut"
+   },
+   {
+    "column": 11,
+    "end_column": 16,
+    "end_line": 8,
+    "file": "front_strut.yaml",
+    "line": 8,
+    "path": [
+     "parts",
+     "front_strut",
+     "kind"
+    ],
+    "piece": "front_strut"
+   },
+   {
+    "column": 15,
+    "end_column": 39,
+    "end_line": 9,
+    "file": "front_strut.yaml",
+    "line": 9,
+    "path": [
+     "parts",
+     "front_strut",
+     "stations"
+    ],
+    "piece": "front_strut"
+   },
+   {
+    "column": 1,
+    "end_column": 8,
+    "end_line": 7,
+    "file": "aft.yaml",
+    "line": 7,
+    "path": [
+     "sources"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 3,
+    "end_column": 6,
+    "end_line": 8,
+    "file": "aft.yaml",
+    "line": 8,
+    "path": [
+     "sources",
+     "aft"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 11,
+    "end_column": 68,
+    "end_line": 9,
+    "file": "aft.yaml",
+    "line": 9,
+    "path": [
+     "sources",
+     "aft",
+     "file"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 1,
+    "end_column": 7,
+    "end_line": 11,
+    "file": "aft.yaml",
+    "line": 11,
+    "path": [
+     "servos"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 8,
+    "end_column": 54,
+    "end_line": 12,
+    "file": "aft.yaml",
+    "line": 12,
+    "path": [
+     "servos",
+     "yaw"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 26,
+    "end_column": 30,
+    "end_line": 12,
+    "file": "aft.yaml",
+    "line": 12,
+    "path": [
+     "servos",
+     "yaw",
+     "time_constant_s"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 44,
+    "end_column": 53,
+    "end_line": 12,
+    "file": "aft.yaml",
+    "line": 12,
+    "path": [
+     "servos",
+     "yaw",
+     "limits_deg"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 45,
+    "end_column": 48,
+    "end_line": 12,
+    "file": "aft.yaml",
+    "line": 12,
+    "path": [
+     "servos",
+     "yaw",
+     "limits_deg",
+     0
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 50,
+    "end_column": 52,
+    "end_line": 12,
+    "file": "aft.yaml",
+    "line": 12,
+    "path": [
+     "servos",
+     "yaw",
+     "limits_deg",
+     1
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 9,
+    "end_column": 53,
+    "end_line": 13,
+    "file": "aft.yaml",
+    "line": 13,
+    "path": [
+     "servos",
+     "rake"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 27,
+    "end_column": 31,
+    "end_line": 13,
+    "file": "aft.yaml",
+    "line": 13,
+    "path": [
+     "servos",
+     "rake",
+     "time_constant_s"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 45,
+    "end_column": 52,
+    "end_line": 13,
+    "file": "aft.yaml",
+    "line": 13,
+    "path": [
+     "servos",
+     "rake",
+     "limits_deg"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 46,
+    "end_column": 48,
+    "end_line": 13,
+    "file": "aft.yaml",
+    "line": 13,
+    "path": [
+     "servos",
+     "rake",
+     "limits_deg",
+     0
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 50,
+    "end_column": 51,
+    "end_line": 13,
+    "file": "aft.yaml",
+    "line": 13,
+    "path": [
+     "servos",
+     "rake",
+     "limits_deg",
+     1
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 1,
+    "end_column": 7,
+    "end_line": 15,
+    "file": "aft.yaml",
+    "line": 15,
+    "path": [
+     "frames"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 3,
+    "end_column": 6,
+    "end_line": 16,
+    "file": "aft.yaml",
+    "line": 16,
+    "path": [
+     "frames",
+     "yaw"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 11,
+    "end_column": 26,
+    "end_line": 17,
+    "file": "aft.yaml",
+    "line": 17,
+    "path": [
+     "frames",
+     "yaw",
+     "at_m"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 12,
+    "end_column": 72,
+    "end_line": 18,
+    "file": "aft.yaml",
+    "line": 18,
+    "path": [
+     "frames",
+     "yaw",
+     "joint"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 19,
+    "end_column": 28,
+    "end_line": 18,
+    "file": "aft.yaml",
+    "line": 18,
+    "path": [
+     "frames",
+     "yaw",
+     "joint",
+     "axis"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 20,
+    "end_column": 21,
+    "end_line": 18,
+    "file": "aft.yaml",
+    "line": 18,
+    "path": [
+     "frames",
+     "yaw",
+     "joint",
+     "axis",
+     0
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 23,
+    "end_column": 24,
+    "end_line": 18,
+    "file": "aft.yaml",
+    "line": 18,
+    "path": [
+     "frames",
+     "yaw",
+     "joint",
+     "axis",
+     1
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 26,
+    "end_column": 27,
+    "end_line": 18,
+    "file": "aft.yaml",
+    "line": 18,
+    "path": [
+     "frames",
+     "yaw",
+     "joint",
+     "axis",
+     2
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 37,
+    "end_column": 40,
+    "end_line": 18,
+    "file": "aft.yaml",
+    "line": 18,
+    "path": [
+     "frames",
+     "yaw",
+     "joint",
+     "servo"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 58,
+    "end_column": 71,
+    "end_line": 18,
+    "file": "aft.yaml",
+    "line": 18,
+    "path": [
+     "frames",
+     "yaw",
+     "joint",
+     "mirror_command"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 3,
+    "end_column": 7,
+    "end_line": 19,
+    "file": "aft.yaml",
+    "line": 19,
+    "path": [
+     "frames",
+     "rake"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 13,
+    "end_column": 16,
+    "end_line": 20,
+    "file": "aft.yaml",
+    "line": 20,
+    "path": [
+     "frames",
+     "rake",
+     "parent"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 11,
+    "end_column": 27,
+    "end_line": 21,
+    "file": "aft.yaml",
+    "line": 21,
+    "path": [
+     "frames",
+     "rake",
+     "at_m"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 12,
+    "end_column": 15,
+    "end_line": 21,
+    "file": "aft.yaml",
+    "line": 21,
+    "path": [
+     "frames",
+     "rake",
+     "at_m",
+     0
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 17,
+    "end_column": 20,
+    "end_line": 21,
+    "file": "aft.yaml",
+    "line": 21,
+    "path": [
+     "frames",
+     "rake",
+     "at_m",
+     1
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 22,
+    "end_column": 26,
+    "end_line": 21,
+    "file": "aft.yaml",
+    "line": 21,
+    "path": [
+     "frames",
+     "rake",
+     "at_m",
+     2
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 12,
+    "end_column": 42,
+    "end_line": 22,
+    "file": "aft.yaml",
+    "line": 22,
+    "path": [
+     "frames",
+     "rake",
+     "joint"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 19,
+    "end_column": 28,
+    "end_line": 22,
+    "file": "aft.yaml",
+    "line": 22,
+    "path": [
+     "frames",
+     "rake",
+     "joint",
+     "axis"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 20,
+    "end_column": 21,
+    "end_line": 22,
+    "file": "aft.yaml",
+    "line": 22,
+    "path": [
+     "frames",
+     "rake",
+     "joint",
+     "axis",
+     0
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 23,
+    "end_column": 24,
+    "end_line": 22,
+    "file": "aft.yaml",
+    "line": 22,
+    "path": [
+     "frames",
+     "rake",
+     "joint",
+     "axis",
+     1
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 26,
+    "end_column": 27,
+    "end_line": 22,
+    "file": "aft.yaml",
+    "line": 22,
+    "path": [
+     "frames",
+     "rake",
+     "joint",
+     "axis",
+     2
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 37,
+    "end_column": 41,
+    "end_line": 22,
+    "file": "aft.yaml",
+    "line": 22,
+    "path": [
+     "frames",
+     "rake",
+     "joint",
+     "servo"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 1,
+    "end_column": 6,
+    "end_line": 24,
+    "file": "aft.yaml",
+    "line": 24,
+    "path": [
+     "parts"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 3,
+    "end_column": 9,
+    "end_line": 25,
+    "file": "aft.yaml",
+    "line": 25,
+    "path": [
+     "parts",
+     "rudder"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 11,
+    "end_column": 16,
+    "end_line": 26,
+    "file": "aft.yaml",
+    "line": 26,
+    "path": [
+     "parts",
+     "rudder",
+     "kind"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 12,
+    "end_column": 16,
+    "end_line": 27,
+    "file": "aft.yaml",
+    "line": 27,
+    "path": [
+     "parts",
+     "rudder",
+     "frame"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 12,
+    "end_column": 21,
+    "end_line": 28,
+    "file": "aft.yaml",
+    "line": 28,
+    "path": [
+     "parts",
+     "rudder",
+     "upper"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 11,
+    "end_column": 24,
+    "end_line": 29,
+    "file": "aft.yaml",
+    "line": 29,
+    "path": [
+     "parts",
+     "rudder",
+     "from"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 20,
+    "end_column": 23,
+    "end_line": 29,
+    "file": "aft.yaml",
+    "line": 29,
+    "path": [
+     "parts",
+     "rudder",
+     "from",
+     "source"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 15,
+    "end_column": 34,
+    "end_line": 30,
+    "file": "aft.yaml",
+    "line": 30,
+    "path": [
+     "parts",
+     "rudder",
+     "stations"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 3,
+    "end_column": 11,
+    "end_line": 31,
+    "file": "aft.yaml",
+    "line": 31,
+    "path": [
+     "parts",
+     "elevator"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 11,
+    "end_column": 15,
+    "end_line": 32,
+    "file": "aft.yaml",
+    "line": 32,
+    "path": [
+     "parts",
+     "elevator",
+     "kind"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 12,
+    "end_column": 16,
+    "end_line": 33,
+    "file": "aft.yaml",
+    "line": 33,
+    "path": [
+     "parts",
+     "elevator",
+     "frame"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 11,
+    "end_column": 24,
+    "end_line": 34,
+    "file": "aft.yaml",
+    "line": 34,
+    "path": [
+     "parts",
+     "elevator",
+     "from"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 20,
+    "end_column": 23,
+    "end_line": 34,
+    "file": "aft.yaml",
+    "line": 34,
+    "path": [
+     "parts",
+     "elevator",
+     "from",
+     "source"
+    ],
+    "piece": "aft"
+   },
+   {
+    "column": 15,
+    "end_column": 36,
+    "end_line": 35,
+    "file": "aft.yaml",
+    "line": 35,
+    "path": [
+     "parts",
+     "elevator",
+     "stations"
+    ],
+    "piece": "aft"
+   }
+  ],
+  "t_s": 0,
+  "things": {
+   "elevator_port": {
+    "copy": "port",
+    "file": "aft.yaml",
+    "key": [
+     "parts",
+     "elevator"
+    ],
+    "keys": [
+     {
+      "key": "kind",
+      "origin": "typed",
+      "result": null,
+      "text": "foil"
+     },
+     {
+      "key": "frame",
+      "origin": "typed",
+      "result": null,
+      "text": "rake"
+     },
+     {
+      "key": "from.source",
+      "origin": "typed",
+      "result": null,
+      "text": "aft"
+     },
+     {
+      "key": "stations",
+      "origin": "typed",
+      "result": null,
+      "text": "elevator.stations.csv"
+     },
+     {
+      "key": "from.incidence_deg",
+      "origin": "default",
+      "result": 0.0,
+      "text": "0.0"
+     }
+    ],
+    "kind": "part",
+    "note": "port copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "elevator_stbd": {
+    "copy": "stbd",
+    "file": "aft.yaml",
+    "key": [
+     "parts",
+     "elevator"
+    ],
+    "keys": [
+     {
+      "key": "kind",
+      "origin": "typed",
+      "result": null,
+      "text": "foil"
+     },
+     {
+      "key": "frame",
+      "origin": "typed",
+      "result": null,
+      "text": "rake"
+     },
+     {
+      "key": "from.source",
+      "origin": "typed",
+      "result": null,
+      "text": "aft"
+     },
+     {
+      "key": "stations",
+      "origin": "typed",
+      "result": null,
+      "text": "elevator.stations.csv"
+     },
+     {
+      "key": "from.incidence_deg",
+      "origin": "default",
+      "result": 0.0,
+      "text": "0.0"
+     }
+    ],
+    "kind": "part",
+    "note": "starboard copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "frames.rake_port": {
+    "copy": "port",
+    "file": "aft.yaml",
+    "key": [
+     "frames",
+     "rake"
+    ],
+    "keys": [
+     {
+      "key": "parent",
+      "origin": "typed",
+      "result": null,
+      "text": "yaw"
+     },
+     {
+      "key": "at_m.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "at_m.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "at_m.2",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "joint.axis.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.axis.1",
+      "origin": "typed",
+      "result": 1.0,
+      "text": "1"
+     },
+     {
+      "key": "joint.axis.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.servo",
+      "origin": "typed",
+      "result": null,
+      "text": "rake"
+     },
+     {
+      "key": "joint.mirror_command",
+      "origin": "default",
+      "result": null,
+      "text": "symmetric"
+     }
+    ],
+    "kind": "frame",
+    "note": "port copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "frames.rake_stbd": {
+    "copy": "stbd",
+    "file": "aft.yaml",
+    "key": [
+     "frames",
+     "rake"
+    ],
+    "keys": [
+     {
+      "key": "parent",
+      "origin": "typed",
+      "result": null,
+      "text": "yaw"
+     },
+     {
+      "key": "at_m.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "at_m.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "at_m.2",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "joint.axis.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.axis.1",
+      "origin": "typed",
+      "result": 1.0,
+      "text": "1"
+     },
+     {
+      "key": "joint.axis.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.servo",
+      "origin": "typed",
+      "result": null,
+      "text": "rake"
+     },
+     {
+      "key": "joint.mirror_command",
+      "origin": "default",
+      "result": null,
+      "text": "symmetric"
+     }
+    ],
+    "kind": "frame",
+    "note": "starboard copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "frames.yaw_port": {
+    "copy": "port",
+    "file": "aft.yaml",
+    "key": [
+     "frames",
+     "yaw"
+    ],
+    "keys": [
+     {
+      "key": "at_m",
+      "origin": "formula",
+      "result": null,
+      "text": "rudder.first.qc"
+     },
+     {
+      "key": "joint.axis.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.axis.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.axis.2",
+      "origin": "typed",
+      "result": 1.0,
+      "text": "1"
+     },
+     {
+      "key": "joint.servo",
+      "origin": "typed",
+      "result": null,
+      "text": "yaw"
+     },
+     {
+      "key": "joint.mirror_command",
+      "origin": "typed",
+      "result": null,
+      "text": "antisymmetric"
+     },
+     {
+      "key": "parent",
+      "origin": "default",
+      "result": null,
+      "text": "body"
+     }
+    ],
+    "kind": "frame",
+    "note": "port copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "frames.yaw_stbd": {
+    "copy": "stbd",
+    "file": "aft.yaml",
+    "key": [
+     "frames",
+     "yaw"
+    ],
+    "keys": [
+     {
+      "key": "at_m",
+      "origin": "formula",
+      "result": null,
+      "text": "rudder.first.qc"
+     },
+     {
+      "key": "joint.axis.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.axis.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0"
+     },
+     {
+      "key": "joint.axis.2",
+      "origin": "typed",
+      "result": 1.0,
+      "text": "1"
+     },
+     {
+      "key": "joint.servo",
+      "origin": "typed",
+      "result": null,
+      "text": "yaw"
+     },
+     {
+      "key": "joint.mirror_command",
+      "origin": "typed",
+      "result": null,
+      "text": "antisymmetric"
+     },
+     {
+      "key": "parent",
+      "origin": "default",
+      "result": null,
+      "text": "body"
+     }
+    ],
+    "kind": "frame",
+    "note": "starboard copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "front_flap_port": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "servos",
+     "front_flap_port"
+    ],
+    "keys": [
+     {
+      "key": "time_constant_s",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "limits_deg.0",
+      "origin": "typed",
+      "result": -20.0,
+      "text": "-20"
+     },
+     {
+      "key": "limits_deg.1",
+      "origin": "typed",
+      "result": 20.0,
+      "text": "20"
+     }
+    ],
+    "kind": "servo",
+    "note": null,
+    "piece": null
+   },
+   "front_flap_stbd": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "servos",
+     "front_flap_stbd"
+    ],
+    "keys": [
+     {
+      "key": "time_constant_s",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "limits_deg.0",
+      "origin": "typed",
+      "result": -20.0,
+      "text": "-20"
+     },
+     {
+      "key": "limits_deg.1",
+      "origin": "typed",
+      "result": 20.0,
+      "text": "20"
+     }
+    ],
+    "kind": "servo",
+    "note": null,
+    "piece": null
+   },
+   "front_foil": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "parts",
+     "front_foil"
+    ],
+    "keys": [
+     {
+      "key": "kind",
+      "origin": "typed",
+      "result": null,
+      "text": "foil"
+     },
+     {
+      "key": "symmetric",
+      "origin": "typed",
+      "result": null,
+      "text": "true"
+     },
+     {
+      "key": "stations",
+      "origin": "typed",
+      "result": null,
+      "text": "front_foil.stations.csv"
+     },
+     {
+      "key": "flaps.front_flap_port.servo",
+      "origin": "typed",
+      "result": null,
+      "text": "front_flap_port"
+     },
+     {
+      "key": "flaps.front_flap_port.hinge_x_over_c",
+      "origin": "typed",
+      "result": 0.75,
+      "text": "0.75"
+     },
+     {
+      "key": "flaps.front_flap_port.eta.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "flaps.front_flap_port.eta.1",
+      "origin": "typed",
+      "result": 0.5,
+      "text": "0.5"
+     },
+     {
+      "key": "flaps.front_flap_stbd.servo",
+      "origin": "typed",
+      "result": null,
+      "text": "front_flap_stbd"
+     },
+     {
+      "key": "flaps.front_flap_stbd.hinge_x_over_c",
+      "origin": "typed",
+      "result": 0.75,
+      "text": "0.75"
+     },
+     {
+      "key": "flaps.front_flap_stbd.eta.0",
+      "origin": "typed",
+      "result": 0.5,
+      "text": "0.5"
+     },
+     {
+      "key": "flaps.front_flap_stbd.eta.1",
+      "origin": "typed",
+      "result": 1.0,
+      "text": "1.0"
+     },
+     {
+      "key": "frame",
+      "origin": "default",
+      "result": null,
+      "text": "body"
+     }
+    ],
+    "kind": "part",
+    "note": null,
+    "piece": null
+   },
+   "front_strut_port": {
+    "copy": "port",
+    "file": "front_strut.yaml",
+    "key": [
+     "parts",
+     "front_strut"
+    ],
+    "keys": [
+     {
+      "key": "kind",
+      "origin": "typed",
+      "result": null,
+      "text": "strut"
+     },
+     {
+      "key": "stations",
+      "origin": "typed",
+      "result": null,
+      "text": "front_strut.stations.csv"
+     },
+     {
+      "key": "frame",
+      "origin": "default",
+      "result": null,
+      "text": "body"
+     }
+    ],
+    "kind": "part",
+    "note": "port copy of the piece 'front_strut' (front_strut.yaml)",
+    "piece": "front_strut"
+   },
+   "front_strut_stbd": {
+    "copy": "stbd",
+    "file": "front_strut.yaml",
+    "key": [
+     "parts",
+     "front_strut"
+    ],
+    "keys": [
+     {
+      "key": "kind",
+      "origin": "typed",
+      "result": null,
+      "text": "strut"
+     },
+     {
+      "key": "stations",
+      "origin": "typed",
+      "result": null,
+      "text": "front_strut.stations.csv"
+     },
+     {
+      "key": "frame",
+      "origin": "default",
+      "result": null,
+      "text": "body"
+     }
+    ],
+    "kind": "part",
+    "note": "starboard copy of the piece 'front_strut' (front_strut.yaml)",
+    "piece": "front_strut"
+   },
+   "rake_port": {
+    "copy": "port",
+    "file": "aft.yaml",
+    "key": [
+     "servos",
+     "rake"
+    ],
+    "keys": [
+     {
+      "key": "time_constant_s",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "limits_deg.0",
+      "origin": "typed",
+      "result": -4.0,
+      "text": "-4"
+     },
+     {
+      "key": "limits_deg.1",
+      "origin": "typed",
+      "result": 6.0,
+      "text": "6"
+     }
+    ],
+    "kind": "servo",
+    "note": "port copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "rake_stbd": {
+    "copy": "stbd",
+    "file": "aft.yaml",
+    "key": [
+     "servos",
+     "rake"
+    ],
+    "keys": [
+     {
+      "key": "time_constant_s",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "limits_deg.0",
+      "origin": "typed",
+      "result": -4.0,
+      "text": "-4"
+     },
+     {
+      "key": "limits_deg.1",
+      "origin": "typed",
+      "result": 6.0,
+      "text": "6"
+     }
+    ],
+    "kind": "servo",
+    "note": "starboard copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "references.planform": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "references",
+     "planform"
+    ],
+    "keys": [
+     {
+      "key": "file",
+      "origin": "typed",
+      "result": null,
+      "text": "planform.stl"
+     },
+     {
+      "key": "unit",
+      "origin": "typed",
+      "result": null,
+      "text": "mm"
+     },
+     {
+      "key": "axes",
+      "origin": "typed",
+      "result": null,
+      "text": "planform_cad"
+     },
+     {
+      "key": "match.front_foil.0",
+      "origin": "typed",
+      "result": null,
+      "text": "front_foil_planform"
+     },
+     {
+      "key": "measure",
+      "origin": "default",
+      "result": null,
+      "text": "true"
+     }
+    ],
+    "kind": "reference",
+    "note": null,
+    "piece": null
+   },
+   "rudder_port": {
+    "copy": "port",
+    "file": "aft.yaml",
+    "key": [
+     "parts",
+     "rudder"
+    ],
+    "keys": [
+     {
+      "key": "kind",
+      "origin": "typed",
+      "result": null,
+      "text": "strut"
+     },
+     {
+      "key": "frame",
+      "origin": "typed",
+      "result": null,
+      "text": "rake"
+     },
+     {
+      "key": "upper",
+      "origin": "typed",
+      "result": null,
+      "text": "starboard"
+     },
+     {
+      "key": "from.source",
+      "origin": "typed",
+      "result": null,
+      "text": "aft"
+     },
+     {
+      "key": "stations",
+      "origin": "typed",
+      "result": null,
+      "text": "rudder.stations.csv"
+     },
+     {
+      "key": "from.incidence_deg",
+      "origin": "default",
+      "result": 0.0,
+      "text": "0.0"
+     }
+    ],
+    "kind": "part",
+    "note": "port copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "rudder_stbd": {
+    "copy": "stbd",
+    "file": "aft.yaml",
+    "key": [
+     "parts",
+     "rudder"
+    ],
+    "keys": [
+     {
+      "key": "kind",
+      "origin": "typed",
+      "result": null,
+      "text": "strut"
+     },
+     {
+      "key": "frame",
+      "origin": "typed",
+      "result": null,
+      "text": "rake"
+     },
+     {
+      "key": "upper",
+      "origin": "typed",
+      "result": null,
+      "text": "starboard"
+     },
+     {
+      "key": "from.source",
+      "origin": "typed",
+      "result": null,
+      "text": "aft"
+     },
+     {
+      "key": "stations",
+      "origin": "typed",
+      "result": null,
+      "text": "rudder.stations.csv"
+     },
+     {
+      "key": "from.incidence_deg",
+      "origin": "default",
+      "result": 0.0,
+      "text": "0.0"
+     }
+    ],
+    "kind": "part",
+    "note": "starboard copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "yaw_port": {
+    "copy": "port",
+    "file": "aft.yaml",
+    "key": [
+     "servos",
+     "yaw"
+    ],
+    "keys": [
+     {
+      "key": "time_constant_s",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "limits_deg.0",
+      "origin": "typed",
+      "result": -20.0,
+      "text": "-20"
+     },
+     {
+      "key": "limits_deg.1",
+      "origin": "typed",
+      "result": 20.0,
+      "text": "20"
+     }
+    ],
+    "kind": "servo",
+    "note": "port copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   },
+   "yaw_stbd": {
+    "copy": "stbd",
+    "file": "aft.yaml",
+    "key": [
+     "servos",
+     "yaw"
+    ],
+    "keys": [
+     {
+      "key": "time_constant_s",
+      "origin": "typed",
+      "result": 0.05,
+      "text": "0.05"
+     },
+     {
+      "key": "limits_deg.0",
+      "origin": "typed",
+      "result": -20.0,
+      "text": "-20"
+     },
+     {
+      "key": "limits_deg.1",
+      "origin": "typed",
+      "result": 20.0,
+      "text": "20"
+     }
+    ],
+    "kind": "servo",
+    "note": "starboard copy of the piece 'aft' (aft.yaml)",
+    "piece": "aft"
+   }
+  },
+  "tree": [
+   {
+    "children": [
+     {
+      "children": [],
+      "count": null,
+      "id": "sources/aft/aft",
+      "label": "aft (piece aft)",
+      "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
+      "state": "good",
+      "thing": null
+     }
+    ],
+    "count": 1,
+    "id": "sources",
+    "label": "Sources",
+    "note": null,
+    "state": "good",
+    "thing": null
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "count": 1,
+      "id": "references/planform",
+      "label": "planform",
+      "note": "planform.stl",
+      "state": "good",
+      "thing": "references.planform"
+     }
+    ],
+    "count": 1,
+    "id": "references",
+    "label": "References",
+    "note": null,
+    "state": "good",
+    "thing": null
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "count": null,
+      "id": "values/beam_m",
+      "label": "beam_m",
+      "note": "0.94",
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [],
+      "count": null,
+      "id": "values/y_foil_m",
+      "label": "y_foil_m",
+      "note": "beam_m / 2 - 0.098",
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [],
+      "count": null,
+      "id": "values/y_rudder_m",
+      "label": "y_rudder_m",
+      "note": "beam_m / 2 - 0.088459",
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [],
+      "count": null,
+      "id": "values/x_foil_m",
+      "label": "x_foil_m",
+      "note": "0.02",
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [],
+      "count": null,
+      "id": "values/z_foil_m",
+      "label": "z_foil_m",
+      "note": "0.4",
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [],
+      "count": null,
+      "id": "values/x_rudder_m",
+      "label": "x_rudder_m",
+      "note": "-0.765",
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [],
+      "count": null,
+      "id": "values/z_rudder_m",
+      "label": "z_rudder_m",
+      "note": "0.069",
+      "state": "good",
+      "thing": null
+     }
+    ],
+    "count": 7,
+    "id": "values",
+    "label": "Values",
+    "note": null,
+    "state": "good",
+    "thing": null
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "count": null,
+      "id": "parts/front_foil",
+      "label": "front_foil",
+      "note": null,
+      "state": "good",
+      "thing": "front_foil"
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "id": "parts/front_strut/front_strut_stbd",
+        "label": "front_strut_stbd",
+        "note": null,
+        "state": "good",
+        "thing": "front_strut_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "id": "parts/front_strut/front_strut_port",
+        "label": "front_strut_port",
+        "note": null,
+        "state": "good",
+        "thing": "front_strut_port"
+       }
+      ],
+      "count": 2,
+      "id": "parts/front_strut",
+      "label": "front_strut",
+      "note": "piece front_strut.yaml",
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "id": "parts/aft/rudder_stbd",
+        "label": "rudder_stbd",
+        "note": null,
+        "state": "good",
+        "thing": "rudder_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "id": "parts/aft/elevator_stbd",
+        "label": "elevator_stbd",
+        "note": null,
+        "state": "good",
+        "thing": "elevator_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "id": "parts/aft/rudder_port",
+        "label": "rudder_port",
+        "note": null,
+        "state": "good",
+        "thing": "rudder_port"
+       },
+       {
+        "children": [],
+        "count": null,
+        "id": "parts/aft/elevator_port",
+        "label": "elevator_port",
+        "note": null,
+        "state": "good",
+        "thing": "elevator_port"
+       }
+      ],
+      "count": 4,
+      "id": "parts/aft",
+      "label": "aft",
+      "note": "piece aft.yaml",
+      "state": "good",
+      "thing": null
+     }
+    ],
+    "count": 7,
+    "id": "parts",
+    "label": "Parts",
+    "note": null,
+    "state": "good",
+    "thing": null
+   },
+   {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [],
+            "count": null,
+            "id": "frames/rake_stbd/rudder_stbd",
+            "label": "rudder_stbd",
+            "note": null,
+            "state": "good",
+            "thing": "rudder_stbd"
+           },
+           {
+            "children": [],
+            "count": null,
+            "id": "frames/rake_stbd/elevator_stbd",
+            "label": "elevator_stbd",
+            "note": null,
+            "state": "good",
+            "thing": "elevator_stbd"
+           }
+          ],
+          "count": null,
+          "id": "frames/rake_stbd",
+          "label": "rake_stbd",
+          "note": "revolute",
+          "state": "good",
+          "thing": "frames.rake_stbd"
+         }
+        ],
+        "count": null,
+        "id": "frames/yaw_stbd",
+        "label": "yaw_stbd",
+        "note": "revolute",
+        "state": "good",
+        "thing": "frames.yaw_stbd"
+       },
+       {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [],
+            "count": null,
+            "id": "frames/rake_port/rudder_port",
+            "label": "rudder_port",
+            "note": null,
+            "state": "good",
+            "thing": "rudder_port"
+           },
+           {
+            "children": [],
+            "count": null,
+            "id": "frames/rake_port/elevator_port",
+            "label": "elevator_port",
+            "note": null,
+            "state": "good",
+            "thing": "elevator_port"
+           }
+          ],
+          "count": null,
+          "id": "frames/rake_port",
+          "label": "rake_port",
+          "note": "revolute",
+          "state": "good",
+          "thing": "frames.rake_port"
+         }
+        ],
+        "count": null,
+        "id": "frames/yaw_port",
+        "label": "yaw_port",
+        "note": "revolute",
+        "state": "good",
+        "thing": "frames.yaw_port"
+       },
+       {
+        "children": [],
+        "count": null,
+        "id": "frames/body/front_foil",
+        "label": "front_foil",
+        "note": null,
+        "state": "good",
+        "thing": "front_foil"
+       },
+       {
+        "children": [],
+        "count": null,
+        "id": "frames/body/front_strut_stbd",
+        "label": "front_strut_stbd",
+        "note": null,
+        "state": "good",
+        "thing": "front_strut_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "id": "frames/body/front_strut_port",
+        "label": "front_strut_port",
+        "note": null,
+        "state": "good",
+        "thing": "front_strut_port"
+       }
+      ],
+      "count": null,
+      "id": "frames/body",
+      "label": "body",
+      "note": null,
+      "state": "good",
+      "thing": null
+     }
+    ],
+    "count": 5,
+    "id": "frames",
+    "label": "Frames",
+    "note": null,
+    "state": "good",
+    "thing": null
+   },
+   {
+    "children": [],
+    "count": null,
+    "id": "mesh",
+    "label": "Mesh",
+    "note": "the plan of the `mesh` key",
+    "state": "good",
+    "thing": null
+   },
+   {
+    "children": [],
+    "count": 60,
+    "id": "checks",
+    "label": "Checks",
+    "note": "60 good, 0 failed, 0 waiting",
+    "state": "good",
+    "thing": null
+   }
+  ],
+  "type": "craft",
+  "vessel": {
+   "id": "65632fcb2595aadb",
+   "name": "cat"
+  }
+ },
+ {
+  "fraction": null,
+  "id": 3,
+  "message": null,
+  "name": "measure elevator_stbd and elevator_port against their source",
+  "state": "done",
+  "t_s": 0,
+  "type": "job"
  }
 ]

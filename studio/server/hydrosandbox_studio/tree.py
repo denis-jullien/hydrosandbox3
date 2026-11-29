@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import copy
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import hydrosandbox as hs
@@ -23,22 +24,42 @@ DISPLAY_NOTE = "display plan: the file has no `mesh` key"
 """The note of the step Mesh for a craft with no `mesh` key (Review Focus 5)."""
 PLAN_NOTE = "the plan of the `mesh` key"
 NO_CRAFT_NOTE = "the craft does not build"
+NEEDS_NOTE = "the craft waits for the cut of its STEP solids"
 
 
 def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateReport | None,
-         failure: hs.HsError | None = None, names: Names | None = None) -> list[dict[str, Any]]:
+         failure: hs.HsError | None = None, names: Names | None = None,
+         needs: hs.NeedsKept | None = None) -> list[dict[str, Any]]:
     """The seven steps of the tree (`STEPS`). A step with an error has the state `error`.
     `names` (None: those of `craft`) give the parts and the frames; a node has the same id and
-    the same form of note with a craft and without one (the page keeps its open nodes)."""
+    the same form of note with a craft and without one (the page keeps its open nodes).
+    `needs`: the craft (None) waits for a kept cut; Checks waits for its job."""
     names = names_of(craft) if names is None else names
     nodes = [_sources(text), _references(text, craft, names), _values(text),
-             _parts(text, names), _frames(craft, names), _mesh(craft, failure),
-             _checks(craft, report)]
+             _parts(text, names), _frames(craft, names), _mesh(craft, failure, needs),
+             _checks(craft, report, needs)]
     marked = _error_steps(text, craft, failure)
     for each in nodes:
         if each["label"] in marked:
             each["state"] = "error"
     return nodes
+
+
+def with_references(nodes: list[dict[str, Any]],
+                    read: Mapping[str, tuple[str, int | None]]) -> list[dict[str, Any]]:
+    """A copy of the tree `nodes` in which each reference of `read` (by name: its state and its
+    count of groups) has that state and count. References is `error` when a reference has an
+    error, else `waiting` when one waits, else `missing` when one is missing, else `good`."""
+    out = copy.deepcopy(nodes)
+    references = next(each for each in out if each["label"] == "References")
+    for child in references["children"]:
+        if child["label"] in read:
+            child["state"], child["count"] = read[child["label"]]
+    states = {child["state"] for child in references["children"]}
+    if states and references["state"] != "missing":
+        references["state"] = next((state for state in ("error", "waiting", "missing")
+                                    if state in states), "good")
+    return out
 
 
 def node(id: str, label: str, state: str = "good", count: int | None = None,
@@ -158,17 +179,25 @@ def _frames(craft: hs.craft.Craft | None, names: Names | None) -> dict[str, Any]
     return node("frames", "Frames", count=len(frames.frames()), children=[frame_node(hs.BODY.name)])
 
 
-def _mesh(craft: hs.craft.Craft | None, failure: hs.HsError | None) -> dict[str, Any]:
+def _mesh(craft: hs.craft.Craft | None, failure: hs.HsError | None,
+          needs: hs.NeedsKept | None) -> dict[str, Any]:
     if craft is None:
-        return node("mesh", "Mesh", "missing", note=NO_CRAFT_NOTE)
+        return node("mesh", "Mesh", "missing", note=NO_CRAFT_NOTE if needs is None
+                    else NEEDS_NOTE)
     if failure is not None:
         return node("mesh", "Mesh", "error", note=failure.message)
     return node("mesh", "Mesh", note=DISPLAY_NOTE if craft.plan is None else PLAN_NOTE)
 
 
-def _checks(craft: hs.craft.Craft | None, report: hs.GateReport | None) -> dict[str, Any]:
-    """`missing` when the mesh did not run, also when measures wait."""
-    rows = checks(craft, report)
+def _checks(craft: hs.craft.Craft | None, report: hs.GateReport | None,
+            needs: hs.NeedsKept | None) -> dict[str, Any]:
+    """`missing` when the mesh did not run, also when measures wait; `waiting` when the craft
+    waits for a kept cut (`needs`)."""
+    rows = checks(craft, report, needs)
+    if needs is not None:
+        row = rows[0]
+        return node("checks", "Checks", "waiting", len(rows), "0 good, 0 failed, 1 waiting",
+                    children=[node("checks/0", row["name"], "waiting", note=row["message"])])
     if report is None:
         return node("checks", "Checks", "missing", note="no mesh: the gates did not run")
     states = [row["state"] for row in rows]

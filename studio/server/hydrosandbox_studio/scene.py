@@ -1,18 +1,19 @@
-"""The `scene` message and the `part` messages: the records of the picture and the arrays of
-each part, as little-endian float32 and uint32 frames. Each number comes from the core
-(`hs.export.scene`)."""
+"""The `scene`, `part` and `reference` messages: the records of the picture and the arrays of
+each part and of each reference, as little-endian float32 and uint32 frames. Each number comes
+from the core (`hs.export.scene`, `hs.craft.reference`)."""
 
 from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
-from hydrosandbox_studio.values import number, vector
+from hydrosandbox_studio.values import number, relative, vector
 
 
 def scene_message(generation: int, scene: hs.export.Scene,
@@ -72,6 +73,42 @@ def part_message(part: hs.export.PartScene) -> tuple[dict[str, Any], list[bytes]
         digest.update(frame)
     return ({"type": "part", "name": part.name, "hash": digest.hexdigest()[:16],
              "arrays": listed(arrays)}, frames)
+
+
+def reference_message(spec: hs.reference.ReferenceSpec, reference: hs.reference.Reference,
+                      folder: Path) -> tuple[dict[str, Any], list[bytes]]:
+    """The `reference` message of a reference that was read, and its frames: `points` f4
+    (n, 3) in body axes and metres, `triangles` u4 (m, 3). `file` is the path of the file from
+    `folder` (the folder of the top file). `hash` is the key of the read (`Reference.key`): it
+    changes when the file or an input of the read changes. The triangles of the group `k` are
+    `first` to `first + count - 1`."""
+    arrays: dict[str, NDArray[Any]] = {"points": _f4(reference.points),
+                                       "triangles": _u4(reference.triangles)}
+    groups = [{"name": g.name, "layer": list(g.layer),
+               "colour": None if g.colour is None else list(g.colour), "visible": g.visible,
+               "first": g.first, "count": g.count} for g in reference.groups]
+    return ({"type": "reference", "name": spec.name, "file": relative(spec.file, folder),
+             "hash": reference.key, "deflection_m": number(reference.deflection_m),
+             "notes": list(reference.notes), "groups": groups, "arrays": listed(arrays)},
+            frames_of(arrays))
+
+
+def reference_error(spec: hs.reference.ReferenceSpec, error: Mapping[str, Any],
+                    folder: Path) -> dict[str, Any]:
+    """The `reference` message of a reference that could not be read. `error` is the error
+    document of the job (`HsError.document()`): `hs.craft.reference` puts the place in the top
+    file in its data (`file`, `line`, `column`); the message comes without that place at its
+    start. An error with no place (the worker ended) has `file`, `line` and `column` null."""
+    data = error.get("data")
+    data = data if isinstance(data, Mapping) else {}
+    message = str(error.get("message"))
+    file = data.get("file")
+    if isinstance(file, str):
+        message = message.removeprefix(f"{file}:{data.get('line')}: ")
+    return {"type": "reference", "name": spec.name, "file": relative(spec.file, folder),
+            "error": {"kind": error.get("kind"), "message": message,
+                      "file": relative(file, folder) if isinstance(file, str) else None,
+                      "line": data.get("line"), "column": data.get("column")}}
 
 
 def listed(arrays: Mapping[str, NDArray[Any]]) -> list[dict[str, Any]]:

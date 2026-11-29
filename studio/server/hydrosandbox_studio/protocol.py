@@ -29,3 +29,18 @@ def refusal(text: str | None) -> str | None:
         return (f"the page uses protocol {document.get('protocol')!r} and the server uses "
                 f"protocol {PROTOCOL}: build the page again (pixi run -e studio build-page)")
     return None
+
+
+def stop_of(text: str | None) -> int | None:
+    """The job of a message `{type: "stop", job}` of the page; None for another message (the
+    other messages of the page come in a later step: until then the server drops them)."""
+    if text is None:
+        return None
+    try:
+        document: Any = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(document, dict) or document.get("type") != "stop":
+        return None
+    job = document.get("job")
+    return job if isinstance(job, int) and not isinstance(job, bool) else None

@@ -5,15 +5,19 @@ Run in the environment `studio`:
     pixi run -e studio python scripts/record_studio_session.py
 
 It opens the session of `tests/craft/data/guide/cat.yaml` through the websocket of the server
-(the test client of Starlette; no network), with an empty store in a temporary folder: the
-measures of the parts from a `.foil` source wait. It writes to `studio/web/src/lib/testing/cat/`:
+(the test client of Starlette; no network), with an empty store in a temporary folder, until
+each job of the session ended: the worker process reads the reference `planform` and measures
+the parts from a `.foil` source for real, and the last `craft` message has their checks. The
+job ids count from 1 in the order of the file. It writes to `studio/web/src/lib/testing/cat/`:
 
 - `session.json`: the list of the messages, in the order of the session, with `t_s` 0 and
   `folder` the folder of the top file from the root of the repository.
 - `frame-<k>.bin`: the binary frame `k` of the session (from 000), in the order of the frames.
   The frames of a message come after it, one for each item of its `arrays`.
 
-Two runs give the same bytes. `studio/server/tests/test_session.py` checks that the files are
+Two runs give the same bytes. The server package is imported in `record`, not at the top: the
+worker process of the jobs imports this file again (the `spawn` method), and it must not import
+the core before its memory limit. `studio/server/tests/test_session.py` checks that the files are
 current: run the script again after a change of the messages.
 """
 
@@ -23,12 +27,6 @@ import json
 import sys
 import tempfile
 from pathlib import Path
-
-# The server package and Starlette are in the environment `studio` only.
-from hydrosandbox_studio.app import app  # pyright: ignore[reportMissingImports]
-from hydrosandbox_studio.protocol import PROTOCOL  # pyright: ignore[reportMissingImports]
-from hydrosandbox_studio.testing import received  # pyright: ignore[reportMissingImports]
-from starlette.testclient import TestClient  # pyright: ignore[reportMissingImports]
 
 ROOT = Path(__file__).resolve().parents[1]
 CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
@@ -40,9 +38,15 @@ def record(out: Path, kept: Path) -> list[Path]:
     """Write the record of the session of the guide catamaran to `out` (made if needed; the
     old record files in it are removed), with the store of the folder `kept`. Return the
     files, in the order of the session."""
+    # The server package and Starlette are in the environment `studio` only.
+    from hydrosandbox_studio.app import app  # pyright: ignore[reportMissingImports]
+    from hydrosandbox_studio.protocol import PROTOCOL  # pyright: ignore[reportMissingImports]
+    from hydrosandbox_studio.testing import settled  # pyright: ignore[reportMissingImports]
+    from starlette.testclient import TestClient  # pyright: ignore[reportMissingImports]
+
     with TestClient(app(CAT, kept=kept)) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": PROTOCOL})
-        messages = received(ws)
+        messages = settled(ws)
     out.mkdir(parents=True, exist_ok=True)
     for old in [*out.glob("frame-*.bin"), out / SESSION_FILE]:
         old.unlink(missing_ok=True)

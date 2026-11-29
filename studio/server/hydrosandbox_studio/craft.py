@@ -20,6 +20,9 @@ from hydrosandbox_studio.values import descriptions, named, number, relative, va
 
 WAITING_GATE = "source_position"
 """The gate that a measure that waits completes (`Craft.waiting`)."""
+NEEDS_MESSAGE = ("the parts cut from a STEP solid wait for the job 'build the CAD parts': the "
+                 "store has no cut of them yet")
+"""The message of the check of a craft that waits for a kept cut (`hs.NeedsKept`)."""
 
 
 @dataclass(frozen=True)
@@ -138,9 +141,14 @@ def places(text: hs.craft.Text) -> list[dict[str, Any]]:
             for path, span in description.spans.items()]
 
 
-def checks(craft: hs.craft.Craft | None, report: hs.GateReport | None) -> list[dict[str, Any]]:
+def checks(craft: hs.craft.Craft | None, report: hs.GateReport | None,
+           needs: hs.NeedsKept | None = None) -> list[dict[str, Any]]:
     """The rows of the checks: each result of the gates of the mesh report, then one row that
-    waits for each measure that waits (`Craft.waiting`)."""
+    waits for each measure that waits (`Craft.waiting`). A craft that waits for a kept result
+    to exist (`needs`, with no craft) has one row that waits for that step."""
+    if needs is not None:
+        return [{"name": str(needs.data.get("kind")), "state": "waiting", "value": None,
+                 "limit": None, "thing": None, "message": NEEDS_MESSAGE}]
     rows = [] if report is None else [
         {"name": result.name, "state": "good" if result.passed else "error",
          "value": number(result.value), "limit": result.limit, "thing": result.part,

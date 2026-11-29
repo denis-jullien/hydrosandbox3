@@ -1,19 +1,25 @@
 """The app of the studio server: the page, the websocket and the module `python -m`."""
 
+import json
+import os
 import re
 import select
+import shutil
+import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx2
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
-from hydrosandbox_studio.protocol import PROTOCOL
+from hydrosandbox_studio.protocol import PROTOCOL, stop_of
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
+from websockets.sync.client import connect
 
 import hydrosandbox as hs
 
@@ -152,3 +158,57 @@ def test_a_file_that_is_not_utf8_is_refused_with_its_name(tmp_path, monkeypatch)
     refused = _refusal_of_the_files(monkeypatch, [CAT, bad], tmp_path)
     assert refused["type"] == "refused"
     assert refused["message"] == f"the file {bad} is not UTF-8 text"
+
+
+def _children(pid):
+    """The process ids of the children of `pid` (Linux)."""
+    return [int(each) for each in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+
+
+def test_ctrl_c_of_the_server_during_a_job_ends_the_worker_process(tmp_path):
+    folder = tmp_path / "guide"  # a copy: the store of the session is in its build/ folder
+    shutil.copytree(CAT.parent, folder, ignore=shutil.ignore_patterns("build"))
+    aft = folder / "aft.yaml"
+    aft.write_text(aft.read_text().replace("../../../../vessels", str(ROOT / "vessels")))
+    child = subprocess.Popen([sys.executable, "-m", "hydrosandbox_studio", str(folder / "cat.yaml"),
+                              "--no-open"], stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout is not None
+        ready, _, _ = select.select([child.stdout], [], [], 10.0)
+        assert ready, "no output in 10 s"
+        found = ADDRESS.match(child.stdout.readline().rstrip("\n"))
+        assert found, "the first line is not the address"
+        with connect(f"ws://127.0.0.1:{found[1]}/ws", open_timeout=10.0) as ws:
+            ws.send(json.dumps({"type": "open", "protocol": PROTOCOL}))
+            while True:
+                message = ws.recv(timeout=30.0)
+                if isinstance(message, str) and json.loads(message).get("state") == "running":
+                    break
+            children = _children(child.pid)
+            assert children, "no worker process"
+            child.send_signal(signal.SIGINT)
+            assert child.wait(timeout=20.0) == 0
+    finally:
+        child.kill()
+        child.wait(timeout=10.0)
+    assert all(_gone(pid, 10.0) for pid in children), "a child of the server is alive"
+    assert (folder / "build" / ".gitignore").is_file()  # kept_folder made build/ in the copy
+
+
+def _gone(pid, limit_s):
+    """True when the process `pid` does not exist (it was reaped) within `limit_s`."""
+    end = time.monotonic() + limit_s
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_a_stop_message_names_its_job_and_other_messages_are_dropped():
+    assert stop_of('{"type": "stop", "job": 3}') == 3
+    for text in (None, "not json", '{"type": "stop", "job": "3"}', '{"type": "stop", "job": true}',
+                 '{"type": "buffer", "job": 3}', "[1]"):
+        assert stop_of(text) is None

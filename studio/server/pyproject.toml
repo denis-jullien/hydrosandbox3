@@ -16,3 +16,4 @@ packages = ["hydrosandbox_studio"]
 include = ["hydrosandbox_studio", "tests"]
 typeCheckingMode = "standard"
 pythonVersion = "3.14"
+pythonPlatform = "Linux"   # the workspace has the platform linux-64 only (pixi.toml)
