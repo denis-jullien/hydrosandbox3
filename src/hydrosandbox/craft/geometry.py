@@ -25,7 +25,6 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
 
 import numpy as np
 from numpy.typing import NDArray
@@ -45,14 +44,10 @@ from hydrosandbox.craft.text import (
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.parts import Foil, Section, Strut
 from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry, LooksLikeDegrees
-from hydrosandbox.mesh.stations import station_frames
+from hydrosandbox.mesh.stations import CHORD_POINTS, station_frames, station_points
 
 __all__ = ["Rows", "cell_airfoil", "point", "section_error", "sections_of_table",
-           "station_points", "symmetric", "upper_side"]
-
-_X = np.array([1.0, 0.0, 0.0])
-_X.setflags(write=False)
-_FRACTION = MappingProxyType({"le": 0.0, "qc": 0.25, "te": 1.0})
+           "symmetric", "upper_side"]
 
 
 # Stations
@@ -177,17 +172,6 @@ class Rows:
     count: int
 
 
-def station_points(part: Foil | Strut, fraction: float) -> NDArray[np.float64]:
-    """The point at `fraction` of the chord on the chord line of each station (n, 3): the
-    station curve of the core at `y = 0`, `E + ch x [cos(tw) (-X) - sin(tw) (sigma u0 -
-    kappa X)]` (`hydrosandbox.mesh.stations`). With no bend this is `E + ch x c`."""
-    frames = station_frames(part)
-    twist = frames.twist_rad[:, None]
-    normal = frames.sigma[:, None] * frames.u0 - frames.kappa[:, None] * _X
-    chord = np.cos(twist) * -_X - np.sin(twist) * normal
-    return frames.edge + fraction * frames.chord_m[:, None] * chord
-
-
 def point(parts: Mapping[str, Foil | Strut | Rows], name: str) -> NDArray[np.float64]:
     """A point of a lifting part, in body axes at zero joint angles: the 3 coordinates, or one
     coordinate (a 0-d array) when the name ends with `.x`, `.y` or `.z`.
@@ -198,8 +182,8 @@ def point(parts: Mapping[str, Foil | Strut | Rows], name: str) -> NDArray[np.flo
     flap, `hydrosandbox.mesh.plan.station_eta`); between two rows the point is on the straight
     line that joins the two points of the rows (the ruled surface of the core). `le` is the
     leading edge, `te` the trailing edge and `qc` the point at a quarter of the chord, on the
-    chord line of the built part (`station_points`), so they are on the loft. Raise
-    `FormulaError` for a wrong name or a part that is not in `parts`.
+    chord line of the built part (`hydrosandbox.mesh.stations.station_points`), so they are on
+    the loft. Raise `FormulaError` for a wrong name or a part that is not in `parts`.
     """
     part_name, place, eta, edge, axis = parse_point(name)
     if part_name not in parts:
@@ -208,7 +192,7 @@ def point(parts: Mapping[str, Foil | Strut | Rows], name: str) -> NDArray[np.flo
         raise FormulaError(name, f"'{name}': no foil or strut has the name '{part_name}'.{hint}")
     given = parts[part_name]
     rows = given if isinstance(given, Rows) else Rows(given, 0, len(given.sections))
-    stations = station_points(rows.part, _FRACTION[edge])[rows.first:rows.first + rows.count]
+    stations = station_points(rows.part, CHORD_POINTS[edge])[rows.first:rows.first + rows.count]
     if place == "first":
         found = stations[0]
     elif place == "last":

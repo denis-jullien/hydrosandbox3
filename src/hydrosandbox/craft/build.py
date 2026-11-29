@@ -77,7 +77,6 @@ from hydrosandbox.cad import Binding
 from hydrosandbox.craft import output
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
 from hydrosandbox.craft.formula import FormulaError, Values
-from hydrosandbox.craft.geometry import station_points
 from hydrosandbox.craft.keys import default_of
 from hydrosandbox.craft.place import Copy, Move, PlacedCraft, reflected_axis
 from hydrosandbox.craft.result import Made, Text, made_by, read_placed
@@ -106,6 +105,7 @@ from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry
 from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
+from hydrosandbox.mesh.stations import station_points
 from hydrosandbox.project.document import identity, to_document
 from hydrosandbox.project.typegen import retyped
 from hydrosandbox.reference import ReferenceSpec

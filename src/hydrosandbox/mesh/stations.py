@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from types import MappingProxyType
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -250,6 +251,22 @@ def surface_loops(
         y = np.array([airfoil.surface(x[k], side) for k, airfoil in enumerate(airfoils)])
         surfaces.append(_blend(_curves(frames, x, y), segment, t))
     return surfaces[0], surfaces[1]
+
+
+CHORD_POINTS = MappingProxyType({"le": 0.0, "qc": 0.25, "te": 1.0})
+"""The named points of a station, as a fraction of the chord on its chord line
+(`station_points`): the leading edge, the quarter chord and the trailing edge."""
+
+
+def station_points(part: LiftingPart, fraction: float) -> NDArray[np.float64]:
+    """The point at `fraction` of the chord on the chord line of each station (n, 3): the
+    station curve at `y = 0`, `E + ch x [cos(tw) (-X) - sin(tw) (sigma u0 - kappa X)]`. With no
+    bend this is `E + ch x c`. Body axes at zero joint angles; the points are on the loft."""
+    frames = station_frames(part)
+    twist = frames.twist_rad[:, None]
+    normal = frames.sigma[:, None] * frames.u0 - frames.kappa[:, None] * _X
+    chord = np.cos(twist) * -_X - np.sin(twist) * normal
+    return frames.edge + fraction * frames.chord_m[:, None] * chord
 
 
 def _fractions(part: LiftingPart, label: str, values: ArrayLike, site: str) -> NDArray[np.float64]:
