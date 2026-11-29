@@ -51,11 +51,13 @@ def attributes(name="", layer_index=0, *, visible=True, colour=None):
     return item
 
 
-def quarter_cylinder(radius_mm=100.0, length_mm=200.0):
+def quarter_cylinder(radius_mm=100.0, length_mm=200.0, bunch=1.0):
     """One rational NURBS surface: the quarter of a cylinder of axis x, from +y to +z (lengths
-    in the unit of the file, millimetres in the tests)."""
+    in the unit of the file, millimetres in the tests). The weights (1, bunch sqrt(1/2),
+    bunch^2) give the same arc; with bunch != 1 the parameter is uneven along it (the points of
+    equal steps of v bunch at one end)."""
     surface = r.NurbsSurface.Create(3, True, 2, 3, 2, 3)
-    weights = (1.0, math.sqrt(0.5), 1.0)
+    weights = (1.0, bunch * math.sqrt(0.5), bunch * bunch)
     rows = ((0.0, radius_mm, 0.0), (0.0, radius_mm, radius_mm), (0.0, 0.0, radius_mm))
     for i, x in enumerate((0.0, length_mm)):
         for j, ((_, y, z), w) in enumerate(zip(rows, weights, strict=True)):

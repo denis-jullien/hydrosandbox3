@@ -11,7 +11,8 @@ Read: `open_file(path, site)` gives a `RhinoFile`.
 
 - `RhinoFile.unit`: the unit of the model (`mm`, `m`, `inch`; another unit by its openNURBS
   name in lower case, such as `centimeters`; an empty text when the file gives no unit).
-- `RhinoFile.layers`: the full path of each layer, in the order of the layer table.
+- `RhinoFile.layers`: the full path of each layer, in the order of the layer table;
+  `RhinoFile.layers_visible`: for each layer, true when it and each parent layer are visible.
 - `RhinoFile.objects()` gives the objects of the model in the order of the file. An object of a
   block definition is not given alone. A block instance gives the objects of its definition,
   with the transform of the instance (and of each instance that holds it) applied to their
@@ -51,10 +52,14 @@ Read: `open_file(path, site)` gives a `RhinoFile`.
   centre to the middle of the diagonal of the two triangles. A direction whose edges have a
   sag over the deflection gets two times its cells; when only a centre is over, both do. This
   repeats until no sag is over the deflection. Each grid count (`2 nu nv` triangles) is known
-  before its points are evaluated: a grid over `largest_count` raises `OverBudget` before its
-  points are made. The points of a singular side (a pole) are one point; a triangle with a
-  repeated point is dropped. With a block transform, the deflection is divided by the largest
-  scale of the transform.
+  before its triangles are made: a grid over `largest_count` raises `OverBudget`, and its
+  triangles and arrays are never made. The sag middles of the grid before it are the points of
+  that grid, so they were evaluated: the refusal comes after the sag was measured on a grid of
+  at most `largest_count` triangles. So the time and the memory stay bounded: about 3 times the
+  points of that grid (at 500 000 triangles, about 0.75 million points, 18 MB; measured 1.6 s
+  for a sphere refused at 1024 x 256 cells). The points of a singular side (a pole) are one
+  point; a triangle with a repeated point is dropped. With a block transform, the deflection is
+  divided by the largest scale of the transform.
 
 Write: `new_file(unit)` gives a `RhinoWriter` with layers, meshes, polylines, points, lines
 and texts of the document; `write(path)` writes a file of version `FILE_VERSION`.
@@ -164,7 +169,7 @@ class RhinoFile:
                 on = on and bool(layers[at].Visible)
                 at, seen = parent[at], seen + 1
             shown.append(on)
-        self._layer_visible = tuple(shown)
+        self.layers_visible: tuple[bool, ...] = tuple(shown)
         self._layer_colour = tuple(_rgb(layer.Color) for layer in layers)
         unit = model.Settings.ModelUnitSystem
         name = str(unit.name)
@@ -187,7 +192,7 @@ class RhinoFile:
             layer = -1
         visible = (outer_visible and bool(attributes.Visible)
                    and attributes.Mode != library.ObjectMode.Hidden
-                   and (layer < 0 or self._layer_visible[layer]))
+                   and (layer < 0 or self.layers_visible[layer]))
         colour = self._colour(attributes, layer, outer_colour)
         place = layer if outer_layer is None else outer_layer
         kind = str(geometry.ObjectType.name)
@@ -294,7 +299,9 @@ class RhinoObject:
         return None if mesh is None else _arrays(mesh, self._matrix)
 
     def box(self) -> tuple[NDArray[np.float64], NDArray[np.float64]] | None:
-        """The smallest and largest coordinates of the object (after the block transform);
+        """The lower and upper corner of a box that holds the object: the box that rhino3dm
+        gives, with its 8 corners moved by the block transform. Under a rotation it is larger
+        than the tight box of the object (2 to 5 mm on a nested part of `EFoil_V1.3dm`);
         None when rhino3dm gives no valid box."""
         if self._geometry is None:
             return None
@@ -344,7 +351,8 @@ class RhinoFace:
                  largest_count: int) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
         """Points (n, 3) of the exact surface on a grid and its triangles (m, 3), with a sag
         under `deflection_in_file_unit` (module docstring). A grid of more than
-        `largest_count` triangles raises `OverBudget` before its points are evaluated: data
+        `largest_count` triangles raises `OverBudget` before its triangles are made (its points
+        were evaluated as the sag middles of the grid before it; module docstring): data
         `count`, `budget` (= `largest_count`), `face`, `cells`."""
         if not self.is_whole_surface:
             raise InvalidDefinition(f"face {self.index} is not its whole surface: it cannot be "
@@ -557,11 +565,13 @@ class RhinoWriter:
     def layer(self, path: Sequence[str], colour: tuple[int, int, int] | None = None) -> int:
         """The index of the layer `path`, made with its parents when it is not there; a
         `colour` (RGB, 0 to 255) is set on the last layer of the path."""
-        key = tuple(path)
-        if not key or any(not name or LAYER_SEPARATOR in name for name in key):
-            raise InvalidDefinition(f"Rhino file: layer path {key!r} must have names that are "
-                                    f"not empty and have no {LAYER_SEPARATOR!r}",
-                                    data={"layer": list(key)})
+        key = _layer_path(path, "path")
+        if colour is not None:
+            shade = np.asarray(colour)
+            if (shade.shape != (3,) or not np.issubdtype(shade.dtype, np.integer)
+                    or shade.min() < 0 or shade.max() > 255):
+                raise InvalidDefinition(f"Rhino file: the argument colour {colour!r} must be 3 "
+                                        "integers from 0 to 255", data={"argument": "colour"})
         for depth in range(1, len(key) + 1):
             if key[:depth] in self._layers:
                 continue
@@ -578,61 +588,69 @@ class RhinoWriter:
 
     def _attributes(self, name: str, layer: Sequence[str]) -> Any:
         attributes = self._library.ObjectAttributes()
-        attributes.Name = name
-        attributes.LayerIndex = self.layer(layer)
+        attributes.Name = _text(name, "name", empty=True)
+        attributes.LayerIndex = self.layer(_layer_path(layer, "layer"))
         return attributes
 
     def add_mesh(self, points: ArrayLike, triangles: ArrayLike, *, name: str,
                  layer: Sequence[str]) -> None:
-        """A mesh of `points` (n, 3) and `triangles` (m, 3) (indices of `points`)."""
+        """A mesh of `points` (n, 3) and `triangles` (m, 3): integer indices of `points`."""
+        attributes = self._attributes(name, layer)
         corners = _rows(points, "points")
         faces = np.asarray(triangles)
-        if faces.ndim != 2 or faces.shape[1] != 3 or (
-                faces.size and (faces.min() < 0 or faces.max() >= len(corners))):
-            raise InvalidDefinition(f"Rhino file: the triangles of the mesh {name!r} must be "
-                                    f"(m, 3) indices of its {len(corners)} points",
-                                    data={"name": name})
+        if (faces.ndim != 2 or faces.shape[1] != 3 or not (
+                faces.size == 0 or np.issubdtype(faces.dtype, np.integer))
+                or (faces.size and (faces.min() < 0 or faces.max() >= len(corners)))):
+            raise InvalidDefinition(f"Rhino file: the argument triangles of the mesh {name!r} "
+                                    f"must be (m, 3) integer indices of its {len(corners)} "
+                                    f"points; got {faces.dtype} {list(faces.shape)}",
+                                    data={"argument": "triangles", "name": name})
         mesh = self._library.Mesh()
         for x, y, z in corners.tolist():
             mesh.Vertices.Add(x, y, z)
         for a, b, c in faces.tolist():
             mesh.Faces.AddFace(a, b, c)
         mesh.Normals.ComputeNormals()
-        self._model.Objects.AddMesh(mesh, self._attributes(name, layer))
+        self._model.Objects.AddMesh(mesh, attributes)
 
     def add_curve(self, points: ArrayLike, *, name: str, layer: Sequence[str],
                   closed: bool = False) -> None:
         """A polyline through `points` (n, 3), n >= 2; `closed` joins the last point to the
         first."""
+        attributes = self._attributes(name, layer)
         corners = _rows(points, "points")
         if len(corners) < 2:
-            raise InvalidDefinition(f"Rhino file: the curve {name!r} needs 2 points or more",
-                                    data={"name": name})
+            raise InvalidDefinition(f"Rhino file: the argument points of the curve {name!r} "
+                                    "needs 2 points or more",
+                                    data={"argument": "points", "name": name})
+        if not isinstance(closed, bool):
+            raise InvalidDefinition(f"Rhino file: the argument closed must be True or False; "
+                                    f"got {closed!r}", data={"argument": "closed"})
         if closed:
             corners = np.vstack([corners, corners[:1]])
         line = self._library.Point3dList(len(corners))
         for x, y, z in corners.tolist():
             line.Add(x, y, z)
-        self._model.Objects.AddCurve(self._library.PolylineCurve(line),
-                                     self._attributes(name, layer))
+        self._model.Objects.AddCurve(self._library.PolylineCurve(line), attributes)
 
     def add_point(self, point: ArrayLike, *, name: str, layer: Sequence[str]) -> None:
-        """A point object."""
+        """A point object at `point` (3 values)."""
+        attributes = self._attributes(name, layer)
         (x, y, z), = _rows([point], "point").tolist()
-        self._model.Objects.AddPoint(self._library.Point3d(x, y, z),
-                                     self._attributes(name, layer))
+        self._model.Objects.AddPoint(self._library.Point3d(x, y, z), attributes)
 
     def add_line(self, start: ArrayLike, end: ArrayLike, *, name: str,
                  layer: Sequence[str]) -> None:
-        """A line from `start` to `end`."""
-        (a, b, c), (d, e, f) = _rows([start, end], "line").tolist()
+        """A line from `start` to `end` (3 values each)."""
+        attributes = self._attributes(name, layer)
+        (a, b, c), = _rows([start], "start").tolist()
+        (d, e, f), = _rows([end], "end").tolist()
         point = self._library.Point3d
-        self._model.Objects.AddLine(point(a, b, c), point(d, e, f),
-                                    self._attributes(name, layer))
+        self._model.Objects.AddLine(point(a, b, c), point(d, e, f), attributes)
 
     def set_text(self, key: str, value: str) -> None:
         """A text of the document (Rhino: document user text)."""
-        self._model.Strings[str(key)] = str(value)
+        self._model.Strings[_text(key, "key")] = _text(value, "value", empty=True)
 
     def write(self, path: str | Path) -> Path:
         """Write the file at `path` (`FILE_VERSION`); its folder must exist."""
@@ -643,12 +661,33 @@ class RhinoWriter:
         return file
 
 
-def _rows(values: ArrayLike | Sequence[ArrayLike], what: str) -> NDArray[np.float64]:
+def _rows(values: ArrayLike | Sequence[ArrayLike], argument: str) -> NDArray[np.float64]:
+    """`values` as finite (n, 3) floats, or `InvalidDefinition` that names the argument."""
     try:
         rows = np.asarray(values, dtype=float)
-    except ValueError:  # rows of more than one length
+    except (TypeError, ValueError):  # not numbers, or rows of more than one length
         rows = np.empty((0, 0))
     if rows.ndim != 2 or rows.shape[1] != 3 or not np.isfinite(rows).all():
-        raise InvalidDefinition(f"Rhino file: the {what} must be finite (n, 3) values",
-                                data={"shape": list(rows.shape)})
+        raise InvalidDefinition(f"Rhino file: the argument {argument} must be finite numbers, "
+                                "3 for each point", data={"argument": argument})
     return rows
+
+
+def _text(value: object, argument: str, *, empty: bool = False) -> str:
+    """`value` if it is a text (not empty unless `empty`), else `InvalidDefinition`."""
+    if not isinstance(value, str) or not (value or empty):
+        raise InvalidDefinition(f"Rhino file: the argument {argument} must be a text"
+                                + ("" if empty else " that is not empty") + f"; got {value!r}",
+                                data={"argument": argument})
+    return value
+
+
+def _layer_path(path: object, argument: str) -> tuple[str, ...]:
+    """A layer path: a tuple of names that are texts, not empty, with no `::`."""
+    names = tuple(path) if isinstance(path, Sequence) and not isinstance(path, str) else ()
+    if not names or any(not isinstance(name, str) or not name or LAYER_SEPARATOR in name
+                        for name in names):
+        raise InvalidDefinition(f"Rhino file: the argument {argument} {path!r} must be a "
+                                f"layer path: one or more names that are texts, not empty, "
+                                f"with no {LAYER_SEPARATOR!r}", data={"argument": argument})
+    return names

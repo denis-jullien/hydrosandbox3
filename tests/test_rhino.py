@@ -115,12 +115,30 @@ def test_evaluate_refuses_a_grid_over_the_largest_count_before_its_points(tmp_pa
     with pytest.raises(OverBudget) as error:
         face.evaluate(0.05, 20)
     assert error.value.data == {"count": 32, "budget": 20, "face": 0, "cells": [2, 8]}
-    assert max(v for _, v in calls) == 5                          # the grid of 2 x 8 is not made
+    # The points of the 2 x 8 grid were evaluated as the sag middles of the 2 x 4 grid; the sag
+    # middles of the 2 x 8 grid are not, and its triangles are not made.
+    assert max(v for _, v in calls) == 5
     assert sum(u * v for u, v in calls) == 9 + 6 + 6 + 4 + 10 + 12 + 8
     calls.clear()
     with pytest.raises(OverBudget) as error:                       # the first grid is over
         face.evaluate(0.05, 7)
     assert error.value.data["count"] == 8 and calls == []
+
+
+def test_an_uneven_parameter_stays_within_the_deflection(tmp_path):
+    made = rf.model()
+    made.Objects.AddBrep(rf.whole_brep(rf.quarter_cylinder(bunch=10.0)), rf.attributes("q"))
+    (face,) = _faces(rf.write(made, tmp_path / "q.3dm"))["q"]
+    # The parameter is uneven: half of the v range covers far less than half of the arc.
+    middle = face._face.PointAt(0.0, 0.5)
+    assert abs(np.degrees(np.arctan2(middle.Z, middle.Y)) - 45.0) > 30.0
+    for deflection_mm in (1.0, 0.1):
+        points, triangles = face.evaluate(deflection_mm, 500_000)
+        assert np.abs(np.hypot(points[:, 1], points[:, 2]) - 100.0).max() < 1e-9
+        inner = _sample_triangles(points, triangles)
+        sag_mm = 100.0 - np.hypot(inner[:, 1], inner[:, 2])
+        assert 0.0 < sag_mm.max() < deflection_mm
+        assert np.degrees(np.arctan2(points[:, 2], points[:, 1])).max() == pytest.approx(90.0)
 
 
 def test_a_pole_gives_no_degenerate_triangle(tmp_path):
@@ -234,6 +252,41 @@ def test_a_block_instance_gives_its_objects_moved(tmp_path):
     np.testing.assert_array_equal(_stored(found[6])[1], [[0, 2, 1]])
     # The member is on layer 0 (`parts`): its colour by layer is the colour of `parts`.
     assert found[0].colour == (1, 2, 3)
+
+
+def test_a_turned_block_colours_from_parent_and_layer_and_a_hidden_object(tmp_path):
+    made = rf.model()
+    parts = rf.layer(made, "parts", colour=(1, 2, 3))
+    triangle = rf.mesh([(0, 0, 0), (2, 0, 0), (0, 1, 0)], [(0, 1, 2)])
+    member = rf.attributes("plate")
+    member.ColorSource = r.ObjectColorSource.ColorFromParent
+    plate = made.InstanceDefinitions.Add("plate", "", "", "", r.Point3d(0, 0, 0), (triangle,),
+                                         (member,))
+    quarter = r.Transform.Rotation(np.pi / 2.0, r.Vector3d(0.0, 0.0, 1.0),
+                                   r.Point3d(0.0, 0.0, 0.0))
+    turned = r.Transform.Multiply(r.Transform.Translation(10.0, 0.0, 0.0), quarter)  # turn, move
+    made.Objects.AddInstanceObject(r.InstanceReference(made.InstanceDefinitions[plate].Id,
+                                                       turned),
+                                   rf.attributes("turned", parts, colour=(9, 8, 7)))
+    by_layer = rf.attributes("by layer", parts)
+    by_layer.ColorSource = r.ObjectColorSource.ColorFromLayer
+    by_layer.ObjectColor = (50, 50, 50, 255)                      # not used: by layer
+    made.Objects.AddMesh(triangle, by_layer)
+    hidden = rf.attributes("hidden mode", parts)
+    hidden.Mode = r.ObjectMode.Hidden
+    made.Objects.AddMesh(triangle, hidden)
+    found = _objects(rf.write(made, tmp_path / "turned.3dm"))
+    assert [(o.name, o.blocks, o.colour, o.visible) for o in found] == [
+        ("plate", ("plate",), (9, 8, 7), True),                   # the colour of its instance
+        ("by layer", (), (1, 2, 3), True),
+        ("hidden mode", (), (1, 2, 3), False),
+    ]
+    points, _ = _stored(found[0])
+    np.testing.assert_allclose(points, [[10, 0, 0], [10, 2, 0], [9, 0, 0]], atol=1e-12)
+    box = found[0].box()
+    assert box is not None
+    np.testing.assert_allclose(box[0], [9, 0, 0], atol=1e-12)    # the turned box of the plate
+    np.testing.assert_allclose(box[1], [10, 2, 0], atol=1e-12)
 
 
 def test_an_instance_with_no_definition_is_given_with_its_problem(tmp_path):
@@ -353,11 +406,34 @@ def test_the_writer_refuses_wrong_values():
     with pytest.raises(InvalidDefinition, match="unit"):
         rhino.new_file("cm")
     out = rhino.new_file("m")
-    with pytest.raises(InvalidDefinition, match="layer path"):
-        out.layer(("built::x",))
-    with pytest.raises(InvalidDefinition, match="indices"):
-        out.add_mesh([[0, 0, 0]], [[0, 1, 2]], name="m", layer=("a",))
-    with pytest.raises(InvalidDefinition, match="2 points"):
-        out.add_curve([[0, 0, 0]], name="c", layer=("a",))
-    with pytest.raises(InvalidDefinition, match="finite"):
-        out.add_point([0.0, math.nan, 0.0], name="p", layer=("a",))
+    three = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
+    cases = [
+        ("path", lambda: out.layer(("built::x",))),
+        ("path", lambda: out.layer(())),
+        ("path", lambda: out.layer("built")),                     # a text, not a path
+        ("colour", lambda: out.layer(("a",), (0, 0, 300))),
+        ("colour", lambda: out.layer(("a",), (0.5, 0, 0))),        # pyright: ignore[reportArgumentType]
+        ("triangles", lambda: out.add_mesh(three, [[0, 1, 3]], name="m", layer=("a",))),
+        ("triangles", lambda: out.add_mesh(three, [[0.0, 1.5, 2.0]], name="m", layer=("a",))),
+        ("triangles", lambda: out.add_mesh(three, [[0, 1]], name="m", layer=("a",))),
+        ("points", lambda: out.add_mesh([[0, 0]], [[0, 0, 0]], name="m", layer=("a",))),
+        ("points", lambda: out.add_mesh([["x", 0, 0]], [[0, 0, 0]], name="m", layer=("a",))),
+        ("name", lambda: out.add_mesh(three, [[0, 1, 2]], name=3, layer=("a",))),  # pyright: ignore[reportArgumentType]
+        ("layer", lambda: out.add_mesh(three, [[0, 1, 2]], name="m", layer=())),
+        ("layer", lambda: out.add_mesh(three, [[0, 1, 2]], name="m", layer=("a", 1))),  # pyright: ignore[reportArgumentType]
+        ("points", lambda: out.add_curve([[0, 0, 0]], name="c", layer=("a",))),
+        ("closed", lambda: out.add_curve(three, name="c", layer=("a",), closed=1)),  # pyright: ignore[reportArgumentType]
+        ("point", lambda: out.add_point([0.0, math.nan, 0.0], name="p", layer=("a",))),
+        ("point", lambda: out.add_point([0.0, 0.0], name="p", layer=("a",))),
+        ("end", lambda: out.add_line([0, 0, 0], [0, 0, math.inf], name="l", layer=("a",))),
+        ("key", lambda: out.set_text("", "v")),
+        ("value", lambda: out.set_text("k", None)),                # pyright: ignore[reportArgumentType]
+    ]
+    for argument, call in cases:
+        with pytest.raises(InvalidDefinition) as error:
+            call()
+        assert error.value.data["argument"] == argument, (argument, error.value.message)
+        assert f"argument {argument}" in error.value.message
+    # A refused call adds no object; a name may be empty (an object with no name).
+    out.add_mesh(three, np.array([[0, 1, 2]], dtype=np.int32), name="", layer=("a",))
+    assert [o.Attributes.Name for o in out._model.Objects] == [""]
