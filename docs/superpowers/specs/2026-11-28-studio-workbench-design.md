@@ -1176,7 +1176,7 @@ Server (`pixi run -e studio test-studio`, `studio/server/tests/`):
 |---|---|
 | open | `test_session.py`: `test_open_gives_the_session_the_craft_the_scene_and_each_part_one_time`; `test_app.py`: `test_open_gives_the_session_with_the_text_of_each_file` |
 | parts sent one time | `test_session.py`: `test_open_gives_the_session_the_craft_the_scene_and_each_part_one_time`, `test_two_opens_at_one_time_share_one_load_and_each_gets_each_part`, `test_a_reload_during_the_jobs_gets_the_current_state_and_no_job_runs_twice` |
-| an edit, then a new load of the page | `test_session.py`: `test_an_edit_then_a_new_open_loads_the_new_text_under_a_new_generation`, `test_a_new_open_with_no_change_of_files_keeps_the_generation_and_does_not_load`, `test_an_edit_that_makes_an_error_goes_to_each_connection_with_no_vessel`, `test_an_edit_during_the_jobs_stops_the_jobs_of_the_old_picture`, `test_a_top_file_that_goes_away_after_session_gives_the_craft_of_the_text_of_session` |
+| an edit, then a new load of the page | `test_session.py`: `test_an_edit_then_a_new_open_loads_the_new_text_under_a_new_generation`, `test_a_new_open_with_no_change_of_files_keeps_the_generation_and_does_not_load`, `test_an_edit_that_makes_an_error_goes_to_each_connection_with_no_vessel`, `test_an_edit_during_the_jobs_stops_the_jobs_of_the_old_picture`, `test_a_top_file_that_goes_away_after_session_gives_the_craft_of_the_text_of_session`, `test_a_reload_whose_page_fails_gives_the_true_end_of_the_new_generation`, `test_a_first_open_whose_page_fails_after_the_load_still_submits_its_jobs` |
 | the checks with their values | `test_session.py`: `test_the_checks_node_has_a_child_for_each_row_with_its_value_and_limit` (MiniPOC, twin); `test_messages.py`: `test_a_failed_gate_is_a_check_with_its_value` |
 | a stopped job leaves nothing | `test_worker.py`: `test_a_stopped_job_leaves_nothing_and_the_next_job_runs`; `test_session.py`: `test_stop_of_a_reference_job_gives_stopped_and_the_server_answers` |
 | a job over its memory limit fails and the server answers | `test_worker.py`: `test_a_job_over_the_memory_limit_fails_and_the_worker_answers_after_it` (the message names `--memory-gb`), `test_a_process_killed_by_the_system_fails_its_job_and_a_new_process_answers`, `test_a_worker_whose_parent_is_not_the_server_ends_at_once` |
@@ -1211,9 +1211,10 @@ history across files (step 2); the joining of cut segments (step 3).
 
 The tiers on the final tree of the fix wave (one run each): `pixi run pytest -q` 2615 passed,
 1 skipped (14 min 16 s); `pixi run lint` and `pixi run typecheck` clean; `test-studio` 82
-passed; `lint-studio` and `typecheck-studio` clean; in `studio/web`: `npm test` 184 passed
-(28 files), `npm run check` 0 errors, `npm run lint` clean, `npm run build` done (the chunk
-warning of item 6), `npm run e2e` 30 passed, `npm run e2e:server` 2 passed.
+passed (84 after the fix of the re-review, item 5); `lint-studio` and `typecheck-studio`
+clean; in `studio/web`: `npm test` 184 passed (28 files), `npm run check` 0 errors,
+`npm run lint` clean, `npm run build` done (the chunk warning of item 6), `npm run e2e` 30
+passed, `npm run e2e:server` 2 passed.
 
 ### 4. The times
 
@@ -1242,13 +1243,16 @@ a task of the main thread of 50 ms or more.
 
 Where the time of the open with results kept goes (the fifth open; the other opens are within
 0.3 s): the first message at 0.54 s (the page loads, the link opens, the server reads the
-texts); the `craft` message 1.43 s later (the load, the mesh and the scene in the server; 1.25
-to 1.44 s in the five opens); the nine parts in the view at 2.04 s; the STEP reference at
-2.13 s; the hull at 2.25 s; the first frame at 2.26 s. The server sends the hull 0.03 s after
-the STEP reference: the 0.72 s of the run before the fix wave was the compression of the 15.7 MB
-of arrays on the loop of the server (the reviewer measured 0.79 to 0.81 s with compression and
-0.005 to 0.009 s without). The main thread of the page has three long tasks in each open: about
-0.1 to 0.3 s, 0.08 s and 0.28 s.
+texts); the `craft` message 1.43 s later (the load, the mesh and the scene in the server). That
+is the `craft` message less the `session` message on the clock of the server: 1.24 to 1.43 s
+in the five opens (1.28, 1.32, 1.24, 1.26, 1.43). The `scene` message less the first message on
+the clock of the page is 1.29 to 1.44 s. Then the nine parts in the view at 2.04 s; the STEP
+reference at 2.13 s; the hull at 2.25 s; the first frame at 2.26 s. The server sends the hull
+0.03 s after the STEP reference: the 0.72 s of the run before the fix wave was the compression
+of the 15.7 MB of arrays on the loop of the server (the reviewer measured 0.79 to 0.81 s with
+compression and 0.005 to 0.009 s without). The main thread of the page has three long tasks in
+each of the first four opens and four in the fifth (111, 83, 78 and 291 ms): one of 0.11 to
+0.32 s at the start, one or two of 0.08 to 0.10 s, and one of 0.28 to 0.30 s at the end.
 
 The same script on SwiftShader (`--gl software`, one run after one, for the record;
 `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader
@@ -1345,6 +1349,12 @@ Also in Task 11: the link has a connect time limit (5 s) and a band line `connec
 server` after 1 s; `--kept FOLDER` on `hs studio` and on the module; `SO_REUSEADDR` on the
 listener (without it, the restart test failed with "Address already in use").
 
+After the re-review of the fix wave: when the page that opened fails during a new load (it
+closed or loaded again), the open still submits the jobs of the new picture. Thus the session
+keeps no plan of an older generation after a reload when the page that opened fails. Before,
+the stopped jobs of the old picture ended the new generation with their results, and its
+measures stayed `missing`.
+
 ### 6. Limits
 
 These are the limits that a person can meet.
@@ -1352,10 +1362,10 @@ These are the limits that a person can meet.
 - The page cannot change the text. An edit in an editor and a new load of the page give the
   new picture, but only for a change of a YAML or CSV file: after a change of a STEP, STL or
   `.foil` file, start the server again.
-- The load reads the texts of the `session` message. For a file with Windows line ends or a
-  byte order mark, the hash of that text differs from the hash of the bytes on the disk: the
+- The load reads the texts of the `session` message. For a file with Windows line ends (CRLF)
+  or CR line ends, the hash of that text differs from the hash of the bytes on the disk: the
   import report shows the file as changed, and a kept result of `hs` for it is not used (it is
-  made again).
+  made again). A byte order mark alone does not change the hash (the text keeps it).
 - A new load of the page with changed files stops the jobs of the old picture; their job
   messages say `stopped: the files changed and the craft was loaded again`.
 - A job that is stopped does not start again until the server starts again. One measure that
@@ -1376,9 +1386,13 @@ These are the limits that a person can meet.
   the server process, with no memory limit.
 - A done or stopped job leaves the strip 5 s after the page saw its end; a new load of the page
   shows the done jobs of the session again for 5 s.
-- The lattice shows through the skin of its loft by a depth bias of about 2.4 % of the distance
-  to the target: very near the camera a lattice inside a thick part can hide again, and a
-  lattice up to that distance behind another loft shows through it.
+- The lattice shows through the skin of its loft by a depth bias (`parts.ts`, `LATTICE_BIAS`).
+  In perspective, the bias brings a line at the depth z nearer by about 0.024 z²/d, with d the
+  distance from the camera to the target: about 2.4 % of d at the target and about 9.5 % of d
+  at 2 d. In orthographic, it is about 0.048 R everywhere, with R the larger of d and the height
+  of the view (`camera.ts`, `clipPlanes`). A line at a grazing angle gets more. Thus very near the
+  camera a lattice inside a thick part can hide again, and a lattice within the bias behind
+  another loft, or behind the far portion of its own part at a grazing view, shows through it.
 - A selected reference is drawn in one colour (purple), all of it.
 - The small box of a pick on a reference stays when the person clicks a panel; it can be under
   the axes marker.
@@ -1390,6 +1404,16 @@ These are the limits that a person can meet.
 - The hover over a large reference names nothing until its search tree exists (0.26 s for the
   MiniPOC STEP). The first box of a reference group walks its triangles on the main thread (a
   long task of about 0.3 s at the open of the MiniPOC).
+- A pick before the search tree of a large reference exists (a reference of more than 100 000
+  triangles gets it after its first frame: 0.26 s after it for the MiniPOC STEP) uses the plain
+  ray test of three on each of its triangles: the pick is right but slow (not timed).
+- `--memory-gb` accepts a value so small that no job can run (for example `1e-10`): each job
+  then fails with a message that does not say why.
+- For 10 animation frames (about 0.17 s) after a selection or a change of the open nodes, the
+  tree scrolls the selected row into view again: a person who scrolls the tree in that time is
+  moved back.
+- The orbit time (33.4 ms, item 4) is two display frames: it shows that no frame was missed,
+  not the cost of a draw.
 - With no `reference` message (a server fault), the first view stays open until the person
   acts.
 - A fault of the studio in the messages gives `vessel: null` also when the craft built (the log
@@ -1472,7 +1496,8 @@ These are the limits that a person can meet.
 - The station numbers of the scene follow the built sections. The grid of step 2 needs the map
   from a built station to its row as written (carry-over of plan A).
 - The time of an edit needs the ruling of question 5 of plan A (kept sections, a kept parse);
-  the load of the MiniPOC in the server is 1.25 to 1.44 s today (item 4).
+  the load of the MiniPOC in the server (the `craft` message less the `session` message) is
+  1.24 to 1.43 s today (item 4).
 - The places of the keys are in code points (`text/places.ts`, `offsetOf`); marks that follow
   the text while a person types are not built.
 - The text panel keeps one `EditorState` for each file and is read only by
