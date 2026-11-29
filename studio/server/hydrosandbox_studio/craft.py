@@ -2,21 +2,39 @@
 
 A thing has the final name of the vessel (a part, a servo, a shaft); a frame is
 `frames.<name>` and a reference `references.<name>`, because a frame can have the name of a
-servo (`rake_stbd`). A path is relative to the folder of the top file, with `/`.
+servo (`rake_stbd`). The things come from the final names (`Names`): of the built craft, or
+of the text pass when the craft does not build, so that the page keeps its selection. A path
+is relative to the folder of the top file, with `/`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import hydrosandbox as hs
 from hydrosandbox.craft.keys import defaults_under, key_at
-from hydrosandbox_studio.values import descriptions, number, relative, value_at, written
+from hydrosandbox_studio.values import descriptions, named, number, relative, value_at, written
 
 WAITING_GATE = "source_position"
 """The gate that a measure that waits completes (`Craft.waiting`)."""
+
+
+@dataclass(frozen=True)
+class Names:
+    """The key that makes each final name (`hs.craft.Made`): `vessel` for the parts, the servos
+    and the shafts, `frames` for the frames. `Craft.names` and `Craft.frame_names` of a built
+    craft (`names_of`), or `made_by` of the text pass when the craft does not build."""
+
+    vessel: Mapping[str, hs.craft.Made]
+    frames: Mapping[str, hs.craft.Made]
+
+
+def names_of(craft: hs.craft.Craft | None) -> Names | None:
+    """The final names of a built craft; None for no craft."""
+    return None if craft is None else Names(craft.names, craft.frame_names)
 
 
 def errors(text: hs.craft.Text, failure: hs.HsError | None = None) -> list[dict[str, Any]]:
@@ -47,19 +65,20 @@ def entries(text: hs.craft.Text, failure: hs.HsError | None) -> list[dict[str, A
              "path": path if isinstance(path, list) else []}]
 
 
-def things(text: hs.craft.Text, craft: hs.craft.Craft | None) -> dict[str, dict[str, Any]]:
-    """Each thing of a built craft by its name (module docstring): `kind`, `file`, `key`,
-    `piece`, `copy`, `note` and `keys`. `{}` when the craft does not build."""
-    if craft is None:
+def things(text: hs.craft.Text, names: Names | None) -> dict[str, dict[str, Any]]:
+    """Each thing by its name (module docstring): `kind`, `file`, `key`, `piece`, `copy`,
+    `note` and `keys`; the references of the top file come after the frames. `{}` with no
+    names (the top file or one of its includes is not a correct craft file)."""
+    if names is None:
         return {}
     found = {name: _thing(text, made.kind, made.key, made.file, made.piece, made.copy)
-             for name, made in craft.names.items()}
-    for name, made in craft.frame_names.items():
+             for name, made in names.vessel.items()}
+    for name, made in names.frames.items():
         found[f"frames.{name}"] = _thing(text, "frame", made.key, made.file, made.piece,
                                          made.copy)
-    for spec in craft.references:
-        key = ("references", spec.name)
-        found[f"references.{spec.name}"] = _thing(
+    for name in named(text.description.data, "references"):
+        key = ("references", name)
+        found[f"references.{name}"] = _thing(
             text, "reference", key, Path(text.description.origin(key).file), None, None)
     return found
 

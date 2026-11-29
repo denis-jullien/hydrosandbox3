@@ -6,16 +6,19 @@ from pathlib import Path
 
 import anyio
 import pytest
+from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.testing import received
+from hydrosandbox_studio.tree import DISPLAY_NOTE
 from starlette.testclient import TestClient
 
 import hydrosandbox as hs
 
 ROOT = Path(__file__).resolve().parents[3]
 CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
+TWIN = ROOT / "tests" / "craft" / "data" / "twin" / "twin.yaml"
 RECORD = ROOT / "studio" / "web" / "src" / "lib" / "testing" / "cat"
 SCRIPT = ROOT / "scripts" / "record_studio_session.py"
 
@@ -105,3 +108,88 @@ def test_the_recorded_session_of_the_page_is_current(tmp_path):
         assert (RECORD / file.name).read_bytes() == file.read_bytes(), (
             f"{file.name} differs: run pixi run -e studio python scripts/record_studio_session.py")
     assert str(ROOT) not in (tmp_path / "cat" / "session.json").read_text()
+
+
+def step(craft, label):
+    return next(each for each in craft["tree"] if each["label"] == label)
+
+
+def test_a_craft_with_no_mesh_key_comes_with_the_display_plan_and_its_failed_gate(tmp_path):
+    # Review Focus 5, through the session: the plan choice is the one of the session.
+    got = opened(TestClient(app(TWIN, kept=tmp_path)))
+    kinds = [message["type"] for message, _ in got]
+    parts = [part.name for part in scene_of(TWIN).parts]
+    assert kinds == ["session", "craft", "scene", *["part"] * len(parts)]
+    craft, scene = got[1][0], got[2][0]
+    assert scene["plan_is_display"] is True
+    assert step(craft, "Mesh")["note"] == DISPLAY_NOTE
+    assert any(row["name"] == "step_ratio" and row["state"] == "error"
+               for row in craft["checks"])
+    assert step(craft, "Checks")["state"] == "error"
+
+
+def test_a_mesh_that_raises_keeps_the_craft_and_sends_no_scene(tmp_path, monkeypatch):
+    def fails(*args, **kwargs):
+        raise hs.InvalidGeometry("the mesh of a test fails")
+    monkeypatch.setattr(hs, "mesh_unchecked", fails)
+    got = opened(TestClient(app(TWIN, kept=tmp_path)))
+    assert [message["type"] for message, _ in got] == ["session", "craft"]
+    craft = got[1][0]
+    assert craft["vessel"] is not None and craft["things"]
+    assert step(craft, "Mesh")["state"] == "error"
+    assert step(craft, "Checks")["state"] == "missing"
+    assert craft["errors"][0]["kind"] == "InvalidGeometry"
+
+
+def test_a_fault_of_the_studio_in_the_scene_is_an_error_of_the_craft_and_is_kept(
+        tmp_path, monkeypatch, caplog):
+    calls = []
+
+    def fails(*args, **kwargs):
+        calls.append(1)
+        raise ValueError("a fault of a test")
+    monkeypatch.setattr(hs.export, "scene", fails)
+    client = TestClient(app(CAT, kept=tmp_path))
+    got = opened(client)
+    message = got[-1][0]
+    assert message["type"] == "craft" and [m["type"] for m, _ in got] == ["session", "craft"]
+    (error,) = message["errors"]
+    assert error["kind"] == "InternalError"
+    assert "fault of the studio" in error["message"] and "ValueError: a fault of a test" in (
+        error["message"])
+    assert message["vessel"] is not None and step(message, "Mesh")["state"] == "error"
+    assert step(message, "Checks")["state"] == "missing"
+    assert any(record.exc_info is not None for record in caplog.records)  # the traceback
+    again = opened(client)  # a reload of the page: the same picture, no new load
+    assert again[-1][0]["errors"] == message["errors"] and calls == [1]
+
+
+def test_a_fault_of_the_studio_in_the_load_gives_a_craft_with_no_vessel(tmp_path, monkeypatch):
+    def fails(*args, **kwargs):
+        raise RuntimeError("a fault of a test")
+    monkeypatch.setattr(hs.craft, "load", fails)
+    got = opened(TestClient(app(CAT, kept=tmp_path)))
+    craft = got[-1][0]
+    assert craft["type"] == "craft" and craft["vessel"] is None
+    assert [error["kind"] for error in craft["errors"]] == ["InternalError"]
+    assert step(craft, "Mesh")["state"] == "missing"
+    assert step(craft, "Checks")["state"] == "missing"
+
+
+def test_a_top_file_that_goes_away_after_session_is_an_error_of_the_craft(
+        tmp_path, monkeypatch):
+    folder = tmp_path / "twin"
+    shutil.copytree(TWIN.parent, folder)
+    top = folder / "twin.yaml"
+    first = session_module.session_message
+
+    def then_removed(path):
+        message = first(path)
+        top.unlink()
+        return message
+    monkeypatch.setattr(session_module, "session_message", then_removed)
+    got = opened(TestClient(app(top, kept=tmp_path / "kept")))
+    assert [message["type"] for message, _ in got] == ["session", "craft"]
+    craft = got[1][0]
+    assert craft["vessel"] is None and craft["errors"][0]["file"] == "twin.yaml"
+    assert step(craft, "Mesh")["state"] == "missing"

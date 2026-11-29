@@ -5,9 +5,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from hydrosandbox_studio.craft import checks, places, things
+from hydrosandbox_studio.craft import checks, names_of, places, things
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.scene import frames_of, part_message, scene_message
+from hydrosandbox_studio.session import text_names
 from hydrosandbox_studio.tree import DISPLAY_NOTE, tree
 
 import hydrosandbox as hs
@@ -68,7 +69,7 @@ def test_a_placed_piece_is_a_group_with_its_copies(minipoc):
 
 
 def test_each_thing_of_the_tree_is_a_thing_and_each_id_is_unique(minipoc):
-    found = things(minipoc.text, minipoc.craft)
+    found = things(minipoc.text, names_of(minipoc.craft))
     ids = []
 
     def walk(nodes):
@@ -90,14 +91,15 @@ def test_under_frames_each_frame_has_its_child_frames_and_its_parts(minipoc):
 
 
 def test_a_copy_says_which_copy_it_is_and_where_its_line_is(minipoc):
-    port = things(minipoc.text, minipoc.craft)["rudder_port"]
+    port = things(minipoc.text, names_of(minipoc.craft))["rudder_port"]
     assert port["copy"] == "port" and port["piece"] == "aft"
     assert port["note"] == "port copy of the piece 'aft' (aft.yaml)"
     assert (port["file"], port["key"]) == ("aft.yaml", ["parts", "rudder"])
 
 
 def test_the_keys_of_a_thing_have_the_typed_values_and_the_defaults(minipoc):
-    keys = {k["key"]: k for k in things(minipoc.text, minipoc.craft)["front_foil"]["keys"]}
+    found = things(minipoc.text, names_of(minipoc.craft))
+    keys = {k["key"]: k for k in found["front_foil"]["keys"]}
     assert keys["from.incidence_deg"]["origin"] == "typed"
     assert keys["from.incidence_deg"]["result"] == 2.0
     assert any(k["origin"] == "default" for k in keys.values())
@@ -108,7 +110,7 @@ def test_the_keys_of_a_thing_have_the_typed_values_and_the_defaults(minipoc):
 
 
 def test_a_frame_and_a_servo_of_one_name_are_two_things(cat):
-    found = things(cat.text, cat.craft)
+    found = things(cat.text, names_of(cat.craft))
     assert found["rake_stbd"]["kind"] == "servo"
     assert found["frames.rake_stbd"]["kind"] == "frame"
     assert found["references.planform"]["key"] == ["references", "planform"]
@@ -226,3 +228,34 @@ def test_an_error_of_the_build_has_its_place_without_the_path_of_the_machine():
                                                             "mistake_upper.yaml", 7)
     assert error["message"].startswith("the foil `wing`")
     assert node(message["tree"], "Parts")["state"] == "error"
+
+
+def _ids(nodes):
+    """The id and the note of each node under `nodes`, by id."""
+    found = {}
+    for each in nodes:
+        found[each["id"]] = each["note"]
+        found.update(_ids(each["children"]))
+    return found
+
+
+def test_a_text_error_keeps_the_ids_and_the_notes_of_the_parts_and_the_frames(cat):
+    # The page keeps its open nodes by id across a text error (an unsaved text with a typo).
+    texts = {CAT: CAT.read_text().replace("    symmetric: true", "    symetric: true")}
+    text = hs.craft.read(CAT, texts)
+    assert [error["kind"] for error in text.errors] == ["UnknownKey"]
+    message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
+    good = tree(cat.text, cat.craft, cat.report)
+    for step in ("Parts", "Frames"):
+        broken, built = _ids(node(message["tree"], step)["children"]), _ids(
+            node(good, step)["children"])
+        assert broken and set(broken) <= set(built), step
+        if step == "Parts":
+            assert broken == {key: built[key] for key in broken}  # the same notes
+    assert node(message["tree"], "Parts", "aft")["note"] == "piece aft.yaml"
+    assert set(message["things"]) == set(things(cat.text, names_of(cat.craft)))
+
+
+def test_checks_are_missing_when_the_mesh_did_not_run_also_when_measures_wait(minipoc):
+    assert minipoc.craft.waiting
+    assert node(tree(minipoc.text, minipoc.craft, None), "Checks")["state"] == "missing"

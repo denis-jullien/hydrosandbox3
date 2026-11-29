@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from typing import Any
 
 import hydrosandbox as hs
-from hydrosandbox_studio.craft import checks, entries
+from hydrosandbox_studio.craft import Names, checks, entries, names_of
 from hydrosandbox_studio.values import descriptions, named, relative, written
 
 STEPS = ("Sources", "References", "Values", "Parts", "Frames", "Mesh", "Checks")
@@ -26,10 +26,14 @@ NO_CRAFT_NOTE = "the craft does not build"
 
 
 def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateReport | None,
-         failure: hs.HsError | None = None) -> list[dict[str, Any]]:
-    """The seven steps of the tree (`STEPS`). A step with an error has the state `error`."""
-    nodes = [_sources(text), _references(text, craft), _values(text), _parts(text, craft),
-             _frames(text, craft), _mesh(craft, failure), _checks(craft, report)]
+         failure: hs.HsError | None = None, names: Names | None = None) -> list[dict[str, Any]]:
+    """The seven steps of the tree (`STEPS`). A step with an error has the state `error`.
+    `names` (None: those of `craft`) give the parts and the frames; a node has the same id and
+    the same form of note with a craft and without one (the page keeps its open nodes)."""
+    names = names_of(craft) if names is None else names
+    nodes = [_sources(text), _references(text, craft, names), _values(text),
+             _parts(text, names), _frames(craft, names), _mesh(craft, failure),
+             _checks(craft, report)]
     marked = _error_steps(text, craft, failure)
     for each in nodes:
         if each["label"] in marked:
@@ -62,8 +66,6 @@ def _error_steps(text: hs.craft.Text, craft: hs.craft.Craft | None,
     return found
 
 
-
-
 def _file_of(text: hs.craft.Text, description: Any, plural: str, name: str) -> str | None:
     """The file of a source or of a reference as written, from the folder of the top file."""
     file = named(description.data, plural).get(name)
@@ -82,12 +84,13 @@ def _sources(text: hs.craft.Text) -> dict[str, Any]:
     return node("sources", "Sources", count=len(children), children=children)
 
 
-def _references(text: hs.craft.Text, craft: hs.craft.Craft | None) -> dict[str, Any]:
+def _references(text: hs.craft.Text, craft: hs.craft.Craft | None,
+                names: Names | None) -> dict[str, Any]:
     """A reference waits for its job; with no craft it cannot be read (`missing`)."""
     state = "waiting" if craft is not None else "missing"
     children = [node(f"references/{name}", name, state,
                      note=_file_of(text, text.description, "references", name),
-                     thing=None if craft is None else f"references.{name}")
+                     thing=None if names is None else f"references.{name}")
                 for name in named(text.description.data, "references")]
     return node("references", "References", state if children else "good", len(children),
                 children=children)
@@ -100,19 +103,11 @@ def _values(text: hs.craft.Text) -> dict[str, Any]:
     return node("values", "Values", count=len(children), children=children)
 
 
-def _parts(text: hs.craft.Text, craft: hs.craft.Craft | None) -> dict[str, Any]:
+def _parts(text: hs.craft.Text, names: Names | None) -> dict[str, Any]:
     children: list[dict[str, Any]] = []
     groups: dict[str, dict[str, Any]] = {}
-    if craft is None:  # the names as written: no final name is known
-        children = [node(f"parts/{name}", name) for name in named(text.description.data, "parts")]
-        for piece, description in text.pieces.items():
-            names = named(description.data, "parts")
-            children.append(node(f"parts/{piece}", piece, count=len(names), note="piece",
-                                 children=(node(f"parts/{piece}/{n}", n) for n in names)))
-        count = sum(1 if c["count"] is None else c["count"] for c in children)
-        return node("parts", "Parts", count=count, children=children)
     count = 0
-    for name, made in craft.names.items():
+    for name, made in ({} if names is None else names.vessel).items():
         if made.kind != "part":
             continue
         count += 1
@@ -130,12 +125,15 @@ def _parts(text: hs.craft.Text, craft: hs.craft.Craft | None) -> dict[str, Any]:
     return node("parts", "Parts", count=count, children=children)
 
 
-def _frames(text: hs.craft.Text, craft: hs.craft.Craft | None) -> dict[str, Any]:
+def _frames(craft: hs.craft.Craft | None, names: Names | None) -> dict[str, Any]:
+    """The frame tree of the vessel. With no craft the parents are not known: the frames of
+    the text pass are a flat list under `body`, with the same ids."""
     if craft is None:
-        children = [node(f"frames/{piece or ''}/{name}", name)
-                    for piece, description in descriptions(text)
-                    for name in named(description.data, "frames")]
-        return node("frames", "Frames", count=len(children), children=children)
+        if names is None:
+            return node("frames", "Frames", count=0)
+        flat = [node(f"frames/{name}", name, thing=f"frames.{name}") for name in names.frames]
+        return node("frames", "Frames", count=len(flat) + 1,
+                    children=[node(f"frames/{hs.BODY.name}", hs.BODY.name, children=flat)])
     frames = craft.vessel.frames
     carried: dict[str, list[str]] = {}
     for part in craft.vessel.parts:
@@ -169,8 +167,9 @@ def _mesh(craft: hs.craft.Craft | None, failure: hs.HsError | None) -> dict[str,
 
 
 def _checks(craft: hs.craft.Craft | None, report: hs.GateReport | None) -> dict[str, Any]:
+    """`missing` when the mesh did not run, also when measures wait."""
     rows = checks(craft, report)
-    if report is None and not rows:
+    if report is None:
         return node("checks", "Checks", "missing", note="no mesh: the gates did not run")
     states = [row["state"] for row in rows]
     good, failed, waiting = (states.count(each) for each in ("good", "error", "waiting"))

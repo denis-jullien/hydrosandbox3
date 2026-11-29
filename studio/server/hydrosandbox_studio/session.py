@@ -8,26 +8,37 @@ same picture. For each connection the session keeps the hash of each part that i
 and sends a `part` only when its hash changed.
 
 The load uses `costly="kept"`: no costly step runs. A measure that waits is a check that waits;
-a `NeedsKept` error is an error of the craft. The worker of the costly steps comes later.
+a `NeedsKept` error is an error of the craft. The worker of the costly steps comes later. The
+load does not raise: a fault of the studio is an `InternalError` in the `craft` message, and
+its traceback is in the log.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import anyio
 import anyio.to_thread
 
 import hydrosandbox as hs
+from hydrosandbox.craft.files import Description
 from hydrosandbox.craft.output import kept_folder
+from hydrosandbox.craft.result import made_by, read_placed
+from hydrosandbox_studio.craft import Names, names_of
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.scene import part_message, scene_message
+
+LOG = logging.getLogger("hydrosandbox_studio")
+"""The log of the server. A fault of the studio goes here with its traceback."""
+FAULT = "a fault of the studio in the load of the picture"
 
 Send = Callable[[dict[str, Any], list[bytes]], Awaitable[None]]
 """Send one message and its frames on one connection."""
@@ -68,8 +79,10 @@ class Session:
         self._sent: dict[Send, dict[str, str]] = {}
 
     async def open(self, send: Send) -> None:
-        """Send `session` and the picture on a new connection. Raises `NotReadable` when the top
-        file or a file of the craft cannot be read (the connection gets `refused`)."""
+        """Send `session` and the picture on a new connection. Raises `NotReadable` when the
+        `session` message cannot be made: a file of the craft cannot be read (the connection
+        gets `refused`, the first answer). A file that goes away after `session` is an error of
+        the `craft` message (`load_picture`)."""
         message = await anyio.to_thread.run_sync(session_message, self.top)
         await self._send(send, message, [])
         self._sent[send] = {}
@@ -100,20 +113,58 @@ class Session:
         await send({**message, "t_s": time.monotonic() - self.start}, frames)
 
 
+class InternalError(hs.HsError):
+    """A fault of the studio, not of the craft: an exception that is not an `HsError` in the
+    load, the mesh, the scene or the messages. Its message names the type and the text of the
+    exception; the traceback goes to the log of the server (stderr), not to the page."""
+
+
+def internal(error: Exception) -> InternalError:
+    """The `InternalError` of `error`. The caller puts the traceback in the log first."""
+    return InternalError(f"a fault of the studio, not of the craft: {type(error).__name__}: "
+                         f"{error}. The log of the server has the details.")
+
+
 def load_picture(top: Path, texts: dict[Path, str], kept: Path | None,
                  generation: int) -> Picture:
     """Load the craft of `top` with the store of `kept` (`costly="kept"`), make its mesh (the
     display plan with no `mesh` key; a mesh that fails a gate is shown all the same) and its
-    scene, and give the messages. A text with errors gives `craft` alone. Raises `NotReadable`
-    when the top file cannot be read."""
-    craft = report = made = failure = None
+    scene, and give the messages. A text with errors gives `craft` alone.
+
+    It does not raise. A top file that cannot be read gives `craft` with that error. An
+    exception that is not an `HsError` is an `InternalError`: in the mesh, the scene or the
+    parts, `craft` keeps the vessel and the tree and Mesh has the error; before (no craft) or
+    in the messages, `craft` has `vessel: null`, Mesh and Checks are `missing`. No `scene`
+    then. The picture is kept for the generation: a new open does not load again."""
+    try:
+        return _picture(top, texts, kept, generation)
+    except Exception as error:  # a fault in the messages: a picture with the fault only
+        LOG.exception(FAULT)
+        text = fault_text(top, [_entry(internal(error))])
+        return Picture(generation, craft_message(generation, text, None, None, old=False),
+                       None, ())
+
+
+def _picture(top: Path, texts: dict[Path, str], kept: Path | None,
+             generation: int) -> Picture:
+    craft = report = made = None
+    failure: hs.HsError | None = None
+    text: hs.craft.Text | None = None
     try:
         store = hs.store.Store(kept_folder(top) if kept is None else kept)
         craft = hs.craft.load(top, texts, store, costly="kept")
         text = craft.text
     except hs.HsError as error:
-        text = error.text if isinstance(error.text, hs.craft.Text) else _text(top, texts)
-        failure = None if text.errors else error
+        failure = error
+        text = error.text if isinstance(error.text, hs.craft.Text) else None
+    except Exception as error:
+        LOG.exception(FAULT)
+        failure = internal(error)
+    if text is None:
+        text = _read(top, texts)
+    if text.errors:
+        failure = None
+    parts: tuple[tuple[dict[str, Any], list[bytes]], ...] = ()
     if craft is not None:
         vessel = craft.vessel
         display = craft.plan is None
@@ -122,21 +173,60 @@ def load_picture(top: Path, texts: dict[Path, str], kept: Path | None,
             mesh = hs.mesh_unchecked(vessel, plan, import_report=craft.import_report)
             report = mesh.report
             made = hs.export.scene(vessel, mesh, plan_is_display=display)
+            parts = tuple(part_message(part) for part in made.parts)
         except hs.HsError as error:
-            failure, report = error, None
-    message = craft_message(generation, text, craft, report, old=False, failure=failure)
+            failure, report, made, parts = error, None, None, ()
+        except Exception as error:
+            LOG.exception(FAULT)
+            failure = internal(error)
+            report = made = None
+            parts = ()
+    names = names_of(craft) if craft is not None else text_names(top, texts)
+    message = craft_message(generation, text, craft, report, old=False, failure=failure,
+                            names=names)
     if made is None:
         return Picture(generation, message, None, ())
-    parts = tuple(part_message(part) for part in made.parts)
     hashes = {header["name"]: header["hash"] for header, _ in parts}
     return Picture(generation, message, scene_message(generation, made, hashes), parts)
 
 
-def _text(top: Path, texts: dict[Path, str]) -> hs.craft.Text:
+def text_names(top: Path, texts: dict[Path, str]) -> Names | None:
+    """The final names of the text pass of a craft that does not build (`made_by`), so that
+    the page keeps its things; None when the top file or one of its includes is not a correct
+    craft file."""
+    try:
+        placed = read_placed(top, texts)[1]
+    except hs.HsError:
+        return None
+    if placed is None:
+        return None
+    vessel, frames = made_by(placed)
+    return Names(vessel, frames)
+
+
+def _read(top: Path, texts: dict[Path, str]) -> hs.craft.Text:
+    """The text pass; for a top file that cannot be read, a text with that error alone."""
     try:
         return hs.craft.read(top, texts)
     except hs.InvalidCraft as error:
-        raise NotReadable(f"the top file {top} cannot be read: {_first(error)}") from error
+        listed = error.data.get("errors")
+        found = [each for each in listed if isinstance(each, dict)] if isinstance(
+            listed, list) else []
+        return fault_text(top, found or [_entry(error)])
+
+
+def fault_text(top: Path, errors: list[dict[str, Any]]) -> hs.craft.Text:
+    """A text pass with no description and only `errors` (the form of `hs.craft.read` for a
+    top file that is not a correct craft file)."""
+    empty = Description(top, {}, {}, (), (), {})
+    return hs.craft.Text(top, empty, MappingProxyType({}), MappingProxyType({}), tuple(errors),
+                         ())
+
+
+def _entry(error: hs.HsError) -> dict[str, Any]:
+    """The error entry of an error with no place in a file."""
+    return {"kind": error.kind, "message": error.message, "file": None, "line": None,
+            "column": None, "path": []}
 
 
 def _first(error: hs.InvalidCraft) -> str:

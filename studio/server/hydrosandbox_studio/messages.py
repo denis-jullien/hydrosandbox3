@@ -16,20 +16,23 @@ from __future__ import annotations
 from typing import Any
 
 import hydrosandbox as hs
-from hydrosandbox_studio.craft import checks, errors, places, things
+from hydrosandbox_studio.craft import Names, checks, errors, names_of, places, things
 from hydrosandbox_studio.tree import tree
 
 
 def craft_message(generation: int, text: hs.craft.Text, craft: hs.craft.Craft | None,
                   report: hs.GateReport | None, old: bool,
-                  failure: hs.HsError | None = None) -> dict[str, Any]:
+                  failure: hs.HsError | None = None,
+                  names: Names | None = None) -> dict[str, Any]:
     """The `craft` message. `craft` is None when the craft does not build; `report` is the
     report of its mesh (None with no mesh). `failure` is the error of the build (craft None)
-    or of the mesh (craft given), when the text is good. `old`: this text has an error and the
-    last good picture stays on the page."""
+    or of the mesh (craft given), when the text is good. `names`: the final names (None: those
+    of `craft`); with no craft, those of the text pass give the things and the tree. `old`:
+    this text has an error and the last good picture stays on the page."""
+    names = names_of(craft) if names is None else names
     return {"type": "craft", "generation": generation,
             "vessel": None if craft is None else {"name": craft.vessel.name,
                                                   "id": craft.vessel.id},
             "old": old, "errors": errors(text, failure),
-            "tree": tree(text, craft, report, failure), "things": things(text, craft),
+            "tree": tree(text, craft, report, failure, names), "things": things(text, names),
             "places": places(text), "checks": checks(craft, report)}
