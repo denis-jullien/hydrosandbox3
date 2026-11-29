@@ -8,6 +8,7 @@ FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol
 ALLOWED_THIRD_PARTY = {"numpy"}
 YAML_READER = "hydrosandbox.craft.files"  # the one module that imports ruamel, inside its functions only
 KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
+RHINO = "hydrosandbox.rhino"  # the one module that imports rhino3dm, inside its functions only
 DEVICE = "hydrosandbox.solver.device"  # the GPU engine: its modules alone import warp
 
 # Paths from this file, so that the test reads the package from any working folder.
@@ -59,6 +60,8 @@ def test_core_imports_only_numpy_and_stdlib():
                 continue
             if top == "ruamel" and module == YAML_READER and in_function:
                 continue
+            if top == "rhino3dm" and module == RHINO and in_function:
+                continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
                 bad.append(f"{path}: {name}")
@@ -79,6 +82,24 @@ def test_only_the_yaml_reader_imports_ruamel_and_only_inside_its_functions():
     assert found, "no module imports ruamel"
     assert {module for module, _ in found} == {YAML_READER}, found
     assert all(in_function for _, in_function in found), found
+
+
+def test_only_the_rhino_module_imports_rhino3dm_and_only_inside_its_functions():
+    found = [(module, in_function) for module, path in _modules()
+             for name, _, in_function in _imports(module, path)
+             if name.partition(".")[0] == "rhino3dm"]
+    assert found, "no module imports rhino3dm"
+    assert {module for module, _ in found} == {RHINO}, found
+    assert all(in_function for _, in_function in found), found
+
+
+def test_import_hydrosandbox_does_not_import_rhino3dm():
+    # Design 6 of the studio workbench: rhino3dm is optional for the core.
+    import subprocess
+
+    code = ("import sys, hydrosandbox, hydrosandbox.reference, hydrosandbox.rhino\n"
+            "assert 'rhino3dm' not in sys.modules, 'rhino3dm imported'\n")
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_only_the_device_package_imports_warp():
@@ -118,13 +139,14 @@ LAYERS = {
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
     "handles": 0, "units": 0,
     "definition": 1, "store": 1,
+    "rhino": 1,                         # the one module that imports rhino3dm; imports layer 0 only
     "case": 2, "mesh": 2,               # one layer, and neither imports the other
     "cad": 3,                           # the CAD session and binding; may import definition and mesh
     "solver": 3,                        # the flow solver; may import definition and mesh, not case
     "sim": 4,                           # joins case and solver
     "export": 5, "project": 5,          # one layer, and none of them imports another
     "importers": 5,                     # reads source files; may import definition, mesh and cad
-    "reference": 5,                     # reads a reference file; may import definition, mesh and cad
+    "reference": 5,                     # reads a reference file; may import definition, mesh, cad and rhino
     "validation": 5,
     "describe": 6,
     "craft": 6,                         # reads craft files; may import store, definition, mesh, cad, importers, reference

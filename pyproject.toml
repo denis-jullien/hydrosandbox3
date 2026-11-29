@@ -11,6 +11,7 @@ dependencies = ["numpy>=2", "warp-lang>=1.19", "ruamel.yaml>=0.19"]  # warp: imp
 
 [project.optional-dependencies]
 cad = ["cadquery-ocp-novtk>=8.0.1,<9"]  # the CAD kernel OCP (Apache-2.0), imported by hydrosandbox/cad/kernel.py only
+rhino = ["rhino3dm>=8.35"]  # Rhino files (.3dm, openNURBS) (MIT), imported by hydrosandbox/rhino.py only
 
 [project.scripts]
 hs = "hydrosandbox.cli:main"
