@@ -228,7 +228,7 @@ def test_a_missing_file_a_3dm_and_another_kind_are_errors(tmp_path):
     assert error.value.data["file"] == str(tmp_path / "none.stl")
     rhino = tmp_path / "boat.3dm"
     rhino.write_bytes(b"3D Geometry File Format")
-    with pytest.raises(HsError, match="not read yet") as error:
+    with pytest.raises(HsError, match="cannot read it") as error:
         read(_spec(rhino))
     assert error.value.data["file"] == str(rhino)
     other = tmp_path / "boat.obj"

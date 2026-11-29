@@ -14,12 +14,20 @@ the reference; `hydrosandbox.craft.reference` places it in the craft file.
   `kernel.ANGULAR_DEFLECTION_RAD`. The name of a group is the name of its shape in the
   transfer map of the kernel; a shape with no name gets `shape_<k>`, and a note says so. A
   group with faces that the mesher did not make into triangles gets a note too.
-- `.3dm`: not read yet (an `InvalidDefinition` says so).
+- Rhino (`.3dm`): `hydrosandbox.reference.rhino`, one group for each object (a mesh, a Brep, an
+  extrusion or a surface; each object of a block instance), with its layer, colour and
+  visibility. The meshes that Rhino stored are used; a face that is its whole surface is
+  evaluated when it has no stored mesh, or when its group is in `match`, at the deflection of
+  the spec, else `kernel.DEFLECTION_OF_SIZE` of the size of the objects. The unit of the model
+  in the file must be the unit of the spec (`UnitMismatch`). The points of the file are in its
+  unit: they are made metres with the unit of the spec.
 - Names: a name that the file gives two times gets `#2`, `#3` in the order of the shapes.
 - Axes: `AxesMap.to_body` of the spec, as for a STEP source; its origin is in the unit of the
   file.
 - The budget: no reader makes more triangles than `budget` (`OverBudget`; for a STEP file the
-  guards of `kernel.triangles`).
+  guards of `kernel.triangles`; for a Rhino file the count of the stored meshes before their
+  arrays, and the grid of each evaluated face before its points, with `kernel.FACE_BUDGET` for
+  one face).
 - Kept: with a store, the result is kept under the kind `"reference"` (on the disk when the
   store has a folder). The key is made from `VERSION`, the SHA-256 of the file, the unit, the
   axes map, the deflection of the spec, the budget, and the rules of the kernel
@@ -40,8 +48,9 @@ from numpy.typing import NDArray
 from hydrosandbox.cad import kernel
 from hydrosandbox.cad.session import UNITS
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.reference import rhino as rhino_file
 from hydrosandbox.reference import stl
-from hydrosandbox.reference.spec import ReferenceSpec
+from hydrosandbox.reference.spec import ReferenceSpec, numbered
 from hydrosandbox.store import Store, file_hash, key_of
 
 __all__ = ["BUDGET", "KIND", "VERSION", "Group", "Reference", "key", "read"]
@@ -49,10 +58,11 @@ __all__ = ["BUDGET", "KIND", "VERSION", "Group", "Reference", "key", "read"]
 KIND = "reference"
 """The kind of a kept reference in a `Store`."""
 
-VERSION = 2
+VERSION = 3
 """The version of the code of the reader; it is part of the key. Raise it when a change of the
 code changes the result of a read: the results kept on the disk then are not used again.
-2: names from the transfer map of the kernel, the face counts of the groups."""
+2: names from the transfer map of the kernel, the face counts of the groups. 3: a Rhino file is
+read (it was refused)."""
 
 BUDGET = 6_000_000
 """The default largest count of triangles of one reference (design 7.3)."""
@@ -64,13 +74,15 @@ RHINO_SUFFIXES = (".3dm",)
 
 @dataclass(frozen=True)
 class Group:
-    """One group of the triangles of a reference: a shape of a STEP file, the one mesh of an STL.
+    """One group of the triangles of a reference: a shape of a STEP file, the one mesh of an STL,
+    an object of a Rhino file.
 
     `name` is unique in the reference. `layer` is the path of the layer in the file (empty when
     the format has no layers), `colour` its RGB colour (None when the file gives none),
     `visible` its first visibility. Its triangles are `first` to `first + count - 1`. `faces` is
     the count of faces of a CAD shape and `faces_with_no_triangles` those that the mesher did
-    not make into triangles (both 0 for a mesh file)."""
+    not make into triangles, or, in a Rhino file, the trimmed faces with no stored mesh (both 0
+    for a mesh file or a mesh object)."""
 
     name: str
     layer: tuple[str, ...]
@@ -88,13 +100,14 @@ class Reference:
 
     - `name`: the name of the entry of `references`.
     - `points` (n, 3): float64, body axes, metres. The points of an STL are welded; the points
-      of a STEP file are not welded from one face to the next.
+      of a STEP file and of a Rhino file are not welded from one face to the next.
     - `triangles` (m, 3): int64, indices of `points`.
     - `group` (m,): int32, the index in `groups` of each triangle. The triangles of one group
       are contiguous.
     - `groups`: the groups, in the order of the file.
     - `deflection_m`: the linear deflection that made the triangles of a CAD file, in metres;
-      None for a mesh file.
+      None for a mesh file, and for a Rhino file in which no face was evaluated (all its
+      triangles are the meshes that Rhino stored).
     - `notes`: what the reader says about the result (shapes with no name, faces with no
       triangles).
 
@@ -136,10 +149,7 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
         raise InvalidDefinition(f"reference {spec.name!r}: budget={budget!r} must be an "
                                 "integer >= 1", data={"file": str(file), "budget": budget})
     suffix = file.suffix.lower()
-    if suffix in RHINO_SUFFIXES:
-        raise InvalidDefinition(f"reference {spec.name!r}: {file}: a Rhino file (.3dm) is not "
-                                "read yet", data={"file": str(file)})
-    if suffix not in STL_SUFFIXES + STEP_SUFFIXES:
+    if suffix not in STL_SUFFIXES + STEP_SUFFIXES + RHINO_SUFFIXES:
         kinds = ", ".join(STL_SUFFIXES + STEP_SUFFIXES + RHINO_SUFFIXES)
         raise InvalidDefinition(f"reference {spec.name!r}: {file}: a {suffix or 'file'} file "
                                 f"is not a reference file ({kinds})", data={"file": str(file)})
@@ -153,7 +163,9 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
     found = key(spec, budget)
     kept = None if store is None else store.get(KIND, found)
     if kept is None:
-        arrays, record = (_stl if suffix in STL_SUFFIXES else _step)(spec, file, budget)
+        reader = (_stl if suffix in STL_SUFFIXES else _rhino if suffix in RHINO_SUFFIXES
+                  else _step)
+        arrays, record = reader(spec, file, budget)
         if store is None:
             return _reference(spec.name, arrays, record)
         kept = store.put(KIND, found, arrays, record)
@@ -183,7 +195,7 @@ def _step(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]
     if sum(counts) == 0:
         raise InvalidDefinition(f"reference {spec.name!r}: {file}: the kernel gives no triangle "
                                 "for its shapes", data={"file": path})
-    names = _numbered([shape.name or f"shape_{k + 1}" for k, shape in enumerate(shapes)])
+    names = numbered([shape.name or f"shape_{k + 1}" for k, shape in enumerate(shapes)])
     notes: list[str] = []
     unnamed = [names[k] for k, shape in enumerate(shapes) if not shape.name]
     if unnamed:
@@ -216,6 +228,16 @@ def _step(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]
     return _arrays(body, triangles, group, groups, deflection_m, notes)
 
 
+def _rhino(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]:
+    made = rhino_file.read(spec, file, budget, face_budget=kernel.FACE_BUDGET,
+                           deflection_of_size=kernel.DEFLECTION_OF_SIZE)
+    points = made.points
+    points *= UNITS[spec.unit]  # a new float64 array of the reader: made metres in place
+    body = spec.axes.to_body(points, unit=spec.unit)
+    del points
+    return _arrays(body, made.triangles, made.group, made.groups, made.deflection_m, made.notes)
+
+
 def _group(name: str, first: int, count: int, faces: int, empty: int) -> dict[str, Any]:
     return {"name": name, "layer": [], "colour": None, "visible": True, "first": first,
             "count": count, "faces": faces, "faces_with_no_triangles": empty}
@@ -229,16 +251,6 @@ def _arrays(points: NDArray[np.float64], triangles: NDArray[np.int64], group: ND
         array.setflags(write=False)
     return ({"points": points, "triangles": triangles, "group": group},
             {"groups": list(groups), "notes": list(notes), "deflection_m": deflection_m})
-
-
-def _numbered(names: Sequence[str]) -> list[str]:
-    """The names with `#2`, `#3`, ... on the second, third, ... use of one name."""
-    seen: dict[str, int] = {}
-    out: list[str] = []
-    for name in names:
-        seen[name] = seen.get(name, 0) + 1
-        out.append(name if seen[name] == 1 else f"{name}#{seen[name]}")
-    return out
 
 
 def _reference(name: str, arrays: Mapping[str, NDArray[Any]],

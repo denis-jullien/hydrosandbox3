@@ -7,6 +7,8 @@ read raises (design 7.3 of the studio workbench; ruling W18):
 - a deflection that is a unit fault, and `OverBudget`, at `references.<name>.deflection_mm`
   when the key is written, else at the entry `references.<name>`; the message speaks in
   millimetres, the unit of the key, and says what to write;
+- a unit of the spec that is not the unit of the model of a Rhino file (`UnitMismatch` with
+  `file_unit`) at `references.<name>.unit`;
 - each other fault (the file cannot be read, it is not an STL, it has no shape...) at
   `references.<name>.file`.
 
@@ -61,6 +63,8 @@ def _place(craft: Craft, spec: ReferenceSpec, error: HsError) -> None:
         path = key if written else entry
         error.message = _deflection_message(spec, error, written)
         error.args = (error.message,)
+    elif "file_unit" in error.data:
+        path = (*entry, "unit")
     else:
         path = (*entry, "file")
     error.data["reference_file"] = str(spec.file)

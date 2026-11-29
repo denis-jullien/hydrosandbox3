@@ -1,13 +1,14 @@
-"""`ReferenceSpec`: the record of one entry of the top key `references` of a craft."""
+"""`ReferenceSpec`: the record of one entry of the top key `references` of a craft, and
+`numbered`: the rule of the names of the groups that `match` gives."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
 from hydrosandbox.cad import AxesMap
 
-__all__ = ["ReferenceSpec"]
+__all__ = ["ReferenceSpec", "numbered"]
 
 
 @dataclass(frozen=True)
@@ -39,3 +40,14 @@ class ReferenceSpec:
         groups: Mapping[str, Iterable[str]] = self.match
         object.__setattr__(self, "match", MappingProxyType(
             {part: tuple(names) for part, names in groups.items()}))
+
+
+def numbered(names: Sequence[str]) -> list[str]:
+    """The names with `#2`, `#3`, ... on the second, third, ... use of one name, in the order of
+    the file: the names of the groups of a reference, as `match` gives them."""
+    seen: dict[str, int] = {}
+    out: list[str] = []
+    for name in names:
+        seen[name] = seen.get(name, 0) + 1
+        out.append(name if seen[name] == 1 else f"{name}#{seen[name]}")
+    return out
