@@ -29,6 +29,10 @@
   --part-7: #bbcc33; /* pear */
   --part-8: #aaaa00; /* olive */
   --reference-colour: #dddddd; /* the pale grey of the same scheme: the ghost of a reference */
+  /* The marks drawn over the parts, from the "vibrant" scheme of Tol: they read on the dark
+     view, on the pale ghost and on the parts. */
+  --frame-colour: #ee3377; /* magenta: the pivot and the axis of a frame */
+  --hinge-colour: #ee7733; /* orange: the hinge line of a flap */
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;

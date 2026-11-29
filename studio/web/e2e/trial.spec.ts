@@ -1,8 +1,16 @@
 // The page under `vite preview`: there is no studio server. The first tests have no link and no
 // craft; the tests of the first view replay the recorded session on a routed websocket.
 // Task 11 replaces this file with the end-to-end test on the server.
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { recorded, type Recorded } from "../src/lib/testing/record.ts";
+import { expect, test } from "@playwright/test";
+import {
+  framesOf,
+  partCorners,
+  replay,
+  settles,
+  viewOf,
+  withNoReference,
+  type View,
+} from "./replay.ts";
 
 /** The four lines of the page that say the back end in use and why. */
 const BACKEND_LINES = [
@@ -11,26 +19,6 @@ const BACKEND_LINES = [
   "Back end: WebGL2 (this browser has no WebGPU)",
   "Back end: WebGL2 (WebGPU did not start)",
 ];
-
-const framesOf = (page: Page): Promise<number> =>
-  page.evaluate(() => (window as any).__studio.frames);
-
-type View = {
-  position: number[];
-  target: number[];
-  ortho: boolean;
-};
-const viewOf = (page: Page): Promise<View> =>
-  page.evaluate(() => (window as any).__studio.view);
-
-/** Wait for the frames of an action, then check that no frame comes in 500 ms of idle. */
-async function settles(page: Page, before: number): Promise<void> {
-  await page.waitForTimeout(200);
-  const after = await framesOf(page);
-  expect(after).toBeGreaterThan(before);
-  await page.waitForTimeout(500);
-  expect(await framesOf(page)).toBe(after);
-}
 
 for (const gl of ["webgl2", ""]) {
   test(`the page draws with gl=${gl || "default"} and says it has no link`, async ({
@@ -100,84 +88,6 @@ test("the buttons of the view draw frames and then stop; the switch says the cam
   await expect(page.getByText("y starboard")).toBeVisible();
   await expect(page.getByText("z down")).toBeVisible();
 });
-
-/** The record with the points of its reference moved 1 m forward. The recorded reference (a
- *  planform) is inside the box of the front foil, so it does not change the fit; moved, a new
- *  fit shows. */
-function withMovedReference(): Recorded[] {
-  const record = recorded();
-  const reference = record.findIndex((r) => r.message.type === "reference");
-  const { message, frames } = record[reference];
-  const arrays = "arrays" in message ? message.arrays : [];
-  const k = arrays.findIndex((a) => a.name === "points");
-  const points = new Float32Array(frames[k].slice(0));
-  for (let i = 0; i < points.length; i += 3) points[i] += 1;
-  frames[k] = points.buffer;
-  return record;
-}
-
-/** The record of a craft with no reference: no `reference` message, no job, and no thing
- *  `references.<name>` in the craft messages. The parts come one by one after the scene. */
-function withNoReference(): Recorded[] {
-  return recorded()
-    .filter(
-      ({ message }) => message.type !== "reference" && message.type !== "job",
-    )
-    .map(({ message, frames }) => {
-      if (message.type !== "craft") return { message, frames };
-      const things = Object.fromEntries(
-        Object.entries(message.things).filter(
-          ([key]) => !key.startsWith("references."),
-        ),
-      );
-      const tree = message.tree.map((node) =>
-        node.id === "references" ? { ...node, count: 0, children: [] } : node,
-      );
-      return { message: { ...message, things, tree }, frames };
-    });
-}
-
-/** Replay `record` on the websocket of the page, by parts: `send(from, to)` sends the messages
- *  from..to-1 with their binary frames. `reference`: the index of the first reference message
- *  (-1 when there is none). */
-async function replay(page: Page, record: Recorded[] = withMovedReference()) {
-  const reference = record.findIndex((r) => r.message.type === "reference");
-  let socket: WebSocketRoute | null = null;
-  let opened!: () => void;
-  const open = new Promise<void>((resolve) => (opened = resolve));
-  await page.routeWebSocket(/\/ws$/, (ws) => {
-    socket = ws;
-    ws.onMessage((text) => {
-      if (typeof text === "string" && JSON.parse(text).type === "open")
-        opened();
-    });
-  });
-  const send = (from: number, to: number) => {
-    for (const { message, frames } of record.slice(from, to)) {
-      socket!.send(JSON.stringify(message));
-      for (const frame of frames) socket!.send(Buffer.from(frame));
-    }
-  };
-  return { open, send, reference, end: record.length, record };
-}
-
-/** The eight corners of the box of the lofts of all parts of `record`, in body axes. */
-function partCorners(record: Recorded[]): number[][] {
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
-  for (const { message, frames } of record) {
-    if (message.type !== "part") continue;
-    const k = message.arrays.findIndex((a) => a.name === "loft_points");
-    const points = new Float32Array(frames[k]);
-    for (let i = 0; i < points.length; i += 1) {
-      min[i % 3] = Math.min(min[i % 3], points[i]);
-      max[i % 3] = Math.max(max[i % 3], points[i]);
-    }
-  }
-  return [0, 1, 2, 3, 4, 5, 6, 7].map((c) =>
-    [0, 1, 2].map((axis) => (c & (1 << axis) ? max[axis] : min[axis])),
-  );
-}
 
 /** The unit vector from the target to the camera. */
 const directionOf = (view: View) => {

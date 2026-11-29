@@ -17,7 +17,7 @@
 </script>
 
 {#if jobs.length > 0}
-  <section class="strip" aria-label="jobs">
+  <section class="strip" aria-label="jobs" data-covers>
     <ul>
       {#each jobs as job (job.id)}
         <li class="job" data-state={job.state}>
@@ -40,10 +40,12 @@
 
 <style>
   .strip {
+    /* at the foot, in the middle: the layers are at the left, the axes at the right */
     position: fixed;
-    left: var(--gap);
+    left: 50%;
+    transform: translateX(-50%);
     bottom: var(--gap);
-    max-width: calc(100vw - 320px);
+    max-width: 40vw;
     max-height: 30vh;
     overflow: auto;
     padding: 6px 10px;

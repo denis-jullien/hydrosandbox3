@@ -4,15 +4,20 @@
   // view is at the foot, at the right.
   import type { BandLine } from "#lib/link/session.svelte.ts";
 
-  type Props = { lines: BandLine[]; backend: string };
-  let { lines, backend }: Props = $props();
+  type Props = {
+    lines: BandLine[];
+    backend: string;
+    /** False: the line of the back end is hidden with the panels (F9); the band stays. */
+    showBackend?: boolean;
+  };
+  let { lines, backend, showBackend = true }: Props = $props();
 
   // the line says why there is no view: it is a fault
   let failed = $derived(!backend.startsWith("Back end:"));
 </script>
 
 {#if lines.length > 0}
-  <div class="band" role="status">
+  <div class="band" role="status" data-covers>
     {#each lines as line (line.text)}
       <p class="line">
         <span class="sign" aria-hidden="true">{line.sign}</span>
@@ -22,20 +27,21 @@
   </div>
 {/if}
 
-<p class="backend" class:failed>
-  {#if failed}<span class="sign" aria-hidden="true">✗</span>{/if}
-  <span class="words">{backend}</span>
-</p>
+{#if showBackend || failed}
+  <p class="backend" class:failed data-covers>
+    {#if failed}<span class="sign" aria-hidden="true">✗</span>{/if}
+    <span class="words">{backend}</span>
+  </p>
+{/if}
 
 <style>
   .band {
     position: fixed;
-    top: calc(
-      2 * var(--gap) + var(--view-bar-height)
-    ); /* below the bar of the view */
-    left: 50%;
+    /* below the bar of the view, at the centre of the strip right of the panels */
+    top: calc(2 * var(--gap) + var(--view-bar-height));
+    left: calc((var(--free-left, 0px) + 100vw) / 2);
     transform: translateX(-50%);
-    max-width: 60vw;
+    max-width: calc(100vw - var(--free-left, 0px) - 4 * var(--gap));
     padding: 6px 12px;
     border: 2px solid var(--band-border);
     border-radius: 8px;

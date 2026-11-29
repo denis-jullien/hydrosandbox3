@@ -1,0 +1,117 @@
+// The panels on the recorded session of the guide catamaran (replayed on a routed websocket):
+// the tree, the panel of the selected thing, the filter, the key F9 and the layers.
+import { expect, test, type Page } from "@playwright/test";
+import { framesOf, replay, settles } from "./replay.ts";
+
+/** Open the page and replay the whole record; wait for the tree and the parts. */
+async function opened(page: Page) {
+  const { open, send, end } = await replay(page);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  return page.locator('[data-panel="tree"]');
+}
+
+const steps = (page: Page) =>
+  page.locator('[data-panel="tree"] [role="treeitem"][aria-level="1"]');
+
+test("the tree shows the seven steps, each with its state as a sign and a word", async ({
+  page,
+}) => {
+  await opened(page);
+  await expect(steps(page)).toHaveText([
+    /^\s*✓ Sources: good, 1/,
+    /^\s*✓ References: good, 1/,
+    /^\s*✓ Values: good, 7/,
+    /^\s*✓ Parts: good, 7/,
+    /^\s*✓ Frames: good, 5/,
+    /^\s*✓ Mesh: good/,
+    /^\s*✓ Checks: good, 60/,
+  ]);
+  // Parts is open at the first open of a craft that builds; the others are closed
+  await expect(steps(page).nth(3)).toHaveAttribute("aria-expanded", "true");
+  await expect(steps(page).nth(4)).toHaveAttribute("aria-expanded", "false");
+  // the title of the panel is the name of the vessel
+  await expect(
+    page.locator('[data-panel="tree"] .sv-collapse__trigger'),
+  ).toHaveText("cat");
+});
+
+test("a click on a part node selects it; the panel of the thing shows its name, its place and the word selected", async ({
+  page,
+}) => {
+  const tree = await opened(page);
+  await tree.getByRole("treeitem", { name: /^aft \(4\)/ }).click(); // opens the piece
+  await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
+  const thing = page.locator('[data-panel="thing"]');
+  await expect(thing.locator(".sv-collapse__trigger")).toHaveText(
+    "rudder_port",
+  );
+  await expect(thing).toContainText("selected: rudder_port");
+  await expect(thing).toContainText("port copy of the piece 'aft' (aft.yaml)");
+  await expect(thing.locator(".place")).toHaveText(/^aft\.yaml:\d+$/);
+  await expect(thing).toContainText("from.incidence_deg");
+  await expect(thing.locator(".mark", { hasText: "default" })).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).__studio.selection)).toEqual(
+    { things: ["rudder_port"], from: "tree" },
+  );
+  // Isolate hides the other parts; the layers panel says it in words
+  await thing.getByRole("button", { name: /^Isolate/ }).click();
+  await expect(page.locator('[data-panel="layers"]')).toContainText(
+    "isolated: rudder_port",
+  );
+  await thing.getByRole("button", { name: /^Show all/ }).click();
+  await expect(page.locator('[data-panel="layers"]')).not.toContainText(
+    "isolated",
+  );
+});
+
+test("the filter keeps only the nodes that match and the nodes above them", async ({
+  page,
+}) => {
+  const tree = await opened(page);
+  await tree.getByLabel("Filter the tree").fill("rudder_p");
+  const items = tree.getByRole("treeitem");
+  await expect(items.filter({ hasText: /^\s*rudder_port/ })).toHaveCount(2); // Parts, Frames
+  await expect(items.filter({ hasText: /^\s*front_foil/ })).toHaveCount(0);
+  await expect(items.filter({ hasText: /Values/ })).toHaveCount(0);
+  await expect(items.filter({ hasText: /Parts/ })).toHaveCount(1);
+  await tree.getByLabel("Filter the tree").fill("");
+  await expect(steps(page)).toHaveCount(7);
+});
+
+test("F9 hides all panels and the bar of the view, and shows them again", async ({
+  page,
+}) => {
+  await opened(page);
+  const tree = page.locator('[data-panel="tree"]');
+  const bar = page.getByRole("navigation", { name: "view" });
+  await expect(tree).toBeVisible();
+  await page.keyboard.press("F9");
+  await expect(tree).toBeHidden();
+  await expect(bar).toBeHidden();
+  await expect(page.locator('[data-panel="layers"]')).toBeHidden();
+  const window = await page.evaluate(() => [innerWidth, innerHeight]);
+  const free = await page.evaluate(() => (window as any).__studio.free);
+  expect([free.w, free.h]).toEqual(window); // the free area is the window
+  await page.keyboard.press("F9");
+  await expect(tree).toBeVisible();
+  await expect(bar).toBeVisible();
+});
+
+test("the switch of the lattice draws frames, then the view is idle again", async ({
+  page,
+}) => {
+  await opened(page);
+  await page.waitForTimeout(300); // the frames of the first view
+  const before = await framesOf(page);
+  const layers = page.locator('[data-panel="layers"]');
+  await layers.getByRole("switch", { name: "Lattice" }).first().click();
+  await settles(page, before);
+  expect(
+    await page.evaluate(() => (window as any).__studio.layers.all.lattice),
+  ).toBe(true);
+  await expect(layers.getByText("not in this step")).toBeVisible(); // points
+  await expect(layers.getByRole("switch", { name: "Points" })).toBeDisabled();
+});

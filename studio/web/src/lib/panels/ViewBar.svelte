@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The bar of the view, at the top centre of the window: the fit, the five views, and the
+  // The bar of the view, at the top centre of the free strip: the fit, the five views, and the
   // switch between the perspective and the orthographic camera.
   import Button from "#lib/blocks/Button.svelte";
   import Segmented from "#lib/blocks/Segmented.svelte";
@@ -30,7 +30,7 @@
   ];
 </script>
 
-<nav class="bar" aria-label="view">
+<nav class="bar" aria-label="view" data-covers>
   <Button label="Fit" ariaLabel="Fit: show all of the craft" onclick={onfit} />
   <span class="gap" aria-hidden="true"></span>
   {#each VIEWS as view (view.name)}
@@ -51,11 +51,8 @@
 
 <style>
   .bar {
-    position: fixed;
-    top: var(--gap);
-    left: 50%;
-    transform: translateX(-50%);
     display: flex;
+    pointer-events: auto;
     align-items: center;
     gap: 4px;
     padding: 6px 8px;

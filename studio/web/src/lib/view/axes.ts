@@ -61,6 +61,7 @@ export class AxesMarker {
   constructor() {
     this.element = document.createElement("div");
     this.element.className = "axes-marker";
+    this.element.dataset.covers = ""; // the free area of the view leaves it out
     Object.assign(this.element.style, {
       position: "fixed",
       right: "var(--gap)",

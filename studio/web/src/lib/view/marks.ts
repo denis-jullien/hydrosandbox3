@@ -15,7 +15,7 @@ import { LineBatch } from "./lines.ts";
 /** The length of the line of a joint axis, metres. */
 export const AXIS_LENGTH_M = 0.1;
 /** The half length of each line of the cross of a pivot, metres. */
-export const PIVOT_HALF_M = 0.015;
+export const PIVOT_HALF_M = 0.02;
 /** The draw order of the marks: after the lofts, the lines and the ghost. */
 const MARK_ORDER = 5;
 
@@ -60,8 +60,8 @@ export class SceneMarks {
   private readonly hingeColour: ColorRepresentation;
 
   constructor(
-    frameColour: ColorRepresentation = "#ffffff",
-    hingeColour: ColorRepresentation = "#ee3377",
+    frameColour: ColorRepresentation = "#ee3377",
+    hingeColour: ColorRepresentation = "#ee7733",
   ) {
     this.group.name = "marks";
     this.frameColour = frameColour;
