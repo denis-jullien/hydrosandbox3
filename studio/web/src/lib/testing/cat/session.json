@@ -4367,6 +4367,10 @@
   "name": "read the reference planform",
   "state": "waiting",
   "t_s": 0,
+  "thing": "references.planform",
+  "things": [
+   "references.planform"
+  ],
   "type": "job"
  },
  {
@@ -4376,6 +4380,11 @@
   "name": "measure rudder_stbd and rudder_port against their source",
   "state": "waiting",
   "t_s": 0,
+  "thing": "rudder_stbd",
+  "things": [
+   "rudder_stbd",
+   "rudder_port"
+  ],
   "type": "job"
  },
  {
@@ -4385,6 +4394,11 @@
   "name": "measure elevator_stbd and elevator_port against their source",
   "state": "waiting",
   "t_s": 0,
+  "thing": "elevator_stbd",
+  "things": [
+   "elevator_stbd",
+   "elevator_port"
+  ],
   "type": "job"
  },
  {
@@ -4394,6 +4408,10 @@
   "name": "read the reference planform",
   "state": "running",
   "t_s": 0,
+  "thing": "references.planform",
+  "things": [
+   "references.planform"
+  ],
   "type": "job"
  },
  {
@@ -4440,6 +4458,10 @@
   "name": "read the reference planform",
   "state": "done",
   "t_s": 0,
+  "thing": "references.planform",
+  "things": [
+   "references.planform"
+  ],
   "type": "job"
  },
  {
@@ -4449,6 +4471,11 @@
   "name": "measure rudder_stbd and rudder_port against their source",
   "state": "running",
   "t_s": 0,
+  "thing": "rudder_stbd",
+  "things": [
+   "rudder_stbd",
+   "rudder_port"
+  ],
   "type": "job"
  },
  {
@@ -4458,6 +4485,11 @@
   "name": "measure rudder_stbd and rudder_port against their source",
   "state": "done",
   "t_s": 0,
+  "thing": "rudder_stbd",
+  "things": [
+   "rudder_stbd",
+   "rudder_port"
+  ],
   "type": "job"
  },
  {
@@ -4467,6 +4499,11 @@
   "name": "measure elevator_stbd and elevator_port against their source",
   "state": "running",
   "t_s": 0,
+  "thing": "elevator_stbd",
+  "things": [
+   "elevator_stbd",
+   "elevator_port"
+  ],
   "type": "job"
  },
  {
@@ -8029,6 +8066,11 @@
   "name": "measure elevator_stbd and elevator_port against their source",
   "state": "done",
   "t_s": 0,
+  "thing": "elevator_stbd",
+  "things": [
+   "elevator_stbd",
+   "elevator_port"
+  ],
   "type": "job"
  }
 ]

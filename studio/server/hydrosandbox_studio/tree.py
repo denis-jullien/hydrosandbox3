@@ -194,17 +194,31 @@ def _checks(craft: hs.craft.Craft | None, report: hs.GateReport | None,
     """`missing` when the mesh did not run, also when measures wait; `waiting` when the craft
     waits for a kept cut (`needs`)."""
     rows = checks(craft, report, needs)
-    if needs is not None:
-        row = rows[0]
-        return node("checks", "Checks", "waiting", len(rows), "0 good, 0 failed, 1 waiting",
-                    children=[node("checks/0", row["name"], "waiting", note=row["message"])])
-    if report is None:
+    if needs is None and report is None:
         return node("checks", "Checks", "missing", note="no mesh: the gates did not run")
+    return checks_node(rows)
+
+
+def checks_node(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The node Checks of the rows of `checks`: `error` when a row failed, else `waiting` when
+    one waits, else `missing` when one is missing, else `good`. A child for each row that is
+    not good."""
     states = [row["state"] for row in rows]
-    good, failed, waiting = (states.count(each) for each in ("good", "error", "waiting"))
-    state = "error" if failed else "waiting" if waiting else "good"
-    children = [node(f"checks/{k}", f"{row['name']} on {row['thing']}", row["state"],
+    good, failed, waiting, missing = (states.count(each)
+                                      for each in ("good", "error", "waiting", "missing"))
+    state = ("error" if failed else "waiting" if waiting else "missing" if missing
+             else "good")
+    note = f"{good} good, {failed} failed, {waiting} waiting" + (
+        f", {missing} missing" if missing else "")
+    children = [node(f"checks/{k}", row["name"] if row["thing"] is None
+                     else f"{row['name']} on {row['thing']}", row["state"],
                      note=row["message"], thing=row["thing"])
                 for k, row in enumerate(rows) if row["state"] != "good"]
-    return node("checks", "Checks", state, len(rows),
-                f"{good} good, {failed} failed, {waiting} waiting", children=children)
+    return node("checks", "Checks", state, len(rows), note, children=children)
+
+
+def waits(craft: dict[str, Any]) -> bool:
+    """True when a `craft` message has a reference or a check that waits for a job."""
+    references = next(each for each in craft["tree"] if each["label"] == "References")
+    return (any(child["state"] == "waiting" for child in references["children"])
+            or any(row["state"] == "waiting" for row in craft["checks"]))

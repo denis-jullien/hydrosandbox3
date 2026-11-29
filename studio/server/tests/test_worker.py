@@ -78,11 +78,16 @@ async def test_stop_of_a_waiting_job_removes_it_from_the_queue(worker):
 async def test_a_job_over_the_memory_limit_fails_and_the_worker_answers_after_it():
     worker = Worker(STEPS, memory_limit_bytes=2 * 2**30)
     try:
+        worker.submit("limits", {})
+        before = (await next_result(worker))[2]["pid"]
         worker.submit("allocate", {"bytes": 4 * 2**30})
         _, state, error = await next_result(worker)
         assert state == "failed" and "memory" in error["message"]
         assert error["message"] == "the job passed its memory limit of 2 GB"
-        assert (await next_result_of(worker, worker.submit("echo", {})))[1] == "done"
+        _, state, after = await next_result_of(worker, worker.submit("limits", {}))
+        assert state == "done" and after["pid"] != before  # a new process after the error
+        with pytest.raises(ProcessLookupError):
+            os.kill(before, 0)
     finally:
         worker.close()
 

@@ -43,16 +43,23 @@ import anyio.to_thread
 import hydrosandbox as hs
 from hydrosandbox.craft.output import kept_folder
 from hydrosandbox_studio import worker
-from hydrosandbox_studio.jobs import Job, kept_reference, measured, planned
+from hydrosandbox_studio.jobs import (
+    Job,
+    Outcome,
+    final_craft,
+    kept_message,
+    kept_reference,
+    measured,
+    planned,
+)
 from hydrosandbox_studio.picture import (
-    FAULT,
     Picture,
     internal,
     load_picture,
     session_message,
 )
 from hydrosandbox_studio.scene import reference_error
-from hydrosandbox_studio.tree import with_references
+from hydrosandbox_studio.tree import waits, with_references
 
 LOG = logging.getLogger("hydrosandbox_studio")
 """The log of the server (the logger of `hydrosandbox_studio.picture`)."""
@@ -63,6 +70,9 @@ Send = Callable[[dict[str, Any], list[bytes]], Awaitable[None]]
 STEPS: dict[str, str] = dict(worker.STEPS)
 """The steps of the jobs of a session, by kind (a test can replace one)."""
 STOPPED = "the job was stopped"
+FINAL = ("done", "failed", "stopped")
+"""The states of a job that ended."""
+JOB_FAULT = "a fault of the studio after a job"
 
 
 class Session:
@@ -83,6 +93,10 @@ class Session:
         self._sent: dict[Send, dict[str, str]] = {}
         self._worker: worker.Worker | None = None
         self._started = 0
+        self._planned: list[int] = []
+        self._first: dict[int, dict[str, Any]] = {}
+        """The first `craft` message of each generation, as it was sent."""
+        self._finished: set[int] = set()
         self._jobs: dict[int, Job] = {}
         self._references: dict[str, tuple[dict[str, Any], list[bytes]]] = {}
         self._read: dict[str, tuple[str, int | None]] = {}
@@ -137,6 +151,7 @@ class Session:
                 self._generation += 1
                 self._picture = await anyio.to_thread.run_sync(
                     load_picture, self.top, dict(self.texts), self.kept, self._generation)
+                self._first[self._generation] = self._picture.craft
 
     async def _send(self, send: Send, message: dict[str, Any], frames: list[bytes]) -> None:
         await send({**message, "t_s": time.monotonic() - self.start}, frames)
@@ -168,20 +183,34 @@ class Session:
 
     async def _submit(self) -> None:
         """Submit the jobs of the current picture, one time for each generation (the lock
-        `_sending` is held)."""
+        `_sending` is held). A reference that the store has already is sent at once, with no
+        job. Then, when no job of the picture runs or waits, its final `craft` message."""
         picture = self._picture
         if self._worker is None or picture is None or self._started >= picture.generation:
             return
         self._started = picture.generation
+        self._planned = []
+        folder = self._folder()
         base = {"top": str(self.top), "texts": {str(k): v for k, v in self.texts.items()},
-                "folder": str(self._folder())}
+                "folder": str(folder)}
+        specs = {} if picture.built is None else {s.name: s for s in picture.built.references}
         for each in planned(picture, base):
+            if each.kind == "reference":
+                found = await anyio.to_thread.run_sync(
+                    kept_message, specs[each.what], each.document["budget"], folder,
+                    self.top.parent)
+                if found is not None:
+                    await self._reference_sent(each.what, *found)
+                    continue
             job = self._worker.submit(each.kind, each.document)
+            self._planned.append(job)
             self._jobs[job] = Job(each.kind, each.what, {
-                "type": "job", "id": job, "name": each.name, "state": "waiting",
-                "fraction": None, "message": None})
+                "type": "job", "id": job, "name": each.name,
+                "thing": each.things[0] if each.things else None, "things": list(each.things),
+                "state": "waiting", "fraction": None, "message": None})
             await self._broadcast(self._jobs[job].message, [])
         await self._running()
+        await self._finish()
 
     async def _running(self) -> None:
         """Send `running` for the job that the worker runs now, one time."""
@@ -191,21 +220,30 @@ class Session:
             await self._broadcast(job.message, [])
 
     async def _ended(self, number: int, state: str, document: Any) -> None:
+        """The end of a job: its effects, the final `craft` message when it was the last job
+        of its picture, then its final `job` message. A fault of the studio in the effects
+        makes the job `failed` with its message; the other jobs go on."""
         job = self._jobs.get(number)
         if job is None:
             return
         message = (str(document.get("message")) if state == "failed"
                    else STOPPED if state == "stopped" else None)
         async with self._sending:
-            if job.kind == "reference":
-                await self._reference_ended(job.what, state, document)
-            elif job.kind == "measure" and state == "done":
-                failure = await self._measure_ended(job)
-                if failure is not None:
-                    state, message = "failed", failure
-            elif job.kind == "load" and state == "done":
-                await self._load_ended()
+            try:
+                if job.kind == "reference":
+                    await self._reference_ended(job.what, state, document)
+                elif job.kind == "load" and state == "done":
+                    await self._load_ended()
+            except Exception as error:
+                LOG.exception(JOB_FAULT)
+                state, message = "failed", internal(error).message
+                if job.kind == "reference":
+                    await self._reference_fault(job.what, message)
             job.message = {**job.message, "state": state, "message": message}
+            try:
+                await self._finish()
+            except Exception:
+                LOG.exception(JOB_FAULT)
             await self._broadcast(job.message, [])
             await self._running()
 
@@ -213,49 +251,87 @@ class Session:
         picture = self._picture
         assert picture is not None and picture.built is not None
         spec = next(spec for spec in picture.built.references if spec.name == name)
-        if state == "stopped":
-            self._read[name] = ("missing", None)
+        folder = self.top.parent
+        if state == "done":
+            header, frames = await anyio.to_thread.run_sync(
+                kept_reference, spec, document["key"], self._folder(), folder)
+        elif state == "stopped":
+            header, frames = reference_error(spec, {"kind": "Stopped", "message":
+                                                    "the reading of the reference was stopped"},
+                                             folder), []
         else:
-            header, frames = (await anyio.to_thread.run_sync(
-                kept_reference, spec, document["key"], self._folder(), self.top.parent)
-                if state == "done" else (reference_error(spec, document, self.top.parent), []))
-            self._read[name] = (("error", None) if "error" in header
-                                else ("good", len(header["groups"])))
-            self._references[name] = (header, frames)
-            await self._broadcast(header, frames)
+            header, frames = reference_error(spec, document, folder), []
+        await self._reference_sent(name, header, frames,
+                                   "missing" if state == "stopped" else "error")
+
+    async def _reference_fault(self, name: str, message: str) -> None:
+        """The `reference` error of a fault of the studio after a reference job."""
+        self._read[name] = ("error", None)
+        try:
+            picture = self._picture
+            assert picture is not None and picture.built is not None
+            spec = next(spec for spec in picture.built.references if spec.name == name)
+            await self._reference_sent(name, reference_error(
+                spec, {"kind": "InternalError", "message": message}, self.top.parent), [])
+        except Exception:
+            LOG.exception(JOB_FAULT)
+
+    async def _reference_sent(self, name: str, header: dict[str, Any], frames: list[bytes],
+                              bad: str = "error") -> None:
+        """Send a `reference` message, keep it for a later connection, and keep the state of
+        its node (`good` with the count of groups, else `bad`) in the kept `craft` message."""
+        self._read[name] = (bad, None) if "error" in header else ("good", len(header["groups"]))
+        self._references[name] = (header, frames)
+        await self._broadcast(header, frames)
+        picture = self._picture
+        assert picture is not None
         self._picture = replace(picture, craft={
             **picture.craft, "tree": with_references(picture.craft["tree"], self._read)})
 
-    async def _measure_ended(self, job: Job) -> str | None:
-        """After the last `measure` job: the measured craft and its `craft` message. The
-        message of a failure, else None."""
-        others = [each for each in self._jobs.values() if each.kind == "measure"
-                  and each is not job]
-        if any(each.message["state"] != "done" for each in others):
-            return None
+    async def _finish(self) -> None:
+        """When no job of the current picture waits or runs and its first `craft` message
+        waited: the final `craft` message, one time. All measures done: the measured craft
+        (`measured`); else each row and node final (`final_craft`), with no measure in the
+        server."""
         picture = self._picture
-        assert picture is not None and picture.built is not None
-        try:
-            built, message = await anyio.to_thread.run_sync(
-                measured, picture.built, picture.generation, self._folder())
-        except hs.HsError as error:
-            return error.message
-        except Exception as error:
-            LOG.exception(FAULT)
-            return internal(error).message
+        jobs = [self._jobs[number] for number in self._planned]
+        if (picture is None or picture.generation in self._finished
+                or not waits(self._first[picture.generation])
+                or any(job.message["state"] not in FINAL for job in jobs)):
+            return
+        self._finished.add(picture.generation)
+        built = picture.built
+        waiting = () if built is None else built.waiting
+        measures = [job for job in jobs if job.kind == "measure"]
+        message, failure = None, None
+        if built is not None and waiting and all(job.message["state"] == "done"
+                                                 for job in measures):
+            try:
+                built, message = await anyio.to_thread.run_sync(
+                    measured, built, picture.generation, self._folder())
+            except hs.HsError as error:
+                failure = error.message
+            except Exception as error:
+                LOG.exception(JOB_FAULT)
+                failure = internal(error).message
+        if message is None:
+            message = final_craft(picture.craft, waiting, [
+                Outcome(job.kind, job.what, job.message["state"], job.message["message"])
+                for job in jobs], failure)
         message = {**message, "tree": with_references(message["tree"], self._read)}
         self._picture = replace(picture, craft=message, built=built)
         await self._broadcast(message, [])
-        return None
 
     async def _load_ended(self) -> None:
-        """After the `load` job: the new picture on each connection, then its jobs."""
+        """After the `load` job: the new picture on each connection, then its jobs. A cut that
+        is still not kept does not run again: `_finish` gives its row an error."""
         self._generation += 1
         picture = await anyio.to_thread.run_sync(
             load_picture, self.top, dict(self.texts), self.kept, self._generation)
         self._picture = picture
+        self._first[picture.generation] = picture.craft
         self._references.clear()
         self._read.clear()
         await self._each(lambda send, sent: self._send_picture(send, picture, sent))
-        if picture.needs is None:  # a cut that is still not kept does not run again
+        if picture.needs is None:
             await self._submit()

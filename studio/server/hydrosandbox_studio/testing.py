@@ -1,6 +1,7 @@
 """Helpers for the tests of the server and for the record of a session (no test framework).
 
-- `received` and `settled` read the messages of a websocket of the test client of Starlette.
+- `received`, `settled` and `until_running` read the messages of a websocket of the test
+  client of Starlette, each within a time limit (`deadline`).
 - The steps `echo`, `sleep_then`, `sleep_long`, `write_slowly`, `allocate`, `fails` and
   `limits` are jobs for the tests of the worker: a spawned process imports them by name
   (`hydrosandbox_studio.testing:echo`). This module does not import `hydrosandbox` at its top,
@@ -9,11 +10,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import resource
+import signal
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -30,53 +33,84 @@ class Socket(Protocol):
     def receive_bytes(self) -> bytes: ...
 
 
+LIMIT_S = 120.0
+"""The longest time of one read of `received`, `settled` and `until_running`."""
+
+
+@contextlib.contextmanager
+def deadline(seconds: float, what: str) -> Iterator[None]:
+    """Raise `TimeoutError` (with `what`) when the block takes more than `seconds`: a test that
+    waits for a message fails with words, it does not hang. `SIGALRM` interrupts a blocking
+    read of the main thread (the queue of the test client); only in the main thread."""
+
+    def ring(signal_number: int, frame: object) -> None:
+        raise TimeoutError(f"no end in {seconds:g} s: {what}")
+
+    before = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0.0)
+        signal.signal(signal.SIGALRM, before)
+
+
 def _one(ws: Socket, got: list[Message]) -> dict[str, Any]:
     message = ws.receive_json()
     got.append((message, [ws.receive_bytes() for _ in message.get("arrays", ())]))
     return message
 
 
-def received(ws: Socket) -> list[Message]:
+def received(ws: Socket, limit_s: float = LIMIT_S) -> list[Message]:
     """The messages of one open, each with its frames, until the picture is whole: `session`,
     `craft`, then, when the craft has a mesh, `scene` and one `part` for each of its parts.
     A first message that is not `session` (`refused`) ends it."""
     got: list[Message] = []
-    if _one(ws, got)["type"] != "session":
-        return got
-    craft = _one(ws, got)
-    mesh = next(each for each in craft["tree"] if each["label"] == "Mesh")
-    if craft["vessel"] is None or mesh["state"] == "error":
-        return got
-    for _ in _one(ws, got)["parts"]:
-        _one(ws, got)
+    with deadline(limit_s, "the picture of one open"):
+        if _one(ws, got)["type"] != "session":
+            return got
+        craft = _one(ws, got)
+        mesh = next(each for each in craft["tree"] if each["label"] == "Mesh")
+        if craft["vessel"] is None or mesh["state"] == "error":
+            return got
+        for _ in _one(ws, got)["parts"]:
+            _one(ws, got)
     return got
 
 
-def waits(craft: dict[str, Any]) -> bool:
-    """True when a `craft` message has a reference or a check that waits for a job."""
-    references = next(each for each in craft["tree"] if each["label"] == "References")
-    return (any(child["state"] == "waiting" for child in references["children"])
-            or any(row["state"] == "waiting" for row in craft["checks"]))
-
-
-def settled(ws: Socket, before: Sequence[Message] = ()) -> list[Message]:
+def settled(ws: Socket, before: Sequence[Message] = (),
+            limit_s: float = LIMIT_S) -> list[Message]:
     """The messages after `before` (the picture of one open, from `received`, or more), until
-    each job of the session ended.
+    the work of the session ended: the last `craft` message has nothing that waits
+    (`tree.waits`) and each job that it saw is in a final state.
 
-    When the first `craft` message has nothing that waits, no job comes: it reads no more.
-    Else it reads until it saw a job and each job that it saw is in a final state. The
-    session sends the effects of a job (`reference`, a new `craft`, a new picture with the
-    `job` messages of the next jobs) before its final `job` message, so that point is the end
-    of the work."""
-    got: list[Message] = list(before) if before else received(ws)
+    The session sends the effects of a job (`reference`, the final `craft`, a new picture with
+    the `job` messages of the next jobs) before its final `job` message, so that point is the
+    end of the work."""
+    from hydrosandbox_studio.tree import waits
+
+    got: list[Message] = list(before) if before else received(ws, limit_s)
     crafts = [message for message, _ in got if message["type"] == "craft"]
-    if crafts and waits(crafts[0]):
-        states = _states(got)
-        while not states or any(state not in FINAL for state in states.values()):
+    last = crafts[-1] if crafts else None
+    states = _states(got)
+    with deadline(limit_s, "the end of the jobs of the session"):
+        while (last is not None and waits(last)) or any(
+                state not in FINAL for state in states.values()):
             message = _one(ws, got)
             if message["type"] == "job":
                 states[message["id"]] = message["state"]
+            elif message["type"] == "craft":
+                last = message
     return got[len(before):]
+
+
+def until_running(ws: Socket, limit_s: float = LIMIT_S) -> list[Message]:
+    """The picture of one open, then its messages up to the first one of a running job."""
+    got = received(ws, limit_s)
+    with deadline(limit_s, "a running job"):
+        while not (got[-1][0]["type"] == "job" and got[-1][0]["state"] == "running"):
+            _one(ws, got)
+    return got
 
 
 def _states(got: Sequence[Message]) -> dict[int, str]:
@@ -133,10 +167,12 @@ def allocate(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def fails(document: dict[str, Any]) -> dict[str, Any]:
-    """Raise `InvalidDefinition` (an error of the core) with `message` and `data`."""
+    """Raise `InvalidDefinition` (an error of the core) with `message` and `data` (by default
+    `a fault of a test` and no data)."""
     from hydrosandbox.errors import InvalidDefinition
 
-    raise InvalidDefinition(document["message"], data=document["data"])
+    raise InvalidDefinition(document.get("message", "a fault of a test"),
+                            data=document.get("data", {}))
 
 
 def limits(document: dict[str, Any]) -> dict[str, Any]:

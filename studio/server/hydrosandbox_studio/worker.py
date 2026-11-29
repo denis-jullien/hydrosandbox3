@@ -18,7 +18,8 @@ one plain document. The process:
 The results come from `results()`, as `(id, state, document)`: `done` with the document of the
 step, `failed` with a plain error document (`kind`, `message`, `data`: `HsError.document()` for
 an error of the core), `stopped` with None. A `MemoryError` gives `failed` with the message
-`the job passed its memory limit of <N> GB`. A process that ends with no answer (a kill by the
+`the job passed its memory limit of <N> GB`, and its process ends (a new one takes the next
+job). A process that ends with no answer (a kill by the
 system) gives `failed` for its job with a plain message, and a new process starts for the next
 job. `stop(id)` of the running job ends the process (nothing of the job is kept but what it
 wrote to the disk through a rename); of a job that waits, removes it from the queue.
@@ -150,6 +151,8 @@ class Worker:
                     state, number, found = connection.recv()
                     assert number == job
                     result = (job, state, found)
+                    if isinstance(found, dict) and found.get("kind") == "MemoryError":
+                        self._stop = True  # the process ends after this answer: wait for it
         except (EOFError, OSError):  # the process ended with no answer
             if self._closed:
                 return None
@@ -248,10 +251,13 @@ def _serve(connection: Connection, steps: Mapping[str, str], limit: int) -> None
                 functions[kind] = getattr(importlib.import_module(module), name)
             reply: tuple[str, int, Any] = ("done", job, functions[kind](document))
         except MemoryError:
-            reply = ("failed", job, {"kind": "MemoryError",
-                                     "message": f"the job passed its memory limit of "
-                                                f"{_gb(limit)} GB",
-                                     "data": {"limit_bytes": limit}})
+            # A native library can be in a bad state after a failed allocation: this process
+            # ends after its answer, and a new one takes the next job.
+            connection.send(("failed", job, {"kind": "MemoryError",
+                                             "message": f"the job passed its memory limit of "
+                                                        f"{_gb(limit)} GB",
+                                             "data": {"limit_bytes": limit}}))
+            return
         except Exception as error:
             found = _core_document(error)
             if found is None:

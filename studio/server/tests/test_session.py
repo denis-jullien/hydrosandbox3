@@ -8,9 +8,10 @@ import anyio
 import pytest
 from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.app import app
+from hydrosandbox_studio.jobs import NO_CUT_NOTE
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
-from hydrosandbox_studio.testing import received, settled
+from hydrosandbox_studio.testing import received, settled, until_running
 from hydrosandbox_studio.tree import DISPLAY_NOTE
 from starlette.testclient import TestClient
 
@@ -150,6 +151,9 @@ def test_a_reference_comes_as_float32_points_and_uint32_triangles(tmp_path):
                                  "visible": True, "first": 0, "count": 4}]
     jobs = {m["id"]: m["name"] for m, _ in got if m["type"] == "job"}
     assert jobs[1] == "read the reference planform"
+    things = {m["id"]: (m["thing"], m["things"]) for m, _ in got if m["type"] == "job"}
+    assert things[1] == ("references.planform", ["references.planform"])
+    assert things[2] == ("rudder_stbd", ["rudder_stbd", "rudder_port"])
     assert all(name.startswith("measure ") for job, name in jobs.items() if job > 1)
     assert job_states(got)[1] == ["waiting", "running", "done"]
     assert all(states[-1] == "done" for states in job_states(got).values())
@@ -256,14 +260,6 @@ def test_a_reload_during_the_jobs_gets_the_current_state_and_no_job_runs_twice(
     assert types(got_b)[:3] == ["session", "craft", "scene"]
 
 
-def until_running(ws):
-    """The picture of one open, then its job messages up to the first one of a running job."""
-    got = received(ws)
-    while not (got[-1][0]["type"] == "job" and got[-1][0]["state"] == "running"):
-        got.append((ws.receive_json(), []))
-    return got
-
-
 def test_a_craft_that_needs_a_kept_cut_waits_for_its_load_job_then_opens(tmp_path):
     costly = importlib.util.spec_from_file_location("test_costly", COSTLY)
     assert costly is not None and costly.loader is not None
@@ -363,3 +359,136 @@ def test_a_top_file_that_goes_away_after_session_is_an_error_of_the_craft(
     craft = got[1][0]
     assert craft["vessel"] is None and craft["errors"][0]["file"] == "twin.yaml"
     assert step(craft, "Mesh")["state"] == "missing"
+
+
+def last_craft(got):
+    return [m for m, _ in got if m["type"] == "craft"][-1]
+
+
+def nothing_waits(craft):
+    """No row, no step and no reference node of a `craft` message waits."""
+    nodes = list(craft["tree"])
+    while nodes:
+        node = nodes.pop()
+        assert node["state"] != "waiting", node
+        nodes.extend(node["children"])
+    assert all(row["state"] != "waiting" for row in craft["checks"]), craft["checks"]
+
+
+def test_a_measure_that_fails_makes_its_rows_errors_and_nothing_waits(tmp_path, monkeypatch):
+    monkeypatch.setitem(session_module.STEPS, "measure", "hydrosandbox_studio.testing:fails")
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        got = settled_open(client)
+    states = job_states(got)
+    assert states[1][-1] == "done" and [states[2][-1], states[3][-1]] == ["failed", "failed"]
+    last = last_craft(got)
+    nothing_waits(last)
+    rows = [row for row in last["checks"] if row["name"] == "source_position"]
+    assert {row["thing"] for row in rows} == {"rudder_stbd", "rudder_port", "elevator_stbd",
+                                              "elevator_port"}
+    assert all((row["state"], row["message"]) == ("error", "a fault of a test") for row in rows)
+    assert step(last, "Checks")["state"] == "error"
+    assert step(last, "References")["children"][0]["state"] == "good"
+    assert types(got).count("craft") == 2
+
+
+def test_a_stopped_reference_with_no_measure_gives_its_error_and_a_final_craft(
+        tmp_path, monkeypatch):
+    with TestClient(app(CAT, kept=tmp_path)) as client:  # the measures are kept
+        settled_open(client)
+    shutil.rmtree(tmp_path / "reference")
+    monkeypatch.setitem(session_module.STEPS, "reference", "hydrosandbox_studio.testing:sleep_long")
+    with TestClient(app(CAT, kept=tmp_path)) as client, client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "open", "protocol": PROTOCOL})
+        got = until_running(ws)
+        ws.send_json({"type": "stop", "job": 1})
+        got += settled(ws, got)
+    assert job_states(got) == {1: ["waiting", "running", "stopped"]}  # no measure job
+    (ref,) = [m for m, _ in got if m["type"] == "reference"]
+    assert ref["error"]["kind"] == "Stopped" and "stopped" in ref["error"]["message"]
+    last = last_craft(got)
+    nothing_waits(last)
+    assert step(last, "References")["children"][0]["state"] == "missing"
+    assert types(got)[-1] == "job" and types(got)[-2] == "craft"  # the effects first
+
+
+def test_a_kept_reference_comes_with_no_job(tmp_path):
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        first = settled_open(client)
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        again = settled_open(client)
+    assert "job" not in types(again)  # the reference and the measures are kept
+    (ref,) = [(m, f) for m, f in again if m["type"] == "reference"]
+    (old,) = [(m, f) for m, f in first if m["type"] == "reference"]
+    assert {k: v for k, v in ref[0].items() if k != "t_s"} == {
+        k: v for k, v in old[0].items() if k != "t_s"} and ref[1] == old[1]
+    nothing_waits(last_craft(again))
+
+
+def test_a_failed_load_job_gives_an_error_row_and_no_new_job(tmp_path, monkeypatch):
+    costly = importlib.util.spec_from_file_location("test_costly", COSTLY)
+    assert costly is not None and costly.loader is not None
+    module = importlib.util.module_from_spec(costly)
+    costly.loader.exec_module(module)
+    top = module._small_wing(tmp_path / "craft")
+    monkeypatch.setitem(session_module.STEPS, "load", "hydrosandbox_studio.testing:fails")
+    with TestClient(app(top, kept=tmp_path / "kept")) as client:
+        got = settled_open(client)
+    assert job_states(got) == {1: ["waiting", "running", "failed"]}
+    last = last_craft(got)
+    nothing_waits(last)
+    (row,) = last["checks"]
+    assert (row["name"], row["state"], row["message"]) == ("step_cut", "error",
+                                                           "a fault of a test")
+    assert step(last, "Checks")["state"] == "error"
+    assert step(last, "Mesh")["note"] == NO_CUT_NOTE and last["vessel"] is None
+
+
+def test_a_fault_after_a_job_fails_that_job_and_the_others_go_on(tmp_path, monkeypatch):
+    def fails(*args, **kwargs):
+        raise ValueError("a fault of a test")
+    monkeypatch.setattr(session_module, "kept_reference", fails)
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        got = settled_open(client)
+    jobs = {m["id"]: m for m, _ in got if m["type"] == "job"}
+    assert jobs[1]["state"] == "failed" and "a fault of the studio" in jobs[1]["message"]
+    assert "ValueError: a fault of a test" in jobs[1]["message"]
+    assert jobs[2]["state"] == jobs[3]["state"] == "done"
+    (ref,) = [m for m, _ in got if m["type"] == "reference"]
+    assert ref["error"]["kind"] == "InternalError"
+    last = last_craft(got)
+    nothing_waits(last)
+    assert step(last, "References")["children"][0]["state"] == "error"
+    assert all(row["state"] == "good" for row in last["checks"])  # the measures are in
+
+
+def test_a_reference_over_the_budget_gives_its_error_at_its_entry(tmp_path, monkeypatch):
+    # Review Focus 2. With no `deflection_mm`, the core places `OverBudget` at the entry of the
+    # reference (`references.planform`), not at its `file` key (hs.craft.reference, W18).
+    monkeypatch.setattr(hs.reference, "BUDGET", 1)
+    lines = CAT.read_text().splitlines()
+    (line,) = [k + 1 for k, text in enumerate(lines) if text.startswith("  planform:")]
+    with TestClient(app(CAT, kept=tmp_path)) as client:
+        got = settled_open(client)
+    (ref,) = [m for m, _ in got if m["type"] == "reference"]
+    error = ref["error"]
+    assert (error["kind"], error["file"], error["line"]) == ("OverBudget", "cat.yaml", line)
+    assert "more than the budget of 1" in error["message"]
+    assert error["message"].startswith("references.planform: ")
+    nothing_waits(last_craft(got))
+
+
+def test_a_broken_reference_does_not_stop_the_other_reference(tmp_path):
+    top, _ = guide_copy(tmp_path / "guide")
+    (top.parent / "broken.stl").write_text("solid broken\n  facet normal 0 0 1\n")
+    top.write_text(top.read_text() + "  broken:\n    file: broken.stl\n    unit: mm\n"
+                   "    axes: planform_cad\n")
+    with TestClient(app(top, kept=tmp_path / "kept")) as client:
+        got = settled_open(client)
+    references = {m["name"]: (m, f) for m, f in got if m["type"] == "reference"}
+    assert set(references) == {"planform", "broken"}
+    assert "error" in references["broken"][0] and "arrays" not in references["broken"][0]
+    assert "error" not in references["planform"][0] and len(references["planform"][1]) == 2
+    children = {c["label"]: c["state"] for c in step(last_craft(got), "References")["children"]}
+    assert children == {"planform": "good", "broken": "error"}
+    assert step(last_craft(got), "References")["state"] == "error"
