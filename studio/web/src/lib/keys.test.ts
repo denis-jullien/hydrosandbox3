@@ -1,0 +1,23 @@
+import { expect, test, vi } from "vitest";
+import { ACTIONS, actionOfKey, KEY_MAP, keyHandler } from "./keys.ts";
+
+test("each key of the map names an action of the table", () => {
+  for (const action of Object.values(KEY_MAP))
+    expect(ACTIONS[action]).toBeDefined();
+  expect(actionOfKey({ key: "F9" })).toBe("toggle_panels");
+  expect(actionOfKey({ key: "F9", ctrlKey: true })).toBe(null);
+  expect(actionOfKey({ key: "a" })).toBe(null);
+});
+
+test("the handler runs the action of the key and stops the default of the browser", () => {
+  const run = { toggle_panels: vi.fn() };
+  const handle = keyHandler(run);
+  const event = new KeyboardEvent("keydown", { key: "F9", cancelable: true });
+  handle(event);
+  expect(run.toggle_panels).toHaveBeenCalledTimes(1);
+  expect(event.defaultPrevented).toBe(true);
+  const other = new KeyboardEvent("keydown", { key: "x", cancelable: true });
+  handle(other);
+  expect(run.toggle_panels).toHaveBeenCalledTimes(1);
+  expect(other.defaultPrevented).toBe(false);
+});

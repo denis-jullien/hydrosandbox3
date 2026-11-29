@@ -1,6 +1,7 @@
 // The drawn craft: the objects of the parts and of the references of the session, in one group
 // in body axes. `sync` keeps them equal to the session: it makes an object only for a new part
-// hash or a new reference message, and it frees each object that goes.
+// hash or a new reference message, and it frees each object that goes. The visible flags are
+// those of the layer state: the page applies them after each sync (show.ts).
 import { Group } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
@@ -85,7 +86,6 @@ export class CraftView {
       const part = scene!.parts[index];
       const colour = this.colours[index % this.colours.length];
       const objects = partObjects(part, data.arrays, colour);
-      objects.lattice.visible = false; // inside the loft; Task 8 adds the switch of the layer
       this.group.add(objects.loft, objects.lattice, objects.outlines);
       this.partObjects.set(name, objects);
       this.partHashes.set(name, data.hash);

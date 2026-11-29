@@ -65,9 +65,8 @@ test("after the whole record, one entry for each part of the scene and one refer
   // a loft, a lattice and outlines for each part; one mesh for the one group of the reference
   expect(view.group.children).toHaveLength(7 * 3 + 1);
   const foil = view.parts.get("front_foil")!;
-  expect(foil.loft.visible).toBe(true);
-  expect(foil.outlines.visible).toBe(true);
-  expect(foil.lattice.visible).toBe(false); // inside the loft: hidden at the start
+  // the visible flags belong to the layer state (show.ts), not to the sync
+  expect(foil.lattice.geometry.instanceCount).toBeGreaterThan(0);
 });
 
 test("a second sync with the same data adds and disposes nothing", () => {
