@@ -266,7 +266,8 @@ def test_the_references_of_the_minipoc():
         "lifting_surfaces", (assets / "minipoc_surfaces_and_points.stp").resolve(), True)
     assert (hull.name, hull.file, hull.measure) == (
         "hull", (assets / "MINIPOC_2m_cut.stl").resolve(), False)
-    assert surfaces.unit == hull.unit == "mm" and surfaces.axes == hull.axes
+    assert (surfaces.unit, hull.unit) == ("mm", "m")  # ruling W20: the STL hull is in metres
+    assert hull.axes == AxesMap("+x", "-y", "-z", (0.85, 0.0, 0.135))  # x_ref_lcb_m, z_datum_m
     # x_file = (x_body + 0.85) * 1000, y_file = -y_body * 1000, z_file = -z_body * 1000.
     body = np.array([[0.0, 0.0, 0.0], [0.1, 0.2, 0.3]])
     file_m = np.array([[0.85, 0.0, 0.0], [0.95, -0.2, -0.3]])

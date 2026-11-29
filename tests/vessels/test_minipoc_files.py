@@ -195,3 +195,14 @@ def test_define_py_as_it_is_gives_a_side_force_on_a_straight_run_and_the_files_n
     side_n = abs(float(found.total_wrench_body[1]))
     assert 1e-4 <= side_n <= 1e-3
     assert abs(float(result.total_wrench_body[1])) <= SYMMETRY_N
+
+
+def test_the_hull_reference_is_in_metres_in_the_gomboc_root_frame(craft):
+    # Ruling W20: MINIPOC_2m_cut.stl is in metres, x forward from the transom, y to port, z up
+    # from the base line; the point (x_ref_lcb_m, 0, z_datum_m) = (0.85, 0, 0.135) m is the body
+    # origin. So its box in body axes is x -0.85 to 1.15, y +-0.135, z 0.135 - 0.409 to
+    # 0.135 - 0.0024 (measured 2026-11-29).
+    spec = next(spec for spec in craft.references if spec.name == "hull")
+    hull = hs.reference.read(spec)
+    np.testing.assert_allclose(hull.points.min(axis=0), [-0.85, -0.135, -0.274], atol=1e-3)
+    np.testing.assert_allclose(hull.points.max(axis=0), [1.15, 0.135, 0.1326], atol=1e-3)

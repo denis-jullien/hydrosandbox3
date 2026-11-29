@@ -768,17 +768,23 @@ against: a STEP file (`.stp`, `.step`), an STL file (`.stl`) or a Rhino file (`.
 is made from it. The vessel does not depend on it: the identity of the vessel stays the same.
 
 `references` is a key of the top file. A piece cannot hold it. The MiniPOC has two references:
-its lifting surfaces (a STEP file) and its hull (an STL file). The two files have one axes map:
+its lifting surfaces (a STEP file in millimetres) and its hull (an STL file in metres, in the
+Gomboc root frame). Each file has its axes map:
 
 Part of `vessels/minipoc/minipoc.yaml`:
 
 ```yaml
 axes:
-  minipoc_cad:                        # the two reference files: x forward from the transom, y to
+  minipoc_cad:                        # the STEP reference: x forward from the transom, y to
     forward: +x                       # port, z up (measured 2026-11-28 from the boxes of the
     starboard: -y                     # STEP shells: x_file = (x_body + 0.85) * 1000,
     down: -z                          # y_file = -y_body * 1000, z_file = -z_body * 1000)
     origin_m: [0.85, 0.0, 0.0]        # the body origin in the file: x_ref_lcb_m, z = 0
+  gomboc_root:                        # the STL hull: the Gomboc root frame, in metres: x forward
+    forward: +x                       # from the transom, y to port, z up from the base line
+    starboard: -y                     # (measured 2026-11-29: x 0 to 2.0, y -0.1347 to 0.1347,
+    down: -z                          # z 0.0024 to 0.409)
+    origin_m: [x_ref_lcb_m, 0.0, z_datum_m]
 ```
 
 Part of `vessels/minipoc/minipoc.yaml`:
@@ -799,17 +805,18 @@ references:                           # assets/SOURCES.md; no part is made from 
       elevator_stbd: [AftElevatorPort#2, AftElevatorStbd#2]
       pod_port: []                    # the file has no pod: not measured
       pod_stbd: []
-  hull:
-    file: assets/MINIPOC_2m_cut.stl
-    unit: mm
-    axes: minipoc_cad
+  hull:                               # half beam 0.135 m; the shell shell_1 of the STEP file
+    file: assets/MINIPOC_2m_cut.stl   # has a half beam of 0.538 m: what shell_1 holds is a
+    unit: m                           # question for the owner
+    axes: gomboc_root
     measure: false                    # shown; not a target of the distance
 ```
 
 - `file`: the path of the file. Its extension is one of the four, in any case. The file is not
   copied.
 - `unit` and `axes`: the length unit of the file and the name of its axes map, as for a STEP
-  source (section 8). `origin_m` is the point of the file, in metres, that is the body origin.
+  source (section 8). `origin_m` is the point of the file, in metres, that is the body origin;
+  each number can be a formula of the values.
 - `measure`: `false` keeps the reference for display only. The default is `true`.
 - `match`: for a foil, a strut or a pod, by its final name (`rudder_port` is the port copy of
   the rudder of a mirrored piece), the names of the groups of the file that it is measured
