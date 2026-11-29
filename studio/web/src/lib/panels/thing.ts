@@ -1,13 +1,12 @@
-// The facts of the selected thing as words (design 9.2): its place in the text, its keys, the
-// facts of a part, a frame or a reference. The numbers are those of the messages (P13): the
-// screen shows at most 6 significant digits, with the unit; the full value is in the title.
+// The facts of the selected thing as words (design 9.2): its keys, the facts of a part, a
+// frame or a reference (its place in the text is text/places.ts). The numbers are those of the
+// messages (P13): the screen shows at most 6 significant digits, with the unit; the full value
+// is in the title.
 // Body axes: +x forward, +y starboard, +z down, metres.
 import type {
-  Place,
   ReferenceMessage,
   SceneFrame,
   ScenePart,
-  Thing,
   ThingKey,
 } from "#lib/link/protocol.ts";
 
@@ -20,23 +19,6 @@ export type KeyRow = { key: string; text: string; mark: string | null };
 
 /** The significant digits on the screen. */
 const DIGITS = 6;
-
-/**
- * The place of the key of `thing` in the text: the place whose path is the key of the thing
- * and whose piece is its piece (a copy of a mirrored piece has the place of the piece). Null
- * when the text has no place for it. Task 10 extends this lookup.
- */
-export function placeOf(places: readonly Place[], thing: Thing): Place | null {
-  const same = (
-    a: readonly (string | number)[],
-    b: readonly (string | number)[],
-  ) => a.length === b.length && a.every((v, k) => v === b[k]);
-  return (
-    places.find(
-      (place) => place.piece === thing.piece && same(place.path, thing.key),
-    ) ?? null
-  );
-}
 
 /** `value` with 6 significant digits at most and no trailing zero, then its unit (`°` with no
  *  space, another unit after a space). */

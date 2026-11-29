@@ -1,7 +1,7 @@
 <script lang="ts">
   // The band at the top of the view: each state that a person must see, with a sign and words
   // (no link to the server, a refusal, an old picture). The line of the back end of the 3-D
-  // view is at the foot, at the right.
+  // view is at the foot, at the right, under the axes marker and the text panel.
   import type { BandLine } from "#lib/link/session.svelte.ts";
 
   type Props = {
@@ -37,11 +37,13 @@
 <style>
   .band {
     position: fixed;
-    /* below the bar of the view, at the centre of the strip right of the panels */
+    /* below the bar of the view, at the centre of the strip between the panels */
     top: calc(2 * var(--gap) + var(--view-bar-height));
-    left: calc((var(--free-left, 0px) + 100vw) / 2);
+    left: calc((var(--free-left, 0px) + 100vw - var(--free-right, 0px)) / 2);
     transform: translateX(-50%);
-    max-width: calc(100vw - var(--free-left, 0px) - 4 * var(--gap));
+    max-width: calc(
+      100vw - var(--free-left, 0px) - var(--free-right, 0px) - 2 * var(--gap)
+    );
     padding: 6px 12px;
     border: 2px solid var(--band-border);
     border-radius: 8px;

@@ -5,14 +5,15 @@
   // `default`), and its actions as buttons.
   import Button from "#lib/blocks/Button.svelte";
   import Panel from "#lib/blocks/Panel.svelte";
+  import { keyOf } from "#lib/keys.ts";
   import type { Place, SceneMessage, Thing } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
+  import { placeOf } from "#lib/text/places.ts";
   import {
     displayName,
     frameFacts,
     keyRows,
     partFacts,
-    placeOf,
     referenceFacts,
     type Fact,
   } from "./thing.ts";
@@ -20,7 +21,7 @@
   type Props = {
     /** The key of the thing in `craft.things`. */
     name: string;
-    thing: Thing;
+    things: Readonly<Record<string, Thing>>;
     places: readonly Place[];
     scene: SceneMessage | null;
     references: ReadonlyMap<string, ReferenceData>;
@@ -31,13 +32,15 @@
     onisolate: () => void;
     onshowall: () => void;
     onfit: () => void;
+    /** Open the text panel at the line of the key of the thing. */
+    onshowtext: () => void;
     small?: boolean;
     width?: number;
     maxHeight?: string;
   };
   let {
     name,
-    thing,
+    things,
     places,
     scene,
     references,
@@ -46,13 +49,16 @@
     onisolate,
     onshowall,
     onfit,
+    onshowtext,
     small = $bindable(false),
     width = $bindable(340),
     maxHeight,
   }: Props = $props();
 
+  const thing = $derived(things[name]);
   const shownName = $derived(displayName(name));
-  const place = $derived(placeOf(places, thing));
+  const place = $derived(placeOf(name, things, places));
+  const key = keyOf("show_text");
   const facts = $derived(factsOf());
   const keys = $derived(keyRows(thing.keys));
 
@@ -115,10 +121,12 @@
   {/if}
 
   <div class="actions">
-    <span class="action">
-      <Button label="Show text" disabled onclick={() => {}} />
-      <span class="muted">not in this step</span>
-    </span>
+    <Button
+      label="Show text"
+      ariaLabel={`Show text: the line of ${shownName} in its file`}
+      title={key ? `Show text (${key})` : "Show text"}
+      onclick={onshowtext}
+    />
     {#if isolated}
       <Button
         label="Show all"
@@ -206,10 +214,5 @@
     align-items: center;
     gap: 6px;
     margin-top: 8px;
-  }
-  .action {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
   }
 </style>

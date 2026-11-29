@@ -1,0 +1,224 @@
+// The text panel on the recorded session of the guide catamaran (replayed on a routed
+// websocket): a selection from the tree or the view marks the key in the text; the cursor in
+// the text selects; Show text opens a small panel; the text cannot be changed; a click in the
+// text that does not change the selection draws no frame; a step with an error shows its
+// first error (the recorded mistake of the guide, mistake_key.yaml).
+import { expect, test, type Page } from "@playwright/test";
+import { recordedCraft } from "../src/lib/testing/crafts.ts";
+import { framesOf, replay } from "./replay.ts";
+
+/** Open the page and replay the whole record; wait for the parts and the first view. */
+async function opened(page: Page) {
+  const { open, send, end } = await replay(page);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForTimeout(300);
+}
+
+const panel = (page: Page) => page.locator('[data-panel="text"]');
+const marked = (page: Page) => panel(page).locator(".cm-selected-thing");
+const openTab = (page: Page) =>
+  panel(page).locator('[role="tab"][aria-selected="true"]');
+const selectionOf = (page: Page) =>
+  page.evaluate(() => (window as any).__studio.selection);
+const textOf = (page: Page) =>
+  page.evaluate(() => (window as any).__studio.text);
+/** The line of the text whose words start with `start`. */
+const lineOf = (page: Page, start: string) =>
+  panel(page).locator(".cm-line", { hasText: new RegExp(`^\\s*${start}`) });
+
+async function pickInTree(page: Page, piece: string | null, name: string) {
+  const tree = page.locator('[data-panel="tree"]');
+  if (piece) await tree.getByRole("treeitem", { name: piece }).click();
+  await tree.getByRole("treeitem", { name: new RegExp(`^${name}`) }).click();
+}
+
+test("a click on a part node of the tree marks the key of its piece in the text", async ({
+  page,
+}) => {
+  await opened(page);
+  await expect(openTab(page)).toHaveText("cat.yaml"); // the top file at open
+  await pickInTree(page, "aft (4)", "rudder_port");
+  await expect(openTab(page)).toHaveText("aft.yaml");
+  await expect(marked(page)).toHaveText("rudder");
+  expect(await textOf(page)).toEqual({ file: "aft.yaml", line: 25 });
+  // the tab of a file has its path in its title
+  await expect(openTab(page)).toHaveAttribute("title", "aft.yaml");
+});
+
+test("a click in the text on the line of another part selects it; the tree and the thing panel follow", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickInTree(page, "aft (4)", "rudder_port");
+  await expect(marked(page)).toHaveText("rudder");
+  await lineOf(page, "elevator:").click({ position: { x: 30, y: 6 } });
+  // the page reads the cursor after the pointer is up
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({
+      things: ["elevator_stbd", "elevator_port"],
+      from: "text",
+    });
+  await expect(marked(page)).toHaveText("elevator");
+  const thing = page.locator('[data-panel="thing"]');
+  await expect(thing.locator(".sv-collapse__trigger")).toHaveText(
+    "elevator_stbd",
+  );
+  const tree = page.locator('[data-panel="tree"]');
+  await expect(
+    tree.getByRole("treeitem", { name: /^elevator_stbd/ }).first(),
+  ).toHaveAttribute("aria-selected", "true");
+  // the selection came from the text: a click in a comment clears it (a click in a comment
+  // keeps a selection of the tree or the view: the test of the idle view)
+  await lineOf(page, "# The aft unit").click({ position: { x: 30, y: 6 } });
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: [], from: null });
+  await expect(marked(page)).toHaveCount(0);
+});
+
+test("a drag that selects text for a copy changes the selection only when the pointer is up", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickInTree(page, "aft (4)", "rudder_port");
+  await expect(marked(page)).toHaveText("rudder");
+  const from = await lineOf(page, "elevator:").boundingBox();
+  // one line down: far from the edge of the editor, where a held drag scrolls the text
+  const to = await lineOf(page, "kind: foil").boundingBox();
+  await page.mouse.move(from!.x + 30, from!.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(to!.x + 60, to!.y + 6, { steps: 5 });
+  await page.waitForTimeout(100);
+  expect(await selectionOf(page)).toEqual({
+    things: ["rudder_port"],
+    from: "tree",
+  });
+  await page.mouse.up();
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["elevator_stbd", "elevator_port"], from: "text" });
+  // the text stays selected for a copy
+  const copied = await page.evaluate(() => getSelection()?.toString() ?? "");
+  expect(copied).toContain("evator:");
+});
+
+test("a click in the view on a part marks its line in the text", async ({
+  page,
+}) => {
+  await opened(page);
+  const foil = await page.evaluate(() =>
+    (window as any).__studio.project("front_foil"),
+  );
+  await page.mouse.click(foil.x, foil.y);
+  expect(await selectionOf(page)).toEqual({
+    things: ["front_foil"],
+    from: "view",
+  });
+  await expect(openTab(page)).toHaveText("cat.yaml");
+  await expect(marked(page)).toHaveText("front_foil");
+  expect(await textOf(page)).toEqual({ file: "cat.yaml", line: 26 });
+});
+
+test("Show text and its key open a text panel that was made small, at the line of the thing", async ({
+  page,
+}) => {
+  await opened(page);
+  const trigger = panel(page).locator(".sv-collapse__trigger");
+  await trigger.click(); // made small
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await pickInTree(page, "aft (4)", "rudder_port");
+  const button = page
+    .locator('[data-panel="thing"]')
+    .getByRole("button", { name: /^Show text/ });
+  await expect(button.locator("xpath=..")).toHaveAttribute(
+    "title",
+    "Show text (F8)",
+  );
+  await button.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(marked(page)).toBeInViewport();
+  // the key does the same, also when the panels are hidden (F9)
+  await trigger.click();
+  await page.keyboard.press("F9");
+  await expect(panel(page)).toBeHidden();
+  await page.keyboard.press("F8");
+  await expect(panel(page)).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(marked(page)).toHaveText("rudder");
+});
+
+test("the text cannot be changed: a typed key changes nothing; the cursor moves", async ({
+  page,
+}) => {
+  await opened(page);
+  const content = panel(page).locator(".cm-content");
+  const before = await content.innerText();
+  await lineOf(page, "values:").click({ position: { x: 20, y: 6 } });
+  await page.keyboard.type("xyz");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Backspace");
+  expect(await content.innerText()).toBe(before);
+  // the cursor moves with the keyboard and selects the thing of its line
+  await lineOf(page, "front_foil:").click({ position: { x: 20, y: 6 } });
+  await expect(marked(page)).toHaveText("front_foil");
+  await page.keyboard.press("ArrowDown");
+  // the search of CodeMirror on its key, inside the panel
+  await page.keyboard.press("Control+f");
+  await expect(panel(page).locator(".cm-search")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({
+      things: ["front_foil"],
+      from: "text",
+    });
+});
+
+test("the view stays idle after a click in the text that does not change the selection", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickInTree(page, null, "front_foil");
+  await page.waitForTimeout(400); // the outline of the selection
+  const before = await framesOf(page);
+  // a comment: the selection came from the tree and stays
+  await lineOf(page, "# A small catamaran").click({
+    position: { x: 30, y: 6 },
+  });
+  // a line of the key of the selected part: the same things, now from the text
+  await lineOf(page, "kind: foil").click({ position: { x: 30, y: 6 } });
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(before);
+  expect(await selectionOf(page)).toEqual({
+    things: ["front_foil"],
+    from: "text",
+  });
+});
+
+test("a click on a step with an error opens the file of its first error at its line", async ({
+  page,
+}) => {
+  const mistake = recordedCraft("mistake_key");
+  const record = [
+    { message: mistake.session, frames: [] },
+    { message: mistake.craft, frames: [] },
+  ];
+  const { open, send, end } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  const tree = page.locator('[data-panel="tree"]');
+  const parts = tree.getByRole("treeitem", { name: /^✗ Parts: error/ });
+  await parts.click();
+  await expect(openTab(page)).toHaveText("mistake_key.yaml");
+  await expect(panel(page).locator(".cm-error-line")).toHaveText(
+    /^\s*symetric: true/,
+  );
+  await expect(panel(page).locator(".fault")).toContainText(
+    "UnknownKey: parts.front_foil.symetric:",
+  );
+});

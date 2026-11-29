@@ -1,4 +1,4 @@
-// The axes marker: a small panel in the lower right corner of the view, with an arrow for each
+// The axes marker: a small panel in the lower right corner of the window, under the text panel, with an arrow for each
 // BODY axis (x forward, y starboard, z down). Each arrow points where its axis points on the
 // screen now. It is an SVG overlay that the page sets again after each change of the view:
 // it is the same on the two back ends, and it needs no frame of the renderer.
@@ -41,6 +41,11 @@ export function axisArrows(view: ViewState): AxisArrow[] {
 const SVG = "http://www.w3.org/2000/svg";
 const WIDTH = 270;
 const HEIGHT = 128;
+/** The gap under the marker: the line of the back end is there. CSS pixels. */
+const BOTTOM = 40;
+/** The height of the lower right corner that the marker and the line of the back end take,
+ *  CSS pixels: the text panel ends above it. */
+export const MARKER_SPACE = BOTTOM + HEIGHT;
 const LENGTH = 36; // the length of an arrow in the screen plane, CSS pixels
 /** Below this length (a fraction of LENGTH) an axis has the sign of an axis across the screen. */
 const SHORT = 0.4;
@@ -65,7 +70,7 @@ export class AxesMarker {
     Object.assign(this.element.style, {
       position: "fixed",
       right: "var(--gap)",
-      bottom: "40px", // above the line of the back end
+      bottom: `${BOTTOM}px`, // above the line of the back end
       background: "var(--panel-background)",
       color: "var(--panel-text)",
       borderRadius: "10px",

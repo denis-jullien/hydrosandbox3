@@ -62,6 +62,11 @@
     box-shadow: var(--panel-shadow);
     font-size: var(--font-size);
     white-space: nowrap;
+    /* a narrow strip: the bar wraps to two rows; no button goes out of the window */
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
+    box-sizing: border-box;
   }
   .gap {
     width: 8px;

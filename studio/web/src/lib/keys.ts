@@ -6,14 +6,24 @@
 export const ACTIONS = {
   toggle_panels:
     "Hide all panels and show the view alone, or show the panels again",
+  show_text:
+    "Go to the selected thing: open the text panel at the line of its key",
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;
 
-/** The key of each action (`KeyboardEvent.key`, with no modifier key). */
+/** The key of each action (`KeyboardEvent.key`, with no modifier key). The browsers do not
+ *  use F8 and F9 with no modifier key (F7 is caret browsing, F5 reload, F11 full screen, F12
+ *  the developer tools). */
 export const KEY_MAP: Readonly<Record<string, ActionName>> = {
+  F8: "show_text",
   F9: "toggle_panels",
 };
+
+/** The key of the action `action` (for the title of its button), or null. */
+export function keyOf(action: ActionName): string | null {
+  return Object.entries(KEY_MAP).find(([, a]) => a === action)?.[0] ?? null;
+}
 
 type KeyLike = {
   key: string;

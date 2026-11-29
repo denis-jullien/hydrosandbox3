@@ -1,32 +1,13 @@
 import { expect, test } from "vitest";
 import type { CraftMessage, SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
-import {
-  displayName,
-  formatNumber,
-  frameFacts,
-  keyRows,
-  placeOf,
-} from "./thing.ts";
+import { displayName, formatNumber, frameFacts, keyRows } from "./thing.ts";
 
 const record = recorded();
 const craft = record.filter((r) => r.message.type === "craft").at(-1)!
   .message as CraftMessage;
 const scene = record.find((r) => r.message.type === "scene")!
   .message as SceneMessage;
-
-test("the place of a thing: the place of its key in the file of its piece", () => {
-  // rudder_port is the port copy of the piece aft: its key is parts.rudder in aft.yaml
-  const place = placeOf(craft.places, craft.things.rudder_port);
-  expect(place).toMatchObject({ file: "aft.yaml", piece: "aft" });
-  expect(place!.path).toEqual(["parts", "rudder"]);
-  const foil = placeOf(craft.places, craft.things.front_foil);
-  expect(foil).toMatchObject({ file: "cat.yaml", piece: null, line: 26 });
-  // a thing whose key has no place
-  expect(
-    placeOf(craft.places, { ...craft.things.front_foil, key: ["no", "such"] }),
-  ).toBe(null);
-});
 
 test("a number on the screen: 6 significant digits at most, no digit made up, the unit", () => {
   expect(formatNumber(0.38154099999999996, "m")).toBe("0.381541 m");

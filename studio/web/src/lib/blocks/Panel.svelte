@@ -1,8 +1,8 @@
 <script lang="ts">
   // A floating panel on SvCollapsible of @svgrid/grid: a title, and a click on it makes the
-  // panel small (its title only) or full again. A drag edge of our own at the right side makes
-  // it wider or narrower, between a least and a largest width; the arrow keys move the edge
-  // too. (SvSplitter divides a box into two panes; a floating panel has no second pane.)
+  // panel small (its title only) or full again. A drag edge of our own at the right side (or
+  // at the left side, for a panel at the right of the window) makes it wider or narrower,
+  // between a least and a largest width; the arrow keys move the edge too. (SvSplitter divides a box into two panes; a floating panel has no second pane.)
   // The panel has `data-covers`: the page reads its rectangle for the free area of the view.
   import { SvCollapsible } from "@svgrid/grid";
   import type { Snippet } from "svelte";
@@ -17,6 +17,8 @@
     maxWidth?: number;
     /** The largest height of the body (a CSS length); the body scrolls. */
     maxHeight?: string;
+    /** The side of the drag edge. */
+    edge?: "left" | "right";
     children?: Snippet;
   };
   let {
@@ -27,6 +29,7 @@
     minWidth = 200,
     maxWidth = 640,
     maxHeight,
+    edge = "right",
     children,
   }: Props = $props();
 
@@ -42,15 +45,18 @@
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     event.preventDefault();
   }
+  /** +1 when a move of the edge to the right makes the panel wider. */
+  const sense = $derived(edge === "right" ? 1 : -1);
+
   function move(event: PointerEvent) {
-    if (drag) width = clamp(drag.width + event.clientX - drag.x);
+    if (drag) width = clamp(drag.width + sense * (event.clientX - drag.x));
   }
   function up() {
     drag = null;
   }
   function key(event: KeyboardEvent) {
-    if (event.key === "ArrowLeft") width = clamp(width - STEP);
-    else if (event.key === "ArrowRight") width = clamp(width + STEP);
+    if (event.key === "ArrowLeft") width = clamp(width - sense * STEP);
+    else if (event.key === "ArrowRight") width = clamp(width + sense * STEP);
     else return;
     event.preventDefault();
   }
@@ -66,6 +72,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     class="edge"
+    class:left={edge === "left"}
     role="separator"
     aria-orientation="vertical"
     aria-label={`Width of the panel ${title}`}
@@ -110,6 +117,10 @@
     width: 10px;
     cursor: ew-resize;
     touch-action: none;
+  }
+  .edge.left {
+    right: auto;
+    left: -5px;
   }
   .edge:hover,
   .edge:focus-visible {

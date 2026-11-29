@@ -18,8 +18,20 @@ export class Selection {
       this.clear();
       return;
     }
-    this.things = unique;
+    // the same things keep the same list: a reader of `things` (the view) sees no change
+    const same =
+      unique.length === this.things.length &&
+      unique.every((thing, k) => thing === this.things[k]);
+    if (!same) this.things = unique;
     this.from = from;
+  }
+
+  /** The cursor in the text holds `things` (text/places.ts, `thingsAt`). A place that makes
+   *  no thing (a comment, an empty line) clears the selection only when it came from the text:
+   *  a click in a comment does not throw away a selection made in the view or the tree. */
+  fromText(things: readonly string[]): void {
+    if (things.length > 0) this.select(things, "text");
+    else if (this.from === "text") this.clear();
   }
 
   clear(): void {

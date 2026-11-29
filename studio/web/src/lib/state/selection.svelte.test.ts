@@ -37,3 +37,30 @@ test("a selection of no thing is a clear; a thing is not twice in it", () => {
   selection.select([], "tree");
   expect(selection.from).toBe(null);
 });
+
+test("the cursor in the text selects its things; where it makes nothing it clears only a selection that came from the text", () => {
+  const selection = new Selection();
+  selection.select(["front_foil"], "view");
+  // a click in a comment does not throw away a selection made in the view
+  selection.fromText([]);
+  expect(selection.things).toEqual(["front_foil"]);
+  expect(selection.from).toBe("view");
+  selection.fromText(["rudder_stbd", "rudder_port"]);
+  expect(selection.things).toEqual(["rudder_stbd", "rudder_port"]);
+  expect(selection.from).toBe("text");
+  // now the selection came from the text: a place that makes nothing clears it
+  selection.fromText([]);
+  expect(selection.things).toEqual([]);
+  expect(selection.from).toBe(null);
+});
+
+test("a selection of the same things keeps its list: the view does not draw again", () => {
+  const selection = new Selection();
+  selection.select(["a", "b"], "tree");
+  const before = selection.things;
+  selection.select(["a", "b"], "text");
+  expect(selection.things).toBe(before);
+  expect(selection.from).toBe("text");
+  selection.select(["b", "a"], "text");
+  expect(selection.things).not.toBe(before);
+});

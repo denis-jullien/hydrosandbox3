@@ -40,12 +40,18 @@
 
 <style>
   .strip {
-    /* at the foot, in the middle: the layers are at the left, the axes at the right */
+    /* at the foot, in the middle of the strip between the panels: the layers are at the
+       left, the text and the axes at the right */
     position: fixed;
-    left: 50%;
+    left: calc((var(--free-left, 0px) + 100vw - var(--free-right, 0px)) / 2);
     transform: translateX(-50%);
     bottom: var(--gap);
-    max-width: 40vw;
+    max-width: max(
+      240px,
+      calc(
+        100vw - var(--free-left, 0px) - var(--free-right, 0px) - 2 * var(--gap)
+      )
+    );
     max-height: 30vh;
     overflow: auto;
     padding: 6px 10px;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The page of the studio: the link to the server, the drawn view (view/drawing.ts) with the
-  // layers and the one selection, the floating panels (panels/Workbench.svelte), the band, and
-  // the key map (keys.ts).
+  // layers and the one selection, the floating panels (panels/Workbench.svelte) with the text
+  // panel, the band, and the key map (keys.ts).
   import "#lib/theme.css";
   import { untrack } from "svelte";
   import { Vector3 } from "three/webgpu";
@@ -15,6 +15,7 @@
   import { Layers } from "#lib/state/layers.svelte.ts";
   import { Pointed } from "#lib/state/pointed.svelte.ts";
   import { Selection } from "#lib/state/selection.svelte.ts";
+  import { TextFocus } from "#lib/state/text.svelte.ts";
   import {
     START_VIEW,
     type PresetName,
@@ -35,6 +36,8 @@
     /** The free area of the window now. */
     readonly free: Rect;
     readonly selection: { things: readonly string[]; from: string | null };
+    /** The mark that the text panel shows: the file and the line of the key, or null. */
+    readonly text: { file: string; line: number } | null;
     readonly layers: Layers;
     /** The place in CSS pixels of a point in body axes, as the camera draws it. */
     toScreen(body: [number, number, number]): { x: number; y: number };
@@ -50,6 +53,7 @@
   const selection = new Selection();
   const layers = new Layers();
   const pointed = new Pointed();
+  const focus = new TextFocus();
   let canvas: HTMLCanvasElement;
   let drawing = $state.raw<Drawing | null>(null);
   /** The view state of the stage, for the bar. */
@@ -58,6 +62,8 @@
   let panelsShown = $state(true);
   /** The right edge of the panels at the left and the gap after them, CSS pixels. */
   let freeLeft = $state(0);
+  /** The width of the text panel at the right with its gaps, CSS pixels. */
+  let freeRight = $state(0);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -109,6 +115,9 @@
           get selection() {
             return { things: [...selection.things], from: selection.from };
           },
+          get text() {
+            return focus.shown === null ? null : { ...focus.shown };
+          },
           layers,
           toScreen: (body) => s.toScreen(new Vector3(...body)),
           project: (thing) => d.screenOf(thing),
@@ -156,14 +165,18 @@
     if (removed) untrack(() => pointed.forget(removed));
   });
 
-  // The axes marker hides with the panels. The bar of the view and the band centre in the
-  // strip right of the panels at the left (`--free-left`).
+  // The axes marker hides with the panels. The bar of the view centres in the strip right of
+  // the panels at the left (`--free-left`); the band and the jobs centre in the strip between
+  // them and the text panel (`--free-right`).
   $effect(() => {
     if (drawing) drawing.marker.element.hidden = !panelsShown;
   });
   $effect(() => {
     const left = panelsShown ? freeLeft : 0;
-    document.documentElement.style.setProperty("--free-left", `${left}px`);
+    const right = panelsShown ? freeRight : 0;
+    const root = document.documentElement.style;
+    root.setProperty("--free-left", `${left}px`);
+    root.setProperty("--free-right", `${right}px`);
   });
 
   /** The place on the screen of the point of the box of a pick on a reference; it follows
@@ -193,6 +206,10 @@
 
   const onkey = keyHandler({
     toggle_panels: () => (panelsShown = !panelsShown),
+    show_text: () => {
+      panelsShown = true;
+      focus.goToSelected();
+    },
   });
 </script>
 
@@ -206,12 +223,14 @@
     {session}
     {selection}
     {layers}
+    {focus}
     ortho={view.ortho}
     onfit={() => byPerson((d) => d.fitAll())}
     onpreset={(name: PresetName) => byPerson((d) => d.preset(name))}
     oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
     onfitthings={() => byPerson((d) => d.fitThings(selection.things, session))}
     bind:freeLeft
+    bind:freeRight
   />
 </div>
 <PickLabels

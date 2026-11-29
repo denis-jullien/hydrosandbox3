@@ -1,16 +1,19 @@
 <script lang="ts">
   // The floating panels over the view (design 9.1), at fixed places: the tree at the left, the
-  // panel of the selected thing beside it, the layers at the foot of the left side, the bar of
-  // the view at the top centre, the jobs at the foot. The right side stays free for the text
-  // panel (Task 10). Between the panels is the view.
+  // panel of the selected thing beside it, the layers at the foot of the left side, the text at
+  // the right side (TextSide.svelte), the bar of the view at the top centre, the jobs at the
+  // foot. Between the panels is the view.
   import { untrack } from "svelte";
   import type { TreeNode } from "#lib/link/protocol.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
+  import type { TextFocus } from "#lib/state/text.svelte.ts";
+  import { firstErrorOf } from "#lib/text/places.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import JobStrip from "./JobStrip.svelte";
   import LayersPanel from "./LayersPanel.svelte";
+  import TextSide from "./TextSide.svelte";
   import ThingPanel from "./ThingPanel.svelte";
   import TreePanel from "./TreePanel.svelte";
   import ViewBar from "./ViewBar.svelte";
@@ -20,6 +23,7 @@
     session: Session;
     selection: Selection;
     layers: Layers;
+    focus: TextFocus;
     ortho: boolean;
     onfit: () => void;
     onpreset: (name: PresetName) => void;
@@ -28,17 +32,21 @@
     onfitthings: () => void;
     /** The right edge of the panels at the left and the gap after them, CSS pixels. */
     freeLeft?: number;
+    /** The width of the text panel at the right and its gaps, CSS pixels. */
+    freeRight?: number;
   };
   let {
     session,
     selection,
     layers,
+    focus,
     ortho,
     onfit,
     onpreset,
     oncamera,
     onfitthings,
     freeLeft = $bindable(0),
+    freeRight = $bindable(0),
   }: Props = $props();
 
   const GAP = 8;
@@ -72,6 +80,16 @@
   $effect(() => {
     freeLeft = 2 * GAP + treeWidth + (name === null ? 0 : thingWidth + GAP);
   });
+  /** The height of the bar of the view (two rows in a narrow strip), CSS pixels. The band
+   *  and the text panel go under it (`--view-bar-height`). */
+  let barHeight = $state(0);
+  $effect(() => {
+    if (barHeight > 0)
+      document.documentElement.style.setProperty(
+        "--view-bar-height",
+        `${barHeight}px`,
+      );
+  });
   const upper = $derived(
     `${Math.max(120, innerHeight - 3 * GAP - layersHeight - TITLE)}px`,
   );
@@ -90,6 +108,13 @@
     });
   });
 
+  /** A click on a step with an error: its first error in the text. */
+  function showFault(id: string) {
+    if (craft === null) return;
+    const fault = firstErrorOf(id, craft.errors, craft.tree, session.files);
+    if (fault !== null) focus.showFault(fault);
+  }
+
   function toggle(id: string, isOpen: boolean) {
     const next = new Set(open);
     if (isOpen) next.add(id);
@@ -100,7 +125,7 @@
 
 <svelte:window bind:innerHeight />
 
-<div class="top">
+<div class="top" bind:offsetHeight={barHeight}>
   <ViewBar {ortho} {onfit} {onpreset} {oncamera} />
 </div>
 
@@ -112,6 +137,7 @@
     {open}
     ontoggle={toggle}
     onpick={(thing) => selection.select([thing], "tree")}
+    onfault={showFault}
     bind:width={treeWidth}
     maxHeight={upper}
   />
@@ -129,7 +155,7 @@
   <div class="beside" style:left={`${2 * GAP + treeWidth}px`}>
     <ThingPanel
       {name}
-      thing={craft.things[name]}
+      things={craft.things}
       places={craft.places}
       scene={session.scene}
       references={session.references}
@@ -140,11 +166,14 @@
       onisolate={() => layers.isolate(selection.things)}
       onshowall={() => layers.showAll()}
       onfit={onfitthings}
+      onshowtext={() => focus.goToSelected()}
       bind:width={thingWidth}
       maxHeight={upper}
     />
   </div>
 {/if}
+
+<TextSide {session} {selection} {focus} {freeLeft} bind:freeRight />
 
 <JobStrip jobs={session.jobs} onstop={(job) => session.stop(job)} />
 
