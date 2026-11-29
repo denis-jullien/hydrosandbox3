@@ -1,8 +1,10 @@
-// The axes marker: a small panel in the lower right corner of the window, under the text
-// panel, with an arrow for each BODY axis (x forward, y starboard, z down). Each arrow points
-// where its axis points on the screen now. It is an SVG overlay that the page sets again after
-// each change of the view: it is the same on the two back ends, and it needs no frame of the
-// renderer.
+// The axes marker: a small panel in the lower right corner of the window, above the foot line,
+// with an arrow for each BODY axis (x forward, y starboard, z down). Each arrow points where
+// its axis points on the screen now and has the letter of its axis at its tip. The words of
+// the three axes are in a list beside the arrows: the marker is small (160 x 88 px), and a
+// word at the tip of an arrow does not fit in it. It is an SVG overlay that the page sets
+// again after each change of the view: it is the same on the two back ends, and it needs no
+// frame of the renderer.
 //
 // The direction of an axis on the screen is the rotation of the camera only, so it is exact at
 // the target. An axis that points to the person or away from the person is short on the screen:
@@ -40,22 +42,23 @@ export function axisArrows(view: ViewState): AxisArrow[] {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-const WIDTH = 270;
-const HEIGHT = 128;
-/** The gap under the marker: the line of the back end is there. CSS pixels. */
-const BOTTOM = 40;
-/** The height of the lower right corner that the marker and the line of the back end take,
- *  CSS pixels: the text panel ends above it. */
-export const MARKER_SPACE = BOTTOM + HEIGHT;
-const LENGTH = 36; // the length of an arrow in the screen plane, CSS pixels
+/** The size of the marker, CSS pixels (design 6: at most 160 x 90). */
+export const MARKER_WIDTH = 160;
+export const MARKER_HEIGHT = 88;
+/** The width of the left part of the marker: the arrows and their letters stay in it. */
+const ARROWS_WIDTH = 78;
+/** The left edge of the list of the words, and the height of one of its lines. */
+const WORDS_LEFT = 84;
+const WORDS_LINE = 20;
+const LENGTH = 22; // the length of an arrow in the screen plane, CSS pixels
 /** Below this length (a fraction of LENGTH) an axis has the sign of an axis across the screen. */
 const SHORT = 0.4;
-/** The colours of the arrows: each has a contrast of 4.5:1 or more on white. The word on each
- *  arrow is the signal; the colour only helps. */
+/** The colours of the arrows: each has a contrast of 4.5:1 or more on white. The letter on
+ *  each arrow is the signal; the colour only helps. */
 const COLOURS = { x: "#b3261e", y: "#1a7f37", z: "#0a5cc2" } as const;
-/** The box of a word: about 7.5 px for each character of 13 px text, 16 px high. */
-const CHAR_WIDTH = 7.5;
-const LABEL_HEIGHT = 16;
+/** The box of a letter of 13 px text. */
+const LETTER_WIDTH = 9;
+const LETTER_HEIGHT = 14;
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -71,18 +74,24 @@ export class AxesMarker {
     Object.assign(this.element.style, {
       position: "fixed",
       right: "var(--gap)",
-      bottom: `${BOTTOM}px`, // above the line of the back end
+      bottom: "calc(var(--foot-height) + var(--gap))", // above the foot line
+      boxSizing: "border-box",
       background: "var(--panel-background)",
       color: "var(--panel-text)",
-      borderRadius: "10px",
+      border: "1px solid var(--panel-border)",
+      borderRadius: "var(--card-radius)",
       boxShadow: "var(--card-shadow)",
       pointerEvents: "none",
       lineHeight: "0",
     });
     this.svg = document.createElementNS(SVG, "svg");
-    this.svg.setAttribute("width", String(WIDTH));
-    this.svg.setAttribute("height", String(HEIGHT));
-    this.svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
+    // the border of the panel is inside the size of the marker
+    this.svg.setAttribute("width", String(MARKER_WIDTH - 2));
+    this.svg.setAttribute("height", String(MARKER_HEIGHT - 2));
+    this.svg.setAttribute(
+      "viewBox",
+      `1 1 ${MARKER_WIDTH - 2} ${MARKER_HEIGHT - 2}`,
+    );
     this.svg.setAttribute("role", "img");
     this.element.append(this.svg);
   }
@@ -90,12 +99,19 @@ export class AxesMarker {
   /** Draw the arrows for `view`. */
   update(view: ViewState): void {
     const arrows = axisArrows(view);
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
+    // The origin of the arrows: the box of the origin and of the three tips is at the centre
+    // of the part for the arrows (in a view from above all arrows point down: a fixed origin
+    // leaves half of the part empty).
+    const xs = [0, ...arrows.map((a) => LENGTH * a.dx)];
+    const ys = [0, ...arrows.map((a) => LENGTH * a.dy)];
+    const cx = ARROWS_WIDTH / 2 - (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cy = MARKER_HEIGHT / 2 - (Math.min(...ys) + Math.max(...ys)) / 2;
+    /** The middle line of the list of the words. */
+    const middle = MARKER_HEIGHT / 2;
     const parts: string[] = [];
     const words: string[] = [];
     const placed: Box[] = [];
-    for (const arrow of arrows) {
+    arrows.forEach((arrow, k) => {
       const colour = COLOURS[arrow.axis];
       const length = Math.hypot(arrow.dx, arrow.dy);
       let ux: number;
@@ -105,41 +121,40 @@ export class AxesMarker {
         uy = arrow.dy / length;
         const tx = cx + LENGTH * arrow.dx;
         const ty = cy + LENGTH * arrow.dy;
-        const bx = tx - 9 * ux; // the base of the head
-        const by = ty - 9 * uy;
+        const bx = tx - 7 * ux; // the base of the head
+        const by = ty - 7 * uy;
         parts.push(
-          `<line x1="${cx}" y1="${cy}" x2="${bx}" y2="${by}" stroke="${colour}" stroke-width="2.5"/>`,
-          `<polygon points="${tx},${ty} ${bx - 4.5 * uy},${by + 4.5 * ux} ${bx + 4.5 * uy},${by - 4.5 * ux}" fill="${colour}"/>`,
+          `<line x1="${cx}" y1="${cy}" x2="${bx}" y2="${by}" stroke="${colour}" stroke-width="2"/>`,
+          `<polygon points="${tx},${ty} ${bx - 3.5 * uy},${by + 3.5 * ux} ${bx + 3.5 * uy},${by - 3.5 * ux}" fill="${colour}"/>`,
         );
       } else {
-        // across the screen: the word goes to the side that the other two arrows leave free
+        // across the screen: the sign goes to the side that the other two arrows leave free
         const others = arrows.filter((a) => a !== arrow);
         const sx = -others.reduce((s, a) => s + a.dx, 0);
         const sy = -others.reduce((s, a) => s + a.dy, 0);
         const n = Math.hypot(sx, sy);
         ux = n > 1e-6 ? sx / n : Math.SQRT1_2;
         uy = n > 1e-6 ? sy / n : Math.SQRT1_2;
-        const ox = cx + 16 * ux;
-        const oy = cy + 16 * uy;
+        const ox = cx + 11 * ux;
+        const oy = cy + 11 * uy;
         parts.push(
-          `<circle cx="${ox}" cy="${oy}" r="6" fill="none" stroke="${colour}" stroke-width="2"/>`,
+          `<circle cx="${ox}" cy="${oy}" r="5" fill="none" stroke="${colour}" stroke-width="1.75"/>`,
           arrow.depth < 0
-            ? `<circle cx="${ox}" cy="${oy}" r="2" fill="${colour}"/>`
-            : `<path d="M${ox - 4},${oy - 4}L${ox + 4},${oy + 4}M${ox - 4},${oy + 4}L${ox + 4},${oy - 4}" stroke="${colour}" stroke-width="2"/>`,
+            ? `<circle cx="${ox}" cy="${oy}" r="1.75" fill="${colour}"/>`
+            : `<path d="M${ox - 3.2},${oy - 3.2}L${ox + 3.2},${oy + 3.2}M${ox - 3.2},${oy + 3.2}L${ox + 3.2},${oy - 3.2}" stroke="${colour}" stroke-width="1.75"/>`,
         );
       }
-      const reach = length >= SHORT ? LENGTH * length + 7 : 28;
-      const box = placeLabel(
-        arrow.label,
-        cx + reach * ux,
-        cy + reach * uy,
-        ux,
-        uy,
-        placed,
-      );
+      const reach = length >= SHORT ? LENGTH * length + 4 : 20;
+      const box = placeLetter(cx + reach * ux, cy + reach * uy, ux, uy, placed);
       placed.push(box);
+      const letter = `font-size="13" font-weight="600" fill="${colour}"`;
       parts.push(
-        `<text x="${box.x}" y="${box.y + LABEL_HEIGHT / 2}" dominant-baseline="central" font-size="13" fill="currentColor">${arrow.label}</text>`,
+        `<text data-letter="${arrow.axis}" x="${box.x + LETTER_WIDTH / 2}" y="${box.y + LETTER_HEIGHT / 2}" text-anchor="middle" dominant-baseline="central" ${letter}>${arrow.axis}</text>`,
+      );
+      // the line of the list: the letter in its colour, then the word of the axis
+      const word = arrow.label.slice(arrow.axis.length);
+      parts.push(
+        `<text data-word="${arrow.axis}" x="${WORDS_LEFT}" y="${middle + (k - 1) * WORDS_LINE}" dominant-baseline="central" font-size="13" fill="currentColor"><tspan ${letter}>${arrow.axis}</tspan>${word}</text>`,
       );
       const where =
         length >= SHORT
@@ -148,7 +163,7 @@ export class AxesMarker {
             ? "to you"
             : "away from you";
       words.push(`${arrow.label} points ${where}`);
-    }
+    });
     this.svg.innerHTML = parts.join("");
     this.svg.setAttribute("aria-label", `Body axes: ${words.join("; ")}`);
   }
@@ -169,20 +184,19 @@ function screenWords(dx: number, dy: number): string {
 }
 
 /**
- * The box of the word of an arrow: beside the point (px, py), on the side of the direction
- * (ux, uy). When it covers the box of an earlier word, it moves across the arrow, away from
- * that word (at most four steps). It stays inside the marker.
+ * The box of the letter of an arrow: beside the point (px, py), on the side of the direction
+ * (ux, uy). When it covers the box of an earlier letter, it moves across the arrow, away from
+ * that letter (at most four steps). It stays inside the part of the marker for the arrows.
  */
-function placeLabel(
-  label: string,
+function placeLetter(
   px: number,
   py: number,
   ux: number,
   uy: number,
   placed: Box[],
 ): Box {
-  const w = label.length * CHAR_WIDTH;
-  const h = LABEL_HEIGHT;
+  const w = LETTER_WIDTH;
+  const h = LETTER_HEIGHT;
   const box = {
     x: ux > 0.35 ? px : ux < -0.35 ? px - w : px - w / 2,
     y: uy > 0.35 ? py : uy < -0.35 ? py - h : py - h / 2,
@@ -194,7 +208,7 @@ function placeLabel(
   for (let step = 0; step < 4; step++) {
     const other = placed.find((b) => covers(box, b));
     if (!other) break;
-    // across the arrow, to the side away from the centre of the other word
+    // across the arrow, to the side away from the centre of the other letter
     let nx = -uy;
     let ny = ux;
     const ax = box.x + w / 2 - (other.x + other.w / 2);
@@ -206,7 +220,7 @@ function placeLabel(
     box.x += nx * h;
     box.y += ny * h;
   }
-  box.x = Math.min(Math.max(box.x, 4), WIDTH - 4 - w);
-  box.y = Math.min(Math.max(box.y, 4), HEIGHT - 4 - h);
+  box.x = Math.min(Math.max(box.x, 3), ARROWS_WIDTH - 3 - w);
+  box.y = Math.min(Math.max(box.y, 3), MARKER_HEIGHT - 3 - h);
   return box;
 }

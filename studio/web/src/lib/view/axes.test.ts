@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { AxesMarker, axisArrows } from "./axes.ts";
+import { AxesMarker, axisArrows, MARKER_HEIGHT, MARKER_WIDTH } from "./axes.ts";
 import { preset, START_VIEW, type Vec3 } from "./camera.ts";
 
 const arrows = (name: Parameters<typeof preset>[0]) => {
@@ -41,21 +41,38 @@ test("in the front view y starboard points to the left of the screen", () => {
 test("the marker draws the three words and says where each axis points", () => {
   const marker = new AxesMarker();
   marker.update(preset("side", START_VIEW));
-  const texts = [...marker.element.querySelectorAll("text")].map(
+  // the list of the words, and the letter at the tip of each arrow
+  const texts = [...marker.element.querySelectorAll("text[data-word]")].map(
     (t) => t.textContent,
   );
   expect(texts).toEqual(["x forward", "y starboard", "z down"]);
+  const letters = [...marker.element.querySelectorAll("text[data-letter]")].map(
+    (t) => t.textContent,
+  );
+  expect(letters).toEqual(["x", "y", "z"]);
   const name = marker.element.querySelector("svg")!.getAttribute("aria-label");
   expect(name).toBe(
     "Body axes: x forward points right; y starboard points to you; z down points down",
   );
 });
 
-test("the words do not cover each other and stay inside the marker, for any view", () => {
+test("the marker is at most 160 x 90 px, and the list of the words is right of the arrows", () => {
+  expect(MARKER_WIDTH).toBeLessThanOrEqual(160);
+  expect(MARKER_HEIGHT).toBeLessThanOrEqual(90);
   const marker = new AxesMarker();
-  const svg = marker.element.querySelector("svg")!;
-  const width = Number(svg.getAttribute("width"));
-  const height = Number(svg.getAttribute("height"));
+  marker.update(START_VIEW);
+  const lines = [...marker.element.querySelectorAll("text[data-word]")];
+  const ys = lines.map((t) => Number(t.getAttribute("y")));
+  expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(16); // a line of 13 px text
+  expect(ys[2] - ys[1]).toBeGreaterThanOrEqual(16);
+  for (const line of lines)
+    expect(Number(line.getAttribute("x"))).toBeGreaterThanOrEqual(78);
+});
+
+test("the letters do not cover each other and stay inside the part of the arrows, for any view", () => {
+  const marker = new AxesMarker();
+  const width = 78; // the part of the marker for the arrows
+  const height = MARKER_HEIGHT;
   let seed = 7;
   const random = () =>
     ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
@@ -63,12 +80,15 @@ test("the words do not cover each other and stay inside the marker, for any view
   for (let k = 0; k < 500; k++) {
     const d: Vec3 = [random(), random(), random() * 0.98];
     marker.update({ ...START_VIEW, position: d, target: [0, 0, 0] });
-    const boxes = [...marker.element.querySelectorAll("text")].map((t) => ({
-      x: Number(t.getAttribute("x")),
-      y: Number(t.getAttribute("y")) - 8,
-      w: t.textContent!.length * 7.5,
-      h: 16,
-    }));
+    const boxes = [...marker.element.querySelectorAll("text[data-letter]")].map(
+      (t) => ({
+        x: Number(t.getAttribute("x")) - 4.5, // the letter is centred on its x
+        y: Number(t.getAttribute("y")) - 7,
+        w: 9,
+        h: 14,
+      }),
+    );
+    expect(boxes).toHaveLength(3);
     for (const b of boxes) {
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.x + b.w).toBeLessThanOrEqual(width);

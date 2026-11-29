@@ -1,8 +1,9 @@
 // The end-to-end test of the step on a real studio server (playwright.server.config.ts): the
-// guide catamaran on the WebGL2 back end. A part picked in the tree shows its line in the text;
-// a part picked in the view shows its panel; a click on a panel does not reach the view. Then a
-// second server that this test starts and stops: the band says that the link is lost, and the
-// picture is current again when the server is back on the same port.
+// guide catamaran on the WebGL2 back end. A part picked in the tree shows its line in the text
+// (the text card opens with its key); a part picked in the view shows its panel card; a click on
+// a card does not reach the view. Then a second server that this test starts and stops: the
+// header says that the link is lost, and the picture is current again when the server is back
+// on the same port.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
@@ -28,7 +29,10 @@ async function referenceRead(page: Page, timeout: number) {
   ).toBeVisible({ timeout });
   await tree.getByLabel("Filter the tree").fill("");
 }
-const thingOf = (page: Page) => page.locator('[data-panel="thing"]');
+const thingOf = (page: Page) => page.locator('[data-panel="selection"]');
+/** The lines of the header: a state that a person must see (the band of step 1). */
+const linesOf = (page: Page) =>
+  page.locator('[data-area="header"] [role="status"]');
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
 const projectOf = (page: Page, thing: string) =>
@@ -73,9 +77,17 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
   if ((await parts.getAttribute("aria-expanded")) !== "true")
     await parts.click();
   await tree.getByRole("treeitem", { name: /^front_foil/ }).click();
+  // the text card is closed at the open: its key opens it at the line of the part
   const text = page.locator('[data-panel="text"]');
+  await expect(text).toHaveCount(0);
+  await page.keyboard.press("F8");
   await expect(text.locator(".cm-selected-thing")).toContainText("front_foil");
-  await expect(thingOf(page).locator(".place")).toHaveText(/^cat\.yaml:\d+$/);
+  await expect(thingOf(page).locator(".thing-place")).toHaveText(
+    /^cat\.yaml:\d+$/,
+  );
+  await expect(page.locator('[data-area="foot"]')).toContainText(
+    /front_foil.*cat\.yaml:\d+/,
+  );
   expect(await selectionOf(page)).toEqual({
     things: ["front_foil"],
     from: "tree",
@@ -83,7 +95,8 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
   await page.waitForTimeout(300); // the frames of the outline
   await idle(page); // frames on demand: none while idle
 
-  // the panel of the thing opened over the view: Fit puts the craft in the free area again;
+  // the panel card and the text card opened over the view: Fit puts the craft in the free
+  // area again;
   // then a click on the canvas at the projected centre of the port rudder selects it
   await page
     .getByRole("button", { name: "Fit: show all of the craft" })
@@ -186,7 +199,7 @@ function stopServer(child: ChildProcess): Promise<void> {
   });
 }
 
-test("the server stops: the band says no link; it starts again: the picture is current", async ({
+test("the server stops: the header says no link; it starts again: the picture is current", async ({
   page,
 }) => {
   const port = await freePort();
@@ -196,13 +209,13 @@ test("the server stops: the band says no link; it starts again: the picture is c
     children.push(await startServer(port, kept));
     await page.goto(`http://127.0.0.1:${port}/?gl=webgl2`);
     await drawn(page);
-    const band = page.locator(".band");
+    const band = linesOf(page);
     await expect(band).toHaveCount(0);
 
     await stopServer(children[0]);
-    await expect(
-      page.getByText("no link to the server (trying again)"),
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(band).toContainText("no link to the server (trying again)", {
+      timeout: 10_000,
+    });
     expect(await page.evaluate(() => (window as any).__studio.drawnParts)).toBe(
       PARTS,
     ); // the last picture stays
@@ -210,7 +223,7 @@ test("the server stops: the band says no link; it starts again: the picture is c
     children.push(await startServer(port, kept));
     // the tries come after 1 s, 2 s, 4 s, then each 10 s
     await expect(band).toHaveCount(0, { timeout: 30_000 });
-    // when the band goes, the page has the session of the new server AND its craft: the old
+    // when the line goes, the page has the session of the new server AND its craft: the old
     // picture is not shown as current while the new server loads
     const types: string[] = await page.evaluate(() =>
       (window as any).__studio.times.server.map(

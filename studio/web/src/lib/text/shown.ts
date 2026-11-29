@@ -1,5 +1,5 @@
-// What the text panel shows (design 9.4): the tabs of the files of the session, and the marks
-// of the selected things in the text. Pure functions; TextPanel.svelte shows their result.
+// What the text card shows (design 9.4): the tabs of the files of the session, and the marks
+// of the selected things in the text. Pure functions; TextCard.svelte shows their result.
 import type { Place, SessionFile, Thing } from "#lib/link/protocol.ts";
 import { blockEnd, keyRange, placeOf } from "./places.ts";
 

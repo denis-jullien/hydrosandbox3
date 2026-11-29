@@ -51,7 +51,7 @@ test("a click on a part selects it; its panel says its name and selected; a clic
     things: ["front_foil"],
     from: "view",
   });
-  const thing = page.locator('[data-panel="thing"]');
+  const thing = page.locator('[data-panel="selection"]');
   await expect(thing.locator("[data-card-title]")).toHaveText("front_foil");
   await expect(thing).toContainText("selected: front_foil");
   await settles(page, before); // the outline: frames, then none

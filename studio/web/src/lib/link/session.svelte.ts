@@ -175,10 +175,10 @@ export function waitsForLoad(craft: CraftMessage): boolean {
   );
 }
 
-/** One line of the band: a sign and words. */
+/** One line of a state that a person must see (the header shows it): a sign and words. */
 export type BandLine = { sign: string; text: string };
 
-/** The lines of the band: a refusal, a slow first connect, no link, a link that waits for
+/** The lines of the header: a refusal, a slow first connect, no link, a link that waits for
  *  its craft, an old picture, a craft that does not build or that waits for its cut. */
 export function bandOf(session: Session): BandLine[] {
   const lines: BandLine[] = [];

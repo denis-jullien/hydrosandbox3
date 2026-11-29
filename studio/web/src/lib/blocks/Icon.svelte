@@ -6,6 +6,7 @@
   import FocusIcon from "@lucide/svelte/icons/focus";
   import GridIcon from "@lucide/svelte/icons/grid-3x3";
   import LayersIcon from "@lucide/svelte/icons/layers";
+  import PanelRightIcon from "@lucide/svelte/icons/panel-right";
   import ScanIcon from "@lucide/svelte/icons/scan";
   import SearchIcon from "@lucide/svelte/icons/search";
   import SplineIcon from "@lucide/svelte/icons/spline";
@@ -46,6 +47,7 @@
   /** The names that an icon of Lucide draws: the actions and the layers of the page. */
   const LUCIDE: Readonly<Record<string, Component>> = {
     text: FileTextIcon,
+    text_card: PanelRightIcon,
     isolate: FocusIcon,
     show_all: EyeIcon,
     fit: ScanIcon,

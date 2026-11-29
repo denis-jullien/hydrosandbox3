@@ -1,20 +1,24 @@
-// The text panel on the recorded session of the guide catamaran (replayed on a routed
+// The text card on the recorded session of the guide catamaran (replayed on a routed
 // websocket): a selection from the tree or the view marks the key in the text; the cursor in
-// the text selects; Show text opens a small panel; the text cannot be changed; a click in the
+// the text selects; Show text opens a small card; the text cannot be changed; a click in the
 // text that does not change the selection draws no frame; a step with an error shows its
-// first error (the recorded mistake of the guide, mistake_key.yaml).
+// first error (the recorded mistake of the guide, mistake_key.yaml). The card is closed at
+// the open of the page (shell.spec.ts): these tests open it first with its key.
 import { expect, test, type Page } from "@playwright/test";
 import { recordedCraft } from "../src/lib/testing/crafts.ts";
 import { recorded } from "../src/lib/testing/record.ts";
 import { framesOf, replay } from "./replay.ts";
 
-/** Open the page and replay the whole record; wait for the parts and the first view. */
+/** Open the page and replay the whole record; wait for the parts and the first view. Then
+ *  open the text card with its key (nothing is selected: it shows the top file). */
 async function opened(page: Page) {
   const { open, send, end } = await replay(page);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.keyboard.press("F8");
+  await expect(panel(page).locator(".cm-content")).toBeVisible();
   await page.waitForTimeout(300);
 }
 
@@ -50,7 +54,7 @@ test("a click on a part node of the tree marks the key of its piece in the text"
   await expect(openTab(page)).toHaveAttribute("title", "aft.yaml");
 });
 
-test("a click in the text on the line of another part selects it; the tree and the thing panel follow", async ({
+test("a click in the text on the line of another part selects it; the tree and the panel card follow", async ({
   page,
 }) => {
   await opened(page);
@@ -65,7 +69,7 @@ test("a click in the text on the line of another part selects it; the tree and t
       from: "text",
     });
   await expect(marked(page)).toHaveText("elevator");
-  const thing = page.locator('[data-panel="thing"]');
+  const thing = page.locator('[data-panel="selection"]');
   await expect(thing.locator("[data-card-title]")).toHaveText("elevator_stbd");
   const tree = page.locator('[data-panel="tree"]');
   await expect(
@@ -123,7 +127,7 @@ test("a click in the view on a part marks its line in the text", async ({
   expect(await textOf(page)).toEqual({ file: "cat.yaml", line: 26 });
 });
 
-test("Show text and its key open a text panel that was made small, at the line of the thing", async ({
+test("Show text and its key open a text card that was made small, at the line of the thing", async ({
   page,
 }) => {
   await opened(page);
@@ -131,14 +135,15 @@ test("Show text and its key open a text panel that was made small, at the line o
   await trigger.click(); // made small
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await pickInTree(page, "aft", "rudder_port");
+  // Show text is a tool of the ribbon
   const button = page
-    .locator('[data-panel="thing"]')
-    .getByRole("button", { name: /^Show text/ });
+    .locator('[data-area="ribbon"]')
+    .getByRole("button", { name: "Show text" });
   await expect(button).toHaveAttribute("title", "Show text (F8)");
   await button.click();
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   await expect(marked(page)).toBeInViewport();
-  // the key does the same, also when the panels are hidden (F9)
+  // the key opens a small card too, also when the cards are hidden (F9)
   await trigger.click();
   await page.keyboard.press("F9");
   await expect(panel(page)).toBeHidden();
@@ -213,7 +218,7 @@ test("the view stays idle after a click in the text that does not change the sel
   });
 });
 
-test("a craft that does not build: the band says it and the text is at its first error with no click; a click on the group keeps it open", async ({
+test("a craft that does not build: the header says it and the text is at its first error with no click; a click on the group keeps it open", async ({
   page,
 }) => {
   const mistake = recordedCraft("mistake_key");
@@ -226,18 +231,24 @@ test("a craft that does not build: the band says it and the text is at its first
   await open;
   send(0, end);
   const first = mistake.craft.errors[0];
-  await expect(page.locator(".band")).toContainText(
+  // the line of the band is in the header now
+  const lines = page.locator('[data-area="header"] [role="status"]');
+  await expect(lines).toContainText(
     `the craft does not build: ${mistake.craft.errors.length} error`,
   );
-  await expect(page.locator(".band")).toContainText(
+  await expect(lines).toContainText(
     `The first: ${first.kind}, ${first.file}:${first.line}`,
+  );
+  // the foot line counts the errors of the text
+  await expect(page.locator('[data-area="foot"] [data-errors]')).toContainText(
+    `${mistake.craft.errors.length} text error`,
   );
   // no click: the text is at the error, with its line marked and its message
   await expect(openTab(page)).toHaveText("mistake_key.yaml");
   await expect(panel(page).locator(".cm-error-line")).toHaveText(
     /^\s*symetric: true/,
   );
-  await expect(panel(page).locator(".fault")).toContainText(
+  await expect(panel(page).locator(".text-fault")).toContainText(
     "UnknownKey: parts.front_foil.symetric:",
   );
   // a click on the group with the error shows it again and does not close the group
@@ -367,8 +378,9 @@ test("a click on a reference that failed to read opens the line of its key with 
   const tree = page.locator('[data-panel="tree"]');
   // the group takes the state of its reference that failed (as in the tree of the server): a
   // click on it shows the error of the reference
+  await expect(panel(page)).toHaveCount(0); // the text card is closed at the open
   await tree.getByRole("treeitem", { name: "References", exact: true }).click();
-  await expect(panel(page).locator(".fault")).toContainText(
+  await expect(panel(page).locator(".text-fault")).toContainText(
     "ReferenceRead: the file has no triangle",
   );
   await tree.getByRole("treeitem", { name: "planform", exact: true }).click();
@@ -376,7 +388,7 @@ test("a click on a reference that failed to read opens the line of its key with 
   await expect(panel(page).locator(".cm-error-line")).toHaveText(
     /^\s*planform:/,
   );
-  await expect(panel(page).locator(".fault")).toContainText(
+  await expect(panel(page).locator(".text-fault")).toContainText(
     "ReferenceRead: the file has no triangle",
   );
 });

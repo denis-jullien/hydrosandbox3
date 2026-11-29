@@ -1,36 +1,49 @@
-// What the page asks of the text panel, and what the panel shows (design 9.4). `Show text`
-// and its key ask to go to the selected thing; a click on a group of the tree with an error asks
-// to show its first error. The panel reads `asked` and `fault`; it writes `shown`.
+// What the page asks of the text card, and what the card shows (design 12 of the page
+// redesign). The card is closed at the start. `Show text`, the switch of the ribbon and the
+// key F8 ask to go to the selected thing; a click on a group of the tree with an error, and a
+// craft that does not build, ask to show an error. Each of them opens the card. The card reads
+// `asked` and `fault`; it writes `shown`.
 import type { Fault } from "#lib/text/faults.ts";
 
 export class TextFocus {
-  /** True when the text panel is small (its title only). */
+  /** True when the text card is in the page. */
+  open = $state(false);
+  /** True when the text card is small (its title only). */
   small = $state(false);
-  /** A new value asks the panel to open the file of the thing or of the fault and to scroll
+  /** A new value asks the card to open the file of the thing or of the fault and to scroll
    *  to its line, also when the selection did not change. */
   asked = $state(0);
-  /** The error that the panel shows (a click on a group with an error), or null. */
+  /** The error that the card shows (a click on a group with an error), or null. */
   fault = $state.raw<Fault | null>(null);
-  /** The mark that the panel shows: the file and the line of the key of the first selected
+  /** The mark that the card shows: the file and the line of the key of the first selected
    *  thing in the open file, or null. */
   shown = $state.raw<{ file: string; line: number } | null>(null);
 
-  /** Go to the selected thing: the panel opens if it is small. */
+  /** Go to the selected thing: the card opens, also when it is small. */
   goToSelected(): void {
+    this.open = true;
     this.small = false;
     this.fault = null;
     this.asked += 1;
   }
 
-  /** Show `fault` at its line: the panel opens if it is small. */
+  /** Show `fault` at its line: the card opens, also when it is small. */
   showFault(fault: Fault): void {
+    this.open = true;
     this.small = false;
     this.fault = fault;
     this.asked += 1;
   }
 
-  /** The selection changed: the panel shows the selection, not the fault. */
+  /** The selection changed: the card shows the selection, not the fault. */
   clearFault(): void {
     this.fault = null;
+  }
+
+  /** Close the card: it leaves the page and shows no mark. */
+  close(): void {
+    this.open = false;
+    this.fault = null;
+    this.shown = null;
   }
 }

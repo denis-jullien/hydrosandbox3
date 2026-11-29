@@ -11,9 +11,9 @@
 //     came), the parts are complete (`partsComplete`) and a part is drawn (or the scene has no
 //     part);
 //   - a scene of a later generation (that scene gives no fit).
-// While the phase is open and a part is drawn, a change of the rectangles that the panels
-// cover (`covers`: the job strip shows, grows or goes) also gives a fit, so that the strip does
-// not lie on the craft.
+// While the phase is open and a part is drawn, a change of the rectangles that the cards
+// cover (`covers`: the job status card opens, or its list grows) also gives a fit, so that the
+// card does not lie on the craft.
 // After the end, only the person moves the camera. An act of the person before the first scene
 // (nothing is drawn yet) does not end the phase: the first scene still gets its first view.
 //
@@ -46,7 +46,7 @@ export type FirstViewEvent =
   | { type: "settled"; sceneHasParts: boolean; partsComplete: boolean }
   /** An act of the person: on the camera, on the selection, in the text. */
   | { type: "person" }
-  /** The rectangles that the panels cover changed. */
+  /** The rectangles that the cards cover changed. */
   | { type: "covers" };
 
 export const FIRST_VIEW: FirstView = {

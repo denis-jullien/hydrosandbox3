@@ -16,20 +16,29 @@ const fault = {
   offset: 40,
 };
 
-test("Show text asks again each time and opens a small panel", () => {
+test("the text card is closed at the start", () => {
   const focus = new TextFocus();
-  focus.small = true;
-  focus.goToSelected();
+  expect(focus.open).toBe(false);
   expect(focus.small).toBe(false);
+  expect(focus.asked).toBe(0);
+});
+
+test("Show text asks again each time and opens a closed or a small card", () => {
+  const focus = new TextFocus();
+  focus.goToSelected();
+  expect(focus.open).toBe(true);
   expect(focus.asked).toBe(1);
+  focus.small = true;
   focus.goToSelected(); // the same selection: asked again
+  expect(focus.small).toBe(false);
   expect(focus.asked).toBe(2);
 });
 
-test("a fault is shown until the person goes to the selected thing or the selection changes", () => {
+test("a fault opens the card; it is shown until the person goes to the selected thing or the selection changes", () => {
   const focus = new TextFocus();
   focus.small = true;
   focus.showFault(fault);
+  expect(focus.open).toBe(true);
   expect(focus.fault).toBe(fault);
   expect(focus.small).toBe(false);
   expect(focus.asked).toBe(1);
@@ -38,4 +47,16 @@ test("a fault is shown until the person goes to the selected thing or the select
   focus.showFault(fault);
   focus.clearFault();
   expect(focus.fault).toBe(null);
+});
+
+test("a closed card shows no mark and no fault; it opens again at the next ask", () => {
+  const focus = new TextFocus();
+  focus.showFault(fault);
+  focus.shown = { file: "a.yaml", line: 8 };
+  focus.close();
+  expect(focus.open).toBe(false);
+  expect(focus.fault).toBe(null);
+  expect(focus.shown).toBe(null);
+  focus.goToSelected();
+  expect(focus.open).toBe(true);
 });

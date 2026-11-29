@@ -1,5 +1,5 @@
 // The view under `vite preview`, with no studio server: the back end of each page parameter,
-// the frames on demand, the band with no link, the buttons of the camera; then the first view
+// the frames on demand, the header line with no link, the buttons of the camera; then the first view
 // on the recorded session of the guide catamaran, replayed on a routed websocket. The test on
 // a real server is skeleton.spec.ts (npm run e2e:server).
 import { expect, test } from "@playwright/test";
@@ -29,13 +29,23 @@ for (const gl of ["webgl2", ""]) {
     await page.waitForFunction(() => (window as any).__studio?.frames > 0);
     const backend = await page.evaluate(() => (window as any).__studio.backend);
     if (gl === "webgl2") expect(backend).toBe("webgl2");
-    const line = (await page.locator("p.backend .words").textContent())?.trim();
+    // the foot line has the name of the back end; its hover text is the whole line
+    const backendOf = page.locator('[data-area="foot"] [data-backend]');
+    const line = (await backendOf.getAttribute("title")) ?? "";
     if (gl === "webgl2") expect(line).toBe(BACKEND_LINES[1]);
     else expect(BACKEND_LINES).toContain(line);
+    await expect(backendOf).toHaveText(/^WebG(L2|PU)$/);
+    expect(line).toContain(`Back end: ${await backendOf.textContent()}`);
     test.info().annotations.push({ type: "backend", description: line });
+    // the line of the band is in the header; the foot line says the state of the link too
     await expect(
-      page.getByText("no link to the server (trying again)"),
+      page
+        .locator('[data-area="header"]')
+        .getByText("no link to the server (trying again)"),
     ).toBeVisible();
+    await expect(page.locator('[data-area="foot"] [data-link]')).toHaveText(
+      "no link",
+    );
     await page.waitForTimeout(200); // the frames of the start
     const before = await framesOf(page);
     await page.waitForTimeout(500);
@@ -138,8 +148,11 @@ test("a button of the person ends the first view: the reference that comes later
   );
   await page.getByRole("button", { name: /^Side/ }).click();
   const side = await viewOf(page);
+  // the job status card is small at the start: open, it lists the jobs by name
+  const jobs = page.locator('[data-panel="jobs"]');
+  await jobs.locator("[data-card-title]").click();
   send(reference, end);
-  await expect(page.getByText("read the reference planform")).toBeVisible();
+  await expect(jobs.getByText("read the reference planform")).toBeVisible();
   await page.waitForTimeout(500);
   expect(await viewOf(page)).toEqual(side);
 });

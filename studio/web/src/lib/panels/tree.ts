@@ -2,8 +2,8 @@
 // references, the nodes that are open, the words of a row, the target of a row, the node of
 // the selection, the crumb, the keys that a selection can hold and the rows of the block
 // Tree. The server gives the sections, the groups, the rows, their keys and their marks; the
-// page has no copy of these tables. The functions are pure; TreePanel.svelte shows their
-// result.
+// page has no copy of these tables. The functions are pure; Workbench.svelte and TreeCard.svelte
+// show their result.
 import type { Row } from "#lib/blocks/tree_keys.ts";
 import type { Mark, State, TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";

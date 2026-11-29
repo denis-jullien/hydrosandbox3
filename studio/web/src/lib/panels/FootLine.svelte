@@ -1,0 +1,101 @@
+<script lang="ts">
+  // The foot line (design 6 of the page redesign): one line at the bottom, a solid bar. At the
+  // left, the selected thing, its kind and its place in the text. At the right, the state of
+  // the link, the back end of the 3-D view and the count of the errors of the text. The line
+  // shows the name of the back end only (`WebGL2`); its hover text is the whole line of the
+  // page, with the reason. A line that says why there is no view shows whole.
+  type Props = {
+    /** The name of the selected thing, group or gate; null when nothing is selected. */
+    name: string | null;
+    kind: string | null;
+    /** The place of the thing in the text, as `aft.yaml:31`. */
+    place: string | null;
+    /** The words of the state of the link. */
+    link: string;
+    /** The line of the back end of the view (`Back end: WebGL2 (...)`), or why there is none. */
+    backend: string;
+    /** The count of the errors of the text. */
+    errors: number;
+  };
+  let { name, kind, place, link, backend, errors }: Props = $props();
+
+  const engine = $derived(/^Back end: (\S+)/.exec(backend)?.[1] ?? backend);
+</script>
+
+<footer class="foot-line" data-area="foot" data-covers>
+  <div class="foot-subject">
+    {#if name === null}
+      <span class="foot-quiet">nothing selected</span>
+    {:else}
+      <span class="foot-name">{name}</span>
+      {#if kind !== null}<span class="foot-item">{kind}</span>{/if}
+      {#if place !== null}
+        <span class="foot-item foot-place">{place}</span>
+      {/if}
+    {/if}
+  </div>
+  <div class="foot-state">
+    <span class="foot-item" data-link>{link}</span>
+    <span class="foot-item" data-backend title={backend}>{engine}</span>
+    <span class="foot-item" class:foot-fault={errors > 0} data-errors>
+      {#if errors > 0}<span aria-hidden="true">✗</span>{/if}
+      {errors} text error{errors === 1 ? "" : "s"}
+    </span>
+  </div>
+</footer>
+
+<style>
+  .foot-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    box-sizing: border-box;
+    height: var(--foot-height);
+    padding: 0 12px 0 16px;
+    background: var(--panel-background);
+    color: var(--panel-muted);
+    border-top: 1px solid var(--panel-border);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height);
+    white-space: nowrap;
+    pointer-events: auto;
+  }
+  .foot-subject,
+  .foot-state {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .foot-subject {
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+  .foot-state {
+    flex: none;
+  }
+  .foot-name {
+    color: var(--panel-text);
+    font-weight: 600;
+  }
+  /* a thin rule between two items of a side */
+  .foot-item {
+    margin-left: 10px;
+    padding-left: 10px;
+    border-left: 1px solid var(--panel-border);
+    line-height: 14px;
+  }
+  .foot-state .foot-item:first-child {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: none;
+  }
+  .foot-place {
+    font-family: var(--font-numbers);
+    font-variant-numeric: tabular-nums;
+  }
+  .foot-fault {
+    color: var(--fault-text);
+    font-weight: 500;
+  }
+</style>

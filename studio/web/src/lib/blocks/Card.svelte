@@ -4,7 +4,9 @@
   // again. A close button shows when `onclose` is given. When `width` is a number, a drag edge
   // at the right side (or at the left side, for a card at the right of the window) makes the
   // card wider or narrower between a least and a largest width; the arrow keys move the edge
-  // too. The card is not higher than the box around it: the body scrolls.
+  // too. The card is not higher than the box around it: the body scrolls. With `fill` the card
+  // is as high as the box around it, and its body is a column: a child of the body with
+  // `flex: 1` takes the room that is left (the editor of the text card).
   // The card has `data-card`: the page reads its rectangle for the free area of the view.
   // The body stays in the page when the card is small: the content keeps its state (an
   // editor, a scroll position).
@@ -25,6 +27,8 @@
     maxWidth?: number;
     /** The side of the drag edge. */
     edge?: "left" | "right";
+    /** True: the card takes the whole height of the box around it (not when it is small). */
+    fill?: boolean;
     children?: Snippet;
     foot?: Snippet;
   };
@@ -37,6 +41,7 @@
     minWidth = 200,
     maxWidth = 640,
     edge = "right",
+    fill = false,
     children,
     foot,
   }: Props = $props();
@@ -74,6 +79,7 @@
 <section
   class="card"
   class:small
+  class:fills={fill}
   data-card
   style:width={width === null ? undefined : `${width}px`}
 >
@@ -238,6 +244,14 @@
   }
   .body[hidden] {
     display: none;
+  }
+  .card.fills:not(.small) {
+    flex: 1 1 auto;
+    height: 100%;
+  }
+  .card.fills .body:not([hidden]) {
+    display: flex;
+    flex-direction: column;
   }
   footer {
     flex: none;

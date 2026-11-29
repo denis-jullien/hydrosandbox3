@@ -1,17 +1,32 @@
 <script lang="ts">
-  // The bar of the view, at the top centre of the free strip: the fit, the five views, and the
-  // switch between the perspective and the orthographic camera.
+  // The bar of the view, at the top centre of the free strip (design 10 of the page
+  // redesign): the fit, the five views, the switch between the perspective and the
+  // orthographic camera, and the button `Layers` that opens the layers card. The button says
+  // `isolated` when things are isolated: the card has the way back. In a narrow strip the bar
+  // has two rows: the views, then the camera and the layers. The box around the bar takes the
+  // width of the strip; the bar is at its centre and is as wide as its buttons.
   import Button from "#lib/blocks/Button.svelte";
+  import Chip from "#lib/blocks/Chip.svelte";
+  import Icon from "#lib/blocks/Icon.svelte";
+  import Popover from "#lib/blocks/Popover.svelte";
   import Segmented from "#lib/blocks/Segmented.svelte";
+  import type { ReferenceData } from "#lib/link/session.svelte.ts";
+  import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
+  import LayersCard from "./LayersCard.svelte";
 
   type Props = {
     ortho: boolean;
     onfit: () => void;
     onpreset: (name: PresetName) => void;
     oncamera: (ortho: boolean) => void;
+    layers: Layers;
+    references: ReadonlyMap<string, ReferenceData>;
+    /** The one selected part, or null: the layers card has its own layers. */
+    part: string | null;
   };
-  let { ortho, onfit, onpreset, oncamera }: Props = $props();
+  let { ortho, onfit, onpreset, oncamera, layers, references, part }: Props =
+    $props();
 
   const VIEWS: { name: PresetName; label: string; ariaLabel: string }[] = [
     { name: "top", label: "Top", ariaLabel: "Top: look down on the craft" },
@@ -30,45 +45,92 @@
   ];
 </script>
 
-<nav class="bar" aria-label="view" data-covers>
-  <Button label="Fit" ariaLabel="Fit: show all of the craft" onclick={onfit} />
-  <span class="gap" aria-hidden="true"></span>
-  {#each VIEWS as view (view.name)}
-    <Button
-      label={view.label}
-      ariaLabel={view.ariaLabel}
-      onclick={() => onpreset(view.name)}
-    />
-  {/each}
-  <span class="gap" aria-hidden="true"></span>
-  <Segmented
-    ariaLabel="camera"
-    options={CAMERAS}
-    value={ortho ? "orthographic" : "perspective"}
-    onchange={(value) => oncamera(value === "orthographic")}
-  />
-</nav>
+<div class="view-strip">
+  <nav class="view-tools" aria-label="view" data-covers>
+    <span class="tools-group">
+      <Button
+        quiet
+        label="Fit"
+        ariaLabel="Fit: show all of the craft"
+        onclick={onfit}
+      />
+      <span class="tools-rule" aria-hidden="true"></span>
+      {#each VIEWS as view (view.name)}
+        <Button
+          quiet
+          label={view.label}
+          ariaLabel={view.ariaLabel}
+          onclick={() => onpreset(view.name)}
+        />
+      {/each}
+    </span>
+    <span class="tools-group">
+      <Segmented
+        ariaLabel="camera"
+        options={CAMERAS}
+        value={ortho ? "orthographic" : "perspective"}
+        onchange={(value) => oncamera(value === "orthographic")}
+      />
+      <span class="tools-rule" aria-hidden="true"></span>
+      <Popover>
+        {#snippet trigger()}
+          <Icon name="layers" />
+          Layers
+          {#if layers.isolated}<Chip text="isolated" tone="accent" />{/if}
+        {/snippet}
+        <LayersCard {layers} {references} {part} />
+      </Popover>
+    </span>
+  </nav>
+</div>
 
 <style>
-  .bar {
+  .view-strip {
+    container-type: inline-size;
+    display: flex;
+    justify-content: safe center;
+    pointer-events: none; /* beside the bar is the view */
+  }
+  .view-tools {
     display: flex;
     pointer-events: auto;
     align-items: center;
-    gap: 4px;
-    padding: 6px 8px;
-    border-radius: 10px;
+    /* no button goes out of the window, also in a strip narrower than one group */
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 12px;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 3px 4px;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--card-radius);
     background: var(--panel-background);
     color: var(--panel-text);
     box-shadow: var(--card-shadow);
     font-size: var(--font-size);
     white-space: nowrap;
-    /* a narrow strip: the bar wraps to two rows; no button goes out of the window */
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: 100%;
-    box-sizing: border-box;
   }
-  .gap {
-    width: 8px;
+  .tools-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .tools-rule {
+    align-self: stretch;
+    width: 1px;
+    margin: 4px 4px;
+    background: var(--panel-border);
+  }
+  /* A strip narrower than the bar in one row (about 570 px): two rows, each as wide as its
+     buttons. (A row that wraps takes the whole width of the strip.) */
+  @container (max-width: 590px) {
+    .view-tools {
+      flex-direction: column;
+      flex-wrap: nowrap;
+    }
+    .tools-group {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
   }
 </style>

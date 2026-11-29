@@ -63,20 +63,23 @@ export function withNoReference(): Recorded[] {
 
 /** Replay `record` on the websocket of the page, by parts: `send(from, to)` sends the messages
  *  from..to-1 with their binary frames. `reference`: the index of the first reference message
- *  (-1 when there is none). */
+ *  (-1 when there is none). `sent`: each message that the page sent, in its order. */
 export async function replay(
   page: Page,
   record: Recorded[] = withMovedReference(),
 ) {
   const reference = record.findIndex((r) => r.message.type === "reference");
   let socket: WebSocketRoute | null = null;
+  const sent: Record<string, unknown>[] = [];
   let opened!: () => void;
   const open = new Promise<void>((resolve) => (opened = resolve));
   await page.routeWebSocket(/\/ws$/, (ws) => {
     socket = ws;
     ws.onMessage((text) => {
-      if (typeof text === "string" && JSON.parse(text).type === "open")
-        opened();
+      if (typeof text !== "string") return;
+      const message = JSON.parse(text);
+      sent.push(message);
+      if (message.type === "open") opened();
     });
   });
   const send = (from: number, to: number) => {
@@ -85,7 +88,7 @@ export async function replay(
       for (const frame of frames) socket!.send(Buffer.from(frame));
     }
   };
-  return { open, send, reference, end: record.length, record };
+  return { open, send, reference, end: record.length, record, sent };
 }
 
 /** The eight corners of the box of the lofts of all parts of `record`, in body axes. */

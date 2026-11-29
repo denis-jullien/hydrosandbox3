@@ -72,9 +72,11 @@ try {
   );
   await page.goto(args.url);
   if (args.shot) {
-    await page.waitForSelector('.strip .job[data-state="running"]', {
-      timeout: LIMIT_MS,
-    });
+    // the job status card is small at the start: its rows are in the page, not shown
+    await page.waitForSelector(
+      '[data-panel="jobs"] [data-job][data-state="running"]',
+      { timeout: LIMIT_MS, state: "attached" },
+    );
     await page.waitForTimeout(500);
     await page.screenshot({ path: args.shot });
   }
@@ -180,13 +182,18 @@ async function orbit(page) {
  *  One click on each part first gives the mark to wait for; the counted clicks then start
  *  with the first part of PICKED, so that each of them changes the selection. */
 async function picks(page) {
-  // the panel of the thing opens at the first selection: Fit after it puts the craft in the
-  // free area, so that no part is under a panel
+  // The panel card opens at the first selection, and the text card with its key (it is
+  // closed at the open of the page; the measure is from a pick to its mark in the text): Fit
+  // after them puts the craft in the free area, so that no part is under a card.
   const first = await page.evaluate(
     (n) => window.__studio.project(n),
     PICKED[0],
   );
   await page.mouse.click(first.x, first.y);
+  await page.keyboard.press("F8");
+  await page.waitForSelector('[data-panel="text"] .cm-selected-thing', {
+    timeout: LIMIT_MS,
+  });
   await page.waitForTimeout(500);
   await page
     .getByRole("button", { name: "Fit: show all of the craft" })

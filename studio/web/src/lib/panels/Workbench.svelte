@@ -1,28 +1,42 @@
 <script lang="ts">
-  // The floating panels over the view (design 9.1), at fixed places: the tree at the left, the
-  // panel of the selected thing beside it, the layers at the foot of the left side, the text at
-  // the right side (TextSide.svelte), the bar of the view at the top centre, the jobs at the
-  // foot. Between the panels is the view.
+  // The shell of the page (design 6 of the page redesign): it places the areas of the screen
+  // and gives each of them what it shows. The header and the ribbon are solid bars at the top,
+  // the foot line a solid bar at the bottom. Over the view, at fixed places: the tree card at
+  // the left with the job status card below it; the panel card beside the tree, only when
+  // something is selected; the bar of the view at the top centre of the strip right of them;
+  // the text card at the right, below the row of that bar and above the axes marker, only
+  // while it is open. Between them is the view. Each area is a file of its own; this file
+  // holds the one tree of the page (its open rows, the row of the selection) and no content
+  // of an area.
   import { untrack } from "svelte";
+  import Tool from "#lib/blocks/Tool.svelte";
+  import { keyOf } from "#lib/keys.ts";
   import type { TreeNode } from "#lib/link/protocol.ts";
-  import type { Session } from "#lib/link/session.svelte.ts";
+  import { bandOf, type Session } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
+  import { placeOf } from "#lib/text/places.ts";
+  import { MARKER_HEIGHT } from "#lib/view/axes.ts";
   import type { PresetName } from "#lib/view/camera.ts";
-  import JobStrip from "./JobStrip.svelte";
-  import LayersPanel from "./LayersPanel.svelte";
-  import TextSide from "./TextSide.svelte";
-  import ThingPanel from "./ThingPanel.svelte";
-  import TreePanel from "./TreePanel.svelte";
+  import FootLine from "./FootLine.svelte";
+  import Header from "./Header.svelte";
+  import JobCard from "./JobCard.svelte";
+  import PanelCard from "./PanelCard.svelte";
+  import Ribbon from "./Ribbon.svelte";
+  import TextCard from "./TextCard.svelte";
+  import { displayName } from "./thing.ts";
+  import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
   import {
     ancestorsOf,
+    crumbOf,
     findNode,
     groupsInError,
     nodeOfSelection,
     openNodes,
+    targetOf,
     withReferenceGroups,
   } from "./tree.ts";
 
@@ -32,17 +46,17 @@
     layers: Layers;
     focus: TextFocus;
     ortho: boolean;
+    /** False after F9: only the header shows. The cards keep their state. */
+    cardsShown: boolean;
     onfit: () => void;
     onpreset: (name: PresetName) => void;
     oncamera: (ortho: boolean) => void;
     /** Fit the view to the selected things. */
     onfitthings: () => void;
-    /** The right edge of the panels at the left and the gap after them, CSS pixels. */
-    freeLeft?: number;
-    /** The width of the text panel at the right and its gaps, CSS pixels. */
-    freeRight?: number;
-    /** The height of the job strip, CSS pixels (0 when it does not show). */
-    stripHeight?: number;
+    /** Open the text card at the line of the selected thing, or close it. */
+    ontext: () => void;
+    /** The height of the job status card, CSS pixels. */
+    jobsHeight?: number;
   };
   let {
     session,
@@ -50,22 +64,30 @@
     layers,
     focus,
     ortho,
+    cardsShown,
     onfit,
     onpreset,
     oncamera,
     onfitthings,
-    freeLeft = $bindable(0),
-    freeRight = $bindable(0),
-    stripHeight = $bindable(0),
+    ontext,
+    jobsHeight = $bindable(0),
   }: Props = $props();
 
   const GAP = 8;
+  /** The least width of the panel card, CSS pixels. */
+  const PANEL_LEAST = 240;
+  /** The least width of view right of the cards at the left, CSS pixels. */
+  const VIEW_LEAST = 160;
 
   let treeWidth = $state(260);
-  let thingWidth = $state(340);
-  let layersHeight = $state(0);
-  let innerHeight = $state(800);
+  /** The widths that the person chose (the drag edges). The text card is not in the page
+   *  while it is closed: its width is kept here. */
+  let panelWidth = $state(340);
+  let textWidth = $state(420);
+  let innerWidth = $state(1600);
   let open = $state.raw<ReadonlySet<string>>(new Set());
+  /** The row of the last click: a thing can have more than one row (a foil and its flaps). */
+  let clicked = $state<string | null>(null);
   let lastTree: TreeNode[] | null = null;
   let seen = false;
   /** True when a craft of this page built: Parts opened then. */
@@ -76,32 +98,96 @@
     craft === null ? null : withReferenceGroups(craft.tree, session.references),
   );
   const title = $derived(craft?.vessel?.name ?? session.top ?? "craft");
+  /** The row of the selection in the tree. */
+  const row = $derived.by(() => {
+    if (tree === null) return null;
+    const id = nodeOfSelection(tree, selection, clicked);
+    return id === null ? null : findNode(tree, id);
+  });
+  /** The first selected thing that the craft has. */
   const name = $derived(
     selection.things.find((key) => craft?.things[key] !== undefined) ?? null,
   );
+  /** The one selected part with a loft, or null. */
   const part = $derived(
     selection.things.length === 1 &&
       session.scene?.parts.some((p) => p.name === selection.things[0])
       ? selection.things[0]
       : null,
   );
-  $effect(() => {
-    freeLeft = 2 * GAP + treeWidth + (name === null ? 0 : thingWidth + GAP);
+  /** What is selected, in words: a thing (its name and its kind), else the row of a group or
+   *  of a gate (its label and the kind of the row). Null when nothing is selected. */
+  const subject = $derived.by(() => {
+    if (craft === null || selection.empty) return null;
+    if (name !== null)
+      return { title: displayName(name), kind: craft.things[name].kind };
+    return {
+      title: row?.label ?? selection.gate ?? selection.group ?? "",
+      kind: row?.icon ?? null,
+    };
   });
-  /** The height of the bar of the view (two rows in a narrow strip), CSS pixels. The band
-   *  and the text panel go under it (`--view-bar-height`). */
-  let barHeight = $state(0);
-  $effect(() => {
-    if (barHeight > 0)
-      document.documentElement.style.setProperty(
-        "--view-bar-height",
-        `${barHeight}px`,
-      );
+  const place = $derived.by(() => {
+    if (craft === null || name === null) return null;
+    const at = placeOf(name, craft.things, craft.places);
+    return at === null ? null : `${at.file}:${at.line}`;
   });
-  /** The largest height of a card above the layers. */
-  const upper = $derived(
-    `${Math.max(160, innerHeight - 3 * GAP - layersHeight)}px`,
+  /** The path of the selection. A step that selects nothing (a section, a piece) has the
+   *  id "": the header draws it as words, not as a link. */
+  const crumb = $derived(
+    tree === null || row === null
+      ? []
+      : crumbOf(tree, row.id).map((step) => {
+          const node = step.id === "" ? null : findNode(tree, step.id);
+          return node !== null && targetOf(node) !== null
+            ? step
+            : { ...step, id: "" };
+        }),
   );
+
+  // The lines of the header: the states of the link and of the craft, and a 3-D view that
+  // did not start (the header stays after F9: the reason is always there).
+  const lines = $derived([
+    ...bandOf(session),
+    ...(session.backend.startsWith("Back end:")
+      ? []
+      : [{ sign: "✗", text: session.backend }]),
+  ]);
+  const link = $derived(
+    session.lost
+      ? "no link"
+      : session.link === "open"
+        ? "link good"
+        : "connecting",
+  );
+
+  // The tools of the selected thing (design 9): a part or a reference can be isolated; Fit
+  // shows when the thing has something drawn to fit to.
+  const canIsolate = $derived(
+    name !== null &&
+      (name.startsWith("references.") ||
+        session.scene?.parts.some((p) => p.name === name) === true),
+  );
+  const canFit = $derived(canIsolate || name?.startsWith("frames.") === true);
+  const isolated = $derived(
+    name !== null && (layers.isolated?.includes(name) ?? false),
+  );
+  const textKey = keyOf("toggle_text");
+
+  /** The width of the panel card as it is drawn: in a narrow window it is narrower than the
+   *  person chose (not below its least width), to keep some view right of it. */
+  const panelDrawn = $derived(
+    Math.min(
+      panelWidth,
+      Math.max(PANEL_LEAST, innerWidth - 3 * GAP - treeWidth - VIEW_LEAST),
+    ),
+  );
+  /** The right edge of the cards at the left and the gap after them, CSS pixels. */
+  const freeLeft = $derived(
+    2 * GAP + treeWidth + (subject === null ? 0 : panelDrawn + GAP),
+  );
+  /** The height of the bar of the view (two rows in a narrow strip), CSS pixels: the text
+   *  card starts below it. */
+  let barHeight = $state(32);
 
   // The open nodes: at the first tree, the sections and each group with a fault; after that
   // they stay by id, and a group with a new fault opens. Parts opens at the first craft that
@@ -133,27 +219,42 @@
     });
   });
 
+  /** Open the rows above the row `id`, so that the tree shows it. */
+  function openAbove(id: string) {
+    if (tree === null) return;
+    const above = ancestorsOf(tree, id).filter((each) => !open.has(each));
+    if (above.length > 0) open = new Set([...open, ...above]);
+  }
+
   // A selection that did not come from the tree (the view, the text): the nodes above its
-  // node open, so that the tree shows it (TreePanel scrolls it into view).
+  // node open, so that the tree shows it (the block Tree scrolls it into view).
   $effect(() => {
     const from = selection.from;
     void selection.acts;
     if (tree === null || from === null || from === "tree") return;
     const id = nodeOfSelection(tree, selection, null);
-    if (id === null) return;
-    untrack(() => {
-      const above = ancestorsOf(tree, id).filter((each) => !open.has(each));
-      if (above.length > 0) open = new Set([...open, ...above]);
-    });
+    if (id !== null) untrack(() => openAbove(id));
   });
 
   /** The groups in error: a click on their label shows the fault and does not close them. */
   const keepOpen = $derived(new Set(groupsInError(tree ?? [])));
 
-  /** A click on a node in error (a group, a reference): its first fault in the text. */
-  function showFault(id: string) {
+  /** A click on the row `id` of the tree: select what the row holds (a gate, a thing with
+   *  the place inside it, a group with the place inside it). A section and a piece select
+   *  nothing. A group or a reference in error also shows its first fault in the text. */
+  function pickRow(id: string) {
     const node = tree === null ? null : findNode(tree, id);
     if (craft === null || tree === null || node === null) return;
+    clicked = id;
+    const target = targetOf(node);
+    if (target !== null) {
+      if ("gate" in target) selection.selectGate(target.gate, "tree");
+      else if ("group" in target)
+        selection.selectGroup(target.group, "tree", target.inside);
+      else selection.select(target.things, "tree", target.inside);
+    }
+    const faulty = node.icon === "group" || node.icon === "reference";
+    if (node.state !== "error" || !faulty) return;
     const fault = faultOfNode(
       node,
       tree,
@@ -164,6 +265,12 @@
     if (fault !== null) focus.showFault(fault);
   }
 
+  /** A click on a step of the crumb: as a click on its row; the tree shows the row. */
+  function pickCrumb(id: string) {
+    pickRow(id);
+    openAbove(id);
+  }
+
   function toggle(id: string, isOpen: boolean) {
     const next = new Set(open);
     if (isOpen) next.add(id);
@@ -172,94 +279,195 @@
   }
 </script>
 
-<svelte:window bind:innerHeight />
+<svelte:window bind:innerWidth />
 
-<div class="top" bind:offsetHeight={barHeight}>
-  <ViewBar {ortho} {onfit} {onpreset} {oncamera} />
-</div>
+<div
+  class="shell"
+  style:--free-left={`${freeLeft}px`}
+  style:--panel-left={`${2 * GAP + treeWidth}px`}
+  style:--view-bar-height={`${barHeight}px`}
+  style:--marker-height={`${MARKER_HEIGHT}px`}
+>
+  <div class="header-place">
+    <Header {title} {crumb} oncrumb={pickCrumb} {lines} />
+  </div>
 
-<div class="left">
-  <TreePanel
-    {title}
-    {tree}
-    {selection}
-    {open}
-    {keepOpen}
-    ontoggle={toggle}
-    onpick={(thing, inside) => selection.select([thing], "tree", inside)}
-    onfault={showFault}
-    bind:width={treeWidth}
-    maxHeight={upper}
-  />
-  <div class="foot" bind:offsetHeight={layersHeight}>
-    <LayersPanel
-      {layers}
-      references={session.references}
-      {part}
-      maxHeight={`${Math.round(innerHeight * 0.4)}px`}
-    />
+  <!-- F9 hides all but the header; the cards keep their state (widths, small, open rows,
+       filter) -->
+  <div hidden={!cardsShown}>
+    <div class="ribbon-place">
+      <Ribbon
+        kind={subject?.kind ?? (subject === null ? title : null)}
+        textOpen={focus.open}
+        {ontext}
+      >
+        {#snippet tools()}
+          {#if name !== null}
+            <Tool
+              label="Show text"
+              icon="text"
+              title={textKey ? `Show text (${textKey})` : "Show text"}
+              onclick={() => focus.goToSelected()}
+            />
+            {#if canIsolate && isolated}
+              <Tool
+                label="Show all"
+                icon="show_all"
+                title="Show all: end the isolation"
+                onclick={() => layers.showAll()}
+              />
+            {:else if canIsolate}
+              <Tool
+                label="Isolate"
+                icon="isolate"
+                title={`Isolate: hide the parts other than ${displayName(name)}`}
+                onclick={() => layers.isolate(selection.things)}
+              />
+            {/if}
+            {#if canFit}
+              <Tool
+                label="Fit"
+                icon="fit"
+                title={`Fit: show all of ${displayName(name)}`}
+                onclick={onfitthings}
+              />
+            {/if}
+          {/if}
+        {/snippet}
+      </Ribbon>
+    </div>
+
+    <div class="left-column">
+      <TreeCard
+        craft={title}
+        {tree}
+        selected={row?.id ?? null}
+        {open}
+        {keepOpen}
+        ontoggle={toggle}
+        onrow={pickRow}
+        bind:width={treeWidth}
+      />
+      <JobCard
+        jobs={session.jobs}
+        onstop={(job) => session.stop(job)}
+        bind:height={jobsHeight}
+      />
+    </div>
+
+    {#if craft !== null && subject !== null}
+      <div class="panel-place">
+        <PanelCard
+          title={subject.title}
+          kind={subject.kind}
+          {name}
+          things={craft.things}
+          places={craft.places}
+          scene={session.scene}
+          references={session.references}
+          onclose={() => selection.clear()}
+          bind:width={() => panelDrawn, (w) => (panelWidth = w)}
+        />
+      </div>
+    {/if}
+
+    <div class="view-tools-place" bind:offsetHeight={barHeight}>
+      <ViewBar
+        {ortho}
+        {onfit}
+        {onpreset}
+        {oncamera}
+        {layers}
+        references={session.references}
+        {part}
+      />
+    </div>
+
+    {#if focus.open}
+      <div class="text-place">
+        <TextCard
+          {session}
+          {selection}
+          {focus}
+          {freeLeft}
+          bind:width={textWidth}
+        />
+      </div>
+    {/if}
+
+    <div class="foot-place">
+      <FootLine
+        name={subject?.title ?? null}
+        kind={subject?.kind ?? null}
+        {place}
+        {link}
+        backend={session.backend}
+        errors={craft?.errors.length ?? 0}
+      />
+    </div>
   </div>
 </div>
-
-{#if craft !== null && name !== null}
-  <div class="beside" style:left={`${2 * GAP + treeWidth}px`}>
-    <ThingPanel
-      {name}
-      things={craft.things}
-      places={craft.places}
-      scene={session.scene}
-      references={session.references}
-      isolated={layers.isolated?.includes(name) ?? false}
-      canFit={name.startsWith("frames.") ||
-        name.startsWith("references.") ||
-        session.scene?.parts.some((p) => p.name === name) === true}
-      onisolate={() => layers.isolate(selection.things)}
-      onshowall={() => layers.showAll()}
-      onfit={onfitthings}
-      onshowtext={() => focus.goToSelected()}
-      bind:width={thingWidth}
-      maxHeight={upper}
-    />
-  </div>
-{/if}
-
-<TextSide {session} {selection} {focus} {freeLeft} bind:freeRight />
-
-<JobStrip
-  jobs={session.jobs}
-  onstop={(job) => session.stop(job)}
-  bind:height={stripHeight}
-/>
 
 <style>
-  .left {
+  .shell {
+    /* the top of the cards: under the two solid bars; their bottom: above the foot line */
+    --cards-top: calc(var(--header-height) + var(--ribbon-height) + var(--gap));
+    --cards-bottom: calc(var(--foot-height) + var(--gap));
+  }
+  .header-place,
+  .ribbon-place,
+  .foot-place {
     position: fixed;
-    top: var(--gap);
+    left: 0;
+    right: 0;
+  }
+  .header-place {
+    top: 0;
+  }
+  .ribbon-place {
+    top: var(--header-height);
+  }
+  .foot-place {
+    bottom: 0;
+  }
+  /* the tree, and the job status card at its foot; between and beside the cards is the view */
+  .left-column {
+    position: fixed;
+    top: var(--cards-top);
+    bottom: var(--cards-bottom);
     left: var(--gap);
-    bottom: var(--gap);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    align-items: flex-start;
     gap: var(--gap);
-    pointer-events: none; /* between the panels is the view */
+    pointer-events: none;
   }
-  /* the bar of the view: at the top centre of the strip right of the panels at the left */
-  .top {
+  .panel-place {
     position: fixed;
-    top: var(--gap);
-    left: var(--free-left, 0px);
+    top: var(--cards-top);
+    bottom: var(--cards-bottom);
+    left: var(--panel-left);
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+  }
+  /* the bar of the view: at the top centre of the strip right of the cards at the left */
+  .view-tools-place {
+    position: fixed;
+    top: var(--cards-top);
+    left: var(--free-left);
+    right: var(--gap);
+    pointer-events: none;
+  }
+  /* the text card: under the row of the bar of the view (the bar can reach over the right
+     side), above the axes marker */
+  .text-place {
+    position: fixed;
+    top: calc(var(--cards-top) + var(--view-bar-height) + var(--gap));
+    bottom: calc(var(--cards-bottom) + var(--marker-height) + var(--gap));
     right: var(--gap);
     display: flex;
-    justify-content: safe center;
-    pointer-events: none;
-  }
-  .foot {
-    pointer-events: none;
-  }
-  .beside {
-    position: fixed;
-    top: var(--gap);
+    flex-direction: column;
     pointer-events: none;
   }
 </style>

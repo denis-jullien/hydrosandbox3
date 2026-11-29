@@ -1,10 +1,18 @@
 <script lang="ts">
-  // The text panel at the right of the window (design 9.1, 9.4): a tab for each file of the
-  // session and its read-only text (text/editor.ts). It shows the one selection of the page:
-  // a selection from the tree or the view opens the file of the first thing, scrolls its key
-  // to the middle and marks it; a selection from the text marks it and does not scroll. The
-  // cursor in the text selects the things of its key (text/places.ts, `thingsAt`). `Show text`
-  // and a click on a group with an error ask through `focus` (state/text.svelte.ts).
+  // The text card at the right of the window (design 12 of the page redesign). It is in the
+  // page only while it is open (`focus.open`): the page opens it with the switch of the
+  // ribbon, the key F8, `Show text`, or a fault. It has a tab for each file of the session and
+  // its read-only text (text/editor.ts). It shows the one selection of the page: a selection
+  // from the tree or the view opens the file of the first thing, scrolls its key to the middle
+  // and marks it; a selection from the text marks it and does not scroll. The cursor in the
+  // text selects the things of its key (text/places.ts, `thingsAt`). A card that opens goes to
+  // the line of the selected thing, or of the fault that opened it.
+  //
+  // The card takes the height of the box that the page gives it; the editor takes the room
+  // that the title and the tabs leave (CSS, `fill` of the block Card). In a narrow window the
+  // card is shown narrower (not below its least width) to keep some view between it and the
+  // cards at the left; the width that the person chose comes back when the window is wide
+  // again.
   import { onMount, untrack } from "svelte";
   import Card from "#lib/blocks/Card.svelte";
   import Tabs from "#lib/blocks/Tabs.svelte";
@@ -19,19 +27,30 @@
     session: Session;
     selection: Selection;
     focus: TextFocus;
-    /** The largest height of the body of the panel, CSS pixels. */
-    height: number;
-    minWidth?: number;
+    /** The right edge of the cards at the left and the gap after them, CSS pixels. */
+    freeLeft: number;
+    /** The width that the person chose (the drag edge), CSS pixels. */
     width?: number;
   };
   let {
     session,
     selection,
     focus,
-    height,
-    minWidth = 280,
+    freeLeft,
     width = $bindable(420),
   }: Props = $props();
+
+  const GAP = 8;
+  /** The least width of the text card, CSS pixels. */
+  const LEAST = 280;
+  /** The least width of view between the text card and the cards at the left. */
+  const VIEW_LEAST = 160;
+
+  let innerWidth = $state(1600);
+  const largest = $derived(
+    Math.max(LEAST, innerWidth - freeLeft - GAP - VIEW_LEAST),
+  );
+  const drawn = $derived(Math.min(width, largest));
 
   let host: HTMLDivElement;
   /** The editor (not reactive: CodeMirror owns its state). */
@@ -39,7 +58,6 @@
   let ready = $state(false);
   /** The path of the open file. */
   let active = $state<string | null>(null);
-  let headHeight = $state(0);
 
   const tabs = $derived(tabsOf(session.files, session.top));
   const shown = $derived(
@@ -53,7 +71,8 @@
         ),
   );
 
-  // CodeMirror is a chunk of its own (about 340 kB): the page and its view do not wait for it
+  // CodeMirror is a chunk of its own (about 340 kB): the page and its view do not wait for
+  // it, and a page whose text card stays closed does not load it
   onMount(() => {
     let gone = false;
     void import("#lib/text/editor.ts").then(({ TextEditor }) => {
@@ -65,6 +84,7 @@
       gone = true;
       editor?.dispose();
       editor = null;
+      focus.shown = null; // a card that is not in the page shows no mark
     };
   });
 
@@ -124,9 +144,10 @@
 
   // The selection, a new craft, and the asks of `focus`. Each pick in the tree or the view
   // (`selection.picks`, also of the same thing again) goes to the line; a selection from the
-  // text and a new craft only mark.
+  // text and a new craft only mark. The first run is the open of the card: it goes to the
+  // line (the ask that opened the card came before the card was in the page).
   let lastThings: readonly string[] = [];
-  let lastAsked = 0;
+  let lastAsked = -1;
   let lastPicks = 0;
   $effect(() => {
     const things = selection.things;
@@ -147,7 +168,7 @@
     });
   });
 
-  // a panel that opens again measures its editor
+  // a card that opens again from small measures its editor
   $effect(() => {
     if (!focus.small) editor?.measure();
   });
@@ -158,55 +179,67 @@
   }
 </script>
 
-<div data-panel="text">
+<svelte:window bind:innerWidth />
+
+<div class="text-side" data-panel="text">
   <Card
     title="Text"
     edge="left"
+    fill
+    onclose={() => focus.close()}
     bind:small={focus.small}
-    bind:width
-    {minWidth}
+    bind:width={() => drawn, (w) => (width = w)}
+    minWidth={LEAST}
     maxWidth={900}
   >
-    <div class="head" bind:offsetHeight={headHeight}>
+    <div class="text-head">
       <Tabs {tabs} value={active} ariaLabel="files" onchange={choose} />
       {#if focus.fault}
-        <p class="fault" role="status">
-          <span class="sign" aria-hidden="true">✗</span>
+        <p class="text-fault" role="status">
+          <span class="fault-sign" aria-hidden="true">✗</span>
           {focus.fault.error.kind ?? "error"}: {focus.fault.error.message ?? ""}
           {#if focus.fault.file}({focus.fault.file}:{focus.fault.line}){/if}
         </p>
       {/if}
       {#each shown.missing as name (name)}
-        <p class="missing">no line makes {name}</p>
+        <p class="text-missing">no line makes {name}</p>
       {/each}
     </div>
-    <div
-      class="editor"
-      bind:this={host}
-      style:height={`${Math.max(120, height - headHeight)}px`}
-    ></div>
+    <div class="editor-box" bind:this={host}></div>
   </Card>
 </div>
 
 <style>
-  .head {
+  /* the card takes the height of this box; small, it is its title only */
+  .text-side {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    min-height: 0;
+  }
+  .text-head {
+    flex: none;
     padding-bottom: 4px;
   }
   p {
     margin: 4px 0;
     font-size: var(--font-size-small);
   }
-  .fault {
+  .text-fault {
     color: var(--fault-text);
     overflow-wrap: anywhere;
   }
-  .sign {
+  .fault-sign {
     font-weight: 700;
   }
-  .missing {
+  .text-missing {
     color: var(--panel-muted);
   }
-  .editor {
+  /* the editor takes the room that the tabs leave in the body of the card */
+  .editor-box {
+    flex: 1 1 0;
+    min-height: 120px;
     border: 1px solid var(--panel-border);
     border-radius: var(--control-radius);
     overflow: hidden;

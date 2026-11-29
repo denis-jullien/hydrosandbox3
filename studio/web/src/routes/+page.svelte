@@ -1,13 +1,12 @@
 <script lang="ts">
   // The page of the studio: the link to the server, the drawn view (view/drawing.ts) with the
-  // layers and the one selection, the floating panels (panels/Workbench.svelte) with the text
-  // panel, the band, and the key map (keys.ts).
+  // layers and the one selection, the shell over it (panels/Workbench.svelte: the header, the
+  // ribbon, the cards, the foot line), the texts of the pointer, and the key map (keys.ts).
   import { untrack } from "svelte";
   import { Vector3 } from "three/webgpu";
   import { keyHandler } from "#lib/keys.ts";
   import { Link } from "#lib/link/client.ts";
-  import { bandOf, Session } from "#lib/link/session.svelte.ts";
-  import Band from "#lib/panels/Band.svelte";
+  import { Session } from "#lib/link/session.svelte.ts";
   import PickLabels from "#lib/panels/PickLabels.svelte";
   import { freeNow } from "#lib/panels/covers.ts";
   import { keysOfTree, meshShown } from "#lib/panels/tree.ts";
@@ -38,7 +37,8 @@
     /** The free area of the window now. */
     readonly free: Rect;
     readonly selection: { things: readonly string[]; from: string | null };
-    /** The mark that the text panel shows: the file and the line of the key, or null. */
+    /** The mark that the text card shows: the file and the line of the key, or null (also
+     *  when the card is closed). */
     readonly text: { file: string; line: number } | null;
     readonly layers: Layers;
     /** The place in CSS pixels of a point in body axes, as the camera draws it. */
@@ -63,14 +63,10 @@
   let drawing = $state.raw<Drawing | null>(null);
   /** The view state of the stage, for the bar. */
   let view = $state.raw<ViewState>(START_VIEW);
-  /** False after F9: the view alone (the band stays when it has a message). */
-  let panelsShown = $state(true);
-  /** The right edge of the panels at the left and the gap after them, CSS pixels. */
-  let freeLeft = $state(0);
-  /** The width of the text panel at the right with its gaps, CSS pixels. */
-  let freeRight = $state(0);
-  /** The height of the job strip at the foot, CSS pixels. */
-  let stripHeight = $state(0);
+  /** False after F9: the view with the header alone. */
+  let cardsShown = $state(true);
+  /** The height of the job status card at the foot left, CSS pixels. */
+  let jobsHeight = $state(0);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -186,12 +182,13 @@
     untrack(() => drawing?.person());
   });
 
-  // The job strip shows, grows or goes: the first view fits again (first_view.ts).
-  let lastStrip = 0;
+  // The job status card changes its height (it opens, its list grows): the first view fits
+  // again while it is open (first_view.ts).
+  let lastJobs = 0;
   $effect(() => {
-    const height = stripHeight;
-    if (height === lastStrip) return;
-    lastStrip = height;
+    const height = jobsHeight;
+    if (height === lastJobs) return;
+    lastJobs = height;
     untrack(() => drawing?.covers());
   });
 
@@ -212,18 +209,9 @@
       );
   });
 
-  // The axes marker hides with the panels. The bar of the view centres in the strip right of
-  // the panels at the left (`--free-left`); the band and the jobs centre in the strip between
-  // them and the text panel (`--free-right`).
+  // The axes marker hides with the cards (F9).
   $effect(() => {
-    if (drawing) drawing.marker.element.hidden = !panelsShown;
-  });
-  $effect(() => {
-    const left = panelsShown ? freeLeft : 0;
-    const right = panelsShown ? freeRight : 0;
-    const root = document.documentElement.style;
-    root.setProperty("--free-left", `${left}px`);
-    root.setProperty("--free-right", `${right}px`);
+    if (drawing) drawing.marker.element.hidden = !cardsShown;
   });
 
   /** The place on the screen of the point of the box of a pick on a reference; it follows
@@ -235,28 +223,36 @@
     return drawing.stage.toScreen(new Vector3(...box.point));
   });
 
-  /** The free area of the window now: the window when the panels are hidden. */
+  /** The free area of the window now: between the bars and the cards that show. */
   function free(): Rect {
     const size = drawing?.stage.size ?? {
       w: window.innerWidth,
       h: window.innerHeight,
     };
-    return freeNow(size, panelsShown);
+    return freeNow(size);
   }
 
-  /** A button of the view or of a panel: an action of the person on the camera. */
+  /** A button of the view or of the ribbon: an action of the person on the camera. */
   function byPerson(act: (d: Drawing) => void): void {
     if (drawing === null) return;
     drawing.person();
     act(drawing);
   }
 
+  /** The key F8 and the switch of the ribbon: close the text card when it shows whole; else
+   *  open it at the line of the selected thing (a small card and hidden cards show again). */
+  function toggleText(): void {
+    if (focus.open && !focus.small && cardsShown) {
+      focus.close();
+      return;
+    }
+    cardsShown = true;
+    focus.goToSelected();
+  }
+
   const onkey = keyHandler({
-    toggle_panels: () => (panelsShown = !panelsShown),
-    show_text: () => {
-      panelsShown = true;
-      focus.goToSelected();
-    },
+    toggle_panels: () => (cardsShown = !cardsShown),
+    toggle_text: toggleText,
   });
 </script>
 
@@ -264,33 +260,25 @@
 
 <canvas bind:this={canvas} class="view"></canvas>
 
-<!-- F9 hides the panels; they keep their state (widths, small, open nodes, filter). -->
-<div class="workbench" hidden={!panelsShown}>
-  <Workbench
-    {session}
-    {selection}
-    {layers}
-    {focus}
-    ortho={view.ortho}
-    onfit={() => byPerson((d) => d.fitAll())}
-    onpreset={(name: PresetName) => byPerson((d) => d.preset(name))}
-    oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
-    onfitthings={() => byPerson((d) => d.fitThings(selection.things, session))}
-    bind:freeLeft
-    bind:freeRight
-    bind:stripHeight
-  />
-</div>
+<Workbench
+  {session}
+  {selection}
+  {layers}
+  {focus}
+  ortho={view.ortho}
+  {cardsShown}
+  onfit={() => byPerson((d) => d.fitAll())}
+  onpreset={(name: PresetName) => byPerson((d) => d.preset(name))}
+  oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
+  onfitthings={() => byPerson((d) => d.fitThings(selection.things, session))}
+  ontext={toggleText}
+  bind:jobsHeight
+/>
 <PickLabels
   hover={pointed.hover}
   box={pointed.box}
   {boxAt}
   onclose={() => pointed.closeBox()}
-/>
-<Band
-  lines={bandOf(session)}
-  backend={session.backend}
-  showBackend={panelsShown}
 />
 
 <style>

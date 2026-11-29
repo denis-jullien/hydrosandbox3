@@ -5,9 +5,9 @@
 /** Each action of the page, by its name, with the words that say what it does. */
 export const ACTIONS = {
   toggle_panels:
-    "Hide all panels and show the view alone, or show the panels again",
-  show_text:
-    "Go to the selected thing: open the text panel at the line of its key",
+    "Hide all cards, the ribbon and the foot line and show the view alone, or show them again",
+  toggle_text:
+    "Open the text card at the line of the selected thing, or close it",
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;
@@ -16,7 +16,7 @@ export type ActionName = keyof typeof ACTIONS;
  *  use F8 and F9 with no modifier key (F7 is caret browsing, F5 reload, F11 full screen, F12
  *  the developer tools). */
 export const KEY_MAP: Readonly<Record<string, ActionName>> = {
-  F8: "show_text",
+  F8: "toggle_text",
   F9: "toggle_panels",
 };
 
