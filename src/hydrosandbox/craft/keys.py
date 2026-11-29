@@ -300,7 +300,8 @@ KEYS = Fields({
                      }))),
     })),
     "references": Key("named", "Files of the whole craft (CAD or mesh) to measure the built "
-                      "parts against (hs distance). No part is made from them.",
+                      "parts against (hs distance) and to list (hs references). No part is made "
+                      "from them.",
                       item=Key("map", "A reference.", fields=Fields({
                           "file": Key("path", "The path of the file: .stp, .step, .stl or .3dm.",
                                       True),

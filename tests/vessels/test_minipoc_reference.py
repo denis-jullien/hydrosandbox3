@@ -1,6 +1,8 @@
-"""The MiniPOC against its STEP reference (design 7.4 of the studio workbench): the hand measure of
-2026-11-28 (`~/claude-scratch/2026-11-28/studio-recon/minipoc-reference/report.md`), made by
-`hs.craft.distances` on the vertices of the lofts.
+"""The MiniPOC against its STEP reference (design 7.4 of the studio workbench): the measure made
+by hand on 2026-11-28 (each built part of the MiniPOC against its own shells of the STEP file,
+with libigl, from the vertices of the lofts: 95 % of the vertices within 0.12 mm for the
+elevators, 0.31 mm for the rudders, 0.49 and 1.03 mm for the two front struts, 2.63 mm for the
+front foil), made again by `hs.craft.distances`.
 
 The hand measure used a deflection of 1.0 mm and 0.1 rad for the triangles of the STEP file; the
 reader's default is 1.0245 mm, so the values can move by some hundredths of a millimetre. The
@@ -11,6 +13,7 @@ It reads the STEP file: marker `cad_slow`; run it under a memory cap
 (`systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ...`).
 """
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +33,8 @@ def summaries() -> dict[str, Any]:
     assert craft.plan is not None
     made = mesh_unchecked(craft.vessel, craft.plan, import_report=craft.import_report)
     found = hs.craft.distances(craft, made, tolerance_m=1.0 * MM)
+    for name, (d, _) in found.items():  # match names the groups of each part: no cap
+        assert d is None or d.cap_m == math.inf, name
     return {name: summary for name, (_, summary) in found.items()}
 
 

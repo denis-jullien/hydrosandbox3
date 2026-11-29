@@ -148,4 +148,4 @@ references:                           # assets/SOURCES.md; no part is made from 
     file: assets/MINIPOC_2m_cut.stl   # has a half beam of 0.538 m: what shell_1 holds is a
     unit: m                           # question for the owner
     axes: gomboc_root
-    measure: false                    # shown; not a target of the distance
+    measure: false                    # listed by hs references; hs distance does not use it

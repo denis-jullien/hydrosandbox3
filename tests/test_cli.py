@@ -12,7 +12,7 @@ from hydrosandbox.craft.keys import json_schema, piece_schema
 from hydrosandbox.craft.sources import first_rows
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.importers.gomboc import read_foil
-from hydrosandbox.reference import stl
+from hydrosandbox.reference import reader, stl
 
 
 def run(capsys, *args):
@@ -755,12 +755,21 @@ def _mm(value_m):
     return f"{value_m * 1000.0:.3f}"
 
 
-def test_distance_prints_a_row_for_each_part(tmp_path, capsys):
+def test_distance_prints_a_row_for_each_part(tmp_path, capsys, monkeypatch):
     top = _cat(tmp_path)
     craft = hs.craft.load(top)
     assert craft.plan is not None
     found = hs.craft.distances(craft, hs.mesh(craft.vessel, craft.plan), tolerance_m=1e-3)
+    hashed = []
+    original = reader.file_hash
+
+    def counted(path):
+        hashed.append(path)
+        return original(path)
+
+    monkeypatch.setattr(reader, "file_hash", counted)
     code, out, err = run_all(capsys, "distance", str(top))
+    assert len(hashed) == 1                                    # one hash of the reference
     assert code == 0 and err == ""
     lines = out.splitlines()
     assert lines[0] == f"vessel {craft.vessel.name} ({craft.vessel.id})"
@@ -773,14 +782,23 @@ def test_distance_prints_a_row_for_each_part(tmp_path, capsys):
     assert rows["front_foil"][1:6] == [str(s.points), _mm(s.mean_m), _mm(s.p95_m),
                                        _mm(s.max_m), f"{s.within * 100.0:.1f}"]
     assert "planform: a mesh file (STL): its triangles are the surface" in out
-    code, out, _ = run_all(capsys, "--json", "distance", str(top), "--tolerance-mm", "0.5",
-                           "--cap-mm", "20")
+    assert "references (a difference under this value can come from the triangles):" in out
+    assert ("no cap: match names the groups of each part measured, so each point is in the "
+            "numbers") in out
+    code, out, _ = run_all(capsys, "--json", "distance", str(top), "--tolerance-mm", "0.5")
     document = json.loads(out)
-    assert code == 0 and document["tolerance_m"] == 0.5e-3 and document["cap_m"] == 0.02
+    assert code == 0 and document["tolerance_m"] == 0.5e-3 and document["cap_m"] is None
     parts = {row["part"]: row for row in document["parts"]}
     assert set(parts) == set(found)
     assert parts["front_foil"]["against"] == ["planform: front_foil_planform"]
+    assert parts["front_foil"]["nearest"] == [{"group": "front_foil_planform", "share": 1.0}]
     assert parts["rudder_stbd"]["measured"] is False
+    # Ruling W26: the cap does not apply to a part whose groups match names.
+    code, out, _ = run_all(capsys, "--json", "distance", str(top), "--tolerance-mm", "0.5",
+                           "--cap-mm", "1")
+    capped = {row["part"]: row for row in json.loads(out)["parts"]}
+    assert code == 0 and capped["front_foil"] == parts["front_foil"]
+    assert capped["front_foil"]["no_counterpart"] == 0
     assert document["references"] == [{"name": "planform", "file": str(top.parent / "planform.stl"),
                                        "deflection_m": None}]
 
@@ -799,7 +817,7 @@ def test_distance_of_a_part_that_is_not_measured_and_of_no_measured_reference(tm
     code, out, _ = run_all(capsys, "--json", "distance", str(top))
     (part,) = [row for row in json.loads(out)["parts"] if row["part"] == "front_foil"]
     assert part["measured"] is False and part["p95_m"] is None
-    assert part["reason"] == "an empty match list in references.planform"
+    assert part["notes"] == ["an empty match list in references.planform"]
     top.write_text(text.replace("    axes: planform_cad\n",
                                 "    axes: planform_cad\n    measure: false\n"))
     note = "the craft has no reference with measure: true: nothing is measured\n"
@@ -810,6 +828,38 @@ def test_distance_of_a_part_that_is_not_measured_and_of_no_measured_reference(tm
     assert code == 2 and "takes a top file" in err
     code, _, err = run_all(capsys, "distance", str(top), "--tolerance-mm", "0")
     assert code == 2 and "--tolerance-mm" in err
+
+
+def test_distance_of_a_part_that_match_does_not_limit_names_its_nearest_groups(tmp_path,
+                                                                              capsys):
+    # Ruling W25 (the pod case of the review): the strut is not a key of match, so it is
+    # measured against all groups of the planform; its row names the group of the front foil
+    # that holds its nearest triangles, and the cap applies to it.
+    top = _cat(tmp_path)
+    text = top.read_text()
+    assert "      front_strut_stbd: []\n" in text
+    top.write_text(text.replace("      front_strut_stbd: []\n", ""))
+    code, out, err = run_all(capsys, "distance", str(top))
+    assert code == 0 and err == ""
+    (row,) = [line for line in out.splitlines() if line.startswith("front_strut_stbd ")]
+    assert row.endswith("  planform: front_foil_planform 100 %")
+    assert row.split()[1] == "80" and row.split()[6] == "320"  # the foot only: 320 over the cap
+    assert ("no counterpart (a part that match does not limit): farther than 53.0 mm (5 % of the "
+            "longest side of the box of the lofts; --cap-mm); not in the numbers") in out
+
+
+def test_distance_of_a_craft_that_fails_a_gate(tmp_path, capsys):
+    top = _cat(tmp_path)
+    text = top.read_text()
+    assert "  dt_s: 0.005\n" in text
+    top.write_text(text.replace("  dt_s: 0.005\n", "  dt_s: 0.02\n"))
+    code, out, err = run_all(capsys, "distance", str(top))
+    assert code == 0 and err == ""
+    assert any(line.startswith("gate failed: ") for line in out.splitlines())
+    assert any(line.startswith("front_foil ") and "planform" in line for line in out.splitlines())
+    code, out, _ = run_all(capsys, "--json", "distance", str(top))
+    document = json.loads(out)
+    assert code == 0 and document["gates"]["passed"] is False and document["gates"]["failed"]
 
 
 def test_the_help_of_distance_says_it_is_a_measure(capsys):

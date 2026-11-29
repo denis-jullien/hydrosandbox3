@@ -1,6 +1,7 @@
 # tests/reference/test_distance.py
 """The distance of the built parts to a reference (design 7.4 of the studio workbench):
-`hs.reference.distance`, `hs.reference.summary` and `hs.craft.distances`.
+`hs.reference.distance`, `hs.reference.summary` (module `hydrosandbox.reference.measure`) and
+`hs.craft.distances`.
 
 The references of the point tests are made by hand (a `Reference` record). The craft tests use
 copies of the catamaran of the guide (`tests/craft/data/guide/`), whose reference is a small
@@ -11,6 +12,7 @@ import dataclasses
 import importlib
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 
@@ -22,13 +24,24 @@ from hydrosandbox.errors import HsError, InvalidCraft, InvalidDefinition
 from hydrosandbox.export import display_plan, scene
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.mesh import mesh_unchecked
-from hydrosandbox.reference import Distance, Group, PartSummary, Reference, distance, summary
+from hydrosandbox.reference import (
+    Distance,
+    Group,
+    PartSummary,
+    Reference,
+    distance,
+    measure,
+    summary,
+)
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "tests" / "craft" / "data" / "guide"
 FRONT_FOIL = ROOT / "tests" / "craft" / "data" / "minipoc_front_foil" / "front_foil.yaml"
 MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
+PLANFORM = ("references:\n  planform:\n    file: planform.stl\n    unit: mm\n"
+            "    axes: planform_cad\n")
+"""The reference of the catamaran with no `match`: each part is measured against all groups."""
 SQUARE = (np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]),
           np.array([[0, 1, 2], [0, 2, 3]]))
 """A square of 1 m in the plane z = 0, as two triangles."""
@@ -172,10 +185,15 @@ def test_a_part_with_an_empty_match_is_not_measured(tmp_path):
     _, made, found = _measured(top)
     assert set(found) == set(made.lofts)
     d, s = found["front_foil"]
-    assert d is None and not s.measured and s.against == ()
+    assert d is None and not s.measured and s.against == () and s.nearest == ()
     assert (s.points, s.mean_m, s.p95_m, s.max_m, s.within) == (0, None, None, None, None)
-    d, s = found["front_strut_stbd"]                         # not in match: all groups
-    assert d is not None and s.measured and s.against == ("planform",)
+    assert s.notes == ("an empty match list in references.planform",)   # why
+    # Ruling W25: a part that is not in match is measured against all groups, and the result
+    # names the groups that hold its nearest triangles: here the planform of the front foil.
+    d, s = found["front_strut_stbd"]
+    assert d is not None and s.measured
+    assert s.against == ("planform: front_foil_planform 100 %",)
+    assert s.nearest == (("front_foil_planform", 1.0),)
     assert len(d.distance_m) == len(made.lofts["front_strut_stbd"].points)
 
 
@@ -188,7 +206,7 @@ def test_a_part_with_an_empty_list_in_one_reference_is_measured_against_the_othe
     top = _cat(tmp_path, references, files=[("lower.stl", _plate_stl("lower", -405.0))])
     _, _, found = _measured(top)
     d, s = found["front_foil"]
-    assert d is not None and s.measured and s.against == ("lower",)
+    assert d is not None and s.measured and s.against == ("lower: lower 100 %",)
 
 
 def test_a_match_name_that_the_reference_does_not_have(tmp_path):
@@ -219,7 +237,7 @@ def test_two_references_the_smallest_distance_wins(tmp_path):
                files=[("lower.stl", _plate_stl("lower", -403.0, y_mm=(0.0, 600.0)))])
     craft, made, found = _measured(top)
     d, s = found["front_foil"]
-    assert d is not None and s.against == ("planform", "lower")
+    assert d is not None
     points = made.lofts["front_foil"].points
     each = [distance(points, hs.craft.reference(craft, name), cap_m=d.cap_m)
             for name in ("planform", "lower")]
@@ -229,17 +247,35 @@ def test_two_references_the_smallest_distance_wins(tmp_path):
     assert lower.any() and (~lower).any()                    # each reference wins somewhere
     assert {d.groups[k] for k in d.group[lower]} == {"lower/lower"}
     assert {d.groups[k] for k in d.group[~lower]} == {"planform/front_foil_planform"}
+    share = lower.mean()                                       # no point over the cap here
+    assert not d.no_counterpart.any()
+    assert s.against == (f"planform: front_foil_planform {(1 - share) * 100:.0f} %",
+                         f"lower: lower {share * 100:.0f} %")
+    assert dict(s.nearest) == pytest.approx({"planform/front_foil_planform": 1 - share,
+                                             "lower/lower": share})
 
 
 def test_the_default_cap_is_five_percent_of_the_lofts(tmp_path):
-    _, made, found = _measured(_cat(tmp_path))
+    _, made, found = _measured(_cat(tmp_path, PLANFORM))
     every = np.vstack([each.points for each in made.lofts.values()])
     longest = float((every.max(axis=0) - every.min(axis=0)).max())
     d, _ = found["front_foil"]
     assert d is not None and d.cap_m == pytest.approx(0.05 * longest, rel=1e-12)
-    _, _, found = _measured(_cat(tmp_path / "b"), cap_m=0.002)
+    _, _, found = _measured(_cat(tmp_path / "b", PLANFORM), cap_m=0.002)
     d, s = found["front_foil"]
     assert d is not None and d.cap_m == 0.002 and s.no_counterpart > 0
+
+
+def test_the_cap_does_not_apply_to_a_part_with_named_groups(tmp_path):
+    # Ruling W26: in the guide craft, match names the group of the front foil.
+    top = _cat(tmp_path)
+    _, _, found = _measured(top)
+    _, _, capped = _measured(top, cap_m=0.001)
+    (d, s), (d_capped, s_capped) = found["front_foil"], capped["front_foil"]
+    assert d is not None and d_capped is not None
+    assert d.cap_m == d_capped.cap_m == math.inf
+    assert s == s_capped and s.no_counterpart == 0 and s.points == len(d.distance_m)
+    assert s.max_m is not None and s.max_m > 0.001                # points over 1 mm are in
 
 
 def test_a_kept_distance_is_not_computed_again(tmp_path, monkeypatch):
@@ -253,7 +289,7 @@ def test_a_kept_distance_is_not_computed_again(tmp_path, monkeypatch):
         return original(*args)
 
     monkeypatch.setattr(igl, "point_mesh_squared_distance", counted)
-    top = _cat(tmp_path)
+    top = _cat(tmp_path, PLANFORM)
     craft = hs.craft.load(top)
     assert craft.plan is not None
     made = mesh_unchecked(craft.vessel, craft.plan)
@@ -271,9 +307,16 @@ def test_a_kept_distance_is_not_computed_again(tmp_path, monkeypatch):
         assert d is None or kept is None or np.array_equal(d.distance_m, kept.distance_m)
     hs.craft.distances(craft, made, tolerance_m=1e-3, cap_m=0.01, store=store)
     assert len(calls) > count                                  # another cap: computed again
-    kept = importlib.import_module("hydrosandbox.reference.distance")
-    assert kept.KIND == "reference_distance"
-    assert kept.KIND not in hs.store.ON_DISK
+    assert measure.KIND == "reference_distance"
+    assert measure.KIND not in hs.store.ON_DISK
+
+
+def test_the_order_of_the_group_names_does_not_make_a_second_key():
+    points = np.zeros((2, 3))
+    assert measure.key(points, [("k", ("B", "A"))], 0.05) == measure.key(
+        points, [("k", ("A", "B"))], 0.05)
+    assert measure.key(points, [("k", ("A",))], 0.05) != measure.key(
+        points, [("k", ("A", "B"))], 0.05)
 
 
 def test_the_notes_of_a_gomboc_part(tmp_path):
@@ -297,6 +340,69 @@ def test_the_notes_of_a_gomboc_part(tmp_path):
     _, s = hs.craft.distances(craft, made, tolerance_m=1e-3)["front_foil"]
     assert "3 rows with replaced cells (chord_m, twist or section in front_foil.stations.csv)" \
         in s.notes
+
+
+def _hand_planform(*holes):
+    """The planform of the catamaran (body axes, metres) as a `Reference` made by hand: six
+    strips along y at the height of the leading edge, then a group with no triangle for each
+    name of `holes` (2 of 2 faces gave no triangles)."""
+    strips = []
+    edges_m = np.linspace(-0.6, 0.6, 7)
+    for k in range(6):
+        corners = np.array([[0.05, edges_m[k], 0.4], [-0.15, edges_m[k], 0.4],
+                            [-0.15, edges_m[k + 1], 0.4], [0.05, edges_m[k + 1], 0.4]])
+        strips.append((f"strip_{k + 1}", corners, np.array([[0, 1, 2], [0, 2, 3]])))
+    ref = _by_hand(*strips, *((hole, np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64))
+                              for hole in holes), name="planform")
+    groups = tuple(dataclasses.replace(group, faces=2, faces_with_no_triangles=2)
+                   if group.name in holes else group for group in ref.groups)
+    return dataclasses.replace(ref, groups=groups)
+
+
+def test_against_names_at_most_four_groups_then_the_others(tmp_path):
+    top = _cat(tmp_path, PLANFORM)
+    craft = hs.craft.load(top)
+    assert craft.plan is not None
+    made = mesh_unchecked(craft.vessel, craft.plan)
+    found = hs.craft.distances(craft, made, tolerance_m=1e-3,
+                               references={"planform": _hand_planform()})
+    _, s = found["front_foil"]
+    assert len(s.nearest) == 6 and sum(share for _, share in s.nearest) == pytest.approx(1.0)
+    assert [share for _, share in s.nearest] == sorted((share for _, share in s.nearest),
+                                                       reverse=True)
+    (text,) = s.against
+    shown = [f"{name} {share * 100:.0f} %" for name, share in s.nearest[:4]]
+    rest = sum(share for _, share in s.nearest[4:])
+    assert text == f"planform: {', '.join(shown)}, others {rest * 100:.0f} %"
+    assert re.fullmatch(r"planform: (strip_\d \d+ %, ){4}others \d+ %", text)
+
+
+def test_a_matched_group_with_no_triangle_is_a_note_and_the_others_are_measured(tmp_path):
+    # Review minor 3 and minor 8: through hs.craft.distances, with a reference made by hand.
+    top = _cat(tmp_path, PLANFORM + "    match:\n      front_foil: [hole]\n")
+    craft = hs.craft.load(top)
+    assert craft.plan is not None
+    made = mesh_unchecked(craft.vessel, craft.plan)
+    found = hs.craft.distances(craft, made, tolerance_m=1e-3,
+                               references={"planform": _hand_planform("hole")})
+    d, s = found["front_foil"]
+    assert d is None and not s.measured
+    assert s.notes == (("references.planform: hole gave no triangles (each of their faces gave "
+                        "none): the part is not measured against this reference"),)
+    d, s = found["front_strut_stbd"]
+    assert d is not None and s.measured
+    assert ("planform: the group hole has 2 of 2 faces with no triangles: its surface is not "
+            "complete") in s.notes
+
+
+def test_the_notes_of_both_copies_of_a_mirrored_piece(tmp_path):
+    _, _, found = _measured(_cat(tmp_path, PLANFORM))
+    note = "1 row with replaced cells (chord_m, twist or section in rudder.stations.csv)"
+    for side in ("stbd", "port"):
+        _, s = found[f"rudder_{side}"]
+        assert s.measured and note in s.notes
+        _, s = found[f"elevator_{side}"]
+        assert s.measured and not any("replaced" in each for each in s.notes)
 
 
 def test_a_group_with_faces_that_gave_no_triangles_is_a_note():

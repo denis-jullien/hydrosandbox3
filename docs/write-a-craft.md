@@ -810,7 +810,7 @@ references:                           # assets/SOURCES.md; no part is made from 
     file: assets/MINIPOC_2m_cut.stl   # has a half beam of 0.538 m: what shell_1 holds is a
     unit: m                           # question for the owner
     axes: gomboc_root
-    measure: false                    # shown; not a target of the distance
+    measure: false                    # listed by hs references; hs distance does not use it
 ```
 
 - `file`: the path of the file. Its extension is one of the four, in any case. The file is not
@@ -918,18 +918,29 @@ each foil, strut and pod against the references with `measure: true`:
   nearest triangle of the reference, with no sign (exact, with libigl).
 - `match` gives the groups of each part. A part with an empty list in each reference is not
   measured, and its row says why. A name in `match` that the file does not have is an error at
-  the line of the part, with the nearest group name. With two references or more, the distance
-  of a point is the smallest of them.
-- A point farther than the cap has no counterpart: it is counted, and it is not in the numbers.
-  The default cap is 5 % of the longest side of the box of all lofts (`--cap-mm` gives another).
+  the line of the part, with the nearest group name. Named groups whose faces all gave no
+  triangles: the part is not measured against that reference, and a note says so. With two
+  references or more, the distance of a point is the smallest of them.
+- A part that is not in `match` is measured against all groups of the reference. Its row names
+  the groups that hold the nearest triangles of its points, with their share, the largest first
+  (at most four, then the others): `lifting_surfaces: StrutPort 62 %, WingIBPort 38 %`. Read
+  it: a part with no surface of its own in the reference is measured against the surface of
+  other parts.
+- The cap applies only to a part that is not in `match`: a point of it farther than the cap has
+  no counterpart (the reference has no surface there). It is counted, and it is not in the
+  numbers. The default cap is 5 % of the longest side of the box of all lofts (`--cap-mm` gives
+  another). A part whose groups `match` names has each of its points in the numbers: a large
+  distance there is a real difference.
 - The row of a part gives the points in the numbers, the mean, the 95th percentile and the
   largest distance in millimetres, the share of the points within the tolerance (default 1 mm,
-  `--tolerance-mm`), the count with no counterpart, and what it was measured against.
+  `--tolerance-mm`), the count with no counterpart, and what it was measured against. The 95th
+  percentile is that of the distances of the points, by linear interpolation between the two
+  ordered values next to it.
 - Under the table, the notes give the facts of the files that move a part away from its
   reference: the incidence of a part from a Gomboc file (`from.incidence_deg`), the count of
   rows with replaced cells, and a group of the reference with faces that gave no triangles. The
-  last lines give the tolerance of the triangles of each reference: the error of the measure is
-  not smaller than it.
+  last lines give the tolerance of the triangles of each reference: the triangles are up to this
+  distance from the CAD surface, so a smaller difference can come from them.
 - A craft that fails a gate is measured all the same (the output names the gate). The exit code
   is 0: a distance is a measure, not a gate.
 
@@ -945,7 +956,7 @@ $ hs distance cat.yaml
 vessel cat (65632fcb2595aadb)
 measured: each vertex of the loft of each part (body axes, zero joint angles) to the nearest triangle of the references with measure: true, with no sign
 tolerance 1 mm (the default; --tolerance-mm)
-no counterpart: farther than 53.0 mm (5 % of the longest side of the box of the lofts; --cap-mm); not in the numbers
+no cap: match names the groups of each part measured, so each point is in the numbers
 part              points   mean mm   95 % mm    max mm  within %  no counterpart  against
 front_foil           840     3.273     9.723    11.855      30.2               0  planform: front_foil_planform
 front_strut_stbd  not measured: an empty match list in references.planform
@@ -954,7 +965,7 @@ rudder_stbd       not measured: an empty match list in references.planform
 elevator_stbd     not measured: an empty match list in references.planform
 rudder_port       not measured: an empty match list in references.planform
 elevator_port     not measured: an empty match list in references.planform
-references (the error of the measure is not under the tolerance of the triangles):
+references (a difference under this value can come from the triangles):
   planform: a mesh file (STL): its triangles are the surface
 ```
 
@@ -1244,7 +1255,7 @@ is checked on the merged craft: one file can leave a key to another file.
 | `mesh.parts.<name>.max_ring_aspect` | number or formula |  | > 0 | The largest aspect of a ring. |
 | `mesh.parts.<name>.tip_inset` | number or formula |  | >= 0 and < 1 | The free tip width over the strip width. |
 | `mesh.parts.<name>.least_strips` | whole number or formula |  | >= 1 | The least number of strips. |
-| `references` | map of named entries |  |  | Files of the whole craft (CAD or mesh) to measure the built parts against (hs distance). No part is made from them. |
+| `references` | map of named entries |  |  | Files of the whole craft (CAD or mesh) to measure the built parts against (hs distance) and to list (hs references). No part is made from them. |
 | `references.<name>.file` | file path | yes |  | The path of the file: .stp, .step, .stl or .3dm. |
 | `references.<name>.unit` | one of `mm`, `m`, `inch` | yes |  | The length unit of the file. |
 | `references.<name>.axes` | name of an axes map | yes |  | The name of the axes map of the file. |

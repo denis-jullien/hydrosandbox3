@@ -117,6 +117,8 @@ class Reference:
       triangles are the meshes that Rhino stored).
     - `notes`: what the reader says about the result (shapes with no name, faces with no
       triangles).
+    - `key`: the key of the read (`key(spec, budget)`), so that a later measure names the
+      reference with no second read of the file; None for a reference made by hand.
 
     All arrays are read-only (an array that can be written is copied)."""
 
@@ -127,6 +129,7 @@ class Reference:
     groups: tuple[Group, ...]
     deflection_m: float | None
     notes: tuple[str, ...]
+    key: str | None = None
 
     def __post_init__(self) -> None:
         for label in ("points", "triangles", "group"):
@@ -178,10 +181,10 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
                   else _step)
         arrays, record = reader(spec, file, budget)
         if store is None:
-            return _reference(spec.name, arrays, record)
+            return _reference(spec.name, arrays, record, found)
         kept = store.put(KIND, found, arrays, record)
         del arrays
-    return _reference(spec.name, kept.arrays, kept.record)
+    return _reference(spec.name, kept.arrays, kept.record, found)
 
 
 Arrays = dict[str, NDArray[Any]]
@@ -266,14 +269,15 @@ def _arrays(points: NDArray[np.float64], triangles: NDArray[np.int64], group: ND
 
 
 def _reference(name: str, arrays: Mapping[str, NDArray[Any]],
-               record: Mapping[str, Any]) -> Reference:
+               record: Mapping[str, Any], found: str) -> Reference:
     groups = tuple(Group(str(g["name"]), tuple(str(n) for n in g["layer"]), _colour(g["colour"]),
                          bool(g["visible"]), int(g["first"]), int(g["count"]), int(g["faces"]),
                          int(g["faces_with_no_triangles"]), int(g["faces_evaluated"]))
                    for g in record["groups"])
     deflection = record["deflection_m"]
     return Reference(name, arrays["points"], arrays["triangles"], arrays["group"], groups,
-                     None if deflection is None else float(deflection), tuple(record["notes"]))
+                     None if deflection is None else float(deflection), tuple(record["notes"]),
+                     found)
 
 
 def _colour(value: Sequence[int] | None) -> tuple[int, int, int] | None:

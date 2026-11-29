@@ -42,14 +42,17 @@ take a top file, a path that ends with `.yaml` or `.yml` (a folder is a project 
 - `hs distance <top> [--tolerance-mm X] [--cap-mm Y]`: measure each foil, strut and pod of the
   craft against the references with `measure: true` (`hs.craft.distances`): the vertices of
   each loft, at zero joint angles, to the nearest triangle. One row for each part: the part,
-  the points in the numbers, the mean, the 95th percentile and the largest distance (mm), the
-  share within the tolerance (default 1 mm), the count with no counterpart (farther than the
-  cap; default 5 % of the longest side of the box of the lofts) and what it was measured
-  against; a part that is not measured says why. Under the table: the notes, and the tolerance
-  of the triangles of each reference. A craft with no reference with `measure: true` gives one
-  line. The triangles are kept as for `hs references`. A craft that fails a gate is measured all
-  the same (the output names each failed gate); the exit code is 0: a distance is a measure,
-  not a gate.
+  the points in the numbers, the mean, the 95th percentile (linear interpolation between the
+  two ordered distances next to it) and the largest distance (mm), the share within the
+  tolerance (default 1 mm), the count with no counterpart and what it was measured against
+  (the groups that `match` names, or the groups that hold the nearest triangles with their
+  share); a part that is not measured says why. The cap applies only to a part that `match`
+  does not limit: a point of it farther than the cap (default 5 % of the longest side of the
+  box of the lofts) has no counterpart. Under the table: the notes, and the tolerance of the
+  triangles of each reference (a difference under it can come from the triangles). A craft
+  with no reference with `measure: true` gives one line. The triangles are kept as for `hs
+  references`. A craft that fails a gate is measured all the same (the output names each failed
+  gate); the exit code is 0: a distance is a measure, not a gate.
 - `hs pose <top> [--set <name>=<number><deg|rad> ...]`: move the servos and print, in body axes,
   the position and the three axes of each frame, the points `first.le`, `first.te`, `last.le`,
   `last.te` of each foil and strut (`hs.craft.points`, as a formula of the top file names them)
@@ -313,8 +316,10 @@ def _parser() -> argparse.ArgumentParser:
              f"{DEFAULT_TOLERANCE_MM:g} mm)")
     measured.add_argument(
         "--cap-mm", type=float, default=None,
-        help="a point farther than this from each triangle has no counterpart and is not in "
-             "the numbers (default: 5 %% of the longest side of the box of the lofts)")
+        help="for a part that match does not limit: a point farther than this from each "
+             "triangle has no counterpart (the reference has no surface there) and is not in "
+             "the numbers (default: 5 %% of the longest side of the box of the lofts). A part "
+             "with named groups has each point in the numbers")
     measured.set_defaults(run=_distance)
 
     moved = commands.add_parser(
@@ -632,20 +637,18 @@ def _distance(args: argparse.Namespace) -> int:
     # fails. A craft that fails a gate is measured all the same.
     made = mesh_unchecked(vessel, plan, import_report=craft.import_report)
     store = Store(_kept_folder(craft.top))
+    kept = [(spec, reference(craft, spec.name, store=store)) for spec in specs]
     found = distances(craft, made, tolerance_m=tolerance_mm / _MM_PER_M,
                       cap_m=None if args.cap_mm is None else args.cap_mm / _MM_PER_M,
-                      store=store)
-    cap_m = next((d.cap_m for d, _ in found.values() if d is not None), None)
+                      store=store, references={spec.name: each for spec, each in kept})
+    cap_m = next((d.cap_m for d, _ in found.values()
+                  if d is not None and math.isfinite(d.cap_m)), None)
     failed = [f"{result.name} on {result.part}" for result in made.report.failed()]
     rows: list[dict[str, Any]] = []
-    for name, (_, summary) in found.items():
+    for _, summary in found.values():
         row = dataclasses.asdict(summary)
-        if not summary.measured:
-            empty = [spec.name for spec in specs if spec.match.get(name) == ()]
-            row["reason"] = (f"an empty match list in "
-                             f"{', '.join(f'references.{each}' for each in empty)}")
+        row["nearest"] = [{"group": group, "share": share} for group, share in summary.nearest]
         rows.append(row)
-    kept = [(spec, reference(craft, spec.name, store=store)) for spec in specs]
     references = [{"name": spec.name, "file": str(spec.file),
                    "deflection_m": each.deflection_m} for spec, each in kept]
     if args.json:
@@ -662,26 +665,31 @@ def _distance(args: argparse.Namespace) -> int:
     print(f"tolerance {tolerance_mm:g} mm ("
           + ("the default; " if args.tolerance_mm is None else "") + "--tolerance-mm)")
     if cap_m is not None:
-        print(f"no counterpart: farther than {cap_m * _MM_PER_M:.1f} mm ("
+        print(f"no counterpart (a part that match does not limit): farther than "
+              f"{cap_m * _MM_PER_M:.1f} mm ("
               + ("5 % of the longest side of the box of the lofts; " if args.cap_mm is None
                  else "") + "--cap-mm); not in the numbers")
+    else:
+        print("no cap: match names the groups of each part measured, so each point is in the "
+              "numbers")
     width = max(len("part"), *(len(row["part"]) for row in rows))
     print(f"{'part':<{width}}  {'points':>6}  {'mean mm':>8}  {'95 % mm':>8}  {'max mm':>8}  "
           f"{'within %':>8}  {'no counterpart':>14}  against")
     for row in rows:
         if not row["measured"]:
-            print(f"{row['part']:<{width}}  not measured: {row['reason']}")
+            print(f"{row['part']:<{width}}  not measured: {'; '.join(row['notes'])}")
             continue
         numbers = [_fixed_mm(row[key]) for key in ("mean_m", "p95_m", "max_m")]
         within = "-" if row["within"] is None else f"{row['within'] * 100.0:.1f}"
         print(f"{row['part']:<{width}}  {row['points']:>6}  {numbers[0]:>8}  {numbers[1]:>8}  "
               f"{numbers[2]:>8}  {within:>8}  {row['no_counterpart']:>14}  "
               f"{'; '.join(row['against'])}")
-    notes = [f"  {row['part']}: {note}" for row in rows for note in row["notes"]]
+    notes = [f"  {row['part']}: {note}" for row in rows if row["measured"]
+             for note in row["notes"]]
     if notes:
         print("notes:")
         print("\n".join(notes))
-    print("references (the error of the measure is not under the tolerance of the triangles):")
+    print("references (a difference under this value can come from the triangles):")
     for spec, each in kept:
         print(f"  {spec.name}: {_triangle_tolerance(spec.file, each)}")
     return SUCCESS

@@ -16,7 +16,7 @@ basedpyright = ">=1.40.2"
 ruff = ">=0.14"
 warp-lang = ">=1.19"           # the GPU engine (NVIDIA Warp, CUDA), imported by hydrosandbox/solver/device only
 rhino3dm = ">=8.35"   # Rhino files (.3dm, openNURBS) (MIT), imported by hydrosandbox/rhino.py only
-libigl = ">=2.6"   # exact point to triangle distance (libigl, MPL-2.0; it brings scipy, BSD-3), imported by hydrosandbox/reference/distance.py only
+libigl = ">=2.6"   # exact point to triangle distance (libigl, MPL-2.0; it brings scipy, BSD-3), imported by hydrosandbox/reference/measure.py only
 
 [tasks]
 test = "pytest -q"
