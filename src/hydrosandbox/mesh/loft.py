@@ -77,6 +77,10 @@ class Loft:
     - `pairs` (p, 2): the point pairs that `min_thickness_m` measures. Lifting part: the upper
       and the lower point of each `s` from 0.05 to 0.9 (`s` is about x/c, see the module
       docstring). Pod: two opposite points of each ring.
+    - `loops` (count + 1,): where each loop starts in `points`, then the end of the last loop.
+      Loop `j` is `points[loops[j]:loops[j + 1]]`: a loop of a lifting part (span station `j`,
+      in the order of `eta`), or a ring of a pod (in the order of the stations). A pod has its
+      nose point and its tail point after `loops[-1]`.
 
     A loft is a computed value: it compares and hashes by identity.
     """
@@ -86,12 +90,14 @@ class Loft:
     quads: NDArray[np.int64]
     tris: NDArray[np.int64]
     pairs: NDArray[np.int64]
+    loops: NDArray[np.int64]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "points", _read_only(self.points, np.float64).reshape(-1, 3))
         object.__setattr__(self, "quads", _read_only(self.quads, np.int64).reshape(-1, 4))
         object.__setattr__(self, "tris", _read_only(self.tris, np.int64).reshape(-1, 3))
         object.__setattr__(self, "pairs", _read_only(self.pairs, np.int64).reshape(-1, 2))
+        object.__setattr__(self, "loops", _read_only(self.loops, np.int64).reshape(-1))
 
     def volume_m3(self) -> float:
         """The signed volume by the divergence theorem. Each quad is two triangles."""
@@ -242,6 +248,7 @@ def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> L
         quads=quads,
         tris=tris,
         pairs=np.concatenate(pairs),
+        loops=np.cumsum([0] + [loop.shape[0] for loop in loops]),
     )
 
 
@@ -309,7 +316,8 @@ def _pod_loft(pod: Pod, around: int) -> Loft:
 
     if count == 0:  # two stations of zero radius: a line, no surface
         empty = np.zeros((0, 4), dtype=np.int64)
-        return Loft(pod.name, np.concatenate(points), empty, empty[:, :3], empty[:, :2])
+        return Loft(pod.name, np.concatenate(points), empty, empty[:, :3], empty[:, :2],
+                    np.zeros(1, dtype=np.int64))
 
     i = np.arange(around)
     following = (i + 1) % around
@@ -328,6 +336,7 @@ def _pod_loft(pod: Pod, around: int) -> Loft:
         quads=_band(around, count),
         tris=tris,
         pairs=np.concatenate(pairs),
+        loops=around * np.arange(count + 1),
     )
 
 

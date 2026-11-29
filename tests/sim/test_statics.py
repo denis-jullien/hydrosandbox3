@@ -70,13 +70,13 @@ def test_the_centroid_of_a_box_and_of_a_moved_box():
         quad((0, 0, 3), (1, 0, 3), (1, 2, 3), (0, 2, 3)),   # z = 3
     ]
     from hydrosandbox.mesh.loft import Loft
-    box = Loft("box", points, np.array(quads), np.empty((0, 3), dtype=np.int64), np.empty((0, 2), dtype=np.int64))
+    box = Loft("box", points, np.array(quads), np.empty((0, 3), dtype=np.int64), np.empty((0, 2), dtype=np.int64), np.array([0, len(points)]))
     assert box.volume_m3() == pytest.approx(6.0, rel=1e-12)
     np.testing.assert_allclose(box.centroid_m(), [5.5, 7.0, 8.5], rtol=1e-12)
 
     tetra = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 4.0]]) + [1.0, -2.0, 0.5]
     faces = np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])
-    tet = Loft("tet", tetra, np.empty((0, 4), dtype=np.int64), faces, np.empty((0, 2), dtype=np.int64))
+    tet = Loft("tet", tetra, np.empty((0, 4), dtype=np.int64), faces, np.empty((0, 2), dtype=np.int64), np.array([0, 4]))
     assert tet.volume_m3() == pytest.approx(4.0, rel=1e-12)
     np.testing.assert_allclose(tet.centroid_m(), tetra.mean(axis=0), rtol=1e-12)
 

@@ -57,7 +57,7 @@ def test_a_foil_listed_from_starboard_to_port_keeps_a_positive_volume():
 
 def test_reversed_faces_give_a_negative_volume_that_is_not_flipped():
     L = loft(P.front_strut)
-    back = type(L)(L.part, L.points, L.quads[:, ::-1], L.tris[:, ::-1], L.pairs)
+    back = type(L)(L.part, L.points, L.quads[:, ::-1], L.tris[:, ::-1], L.pairs, L.loops)
     assert np.isclose(back.volume_m3(), -L.volume_m3())
 
 

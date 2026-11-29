@@ -735,3 +735,129 @@ def test_references_of_a_wrong_file_is_an_error(tmp_path, capsys):
     assert data["reference_file"] == str(folder / "plate.stl")
     code, _, err = run_all(capsys, "references", str(folder))
     assert code == 2 and "takes a top file" in err
+
+
+# hs pose: the motion of the joints as text (design 7.5)
+
+def _pose(capsys, top, *sets):
+    args = ["--json", "pose", str(top)]
+    for item in sets:
+        args += ["--set", item]
+    code, out, err = run_all(capsys, *args)
+    return code, json.loads(out), err
+
+
+def _axis(doc, frame, name):
+    return doc["frames"][frame]["axes"][name]
+
+
+def test_pose_moves_one_servo_and_the_things_of_its_frames(tmp_path, capsys):
+    import math
+
+    from hydrosandbox.handles import Frame
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    code, doc, err = _pose(capsys, top, "yaw=5deg")
+    assert code == 0 and err == ""
+    assert doc["angles"] == {"flap_port.angle": 0.0, "flap_stbd.angle": 0.0, "rake.angle": 0.0,
+                             "yaw.angle": round(math.radians(5.0), 6)}
+    assert doc["outside"] == [] and doc["gates"] == {"passed": True, "failed": []}
+    assert doc["plan"]["display"] is False and doc["vessel"]["id"] == hs.reference_boat().id
+    vessel = hs.craft.load(top).vessel
+    angles = {vessel.parts.rake.angle: 0.0, vessel.parts.yaw.angle: math.radians(5.0)}
+    placed = vessel.frames.pose(Frame("aft_yaw"), angles)
+    assert doc["frames"]["aft_yaw"]["position_m"] == pytest.approx(placed.position_m, abs=1e-12)
+    for k, name in enumerate("xyz"):
+        assert _axis(doc, "aft_yaw", name) == pytest.approx(placed.rotation[:, k], abs=5e-5)
+    assert _axis(doc, "aft_rake", "x") == [1.0, 0.0, 0.0]
+    te = vessel.frames.motion(Frame("aft_yaw"), angles).apply([-0.93, 0.0, 0.45])   # rudder.last.te
+    assert doc["points"]["rudder.last.te"] == pytest.approx(te, abs=5e-5)
+    assert doc["points"]["rudder.last.te"][1] < -0.006                             # it moved
+    assert sorted(doc["points"]) == sorted(
+        f"{p}.{w}.{e}" for p in ("front_foil", "front_strut", "elevator", "rudder")
+        for w in ("first", "last") for e in ("le", "te"))
+    code, out, err = run_all(capsys, "pose", str(top), "--set", "yaw=0.08726646rad")
+    lines = out.splitlines()
+    assert code == 0 and err == ""
+    assert "  yaw.angle         0.087266 rad    5.000 deg" in lines
+    row = next(line for line in lines if line.startswith("  aft_yaw "))
+    x = _axis(doc, "aft_yaw", "x")
+    assert row.split()[1:4] == ["(-0.8300,", "0.0000,", "0.0000)"]
+    assert f"({x[0]:.4f}, {x[1]:.4f}, {x[2]:.4f})" in row
+
+
+def test_pose_with_no_set_is_the_pose_at_zero(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    code, doc, _ = _pose(capsys, top)
+    assert code == 0 and set(doc["angles"].values()) == {0.0}
+    assert all(doc["frames"][f]["axes"] == {"x": [1.0, 0.0, 0.0], "y": [0.0, 1.0, 0.0], "z": [0.0, 0.0, 1.0]}
+               for f in doc["frames"])
+    assert doc["points"]["rudder.first.le"] == [-0.85, 0.0, 0.0]
+
+
+def test_pose_of_the_name_of_a_mirrored_servo_sets_both_copies(tmp_path, capsys):
+    import math
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, doc, err = _pose(capsys, top, "rake=3deg")
+    assert code == 0 and err == ""
+    rad = round(math.radians(3.0), 6)
+    assert doc["angles"]["rake_stbd.angle"] == doc["angles"]["rake_port.angle"] == rad
+    assert {k for k, v in doc["angles"].items() if v != 0.0} == {"rake_stbd.angle", "rake_port.angle"}
+    # The rake axis +y gives (0, 1, 0) on the reflected copy (mirror_command symmetric): both
+    # foil sets pitch the same way.
+    assert _axis(doc, "rake_stbd", "x") == _axis(doc, "rake_port", "x") != [1.0, 0.0, 0.0]
+    code, doc, _ = _pose(capsys, top, "rake=3deg", "rake_port=-1deg")         # a later --set wins
+    assert doc["angles"]["rake_port.angle"] == round(math.radians(-1.0), 6)
+    assert doc["angles"]["rake_stbd.angle"] == rad
+
+
+def test_pose_of_an_antisymmetric_pair_turns_both_frames_one_way(tmp_path, capsys):
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, doc, _ = _pose(capsys, top, "yaw=5deg")
+    assert code == 0
+    stbd, port = _axis(doc, "yaw_stbd", "x"), _axis(doc, "yaw_port", "x")
+    assert stbd == port and stbd[1] > 0.08                          # both bows turn to starboard
+    code, doc, _ = _pose(capsys, top, "yaw_stbd=5deg")
+    assert _axis(doc, "yaw_port", "x") == [1.0, 0.0, 0.0] and _axis(doc, "yaw_stbd", "x") == stbd
+
+
+def test_pose_of_a_craft_with_no_mesh_key_uses_the_display_plan(tmp_path, capsys):
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, doc, _ = _pose(capsys, top, "rake=12deg")
+    assert code == 0
+    assert doc["plan"] == {"display": True, "dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": [4.0, 10.0]}
+    assert doc["outside"] == ["rake_stbd.angle", "rake_port.angle"]   # limits -10 to 10 deg
+    code, out, _ = run_all(capsys, "pose", str(top), "--set", "rake=12deg")
+    assert code == 0
+    assert ("plan: display plan: the file has no mesh key (step 5 ms, reference speed 6 m/s, range 4 to 10 m/s)"
+            in out.splitlines())
+    assert "outside the servo limits (shown all the same): rake_stbd.angle, rake_port.angle" in out.splitlines()
+
+
+def test_pose_of_a_craft_that_fails_a_gate_shows_it_and_names_the_gate(tmp_path, capsys):
+    top = _copy(REFERENCE, tmp_path) / "reference.yaml"
+    top.write_text(top.read_text().replace("dt_s: 0.005", "dt_s: 0.02"))
+    craft = hs.craft.load(top)
+    assert craft.plan is not None
+    failed = [f"{r.name} on {r.part}" for r in hs.mesh_unchecked(craft.vessel, craft.plan).report.failed()]
+    assert failed
+    code, doc, _ = _pose(capsys, top, "yaw=5deg")
+    assert code == 0 and doc["gates"] == {"passed": False, "failed": failed}
+    assert doc["frames"]["aft_yaw"]["axes"]["x"][1] > 0.08
+    code, out, _ = run_all(capsys, "pose", str(top))
+    assert code == 0 and all(f"gate failed: {item}" in out.splitlines() for item in failed)
+
+
+def test_pose_errors(tmp_path, capsys):
+    top = _copy(TWIN, tmp_path) / "twin.yaml"
+    code, out, err = run_all(capsys, "pose", str(top), "--set", "rake=5")
+    assert code == 2 and out == "" and "rake=5" in err and "write deg or rad" in err
+    for bad in ("rake", "rake=fivedeg", "=5deg"):
+        code, _, err = run_all(capsys, "pose", str(top), "--set", bad)
+        assert code == 2 and bad in err
+    code, doc, _ = _pose(capsys, top, "rak=5deg")
+    assert code == 2 and doc["error"]["kind"] == "UnknownKeys"
+    assert "did you mean rake?" in doc["error"]["message"]
+    code, _, err = run_all(capsys, "pose", str(top), "--set", "rudder_stbd=5deg")   # a part, not a servo
+    assert code == 2 and "rudder_stbd" in err
+    code, _, err = run_all(capsys, "pose", str(top.parent))
+    assert code == 2 and "takes a top file" in err
