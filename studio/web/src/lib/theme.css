@@ -33,6 +33,11 @@
      view, on the pale ghost and on the parts. */
   --frame-colour: #ee3377; /* magenta: the pivot and the axis of a frame */
   --hinge-colour: #ee7733; /* orange: the hinge line of a flap */
+  /* The outline of a selected part: white on a dark casing. It is not one of the colours of the
+     parts, of the marks or of a selected reference (#aa3377); the casing makes it read on the
+     light parts and the white on the dark view. The panel says `selected` with the name. */
+  --selection-colour: #ffffff;
+  --selection-casing: #1f2328;
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;

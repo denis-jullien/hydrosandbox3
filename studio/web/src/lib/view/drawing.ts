@@ -1,10 +1,11 @@
-// The drawn view of the page: the stage, the drawn craft, the marks of the scene, the axes
-// marker and the orbit controls, with the rules of the camera. `update` makes the objects equal
-// to the session, applies the layers and the selection, and runs the first view of the session
-// (first_view.ts): the three-quarter view, fitted to all that is drawn, again for each new part
-// or reference, until the person moves the camera or the session is settled with its parts
-// complete. Each fit uses the free area of the window that the page gives.
-import { Box3 } from "three/webgpu";
+// The drawn view of the page: the stage, the drawn craft, the marks of the scene, the outline
+// of the selection, the axes marker and the orbit controls, with the rules of the camera.
+// `update` makes the objects equal to the session, applies the layers and the selection, and
+// runs the first view of the session (first_view.ts): the three-quarter view, fitted to all
+// that is drawn, again for each new part or reference, until the person moves the camera or the
+// session is settled with its parts complete. Each fit uses the free area of the window that
+// the page gives. `pick` gives the nearest shown thing at a place of the window (pick.ts).
+import { Box3, Vector3 } from "three/webgpu";
 import type { Session } from "#lib/link/session.svelte.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import { AxesMarker } from "./axes.ts";
@@ -12,6 +13,7 @@ import { boxOfThings, shownBox } from "./boxes.ts";
 import {
   fit,
   preset,
+  project,
   withCamera,
   type PresetName,
   type Rect,
@@ -28,13 +30,17 @@ import {
   type FirstViewEvent,
 } from "./first_view.ts";
 import { SceneMarks } from "./marks.ts";
-import { applyShown } from "./show.ts";
+import { SelectionOutline } from "./outline.ts";
+import { nearest, type Hit } from "./pick.ts";
+import { marked } from "./sets.ts";
+import { applyShown, shownOf } from "./show.ts";
 import type { Stage } from "./stage.ts";
 import { cssValue, partColours } from "./start.ts";
 
 export class Drawing {
   readonly craft: CraftView;
   readonly marks: SceneMarks;
+  readonly outline: SelectionOutline;
   readonly marker = new AxesMarker();
   private readonly controls: Controls;
   private first = FIRST_VIEW;
@@ -44,7 +50,7 @@ export class Drawing {
   /** `free`: the free area of the window now; `onview`: each new view state. */
   constructor(
     readonly stage: Stage,
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     private readonly free: () => Rect,
     onview: (view: ViewState) => void,
   ) {
@@ -53,13 +59,20 @@ export class Drawing {
       cssValue("--frame-colour"),
       cssValue("--hinge-colour"),
     );
+    this.outline = new SelectionOutline(
+      cssValue("--selection-colour"),
+      cssValue("--selection-casing"),
+    );
     stage.add(this.craft.group);
     stage.add(this.marks.group);
+    stage.add(this.outline.group);
     this.controls = new Controls(stage, canvas, () => this.person());
     document.body.append(this.marker.element);
     this.marker.update(stage.view);
     // the pivot marks have one size on the screen: scaled for the view of each frame
     stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
+    // the silhouettes of the selected parts are made for the view of each frame
+    stage.beforeDraw(() => this.outline.update(stage.view));
     stage.watchView((view) => {
       this.marker.update(view);
       onview(view);
@@ -74,6 +87,13 @@ export class Drawing {
     changed = marks.sync(session.scene) || changed;
     changed =
       applyShown(craft, marks, session.scene, layers, selected) || changed;
+    const shown = shownOf(session.scene, layers);
+    const outlined = new Set(
+      [...marked(session.scene, selected).parts].filter(
+        (name) => craft.parts.has(name) && shown.loft(name),
+      ),
+    );
+    changed = this.outline.set(outlined, craft.parts) || changed;
     const events: FirstViewEvent[] = [];
     if (session.scene)
       events.push({ type: "scene", generation: session.scene.generation });
@@ -100,6 +120,28 @@ export class Drawing {
     }
     if (fitNow) this.fitAll(preset("three_quarter", stage.view));
     else if (changed) stage.invalidate();
+  }
+
+  /** The nearest shown thing at (x, y), CSS pixels of the window, or null. */
+  pick(x: number, y: number, session: Session, layers: Layers): Hit | null {
+    const ray = this.stage.rayAt(x, y);
+    const shown = shownOf(session.scene, layers);
+    return nearest(ray, this.craft.parts, this.craft.references, shown);
+  }
+
+  /** The place in CSS pixels of the window of the centre of the box of a shown part, or null
+   *  when `thing` is not a drawn part with its loft shown. */
+  screenOf(thing: string): { x: number; y: number } | null {
+    const part = this.craft.parts.get(thing);
+    if (part === undefined || !part.loft.visible) return null;
+    const s = this.stage;
+    s.scene.updateMatrixWorld();
+    const centre = boxOfThings([thing], this.craft, null, s.root).getCenter(
+      new Vector3(),
+    );
+    const rect = this.canvas.getBoundingClientRect();
+    const at = project([centre.x, centre.y, centre.z], s.view, s.size);
+    return { x: rect.left + at.x, y: rect.top + at.y };
   }
 
   /** The person moved the camera: the first view ends. */
@@ -147,6 +189,7 @@ export class Drawing {
     this.marker.dispose();
     this.craft.dispose();
     this.marks.dispose();
+    this.outline.dispose();
     this.stage.dispose(); // the stage forgets its watchers and disposes its renderer
   }
 }

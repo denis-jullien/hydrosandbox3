@@ -1,5 +1,6 @@
 // copied from fcs-webgui at commit 95c7625
-// (src/lib/vessel/vortexLines.ts; its styles made general: lattice, outline, axis, hinge.)
+// (src/lib/vessel/vortexLines.ts; its styles made general: lattice, outline, axis, hinge,
+// selection, casing.)
 //
 // Wide lines: the line primitive of WebGPU is 1 px wide, so a batch is a LineSegments2 of
 // three.js with a Line2NodeMaterial, instanced: one draw for each batch, whatever the number of
@@ -18,7 +19,8 @@ import {
 import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 
-export type LineStyleName = "lattice" | "outline" | "axis" | "hinge";
+export type LineStyleName =
+  "lattice" | "outline" | "axis" | "hinge" | "selection" | "casing";
 
 /** The width (CSS pixels) and the opacity of each style of line. */
 export const LINE_STYLES: Record<
@@ -29,6 +31,8 @@ export const LINE_STYLES: Record<
   outline: { width: 1.5, opacity: 1 },
   axis: { width: 2, opacity: 1 },
   hinge: { width: 3, opacity: 1 },
+  selection: { width: 3, opacity: 1 }, // the outline of a selected part
+  casing: { width: 5, opacity: 1 }, // the dark edge under the outline of a selected part
 };
 
 /** Line2NodeMaterial whose transparency is plain alpha blending: the transparent path of three.js

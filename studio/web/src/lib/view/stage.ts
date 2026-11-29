@@ -6,7 +6,10 @@ import {
   Object3D,
   OrthographicCamera,
   PerspectiveCamera,
+  Ray,
+  Raycaster,
   Scene,
+  Vector2,
   Vector3,
 } from "three/webgpu";
 import type { WebGPURenderer } from "three/webgpu";
@@ -107,6 +110,20 @@ export class Stage {
       x: rect.left + ((ndc.x + 1) / 2) * rect.width,
       y: rect.top + ((1 - ndc.y) / 2) * rect.height,
     };
+  }
+
+  /** The ray in view axes (the world) through the place (x, y) in CSS pixels of the window,
+   *  as the camera draws it. The world matrices are made current. */
+  rayAt(x: number, y: number): Ray {
+    this.scene.updateMatrixWorld();
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new Vector2(
+      ((x - rect.left) / rect.width) * 2 - 1,
+      1 - ((y - rect.top) / rect.height) * 2,
+    );
+    const raycaster = new Raycaster();
+    raycaster.setFromCamera(ndc, this.camera);
+    return raycaster.ray.clone();
   }
 
   dispose(): void {

@@ -11,12 +11,16 @@ import {
   type ColorRepresentation,
 } from "three/webgpu";
 import type { ReferenceArrays, ReferenceRead } from "#lib/link/protocol.ts";
+import { freeTree } from "./pick.ts";
 
 /** The opacity of the ghost. */
 export const GHOST_OPACITY = 0.35;
 /** The draw order of the ghost: after the lofts (0) and the lines (1, 2). */
 const GHOST_ORDER = 3;
 const NO_COLOUR = "#dddddd";
+/** A reference of more triangles than this gets its search tree after its first frame (its
+ *  build takes more than about 0.1 s); a smaller one gets it when it is made (craft.ts). */
+export const TREE_LATER_TRIANGLES = 100_000;
 
 /** The meshes of a reference, by the name of their group. */
 export type ReferenceMeshes = Map<
@@ -67,8 +71,8 @@ export function referenceObjects(
   return meshes;
 }
 
-/** Free the geometry and the materials of the meshes of a reference, each one time (the
- *  meshes share them). */
+/** Free the geometry (with its search tree) and the materials of the meshes of a reference,
+ *  each one time (the meshes share them). */
 export function disposeReference(meshes: ReferenceMeshes): void {
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<MeshBasicNodeMaterial>();
@@ -77,6 +81,9 @@ export function disposeReference(meshes: ReferenceMeshes): void {
     geometries.add(mesh.geometry);
     for (const material of mesh.material) materials.add(material);
   }
-  for (const geometry of geometries) geometry.dispose();
+  for (const geometry of geometries) {
+    freeTree(geometry);
+    geometry.dispose();
+  }
   for (const material of materials) material.dispose();
 }

@@ -1,0 +1,231 @@
+import { expect, test } from "vitest";
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  MeshStandardNodeMaterial,
+  DoubleSide,
+  Ray,
+  Vector3,
+} from "three/webgpu";
+import type { ReferenceRead } from "#lib/link/protocol.ts";
+import {
+  buildTree,
+  hoverText,
+  nearest,
+  pointText,
+  SAME_PLACE_M,
+  type Shown,
+} from "./pick.ts";
+import { referenceObjects, type ReferenceMeshes } from "./references.ts";
+
+/** A unit square (two triangles) at body height `z`, from (0, 0) to (1, 1) in x and y. */
+function square(z: number): number[] {
+  return [0, 0, z, 1, 0, z, 1, 1, z, 0, 1, z];
+}
+const SQUARE_TRIANGLES = [0, 1, 2, 0, 2, 3];
+
+/** The root of the stage: half a turn about x (body axes to view axes). */
+function root(): Group {
+  const group = new Group();
+  group.rotation.x = Math.PI;
+  return group;
+}
+
+function loft(z: number): {
+  loft: Mesh<BufferGeometry, MeshStandardNodeMaterial>;
+} {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array(square(z)), 3),
+  );
+  geometry.setIndex(new BufferAttribute(new Uint32Array(SQUARE_TRIANGLES), 1));
+  geometry.computeBoundingSphere();
+  const mesh = new Mesh(
+    geometry,
+    new MeshStandardNodeMaterial({ side: DoubleSide }),
+  );
+  return { loft: mesh };
+}
+
+/** A reference with two groups: `near` (a square at body z = 0.3) and `far` (at z = 0.6). */
+function hull(): ReferenceMeshes {
+  const message = {
+    name: "hull",
+    file: "hull.step",
+    hash: "h",
+    deflection_m: 0.001,
+    notes: [],
+    groups: [
+      {
+        name: "near",
+        layer: [],
+        colour: null,
+        visible: true,
+        first: 0,
+        count: 2,
+      },
+      {
+        name: "far",
+        layer: [],
+        colour: null,
+        visible: true,
+        first: 2,
+        count: 2,
+      },
+    ],
+  } as unknown as ReferenceRead;
+  const points = new Float32Array([...square(0.3), ...square(0.6)]);
+  const triangles = new Uint32Array([
+    ...SQUARE_TRIANGLES,
+    ...SQUARE_TRIANGLES.map((k) => k + 4),
+  ]);
+  return referenceObjects(message, { points, triangles });
+}
+
+/** A ray from above the craft (body z = -1, view z = +1) down along -z of the view, through the
+ *  body point (0.4, 0.7). */
+function rayFromAbove(): Ray {
+  return new Ray(new Vector3(0.4, -0.7, 1), new Vector3(0, 0, -1));
+}
+
+const ALL: Shown = { loft: () => true, group: () => true };
+
+function stage(withTrees: boolean) {
+  const r = root();
+  const parts = new Map([
+    ["upper", loft(0.2)],
+    ["lower", loft(0.5)],
+  ]);
+  const references = new Map([["hull", hull()]]);
+  for (const { loft } of parts.values()) r.add(loft);
+  for (const meshes of references.values())
+    for (const mesh of meshes.values()) r.add(mesh);
+  if (withTrees) {
+    for (const { loft } of parts.values()) buildTree(loft.geometry);
+    buildTree(references.get("hull")!.get("near")!.geometry);
+    expect(parts.get("upper")!.loft.geometry.boundsTree).toBeDefined();
+    expect(
+      references.get("hull")!.get("far")!.geometry.boundsTree,
+    ).toBeDefined();
+  }
+  r.updateMatrixWorld(true);
+  return { parts, references };
+}
+
+for (const withTrees of [false, true]) {
+  const how = withTrees ? "with the search trees" : "with no search tree";
+
+  test(`a ray along -z of the view through a part gives that part and the point in body axes (${how})`, () => {
+    const { parts } = stage(withTrees);
+    const hit = nearest(rayFromAbove(), parts, new Map(), ALL);
+    expect(hit?.kind).toBe("part");
+    expect(hit?.name).toBe("upper");
+    expect(hit!.point[0]).toBeCloseTo(0.4, 6);
+    expect(hit!.point[1]).toBeCloseTo(0.7, 6);
+    expect(Math.abs(hit!.point[2] - 0.2)).toBeLessThan(1e-6); // body z, not view z (-0.2)
+  });
+
+  test(`a hidden part is not picked; the thing behind it is (${how})`, () => {
+    const { parts, references } = stage(withTrees);
+    const noUpper: Shown = { loft: (p) => p !== "upper", group: () => true };
+    const hit = nearest(rayFromAbove(), parts, references, noUpper);
+    expect(hit).toMatchObject({
+      kind: "reference",
+      name: "hull",
+      group: "near",
+    });
+    expect(hit!.point[2]).toBeCloseTo(0.3, 6);
+    const nothing: Shown = { loft: () => false, group: () => false };
+    expect(nearest(rayFromAbove(), parts, references, nothing)).toBeNull();
+  });
+
+  test(`a pick on a reference gives the name of its group; a hidden group lets the ray through (${how})`, () => {
+    const { references } = stage(withTrees);
+    expect(nearest(rayFromAbove(), new Map(), references, ALL)).toMatchObject({
+      kind: "reference",
+      name: "hull",
+      group: "near",
+    });
+    const noNear: Shown = { loft: () => true, group: (_, g) => g !== "near" };
+    const hit = nearest(rayFromAbove(), new Map(), references, noNear);
+    expect(hit).toMatchObject({
+      kind: "reference",
+      name: "hull",
+      group: "far",
+    });
+    expect(hit!.point[2]).toBeCloseTo(0.6, 6);
+  });
+
+  test(`the nearest thing wins: a part in front of a reference, and a reference in front of a part (${how})`, () => {
+    const { parts, references } = stage(withTrees);
+    // upper (0.2) is in front of the hull (0.3)
+    expect(nearest(rayFromAbove(), parts, references, ALL)?.name).toBe("upper");
+    // with upper hidden, the hull (0.3) is in front of lower (0.5)
+    const noUpper: Shown = { loft: (p) => p !== "upper", group: () => true };
+    expect(nearest(rayFromAbove(), parts, references, noUpper)?.kind).toBe(
+      "reference",
+    );
+  });
+}
+
+test("a ray that misses each thing gives null", () => {
+  const { parts, references } = stage(true);
+  const away = new Ray(new Vector3(5, 5, 1), new Vector3(0, 0, -1));
+  expect(nearest(away, parts, references, ALL)).toBeNull();
+});
+
+test("the text of a pick on a reference: its group and the point, 3 decimals, in body axes", () => {
+  const hit = {
+    kind: "reference" as const,
+    name: "lifting_surfaces",
+    group: "StrutPort",
+    point: [0.94812, -0.37249, 0.2880001] as const,
+  };
+  expect(pointText(hit)).toBe(
+    "lifting_surfaces: StrutPort at (0.948, -0.372, 0.288) m body axes",
+  );
+  const zero = {
+    ...hit,
+    name: "r",
+    group: "g",
+    point: [-0.0001, 0, 1] as const,
+  };
+  expect(pointText(zero)).toBe("r: g at (0.000, 0.000, 1.000) m body axes");
+});
+
+test("the text of a hover: the final name of a part, or the reference and its group", () => {
+  expect(
+    hoverText({ kind: "part", name: "rudder_port", point: [0, 0, 0] }),
+  ).toBe("rudder_port");
+  expect(
+    hoverText({
+      kind: "reference",
+      name: "hull",
+      group: "Deck",
+      point: [0, 0, 0],
+    }),
+  ).toBe("hull: Deck");
+});
+
+test("a reference on a part (a CAD copy, 1 cm or less in front of its loft) does not hide the part", () => {
+  const r = root();
+  const parts = new Map([["upper", loft(0.2)]]);
+  // the group `near` of the hull at body z = 0.3: move it to 0.192 and 0.15 (the ray is along +z)
+  const references = new Map([["hull", hull()]]);
+  r.add(parts.get("upper")!.loft);
+  const meshes = references.get("hull")!;
+  for (const mesh of meshes.values()) r.add(mesh);
+  const position = meshes.get("near")!.geometry.getAttribute("position");
+  const at = (z: number) => {
+    for (let k = 0; k < 4; k += 1) position.setZ(k, z);
+    meshes.get("near")!.geometry.computeBoundingSphere();
+    r.updateMatrixWorld(true);
+    return nearest(rayFromAbove(), parts, references, ALL);
+  };
+  expect(SAME_PLACE_M).toBe(0.01);
+  expect(at(0.192)?.name).toBe("upper"); // 8 mm in front: on the part
+  expect(at(0.15)).toMatchObject({ kind: "reference", group: "near" }); // 5 cm in front
+});

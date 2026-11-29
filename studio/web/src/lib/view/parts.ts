@@ -12,17 +12,20 @@ import {
 import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import type { PartArrays, ScenePart } from "#lib/link/protocol.ts";
 import { LineBatch } from "./lines.ts";
+import { buildTree, freeTree } from "./pick.ts";
 
 export type PartObjects = {
   loft: Mesh<BufferGeometry, MeshStandardNodeMaterial>;
   lattice: LineSegments2;
   outlines: LineSegments2;
+  /** The segments of the outlines of the stations (outline.ts draws them for a selection). */
+  sections: Float32Array;
 };
 
 /** The colour of a part when the page gives none. */
 const NO_COLOUR = "#bbbbbb";
 
-/** The loft (a mesh), the lattice (the four edges of each ring of corners) and the outlines
+/** The loft (a mesh, with its search tree for the pick), the lattice (the four edges of each ring of corners) and the outlines
  *  (one closed line for each station) of a part. The outlines are on the loft: dark against
  *  its colour. The lattice is inside the loft: the colour of the part. A part with no lattice (a pod) gets an empty lattice that is not drawn. */
 export function partObjects(
@@ -35,6 +38,7 @@ export function partObjects(
   geometry.setIndex(new BufferAttribute(arrays.loft_triangles, 1));
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
+  buildTree(geometry); // a few thousand triangles: some milliseconds
   const material = new MeshStandardNodeMaterial({
     color: new Color(colour),
     roughness: 0.6,
@@ -49,14 +53,19 @@ export function partObjects(
   lattice.set(latticeSegments(arrays.lattice_corners));
   lattice.lines.name = `${part.name}:lattice`;
   const outlines = new LineBatch("outline", ink);
-  outlines.set(outlineSegments(arrays.outline_points, arrays.outline_starts));
+  const sections = outlineSegments(
+    arrays.outline_points,
+    arrays.outline_starts,
+  );
+  outlines.set(sections);
   outlines.lines.name = `${part.name}:outlines`;
-  return { loft, lattice: lattice.lines, outlines: outlines.lines };
+  return { loft, lattice: lattice.lines, outlines: outlines.lines, sections };
 }
 
 /** Free the geometries and the materials of the objects of a part. */
 export function disposePart(objects: PartObjects): void {
   objects.loft.removeFromParent();
+  freeTree(objects.loft.geometry);
   objects.loft.geometry.dispose();
   objects.loft.material.dispose();
   for (const lines of [objects.lattice, objects.outlines]) {

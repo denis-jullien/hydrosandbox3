@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { Color } from "three/webgpu";
 import { drawn } from "#lib/testing/drawn.ts";
-import { DIM, SELECTED_REFERENCE } from "./show.ts";
+import { DIM, SELECTED_REFERENCE, shownOf } from "./show.ts";
 
 test("the defaults: lofts and outlines shown, lattice, frames and hinges hidden, the reference shown", () => {
   const { view, marks, apply } = drawn();
@@ -73,7 +73,7 @@ test("isolate shows only the isolated parts; a frame isolates the parts on it an
   for (const mark of marks.frames.values()) expect(mark.visible).toBe(true);
 });
 
-test("a selection keeps the colour of the selected parts and draws the others darker", () => {
+test("a selection keeps the colour of the selected parts and draws the others a little darker", () => {
   const { view, apply } = drawn();
   const colourOf = (name: string) =>
     view.parts.get(name)!.loft.material.color.getHex();
@@ -86,14 +86,12 @@ test("a selection keeps the colour of the selected parts and draws the others da
   expect(colourOf("front_foil")).toBe(
     new Color(base.foil).multiplyScalar(DIM).getHex(),
   );
-  expect(
-    view.parts.get("rudder_port")!.loft.material.emissive.getHex(),
-  ).not.toBe(0);
-  apply([]);
-  expect(colourOf("front_foil")).toBe(base.foil);
+  // the outline is the main mark (outline.ts): no tint
   expect(view.parts.get("rudder_port")!.loft.material.emissive.getHex()).toBe(
     0,
   );
+  apply([]);
+  expect(colourOf("front_foil")).toBe(base.foil);
 });
 
 test("a selected frame marks the parts that it carries and shows its own mark", () => {
@@ -134,4 +132,26 @@ test("a servo with no frame (a flap) dims nothing; a servo of a frame marks that
   expect(view.parts.get("front_foil")!.loft.material.color.getHex()).not.toBe(
     foil,
   );
+});
+
+test("shownOf is the rule of the visible flags: a loft and a group are shown when their objects are", () => {
+  const { session, view, layers, apply } = drawn();
+  layers.isolate(["rudder_port"]);
+  layers.set("loft", false, "front_foil");
+  apply();
+  const check = () => {
+    const shown = shownOf(session.scene, layers);
+    for (const [name, objects] of view.parts)
+      expect(shown.loft(name)).toBe(objects.loft.visible);
+    for (const [name, meshes] of view.references)
+      for (const [group, mesh] of meshes)
+        expect(shown.group(name, group)).toBe(mesh.visible);
+  };
+  check();
+  layers.showAll();
+  apply();
+  check();
+  layers.setReference("planform", false);
+  apply();
+  check();
 });

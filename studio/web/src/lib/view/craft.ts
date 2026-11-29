@@ -6,9 +6,11 @@ import { Group } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import { disposePart, partObjects, type PartObjects } from "./parts.ts";
+import { buildTree } from "./pick.ts";
 import {
   disposeReference,
   referenceObjects,
+  TREE_LATER_TRIANGLES,
   type ReferenceMeshes,
 } from "./references.ts";
 
@@ -25,6 +27,28 @@ const PART_COLOURS = [
 ];
 const GHOST_COLOUR = "#dddddd";
 
+/** Run `job` after the next frame, when the page is idle. The result cancels it. */
+export type Later = (job: () => void) => () => void;
+
+/** After the next animation frame (the first draw), in an idle callback (a timer where the
+ *  browser has none). */
+export const afterFirstFrame: Later = (job) => {
+  let idle: (() => void) | null = null;
+  const frame = requestAnimationFrame(() => {
+    if (typeof requestIdleCallback === "function") {
+      const handle = requestIdleCallback(job, { timeout: 1000 });
+      idle = () => cancelIdleCallback(handle);
+    } else {
+      const handle = setTimeout(job, 0);
+      idle = () => clearTimeout(handle);
+    }
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    idle?.();
+  };
+};
+
 export class CraftView {
   /** The objects, in body axes. The page adds the group to the root of the stage. */
   readonly group = new Group();
@@ -38,13 +62,21 @@ export class CraftView {
   >();
   private readonly colours: readonly string[];
   private readonly ghost: string;
+  private readonly later: Later;
+  /** The cancel of each search tree of a reference that waits for its build. */
+  private readonly treesLater = new Map<string, () => void>();
+  /** The time of the build of the search tree of each reference, ms (a measure). */
+  readonly treeMs = new Map<string, number>();
 
   /** `colours`: the colours of the parts (part k of the scene gets colour k mod their count);
-   *  `ghost`: the colour of the references. */
+   *  `ghost`: the colour of the references; `later`: when a large reference gets its search
+   *  tree. */
   constructor(
     colours: readonly string[] = PART_COLOURS,
     ghost: string = GHOST_COLOUR,
+    later: Later = afterFirstFrame,
   ) {
+    this.later = later;
     this.group.name = "craft";
     this.colours = colours.length > 0 ? colours : PART_COLOURS;
     this.ghost = ghost;
@@ -95,6 +127,8 @@ export class CraftView {
       if (references.get(name)?.message === this.referenceMessages.get(name)) {
         continue;
       }
+      this.treesLater.get(name)?.();
+      this.treesLater.delete(name);
       disposeReference(meshes);
       this.referenceMeshes.delete(name);
       this.referenceMessages.delete(name);
@@ -105,6 +139,7 @@ export class CraftView {
       if (data.arrays === null || "error" in data.message) continue;
       const meshes = referenceObjects(data.message, data.arrays, this.ghost);
       for (const mesh of meshes.values()) this.group.add(mesh);
+      this.tree(name, meshes);
       this.referenceMeshes.set(name, meshes);
       this.referenceMessages.set(name, data.message);
       changed = true;
@@ -112,8 +147,23 @@ export class CraftView {
     return changed;
   }
 
+  /** The search tree of the one geometry of a reference: now for a small one, after the next
+   *  frame for a large one (a pick before it tests each triangle: the plain raycast). */
+  private tree(name: string, meshes: ReferenceMeshes): void {
+    const geometry = meshes.values().next().value?.geometry;
+    if (geometry === undefined) return;
+    const build = () => {
+      this.treesLater.delete(name);
+      this.treeMs.set(name, buildTree(geometry));
+    };
+    if ((geometry.getIndex()?.count ?? 0) / 3 <= TREE_LATER_TRIANGLES) build();
+    else this.treesLater.set(name, this.later(build));
+  }
+
   /** Free each object; the group stays, empty. */
   dispose(): void {
+    for (const cancel of this.treesLater.values()) cancel();
+    this.treesLater.clear();
     for (const objects of this.partObjects.values()) disposePart(objects);
     for (const meshes of this.referenceMeshes.values())
       disposeReference(meshes);

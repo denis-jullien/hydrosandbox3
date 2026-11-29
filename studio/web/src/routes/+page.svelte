@@ -9,9 +9,11 @@
   import { Link } from "#lib/link/client.ts";
   import { bandOf, Session } from "#lib/link/session.svelte.ts";
   import Band from "#lib/panels/Band.svelte";
+  import PickLabels from "#lib/panels/PickLabels.svelte";
   import { freeNow } from "#lib/panels/covers.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
   import { Layers } from "#lib/state/layers.svelte.ts";
+  import { Pointed } from "#lib/state/pointed.svelte.ts";
   import { Selection } from "#lib/state/selection.svelte.ts";
   import {
     START_VIEW,
@@ -20,6 +22,7 @@
     type ViewState,
   } from "#lib/view/camera.ts";
   import { Drawing } from "#lib/view/drawing.ts";
+  import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { startStage } from "#lib/view/start.ts";
 
@@ -35,6 +38,10 @@
     readonly layers: Layers;
     /** The place in CSS pixels of a point in body axes, as the camera draws it. */
     toScreen(body: [number, number, number]): { x: number; y: number };
+    /** The place in CSS pixels of the centre of the box of a shown part, or null. */
+    project(thing: string): { x: number; y: number } | null;
+    /** The time of the build of the search tree of each reference, ms (a measure). */
+    readonly treeMs: Record<string, number>;
     /** A test hook: fit all in `free` as if panels covered the rest of the window. */
     fitIn(free: Rect): void;
   };
@@ -42,6 +49,7 @@
   const session = new Session();
   const selection = new Selection();
   const layers = new Layers();
+  const pointed = new Pointed();
   let canvas: HTMLCanvasElement;
   let drawing = $state.raw<Drawing | null>(null);
   /** The view state of the stage, for the bar. */
@@ -62,6 +70,7 @@
   // The view. A component that is destroyed during the start sets nothing and keeps nothing.
   $effect(() => {
     let made: Drawing | null = null;
+    let pointer: ViewPointer | null = null;
     let stopped = false;
     startStage(canvas, () => stopped)
       .then((started) => {
@@ -72,6 +81,12 @@
         }
         const s = started.stage;
         const d = new Drawing(s, canvas, free, (v) => (view = v));
+        const pick = (x: number, y: number) => d.pick(x, y, session, layers);
+        pointer = new ViewPointer(canvas, {
+          click: (x, y) => pointed.click(pick(x, y), selection),
+          hover: (x, y) => pointed.hovered(pick(x, y), x, y),
+          leave: () => pointed.hovered(null, 0, 0),
+        });
         made = d;
         drawing = d;
         view = s.view;
@@ -95,6 +110,10 @@
           },
           layers,
           toScreen: (body) => s.toScreen(new Vector3(...body)),
+          project: (thing) => d.screenOf(thing),
+          get treeMs() {
+            return Object.fromEntries(d.craft.treeMs);
+          },
           fitIn(area: Rect) {
             d.person();
             d.fitAll(s.view, area);
@@ -107,6 +126,7 @@
       });
     return () => {
       stopped = true;
+      pointer?.dispose();
       made?.dispose();
       drawing = null;
       delete (window as { __studio?: Studio }).__studio;
@@ -140,6 +160,15 @@
   $effect(() => {
     const left = panelsShown ? freeLeft : 0;
     document.documentElement.style.setProperty("--free-left", `${left}px`);
+  });
+
+  /** The place on the screen of the point of the box of a pick on a reference; it follows
+   *  the view. */
+  const boxAt = $derived.by(() => {
+    const box = pointed.box;
+    if (box === null || drawing === null) return null;
+    void view; // a new view moves the box
+    return drawing.stage.toScreen(new Vector3(...box.point));
   });
 
   /** The free area of the window now: the window when the panels are hidden. */
@@ -181,6 +210,12 @@
     bind:freeLeft
   />
 </div>
+<PickLabels
+  hover={pointed.hover}
+  box={pointed.box}
+  {boxAt}
+  onclose={() => pointed.closeBox()}
+/>
 <Band
   lines={bandOf(session)}
   backend={session.backend}
