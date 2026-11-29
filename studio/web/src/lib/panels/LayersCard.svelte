@@ -104,11 +104,20 @@
 </div>
 
 <style>
-  /* the card opens below its button: it is not higher than the view, and it scrolls */
+  /* The card opens below the bar of the view and ends above the foot line; it scrolls. Its
+     largest height is the window less the header, the ribbon, the bar of the view and the
+     foot line, and less six gaps: one above the bar, one above the foot line, three for the
+     popover around the card (its offset of 4 px and its padding of 10 px two times) and one
+     of margin. The card is at the end of the document, not in the shell: it reads the tokens
+     of the root. Its width is the width of the tree card and 40 px for the second level of
+     the switches of a reference. */
   .layers-card {
     box-sizing: border-box;
-    width: 300px;
-    max-height: min(520px, calc(100vh - 220px));
+    width: calc(var(--tree-width) + 40px);
+    max-height: calc(
+      100vh - var(--header-height) - var(--ribbon-height) -
+        var(--view-bar-height) - var(--foot-height) - 6 * var(--gap)
+    );
     overflow: auto;
     padding: 2px 4px;
     color: var(--panel-text);

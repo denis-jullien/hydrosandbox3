@@ -24,9 +24,19 @@
     references: ReadonlyMap<string, ReferenceData>;
     /** The one selected part, or null: the layers card has its own layers. */
     part: string | null;
+    /** True while the layers card is open. The page closes it when F9 hides the cards. */
+    layersOpen?: boolean;
   };
-  let { ortho, onfit, onpreset, oncamera, layers, references, part }: Props =
-    $props();
+  let {
+    ortho,
+    onfit,
+    onpreset,
+    oncamera,
+    layers,
+    references,
+    part,
+    layersOpen = $bindable(false),
+  }: Props = $props();
 
   const VIEWS: { name: PresetName; label: string; ariaLabel: string }[] = [
     { name: "top", label: "Top", ariaLabel: "Top: look down on the craft" },
@@ -72,7 +82,7 @@
         onchange={(value) => oncamera(value === "orthographic")}
       />
       <span class="tools-rule" aria-hidden="true"></span>
-      <Popover>
+      <Popover bind:open={layersOpen}>
         {#snippet trigger()}
           <Icon name="layers" />
           Layers

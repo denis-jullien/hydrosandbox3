@@ -65,8 +65,6 @@
   let view = $state.raw<ViewState>(START_VIEW);
   /** False after F9: the view with the header alone. */
   let cardsShown = $state(true);
-  /** The height of the job status card at the foot left, CSS pixels. */
-  let jobsHeight = $state(0);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -182,13 +180,15 @@
     untrack(() => drawing?.person());
   });
 
-  // The job status card changes its height (it opens, its list grows): the first view fits
-  // again while it is open (first_view.ts).
-  let lastJobs = 0;
+  // The text card opens, closes or is made small, or F9 hides or shows the cards: the free
+  // area changes with no act on the camera or the selection. The first view fits again while
+  // it is open (first_view.ts); it does not end. (This effect runs after the cards are in
+  // the page or out of it: the fit reads their rectangles.)
+  let lastCovers = "";
   $effect(() => {
-    const height = jobsHeight;
-    if (height === lastJobs) return;
-    lastJobs = height;
+    const covers = `${focus.open} ${focus.small} ${cardsShown}`;
+    if (covers === lastCovers) return;
+    lastCovers = covers;
     untrack(() => drawing?.covers());
   });
 
@@ -272,7 +272,6 @@
   oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
   onfitthings={() => byPerson((d) => d.fitThings(selection.things, session))}
   ontext={toggleText}
-  bind:jobsHeight
 />
 <PickLabels
   hover={pointed.hover}

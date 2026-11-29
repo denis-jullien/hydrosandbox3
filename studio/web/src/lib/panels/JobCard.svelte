@@ -1,7 +1,7 @@
 <script lang="ts">
   // The job status card at the foot of the left side (design 6 of the page redesign). Small
   // (it is small at the start), it shows its title and one line: how many jobs it has and how
-  // many of them run. Open, it lists each job of the session with its name, its state as a
+  // many of them are running. Open, it lists each job of the session with its name, its state as a
   // mark and a word, and a button that stops it while it waits or runs. A job that is done or
   // stopped leaves the list 5 s after its end; a failed job stays until its button Clear
   // (jobs.ts), and the line of the small card counts it.
@@ -21,16 +21,8 @@
     jobs: JobMessage[];
     onstop: (job: number) => void;
     small?: boolean;
-    /** The height of the card, CSS pixels: the page fits the first view again when it
-     *  changes. */
-    height?: number;
   };
-  let {
-    jobs,
-    onstop,
-    small = $bindable(true),
-    height = $bindable(0),
-  }: Props = $props();
+  let { jobs, onstop, small = $bindable(true) }: Props = $props();
 
   /** The mark of each state; the word of the state is beside it. */
   const MARK: Record<JobState, MarkName> = {
@@ -64,13 +56,14 @@
   });
 
   const shown = $derived(ends.shown(jobs, now));
-  /** The line of the small card: `2 jobs, 1 runs`, with the failed jobs when there are some. */
+  /** The line of the card: `2 jobs, 1 running`, with the failed jobs when there are some. */
   const line = $derived.by(() => {
     if (shown.length === 0) return "no job";
-    const runs = shown.filter((job) => job.state === "running").length;
+    const running = shown.filter((job) => job.state === "running").length;
     const failed = shown.filter((job) => job.state === "failed").length;
     const count = `${shown.length} job${shown.length === 1 ? "" : "s"}`;
-    return `${count}, ${runs} runs${failed > 0 ? `, ${failed} failed` : ""}`;
+    const end = failed > 0 ? `, ${failed} failed` : "";
+    return `${count}, ${running} running${end}`;
   });
 
   function clear(job: JobMessage) {
@@ -79,8 +72,8 @@
   }
 </script>
 
-<div class="job-card" data-panel="jobs" bind:offsetHeight={height}>
-  <Card title="Job status" kind={line} bind:small>
+<div class="job-card" data-panel="jobs">
+  <Card title="Job status" {line} bind:small>
     {#if shown.length === 0}
       <p class="job-none">No job waits or runs.</p>
     {:else}

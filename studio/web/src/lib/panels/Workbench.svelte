@@ -5,19 +5,20 @@
   // the left with the job status card below it; the panel card beside the tree, only when
   // something is selected; the bar of the view at the top centre of the strip right of them;
   // the text card at the right, below the row of that bar and above the axes marker, only
-  // while it is open. Between them is the view. Each area is a file of its own; this file
-  // holds the one tree of the page (its open rows, the row of the selection) and no content
-  // of an area.
+  // while it is open. Between them is the view. Each area is a file of its own. This file
+  // holds the one tree of the page (its open rows, the row of the selection, the crumb) and
+  // the widths of the cards. The words of the selection, of the header and of the link are
+  // rules of shell.ts. One part of an area is still here: the three tools of the ribbon for a
+  // selected thing, with their rules (a later task moves them to a file of their own).
   import { untrack } from "svelte";
   import Tool from "#lib/blocks/Tool.svelte";
   import { keyOf } from "#lib/keys.ts";
   import type { TreeNode } from "#lib/link/protocol.ts";
-  import { bandOf, type Session } from "#lib/link/session.svelte.ts";
+  import type { Session } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
-  import { placeOf } from "#lib/text/places.ts";
   import { MARKER_HEIGHT } from "#lib/view/axes.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import FootLine from "./FootLine.svelte";
@@ -25,6 +26,7 @@
   import JobCard from "./JobCard.svelte";
   import PanelCard from "./PanelCard.svelte";
   import Ribbon from "./Ribbon.svelte";
+  import { headerLines, linkWords, placeWords, subjectOf } from "./shell.ts";
   import TextCard from "./TextCard.svelte";
   import { displayName } from "./thing.ts";
   import TreeCard from "./TreeCard.svelte";
@@ -55,8 +57,6 @@
     onfitthings: () => void;
     /** Open the text card at the line of the selected thing, or close it. */
     ontext: () => void;
-    /** The height of the job status card, CSS pixels. */
-    jobsHeight?: number;
   };
   let {
     session,
@@ -70,7 +70,6 @@
     oncamera,
     onfitthings,
     ontext,
-    jobsHeight = $bindable(0),
   }: Props = $props();
 
   const GAP = 8;
@@ -85,6 +84,8 @@
   let panelWidth = $state(340);
   let textWidth = $state(420);
   let innerWidth = $state(1600);
+  /** True while the layers card is open (the popover of the bar of the view). */
+  let layersOpen = $state(false);
   let open = $state.raw<ReadonlySet<string>>(new Set());
   /** The row of the last click: a thing can have more than one row (a foil and its flaps). */
   let clicked = $state<string | null>(null);
@@ -104,10 +105,6 @@
     const id = nodeOfSelection(tree, selection, clicked);
     return id === null ? null : findNode(tree, id);
   });
-  /** The first selected thing that the craft has. */
-  const name = $derived(
-    selection.things.find((key) => craft?.things[key] !== undefined) ?? null,
-  );
   /** The one selected part with a loft, or null. */
   const part = $derived(
     selection.things.length === 1 &&
@@ -115,22 +112,11 @@
       ? selection.things[0]
       : null,
   );
-  /** What is selected, in words: a thing (its name and its kind), else the row of a group or
-   *  of a gate (its label and the kind of the row). Null when nothing is selected. */
-  const subject = $derived.by(() => {
-    if (craft === null || selection.empty) return null;
-    if (name !== null)
-      return { title: displayName(name), kind: craft.things[name].kind };
-    return {
-      title: row?.label ?? selection.gate ?? selection.group ?? "",
-      kind: row?.icon ?? null,
-    };
-  });
-  const place = $derived.by(() => {
-    if (craft === null || name === null) return null;
-    const at = placeOf(name, craft.things, craft.places);
-    return at === null ? null : `${at.file}:${at.line}`;
-  });
+  /** What is selected, in words (shell.ts); null when nothing is selected. */
+  const subject = $derived(subjectOf(craft, selection, row));
+  /** The key of the selected thing, or null (nothing, a group, a gate). */
+  const name = $derived(subject?.thing ?? null);
+  const place = $derived(placeWords(craft, selection.things));
   /** The path of the selection. A step that selects nothing (a section, a piece) has the
    *  id "": the header draws it as words, not as a link. */
   const crumb = $derived(
@@ -146,19 +132,8 @@
 
   // The lines of the header: the states of the link and of the craft, and a 3-D view that
   // did not start (the header stays after F9: the reason is always there).
-  const lines = $derived([
-    ...bandOf(session),
-    ...(session.backend.startsWith("Back end:")
-      ? []
-      : [{ sign: "✗", text: session.backend }]),
-  ]);
-  const link = $derived(
-    session.lost
-      ? "no link"
-      : session.link === "open"
-        ? "link good"
-        : "connecting",
-  );
+  const lines = $derived(headerLines(session));
+  const link = $derived(linkWords(session));
 
   // The tools of the selected thing (design 9): a part or a reference can be isolated; Fit
   // shows when the thing has something drawn to fit to.
@@ -236,6 +211,12 @@
     if (id !== null) untrack(() => openAbove(id));
   });
 
+  // F9 hides the cards: an open layers card closes. It is a popover at the end of the
+  // document, outside the box that F9 hides, and it stays closed when the cards come back.
+  $effect(() => {
+    if (!cardsShown) layersOpen = false;
+  });
+
   /** The groups in error: a click on their label shows the fault and does not close them. */
   const keepOpen = $derived(new Set(groupsInError(tree ?? [])));
 
@@ -284,6 +265,7 @@
 <div
   class="shell"
   style:--free-left={`${freeLeft}px`}
+  style:--tree-width={`${treeWidth}px`}
   style:--panel-left={`${2 * GAP + treeWidth}px`}
   style:--view-bar-height={`${barHeight}px`}
   style:--marker-height={`${MARKER_HEIGHT}px`}
@@ -348,11 +330,7 @@
         onrow={pickRow}
         bind:width={treeWidth}
       />
-      <JobCard
-        jobs={session.jobs}
-        onstop={(job) => session.stop(job)}
-        bind:height={jobsHeight}
-      />
+      <JobCard jobs={session.jobs} onstop={(job) => session.stop(job)} />
     </div>
 
     {#if craft !== null && subject !== null}
@@ -380,6 +358,7 @@
         {layers}
         references={session.references}
         {part}
+        bind:layersOpen
       />
     </div>
 

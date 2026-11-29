@@ -3,7 +3,8 @@
   // left, the kind of the selected thing (the name of the craft when nothing is selected);
   // then the tools of that kind, which the page gives as a snippet of `Tool` blocks; at its
   // right, the switch of the text card. The word at the left has the width of the tree
-  // column: the tools start above the panel card and do not move when the word changes.
+  // column (`--tree-width`: the shell sets it to the width of the tree card now): the tools
+  // start above the panel card and do not move when the word changes.
   import type { Snippet } from "svelte";
   import Tool from "#lib/blocks/Tool.svelte";
   import { keyOf } from "#lib/keys.ts";

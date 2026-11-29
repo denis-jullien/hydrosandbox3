@@ -126,6 +126,7 @@
   }
   p {
     margin: 4px 0;
+    overflow-wrap: anywhere; /* a long name wraps; it does not go out of the card */
   }
   .thing-sign {
     color: var(--accent);

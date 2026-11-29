@@ -168,7 +168,7 @@ export class Drawing {
     this.first = firstView(this.first, { type: "person" }).state;
   }
 
-  /** The rectangles that the cards cover changed (the job status card): a fit while the first view
+  /** The rectangles that the cards cover changed (the text card, the key F9): a fit while the first view
    *  is open (first_view.ts). */
   covers(): void {
     const step = firstView(this.first, { type: "covers" });

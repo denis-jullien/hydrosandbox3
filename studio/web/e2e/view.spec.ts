@@ -136,6 +136,63 @@ test("the first view fits the parts, then again with the reference that comes af
   expect(await framesOf(page)).toBe(before); // settled: no frame while idle
 });
 
+test("the text card that opens in the first view gives a new fit and does not end it", async ({
+  page,
+}) => {
+  const { open, send, reference, end, record } = await replay(page);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, reference); // the parts are drawn; the reference did not come: the first view is open
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForTimeout(300);
+  const before = await viewOf(page);
+  /** The corners of the box of the parts on the screen, and the free area. */
+  const placed = () =>
+    page.evaluate(
+      (corners) => ({
+        free: (window as any).__studio.free,
+        screen: corners.map((c: number[]) =>
+          (window as any).__studio.toScreen(c),
+        ),
+      }),
+      partCorners(record),
+    );
+  const inside = ({ free, screen }: Awaited<ReturnType<typeof placed>>) =>
+    screen.every(
+      ({ x, y }: { x: number; y: number }) =>
+        x >= free.x - 0.5 &&
+        x <= free.x + free.w + 0.5 &&
+        y >= free.y - 0.5 &&
+        y <= free.y + free.h + 0.5,
+    );
+  expect(inside(await placed())).toBe(true);
+  // F8 opens the text card over the right side of the craft: the first view fits again
+  await page.keyboard.press("F8");
+  const text = page.locator('[data-panel="text"] [data-card]');
+  await expect(text).toBeVisible();
+  await expect.poll(async () => inside(await placed())).toBe(true);
+  const fitted = await viewOf(page);
+  expect(fitted.position).not.toEqual(before.position);
+  directionOf(fitted).forEach((v, k) =>
+    expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
+  );
+  const card = (await text.boundingBox())!;
+  const { free } = await placed();
+  expect(free.x + free.w).toBeLessThanOrEqual(card.x + 0.5); // left of the text card
+  // the first view did not end: the reference that comes now gives its fit
+  send(reference, end);
+  await expect
+    .poll(async () => (await viewOf(page)).target[0])
+    .toBeGreaterThan(fitted.target[0] + 0.4);
+  // the card closes after the end of the first view: the camera stays
+  await page.waitForTimeout(300);
+  const settled = await viewOf(page);
+  await page.keyboard.press("F8");
+  await expect(text).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await viewOf(page)).toEqual(settled);
+});
+
 test("a button of the person ends the first view: the reference that comes later does not move the camera", async ({
   page,
 }) => {

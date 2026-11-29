@@ -4,6 +4,11 @@
   // the link, the back end of the 3-D view and the count of the errors of the text. The line
   // shows the name of the back end only (`WebGL2`); its hover text is the whole line of the
   // page, with the reason. A line that says why there is no view shows whole.
+  //
+  // When the line has no room: a long name takes the ellipsis (its kind and its place stay),
+  // and the hover text of the left side is the whole of it. At the right only the words of
+  // the back end are cut (a long reason of a view that did not start): the state of the link
+  // and the count of errors stay in the window. The right side takes at most 60 % of the line.
   type Props = {
     /** The name of the selected thing, group or gate; null when nothing is selected. */
     name: string | null;
@@ -20,10 +25,16 @@
   let { name, kind, place, link, backend, errors }: Props = $props();
 
   const engine = $derived(/^Back end: (\S+)/.exec(backend)?.[1] ?? backend);
+  /** The whole of the left side, for its hover text. */
+  const subject = $derived(
+    name === null
+      ? null
+      : [name, kind, place].filter((word) => word !== null).join(" "),
+  );
 </script>
 
 <footer class="foot-line" data-area="foot" data-covers>
-  <div class="foot-subject">
+  <div class="foot-subject" data-subject title={subject ?? undefined}>
     {#if name === null}
       <span class="foot-quiet">nothing selected</span>
     {:else}
@@ -36,7 +47,9 @@
   </div>
   <div class="foot-state">
     <span class="foot-item" data-link>{link}</span>
-    <span class="foot-item" data-backend title={backend}>{engine}</span>
+    <span class="foot-item foot-backend" data-backend title={backend}>
+      {engine}
+    </span>
     <span class="foot-item" class:foot-fault={errors > 0} data-errors>
       {#if errors > 0}<span aria-hidden="true">✗</span>{/if}
       {errors} text error{errors === 1 ? "" : "s"}
@@ -48,7 +61,6 @@
   .foot-line {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 24px;
     box-sizing: border-box;
     height: var(--foot-height);
@@ -67,28 +79,41 @@
     align-items: center;
     min-width: 0;
   }
+  /* the left side takes the room that the right side leaves */
   .foot-subject {
-    flex: 0 1 auto;
-    overflow: hidden;
+    flex: 1 1 0;
   }
   .foot-state {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 60%;
   }
   .foot-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--panel-text);
     font-weight: 600;
   }
-  /* a thin rule between two items of a side */
+  /* a thin rule between two items of a side; an item is not cut */
   .foot-item {
+    flex: none;
     margin-left: 10px;
     padding-left: 10px;
     border-left: 1px solid var(--panel-border);
-    line-height: 14px;
+    line-height: 16px;
   }
   .foot-state .foot-item:first-child {
     margin-left: 0;
     padding-left: 0;
     border-left: none;
+  }
+  /* but for the words of the back end: a long reason takes the ellipsis */
+  .foot-item.foot-backend {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .foot-place {
     font-family: var(--font-numbers);

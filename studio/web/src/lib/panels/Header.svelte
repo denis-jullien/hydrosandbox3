@@ -1,7 +1,9 @@
 <script lang="ts">
   // The header of the page (design 6 of the page redesign): one line, a solid bar at the top.
   // The name of the craft; the crumb, which is the path of the selection in the tree (each
-  // step that can be selected is a link); the lines of a state that a person must see (no
+  // step that can be selected is a link; each step has a hover text with its whole label; in
+  // a header with no room the steps before the last take the ellipsis first, so that the
+  // selected step stays readable); the lines of a state that a person must see (no
   // link, an old picture, a craft that does not build), in the fault colour with a sign; the
   // state chip and Quick find, which later tasks give as snippets. The header stays when F9
   // hides the cards.
@@ -20,6 +22,10 @@
     find?: Snippet;
   };
   let { title, crumb, oncrumb, lines, chip, find }: Props = $props();
+
+  /** A step with a label of at most this count of characters is never cut (`Craft`,
+   *  `Parts`): to cut it gives no room worth its loss. */
+  const SHORT = 8;
 </script>
 
 <header class="header-bar" data-area="header" data-covers>
@@ -28,7 +34,7 @@
     <nav class="crumb" aria-label="Path of the selection">
       <ol>
         {#each crumb as step, k (k)}
-          <li data-crumb>
+          <li data-crumb class:crumb-short={step.label.length <= SHORT}>
             {#if k === crumb.length - 1}
               <span
                 class="crumb-here"
@@ -38,7 +44,7 @@
                 {step.label}
               </span>
             {:else if step.id === ""}
-              <span class="crumb-step">{step.label}</span>
+              <span class="crumb-step" title={step.label}>{step.label}</span>
             {:else}
               <button
                 type="button"
@@ -86,8 +92,7 @@
     pointer-events: auto;
   }
   .craft-name {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: none;
     max-width: 30%;
     margin: 0;
     overflow: hidden;
@@ -97,9 +102,8 @@
     font-weight: 600;
   }
   .crumb {
-    flex: 0 2 auto;
+    flex: 0 1 auto;
     min-width: 0;
-    overflow: hidden;
   }
   ol {
     display: flex;
@@ -108,19 +112,39 @@
     padding: 0;
     list-style: none;
   }
+  /* A step before the last gives its width first when the header has no room, down to a few
+     letters and an ellipsis. Its shrink factor is a million times that of the last step: the
+     part that the last step gives is then less than a layout unit (with a factor of 1000 it
+     was 0.7 px, and that cut two letters of the selected name). A short step is not cut. */
   li {
     display: flex;
     align-items: center;
-    flex: none;
+    flex: 0 1000000 auto;
+    min-width: 0;
     color: var(--panel-muted);
   }
-  /* the last step is the selected row: it is cut first when the header has no room */
+  /* the last step is the selected row: it is cut only when the steps before it are */
   li:last-child {
     flex: 0 1 auto;
+  }
+  li.crumb-short {
+    flex: none;
+  }
+  .crumb-step,
+  .crumb-link,
+  .crumb-here {
+    flex: 0 1 auto;
+    min-width: 4em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .crumb-short > * {
     min-width: 0;
   }
   li + li::before {
     content: "›";
+    flex: none;
     margin: 0 6px;
     color: var(--panel-muted);
   }
@@ -140,9 +164,6 @@
     outline-offset: -2px;
   }
   .crumb-here {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
     color: var(--panel-text);
     font-weight: 600;
   }

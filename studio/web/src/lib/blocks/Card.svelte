@@ -21,8 +21,12 @@
     width?: number | null;
     /** The close button calls it. Null: no close button. */
     onclose?: (() => void) | null;
-    /** A small word at the right of the title (the kind of the thing). */
+    /** A small word at the right of the title (the kind of the thing). It is not cut: a
+     *  long title takes the ellipsis. */
     kind?: string | null;
+    /** A line of words at the right of the title (the state of what the card holds). The
+     *  title is not cut: a long line takes the ellipsis, and its hover text is the line. */
+    line?: string | null;
     minWidth?: number;
     maxWidth?: number;
     /** The side of the drag edge. */
@@ -38,6 +42,7 @@
     width = $bindable<number | null>(null),
     onclose = null,
     kind = null,
+    line = null,
     minWidth = 200,
     maxWidth = 640,
     edge = "right",
@@ -79,6 +84,7 @@
 <section
   class="card"
   class:small
+  class:lined={line !== null}
   class:fills={fill}
   data-card
   style:width={width === null ? undefined : `${width}px`}
@@ -98,6 +104,9 @@
       </button>
     </h2>
     {#if kind !== null}<span class="kind">{kind}</span>{/if}
+    {#if line !== null}
+      <span class="card-line" data-card-line title={line}>{line}</span>
+    {/if}
     {#if onclose !== null}
       <button
         type="button"
@@ -215,6 +224,20 @@
   }
   .kind {
     flex: none;
+    color: var(--panel-muted);
+  }
+  /* a card with a line: the title keeps its width, the line takes the room that is left */
+  .lined h2 {
+    flex: none;
+  }
+  .card-line {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-right: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: end;
     color: var(--panel-muted);
   }
   .close {

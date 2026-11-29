@@ -12,8 +12,8 @@
 //     part);
 //   - a scene of a later generation (that scene gives no fit).
 // While the phase is open and a part is drawn, a change of the rectangles that the cards
-// cover (`covers`: the job status card opens, or its list grows) also gives a fit, so that the
-// card does not lie on the craft.
+// cover (`covers`: the text card opens, closes or is made small, F9 hides or shows the cards)
+// also gives a fit, so that a card does not lie on the craft.
 // After the end, only the person moves the camera. An act of the person before the first scene
 // (nothing is drawn yet) does not end the phase: the first scene still gets its first view.
 //
