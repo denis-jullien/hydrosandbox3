@@ -2,7 +2,7 @@
 
 Each message has `type` and `t_s` (the seconds since the start of the session). The page sends
 `{type: "open", protocol: 1}` first. A different version, or a first message that is not
-`open`, gets `{type: "refused", message}` and a close.
+`open` (a binary frame too), gets `{type: "refused", message}` and a close.
 """
 
 from __future__ import annotations
@@ -14,9 +14,11 @@ PROTOCOL = 1
 """The version of the protocol."""
 
 
-def refusal(text: str) -> str | None:
-    """The reason to refuse the first message `text` of the page, or None when it opens a
-    session of this version."""
+def refusal(text: str | None) -> str | None:
+    """The reason to refuse the first message `text` of the page (None: a binary frame), or
+    None when it opens a session of this version."""
+    if text is None:
+        return "the first message is a binary frame, not JSON text"
     try:
         document: Any = json.loads(text)
     except json.JSONDecodeError:

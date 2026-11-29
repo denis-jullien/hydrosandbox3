@@ -6,12 +6,16 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL
 from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+import hydrosandbox as hs
 
 ROOT = Path(__file__).resolve().parents[3]
 CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
@@ -76,3 +80,75 @@ def test_the_module_prints_its_address_and_binds_the_loop_address_only():
     finally:
         child.terminate()
         child.wait(timeout=10.0)
+
+
+def _origin_closes(client, origin, url="ws://127.0.0.1:8123/ws"):
+    """The close code when a websocket with `origin` opens, or None when it gets `session`."""
+    headers = {} if origin is None else {"origin": origin}
+    try:
+        with client.websocket_connect(url, headers=headers) as ws:
+            ws.send_json({"type": "open", "protocol": PROTOCOL})
+            assert ws.receive_json()["type"] == "session"
+    except WebSocketDisconnect as closed:
+        return closed.code
+    return None
+
+
+def test_a_websocket_from_another_origin_is_closed_before_any_message(monkeypatch):
+    monkeypatch.setenv("HYDROSANDBOX_STUDIO_ORIGINS", "http://127.0.0.1:5173, http://localhost:5174/")
+    client = TestClient(app(CAT))
+    assert _origin_closes(client, "http://127.0.0.1:8123") is None
+    assert _origin_closes(client, "http://localhost:8123", "ws://localhost:8123/ws") is None
+    assert _origin_closes(client, None) is None
+    assert _origin_closes(client, "http://evil.example") == 1008
+    assert _origin_closes(client, "http://127.0.0.1:9999") == 1008
+    assert _origin_closes(client, "http://evil.example", "ws://evil.example/ws") == 1008
+    assert _origin_closes(client, "null") == 1008
+    assert _origin_closes(client, "http://127.0.0.1:5173") is None
+    assert _origin_closes(client, "http://localhost:5174") is None
+
+
+def test_no_more_origins_by_default(monkeypatch):
+    monkeypatch.delenv("HYDROSANDBOX_STUDIO_ORIGINS", raising=False)
+    assert _origin_closes(TestClient(app(CAT)), "http://127.0.0.1:5173") == 1008
+
+
+def test_a_binary_first_frame_is_refused():
+    with TestClient(app(CAT)).websocket_connect("/ws") as ws:
+        ws.send_bytes(b'{"type": "open", "protocol": 1}')
+        refused = ws.receive_json()
+    assert refused["type"] == "refused" and "binary" in refused["message"]
+
+
+def test_a_top_file_removed_while_the_server_runs_is_refused_with_its_name(tmp_path):
+    top = tmp_path / "cat.yaml"
+    top.write_text(CAT.read_text())
+    client = TestClient(app(top))
+    top.unlink()
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "open", "protocol": PROTOCOL})
+        refused = ws.receive_json()
+    assert refused["type"] == "refused" and str(top) in refused["message"]
+
+
+def _refusal_of_the_files(monkeypatch, files):
+    """The `refused` message when the read of the craft lists `files`."""
+    monkeypatch.setattr(hs.craft, "read", lambda top: SimpleNamespace(files=tuple(files)))
+    with TestClient(app(CAT)).websocket_connect("/ws") as ws:
+        ws.send_json({"type": "open", "protocol": PROTOCOL})
+        return ws.receive_json()
+
+
+def test_a_file_that_goes_away_before_its_read_is_refused_with_its_name(tmp_path, monkeypatch):
+    gone = tmp_path / "gone.yaml"
+    refused = _refusal_of_the_files(monkeypatch, [CAT, gone])
+    assert refused["type"] == "refused"
+    assert refused["message"] == f"the file {gone} cannot be read (No such file or directory)"
+
+
+def test_a_file_that_is_not_utf8_is_refused_with_its_name(tmp_path, monkeypatch):
+    bad = tmp_path / "bad.csv"
+    bad.write_bytes(b"x\xff\xfe\n")
+    refused = _refusal_of_the_files(monkeypatch, [CAT, bad])
+    assert refused["type"] == "refused"
+    assert refused["message"] == f"the file {bad} is not UTF-8 text"
