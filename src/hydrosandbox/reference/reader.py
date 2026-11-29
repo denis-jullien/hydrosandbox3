@@ -32,7 +32,10 @@ the reference; `hydrosandbox.craft.reference` places it in the craft file.
   store has a folder). The key is made from `VERSION`, the SHA-256 of the file, the unit, the
   axes map, the deflection of the spec, the budget, and the rules of the kernel
   (`DEFLECTION_OF_SIZE`, `ANGULAR_DEFLECTION_RAD`): a changed file is read again; the path and
-  the name of the entry are not in the key.
+  the name of the entry are not in the key. For a Rhino file the key also has the sorted names
+  of the groups that a `match` list of the spec names (they select the faces that are made from
+  the exact surface); the names of the parts in `match` are not in it. `match` does not change
+  the triangles of a STEP or an STL file: it is not in their key.
 """
 
 from __future__ import annotations
@@ -58,11 +61,12 @@ __all__ = ["BUDGET", "KIND", "VERSION", "Group", "Reference", "key", "read"]
 KIND = "reference"
 """The kind of a kept reference in a `Store`."""
 
-VERSION = 3
+VERSION = 4
 """The version of the code of the reader; it is part of the key. Raise it when a change of the
 code changes the result of a read: the results kept on the disk then are not used again.
 2: names from the transfer map of the kernel, the face counts of the groups. 3: a Rhino file is
-read (it was refused)."""
+read (it was refused). 4: the groups of `match` are in the key of a Rhino file;
+`Group.faces_evaluated`."""
 
 BUDGET = 6_000_000
 """The default largest count of triangles of one reference (design 7.3)."""
@@ -82,7 +86,9 @@ class Group:
     `visible` its first visibility. Its triangles are `first` to `first + count - 1`. `faces` is
     the count of faces of a CAD shape and `faces_with_no_triangles` those that the mesher did
     not make into triangles, or, in a Rhino file, the trimmed faces with no stored mesh (both 0
-    for a mesh file or a mesh object)."""
+    for a mesh file or a mesh object). `faces_evaluated`: in a Rhino file, the faces made from
+    their exact surface (the other faces with triangles use the meshes that Rhino stored); 0
+    for the other formats."""
 
     name: str
     layer: tuple[str, ...]
@@ -92,6 +98,7 @@ class Group:
     count: int
     faces: int = 0
     faces_with_no_triangles: int = 0
+    faces_evaluated: int = 0
 
 
 @dataclass(frozen=True, eq=False)
@@ -134,11 +141,15 @@ def key(spec: ReferenceSpec, budget: int) -> str:
     """The key of the kept result of a read (module docstring). It reads the bytes of the
     file."""
     axes = spec.axes
-    return key_of(KIND, VERSION, file_hash(Path(spec.file)), spec.unit,
-                  {"forward": axes.forward, "starboard": axes.starboard, "down": axes.down,
-                   "origin": list(axes.origin)}, spec.deflection_m, budget,
-                  {"deflection_of_size": kernel.DEFLECTION_OF_SIZE,
-                   "angular_deflection_rad": kernel.ANGULAR_DEFLECTION_RAD})
+    parts: list[Any] = [file_hash(Path(spec.file)), spec.unit,
+                        {"forward": axes.forward, "starboard": axes.starboard,
+                         "down": axes.down, "origin": list(axes.origin)}, spec.deflection_m,
+                        budget, {"deflection_of_size": kernel.DEFLECTION_OF_SIZE,
+                                 "angular_deflection_rad": kernel.ANGULAR_DEFLECTION_RAD}]
+    if Path(spec.file).suffix.lower() in RHINO_SUFFIXES:
+        parts.append({"match_groups": sorted({group for groups in spec.match.values()
+                                              for group in groups})})
+    return key_of(KIND, VERSION, *parts)
 
 
 def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = None) -> Reference:
@@ -240,7 +251,8 @@ def _rhino(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record
 
 def _group(name: str, first: int, count: int, faces: int, empty: int) -> dict[str, Any]:
     return {"name": name, "layer": [], "colour": None, "visible": True, "first": first,
-            "count": count, "faces": faces, "faces_with_no_triangles": empty}
+            "count": count, "faces": faces, "faces_with_no_triangles": empty,
+            "faces_evaluated": 0}
 
 
 def _arrays(points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32],
@@ -257,7 +269,7 @@ def _reference(name: str, arrays: Mapping[str, NDArray[Any]],
                record: Mapping[str, Any]) -> Reference:
     groups = tuple(Group(str(g["name"]), tuple(str(n) for n in g["layer"]), _colour(g["colour"]),
                          bool(g["visible"]), int(g["first"]), int(g["count"]), int(g["faces"]),
-                         int(g["faces_with_no_triangles"]))
+                         int(g["faces_with_no_triangles"]), int(g["faces_evaluated"]))
                    for g in record["groups"])
     deflection = record["deflection_m"]
     return Reference(name, arrays["points"], arrays["triangles"], arrays["group"], groups,

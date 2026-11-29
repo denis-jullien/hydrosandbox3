@@ -714,7 +714,7 @@ def test_references_prints_each_reference_and_keeps_its_triangles(tmp_path, caps
     assert code == 0 and [(r["name"], r["triangles"], r["points"]) for r in found] == [
         ("plate", 2, 4)]
     assert found[0]["groups"] == [{"name": "plate", "first": 0, "count": 2, "faces": 0,
-                                   "faces_with_no_triangles": 0}]
+                                   "faces_with_no_triangles": 0, "faces_evaluated": 0}]
     assert found[0]["box_min_m"] == pytest.approx([0.0, 0.1, 0.2])
 
 

@@ -17,8 +17,9 @@ import rhino_files as rf
 import hydrosandbox as hs
 from hydrosandbox import rhino
 from hydrosandbox.cad import AxesMap
+from hydrosandbox.cli import main
 from hydrosandbox.errors import HsError, OverBudget, UnitMismatch
-from hydrosandbox.reference import ReferenceSpec, read, reader
+from hydrosandbox.reference import ReferenceSpec, read, reader, stl
 from hydrosandbox.reference import rhino as rhino_reference
 from hydrosandbox.store import Store
 
@@ -149,7 +150,7 @@ def test_a_trimmed_face_with_no_mesh_is_a_note(tmp_path):
 def test_the_budget_holds_for_a_rhino_file(tmp_path, monkeypatch):
     made = rf.model()
     top = rf.layer(made, "top")
-    low = rf.layer(made, "low")
+    low = rf.layer(made, "low", visible=False)
     grid = rf.mesh([(x, y, 0) for y in range(3) for x in range(3)],
                    [(0, 1, 4, 3), (1, 2, 5, 4), (3, 4, 7, 6), (4, 5, 8, 7)])   # 8 triangles
     made.Objects.AddMesh(grid, rf.attributes("first", top))
@@ -166,9 +167,11 @@ def test_the_budget_holds_for_a_rhino_file(tmp_path, monkeypatch):
         read(_spec(path), budget=10)
     data = error.value.data
     assert (data["count"], data["budget"], data["group"], data["total"]) == (16, 10, "second", 24)
-    assert data["layers"] == {"top": 8, "low": 16}
-    assert "top 8" in error.value.message and "low 16" in error.value.message
-    assert "budget of 10" in error.value.message and "smaller" in error.value.message
+    assert data["layers"] == {"top": 8, "low": 16} and data["hidden_layers"] == ["low"]
+    message = error.value.message
+    assert "pass the budget of 10 triangles at the group second (16 triangles to there)" in message
+    assert "each top layer of the whole file, hidden layers too" in message
+    assert "low 16 (hidden); top 8 (all: 24)" in message and "smaller" in message
     monkeypatch.undo()
     assert len(read(_spec(path), budget=24).triangles) == 24
 
@@ -183,14 +186,17 @@ def test_an_evaluated_face_is_refused_before_its_points(tmp_path, monkeypatch):
         return evaluate(surface, us, vs)
 
     monkeypatch.setattr(rhino, "_surface_points", counted)
-    with pytest.raises(OverBudget) as error:          # 2 x 4 cells (16) pass, 2 x 8 (32) not
+    # 2 x 4 cells (16 triangles) pass; 2 x 8 (32) is over 20 and its triangles are not made.
+    with pytest.raises(OverBudget) as error:
         read(_spec(path, deflection_mm=0.05), budget=20)
     data = error.value.data
     assert (data["count"], data["budget"], data["limit"], data["group"]) == (32, 20, 20, "skin")
     assert data["grid_deflection_m"] == pytest.approx(0.05e-3)
     assert "face 0 of the group skin" in error.value.message
     assert "rest of the budget" in error.value.message
-    assert calls == [9, 6, 6, 4, 10, 12, 8]                        # no point of the 2 x 8 grid
+    # The points of the 2 x 8 grid were evaluated as the sag middles of the 2 x 4 grid (10, 12,
+    # 8); the sag middles of the 2 x 8 grid are not.
+    assert calls == [9, 6, 6, 4, 10, 12, 8]
     # The face limit of the reader (kernel.FACE_BUDGET) is the limit when it is the smaller.
     monkeypatch.setattr(reader.kernel, "FACE_BUDGET", 12)
     with pytest.raises(OverBudget) as error:
@@ -203,12 +209,24 @@ def test_the_unit_of_the_file_must_be_the_unit_of_the_spec(tmp_path):
     path = _cylinder_file(tmp_path / "wing.3dm")
     with pytest.raises(UnitMismatch) as error:
         read(_spec(path, unit="m"))
-    assert error.value.data == {"file": str(path), "file_unit": "mm", "unit": "m"}
-    assert "unit of its model is mm" in error.value.message
-    assert "write unit: mm" in error.value.message
+    assert error.value.data == {"file": str(path), "file_unit": "mm", "unit": "m",
+                                "factor": 1000.0}
+    assert error.value.message.endswith(
+        "the unit of its model is mm, but the reference gives unit: m (each distance would be "
+        "1000 times too large): write unit: mm")
+    inch = rf.write(rf.model("inch"), tmp_path / "inch.3dm")
+    with pytest.raises(UnitMismatch) as error:
+        read(_spec(inch, unit="mm"))
+    assert "(each distance would be 25.4 times too small): write unit: inch" in (
+        error.value.message)
+    assert error.value.data["factor"] == pytest.approx(1.0 / 25.4)
     centimetres = rf.write(rf.model("cm"), tmp_path / "cm.3dm")
-    with pytest.raises(UnitMismatch, match="centimeters.*save the file"):
+    with pytest.raises(UnitMismatch) as error:
         read(_spec(centimetres))
+    assert error.value.message.endswith(
+        "the unit of its model is centimeters; a reference takes the unit mm, m, inch: save the "
+        "model in one of them in Rhino")
+    assert "factor" not in error.value.data
     made = rf.model("none")
     made.Objects.AddMesh(rf.mesh(TRIANGLE, [(0, 1, 2)]), rf.attributes("t"))
     ref = read(_spec(rf.write(made, tmp_path / "none.3dm"), unit="inch"))
@@ -234,6 +252,11 @@ def test_an_extrusion_uses_its_stored_mesh_else_its_faces(tmp_path):
     # In `match`: its faces again, not its stored mesh.
     ref = read(_spec(path, deflection_mm=0.05, match={"front_strut": ("strut",)}))
     assert len(ref.triangles) > 2 and ref.groups[0].faces_with_no_triangles == 2
+    assert ref.groups[0].faces_evaluated == 1
+    assert ref.notes[0] == (
+        "group strut is in match: its whole faces are made from their exact surface; its 2 "
+        "trimmed faces (the caps) give no triangles, because the stored mesh of the extrusion is "
+        "not used (it cannot be split by face)")
 
 
 def test_names_of_objects_with_no_name_and_repeated_names(tmp_path):
@@ -323,3 +346,79 @@ def test_a_unit_mismatch_is_placed_at_the_unit_key(tmp_path):
     assert (error.value.data["line"], error.value.data["path"]) == (line, ["references", "ref",
                                                                            "unit"])
     assert error.value.message.startswith(f"{top}:{line}: references.ref.unit: Rhino file ")
+
+
+def test_a_change_of_the_match_groups_reads_a_rhino_file_again(tmp_path, monkeypatch):
+    # The groups that `match` names choose the faces made from their exact surface: they are in
+    # the key of a Rhino file; the names of the parts are not.
+    path = _cylinder_file(tmp_path / "wing.3dm", stored=True)
+    opened = []
+    real = rhino_reference.open_file
+
+    def counted(*args, **kwargs):
+        opened.append(args[0])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(rhino_reference, "open_file", counted)
+    store = Store(tmp_path / "kept")
+    matched = {"front_foil": ("skin",)}
+    plain = read(_spec(path, deflection_mm=0.05), store=store)
+    assert (len(plain.triangles), plain.groups[0].faces_evaluated, len(opened)) == (2, 0, 1)
+    fine = read(_spec(path, deflection_mm=0.05, match=matched), store=store)
+    assert (len(fine.triangles), fine.groups[0].faces_evaluated, len(opened)) == (128, 1, 2)
+    again = read(_spec(path, deflection_mm=0.05), store=Store(tmp_path / "kept"))
+    assert (len(again.triangles), len(opened)) == (2, 2)          # from the store, not stale
+    again = read(_spec(path, deflection_mm=0.05, match=matched), store=Store(tmp_path / "kept"))
+    assert (len(again.triangles), len(opened)) == (128, 2)
+    # Another part matched to the same group, or an empty list beside it: the same key.
+    other = {"rudder": ("skin",), "pod": ()}
+    again = read(_spec(path, deflection_mm=0.05, match=other), store=store)
+    assert (len(again.triangles), len(opened)) == (128, 2)
+    assert reader.key(_spec(path, match=matched), 10) == reader.key(_spec(path, match=other), 10)
+    assert reader.key(_spec(path, match=matched), 10) != reader.key(_spec(path), 10)
+
+
+def test_match_is_not_in_the_key_of_an_stl(tmp_path, monkeypatch):
+    path = tmp_path / "plate.stl"
+    path.write_text("solid plate\n  facet normal 0 0 1\n    outer loop\n"
+                    "      vertex 0 0 0\n      vertex 1 0 0\n      vertex 0 1 0\n"
+                    "    endloop\n  endfacet\nendsolid plate\n")
+    store = Store(tmp_path / "kept")
+    first = read(_spec(path), store=store)
+
+    def no_read(*args, **kwargs):
+        raise AssertionError("the file was read again")
+
+    monkeypatch.setattr(stl, "read", no_read)
+    again = read(_spec(path, match={"front_foil": ("plate",)}), store=store)
+    np.testing.assert_array_equal(again.points, first.points)
+
+
+def test_hs_references_and_hs_distance_say_which_faces_are_evaluated(tmp_path, capsys):
+    folder = tmp_path / "twin"
+    shutil.copytree(ROOT / "tests" / "craft" / "data" / "twin", folder)
+    made = rf.model()
+    made.Objects.AddBrep(rf.whole_brep(rf.quarter_cylinder()), rf.attributes("skin"))
+    made.Objects.AddBrep(rf.whole_brep(rf.quarter_cylinder()), rf.attributes("other"))
+    made.Objects.AddMesh(rf.mesh(TRIANGLE, [(0, 1, 2)]), rf.attributes("tag"))
+    path = rf.add_stored_meshes(rf.write(made, tmp_path / "wing.3dm"), {"skin", "other"})
+    top = folder / "twin.yaml"
+    base = top.read_text() + ("\naxes:\n  cad:\n    forward: +x\n    starboard: +y\n"
+                              "    down: +z\n    origin_m: [0.0, 0.0, 0.0]\n\nreferences:\n"
+                              f"  ref:\n    file: {path}\n    unit: mm\n    axes: cad\n"
+                              "    deflection_mm: 0.05\n")
+    top.write_text(base)
+    assert main(["references", str(top)]) == 0
+    out = capsys.readouterr().out
+    assert ("  deflection: none: the meshes stored in the file for 2 faces and 1 mesh objects"
+            in out.splitlines())
+    top.write_text(base + "    match:\n      front_foil: [skin]\n")
+    assert main(["references", str(top)]) == 0
+    out = capsys.readouterr().out
+    assert ("  deflection: 0.05 mm for 1 faces made from their exact surface; the meshes stored "
+            "in the file for 1 faces and 1 mesh objects" in out.splitlines())
+    assert main(["distance", str(top)]) == 0
+    out = capsys.readouterr().out
+    assert ("  ref: 1 faces within 0.05 mm of the CAD surface (deflection); for the other faces "
+            "the meshes that the file stored: their distance to the surface is not known"
+            in out.splitlines())

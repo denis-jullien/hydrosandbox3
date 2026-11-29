@@ -394,7 +394,7 @@ and property that a class of hydrosandbox defines, in the order of the source.
 ## `hydrosandbox.reference`
 
 - `class Distance(distance_m: NDArray[np.float64], group: NDArray[np.int32], groups: tuple[str, ...], no_counterpart: NDArray[np.bool_], cap_m: float, deflection_m: float | None)`
-- `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int, faces: int = 0, faces_with_no_triangles: int = 0)`
+- `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int, faces: int = 0, faces_with_no_triangles: int = 0, faces_evaluated: int = 0)`
 - `class PartSummary(part: str, points: int, mean_m: float | None, p95_m: float | None, max_m: float | None, within: float | None, no_counterpart: int, measured: bool, against: tuple[str, ...], notes: tuple[str, ...])`
 - `class Reference(name: str, points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32], groups: tuple[Group, ...], deflection_m: float | None, notes: tuple[str, ...])`
 - `class ReferenceSpec(name: str, file: Path, unit: str, axes: AxesMap, measure: bool, match: Mapping[str, tuple[str, ...]], deflection_m: float | None)`

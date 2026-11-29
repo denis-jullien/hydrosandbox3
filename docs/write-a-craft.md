@@ -850,12 +850,16 @@ with their counts, and notes:
   visibility. Objects on hidden layers are read too. Curves, points, dimensions and SubD objects
   are not read; a note counts them.
 - The `unit` of a Rhino reference must be the unit of the model in Rhino. If they are not the
-  same, the error gives the two units.
+  same, the error gives the two units and the factor that each distance would have. A model in
+  another unit (cm, feet, ...) must be saved in mm, m or inch.
 - A Rhino file gives the meshes that Rhino stored in it. A file saved without them (`SaveSmall`
   in Rhino) shows only the faces that are a whole surface (not trimmed): hydrosandbox makes
   their triangles from the exact surface, at the deflection. A trimmed face with no stored mesh
   gives no triangle, and a note names its group. The faces of a group that `match` names are
-  made from the exact surface too, so that a coarse Rhino mesh does not limit the measure.
+  made from the exact surface too, so that a coarse Rhino mesh does not limit the measure. For a
+  Rhino file the line `deflection:` gives the count of faces made from the exact surface and
+  their deflection, and the count of faces and mesh objects that use the meshes of the file.
+  The deflection of a stored mesh is not known.
 - The default deflection of a STEP file is 5e-4 of the longest side of the box of its shapes
   (1.02 mm for the MiniPOC). A reference has a budget of 6 million triangles (`OverBudget`).
   A `deflection_mm` finer than the default is first estimated from the count at the default
@@ -864,7 +868,8 @@ with their counts, and notes:
   estimate allows (for the MiniPOC about 0.22 mm). A `deflection_mm` under 1e-6 of the size of
   the shapes is a unit fault. Each error names the line of the key in the top file.
 - A Rhino file is counted before its meshes are read. When it has too many triangles, the error
-  gives the count of each top layer: delete layers or objects in a copy of the file.
+  gives the count of each top layer of the whole file, hidden layers too (a hidden layer is
+  marked: it is read all the same). Delete layers or objects in a copy of the file.
 
 The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (a STEP file
 can take some seconds the first time). It can make that folder and `build/.gitignore`. The

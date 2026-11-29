@@ -5,17 +5,19 @@ file, the triangles, the group of each triangle, the groups and the notes.
 `hydrosandbox.reference.reader` makes the points body axes and metres. The file is read with
 `hydrosandbox.rhino`, the one module that imports rhino3dm.
 
-- Unit. The unit of the model in the file must be the `unit` of the spec: a wrong unit is a
-  factor of 1000 in each distance. When they differ, `UnitMismatch` names both (data
-  `file_unit` and `unit`). A file that gives no unit is read in the unit of the spec, and a
-  note says so.
+- Unit. The unit of the model in the file must be the `unit` of the spec: a wrong unit scales
+  each distance (1000 for mm and m, 25.4 for mm and inch). When they differ, `UnitMismatch`
+  names both (data `file_unit` and `unit`) and the factor; a model in a unit that a reference
+  does not take (`UNITS`: mm, m, inch) must be saved in one of them. A file that gives no unit
+  is read in the unit of the spec, and a note says so.
 - Groups. One group for each object of the kinds Mesh, Brep, Extrusion and Surface, in the
   order of the file; each object of a block instance is one group (`hydrosandbox.rhino`). The
   name of a group is the name of its object; for an object with no name, the name of its block;
   else `<layer>_<n>`: the last name of the path of its layer, and its number (1, 2, ...) among
   the objects with no name on that layer. A name that comes again gets `#2`, `#3` in the order
   of the file (`numbered`). `layer`, `colour` and `visible` come from `hydrosandbox.rhino`.
-  `faces` is the count of faces of a Brep, a Surface or an Extrusion (0 for a mesh).
+  `faces` is the count of faces of a Brep, a Surface or an Extrusion (0 for a mesh);
+  `faces_evaluated` the count of its faces made from their exact surface.
 - Triangles of a group.
   - Mesh: its triangles (a quad gives two).
   - Brep and Surface, face by face: a face that is a whole surface is evaluated
@@ -25,15 +27,18 @@ file, the triangles, the group of each triangle, the groups and the notes.
     gives no triangle: it counts in `faces_with_no_triangles`, and a note names its group.
   - Extrusion: its stored mesh, when it has one and its group is not in `match`; else the
     faces of its Brep, as for a Brep (its caps are trimmed faces with no mesh of their own: they
-    give no triangle).
+    give no triangle; in `match` the stored mesh of the extrusion is not used, as it cannot be
+    split by face, and a note says so).
 - Deflection of an evaluated face: the deflection of the spec, else `deflection_of_size` of the
   longest side of the box of the objects (as for a STEP file). `Made.deflection_m` is the
   deflection of the evaluated faces in metres, or None when no face was evaluated.
 - Budget. A first pass counts the triangles of the stored meshes, object by object, with no
   array (a quad counts as two). At the first object that passes `budget` the read stops: the
-  count goes on, with no array, only to give the count of each top layer in the message of
-  `OverBudget`. Then each face to evaluate gets the limit min(`face_budget`, the rest of the
-  budget): `RhinoFace.evaluate` raises `OverBudget` before the points of a grid over it. Then
+  count goes on, with no array, only to give the count of each top layer of the whole file in
+  the message of `OverBudget` (a hidden top layer is marked). Then each face to evaluate gets
+  the limit min(`face_budget`, the rest of the budget): `RhinoFace.evaluate` raises
+  `OverBudget` before the triangles of a grid over it are made (after the sag was measured on a
+  grid under the limit; `hydrosandbox.rhino`). Then
   the arrays are made one time, to their full size, and the stored meshes are copied in one at a
   time. All objects are read: the objects of hidden layers too.
 - Other kinds (curves, points, annotations, SubD, ...) are counted in one note. A block
@@ -101,6 +106,7 @@ class _Plan:
     name: str
     pieces: list[_Piece] = field(default_factory=list[_Piece])
     empty: int = 0
+    unused_stored: bool = False  # an extrusion in `match`: its stored mesh is not used
 
     @property
     def stored(self) -> int:
@@ -114,12 +120,7 @@ def read(spec: ReferenceSpec, file: Path, budget: int, *, face_budget: int,
     notes: list[str] = []
     if model.unit != spec.unit:
         if model.unit:
-            fix = (f"write unit: {model.unit}" if model.unit in UNITS else
-                   f"a reference unit is one of {', '.join(UNITS)}: save the file in one of them")
-            raise UnitMismatch(
-                f"Rhino file {file}: the unit of its model is {model.unit}, but the reference "
-                f"gives unit: {spec.unit} (a wrong unit is a factor of 1000 in each distance): "
-                f"{fix}", data={"file": str(file), "file_unit": model.unit, "unit": spec.unit})
+            raise _unit_mismatch(file, model.unit, spec.unit)
         notes.append(f"the file gives no unit: it is read in the unit of the reference, "
                      f"{spec.unit}")
     readable: list[RhinoObject] = []
@@ -146,7 +147,9 @@ def read(spec: ReferenceSpec, file: Path, budget: int, *, face_budget: int,
         if stopped is None:
             plans.append(plan)
     if stopped is not None:
-        raise _over_stored(file, budget, stopped, layers, total)
+        hidden = {path[0] for path, shown in zip(model.layers, model.layers_visible, strict=True)
+                  if len(path) == 1 and not shown}
+        raise _over_stored(file, budget, stopped, layers, total, hidden)
     unit_m = UNITS[spec.unit]
     deflection_file_unit = _deflection(spec, plans, unit_m, deflection_of_size)
     used = total
@@ -201,11 +204,12 @@ def _names(items: Sequence[RhinoObject]) -> tuple[list[str], list[str]]:
 def _plan(item: RhinoObject, name: str, matched: bool) -> _Plan:
     """Which mesh each face of `item` uses (module docstring); counts only, no array."""
     plan = _Plan(item, name)
-    whole_object = item.kind == "Mesh" or (item.kind == "Extrusion" and not matched)
+    whole_object = item.kind in ("Mesh", "Extrusion")
     size = item.stored_size() if whole_object else None
-    if size is not None:
+    if size is not None and not (matched and item.kind == "Extrusion"):
         plan.pieces.append(_Piece(False, None, *size))
         return plan
+    plan.unused_stored = size is not None
     for face in item.faces():
         stored = None if matched and face.is_whole_surface else face.stored_size()
         if stored is not None:
@@ -273,7 +277,8 @@ def _filled(file: Path, plans: Sequence[_Plan]) -> tuple[NDArray[np.float64],
         groups.append({"name": plan.name, "layer": list(item.layer),
                        "colour": None if item.colour is None else list(item.colour),
                        "visible": item.visible, "first": first, "count": at_triangle - first,
-                       "faces": item.face_count, "faces_with_no_triangles": plan.empty})
+                       "faces": item.face_count, "faces_with_no_triangles": plan.empty,
+                       "faces_evaluated": sum(piece.evaluate for piece in plan.pieces)})
     return points, triangles, group, groups
 
 
@@ -286,7 +291,12 @@ def _notes(plans: Sequence[_Plan], readable: Sequence[RhinoObject],
                      f"their groups have the name of their block or of their layer: "
                      f"{_listed(nameless)}")
     for plan in plans:
-        if plan.empty:
+        if plan.empty and plan.unused_stored:
+            notes.append(f"group {plan.name} is in match: its whole faces are made from their "
+                         f"exact surface; its {plan.empty} trimmed faces (the caps) give no "
+                         "triangles, because the stored mesh of the extrusion is not used (it "
+                         "cannot be split by face)")
+        elif plan.empty:
             notes.append(f"group {plan.name}: {plan.empty} of {plan.item.face_count} faces are "
                          "trimmed and the file has no mesh for them: they give no triangles")
         elif not any(piece.triangles for piece in plan.pieces):
@@ -309,19 +319,36 @@ def _listed(names: Sequence[str]) -> str:
     return shown if len(names) <= _LISTED else f"{shown} and {len(names) - _LISTED} more"
 
 
+def _unit_mismatch(file: Path, file_unit: str, unit: str) -> UnitMismatch:
+    data: dict[str, object] = {"file": str(file), "file_unit": file_unit, "unit": unit}
+    if file_unit not in UNITS:
+        return UnitMismatch(
+            f"Rhino file {file}: the unit of its model is {file_unit}; a reference takes the "
+            f"unit {', '.join(UNITS)}: save the model in one of them in Rhino", data=data)
+    scale = UNITS[unit] / UNITS[file_unit]  # the factor of each distance read with `unit`
+    wrong = (f"{scale:.6g} times too large" if scale > 1.0 else
+             f"{1.0 / scale:.6g} times too small")
+    return UnitMismatch(
+        f"Rhino file {file}: the unit of its model is {file_unit}, but the reference gives "
+        f"unit: {unit} (each distance would be {wrong}): write unit: {file_unit}",
+        data={**data, "factor": scale})
+
+
 def _over_stored(file: Path, budget: int, stopped: tuple[str, int], layers: Counter[str],
-                 total: int) -> OverBudget:
+                 total: int, hidden: set[str]) -> OverBudget:
     name, count = stopped
-    each = "; ".join(f"{layer or '(no layer)'} {value}" for layer, value in layers.most_common()
-                     if value)
+    each = "; ".join(f"{layer or '(no layer)'} {value}"
+                     + (" (hidden)" if layer in hidden else "")
+                     for layer, value in layers.most_common() if value)
     return OverBudget(
-        f"Rhino file {file}: at least {count} triangles in the meshes that Rhino stored, more "
-        f"than the budget of {budget}: the read stopped at the group {name}, before any array. "
-        f"All objects are read, on hidden layers too. The stored meshes of each top layer: "
-        f"{each} (all layers: {total}). Make the reference smaller: delete layers or objects in "
+        f"Rhino file {file}: the meshes that Rhino stored pass the budget of {budget} "
+        f"triangles at the group {name} ({count} triangles to there), before any array. The "
+        f"stored meshes of each top layer of the whole file, hidden layers too (a hidden layer is "
+        f"read): {each} (all: {total}). Make the reference smaller: delete layers or objects in "
         "a copy of the file, or mesh them coarser in Rhino",
         data={"count": count, "budget": budget, "file": str(file), "estimated": False,
-              "group": name, "layers": dict(layers), "total": total})
+              "group": name, "layers": dict(layers), "total": total,
+              "hidden_layers": sorted(hidden & set(layers))})
 
 
 def _over_face(file: Path, budget: int, face_budget: int, name: str, error: OverBudget,

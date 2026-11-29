@@ -593,8 +593,7 @@ def _references(args: argparse.Namespace) -> int:
         print(f"reference {row['name']}")
         print(f"  file: {row['file']}")
         print(f"  unit: {row['unit']}")
-        print("  deflection: " + ("none (a mesh file)" if deflection is None
-                                  else f"{deflection * 1000.0:.4g} mm"))
+        print(f"  deflection: {_deflection_text(Path(row['file']), deflection, row['groups'])}")
         print(f"  triangles: {row['triangles']}")
         print(f"  box min (m): {_vec(row['box_min_m'])}")
         print(f"  box max (m): {_vec(row['box_max_m'])}")
@@ -684,7 +683,7 @@ def _distance(args: argparse.Namespace) -> int:
         print("\n".join(notes))
     print("references (the error of the measure is not under the tolerance of the triangles):")
     for spec, each in kept:
-        print(f"  {spec.name}: {_triangle_tolerance(spec.file, each.deflection_m)}")
+        print(f"  {spec.name}: {_triangle_tolerance(spec.file, each)}")
     return SUCCESS
 
 
@@ -692,14 +691,39 @@ def _fixed_mm(value_m: float | None) -> str:
     return "-" if value_m is None else f"{value_m * _MM_PER_M:.3f}"
 
 
-def _triangle_tolerance(file: Path, deflection_m: float | None) -> str:
+def _triangle_tolerance(file: Path, made: Reference) -> str:
     """The tolerance of the triangles of a reference, as `hs distance` prints it."""
+    deflection_m = made.deflection_m
+    stored = "the meshes that the file stored: their distance to the surface is not known"
+    if file.suffix.lower() == ".3dm" and deflection_m is not None:
+        evaluated = sum(group.faces_evaluated for group in made.groups)
+        return (f"{evaluated} faces within {deflection_m * _MM_PER_M:.4g} mm of the CAD surface "
+                f"(deflection); for the other faces {stored}")
     if deflection_m is not None:
         return (f"triangles within {deflection_m * _MM_PER_M:.4g} mm of the CAD surface "
                 "(deflection)")
     if file.suffix.lower() == ".stl":
         return "a mesh file (STL): its triangles are the surface"
-    return "the meshes that the file stored: their distance to the surface is not known"
+    return stored
+
+
+def _deflection_text(file: Path, deflection_m: float | None,
+                     groups: list[dict[str, Any]]) -> str:
+    """The deflection line of `hs references`. For a Rhino file: the faces made from their
+    exact surface at the deflection, and the faces and mesh objects that use the meshes that
+    Rhino stored."""
+    if file.suffix.lower() != ".3dm":
+        return "none (a mesh file)" if deflection_m is None else (
+            f"{deflection_m * _MM_PER_M:.4g} mm")
+    evaluated = sum(group["faces_evaluated"] for group in groups)
+    stored = sum(group["faces"] - group["faces_evaluated"] - group["faces_with_no_triangles"]
+                 for group in groups)
+    meshes = sum(1 for group in groups if group["faces"] == 0 and group["count"])
+    kept = f"the meshes stored in the file for {stored} faces and {meshes} mesh objects"
+    if deflection_m is None:
+        return f"none: {kept}"
+    return (f"{deflection_m * _MM_PER_M:.4g} mm for {evaluated} faces made from their exact "
+            f"surface; {kept}")
 
 
 def _kept_folder(top: Path) -> Path:
@@ -723,7 +747,8 @@ def _reference_row(made: Reference, file: str, unit: str) -> dict[str, Any]:
         "points": len(made.points),
         "box_min_m": [float(v) for v in low], "box_max_m": [float(v) for v in high],
         "groups": [{"name": g.name, "first": g.first, "count": g.count, "faces": g.faces,
-                    "faces_with_no_triangles": g.faces_with_no_triangles}
+                    "faces_with_no_triangles": g.faces_with_no_triangles,
+                    "faces_evaluated": g.faces_evaluated}
                    for g in made.groups],
         "notes": list(made.notes),
     }
