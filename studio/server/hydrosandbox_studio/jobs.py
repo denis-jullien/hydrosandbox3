@@ -27,9 +27,10 @@ from hydrosandbox_studio.craft import WAITING_GATE
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import Picture
 from hydrosandbox_studio.scene import reference_error, reference_message
-from hydrosandbox_studio.tree import NEEDS_NOTE, checks_node
+from hydrosandbox_studio.tree import NEEDS_NOTE, find, with_checks
 
-NO_CUT_NOTE = "the craft has no cut of its STEP solids: see Checks"
+NO_CUT_NOTE = ("the craft has no cut of its STEP solids: the job 'build the CAD parts' did not "
+               "give it")
 """The note of Mesh when the `load` job did not give the cut."""
 
 
@@ -144,7 +145,7 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
     - The row of a load that waits for a kept cut: `error` with the message of the `load` job
       when it failed, or when it was done and the cut is still not kept; `missing` when it was
       stopped. Mesh then has the note `NO_CUT_NOTE`.
-    - The node Checks follows the rows (`checks_node`), when it was `waiting`."""
+    - The gates of Mesh and all marks of the tree follow the rows (`with_checks`)."""
     out = copy.deepcopy(dict(craft))
     key_of = {item.part: item.key for item in waiting}
     measures = {o.what: o for o in outcomes if o.kind == "measure"}
@@ -178,9 +179,8 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
             row["message"] = (load.message if load.state == "failed" else
                               "the store has no cut of the STEP solids after the job 'build "
                               "the CAD parts'")
-    for index, step in enumerate(out["tree"]):
-        if step["label"] == "Checks" and step["state"] == "waiting":
-            out["tree"][index] = checks_node(out["checks"])
-        elif step["label"] == "Mesh" and step["note"] == NEEDS_NOTE:
-            step["note"] = NO_CUT_NOTE
+    out["tree"] = with_checks(out["tree"], out["checks"])
+    mesh = find(out["tree"], "mesh")
+    if mesh is not None and mesh["note"] == NEEDS_NOTE:
+        mesh["note"] = NO_CUT_NOTE
     return out

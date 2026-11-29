@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The tree panel at the left (design 9.2): the seven steps of the work, each with its state
-  // as a sign and a word and its count; a filter box at the top. A click on a node with a
-  // thing selects that thing; a click on a step or a reference in error also shows its first
-  // fault in the text (design 9.2).
+  // The tree panel at the left (design 7 of the page redesign): the two sections and their
+  // groups as the server gives them, each row with its label; a filter box at the top. A click
+  // on a row with a thing selects that thing; a click on a group or a reference in error also
+  // shows its first fault in the text. (The icons and the marks come with the blocks of the
+  // page redesign.)
   import Panel from "#lib/blocks/Panel.svelte";
   import TextInput from "#lib/blocks/TextInput.svelte";
   import Tree, { type TreeNode as ShownNode } from "#lib/blocks/Tree.svelte";
@@ -23,12 +24,12 @@
     things: readonly string[];
     /** The ids of the open nodes. */
     open: ReadonlySet<string>;
-    /** The ids of the nodes that a click on their label does not close (the steps in error:
+    /** The ids of the nodes that a click on their label does not close (the groups in error:
      *  the click shows the fault). */
     keepOpen?: ReadonlySet<string>;
     ontoggle: (id: string, open: boolean) => void;
     onpick: (thing: string) => void;
-    /** A click on the node `id` (a step or a reference), which has the state `error`. */
+    /** A click on the node `id` (a group or a reference), which has the state `error`. */
     onfault: (id: string) => void;
     small?: boolean;
     width?: number;
@@ -49,23 +50,23 @@
   }: Props = $props();
 
   let filter = $state("");
-  /** The node of the last click: a part is in the tree two times (Parts and Frames). */
+  /** The node of the last click: a thing can have more than one row (a foil and its flaps). */
   let clicked = $state<string | null>(null);
 
   const filtering = $derived(filter.trim() !== "");
   const shown = $derived(tree === null ? [] : filterTree(tree, filter));
-  const nodes = $derived(shown.map((step) => display(step, true)));
+  const nodes = $derived(shown.map(display));
   // while the filter acts, each node that holds a match is open
   const openNow = $derived(filtering ? new Set(branchIds(shown)) : open);
   const selected = $derived(
     tree === null ? null : nodeOfSelection(tree, things, clicked),
   );
 
-  function display(node: TreeNode, step: boolean): ShownNode {
-    const children = node.children.map((child) => display(child, false));
+  function display(node: TreeNode): ShownNode {
+    const children = node.children.map(display);
     return {
       id: node.id,
-      label: labelOf(node, step),
+      label: labelOf(node),
       ...(children.length > 0 ? { children } : {}),
     };
   }
@@ -75,9 +76,8 @@
     clicked = id;
     const node = findNode(tree, id);
     if (node?.thing) onpick(node.thing);
-    const step = tree.some((s) => s.id === id);
-    const reference = node?.thing?.startsWith("references.") === true;
-    if (node?.state === "error" && (step || reference)) onfault(id);
+    const faulty = node?.icon === "group" || node?.icon === "reference";
+    if (node?.state === "error" && faulty) onfault(id);
   }
 
   function toggle(id: string, isOpen: boolean) {

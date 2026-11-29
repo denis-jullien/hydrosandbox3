@@ -38,7 +38,7 @@
    }
   ],
   "folder": "tests/craft/data/guide",
-  "protocol": 1,
+  "protocol": 2,
   "t_s": 0,
   "top": "cat.yaml",
   "type": "session"
@@ -3180,6 +3180,60 @@
     "note": "starboard copy of the piece 'aft' (aft.yaml)",
     "piece": "aft"
    },
+   "values": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "values"
+    ],
+    "keys": [
+     {
+      "key": "beam_m",
+      "origin": "typed",
+      "result": 0.94,
+      "text": "0.94"
+     },
+     {
+      "key": "y_foil_m",
+      "origin": "formula",
+      "result": 0.372,
+      "text": "beam_m / 2 - 0.098"
+     },
+     {
+      "key": "y_rudder_m",
+      "origin": "formula",
+      "result": 0.38154099999999996,
+      "text": "beam_m / 2 - 0.088459"
+     },
+     {
+      "key": "x_foil_m",
+      "origin": "typed",
+      "result": 0.02,
+      "text": "0.02"
+     },
+     {
+      "key": "z_foil_m",
+      "origin": "typed",
+      "result": 0.4,
+      "text": "0.4"
+     },
+     {
+      "key": "x_rudder_m",
+      "origin": "typed",
+      "result": -0.765,
+      "text": "-0.765"
+     },
+     {
+      "key": "z_rudder_m",
+      "origin": "typed",
+      "result": 0.069,
+      "text": "0.069"
+     }
+    ],
+    "kind": "values",
+    "note": null,
+    "piece": null
+   },
    "yaw_port": {
     "copy": "port",
     "file": "aft.yaml",
@@ -3247,203 +3301,72 @@
    {
     "children": [
      {
-      "children": [],
-      "count": null,
-      "id": "sources/aft/aft",
-      "label": "aft (piece aft)",
-      "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
-      "state": "good",
-      "thing": null
-     }
-    ],
-    "count": 1,
-    "id": "sources",
-    "label": "Sources",
-    "note": null,
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "references/planform",
-      "label": "planform",
-      "note": "planform.stl",
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "reference",
+        "id": "references/planform",
+        "inside": null,
+        "label": "planform",
+        "mark": "busy",
+        "note": "planform.stl",
+        "state": "waiting",
+        "thing": "references.planform"
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "references",
+      "icon": "group",
+      "id": "references",
+      "inside": null,
+      "label": "References",
+      "mark": "busy",
+      "note": null,
       "state": "waiting",
-      "thing": "references.planform"
-     }
-    ],
-    "count": 1,
-    "id": "references",
-    "label": "References",
-    "note": null,
-    "state": "waiting",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "values/beam_m",
-      "label": "beam_m",
-      "note": "0.94",
-      "state": "good",
       "thing": null
      },
      {
-      "children": [],
-      "count": null,
-      "id": "values/y_foil_m",
-      "label": "y_foil_m",
-      "note": "beam_m / 2 - 0.098",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/y_rudder_m",
-      "label": "y_rudder_m",
-      "note": "beam_m / 2 - 0.088459",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/x_foil_m",
-      "label": "x_foil_m",
-      "note": "0.02",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/z_foil_m",
-      "label": "z_foil_m",
-      "note": "0.4",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/x_rudder_m",
-      "label": "x_rudder_m",
-      "note": "-0.765",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/z_rudder_m",
-      "label": "z_rudder_m",
-      "note": "0.069",
-      "state": "good",
-      "thing": null
-     }
-    ],
-    "count": 7,
-    "id": "values",
-    "label": "Values",
-    "note": null,
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "parts/front_foil",
-      "label": "front_foil",
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "sources",
+        "icon": "source",
+        "id": "sources/aft/aft",
+        "inside": "aft",
+        "label": "aft (piece aft)",
+        "mark": null,
+        "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "sources",
+      "icon": "group",
+      "id": "sources",
+      "inside": null,
+      "label": "Source files",
+      "mark": null,
       "note": null,
       "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/front_strut/front_strut_stbd",
-        "label": "front_strut_stbd",
-        "note": null,
-        "state": "good",
-        "thing": "front_strut_stbd"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/front_strut/front_strut_port",
-        "label": "front_strut_port",
-        "note": null,
-        "state": "good",
-        "thing": "front_strut_port"
-       }
-      ],
-      "count": 2,
-      "id": "parts/front_strut",
-      "label": "front_strut",
-      "note": "piece front_strut.yaml",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/rudder_stbd",
-        "label": "rudder_stbd",
-        "note": null,
-        "state": "good",
-        "thing": "rudder_stbd"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/elevator_stbd",
-        "label": "elevator_stbd",
-        "note": null,
-        "state": "good",
-        "thing": "elevator_stbd"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/rudder_port",
-        "label": "rudder_port",
-        "note": null,
-        "state": "good",
-        "thing": "rudder_port"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/elevator_port",
-        "label": "elevator_port",
-        "note": null,
-        "state": "good",
-        "thing": "elevator_port"
-       }
-      ],
-      "count": 4,
-      "id": "parts/aft",
-      "label": "aft",
-      "note": "piece aft.yaml",
-      "state": "good",
       "thing": null
      }
     ],
-    "count": 7,
-    "id": "parts",
-    "label": "Parts",
+    "count": null,
+    "gate": null,
+    "group": null,
+    "icon": "section",
+    "id": "s/sources",
+    "inside": null,
+    "label": "SOURCES",
+    "mark": null,
     "note": null,
     "state": "good",
     "thing": null
@@ -3453,681 +3376,613 @@
      {
       "children": [
        {
-        "children": [
-         {
-          "children": [
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_stbd/rudder_stbd",
-            "label": "rudder_stbd",
-            "note": null,
-            "state": "good",
-            "thing": "rudder_stbd"
-           },
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_stbd/elevator_stbd",
-            "label": "elevator_stbd",
-            "note": null,
-            "state": "good",
-            "thing": "elevator_stbd"
-           }
-          ],
-          "count": null,
-          "id": "frames/rake_stbd",
-          "label": "rake_stbd",
-          "note": "revolute",
-          "state": "good",
-          "thing": "frames.rake_stbd"
-         }
-        ],
+        "children": [],
         "count": null,
-        "id": "frames/yaw_stbd",
-        "label": "yaw_stbd",
-        "note": "revolute",
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/beam_m",
+        "inside": "beam_m",
+        "label": "beam_m",
+        "mark": null,
+        "note": "0.94",
         "state": "good",
-        "thing": "frames.yaw_stbd"
-       },
-       {
-        "children": [
-         {
-          "children": [
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_port/rudder_port",
-            "label": "rudder_port",
-            "note": null,
-            "state": "good",
-            "thing": "rudder_port"
-           },
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_port/elevator_port",
-            "label": "elevator_port",
-            "note": null,
-            "state": "good",
-            "thing": "elevator_port"
-           }
-          ],
-          "count": null,
-          "id": "frames/rake_port",
-          "label": "rake_port",
-          "note": "revolute",
-          "state": "good",
-          "thing": "frames.rake_port"
-         }
-        ],
-        "count": null,
-        "id": "frames/yaw_port",
-        "label": "yaw_port",
-        "note": "revolute",
-        "state": "good",
-        "thing": "frames.yaw_port"
+        "thing": null
        },
        {
         "children": [],
         "count": null,
-        "id": "frames/body/front_foil",
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/y_foil_m",
+        "inside": "y_foil_m",
+        "label": "y_foil_m",
+        "mark": null,
+        "note": "beam_m / 2 - 0.098",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/y_rudder_m",
+        "inside": "y_rudder_m",
+        "label": "y_rudder_m",
+        "mark": null,
+        "note": "beam_m / 2 - 0.088459",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/x_foil_m",
+        "inside": "x_foil_m",
+        "label": "x_foil_m",
+        "mark": null,
+        "note": "0.02",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/z_foil_m",
+        "inside": "z_foil_m",
+        "label": "z_foil_m",
+        "mark": null,
+        "note": "0.4",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/x_rudder_m",
+        "inside": "x_rudder_m",
+        "label": "x_rudder_m",
+        "mark": null,
+        "note": "-0.765",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/z_rudder_m",
+        "inside": "z_rudder_m",
+        "label": "z_rudder_m",
+        "mark": null,
+        "note": "0.069",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 7,
+      "gate": null,
+      "group": "values",
+      "icon": "group",
+      "id": "values",
+      "inside": null,
+      "label": "Values",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "flap",
+          "id": "parts/front_foil/flaps/front_flap_port",
+          "inside": "flaps.front_flap_port",
+          "label": "front_flap_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_foil"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "flap",
+          "id": "parts/front_foil/flaps/front_flap_stbd",
+          "inside": "flaps.front_flap_stbd",
+          "label": "front_flap_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_foil"
+         }
+        ],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "foil",
+        "id": "parts/front_foil",
+        "inside": null,
         "label": "front_foil",
+        "mark": "checked",
         "note": null,
         "state": "good",
         "thing": "front_foil"
        },
        {
-        "children": [],
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/front_strut/front_strut_stbd",
+          "inside": null,
+          "label": "front_strut_stbd",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "front_strut_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/front_strut/front_strut_port",
+          "inside": null,
+          "label": "front_strut_port",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "front_strut_port"
+         }
+        ],
+        "count": 2,
+        "gate": null,
+        "group": null,
+        "icon": "piece",
+        "id": "parts/front_strut",
+        "inside": null,
+        "label": "front_strut",
+        "mark": "checked",
+        "note": "piece front_strut.yaml",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/aft/rudder_stbd",
+          "inside": null,
+          "label": "rudder_stbd",
+          "mark": "busy",
+          "note": null,
+          "state": "good",
+          "thing": "rudder_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "foil",
+          "id": "parts/aft/elevator_stbd",
+          "inside": null,
+          "label": "elevator_stbd",
+          "mark": "busy",
+          "note": null,
+          "state": "good",
+          "thing": "elevator_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/aft/rudder_port",
+          "inside": null,
+          "label": "rudder_port",
+          "mark": "busy",
+          "note": null,
+          "state": "good",
+          "thing": "rudder_port"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "foil",
+          "id": "parts/aft/elevator_port",
+          "inside": null,
+          "label": "elevator_port",
+          "mark": "busy",
+          "note": null,
+          "state": "good",
+          "thing": "elevator_port"
+         }
+        ],
+        "count": 4,
+        "gate": null,
+        "group": null,
+        "icon": "piece",
+        "id": "parts/aft",
+        "inside": null,
+        "label": "aft",
+        "mark": "busy",
+        "note": "piece aft.yaml",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 7,
+      "gate": null,
+      "group": "parts",
+      "icon": "group",
+      "id": "parts",
+      "inside": null,
+      "label": "Parts",
+      "mark": "busy",
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [],
+            "count": null,
+            "gate": null,
+            "group": null,
+            "icon": "joint",
+            "id": "joints/rake_stbd",
+            "inside": null,
+            "label": "rake_stbd",
+            "mark": null,
+            "note": "revolute",
+            "state": "good",
+            "thing": "frames.rake_stbd"
+           }
+          ],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/yaw_stbd",
+          "inside": null,
+          "label": "yaw_stbd",
+          "mark": null,
+          "note": "revolute",
+          "state": "good",
+          "thing": "frames.yaw_stbd"
+         },
+         {
+          "children": [
+           {
+            "children": [],
+            "count": null,
+            "gate": null,
+            "group": null,
+            "icon": "joint",
+            "id": "joints/rake_port",
+            "inside": null,
+            "label": "rake_port",
+            "mark": null,
+            "note": "revolute",
+            "state": "good",
+            "thing": "frames.rake_port"
+           }
+          ],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/yaw_port",
+          "inside": null,
+          "label": "yaw_port",
+          "mark": null,
+          "note": "revolute",
+          "state": "good",
+          "thing": "frames.yaw_port"
+         }
+        ],
         "count": null,
-        "id": "frames/body/front_strut_stbd",
-        "label": "front_strut_stbd",
+        "gate": null,
+        "group": null,
+        "icon": "frame",
+        "id": "joints/body",
+        "inside": null,
+        "label": "body",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "front_strut_stbd"
+        "thing": null
+       }
+      ],
+      "count": 5,
+      "gate": null,
+      "group": "joints",
+      "icon": "group",
+      "id": "joints",
+      "inside": null,
+      "label": "Joints",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/front_flap_port",
+        "inside": null,
+        "label": "front_flap_port",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "front_flap_port"
        },
        {
         "children": [],
         "count": null,
-        "id": "frames/body/front_strut_port",
-        "label": "front_strut_port",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/front_flap_stbd",
+        "inside": null,
+        "label": "front_flap_stbd",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "front_strut_port"
+        "thing": "front_flap_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/yaw_stbd",
+        "inside": null,
+        "label": "yaw_stbd",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "yaw_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/rake_stbd",
+        "inside": null,
+        "label": "rake_stbd",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "rake_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/yaw_port",
+        "inside": null,
+        "label": "yaw_port",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "yaw_port"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/rake_port",
+        "inside": null,
+        "label": "rake_port",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "rake_port"
+       }
+      ],
+      "count": 6,
+      "gate": null,
+      "group": "servos",
+      "icon": "group",
+      "id": "servos",
+      "inside": null,
+      "label": "Servos",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": 7,
+        "gate": "loft_volume_positive",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/loft_volume_positive",
+        "inside": null,
+        "label": "loft_volume_positive",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "loft_min_thickness",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/loft_min_thickness",
+        "inside": null,
+        "label": "loft_min_thickness",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "chordwise_min",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/chordwise_min",
+        "inside": null,
+        "label": "chordwise_min",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "ring_aspect",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/ring_aspect",
+        "inside": null,
+        "label": "ring_aspect",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "ring_min_width",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/ring_min_width",
+        "inside": null,
+        "label": "ring_min_width",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "junction_clearance",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/junction_clearance",
+        "inside": null,
+        "label": "junction_clearance",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "normals",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/normals",
+        "inside": null,
+        "label": "normals",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "step_ratio",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/step_ratio",
+        "inside": null,
+        "label": "step_ratio",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
        }
       ],
       "count": null,
-      "id": "frames/body",
-      "label": "body",
-      "note": null,
+      "gate": null,
+      "group": "mesh",
+      "icon": "group",
+      "id": "mesh",
+      "inside": null,
+      "label": "Mesh",
+      "mark": "checked",
+      "note": "the plan of the `mesh` key",
       "state": "good",
       "thing": null
      }
     ],
-    "count": 5,
-    "id": "frames",
-    "label": "Frames",
+    "count": null,
+    "gate": null,
+    "group": null,
+    "icon": "section",
+    "id": "s/craft",
+    "inside": null,
+    "label": "CRAFT",
+    "mark": null,
     "note": null,
     "state": "good",
-    "thing": null
-   },
-   {
-    "children": [],
-    "count": null,
-    "id": "mesh",
-    "label": "Mesh",
-    "note": "the plan of the `mesh` key",
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/56",
-      "label": "source_position on rudder_stbd",
-      "note": "the distance of rudder_stbd to its source waits for its measure",
-      "state": "waiting",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/57",
-      "label": "source_position on elevator_stbd",
-      "note": "the distance of elevator_stbd to its source waits for its measure",
-      "state": "waiting",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/58",
-      "label": "source_position on rudder_port",
-      "note": "the distance of rudder_port to its source waits for its measure",
-      "state": "waiting",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/59",
-      "label": "source_position on elevator_port",
-      "note": "the distance of elevator_port to its source waits for its measure",
-      "state": "waiting",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/0",
-      "label": "loft_volume_positive on front_foil",
-      "note": "value 0.0009030390044369256, limit > 0 m3: loft volume 0.000903 m3",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/1",
-      "label": "loft_min_thickness on front_foil",
-      "note": "value 0.003126702704560891, limit > 1.02e-05 m (0.0001 x mean chord): smallest thickness 0.00313 m from x/c 0.05 to 0.9, limit 1.02e-05 m",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/2",
-      "label": "chordwise_min on front_foil",
-      "note": "value 3.0, limit >= 2: 3 ring(s) along the chord",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/3",
-      "label": "ring_aspect on front_foil",
-      "note": "value 1.8320277367294897, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.062 m over mean ring chord 0.0338 m = 1.832, in the strip from eta 0.733934 to 0.792417; local ring width over its own ring chord from 1.39 to 2.54",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/4",
-      "label": "ring_min_width on front_foil",
-      "note": "value 0.048627917501210295, limit >= 0.00338 m (0.1 x mean ring chord): narrowest ring 0.0486 m wide, in the strip from eta 0.942654 to 0.988531",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/5",
-      "label": "junction_clearance on front_foil",
-      "note": "value 0.6959344852655192, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of front_foil is 0.0243 m (0.696 x its ring chord) from a ring edge of front_strut_stbd, limit 0.00175 m",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/6",
-      "label": "normals on front_foil",
-      "note": "value 0.9935939637168181, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 2.22e-16, smallest dot with a neighbour 0.9936; 17 of 17 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/7",
-      "label": "step_ratio on front_foil",
-      "note": "value 1.559362319884527, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.8771 at 4.5 m/s and 1.559 at 8 m/s (dt 0.005 s, trailing ring chord 0.02565 m); local value of each strip from 0.759 to 1.906",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/8",
-      "label": "loft_volume_positive on front_strut_stbd",
-      "note": "value 0.00023068537129329234, limit > 0 m3: loft volume 0.0002307 m3",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/9",
-      "label": "loft_min_thickness on front_strut_stbd",
-      "note": "value 0.0034989257592304424, limit > 9e-06 m (0.0001 x mean chord): smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/10",
-      "label": "chordwise_min on front_strut_stbd",
-      "note": "value 3.0, limit >= 2: 3 ring(s) along the chord",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/11",
-      "label": "ring_aspect on front_strut_stbd",
-      "note": "value 1.403099429767237, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.515152 to 0.636364; local ring width over its own ring chord from 1.4 to 1.41",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/12",
-      "label": "ring_min_width on front_strut_stbd",
-      "note": "value 0.04207066772134915, limit >= 0.003 m (0.1 x mean ring chord): narrowest ring 0.0421 m wide, in the strip from eta 0.393939 to 0.515152",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/13",
-      "label": "junction_clearance on front_strut_stbd",
-      "note": "value 0.6895933230032797, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of front_strut_stbd is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/14",
-      "label": "normals on front_strut_stbd",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/15",
-      "label": "step_ratio on front_strut_stbd",
-      "note": "value 0.7494032615262415, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/16",
-      "label": "loft_volume_positive on front_strut_port",
-      "note": "value 0.00023068537129329226, limit > 0 m3: loft volume 0.0002307 m3",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/17",
-      "label": "loft_min_thickness on front_strut_port",
-      "note": "value 0.0034989257592304424, limit > 9e-06 m (0.0001 x mean chord): smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/18",
-      "label": "chordwise_min on front_strut_port",
-      "note": "value 3.0, limit >= 2: 3 ring(s) along the chord",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/19",
-      "label": "ring_aspect on front_strut_port",
-      "note": "value 1.403099429767237, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.363636 to 0.484848; local ring width over its own ring chord from 1.4 to 1.41",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/20",
-      "label": "ring_min_width on front_strut_port",
-      "note": "value 0.04207066772134915, limit >= 0.003 m (0.1 x mean ring chord): narrowest ring 0.0421 m wide, in the strip from eta 0.484848 to 0.606061",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/21",
-      "label": "junction_clearance on front_strut_port",
-      "note": "value 0.6895933230032797, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of front_strut_port is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/22",
-      "label": "normals on front_strut_port",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/23",
-      "label": "step_ratio on front_strut_port",
-      "note": "value 0.7494032615262416, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/24",
-      "label": "loft_volume_positive on rudder_stbd",
-      "note": "value 0.00021998233849273912, limit > 0 m3: loft volume 0.00022 m3",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/25",
-      "label": "loft_min_thickness on rudder_stbd",
-      "note": "value 0.0029858071306447798, limit > 7.09e-06 m (0.0001 x mean chord): smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/26",
-      "label": "chordwise_min on rudder_stbd",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/27",
-      "label": "ring_aspect on rudder_stbd",
-      "note": "value 1.1898189319976649, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.151515 to 0.272727; local ring width over its own ring chord from 0.915 to 1.61",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/28",
-      "label": "ring_min_width on rudder_stbd",
-      "note": "value 0.04174678198306778, limit >= 0.00354 m (0.1 x mean ring chord): narrowest ring 0.0417 m wide, in the strip from eta 0.030303 to 0.151515",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/29",
-      "label": "junction_clearance on rudder_stbd",
-      "note": "value 0.8623195130178976, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of rudder_stbd is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_stbd, limit 0.00131 m",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/30",
-      "label": "normals on rudder_stbd",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/31",
-      "label": "step_ratio on rudder_stbd",
-      "note": "value 0.6419320230352333, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/32",
-      "label": "loft_volume_positive on elevator_stbd",
-      "note": "value 9.266157950207027e-05, limit > 0 m3: loft volume 9.266e-05 m3",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/33",
-      "label": "loft_min_thickness on elevator_stbd",
-      "note": "value 0.000976932983987766, limit > 4.95e-06 m (0.0001 x mean chord): smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/34",
-      "label": "chordwise_min on elevator_stbd",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/35",
-      "label": "ring_aspect on elevator_stbd",
-      "note": "value 0.7518281142708493, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.257576 to 0.318182; local ring width over its own ring chord from 0.542 to 1.23",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/36",
-      "label": "ring_min_width on elevator_stbd",
-      "note": "value 0.016256575021160465, limit >= 0.00248 m (0.1 x mean ring chord): narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/37",
-      "label": "junction_clearance on elevator_stbd",
-      "note": "value 0.4851830779885133, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of elevator_stbd is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_stbd, limit 0.0017 m",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/38",
-      "label": "normals on elevator_stbd",
-      "note": "value 0.9982078863555816, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/39",
-      "label": "step_ratio on elevator_stbd",
-      "note": "value 1.578774401384821, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/40",
-      "label": "loft_volume_positive on rudder_port",
-      "note": "value 0.00021998233849273934, limit > 0 m3: loft volume 0.00022 m3",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/41",
-      "label": "loft_min_thickness on rudder_port",
-      "note": "value 0.0029858071306447798, limit > 7.09e-06 m (0.0001 x mean chord): smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/42",
-      "label": "chordwise_min on rudder_port",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/43",
-      "label": "ring_aspect on rudder_port",
-      "note": "value 1.1898189319976644, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.727273 to 0.848485; local ring width over its own ring chord from 0.915 to 1.61",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/44",
-      "label": "ring_min_width on rudder_port",
-      "note": "value 0.041746781983067804, limit >= 0.00354 m (0.1 x mean ring chord): narrowest ring 0.0417 m wide, in the strip from eta 0.848485 to 0.969697",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/45",
-      "label": "junction_clearance on rudder_port",
-      "note": "value 0.8623195130178976, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of rudder_port is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_port, limit 0.00131 m",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/46",
-      "label": "normals on rudder_port",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/47",
-      "label": "step_ratio on rudder_port",
-      "note": "value 0.641932023035234, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/48",
-      "label": "loft_volume_positive on elevator_port",
-      "note": "value 9.266157950207026e-05, limit > 0 m3: loft volume 9.266e-05 m3",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/49",
-      "label": "loft_min_thickness on elevator_port",
-      "note": "value 0.000976932983987766, limit > 4.95e-06 m (0.0001 x mean chord): smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/50",
-      "label": "chordwise_min on elevator_port",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/51",
-      "label": "ring_aspect on elevator_port",
-      "note": "value 0.7518281142708492, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.681818 to 0.742424; local ring width over its own ring chord from 0.542 to 1.23",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/52",
-      "label": "ring_min_width on elevator_port",
-      "note": "value 0.016256575021160465, limit >= 0.00248 m (0.1 x mean ring chord): narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/53",
-      "label": "junction_clearance on elevator_port",
-      "note": "value 0.48518307798851684, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of elevator_port is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_port, limit 0.0017 m",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/54",
-      "label": "normals on elevator_port",
-      "note": "value 0.9982078863555814, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/55",
-      "label": "step_ratio on elevator_port",
-      "note": "value 1.5787744013848217, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
-      "state": "good",
-      "thing": "elevator_port"
-     }
-    ],
-    "count": 60,
-    "id": "checks",
-    "label": "Checks",
-    "note": "56 good, 0 failed, 4 waiting",
-    "state": "waiting",
     "thing": null
    }
   ],
@@ -8147,6 +8002,60 @@
     "note": "starboard copy of the piece 'aft' (aft.yaml)",
     "piece": "aft"
    },
+   "values": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "values"
+    ],
+    "keys": [
+     {
+      "key": "beam_m",
+      "origin": "typed",
+      "result": 0.94,
+      "text": "0.94"
+     },
+     {
+      "key": "y_foil_m",
+      "origin": "formula",
+      "result": 0.372,
+      "text": "beam_m / 2 - 0.098"
+     },
+     {
+      "key": "y_rudder_m",
+      "origin": "formula",
+      "result": 0.38154099999999996,
+      "text": "beam_m / 2 - 0.088459"
+     },
+     {
+      "key": "x_foil_m",
+      "origin": "typed",
+      "result": 0.02,
+      "text": "0.02"
+     },
+     {
+      "key": "z_foil_m",
+      "origin": "typed",
+      "result": 0.4,
+      "text": "0.4"
+     },
+     {
+      "key": "x_rudder_m",
+      "origin": "typed",
+      "result": -0.765,
+      "text": "-0.765"
+     },
+     {
+      "key": "z_rudder_m",
+      "origin": "typed",
+      "result": 0.069,
+      "text": "0.069"
+     }
+    ],
+    "kind": "values",
+    "note": null,
+    "piece": null
+   },
    "yaw_port": {
     "copy": "port",
     "file": "aft.yaml",
@@ -8214,151 +8123,32 @@
    {
     "children": [
      {
-      "children": [],
-      "count": null,
-      "id": "sources/aft/aft",
-      "label": "aft (piece aft)",
-      "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
-      "state": "good",
-      "thing": null
-     }
-    ],
-    "count": 1,
-    "id": "sources",
-    "label": "Sources",
-    "note": null,
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
+      "children": [
+       {
+        "children": [],
+        "count": 1,
+        "gate": null,
+        "group": null,
+        "icon": "reference",
+        "id": "references/planform",
+        "inside": null,
+        "label": "planform",
+        "mark": null,
+        "note": "planform.stl",
+        "state": "good",
+        "thing": "references.planform"
+       }
+      ],
       "count": 1,
-      "id": "references/planform",
-      "label": "planform",
-      "note": "planform.stl",
-      "state": "good",
-      "thing": "references.planform"
-     }
-    ],
-    "count": 1,
-    "id": "references",
-    "label": "References",
-    "note": null,
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "values/beam_m",
-      "label": "beam_m",
-      "note": "0.94",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/y_foil_m",
-      "label": "y_foil_m",
-      "note": "beam_m / 2 - 0.098",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/y_rudder_m",
-      "label": "y_rudder_m",
-      "note": "beam_m / 2 - 0.088459",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/x_foil_m",
-      "label": "x_foil_m",
-      "note": "0.02",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/z_foil_m",
-      "label": "z_foil_m",
-      "note": "0.4",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/x_rudder_m",
-      "label": "x_rudder_m",
-      "note": "-0.765",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/z_rudder_m",
-      "label": "z_rudder_m",
-      "note": "0.069",
-      "state": "good",
-      "thing": null
-     }
-    ],
-    "count": 7,
-    "id": "values",
-    "label": "Values",
-    "note": null,
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "parts/front_foil",
-      "label": "front_foil",
+      "gate": null,
+      "group": "references",
+      "icon": "group",
+      "id": "references",
+      "inside": null,
+      "label": "References",
+      "mark": null,
       "note": null,
       "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/front_strut/front_strut_stbd",
-        "label": "front_strut_stbd",
-        "note": null,
-        "state": "good",
-        "thing": "front_strut_stbd"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/front_strut/front_strut_port",
-        "label": "front_strut_port",
-        "note": null,
-        "state": "good",
-        "thing": "front_strut_port"
-       }
-      ],
-      "count": 2,
-      "id": "parts/front_strut",
-      "label": "front_strut",
-      "note": "piece front_strut.yaml",
-      "state": "good",
       "thing": null
      },
      {
@@ -8366,51 +8156,39 @@
        {
         "children": [],
         "count": null,
-        "id": "parts/aft/rudder_stbd",
-        "label": "rudder_stbd",
-        "note": null,
+        "gate": null,
+        "group": "sources",
+        "icon": "source",
+        "id": "sources/aft/aft",
+        "inside": "aft",
+        "label": "aft (piece aft)",
+        "mark": null,
+        "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
         "state": "good",
-        "thing": "rudder_stbd"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/elevator_stbd",
-        "label": "elevator_stbd",
-        "note": null,
-        "state": "good",
-        "thing": "elevator_stbd"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/rudder_port",
-        "label": "rudder_port",
-        "note": null,
-        "state": "good",
-        "thing": "rudder_port"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/elevator_port",
-        "label": "elevator_port",
-        "note": null,
-        "state": "good",
-        "thing": "elevator_port"
+        "thing": null
        }
       ],
-      "count": 4,
-      "id": "parts/aft",
-      "label": "aft",
-      "note": "piece aft.yaml",
+      "count": 1,
+      "gate": null,
+      "group": "sources",
+      "icon": "group",
+      "id": "sources",
+      "inside": null,
+      "label": "Source files",
+      "mark": null,
+      "note": null,
       "state": "good",
       "thing": null
      }
     ],
-    "count": 7,
-    "id": "parts",
-    "label": "Parts",
+    "count": null,
+    "gate": null,
+    "group": null,
+    "icon": "section",
+    "id": "s/sources",
+    "inside": null,
+    "label": "SOURCES",
+    "mark": null,
     "note": null,
     "state": "good",
     "thing": null
@@ -8420,680 +8198,612 @@
      {
       "children": [
        {
-        "children": [
-         {
-          "children": [
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_stbd/rudder_stbd",
-            "label": "rudder_stbd",
-            "note": null,
-            "state": "good",
-            "thing": "rudder_stbd"
-           },
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_stbd/elevator_stbd",
-            "label": "elevator_stbd",
-            "note": null,
-            "state": "good",
-            "thing": "elevator_stbd"
-           }
-          ],
-          "count": null,
-          "id": "frames/rake_stbd",
-          "label": "rake_stbd",
-          "note": "revolute",
-          "state": "good",
-          "thing": "frames.rake_stbd"
-         }
-        ],
+        "children": [],
         "count": null,
-        "id": "frames/yaw_stbd",
-        "label": "yaw_stbd",
-        "note": "revolute",
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/beam_m",
+        "inside": "beam_m",
+        "label": "beam_m",
+        "mark": null,
+        "note": "0.94",
         "state": "good",
-        "thing": "frames.yaw_stbd"
-       },
-       {
-        "children": [
-         {
-          "children": [
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_port/rudder_port",
-            "label": "rudder_port",
-            "note": null,
-            "state": "good",
-            "thing": "rudder_port"
-           },
-           {
-            "children": [],
-            "count": null,
-            "id": "frames/rake_port/elevator_port",
-            "label": "elevator_port",
-            "note": null,
-            "state": "good",
-            "thing": "elevator_port"
-           }
-          ],
-          "count": null,
-          "id": "frames/rake_port",
-          "label": "rake_port",
-          "note": "revolute",
-          "state": "good",
-          "thing": "frames.rake_port"
-         }
-        ],
-        "count": null,
-        "id": "frames/yaw_port",
-        "label": "yaw_port",
-        "note": "revolute",
-        "state": "good",
-        "thing": "frames.yaw_port"
+        "thing": null
        },
        {
         "children": [],
         "count": null,
-        "id": "frames/body/front_foil",
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/y_foil_m",
+        "inside": "y_foil_m",
+        "label": "y_foil_m",
+        "mark": null,
+        "note": "beam_m / 2 - 0.098",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/y_rudder_m",
+        "inside": "y_rudder_m",
+        "label": "y_rudder_m",
+        "mark": null,
+        "note": "beam_m / 2 - 0.088459",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/x_foil_m",
+        "inside": "x_foil_m",
+        "label": "x_foil_m",
+        "mark": null,
+        "note": "0.02",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/z_foil_m",
+        "inside": "z_foil_m",
+        "label": "z_foil_m",
+        "mark": null,
+        "note": "0.4",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/x_rudder_m",
+        "inside": "x_rudder_m",
+        "label": "x_rudder_m",
+        "mark": null,
+        "note": "-0.765",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/z_rudder_m",
+        "inside": "z_rudder_m",
+        "label": "z_rudder_m",
+        "mark": null,
+        "note": "0.069",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 7,
+      "gate": null,
+      "group": "values",
+      "icon": "group",
+      "id": "values",
+      "inside": null,
+      "label": "Values",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "flap",
+          "id": "parts/front_foil/flaps/front_flap_port",
+          "inside": "flaps.front_flap_port",
+          "label": "front_flap_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_foil"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "flap",
+          "id": "parts/front_foil/flaps/front_flap_stbd",
+          "inside": "flaps.front_flap_stbd",
+          "label": "front_flap_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_foil"
+         }
+        ],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "foil",
+        "id": "parts/front_foil",
+        "inside": null,
         "label": "front_foil",
+        "mark": "checked",
         "note": null,
         "state": "good",
         "thing": "front_foil"
        },
        {
-        "children": [],
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/front_strut/front_strut_stbd",
+          "inside": null,
+          "label": "front_strut_stbd",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "front_strut_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/front_strut/front_strut_port",
+          "inside": null,
+          "label": "front_strut_port",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "front_strut_port"
+         }
+        ],
+        "count": 2,
+        "gate": null,
+        "group": null,
+        "icon": "piece",
+        "id": "parts/front_strut",
+        "inside": null,
+        "label": "front_strut",
+        "mark": "checked",
+        "note": "piece front_strut.yaml",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/aft/rudder_stbd",
+          "inside": null,
+          "label": "rudder_stbd",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "rudder_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "foil",
+          "id": "parts/aft/elevator_stbd",
+          "inside": null,
+          "label": "elevator_stbd",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "elevator_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/aft/rudder_port",
+          "inside": null,
+          "label": "rudder_port",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "rudder_port"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "foil",
+          "id": "parts/aft/elevator_port",
+          "inside": null,
+          "label": "elevator_port",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "elevator_port"
+         }
+        ],
+        "count": 4,
+        "gate": null,
+        "group": null,
+        "icon": "piece",
+        "id": "parts/aft",
+        "inside": null,
+        "label": "aft",
+        "mark": "checked",
+        "note": "piece aft.yaml",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 7,
+      "gate": null,
+      "group": "parts",
+      "icon": "group",
+      "id": "parts",
+      "inside": null,
+      "label": "Parts",
+      "mark": "checked",
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [],
+            "count": null,
+            "gate": null,
+            "group": null,
+            "icon": "joint",
+            "id": "joints/rake_stbd",
+            "inside": null,
+            "label": "rake_stbd",
+            "mark": null,
+            "note": "revolute",
+            "state": "good",
+            "thing": "frames.rake_stbd"
+           }
+          ],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/yaw_stbd",
+          "inside": null,
+          "label": "yaw_stbd",
+          "mark": null,
+          "note": "revolute",
+          "state": "good",
+          "thing": "frames.yaw_stbd"
+         },
+         {
+          "children": [
+           {
+            "children": [],
+            "count": null,
+            "gate": null,
+            "group": null,
+            "icon": "joint",
+            "id": "joints/rake_port",
+            "inside": null,
+            "label": "rake_port",
+            "mark": null,
+            "note": "revolute",
+            "state": "good",
+            "thing": "frames.rake_port"
+           }
+          ],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/yaw_port",
+          "inside": null,
+          "label": "yaw_port",
+          "mark": null,
+          "note": "revolute",
+          "state": "good",
+          "thing": "frames.yaw_port"
+         }
+        ],
         "count": null,
-        "id": "frames/body/front_strut_stbd",
-        "label": "front_strut_stbd",
+        "gate": null,
+        "group": null,
+        "icon": "frame",
+        "id": "joints/body",
+        "inside": null,
+        "label": "body",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "front_strut_stbd"
+        "thing": null
+       }
+      ],
+      "count": 5,
+      "gate": null,
+      "group": "joints",
+      "icon": "group",
+      "id": "joints",
+      "inside": null,
+      "label": "Joints",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/front_flap_port",
+        "inside": null,
+        "label": "front_flap_port",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "front_flap_port"
        },
        {
         "children": [],
         "count": null,
-        "id": "frames/body/front_strut_port",
-        "label": "front_strut_port",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/front_flap_stbd",
+        "inside": null,
+        "label": "front_flap_stbd",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "front_strut_port"
+        "thing": "front_flap_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/yaw_stbd",
+        "inside": null,
+        "label": "yaw_stbd",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "yaw_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/rake_stbd",
+        "inside": null,
+        "label": "rake_stbd",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "rake_stbd"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/yaw_port",
+        "inside": null,
+        "label": "yaw_port",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "yaw_port"
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/rake_port",
+        "inside": null,
+        "label": "rake_port",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "rake_port"
+       }
+      ],
+      "count": 6,
+      "gate": null,
+      "group": "servos",
+      "icon": "group",
+      "id": "servos",
+      "inside": null,
+      "label": "Servos",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": 7,
+        "gate": "loft_volume_positive",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/loft_volume_positive",
+        "inside": null,
+        "label": "loft_volume_positive",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "loft_min_thickness",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/loft_min_thickness",
+        "inside": null,
+        "label": "loft_min_thickness",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "chordwise_min",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/chordwise_min",
+        "inside": null,
+        "label": "chordwise_min",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "ring_aspect",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/ring_aspect",
+        "inside": null,
+        "label": "ring_aspect",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "ring_min_width",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/ring_min_width",
+        "inside": null,
+        "label": "ring_min_width",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "junction_clearance",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/junction_clearance",
+        "inside": null,
+        "label": "junction_clearance",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "normals",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/normals",
+        "inside": null,
+        "label": "normals",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": 7,
+        "gate": "step_ratio",
+        "group": null,
+        "icon": "gate",
+        "id": "mesh/step_ratio",
+        "inside": null,
+        "label": "step_ratio",
+        "mark": "checked",
+        "note": "7 of 7 good",
+        "state": "good",
+        "thing": null
        }
       ],
       "count": null,
-      "id": "frames/body",
-      "label": "body",
-      "note": null,
+      "gate": null,
+      "group": "mesh",
+      "icon": "group",
+      "id": "mesh",
+      "inside": null,
+      "label": "Mesh",
+      "mark": "checked",
+      "note": "the plan of the `mesh` key",
       "state": "good",
       "thing": null
      }
     ],
-    "count": 5,
-    "id": "frames",
-    "label": "Frames",
-    "note": null,
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [],
     "count": null,
-    "id": "mesh",
-    "label": "Mesh",
-    "note": "the plan of the `mesh` key",
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/0",
-      "label": "loft_volume_positive on front_foil",
-      "note": "value 0.0009030390044369256, limit > 0 m3: loft volume 0.000903 m3",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/1",
-      "label": "loft_min_thickness on front_foil",
-      "note": "value 0.003126702704560891, limit > 1.02e-05 m (0.0001 x mean chord): smallest thickness 0.00313 m from x/c 0.05 to 0.9, limit 1.02e-05 m",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/2",
-      "label": "chordwise_min on front_foil",
-      "note": "value 3.0, limit >= 2: 3 ring(s) along the chord",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/3",
-      "label": "ring_aspect on front_foil",
-      "note": "value 1.8320277367294897, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.062 m over mean ring chord 0.0338 m = 1.832, in the strip from eta 0.733934 to 0.792417; local ring width over its own ring chord from 1.39 to 2.54",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/4",
-      "label": "ring_min_width on front_foil",
-      "note": "value 0.048627917501210295, limit >= 0.00338 m (0.1 x mean ring chord): narrowest ring 0.0486 m wide, in the strip from eta 0.942654 to 0.988531",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/5",
-      "label": "junction_clearance on front_foil",
-      "note": "value 0.6959344852655192, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of front_foil is 0.0243 m (0.696 x its ring chord) from a ring edge of front_strut_stbd, limit 0.00175 m",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/6",
-      "label": "normals on front_foil",
-      "note": "value 0.9935939637168181, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 2.22e-16, smallest dot with a neighbour 0.9936; 17 of 17 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/7",
-      "label": "step_ratio on front_foil",
-      "note": "value 1.559362319884527, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.8771 at 4.5 m/s and 1.559 at 8 m/s (dt 0.005 s, trailing ring chord 0.02565 m); local value of each strip from 0.759 to 1.906",
-      "state": "good",
-      "thing": "front_foil"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/8",
-      "label": "loft_volume_positive on front_strut_stbd",
-      "note": "value 0.00023068537129329234, limit > 0 m3: loft volume 0.0002307 m3",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/9",
-      "label": "loft_min_thickness on front_strut_stbd",
-      "note": "value 0.0034989257592304424, limit > 9e-06 m (0.0001 x mean chord): smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/10",
-      "label": "chordwise_min on front_strut_stbd",
-      "note": "value 3.0, limit >= 2: 3 ring(s) along the chord",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/11",
-      "label": "ring_aspect on front_strut_stbd",
-      "note": "value 1.403099429767237, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.515152 to 0.636364; local ring width over its own ring chord from 1.4 to 1.41",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/12",
-      "label": "ring_min_width on front_strut_stbd",
-      "note": "value 0.04207066772134915, limit >= 0.003 m (0.1 x mean ring chord): narrowest ring 0.0421 m wide, in the strip from eta 0.393939 to 0.515152",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/13",
-      "label": "junction_clearance on front_strut_stbd",
-      "note": "value 0.6895933230032797, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of front_strut_stbd is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/14",
-      "label": "normals on front_strut_stbd",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/15",
-      "label": "step_ratio on front_strut_stbd",
-      "note": "value 0.7494032615262415, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
-      "state": "good",
-      "thing": "front_strut_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/16",
-      "label": "loft_volume_positive on front_strut_port",
-      "note": "value 0.00023068537129329226, limit > 0 m3: loft volume 0.0002307 m3",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/17",
-      "label": "loft_min_thickness on front_strut_port",
-      "note": "value 0.0034989257592304424, limit > 9e-06 m (0.0001 x mean chord): smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/18",
-      "label": "chordwise_min on front_strut_port",
-      "note": "value 3.0, limit >= 2: 3 ring(s) along the chord",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/19",
-      "label": "ring_aspect on front_strut_port",
-      "note": "value 1.403099429767237, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.363636 to 0.484848; local ring width over its own ring chord from 1.4 to 1.41",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/20",
-      "label": "ring_min_width on front_strut_port",
-      "note": "value 0.04207066772134915, limit >= 0.003 m (0.1 x mean ring chord): narrowest ring 0.0421 m wide, in the strip from eta 0.484848 to 0.606061",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/21",
-      "label": "junction_clearance on front_strut_port",
-      "note": "value 0.6895933230032797, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of front_strut_port is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/22",
-      "label": "normals on front_strut_port",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/23",
-      "label": "step_ratio on front_strut_port",
-      "note": "value 0.7494032615262416, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
-      "state": "good",
-      "thing": "front_strut_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/24",
-      "label": "loft_volume_positive on rudder_stbd",
-      "note": "value 0.00021998233849273912, limit > 0 m3: loft volume 0.00022 m3",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/25",
-      "label": "loft_min_thickness on rudder_stbd",
-      "note": "value 0.0029858071306447798, limit > 7.09e-06 m (0.0001 x mean chord): smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/26",
-      "label": "chordwise_min on rudder_stbd",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/27",
-      "label": "ring_aspect on rudder_stbd",
-      "note": "value 1.1898189319976649, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.151515 to 0.272727; local ring width over its own ring chord from 0.915 to 1.61",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/28",
-      "label": "ring_min_width on rudder_stbd",
-      "note": "value 0.04174678198306778, limit >= 0.00354 m (0.1 x mean ring chord): narrowest ring 0.0417 m wide, in the strip from eta 0.030303 to 0.151515",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/29",
-      "label": "junction_clearance on rudder_stbd",
-      "note": "value 0.8623195130178976, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of rudder_stbd is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_stbd, limit 0.00131 m",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/30",
-      "label": "normals on rudder_stbd",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/31",
-      "label": "step_ratio on rudder_stbd",
-      "note": "value 0.6419320230352333, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/32",
-      "label": "source_position on rudder_stbd",
-      "note": "value 0.003282761660505992, limit <= 0.01 x mean chord (0.709 mm); part id of the report is current: rudder_stbd is 0.233 mm from its source: on surface 0.233 mm, coverage 0.189 mm, mean 0.0742 mm, p95 0.217 mm over 4260 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftStrut, section RudderSec, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The rows with a replaced cell (1 of rudder.stations.csv) are a choice of the user: the segments next to them are left out. The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.709 mm (0.01 x mean chord 0.0709 m)",
-      "state": "good",
-      "thing": "rudder_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/33",
-      "label": "loft_volume_positive on elevator_stbd",
-      "note": "value 9.266157950207027e-05, limit > 0 m3: loft volume 9.266e-05 m3",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/34",
-      "label": "loft_min_thickness on elevator_stbd",
-      "note": "value 0.000976932983987766, limit > 4.95e-06 m (0.0001 x mean chord): smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/35",
-      "label": "chordwise_min on elevator_stbd",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/36",
-      "label": "ring_aspect on elevator_stbd",
-      "note": "value 0.7518281142708493, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.257576 to 0.318182; local ring width over its own ring chord from 0.542 to 1.23",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/37",
-      "label": "ring_min_width on elevator_stbd",
-      "note": "value 0.016256575021160465, limit >= 0.00248 m (0.1 x mean ring chord): narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/38",
-      "label": "junction_clearance on elevator_stbd",
-      "note": "value 0.4851830779885133, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of elevator_stbd is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_stbd, limit 0.0017 m",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/39",
-      "label": "normals on elevator_stbd",
-      "note": "value 0.9982078863555816, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/40",
-      "label": "step_ratio on elevator_stbd",
-      "note": "value 1.578774401384821, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/41",
-      "label": "source_position on elevator_stbd",
-      "note": "value 0.004616053447508465, limit <= 0.01 x mean chord (0.495 mm); part id of the report is current: elevator_stbd is 0.229 mm from its source: on surface 0.17 mm, coverage 0.229 mm, mean 0.055 mm, p95 0.144 mm over 26985 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftElevatorPort, AftElevatorStbd, section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.495 mm (0.01 x mean chord 0.0495 m)",
-      "state": "good",
-      "thing": "elevator_stbd"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/42",
-      "label": "loft_volume_positive on rudder_port",
-      "note": "value 0.00021998233849273934, limit > 0 m3: loft volume 0.00022 m3",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/43",
-      "label": "loft_min_thickness on rudder_port",
-      "note": "value 0.0029858071306447798, limit > 7.09e-06 m (0.0001 x mean chord): smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/44",
-      "label": "chordwise_min on rudder_port",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/45",
-      "label": "ring_aspect on rudder_port",
-      "note": "value 1.1898189319976644, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.727273 to 0.848485; local ring width over its own ring chord from 0.915 to 1.61",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/46",
-      "label": "ring_min_width on rudder_port",
-      "note": "value 0.041746781983067804, limit >= 0.00354 m (0.1 x mean ring chord): narrowest ring 0.0417 m wide, in the strip from eta 0.848485 to 0.969697",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/47",
-      "label": "junction_clearance on rudder_port",
-      "note": "value 0.8623195130178976, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of rudder_port is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_port, limit 0.00131 m",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/48",
-      "label": "normals on rudder_port",
-      "note": "value 1.0, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/49",
-      "label": "step_ratio on rudder_port",
-      "note": "value 0.641932023035234, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/50",
-      "label": "source_position on rudder_port",
-      "note": "value 0.003282761660505992, limit <= 0.01 x mean chord (0.709 mm); part id of the report is current: rudder_port is 0.233 mm from its source: on surface 0.233 mm, coverage 0.189 mm, mean 0.0742 mm, p95 0.217 mm over 4260 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftStrut, section RudderSec, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The rows with a replaced cell (1 of rudder.stations.csv) are a choice of the user: the segments next to them are left out. The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.709 mm (0.01 x mean chord 0.0709 m)",
-      "state": "good",
-      "thing": "rudder_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/51",
-      "label": "loft_volume_positive on elevator_port",
-      "note": "value 9.266157950207026e-05, limit > 0 m3: loft volume 9.266e-05 m3",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/52",
-      "label": "loft_min_thickness on elevator_port",
-      "note": "value 0.000976932983987766, limit > 4.95e-06 m (0.0001 x mean chord): smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/53",
-      "label": "chordwise_min on elevator_port",
-      "note": "value 2.0, limit >= 2: 2 ring(s) along the chord",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/54",
-      "label": "ring_aspect on elevator_port",
-      "note": "value 0.7518281142708492, limit <= 4.04 (max_ring_aspect x 1.01): widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.681818 to 0.742424; local ring width over its own ring chord from 0.542 to 1.23",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/55",
-      "label": "ring_min_width on elevator_port",
-      "note": "value 0.016256575021160465, limit >= 0.00248 m (0.1 x mean ring chord): narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/56",
-      "label": "junction_clearance on elevator_port",
-      "note": "value 0.48518307798851684, limit >= 0.05 x ring chord; no ring edge through a panel: a collocation point of elevator_port is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_port, limit 0.0017 m",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/57",
-      "label": "normals on elevator_port",
-      "note": "value 0.9982078863555814, limit unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend: largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/58",
-      "label": "step_ratio on elevator_port",
-      "note": "value 1.5787744013848217, limit 0.5 to 2 at U = 4.5 and 8 m/s: U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
-      "state": "good",
-      "thing": "elevator_port"
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "checks/59",
-      "label": "source_position on elevator_port",
-      "note": "value 0.004616053447508465, limit <= 0.01 x mean chord (0.495 mm); part id of the report is current: elevator_port is 0.229 mm from its source: on surface 0.17 mm, coverage 0.229 mm, mean 0.055 mm, p95 0.144 mm over 26985 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftElevatorPort, AftElevatorStbd, section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.495 mm (0.01 x mean chord 0.0495 m)",
-      "state": "good",
-      "thing": "elevator_port"
-     }
-    ],
-    "count": 60,
-    "id": "checks",
-    "label": "Checks",
-    "note": "60 good, 0 failed, 0 waiting",
+    "gate": null,
+    "group": null,
+    "icon": "section",
+    "id": "s/craft",
+    "inside": null,
+    "label": "CRAFT",
+    "mark": null,
+    "note": null,
     "state": "good",
     "thing": null
    }

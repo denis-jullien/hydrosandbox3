@@ -5,10 +5,14 @@ import type {
   TreeNode,
 } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
+import { recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
 import {
   ancestorsOf,
   filterTree,
+  findNode,
+  groupsInError,
+  hoverOf,
   labelOf,
   nodeOfSelection,
   openNodes,
@@ -21,6 +25,7 @@ const crafts = record
   .filter((m): m is CraftMessage => m.type === "craft");
 const reference = record.find((r) => r.message.type === "reference")!
   .message as ReferenceMessage;
+const mistake = recordedCraft("mistake_key");
 
 const node = (
   id: string,
@@ -33,12 +38,31 @@ const node = (
   count: null,
   note: null,
   thing: null,
+  icon: "group",
+  mark: null,
+  inside: null,
+  group: null,
+  gate: null,
   children,
 });
 
 /** The ids of the nodes of `nodes`, depth first. */
 const ids = (nodes: TreeNode[]): string[] =>
   nodes.flatMap((n) => [n.id, ...ids(n.children)]);
+
+/** A copy of `nodes` with `change` on each node, at any depth. */
+const mapped = (
+  nodes: TreeNode[],
+  change: (n: TreeNode) => TreeNode,
+): TreeNode[] =>
+  nodes.map((n) => change({ ...n, children: mapped(n.children, change) }));
+
+/** The node `id` of `nodes` (it must be there). */
+const at = (nodes: TreeNode[], id: string): TreeNode => {
+  const found = findNode(nodes, id);
+  if (found === null) throw new Error(`no node ${id}`);
+  return found;
+};
 
 test("the filter keeps a node whose child matches", () => {
   const tree = [
@@ -69,31 +93,43 @@ test("the filter keeps a node whose child matches", () => {
 
 test("the filter on the recorded tree keeps the nodes of the rudders only", () => {
   const kept = ids(filterTree(crafts[1].tree, "rudder"));
+  expect(kept).toContain("s/craft");
   expect(kept).toContain("parts/aft/rudder_port");
-  expect(kept).toContain("frames/rake_port/rudder_port");
-  expect(kept).not.toContain("parts/front_foil");
   expect(kept).toContain("values/y_rudder_m");
+  expect(kept).not.toContain("parts/front_foil");
   expect(kept).not.toContain("values/beam_m");
-  expect(kept).not.toContain("sources");
+  expect(kept).not.toContain("s/sources");
 });
 
-test("the groups of a reference are nodes under its file after its message", () => {
+test("the groups of a reference are rows below its row inside SOURCES after its message", () => {
   const tree = crafts[1].tree;
-  const before = tree.find((n) => n.id === "references")!;
+  const before = at(tree, "references");
   expect(before.children[0].children).toEqual([]);
   const references = new Map<string, ReferenceData>([
     ["planform", { message: reference, arrays: null, current: true }],
   ]);
   const after = withReferenceGroups(tree, references);
-  const file = after.find((n) => n.id === "references")!.children[0];
+  const file = at(after, "references/planform");
   expect(file.thing).toBe("references.planform");
   expect(file.children.map((n) => n.label)).toEqual(["front_foil_planform"]);
-  expect(file.children[0]).toMatchObject({
+  expect(file.children[0]).toEqual({
     id: "references/planform/front_foil_planform",
+    label: "front_foil_planform",
     state: "good",
     count: 4, // its triangles
+    note: null,
     thing: "references.planform",
+    icon: "cad_group",
+    mark: null,
+    inside: null,
+    group: null,
+    gate: null,
+    children: [],
   });
+  expect(ancestorsOf(after, "references/planform/front_foil_planform")).toEqual(
+    ["s/sources", "references", "references/planform"],
+  );
+  expect(at(after, "parts")).toBe(at(tree, "parts")); // the other groups stay
   expect(before.children[0].children).toEqual([]); // the tree of the message stays
   // a reference with an error shows the message of the error
   const failed: ReferenceMessage = {
@@ -109,26 +145,34 @@ test("the groups of a reference are nodes under its file after its message", () 
       column: null,
     },
   };
-  const bad = withReferenceGroups(
+  const broken = withReferenceGroups(
     tree,
     new Map([["planform", { message: failed, arrays: null, current: true }]]),
-  ).find((n) => n.id === "references")!.children[0];
+  );
+  const bad = at(broken, "references/planform");
   expect(bad.state).toBe("error");
   expect(bad.note).toBe("the file has no triangle");
   expect(bad.children).toEqual([]);
+  expect(at(broken, "references").state).toBe("error");
+  // a tree with no References is the same
+  const none = mapped(tree, (n) => ({
+    ...n,
+    children: n.children.filter((c) => c.id !== "references"),
+  }));
+  expect(withReferenceGroups(none, references)).toEqual(none);
 });
 
 test("a reference read in this session is good at once; one of an earlier session keeps the state of the craft", () => {
   const tree = crafts[0].tree; // the reference waits for its job
-  const step = (nodes: TreeNode[]) => nodes.find((n) => n.id === "references")!;
-  expect(step(tree).state).toBe("waiting");
+  const group = (nodes: TreeNode[]) => at(nodes, "references");
+  expect(group(tree).state).toBe("waiting");
   const read = (current: boolean) =>
     new Map<string, ReferenceData>([
       ["planform", { message: reference, arrays: null, current }],
     ]);
-  const now = step(withReferenceGroups(tree, read(true)));
+  const now = group(withReferenceGroups(tree, read(true)));
   expect([now.state, now.children[0].state]).toEqual(["good", "good"]);
-  const before = step(withReferenceGroups(tree, read(false)));
+  const before = group(withReferenceGroups(tree, read(false)));
   expect([before.state, before.children[0].state]).toEqual([
     "waiting",
     "waiting",
@@ -148,7 +192,7 @@ test("a reference read in this session is good at once; one of an earlier sessio
       column: null,
     },
   };
-  const gone = step(
+  const gone = group(
     withReferenceGroups(
       tree,
       new Map([
@@ -159,34 +203,70 @@ test("a reference read in this session is good at once; one of an earlier sessio
   expect([gone.state, gone.children[0].state]).toEqual(["missing", "missing"]);
 });
 
-test("the ancestors of a node, the outermost first", () => {
+test("the ancestors of a node, the outermost first, two levels deeper than the groups", () => {
   const tree = crafts[1].tree;
   expect(ancestorsOf(tree, "parts/aft/rudder_port")).toEqual([
+    "s/craft",
     "parts",
     "parts/aft",
   ]);
-  expect(ancestorsOf(tree, "parts")).toEqual([]);
+  expect(ancestorsOf(tree, "parts/front_foil/flaps/front_flap_port")).toEqual([
+    "s/craft",
+    "parts",
+    "parts/front_foil",
+  ]);
+  expect(ancestorsOf(tree, "joints/rake_port")).toEqual([
+    "s/craft",
+    "joints",
+    "joints/body",
+    "joints/yaw_port",
+  ]);
+  expect(ancestorsOf(tree, "parts")).toEqual(["s/craft"]);
+  expect(ancestorsOf(tree, "s/craft")).toEqual([]);
   expect(ancestorsOf(tree, "no/such/node")).toEqual([]);
 });
 
-test("a step with an error is open; a good step is closed", () => {
+test("a node is found at any depth", () => {
+  const tree = crafts[1].tree;
+  expect(findNode(tree, "joints/rake_port")).toMatchObject({
+    label: "rake_port",
+    thing: "frames.rake_port",
+    icon: "joint",
+  });
+  expect(findNode(tree, "mesh/normals")).toMatchObject({
+    gate: "normals",
+    icon: "gate",
+  });
+  expect(findNode(tree, "no/such/node")).toBe(null);
+});
+
+test("at the first tree both sections are open, each group with a fault, and Parts when the craft builds", () => {
   // on the recorded session: the craft builds, so Parts is open at the first open
   const first = openNodes(null, null, crafts[0].tree, true);
-  expect([...first]).toEqual(["parts"]);
-  // a craft that does not build: no step opens but those with an error
-  expect([...openNodes(null, null, crafts[0].tree, false)]).toEqual([]);
-  const withError = crafts[1].tree.map((n) =>
-    n.id === "values" ? { ...n, state: "error" as const } : n,
+  expect([...first].sort()).toEqual(["parts", "s/craft", "s/sources"]);
+  // a craft that does not build: the sections, and the groups with a fault
+  expect([...openNodes(null, null, crafts[0].tree, false)].sort()).toEqual([
+    "s/craft",
+    "s/sources",
+  ]);
+  expect([...openNodes(null, null, mistake.craft.tree, false)].sort()).toEqual([
+    "parts",
+    "s/craft",
+    "s/sources",
+  ]);
+  const withFault = mapped(crafts[1].tree, (n) =>
+    n.id === "values" ? { ...n, mark: "fault" as const } : n,
   );
-  const start = openNodes(null, null, withError, true);
+  const start = openNodes(null, null, withFault, true);
   expect(start.has("values")).toBe(true);
-  expect(start.has("sources")).toBe(false);
-  // a new craft: the open nodes stay by id, a person's close stays, a new error opens
-  const closed = new Set(["frames/body"]); // the person closed Parts and opened a frame
-  const next = openNodes(closed, crafts[1].tree, withError, true, true);
-  expect([...next].sort()).toEqual(["frames/body", "values"]);
-  // the same error again does not open it again
-  expect([...openNodes(new Set(), withError, withError, true, true)]).toEqual(
+  expect(start.has("joints")).toBe(false);
+  // a new craft: the open nodes stay by id, a person's close stays, a new fault opens with
+  // the nodes above it
+  const closed = new Set(["joints/body"]); // the person closed CRAFT, Parts and SOURCES
+  const next = openNodes(closed, crafts[1].tree, withFault, true, true);
+  expect([...next].sort()).toEqual(["joints/body", "s/craft", "values"]);
+  // the same fault again does not open it again
+  expect([...openNodes(new Set(), withFault, withFault, true, true)]).toEqual(
     [],
   );
 });
@@ -204,22 +284,33 @@ test("Parts opens at the first craft that builds, also after crafts that did not
   ).toBe(false);
 });
 
-test("a step shows its state as a sign and a word, and its count", () => {
-  const parts = crafts[1].tree.find((n) => n.id === "parts")!;
-  expect(labelOf(parts, true)).toBe("✓ Parts: good, 7");
-  const checks = crafts[0].tree.find((n) => n.id === "checks")!;
-  expect(labelOf(checks, true)).toBe(
-    "◷ Checks: waiting, 60 · 56 good, 0 failed, 4 waiting",
+test("a row shows its label alone; its hover gives the word of its mark, its note and its count", () => {
+  const tree = crafts[1].tree;
+  expect(labelOf(at(tree, "parts"))).toBe("Parts");
+  expect(labelOf(at(tree, "parts/aft"))).toBe("aft");
+  expect(labelOf(at(tree, "s/craft"))).toBe("CRAFT");
+  expect(hoverOf(at(tree, "parts"))).toBe("checked (7)");
+  expect(hoverOf(at(tree, "parts/aft"))).toBe("checked · piece aft.yaml (4)");
+  expect(hoverOf(at(tree, "mesh/normals"))).toBe("checked · 7 of 7 good (7)");
+  expect(hoverOf(at(tree, "values/beam_m"))).toBe("0.94"); // no mark
+  expect(hoverOf(at(tree, "s/craft"))).toBe(null);
+  expect(hoverOf(at(crafts[0].tree, "references/planform"))).toBe(
+    "waits · planform.stl",
   );
-  const mesh = crafts[1].tree.find((n) => n.id === "mesh")!;
-  expect(labelOf(mesh, true)).toBe("✓ Mesh: good · the plan of the `mesh` key");
-  // a node under a step: its note; a sign and a word only when it is not good
-  const aft = parts.children.find((n) => n.id === "parts/aft")!;
-  expect(labelOf(aft, false)).toBe("aft (4) · piece aft.yaml");
-  const waiting = crafts[0].tree.find((n) => n.id === "references")!
-    .children[0];
-  // the sign and the state word come before the note, as for a step
-  expect(labelOf(waiting, false)).toBe("◷ planform: waiting · planform.stl");
+  expect(hoverOf(at(mistake.craft.tree, "parts"))).toBe("fault (7)");
+  expect(hoverOf(at(mistake.craft.tree, "mesh"))).toBe(
+    "not checked · the craft does not build",
+  );
+});
+
+test("the groups in error are found at any depth", () => {
+  expect(groupsInError(mistake.craft.tree)).toEqual(["parts"]);
+  expect(groupsInError(crafts[1].tree)).toEqual([]);
+  // a row in error is not a group
+  const row = mapped(crafts[1].tree, (n) =>
+    n.id === "references/planform" ? { ...n, state: "error" as const } : n,
+  );
+  expect(groupsInError(row)).toEqual([]);
 });
 
 test("the node of the selection: the clicked node when it holds the thing, else the first node of the thing", () => {
@@ -227,11 +318,20 @@ test("the node of the selection: the clicked node when it holds the thing, else 
   expect(nodeOfSelection(tree, ["rudder_port"], null)).toBe(
     "parts/aft/rudder_port",
   );
+  // a flap row holds its foil
   expect(
-    nodeOfSelection(tree, ["rudder_port"], "frames/rake_port/rudder_port"),
-  ).toBe("frames/rake_port/rudder_port");
+    nodeOfSelection(
+      tree,
+      ["front_foil"],
+      "parts/front_foil/flaps/front_flap_port",
+    ),
+  ).toBe("parts/front_foil/flaps/front_flap_port");
+  expect(nodeOfSelection(tree, ["front_foil"], null)).toBe("parts/front_foil");
   expect(nodeOfSelection(tree, ["rudder_port"], "parts/front_foil")).toBe(
     "parts/aft/rudder_port",
+  );
+  expect(nodeOfSelection(tree, ["frames.rake_port"], null)).toBe(
+    "joints/rake_port",
   );
   expect(nodeOfSelection(tree, [], "parts/front_foil")).toBe(null);
 });

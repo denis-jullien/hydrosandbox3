@@ -241,9 +241,12 @@ test("a craft whose mesh failed does not wait for a scene", () => {
   const record = recorded();
   sockets.made[0].play(record);
   const good = record[1].message as CraftMessage;
-  const tree = good.tree.map((step) =>
-    step.id === "mesh" ? { ...step, state: "error" as const } : step,
-  );
+  const tree = good.tree.map((section) => ({
+    ...section,
+    children: section.children.map((group) =>
+      group.id === "mesh" ? { ...group, state: "error" as const } : group,
+    ),
+  }));
   sockets.made[0].frame(JSON.stringify({ ...good, generation: 2, tree }));
   expect(session.scene).toBe(null);
   expect(session.awaitingScene).toBe(false);

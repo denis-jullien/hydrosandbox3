@@ -13,25 +13,29 @@ async function opened(page: Page) {
   return page.locator('[data-panel="tree"]');
 }
 
-const steps = (page: Page) =>
-  page.locator('[data-panel="tree"] [role="treeitem"][aria-level="1"]');
+/** The rows of the tree at the level `level`: 1 the sections, 2 the groups. */
+const rows = (page: Page, level: number) =>
+  page.locator(`[data-panel="tree"] [role="treeitem"][aria-level="${level}"]`);
 
-test("the tree shows the seven steps, each with its state as a sign and a word", async ({
-  page,
-}) => {
+test("the tree shows the two sections and their groups", async ({ page }) => {
   await opened(page);
-  await expect(steps(page)).toHaveText([
-    /^\s*✓ Sources: good, 1/,
-    /^\s*✓ References: good, 1/,
-    /^\s*✓ Values: good, 7/,
-    /^\s*✓ Parts: good, 7/,
-    /^\s*✓ Frames: good, 5/,
-    /^\s*✓ Mesh: good/,
-    /^\s*✓ Checks: good, 60/,
+  await expect(rows(page, 1)).toHaveText([/^\s*SOURCES\s*$/, /^\s*CRAFT\s*$/]);
+  // the groups of the catamaran, in the order of the work; no group with no thing
+  await expect(rows(page, 2)).toHaveText([
+    /^\s*References\s*$/,
+    /^\s*Source files\s*$/,
+    /^\s*Values\s*$/,
+    /^\s*Parts\s*$/,
+    /^\s*Joints\s*$/,
+    /^\s*Servos\s*$/,
+    /^\s*Mesh\s*$/,
   ]);
-  // Parts is open at the first open of a craft that builds; the others are closed
-  await expect(steps(page).nth(3)).toHaveAttribute("aria-expanded", "true");
-  await expect(steps(page).nth(4)).toHaveAttribute("aria-expanded", "false");
+  // the sections are open, and Parts at the first open of a craft that builds; the other
+  // groups are closed
+  await expect(rows(page, 1).nth(0)).toHaveAttribute("aria-expanded", "true");
+  await expect(rows(page, 1).nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(rows(page, 2).nth(3)).toHaveAttribute("aria-expanded", "true");
+  await expect(rows(page, 2).nth(4)).toHaveAttribute("aria-expanded", "false");
   // the title of the panel is the name of the vessel
   await expect(
     page.locator('[data-panel="tree"] .sv-collapse__trigger'),
@@ -42,7 +46,7 @@ test("a click on a part node selects it; the panel of the thing shows its name, 
   page,
 }) => {
   const tree = await opened(page);
-  await tree.getByRole("treeitem", { name: /^aft \(4\)/ }).click(); // opens the piece
+  await tree.getByRole("treeitem", { name: "aft", exact: true }).click(); // opens the piece
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   const thing = page.locator('[data-panel="thing"]');
   await expect(thing.locator(".sv-collapse__trigger")).toHaveText(
@@ -73,12 +77,14 @@ test("the filter keeps only the nodes that match and the nodes above them", asyn
   const tree = await opened(page);
   await tree.getByLabel("Filter the tree").fill("rudder_p");
   const items = tree.getByRole("treeitem");
-  await expect(items.filter({ hasText: /^\s*rudder_port/ })).toHaveCount(2); // Parts, Frames
+  await expect(items.filter({ hasText: /^\s*rudder_port/ })).toHaveCount(1);
   await expect(items.filter({ hasText: /^\s*front_foil/ })).toHaveCount(0);
   await expect(items.filter({ hasText: /Values/ })).toHaveCount(0);
   await expect(items.filter({ hasText: /Parts/ })).toHaveCount(1);
+  await expect(rows(page, 1)).toHaveText([/^\s*CRAFT\s*$/]);
   await tree.getByLabel("Filter the tree").fill("");
-  await expect(steps(page)).toHaveCount(7);
+  await expect(rows(page, 1)).toHaveCount(2);
+  await expect(rows(page, 2)).toHaveCount(7);
 });
 
 test("F9 hides all panels and the bar of the view, and shows them again", async ({

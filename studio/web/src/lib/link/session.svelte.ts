@@ -1,5 +1,6 @@
 // The state of the page: what the server sent in this session. The view and the panels read it.
 import { SvelteMap } from "svelte/reactivity";
+import { findNode } from "#lib/panels/tree.ts";
 import type { Link, LinkState } from "./client.ts";
 import type {
   Arrays,
@@ -38,7 +39,7 @@ export class Session {
    *  the last one, not yet that of the server now (the server loads). */
   awaitingCraft = $state(false);
   /** True from a good `craft` of a new picture to its `scene`: the old picture stays. A
-   *  craft whose Mesh step has an error has no scene: it does not wait. */
+   *  craft whose group Mesh has an error has no scene: it does not wait. */
   awaitingScene = $state(false);
   /** The message of the last refusal of the server, until a session opens. */
   refused = $state<string | null>(null);
@@ -155,12 +156,10 @@ export class Session {
   }
 }
 
-/** True when the Mesh step of `craft` has an error: the server sends no scene for it (the
+/** True when the group Mesh of `craft` has an error: the server sends no scene for it (the
  *  rule of `received` in `hydrosandbox_studio.testing`). */
 export function meshFailed(craft: CraftMessage): boolean {
-  return craft.tree.some(
-    (step) => step.id === "mesh" && step.state === "error",
-  );
+  return findNode(craft.tree, "mesh")?.state === "error";
 }
 
 /** True when `craft` has no vessel because it waits for a kept cut: no error, and a check

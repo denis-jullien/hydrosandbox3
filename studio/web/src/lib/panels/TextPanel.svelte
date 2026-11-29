@@ -4,7 +4,7 @@
   // a selection from the tree or the view opens the file of the first thing, scrolls its key
   // to the middle and marks it; a selection from the text marks it and does not scroll. The
   // cursor in the text selects the things of its key (text/places.ts, `thingsAt`). `Show text`
-  // and a click on a step with an error ask through `focus` (state/text.svelte.ts).
+  // and a click on a group with an error ask through `focus` (state/text.svelte.ts).
   import { onMount, untrack } from "svelte";
   import Panel from "#lib/blocks/Panel.svelte";
   import Tabs from "#lib/blocks/Tabs.svelte";

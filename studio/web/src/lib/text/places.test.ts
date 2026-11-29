@@ -125,8 +125,11 @@ test("the cursor in a comment or in a file that makes nothing gives no thing", (
   expect(at("aft.yaml", 31, 50)).toEqual([]); // the comment after the key `rudder`
   expect(at("aft.yaml", 29, 1)).toEqual([]); // an empty line
   expect(at("aft.yaml", 30, 2)).toEqual([]); // `parts:` makes no thing itself
-  expect(at("minipoc.yaml", 9, 2)).toEqual([]); // `values:`
   expect(at("notes.txt", 1, 1)).toEqual([]); // a file with no place and named by no key
+});
+
+test("the cursor in the values gives the thing `values`", () => {
+  expect(at("minipoc.yaml", 9, 2)).toEqual(["values"]); // `values:`
 });
 
 test("the place of a thing of the catamaran: the place of its key in the file of its piece", () => {

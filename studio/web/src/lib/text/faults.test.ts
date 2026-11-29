@@ -6,17 +6,26 @@ import type {
   TreeNode,
 } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
+import { findNode } from "#lib/panels/tree.ts";
 import { recordedCraft, textOf } from "#lib/testing/crafts.ts";
 import { faultOfNode, firstErrorOf, referenceFault } from "./faults.ts";
 
 const mistake = recordedCraft("mistake_key");
 const minipoc = recordedCraft("minipoc");
 
-test("the step of an error comes from the server: the record has the field", () => {
-  expect(mistake.craft.errors.map((e) => e.step)).toEqual(["Parts"]);
+/** A copy of `nodes` with `change` on each node, at any depth. */
+const mapped = (
+  nodes: TreeNode[],
+  change: (n: TreeNode) => TreeNode,
+): TreeNode[] =>
+  nodes.map((n) => change({ ...n, children: mapped(n.children, change) }));
+
+test("the group of an error comes from the server: the record has the field", () => {
+  expect(mistake.craft.errors.map((e) => e.group)).toEqual(["parts"]);
+  expect(mistake.craft.errors.every((e) => !("step" in e))).toBe(true);
 });
 
-test("the first error of a step gives its file and its offset", () => {
+test("the first error of a group gives its file and its offset", () => {
   const { errors, tree } = mistake.craft;
   const files = mistake.session.files;
   const found = firstErrorOf("parts", errors, tree, files);
@@ -26,14 +35,19 @@ test("the first error of a step gives its file and its offset", () => {
   expect(found!.line).toBe(8);
   const text = textOf(mistake, "mistake_key.yaml");
   expect(text.slice(found!.offset!).startsWith("symetric: true")).toBe(true);
-  // a step with no error
+  // a group with no error
   expect(firstErrorOf("values", errors, tree, files)).toBe(null);
-  // an error of no one step (a whole file) belongs to each step in error
-  const whole: CraftError[] = [{ ...errors[0], step: null }];
-  expect(firstErrorOf("parts", whole, tree, files)?.line).toBe(8);
-  // an error of another step is not the error of Parts
-  const other: CraftError[] = [{ ...errors[0], step: "Values" }];
+  // an error of no one group (a whole file) is not the error of a group
+  const whole: CraftError[] = [{ ...errors[0], group: null }];
+  expect(firstErrorOf("parts", whole, tree, files)).toBe(null);
+  // an error of another group is not the error of Parts
+  const other: CraftError[] = [{ ...errors[0], group: "values" }];
   expect(firstErrorOf("parts", other, tree, files)).toBe(null);
+  // a group that is not in error has no first error
+  const good = mapped(tree, (n) =>
+    n.id === "parts" ? { ...n, state: "good" as const } : n,
+  );
+  expect(firstErrorOf("parts", errors, good, files)).toBe(null);
   // an error in a file that the session does not have: no offset
   const away = [{ ...errors[0], file: "gone.yaml" }];
   expect(firstErrorOf("parts", away, tree, files)).toMatchObject({
@@ -79,7 +93,7 @@ test("a reference that failed to read: its error at the line of its key", () => 
       kind: "ReferenceRead",
       message: "the STEP file has no shell",
       path: ["references", "lifting_surfaces"],
-      step: "References",
+      group: "references",
     },
   });
   const text = textOf(minipoc, "minipoc.yaml");
@@ -99,20 +113,21 @@ test("a reference that failed to read: its error at the line of its key", () => 
   expect(referenceFault("none", failed(), things, places, files)).toBe(null);
 });
 
-test("the fault of a node: a step with an error of the craft, else of a failed reference; a failed reference node", () => {
+test("the fault of a node: a group with an error of the craft, else of a failed reference; a failed reference node", () => {
   const { craft, session } = minipoc;
   const references = failed();
-  const step = (state: TreeNode["state"]): TreeNode => ({
-    ...craft.tree.find((n) => n.id === "references")!,
+  const group = (state: TreeNode["state"]): TreeNode => ({
+    ...findNode(craft.tree, "references")!,
     state,
   });
-  const tree = craft.tree.map((n) =>
-    n.id === "references" ? step("error") : n,
+  const tree = mapped(craft.tree, (n) =>
+    n.id === "references" ? group("error") : n,
   );
-  const node = tree.find((n) => n.id === "references")!;
+  const node = findNode(tree, "references")!;
+  expect(node.icon).toBe("group");
   const at = (n: TreeNode, errors: CraftError[] = []) =>
     faultOfNode(n, tree, { ...craft, errors }, references, session.files);
-  // the step References: no error of the craft, so its failed reference
+  // the group References: no error of the craft, so its failed reference
   expect(at(node)?.error.kind).toBe("ReferenceRead");
   // an error of the craft of that step comes first
   const own: CraftError = {
@@ -122,21 +137,19 @@ test("the fault of a node: a step with an error of the craft, else of a failed r
     line: 135,
     column: 11,
     path: ["references", "lifting_surfaces", "file"],
-    step: "References",
+    group: "references",
   };
   expect(at(node, [own])?.error.kind).toBe("MissingFile");
   // the node of the failed reference (the page gives it the state error)
   const file: TreeNode = {
-    id: "references/lifting_surfaces",
-    label: "lifting_surfaces",
+    ...findNode(tree, "references/lifting_surfaces")!,
     state: "error",
-    count: null,
-    note: null,
-    thing: "references.lifting_surfaces",
-    children: [],
   };
+  expect(file.icon).toBe("reference");
   expect(at(file)?.line).toBe(134);
-  // a good step, a good node: none
-  expect(at(step("good"))).toBe(null);
+  // a good group, a good node, a row that is not a reference: none
+  expect(at(group("good"))).toBe(null);
   expect(at({ ...file, state: "good" })).toBe(null);
+  const part = findNode(tree, "parts/front_foil")!;
+  expect(at({ ...part, state: "error" }, [own])).toBe(null);
 });

@@ -32,7 +32,8 @@ const lineOf = (page: Page, start: string) =>
 
 async function pickInTree(page: Page, piece: string | null, name: string) {
   const tree = page.locator('[data-panel="tree"]');
-  if (piece) await tree.getByRole("treeitem", { name: piece }).click();
+  if (piece)
+    await tree.getByRole("treeitem", { name: piece, exact: true }).click();
   await tree.getByRole("treeitem", { name: new RegExp(`^${name}`) }).click();
 }
 
@@ -41,7 +42,7 @@ test("a click on a part node of the tree marks the key of its piece in the text"
 }) => {
   await opened(page);
   await expect(openTab(page)).toHaveText("cat.yaml"); // the top file at open
-  await pickInTree(page, "aft (4)", "rudder_port");
+  await pickInTree(page, "aft", "rudder_port");
   await expect(openTab(page)).toHaveText("aft.yaml");
   await expect(marked(page)).toHaveText("rudder");
   expect(await textOf(page)).toEqual({ file: "aft.yaml", line: 25 });
@@ -53,7 +54,7 @@ test("a click in the text on the line of another part selects it; the tree and t
   page,
 }) => {
   await opened(page);
-  await pickInTree(page, "aft (4)", "rudder_port");
+  await pickInTree(page, "aft", "rudder_port");
   await expect(marked(page)).toHaveText("rudder");
   await lineOf(page, "elevator:").click({ position: { x: 30, y: 6 } });
   // the page reads the cursor after the pointer is up
@@ -85,7 +86,7 @@ test("a drag that selects text for a copy changes the selection only when the po
   page,
 }) => {
   await opened(page);
-  await pickInTree(page, "aft (4)", "rudder_port");
+  await pickInTree(page, "aft", "rudder_port");
   await expect(marked(page)).toHaveText("rudder");
   const from = await lineOf(page, "elevator:").boundingBox();
   // one line down: far from the edge of the editor, where a held drag scrolls the text
@@ -131,7 +132,7 @@ test("Show text and its key open a text panel that was made small, at the line o
   const trigger = panel(page).locator(".sv-collapse__trigger");
   await trigger.click(); // made small
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  await pickInTree(page, "aft (4)", "rudder_port");
+  await pickInTree(page, "aft", "rudder_port");
   const button = page
     .locator('[data-panel="thing"]')
     .getByRole("button", { name: /^Show text/ });
@@ -168,7 +169,6 @@ test("the text cannot be changed: a typed key changes nothing; the cursor moves"
   const search = panel(page).locator(".cm-search");
   await expect(search).toBeVisible();
   await expect(search.locator('button[name="close"]')).toHaveText("Close");
-  await page.keyboard.press("Escape");
   // the cursor moves with the keyboard and selects the thing of its new line
   await panel(page).getByRole("tab", { name: "aft.yaml" }).click();
   await lineOf(page, "stations: rudder").click({ position: { x: 20, y: 6 } });
@@ -202,7 +202,7 @@ test("the view stays idle after a click in the text that does not change the sel
   });
 });
 
-test("a craft that does not build: the band says it and the text is at its first error with no click; a click on the step keeps it open", async ({
+test("a craft that does not build: the band says it and the text is at its first error with no click; a click on the group keeps it open", async ({
   page,
 }) => {
   const mistake = recordedCraft("mistake_key");
@@ -229,9 +229,9 @@ test("a craft that does not build: the band says it and the text is at its first
   await expect(panel(page).locator(".fault")).toContainText(
     "UnknownKey: parts.front_foil.symetric:",
   );
-  // a click on the step with the error shows it again and does not close the step
+  // a click on the group with the error shows it again and does not close the group
   const tree = page.locator('[data-panel="tree"]');
-  const parts = tree.getByRole("treeitem", { name: /^✗ Parts: error/ });
+  const parts = tree.getByRole("treeitem", { name: "Parts", exact: true });
   await expect(parts).toHaveAttribute("aria-expanded", "true");
   await parts.click();
   await expect(parts).toHaveAttribute("aria-expanded", "true");
@@ -266,7 +266,7 @@ test("a click on a line number or on a sign does not select the thing at an old 
   page,
 }) => {
   await opened(page);
-  await pickInTree(page, "aft (4)", "rudder_port");
+  await pickInTree(page, "aft", "rudder_port");
   await lineOf(page, "elevator:").click({ position: { x: 30, y: 6 } });
   await expect
     .poll(() => selectionOf(page))
@@ -349,9 +349,13 @@ test("a click on a reference that failed to read opens the line of its key with 
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
   const tree = page.locator('[data-panel="tree"]');
-  // the step takes the state of its reference that failed (as in the tree of the server)
-  await tree.getByRole("treeitem", { name: /^✗ References: error/ }).click();
-  await tree.getByRole("treeitem", { name: /^✗ planform.*: error/ }).click();
+  // the group takes the state of its reference that failed (as in the tree of the server): a
+  // click on it shows the error of the reference
+  await tree.getByRole("treeitem", { name: "References", exact: true }).click();
+  await expect(panel(page).locator(".fault")).toContainText(
+    "ReferenceRead: the file has no triangle",
+  );
+  await tree.getByRole("treeitem", { name: "planform", exact: true }).click();
   await expect(openTab(page)).toHaveText("cat.yaml");
   await expect(panel(page).locator(".cm-error-line")).toHaveText(
     /^\s*planform:/,

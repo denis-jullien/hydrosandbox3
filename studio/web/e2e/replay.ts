@@ -52,9 +52,11 @@ export function withNoReference(): Recorded[] {
           ([key]) => !key.startsWith("references."),
         ),
       );
-      const tree = message.tree.map((node) =>
-        node.id === "references" ? { ...node, count: 0, children: [] } : node,
-      );
+      // the server gives no group References to a craft with no reference
+      const tree = message.tree.map((section) => ({
+        ...section,
+        children: section.children.filter((group) => group.id !== "references"),
+      }));
       return { message: { ...message, things, tree }, frames };
     });
 }

@@ -5,11 +5,20 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from hydrosandbox_studio.craft import checks, names_of, places, things
+from hydrosandbox_studio.craft import WAITING_GATE, checks, names_of, places, things
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import text_names
 from hydrosandbox_studio.scene import frames_of, part_message, scene_message
-from hydrosandbox_studio.tree import DISPLAY_NOTE, tree
+from hydrosandbox_studio.tree import (
+    DISPLAY_NOTE,
+    GROUPS,
+    SECTIONS,
+    error_groups,
+    find,
+    tree,
+    with_checks,
+    with_references,
+)
 
 import hydrosandbox as hs
 
@@ -17,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
 MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 TWIN = ROOT / "tests" / "craft" / "data" / "twin" / "twin.yaml"
+SMALLEST = ROOT / "tests" / "craft" / "data" / "guide" / "smallest.yaml"
 
 
 class Loaded:
@@ -47,47 +57,233 @@ def twin(tmp_path_factory):
     return Loaded(TWIN, tmp_path_factory.mktemp("kept"))
 
 
-def node(nodes, *labels):
-    """The node at the path of labels."""
-    current = {"children": nodes}
-    for label in labels:
-        found = [each for each in current["children"] if each["label"] == label]
-        assert found, f"no node {label!r} in {[each['label'] for each in current['children']]}"
-        current = found[0]
-    return current
+def at(nodes, id):
+    """The node `id` of the tree `nodes` (it must be there)."""
+    found = find(nodes, id)
+    assert found is not None, id
+    return found
 
 
-def test_the_tree_has_the_seven_steps_in_the_order_of_the_work(cat):
-    labels = [each["label"] for each in tree(cat.text, cat.craft, cat.report)]
-    assert labels == ["Sources", "References", "Values", "Parts", "Frames", "Mesh", "Checks"]
+def walk(nodes):
+    """Each node of `nodes` and below them, depth first."""
+    for each in nodes:
+        yield each
+        yield from walk(each["children"])
 
 
-def test_a_placed_piece_is_a_group_with_its_copies(minipoc):
-    aft = node(tree(minipoc.text, minipoc.craft, minipoc.report), "Parts", "aft")
-    assert {child["thing"] for child in aft["children"]} >= {"rudder_stbd", "rudder_port"}
-    assert aft["thing"] is None and aft["count"] == 4
+def row(name, state, thing):
+    """A made row of `checks`."""
+    return {"name": name, "state": state, "value": None, "limit": None, "thing": thing,
+            "message": f"{name} is {state}"}
+
+
+def no_reference(top):
+    """The text of `top` (the guide catamaran) with no `references` key: it is the last key."""
+    return {top: top.read_text().split("\nreferences:")[0] + "\n"}
+
+
+def test_the_tree_has_two_sections_and_the_groups_in_the_order_of_the_work(cat):
+    nodes = tree(cat.text, cat.craft, cat.report)
+    assert [section["id"] for section in nodes] == ["s/sources", "s/craft"]
+    assert [section["label"] for section in nodes] == ["SOURCES", "CRAFT"]
+    order = [id for id, _ in GROUPS]
+    shown = [group["id"] for section in nodes for group in section["children"]]
+    assert shown == [id for id in order if id in shown]
+    assert shown == ["references", "sources", "values", "parts", "joints", "servos", "mesh"]
+    assert shown[-1] == "mesh"
+    for section, (id, label, groups) in zip(nodes, SECTIONS, strict=True):
+        assert (section["icon"], section["mark"], section["thing"], section["inside"],
+                section["group"], section["gate"]) == ("section", None, None, None, None, None)
+        assert {group["id"] for group in section["children"]} <= set(groups)
+    labels = dict(GROUPS)
+    for group in (group for section in nodes for group in section["children"]):
+        assert (group["icon"], group["group"], group["label"]) == (
+            "group", group["id"], labels[group["id"]])
+        assert group["thing"] is None and group["inside"] is None
+
+
+def test_a_part_is_in_the_group_of_its_kind(minipoc):
+    nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
+    propulsion, sensors = at(nodes, "propulsion"), at(nodes, "sensors")
+    assert propulsion is not None and sensors is not None
+    assert {each["thing"]: each["icon"] for each in propulsion["children"]} == {
+        "prop_port": "propeller", "prop_stbd": "propeller", "shaft_port": "shaft",
+        "shaft_stbd": "shaft"}
+    assert {each["thing"]: each["icon"] for each in sensors["children"]} == {
+        "radar_port": "radar", "radar_stbd": "radar"}
+    assert at(nodes, "propulsion/prop_port")["thing"] == "prop_port"
+    parts = at(nodes, "parts")
+    under = {each["thing"]: each["icon"] for each in walk(parts["children"])
+             if each["icon"] not in ("piece", "flap")}
+    assert under == {"front_foil": "foil", "pod_port": "pod", "pod_stbd": "pod",
+                     "front_strut_stbd": "strut", "front_strut_port": "strut",
+                     "rudder_stbd": "strut", "rudder_port": "strut",
+                     "elevator_stbd": "foil", "elevator_port": "foil"}
+    servos = at(nodes, "servos")
+    assert {each["thing"]: each["icon"] for each in servos["children"]} == {
+        name: "servo" for name in ("flap_port", "flap_stbd", "yaw_stbd", "rake_stbd",
+                                   "yaw_port", "rake_port")}
+    # the count of a group is the count of its things
+    assert [at(nodes, id)["count"] for id in ("parts", "propulsion", "sensors", "servos")] == [
+        9, 4, 2, 6]
+    assert find(nodes, "mass") is None  # the MiniPOC has no point mass
+
+
+def test_a_group_with_no_thing_is_not_in_the_tree(twin):
+    texts = no_reference(CAT)
+    text = hs.craft.read(CAT, texts)
+    assert not text.errors
+    nodes = tree(text, None, None, names=text_names(CAT, texts))
+    assert find(nodes, "references") is None and find(nodes, "parts") is not None
+    assert find(tree(twin.text, twin.craft, twin.report), "references") is None
+    smallest = hs.craft.read(SMALLEST)
+    nodes = tree(smallest, None, None, names=text_names(SMALLEST, {}))
+    assert find(nodes, "values") is None and find(nodes, "sources") is None
+    assert [section["id"] for section in nodes] == ["s/sources", "s/craft"]
+    assert at(nodes, "s/sources")["children"] == []
+    assert find(nodes, "mesh") is not None  # Mesh is always in the tree
+
+
+def test_a_flap_is_a_row_below_its_foil(minipoc):
+    nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
+    found = things(minipoc.text, names_of(minipoc.craft))
+    foil = at(nodes, "parts/front_foil")
+    assert [each["id"] for each in foil["children"]] == [
+        "parts/front_foil/flaps/port_half", "parts/front_foil/flaps/stbd_half"]
+    flaps = [each for each in walk(nodes) if each["icon"] == "flap"]
+    assert flaps and all(flap in foil["children"] or flap["thing"] != "front_foil"
+                         for flap in flaps)
+    for flap in flaps:
+        parent = flap["id"].rsplit("/flaps/", 1)[0]
+        assert at(nodes, parent)["thing"] == flap["thing"]
+        assert flap["inside"] == f"flaps.{flap['label']}" and flap["mark"] is None
+        assert any(key["key"].startswith(flap["inside"] + ".")
+                   for key in found[flap["thing"]]["keys"])
+
+
+def test_the_gates_are_one_row_for_each_gate_name(minipoc):
+    rows = checks(minipoc.craft, minipoc.report)
+    mesh = at(tree(minipoc.text, minipoc.craft, minipoc.report), "mesh")
+    gated = [each for each in rows if each["thing"] is not None
+             and each["name"] != WAITING_GATE]
+    names = list(dict.fromkeys(each["name"] for each in gated))
+    assert len(names) == 8  # design 7.1: 8 gate names
+    assert [gate["id"] for gate in mesh["children"]] == [f"mesh/{name}" for name in names]
+    assert WAITING_GATE not in [gate["gate"] for gate in mesh["children"]]
+    assert sum(gate["count"] for gate in mesh["children"]) == len(gated)
+    for gate in mesh["children"]:
+        states = [each["state"] for each in gated if each["name"] == gate["gate"]]
+        assert (gate["icon"], gate["label"], gate["thing"]) == ("gate", gate["gate"], None)
+        assert gate["note"] == f"{states.count('good')} of {len(states)} good"
+        assert gate["mark"] == "checked" and gate["children"] == []
+
+
+def test_the_mark_of_a_thing_is_the_worst_state_of_its_checks(cat):
+    made = [row("normals", "good", "front_foil"),
+            row("source_position", "waiting", "rudder_stbd"),
+            row("normals", "good", "rudder_stbd"), row("normals", "error", "elevator_stbd"),
+            row("ring_aspect", "good", "elevator_stbd"),
+            row("ring_aspect", "missing", "rudder_port")]
+    nodes = with_checks(tree(cat.text, cat.craft, cat.report), made)
+    marks = {each["thing"]: each["mark"] for each in walk(at(nodes, "parts")["children"])
+             if each["icon"] not in ("piece", "flap")}
+    assert marks == {"front_foil": "checked", "rudder_stbd": "busy", "elevator_stbd": "fault",
+                     "rudder_port": "unchecked", "elevator_port": None,
+                     "front_strut_stbd": None, "front_strut_port": None}
+    assert at(nodes, "parts")["mark"] == "fault"
+    assert at(nodes, "parts/aft")["mark"] == "fault"  # a piece: the worst of its rows
+    assert at(nodes, "parts/front_strut")["mark"] is None
+    assert all(each["mark"] is None for each in walk(nodes) if each["icon"] == "flap")
+    assert at(nodes, "servos")["mark"] is None and at(nodes, "joints")["mark"] is None
+    # a gate: the worst state of its rows; Mesh: the worst mark of its gates
+    normals, aspect = at(nodes, "mesh/normals"), at(nodes, "mesh/ring_aspect")
+    assert (normals["state"], normals["mark"], normals["count"], normals["note"]) == (
+        "error", "fault", 3, "2 of 3 good")
+    assert (aspect["mark"], aspect["note"]) == ("unchecked", "1 of 2 good")
+    assert at(nodes, "mesh")["mark"] == "fault"
+    assert find(nodes, "mesh/source_position") is None
+    assert [section["mark"] for section in nodes] == [None, None]
+
+
+def test_a_reference_row_has_the_mark_of_its_state(cat):
+    nodes = tree(cat.text, cat.craft, cat.report)
+    reference = at(nodes, "references/planform")
+    assert (reference["icon"], reference["thing"]) == ("reference", "references.planform")
+    assert (reference["state"], reference["mark"]) == ("waiting", "busy")
+    assert at(nodes, "references")["mark"] == "busy"
+    for state, mark in (("good", None), ("error", "fault"), ("missing", "unchecked")):
+        read = with_references(nodes, {"planform": (state, None)})
+        assert at(read, "references/planform")["mark"] == mark, state
+        assert at(read, "references")["mark"] == mark, state
+    assert at(nodes, "references/planform")["mark"] == "busy"  # a copy
+    unbuilt = tree(cat.text, None, None, names=names_of(cat.craft))
+    assert at(unbuilt, "references/planform")["mark"] == "unchecked"
+    assert with_references(tree(cat.text, None, None), {}) == tree(cat.text, None, None)
+
+
+def test_the_mark_of_mesh(cat, twin):
+    built = tree(cat.text, cat.craft, cat.report)
+    assert at(built, "mesh")["mark"] == "checked"
+    unbuilt = tree(cat.text, None, None, names=names_of(cat.craft))
+    assert (at(unbuilt, "mesh")["state"], at(unbuilt, "mesh")["mark"]) == (
+        "missing", "unchecked")
+    # a craft that waits for a kept cut: one row on no thing that waits
+    waiting = with_checks(unbuilt, [row("step_cut", "waiting", None)])
+    assert at(waiting, "mesh")["mark"] == "busy" and at(waiting, "mesh")["children"] == []
+    assert at(with_checks(unbuilt, [row("step_cut", "error", None)]), "mesh")["mark"] == (
+        "unchecked")
+    failed = tree(twin.text, twin.craft, None, failure=hs.InvalidGeometry("a test fault"))
+    assert (at(failed, "mesh")["state"], at(failed, "mesh")["mark"]) == ("error", "fault")
+
+
+def test_the_rows_of_sources_and_values_select_a_place_in_their_group(minipoc):
+    nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
+    source = at(nodes, "sources/aft/aft")
+    assert (source["label"], source["icon"], source["group"], source["inside"],
+            source["thing"], source["note"], source["mark"]) == (
+        "aft (piece aft)", "source", "sources", "aft", None, "assets/aft_251017_v5_5cm.foil",
+        None)
+    value = at(nodes, "values/x_front_m")
+    assert (value["icon"], value["group"], value["inside"], value["thing"], value["note"],
+            value["mark"]) == ("value", "values", "x_front_m", None, "0.86759 - x_ref_lcb_m",
+                               None)
+    assert at(nodes, "values")["count"] == 21 and at(nodes, "sources")["count"] == 3
 
 
 def test_each_thing_of_the_tree_is_a_thing_and_each_id_is_unique(minipoc):
     found = things(minipoc.text, names_of(minipoc.craft))
-    ids = []
-
-    def walk(nodes):
-        for each in nodes:
-            ids.append(each["id"])
-            assert each["thing"] is None or each["thing"] in found, each
-            walk(each["children"])
-
-    walk(tree(minipoc.text, minipoc.craft, minipoc.report))
+    ids = [each["id"] for each in walk(tree(minipoc.text, minipoc.craft, minipoc.report))]
+    for each in walk(tree(minipoc.text, minipoc.craft, minipoc.report)):
+        assert each["thing"] is None or each["thing"] in found, each
     assert len(ids) == len(set(ids))
 
 
-def test_under_frames_each_frame_has_its_child_frames_and_its_parts(minipoc):
+def test_a_placed_piece_is_a_row_with_its_copies(minipoc):
+    aft = at(tree(minipoc.text, minipoc.craft, minipoc.report), "parts/aft")
+    assert {child["thing"] for child in aft["children"]} == {
+        "rudder_stbd", "rudder_port", "elevator_stbd", "elevator_port"}
+    assert (aft["thing"], aft["count"], aft["icon"], aft["note"]) == (
+        None, 4, "piece", "piece aft.yaml")
+    assert (aft["inside"], aft["group"], aft["gate"]) == (None, None, None)  # no selection
+
+
+def test_under_joints_each_frame_has_its_child_frames_and_no_part(minipoc):
     nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
-    rake = node(nodes, "Frames", "body", "aft_yaw_port", "aft_rake_port")
-    assert [c["thing"] for c in rake["children"]] == ["rudder_port", "elevator_port"]
-    assert rake["thing"] == "frames.aft_rake_port" and rake["note"] == "revolute"
-    assert node(nodes, "Frames")["count"] == 5
+    body = at(nodes, "joints/body")
+    assert (body["icon"], body["thing"]) == ("frame", None)
+    assert find(body["children"], "joints/aft_rake_port") is not None
+    rake = at(nodes, "joints/aft_rake_port")
+    assert rake["children"] == []  # no part row below a frame
+    assert (rake["thing"], rake["note"], rake["icon"]) == (
+        "frames.aft_rake_port", "revolute", "joint")
+    assert at(at(nodes, "joints/aft_yaw_port")["children"], "joints/aft_rake_port") == rake
+    assert at(nodes, "joints")["count"] == 5
+    assert {each["icon"] for each in walk(at(nodes, "joints")["children"])} == {"frame", "joint"}
+    # with no craft: a flat list under body, with the same ids; a joint from its text
+    flat = at(tree(minipoc.text, None, None, names=names_of(minipoc.craft)), "joints/body")
+    assert {child["id"]: child["icon"] for child in flat["children"]} == {
+        f"joints/{name}": "joint" for name in ("aft_yaw_stbd", "aft_rake_stbd", "aft_yaw_port",
+                                               "aft_rake_port")}
 
 
 def test_a_copy_says_which_copy_it_is_and_where_its_line_is(minipoc):
@@ -179,11 +375,15 @@ def test_a_measure_that_waits_is_a_check_that_waits(minipoc):
     n = len(minipoc.craft.waiting)
     assert n == 7
     assert [r["state"] for r in rows if r["name"] == "source_position"] == ["waiting"] * n
-    assert node(tree(minipoc.text, minipoc.craft, minipoc.report), "Checks")["state"] == "waiting"
+    nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
+    assert {waiting.part for waiting in minipoc.craft.waiting} == {
+        each["thing"] for each in walk(at(nodes, "s/craft")["children"])
+        if each["mark"] == "busy" and each["thing"]}
+    assert at(nodes, "parts")["mark"] == "busy"
 
 
 def test_a_craft_with_no_mesh_key_says_display_plan(twin):
-    assert node(tree(twin.text, twin.craft, twin.report), "Mesh")["note"] == DISPLAY_NOTE
+    assert at(tree(twin.text, twin.craft, twin.report), "mesh")["note"] == DISPLAY_NOTE
     assert DISPLAY_NOTE == "display plan: the file has no `mesh` key"
 
 
@@ -193,13 +393,12 @@ def test_a_failed_gate_is_a_check_with_its_value(twin):
     assert {r["name"] for r in failed} == {"step_ratio"}
     assert {r["thing"] for r in failed} == {"elevator_stbd", "elevator_port"}
     assert all(r["value"] == pytest.approx(2.7248, abs=1e-4) for r in failed)
-    checks_node = node(tree(twin.text, twin.craft, twin.report), "Checks")
-    assert checks_node["state"] == "error"
-    children = checks_node["children"]
-    assert len(children) == len(rows)  # a child for each row, the failed rows first
-    assert [c["thing"] for c in children[:2]] == ["elevator_stbd", "elevator_port"]
-    assert [c["state"] for c in children[:3]] == ["error", "error", "good"]
-    assert children[0]["note"].startswith(f"value {failed[0]['value']!r}, limit ")
+    nodes = tree(twin.text, twin.craft, twin.report)
+    gate = at(nodes, "mesh/step_ratio")
+    assert (gate["state"], gate["mark"]) == ("error", "fault")
+    assert at(nodes, "mesh")["mark"] == "fault"
+    assert {each["thing"] for each in walk(nodes) if each["mark"] == "fault" and each["thing"]
+            } == {"elevator_stbd", "elevator_port"}
 
 
 def test_a_craft_message_is_valid_json_with_no_absolute_path(minipoc):
@@ -209,18 +408,69 @@ def test_a_craft_message_is_valid_json_with_no_absolute_path(minipoc):
     assert message["vessel"]["id"] == minipoc.craft.vessel.id and message["errors"] == []
 
 
-def test_a_text_error_gives_its_place_and_marks_its_step():
+def test_the_values_are_a_thing(minipoc):
+    found = things(minipoc.text, names_of(minipoc.craft))["values"]
+    assert (found["kind"], found["key"], found["file"], found["piece"], found["copy"]) == (
+        "values", ["values"], "minipoc.yaml", None, None)
+    written = minipoc.text.description.data["values"]
+    assert [key["key"] for key in found["keys"]] == list(written)
+    keys = {key["key"]: key for key in found["keys"]}
+    assert (keys["x_ref_lcb_m"]["origin"], keys["x_ref_lcb_m"]["result"]) == ("typed", 0.85)
+    assert keys["x_front_m"]["origin"] == "formula"
+    assert keys["x_front_m"]["result"] == pytest.approx(0.86759 - 0.85)
+    nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
+    assert not [each for each in walk(nodes) if each["thing"] == "values"]
+    assert all(each["group"] == "values" and each["inside"] == each["label"]
+               for each in at(nodes, "values")["children"])
+    # a craft with no value has no thing `values`
+    assert "values" not in things(hs.craft.read(SMALLEST), text_names(SMALLEST, {}))
+
+
+def test_a_text_error_marks_its_group_and_keeps_the_tree():
     text = hs.craft.read(ROOT / "tests" / "craft" / "data" / "guide" / "mistake_key.yaml")
     message = craft_message(1, text, None, None, old=False)
+    assert message["vessel"] is None
     assert message["errors"] == [{
         "kind": "UnknownKey", "message": text.errors[0]["message"], "file": "mistake_key.yaml",
         "line": 8, "column": 5, "path": ["parts", "front_foil", "symetric"],
-        "step": "Parts"}]
-    states = {each["label"]: each["state"] for each in message["tree"]}
-    assert states == {"Sources": "good", "References": "missing", "Values": "good",
-                      "Parts": "error", "Frames": "good", "Mesh": "missing",
-                      "Checks": "missing"}
+        "group": "parts"}]
+    assert all("step" not in error for error in message["errors"])
+    assert [section["id"] for section in message["tree"]] == ["s/sources", "s/craft"]
+    parts = at(message["tree"], "parts")
+    assert (parts["state"], parts["mark"], parts["children"]) == ("error", "fault", [])
+    assert at(message["tree"], "mesh")["mark"] == "unchecked"
     assert message["things"] == {} and message["checks"] == []
+
+
+def test_an_error_under_body_shows_the_mass_group(cat):
+    texts = {CAT: CAT.read_text().replace("  mass_kg: 71.1", "  mass_kgg: 71.1")}
+    text = hs.craft.read(CAT, texts)
+    message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
+    assert [error["group"] for error in message["errors"]] == ["mass"]
+    mass = at(message["tree"], "mass")
+    assert (mass["state"], mass["mark"], mass["children"]) == ("error", "fault", [])
+    assert at(message["tree"], "parts")["mark"] is None
+    assert find(tree(cat.text, cat.craft, cat.report), "mass") is None
+
+
+def test_an_error_under_a_radar_goes_to_sensors(minipoc):
+    texts = {MINIPOC: MINIPOC.read_text().replace(
+        "  radar_port:\n    kind: radar\n", "  radar_port:\n    kind: radar\n    colour: red\n")}
+    text = hs.craft.read(MINIPOC, texts)
+    message = craft_message(1, text, None, None, old=False, names=text_names(MINIPOC, texts))
+    assert [error["path"] for error in message["errors"]] == [["parts", "radar_port", "colour"]]
+    assert [error["group"] for error in message["errors"]] == ["sensors"]
+    assert at(message["tree"], "sensors")["mark"] == "fault"
+    assert at(message["tree"], "parts")["state"] == "good"
+    # a radar of a piece: its kind is in the file of the piece, not in the top file
+    aft = CAT.parent / "aft.yaml"
+    texts = {aft: aft.read_text().replace("parts:\n", "parts:\n  radar_aft:\n    kind: radar\n"
+                                          "    position_m: [0.0, 0.0, 0.0]\n    colour: red\n",
+                                          1)}
+    text = hs.craft.read(CAT, texts)
+    assert [(error["file"], error["path"]) for error in text.errors] == [
+        (str(aft), ["parts", "radar_aft", "colour"])]
+    assert error_groups(text, None, None) == ["sensors"]
 
 
 def test_an_error_of_the_build_has_its_place_without_the_path_of_the_machine():
@@ -232,17 +482,13 @@ def test_an_error_of_the_build_has_its_place_without_the_path_of_the_machine():
     assert (error["kind"], error["file"], error["line"]) == ("InvalidGeometry",
                                                             "mistake_upper.yaml", 7)
     assert error["message"].startswith("the foil `wing`")
-    assert node(message["tree"], "Parts")["state"] == "error"
-    assert error["step"] == "Parts"  # an error of the build is of Parts
+    assert at(message["tree"], "parts")["state"] == "error"
+    assert error["group"] == "parts"  # an error of the build is of Parts
 
 
 def _ids(nodes):
     """The id and the note of each node under `nodes`, by id."""
-    found = {}
-    for each in nodes:
-        found[each["id"]] = each["note"]
-        found.update(_ids(each["children"]))
-    return found
+    return {each["id"]: each["note"] for each in walk(nodes)}
 
 
 def test_a_text_error_keeps_the_ids_and_the_notes_of_the_parts_and_the_frames(cat):
@@ -252,16 +498,18 @@ def test_a_text_error_keeps_the_ids_and_the_notes_of_the_parts_and_the_frames(ca
     assert [error["kind"] for error in text.errors] == ["UnknownKey"]
     message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
     good = tree(cat.text, cat.craft, cat.report)
-    for step in ("Parts", "Frames"):
-        broken, built = _ids(node(message["tree"], step)["children"]), _ids(
-            node(good, step)["children"])
-        assert broken and set(broken) <= set(built), step
-        if step == "Parts":
+    for group in ("parts", "joints", "servos"):
+        broken, built = _ids(at(message["tree"], group)["children"]), _ids(
+            at(good, group)["children"])
+        assert broken and set(broken) <= set(built), group
+        if group == "parts":
             assert broken == {key: built[key] for key in broken}  # the same notes
-    assert node(message["tree"], "Parts", "aft")["note"] == "piece aft.yaml"
+    assert at(message["tree"], "parts/aft")["note"] == "piece aft.yaml"
     assert set(message["things"]) == set(things(cat.text, names_of(cat.craft)))
 
 
-def test_checks_are_missing_when_the_mesh_did_not_run_also_when_measures_wait(minipoc):
+def test_with_no_mesh_report_the_measures_that_wait_are_busy_and_mesh_has_no_gate(minipoc):
     assert minipoc.craft.waiting
-    assert node(tree(minipoc.text, minipoc.craft, None), "Checks")["state"] == "missing"
+    nodes = tree(minipoc.text, minipoc.craft, None)
+    assert at(nodes, "mesh")["children"] == [] and at(nodes, "mesh")["mark"] is None
+    assert at(nodes, "parts/aft/rudder_port")["mark"] == "busy"

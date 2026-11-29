@@ -17,6 +17,17 @@ const CAT = join(ROOT, "tests", "craft", "data", "guide", "cat.yaml");
 const PARTS = 7; // front_foil, the two front struts, the two rudders and the two elevators
 
 const treeOf = (page: Page) => page.locator('[data-panel="tree"]');
+
+/** Wait until the tree has the CAD group of the reference `planform`: its read reached the
+ *  page (the filter of the tree opens the rows that hold a match). */
+async function referenceRead(page: Page, timeout: number) {
+  const tree = treeOf(page);
+  await tree.getByLabel("Filter the tree").fill("front_foil_planform");
+  await expect(
+    tree.getByRole("treeitem", { name: "front_foil_planform", exact: true }),
+  ).toBeVisible({ timeout });
+  await tree.getByLabel("Filter the tree").fill("");
+}
 const thingOf = (page: Page) => page.locator('[data-panel="thing"]');
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
@@ -51,16 +62,14 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
 }) => {
   await page.goto("/?gl=webgl2");
   const tree = treeOf(page);
-  const parts = tree.getByRole("treeitem", { name: /^✓ Parts: good, 7/ });
+  const parts = tree.getByRole("treeitem", { name: "Parts", exact: true });
   await expect(parts).toBeVisible({ timeout: 60_000 });
   await drawn(page);
   expect(await page.evaluate(() => (window as any).__studio.backend)).toBe(
     "webgl2",
   );
-  await expect(
-    tree.getByRole("treeitem", { name: /^✓ References: good, 1/ }),
-  ).toBeVisible();
-  // the step Parts is open at the first craft that builds; a click on its label would close it
+  await referenceRead(page, 5_000);
+  // the group Parts is open at the first craft that builds; a click on its label would close it
   if ((await parts.getAttribute("aria-expanded")) !== "true")
     await parts.click();
   await tree.getByRole("treeitem", { name: /^front_foil/ }).click();
@@ -219,11 +228,9 @@ test("the server stops: the band says no link; it starts again: the picture is c
       { timeout: 30_000 },
     );
     await expect(
-      treeOf(page).getByRole("treeitem", { name: /^✓ Parts: good, 7/ }),
+      treeOf(page).getByRole("treeitem", { name: "Parts", exact: true }),
     ).toBeVisible();
-    await expect(
-      treeOf(page).getByRole("treeitem", { name: /^✓ References: good, 1/ }),
-    ).toBeVisible({ timeout: 30_000 });
+    await referenceRead(page, 30_000);
   } finally {
     for (const child of children) await stopServer(child);
   }

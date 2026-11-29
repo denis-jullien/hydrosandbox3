@@ -9,11 +9,12 @@ import anyio
 import pytest
 from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.app import app
+from hydrosandbox_studio.craft import WAITING_GATE
 from hydrosandbox_studio.jobs import NO_CUT_NOTE
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.testing import LIMIT_S, deadline, received, settled, until_running
-from hydrosandbox_studio.tree import DISPLAY_NOTE, waits
+from hydrosandbox_studio.tree import DISPLAY_NOTE, find, waits
 from starlette.testclient import TestClient
 
 import hydrosandbox as hs
@@ -77,9 +78,9 @@ def test_a_top_file_with_a_syntax_error_opens_with_its_error(tmp_path):
     assert craft["vessel"] is None and craft["old"] is False
     assert craft["errors"][0]["line"] == 3 and craft["errors"][0]["file"] == "cat.yaml"
     assert craft["errors"][0]["kind"] == "YamlSyntax"
-    assert craft["errors"][0]["step"] is None  # a whole file: no one step
-    states = {node["label"]: node["state"] for node in craft["tree"]}
-    assert states["Parts"] == "error" and states["Mesh"] == "missing"
+    assert craft["errors"][0]["group"] is None  # a whole file: no one group
+    assert [section["id"] for section in craft["tree"]] == ["s/sources", "s/craft"]
+    assert (step(craft, "mesh")["state"], step(craft, "mesh")["mark"]) == ("missing", "unchecked")
     assert got[0][0]["files"][0]["path"] == "cat.yaml"
 
 
@@ -131,8 +132,11 @@ def test_the_recorded_crafts_of_the_text_panel_are_current(tmp_path):
         assert all(m["type"] in ("session", "craft") for m in json.loads(text).values())
 
 
-def step(craft, label):
-    return next(each for each in craft["tree"] if each["label"] == label)
+def step(craft, id):
+    """The node `id` of the tree of the `craft` message `craft`."""
+    found = find(craft["tree"], id)
+    assert found is not None, id
+    return found
 
 
 def settled_open(client):
@@ -176,7 +180,7 @@ def test_a_reference_comes_as_float32_points_and_uint32_triangles(tmp_path):
     assert job_states(got)[1] == ["waiting", "running", "done"]
     assert all(states[-1] == "done" for states in job_states(got).values())
     last = [m for m, _ in got if m["type"] == "craft"][-1]
-    reference = step(last, "References")["children"][0]
+    reference = step(last, "references")["children"][0]
     assert (reference["state"], reference["count"]) == ("good", 1)
 
 
@@ -205,7 +209,7 @@ def test_a_reference_file_that_cannot_be_read_gives_its_error_and_the_craft_stay
     assert "arrays" not in ref and ref["file"] == "planform.stl"
     assert job_states(got)[1][-1] == "failed"
     last = [m for m, _ in got if m["type"] == "craft"][-1]
-    assert step(last, "References")["children"][0]["state"] == "error"
+    assert step(last, "references")["children"][0]["state"] == "error"
     assert last["vessel"] is not None
 
 
@@ -256,7 +260,7 @@ def test_stop_of_a_reference_job_gives_stopped_and_the_server_answers(tmp_path, 
         assert all(states[-1] == "done" for job, states in job_states(got).items() if job > 1)
         again = opened(client)  # the server answers a new connection
         assert types(again)[:3] == ["session", "craft", "scene"]
-        assert step(again[1][0], "References")["children"][0]["state"] == "missing"
+        assert step(again[1][0], "references")["children"][0]["state"] == "missing"
 
 
 def test_a_reload_during_the_jobs_gets_the_current_state_and_no_job_runs_twice(
@@ -290,7 +294,7 @@ def test_a_craft_that_needs_a_kept_cut_waits_for_its_load_job_then_opens(tmp_pat
     assert crafts[0]["vessel"] is None and crafts[0]["errors"] == []
     (row,) = crafts[0]["checks"]
     assert (row["name"], row["state"]) == ("step_cut", "waiting")
-    assert step(crafts[0], "Checks")["state"] == "waiting"
+    assert step(crafts[0], "mesh")["mark"] == "busy"  # it waits for the cut
     jobs = [m for m, _ in got if m["type"] == "job"]
     assert jobs[0]["name"] == "build the CAD parts" and jobs[-1]["state"] == "done"
     assert crafts[-1]["vessel"] is not None and crafts[-1]["generation"] == 2
@@ -306,10 +310,10 @@ def test_a_craft_with_no_mesh_key_comes_with_the_display_plan_and_its_failed_gat
     assert kinds == ["session", "craft", "scene", *["part"] * len(parts)]
     craft, scene = got[1][0], got[2][0]
     assert scene["plan_is_display"] is True
-    assert step(craft, "Mesh")["note"] == DISPLAY_NOTE
+    assert step(craft, "mesh")["note"] == DISPLAY_NOTE
     assert any(row["name"] == "step_ratio" and row["state"] == "error"
                for row in craft["checks"])
-    assert step(craft, "Checks")["state"] == "error"
+    assert step(craft, "mesh/step_ratio")["mark"] == step(craft, "mesh")["mark"] == "fault"
 
 
 def test_a_mesh_that_raises_keeps_the_craft_and_sends_no_scene(tmp_path, monkeypatch):
@@ -320,10 +324,10 @@ def test_a_mesh_that_raises_keeps_the_craft_and_sends_no_scene(tmp_path, monkeyp
     assert [message["type"] for message, _ in got] == ["session", "craft"]
     craft = got[1][0]
     assert craft["vessel"] is not None and craft["things"]
-    assert step(craft, "Mesh")["state"] == "error"
-    assert step(craft, "Checks")["state"] == "missing"
+    assert (step(craft, "mesh")["state"], step(craft, "mesh")["mark"]) == ("error", "fault")
+    assert step(craft, "mesh")["children"] == []  # no gate ran
     assert craft["errors"][0]["kind"] == "InvalidGeometry"
-    assert craft["errors"][0]["step"] == "Mesh"  # the craft builds and its mesh fails
+    assert craft["errors"][0]["group"] == "mesh"  # the craft builds and its mesh fails
 
 
 def test_a_fault_of_the_studio_in_the_scene_is_an_error_of_the_craft_and_is_kept(
@@ -342,8 +346,8 @@ def test_a_fault_of_the_studio_in_the_scene_is_an_error_of_the_craft_and_is_kept
     assert error["kind"] == "InternalError"
     assert "fault of the studio" in error["message"] and "ValueError: a fault of a test" in (
         error["message"])
-    assert message["vessel"] is not None and step(message, "Mesh")["state"] == "error"
-    assert step(message, "Checks")["state"] == "missing"
+    assert message["vessel"] is not None and step(message, "mesh")["state"] == "error"
+    assert step(message, "mesh")["children"] == []  # no gate ran
     assert any(record.exc_info is not None for record in caplog.records)  # the traceback
     again = opened(client)  # a reload of the page: the same picture, no new load
     assert again[-1][0]["errors"] == message["errors"] and calls == [1]
@@ -357,8 +361,8 @@ def test_a_fault_of_the_studio_in_the_load_gives_a_craft_with_no_vessel(tmp_path
     craft = got[-1][0]
     assert craft["type"] == "craft" and craft["vessel"] is None
     assert [error["kind"] for error in craft["errors"]] == ["InternalError"]
-    assert step(craft, "Mesh")["state"] == "missing"
-    assert step(craft, "Checks")["state"] == "missing"
+    assert (step(craft, "mesh")["state"], step(craft, "mesh")["mark"]) == ("missing", "unchecked")
+    assert step(craft, "mesh")["children"] == []
 
 
 def test_a_top_file_that_goes_away_after_session_gives_the_craft_of_the_text_of_session(
@@ -386,11 +390,11 @@ def last_craft(got):
 
 
 def nothing_waits(craft):
-    """No row, no step and no reference node of a `craft` message waits."""
+    """No row and no node of a `craft` message waits, and no node has the mark `busy`."""
     nodes = list(craft["tree"])
     while nodes:
         node = nodes.pop()
-        assert node["state"] != "waiting", node
+        assert node["state"] != "waiting" and node["mark"] != "busy", node
         nodes.extend(node["children"])
     assert all(row["state"] != "waiting" for row in craft["checks"]), craft["checks"]
 
@@ -407,8 +411,11 @@ def test_a_measure_that_fails_makes_its_rows_errors_and_nothing_waits(tmp_path, 
     assert {row["thing"] for row in rows} == {"rudder_stbd", "rudder_port", "elevator_stbd",
                                               "elevator_port"}
     assert all((row["state"], row["message"]) == ("error", "a fault of a test") for row in rows)
-    assert step(last, "Checks")["state"] == "error"
-    assert step(last, "References")["children"][0]["state"] == "good"
+    assert {part: step(last, f"parts/aft/{part}")["mark"] for part in (
+        "rudder_stbd", "rudder_port", "elevator_stbd", "elevator_port")} == dict.fromkeys(
+        ("rudder_stbd", "rudder_port", "elevator_stbd", "elevator_port"), "fault")
+    assert step(last, "parts")["mark"] == "fault" and step(last, "mesh")["mark"] == "checked"
+    assert step(last, "references")["children"][0]["state"] == "good"
     assert types(got).count("craft") == 2
 
 
@@ -428,7 +435,7 @@ def test_a_stopped_reference_with_no_measure_gives_its_error_and_a_final_craft(
     assert ref["error"]["kind"] == "Stopped" and "stopped" in ref["error"]["message"]
     last = last_craft(got)
     nothing_waits(last)
-    assert step(last, "References")["children"][0]["state"] == "missing"
+    assert step(last, "references")["children"][0]["state"] == "missing"
     assert types(got)[-1] == "job" and types(got)[-2] == "craft"  # the effects first
 
 
@@ -460,8 +467,9 @@ def test_a_failed_load_job_gives_an_error_row_and_no_new_job(tmp_path, monkeypat
     (row,) = last["checks"]
     assert (row["name"], row["state"], row["message"]) == ("step_cut", "error",
                                                            "a fault of a test")
-    assert step(last, "Checks")["state"] == "error"
-    assert step(last, "Mesh")["note"] == NO_CUT_NOTE and last["vessel"] is None
+    # the row of the load is on no thing: it is not a gate, and Mesh (missing) is unchecked
+    assert step(last, "mesh")["mark"] == "unchecked" and step(last, "mesh")["children"] == []
+    assert step(last, "mesh")["note"] == NO_CUT_NOTE and last["vessel"] is None
 
 
 def test_a_fault_after_a_job_fails_that_job_and_the_others_go_on(tmp_path, monkeypatch):
@@ -478,7 +486,7 @@ def test_a_fault_after_a_job_fails_that_job_and_the_others_go_on(tmp_path, monke
     assert ref["error"]["kind"] == "InternalError"
     last = last_craft(got)
     nothing_waits(last)
-    assert step(last, "References")["children"][0]["state"] == "error"
+    assert step(last, "references")["children"][0]["state"] == "error"
     assert all(row["state"] == "good" for row in last["checks"])  # the measures are in
 
 
@@ -509,9 +517,9 @@ def test_a_broken_reference_does_not_stop_the_other_reference(tmp_path):
     assert set(references) == {"planform", "broken"}
     assert "error" in references["broken"][0] and "arrays" not in references["broken"][0]
     assert "error" not in references["planform"][0] and len(references["planform"][1]) == 2
-    children = {c["label"]: c["state"] for c in step(last_craft(got), "References")["children"]}
+    children = {c["label"]: c["state"] for c in step(last_craft(got), "references")["children"]}
     assert children == {"planform": "good", "broken": "error"}
-    assert step(last_craft(got), "References")["state"] == "error"
+    assert step(last_craft(got), "references")["state"] == "error"
 
 
 def places_of(craft, file):
@@ -568,7 +576,7 @@ def test_an_edit_that_makes_an_error_goes_to_each_connection_with_no_vessel(tmp_
         assert "mass_kgg" in {f["path"]: f["text"] for f in session["files"]}["cat.yaml"]
         assert craft["generation"] == 2 and craft["vessel"] is None and craft["old"] is False
         assert craft["errors"] and craft["errors"][0]["file"] == "cat.yaml"
-        assert step(craft, "Mesh")["state"] == "missing"
+        assert step(craft, "mesh")["state"] == "missing"
 
 
 def test_an_edit_during_the_jobs_stops_the_jobs_of_the_old_picture(tmp_path, monkeypatch):
@@ -691,22 +699,20 @@ async def test_a_first_open_whose_page_fails_after_the_load_still_submits_its_jo
 
 
 @pytest.mark.parametrize("top", [MINIPOC, TWIN], ids=["minipoc", "twin"])
-def test_the_checks_node_has_a_child_for_each_row_with_its_value_and_limit(tmp_path, top):
+def test_mesh_has_a_row_for_each_gate_with_its_count_its_note_and_its_mark(tmp_path, top):
     craft = opened(TestClient(app(top, kept=tmp_path)))[1][0]
-    rows, node = craft["checks"], step(craft, "Checks")
-    assert len(node["children"]) == len(rows) > 0
-    states = [child["state"] for child in node["children"]]
-    assert states == sorted(states, key=lambda state: state == "good")  # not good first
-    for child in node["children"]:
-        row = rows[int(child["id"].removeprefix("checks/"))]
-        assert child["label"] == (row["name"] if row["thing"] is None
-                                  else f"{row['name']} on {row['thing']}")
-        assert (child["state"], child["thing"]) == (row["state"], row["thing"])
-        if row["value"] is None:
-            assert child["note"] == row["message"]
-        else:  # the exact number of the core and the texts of the core
-            assert child["note"] == (f"value {row['value']!r}, limit {row['limit']}: "
-                                     f"{row['message']}")
-            assert float(child["note"].split(",")[0].removeprefix("value ")) == row["value"]
+    rows = [row for row in craft["checks"] if row["thing"] is not None
+            and row["name"] != WAITING_GATE]
+    gates = step(craft, "mesh")["children"]
+    assert [gate["gate"] for gate in gates] == list(dict.fromkeys(row["name"] for row in rows))
+    assert sum(gate["count"] for gate in gates) == len(rows) > 0
+    marks = {"error": "fault", "waiting": "busy", "missing": "unchecked", "good": "checked"}
+    for gate in gates:
+        states = [row["state"] for row in rows if row["name"] == gate["gate"]]
+        assert gate["id"] == f"mesh/{gate['gate']}" and gate["label"] == gate["gate"]
+        assert gate["note"] == f"{states.count('good')} of {len(states)} good"
+        worst = next(state for state in ("error", "waiting", "missing", "good")
+                     if state in states)
+        assert (gate["state"], gate["mark"]) == (worst, marks[worst])
     if top == TWIN:
-        assert states[0] == "error" and "good" in states
+        assert step(craft, "mesh/step_ratio")["mark"] == "fault"

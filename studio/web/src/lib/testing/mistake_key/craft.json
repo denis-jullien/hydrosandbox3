@@ -5,6 +5,7 @@
    {
     "column": 5,
     "file": "mistake_key.yaml",
+    "group": "parts",
     "kind": "UnknownKey",
     "line": 8,
     "message": "parts.front_foil.symetric: `symetric` is not a key of a foil. The keys of a foil are kind, frame, stations, from, upper, lateral, symmetric, flaps. Did you mean `symmetric`?",
@@ -12,8 +13,7 @@
      "parts",
      "front_foil",
      "symetric"
-    ],
-    "step": "Parts"
+    ]
    }
   ],
   "generation": 1,
@@ -2688,6 +2688,60 @@
     "note": "starboard copy of the piece 'aft' (aft.yaml)",
     "piece": "aft"
    },
+   "values": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "values"
+    ],
+    "keys": [
+     {
+      "key": "beam_m",
+      "origin": "typed",
+      "result": 0.94,
+      "text": "0.94"
+     },
+     {
+      "key": "y_foil_m",
+      "origin": "formula",
+      "result": 0.372,
+      "text": "beam_m / 2 - 0.098"
+     },
+     {
+      "key": "y_rudder_m",
+      "origin": "formula",
+      "result": 0.38154099999999996,
+      "text": "beam_m / 2 - 0.088459"
+     },
+     {
+      "key": "x_foil_m",
+      "origin": "typed",
+      "result": 0.02,
+      "text": "0.02"
+     },
+     {
+      "key": "z_foil_m",
+      "origin": "typed",
+      "result": 0.4,
+      "text": "0.4"
+     },
+     {
+      "key": "x_rudder_m",
+      "origin": "typed",
+      "result": -0.765,
+      "text": "-0.765"
+     },
+     {
+      "key": "z_rudder_m",
+      "origin": "typed",
+      "result": 0.069,
+      "text": "0.069"
+     }
+    ],
+    "kind": "values",
+    "note": null,
+    "piece": null
+   },
    "yaw_port": {
     "copy": "port",
     "file": "aft.yaml",
@@ -2755,110 +2809,72 @@
    {
     "children": [
      {
-      "children": [],
-      "count": null,
-      "id": "sources/aft/aft",
-      "label": "aft (piece aft)",
-      "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
-      "state": "good",
-      "thing": null
-     }
-    ],
-    "count": 1,
-    "id": "sources",
-    "label": "Sources",
-    "note": null,
-    "state": "good",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "references/planform",
-      "label": "planform",
-      "note": "planform.stl",
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "reference",
+        "id": "references/planform",
+        "inside": null,
+        "label": "planform",
+        "mark": "unchecked",
+        "note": "planform.stl",
+        "state": "missing",
+        "thing": "references.planform"
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "references",
+      "icon": "group",
+      "id": "references",
+      "inside": null,
+      "label": "References",
+      "mark": "unchecked",
+      "note": null,
       "state": "missing",
-      "thing": "references.planform"
-     }
-    ],
-    "count": 1,
-    "id": "references",
-    "label": "References",
-    "note": null,
-    "state": "missing",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [],
-      "count": null,
-      "id": "values/beam_m",
-      "label": "beam_m",
-      "note": "0.94",
-      "state": "good",
       "thing": null
      },
      {
-      "children": [],
-      "count": null,
-      "id": "values/y_foil_m",
-      "label": "y_foil_m",
-      "note": "beam_m / 2 - 0.098",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/y_rudder_m",
-      "label": "y_rudder_m",
-      "note": "beam_m / 2 - 0.088459",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/x_foil_m",
-      "label": "x_foil_m",
-      "note": "0.02",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/z_foil_m",
-      "label": "z_foil_m",
-      "note": "0.4",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/x_rudder_m",
-      "label": "x_rudder_m",
-      "note": "-0.765",
-      "state": "good",
-      "thing": null
-     },
-     {
-      "children": [],
-      "count": null,
-      "id": "values/z_rudder_m",
-      "label": "z_rudder_m",
-      "note": "0.069",
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "sources",
+        "icon": "source",
+        "id": "sources/aft/aft",
+        "inside": "aft",
+        "label": "aft (piece aft)",
+        "mark": null,
+        "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "sources",
+      "icon": "group",
+      "id": "sources",
+      "inside": null,
+      "label": "Source files",
+      "mark": null,
+      "note": null,
       "state": "good",
       "thing": null
      }
     ],
-    "count": 7,
-    "id": "values",
-    "label": "Values",
+    "count": null,
+    "gate": null,
+    "group": null,
+    "icon": "section",
+    "id": "s/sources",
+    "inside": null,
+    "label": "SOURCES",
+    "mark": null,
     "note": null,
     "state": "good",
     "thing": null
@@ -2866,39 +2882,373 @@
    {
     "children": [
      {
-      "children": [],
-      "count": null,
-      "id": "parts/front_foil",
-      "label": "front_foil",
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/beam_m",
+        "inside": "beam_m",
+        "label": "beam_m",
+        "mark": null,
+        "note": "0.94",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/y_foil_m",
+        "inside": "y_foil_m",
+        "label": "y_foil_m",
+        "mark": null,
+        "note": "beam_m / 2 - 0.098",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/y_rudder_m",
+        "inside": "y_rudder_m",
+        "label": "y_rudder_m",
+        "mark": null,
+        "note": "beam_m / 2 - 0.088459",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/x_foil_m",
+        "inside": "x_foil_m",
+        "label": "x_foil_m",
+        "mark": null,
+        "note": "0.02",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/z_foil_m",
+        "inside": "z_foil_m",
+        "label": "z_foil_m",
+        "mark": null,
+        "note": "0.4",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/x_rudder_m",
+        "inside": "x_rudder_m",
+        "label": "x_rudder_m",
+        "mark": null,
+        "note": "-0.765",
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "values",
+        "icon": "value",
+        "id": "values/z_rudder_m",
+        "inside": "z_rudder_m",
+        "label": "z_rudder_m",
+        "mark": null,
+        "note": "0.069",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 7,
+      "gate": null,
+      "group": "values",
+      "icon": "group",
+      "id": "values",
+      "inside": null,
+      "label": "Values",
+      "mark": null,
       "note": null,
       "state": "good",
-      "thing": "front_foil"
+      "thing": null
      },
      {
       "children": [
        {
-        "children": [],
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "flap",
+          "id": "parts/front_foil/flaps/front_flap_port",
+          "inside": "flaps.front_flap_port",
+          "label": "front_flap_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_foil"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "flap",
+          "id": "parts/front_foil/flaps/front_flap_stbd",
+          "inside": "flaps.front_flap_stbd",
+          "label": "front_flap_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_foil"
+         }
+        ],
         "count": null,
-        "id": "parts/front_strut/front_strut_stbd",
-        "label": "front_strut_stbd",
+        "gate": null,
+        "group": null,
+        "icon": "foil",
+        "id": "parts/front_foil",
+        "inside": null,
+        "label": "front_foil",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "front_strut_stbd"
+        "thing": "front_foil"
        },
        {
-        "children": [],
-        "count": null,
-        "id": "parts/front_strut/front_strut_port",
-        "label": "front_strut_port",
-        "note": null,
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/front_strut/front_strut_stbd",
+          "inside": null,
+          "label": "front_strut_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_strut_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/front_strut/front_strut_port",
+          "inside": null,
+          "label": "front_strut_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "front_strut_port"
+         }
+        ],
+        "count": 2,
+        "gate": null,
+        "group": null,
+        "icon": "piece",
+        "id": "parts/front_strut",
+        "inside": null,
+        "label": "front_strut",
+        "mark": null,
+        "note": "piece front_strut.yaml",
         "state": "good",
-        "thing": "front_strut_port"
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/aft/rudder_stbd",
+          "inside": null,
+          "label": "rudder_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "rudder_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "foil",
+          "id": "parts/aft/elevator_stbd",
+          "inside": null,
+          "label": "elevator_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "elevator_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "parts/aft/rudder_port",
+          "inside": null,
+          "label": "rudder_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "rudder_port"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "foil",
+          "id": "parts/aft/elevator_port",
+          "inside": null,
+          "label": "elevator_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "elevator_port"
+         }
+        ],
+        "count": 4,
+        "gate": null,
+        "group": null,
+        "icon": "piece",
+        "id": "parts/aft",
+        "inside": null,
+        "label": "aft",
+        "mark": null,
+        "note": "piece aft.yaml",
+        "state": "good",
+        "thing": null
        }
       ],
-      "count": 2,
-      "id": "parts/front_strut",
-      "label": "front_strut",
-      "note": "piece front_strut.yaml",
+      "count": 7,
+      "gate": null,
+      "group": "parts",
+      "icon": "group",
+      "id": "parts",
+      "inside": null,
+      "label": "Parts",
+      "mark": "fault",
+      "note": null,
+      "state": "error",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/yaw_stbd",
+          "inside": null,
+          "label": "yaw_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "frames.yaw_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/rake_stbd",
+          "inside": null,
+          "label": "rake_stbd",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "frames.rake_stbd"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/yaw_port",
+          "inside": null,
+          "label": "yaw_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "frames.yaw_port"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "joint",
+          "id": "joints/rake_port",
+          "inside": null,
+          "label": "rake_port",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "frames.rake_port"
+         }
+        ],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "frame",
+        "id": "joints/body",
+        "inside": null,
+        "label": "body",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": 5,
+      "gate": null,
+      "group": "joints",
+      "icon": "group",
+      "id": "joints",
+      "inside": null,
+      "label": "Joints",
+      "mark": null,
+      "note": null,
       "state": "good",
       "thing": null
      },
@@ -2907,127 +3257,125 @@
        {
         "children": [],
         "count": null,
-        "id": "parts/aft/rudder_stbd",
-        "label": "rudder_stbd",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/front_flap_port",
+        "inside": null,
+        "label": "front_flap_port",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "rudder_stbd"
+        "thing": "front_flap_port"
        },
        {
         "children": [],
         "count": null,
-        "id": "parts/aft/elevator_stbd",
-        "label": "elevator_stbd",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/front_flap_stbd",
+        "inside": null,
+        "label": "front_flap_stbd",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "elevator_stbd"
+        "thing": "front_flap_stbd"
        },
        {
         "children": [],
         "count": null,
-        "id": "parts/aft/rudder_port",
-        "label": "rudder_port",
-        "note": null,
-        "state": "good",
-        "thing": "rudder_port"
-       },
-       {
-        "children": [],
-        "count": null,
-        "id": "parts/aft/elevator_port",
-        "label": "elevator_port",
-        "note": null,
-        "state": "good",
-        "thing": "elevator_port"
-       }
-      ],
-      "count": 4,
-      "id": "parts/aft",
-      "label": "aft",
-      "note": "piece aft.yaml",
-      "state": "good",
-      "thing": null
-     }
-    ],
-    "count": 7,
-    "id": "parts",
-    "label": "Parts",
-    "note": null,
-    "state": "error",
-    "thing": null
-   },
-   {
-    "children": [
-     {
-      "children": [
-       {
-        "children": [],
-        "count": null,
-        "id": "frames/yaw_stbd",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/yaw_stbd",
+        "inside": null,
         "label": "yaw_stbd",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "frames.yaw_stbd"
+        "thing": "yaw_stbd"
        },
        {
         "children": [],
         "count": null,
-        "id": "frames/rake_stbd",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/rake_stbd",
+        "inside": null,
         "label": "rake_stbd",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "frames.rake_stbd"
+        "thing": "rake_stbd"
        },
        {
         "children": [],
         "count": null,
-        "id": "frames/yaw_port",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/yaw_port",
+        "inside": null,
         "label": "yaw_port",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "frames.yaw_port"
+        "thing": "yaw_port"
        },
        {
         "children": [],
         "count": null,
-        "id": "frames/rake_port",
+        "gate": null,
+        "group": null,
+        "icon": "servo",
+        "id": "servos/rake_port",
+        "inside": null,
         "label": "rake_port",
+        "mark": null,
         "note": null,
         "state": "good",
-        "thing": "frames.rake_port"
+        "thing": "rake_port"
        }
       ],
-      "count": null,
-      "id": "frames/body",
-      "label": "body",
+      "count": 6,
+      "gate": null,
+      "group": "servos",
+      "icon": "group",
+      "id": "servos",
+      "inside": null,
+      "label": "Servos",
+      "mark": null,
       "note": null,
       "state": "good",
       "thing": null
+     },
+     {
+      "children": [],
+      "count": null,
+      "gate": null,
+      "group": "mesh",
+      "icon": "group",
+      "id": "mesh",
+      "inside": null,
+      "label": "Mesh",
+      "mark": "unchecked",
+      "note": "the craft does not build",
+      "state": "missing",
+      "thing": null
      }
     ],
-    "count": 5,
-    "id": "frames",
-    "label": "Frames",
+    "count": null,
+    "gate": null,
+    "group": null,
+    "icon": "section",
+    "id": "s/craft",
+    "inside": null,
+    "label": "CRAFT",
+    "mark": null,
     "note": null,
     "state": "good",
-    "thing": null
-   },
-   {
-    "children": [],
-    "count": null,
-    "id": "mesh",
-    "label": "Mesh",
-    "note": "the craft does not build",
-    "state": "missing",
-    "thing": null
-   },
-   {
-    "children": [],
-    "count": null,
-    "id": "checks",
-    "label": "Checks",
-    "note": "no mesh: the gates did not run",
-    "state": "missing",
     "thing": null
    }
   ],
@@ -3078,7 +3426,7 @@
    }
   ],
   "folder": "tests/craft/data/guide",
-  "protocol": 1,
+  "protocol": 2,
   "t_s": 0,
   "top": "mistake_key.yaml",
   "type": "session"

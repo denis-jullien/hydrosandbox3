@@ -20,6 +20,7 @@
   import {
     ancestorsOf,
     findNode,
+    groupsInError,
     nodeOfSelection,
     openNodes,
     withReferenceGroups,
@@ -103,8 +104,9 @@
     `${Math.max(120, innerHeight - 3 * GAP - layersHeight - TITLE)}px`,
   );
 
-  // The open nodes: at the first tree, each step with an error; after that they stay by id,
-  // and a step with a new error opens. Parts opens at the first craft that builds.
+  // The open nodes: at the first tree, the sections and each group with a fault; after that
+  // they stay by id, and a group with a new fault opens. Parts opens at the first craft that
+  // builds.
   $effect(() => {
     const now = craft?.tree;
     if (!now) return;
@@ -147,14 +149,10 @@
     });
   });
 
-  /** The steps in error: a click on their label shows the fault and does not close them. */
-  const keepOpen = $derived(
-    new Set(
-      (tree ?? []).filter((step) => step.state === "error").map((s) => s.id),
-    ),
-  );
+  /** The groups in error: a click on their label shows the fault and does not close them. */
+  const keepOpen = $derived(new Set(groupsInError(tree ?? [])));
 
-  /** A click on a node in error (a step, a reference): its first fault in the text. */
+  /** A click on a node in error (a group, a reference): its first fault in the text. */
   function showFault(id: string) {
     const node = tree === null ? null : findNode(tree, id);
     if (craft === null || tree === null || node === null) return;

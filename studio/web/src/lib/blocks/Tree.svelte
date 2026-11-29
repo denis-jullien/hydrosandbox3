@@ -12,7 +12,7 @@
   //
   // The open nodes. SvTree reads its open nodes one time and then keeps them itself; it tells
   // each change with `onToggle`. This block keeps a copy of them. When the page gives open
-  // nodes that differ from that copy (a new error opens a step, the filter opens all), the
+  // nodes that differ from that copy (a new fault opens a group, the filter opens all), the
   // block makes SvTree again with them.
   import { SvTree } from "@svgrid/grid";
   import { untrack } from "svelte";

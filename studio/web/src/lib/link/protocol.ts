@@ -1,9 +1,9 @@
-// The messages between the page and the server, protocol version 1. The field names are those
+// The messages between the page and the server, protocol version 2. The field names are those
 // of the server (studio/server/hydrosandbox_studio/) and of its record (src/lib/testing/cat/).
 // Body axes everywhere: +x forward, +y starboard, +z down, metres.
 
 /** The version of the protocol. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /** A point or a direction in body axes. */
 export type Vector3 = [number, number, number];
@@ -16,6 +16,10 @@ export type Arrays = Record<string, Float32Array | Uint32Array>;
 
 /** A state of a node of the tree or of a check. */
 export type State = "good" | "missing" | "error" | "waiting";
+
+/** The mark of a row of the tree (design 7.2), the worst first: a fault, a job waits or runs,
+ *  a check did not run, a check is good. The server gives it; null: nothing to say. */
+export type Mark = "fault" | "busy" | "unchecked" | "checked";
 
 // From the page
 
@@ -38,9 +42,9 @@ export type SessionMessage = Timed & {
   files: SessionFile[];
 };
 
-/** An error of the text or of the build. `path` is the key path in the description. `step`:
- *  the label of the step of the tree that the error belongs to (the server decides it), or
- *  null for an error of no one step (a fault of a whole file: it is in each text step). */
+/** An error of the text or of the build. `path` is the key path in the description. `group`:
+ *  the id of the group of the tree that the error belongs to (the server decides it), or null
+ *  for an error of no one group (a fault of a whole file). */
 export type CraftError = {
   kind: string | null;
   message: string | null;
@@ -48,9 +52,11 @@ export type CraftError = {
   line: number | null;
   column: number | null;
   path: (string | number)[];
-  step: string | null;
+  group: string | null;
 };
 
+/** A row of the tree (design 7): a section (`s/<id>`), a group, or a row below a group. The
+ *  server gives each field; the page makes no key. */
 export type TreeNode = {
   id: string;
   label: string;
@@ -59,6 +65,17 @@ export type TreeNode = {
   note: string | null;
   /** A key of `things`, or null. */
   thing: string | null;
+  /** The kind of the row: `section`, `group`, or the kind of the thing (`foil`, `servo`,
+   *  `joint`, `flap`, `gate`, ...). */
+  icon: string;
+  mark: Mark | null;
+  /** A key path inside the thing (`flaps.<flap>`) or the group (the name of a value). */
+  inside: string | null;
+  /** The id of the group that the row selects: on a group, and on a row of a group with no
+   *  thing (a source file, a value). */
+  group: string | null;
+  /** The name of the gate of a gate row below Mesh. */
+  gate: string | null;
   children: TreeNode[];
 };
 

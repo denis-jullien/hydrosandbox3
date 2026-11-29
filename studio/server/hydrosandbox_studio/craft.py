@@ -1,10 +1,10 @@
 """The things, the places, the checks and the errors of a craft, for the `craft` message.
 
-A thing has the final name of the vessel (a part, a servo, a shaft); a frame is
-`frames.<name>` and a reference `references.<name>`, because a frame can have the name of a
-servo (`rake_stbd`). The things come from the final names (`Names`): of the built craft, or
-of the text pass when the craft does not build, so that the page keeps its selection. A path
-is relative to the folder of the top file, with `/`.
+A thing has the final name of the vessel (a part, a servo, a shaft); the values are
+`values`; a frame is `frames.<name>` and a reference `references.<name>`, because a frame can
+have the name of a servo (`rake_stbd`). The things come from the final names (`Names`): of
+the built craft, or of the text pass when the craft does not build, so that the page keeps its
+selection. A path is relative to the folder of the top file, with `/`.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def errors(text: hs.craft.Text, failure: hs.HsError | None = None) -> list[dict[
 
 def entries(text: hs.craft.Text, failure: hs.HsError | None) -> list[dict[str, Any]]:
     """The error entries as the core gives them (`Text.errors`, else those of `failure`), with
-    absolute files: `errors` makes them relative, `tree` finds their steps."""
+    absolute files: `errors` makes them relative, `tree` finds their groups."""
     if text.errors or failure is None:
         return list(text.errors)
     listed = failure.data.get("errors") if isinstance(failure, hs.InvalidCraft) else None
@@ -70,12 +70,18 @@ def entries(text: hs.craft.Text, failure: hs.HsError | None) -> list[dict[str, A
 
 def things(text: hs.craft.Text, names: Names | None) -> dict[str, dict[str, Any]]:
     """Each thing by its name (module docstring): `kind`, `file`, `key`, `piece`, `copy`,
-    `note` and `keys`; the references of the top file come after the frames. `{}` with no
-    names (the top file or one of its includes is not a correct craft file)."""
+    `note` and `keys`. The values of the top file are the thing `values` (kind `values`), when
+    it has values; the references of the top file come after the frames. `{}` with no names
+    (the top file or one of its includes is not a correct craft file)."""
     if names is None:
         return {}
-    found = {name: _thing(text, made.kind, made.key, made.file, made.piece, made.copy)
-             for name, made in names.vessel.items()}
+    found = {}
+    if named(text.description.data, "values"):
+        key = ("values",)
+        found["values"] = _thing(text, "values", key, Path(text.description.origin(key).file),
+                                 None, None)
+    found.update({name: _thing(text, made.kind, made.key, made.file, made.piece, made.copy)
+                  for name, made in names.vessel.items()})
     for name, made in names.frames.items():
         found[f"frames.{name}"] = _thing(text, "frame", made.key, made.file, made.piece,
                                          made.copy)

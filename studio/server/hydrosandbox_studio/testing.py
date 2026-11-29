@@ -65,13 +65,15 @@ def received(ws: Socket, limit_s: float = LIMIT_S) -> list[Message]:
     """The messages of one open, each with its frames, until the picture is whole: `session`,
     `craft`, then, when the craft has a mesh, `scene` and one `part` for each of its parts.
     A first message that is not `session` (`refused`) ends it."""
+    from hydrosandbox_studio.tree import find
+
     got: list[Message] = []
     with deadline(limit_s, "the picture of one open"):
         if _one(ws, got)["type"] != "session":
             return got
         craft = _one(ws, got)
-        mesh = next(each for each in craft["tree"] if each["label"] == "Mesh")
-        if craft["vessel"] is None or mesh["state"] == "error":
+        mesh = find(craft["tree"], "mesh")
+        if craft["vessel"] is None or mesh is None or mesh["state"] == "error":
             return got
         for _ in _one(ws, got)["parts"]:
             _one(ws, got)

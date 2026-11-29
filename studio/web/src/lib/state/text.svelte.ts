@@ -1,5 +1,5 @@
 // What the page asks of the text panel, and what the panel shows (design 9.4). `Show text`
-// and its key ask to go to the selected thing; a click on a step of the tree with an error asks
+// and its key ask to go to the selected thing; a click on a group of the tree with an error asks
 // to show its first error. The panel reads `asked` and `fault`; it writes `shown`.
 import type { Fault } from "#lib/text/faults.ts";
 
@@ -9,7 +9,7 @@ export class TextFocus {
   /** A new value asks the panel to open the file of the thing or of the fault and to scroll
    *  to its line, also when the selection did not change. */
   asked = $state(0);
-  /** The error that the panel shows (a click on a step with an error), or null. */
+  /** The error that the panel shows (a click on a group with an error), or null. */
   fault = $state.raw<Fault | null>(null);
   /** The mark that the panel shows: the file and the line of the key of the first selected
    *  thing in the open file, or null. */

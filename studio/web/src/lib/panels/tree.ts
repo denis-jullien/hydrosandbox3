@@ -1,17 +1,16 @@
-// The tree of the craft (design 9.2) as data: the filter, the groups of the references, the
-// nodes that are open, the words of a node, and the node of the selection. The functions are
-// pure; TreePanel.svelte shows their result.
-import type { State, TreeNode } from "#lib/link/protocol.ts";
+// The tree of the craft (design 7 of the page redesign) as data: the filter, the groups of the
+// references, the nodes that are open, the words of a row, and the node of the selection. The
+// server gives the sections, the groups, the rows, their keys and their marks; the page has
+// no copy of these tables. The functions are pure; TreePanel.svelte shows their result.
+import type { Mark, State, TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 
-/** The sign of each state: a colour is never the only signal, and the word goes with it. The
- *  signs are drawn at the height of the capitals of the text or more (the small circles ○ and
- *  ◐ of the fonts of the machine were 6 and 7 px high in text of 13 px). */
-export const STATE_SIGN: Record<State, string> = {
-  good: "✓",
-  missing: "∅",
-  error: "✗",
-  waiting: "◷",
+/** The word of each mark in the hover text of a row (design 7.2). */
+const MARK_WORD: Record<Mark, string> = {
+  checked: "checked",
+  fault: "fault",
+  busy: "waits",
+  unchecked: "not checked",
 };
 
 /**
@@ -30,7 +29,7 @@ export function filterTree(nodes: TreeNode[], text: string): TreeNode[] {
   return keep(nodes);
 }
 
-/** The state of a step from the states of its children: `error` when one has an error, else
+/** The state of a group from the states of its children: `error` when one has an error, else
  *  `waiting`, else `missing`, else `good` (the rule of the server for References). */
 function stateOfChildren(children: readonly TreeNode[]): State {
   const states = new Set(children.map((child) => child.state));
@@ -40,22 +39,35 @@ function stateOfChildren(children: readonly TreeNode[]): State {
   );
 }
 
+/** A copy of `nodes` in which the node `id` (at any depth) is `change(node)`; the other nodes
+ *  are the same objects. */
+function changed(
+  nodes: TreeNode[],
+  id: string,
+  change: (node: TreeNode) => TreeNode,
+): TreeNode[] {
+  return nodes.map((node) => {
+    if (node.id === id) return change(node);
+    if (findNode(node.children, id) === null) return node;
+    return { ...node, children: changed(node.children, id, change) };
+  });
+}
+
 /**
- * A copy of `tree` in which each file under References has a node for each group of its
+ * A copy of `tree` in which each file of the group References has a row for each group of its
  * `reference` message (the count is the number of its triangles). A reference whose message
  * came in this session (`current`) has the state of that message: `good` when it was read,
- * `error` with the message of the error as its note, `missing` when it was stopped; the step
- * then takes the state of its children (an `error` or `missing` step stays). A reference of an
- * earlier session keeps the state of the craft message. The tree of the message is not
- * changed.
+ * `error` with the message of the error as its note, `missing` when it was stopped; the group
+ * then takes the state of its children (an `error` or `missing` group stays). A reference of
+ * an earlier session keeps the state of the craft message. The marks stay as the server gave
+ * them. The tree of the message is not changed.
  */
 export function withReferenceGroups(
   tree: TreeNode[],
   references: ReadonlyMap<string, ReferenceData>,
 ): TreeNode[] {
-  return tree.map((step) => {
-    if (step.id !== "references") return step;
-    const children = step.children.map((file) => {
+  return changed(tree, "references", (group) => {
+    const children = group.children.map((file) => {
       const data = references.get(file.label);
       if (data === undefined) return file;
       const thing = file.thing ?? `references.${file.label}`;
@@ -73,13 +85,18 @@ export function withReferenceGroups(
           children: [],
         };
       }
-      const groups = message.groups.map((group) => ({
-        id: `${file.id}/${group.name}`,
-        label: group.name,
-        state: "good" as const,
-        count: group.count,
-        note: group.layer.length > 0 ? group.layer.join(" / ") : null,
+      const groups = message.groups.map((cad): TreeNode => ({
+        id: `${file.id}/${cad.name}`,
+        label: cad.name,
+        state: "good",
+        count: cad.count,
+        note: cad.layer.length > 0 ? cad.layer.join(" / ") : null,
         thing,
+        icon: "cad_group",
+        mark: null,
+        inside: null,
+        group: null,
+        gate: null,
         children: [],
       }));
       return {
@@ -90,21 +107,34 @@ export function withReferenceGroups(
       };
     });
     const state =
-      step.state === "error" ||
-      step.state === "missing" ||
+      group.state === "error" ||
+      group.state === "missing" ||
       children.length === 0
-        ? step.state
+        ? group.state
         : stateOfChildren(children);
-    return { ...step, state, children };
+    return { ...group, state, children };
   });
+}
+
+/** The ids of the groups (at any depth) whose mark is `fault`. */
+function faulted(nodes: readonly TreeNode[] | null): Set<string> {
+  const found = new Set<string>();
+  const walk = (list: readonly TreeNode[]) => {
+    for (const node of list) {
+      if (node.icon === "group" && node.mark === "fault") found.add(node.id);
+      walk(node.children);
+    }
+  };
+  walk(nodes ?? []);
+  return found;
 }
 
 /**
  * The ids of the open nodes after a new tree. At the first tree of the page (`previous` is
- * null): each step with an error. After that: the nodes that were open stay open by id, and a
- * step that has an error now, and had none in `before`, opens. Parts opens at the first craft
- * that builds (a person wants to see the parts): `builds` is true and `builtBefore` (a craft
- * of this page built before) is false.
+ * null): the sections and each group with the mark `fault`. After that: the nodes that were
+ * open stay open by id, and a group that has a fault now, and had none in `before`, opens with
+ * the nodes above it. Parts opens at the first craft that builds (a person wants to see the
+ * parts): `builds` is true and `builtBefore` (a craft of this page built before) is false.
  */
 export function openNodes(
   previous: ReadonlySet<string> | null,
@@ -113,36 +143,49 @@ export function openNodes(
   builds: boolean,
   builtBefore = false,
 ): Set<string> {
-  const failed = (nodes: TreeNode[] | null) =>
-    new Set((nodes ?? []).filter((n) => n.state === "error").map((n) => n.id));
-  const was = previous === null ? new Set<string>() : failed(before);
+  const was = previous === null ? new Set<string>() : faulted(before);
   const open = new Set(previous ?? []);
-  for (const id of failed(tree)) if (!was.has(id)) open.add(id);
-  if (builds && !builtBefore && tree.some((n) => n.id === "parts"))
+  if (previous === null)
+    for (const node of tree) if (node.icon === "section") open.add(node.id);
+  for (const id of faulted(tree)) {
+    if (was.has(id)) continue;
+    open.add(id);
+    for (const above of ancestorsOf(tree, id)) open.add(above);
+  }
+  if (builds && !builtBefore && findNode(tree, "parts") !== null)
     open.add("parts");
   return open;
 }
 
-/**
- * The words of a node. A step (`step` true): its sign, its label, its state as a word, its
- * count and its note, as `✓ Parts: good, 7`. A node under a step: its label, its count and
- * its note; when it is not good, its sign first and its state after the label, as for a step
- * (`◷ hull: waiting · assets/hull.stl`), so that the state comes before the long note.
- */
-export function labelOf(node: TreeNode, step: boolean): string {
-  const note = node.note ? ` · ${node.note}` : "";
-  if (step) {
-    const count = node.count === null ? "" : `, ${node.count}`;
-    return `${STATE_SIGN[node.state]} ${node.label}: ${node.state}${count}${note}`;
-  }
-  const count = node.count === null ? "" : ` (${node.count})`;
-  if (node.state === "good") return `${node.label}${count}${note}`;
-  return `${STATE_SIGN[node.state]} ${node.label}${count}: ${node.state}${note}`;
+/** The ids of the groups (at any depth) whose state is `error`: an error of the craft has the
+ *  group, or a reference of References failed. A click on such a group shows its fault. */
+export function groupsInError(nodes: readonly TreeNode[]): string[] {
+  return nodes.flatMap((node) => [
+    ...(node.icon === "group" && node.state === "error" ? [node.id] : []),
+    ...groupsInError(node.children),
+  ]);
 }
 
-/** The ids of the nodes above the node `id`, the outermost first; empty when `id` is a step
- *  or is not in the tree. */
-export function ancestorsOf(nodes: TreeNode[], id: string): string[] {
+/** The words of a row: its label alone (the mark, the note and the count are in its hover
+ *  text, design 7.2). */
+export function labelOf(node: TreeNode): string {
+  return node.label;
+}
+
+/** The hover text of a row: the word of its mark, its note and its count, as
+ *  `checked · piece aft.yaml (4)`; null when the row has none of them. */
+export function hoverOf(node: TreeNode): string | null {
+  const words = [node.mark === null ? null : MARK_WORD[node.mark], node.note]
+    .filter((word): word is string => word !== null && word !== "")
+    .join(" · ");
+  const count = node.count === null ? "" : `(${node.count})`;
+  const text = [words, count].filter((part) => part !== "").join(" ");
+  return text === "" ? null : text;
+}
+
+/** The ids of the nodes above the node `id`, the outermost first; empty when `id` is a
+ *  section or is not in the tree. */
+export function ancestorsOf(nodes: readonly TreeNode[], id: string): string[] {
   for (const node of nodes) {
     if (node.id === id) return [];
     const below = ancestorsOf(node.children, id);
@@ -160,7 +203,10 @@ export function branchIds(nodes: TreeNode[]): string[] {
 }
 
 /** The node with the id `id`, or null. */
-export function findNode(nodes: TreeNode[], id: string): TreeNode | null {
+export function findNode(
+  nodes: readonly TreeNode[],
+  id: string,
+): TreeNode | null {
   for (const node of nodes) {
     if (node.id === id) return node;
     const found = findNode(node.children, id);
@@ -171,8 +217,8 @@ export function findNode(nodes: TreeNode[], id: string): TreeNode | null {
 
 /**
  * The id of the node that shows the selection `things`: the node `clicked` when it holds a
- * selected thing (a part is in the tree under Parts and under Frames), else the first node,
- * depth first, of the first selected thing. Null when nothing is selected or no node has it.
+ * selected thing (a flap row holds its foil), else the first node, depth first, of the first
+ * selected thing. Null when nothing is selected or no node has it.
  */
 export function nodeOfSelection(
   tree: TreeNode[],

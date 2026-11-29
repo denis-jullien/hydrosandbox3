@@ -1,7 +1,7 @@
-// The faults that the text panel shows (design 9.2: a click on a step with a fault shows its
-// first fault in the text): an error of the `craft` message, by the step that the server gives
-// it (`step`), and the error of a reference that failed to read (its `reference` message), at
-// the line of the key of the reference. Pure functions.
+// The faults that the text panel shows (a click on a group in error shows its first fault in
+// the text): an error of the `craft` message, by the group that the server gives it (`group`),
+// and the error of a reference that failed to read (its `reference` message), at the line of
+// the key of the reference. Pure functions.
 import type {
   CraftError,
   CraftMessage,
@@ -11,6 +11,7 @@ import type {
   TreeNode,
 } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
+import { findNode } from "#lib/panels/tree.ts";
 import { offsetOf, placeOf } from "./places.ts";
 
 /** A fault to show: the error, its file and its line, and its UTF-16 offset in the text of
@@ -39,22 +40,20 @@ function faultAt(
 }
 
 /**
- * The first error of the step `step` (an id of the tree) when the tree gives that step the
- * state `error`: the first error whose `step` is the label of that step, else the first error
- * of no one step (`step` null: the server puts it in each text step). Null for a step with no
- * error.
+ * The first error of the group `group` (an id of the tree) when the tree gives that group the
+ * state `error`: the first error whose `group` is that id. Null for a group with no error. An
+ * error of no one group (a fault of a whole file) is the error of no group: the text opens at
+ * it when the craft does not build (`firstFault`).
  */
 export function firstErrorOf(
-  step: string,
+  group: string,
   errors: readonly CraftError[],
   tree: readonly TreeNode[],
   files: readonly SessionFile[],
 ): Fault | null {
-  const node = tree.find((n) => n.id === step);
-  if (node === undefined || node.state !== "error") return null;
-  const error =
-    errors.find((e) => e.step === node.label) ??
-    errors.find((e) => e.step === null);
+  const node = findNode(tree, group);
+  if (node === null || node.state !== "error") return null;
+  const error = errors.find((e) => e.group === group);
   if (error === undefined) return null;
   return faultAt(error, error.file, error.line, error.column, files);
 }
@@ -72,7 +71,7 @@ export function firstFault(
 
 /**
  * The fault of the reference `name` when its read failed (its `reference` message has an
- * `error`), as an error of the step References with the path `references.<name>`. Its place:
+ * `error`), as an error of the group References with the path `references.<name>`. Its place:
  * the place of the error when it is in a file of the session, else the key of the reference.
  */
 export function referenceFault(
@@ -92,7 +91,7 @@ export function referenceFault(
     line,
     column,
     path: ["references", name],
-    step: "References",
+    group: "references",
   };
   if (line !== null && files.some((f) => f.path === file))
     return faultAt(error, file, line, column, files);
@@ -102,9 +101,9 @@ export function referenceFault(
 }
 
 /**
- * The fault that a click on the tree node `node` shows, or null. A step in error: its first
+ * The fault that a click on the tree node `node` shows, or null. A group in error: its first
  * error of the craft; for References with no such error, its first reference that failed to
- * read. A node of a reference in error (the page gives it the state of its `reference`
+ * read. A row of a reference in error (the page gives it the state of its `reference`
  * message): the error of that reference.
  */
 export function faultOfNode(
@@ -117,7 +116,7 @@ export function faultOfNode(
   if (node.state !== "error") return null;
   const failed = (name: string) =>
     referenceFault(name, references, craft.things, craft.places, files);
-  if (tree.some((step) => step.id === node.id)) {
+  if (node.icon === "group") {
     const found = firstErrorOf(node.id, craft.errors, tree, files);
     if (found !== null || node.id !== "references") return found;
     for (const child of node.children) {
@@ -126,6 +125,10 @@ export function faultOfNode(
     }
     return null;
   }
-  if (node.thing?.startsWith("references.") !== true) return null;
+  if (
+    node.icon !== "reference" ||
+    node.thing?.startsWith("references.") !== true
+  )
+    return null;
   return failed(node.thing.slice("references.".length));
 }

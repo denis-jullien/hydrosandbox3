@@ -1,4 +1,4 @@
-"""The messages of the picture (protocol version 1): plain functions from the results of the core
+"""The messages of the picture (protocol version 2): plain functions from the results of the core
 to the documents of the messages and to their array frames. No websocket, no state, and no rule
 of geometry: each number comes from the core.
 
@@ -17,7 +17,7 @@ from typing import Any
 
 import hydrosandbox as hs
 from hydrosandbox_studio.craft import Names, checks, errors, names_of, places, things
-from hydrosandbox_studio.tree import error_steps, tree
+from hydrosandbox_studio.tree import error_groups, tree
 
 
 def craft_message(generation: int, text: hs.craft.Text, craft: hs.craft.Craft | None,
@@ -30,14 +30,14 @@ def craft_message(generation: int, text: hs.craft.Text, craft: hs.craft.Craft | 
     or of the mesh (craft given), when the text is good. `names`: the final names (None: those
     of `craft`); with no craft, those of the text pass give the things and the tree. `old`:
     this text has an error and the last good picture stays on the page. Each error has its
-    `step` (`hydrosandbox_studio.tree.error_steps`: the label of its step of the tree, or None
-    for an error of no one step). `needs`: the load
+    `group` (`hydrosandbox_studio.tree.error_groups`: the id of its group of the tree, or None
+    for an error of no one group). `needs`: the load
     stopped for a kept cut that is not there yet (craft None): not an error, one check that
     waits for its job."""
     names = names_of(craft) if names is None else names
-    listed = [{**error, "step": step}
-              for error, step in zip(errors(text, failure), error_steps(text, craft, failure),
-                                     strict=True)]
+    listed = [{**error, "group": group}
+              for error, group in zip(errors(text, failure), error_groups(text, craft, failure),
+                                      strict=True)]
     return {"type": "craft", "generation": generation,
             "vessel": None if craft is None else {"name": craft.vessel.name,
                                                   "id": craft.vessel.id},
