@@ -313,7 +313,8 @@ KEYS = Fields({
                           "match": Key("named", "For a foil, a strut or a pod (its final name): "
                                        "the names of the groups of the file that it is measured "
                                        "against. A name that the file gives two times gets #2, "
-                                       "#3 in the order of the file. An empty list: the part is "
+                                       "#3 in the order of the groups (the order of hs "
+                                       "references). An empty list: the part is "
                                        "not measured against this reference. A part that is not "
                                        "here is measured against all groups.", refers="parts",
                                        item=Key("texts", "The names of groups of the file.")),

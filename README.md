@@ -120,8 +120,15 @@ values:
 
 `pixi run hs check <top>.yaml` loads the craft and gives each error with its file and its line;
 `pixi run hs build <top>.yaml` writes the vessel to `build/<top>/`. In Python,
-`hs.craft.load(path).vessel` is the same `hs.Vessel`. The guide, with the full example (a small
-catamaran) and each key: `docs/write-a-craft.md`.
+`hs.craft.load(path).vessel` is the same `hs.Vessel`. To check the built craft against a CAD
+model of it (a reference file, the key `references`):
+
+- `pixi run hs references <top>.yaml`: read each reference file; list its triangles and groups.
+- `pixi run hs distance <top>.yaml`: measure each built part against the references, in mm.
+- `pixi run hs pose <top>.yaml --set rake=2deg`: move a joint; print the frames and the points.
+- `pixi run hs export rhino <top>.yaml`: write the built craft as a Rhino file over the CAD model.
+
+The guide, with the full example (a small catamaran) and each key: `docs/write-a-craft.md`.
 
 ## Run a case
 
@@ -1614,10 +1621,9 @@ file or folder that cannot be read or written).
 Run them with `pixi run`, for example `pixi run hs check boat`.
 
 `hs describe`, `hs check`, `hs mesh` and `hs project types` also take the top file of a craft in
-text files (a `.yaml` file); `hs build`, `hs stations` and `hs schema` are for those files. See
-`docs/write-a-craft.md`.
-`hs export rhino <top>.yaml` writes the built craft as a Rhino file in the axes and the unit of
-its first reference, so that it lies on the CAD model in Rhino (an output; nothing reads it).
+text files (a `.yaml` file); `hs build`, `hs stations`, `hs schema`, `hs references`,
+`hs distance`, `hs pose` and `hs export rhino` are for those files (section "A craft in text
+files"). See `docs/write-a-craft.md`.
 
 ## Importers
 

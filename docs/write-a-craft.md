@@ -2,7 +2,10 @@
 
 You write a craft in YAML and CSV files with a text editor. `hs check` loads the files and makes
 the vessel of the simulator (`hs.Vessel`), or it gives each error with its file and its line.
-`hs build` writes the vessel, and `hs mesh` writes the mesh for ParaView.
+`hs build` writes the vessel, and `hs mesh` writes the mesh for ParaView. To check the built
+craft against a CAD model of it, `hs references` lists the reference files, `hs distance`
+measures the parts against them, `hs pose` moves the joints, and `hs export rhino` writes the
+built craft as a Rhino file (sections 11 to 13).
 
 This guide shows how, with real files of the repository. A test (`tests/test_guide.py`) keeps
 each example true:
@@ -27,13 +30,15 @@ Contents:
 6. [A piece and the mirror](#6-a-piece-and-the-mirror)
 7. [A part from a Gomboc file](#7-a-part-from-a-gomboc-file)
 8. [A part from a STEP file](#8-a-part-from-a-step-file)
-9. [A reference to measure against](#9-a-reference-to-measure-against)
-10. [A variant](#10-a-variant)
-11. [The build folder, the mesh and ParaView](#11-the-build-folder-the-mesh-and-paraview)
-12. [The editor](#12-the-editor)
-13. [Read an error](#13-read-an-error)
-14. [Reference: all keys and columns](#14-reference-all-keys-and-columns)
-15. [Limits](#15-limits)
+9. [A variant](#9-a-variant)
+10. [The build folder, the mesh and ParaView](#10-the-build-folder-the-mesh-and-paraview)
+11. [A reference to measure against](#11-a-reference-to-measure-against)
+12. [Move the joints](#12-move-the-joints)
+13. [See the built craft in Rhino](#13-see-the-built-craft-in-rhino)
+14. [The editor](#14-the-editor)
+15. [Read an error](#15-read-an-error)
+16. [Reference: all keys and columns](#16-reference-all-keys-and-columns)
+17. [Limits](#17-limits)
 
 ## 1. The smallest craft
 
@@ -80,12 +85,14 @@ no mesh key: the mesh gates did not run
 ```
 
 The first line gives the name of the vessel and its identity (a hash of the whole vessel). A
-second line says if a source file changed since the last `hs build` (section 11), or that there
+second line says if a source file changed since the last `hs build` (section 10), or that there
 is no earlier build. The craft has
 no `mesh` key, so the gates of the mesh did not run.
 
 The exit code of each command is 0 when all is good, 1 when a gate of the mesh fails, and 2 for
-an error in the files. Add `--json` to get one JSON document in place of the text.
+an error in the files. `hs distance`, `hs pose` and `hs export rhino` give 0 when a gate fails:
+they name the gate, and `hs check` is the gate. Add `--json` to get one JSON document in place
+of the text.
 
 ## 2. The folder of a craft
 
@@ -124,11 +131,11 @@ header:
 
 The files of `includes` are read first, in the order of the list, and then the file itself. A
 later file wins: maps merge key by key, and a number, a text or a list replaces the earlier one.
-Section 10 shows a variant.
+Section 9 shows a variant.
 
 The top keys of a file are `name` (the name of the vessel; the default is the name of the top
 file without `.yaml`), `values`, `axes`, `sources`, `body`, `servos`, `shafts`, `frames`, `parts`,
-`use`, `mesh` and `references`. Section 14 gives each key. A key that the format does not have is
+`use`, `mesh` and `references`. Section 16 gives each key. A key that the format does not have is
 an error, with the nearest key. Each thing with a name (a value, a frame, a servo, a part...) is a
 key of its map, so a later file can change one of them.
 
@@ -168,7 +175,7 @@ You write the formula one time. Each place that uses `y_rudder_m` gets the same 
 - A formula can read one coordinate of a point of a part: `rudder_stbd.last.le.z` (section 5
   gives the points). A value of a piece cannot read a point. A value that reads a point (also
   through other values) is in body axes: the top file can use it, a piece cannot (section 6).
-- The loader does not check the units: `beam_m + mass_kg` is not an error (section 15).
+- The loader does not check the units: `beam_m + mass_kg` is not an error (section 17).
 
 A table cell with a formula: the front foil is at `x_foil_m` and `z_foil_m`, and it has a
 station where each front strut meets it, at `y_foil_m`.
@@ -204,7 +211,7 @@ the part is `c x m`: `c` is the chord direction (from the leading edge to the tr
 The key `upper` (`up`, `down`, `port` or `starboard`) says the side that you want. The default of
 a foil is `up`. A strut has no default: with no `upper`, it takes the side that its rows give.
 When the rows give another side, the loader refuses the
-part and tells you to reverse the rows (section 13). The loader never changes the order of the
+part and tells you to reverse the rows (section 15). The loader never changes the order of the
 rows.
 
 **The twist.** A positive twist turns the trailing edge toward the lower side. On a foil with its
@@ -337,6 +344,7 @@ frames:
 ```
 
 The place of a revolute frame is from its parent: `rake_stbd` is 0.05 m below `yaw_stbd`.
+`hs pose` moves the joints and prints where the frames and the parts go (section 12).
 
 ## 6. A piece and the mirror
 
@@ -631,7 +639,7 @@ spline of Gomboc. The loader measures the distance from the loft to the surface 
 between the stations. A row with a replaced cell is your choice, not an error of the import: the
 segments next to it are not in the distance, and the import report lists the row.
 
-The gate `source_position` runs only with a `mesh` key (section 11). Its value is the distance
+The gate `source_position` runs only with a `mesh` key (section 10). Its value is the distance
 divided by the mean chord, and it fails above 0.01 (1 % of the mean chord). The message of the
 gate speaks of the position, the axes and the unit of the import. In a craft of files, the usual
 cause is too few stations: add stations where the chord or the path bends.
@@ -663,7 +671,7 @@ distance to the source (uncovered: source points outside the end sections, not j
 ```
 
 Two limits: an element with a twist law in the `.foil` file is refused, and the rows of a part
-take one section of the source (section 15).
+take one section of the source (section 17).
 
 ## 8. A part from a STEP file
 
@@ -761,12 +769,122 @@ vessel wing (a13830ba6116050a)
 no mesh key: the mesh gates did not run
 ```
 
-## 9. A reference to measure against
+## 9. A variant
 
-A reference is a CAD or mesh file of the whole craft, to measure the built parts against
-(`hs distance`): a STEP file (`.stp`, `.step`), an STL file (`.stl`) or a Rhino file (`.3dm`).
-No part is made from it. The vessel does not depend on it: the identity of the vessel stays the
-same.
+A variant is a small top file that includes the base and changes some values. The POC has three
+beams: write the craft one time, and one small file for each other beam.
+
+File `tests/craft/data/guide/cat_narrow.yaml`:
+
+```yaml
+# A variant of the catamaran: the hulls are 0.14 m closer. Only what uses beam_m moves.
+header:
+  format: 1
+  includes: [cat.yaml]
+
+values:
+  beam_m: 0.80
+```
+
+The variant moves the front struts, the station of the front foil at `y_foil_m`, and the aft
+units. Nothing else changes. The build folder of the variant is `build/cat_narrow/`.
+
+A variant can also change a key of a map, a list or the file of a piece. For example,
+`use: {aft: {file: aft_long.yaml}}` in a variant places another aft piece, and the other keys of
+`use.aft` stay. A list replaces the list whole. `null` removes a key that an included file set:
+`flaps: null` under a part removes its flaps. A `null` (or a key with no value) that has nothing
+to remove is an error.
+
+**An override is silent.** A later value wins with no message. To see what a variant changes:
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs describe cat_narrow.yaml --overrides
+values.beam_m = 0.8 at cat_narrow.yaml:7
+  replaces cat.yaml:8
+```
+
+`hs describe cat_narrow.yaml --merged` prints the whole merged craft, with the file and the line
+of each value. `hs check` gives the number of overridden values.
+
+## 10. The build folder, the mesh and ParaView
+
+The `mesh` key gives the mesh plan of the craft: the time step, the reference speed and the speed
+range. The plan sets the number of rings of each lifting part. `mesh.parts.<final name>` can
+change the plan of one part (`chordwise`, `max_ring_aspect`, `tip_inset`, `least_strips`).
+
+Part of `tests/craft/data/guide/cat.yaml`:
+
+```yaml
+mesh:
+  dt_s: 0.005
+  reference_speed_ms: 6.0
+  speed_range_ms: [4.5, 8.0]
+```
+
+With a `mesh` key, `hs check` makes the mesh and runs the gates (the section "Gates" of the
+README gives each gate). With no `mesh` key, there is no plan and no gate.
+
+- `hs check <top>`: load, mesh, gates. It writes nothing.
+- `hs build <top>`: as `hs check`, then write `build/<name>/`. It writes the folder also when a
+  gate fails (exit 1), so that you can look at it. It writes nothing when the craft does not load.
+- `hs mesh <top> --out <folder>`: write the ParaView files into `<folder>` when all gates pass.
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs build cat.yaml
+vessel cat (65632fcb2595aadb)
+...
+build folder build/cat
+...
+all gates passed
+$ hs mesh cat.yaml --out paraview
+paraview/lattice_front_foil.vtp
+paraview/rings_front_foil.vtp
+paraview/collocation_front_foil.vtp
+paraview/loft_front_foil.vtp
+...
+paraview/loft_elevator_port.vtp
+paraview/index.json
+$ hs describe build/cat
+vessel: cat
+id: 65632fcb2595aadb
+...
+```
+
+The build folder `build/cat/` holds:
+
+- `vessel.json`: the vessel.
+- `merged.yaml`: the merged craft, with the file and the line of each value. It is for you to
+  read; the loader does not read it.
+- `import_report.json`: the source files with their SHA-256 and the distance of each part to its
+  source (when a part reads a source).
+- `cad_binding.json`: which solid makes which part (when the craft has one STEP source).
+- `mesh_plan.json`: the mesh plan (with a `mesh` key). Then the folder is a project folder: each
+  command that takes a project folder takes it (`hs describe build/cat`, `hs check build/cat`).
+
+Other commands write there too: `hs references` and `hs distance` keep the triangles of the
+references in `kept/` (section 11; delete it and the next run reads the files again), and
+`hs export rhino` writes `cat.3dm` (section 13).
+
+`build/.gitignore` keeps the folder out of `git status`. Do not edit the build folder: `hs build`
+writes it again. After a build, `hs check` tells you which source files changed since that build.
+
+**Look at the craft in ParaView.** Open the `.vtp` files of the `--out` folder in ParaView (File,
+Open). For each lifting part: `loft_<part>.vtp` is the surface, `lattice_<part>.vtp` the panels,
+`rings_<part>.vtp` the vortex rings, `collocation_<part>.vtp` the collocation points. The files
+are in display axes: x forward, y to port, z up. `hs mesh <top> --out <folder> --pictures` also
+writes four PNG pictures (it needs `pvpython` of ParaView).
+
+## 11. A reference to measure against
+
+A reference is a CAD or mesh file of the whole craft: a STEP file (`.stp`, `.step`), an STL
+file (`.stl`) or a Rhino file (`.3dm`). `hs references` lists it, and `hs distance` measures the
+built parts against it. `hs export rhino` writes the built craft in the axes and the unit of the
+first reference, so that it lies on the CAD model in Rhino (section 13). No part is made from a
+reference. The vessel does not depend on it: the identity of the vessel stays the same.
 
 `references` is a key of the top file. A piece cannot hold it. The MiniPOC has two references:
 its lifting surfaces (a STEP file in millimetres) and its hull (an STL file in metres, in the
@@ -822,9 +940,10 @@ references:                           # assets/SOURCES.md; no part is made from 
   reads it all the same). The default is `true`.
 - `match`: for a foil, a strut or a pod, by its final name (`rudder_port` is the port copy of
   the rudder of a mirrored piece), the names of the groups of the file that it is measured
-  against. A name that the file gives two times gets `#2`, `#3` in the order of the shapes:
-  `AftStrut#2` is the second `AftStrut`. An empty list: the part is not measured against this
-  reference. A part that is not in `match` is measured against all groups.
+  against. A name that the file gives two times gets `#2`, `#3` in the order of the groups (the
+  order of `hs references`): `AftStrut#2` is the second `AftStrut`. An empty list: the part is
+  not measured against this reference. A part that is not in `match` is measured against all
+  groups.
 - `deflection_mm`: the largest distance of the triangles of a CAD file from its surface. The
   default comes from the size of the model.
 
@@ -832,48 +951,7 @@ references:                           # assets/SOURCES.md; no part is made from 
 not a foil, a strut or a pod of the craft is an error, with the nearest name. `hs check` does not
 open the file, so it does not check the names of the groups: `hs distance` does (below).
 
-`hs references <top>` opens each reference file and makes it into triangles. It prints the file,
-the unit, the deflection used, the count of triangles, the box in body axes (metres), the groups
-with their counts, and notes:
-
-- A STEP file gives one group for each solid, then for each shell that is in no solid, in the
-  order of the CAD kernel. The name of a group is the name that the file gives to the solid, or
-  to the surface model that holds the shell. A shape with no name is `shape_1`, `shape_2`, ...
-  (its place in the file), and a note says so. A group with faces that gave no triangles is
-  marked, and a note says so: the reference lacks a part of its surface there.
-- An STL file (text or binary) gives one group: the name after `solid` in a text file, else the
-  name of the file. Points that are equal in the file are one point.
-- A Rhino file (`.3dm`) gives one group for each object: a mesh, a polysurface, an extrusion or
-  a surface, and each object in a block. The name of a group is the name of its object. An
-  object with no name gets the name of its block, else `<layer>_1`, `<layer>_2`, ... (the last
-  name of its layer). A group keeps the layer path of its object, its colour and its first
-  visibility. Objects on hidden layers are read too. Curves, points, dimensions and SubD objects
-  are not read; a note counts them.
-- The `unit` of a Rhino reference must be the unit of the model in Rhino. If they are not the
-  same, the error gives the two units and the factor that each distance would have. A model in
-  another unit (cm, feet, ...) must be saved in mm, m or inch.
-- A Rhino file gives the meshes that Rhino stored in it. A file saved without them (`SaveSmall`
-  in Rhino) shows only the faces that are a whole surface (not trimmed): hydrosandbox makes
-  their triangles from the exact surface, at the deflection. A trimmed face with no stored mesh
-  gives no triangle, and a note names its group. The faces of a group that `match` names are
-  made from the exact surface too, so that a coarse Rhino mesh does not limit the measure. For a
-  Rhino file the line `deflection:` gives the count of faces made from the exact surface and
-  their deflection, and the count of faces and mesh objects that use the meshes of the file.
-  The deflection of a stored mesh is not known.
-- The default deflection of a STEP file is 5e-4 of the longest side of the box of its shapes
-  (1.02 mm for the MiniPOC). A reference has a budget of 6 million triangles (`OverBudget`).
-  A `deflection_mm` finer than the default is first estimated from the count at the default
-  (1.5 times the count, times the ratio of the two deflections): when the estimate passes the
-  budget, or 500 000 triangles in one face, the error gives the finest `deflection_mm` that the
-  estimate allows (for the MiniPOC about 0.22 mm). A `deflection_mm` under 1e-6 of the size of
-  the shapes is a unit fault. Each error names the line of the key in the top file.
-- A Rhino file is counted before its meshes are read. When it has too many triangles, the error
-  gives the count of each top layer of the whole file, hidden layers too (a hidden layer is
-  marked: it is read all the same). Delete layers or objects in a copy of the file.
-
-The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (a STEP file
-can take some seconds the first time). It can make that folder and `build/.gitignore`. The
-catamaran has a small reference: the planform of its front foil, four triangles in a text STL
+The catamaran has a small reference: the planform of its front foil, four triangles in a text STL
 file, in the plane of the chords of the foil. The planform has no strut, rudder or elevator, so
 `match` gives them an empty list:
 
@@ -894,6 +972,52 @@ references:
       elevator_stbd: []
       elevator_port: []
 ```
+
+**List the references.** `hs references <top>` opens each reference file and makes it into
+triangles. It prints the file, the unit, the deflection used, the count of triangles, the box in
+body axes (metres), the groups with their counts, and notes:
+
+- A STEP file gives one group for each solid, then for each shell that is in no solid, in the
+  order of the CAD kernel. The name of a group is the name that the file gives to the solid, or
+  to the surface model that holds the shell. A shape with no name is `shape_1`, `shape_2`, ...
+  (its place in the list), and a note says so. A group with faces that gave no triangles is
+  marked, and a note says so: the reference lacks a part of its surface there.
+- An STL file (text or binary) gives one group: the name after `solid` in a text file, else the
+  name of the file. Points that are equal in the file are one point.
+- A Rhino file (`.3dm`) gives one group for each object: a mesh, a polysurface, an extrusion or
+  a surface, and each object in a block. The name of a group is the name of its object. An
+  object with no name gets the name of its block, else `<layer>_1`, `<layer>_2`, ... (the last
+  name of its layer). A group keeps the layer path of its object, its colour and its first
+  visibility. Objects on hidden layers are read too. Curves, points, dimensions and SubD objects
+  are not read; a note counts them.
+- The `unit` of a Rhino reference must be the unit of the model in Rhino. If they are not the
+  same, the error gives the two units and the factor that each distance would have. A model in
+  another unit (cm, feet, ...) must be saved in mm, m or inch.
+- A Rhino file gives the meshes that Rhino stored in it. A file saved without them (`SaveSmall`
+  in Rhino) gives triangles only for the faces that are a whole surface (not trimmed):
+  hydrosandbox makes their triangles from the exact surface, at the deflection. A trimmed face
+  with no stored mesh gives no triangle, and a note names its group. The whole-surface faces of
+  a group that `match` names are made from the exact surface too, so that a coarse Rhino mesh
+  does not limit the measure. For a Rhino file the line `deflection:` gives the count of faces
+  made from the exact surface and their deflection, and the count of faces and mesh objects that
+  use the meshes of the file. The deflection of a stored mesh is not known.
+- The default deflection of a STEP file is 5e-4 of the longest side of the box of its shapes
+  (1.02 mm for the MiniPOC). A reference has a budget of 6 million triangles (`OverBudget`).
+  A `deflection_mm` finer than the default is first estimated from the count at the default
+  (1.5 times the count, times the ratio of the two deflections): when the estimate passes the
+  budget, or 500 000 triangles in one face, the error gives the finest `deflection_mm` that the
+  estimate allows (for the MiniPOC about 0.22 mm). A `deflection_mm` under 1e-6 of the size of
+  the shapes is a unit fault. Each error names the line of the key in the top file.
+- A Rhino file is counted before its meshes are read. When it has too many triangles, the error
+  gives the count of each top layer of the whole file, hidden layers too (a hidden layer is
+  marked: it is read all the same). Delete layers or objects in a copy of the file.
+- When a STEP file is refused, give a larger `deflection_mm` (or none: the default), or export
+  fewer bodies from the CAD tool. When a Rhino file is refused, delete layers or objects in a
+  copy of the file and give the copy: a hidden layer is read all the same.
+
+The command keeps the triangles in `build/<name>/kept/`, so a second run is fast (the STEP file
+of the MiniPOC takes about 5 s the first time). It can make that folder and `build/.gitignore`.
+
 
 Run in a copy of `tests/craft/data/guide/`:
 
@@ -973,24 +1097,100 @@ The MiniPOC measured against its STEP file shows the front foil 2.6 mm off at th
 percentile, with the note `turned 2 degrees nose up about the quarter chord
 (from.incidence_deg)`: the STEP file has the foil at 0 degrees.
 
-**See the built craft in Rhino.** `hs export rhino <top>` writes the built craft, at zero joint
-angles, as a Rhino file (`.3dm`). The file is in the axes and the unit of the first reference of
-the craft. So when you open the CAD model of that reference in Rhino and import this file, the
-built craft lies on the model. `--axes NAME` gives another axes map of the top file (`body`: body
-axes), and `--unit` another unit (`mm`, `m` or `inch`). With no reference, the file is in body
-axes and metres, and the output says so. The default file is `build/<name>/<name>.3dm`; `--out`
-gives another file.
+## 12. Move the joints
+
+`hs pose <top> --set <name>=<angle>` moves the servos and prints where the frames and the parts
+go. Use it to check the joints by hand: an axis, a pivot or a sign that is wrong shows in the
+numbers.
+
+- `--set` gives one servo angle with its unit: `rake_stbd=2deg` or `yaw_stbd=-0.05rad`. The name
+  is the final name of a servo, or its angle (`rake_stbd.angle`). The name of a servo of a
+  mirrored piece without its side (`rake`) sets the two copies. Give `--set` again for each
+  servo; a later `--set` of one servo replaces an earlier one. A servo that is not set is at 0.
+- An angle outside the limits of its servo is used all the same, and a line names it.
+- The output gives the angles, then each frame after the motion: its pivot and its three axes,
+  in body axes. Then the points `first` and `last` (`le` and `te`) of each foil and strut, moved
+  by the frame of their part. A point has the place that a formula with its name gives
+  (section 5).
+- A craft that fails a gate is shown all the same; the output names the gate and the exit code
+  is 0. A craft with no `mesh` key uses a display plan, and the output says so.
+
+The rake servos of the catamaran at 2 degrees:
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs pose cat.yaml --set rake=2deg
+vessel cat (65632fcb2595aadb)
+plan: the mesh key of the file
+gates: all passed
+angles:
+  front_flap_port.angle   0.000000 rad    0.000 deg
+  front_flap_stbd.angle   0.000000 rad    0.000 deg
+  yaw_stbd.angle          0.000000 rad    0.000 deg
+  rake_stbd.angle         0.034907 rad    2.000 deg
+  yaw_port.angle          0.000000 rad    0.000 deg
+  rake_port.angle         0.034907 rad    2.000 deg
+frames after the motion (body axes; position in m, the axes are unit vectors):
+...
+  rake_stbd  (-0.7668, 0.3815, 0.1190)   (0.9994, 0.0000, -0.0349)   (0.0000, 1.0000, 0.0000)    (0.0349, 0.0000, 0.9994)
+...
+  rake_port  (-0.7668, -0.3815, 0.1190)  (0.9994, 0.0000, -0.0349)   (0.0000, 1.0000, 0.0000)    (0.0349, 0.0000, 0.9994)
+points after the motion (body axes, m):
+...
+  elevator_stbd.first.le     (-0.7532, 0.2373, 0.4141)
+  elevator_stbd.first.te     (-0.7739, 0.2373, 0.4148)
+...
+  elevator_port.first.le     (-0.7532, -0.2373, 0.4141)
+  elevator_port.first.te     (-0.7739, -0.2373, 0.4148)
+...
+```
+
+The x axis of both rake frames points 2 degrees up (its z is negative, and z is down): the two
+elevators turn nose up. Their leading edges move 10 mm forward, because the rake pivot is 0.3 m
+above them (at zero angles `elevator_stbd.first.le` is at x = -0.7635 m).
+
+**A flap.** A flap moves through its servo: give the servo of the flap. In the simulator a flap
+moves no panel: it turns the normals of the rings behind its hinge. So `hs pose` gives, for
+each flap that is not at 0, how far the middle of its trailing edge would move:
+
+Run in a copy of `tests/craft/data/guide/`:
+
+```console
+$ hs pose cat.yaml --set front_flap_stbd=5deg
+...
+flap front_foil.flaps[1] (front_flap_stbd.angle 5.000 deg): the middle of its trailing edge moved (0.0004, 0.0000, 0.0027) m (body axes)
+```
+
+A positive flap angle turns the trailing edge toward the lower side: 2.7 mm down here (+z).
+`front_foil.flaps[1]` is the second flap of the front foil, in the order of `flaps` (the
+vessel has no names for flaps).
+
+`hs pose ... --json` gives each number with more digits. The Rhino file of the next section has
+the pivot and the axis of each joint (`built::frames`).
+
+## 13. See the built craft in Rhino
+
+`hs export rhino <top>` writes the built craft, at zero joint angles, as a Rhino file (`.3dm`).
+The file is in the axes and the unit of the first reference of the craft. So when you open the
+CAD model of that reference in Rhino and import this file, the built craft lies on the model.
+`--axes NAME` gives another axes map of the top file (`body`: body axes), and `--unit` another
+unit (`mm`, `m` or `inch`). `--axes` does not change the unit: give `--unit` with it when the
+file of that map has another unit (the hull of the MiniPOC: `--axes gomboc_root --unit m`).
+With no reference, the file is in body axes and metres, and the output says so. The default
+file is `build/<name>/<name>.3dm`; `--out` gives another file.
 
 The file has a top layer `built`, with:
 
 - one layer for each foil, strut and pod, by its final name (`built::rudder_port`): the loft as
   one mesh (`rudder_port loft`), the outline of each station as a closed curve
-  (`rudder_port station 1`, from the first row as built), the named points of the part as point
+  (`rudder_port station 1`, in the order of the built stations: on the port copy of a mirrored
+  piece, `station 1` is the last row as written), the named points of the part as point
   objects (`rudder_port.first.le`: the point that a formula with this name gives), and the hinge
   line of each flap (`front_foil flap 1 hinge`);
 - one layer for each propeller: its centre, its axis (as long as its radius) and its disc;
 - the layer `built::frames`: the pivot of each frame as a point (`yaw_stbd pivot`), and for a
-  joint its axis as a line of 0.1 m from the pivot (`yaw_stbd axis`).
+  revolute joint its axis as a line of 0.1 m from the pivot (`yaw_stbd axis`).
 
 The texts of the document (Rhino: Document User Text) give the identity of the vessel, the top
 file, the axes and the unit. The numbers that you read in Rhino are in the axes of the CAD; the
@@ -1008,112 +1208,7 @@ unit: mm (the unit of the reference planform)
 layers 9, objects 201
 ```
 
-## 10. A variant
-
-A variant is a small top file that includes the base and changes some values. The POC has three
-beams: write the craft one time, and one small file for each other beam.
-
-File `tests/craft/data/guide/cat_narrow.yaml`:
-
-```yaml
-# A variant of the catamaran: the hulls are 0.14 m closer. Only what uses beam_m moves.
-header:
-  format: 1
-  includes: [cat.yaml]
-
-values:
-  beam_m: 0.80
-```
-
-The variant moves the front struts, the station of the front foil at `y_foil_m`, and the aft
-units. Nothing else changes. The build folder of the variant is `build/cat_narrow/`.
-
-A variant can also change a key of a map, a list or the file of a piece. For example,
-`use: {aft: {file: aft_long.yaml}}` in a variant places another aft piece, and the other keys of
-`use.aft` stay. A list replaces the list whole. `null` removes a key that an included file set:
-`flaps: null` under a part removes its flaps. A `null` (or a key with no value) that has nothing
-to remove is an error.
-
-**An override is silent.** A later value wins with no message. To see what a variant changes:
-
-Run in a copy of `tests/craft/data/guide/`:
-
-```console
-$ hs describe cat_narrow.yaml --overrides
-values.beam_m = 0.8 at cat_narrow.yaml:7
-  replaces cat.yaml:8
-```
-
-`hs describe cat_narrow.yaml --merged` prints the whole merged craft, with the file and the line
-of each value. `hs check` gives the number of overridden values.
-
-## 11. The build folder, the mesh and ParaView
-
-The `mesh` key gives the mesh plan of the craft: the time step, the reference speed and the speed
-range. The plan sets the number of rings of each lifting part. `mesh.parts.<final name>` can
-change the plan of one part (`chordwise`, `max_ring_aspect`, `tip_inset`, `least_strips`).
-
-Part of `tests/craft/data/guide/cat.yaml`:
-
-```yaml
-mesh:
-  dt_s: 0.005
-  reference_speed_ms: 6.0
-  speed_range_ms: [4.5, 8.0]
-```
-
-With a `mesh` key, `hs check` makes the mesh and runs the gates (the section "Gates" of the
-README gives each gate). With no `mesh` key, there is no plan and no gate.
-
-- `hs check <top>`: load, mesh, gates. It writes nothing.
-- `hs build <top>`: as `hs check`, then write `build/<name>/`. It writes the folder also when a
-  gate fails (exit 1), so that you can look at it. It writes nothing when the craft does not load.
-- `hs mesh <top> --out <folder>`: write the ParaView files into `<folder>` when all gates pass.
-
-Run in a copy of `tests/craft/data/guide/`:
-
-```console
-$ hs build cat.yaml
-vessel cat (65632fcb2595aadb)
-...
-build folder build/cat
-...
-all gates passed
-$ hs mesh cat.yaml --out paraview
-paraview/lattice_front_foil.vtp
-paraview/rings_front_foil.vtp
-paraview/collocation_front_foil.vtp
-paraview/loft_front_foil.vtp
-...
-paraview/loft_elevator_port.vtp
-paraview/index.json
-$ hs describe build/cat
-vessel: cat
-id: 65632fcb2595aadb
-...
-```
-
-The build folder `build/cat/` holds:
-
-- `vessel.json`: the vessel.
-- `merged.yaml`: the merged craft, with the file and the line of each value. It is for you to
-  read; the loader does not read it.
-- `import_report.json`: the source files with their SHA-256 and the distance of each part to its
-  source (when a part reads a source).
-- `cad_binding.json`: which solid makes which part (when the craft has one STEP source).
-- `mesh_plan.json`: the mesh plan (with a `mesh` key). Then the folder is a project folder: each
-  command that takes a project folder takes it (`hs describe build/cat`, `hs check build/cat`).
-
-`build/.gitignore` keeps the folder out of `git status`. Do not edit the build folder: `hs build`
-writes it again. After a build, `hs check` tells you which source files changed since that build.
-
-**Look at the craft in ParaView.** Open the `.vtp` files of the `--out` folder in ParaView (File,
-Open). For each lifting part: `loft_<part>.vtp` is the surface, `lattice_<part>.vtp` the panels,
-`rings_<part>.vtp` the vortex rings, `collocation_<part>.vtp` the collocation points. The files
-are in display axes: x forward, y to port, z up. `hs mesh <top> --out <folder> --pictures` also
-writes four PNG pictures (it needs `pvpython` of ParaView).
-
-## 12. The editor
+## 14. The editor
 
 An editor with a YAML extension (for example the YAML extension of Red Hat for VS Code) can
 complete and check the keys while you type. Write the schema one time:
@@ -1136,7 +1231,7 @@ relative to the YAML file. The schema knows the keys, their forms, their limits 
 each kind of part. It has no required key, because one file can be partial (a variant). `hs check`
 checks the whole craft.
 
-## 13. Read an error
+## 15. Read an error
 
 An error gives the file, the line, the path of the key, what is wrong and what to write. The
 loader gives all errors of the text in one pass. An error of the geometry comes alone.
@@ -1202,7 +1297,7 @@ key `upper`.
 
 An error in a table cell names the table, its row and its column.
 
-## 14. Reference: all keys and columns
+## 16. Reference: all keys and columns
 
 <!-- key reference: made by scripts/craft_keys.py, do not edit by hand -->
 
@@ -1295,7 +1390,7 @@ is checked on the merged craft: one file can leave a key to another file.
 | `references.<name>.unit` | one of `mm`, `m`, `inch` | yes |  | The length unit of the file. |
 | `references.<name>.axes` | name of an axes map | yes |  | The name of the axes map of the file. |
 | `references.<name>.measure` | `true` or `false` |  |  | Measure the built parts against this reference. The default is true. |
-| `references.<name>.match` | map of named entries, each a list of texts |  |  | For a foil, a strut or a pod (its final name): the names of the groups of the file that it is measured against. A name that the file gives two times gets #2, #3 in the order of the file. An empty list: the part is not measured against this reference. A part that is not here is measured against all groups. |
+| `references.<name>.match` | map of named entries, each a list of texts |  |  | For a foil, a strut or a pod (its final name): the names of the groups of the file that it is measured against. A name that the file gives two times gets #2, #3 in the order of the groups (the order of hs references). An empty list: the part is not measured against this reference. A part that is not here is measured against all groups. |
 | `references.<name>.deflection_mm` | number or formula |  | > 0 | The largest distance of the triangles of a CAD file from its surface. The default comes from the size of the model. |
 
 The kinds of table. The kind follows the part: typed stations (no `from`), a part
@@ -1316,7 +1411,7 @@ Names. A name of a thing cannot be a key of its own entry: a part cannot be name
 `joint`. `body` is the frame and the axes of the body. A value cannot have the name of a part, a
 frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`...).
 
-## 15. Limits
+## 17. Limits
 
 - **No check of units.** A formula can add metres and kilograms. A value with a wrong unit gives
   a wrong craft with no message. The unit at the end of each name is the only guard.
@@ -1325,7 +1420,7 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
 - **Indentation carries meaning.** The check of keys finds a slip that makes a wrong key. It does
   not find a key that lands in another map where it is valid.
 - **Names that are refused:** a name with a capital letter; a name of a function or a constant of
-  formulas; a thing with the name of a key of its own entry (section 14); a value with the name of
+  formulas; a thing with the name of a key of its own entry (section 16); a value with the name of
   a part, a frame, a servo, a shaft or a source; `body` as a frame or an axes map.
 - **A Gomboc element with a twist law** in the `.foil` file is refused. Today each `.foil` file of
   the POC and of the MiniPOC has twist laws that are 0.
@@ -1333,10 +1428,30 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
   where the section law of the file is between two sections is refused, unless the row gives a
   `section` cell (that row then has no distance to the source).
 - **A fixed frame has no rotation.** A frame with no joint is parallel to its parent.
-- **Not read yet:** IGES files, mesh (STL) files and a hull. A source is a `.foil` file or a STEP
-  file.
+- **Not read yet:** IGES files. A source (a file that a part is made from) is a `.foil` file or
+  a STEP file. An STL or a Rhino file can only be a reference. The craft has no hull part: a hull
+  file can only be a reference.
 - **Stations, not laws.** A part from a Gomboc file is the straight loft through its stations,
   not the spline of Gomboc. The import report gives the distance.
+- **A reference is not a source.** No part is made from a reference, and a reference does not
+  change the vessel. `hs check` does not open the file: the names of its groups are checked by
+  `hs references` and `hs distance`.
+- **A Rhino reference uses the meshes that Rhino stored.** Only a face that is its whole surface
+  (not trimmed) is made from the exact surface: when it has no stored mesh, or when `match` names
+  its group. A trimmed face with no stored mesh gives no triangle (a note names its group). Save
+  the file in Rhino with its meshes.
+- **The triangle budget.** A reference has at most 6 million triangles. A file over the budget
+  is refused, not thinned: give a larger `deflection_mm` (a STEP file), or delete layers or
+  objects in a copy of the file (a Rhino file). The error gives the counts.
+- **The distance has no sign.** `hs distance` does not tell inside from outside.
+- **The tolerance of the triangles.** The triangles of a CAD reference are up to the deflection
+  from the exact surface (1.024 mm for the MiniPOC STEP file). A difference under this value can
+  come from the triangles, not from the craft.
+- **The cap.** The cap applies only to a part that `match` does not limit. A part whose groups
+  `match` names has each of its points in the numbers.
+- **A flap moves no panel.** In the simulator a flap turns the normals of the rings behind its
+  hinge; the panels do not move. `hs pose` prints how far the trailing edge of a flap would
+  move, and the loft in the Rhino file is at zero angles.
 - **The mirror.** A flap has no name in the vessel, so its `_stbd` or `_port` name shows nowhere.
   A mirrored propeller turns the same way as the one you wrote: the vessel has no direction of
   rotation.
