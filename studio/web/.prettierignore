@@ -3,3 +3,5 @@ build/
 .svelte-kit/
 test-results/
 package-lock.json
+# The recorded session of the server: scripts/record_studio_session.py writes it.
+src/lib/testing/cat/

@@ -7,7 +7,7 @@ name = "hydrosandbox-studio"
 version = "0.1.0"
 description = "The local server of the hydrosandbox studio: the page and one session of a craft."
 requires-python = ">=3.14"
-dependencies = ["hydrosandbox", "starlette", "uvicorn", "websockets"]
+dependencies = ["anyio", "hydrosandbox", "numpy", "starlette", "uvicorn", "websockets"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["hydrosandbox_studio"]

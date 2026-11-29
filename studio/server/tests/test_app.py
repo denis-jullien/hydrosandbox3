@@ -37,8 +37,8 @@ def test_no_built_page_gives_a_page_that_says_how_to_build_it(tmp_path, monkeypa
     assert "pixi run -e studio build-page" in TestClient(app(CAT, page=None)).get("/").text
 
 
-def test_open_gives_the_session_with_the_text_of_each_file():
-    with TestClient(app(CAT)).websocket_connect("/ws") as ws:
+def test_open_gives_the_session_with_the_text_of_each_file(tmp_path):
+    with TestClient(app(CAT, kept=tmp_path)).websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": PROTOCOL})
         session = ws.receive_json()
     assert session["type"] == "session" and session["protocol"] == PROTOCOL
@@ -94,9 +94,9 @@ def _origin_closes(client, origin, url="ws://127.0.0.1:8123/ws"):
     return None
 
 
-def test_a_websocket_from_another_origin_is_closed_before_any_message(monkeypatch):
+def test_a_websocket_from_another_origin_is_closed_before_any_message(monkeypatch, tmp_path):
     monkeypatch.setenv("HYDROSANDBOX_STUDIO_ORIGINS", "http://127.0.0.1:5173, http://localhost:5174/")
-    client = TestClient(app(CAT))
+    client = TestClient(app(CAT, kept=tmp_path))
     assert _origin_closes(client, "http://127.0.0.1:8123") is None
     assert _origin_closes(client, "http://localhost:8123", "ws://localhost:8123/ws") is None
     assert _origin_closes(client, None) is None
@@ -108,13 +108,13 @@ def test_a_websocket_from_another_origin_is_closed_before_any_message(monkeypatc
     assert _origin_closes(client, "http://localhost:5174") is None
 
 
-def test_no_more_origins_by_default(monkeypatch):
+def test_no_more_origins_by_default(monkeypatch, tmp_path):
     monkeypatch.delenv("HYDROSANDBOX_STUDIO_ORIGINS", raising=False)
-    assert _origin_closes(TestClient(app(CAT)), "http://127.0.0.1:5173") == 1008
+    assert _origin_closes(TestClient(app(CAT, kept=tmp_path)), "http://127.0.0.1:5173") == 1008
 
 
-def test_a_binary_first_frame_is_refused():
-    with TestClient(app(CAT)).websocket_connect("/ws") as ws:
+def test_a_binary_first_frame_is_refused(tmp_path):
+    with TestClient(app(CAT, kept=tmp_path)).websocket_connect("/ws") as ws:
         ws.send_bytes(b'{"type": "open", "protocol": 1}')
         refused = ws.receive_json()
     assert refused["type"] == "refused" and "binary" in refused["message"]
@@ -123,7 +123,7 @@ def test_a_binary_first_frame_is_refused():
 def test_a_top_file_removed_while_the_server_runs_is_refused_with_its_name(tmp_path):
     top = tmp_path / "cat.yaml"
     top.write_text(CAT.read_text())
-    client = TestClient(app(top))
+    client = TestClient(app(top, kept=tmp_path / "kept"))
     top.unlink()
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": PROTOCOL})
@@ -131,17 +131,17 @@ def test_a_top_file_removed_while_the_server_runs_is_refused_with_its_name(tmp_p
     assert refused["type"] == "refused" and str(top) in refused["message"]
 
 
-def _refusal_of_the_files(monkeypatch, files):
+def _refusal_of_the_files(monkeypatch, files, kept):
     """The `refused` message when the read of the craft lists `files`."""
     monkeypatch.setattr(hs.craft, "read", lambda top: SimpleNamespace(files=tuple(files)))
-    with TestClient(app(CAT)).websocket_connect("/ws") as ws:
+    with TestClient(app(CAT, kept=kept)).websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": PROTOCOL})
         return ws.receive_json()
 
 
 def test_a_file_that_goes_away_before_its_read_is_refused_with_its_name(tmp_path, monkeypatch):
     gone = tmp_path / "gone.yaml"
-    refused = _refusal_of_the_files(monkeypatch, [CAT, gone])
+    refused = _refusal_of_the_files(monkeypatch, [CAT, gone], tmp_path)
     assert refused["type"] == "refused"
     assert refused["message"] == f"the file {gone} cannot be read (No such file or directory)"
 
@@ -149,6 +149,6 @@ def test_a_file_that_goes_away_before_its_read_is_refused_with_its_name(tmp_path
 def test_a_file_that_is_not_utf8_is_refused_with_its_name(tmp_path, monkeypatch):
     bad = tmp_path / "bad.csv"
     bad.write_bytes(b"x\xff\xfe\n")
-    refused = _refusal_of_the_files(monkeypatch, [CAT, bad])
+    refused = _refusal_of_the_files(monkeypatch, [CAT, bad], tmp_path)
     assert refused["type"] == "refused"
     assert refused["message"] == f"the file {bad} is not UTF-8 text"

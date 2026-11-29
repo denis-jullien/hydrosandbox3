@@ -11,10 +11,9 @@ from hydrosandbox.cad.session import AxesMap
 from hydrosandbox.cli.motion import DISPLAY_PLAN_NOTE
 from hydrosandbox.cli.output import SUCCESS, emit
 from hydrosandbox.cli.project import is_top
-from hydrosandbox.cli.reference import ignored_build_folder
 from hydrosandbox.craft.build import Craft, load
 from hydrosandbox.craft.build import points as craft_points
-from hydrosandbox.craft.output import build_folder
+from hydrosandbox.craft.output import build_folder, ignored_build_folder
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.export import rhino as rhino_export
 from hydrosandbox.export.scene import display_plan

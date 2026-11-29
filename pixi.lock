@@ -992,7 +992,9 @@ packages:
 - pypi: ./studio/server
   name: hydrosandbox-studio
   requires_dist:
+  - anyio
   - hydrosandbox
+  - numpy
   - starlette
   - uvicorn
   - websockets

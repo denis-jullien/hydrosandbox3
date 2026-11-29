@@ -19,7 +19,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.cli.project import REFERENCE_DT_S, REFERENCE_SPEED_MS, REFERENCE_SPEED_RANGE_MS
 from hydrosandbox.craft.files import read_yaml
-from hydrosandbox.craft.output import merged, merged_yaml, overrides
+from hydrosandbox.craft.output import kept_folder, merged, merged_yaml, overrides
 from hydrosandbox.errors import InvalidCraft, InvalidDefinition, MissingKeys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -196,6 +196,17 @@ def test_the_build_folder_does_not_show_in_git_status(tmp_path):
     assert (folder / "build" / "twin" / "vessel.json").is_file()
     assert untracked() == before and "twin.yaml" in before
 
+
+
+def test_the_kept_folder_is_in_the_build_folder_and_git_ignores_it(tmp_path):
+    top = tmp_path / "craft.yaml"
+    assert kept_folder(top) == tmp_path / "build" / "craft" / "kept"
+    assert (tmp_path / "build" / ".gitignore").read_text() == "*\n"
+    assert not (tmp_path / "build" / "craft" / "kept").exists()  # the store makes it
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "build").write_text("a file")
+    with pytest.raises(InvalidDefinition, match="is not a folder"):
+        kept_folder(tmp_path / "other" / "craft.yaml")
 
 # The merged description
 

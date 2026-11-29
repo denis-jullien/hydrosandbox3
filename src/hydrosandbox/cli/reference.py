@@ -1,5 +1,5 @@
-"""The commands on the references of a craft: `hs references` and `hs distance`, and the folder
-where they keep the triangles."""
+"""The commands on the references of a craft: `hs references` and `hs distance`. They keep the
+triangles in the kept folder of the craft (`hydrosandbox.craft.output.kept_folder`)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any
 from hydrosandbox.cli.output import SUCCESS, emit, vec
 from hydrosandbox.cli.project import is_top
 from hydrosandbox.craft.build import load
-from hydrosandbox.craft.output import IGNORE_FILE, IGNORE_TEXT, build_folder
+from hydrosandbox.craft.output import kept_folder
 from hydrosandbox.craft.references import distances, reference
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export.scene import display_plan
@@ -27,8 +27,6 @@ NO_MEASURED_NOTE = "the craft has no reference with measure: true: nothing is me
 DEFAULT_TOLERANCE_MM = 1.0
 """The default tolerance of `hs distance`, in millimetres."""
 MM_PER_M = 1000.0
-KEPT_FOLDER = "kept"
-"""The folder in `build/<stem>/` where `hs references` keeps the triangles of the references."""
 
 
 def run_references(args: argparse.Namespace) -> int:
@@ -189,26 +187,6 @@ def _deflection_text(file: Path, deflection_m: float | None,
         return f"none: {kept}"
     return (f"{deflection_m * MM_PER_M:.4g} mm for {evaluated} faces made from their exact "
             f"surface; {kept}")
-
-
-def kept_folder(top: Path) -> Path:
-    """`build/<stem>/kept/` of a top file. It writes `build/.gitignore` (as `hs build`), so that
-    git does not see the kept files; the store makes the folder when it keeps a result."""
-    return ignored_build_folder(top, KEPT_FOLDER) / KEPT_FOLDER
-
-
-def ignored_build_folder(top: Path, *inside: str) -> Path:
-    """`build/<stem>/` of a top file. It makes `build/` and writes `build/.gitignore` (as `hs
-    build`), so that git does not see the files. A file in the place of the folder or of a
-    folder of `inside` is an error."""
-    folder = build_folder(top)
-    for each in (folder.parent, folder, *(folder / name for name in inside)):
-        if each.exists() and not each.is_dir():
-            raise InvalidDefinition(f"{each} is not a folder: delete the file, then run the "
-                                    "command again", data={"folder": str(each)})
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    (folder.parent / IGNORE_FILE).write_text(IGNORE_TEXT)
-    return folder
 
 
 def _reference_row(made: Reference, file: str, unit: str) -> dict[str, Any]:

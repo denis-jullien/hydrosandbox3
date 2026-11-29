@@ -37,7 +37,8 @@ from hydrosandbox.craft.files import Description, KeyPath, Origin, Table
 from hydrosandbox.craft.formula import RESERVED, FormulaError, names_of
 
 __all__ = ["COLUMNS", "KEYS", "Columns", "Fields", "Key", "check", "check_table", "default_of",
-           "json_schema", "key_at", "piece_schema", "point_value_message", "table_kind"]
+           "defaults_under", "json_schema", "key_at", "piece_schema", "point_value_message",
+           "table_kind"]
 
 
 KeyKind = Literal["number", "integer", "text", "texts", "bool", "path", "choice", "name", "pair",
@@ -430,6 +431,51 @@ def default_of[T](path: KeyPath, kind: type[T]) -> T:
     if not isinstance(value, kind):
         raise TypeError(f"the default of {_dotted(path)} is not a {kind.__name__}: {value!r}")
     return value
+
+
+def defaults_under(path: KeyPath, data: Mapping[str, Any]) -> tuple[KeyPath, ...]:
+    """The paths of the keys under the map at `path` of a merged description (`data`) that the
+    text does not give and that have a default (`Key.default`): for example the `frame` of a
+    part. The walk goes into each map and each item of a named map under `path` that the text
+    gives, and takes the keys of the kind of a part only. The order is that of the key table.
+    An angle key gives `<stem>_deg` (none when the text gives the other unit); a default that is
+    a list gives one path for each item. `Text.origin_of` gives the value of each path. A path
+    that is not a map of the text, or not a map of the key table, gives `()`."""
+    node: Any = data
+    for step in path:
+        node = node.get(step) if isinstance(node, dict) else None
+    key = key_at(path, data) if path else None
+    fields = KEYS if not path else None if key is None else key.fields
+    if not isinstance(node, dict) or fields is None:
+        return ()
+    return tuple(_defaults(path, node, fields))
+
+
+def _defaults(path: KeyPath, node: dict[str, Any], fields: Fields) -> Iterable[KeyPath]:
+    kind = node.get("kind")
+    names = fields.by_kind[kind] if isinstance(kind, str) and kind in fields.by_kind else (
+        tuple(fields.keys))
+    for name in names:
+        key = fields.keys[name]
+        given = [each for each in ([f"{name}_{u}" for u in ANGLE_UNITS] if key.angle else [name])
+                 if each in node]
+        if not given:
+            if key.default is None:
+                continue
+            written = (*path, f"{name}_deg" if key.angle else name)
+            if isinstance(key.default, tuple):
+                yield from ((*written, k) for k in range(len(key.default)))
+            else:
+                yield written
+            continue
+        value = node[given[0]]
+        if key.kind == "map" and key.fields is not None and isinstance(value, dict):
+            yield from _defaults((*path, given[0]), value, key.fields)
+        elif key.kind == "named" and key.item is not None and key.item.fields is not None and (
+                isinstance(value, dict)):
+            for item, entry in value.items():
+                if isinstance(entry, dict):
+                    yield from _defaults((*path, given[0], item), entry, key.item.fields)
 
 
 def _stem_of(name: str, fields: Fields) -> str | None:

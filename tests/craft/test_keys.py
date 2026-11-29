@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+import hydrosandbox as hs
 from hydrosandbox.craft import keys
 from hydrosandbox.craft.files import load_description, read_table, read_yaml
 from hydrosandbox.craft.keys import (
@@ -17,6 +18,8 @@ from hydrosandbox.craft.keys import (
     piece_schema,
     table_kind,
 )
+
+ROOT = Path(__file__).resolve().parents[2]
 
 # Line numbers of BASE: 4 beam_m, 5 y_m, 11 rake, 14 at_m, 17 rudder, 18 kind, 19 frame.
 BASE = """\
@@ -912,3 +915,42 @@ def test_references_are_checked_in_a_top_file_and_refused_in_a_piece(tmp_path):
 
 def test_each_column_kind_is_in_the_table():
     assert set(COLUMNS) == {"stations", "stations_gomboc", "stations_cad", "pod", "curve"}
+
+
+# The defaults under a key (the panel of a thing in the studio)
+
+
+def test_the_defaults_under_a_thing_are_the_keys_that_the_text_does_not_give():
+    data = {"parts": {
+        "wing": {"kind": "foil", "stations": "w.csv", "from": {"source": "front"},
+                 "flaps": {"f": {"servo": "s", "hinge_x_over_c": 0.7}}},
+        "prop": {"kind": "propeller", "shaft": "s", "diameter_m": 0.1,
+                 "position_m": [0, 0, 0], "axis": [1, 0, 0]}},
+        "frames": {"rake": {"at_m": [0, 0, 0], "joint": {"axis": [0, 1, 0], "servo": "r"}},
+                   "fixed": {"at_m": [0, 0, 0], "parent": "rake"}}}
+    assert keys.defaults_under(("parts", "wing"), data) == (
+        ("parts", "wing", "frame"), ("parts", "wing", "from", "incidence_deg"),
+        ("parts", "wing", "flaps", "f", "eta", 0), ("parts", "wing", "flaps", "f", "eta", 1))
+    # a key of another kind (axis of a propeller) is not a default of a foil; a given key is not
+    assert keys.defaults_under(("parts", "prop"), data) == (
+        ("parts", "prop", "frame"), ("parts", "prop", "wake_fraction"))
+    assert keys.defaults_under(("frames", "rake"), data) == (
+        ("frames", "rake", "parent"), ("frames", "rake", "joint", "mirror_command"))
+    assert keys.defaults_under(("frames", "fixed"), data) == ()
+    # an angle key given in the other unit has no default
+    data["parts"]["wing"]["from"]["incidence_rad"] = 0.01
+    assert ("parts", "wing", "from", "incidence_deg") not in keys.defaults_under(
+        ("parts", "wing"), data)
+    assert keys.defaults_under(("parts", "none"), data) == ()
+    assert keys.defaults_under(("parts", "wing", "kind"), data) == ()
+
+
+def test_each_default_under_a_thing_has_its_origin_in_the_text():
+    text = hs.craft.read(ROOT / "vessels" / "minipoc" / "minipoc.yaml")
+    found = keys.defaults_under(("parts", "front_foil"), text.description.data)
+    assert ("parts", "front_foil", "frame") in found
+    for path in found:
+        assert text.origin_of(path).kind == "default"
+    aft = text.pieces["aft"]
+    for path in keys.defaults_under(("frames", "aft_rake"), aft.data):
+        assert text.origin_of(path, "aft").kind == "default"

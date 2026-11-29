@@ -8,6 +8,8 @@ description, the list of overrides, the first table of a part (design 6, 7 and 1
   longer applies is removed. It also writes `build/.gitignore` (the one line `*`), so that the
   derived folder does not show in `git status`. Nothing else is written. The command is
   `hs build <top file>`.
+- `kept_folder(top)`: `build/<stem>/kept/`, the folder of the kept results of the craft; it
+  writes `build/.gitignore` too (`ignored_build_folder`).
 - `changed_sources(craft)`: the source files whose SHA-256 is not the one in the
   `import_report.json` of the build folder.
 - `merged(craft)` and `merged_yaml(craft)`: the merged top file (after its includes, with the
@@ -57,14 +59,17 @@ from hydrosandbox.project.project import (
 if TYPE_CHECKING:
     from hydrosandbox.craft.build import Craft
 
-__all__ = ["IGNORE_FILE", "IGNORE_TEXT", "MERGED_FILE", "build_folder", "changed_sources",
-           "first_table", "merged", "merged_yaml", "overrides", "write"]
+__all__ = ["IGNORE_FILE", "IGNORE_TEXT", "KEPT_FOLDER", "MERGED_FILE", "build_folder",
+           "changed_sources", "first_table", "ignored_build_folder", "kept_folder", "merged",
+           "merged_yaml", "overrides", "write"]
 
 MERGED_FILE = "merged.yaml"
 """The merged description in the build folder."""
 IGNORE_FILE = ".gitignore"
 IGNORE_TEXT = "*\n"
 """`build/.gitignore`: git ignores all of `build/`."""
+KEPT_FOLDER = "kept"
+"""The folder in `build/<stem>/` that holds the kept results of the craft (`hs.store.Store`)."""
 
 _PLAIN_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PLAIN_TEXT = re.compile(r"[A-Za-z_][A-Za-z0-9_./-]*")
@@ -83,6 +88,28 @@ _PIECE_VALUES: Mapping[KeyPath, str] = MappingProxyType({("values",): (
 def build_folder(top: Path) -> Path:
     """`<folder of the top file>/build/<stem of the top file>`."""
     return top.parent / "build" / top.stem
+
+
+def kept_folder(top: Path) -> Path:
+    """`build/<stem>/kept/` of a top file: the folder of its kept results (`hs.store.Store`),
+    for `hs references`, `hs distance` and the studio. It writes `build/.gitignore` (as `hs
+    build`), so that git does not see the kept files; the store makes the folder when it keeps
+    a result. A file in the place of a folder is an error (`ignored_build_folder`)."""
+    return ignored_build_folder(top, KEPT_FOLDER) / KEPT_FOLDER
+
+
+def ignored_build_folder(top: Path, *inside: str) -> Path:
+    """`build/<stem>/` of a top file. It makes `build/` and writes `build/.gitignore` (as `hs
+    build`), so that git does not see the files. A file in the place of the folder or of a
+    folder of `inside` is an error."""
+    folder = build_folder(top)
+    for each in (folder.parent, folder, *(folder / name for name in inside)):
+        if each.exists() and not each.is_dir():
+            raise InvalidDefinition(f"{each} is not a folder: delete the file, then run the "
+                                    "command again", data={"folder": str(each)})
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    (folder.parent / IGNORE_FILE).write_text(IGNORE_TEXT)
+    return folder
 
 
 def write(craft: Craft) -> Path:
