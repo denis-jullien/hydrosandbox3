@@ -2,7 +2,7 @@
 // craft; the tests of the first view replay the recorded session on a routed websocket.
 // Task 11 replaces this file with the end-to-end test on the server.
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { recorded } from "../src/lib/testing/record.ts";
+import { recorded, type Recorded } from "../src/lib/testing/record.ts";
 
 /** The four lines of the page that say the back end in use and why. */
 const BACKEND_LINES = [
@@ -101,12 +101,11 @@ test("the buttons of the view draw frames and then stop; the switch says the cam
   await expect(page.getByText("z down")).toBeVisible();
 });
 
-/** Replay the recorded session of the guide catamaran on the websocket of the page, by parts:
- *  `send(from, to)` sends the messages from..to-1 with their binary frames. */
-async function replay(page: Page) {
+/** The record with the points of its reference moved 1 m forward. The recorded reference (a
+ *  planform) is inside the box of the front foil, so it does not change the fit; moved, a new
+ *  fit shows. */
+function withMovedReference(): Recorded[] {
   const record = recorded();
-  // The recorded reference (a planform) is inside the box of the front foil, so it does not
-  // change the fit. Its points move 1 m forward here, so that a new fit shows.
   const reference = record.findIndex((r) => r.message.type === "reference");
   const { message, frames } = record[reference];
   const arrays = "arrays" in message ? message.arrays : [];
@@ -114,6 +113,35 @@ async function replay(page: Page) {
   const points = new Float32Array(frames[k].slice(0));
   for (let i = 0; i < points.length; i += 3) points[i] += 1;
   frames[k] = points.buffer;
+  return record;
+}
+
+/** The record of a craft with no reference: no `reference` message, no job, and no thing
+ *  `references.<name>` in the craft messages. The parts come one by one after the scene. */
+function withNoReference(): Recorded[] {
+  return recorded()
+    .filter(
+      ({ message }) => message.type !== "reference" && message.type !== "job",
+    )
+    .map(({ message, frames }) => {
+      if (message.type !== "craft") return { message, frames };
+      const things = Object.fromEntries(
+        Object.entries(message.things).filter(
+          ([key]) => !key.startsWith("references."),
+        ),
+      );
+      const tree = message.tree.map((node) =>
+        node.id === "references" ? { ...node, count: 0, children: [] } : node,
+      );
+      return { message: { ...message, things, tree }, frames };
+    });
+}
+
+/** Replay `record` on the websocket of the page, by parts: `send(from, to)` sends the messages
+ *  from..to-1 with their binary frames. `reference`: the index of the first reference message
+ *  (-1 when there is none). */
+async function replay(page: Page, record: Recorded[] = withMovedReference()) {
+  const reference = record.findIndex((r) => r.message.type === "reference");
   let socket: WebSocketRoute | null = null;
   let opened!: () => void;
   const open = new Promise<void>((resolve) => (opened = resolve));
@@ -130,7 +158,25 @@ async function replay(page: Page) {
       for (const frame of frames) socket!.send(Buffer.from(frame));
     }
   };
-  return { open, send, reference, end: record.length };
+  return { open, send, reference, end: record.length, record };
+}
+
+/** The eight corners of the box of the lofts of all parts of `record`, in body axes. */
+function partCorners(record: Recorded[]): number[][] {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const { message, frames } of record) {
+    if (message.type !== "part") continue;
+    const k = message.arrays.findIndex((a) => a.name === "loft_points");
+    const points = new Float32Array(frames[k]);
+    for (let i = 0; i < points.length; i += 1) {
+      min[i % 3] = Math.min(min[i % 3], points[i]);
+      max[i % 3] = Math.max(max[i % 3], points[i]);
+    }
+  }
+  return [0, 1, 2, 3, 4, 5, 6, 7].map((c) =>
+    [0, 1, 2].map((axis) => (c & (1 << axis) ? max[axis] : min[axis])),
+  );
 }
 
 /** The unit vector from the target to the camera. */
@@ -163,6 +209,7 @@ test("the first view fits the parts, then again with the reference that comes af
   directionOf(all).forEach((v, k) =>
     expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
   );
+  await page.waitForTimeout(200); // the frame of the last fit
   const before = await framesOf(page);
   await page.waitForTimeout(500);
   expect(await framesOf(page)).toBe(before); // settled: no frame while idle
@@ -184,4 +231,38 @@ test("a button of the person ends the first view: the reference that comes later
   await expect(page.getByText("read the reference planform")).toBeVisible();
   await page.waitForTimeout(500);
   expect(await viewOf(page)).toEqual(side);
+});
+
+test("a craft with no reference: the first view ends after the last part and holds every part", async ({
+  page,
+}) => {
+  const { open, send, end, record } = await replay(page, withNoReference());
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end); // the session, the craft, the scene, then each part; no job
+  const parts = record.filter((r) => r.message.type === "part").length;
+  await page.waitForFunction(
+    (count) => (window as any).__studio?.drawnParts === count,
+    parts,
+  );
+  await page.waitForTimeout(300);
+  const view = await viewOf(page);
+  directionOf(view).forEach((v, k) =>
+    expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
+  );
+  const { free, screen } = await page.evaluate(
+    (corners) => ({
+      free: (window as any).__studio.free,
+      screen: corners.map((c: number[]) =>
+        (window as any).__studio.toScreen(c),
+      ),
+    }),
+    partCorners(record),
+  );
+  for (const { x, y } of screen) {
+    expect(x).toBeGreaterThanOrEqual(free.x - 0.5);
+    expect(x).toBeLessThanOrEqual(free.x + free.w + 0.5);
+    expect(y).toBeGreaterThanOrEqual(free.y - 0.5);
+    expect(y).toBeLessThanOrEqual(free.y + free.h + 0.5);
+  }
 });

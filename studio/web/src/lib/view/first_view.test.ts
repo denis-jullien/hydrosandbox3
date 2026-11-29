@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
 import type { JobMessage, JobState } from "#lib/link/protocol.ts";
 import {
+  added,
   FIRST_VIEW,
   firstView,
+  partsComplete,
   settled,
   type FirstView,
   type FirstViewEvent,
@@ -24,9 +26,11 @@ const scene = (generation = 1): FirstViewEvent => ({
   type: "scene",
   generation,
 });
-const idle = (sceneHasParts = true): FirstViewEvent => ({
+/** The jobs are idle. `complete`: each part of the scene is drawn, or a job message came. */
+const idle = (sceneHasParts = true, complete = true): FirstViewEvent => ({
   type: "settled",
   sceneHasParts,
+  partsComplete: complete,
 });
 
 test("the first parts give the first fit, and a reference after the parts gives one more", () => {
@@ -62,12 +66,12 @@ test("a move of the person before the first scene: the first scene gives no fit"
   );
 });
 
-test("idle jobs end the phase when a part is drawn, even when a part of the scene has no data", () => {
-  // the scene has two parts; the data of one never comes
+test("idle jobs after a job message end the phase when a part is drawn, even when a part of the scene has no data", () => {
+  // the scene has two parts; the data of one never comes; a job message came (complete)
   const { state, fits } = play([
     scene(),
     { type: "part" },
-    idle(),
+    idle(true, true),
     { type: "reference" },
   ]);
   expect(fits).toEqual(["part"]);
@@ -130,4 +134,49 @@ test("settled: no job waits or runs, and each reference of the craft came", () =
   ).toBe(true);
   // a craft with no reference and no job is settled at once
   expect(settled([], ["parts_a"], [])).toBe(true);
+});
+
+test("a craft with no reference and three parts: the phase ends only after the third part, which gives a fit", () => {
+  // the record order: scene, then each part; no job message. The jobs are idle (none) at
+  // each part, but the parts are not complete until the third is drawn.
+  const { state, fits } = play([
+    scene(),
+    { type: "part" },
+    idle(true, false),
+    { type: "part" },
+    idle(true, false),
+    { type: "part" },
+    idle(true, true),
+  ]);
+  expect(fits).toEqual(["part", "part", "part"]);
+  expect(state.phase).toBe("ended");
+});
+
+test("a part of the scene that never comes and no job message: the phase stays open, a late part still fits, a move of the person ends it", () => {
+  let run = play([scene(), { type: "part" }, idle(true, false)]);
+  expect(run.state.phase).toBe("open");
+  run = play([{ type: "part" }, idle(true, false)], run.state);
+  expect(run.fits).toEqual(["part"]);
+  expect(run.state.phase).toBe("open");
+  expect(play([{ type: "person" }], run.state).state.phase).toBe("ended");
+});
+
+test("a job message came and the jobs are idle: the phase ends with a part missing", () => {
+  const run = play([scene(), { type: "part" }, idle(true, true)]);
+  expect(run.state.phase).toBe("ended");
+});
+
+test("partsComplete: each part of the scene is drawn, or a job message came", () => {
+  expect(partsComplete(["a", "b", "c"], ["a", "b"], [])).toBe(false);
+  expect(partsComplete(["a", "b", "c"], ["c", "a", "b"], [])).toBe(true);
+  expect(partsComplete(["a", "b"], ["a"], [job(1, "done")])).toBe(true);
+  expect(partsComplete([], [], [])).toBe(true);
+});
+
+test("added: true when a name is new, also when another name went", () => {
+  expect(added(new Set(["a"]), ["a"])).toBe(false);
+  expect(added(new Set(["a"]), ["a", "b"])).toBe(true);
+  // one object removed and one added: the count stays, the event comes
+  expect(added(new Set(["a", "b"]), ["a", "c"])).toBe(true);
+  expect(added(new Set(["a", "b"]), ["a"])).toBe(false);
 });

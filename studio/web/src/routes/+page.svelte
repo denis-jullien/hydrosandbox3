@@ -2,7 +2,12 @@
   // The page of the studio: the link to the server, the drawn craft, the camera and its bar,
   // the axes marker, the band and the jobs.
   import "#lib/theme.css";
-  import { Box3, DirectionalLight, HemisphereLight } from "three/webgpu";
+  import {
+    Box3,
+    DirectionalLight,
+    HemisphereLight,
+    Vector3,
+  } from "three/webgpu";
   import { Link } from "#lib/link/client.ts";
   import { bandOf, Session } from "#lib/link/session.svelte.ts";
   import Band from "#lib/panels/Band.svelte";
@@ -21,8 +26,10 @@
   } from "#lib/view/camera.ts";
   import { Controls } from "#lib/view/controls.ts";
   import {
+    added,
     FIRST_VIEW,
     firstView,
+    partsComplete,
     settled,
     type FirstViewEvent,
   } from "#lib/view/first_view.ts";
@@ -40,6 +47,12 @@
     backend: Backend;
     readonly frames: number;
     readonly view: ViewState;
+    /** The number of parts drawn. */
+    readonly drawnParts: number;
+    /** The free area of the window now. */
+    readonly free: Rect;
+    /** The place in CSS pixels of a point in body axes, as the camera draws it. */
+    toScreen(body: [number, number, number]): { x: number; y: number };
     /** A test hook: fit all in `free` as if panels covered the rest of the window. */
     fitIn(free: Rect): void;
   };
@@ -52,9 +65,9 @@
   let view = $state.raw<ViewState>(START_VIEW);
   /** The first view of the session (first_view.ts). Not reactive: the effects write it. */
   let first = FIRST_VIEW;
-  /** The numbers of parts and references drawn after the last sync. */
-  let drawnParts = 0;
-  let drawnReferences = 0;
+  /** The names of the parts and of the references drawn after the last sync. */
+  let drawnParts = new Set<string>();
+  let drawnReferences = new Set<string>();
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -102,6 +115,15 @@
           },
           get view() {
             return s.view;
+          },
+          get drawnParts() {
+            return drawn?.parts.size ?? 0;
+          },
+          get free() {
+            return freeArea(s.size, []);
+          },
+          toScreen(body) {
+            return s.toScreen(new Vector3(...body));
           },
           fitIn(free: Rect) {
             person();
@@ -168,15 +190,19 @@
     const events: FirstViewEvent[] = [];
     if (session.scene)
       events.push({ type: "scene", generation: session.scene.generation });
-    if (drawn.parts.size > drawnParts) events.push({ type: "part" });
-    if (drawn.references.size > drawnReferences)
+    if (added(drawnParts, drawn.parts.keys())) events.push({ type: "part" });
+    if (added(drawnReferences, drawn.references.keys()))
       events.push({ type: "reference" });
-    drawnParts = drawn.parts.size;
-    drawnReferences = drawn.references.size;
+    drawnParts = new Set(drawn.parts.keys());
+    drawnReferences = new Set(drawn.references.keys());
     const things = Object.keys(session.craft?.things ?? {});
     if (settled(session.jobs, things, session.references.keys())) {
-      const sceneHasParts = (session.scene?.parts.length ?? 0) > 0;
-      events.push({ type: "settled", sceneHasParts });
+      const sceneParts = (session.scene?.parts ?? []).map((part) => part.name);
+      events.push({
+        type: "settled",
+        sceneHasParts: sceneParts.length > 0,
+        partsComplete: partsComplete(sceneParts, drawnParts, session.jobs),
+      });
     }
     let fitNow = false;
     for (const event of events) {

@@ -6,13 +6,19 @@
 //   - an action of the person on the camera (a drag, a zoom, a pan, a button of the view bar,
 //     the camera switch);
 //   - the session is settled (`settled`: no job waits or runs, and each reference of the craft
-//     came) and a part is drawn (or the scene has no part);
+//     came), the parts are complete (`partsComplete`) and a part is drawn (or the scene has no
+//     part);
 //   - a scene of a later generation (that scene gives no fit).
 // After the end, only the person moves the camera.
 //
-// A part of the scene whose data never comes does not keep the phase open: the end needs only
-// one part drawn. When no part is drawn at all, the phase stays open; the first part that comes
-// then gives the first view (until that, nothing is shown).
+// The parts are complete when each part of the scene is drawn, or when a job message came. The
+// server sends the `part` messages of a scene just after the `scene` message, before any job:
+// with no job message, idle jobs say nothing about the parts (a craft with no reference has
+// no job at its first part). After a job message, a part of the scene whose data never came
+// does not keep the phase open: the end needs only one part drawn. With no job message and a
+// part that never comes, the phase stays open until the person moves the camera. When no part
+// is drawn at all, the phase stays open; the first part that comes then gives the first view
+// (until that, nothing is shown).
 import { ENDED, type JobMessage } from "#lib/link/protocol.ts";
 
 export type FirstView = {
@@ -30,8 +36,8 @@ export type FirstViewEvent =
   | { type: "part" }
   /** A new reference is drawn. */
   | { type: "reference" }
-  /** The session is settled (see `settled`). */
-  | { type: "settled"; sceneHasParts: boolean }
+  /** The session is settled (see `settled`). `partsComplete`: see `partsComplete`. */
+  | { type: "settled"; sceneHasParts: boolean; partsComplete: boolean }
   /** The person moved the camera. */
   | { type: "person" };
 
@@ -66,7 +72,7 @@ export function firstView(
     case "reference":
       return { state, fit: state.phase === "open" };
     case "settled":
-      if (state.phase !== "open") return same;
+      if (state.phase !== "open" || !event.partsComplete) return same;
       return state.drawn || !event.sceneHasParts ? ended : same;
   }
 }
@@ -88,4 +94,29 @@ export function settled(
     if (key.startsWith("references.") && !came.has(key.slice(11))) return false;
   }
   return true;
+}
+
+/**
+ * True when each part of the scene (`sceneParts`, their names) is drawn (`drawn`), or when a
+ * job message came in this session (`jobs` is not empty).
+ */
+export function partsComplete(
+  sceneParts: Iterable<string>,
+  drawn: Iterable<string>,
+  jobs: readonly JobMessage[],
+): boolean {
+  if (jobs.length > 0) return true;
+  const have = new Set(drawn);
+  for (const name of sceneParts) if (!have.has(name)) return false;
+  return true;
+}
+
+/** True when `now` has a name that `before` does not have (a sync can remove one object and
+ *  add another: the count stays, but a new object is drawn). */
+export function added(
+  before: ReadonlySet<string>,
+  now: Iterable<string>,
+): boolean {
+  for (const name of now) if (!before.has(name)) return true;
+  return false;
 }
