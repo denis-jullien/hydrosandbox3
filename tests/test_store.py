@@ -205,3 +205,19 @@ def test_a_result_read_from_disk_stays_in_memory(tmp_path, monkeypatch):
     assert s.get("reference", "k") is not None
     assert s.get("reference", "k") is not None
     assert len(calls) == 1
+
+
+def test_the_lists_that_are_typed_in_two_places_are_one():
+    # One list typed in two places: a rename in one place only would fail here, not later.
+    from hydrosandbox import rhino
+    from hydrosandbox.cad import session
+    from hydrosandbox.craft import keys, steps
+    from hydrosandbox.export import rhino as rhino_export
+    from hydrosandbox.reference import reader
+
+    assert {reader.KIND, *steps.KINDS} <= set(ON_DISK)
+    assert (set(keys._UNIT) == set(session.UNITS) == set(rhino.UNIT_NAMES.values())
+            == set(rhino_export.ORIGIN_DECIMALS))
+    assert len(keys._UNIT) == len(rhino.UNIT_NAMES) == 3
+    assert sorted(keys.REFERENCE) == sorted(reader.STL_SUFFIXES + reader.STEP_SUFFIXES
+                                            + reader.RHINO_SUFFIXES)
