@@ -1452,6 +1452,9 @@ frame, a servo, a shaft or a source, or of a function of formulas (`sin`, `pi`..
 - **The triangle budget.** A reference has at most 6 million triangles. A file over the budget
   is refused, not thinned: give a larger `deflection_mm` (a STEP file), or delete layers or
   objects in a copy of the file (a Rhino file). The error gives the counts.
+- **The size of a file.** A STEP file (a source or a reference) over 150 MB and a Rhino file
+  over 500 MB are refused before they are read: the reader holds the whole file in memory
+  before it can count. Export only the parts to compare.
 - **The distance has no sign.** `hs distance` does not tell inside from outside.
 - **The tolerance of the triangles.** The triangles of a CAD reference are up to the deflection
   from the exact surface (1.024 mm for the MiniPOC STEP file). A difference under this value can

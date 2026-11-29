@@ -797,6 +797,42 @@ def test_over_the_budget_is_placed_at_the_deflection_or_at_the_entry(tmp_path, s
     assert error.data["line"] == _line_of(top, "  ref:")
 
 
+def _not_called(*args, **kwargs):
+    raise AssertionError("the reader opened a file that is over its size limit")
+
+
+def test_a_step_or_a_rhino_file_over_its_size_is_refused_before_it_is_read(tmp_path, small_steps,
+                                                                          monkeypatch):
+    # The limit (a module constant) is made smaller than the file: OverBudget with the size, the
+    # limit and what to do, placed at references.<name>.file; no reader is called.
+    size_mb = small_steps.named.stat().st_size / 1e6
+    monkeypatch.setattr(kernel, "LARGEST_STEP_FILE_MB", size_mb / 2.0)
+    monkeypatch.setattr(kernel, "triangles", _not_called)
+    top = _craft(tmp_path, small_steps.named)
+    error = _placed(top, "ref")
+    assert isinstance(error, OverBudget)
+    line = _line_of(top, f"    file: {small_steps.named}")
+    assert (error.data["line"], error.data["path"]) == (line, ["references", "ref", "file"])
+    assert (error.data["size_mb"], error.data["largest_mb"]) == (size_mb, size_mb / 2.0)
+    assert error.message == (
+        f"{top}:{line}: references.ref.file: {small_steps.named}: the file is {size_mb:.4g} MB, "
+        f"over the limit of {size_mb / 2.0:.4g} MB for a STEP file. Make the file smaller: "
+        "export only the parts to compare")
+    model = tmp_path / "model.3dm"
+    model.write_bytes(bytes(1000))
+    monkeypatch.setattr(reader, "LARGEST_RHINO_FILE_MB", 999 / 1e6)
+    monkeypatch.setattr(reader.rhino_file, "read", _not_called)
+    with pytest.raises(OverBudget, match="the file is 0.001 MB, over the limit of 0.000999 MB "
+                                         "for a Rhino file"):
+        read(_spec(model, unit="mm"))
+    monkeypatch.setattr(reader, "LARGEST_RHINO_FILE_MB", 1000 / 1e6)   # at the limit: read
+    with pytest.raises(AssertionError, match="the reader opened"):
+        read(_spec(model, unit="mm"))
+    assert (kernel.LARGEST_STEP_FILE_MB, reader.LARGEST_RHINO_FILE_MB) != (150.0, 500.0)
+    monkeypatch.undo()
+    assert (kernel.LARGEST_STEP_FILE_MB, reader.LARGEST_RHINO_FILE_MB) == (150.0, 500.0)
+
+
 def test_hs_references_marks_a_group_with_faces_with_no_triangles(tmp_path, small_steps,
                                                                     monkeypatch, capsys):
     top = _craft(tmp_path, small_steps.named, deflection_mm="1")

@@ -9,7 +9,8 @@ read raises (design 7.3 of the studio workbench; ruling W18):
   millimetres, the unit of the key, and says what to write;
 - a unit of the spec that is not the unit of the model of a Rhino file (`UnitMismatch` with
   `file_unit`) at `references.<name>.unit`;
-- each other fault (the file cannot be read, it is not an STL, it has no shape...) at
+- a file over the size limit of its format (`OverBudget` with `size_mb` and `largest_mb`) and
+  each other fault (the file cannot be read, it is not an STL, it has no shape...) at
   `references.<name>.file`.
 
 The place is `file`, `line`, `column` and `path` in the data of the error, and
@@ -329,7 +330,9 @@ def _place(craft: Craft, spec: ReferenceSpec, error: HsError) -> None:
     entry: KeyPath = ("references", spec.name)
     key: KeyPath = (*entry, "deflection_mm")
     written = key in craft.origins
-    if isinstance(error, OverBudget) or "smallest_deflection_m" in error.data:
+    if "largest_mb" in error.data:  # the size of the file
+        path = (*entry, "file")
+    elif isinstance(error, OverBudget) or "smallest_deflection_m" in error.data:
         path = key if written else entry
         error.message = _deflection_message(spec, error, written)
         error.args = (error.message,)

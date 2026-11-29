@@ -388,6 +388,27 @@ def test_a_step_file_with_another_unit_names_the_unit_key(tmp_path, cad_files):
     assert error.value.data["line"] == 8  # the line of the source `cad`
 
 
+def test_a_step_source_over_its_size_is_refused_at_its_file_key(tmp_path, cad_files, monkeypatch):
+    # The limit of a STEP file is the one of a STEP reference (kernel.LARGEST_STEP_FILE_MB),
+    # checked before the file is read.
+    from hydrosandbox.cad import kernel
+    from hydrosandbox.errors import OverBudget
+
+    files, rows = cad_files
+    _tables(tmp_path)
+    top = tmp_path / "craft.yaml"
+    top.write_text(HEAD + BODY + _step_source(files["wing"]) + "parts:\n" + _wing(rows["wing"][0]))
+    size_mb = files["wing"].stat().st_size / 1e6
+    monkeypatch.setattr(kernel, "LARGEST_STEP_FILE_MB", size_mb / 2.0)
+    monkeypatch.setattr(kernel, "load", lambda *args: pytest.fail("the kernel read the file"))
+    with pytest.raises(OverBudget, match=f"over the limit of {size_mb / 2.0:.4g} MB for a STEP "
+                                         "file. Make the file smaller: export only the solids "
+                                         "that the craft cuts") as error:
+        hs.craft.load(top)
+    assert error.value.data["path"] == ["sources", "cad", "file"]
+    assert error.value.data["line"] == 8  # the line of the source `cad`
+
+
 # The CAD kernel stays out
 
 

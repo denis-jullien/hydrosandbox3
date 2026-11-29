@@ -100,7 +100,8 @@ class OverBudget(HsError):
     """A reference file gives more triangles than the budget of the reader
     (`hs.reference.read`). The data has `count` (the triangles counted when the reader stopped),
     `budget` and `file`. The message says how to make the reference smaller. No array over the
-    budget was made."""
+    budget was made. Also a STEP or a Rhino file over the size limit of its format, before it is
+    read: the data has `size_mb`, `largest_mb` and `file`."""
 
 
 class NoDevice(HsError):

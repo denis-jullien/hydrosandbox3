@@ -469,3 +469,22 @@ def test_the_end_faces_of_a_loft_add_no_vertex_of_their_own():
     craft = hs.craft.load(MINIPOC)
     assert craft.plan is not None
     _end_faces_add_no_vertex(craft.vessel, mesh_unchecked(craft.vessel, craft.plan))
+
+
+def test_a_missing_libigl_names_the_package_and_the_pixi_line(monkeypatch):
+    # As for OCP and rhino3dm: InvalidDefinition with the pixi line and the pip extra.
+    import builtins
+
+    real = builtins.__import__
+
+    def no_igl(name, *args, **kwargs):
+        if name == "igl":
+            raise ImportError("no module named igl")
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_igl)
+    with pytest.raises(InvalidDefinition, match=r"pip install 'hydrosandbox\[distance\]'") as error:
+        distance(np.zeros((1, 3)), _by_hand(("square", *SQUARE)), cap_m=1.0)
+    assert error.value.data["package"] == "libigl"
+    assert error.value.data["pixi_line"] == measure.IGL_PIXI_LINE
+    assert any(line.startswith(measure.IGL_PIXI_LINE) for line in (ROOT / "pixi.toml").read_text().splitlines())

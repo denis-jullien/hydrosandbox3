@@ -24,6 +24,8 @@ the reference; `hydrosandbox.craft.reference` places it in the craft file.
 - Names: a name that the file gives two times gets `#2`, `#3` in the order of the shapes.
 - Axes: `AxesMap.to_body` of the spec, as for a STEP source; its origin is in the unit of the
   file.
+- The size: a STEP file over `kernel.LARGEST_STEP_FILE_MB` and a Rhino file over
+  `LARGEST_RHINO_FILE_MB` are refused before a reader opens them (`OverBudget`).
 - The budget: no reader makes more triangles than `budget` (`OverBudget`; for a STEP file the
   guards of `kernel.triangles`; for a Rhino file the count of the stored meshes before their
   arrays, and the grid of each evaluated face before its points, with `kernel.FACE_BUDGET` for
@@ -56,7 +58,8 @@ from hydrosandbox.reference import stl
 from hydrosandbox.reference.spec import ReferenceSpec, numbered
 from hydrosandbox.store import Store, file_hash, key_of
 
-__all__ = ["BUDGET", "KIND", "VERSION", "Group", "Reference", "key", "read"]
+__all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "Reference", "key",
+           "read"]
 
 KIND = "reference"
 """The kind of a kept reference in a `Store`."""
@@ -70,6 +73,12 @@ read (it was refused). 4: the groups of `match` are in the key of a Rhino file;
 
 BUDGET = 6_000_000
 """The default largest count of triangles of one reference (design 7.3)."""
+
+LARGEST_RHINO_FILE_MB = 500.0
+"""The largest Rhino file that is read as a reference, in megabytes (1e6 bytes). The reader of
+rhino3dm loads the whole file before the triangles can be counted: a file of 211 MB took 825 MB
+(measured). A guard on the memory, not physics. A STEP file has `kernel.LARGEST_STEP_FILE_MB`;
+the STL reader checks the size of a file against the budget itself."""
 
 STL_SUFFIXES = (".stl",)
 STEP_SUFFIXES = (".stp", ".step")
@@ -174,6 +183,11 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
         raise InvalidDefinition(f"reference {spec.name!r}: unit={spec.unit!r} is not one of "
                                 f"{', '.join(map(repr, UNITS))}", data={"file": str(file),
                                                                         "unit": spec.unit})
+    largest_mb = (kernel.LARGEST_STEP_FILE_MB if suffix in STEP_SUFFIXES else
+                  LARGEST_RHINO_FILE_MB if suffix in RHINO_SUFFIXES else None)
+    if largest_mb is not None:
+        kernel.size_guard(file, largest_mb, "a STEP file" if suffix in STEP_SUFFIXES else
+                          "a Rhino file", "export only the parts to compare")
     found = key(spec, budget)
     kept = None if store is None else store.get(KIND, found)
     if kept is None:

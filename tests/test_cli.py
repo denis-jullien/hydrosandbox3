@@ -1130,6 +1130,29 @@ def test_export_rhino_out_axes_and_unit(tmp_path, capsys):
     assert code == 2 and "tool" in err
 
 
+def test_export_rhino_does_not_replace_a_file_that_the_craft_reads(tmp_path, capsys):
+    # A Rhino reference beside the top file: --out on it (by another spelling of the path) is
+    # refused before any write, and the error names the key that reads the file.
+    import hashlib
+    top = _cat(tmp_path)
+    model = top.parent / "model.3dm"
+    code, _, _ = run_all(capsys, "export", "rhino", str(top), "--out", str(model))
+    assert code == 0
+    top.write_text(top.read_text() + "  model:\n    file: model.3dm\n    unit: m\n"
+                   "    axes: planform_cad\n    measure: false\n")
+    before = hashlib.sha256(model.read_bytes()).hexdigest()
+    other = top.parent / "build" / ".." / "model.3dm"
+    code, out, err = run_all(capsys, "export", "rhino", str(top), "--out", str(other))
+    assert code == 2 and out == ""
+    assert err.startswith(f"InvalidDefinition: --out {other}: the craft reads this file "
+                          "(references.model.file")
+    assert hashlib.sha256(model.read_bytes()).hexdigest() == before
+    code, out, _ = run_all(capsys, "--json", "export", "rhino", str(top), "--out", str(model))
+    data = json.loads(out)["error"]["data"]
+    assert code == 2 and (data["field"], data["key"]) == ("--out", "references.model.file")
+    assert hashlib.sha256(model.read_bytes()).hexdigest() == before
+
+
 def test_export_rhino_of_a_craft_with_no_reference_is_in_body_axes_and_metres(tmp_path, capsys):
     top = _copy(TWIN, tmp_path) / "twin.yaml"
     code, out, err = run_all(capsys, "export", "rhino", str(top))

@@ -397,6 +397,8 @@ def open_step(
     file = Path(path)
     if not file.is_file():
         raise refused(owner, "there is no file at this path", site, path=str(file))
+    kernel.size_guard(file, kernel.LARGEST_STEP_FILE_MB, "a STEP file",
+                      "export only the solids that the craft cuts")
     raw = file.read_bytes()
     units, found = read_unit(raw.decode("latin-1"))
     if len(units) != 1:

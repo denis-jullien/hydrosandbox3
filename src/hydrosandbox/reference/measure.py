@@ -38,14 +38,17 @@ from hydrosandbox.errors import InvalidDefinition, nearest
 from hydrosandbox.reference.reader import Reference
 from hydrosandbox.store import key_of
 
-__all__ = ["KIND", "VERSION", "Distance", "PartSummary", "distance", "key", "smallest",
-           "summary"]
+__all__ = ["IGL_PIXI_LINE", "KIND", "VERSION", "Distance", "PartSummary", "distance", "key",
+           "smallest", "summary"]
 
 KIND = "reference_distance"
 """The kind of a kept distance in a `Store` (in memory only)."""
 
 VERSION = 1
 """The version of the code of this module; it is part of the key of a kept distance."""
+
+IGL_PIXI_LINE = 'libigl = ">=2.6"'
+"""The line of `[pypi-dependencies]` in `pixi.toml` that installs libigl."""
 
 PERCENTILE = 95.0
 """The percentile of `PartSummary.p95_m` (linear interpolation, the default of
@@ -129,7 +132,14 @@ def distance(points_body_m: ArrayLike, reference: Reference, *,
     """The distance of each point (body axes, metres) to the nearest triangle of `reference`,
     or of its groups `groups` only (module docstring). A name that the reference does not have
     raises `InvalidDefinition` with the nearest name."""
-    import igl  # libigl (MPL-2.0): this module is its one importer
+    try:
+        import igl  # libigl (MPL-2.0): this module is its one importer
+    except ImportError as error:
+        raise InvalidDefinition(
+            f"the Python package 'libigl' cannot be imported ({error}); install it: add "
+            f"{IGL_PIXI_LINE} to [pypi-dependencies] in pixi.toml (or pip install "
+            "'hydrosandbox[distance]')",
+            data={"package": "libigl", "pixi_line": IGL_PIXI_LINE}) from None
 
     points = _points(points_body_m)
     cap_m = _cap(cap_m)

@@ -83,7 +83,9 @@ a solid. This module keeps no state: two sessions can be open at one time.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -147,6 +149,28 @@ LARGEST_SIZE_M = 1000.0
 """A shape with a box that is not finite or that has a side longer than this is geometry with
 no end (a plane or a line with its natural bounds): it is refused, because the default
 deflection comes from the size."""
+
+LARGEST_STEP_FILE_MB = 150.0
+"""The largest STEP file that is read (a STEP source or a reference), in megabytes (1e6 bytes).
+The STEP reader of the kernel holds the whole model of the file before a shape can be counted:
+about 11 bytes of memory for each byte of the file (one file measured: 24 MB for the 2.24 MB
+MiniPOC file). So a file at this limit takes about 1.7 GB (an estimate). A guard on the memory,
+not physics. `size_guard` checks it."""
+
+_BYTES_PER_MB = 1e6
+
+
+def size_guard(path: str | Path, largest_mb: float, kind: str, what_to_do: str) -> None:
+    """Raise `OverBudget` when the file at `path` has more than `largest_mb` megabytes (1e6
+    bytes). Call it before a reader opens the file. The message gives the size, the limit, the
+    kind of file (`"a STEP file"`) and `what_to_do`; the data has `file`, `size_mb` and
+    `largest_mb`."""
+    size_mb = os.path.getsize(path) / _BYTES_PER_MB
+    if size_mb > largest_mb:
+        raise OverBudget(
+            f"{path}: the file is {size_mb:.4g} MB, over the limit of {largest_mb:.4g} MB for "
+            f"{kind}. Make the file smaller: {what_to_do}",
+            data={"file": str(path), "size_mb": size_mb, "largest_mb": largest_mb})
 
 
 def _ocp(site: str) -> ModuleType:

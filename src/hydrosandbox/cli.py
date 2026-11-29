@@ -100,7 +100,7 @@ import json
 import math
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
@@ -906,6 +906,13 @@ def _export_rhino(args: argparse.Namespace) -> int:
                                 f"give a file that ends with {rhino_export.SUFFIX}",
                                 data={"field": "--out", "file": str(args.out)})
     craft = load(args.top)
+    file = build_folder(args.top) / f"{args.top.stem}.3dm" if args.out is None else args.out
+    read = _key_that_reads(craft, file.resolve())
+    if read is not None:
+        key, place = read
+        raise InvalidDefinition(f"--out {file}: the craft reads this file ({key}{place}); give "
+                                "another file", data={"field": "--out", "file": str(file),
+                                                      "key": key})
     axes, unit, axes_from, unit_from = _export_axes(craft, args)
     vessel = craft.vessel
     display = craft.plan is None
@@ -914,10 +921,8 @@ def _export_rhino(args: argparse.Namespace) -> int:
     # The mesh of `hs.mesh`; its report says which gate fails. The file is written all the same.
     made = mesh_unchecked(vessel, plan, import_report=craft.import_report)
     if args.out is None:
-        file = _ignored_build_folder(args.top) / f"{args.top.stem}.3dm"
-        file.parent.mkdir(exist_ok=True)
+        _ignored_build_folder(args.top).mkdir(exist_ok=True)
     else:
-        file = args.out
         file.parent.mkdir(parents=True, exist_ok=True)
     rhino_export.write(vessel, made, file, axes=axes, unit=unit, points=craft_points(craft),
                        text={"top_file": args.top.name})
@@ -949,6 +954,35 @@ def _export_rhino(args: argparse.Namespace) -> int:
             "add an axes map and a references entry to the top file"))
     print(f"layers {layers}, objects {objects}")
     return SUCCESS
+
+
+def _key_that_reads(craft: Craft, file: Path) -> tuple[str, str] | None:
+    """The key of the craft text that reads `file` (resolved) and its place (`", cat.yaml line
+    12"`), or None when the craft does not read the file. A text value of a key is a path from
+    the folder of its file: a reference, a source, a table or a piece. The top file gives `the
+    top file`, an include `header.includes`, each with no place."""
+    text = craft.text
+    for description in (text.description, *text.pieces.values()):
+        for path, value in _texts(description.data, ()):
+            if path in description.origins and (
+                    description.folder_of(path) / value).resolve() == file:
+                where = description.origin(path)
+                return ".".join(map(str, path)), f", {Path(where.file).name} line {where.line}"
+    if file == text.top:
+        return "the top file", ""
+    return ("header.includes", "") if file in text.files else None
+
+
+def _texts(data: Any, path: tuple[str | int, ...]) -> Iterator[tuple[tuple[str | int, ...], str]]:
+    """Each text value of `data` (maps and lists in it) with its key path."""
+    if isinstance(data, str):
+        yield path, data
+    elif isinstance(data, dict):
+        for key, value in data.items():
+            yield from _texts(value, (*path, key))
+    elif isinstance(data, list):
+        for index, value in enumerate(data):
+            yield from _texts(value, (*path, index))
 
 
 def _export_axes(craft: Craft, args: argparse.Namespace) -> tuple[AxesMap | None, str, str, str]:
