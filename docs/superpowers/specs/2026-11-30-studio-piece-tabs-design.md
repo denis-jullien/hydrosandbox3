@@ -31,6 +31,15 @@ A tab of a piece shows the piece as the file writes it: its names, its numbers, 
 3. The server makes each tab ("i will want 'The server makes each tab'"): the names and the
    numbers of a tab come from the server, in the axes of the piece. The page does not work
    them out.
+4. State (asked after he read the largest risk of this design: "should we use a state
+   management helper like tau", then "yes runed first"): plain values (the selection, the
+   layers, the camera, the open rows of a tab) stay in Svelte 5 rune classes, one object for
+   each tab. A process with states uses the library `runed` first (`FiniteStateMachine`;
+   `PersistedState` for a value that the browser keeps); XState stays in reserve for a process
+   with nested or parallel states. `runed` 0.35.1 is in the page through the kit; it becomes a
+   direct dependency at that exact version, so that the page holds one copy.
+5. Fewer test runs ("can you stop running so much test"): a task runs the test files that
+   cover its change; the whole tiers run one time, on the final tree.
 
 ## 3. Goals, non-goals, anti-goals
 
@@ -63,7 +72,14 @@ Anti-goals:
 - A rule of the core copied in the page or in the server (which thing belongs to a piece,
   which values a piece reads, how a name gets its side).
 
-## 4. What exists (facts of the code on `main` bd72445)
+## 4. What exists (facts of the code on `main`; checked on bd72445, and the view tools were
+merged after it at e7fa2f1 with no change of the core or of the server)
+
+- The view tools: a view cube at the top right of the free area with a triad of the body
+  axes under it (`view/cube.ts`, `view/axes.ts`), a layer "Grid and axes" on the plane z = 0
+  of the body axes (`view/grid.ts`), no axes marker card. `e2e/view.spec.ts` is 1984 lines;
+  its split by subject and one guard that it lacks (the fade of the grid is round in the
+  material) are the first step of this slice (results of the view tools, V20).
 
 - The core places a piece with `Move(offset, mirror)`: a point as written goes to
   `point + offset`, and the port copy then gets `y -> -y` (`craft/place.py:133-160`). So for
@@ -111,18 +127,18 @@ Anti-goals:
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │ STRUT │ Show text  Show in craft  Fit │ Loft  Lattice  Outlines │                    Text │ ribbon
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│ ┌ tree ───────────┐┌ rudder ──────────┐                               ┌ text ───────────┐ │
-│ │ SOURCES         ││ strut        [x] │                               │ [aft_mass.yaml] │ │
+│ ┌ tree ───────────┐┌ rudder ──────────┐                    [cube]     ┌ text ───────────┐ │
+│ │ SOURCES         ││ strut        [x] │                    [triad]    │ [aft_mass.yaml] │ │
 │ │  Source files   ││ in the craft:    │        one copy, as written,  │ [aft.yaml]      │ │
 │ │ PIECE aft       ││  rudder_stbd     │        in the axes of the     │ [rudder...csv]  │ │
 │ │  Placement      ││  rudder_port     │        piece                  │                 │ │
 │ │  Values         ││ Keys ...         │                               │                 │ │
 │ │  Parts          │└──────────────────┘                               └─────────────────┘ │
 │ │   rudder      ● │                                                                       │
-│ │   elevator      │                                                          x fwd        │
-│ │  Joints         │                                                          y stbd       │
-│ │  Servos   Mass  │                                                          z down       │
-│ │  Mesh         ✓ │                                                   origin of the piece │
+│ │   elevator      │                                                                       │
+│ │  Joints         │                                                                       │
+│ │  Servos   Mass  │                                                                       │
+│ │  Mesh         ✓ │                                                                       │
 │ └─────────────────┘                                                                       │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │ rudder  strut  aft.yaml:31     piece aft, as written     link good · WebGL2 · 0 text errors│
@@ -148,7 +164,8 @@ Anti-goals:
 - With more tabs than the width holds, the strip of tabs scrolls; the active tab stays in
   sight.
 - The page keeps the list of open tabs and the active one across a reload, by the path of the
-  top file (in the storage of the browser). A tab whose `use` entry is no longer in the craft
+  top file, in the storage of the browser (`PersistedState` of the library `runed`: Denis,
+  2026-11-30, "yes runed first"). A tab whose `use` entry is no longer in the craft
   closes, and the page says so one time in the foot line.
 
 ### 6.2 What a piece tab shows
@@ -188,9 +205,10 @@ Anti-goals:
   copy has a worse state, the row has the worse mark and its card says which copy, with a
   link.
 - **The view** draws the copy as written, alone, with its marks (frames, pivots, hinge
-  lines, point masses, radars, propellers), in the axes of the piece. The axes marker says
-  "origin of the piece". The layers and the view tools work as in the craft tab. `Isolate`
-  is not in a piece tab.
+  lines, point masses, radars, propellers), in the axes of the piece. The triad under the
+  cube shows the axes of the piece (they are parallel to the body axes), and its hover text
+  says so: `Axes of the piece: x forward, y starboard, z down, from the origin of the piece`.
+  The layers and the view tools work as in the craft tab. `Isolate` is not in a piece tab.
 - **A reference** of the craft is a layer of the tab too: it is drawn moved with the piece,
   so that it lies around the copy as written as it does in the craft. It is off at the start
   in a piece tab.
@@ -257,6 +275,11 @@ active tab first, then in the others, and says the tab), the text errors.
   selection that still exists, by written name.
 
 ## 8. Tests, pictures and times
+
+Each task runs the test files that cover its change, and no whole tier (decision 5). The
+whole tiers run one time, on the final tree: the page tiers, the server tests, and the core
+tier (the core changes in this slice). The page test tier draws in software (about 8 minutes
+for one run).
 
 - Core: for the sample catamaran, each point of the scene of the piece `aft` is the point of
   `rudder_stbd` minus the offset, and a point that the file writes as three numbers under
