@@ -1469,7 +1469,8 @@ What it does not do yet:
   again (see above).
 - No colours of the distance to a reference: use `hs distance`.
 - No sliders for the joints: use `hs pose`. The totals of the mass are at zero joint angles.
-- No tool takes a mass item out of the body: change the numbers of the body in the text.
+- No tool takes a mass item out of the body: change the numbers of the body in the file, in
+  your editor (section 6).
 - No saved scenes: a new load of the page starts with the three-quarter view.
 
 Limits:
@@ -1487,8 +1488,9 @@ Limits:
   `?gl=webgl2` forces WebGL2. The foot of the page gives the one in use.
 - In a window narrower than about 1000 px, the cards can cover each other.
 - The marks of the mass, the propellers and the radars do not follow Isolate.
-- With the layer `Mass and sensors` on, the discs and the rings take the clicks on the lofts
-  under them. To select such a part, turn the layer off or click its row in the tree.
+- A shown mark takes the clicks on the lofts under it: a disc, a ring, a ball, a puck and the
+  whole disc of a propeller, also with the layer `Mass and sensors` off when `Mass` or the body
+  is selected. To select such a part, click its row in the tree.
 - The card of a point mass whose `position_m` is a formula gives the formula, not the place as
   numbers. The card of `Mass` gives the place.
 - Ctrl+K needs a keyboard layout with Latin letters. With another layout, use the button Quick
