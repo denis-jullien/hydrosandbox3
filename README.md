@@ -1629,13 +1629,18 @@ craft in text files"). See `docs/write-a-craft.md`.
 ## The studio
 
 `hs studio <top.yaml>` shows a craft in text files in a page of your browser: the built parts,
-the lattice, the frames and the CAD references, with a tree of the craft and the text of its
-files (you cannot edit them in the page yet: edit them in your editor, then load the page
-again). It is a server on your machine (`studio/server/`, the package `hydrosandbox_studio`)
-and a page (`studio/web/`: SvelteKit, three.js, CodeMirror). Both are in the pixi environment
-`studio`, not in the `hydrosandbox` package. The server answers on `127.0.0.1` only, for one
-craft. Options: `--port N`, `--no-open`, `--kept FOLDER` (the folder of the kept results) and
-`--memory-gb N` (the memory limit of the process of the slow steps, default 8).
+the lattice, the frames and the CAD references. Cards float over the view: the tree of the
+work (from the sources to the mesh, with a mark on each row that has something to say), a
+card of the selected thing, and the text of its files, closed until you open it (F8). The
+header gives the path of the selection, a state chip that counts what is not good, and Quick
+find (Ctrl+K); the ribbon gives the tools of the selected thing. You cannot edit the files in
+the page yet: edit them in your editor, then load the page again. It is a server on your
+machine (`studio/server/`, the package `hydrosandbox_studio`) and a page (`studio/web/`:
+SvelteKit, three.js, CodeMirror, and controls of `shadcn-svelte` with Tailwind). Both are in
+the pixi environment `studio`, not in the `hydrosandbox` package. The server answers on
+`127.0.0.1` only, for one craft. Options: `--port N`, `--no-open`, `--kept FOLDER` (the folder
+of the kept results) and `--memory-gb N` (the memory limit of the process of the slow steps,
+default 8).
 
 ```bash
 pixi install -e studio
@@ -1644,6 +1649,7 @@ pixi run -e studio hs studio vessels/minipoc/minipoc.yaml
 pixi run -e studio test-studio   # the tests of the server
 pixi run -e studio test-page     # the unit tests of the page
 pixi run -e studio e2e-page      # build the page, then its tests in the Chrome of the machine
+pixi run -e studio pictures-page --url URL --fault-url URL --out FOLDER   # the standard pictures
 ```
 
 Section 14 of `docs/write-a-craft.md` tells what the page shows and how to use it.
@@ -1745,7 +1751,8 @@ The ParaView files use display axes, z up. `index.json` names this frame.
 ## Documents
 
 - Design: `docs/superpowers/specs/2026-11-19-simulator-design.md`.
-- Design of the studio: `docs/superpowers/specs/2026-11-28-studio-workbench-design.md`.
+- Design of the studio: `docs/superpowers/specs/2026-11-28-studio-workbench-design.md`, and
+  the design of its page: `docs/superpowers/specs/2026-11-29-studio-page-redesign-design.md`.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.
 - Write a craft in text files: `docs/write-a-craft.md`. Its key reference is made again with

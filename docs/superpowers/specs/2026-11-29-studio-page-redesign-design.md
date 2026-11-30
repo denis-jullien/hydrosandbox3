@@ -561,3 +561,324 @@ the text that is always open, a chip on each line of the text, its build order.
    NVIDIA card, the threads of numpy, which file is the hull, and the others). No one of them
    stops slice 1. Each comes back when a slice needs its answer.
 2. A tool that takes a mass item out of the body (decision 8) is not designed.
+
+## Results of slice 1 (2026-11-30)
+
+This block is the record of the build of slice 1 ("the shell and the path tree"), on the
+branch `studio-shell` (from `main` 0baebd2), in nine tasks. The text above is the approved
+design and is not changed. Where the build differs from it, item 4 says so. Each number says
+how it was measured. The records of the run (the ledger, the reports, the pictures, the logs)
+are outside the repository, in `~/claude-scratch/2026-11-29/studio-redesign/slice1/`.
+
+### 1. What exists
+
+The server (`studio/server/hydrosandbox_studio/`), protocol 2:
+
+- `tree.py` builds the tree of section 7: two sections (`SOURCES`, `CRAFT`) and the groups
+  `References`, `Source files`, `Values`, `Parts`, `Joints`, `Servos`, `Propulsion`, `Mass`,
+  `Sensors`, `Mesh`, in that order (`GROUPS`, `SECTIONS`). A thing goes to the group of its
+  kind (`GROUP_OF_KIND`). A group with no row is not sent, but for `Mesh` (and, with an error
+  of a whole file, each group: S14). Each node has `icon` and `mark` (`checked`, `fault`,
+  `busy`, `unchecked` or null) and the keys of the selection (`thing`, `inside`, `group`,
+  `gate`). `Mesh` has one row for each gate name; the
+  rows `source_position` are in the marks of their parts. The MiniPOC: parts 9, propulsion 4,
+  sensors 2, servos 6, 8 gate names under Mesh.
+- Each row of `checks` has `mark` (`craft.marked`, from `MARK_OF_STATE` of `craft.py`). Each
+  `reference` message has `marks` for its row and for `References`. Each error has `group`,
+  not `step`. A row with a fault has the message of the core in its `note`.
+
+The page (`studio/web/`):
+
+- The controls: `shadcn-svelte` 1.8.2 on `bits-ui` 2.22.0, `tailwindcss` 4.3.5,
+  `@lucide/svelte` 1.84.0. Sixteen kit folders in `src/lib/kit/`; the page uses them only
+  through the blocks of `src/lib/blocks/`. `@svgrid/grid` is removed. The fonts are IBM Plex
+  Sans and Mono, as files (OFL). `theme.css` holds the tokens: light view ground `#eef1f4`,
+  white cards, one accent `#1c58c7`, text 13 px, row 28 px, control 24 px.
+- The blocks: `Tree` (our own, not `SvTree`: rows of 28 px with icon, mark and indent guides,
+  the roles `tree`, `treeitem`, `group`, one row in the tab order), `Card`, `Mark` (four
+  shapes, each with a word), `Icon` (17 drawings of our own and 11 of Lucide), `Chip`, `Tool`,
+  `Tooltip`, `Popover`, `Command`, `Button`, `Switch`, `Segmented`, `Tabs`, `TextInput`.
+- The shell of section 6 (`src/lib/panels/`): `Header` (the name, the crumb as links, the
+  fault lines, the state chip, Quick find), `Ribbon`, `TreeCard`, `PanelCard` (with
+  `PanelThing`, `PanelTable`, `PanelGroup`, `KeyRows`, `CheckRows`), `TextCard` (closed at the
+  open), `JobCard` (small at the open: `no job` or `<n> jobs, <m> running`), `LayersCard` (in a
+  popover of the bar of the view), `FootLine`, `StateChip` with its list, `QuickFind`. The
+  rules as pure functions with unit tests: `tree.ts`, `thing.ts`, `ribbon.ts`, `find.ts`,
+  `notgood.ts`, `fault_open.ts`, `shell.ts`. The band, the job strip, the side panels and
+  `Panel.svelte` of step 1 are deleted.
+- The selection has four forms (section 7.4): things, a thing with an `inside` (a flap, a
+  value, a source), a group, a gate. `shownOf` is the one rule of what the view draws and
+  what a pick can hit; a selected part or reference is drawn whatever the layers say.
+- The keys (`keys.ts`, one file): F8 opens or closes the text card, F9 hides all but the header
+  and the view, Ctrl+K opens Quick find.
+- The axes marker is 160 x 88 px (270 x 128 in step 1).
+- `studio/web/scripts/pictures.mjs` (task `pixi run -e studio pictures-page`) takes the eight
+  pictures of section 15 on two running servers (a craft that builds and a craft with an
+  error of the text). It refuses SwiftShader unless `--gl software`, as `measure_page.mjs`
+  does.
+
+The pictures of the end of the slice, 1600 x 900 and 1280 x 800, WebGL2 on the GL of the
+NVIDIA card: `~/claude-scratch/2026-11-29/studio-redesign/slice1/final/` (`01-open.png` to
+`08-small.png`; the fault is a copy of the MiniPOC with the key `uper` in `aft.yaml`). They are
+not in the repository.
+
+### 2. The tests and their counts
+
+The counts grew in the slice from those of step 1 (item 3 of its results): server tests 84 to
+101, page unit tests 184 to 354, end-to-end steps on recorded messages 30 to 86, on a real
+server 2 (the same two). Each task ran its own tests first and a guard set; the whole tiers ran
+one time, in Task 9, on the end of the slice, each under a 6 GB memory cap:
+
+| Tier | Result | Time |
+|---|---|---|
+| `pixi run pytest -q` (the default tier) | 2615 passed, 1 skipped, 173 deselected | 9 min 4 s |
+| `pixi run -e studio test-studio` | 101 passed | 92 s |
+| `pixi run -e studio typecheck-studio`, `lint-studio` | 0 errors; all checks passed | 3 s |
+| `npm --prefix studio/web test` (vitest) | 354 passed (36 files) | 2 s |
+| `npm --prefix studio/web run check`, `run lint` | 0 errors, 0 warnings; formatting clean | 7 s |
+| `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 86 passed, then 2 passed | 2 min 29 s |
+| `pixi run pytest -q tests/test_guide.py tests/test_readme.py`, after the documents | 29 passed, 1 deselected | 36 s |
+
+What the new tests hold, by task:
+
+- Server (`studio/server/tests/`): the sections and the groups in their order, the groups by
+  kind, the marks of the rows and of the groups (each rule of S8 to S14), the keys of the
+  selection on each row, the `marks` of a `reference` message, `Check.mark`, protocol 2.
+- Page unit tests: the tokens and the contrast rules of `theme.css` (`theme.test.ts`),
+  `tree.ts` (rows, marks, hover text, keys of the tree, crumb, target of a row),
+  `selection.svelte.ts` (the four forms, `keep`), `tree_keys.ts` (the keys of the block
+  Tree), `shell.ts`, `thing.ts` (key groups, checks, tables), `panel_state.svelte.ts`,
+  `ribbon.ts` (the tools of each kind, Fit only when drawn, each tool has an action),
+  `find.ts`, `notgood.ts`, `fault_open.ts`.
+- End-to-end on recorded messages (`e2e/`): `blocks.spec.ts`, `classes.spec.ts` (S16),
+  `shell.spec.ts` (no card covers another at 1100 x 700 and 1280 x 800; F8, F9; the crumb),
+  `panel.spec.ts`, `ribbon.spec.ts` (Fit of a gate, of Parts; As all), `state.spec.ts` (the
+  chip, its list, the fault rule, the keys of the list), and the specs of step 1, changed with
+  the surface that they test.
+- The picture tests (`e2e/pictures.spec.ts`, Task 9): five pictures of the cards on the record
+  of the guide catamaran: the header and the ribbon with rudder_port selected, the tree card,
+  the panel card of rudder_port, the panel card of Mesh, the open list of the chip (two rows
+  not good). The canvas is hidden by the style sheet `e2e/pictures.css`. The accepted pictures
+  are in `e2e/pictures.spec.ts-snapshots/`; two runs in a row with no update passed.
+
+The contrast check of section 15 (Task 9; `slice1/task9/contrast.mjs`, `contrast.json`): in
+Chrome on the GL of the GPU, on the MiniPOC and on its copy with a wrong key, in 14 states of
+the page (open; a part selected; the pointer on a ribbon tool; the text card open; Values; Mesh;
+a reference; a typed filter; the layers card; the job card open; Quick find empty and with
+`rud`; the fault; the open list of the chip). Each element with its own text, an input value
+or a placeholder: its colour (with the opacity of its ancestors) against its ground (the
+background colours of its ancestors composed on the view ground). 2127 texts, 19 pairs of a
+text colour and a ground: no text under 4.5:1 (the lowest: the green `y` of the axes marker,
+5.08:1 on white; the chosen item of the projection switch, 5.2:1; `Ctrl K` in the header,
+5.64:1). No text under 13 px. The hover texts (`title`) are drawn by the browser and are not
+in the check.
+
+### 3. The times
+
+The page script `scripts/measure_workbench_page.py --gl hardware`, 2026-11-30, on the page of
+the end of the slice (MiniPOC; each server under a 6 GB memory cap; a headless Chrome through
+Playwright with `--enable-gpu --ignore-gpu-blocklist --use-angle=gl`; WebGL2 back end; the
+median of 5 opens after one open, each open a new server and a new browser). The GL renderer
+of each run: `ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5060 Ti/PCIe/SSE2, OpenGL ES
+3.2)`. The open mode of `studio/web/scripts/measure_page.mjs` (its selector of a running job
+in the job status card, new in Task 5) ran with no change. The results are in
+`~/claude-scratch/2026-11-29/studio-redesign/slice1/task9/measure/page_times.json`.
+
+| What | Target (workbench design 4) | Step 1 | Slice 1, median | The 5 values | Result |
+|---|---|---|---|---|---|
+| Open with results kept, to the first frame with all parts and both references | under 3 s | 2.12 s | 1.95 s | 1.94, 1.94, 2.19, 1.96, 1.95 | met |
+| Open with nothing kept, to the same frame | under 30 s, with progress | 10.04 s | 8.99 s | 9.22, 8.94, 8.99, 9.02, 8.97 | met |
+| Open with nothing kept, to the `craft` message with no waiting check | | 12.55 s | 11.27 s | 11.50, 11.21, 11.27, 11.30, 11.24 | |
+| An orbit step, from the pointer move to the next animation frame after its draw (median of 50) | none | 33.4 ms | 33.4 ms | 33.3 to 33.7 ms; no long task | |
+| A pick click to the mark of its key in the text (median of 20) | none | 8.0 ms | 9.0 ms | 6.9 to 12.7 ms; no long task | |
+
+The text card is closed at the open of the page now: the pick measure opens it with F8 before
+its counted clicks, and then measures as in step 1 (from the pointer up to the mark of the key
+in the text, with the panel card, the tree, the crumb and the ribbon). A pick is 1.0 ms slower
+than in step 1. The orbit step is two display frames at 60 Hz, as in step 1.
+
+The main thread has three long tasks in each open with results kept (about 0.10 s, 0.08 s and
+0.27 s; the first is 0.31 s in the third open). The server starts in 0.21 s (median; not in the
+times). What crosses the websocket at the open with results kept: JSON 222 581 B in 15 frames
+(253 288 B in step 1: the tree has no row for each of the 65 checks now), arrays 15 661 564 B in
+54 frames (the same). Peak memory (VmHWM) of an open with nothing kept, 5 opens: server 160 to
+161 MB, worker 589 to 618 MB.
+
+### 4. What differs from the design
+
+The rulings of the run, in the order of the ledger. `S` is a ruling of the controller on the
+plan or on a finding; `L` is a ruling on the look, from the pictures.
+
+- S1: Task 3 changes the callers of the functions it changes (`Workbench.svelte`,
+  `TreePanel.svelte`), which the plan did not list.
+- S2: `rowsOf(tree)` in `panels/tree.ts` makes the rows of the block `Tree` from the tree of
+  the server (the plan named no function for it).
+- S3: the key Ctrl+K came with Quick find in Task 7, not before it: no key that does nothing.
+- S4: the gallery of Task 1 used the kit directly; Task 4 moved it to the blocks.
+- S5: Task 1 was judged on pictures only; Tasks 4 and 5 on pictures and a review; the other
+  tasks on a review.
+- S6: the models of the builders and the reviewers (a ruling of the process).
+- S7: the part colours A (eight distinct colours of Paul Tol, each fill at 3:1 or more on the
+  ground) are in the tree; the choice between A and B goes to Denis (item 6).
+- S8: the mark of `Mesh` also takes the rows of `checks` with no thing: a failed load job
+  gives `fault`, a stopped one `unchecked`.
+- S9: an error of no group (a fault of a whole file) marks each group but `Mesh` with
+  `fault`, as step 1 marked its five text steps.
+- S10: each `reference` message has `marks` (its row and `References`), computed by the
+  server, so that the page has no copy of the mark rule.
+- S11: in the rule of `Mesh`, "the craft waits for a kept cut" comes before `missing` (in the
+  order of the plan, `busy` could not occur).
+- S12: the `inside` of a source row is `<piece or ''>/<name>`: the name alone is not unique
+  (the MiniPOC has two sources `front`).
+- S13: a row with a fault has the message of the core in its `note`, so that its hover text
+  gives it; `busy` keeps the one word `waits`.
+- S14: with an error of a whole file, each group but `Mesh` is in the tree with `fault`, also
+  a group with no row.
+- S15: when a new picture comes, an `inside` that is gone (a flap, a value) is cleared and its
+  thing or group stays selected.
+- L1: a group row of the tree has no icon; its label is in line with the labels of the thing
+  rows at the same depth.
+- S16: an end-to-end test (`e2e/classes.spec.ts`) fails when a class of a `<style>` block of
+  our components has the name of a global one-class rule of the built CSS (a class `fixed`,
+  `ring`, `filter` or `text-input` took the style of the Tailwind utility of that name).
+- S17: the chosen item of `Segmented` has a sign that is not a colour (it has a bar under it
+  and `aria-checked`: nothing to do).
+- S18: the gallery may use the kit directly for a component that has no block (dropdown menu,
+  collapsible, scroll area, separator); the rule "only through the blocks" binds the page.
+- S19: the tree brings a newly selected row into view; after a change of the rows it brings
+  the selected row back only if it was in view before (a person who scrolled away stays).
+- L2: with nothing selected the ribbon shows no word (section 9 said the name of the craft;
+  the header has it).
+- L3: the kind word of the ribbon, the panel card and the foot line is the kind of the row
+  (`strut`, `foil`, `reference`), not `Thing.kind` (`part`).
+- L4: a typed value has no origin chip (its hover text says `typed`); `formula`, `file`,
+  `default` and `computed` have one.
+- L5: `Computed` leaves out a fact that a key row of the same thing shows.
+- L6: a check row is one line (mark, name, value, word); its limit and its message are in the
+  hover text, and under the row when it is not good.
+- S20: the keys of a thing are put in groups by one rule with no table of key names: a key of
+  three or more named steps goes to the group of its first two steps; a step of digits is a
+  list index. A part thus has `Keys`, a group for each first step (`from`), one group for each
+  flap, `Computed` and `Checks`, not the groups "Identity, Stations, Flaps" of section 8.
+- S21: each row of `checks` has `mark` from the server, and the page has no table from a
+  state to a mark; the protocol stays 2 (not yet merged).
+- S22: for a reference, the keys `match.<part>.<index>` are one group `match`.
+- S23: `Fit` shows only when the view draws something of the selection, and `Hinges` only for
+  a part with flaps (the table of section 9 gave Fit to each thing and group).
+- S24: `Lattice` shows only for a part that has a lattice (a pod has none).
+- S25: the tool `As all` gives a part the layers of all parts again (step 1 had "Same as all"
+  in its layers panel).
+
+Also different from the text above, with no ruling:
+
+- The tree is a component of our own, not `SvTree` (section 14 asks the results to say so).
+  `@svgrid/grid` is removed; the table of a CSV file (slice 3) needs a block again.
+- F9 hides all but the header and the view (section 6: "one key hides all cards"). The fault
+  lines of the header stay.
+- The hover text of a row with `busy` is `waits` (section 7.2 says "waits, runs"); that of a
+  fault is `fault · <message>`.
+- The block `Tooltip` is used only in the gallery. The hover texts of the page are `title`
+  attributes, which the browser draws.
+- The `Frames` switch of the sketch of section 6 is not in the ribbon: frames are a layer of
+  all parts, in the layers card.
+- When only checks wait, the chip has the sign `busy` in the text colour, not a fault. Below
+  1280 px, Quick find shows its icon only and `all good` its tick only (each with a hover text
+  and a name for a screen reader).
+- With a craft that does not build, the header gives the name of the top file
+  (`minipoc.yaml`), not the name of the craft.
+- The command line of `shadcn-svelte` reads its registry on `shadcn-svelte.com` when a
+  component is added; it added four components (`dialog`, `input-group`, `textarea`,
+  `toggle`) that the twelve of the plan import. The page loads nothing from the network.
+- Task 9: the picture tests hide the canvas with a style sheet (`e2e/pictures.css`, the option
+  `stylePath`), and do not use the option `mask` of Playwright: `mask` paints the box of the
+  canvas over the picture, and the canvas is under each card, so each picture was one pink
+  box.
+
+### 5. Limits
+
+These are the limits that a person can meet. The limits of step 1 (item 6 of "Results of plan
+B, step 1" in the workbench design) stay, but for three: the axes marker is now 160 x 88 px;
+Show text, Isolate and Fit are in the ribbon, not at the foot of the panel; at 1100 x 700 and
+1280 x 800 no card covers another (an end-to-end test checks it).
+
+The layout:
+
+- In a window narrower than about 1000 px the cards can cover each other (the tests check
+  1100 x 700 and 1280 x 800).
+- The open layers card can be 584 px high (measured in Task 5): at 1280 x 800 it covers a part
+  of the axes marker.
+  Its width is that of the tree card at the open of the page, not after a drag of its edge.
+- A click outside the open layers card closes it, and the click also reaches the view (it can
+  select a part).
+- The open list of the state chip covers the right end of the bar of the view (the button
+  Layers at 1600 x 900).
+- The crumb: many short steps and a very long last step can still cut the last step.
+- Below 1280 px Quick find shows no sign of the key Ctrl K, only its hover text.
+- At 1280 x 800 the panel card of a part scrolls: its last check rows are under its foot.
+- In the panel card of a reference, a long file path breaks in the middle of a word. The note
+  of `Mesh` shows the back quotes of the server (``the plan of the `mesh` key``).
+
+The tree, the panel and the chip:
+
+- A click on `Mesh` when a gate has a fault closes `Mesh` and shows nothing new.
+- After an isolation, a part that is not isolated can be selected from the tree: its Display
+  switches change nothing that shows, and Fit goes to a part that is hidden.
+- A reference that was read, with its layer on and each of its CAD groups off, counts as
+  drawn: `Fit` of the group `References` then shows and does nothing.
+- With no scene (a craft that waits for its cut), a copy of a piece shows no frame in the table
+  of its group.
+- A value in the list of the chip and in the detail of a check row is written as JavaScript
+  writes a number (`4`, `1e-5`), not as the core writes it (`4.0`).
+- The chip can show a fault disc that the server did not give: when the first row has no
+  mark, the chip takes `fault`.
+- When the link is lost, the chip keeps the state of the last craft (`all good`) beside the
+  line `no link`.
+- When the rows change while the list of the chip is open, the focus is lost.
+- While the list of Quick find is open, a new picture makes its first item the chosen one
+  again.
+- Ctrl+K needs a keyboard layout with Latin letters; with another layout, use the button
+  Quick find.
+- Each new set of errors moves the text card to the first error, also while it is open. With
+  the editor of slice 3, a key that moves an error would move the cursor: the plan of slice 3
+  must change this.
+
+The tests and the build:
+
+- The accepted pictures of `e2e/pictures.spec.ts` are made on this machine with its Chrome:
+  on another machine or another Chrome the font drawing can differ by some pixels, and they
+  must be made again (`npx playwright test pictures --update-snapshots`). They replay the
+  record of the guide catamaran (`src/lib/testing/cat/`, not in the repository); a new record
+  can change them.
+- The replay end-to-end log has `[WebServer] ECONNREFUSED 127.0.0.1:8790` lines from the
+  proxy of Vite (they were there in step 1).
+- The build warns of a chunk over 1000 kB (the page with three.js, 1 020 101 B, gzip
+  279 442 B). The built page is 2 049 427 B (gzip 567 081 B); step 1 was 1 505 968 B (gzip
+  440 102 B).
+- The server builds the tree in about 4.5 ms for the MiniPOC on each `craft` message (0.2 ms in
+  step 1; measured in Task 2), from the keys of the flaps of each part.
+
+### 6. What waits for Denis
+
+Decided by Denis in this run: the design ("ok"); `shadcn-svelte` with Tailwind; the mass of
+the MiniPOC body (71.1 kg) is the mass of the whole craft (decision 8). The merge of
+`studio-shell` is his decision, after the pictures.
+
+1. **The pictures of the slice** (section 15, R6): `final/01-open.png` to `08-small.png` in
+   `~/claude-scratch/2026-11-29/studio-redesign/slice1/`. Does he accept them? They are the
+   pictures that slice 2 is compared with.
+2. **The colours of the parts.** A, in the tree now: eight distinct colours of a scheme of
+   Paul Tol, each fill at 3:1 or more on the ground. The view looks heavy and the ghost of a
+   reference is dark. B, a trial (pictures only, `slice1/task1/compare-A-B.png`, values in
+   `slice1/task1/variant-B.css`): eight tints of one pale blue and a light ghost. With B the
+   rule of 3:1 must move from the fill of a part to its edge: the section outlines take the
+   part colour x 0.35 (a number in `view/parts.ts`, not a token), the ghost opacity is
+   `GHOST_OPACITY = 0.35` in `view/references.ts`, and 9 tests of `theme.test.ts` fail until
+   the rule moves. The controller recommends B with a darker edge. The change is one commit of
+   the tokens, the two numbers above and the tests, and new pictures.
+3. **One fault shows in four places**: the line of the header, the chip, the text card and the
+   foot line (picture `05-fault.png`). The controller would drop the line of the header if
+   Denis finds it too much.
+4. **The questions of step 1 stay open** (section 7 of "Results of plan B, step 1" in the
+   workbench design): the pick rule P21, WebGPU on the NVIDIA card, the threads of numpy in
+   the worker, which file is the hull (`shell_1`), and the others. No one of them stops slice
+   2.

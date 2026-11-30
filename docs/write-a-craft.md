@@ -1256,50 +1256,85 @@ Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP.
 
 What the page shows:
 
-- **The view** fills the window, with z up. Each part has its colour. A reference is a grey
-  ghost, so that the parts show through it. The axes marker gives the body axes in words
-  (`x forward`, `y starboard`, `z down`).
-- **The tree** (at the left) has the steps of the work in order: Sources, References, Values,
-  Parts, Frames, Mesh, Checks. Each step has its state as a sign and a word and a count. The
-  four states: `✓ good`, `✗ error`, `◷ waiting` (a job works on it) and `∅ missing` (it cannot
-  be made: for example the mesh of a craft that does not build, or a job that was stopped).
-  Under Parts, a placed piece has its copies. Under References, each file has its groups.
-  Under Checks, each gate on each part has its value and its limit; the gates that are not good
-  come first. The filter box keeps the nodes whose name has the words that you type.
-- **The panel of the selected thing** gives where it comes from (its file and line), its keys
-  with their values (a default has the mark `default`), and the buttons Show text, Isolate and
-  Fit. A copy of a mirrored piece says so: `port copy of the piece 'aft' (aft.yaml)`.
-- **The layers** (under the tree): Loft, Lattice, Section outlines, Frames and axes, Hinge lines
-  of flaps, for all parts or for the selected part; each reference and each of its groups.
-- **The text** (at the right): each file of the craft in a tab. You can read it and copy from
-  it. You cannot change it here.
-- **The jobs** (at the foot): a slow step (the read of a reference, a measure against a source)
-  is a job with its state and a Stop button. The parts come first; the references come when
-  their jobs end. A second start reads the kept results and has no job. A job that is done or
-  stopped leaves the strip 5 s after its end. A failed job stays with its message until you
-  click its Clear button.
-- **The band** (at the top) tells what you must know: no link to the server, a link that waits
-  for the craft (the server loads it), a craft that does not build, or a craft that waits for
-  the job that cuts its STEP solids.
+- **The view** fills the window, with z up. The cards float over it. Each part has its colour.
+  A reference is a grey ghost, so that the parts show through it. The axes marker (at the foot
+  right) gives the body axes in words (`x forward`, `y starboard`, `z down`).
+- **The header** (at the top): the name of the craft; the path of the selection in the tree
+  (`Craft › Parts › aft › rudder_port`), where each step is a link; a red line with the sign
+  `✗` when there is something that you must know; the state chip; and Quick find. The red line
+  says: no link to the server, a link that waits for the craft (the server loads it), a craft
+  that does not build, or a craft that waits for the job that cuts its STEP solids.
+- **The state chip** says `all good` with a tick, or `<count> not good` with the mark of the
+  worst row. It counts the errors of the text, the gates that failed, the checks that failed,
+  and the checks that wait or are missing. Click it to open the list: one row for each, with
+  its value, its limit and its message. A click on a row opens the text at the line of an
+  error, or selects the part or the gate of a check.
+- **The ribbon** (under the header) shows the kind of the selected thing and its tools, and no
+  other tool. A part has Show text, Isolate and Fit, then the switches of its own layers: Loft,
+  Lattice (a part with a lattice), Outlines and Hinges (a foil with flaps). After you change
+  one, `As all` gives the part the layers of all parts again. A reference has Show text,
+  Isolate and Fit. Another thing has Show text, and Fit when the view draws it. A group or a
+  gate has Fit when the view draws its things. With nothing selected the ribbon has no tool.
+  The switch Text, at the right, opens and closes the text card.
+- **The tree card** (at the left) has two sections in the order of the work. SOURCES:
+  References (each file, with its groups below it) and Source files. CRAFT: Values, Parts,
+  Joints, Servos, Propulsion, Mass, Sensors and Mesh. A group with no row is not shown. Under
+  Parts, a placed piece has its copies, and a foil has a row for each of its flaps. Under
+  Mesh, each gate has a row. A row has a mark only when there is something to say: a green
+  tick (checked), a red disc with `!` (fault), a turning ring (a job on it waits or runs), a
+  hollow ring (not checked: a check did not run or its result is missing). The hover text of
+  a row gives the word of its mark and the message of the core. The mark of a group is the
+  worst mark of its rows. The filter box keeps the rows whose name holds the text that you
+  type, with the rows above them and below them.
+- **The panel card** (beside the tree) shows the selected thing or group. A thing: its keys in
+  groups, `Computed`, and its checks. Each key is written as the file writes it, with its
+  value; a chip gives where the value comes from (`formula`, `file`, `default`, `computed`; a
+  typed value has no chip), and a formula gives its result after `=`. A copy of a mirrored
+  piece says so, with the line of the piece as a link: `port copy of the piece 'aft'
+  (aft.yaml)  aft.yaml:25`. A group gives a table of its rows; a row is a link to its thing.
+  Mesh gives each gate with its count of good parts; a gate gives each part with its value,
+  its limit and its state. The close button clears the selection.
+- **The layers** open from the button Layers of the bar of the view: Loft, Lattice, Section
+  outlines, Frames and axes, Hinge lines of flaps, for all parts; each reference and each of
+  its groups. When parts are isolated, the card says so and gives Show all.
+- **The text card** (at the right) is closed when the page opens. Each file of the craft is in
+  a tab. You can read it and copy from it. You cannot change it here.
+- **The job status card** (at the foot left) is small when the page opens: one line, `no job`
+  or `<count> jobs, <count> running`. Click its title to open it. A slow step (the read of a
+  reference, a measure against a source) is a job with its state and a Stop button. The parts
+  come first; the references come when their jobs end. A second start reads the kept results
+  and has no job. A job that is done or stopped leaves the list 5 s after its end. A failed job
+  stays with its message until you click its Clear button.
+- **The foot line**: at the left the selected thing, its kind and its place in the text; at
+  the right the state of the link, the back end of the view and the count of text errors.
 
-A craft that does not build (an error in a file) shows no part. The band says
+A craft that does not build (an error in a file) shows no part. The header says
 `✗ the craft does not build: <count> errors. The first: <kind>, <file>:<line>`, and the text
-opens at the first error, with its line marked and its message above the text. The step with
-the error is open in the tree; a click on it shows its first error again.
+card opens at the first error, with its line marked and its message above the text. It opens
+one time for each new set of errors: if you close it, it stays closed until the errors
+change. The group with the error has the red mark and is open in the tree; a click on it
+shows its first error again.
 
 How to use it:
 
-- Click a node of the tree, a part in the view, or a line of the text. The three show the same
-  selection: the outline in the view, the node in the tree (the tree opens to it), the key in
-  the text.
+- Click a row of the tree, a part in the view, or a line of the text. The three show the same
+  selection: the outline in the view, the row in the tree (the tree opens to it), the key in
+  the text. A click on a flap row selects its foil with the group of that flap open in the
+  panel card.
 - Edit the files in your editor, save them, then load the page again. The server reads the
   YAML and CSV files at each load of the page. When one changed, it builds the craft again and
   stops the jobs of the old craft; each open page gets the new text and the new craft.
 - A click on a reference gives the name of its group and the point in body axes.
 - Drag to turn the view, drag with the right button to move it, and turn the wheel to zoom.
-  The bar at the top gives Fit, Top, Side, Front, Back, 3/4, and Perspective or Orthographic.
-- F8 (or Show text) opens the text at the line of the selected thing. F9 hides all panels and
-  shows the view alone; F9 again shows them.
+  The bar at the top of the view gives Fit, Top, Side, Front, Back, 3/4, Perspective or
+  Orthographic, and Layers.
+- F8 (or Show text, or the switch Text) opens the text card at the line of the selected thing;
+  F8 again closes it. F9 hides all but the header and the view; F9 again shows them.
+- Ctrl+K (or the button Quick find of the header) opens Quick find: type a part of a name to
+  find a row of the tree or a tool of the ribbon, then Enter selects the row or runs the
+  tool.
+- Each card can be made small: click its title. Drag the edge of the tree card, the panel card
+  or the text card to change its width.
 
 What it does not do yet:
 
@@ -1322,6 +1357,9 @@ Limits:
 - A reference over the triangle budget is refused with its counts, not thinned (section 18).
 - The page draws with WebGPU when the browser has it, else with WebGL2. The page parameter
   `?gl=webgl2` forces WebGL2. The foot of the page gives the one in use.
+- In a window narrower than about 1000 px, the cards can cover each other.
+- Ctrl+K needs a keyboard layout with Latin letters. With another layout, use the button Quick
+  find of the header.
 - A port can be taken by another program: then use `--port` with another port. With no
   `--port`, the server takes a free port.
 - To work on the page itself: its dev server (`npm --prefix studio/web run dev`, port 5173)
