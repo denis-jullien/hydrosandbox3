@@ -54,6 +54,9 @@ nodejs = "24.*"
 build-page = "npm --prefix studio/web run build"
 test-page = "npm --prefix studio/web test"
 e2e-page = "npm --prefix studio/web run build && npm --prefix studio/web run e2e && npm --prefix studio/web run e2e:server"
+# The standard pictures of the page on running servers (studio/web/scripts/pictures.mjs):
+# pixi run -e studio pictures-page --url URL --fault-url URL --out FOLDER [--gl software]
+pictures-page = "node studio/web/scripts/pictures.mjs"
 test-studio = "pytest -q studio/server/tests"
 lint-studio = "ruff check studio/server"
 typecheck-studio = "basedpyright -p studio/server"

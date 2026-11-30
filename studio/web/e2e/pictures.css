@@ -1,0 +1,5 @@
+/* The style of the picture tests (pictures.spec.ts): the canvas of the 3-D view is hidden, so
+   that its pixels (they change with the GPU) are not in a picture. */
+canvas {
+  visibility: hidden !important;
+}
