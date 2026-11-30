@@ -22,7 +22,12 @@ import {
   pointText,
   type Shown,
 } from "./pick.ts";
-import { ballRadius, MassMarks, RING_PICK_PX } from "./mass_marks.ts";
+import {
+  ballRadius,
+  CG_DISC_PX,
+  MassMarks,
+  RING_PICK_PX,
+} from "./mass_marks.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
 import { shownOf } from "./show.ts";
 import { drawn } from "#lib/testing/drawn.ts";
@@ -422,17 +427,22 @@ test("a point mass at the total centre of gravity is picked; beside its ball the
   const down = (x: number, y: number) =>
     new Ray(new Vector3(x, -y, 1), new Vector3(0, 0, -1));
   const ON: Shown = { loft: () => true, group: () => true, mass: () => true };
+  // a zoom at which the disc of the total (CG_DISC_PX pixels) is larger than the ball
+  const pixel = 0.01;
+  expect(CG_DISC_PX * pixel).toBeGreaterThan(ball);
   const hit = (x: number, y: number) =>
     nearest(down(x, y), new Map(), new Map(), ON, "click", {
       picks: marks.picks,
-      pixel_m: () => 0.001,
+      pixel_m: () => pixel,
     });
   expect(hit(cg[0], cg[1])).toMatchObject({ kind: "mark", name });
   // between the ball and the edge of the disc of the total: the body
-  const beside = (ball + 0.03 * size) / 2;
+  const beside = (ball + CG_DISC_PX * pixel) / 2;
   expect(hit(cg[0] + beside, cg[1])).toMatchObject({
     kind: "mark",
     name: BODY,
   });
+  // out of the disc and far from each ring: nothing
+  expect(hit(cg[0] + 1.5 * CG_DISC_PX * pixel, cg[1])).toBeNull();
   marks.dispose();
 });

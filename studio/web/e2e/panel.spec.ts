@@ -626,6 +626,11 @@ test("the card of Mass on cat_mass: the body and the two rudder masses with mass
     "-0.8348, -0.3815, 0.2414",
   );
   await expect(port.locator(".ledger-frame")).toHaveText("rake_port");
+  // the name of a row for a screen reader says each number with its label
+  await expect(port).toHaveAttribute(
+    "aria-label",
+    "rudder_mass_port: mass 0.400 kg, place x -0.8348, y -0.3815, z 0.2414 m, frame rake_port",
+  );
   // the totals: the numbers of the message
   await expect(totalOf(page, "mass").locator("td")).toHaveText("71.100 kg");
   await expect(totalOf(page, "cg").locator("td")).toHaveText([
@@ -633,18 +638,46 @@ test("the card of Mass on cat_mass: the body and the two rudder masses with mass
     "0.0000",
     "0.0027",
   ]);
+  // a term that is zero within the precision of the matrix shows as 0
   await expect(totalOf(page, "inertia.0").locator("td")).toHaveText([
     "9.528",
-    "0.000",
+    "0",
     "0.1594",
   ]);
+  // one row for each principal axis: its radius of gyration, then its direction
   await expect(totalOf(page, "axis.0").locator("td")).toHaveText([
+    "0.3657",
     "0.9937",
     "0.0000",
     "-0.1119",
   ]);
-  await expect(totalOf(page, "gyration.1").locator("td")).toHaveText(
-    "0.3985 m",
+  await expect(totalOf(page, "gyration.1")).toHaveText("0.3985");
+  // each row of an axis has the sign of its ring in the view: a colour and a dash
+  const signs = [0, 1, 2].map((k) =>
+    totalOf(page, `axis.${k}`).locator("svg[data-sign] line"),
+  );
+  const strokes = await Promise.all(
+    signs.map((sign) => sign.evaluate((line) => getComputedStyle(line).stroke)),
+  );
+  expect(new Set(strokes).size).toBe(3);
+  await expect(signs[0]).toHaveAttribute("stroke-dasharray", "none");
+  const dashes = await Promise.all(
+    signs.slice(1).map((sign) => sign.getAttribute("stroke-dasharray")),
+  );
+  expect(dashes[0]!.split(" ")).toHaveLength(2); // equal dashes
+  expect(dashes[1]!.split(" ")).toHaveLength(4); // a long dash and a dot
+  await expect(totalOf(page, "axis.2").locator("th")).toHaveText("axis 3");
+  // the totals are dense: under the head row, 8 rows of numbers and 2 titles; no name wraps
+  // (each row has the height of the row of the total mass)
+  const rows = groupOf(page, "totals").locator("tbody tr");
+  await expect(rows).toHaveCount(10);
+  const heights = await rows.evaluateAll((list) =>
+    list.map((tr) => tr.getBoundingClientRect().height),
+  );
+  const line = heights[0];
+  for (const height of heights) expect(height).toBeLessThanOrEqual(line + 6); // a title has 5 px more
+  await expect(totalOf(page, "cg").locator("th")).toHaveText(
+    "centre of gravity (m)",
   );
   await expect(panel(page).locator(".ledger-note")).toHaveText(TOTAL_LINE);
   // a click on a row selects the mass item
@@ -731,11 +764,9 @@ test("the MiniPOC: Mass has the body only and the total is the body; a radar, a 
     "0.0000",
   ]);
   // the totals are the body: the principal axes are the body axes
-  await expect(totalOf(page, "axis.2").locator("td")).toHaveText([
-    "0.0000",
-    "0.0000",
-    "1.0000",
-  ]);
+  await expect(
+    totalOf(page, "axis.2").locator("td:not([data-total])"),
+  ).toHaveText(["0.0000", "0.0000", "1.0000"]);
   const kinds: [string, string, string, string][] = [
     ["Sensors", "radar_port", "RADAR", "radar"],
     ["Propulsion", "prop_port", "PROPELLER", "propeller"],

@@ -125,6 +125,24 @@
      says the name of the selected thing too. */
   --selection-colour: #1c58c7;
   --selection-casing: #ffffff;
+  /* The marks of the mass, of the radars and of the propellers (view/mass_marks.ts), drawn
+     over the parts. They are not colours of the parts. Each ratio is on the view, then on the
+     card (the signs of the three rings are in the Mass card too).
+     - The disc of the centre of gravity: an ink, with light quarters. The light colour is
+       also the casing under each mark: it parts the mark from a part of the same tone.
+     - The ball of a point mass: a slate, drawn with the lights of the view.
+     - The three rings of gyration: one colour each. A ring has its own dash too
+       (view/gyration.ts), so the colour is not the only signal. The three are not the red,
+       the green and the blue of the axes marker: a principal axis is not a body axis.
+     - A radar and a propeller: a dark slate.
+     A selected mark has --selection-colour on --selection-casing. */
+  --mass-colour: #10151c; /* 16.2, 18.3 */
+  --mass-light: #ffffff;
+  --point-mass-colour: #46515f; /* 7.1, 8.1 */
+  --gyration-1: #a34a00; /* burnt orange: 5.2, 5.9 */
+  --gyration-2: #00707d; /* teal: 5.1, 5.8 */
+  --gyration-3: #8f2a9c; /* purple: 6.2, 7.1 */
+  --device-colour: #2b3541; /* 11.0, 12.4 */
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;

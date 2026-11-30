@@ -1,17 +1,26 @@
 <script lang="ts">
   // The card of the group Mass (design 13.3 of the page redesign): the ledger (mass.ts). The
   // group `Items` has one row for the body and one for each point mass, with its mass, its
-  // place and its frame; a row is a link to its thing. The group `Totals of the craft` has the
-  // result block (MassTotals.svelte), then one line that says what the total is. With no
-  // scene the rows have no number, and the result block says that the totals need a craft
-  // that builds. The page computes no number: each comes from the `scene` message.
+  // place and its frame. A row is a link to its thing, and its name for a screen reader says
+  // each number with its label (the heads of the columns are for the eye). The group `Totals
+  // of the craft` has the result block (MassTotals.svelte), then one line that says what the
+  // total is. With no scene the rows have no number, and the result block says that the
+  // totals need a craft that builds. The page computes no number: each comes from the `scene`
+  // message.
   import Icon from "#lib/blocks/Icon.svelte";
   import {
     GROUP,
     type SceneMessage,
     type TreeNode,
   } from "#lib/link/protocol.ts";
-  import { ledgerOf, massRows, massText, metresText } from "./mass.ts";
+  import {
+    ledgerOf,
+    massRows,
+    massText,
+    metresText,
+    NO_NUMBER,
+    rowName,
+  } from "./mass.ts";
   import MassTotals from "./MassTotals.svelte";
   import PanelGroup from "./PanelGroup.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
@@ -34,7 +43,7 @@
 
   /** A place as `x, y, z` with 4 decimals; `–` with no place. */
   const placeText = (at: readonly number[] | null) =>
-    at === null ? "–" : at.map((v) => metresText(v)).join(", ");
+    at === null ? NO_NUMBER : at.map((v) => metresText(v)).join(", ");
 
   /** The small state of the group `id`, kept for the group Mass. */
   const isSmall = (id: string) => groupState.isSmall(GROUP.mass, id);
@@ -64,6 +73,7 @@
           type="button"
           class="ledger-row"
           data-row={item.label}
+          aria-label={rowName(item)}
           title={`Select ${item.label}`}
           onclick={() => id !== null && onrow(id)}
         >
@@ -76,7 +86,7 @@
             {placeText(item.at_m)}
           </span>
           <span class="ledger-frame" title={item.frame ?? undefined}>
-            {item.frame ?? "–"}
+            {item.frame ?? NO_NUMBER}
           </span>
         </button>
       </li>

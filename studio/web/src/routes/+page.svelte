@@ -1,14 +1,16 @@
 <script lang="ts">
   // The page of the studio: the link to the server, the drawn view (view/drawing.ts) with the
   // layers and the one selection, the shell over it (panels/Workbench.svelte: the header, the
-  // ribbon, the cards, the foot line), the texts of the pointer, and the key map (keys.ts).
+  // ribbon, the cards, the foot line), the numbers beside the mass marks, the texts of the
+  // pointer, and the key map (keys.ts).
   import { untrack } from "svelte";
   import { Vector3 } from "three/webgpu";
   import { keyHandler } from "#lib/keys.ts";
   import { Link } from "#lib/link/client.ts";
   import { Session } from "#lib/link/session.svelte.ts";
+  import MarkLabels from "#lib/panels/MarkLabels.svelte";
   import PickLabels from "#lib/panels/PickLabels.svelte";
-  import { freeNow } from "#lib/panels/covers.ts";
+  import { coveredRects, freeNow } from "#lib/panels/covers.ts";
   import { keysOfTree, massShown, meshShown } from "#lib/panels/tree.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
   import { Layers } from "#lib/state/layers.svelte.ts";
@@ -23,6 +25,7 @@
     type ViewState,
   } from "#lib/view/camera.ts";
   import { Drawing } from "#lib/view/drawing.ts";
+  import type { MarkLabel } from "#lib/view/mass_labels.ts";
   import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { shownOf, type Shows } from "#lib/view/show.ts";
@@ -77,6 +80,10 @@
    *  A click on the view then only closes it: no pick, no clear of the selection. (The popover
    *  closes at the `click` event, after the `pointerup` of the pick: it is still open here.) */
   let popoverOpen = $state(false);
+  /** The numbers beside the mass marks at the last frame, and the rectangles that the cards
+   *  and the bars covered then. */
+  let markLabels = $state.raw<MarkLabel[]>([]);
+  let covered = $state.raw<Rect[]>([]);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -102,6 +109,7 @@
         const s = started.stage;
         const d = new Drawing(s, canvas, free, (v) => (view = v));
         s.afterDraw(() => times.frame(performance.now()));
+        s.afterDraw(() => relabel(d)); // the labels follow what is drawn
         pointer = new ViewPointer(canvas, {
           click: (x, y) => {
             if (popoverOpen) return;
@@ -176,6 +184,7 @@
       pointer?.dispose();
       made?.dispose();
       pointed.clear();
+      markLabels = [];
       drawing = null;
       delete (window as { __studio?: Studio }).__studio;
     };
@@ -218,7 +227,10 @@
     const covers = `${focus.open} ${focus.small} ${cardsShown}`;
     if (covers === lastCovers) return;
     lastCovers = covers;
-    untrack(() => drawing?.covers());
+    untrack(() => {
+      drawing?.covers();
+      if (drawing) relabel(drawing); // a card can cover a label with no new frame
+    });
   });
 
   // The view follows the session, the layers and the selection.
@@ -254,6 +266,16 @@
     void view; // a new view moves the box
     return drawing.stage.toScreen(new Vector3(...box.point));
   });
+
+  /** The numbers beside the mass marks and the covered rectangles, as they are now. A new
+   *  value only for a change (this runs after each frame). */
+  function relabel(d: Drawing): void {
+    const labels = d.labels(session, layers, selection.things, shows);
+    const rects = labels.length > 0 ? coveredRects() : [];
+    if (JSON.stringify(labels) !== JSON.stringify(markLabels))
+      markLabels = labels;
+    if (JSON.stringify(rects) !== JSON.stringify(covered)) covered = rects;
+  }
 
   /** The free area of the window now: between the bars and the cards that show. */
   function free(): Rect {
@@ -297,6 +319,8 @@
 <svelte:window onkeydown={onkey} />
 
 <canvas bind:this={canvas} class="view"></canvas>
+<!-- before the shell: the cards are drawn over the labels -->
+<MarkLabels labels={markLabels} {covered} />
 
 <Workbench
   {session}

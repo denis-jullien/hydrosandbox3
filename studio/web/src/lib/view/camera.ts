@@ -98,22 +98,42 @@ export function preset(name: PresetName, view: ViewState): ViewState {
  * and the centre of the box is at the centre of `free`. The direction of the view stays.
  * Each side of the box counts as 0.1 m at least (MIN_EXTENT). An empty box, or a free area or
  * a window with no width or no height, gives `view`.
+ *
+ * `points` (view axes): more points that the view must hold (the points of the shown mass
+ * marks: boxes.ts, `shownPoints`). A ring is held by its points, not by the corners of its
+ * box, so the craft is not smaller on the screen than it must be. With points, the centre of
+ * the box of the box and the points is at the centre of `free`, and all of them count as
+ * 0.1 m at least on each side.
  */
 export function fit(
   box: Box3,
   view: ViewState,
   window: Size,
   free: Rect,
+  points: readonly Vec3[] = [],
 ): ViewState {
-  if (box.isEmpty()) return view;
+  const all = box.clone();
+  for (const p of points) all.expandByPoint(new Vector3(...p));
+  if (all.isEmpty()) return view;
   if (!(free.w > 0 && free.h > 0 && window.w > 0 && window.h > 0)) return view;
-  const c = box.getCenter(new Vector3());
-  const grown = box.clone();
+  const c = all.getCenter(new Vector3());
+  const grown = all.clone();
+  const least = new Box3(c.clone(), c.clone()).expandByScalar(MIN_EXTENT / 2);
   for (const axis of ["x", "y", "z"] as const) {
     if (grown.max[axis] - grown.min[axis] >= MIN_EXTENT) continue;
-    grown.min[axis] = c[axis] - MIN_EXTENT / 2;
-    grown.max[axis] = c[axis] + MIN_EXTENT / 2;
+    grown.min[axis] = least.min[axis];
+    grown.max[axis] = least.max[axis];
   }
+  // with no more point: the corners of the grown box. Else the corners of the box, the
+  // points, and the corners of the least box about the centre
+  const held =
+    points.length === 0
+      ? cornersOf(grown)
+      : [
+          ...(box.isEmpty() ? [] : cornersOf(box)),
+          ...points,
+          ...cornersOf(least),
+        ];
   const target: Vec3 = [c.x, c.y, c.z];
   const back = direction(view);
   const { right, up } = basis({ ...view, target, position: add(target, back) });
@@ -122,12 +142,12 @@ export function fit(
   const size = grown.getSize(new Vector3()).length();
   const tan = Math.tan((view.fovDeg * Math.PI) / 360);
   const k = window.h / 2 / tan; // pixels for each unit of x / depth
-  let ex = 0; // the largest |x| of a corner on the screen plane, metres
+  let ex = 0; // the largest |x| of a held point on the screen plane, metres
   let ey = 0;
-  let d = 0; // the smallest perspective distance that holds each corner
-  let nearest = -Infinity; // the largest step of a corner toward the camera
-  for (const corner of cornersOf(grown)) {
-    const rel = sub(corner, target);
+  let d = 0; // the smallest perspective distance that holds each point
+  let nearest = -Infinity; // the largest step of a point toward the camera
+  for (const point of held) {
+    const rel = sub(point, target);
     const x = Math.abs(dot(rel, right));
     const y = Math.abs(dot(rel, up));
     const a = dot(rel, back);

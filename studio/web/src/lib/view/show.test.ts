@@ -11,7 +11,8 @@ import {
 import { BODY } from "#lib/link/protocol.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { minipocScene } from "#lib/testing/crafts.ts";
-import { FAINT_OPACITY, LATTICE_BIAS } from "./parts.ts";
+import { MARK_COLOURS } from "./mass_marks.ts";
+import { FAINT_OPACITY, FAINT_OUTLINE, LATTICE_BIAS } from "./parts.ts";
 
 test("the defaults: lofts and outlines shown, lattice, frames and hinges hidden, the reference shown", () => {
   const { view, marks, apply } = drawn();
@@ -343,8 +344,22 @@ test("the mass layer is off at the start; a selected point mass shows its mark; 
       .filter(([, g]) => g.visible)
       .map(([key]) => key)
       .sort();
+  /** The ink of the outlines of each part with no faint loft. */
+  const inks = new Map(
+    [...view.parts].map(([name, part]) => [
+      name,
+      part.outlines.material.color.clone(),
+    ]),
+  );
   const faint = (name: string) => {
     const material = view.parts.get(name)!.loft.material;
+    // the outlines of the stations are faint with the loft (a lighter ink), and not without
+    const lines = view.parts.get(name)!.outlines.material;
+    const ink = inks.get(name)!;
+    const light = ink.clone().lerp(new Color("#ffffff"), 1 - FAINT_OUTLINE);
+    expect(light.equals(ink)).toBe(false);
+    expect(lines.color.equals(material.transparent ? light : ink)).toBe(true);
+    expect(lines.transparent).toBe(false); // an opaque line: only its colour changes
     return material.transparent && material.opacity === FAINT_OPACITY;
   };
   expect(layers.visibleOf("mass")).toBe(false);
@@ -427,4 +442,36 @@ test("a selected shaft shows the disc of each propeller that it drives, and no o
   ])
     expect(all.mass(key)).toBe(true);
   expect(all.mass("shaft_port")).toBe(false); // a shaft has no mark of its own
+});
+
+test("a selected mass item, radar or propeller has the look of a chosen mark; a selected shaft chooses the propellers that it drives; the group Mass and the layer choose none", () => {
+  const { session, mass, layers, apply } = drawn(undefined, "cat_mass");
+  const ballOf = (name: string) =>
+    mass.objects.get(name)!.getObjectByName("ball") as unknown as {
+      material: { color: Color };
+    };
+  const accent = new Color(MARK_COLOURS.selection);
+  const chosen = (name: string) => ballOf(name).material.color.equals(accent);
+  apply(["rudder_mass_port"]);
+  expect(chosen("rudder_mass_port")).toBe(true);
+  expect(chosen("rudder_mass_stbd")).toBe(false);
+  expect(apply(["rudder_mass_port"])).toBe(false); // no change: no frame
+  // the group Mass: each mass mark shows, none is chosen
+  expect(apply([], { mass: true })).toBe(true);
+  expect(chosen("rudder_mass_port")).toBe(false);
+  const group = shownOf(session.scene, layers, { mass: true });
+  for (const key of [BODY, "rudder_mass_port", "radar"])
+    expect(group.chosen(key)).toBe(false);
+  // the layer on: no mark is chosen; the body selected: only the body
+  layers.set("mass", true);
+  const body = shownOf(session.scene, layers, {}, [BODY]);
+  expect(body.chosen(BODY)).toBe(true);
+  expect(body.chosen("rudder_mass_port")).toBe(false);
+  expect(shownOf(session.scene, layers).chosen(BODY)).toBe(false);
+  // a shaft of the MiniPOC
+  const minipoc = minipocScene().scene;
+  const shaft = shownOf(minipoc, new Layers(), {}, ["shaft_stbd"]);
+  expect(shaft.chosen("prop_stbd")).toBe(true);
+  expect(shaft.chosen("prop_port")).toBe(false);
+  expect(shaft.chosen("shaft_stbd")).toBe(false); // a shaft has no mark
 });

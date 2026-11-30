@@ -28,6 +28,11 @@ const NO_COLOUR = "#bbbbbb";
 /** The opacity of a faint loft: when the selection has no loft (a mass, a radar, a propeller,
  *  a shaft, or the group Mass), the lofts are faint so that the marks read (page redesign 8). */
 export const FAINT_OPACITY = 0.25;
+/** The share of its ink that the outline of a station of a faint loft keeps (the rest is
+ *  white, in the linear space of the colours: 0.7 gives a mid grey): the craft can still be
+ *  recognised, and the dark lines do not take the eye from the marks. The line stays opaque:
+ *  only its colour changes. */
+export const FAINT_OUTLINE = 0.7;
 
 /** The depth bias of the lattice (a polygon offset of its line quads; WebGL2 gives it to
  *  `gl.polygonOffset`, WebGPU to the depth bias of the pipeline): the lattice is drawn nearer

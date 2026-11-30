@@ -1650,7 +1650,7 @@ pixi run -e studio hs studio vessels/minipoc/minipoc.yaml
 pixi run -e studio test-studio   # the tests of the server
 pixi run -e studio test-page     # the unit tests of the page
 pixi run -e studio e2e-page      # build the page, then its tests in the Chrome of the machine
-pixi run -e studio pictures-page --url URL --fault-url URL --out FOLDER   # the standard pictures
+pixi run -e studio pictures-page --url URL --fault-url URL --mass-url URL --out FOLDER   # the standard pictures
 ```
 
 Section 14 of `docs/write-a-craft.md` tells what the page shows and how to use it.

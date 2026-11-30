@@ -131,11 +131,57 @@ export function metresText(value: number | null | undefined): string {
   return fixed(value, 4);
 }
 
-/** A term of an inertia in kg m2: 4 significant digits, with no unit (the label gives it);
- *  `–` for no number. */
-export function inertiaText(value: number | null | undefined): string {
+/** The decimals that give `value` four significant digits: none for 1000 or more. */
+function decimalsOf(value: number): number {
+  if (value === 0) return 0;
+  return Math.max(0, 3 - Math.floor(Math.log10(Math.abs(value))));
+}
+
+/** The scale of an inertia for the format of its terms: its largest term without its sign
+ *  (0 when no term is finite); null with no inertia. It is not a number of the mass: no
+ *  label shows it. */
+export function inertiaScale(
+  inertia: Matrix3 | null | undefined,
+): number | null {
+  if (inertia === null || inertia === undefined) return null;
+  return Math.max(
+    0,
+    ...inertia.flat().map((v) => (Number.isFinite(v) ? Math.abs(v) : 0)),
+  );
+}
+
+/** A term of an inertia in kg m2, with no unit (the label gives it): 4 significant digits in
+ *  plain digits, never with an exponent. `scale`: the largest term of the matrix
+ *  (`inertiaScale`); a term has at most two decimals more than the scale has with its 4
+ *  digits, so a term that is zero within the precision of the matrix (the noise of a sum, such
+ *  as 1e-17) shows as `0`. `–` for no number. */
+export function inertiaText(
+  value: number | null | undefined,
+  scale: number | null | undefined,
+): string {
   if (value === null || value === undefined || !Number.isFinite(value))
     return NO_NUMBER;
-  const text = value.toPrecision(4);
-  return /^-0\.?0*$/.test(text) ? text.slice(1) : text;
+  if (scale === null || scale === undefined || !Number.isFinite(scale))
+    return NO_NUMBER;
+  const rounded = Number(value.toPrecision(4));
+  const digits = Math.min(decimalsOf(rounded), decimalsOf(scale) + 2, 100);
+  // toFixed gives an exponent from 1e21
+  const text =
+    Math.abs(rounded) >= 1e21
+      ? BigInt(rounded).toString()
+      : rounded.toFixed(digits);
+  return /^-?0\.?0*$/.test(text) ? "0" : text;
+}
+
+/** The name of a row of the ledger for a screen reader: the item, then each number with its
+ *  label (the heads of the columns are not read with a row). */
+export function rowName(row: LedgerRow): string {
+  const mass =
+    row.mass_kg === null ? "no mass" : `mass ${massText(row.mass_kg)}`;
+  const place =
+    row.at_m === null
+      ? "no place"
+      : `place ${["x", "y", "z"].map((axis, k) => `${axis} ${metresText(row.at_m![k])}`).join(", ")} m`;
+  const frame = row.frame === null ? "no frame" : `frame ${row.frame}`;
+  return `${row.label}: ${mass}, ${place}, ${frame}`;
 }

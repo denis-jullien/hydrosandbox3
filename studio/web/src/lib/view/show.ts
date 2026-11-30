@@ -13,8 +13,10 @@
 // radar or a propeller shows when the layer `mass` is on, when its thing is selected, when a
 // selected shaft drives the propeller, and, for the marks of the mass, when the group Mass is
 // selected. When the selection is the group Mass, or holds only things with no loft (a point
-// mass, the body, a radar, a propeller, a shaft), the lofts are faint (FAINT_OPACITY of
-// parts.ts) so that the marks read.
+// mass, the body, a radar, a propeller, a shaft), the lofts and the outlines of their stations
+// are faint (FAINT_OPACITY and FAINT_OUTLINE of parts.ts) so that the marks read. A mark is
+// chosen (it has the look of the selection, mass_marks.ts) when its thing is selected or a
+// selected shaft drives it. The group Mass and the layer choose no mark.
 //
 // The selection (sets.ts, `marked`): the main mark of a marked part is its outline
 // (outline.ts). The other parts are also drawn a little darker, only when a part is marked (a
@@ -28,7 +30,7 @@ import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { CraftView } from "./craft.ts";
 import { itemsOf, marksOf, type MassMarks } from "./mass_marks.ts";
 import type { SceneMarks } from "./marks.ts";
-import { FAINT_OPACITY } from "./parts.ts";
+import { FAINT_OPACITY, FAINT_OUTLINE } from "./parts.ts";
 import type { Shown } from "./pick.ts";
 import { GHOST_OPACITY } from "./references.ts";
 import { drivenPropellers, isolation, marked } from "./sets.ts";
@@ -46,6 +48,7 @@ export const LATTICE_INK = 0.45;
  *  colour of a part. */
 export const SELECTED_REFERENCE = "#1c58c7";
 const SELECTED_OPACITY = 0.55;
+const WHITE = new Color("#ffffff");
 
 /** What the layers show: `Shown` (the pick reads it), and the lattice, the section outlines
  *  and the hinge lines of a part. `faint`: the lofts are faint. */
@@ -54,6 +57,8 @@ export type ShownLayers = Shown & {
   lattice(part: string): boolean;
   outlines(part: string): boolean;
   hinges(part: string): boolean;
+  /** True when the mark of the thing `key` has the look of the selection. */
+  chosen(key: string): boolean;
   faint: boolean;
 };
 
@@ -110,6 +115,7 @@ export function shownOf(
         parts.has(key) ||
         driven.has(key) ||
         (shows.mass === true && marks.get(key) === "mass")),
+    chosen: (key) => marks.has(key) && (parts.has(key) || driven.has(key)),
     faint:
       shows.mass === true || (selected.length > 0 && selected.every(noLoft)),
   };
@@ -131,12 +137,13 @@ export function outlinedOf(
   );
 }
 
-/** Set the visible flags, the colours and the faint lofts of the drawn objects by `shownOf`.
+/** Set the visible flags, the colours, the faint lofts and the chosen marks of the drawn
+ *  objects by `shownOf`.
  *  True when something changed (the page then draws one frame). */
 export function applyShown(
   view: Pick<CraftView, "parts" | "references">,
   marks: SceneMarks,
-  mass: Pick<MassMarks, "objects">,
+  mass: Pick<MassMarks, "objects" | "choose">,
   scene: SceneMessage | null,
   layers: Layers,
   selected: readonly string[],
@@ -185,8 +192,20 @@ export function applyShown(
       material.needsUpdate = true;
       changed = true;
     }
+    // the outlines of a faint loft are faint too: a lighter ink
+    const stations = objects.outlines.material;
+    const dark: Color = (stations.userData.ink ??= stations.color.clone());
+    const line = dark.clone();
+    if (shown.faint) line.lerp(WHITE, 1 - FAINT_OUTLINE);
+    if (!stations.color.equals(line)) {
+      stations.color.copy(line);
+      changed = true;
+    }
   }
-  for (const [key, group] of mass.objects) set(group, shown.mass(key));
+  for (const [key, group] of mass.objects) {
+    set(group, shown.mass(key));
+    if (mass.choose(key, shown.chosen(key))) changed = true;
+  }
   for (const [name, lines] of marks.hinges) set(lines, shown.hinges(name));
   for (const [name, group] of marks.frames) {
     const on = only === null || only.frames.has(name);

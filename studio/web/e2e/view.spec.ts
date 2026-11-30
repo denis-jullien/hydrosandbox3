@@ -336,6 +336,94 @@ test("a click on the row of a point mass shows its ball with the layer off; Mass
   expect(await marksOf(page)).toEqual(["rudder_mass_port"]);
 });
 
+type Box = { x: number; y: number; width: number; height: number };
+/** The rectangles of the cards and of the bars of the page that have a size. */
+const coveredOf = (page: Page): Promise<Box[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("[data-card], [data-covers]")]
+      .map((element) => element.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0)
+      .map((r) => ({ x: r.left, y: r.top, width: r.width, height: r.height })),
+  );
+const overlap = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
+
+test("the total mass is a label beside the disc of the total; at 1280 x 800 it lies on no card, also when the disc is at the edge of the window; a selected point mass has its mass beside its ball", async ({
+  page,
+}) => {
+  expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
+  const scene = await openedMass(page);
+  const total = page.locator(`[data-mark-label="${BODY}"]`);
+  await expect(total).toHaveCount(0); // the layer is off and nothing is selected
+  await massTree(page)
+    .getByRole("treeitem", { name: "Mass", exact: true })
+    .click();
+  const before = await framesOf(page);
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  await settles(page, before);
+  await expect(total).toBeVisible();
+  await expect(total).toHaveText("71.100 kg"); // the number of the message
+  const centre = () =>
+    page.evaluate(
+      (p) => (window as any).__studio.toScreen(p),
+      scene.mass.total.cg_m,
+    );
+  // right of the disc (10 px, its casing 1.5 px, a gap of 6 px), at its height
+  let disc = await centre();
+  let box = (await total.boundingBox())!;
+  expect(Math.abs(box.x - (disc.x + 17.5))).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.y + box.height / 2 - disc.y)).toBeLessThanOrEqual(1);
+  for (const card of await coveredOf(page))
+    expect(overlap(box, card), JSON.stringify(card)).toBe(false);
+  // the label does not take the pointer: a click on it goes to the view
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    ),
+  ).toBe("CANVAS");
+  // the disc near the right edge of the window: no room at its right, the label goes left
+  const frames = await framesOf(page);
+  await page.evaluate(() =>
+    (window as any).__studio.fitIn({ x: 1190, y: 200, w: 80, h: 300 }),
+  );
+  await settles(page, frames);
+  disc = await centre();
+  expect(disc.x).toBeGreaterThan(1200);
+  await expect
+    .poll(async () => (await total.boundingBox())!.x)
+    .toBeLessThan(disc.x - 17);
+  box = (await total.boundingBox())!;
+  expect(Math.abs(box.x + box.width - (disc.x - 17.5))).toBeLessThanOrEqual(1);
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  for (const card of await coveredOf(page))
+    expect(overlap(box, card), JSON.stringify(card)).toBe(false);
+  // a selected point mass: its mass beside its ball; the total does not show
+  await massTree(page)
+    .getByRole("treeitem", { name: /^rudder_mass_port/ })
+    .click();
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  const own = page.locator('[data-mark-label="rudder_mass_port"]');
+  await expect(own).toBeVisible();
+  await expect(own).toHaveText("0.400 kg");
+  await expect(total).toHaveCount(0);
+  box = (await own.boundingBox())!;
+  for (const card of await coveredOf(page))
+    expect(overlap(box, card), JSON.stringify(card)).toBe(false);
+  // nothing selected: no label
+  await page.keyboard.press("Escape");
+  const free = await page.evaluate(() => (window as any).__studio.free);
+  await page.mouse.click(free.x + free.w - 30, free.y + free.h - 30);
+  await expect(page.locator("[data-mark-label]")).toHaveCount(0);
+});
+
 /** Points of the ring of gyration `k` of the total, in body axes: `count` points on a circle
  *  of the radius of gyration about its axis through the total centre of gravity. */
 function ringPointsOf(scene: SceneMessage, k: number, count: number) {

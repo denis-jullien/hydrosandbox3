@@ -6,12 +6,13 @@
 // that is drawn, again for each new part or reference, until the person moves the camera or the
 // session is settled with its parts complete. Each fit uses the free area of the window that
 // the page gives. `pick` gives the nearest shown thing at a place of the window (pick.ts).
+// `labels` gives the numbers beside the mass marks and their places (mass_labels.ts).
 import { Box3, Vector3 } from "three/webgpu";
 import type { Session } from "#lib/link/session.svelte.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { Removed } from "#lib/state/pointed.svelte.ts";
 import { AxesMarker } from "./axes.ts";
-import { boxOfThings, shownBox } from "./boxes.ts";
+import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
 import {
   fit,
   metresPerPixel,
@@ -20,6 +21,7 @@ import {
   withCamera,
   type PresetName,
   type Rect,
+  type Vec3,
   type ViewState,
 } from "./camera.ts";
 import { Controls } from "./controls.ts";
@@ -32,7 +34,9 @@ import {
   settled,
   type FirstViewEvent,
 } from "./first_view.ts";
+import { RING_SIGNS } from "./gyration.ts";
 import { SceneMarks } from "./marks.ts";
+import { labelTexts, type MarkLabel } from "./mass_labels.ts";
 import { craftSize, MassMarks } from "./mass_marks.ts";
 import { SelectionOutline } from "./outline.ts";
 import { nearest, type Hit, type PickMode } from "./pick.ts";
@@ -63,7 +67,18 @@ export class Drawing {
       cssValue("--frame-colour"),
       cssValue("--hinge-colour"),
     );
-    this.mass = new MassMarks(cssValue("--frame-colour"));
+    this.mass = new MassMarks({
+      mass: cssValue("--mass-colour"),
+      light: cssValue("--mass-light"),
+      pointMass: cssValue("--point-mass-colour"),
+      rings: [
+        cssValue(RING_SIGNS[0].token),
+        cssValue(RING_SIGNS[1].token),
+        cssValue(RING_SIGNS[2].token),
+      ],
+      device: cssValue("--device-colour"),
+      selection: cssValue("--selection-colour"),
+    });
     this.outline = new SelectionOutline(
       cssValue("--selection-colour"),
       cssValue("--selection-casing"),
@@ -77,8 +92,10 @@ export class Drawing {
     this.marker.update(stage.view);
     // the pivot marks have one size on the screen: scaled for the view of each frame
     stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
-    // the discs of the centre of gravity turn to the camera
+    // the discs of the centre of gravity turn to the camera; they and the pucks of the radars
+    // have one size on the screen
     stage.beforeDraw(() => this.mass.faceCamera(stage.camera));
+    stage.beforeDraw(() => this.mass.scaleToScreen(stage.view, stage.size));
     // the silhouettes of the selected parts are made for the view of each frame
     stage.beforeDraw(() => this.outline.update(stage.view));
     stage.watchView((view) => {
@@ -162,6 +179,35 @@ export class Drawing {
     });
   }
 
+  /** The numbers beside the mass marks that show now (mass_labels.ts, `labelTexts`), each with
+   *  the place of its mark in CSS pixels of the window and the room that the mark takes there.
+   *  A mark at or behind the camera plane has no label. */
+  labels(
+    session: Session,
+    layers: Layers,
+    selected: readonly string[],
+    shows: Shows = {},
+  ): MarkLabel[] {
+    const labels: MarkLabel[] = [];
+    if (!this.mass.anyShown) return labels; // the usual case: nothing more for a frame
+    const s = this.stage;
+    const shown = shownOf(session.scene, layers, shows, selected);
+    for (const [key, text] of labelTexts(session.scene, shown, selected)) {
+      const anchor = this.mass.anchorOf(key);
+      if (anchor === null) continue;
+      const { point, clear } = anchor;
+      const metres = metresPerPixel(
+        [point.x, point.y, point.z],
+        s.view,
+        s.size,
+      );
+      if (metres <= 0) continue;
+      const at = s.toScreen(s.root.worldToLocal(point.clone()));
+      labels.push({ key, text, ...at, clear: clear.m / metres + clear.px });
+    }
+    return labels;
+  }
+
   /** The place in CSS pixels of the window of the centre of the box of a shown part, or null
    *  when `thing` is not a drawn part with its loft shown. */
   screenOf(thing: string): { x: number; y: number } | null {
@@ -169,13 +215,9 @@ export class Drawing {
     if (part === undefined || !part.loft.visible) return null;
     const s = this.stage;
     s.scene.updateMatrixWorld();
-    const centre = boxOfThings(
-      [thing],
-      this.craft,
-      this.mass,
-      null,
-      s.root,
-    ).getCenter(new Vector3());
+    const centre = boxOfThings([thing], this.craft, null, s.root).getCenter(
+      new Vector3(),
+    );
     const rect = this.canvas.getBoundingClientRect();
     const at = project([centre.x, centre.y, centre.z], s.view, s.size);
     return { x: rect.left + at.x, y: rect.top + at.y };
@@ -195,30 +237,31 @@ export class Drawing {
     if (step.fit) this.fitAll(preset("three_quarter", this.stage.view));
   }
 
-  /** Show `box` (or all that is shown: boxes.ts) in `free`, seen as in `from`. */
+  /** Show `held` (a box and points in view axes; with none, all that is shown, the mass marks
+   *  too: boxes.ts) in `free`, seen as in `from`. */
   fitAll(
     from: ViewState = this.stage.view,
     free: Rect = this.free(),
-    box?: Box3,
+    held?: { box: Box3; points: Vec3[] },
   ): void {
     const s = this.stage;
     s.scene.updateMatrixWorld();
-    const shown = box ?? shownBox(this.craft); // view axes: the root is turned
-    s.setView(fit(shown, from, s.size, free));
+    const { box, points } = held ?? {
+      box: shownBox(this.craft), // view axes: the root is turned
+      points: shownPoints(this.mass),
+    };
+    s.setView(fit(box, from, s.size, free, points));
   }
 
   /** Fit to `things`: a part, a reference, the pivot of a frame, a mass mark, the discs of a
    *  shaft. Nothing else to fit: no move. */
   fitThings(things: readonly string[], session: Session): void {
     this.stage.scene.updateMatrixWorld();
-    const box = boxOfThings(
-      things,
-      this.craft,
-      this.mass,
-      session.scene,
-      this.stage.root,
-    );
-    if (!box.isEmpty()) this.fitAll(this.stage.view, this.free(), box);
+    const { scene } = session;
+    const box = boxOfThings(things, this.craft, scene, this.stage.root);
+    const points = pointsOfThings(things, this.mass, scene);
+    if (!box.isEmpty() || points.length > 0)
+      this.fitAll(this.stage.view, this.free(), { box, points });
   }
 
   /** A preset keeps the target; the target goes to the centre of the free area. */

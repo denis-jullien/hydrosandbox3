@@ -2,12 +2,13 @@
 // Chrome (channel "chrome") on the page of running studio servers. Each slice takes them and
 // shows them to Denis; the next slice is compared with them.
 //
-//   node studio/web/scripts/pictures.mjs --url <page url> --fault-url <page url> --out <folder>
-//        [--gl hardware|software]
+//   node studio/web/scripts/pictures.mjs --url <page url> --fault-url <page url>
+//        --mass-url <page url> --out <folder> [--gl hardware|software]
 //
 // `--url`: the page of a craft that builds (the MiniPOC). `--fault-url`: the page of a craft
-// with an error of the text (a copy of the MiniPOC with a wrong key). Give each url with
-// `?gl=webgl2` to draw with WebGL2. The pictures, at 1600 x 900 (the last at 1280 x 800):
+// with an error of the text (a copy of the MiniPOC with a wrong key). `--mass-url`: the page of
+// a craft with point masses and a radar (tests/craft/data/guide/cat_mass.yaml). Give each url
+// with `?gl=webgl2` to draw with WebGL2. The pictures, at 1600 x 900 (08 at 1280 x 800):
 //
 //   01-open.png       --url        the open craft, nothing selected
 //   02-part.png       --url        the part rudder_port selected from the tree
@@ -17,6 +18,10 @@
 //   06-text.png       --url        rudder_port selected and the text card open (F8)
 //   07-not-good.png   --fault-url  the open list of the state chip
 //   08-small.png      --url        1280 x 800: rudder_port selected and the text card open
+//   09-mass.png       --mass-url   the group Mass selected: the ledger and the mass marks
+//   10-point-mass.png --mass-url   the point mass rudder_mass_port selected
+//   11-propulsion.png --url        the layer "Mass and sensors" on and the propeller prop_port
+//                                  selected
 //
 // `--gl hardware` (the default) launches Chrome with the GPU flags and refuses the run when the
 // GL renderer is a software rasteriser (SwiftShader, llvmpipe, softpipe, a "Software"
@@ -35,6 +40,9 @@ const SMALL = { width: 1280, height: 800 };
 /** The part of the pictures of a part (MiniPOC) and the piece that holds it in the tree. */
 const PIECE = "aft";
 const PART = "rudder_port";
+/** The point mass of picture 10 (cat_mass) and the propeller of picture 11 (MiniPOC). */
+const POINT_MASS = "rudder_mass_port";
+const PROPELLER = "prop_port";
 
 /** The flags of Chrome for the GL of the GPU in a headless run. */
 const HARDWARE_FLAGS = [
@@ -47,12 +55,13 @@ const { values: args } = parseArgs({
   options: {
     url: { type: "string" },
     "fault-url": { type: "string" },
+    "mass-url": { type: "string" },
     out: { type: "string" },
     gl: { type: "string", default: "hardware" },
   },
 });
-if (!args.url || !args["fault-url"] || !args.out)
-  throw new Error("give --url, --fault-url and --out");
+if (!args.url || !args["fault-url"] || !args["mass-url"] || !args.out)
+  throw new Error("give --url, --fault-url, --mass-url and --out");
 if (args.gl !== "hardware" && args.gl !== "software")
   throw new Error(`gl must be hardware or software, not ${args.gl}`);
 const out = resolve(args.out);
@@ -106,6 +115,25 @@ try {
   await fit(small);
   await shot(small, "08-small");
   await small.close();
+
+  const mass = await opened(args["mass-url"], LARGE);
+  await row(mass, "Mass").click();
+  await fit(mass); // the craft and the marks that show, in the area that the panel leaves
+  await shot(mass, "09-mass");
+  await thing(mass, POINT_MASS).click();
+  await fit(mass);
+  await shot(mass, "10-point-mass");
+  await mass.close();
+
+  const propulsion = await opened(args.url, LARGE);
+  await propulsion.getByRole("button", { name: /^Layers/ }).click();
+  await propulsion.getByRole("switch", { name: "Mass and sensors" }).click();
+  await propulsion.keyboard.press("Escape"); // the layers card closes
+  await row(propulsion, "Propulsion").click();
+  await thing(propulsion, PROPELLER).click();
+  await fit(propulsion);
+  await shot(propulsion, "11-propulsion");
+  await propulsion.close();
 } finally {
   await browser.close();
 }
@@ -166,6 +194,12 @@ function row(page, name) {
   return tree(page).getByRole("treeitem", { name, exact: true });
 }
 
+/** The row of the thing `name` of the tree (the name of a thing row can end with the word of
+ *  its mark). */
+function thing(page, name) {
+  return tree(page).getByRole("treeitem", { name: new RegExp(`^${name}\\b`) });
+}
+
 /** Fit all of the craft in the free area (the button of the bar of the view). */
 function fit(page) {
   return page
@@ -176,10 +210,7 @@ function fit(page) {
 /** Select the part `PART` in the tree (its piece is closed at the open), then fit. */
 async function pickPart(page) {
   await row(page, PIECE).click();
-  // the name of a thing row ends with the word of its mark
-  await tree(page)
-    .getByRole("treeitem", { name: new RegExp(`^${PART}\\b`) })
-    .click();
+  await thing(page, PART).click();
   await fit(page);
 }
 

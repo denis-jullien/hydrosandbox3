@@ -21,7 +21,8 @@
   //   propeller   a hub and three blades with skew
   //   shaft       a shaft line with a coupling, and the disc of the propeller from the side
   //   radar       a sensor that looks down: its box and two wave fronts
-  //   body        a hull and above it the sign of a centre of gravity (a disc in quarters)
+  //   body        the sign of a centre of gravity: a disc in quarters, two of them full (the
+  //               mark of the total centre of gravity in the view)
   //   point_mass  a weight with its ring
   //   joint       a pivot with two arms and the arc of its angle
   //   frame       two axes from one origin

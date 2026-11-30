@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { RING_SIGNS } from "#lib/view/gyration.ts";
+import { MARK_COLOURS } from "#lib/view/mass_marks.ts";
 
 const FOLDER = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(FOLDER, "theme.css"), "utf-8");
@@ -57,6 +59,16 @@ const SIZES: Record<string, string> = {
   "--font-size": "13px",
   "--font-size-small": "13px",
 };
+/** The colours of the marks of the mass, of the radars and of the propellers (the light colour
+ *  of the quarters and of the casing is not a mark on the ground: it is not in this list). */
+const MASS_MARKS = [
+  "--mass-colour",
+  "--point-mass-colour",
+  "--gyration-1",
+  "--gyration-2",
+  "--gyration-3",
+  "--device-colour",
+];
 const TOKENS = [
   ...Object.keys(SIZES),
   "--card-radius",
@@ -76,6 +88,8 @@ const TOKENS = [
   "--hinge-colour",
   "--selection-colour",
   "--selection-casing",
+  ...MASS_MARKS,
+  "--mass-light",
 ];
 
 test("the contrast function gives the limits of WCAG 2", () => {
@@ -100,13 +114,42 @@ test.each(["--panel-text", "--panel-muted", "--accent", "--fault-text"])(
   },
 );
 
-test.each([...PARTS, "--frame-colour", "--hinge-colour", "--reference-colour"])(
-  "%s has 3:1 or more on the view ground",
-  (name) => {
-    const ratio = contrast(token(name), token("--view-background"));
-    expect(ratio).toBeGreaterThanOrEqual(3);
-  },
-);
+test.each([
+  ...PARTS,
+  "--frame-colour",
+  "--hinge-colour",
+  "--reference-colour",
+  "--selection-colour",
+  ...MASS_MARKS,
+])("%s has 3:1 or more on the view ground", (name) => {
+  const ratio = contrast(token(name), token("--view-background"));
+  expect(ratio).toBeGreaterThanOrEqual(3);
+});
+
+test("the colours of the mass marks with no page are the tokens; ring k has the token of its sign", () => {
+  expect(MARK_COLOURS).toEqual({
+    mass: token("--mass-colour"),
+    light: token("--mass-light"),
+    pointMass: token("--point-mass-colour"),
+    rings: RING_SIGNS.map((sign) => token(sign.token)),
+    device: token("--device-colour"),
+    selection: token("--selection-colour"),
+  });
+  expect(RING_SIGNS.map((sign) => sign.token)).toEqual([
+    "--gyration-1",
+    "--gyration-2",
+    "--gyration-3",
+  ]);
+});
+
+test("the signs of the three rings of gyration have 3:1 or more on the card, and the three colours differ", () => {
+  const rings = ["--gyration-1", "--gyration-2", "--gyration-3"].map(token);
+  for (const colour of rings)
+    expect(
+      contrast(colour, token("--panel-background")),
+    ).toBeGreaterThanOrEqual(3);
+  expect(new Set(rings).size).toBe(3);
+});
 
 test.each(MARKS)("%s has 3:1 or more on the card", (name) => {
   const ratio = contrast(token(name), token("--panel-background"));

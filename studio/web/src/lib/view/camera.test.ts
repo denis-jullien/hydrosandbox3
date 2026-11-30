@@ -55,6 +55,61 @@ describe("fit", () => {
     }
   });
 
+  test("a fit with more points holds the box and each point, with the centre of all of them at the centre of the free area; it is nearer than the fit of the box of all", () => {
+    // the lofts of the catamaran of the guide, and the three rings of 0.4 m about its centre
+    // of gravity (the origin), one about each axis: they go 0.35 m over the lofts
+    const box = new Box3(
+      new Vector3(-0.84, -0.53, -0.42),
+      new Vector3(0.02, 0.53, -0.05),
+    );
+    const ring: Vec3[] = [0, 1, 2].flatMap((axis) =>
+      Array.from({ length: 24 }, (_, k): Vec3 => {
+        const a = (2 * Math.PI * k) / 24;
+        const p: [number, number, number] = [0, 0, 0];
+        p[(axis + 1) % 3] = 0.4 * Math.cos(a);
+        p[(axis + 2) % 3] = 0.4 * Math.sin(a);
+        return p;
+      }),
+    );
+    const all = box.clone();
+    for (const p of ring) all.expandByPoint(new Vector3(...p));
+    const free = { x: 620, y: 150, w: 900, h: 700 };
+    for (const ortho of [false, true]) {
+      const view = fit(box, { ...start, ortho }, win, free, ring);
+      for (const point of [...corners(box), ...ring])
+        expect(inside(project(point, view, win), free)).toBe(true);
+      const c = project(center(all), view, win);
+      expect(c.x).toBeCloseTo(free.x + free.w / 2, 0);
+      expect(c.y).toBeCloseTo(free.y + free.h / 2, 0);
+      // the corners of the box of all are not held: the craft is larger on the screen
+      const loose = fit(all, { ...start, ortho }, win, free);
+      const span = (v: ViewState) => {
+        const a = project(corners(box)[0], v, win);
+        const b = project(corners(box)[7], v, win);
+        return Math.hypot(b.x - a.x, b.y - a.y);
+      };
+      expect(span(view)).toBeGreaterThan(1.1 * span(loose));
+      // no point: the same view as with no argument
+      expect(fit(box, { ...start, ortho }, win, free, [])).toEqual(
+        fit(box, { ...start, ortho }, win, free),
+      );
+    }
+    // only points (no part is shown): they are held, and one point counts as 0.1 m
+    const only = fit(new Box3(), start, win, free, ring);
+    for (const point of ring)
+      expect(inside(project(point, only, win), free)).toBe(true);
+    const one = fit(new Box3(), start, win, free, [[1, 2, 3]]);
+    expect(one).toEqual(
+      fit(
+        new Box3(new Vector3(1, 2, 3), new Vector3(1, 2, 3)),
+        start,
+        win,
+        free,
+      ),
+    );
+    expect(fit(new Box3(), start, win, free, [])).toBe(start);
+  });
+
   test("the margin is 5 % of the free area and the fit is tight", () => {
     for (const ortho of [false, true]) {
       for (const name of ["top", "side", "three_quarter"] as const) {

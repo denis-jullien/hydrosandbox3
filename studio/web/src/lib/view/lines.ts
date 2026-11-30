@@ -1,6 +1,6 @@
 // copied from fcs-webgui at commit 95c7625
 // (src/lib/vessel/vortexLines.ts; its styles made general: lattice, outline, axis, hinge,
-// selection, casing.)
+// selection, casing, mark, mark_casing.)
 //
 // Wide lines: the line primitive of WebGPU is 1 px wide, so a batch is a LineSegments2 of
 // three.js with a Line2NodeMaterial, instanced: one draw for each batch, whatever the number of
@@ -20,7 +20,14 @@ import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js"
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 
 export type LineStyleName =
-  "lattice" | "outline" | "axis" | "hinge" | "selection" | "casing";
+  | "lattice"
+  | "outline"
+  | "axis"
+  | "hinge"
+  | "selection"
+  | "casing"
+  | "mark"
+  | "mark_casing";
 
 /** The width (CSS pixels) and the opacity of each style of line. */
 export const LINE_STYLES: Record<
@@ -33,6 +40,8 @@ export const LINE_STYLES: Record<
   hinge: { width: 3, opacity: 1 },
   selection: { width: 3, opacity: 1 }, // the outline of a selected part
   casing: { width: 5, opacity: 1 }, // the white edge under the outline of a selected part
+  mark: { width: 1.5, opacity: 1 }, // a thin line of a mass mark (mass_marks.ts)
+  mark_casing: { width: 3, opacity: 1 }, // the light edge under a thin line of a mass mark
 };
 
 /** Line2NodeMaterial whose transparency is plain alpha blending: the transparent path of three.js
@@ -114,6 +123,18 @@ export class LineBatch {
     this.geometry.boundingBox = box;
     this.geometry.boundingSphere = box.getBoundingSphere(new Sphere());
     this.lines.visible = count > 0;
+  }
+
+  /** Give the lines the width of `style` and the colour `colour` (a mark that is selected:
+   *  mass_marks.ts). The two styles must have the same opacity. True when something changed. */
+  restyle(style: LineStyleName, colour: ColorRepresentation): boolean {
+    const width = LINE_STYLES[style].width;
+    const next = new Color(colour);
+    if (this.material.linewidth === width && this.material.color.equals(next))
+      return false;
+    this.material.linewidth = width;
+    this.material.color.copy(next);
+    return true;
   }
 
   dispose(): void {

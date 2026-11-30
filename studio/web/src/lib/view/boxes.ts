@@ -1,10 +1,13 @@
-// The boxes for `fit`, in view axes (the world of the stage). `Box3.setFromObject` of three.js
-// does not look at `visible`, and the group meshes of a reference share one geometry (each has
-// the box of the whole file), so the boxes are made here:
+// What `fit` must hold, in view axes (the world of the stage): a box, and the points of the
+// mass marks. `Box3.setFromObject` of three.js does not look at `visible`, and the group meshes
+// of a reference share one geometry (each has the box of the whole file), so the boxes are
+// made here:
 //   - a part counts when one of its objects is shown (loft, lattice or outlines), with the box
 //     of its loft (the lattice and the outlines are inside it);
 //   - a reference group counts when its mesh is shown, with the box of its own triangles;
-//   - the marks (frames, hinges, the mass marks) never count.
+//   - a mass mark counts when it is shown, by its points (mass_marks.ts, `pointsOf`: a ring by
+//     the points of its line, so the fit is not as loose as with the corners of its box);
+//   - the marks of the frames and the hinge lines never count.
 // The world matrices must be current (`scene.updateMatrixWorld()`).
 import {
   Box3,
@@ -14,6 +17,7 @@ import {
   type Mesh,
 } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
+import type { Vec3 } from "./camera.ts";
 import type { CraftView } from "./craft.ts";
 import type { MassMarks } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
@@ -50,7 +54,7 @@ function groupBox(mesh: Mesh<BufferGeometry, Material[]>): Box3 {
 }
 
 /** The box of what the view shows: the lofts of the shown parts and the shown groups of the
- *  shown references. */
+ *  shown references. The mass marks that are shown: `shownPoints`. */
 export function shownBox(view: View): Box3 {
   const box = new Box3();
   for (const objects of view.parts.values()) {
@@ -65,14 +69,36 @@ export function shownBox(view: View): Box3 {
   return box;
 }
 
+/** The points of each mass mark that is shown: with `shownBox`, all that the view shows. */
+export function shownPoints(
+  marks: Pick<MassMarks, "objects" | "pointsOf">,
+): Vec3[] {
+  return [...marks.objects].flatMap(([key, group]) =>
+    group.visible ? (marks.pointsOf(key) ?? []) : [],
+  );
+}
+
+/** The points of the mass marks of `things`: of a thing with a mark, and of each propeller
+ *  that a shaft drives. With `boxOfThings`, all of `things`. */
+export function pointsOfThings(
+  things: readonly string[],
+  marks: Pick<MassMarks, "pointsOf">,
+  scene: SceneMessage | null,
+): Vec3[] {
+  return things.flatMap(
+    (thing) =>
+      marks.pointsOf(thing) ??
+      drivenPropellers(scene, thing).flatMap((p) => marks.pointsOf(p) ?? []),
+  );
+}
+
 /** The box of `things`: a part is the box of its loft, a reference the box of its shown
- *  groups, a frame its pivot (a point: `fit` gives each side its least extent), a thing with a
- *  mass mark the box of its mark, a shaft the boxes of the discs of its propellers. A servo
- *  has nothing drawn: it adds nothing. `root`: the turned root of the stage. */
+ *  groups, a frame its pivot (a point: `fit` gives each side its least extent). A thing with
+ *  a mass mark and a shaft add nothing here (`pointsOfThings`). A servo has nothing drawn: it
+ *  adds nothing. `root`: the turned root of the stage. */
 export function boxOfThings(
   things: readonly string[],
   view: View,
-  marks: Pick<MassMarks, "boxOf">,
   scene: SceneMessage | null,
   root: { localToWorld(v: Vector3): Vector3 },
 ): Box3 {
@@ -81,11 +107,6 @@ export function boxOfThings(
     const part = view.parts.get(thing);
     if (part) {
       box.union(loftBox(part));
-      continue;
-    }
-    const mark = marks.boxOf(thing);
-    if (mark) {
-      box.union(mark);
       continue;
     }
     if (thing.startsWith("references.")) {
@@ -97,11 +118,6 @@ export function boxOfThings(
       const frame = scene?.frames.find((f) => f.name === thing.slice(7));
       if (frame)
         box.expandByPoint(root.localToWorld(new Vector3(...frame.pivot)));
-      continue;
-    }
-    for (const propeller of drivenPropellers(scene, thing)) {
-      const disc = marks.boxOf(propeller);
-      if (disc) box.union(disc);
     }
   }
   return box;

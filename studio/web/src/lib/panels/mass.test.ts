@@ -7,12 +7,15 @@ import {
 import { minipocScene, recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
 import {
+  inertiaScale,
   inertiaText,
   ledgerOf,
   massOn,
   massRows,
   massText,
   metresText,
+  NO_NUMBER,
+  rowName,
 } from "./mass.ts";
 
 const record = recorded("cat_mass");
@@ -114,7 +117,7 @@ test("the mass on the frame of a rudder is its rudder mass; on the body of cat_m
   expect(massOn(null, "rake_port")).toEqual([]);
 });
 
-test("the numbers of the ledger: a mass with 3 decimals and kg, a length with 4 decimals, an inertia with 4 significant digits; no number is a dash", () => {
+test("the numbers of the ledger: a mass with 3 decimals and kg, a length with 4 decimals, an inertia with 4 significant digits; no number is a dash with no unit", () => {
   expect(massText(71.10000000000001)).toBe("71.100 kg");
   expect(massText(0.4)).toBe("0.400 kg");
   expect(metresText(-0.8347803553619317)).toBe("-0.8348");
@@ -122,12 +125,75 @@ test("the numbers of the ledger: a mass with 3 decimals and kg, a length with 4 
   // a zero with a sign, or a number that rounds to zero, has no sign
   expect(metresText(-0)).toBe("0.0000");
   expect(metresText(-0.00001)).toBe("0.0000");
-  expect(inertiaText(9.528269163717862)).toBe("9.528");
-  expect(inertiaText(11.28993672504629)).toBe("11.29");
-  expect(inertiaText(0.15939576962744775)).toBe("0.1594");
-  expect(inertiaText(0)).toBe("0.000");
-  for (const format of [massText, metresText, inertiaText]) {
-    expect(format(null)).toBe("–");
-    expect(format(Number.NaN)).toBe("–");
+  const scale = 11.28993672504629; // the largest term of the inertia of cat_mass
+  expect(inertiaText(9.528269163717862, scale)).toBe("9.528");
+  expect(inertiaText(11.28993672504629, scale)).toBe("11.29");
+  expect(inertiaText(0.15939576962744775, scale)).toBe("0.1594");
+  expect(inertiaText(-0.15939576962744775, scale)).toBe("-0.1594");
+  for (const format of [massText, metresText]) {
+    expect(format(null)).toBe(NO_NUMBER);
+    expect(format(Number.NaN)).toBe(NO_NUMBER);
   }
+  expect(inertiaText(null, scale)).toBe(NO_NUMBER);
+  expect(inertiaText(Number.NaN, scale)).toBe(NO_NUMBER);
+  expect(inertiaText(1, null)).toBe(NO_NUMBER); // no scale: the matrix has no number
+  expect(NO_NUMBER).toBe("–");
+});
+
+test("a term of an inertia shows in plain digits, never with an exponent; a term that is zero within the precision of the matrix shows as 0", () => {
+  // a matrix with terms of about 10: two more decimals than its largest term has
+  const scale = 11.29;
+  expect(inertiaText(0, scale)).toBe("0");
+  expect(inertiaText(-0, scale)).toBe("0");
+  expect(inertiaText(1e-17, scale)).toBe("0"); // noise of the sum
+  expect(inertiaText(-3e-9, scale)).toBe("0");
+  expect(inertiaText(0.00004, scale)).toBe("0"); // under half a unit of the last decimal
+  expect(inertiaText(0.00123456, scale)).toBe("0.0012"); // 4 decimals at most here
+  expect(inertiaText(-0.00123456, scale)).toBe("-0.0012");
+  // large terms: whole numbers, 4 significant digits, no exponent
+  expect(inertiaText(12345.678, 12345.678)).toBe("12350");
+  expect(inertiaText(123456789, 123456789)).toBe("123500000");
+  expect(inertiaText(0.4, 12345.678)).toBe("0.40"); // two more decimals than 12350 has
+  expect(inertiaText(0.004, 12345.678)).toBe("0");
+  // a small craft: the scale is small, the terms keep their digits
+  expect(inertiaText(0.000123456, 0.000123456)).toBe("0.0001235");
+  expect(inertiaText(1e-17, 0.000123456)).toBe("0");
+  for (const text of [
+    inertiaText(1e21, 1e21),
+    inertiaText(1e-9, 1e-9),
+    inertiaText(5e-7, 2e-6),
+  ])
+    expect(text).toMatch(/^-?\d+(\.\d+)?$/);
+});
+
+test("the scale of an inertia is its largest term without its sign; null with no finite term", () => {
+  expect(
+    inertiaScale([
+      [9.528, 1e-17, 0.1594],
+      [1e-17, -11.29, 0],
+      [0.1594, 0, 10.93],
+    ]),
+  ).toBe(11.29);
+  expect(inertiaScale(scene.mass.total.inertia_cg_kgm2)).toBeCloseTo(11.29, 2);
+  expect(inertiaScale(null)).toBe(null);
+  expect(
+    inertiaScale([
+      [Number.NaN, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ]),
+  ).toBe(0);
+});
+
+test("the name of a row of the ledger for a screen reader says each number with its label", () => {
+  const ledger = ledgerOf(scene, massRows(craft.tree));
+  expect(rowName(ledger.items[0])).toBe(
+    "body: mass 70.300 kg, place x 0.0000, y 0.0000, z 0.0000 m, frame body",
+  );
+  expect(rowName(ledger.items[2])).toBe(
+    "rudder_mass_port: mass 0.400 kg, place x -0.8348, y -0.3815, z 0.2414 m, frame rake_port",
+  );
+  // with no scene the row has no number: the name says so
+  const empty = ledgerOf(null, massRows(craft.tree));
+  expect(rowName(empty.items[0])).toBe("body: no mass, no place, no frame");
 });

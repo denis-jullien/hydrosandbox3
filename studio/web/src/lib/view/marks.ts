@@ -15,7 +15,7 @@ import type {
   ScenePart,
 } from "#lib/link/protocol.ts";
 import { metresPerPixel, type Size, type ViewState } from "./camera.ts";
-import { LineBatch } from "./lines.ts";
+import { LineBatch, type LineStyleName } from "./lines.ts";
 
 /** The length of the line of a joint axis, metres. */
 export const AXIS_LENGTH_M = 0.1;
@@ -43,17 +43,19 @@ export function hingeSegments(part: ScenePart): Float32Array {
   );
 }
 
-/** A batch of lines of a mark: drawn over the lofts and the ghost (no depth test, drawn last). */
+/** A batch of lines of a mark: drawn over the lofts and the ghost (no depth test, drawn last,
+ *  at the draw order `order`). */
 export function markLines(
-  style: "axis" | "hinge",
+  style: LineStyleName,
   colour: ColorRepresentation,
+  order = MARK_ORDER,
 ): LineBatch {
   const batch = new LineBatch(style, colour);
   batch.material.depthTest = false;
   // in the transparent list (opacity stays 1): three.js draws the opaque list first, and the
   // render order sorts only inside a list; so the marks come after the ghost, not under it
   batch.material.transparent = true;
-  batch.lines.renderOrder = MARK_ORDER;
+  batch.lines.renderOrder = order;
   return batch;
 }
 
