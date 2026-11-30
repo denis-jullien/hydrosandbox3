@@ -62,6 +62,12 @@ def piece_id(use: str, id: str) -> str:
     return f"piece.{use}.{id}"
 
 
+def piece_prefix(use: str) -> str:
+    """The prefix of each node id of the tree of the piece `use`: `piece/aft/` (the node ids of
+    the tree of the craft come after it: `piece/aft/parts/rudder`)."""
+    return f"piece/{use}/"
+
+
 def names_of(craft: hs.craft.Craft | None) -> Names | None:
     """The final names of a built craft; None for no craft."""
     return None if craft is None else Names(craft.names, craft.frame_names)

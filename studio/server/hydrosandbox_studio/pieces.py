@@ -37,6 +37,7 @@ from hydrosandbox_studio.craft import (
     default_text,
     frame_id,
     piece_id,
+    piece_prefix,
     thing_id,
     thing_of,
     top_id,
@@ -79,7 +80,7 @@ def with_checks(found: Sequence[dict[str, Any]],
     first). `worse` is the worst mark of the other copies, when it is worse (`tree.worst`)."""
     out = []
     for piece in found:
-        prefix = f"piece/{piece['use']}/"
+        prefix = piece_prefix(piece["use"])
         copies = piece["placement"]["copies"] or []
         on: list[dict[str, str]] = []
         for id, thing in piece["things"].items():
@@ -148,7 +149,7 @@ def _piece(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.HsErro
             "files": [relative(path, folder) for path in piece_files(text, use)
                       if path.suffix.lower() in KINDS],
             "placement": _placement(text, use, placement),
-            "tree": prefixed(nodes, f"piece/{use}/"), "things": found, "marks": {}}
+            "tree": prefixed(nodes, piece_prefix(use)), "things": found, "marks": {}}
 
 
 def _finals(made_names: Mapping[str, hs.craft.Made], use: str,

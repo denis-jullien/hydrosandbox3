@@ -273,17 +273,30 @@ def test_a_craft_with_no_piece_has_no_piece(tmp_path):
     assert smallest.scene_message()["pieces"] == {}
 
 
-def test_a_piece_with_only_values_and_no_mirror_is_a_piece_with_its_placement(tmp_path):
-    # the `+` of the tab strip lists each piece: a piece with no part and no frame is a piece
+def test_a_piece_with_no_part_and_no_frame_is_a_piece_with_its_placement(tmp_path):
+    # ruling P11: the `+` of the tab strip lists each piece of `craft.pieces`, also a piece
+    # with no thing in any tree (`empty`) and a piece with only values (`trim`)
     folder = tmp_path / "craft"
     folder.mkdir()
     (folder / "wing.stations.csv").write_text((GUIDE / "wing.stations.csv").read_text())
     (folder / "trim.yaml").write_text("header:\n  format: 1\n\nvalues:\n  trim_m: 0.1\n")
+    (folder / "empty.yaml").write_text("header:\n  format: 1\n")
     top = folder / "top.yaml"
     top.write_text(SMALLEST.read_text()
-                   + "\nuse:\n  trim:\n    file: trim.yaml\n    at_m: [0.0, 0.0, 0.0]\n")
+                   + "\nuse:\n  trim:\n    file: trim.yaml\n    at_m: [0.0, 0.0, 0.0]\n"
+                   + "  empty:\n    file: empty.yaml\n    at_m: [0.1, 0.0, 0.0]\n")
     loaded = Loaded(top, tmp_path / "kept")
-    trim = piece(loaded.message(), "trim")
+    message = loaded.message()
+    assert [each["use"] for each in message["pieces"]] == ["trim", "empty"]
+    empty = piece(message, "empty")
+    assert groups(empty["tree"]) == {"piece/empty/s/sources": [],
+                                     "piece/empty/s/piece": ["piece/empty/placement"]}
+    assert (empty["things"], empty["files"], empty["marks"]) == ({}, ["empty.yaml"], {})
+    assert empty["placement"]["offset_m"] == [0.1, 0.0, 0.0]
+    scene = loaded.scene_message()["pieces"]["empty"]
+    assert (scene["parts"], [frame["name"] for frame in scene["frames"]]) == ({}, ["body"])
+    # a piece with only values: its Values group lists the values that it writes
+    trim = piece(message, "trim")
     assert groups(trim["tree"]) == {"piece/trim/s/sources": [],
                                     "piece/trim/s/piece": ["piece/trim/placement",
                                                            "piece/trim/values"]}
