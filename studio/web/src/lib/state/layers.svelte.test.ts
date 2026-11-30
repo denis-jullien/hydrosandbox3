@@ -26,10 +26,7 @@ test("the layer of a part wins over the layer of all", () => {
   layers.set("loft", true, "rudder_port");
   expect(layers.visibleOf("loft", "rudder_port")).toBe(true);
   expect(layers.visibleOf("loft", "front_foil")).toBe(false);
-  expect(layers.ofPart("rudder_port")).toEqual({ loft: true, lattice: true });
-  layers.clearPart("rudder_port"); // the part follows all again
-  expect(layers.visibleOf("lattice", "rudder_port")).toBe(false);
-  expect(layers.visibleOf("loft", "rudder_port")).toBe(false);
+  expect(layers.parts.rudder_port).toEqual({ loft: true, lattice: true });
 });
 
 test("the layer points stays off in this plan: no point is drawn", () => {

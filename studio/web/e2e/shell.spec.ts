@@ -363,7 +363,8 @@ test("a click on a gate row, a flap row and a value row selects through the key 
   const title = panel(page).locator("[data-card-title]");
   const row = (name: string) =>
     tree(page).getByRole("treeitem", { name, exact: true });
-  // a gate below Mesh: the panel card has its name alone; the ribbon has no tool for it
+  // a gate below Mesh: the panel card has its name alone; the ribbon has Fit (the parts that
+  // the gate checks) and the word GATE
   await row("Mesh").click();
   await expect(steps).toHaveText(["Craft", "Mesh"]);
   await row("ring_aspect").click();
@@ -371,7 +372,8 @@ test("a click on a gate row, a flap row and a value row selects through the key 
   await expect(row("ring_aspect")).toHaveAttribute("aria-selected", "true");
   await expect(title).toHaveText("ring_aspect");
   await expect(foot(page)).toContainText("ring_aspect");
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Text"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Text"]);
+  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("GATE");
   expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
   // a flap below its foil: the foil is selected, the crumb ends with the flap, the panel
   // card is the card of the foil

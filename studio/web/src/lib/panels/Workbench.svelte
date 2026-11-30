@@ -8,14 +8,12 @@
   // while it is open. Between them is the view. Each area is a file of its own. This file
   // holds the one tree of the page (its open rows, the row of the selection, the crumb) and
   // the widths of the cards. The words of the selection, of the header and of the link are
-  // rules of shell.ts. One part of an area is still here: the three tools of the ribbon for a
-  // selected thing, with their rules (a later task moves them to a file of their own).
+  // rules of shell.ts; which tools the ribbon has is a rule of ribbon.ts. This file gives each
+  // tool its action.
   import { untrack } from "svelte";
-  import Tool from "#lib/blocks/Tool.svelte";
-  import { keyOf } from "#lib/keys.ts";
   import type { TreeNode } from "#lib/link/protocol.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
-  import type { Layers } from "#lib/state/layers.svelte.ts";
+  import type { LayerName, Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
@@ -26,10 +24,11 @@
   import JobCard from "./JobCard.svelte";
   import PanelCard from "./PanelCard.svelte";
   import { PanelState } from "./panel_state.svelte.ts";
+  import QuickFind from "./QuickFind.svelte";
   import Ribbon from "./Ribbon.svelte";
+  import { fitTargets, kindWord, toolsOf, type ToolSpec } from "./ribbon.ts";
   import { headerLines, linkWords, placeWords, subjectOf } from "./shell.ts";
   import TextCard from "./TextCard.svelte";
-  import { displayName } from "./thing.ts";
   import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
   import {
@@ -54,10 +53,12 @@
     onfit: () => void;
     onpreset: (name: PresetName) => void;
     oncamera: (ortho: boolean) => void;
-    /** Fit the view to the selected things. */
-    onfitthings: () => void;
+    /** Fit the view to the things `things`. */
+    onfitthings: (things: readonly string[]) => void;
     /** Open the text card at the line of the selected thing, or close it. */
     ontext: () => void;
+    /** True while the list of Quick find is open (the page owns it: its key opens it). */
+    findOpen?: boolean;
   };
   let {
     session,
@@ -71,6 +72,7 @@
     oncamera,
     onfitthings,
     ontext,
+    findOpen = $bindable(false),
   }: Props = $props();
 
   const GAP = 8;
@@ -108,13 +110,6 @@
     const id = nodeOfSelection(tree, selection, clicked);
     return id === null ? null : findNode(tree, id);
   });
-  /** The one selected part with a loft, or null. */
-  const part = $derived(
-    selection.things.length === 1 &&
-      session.scene?.parts.some((p) => p.name === selection.things[0])
-      ? selection.things[0]
-      : null,
-  );
   /** What is selected, in words (shell.ts); null when nothing is selected. */
   const subject = $derived(subjectOf(craft, selection, row));
   /** The key of the selected thing, or null (nothing, a group, a gate). */
@@ -138,18 +133,34 @@
   const lines = $derived(headerLines(session));
   const link = $derived(linkWords(session));
 
-  // The tools of the selected thing (design 9): a part or a reference can be isolated; Fit
-  // shows when the thing has something drawn to fit to.
-  const canIsolate = $derived(
-    name !== null &&
-      (name.startsWith("references.") ||
-        session.scene?.parts.some((p) => p.name === name) === true),
-  );
-  const canFit = $derived(canIsolate || name?.startsWith("frames.") === true);
-  const isolated = $derived(
-    name !== null && (layers.isolated?.includes(name) ?? false),
-  );
-  const textKey = keyOf("toggle_text");
+  // The tools of the selection (ribbon.ts) and the action of each, by the id of the tool. A
+  // switch of a layer sets that layer of the one selected part.
+  const tools = $derived(toolsOf(selection, craft, session.scene, layers));
+  const ACTIONS: Readonly<Record<string, (tool: ToolSpec) => void>> = {
+    show_text: () => focus.goToSelected(),
+    isolate: (tool) =>
+      tool.pressed ? layers.showAll() : layers.isolate(selection.things),
+    fit: () => onfitthings(fitTargets(selection, craft, session.scene)),
+    ...Object.fromEntries(
+      (["loft", "lattice", "outlines", "hinges"] as LayerName[]).map(
+        (layer) => [
+          layer,
+          (tool: ToolSpec) =>
+            layers.set(layer, !tool.pressed, selection.things[0]),
+        ],
+      ),
+    ),
+  };
+
+  function runTool(tool: ToolSpec) {
+    ACTIONS[tool.id]?.(tool);
+  }
+
+  /** A tool chosen in Quick find: the tool of the ribbon of now with that id. */
+  function runToolById(id: string) {
+    const tool = tools.find((t) => t.id === id);
+    if (tool !== undefined) runTool(tool);
+  }
 
   /** The width of the panel card as it is drawn: in a narrow window it is narrower than the
    *  person chose (not below its least width), to keep some view right of it. */
@@ -275,7 +286,17 @@
   style:--marker-height={`${MARKER_HEIGHT}px`}
 >
   <div class="header-place">
-    <Header {title} {crumb} oncrumb={pickCrumb} {lines} />
+    <Header {title} {crumb} oncrumb={pickCrumb} {lines}>
+      {#snippet find()}
+        <QuickFind
+          bind:open={findOpen}
+          {tree}
+          {tools}
+          onrow={pickCrumb}
+          ontool={runToolById}
+        />
+      {/snippet}
+    </Header>
   </div>
 
   <!-- F9 hides all but the header; the cards keep their state (widths, small, open rows,
@@ -283,44 +304,12 @@
   <div hidden={!cardsShown}>
     <div class="ribbon-place">
       <Ribbon
-        kind={subject?.kind ?? (subject === null ? title : null)}
+        kind={kindWord(selection, craft)}
+        {tools}
+        onrun={runTool}
         textOpen={focus.open}
         {ontext}
-      >
-        {#snippet tools()}
-          {#if name !== null}
-            <Tool
-              label="Show text"
-              icon="text"
-              title={textKey ? `Show text (${textKey})` : "Show text"}
-              onclick={() => focus.goToSelected()}
-            />
-            {#if canIsolate && isolated}
-              <Tool
-                label="Show all"
-                icon="show_all"
-                title="Show all: end the isolation"
-                onclick={() => layers.showAll()}
-              />
-            {:else if canIsolate}
-              <Tool
-                label="Isolate"
-                icon="isolate"
-                title={`Isolate: hide the parts other than ${displayName(name)}`}
-                onclick={() => layers.isolate(selection.things)}
-              />
-            {/if}
-            {#if canFit}
-              <Tool
-                label="Fit"
-                icon="fit"
-                title={`Fit: show all of ${displayName(name)}`}
-                onclick={onfitthings}
-              />
-            {/if}
-          {/if}
-        {/snippet}
-      </Ribbon>
+      />
     </div>
 
     <div class="left-column">
@@ -370,7 +359,6 @@
         {oncamera}
         {layers}
         references={session.references}
-        {part}
         bind:layersOpen
       />
     </div>

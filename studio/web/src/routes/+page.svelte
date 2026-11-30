@@ -65,6 +65,8 @@
   let view = $state.raw<ViewState>(START_VIEW);
   /** False after F9: the view with the header alone. */
   let cardsShown = $state(true);
+  /** True while the list of Quick find is open (Ctrl K, or its button in the header). */
+  let findOpen = $state(false);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -253,6 +255,7 @@
   const onkey = keyHandler({
     toggle_panels: () => (cardsShown = !cardsShown),
     toggle_text: toggleText,
+    quick_find: () => (findOpen = true),
   });
 </script>
 
@@ -270,8 +273,9 @@
   onfit={() => byPerson((d) => d.fitAll())}
   onpreset={(name: PresetName) => byPerson((d) => d.preset(name))}
   oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
-  onfitthings={() => byPerson((d) => d.fitThings(selection.things, session))}
+  onfitthings={(things) => byPerson((d) => d.fitThings(things, session))}
   ontext={toggleText}
+  bind:findOpen
 />
 <PickLabels
   hover={pointed.hover}

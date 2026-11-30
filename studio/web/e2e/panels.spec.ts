@@ -76,9 +76,12 @@ test("a click on a part node selects it; the panel card shows its name, its kind
   );
   await page.keyboard.press("Escape"); // the layers card closes
   await expect(page.locator('[data-panel="layers"]')).toHaveCount(0);
-  await ribbon.getByRole("button", { name: "Show all" }).click();
+  // Isolate is a switch: it is on, and a second click shows all again
+  const isolate = ribbon.getByRole("button", { name: "Isolate" });
+  await expect(isolate).toHaveAttribute("aria-pressed", "true");
+  await isolate.click();
   await expect(layers).not.toContainText("isolated");
-  await expect(ribbon.getByRole("button", { name: "Isolate" })).toBeVisible();
+  await expect(isolate).toHaveAttribute("aria-pressed", "false");
   await layers.click();
   await expect(page.locator('[data-panel="layers"]')).toContainText(
     "All parts",
@@ -86,6 +89,11 @@ test("a click on a part node selects it; the panel card shows its name, its kind
   await expect(page.locator('[data-panel="layers"]')).not.toContainText(
     "isolated",
   );
+  // the layers of the selected part are switches of the ribbon, not of the card
+  await expect(page.locator('[data-panel="layers"]')).not.toContainText(
+    "rudder_port",
+  );
+  await expect(ribbon.getByRole("button", { name: "Lattice" })).toBeVisible();
 });
 
 test("Enter on an open group row of the tree leaves it open; a click on it closes it", async ({
@@ -156,6 +164,6 @@ test("the switch of the lattice draws frames, then the view is idle again", asyn
   expect(
     await page.evaluate(() => (window as any).__studio.layers.all.lattice),
   ).toBe(true);
-  await expect(layers.getByText("not in this step")).toBeVisible(); // points
-  await expect(layers.getByRole("switch", { name: "Points" })).toBeDisabled();
+  // the layer points draws nothing in this slice: it has no switch
+  await expect(layers.getByRole("switch", { name: "Points" })).toHaveCount(0);
 });

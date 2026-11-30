@@ -1,26 +1,45 @@
 <script lang="ts">
   // The ribbon (design 9 of the page redesign): one row under the header, a solid bar. At its
-  // left, the kind of the selected thing (the name of the craft when nothing is selected);
-  // then the tools of that kind, which the page gives as a snippet of `Tool` blocks; at its
-  // right, the switch of the text card. The word at the left has the width of the tree
-  // column (`--tree-width`: the shell sets it to the width of the tree card now): the tools
-  // start above the panel card and do not move when the word changes.
-  import type { Snippet } from "svelte";
+  // left, the kind of the selected thing (no word when nothing is selected: the header has the
+  // name of the craft); then the tools of the selection (ribbon.ts) in their groups, each group
+  // with its name at its left in quiet capitals and a thin rule before it, as the tool bar of
+  // SimScale; at its right, the switch of the text card. The word at the left has the width of
+  // the tree column (`--tree-width`: the shell sets it to the width of the tree card now): the
+  // tools start above the panel card and do not move when the word changes.
   import Tool from "#lib/blocks/Tool.svelte";
   import { keyOf } from "#lib/keys.ts";
+  import type { ToolSpec } from "./ribbon.ts";
 
   type Props = {
-    /** The word at the left. */
+    /** The word at the left, or null. */
     kind: string | null;
+    tools: ToolSpec[];
+    /** Run the tool `tool` (a click, or Enter on it). */
+    onrun: (tool: ToolSpec) => void;
     /** True when the text card is open. */
     textOpen: boolean;
     /** Open the text card at the line of the selected thing, or close it. */
     ontext: () => void;
-    tools?: Snippet;
   };
-  let { kind, textOpen, ontext, tools }: Props = $props();
+  let { kind, tools, onrun, textOpen, ontext }: Props = $props();
 
   const key = keyOf("toggle_text");
+
+  /** The name of each group of tools on the screen (ToolSpec.group is the name in the code). */
+  const GROUP_WORDS: Readonly<Record<string, string>> = {
+    Thing: "Selection",
+    Display: "Display",
+  };
+
+  /** The tools in runs of one group, in their order. */
+  const groups = $derived(
+    tools.reduce<{ name: string; tools: ToolSpec[] }[]>((runs, tool) => {
+      const last = runs.at(-1);
+      if (last?.name === tool.group) last.tools.push(tool);
+      else runs.push({ name: tool.group, tools: [tool] });
+      return runs;
+    }, []),
+  );
 </script>
 
 <div
@@ -31,7 +50,21 @@
   aria-label="Tools of the selection"
 >
   <span class="ribbon-kind" title={kind ?? undefined}>{kind ?? ""}</span>
-  <div class="ribbon-tools">{@render tools?.()}</div>
+  {#each groups as group (group.name)}
+    {@const words = GROUP_WORDS[group.name] ?? group.name}
+    <div class="ribbon-group" role="group" aria-label={words}>
+      <span class="ribbon-group-name" aria-hidden="true">{words}</span>
+      {#each group.tools as tool (tool.id)}
+        <Tool
+          label={tool.label}
+          icon={tool.icon}
+          pressed={tool.pressed}
+          title={tool.title}
+          onclick={() => onrun(tool)}
+        />
+      {/each}
+    </div>
+  {/each}
   <span class="ribbon-room"></span>
   <div class="ribbon-end">
     <Tool
@@ -71,22 +104,27 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-  .ribbon-tools,
+  /* a group of tools: a thin rule before it, its name at its left (quiet: the muted colour,
+     4.5:1 or more, and no weight) */
+  .ribbon-group,
   .ribbon-end {
     display: flex;
     align-items: center;
     gap: 2px;
     align-self: stretch;
     margin: 8px 0;
-    padding: 0 6px;
+    padding: 0 10px 0 12px;
     border-left: 1px solid var(--panel-border);
   }
-  /* a kind with no tool: no rule after the word */
-  .ribbon-tools:not(:has(button)) {
-    display: none;
+  .ribbon-group-name {
+    margin-right: 6px;
+    color: var(--panel-muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
   }
   .ribbon-end {
-    padding-right: 0;
+    padding: 0 0 0 6px;
   }
   .ribbon-room {
     flex: 1 1 0;

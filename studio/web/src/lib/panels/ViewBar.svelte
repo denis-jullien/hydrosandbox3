@@ -22,8 +22,6 @@
     oncamera: (ortho: boolean) => void;
     layers: Layers;
     references: ReadonlyMap<string, ReferenceData>;
-    /** The one selected part, or null: the layers card has its own layers. */
-    part: string | null;
     /** True while the layers card is open. The page closes it when F9 hides the cards. */
     layersOpen?: boolean;
   };
@@ -34,7 +32,6 @@
     oncamera,
     layers,
     references,
-    part,
     layersOpen = $bindable(false),
   }: Props = $props();
 
@@ -88,7 +85,7 @@
           Layers
           {#if layers.isolated}<Chip text="isolated" tone="accent" />{/if}
         {/snippet}
-        <LayersCard {layers} {references} {part} />
+        <LayersCard {layers} {references} />
       </Popover>
     </span>
   </nav>

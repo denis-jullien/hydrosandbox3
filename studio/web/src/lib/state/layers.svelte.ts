@@ -60,16 +60,6 @@ export class Layers {
     else this.parts[part] = { ...this.parts[part], [layer]: on };
   }
 
-  /** The layers that `part` sets for itself. */
-  ofPart(part: string): Partial<Record<LayerName, boolean>> {
-    return { ...this.parts[part] };
-  }
-
-  /** The part follows the layers of all again. */
-  clearPart(part: string): void {
-    delete this.parts[part];
-  }
-
   /** Follow the references of the session: a new reference and a new group take the
    *  visibility of the message; a known one keeps the choice of the person; a reference
    *  that goes is forgotten. A reference with an error has no group. */

@@ -2,7 +2,6 @@
   import type { Component } from "svelte";
   import BoxIcon from "@lucide/svelte/icons/box";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
-  import EyeIcon from "@lucide/svelte/icons/eye";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FocusIcon from "@lucide/svelte/icons/focus";
   import GridIcon from "@lucide/svelte/icons/grid-3x3";
@@ -50,7 +49,6 @@
     text: FileTextIcon,
     text_card: PanelRightIcon,
     isolate: FocusIcon,
-    show_all: EyeIcon,
     fit: ScanIcon,
     loft: BoxIcon,
     lattice: GridIcon,

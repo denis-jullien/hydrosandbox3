@@ -1,8 +1,9 @@
 <script lang="ts">
   // The layers card (design 10 of the page redesign): a small card that opens from the button
-  // `Layers` of the bar of the view. It holds the layers of all parts, of the selected part,
-  // and of each reference and its groups. It says in words when things are isolated, with a
-  // button that shows all again.
+  // `Layers` of the bar of the view. It holds the layers of all parts, and each reference with
+  // its groups. It says in words when things are isolated, with a button that shows all again.
+  // The layers of one part are switches of the ribbon when that part is selected (design 10).
+  // A layer that this slice does not draw (points) has no switch: it would do nothing.
   import Button from "#lib/blocks/Button.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
@@ -17,10 +18,8 @@
   type Props = {
     layers: Layers;
     references: ReadonlyMap<string, ReferenceData>;
-    /** The one selected part, or null. */
-    part: string | null;
   };
-  let { layers, references, part }: Props = $props();
+  let { layers, references }: Props = $props();
 
   const WORDS: Record<LayerName, string> = {
     loft: "Loft",
@@ -30,8 +29,8 @@
     hinges: "Hinge lines of flaps",
     points: "Points",
   };
-  /** The layers that a part can set for itself in this card. */
-  const PART_LAYERS: LayerName[] = ["loft", "lattice", "outlines", "hinges"];
+  /** The layers that the view draws. */
+  const SHOWN = LAYER_NAMES.filter((layer) => !NOT_DRAWN.includes(layer));
 </script>
 
 <div class="layers-card" data-panel="layers">
@@ -50,33 +49,13 @@
   {/if}
 
   <h3>All parts</h3>
-  {#each LAYER_NAMES as layer (layer)}
+  {#each SHOWN as layer (layer)}
     <Switch
       label={WORDS[layer]}
       checked={layers.visibleOf(layer)}
-      disabled={NOT_DRAWN.includes(layer)}
-      reason={NOT_DRAWN.includes(layer) ? "not in this step" : undefined}
       onchange={(on) => layers.set(layer, on)}
     />
   {/each}
-
-  {#if part !== null}
-    <h3>Only {part}</h3>
-    {#each PART_LAYERS as layer (layer)}
-      <Switch
-        label={WORDS[layer]}
-        checked={layers.visibleOf(layer, part)}
-        onchange={(on) => layers.set(layer, on, part)}
-      />
-    {/each}
-    {#if Object.keys(layers.ofPart(part)).length > 0}
-      <Button
-        label="Same as all"
-        ariaLabel={`Same as all: ${part} follows the layers of all parts`}
-        onclick={() => layers.clearPart(part)}
-      />
-    {/if}
-  {/if}
 
   {#if references.size > 0}
     <h3>References</h3>
