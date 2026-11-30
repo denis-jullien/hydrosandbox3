@@ -4,8 +4,9 @@
 // number. The page computes no mass number: each label is a number of the `scene` message.
 //
 // A label goes beside its mark and never on a card: right of the mark, else left of it, under
-// it or over it. With no free side, or with the mark itself under a card or out of the window,
-// there is no label.
+// it or over it. It does not lie on another mark of the same thing (the hollow disc of the
+// body, beside the disc of the total). With no free side, or with the mark itself under a card
+// or out of the window, there is no label.
 import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
 import { massText } from "#lib/panels/mass.ts";
 import type { Rect, Size } from "./camera.ts";
@@ -14,14 +15,16 @@ import type { Shown } from "./pick.ts";
 /** The gap between a mark and its label, CSS pixels. */
 export const LABEL_GAP_PX = 6;
 
-/** A label of a mark on the screen: its text, the place of its mark (CSS pixels of the window)
- *  and the room that the mark takes about that place (a radius, CSS pixels). */
+/** A label of a mark on the screen: its text, the place of its mark (CSS pixels of the window),
+ *  the room that the mark takes about that place (a radius, CSS pixels), and the rectangles of
+ *  the other marks of its thing, on which the label must not lie. */
 export type MarkLabel = {
   key: string;
   text: string;
   x: number;
   y: number;
   clear: number;
+  avoid: Rect[];
 };
 
 /** The text of the label of each mark that has one now, by the key of its thing. `shown`:
@@ -45,22 +48,25 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 
 /** The top left corner of a label of `size` beside the mark at `at` that takes `clear` pixels
  *  about that place: the first of right, left, under and over that is in the window and on no
- *  rectangle of `covered` (the cards and the bars: panels/covers.ts). Null when no side is
- *  free, or when the mark is out of the window or under a covered rectangle. CSS pixels. */
+ *  rectangle of `covered` (the cards and the bars: panels/covers.ts) or of `avoid` (the other
+ *  marks of the thing). Null when no side is free, or when the mark is out of the window or
+ *  under a covered rectangle. CSS pixels. */
 export function labelPlace(
   at: { x: number; y: number },
   clear: number,
   size: Size,
   window: Size,
   covered: readonly Rect[],
+  avoid: readonly Rect[] = [],
 ): { x: number; y: number } | null {
-  const free = (r: Rect) =>
+  const shown = (r: Rect) =>
     r.x >= 0 &&
     r.y >= 0 &&
     r.x + r.w <= window.w &&
     r.y + r.h <= window.h &&
     !covered.some((c) => overlaps(r, c));
-  if (!free({ x: at.x, y: at.y, w: 0, h: 0 })) return null;
+  const free = (r: Rect) => shown(r) && !avoid.some((c) => overlaps(r, c));
+  if (!shown({ x: at.x, y: at.y, w: 0, h: 0 })) return null;
   const away = clear + LABEL_GAP_PX;
   const places = [
     { x: at.x + away, y: at.y - size.h / 2 },

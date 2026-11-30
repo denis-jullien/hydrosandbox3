@@ -553,6 +553,9 @@ function triangles(positions: Float32Array): BufferGeometry {
  *  add). A label goes beside it (mass_labels.ts). */
 export type Clear = { m: number; px: number };
 
+/** A place in view axes and the room that a mark takes there. */
+export type Anchor = { point: Vector3; clear: Clear };
+
 /** A thin line of a mark and the light casing under it. */
 type Cased = {
   line: LineBatch;
@@ -570,6 +573,9 @@ type Item = {
   /** The place of the mark in its frame, and the room that it takes. */
   at: Vec3;
   clear: Clear;
+  /** The other marks of the thing, each with its place and its room: a label of the mark
+   *  does not lie on them. */
+  others: { at: Vec3; clear: Clear }[];
   /** Give the mark the look of a chosen mark (true) or its own look. */
   look: (chosen: boolean) => void;
   chosen: boolean;
@@ -661,15 +667,17 @@ export class MassMarks {
   }
 
   /** The place in view axes of the mark of `key` and the room that it takes there (for a
-   *  label beside it), or null when it has none. */
-  anchorOf(key: string): { point: Vector3; clear: Clear } | null {
+   *  label beside it), and the same for the other marks of its thing (the label does not lie
+   *  on them); null when the thing has no mark. */
+  anchorOf(key: string): (Anchor & { others: Anchor[] }) | null {
     const item = this.items.get(key);
     if (item === undefined) return null;
     item.frame.updateWorldMatrix(true, false);
-    return {
-      point: item.frame.localToWorld(new Vector3(...item.at)),
-      clear: item.clear,
-    };
+    const anchor = ({ at, clear }: { at: Vec3; clear: Clear }): Anchor => ({
+      point: item.frame.localToWorld(new Vector3(...at)),
+      clear,
+    });
+    return { ...anchor(item), others: item.others.map(anchor) };
   }
 
   /** Make the marks of `scene` (null: none) for a craft of `size_m`. True when they changed.
@@ -769,6 +777,7 @@ export class MassMarks {
     shapes.push({ kind: "facing", centre: cg_m, radius_px: CG_DISC_PX });
     this.totalDisc = total;
     const inks = [disc];
+    const others: Item["others"] = [];
     if (bodyApart(mass)) {
       // the hollow disc of the body, under the disc of the total
       const hollow = new Group();
@@ -798,6 +807,10 @@ export class MassMarks {
         radius_px: BODY_DISC_PX,
       });
       points.push(mass.body.cg_m);
+      others.push({
+        at: mass.body.cg_m,
+        clear: { m: 0, px: BODY_DISC_PX + HALO_PX },
+      });
       this.bodyDisc = hollow;
       inks.push(line);
     }
@@ -814,6 +827,7 @@ export class MassMarks {
     this.item(BODY, root, objects, shapes, points, {
       at: cg_m,
       clear: { m: 0, px: CG_DISC_PX + HALO_PX },
+      others,
       look: (chosen) => {
         for (const mesh of inks) mesh.material = chosen ? inkChosen : ink;
       },
@@ -1020,7 +1034,7 @@ export class MassMarks {
     objects: Object3D[],
     shapes: PickShape[],
     points: Vec3[],
-    rest: Pick<Item, "at" | "clear" | "look">,
+    rest: Pick<Item, "at" | "clear" | "look"> & Partial<Pick<Item, "others">>,
   ): void {
     const group = new Group();
     group.name = `mark:${key}`;
@@ -1033,6 +1047,7 @@ export class MassMarks {
       shapes,
       points,
       chosen: false,
+      others: [],
       ...rest,
     });
   }

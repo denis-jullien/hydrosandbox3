@@ -4,8 +4,8 @@
   // beside its ball. The look is that of the name under the pointer (PickLabels.svelte): an
   // opaque block, text of 13 px. The page gives the text and the place of each mark after each
   // frame (view/drawing.ts, `labels`), and the rectangles that the cards and the bars cover.
-  // A label goes beside its mark and never on a card (view/mass_labels.ts, `labelPlace`); with
-  // no free side it does not show. The page puts this block under the cards. A label does not
+  // A label goes beside its mark, never on a card and not on another mark of its thing
+  // (view/mass_labels.ts, `labelPlace`); with no free side it does not show. The page puts this block under the cards. A label does not
   // take the pointer: the canvas keeps the hover and the pick.
   import type { Rect } from "#lib/view/camera.ts";
   import { labelPlace, type MarkLabel } from "#lib/view/mass_labels.ts";
@@ -27,7 +27,7 @@
   const placeOf = (label: MarkLabel) => {
     const size = sizeOf(label.key);
     if (size.w === 0 || size.h === 0) return null;
-    return labelPlace(label, label.clear, size, window, covered);
+    return labelPlace(label, label.clear, size, window, covered, label.avoid);
   };
 </script>
 

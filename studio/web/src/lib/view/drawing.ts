@@ -37,7 +37,7 @@ import {
 import { RING_SIGNS } from "./gyration.ts";
 import { SceneMarks } from "./marks.ts";
 import { labelTexts, type MarkLabel } from "./mass_labels.ts";
-import { craftSize, MassMarks } from "./mass_marks.ts";
+import { craftSize, MassMarks, type Anchor } from "./mass_marks.ts";
 import { SelectionOutline } from "./outline.ts";
 import { nearest, type Hit, type PickMode } from "./pick.ts";
 import { applyShown, outlinedOf, shownOf, type Shows } from "./show.ts";
@@ -180,8 +180,9 @@ export class Drawing {
   }
 
   /** The numbers beside the mass marks that show now (mass_labels.ts, `labelTexts`), each with
-   *  the place of its mark in CSS pixels of the window and the room that the mark takes there.
-   *  A mark at or behind the camera plane has no label. */
+   *  the place of its mark in CSS pixels of the window, the room that the mark takes there,
+   *  and the rectangles of the other marks of its thing. A mark at or behind the camera plane
+   *  has no label. */
   labels(
     session: Session,
     layers: Layers,
@@ -192,18 +193,34 @@ export class Drawing {
     if (!this.mass.anyShown) return labels; // the usual case: nothing more for a frame
     const s = this.stage;
     const shown = shownOf(session.scene, layers, shows, selected);
-    for (const [key, text] of labelTexts(session.scene, shown, selected)) {
-      const anchor = this.mass.anchorOf(key);
-      if (anchor === null) continue;
-      const { point, clear } = anchor;
+    /** The place of an anchor on the screen and its room in pixels; null behind the camera. */
+    const onScreen = ({ point, clear }: Anchor) => {
       const metres = metresPerPixel(
         [point.x, point.y, point.z],
         s.view,
         s.size,
       );
-      if (metres <= 0) continue;
+      if (metres <= 0) return null;
       const at = s.toScreen(s.root.worldToLocal(point.clone()));
-      labels.push({ key, text, ...at, clear: clear.m / metres + clear.px });
+      return { ...at, clear: clear.m / metres + clear.px };
+    };
+    for (const [key, text] of labelTexts(session.scene, shown, selected)) {
+      const anchor = this.mass.anchorOf(key);
+      const at = anchor && onScreen(anchor);
+      if (!anchor || !at) continue;
+      const avoid = anchor.others.flatMap((other) => {
+        const o = onScreen(other);
+        if (o === null) return [];
+        return [
+          {
+            x: o.x - o.clear,
+            y: o.y - o.clear,
+            w: 2 * o.clear,
+            h: 2 * o.clear,
+          },
+        ];
+      });
+      labels.push({ key, text, ...at, avoid });
     }
     return labels;
   }

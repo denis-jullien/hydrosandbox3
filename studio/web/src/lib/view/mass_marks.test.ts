@@ -426,3 +426,36 @@ test("a chosen mark has the selection colour; the rings keep their colours", () 
   ).toBe(true);
   marks.dispose();
 });
+
+test("the anchor of a mark for its label: its place and its room; the hollow disc of the body is another mark of the body, which the label of the total must not hide", () => {
+  const marks = new MassMarks();
+  marks.sync(scene, 2);
+  marks.group.updateMatrixWorld(true);
+  const body = marks.anchorOf(BODY)!;
+  expect(body.point.toArray()).toEqual(scene.mass.total.cg_m);
+  expect(body.clear.m).toBe(0);
+  expect(body.clear.px).toBeGreaterThan(CG_DISC_PX); // the disc and its casing
+  expect(body.others).toHaveLength(1);
+  expect(body.others[0].point.toArray()).toEqual(scene.mass.body.cg_m);
+  expect(body.others[0].clear.px).toBeGreaterThan(BODY_DISC_PX);
+  // a ball: its radius in metres and the half width of its edge in pixels
+  const mass = scene.point_masses[0];
+  const ball = marks.anchorOf(mass.name)!;
+  expect(ball.point.toArray()).toEqual(mass.position_m);
+  expect(ball.clear.m).toBe(
+    ballRadius(mass.mass_kg, scene.mass.total.mass_kg, 2),
+  );
+  expect(ball.others).toEqual([]);
+  expect(marks.anchorOf("no such thing")).toBeNull();
+  // the body at the total: no hollow disc, no other mark
+  const total = scene.mass.total.cg_m;
+  marks.sync(
+    {
+      ...scene,
+      mass: { ...scene.mass, body: { ...scene.mass.body, cg_m: total } },
+    },
+    2,
+  );
+  expect(marks.anchorOf(BODY)!.others).toEqual([]);
+  marks.dispose();
+});

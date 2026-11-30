@@ -79,6 +79,30 @@ test("a label goes right of its mark, at its height; then left, under and over w
   });
 });
 
+test("a label does not lie on another mark of its thing (the hollow disc of the body beside the disc of the total); a mark that is on its own mark does not hide the label", () => {
+  const at = { x: 700, y: 400 };
+  const clear = 11.5;
+  // the hollow disc of the body, 30 px right of the disc of the total: the label goes left
+  const beside = { x: 722.5, y: 392.5, w: 15, h: 15 };
+  expect(labelPlace(at, clear, SIZE, WINDOW, [], [beside])).toEqual({
+    x: 700 - clear - LABEL_GAP_PX - SIZE.w,
+    y: 400 - 13,
+  });
+  // 30 px left of it: the label stays at the right
+  const left = { x: 662.5, y: 392.5, w: 15, h: 15 };
+  expect(labelPlace(at, clear, SIZE, WINDOW, [], [left])).toEqual({
+    x: 700 + clear + LABEL_GAP_PX,
+    y: 400 - 13,
+  });
+  // under the disc of the total (5 px from its centre, the view is zoomed out): the label
+  // shows, at the right
+  const under = { x: 697.5, y: 392.5, w: 15, h: 15 };
+  expect(labelPlace(at, clear, SIZE, WINDOW, [], [under])).toEqual({
+    x: 700 + clear + LABEL_GAP_PX,
+    y: 400 - 13,
+  });
+});
+
 test("a label never lies on a card: with no free side, or with its mark under a card or out of the window, there is no label", () => {
   const at = { x: 700, y: 400 };
   const all = { x: 0, y: 0, w: 1280, h: 800 };
