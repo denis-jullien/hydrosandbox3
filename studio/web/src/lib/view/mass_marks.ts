@@ -1,5 +1,7 @@
-// The marks of the mass, of the radars and of the propellers (page redesign 13.2), from the
-// `scene` message, in body axes at zero joint angles:
+// The drawn marks of the mass, of the radars and of the propellers (page redesign 13.2): which
+// items of the `scene` message have a mark, and the class `MassMarks` that makes and keeps
+// their objects in the view. The numbers of each shape are in mark_shapes.ts; the pick of the
+// shapes is in mark_pick.ts. The marks, in body axes at zero joint angles:
 //   - the total centre of gravity: a disc in four quarters, two dark and two light, that turns
 //     to the camera, with one size on the screen at each zoom (as the pivot of a frame);
 //   - the body alone: a smaller hollow disc, only when it is more than 1 mm from the total. It
@@ -30,13 +32,8 @@
 // mark on its light casing, a line as the outline of a selected part (3 px on a casing of 5 px).
 // The rings keep their colours: the colour and the dash say which axis a ring is.
 //
-// The pick (pick.ts) uses simple shapes in the frame of each mark, the same as what is drawn:
-// a sphere for a ball, a disc at right angles to the ray for a disc of the centre of gravity
-// and for a puck (their radius is in pixels), a flat disc for a propeller, and a flat ring for
-// a ring of gyration, RING_PICK_PX pixels on each side of its line (a gap of a dash is picked
-// too). The beam line of a radar and the axis line of a propeller are not picked. A ball at the
-// total centre of gravity is nearer on the ray than the disc of the total: it is picked, and it
-// is drawn after the discs.
+// The shapes of the pick (mark_pick.ts) are the same as what is drawn. A ball at the total
+// centre of gravity is picked before the disc of the total, so it is drawn after the discs.
 import {
   Box3,
   BufferAttribute,
@@ -50,10 +47,7 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
-  Plane,
   Quaternion,
-  Ray,
-  Sphere,
   SphereGeometry,
   Vector3,
   type ColorRepresentation,
@@ -73,18 +67,24 @@ import {
   type Vec3,
   type ViewState,
 } from "./camera.ts";
-import { RING_SIGNS, type Dash } from "./gyration.ts";
+import { RING_SIGNS } from "./gyration.ts";
 import { LINE_STYLES, type LineBatch, type LineStyleName } from "./lines.ts";
+import type { MarkPick, PickShape } from "./mark_pick.ts";
+import {
+  ballCorners,
+  ballRadius,
+  beamSegment,
+  endsOf,
+  FULL,
+  hollowDisc,
+  lightQuarters,
+  propellerAxis,
+  propellerDisc,
+  ringPoints,
+} from "./mark_shapes.ts";
 import { MARK_ORDER, markLines } from "./marks.ts";
 import type { PartObjects } from "./parts.ts";
 
-/** The constant `c` of the radius of a ball: `size_m * clamp(c * cbrt(mass / total), ...)`. */
-export const BALL_SCALE = 0.1;
-/** The least and the largest radius of a ball, as fractions of the size of the craft: a ball
- *  of 1 g can be seen and picked (a radius of 3 px or more when the craft is fitted in a
- *  window of 1280 x 800), and a ball heavier than the body is not larger than the craft. */
-export const BALL_LEAST = 0.007;
-export const BALL_MOST = 0.08;
 /** The radius on the screen of the disc of the total centre of gravity, CSS pixels: the ink
  *  disc. Its light quarters are smaller by the rim. */
 export const CG_DISC_PX = 10;
@@ -100,9 +100,6 @@ const PUCK_HEIGHT_PX = 5;
 const HALO_PX = 1.5;
 /** The length of the beam line of a radar, a fraction of the size of the craft. */
 const BEAM_SIZE = 0.15;
-/** The line on the axis of a propeller: this share of its diameter on each side of its
- *  centre. It is longer than the disc seen from the side. */
-const AXIS_SHARE = 0.6;
 /** The opacity of the light disc inside the rim of a propeller, and of a chosen one. */
 const FILL_OPACITY = 0.12;
 const FILL_CHOSEN_OPACITY = 0.2;
@@ -110,12 +107,6 @@ const FILL_CHOSEN_OPACITY = 0.2;
 const APART_M = 0.001;
 /** The least size of the craft for the marks, metres (a scene with no part and one point). */
 const LEAST_SIZE_M = 0.1;
-/** The half width of the pick of a ring of gyration, CSS pixels: a click at more than this
- *  from the line of the ring goes through it to the part behind. */
-export const RING_PICK_PX = 4;
-/** The largest angle of one segment of a ring, radians (a ring of 0.4 m at 600 px for each
- *  metre: a chord of 13 px, 0.2 px from its arc). */
-const RING_STEP = (2 * Math.PI) / 120;
 const DISC_SEGMENTS = 48;
 
 /** The draw order of each layer of the marks, after the marks of the frames: the light discs
@@ -168,24 +159,6 @@ export const MARK_COLOURS: MarkColours = {
 /** The kind of a mark: of the mass (the body, a point mass), of a radar, of a propeller. */
 export type MarkKind = "mass" | "radar" | "propeller";
 
-/** A shape of the pick, in the frame of its mark (body axes at zero joint angles). `facing`: a
- *  disc that turns to the camera, with its radius in CSS pixels. */
-export type PickShape =
-  | { kind: "ball"; centre: Vec3; radius: number }
-  | { kind: "facing"; centre: Vec3; radius_px: number }
-  | { kind: "disc"; centre: Vec3; normal: Vec3; radius: number }
-  | { kind: "ring"; centre: Vec3; normal: Vec3; radius: number };
-
-/** The pick of a mark: its shapes, in the frame of the group `frame`. */
-export type MarkPick = { frame: Object3D; shapes: readonly PickShape[] };
-
-/** The picks of the marks by the key of their thing, and the size in metres of one CSS pixel
- *  at a point in view axes (for the tolerance of a ring). */
-export type MarkPicks = {
-  picks: ReadonlyMap<string, MarkPick>;
-  pixel_m: (point: Vector3) => number;
-};
-
 const finite = (...values: unknown[]): boolean =>
   values.every((v) => typeof v === "number" && Number.isFinite(v));
 const finiteVector = (v: readonly unknown[] | null | undefined): boolean =>
@@ -230,180 +203,6 @@ export function marksOf(scene: SceneMessage | null): Map<string, MarkKind> {
   return marks;
 }
 
-/** The radius of the ball of a point mass of `mass_kg` in a craft of `total_kg` whose size is
- *  `size_m`: its volume is in proportion to its mass, between BALL_LEAST and BALL_MOST of the
- *  size. */
-export function ballRadius(
-  mass_kg: number,
-  total_kg: number,
-  size_m: number,
-): number {
-  const fraction = BALL_SCALE * Math.cbrt(mass_kg / total_kg);
-  const clamped = Math.min(
-    BALL_MOST,
-    Math.max(BALL_LEAST, Number.isFinite(fraction) ? fraction : BALL_MOST),
-  );
-  return size_m * clamped;
-}
-
-/** Two unit vectors at right angles to `axis` and to each other. */
-function across(axis: Vec3): [Vector3, Vector3] {
-  const a = new Vector3(...axis).normalize();
-  const helper =
-    Math.abs(a.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
-  const u = new Vector3().crossVectors(a, helper).normalize();
-  const v = new Vector3().crossVectors(a, u);
-  return [u, v];
-}
-
-/** The point at the angle `angle` of a circle of `radius` about `centre` in the plane of `u`
- *  and `v`. */
-function onCircle(
-  centre: Vec3,
-  u: Vector3,
-  v: Vector3,
-  radius: number,
-  angle: number,
-): Vector3 {
-  return new Vector3(...centre)
-    .addScaledVector(u, radius * Math.cos(angle))
-    .addScaledVector(v, radius * Math.sin(angle));
-}
-
-/** The segments of a ring of `radius_m` about `axis` through `centre`, with the dash `dash`
- *  (gyration.ts): six numbers for each segment, as LineBatch takes them. Each drawn part of
- *  each period is an arc in segments of RING_STEP or less. */
-export function ringPoints(
-  centre: Vec3,
-  axis: Vec3,
-  radius_m: number,
-  dash: Dash,
-): Float32Array {
-  const [u, v] = across(axis);
-  const period = (2 * Math.PI) / dash.periods;
-  const out: number[] = [];
-  for (let k = 0; k < dash.periods; k += 1) {
-    for (const [start, end] of dash.arcs) {
-      const from = (k + start) * period;
-      const steps = Math.max(
-        1,
-        Math.ceil(((end - start) * period) / RING_STEP),
-      );
-      const step = ((end - start) * period) / steps;
-      for (let j = 0; j < steps; j += 1) {
-        const p = onCircle(centre, u, v, radius_m, from + j * step);
-        const q = onCircle(centre, u, v, radius_m, from + (j + 1) * step);
-        out.push(p.x, p.y, p.z, q.x, q.y, q.z);
-      }
-    }
-  }
-  return new Float32Array(out);
-}
-
-/** The dash of a full line. */
-const FULL: Dash = { periods: 1, arcs: [[0, 1]] };
-
-/** The triangles of the two light quarters of a disc of `radius` in its own plane (z = 0)
- *  about its centre (the origin): the second and the fourth quarter. The first and the third
- *  are dark: the ink disc under them. The mark puts the disc at its centre and turns it to the
- *  camera. */
-export function lightQuarters(radius: number, segments: number): Float32Array {
-  const steps = Math.max(1, Math.round(segments / 4));
-  const out = new Float32Array(2 * steps * 9);
-  [1, 3].forEach((quarter, n) => {
-    for (let k = 0; k < steps; k += 1) {
-      const a = ((quarter + k / steps) * Math.PI) / 2;
-      const b = ((quarter + (k + 1) / steps) * Math.PI) / 2;
-      out.set(
-        [
-          0,
-          0,
-          0,
-          radius * Math.cos(a),
-          radius * Math.sin(a),
-          0,
-          radius * Math.cos(b),
-          radius * Math.sin(b),
-          0,
-        ],
-        (n * steps + k) * 9,
-      );
-    }
-  });
-  return out;
-}
-
-/** The triangles of a hollow disc (a flat ring from `inner_m` to `outer_m`) in its own plane
- *  (z = 0) about the origin. */
-export function hollowDisc(
-  inner_m: number,
-  outer_m: number,
-  segments: number,
-): Float32Array {
-  const at = (r: number, k: number) => {
-    const a = (2 * Math.PI * k) / segments;
-    return [r * Math.cos(a), r * Math.sin(a), 0];
-  };
-  const out: number[] = [];
-  for (let k = 0; k < segments; k += 1) {
-    const [i0, o0] = [at(inner_m, k), at(outer_m, k)];
-    const [i1, o1] = [at(inner_m, k + 1), at(outer_m, k + 1)];
-    out.push(...i0, ...o0, ...o1, ...i0, ...o1, ...i1);
-  }
-  return new Float32Array(out);
-}
-
-/** The beam line of a radar: from its place, `length_m` along its unit beam direction. */
-export function beamSegment(radar: SceneRadar, length_m: number): Float32Array {
-  const start = new Vector3(...radar.position_m);
-  const end = start
-    .clone()
-    .addScaledVector(new Vector3(...radar.boresight).normalize(), length_m);
-  return new Float32Array([...start.toArray(), ...end.toArray()]);
-}
-
-/** The triangles of the disc of a propeller: a fan about its centre, of its diameter, at right
- *  angles to its axis. The propeller must have a diameter. */
-export function propellerDisc(
-  propeller: Propeller,
-  segments: number,
-): Float32Array {
-  const [u, v] = across(propeller.axis);
-  const radius = propeller.diameter_m! / 2;
-  const out = new Float32Array(segments * 9);
-  for (let k = 0; k < segments; k += 1) {
-    const a = onCircle(
-      propeller.centre_m,
-      u,
-      v,
-      radius,
-      (2 * Math.PI * k) / segments,
-    );
-    const b = onCircle(
-      propeller.centre_m,
-      u,
-      v,
-      radius,
-      (2 * Math.PI * (k + 1)) / segments,
-    );
-    out.set([...propeller.centre_m, a.x, a.y, a.z, b.x, b.y, b.z], k * 9);
-  }
-  return out;
-}
-
-/** The line on the axis of a propeller: through its centre, AXIS_SHARE of its diameter on each
- *  side. The propeller must have a diameter. */
-export function propellerAxis(propeller: Propeller): Float32Array {
-  const centre = new Vector3(...propeller.centre_m);
-  const half = new Vector3(...propeller.axis)
-    .normalize()
-    .multiplyScalar(AXIS_SHARE * propeller.diameter_m!);
-  return new Float32Array([
-    ...centre.clone().sub(half).toArray(),
-    ...centre.clone().add(half).toArray(),
-  ]);
-}
-
 /** True when the centre of gravity of the body is more than 1 mm from the total: then the
  *  hollow disc of the body is drawn. */
 export function bodyApart(mass: SceneMass): boolean {
@@ -437,81 +236,6 @@ export function craftSize(
   if (box.isEmpty()) return LEAST_SIZE_M;
   const side = box.getSize(new Vector3());
   return Math.max(LEAST_SIZE_M, side.x, side.y, side.z);
-}
-
-/** The ends of the segments `segments` (six numbers for each), as points. */
-function endsOf(segments: Float32Array): Vec3[] {
-  const points: Vec3[] = [];
-  for (let k = 0; k < segments.length; k += 3)
-    points.push([segments[k], segments[k + 1], segments[k + 2]]);
-  return points;
-}
-
-/** The eight corners of the box of a sphere of `radius` about `centre`. */
-function ballCorners([x, y, z]: Vec3, radius: number): Vec3[] {
-  return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [
-    x + (k & 1 ? radius : -radius),
-    y + (k & 2 ? radius : -radius),
-    z + (k & 4 ? radius : -radius),
-  ]);
-}
-
-/** The distance along `ray` (in the frame of the shape) to `shape`, or null. `pixel_m`: the
- *  size of one CSS pixel at the centre of the shape, metres. */
-function shapeDistance(
-  ray: Ray,
-  shape: PickShape,
-  pixel_m: number,
-): number | null {
-  const centre = new Vector3(...shape.centre);
-  const point = new Vector3();
-  if (shape.kind === "ball") {
-    const hit = ray.intersectSphere(new Sphere(centre, shape.radius), point);
-    return hit === null ? null : ray.origin.distanceTo(point);
-  }
-  if (shape.kind === "facing") {
-    // a disc at right angles to the ray through its centre (it turns to the camera)
-    const t = centre.clone().sub(ray.origin).dot(ray.direction);
-    if (t < 0) return null;
-    const radius = shape.radius_px * pixel_m;
-    return ray.at(t, point).distanceTo(centre) <= radius ? t : null;
-  }
-  const plane = new Plane().setFromNormalAndCoplanarPoint(
-    new Vector3(...shape.normal).normalize(),
-    centre,
-  );
-  if (ray.intersectPlane(plane, point) === null) return null;
-  const r = point.distanceTo(centre);
-  const inside =
-    shape.kind === "disc"
-      ? r <= shape.radius
-      : Math.abs(r - shape.radius) <= RING_PICK_PX * pixel_m;
-  return inside ? ray.origin.distanceTo(point) : null;
-}
-
-/** The distance along `ray` (view axes) to the nearest shape of `pick`, or null. `pixel_m`:
- *  the size of one CSS pixel at a point in view axes; a ring takes RING_PICK_PX of them on each
- *  side of its line, and a disc that turns to the camera has its radius in them. The frame of
- *  the mark has no scale, so a distance in its frame is the same in view axes. The world
- *  matrices must be current. */
-export function pickDistance(
-  ray: Ray,
-  pick: MarkPick,
-  pixel_m: (point: Vector3) => number,
-): number | null {
-  const local = ray
-    .clone()
-    .applyMatrix4(pick.frame.matrixWorld.clone().invert());
-  let best: number | null = null;
-  for (const shape of pick.shapes) {
-    const pixel =
-      shape.kind === "ring" || shape.kind === "facing"
-        ? pixel_m(pick.frame.localToWorld(new Vector3(...shape.centre)))
-        : 0;
-    const t = shapeDistance(local, shape, pixel);
-    if (t !== null && (best === null || t < best)) best = t;
-  }
-  return best;
 }
 
 /** A flat material of a mark: drawn over the lofts and the ghost (no depth test, drawn last). */

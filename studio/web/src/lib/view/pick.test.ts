@@ -22,12 +22,9 @@ import {
   pointText,
   type Shown,
 } from "./pick.ts";
-import {
-  ballRadius,
-  CG_DISC_PX,
-  MassMarks,
-  RING_PICK_PX,
-} from "./mass_marks.ts";
+import { RING_PICK_PX } from "./mark_pick.ts";
+import { ballRadius } from "./mark_shapes.ts";
+import { CG_DISC_PX, MassMarks } from "./mass_marks.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
 import { shownOf } from "./show.ts";
 import { drawn } from "#lib/testing/drawn.ts";

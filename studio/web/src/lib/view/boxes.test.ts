@@ -12,7 +12,8 @@ import {
   type Vec3,
   type ViewState,
 } from "./camera.ts";
-import { ballRadius, craftSize, MassMarks } from "./mass_marks.ts";
+import { ballRadius } from "./mark_shapes.ts";
+import { craftSize, MassMarks } from "./mass_marks.ts";
 
 /** A drawn view under a root turned as the stage turns it (body axes shown with z up). */
 function rooted(...args: Parameters<typeof drawn>) {

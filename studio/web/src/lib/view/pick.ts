@@ -10,7 +10,8 @@
 // reference groups the nearer wins. The hover uses the same rule.
 //
 // The marks of the mass, of the radars and of the propellers (mass_marks.ts) are picked too, by
-// their simple shapes (a ring has a tolerance of RING_PICK_PX pixels on each side of its line).
+// their simple shapes (mark_pick.ts; a ring has a tolerance of RING_PICK_PX pixels on each side
+// of its line).
 // A SHOWN MARK on the ray wins over a part and over a reference at any depth (a ruling of the
 // run): the marks are drawn over the lofts and the ghost, so the person sees the mark at that
 // pixel, and he must get what he clicks. Between two marks the nearer wins. The marks of the
@@ -46,7 +47,7 @@ import {
 } from "three/webgpu";
 import { displayName } from "#lib/panels/thing.ts";
 import type { Vec3 } from "./camera.ts";
-import { pickDistance, type MarkPicks } from "./mass_marks.ts";
+import { pickDistance, type MarkPicks } from "./mark_pick.ts";
 import type { PartObjects } from "./parts.ts";
 import type { ReferenceMeshes } from "./references.ts";
 
