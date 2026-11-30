@@ -1640,11 +1640,12 @@ SvelteKit, three.js, CodeMirror, and controls of `shadcn-svelte` with Tailwind).
 the pixi environment `studio`, not in the `hydrosandbox` package. The server answers on
 `127.0.0.1` only, for one craft. Options: `--port N`, `--no-open`, `--kept FOLDER` (the folder
 of the kept results) and `--memory-gb N` (the memory limit of the process of the slow steps,
-default 8).
+default 8). Build the page again after each update of the repository: `build-page` installs
+the npm packages of the page (Node.js is in the environment), then builds it.
 
 ```bash
 pixi install -e studio
-pixi run -e studio build-page    # build the page one time (Node.js is in the environment)
+pixi run -e studio build-page    # build the page again after each update of the repository
 pixi run -e studio hs studio vessels/minipoc/minipoc.yaml
 pixi run -e studio test-studio   # the tests of the server
 pixi run -e studio test-page     # the unit tests of the page

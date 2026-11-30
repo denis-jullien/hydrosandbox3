@@ -565,8 +565,9 @@ the text that is always open, a chip on each line of the text, its build order.
 ## Results of slice 1 (2026-11-30)
 
 This block is the record of the build of slice 1 ("the shell and the path tree"), on the
-branch `studio-shell` (from `main` 0baebd2), in nine tasks. The text above is the approved
-design and is not changed. Where the build differs from it, item 4 says so. Each number says
+branch `studio-shell` (from `main` 0baebd2), in nine tasks and one fix wave of the final
+review. The text above is the approved design and is not changed. Where the build differs from
+it, item 4 says so. Each number says
 how it was measured. The records of the run (the ledger, the reports, the pictures, the logs)
 are outside the repository, in `~/claude-scratch/2026-11-29/studio-redesign/slice1/`.
 
@@ -577,15 +578,22 @@ The server (`studio/server/hydrosandbox_studio/`), protocol 2:
 - `tree.py` builds the tree of section 7: two sections (`SOURCES`, `CRAFT`) and the groups
   `References`, `Source files`, `Values`, `Parts`, `Joints`, `Servos`, `Propulsion`, `Mass`,
   `Sensors`, `Mesh`, in that order (`GROUPS`, `SECTIONS`). A thing goes to the group of its
-  kind (`GROUP_OF_KIND`). A group with no row is not sent, but for `Mesh` (and, with an error
-  of a whole file, each group: S14). Each node has `icon` and `mark` (`checked`, `fault`,
+  kind (`GROUP_OF_KIND`). A group with no row is not sent, but for `Mesh` and for a group with
+  an error: a group with an error is sent with no row (with an error of a whole file, each
+  group: S14). Each node has `icon` and `mark` (`checked`, `fault`,
   `busy`, `unchecked` or null) and the keys of the selection (`thing`, `inside`, `group`,
   `gate`). `Mesh` has one row for each gate name; the
   rows `source_position` are in the marks of their parts. The MiniPOC: parts 9, propulsion 4,
   sensors 2, servos 6, 8 gate names under Mesh.
 - Each row of `checks` has `mark` (`craft.marked`, from `MARK_OF_STATE` of `craft.py`). Each
   `reference` message has `marks` for its row and for `References`. Each error has `group`,
-  not `step`. A row with a fault has the message of the core in its `note`.
+  not `step`. A thing row with a fault has the message of its first failed check in its
+  `note`, and a group with an error of the text the message of its first error; a gate row
+  has its count of good parts, and `Mesh` and a group whose fault comes from its rows have no
+  message of their own. The ids `references`, `parts` and `mesh` of `GROUPS` are a part of
+  the protocol: the page names them from one object, `GROUP` of `protocol.ts` (S29). A refused
+  page gets both protocol numbers and three remedies in the order of their cost: load the page
+  again, start the server again, build the page again.
 
 The page (`studio/web/`):
 
@@ -606,21 +614,45 @@ The page (`studio/web/`):
   `FootLine`, `StateChip` with its list, `QuickFind`. The rules as pure functions with unit tests: `tree.ts`, `thing.ts`, `ribbon.ts`, `find.ts`,
   `notgood.ts`, `fault_open.ts`, `shell.ts`. The band, the job strip, the side panels and
   `Panel.svelte` of step 1 are deleted.
-- The selection has four forms (section 7.4): things, a thing with an `inside` (a flap, a
-  value, a source), a group, a gate. `shownOf` is the one rule of what the view draws and
-  what a pick can hit; a selected part or reference is drawn whatever the layers say.
+- The selection has four forms (section 7.4): things, a thing with an `inside` (a flap), a
+  group with an `inside` (a value, a source), a gate. The cursor in the text selects things,
+  or the group Values with the value under the cursor (`targetAt` of `text/places.ts`: the
+  page finds such a group from the rows of the tree). `shownOf` is the one rule of what the
+  view draws and what a pick can hit; a selected part or reference is drawn whatever the
+  isolation, the layers of all parts and the layer of the reference say, but its own layers
+  apply (the own switches of the part, the CAD groups of the reference; design 8).
+- One subject for the ribbon, the panel card, the crumb and the foot line (`subjectOf` of
+  `shell.ts`): the thing of the row of the selection, else the first selected thing. A flap
+  has its own name and the kind `flap`, and the card says `flap of <foil>` with the foil as a
+  link. A servo has the group `Drives` with links to what it drives (`drivesOf` of
+  `thing.ts`, from the scene).
+- The tree: a click on a row selects it and opens it when it is closed; it never closes it;
+  the chevron opens and closes (L7). A new tree does not open again a row that the person
+  closed. The page reads the marks, not the states, of the rows (`state` only for Mesh: a
+  Mesh with an error has no scene).
+- Quick find lists the rows of the tree, the tools of the ribbon and the tools that are always
+  there (`page_tools.ts`: Text, Fit all, the five views, Perspective, Orthographic, Layers,
+  Hide the cards), each with the action of its control.
+- The state chip does not show while the link is lost or a new link waits for its craft
+  (`chipShown` of `shell.ts`). The fault of the text card goes when the errors change or are
+  fixed (`FaultOpen`). A click on the view while the layers card or the list of the chip is
+  open only closes it.
 - The keys (`keys.ts`, one file): F8 opens or closes the text card, F9 hides all but the header
   and the view, Ctrl+K opens Quick find.
 - The axes marker is 160 x 88 px (270 x 128 in step 1).
 - `studio/web/scripts/pictures.mjs` (task `pixi run -e studio pictures-page`) takes the eight
   pictures of section 15 on two running servers (a craft that builds and a craft with an
-  error of the text). It refuses SwiftShader unless `--gl software`, as `measure_page.mjs`
-  does.
+  error of the text). It refuses a software rasteriser (SwiftShader, llvmpipe, softpipe, a
+  "Software" renderer) unless `--gl software`, with `measure_page.mjs` (one rule,
+  `scripts/renderer.mjs`).
+- The task `build-page` installs the npm packages of the page (`npm ci`), then builds it: the
+  page is built again after each update of the repository.
 
 The pictures of the end of the slice, 1600 x 900 and 1280 x 800, WebGL2 on the GL of the
 NVIDIA card: `~/claude-scratch/2026-11-29/studio-redesign/slice1/final/` (`01-open.png` to
-`08-small.png`; the fault is a copy of the MiniPOC with the key `uper` in `aft.yaml`). They are
-not in the repository.
+`08-small.png`; the fault is a copy of the MiniPOC with the key `uper` in `aft.yaml`), and after
+the fix wave in `slice1/final-2/` (the same eight, the same way). They are not in the
+repository.
 
 ### 2. The tests and their counts
 
@@ -638,6 +670,32 @@ one time, in Task 9, on the end of the slice, each under a 6 GB memory cap:
 | `npm --prefix studio/web run check`, `run lint` | 0 errors, 0 warnings; formatting clean | 7 s |
 | `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 86 passed, then 2 passed | 2 min 29 s |
 | `pixi run pytest -q tests/test_guide.py tests/test_readme.py`, after the documents | 29 passed, 1 deselected | 36 s |
+
+After the fix wave of the final review the counts are: server tests 102, page unit tests 368
+(39 files), end-to-end steps on recorded messages 98, on a real server 2. The tiers ran one
+time on the end of the wave, each under a 6 GB memory cap. The whole default tier of the core
+did not run again (S31: no file of the core changed); four of its files ran:
+
+| Tier | Result | Time |
+|---|---|---|
+| `pixi run -e studio test-studio` | 102 passed | 91 s |
+| `pixi run -e studio typecheck-studio`, `lint-studio` | 0 errors; all checks passed | 3 s |
+| `npm --prefix studio/web test` (vitest) | 368 passed (39 files) | 2 s |
+| `npm --prefix studio/web run check`, `run lint` | 0 errors, 0 warnings; formatting clean | 8 s |
+| `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 98 passed, then 2 passed | 2 min 47 s |
+| `pixi run pytest -q tests/test_guide.py tests/test_readme.py tests/test_cli.py tests/test_import_boundary.py` | 123 passed, 1 deselected | 97 s |
+
+The fix wave added tests for each finding: `show.test.ts` (the own layers of a selected part
+and the CAD groups of a selected reference), `shell.test.ts` (one subject with two things
+selected, the flap, `chipShown`), `places.test.ts` (`targetAt`), `fault_open.test.ts`,
+`thing.test.ts` (`drivesOf`, `ownerOf`), `page_tools.test.ts`, `find.test.ts`,
+`tree_open.svelte.test.ts`, `marks.test.ts`, the server tests of the refusal and of a failed
+reference after a stopped one, and end-to-end steps for each (`ribbon.spec.ts`,
+`text.spec.ts`, `state.spec.ts`, `shell.spec.ts`, `panel.spec.ts`, `panels.spec.ts`,
+`blocks.spec.ts`, `classes.spec.ts` now also reads the classes of the markup, and one step of
+`skeleton.spec.ts`). The accepted picture of the open list of the chip is new (the two rows
+are now two failed gates on parts, as the server can send them); two runs in a row with no
+update passed.
 
 What the new tests hold, by task:
 
@@ -691,6 +749,10 @@ in the job status card, new in Task 5) ran with no change. The results are in
 | Open with nothing kept, to the `craft` message with no waiting check | | 12.55 s | 11.27 s | 11.50, 11.21, 11.27, 11.30, 11.24 | |
 | An orbit step, from the pointer move to the next animation frame after its draw (median of 50) | none | 33.4 ms | 33.4 ms | 33.3 to 33.7 ms; no long task | |
 | A pick click to the mark of its key in the text (median of 20) | none | 8.0 ms | 9.0 ms | 6.9 to 12.7 ms; no long task | |
+
+After the fix wave the times were measured again the same way (5 runs, the same GL renderer;
+`slice1/fix-wave/measure/page_times.json`): no median moved by more than 5 % (open with results
+kept 1.95 s, with nothing kept 9.04 s and 11.31 s, orbit step 33.3 ms, pick 9.0 ms).
 
 The text card is closed at the open of the page now: the pick measure opens it with F8 before
 its counted clicks, and then measures as in step 1 (from the pointer up to the mark of the key
@@ -768,6 +830,29 @@ plan or on a finding; `L` is a ruling on the look, from the pictures.
 - S24: `Lattice` shows only for a part that has a lattice (a pod has none).
 - S25: the tool `As all` gives a part the layers of all parts again (step 1 had "Same as all"
   in its layers panel).
+- S26: the final review of the branch is two reviewers: A (the server, the protocol, the
+  scripts, the documents, the end-to-end tests) and B (the page source); the generated kit,
+  the lock file, the records, the fonts and the pictures are not in their diffs.
+- S27: the fix round of Task 9 (three sentences of documents) is checked by reviewer A.
+- S28: the hinge line of a selected flap is not marked in the view in slice 1: the `scene`
+  names no flap (only its order), and the page does not guess that the order of the keys is
+  the order of the scene. It moves to slice 5 (the joints), where the scene must name its
+  flaps.
+- S29: the ids `references`, `parts`, `mesh` of the groups are a part of the protocol; the page
+  names them from one object (`GROUP` of `protocol.ts`).
+- S30: the namespace of the thing `values` is not fixed in slice 1 (a part with the name
+  `values` replaces the table of Values); slice 2 decides it with the thing of the body.
+- S31: after the fix wave the whole default tier of the core does not run again (no file of
+  the core changed); the guard set, the whole end-to-end tier and four core test files run.
+- S32: the job status card keeps its own sign for the state of a job: a job is not a check,
+  and the server has no mark for a job.
+- S33: the fix wave takes each Important finding of the two final reviews and each Minor
+  finding that a person meets or that is one small change; the others wait, with a record.
+- L7: a click on the label of a row of the tree selects it and opens it when it is closed; it
+  never closes it; the chevron opens and closes it.
+
+Not built in slice 1 (with a ruling): the hinge line of a selected flap is not marked in the
+view (section 8, "a flap"; S28: slice 5).
 
 Also different from the text above, with no ruling:
 
@@ -808,8 +893,6 @@ The layout:
 - The open layers card can be 584 px high (measured in Task 5): at 1280 x 800 it covers a part
   of the axes marker.
   Its width is that of the tree card at the open of the page, not after a drag of its edge.
-- A click outside the open layers card closes it, and the click also reaches the view (it can
-  select a part).
 - The open list of the state chip covers the right end of the bar of the view (the button
   Layers at 1600 x 900).
 - The crumb: many short steps and a very long last step can still cut the last step.
@@ -820,19 +903,16 @@ The layout:
 
 The tree, the panel and the chip:
 
-- A click on `Mesh` when a gate has a fault closes `Mesh` and shows nothing new.
-- After an isolation, a part that is not isolated can be selected from the tree: its Display
-  switches change nothing that shows, and Fit goes to a part that is hidden.
+- After an isolation, a part that is not isolated can be selected from the tree: it is drawn
+  while it is selected (a selected thing is always drawn), and its own switches apply to it.
 - A reference that was read, with its layer on and each of its CAD groups off, counts as
   drawn: `Fit` of the group `References` then shows and does nothing.
 - With no scene (a craft that waits for its cut), a copy of a piece shows no frame in the table
   of its group.
 - A value in the list of the chip and in the detail of a check row is written as JavaScript
   writes a number (`4`, `1e-5`), not as the core writes it (`4.0`).
-- The chip can show a fault disc that the server did not give: when the first row has no
-  mark, the chip takes `fault`.
-- When the link is lost, the chip keeps the state of the last craft (`all good`) beside the
-  line `no link`.
+- A part with the name of a group that is also a thing (`values`) replaces the table of that
+  group (S30).
 - When the rows change while the list of the chip is open, the focus is lost.
 - While the list of Quick find is open, a new picture makes its first item the chosen one
   again.
@@ -841,14 +921,21 @@ The tree, the panel and the chip:
 - Each new set of errors moves the text card to the first error, also while it is open. With
   the editor of slice 3, a key that moves an error would move the cursor: the plan of slice 3
   must change this.
+- The editor of the text card is made again at each open of the card: a close loses the
+  cursor, the scroll and the open file tab (slice 3 writes the card again).
+- Quick find makes the crumb of each row again at each key (it starts to cost at about 2000
+  rows), and the tree card has each open row in the document (about 5000 rows).
 
 The tests and the build:
 
 - The accepted pictures of `e2e/pictures.spec.ts` are made on this machine with its Chrome:
-  on another machine or another Chrome the font drawing can differ by some pixels, and they
-  must be made again (`npx playwright test pictures --update-snapshots`). They replay the
+  on another machine or another Chrome the font drawing can differ by some pixels, and the
+  picture tests can need new accepted pictures (`npx playwright test pictures
+  --update-snapshots`). They replay the
   record of the guide catamaran (`src/lib/testing/cat/`, in the repository): a new record
   (`scripts/record_studio_session.py`) can change them too.
+- No recorded craft has a real failed gate: the page tests make one from a recorded craft, with
+  the marks of the tree as the server makes them (`withChecks` of `e2e/replay.ts`).
 - The replay end-to-end log has `[WebServer] ECONNREFUSED 127.0.0.1:8790` lines from the
   proxy of Vite (they were there in step 1).
 - The build warns of a chunk over 1000 kB (the page with three.js, 1 020 101 B, gzip
@@ -863,8 +950,9 @@ Decided by Denis in this run: the design ("ok"); `shadcn-svelte` with Tailwind; 
 the MiniPOC body (71.1 kg) is the mass of the whole craft (decision 8). The merge of
 `studio-shell` is his decision, after the pictures.
 
-1. **The pictures of the slice** (section 15, R6): `final/01-open.png` to `08-small.png` in
-   `~/claude-scratch/2026-11-29/studio-redesign/slice1/`. Does he accept them? They are the
+1. **The pictures of the slice** (section 15, R6): `final-2/01-open.png` to `08-small.png` in
+   `~/claude-scratch/2026-11-29/studio-redesign/slice1/` (after the fix wave; `final/` before
+   it). Does he accept them? They are the
    pictures that slice 2 is compared with.
 2. **The colours of the parts.** A, in the tree now: eight distinct colours of a scheme of
    Paul Tol, each fill at 3:1 or more on the ground. The view looks heavy and the ghost of a
@@ -878,7 +966,23 @@ the MiniPOC body (71.1 kg) is the mass of the whole craft (decision 8). The merg
 3. **One fault shows in four places**: the line of the header, the chip, the text card and the
    foot line (picture `05-fault.png`). The controller would drop the line of the header if
    Denis finds it too much.
-4. **The questions of step 1 stay open** (section 7 of "Results of plan B, step 1" in the
+4. **The rulings that change what the approved design says**, for Denis to accept or to
+   reverse (each: the ruling, then what the design said):
+   - S20: the keys of a thing are put in groups by their first steps (`Keys`, `from`, one group
+     for each flap, `Computed`, `Checks`); section 8 said "Identity; Stations; Flaps; ...".
+   - L2: with nothing selected the ribbon shows no word; section 9 said the name of the craft.
+   - L4: a typed value has no origin chip; section 8 said a chip for each origin (typed,
+     formula, file, default, computed).
+   - L6: a check row is one line, its limit and message in the hover text (and under the row
+     when it is not good); section 8 said "value, limit, state" on each row.
+   - S23 to S25: `Fit` only when the view draws something of the selection, `Hinges` only for a
+     part with flaps, `Lattice` only for a part with a lattice, and the tool `As all`; section 9
+     gave Fit to each thing and group and each layer switch to each part.
+   - L7: a click on a row of the tree never closes it (the chevron does); section 7.4 said only
+     that a section header opens and closes.
+   - S28: the hinge line of a selected flap is not marked in the view until slice 5; section 8
+     said "the hinge line of this flap is marked".
+5. **The questions of step 1 stay open** (section 7 of "Results of plan B, step 1" in the
    workbench design): the pick rule P21, WebGPU on the NVIDIA card, the threads of numpy in
    the worker, which file is the hull (`shell_1`), and the others. No one of them stops slice
    2.

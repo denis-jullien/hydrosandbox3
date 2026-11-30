@@ -1228,8 +1228,9 @@ The studio shows the built craft in a page of your browser: the lofts, the latti
 and the references, with a tree of the craft and the text of its files. It is a server on your
 machine and a page. It reads the files. It does not change them.
 
-Install the studio and build its page one time (the page needs Node.js, which the environment
-`studio` has):
+Install the studio and build its page (the page needs Node.js, which the environment `studio`
+has). Build the page again after each update of the repository: the task installs the npm
+packages of the page, then builds it.
 
 ```bash
 pixi install -e studio
@@ -1260,23 +1261,28 @@ What the page shows:
   A reference is a grey ghost, so that the parts show through it. The axes marker (at the foot
   right) gives the body axes in words (`x forward`, `y starboard`, `z down`).
 - **The header** (at the top): the name of the craft; the path of the selection in the tree
-  (`Craft › Parts › aft › rudder_port`), where each step is a link; a red line with the sign
-  `✗` when there is something that you must know; the state chip; and Quick find. The red line
-  says: no link to the server, a link that waits for the craft (the server loads it), a craft
-  that does not build, or a craft that waits for the job that cuts its STEP solids.
+  (`Craft › Parts › aft › rudder_port`), where a step that selects something is a link (the
+  section, a piece and the last step, the selection itself, are words); a line with a sign when there is something
+  that you must know; the state chip; and Quick find. The line says: no link to the server
+  (`⚠`), a link that waits for the session or for the craft (`◷`: the server loads it), an old
+  picture (`⚠`), a craft that does not build (`✗`), or a craft that waits for the job that
+  cuts its STEP solids (`◷`).
 - **The state chip** says `all good` with a tick, or `<count> not good` with the mark of the
   worst row. It counts the errors of the text, the gates that failed, the checks that failed,
   and the checks that wait or are missing. Click it to open the list: one row for each, with
   its value, its limit and its message. A click on a row opens the text at the line of an
-  error, or selects the part or the gate of a check.
+  error, or selects the part or the gate of a check. While the link is lost, or while a new
+  link waits for its craft, the chip does not show: the line of the header gives the state.
 - **The ribbon** (under the header) shows the kind of the selected thing and its tools, and no
   other tool. A part has Show text, Isolate and Fit, then the switches of its own layers: Loft;
   Lattice, only for a part that has a lattice; Outlines; and Hinges, only for a part with
   flaps. When a switch gave the part a layer of its own, `As all` shows: it gives the part the
-  layers of all parts again. A reference has Show text,
-  Isolate and Fit. Another thing has Show text, and Fit when the view draws it. A group or a
-  gate has Fit when the view draws its things. With nothing selected the ribbon has no tool.
-  The switch Text, at the right, opens and closes the text card.
+  layers of all parts again. The switches of the selected part apply to it: Loft off hides its
+  loft, also while it is selected. A reference that was read has Show text, Isolate and Fit; a
+  reference that was not read has Show text. Another thing has Show text, and Fit when the
+  view draws it. A group or a gate has Fit when the view draws its things. With nothing
+  selected the ribbon has no tool. The switch Text, at the right, opens and closes the text
+  card.
 - **The tree card** (at the left) has two sections in the order of the work. SOURCES:
   References (each file, with its groups below it) and Source files. CRAFT: Values, Parts,
   Joints, Servos, Propulsion, Mass, Sensors and Mesh. A group with no row is not shown. Under
@@ -1284,22 +1290,33 @@ What the page shows:
   Mesh, each gate has a row. A row has a mark only when there is something to say: a green
   tick (checked), a red disc with `!` (fault), a turning ring (a job on it waits or runs), a
   hollow ring (not checked: a check did not run or its result is missing). The hover text of
-  a row gives the word of its mark and the message of the core. The mark of a group is the
-  worst mark of its rows. The filter box keeps the rows whose name holds the text that you
-  type, with the rows above them and below them.
+  a row gives the word of its mark, then its note: for a thing with a failed check and for a
+  group with an error of the text, the message of the core; for a gate, its count of good
+  parts. The mark of a group is the worst mark of its rows (a group whose fault comes from
+  its rows has no message of its own). A click on a row selects it, and opens it when it is
+  closed; it does not close it. The chevron at the left of a row opens and closes it. The
+  filter box keeps the rows whose name holds the text that you type, with the rows above them
+  and below them.
 - **The panel card** (beside the tree) shows the selected thing or group. A thing: its keys in
   groups, `Computed`, and its checks. Each key is written as the file writes it, with its
   value; a chip gives where the value comes from (`formula`, `file`, `default`, `computed`; a
   typed value has no chip), and a formula gives its result after `=`. A copy of a mirrored
   piece says so, with the line of the piece as a link: `port copy of the piece 'aft'
-  (aft.yaml)  aft.yaml:25`. A group gives a table of its rows; a row is a link to its thing.
+  (aft.yaml)  aft.yaml:25`. A flap has its own name and the kind `flap`, then the line
+  `flap of <foil>` with the foil as a link, and the keys of its foil with the group of that
+  flap open. A servo has the group `Drives`: each frame and each foil (by its flap) that it
+  drives, as a link. A group gives a table of its rows; a row is a link to its thing.
   Mesh gives each gate with its count of good parts; a gate gives each part with its value,
   its limit and its state. The close button clears the selection.
 - **The layers** open from the button Layers of the bar of the view: Loft, Lattice, Section
   outlines, Frames and axes, Hinge lines of flaps, for all parts; each reference and each of
-  its groups. When parts are isolated, the card says so and gives Show all.
+  its groups. When parts are isolated, the card says so and gives Show all. A selected part or
+  reference shows also when the switches of all parts, its reference switch or the isolation
+  hide it; its own switches (the ribbon of a part, the groups of a reference) apply. A click
+  on the view while the card is open only closes the card.
 - **The text card** (at the right) is closed when the page opens. Each file of the craft is in
-  a tab. You can read it and copy from it. You cannot change it here.
+  a tab. You can read it and copy from it. You cannot change it here. A close loses its
+  cursor, its scroll and the open tab: it opens again at the line of the selection.
 - **The job status card** (at the foot left) is small when the page opens: one line, `no job`
   or `<count> jobs, <count> running` (`1 job` for one job), with `, <count> failed` when a job
   failed. Click its title to open it. A slow step (the read of a
@@ -1315,14 +1332,15 @@ A craft that does not build (an error in a file) shows no part. The header says
 card opens at the first error, with its line marked and its message above the text. It opens
 one time for each new set of errors: if you close it, it stays closed until the errors
 change. The group with the error has the red mark and is open in the tree; a click on it
-shows its first error again.
+shows its first error again. When the errors are fixed, the text card shows no old error.
 
 How to use it:
 
 - Click a row of the tree, a part in the view, or a line of the text. The three show the same
   selection: the outline in the view, the row in the tree (the tree opens to it), the key in
   the text. A click on a flap row selects its foil with the group of that flap open in the
-  panel card.
+  panel card. A click on the line of a value in the text selects the row of that value in
+  Values.
 - Edit the files in your editor, save them, then load the page again. The server reads the
   YAML and CSV files at each load of the page. When one changed, it builds the craft again and
   stops the jobs of the old craft; each open page gets the new text and the new craft.
@@ -1333,8 +1351,9 @@ How to use it:
 - F8 (or Show text, or the switch Text) opens the text card at the line of the selected thing;
   F8 again closes it. F9 hides all but the header and the view; F9 again shows them.
 - Ctrl+K (or the button Quick find of the header) opens Quick find: type a part of a name to
-  find a row of the tree or a tool of the ribbon, then Enter selects the row or runs the
-  tool.
+  find a row of the tree, a tool of the ribbon, or a tool that is always there (Text, Fit all,
+  Top, Side, Front, Back, 3/4, Perspective, Orthographic, Layers, Hide the cards), then Enter
+  selects the row or runs the tool.
 - Each card can be made small: click its title. Drag the edge of the tree card, the panel card
   or the text card to change its width.
 
