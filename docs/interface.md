@@ -322,7 +322,7 @@ tests green (`pixi run -e studio test-studio`).
 
 ## `hydrosandbox.craft`
 
-- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), references: tuple[ReferenceSpec, ...] = (), axes: Mapping[str, AxesMap] = <factory>, _points: Mapping[str, NDArray[np.float64]] = <factory>)`
+- `class Craft(vessel: Vessel[Any], import_report: ImportReport | None, plan: MeshPlan | None, binding: Binding | None, description: dict[str, Any], top: Path, origins: Mapping[KeyPath, Origin], pieces: Mapping[str, Description], text: Text, names: Mapping[str, Made], frame_names: Mapping[str, Made], overrides: tuple[Override, ...] = (), waiting: tuple[Waiting, ...] = (), references: tuple[ReferenceSpec, ...] = (), axes: Mapping[str, AxesMap] = <factory>, placements: Mapping[str, Placement] = <factory>, _points: Mapping[str, NDArray[np.float64]] = <factory>)`
   - `def origin(self, path: KeyPath) -> Origin`
   - `def write(self) -> Path`
   - `def changed_sources(self) -> tuple[str, ...]`
@@ -330,6 +330,7 @@ tests green (`pixi run -e studio test-studio`).
 - `class Made(kind: str, key: KeyPath, file: Path, piece: str | None, copy: Literal['stbd', 'port'] | None)`
 - `class Origin(file: str, line: int, column: int)`
   - `def text(self) -> str`
+- `class Placement(use: str, file: Path, offset_m: tuple[float, float, float], frame: str, mirror: bool, copies: tuple[str, ...], written: Mapping[str, tuple[str, ...]])`
 - `class Span(file: Path, line: int, column: int, end_line: int, end_column: int)`
 - `class Table(path: Path, columns: tuple[str, ...], rows: tuple[dict[str, str], ...], lines: tuple[int, ...], starts: tuple[tuple[int, ...], ...], ends: tuple[tuple[int, ...], ...])`
   - `def origin(self, row: int, column: str) -> Origin`
@@ -344,6 +345,7 @@ tests green (`pixi run -e studio test-studio`).
 - `def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store | None = None, costly: Literal['compute', 'kept'] = 'compute') -> Craft`
 - `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
 - `def measure(craft: Craft, store: Store) -> Craft`
+- `def piece_values(craft: Craft, use: str) -> tuple[str, ...]`
 - `def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]`
 - `def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text`
 - `def read_table(path: str | Path) -> Table`
@@ -359,6 +361,7 @@ tests green (`pixi run -e studio test-studio`).
 - `class FrameScene(name: str, parent: str | None, kind: str | None, pivot: NDArray[np.float64], axis: NDArray[np.float64] | None, limits_rad: tuple[float, float] | None, signal: str | None)`
 - `class MassTotals(mass_kg: float, cg_m: NDArray[np.float64], inertia_cg_kgm2: NDArray[np.float64], axes: NDArray[np.float64], principal_kgm2: NDArray[np.float64], gyration_m: NDArray[np.float64])`
 - `class PartScene(name: str, kind: str, frame: str, loft_points: NDArray[np.float64], loft_quads: NDArray[np.int64], loft_tris: NDArray[np.int64], loft_station: NDArray[np.int64], loft_around: NDArray[np.float64], end_faces: tuple[range, range], end_quads: tuple[range, range], lattice_corners: NDArray[np.float64] | None, outlines: tuple[NDArray[np.float64], ...], flaps: tuple[FlapScene, ...])`
+- `class PieceScene(use: str, offset_m: tuple[float, float, float], frame: str, parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], propellers: tuple[PropellerScene, ...], final: Mapping[str, str])`
 - `class PointMassScene(name: str, mass_kg: float, position_m: NDArray[np.float64], frame: str)`
 - `class Poses(frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]], flaps: Mapping[str, FlapPose], outside: tuple[str, ...])`
 - `class PropellerScene(name: str, centre_m: NDArray[np.float64], axis: NDArray[np.float64], diameter_m: float, frame: str, signal: str)`
@@ -368,6 +371,7 @@ tests green (`pixi run -e studio test-studio`).
 - `def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
+- `def piece_scene(scene: Scene, craft: _Craft, use: str) -> PieceScene`
 - `def pose(scene: Scene, angles: Mapping[str, float]) -> Poses`
 - `def result(result: Result, folder: str | Path) -> list[Path]`
 - `rhino`: module, `hydrosandbox.export.rhino`

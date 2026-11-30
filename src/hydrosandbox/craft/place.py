@@ -50,7 +50,7 @@ a `Move`.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -79,8 +79,8 @@ from hydrosandbox.craft.text import (
 from hydrosandbox.definition.parts import Section
 from hydrosandbox.errors import InvalidCraft
 
-__all__ = ["THINGS", "Copy", "Move", "Piece", "PlacedCraft", "moved", "placed", "reflect",
-           "reflected_axis"]
+__all__ = ["THINGS", "Copy", "Move", "Piece", "PlacedCraft", "Placement", "moved", "placed",
+           "reflect", "reflected_axis"]
 
 Vec3 = tuple[float, float, float]
 
@@ -195,6 +195,34 @@ class Piece:
     description: Description
     tables: dict[str, Table]
     copies: tuple[Copy, ...]
+
+
+@dataclass(frozen=True)
+class Placement:
+    """Where the top file places a piece (`Craft.placements`), at zero joint angles.
+
+    - `use`: the name of the `use` entry. `file`: the piece file that the entry names (resolved;
+      the file of its includes is not here).
+    - `offset_m`: the origin of the piece in body axes (`use.<use>.at_m`): the offset of `Move`.
+      A place of the copy as written is the place in body axes less `offset_m`; a direction is
+      the same in the two axes.
+    - `frame`: the final name of the frame that carries the copy as written (`use.<use>.frame`,
+      `body` by default). The port copy of a piece on a `_stbd` frame goes on its `_port` twin.
+    - `mirror`: `use.<use>.mirror`. `copies`: `("stbd", "port")` with the mirror, `()` with no
+      mirror.
+    - `written`: for each written name of a thing of the piece that has a final name (a frame, a
+      servo, a shaft, a part), its final names in the order of `copies` (one name, the written
+      name, with no mirror). A frame and a servo can have one written name: they have the same
+      final names. Read-only.
+    """
+
+    use: str
+    file: Path
+    offset_m: tuple[float, float, float]
+    frame: str
+    mirror: bool
+    copies: tuple[str, ...]
+    written: Mapping[str, tuple[str, ...]] = field(repr=False)
 
 
 @dataclass(frozen=True)

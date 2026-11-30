@@ -78,7 +78,7 @@ from hydrosandbox.craft import output
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.keys import default_of
-from hydrosandbox.craft.place import Copy, Move, PlacedCraft, reflected_axis
+from hydrosandbox.craft.place import Copy, Move, PlacedCraft, Placement, reflected_axis
 from hydrosandbox.craft.result import Made, Text, made_by, read_placed
 from hydrosandbox.craft.scope import FileScope
 from hydrosandbox.craft.sources import Replaced, StepCut
@@ -164,6 +164,9 @@ class Craft:
       a map that nothing uses: the text pass refuses a map that is not a rotation (with the
       other errors of the text), and the load makes each map, so an `origin_m` that cannot be
       computed stops the load with a placed error.
+    - `placements`: where the top file places each piece (`hydrosandbox.craft.place.Placement`:
+      the offset, the frame, the mirror and the final names of each thing), by the name of its
+      `use` entry, in the order of `use`. Empty for a craft with no piece. Read-only.
     - `_points`: the named points of the lifting parts that `points` gives, made by the load.
     """
 
@@ -183,6 +186,8 @@ class Craft:
     references: tuple[ReferenceSpec, ...] = ()
     axes: Mapping[str, AxesMap] = field(default_factory=lambda: MappingProxyType({}),
                                         repr=False)
+    placements: Mapping[str, Placement] = field(default_factory=lambda: MappingProxyType({}),
+                                                repr=False)
     _points: Mapping[str, NDArray[np.float64]] = field(
         default_factory=lambda: MappingProxyType({}), repr=False, compare=False)
 
@@ -247,7 +252,8 @@ def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store
                      MappingProxyType(dict(craft.description.origins)), text.pieces, text,
                      MappingProxyType(names), MappingProxyType(frame_names),
                      craft.description.overrides, waiting, build.references(),
-                     build.axes(), build.points(vessel))
+                     build.axes(), build.placements(craft, names, frame_names),
+                     build.points(vessel))
     except HsError as error:
         error.text = text
         raise
@@ -420,6 +426,25 @@ class _Build:
                                       "the loader makes the port copy.")
             self.offsets[use] = offset
         return Move(self.offsets[use], copy.reflected)
+
+    def placements(self, craft: PlacedCraft, names: Mapping[str, Made],
+                   frame_names: Mapping[str, Made]) -> Mapping[str, Placement]:
+        """The placement of each piece (`Craft.placements`). The offset is the one of `move`;
+        a piece whose things did not ask for it gets it here. `written` comes from `names` and
+        `frame_names` (`made_by`), the frames first, then the servos, the shafts and the parts;
+        each final name is `Copy.name` of a copy."""
+        found: dict[str, Placement] = {}
+        for piece in craft.pieces:
+            offset = self.move(piece.copies[0]).offset
+            sides = tuple(copy.side for copy in piece.copies if copy.side is not None)
+            written = dict.fromkeys(str(made.key[1]) for made in (*frame_names.values(),
+                                                                   *names.values())
+                                    if made.piece == piece.use)
+            found[piece.use] = Placement(
+                piece.use, piece.description.top, offset, piece.copies[0].frame, bool(sides),
+                sides, MappingProxyType({name: tuple(copy.name(name) for copy in piece.copies)
+                                         for name in written}))
+        return MappingProxyType(found)
 
     def piece_point(self, name: str) -> NDArray[np.float64] | None:
         """A point of a part of a piece, by its final name, in body axes; None if no piece has

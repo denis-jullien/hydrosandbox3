@@ -18,6 +18,9 @@ geometry.
   about the hinge line of the layout.
 - `mass_totals(scene, angles)`: the totals of the mass of the vessel of `scene`
   (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
+- `piece_scene(scene, craft, use)`: the picture of one piece of a craft as its file writes it
+  (`PieceScene`): the things of the copy as written, moved by minus the offset of the piece,
+  under their written names. No physics: a translation and a rename.
 - `display_plan(vessel)`: the mesh plan of a craft with no `mesh` key (the values of the
   reference boat).
 
@@ -31,9 +34,10 @@ The records are frozen. Their arrays are read-only and their mappings are read-o
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -70,6 +74,7 @@ __all__ = [
     "FlapScene",
     "FrameScene",
     "PartScene",
+    "PieceScene",
     "PointMassScene",
     "Poses",
     "PropellerScene",
@@ -77,6 +82,7 @@ __all__ = [
     "Scene",
     "display_plan",
     "mass_totals",
+    "piece_scene",
     "pose",
     "scene",
 ]
@@ -274,6 +280,86 @@ class Scene:
     plan_is_display: bool
     vessel: Vessel[Any] = field(repr=False, compare=False)
     layout: Layout = field(repr=False, compare=False)
+
+
+@dataclass(frozen=True, eq=False)
+class PieceScene:
+    """The picture of one piece of a craft, as its file writes it, at zero joint angles
+    (`piece_scene`): the copy as written, in the axes of the piece (parallel to body axes, from
+    the origin of the piece), under the written names.
+
+    - `use`: the name of the `use` entry of the piece. `offset_m`: the origin of the piece in
+      body axes (`hs.craft.Placement.offset_m`).
+    - `frame`: the final name of the frame that carries the copy as written in the craft
+      (`hs.craft.Placement.frame`). In the piece scene its place is the root frame `body`.
+    - `parts`, `frames`, `point_masses`, `radars`, `propellers`: the records of the scene of the
+      craft for the things of the piece, in the order of that scene. Each place is the place
+      in body axes less `offset_m` (the points of the loft and of the lattice, the outlines,
+      the ends of a hinge, a trailing edge, a pivot, a centre, a position); a direction (an
+      axis, a boresight) and the indices do not change. Each name is the written name: the
+      names of the things, the `frame` of a thing, the `parent` of a frame and the signals
+      (`rake.angle`, not `rake_stbd.angle`). `frames` starts with `body` at the origin of the
+      piece (no parent, no joint); a frame of the piece whose parent is the frame that carries
+      the piece has the parent `body`. A servo or a shaft of the top file that a piece with no
+      mirror names keeps its name in a signal.
+    - `final`: for each written name of a frame and of a part of the piece, the final name of
+      the copy as written (`rudder` -> `rudder_stbd`; with no mirror the name itself).
+      Read-only.
+
+    Not in it: the copy that is not the one as written (the `_port` copy); the things of the
+    top file and of the other pieces; the rigid body of the craft and the totals of the mass
+    (they belong to the craft, not to a piece); the vessel and the layout of a `Scene`, so
+    `pose` and `mass_totals` do not take a piece scene (they would give the motion and the
+    totals of the craft under final names).
+    """
+
+    use: str
+    offset_m: tuple[float, float, float]
+    frame: str
+    parts: tuple[PartScene, ...]
+    frames: tuple[FrameScene, ...]
+    point_masses: tuple[PointMassScene, ...]
+    radars: tuple[RadarScene, ...]
+    propellers: tuple[PropellerScene, ...]
+    final: Mapping[str, str] = field(repr=False)
+
+
+class _Maker(Protocol):
+    """The key that makes a final name (`hs.craft.Made`), as `piece_scene` reads it."""
+
+    @property
+    def kind(self) -> str: ...
+    @property
+    def key(self) -> tuple[str | int, ...]: ...
+    @property
+    def piece(self) -> str | None: ...
+    @property
+    def copy(self) -> str | None: ...
+
+
+class _Placing(Protocol):
+    """The placement of a piece (`hs.craft.Placement`), as `piece_scene` reads it."""
+
+    @property
+    def offset_m(self) -> tuple[float, float, float]: ...
+    @property
+    def frame(self) -> str: ...
+
+
+class _Craft(Protocol):
+    """A built craft (`hs.craft.Craft`), as `piece_scene` reads it. `hydrosandbox.export` is
+    below `hydrosandbox.craft` in the layers of the package: it does not import it."""
+
+    @property
+    def top(self) -> Path: ...
+    @property
+    def vessel(self) -> Vessel[Any]: ...
+    @property
+    def placements(self) -> Mapping[str, _Placing]: ...
+    @property
+    def names(self) -> Mapping[str, _Maker]: ...
+    @property
+    def frame_names(self) -> Mapping[str, _Maker]: ...
 
 
 @dataclass(frozen=True, eq=False)
@@ -507,6 +593,105 @@ def _radar(part: HeightRadar) -> RadarScene:
         position_m=_read_only(part.position_m),
         boresight=_read_only(boresight / np.linalg.norm(boresight)),
         frame=str(part.frame),
+    )
+
+
+# The picture of a piece
+
+
+def piece_scene(scene: Scene, craft: _Craft, use: str) -> PieceScene:
+    """The picture of the piece of the `use` entry `use` of `craft`, from `scene`: the scene
+    that `scene` gave for the vessel of `craft` (`PieceScene`). No build and no mesh: each
+    number is a number of `scene`, moved by minus the offset of the piece, and each name is a
+    written name. A thing is of the piece when the key that makes it (`Craft.names`,
+    `Craft.frame_names`) is of this piece and of the copy as written (`stbd`, or the one copy).
+
+    A name that is not a `use` entry of `craft` raises `InvalidDefinition` with the nearest
+    name and the names of the pieces. A scene of another vessel is refused
+    (`InvalidDefinition`).
+    """
+    site = caller_site()
+    pieces = list(craft.placements)
+    if use not in craft.placements:
+        near = nearest(use, pieces)
+        raise InvalidDefinition(
+            f"the craft {craft.top.name} has no piece {use!r}"
+            + (f"; did you mean {near!r}?" if near else "")
+            + (f" Its pieces are {', '.join(pieces)}." if pieces else ": it has no piece. A "
+               "piece is a file that the top file places under `use`."),
+            data={"use": use, "nearest": near, "pieces": pieces, "site": site})
+    if scene.vessel is not craft.vessel and scene.vessel.id != craft.vessel.id:
+        raise refused(
+            "piece_scene",
+            f"the scene was made for the vessel {scene.vessel.id}, not for the vessel of the "
+            f"craft {craft.top.name} ({craft.vessel.id}); make the scene of this craft",
+            site,
+            field="scene",
+        )
+    placing = craft.placements[use]
+    offset = np.array(placing.offset_m, dtype=np.float64)
+
+    def written(names: Mapping[str, _Maker]) -> dict[str, _Maker]:
+        return {final: made for final, made in names.items()
+                if made.piece == use and made.copy in (None, "stbd")}
+
+    things, frames = written(craft.names), written(craft.frame_names)
+    thing_names = {final: str(made.key[1]) for final, made in things.items()}
+    frame_names = {placing.frame: "body",
+                   **{final: str(made.key[1]) for final, made in frames.items()}}
+
+    def moved(points: NDArray[np.float64]) -> NDArray[np.float64]:
+        return _read_only(points - offset)
+
+    def signal(name: str) -> str:
+        part, _, quantity = name.rpartition(".")
+        return f"{thing_names.get(part, part)}.{quantity}"
+
+    parts = tuple(
+        replace(
+            part,
+            name=thing_names[part.name],
+            frame=frame_names[part.frame],
+            loft_points=moved(part.loft_points),
+            lattice_corners=None if part.lattice_corners is None else moved(
+                part.lattice_corners),
+            outlines=tuple(moved(outline) for outline in part.outlines),
+            flaps=tuple(
+                replace(flap, signal=signal(flap.signal), hinge_a=moved(flap.hinge_a),
+                        hinge_b=moved(flap.hinge_b), trailing_edge=moved(flap.trailing_edge))
+                for flap in part.flaps),
+        )
+        for part in scene.parts if part.name in thing_names)
+    root = FrameScene("body", None, None, _read_only((0.0, 0.0, 0.0)), None, None, None)
+    piece_frames = tuple(
+        replace(frame, name=frame_names[frame.name],
+                parent=None if frame.parent is None else frame_names[frame.parent],
+                pivot=moved(frame.pivot),
+                signal=None if frame.signal is None else signal(frame.signal))
+        for frame in scene.frames if frame.name in frames)
+    return PieceScene(
+        use=use,
+        offset_m=placing.offset_m,
+        frame=placing.frame,
+        parts=parts,
+        frames=(root, *piece_frames),
+        point_masses=tuple(
+            replace(mass, name=thing_names[mass.name], frame=frame_names[mass.frame],
+                    position_m=moved(mass.position_m))
+            for mass in scene.point_masses if mass.name in thing_names),
+        radars=tuple(
+            replace(radar, name=thing_names[radar.name], frame=frame_names[radar.frame],
+                    position_m=moved(radar.position_m))
+            for radar in scene.radars if radar.name in thing_names),
+        propellers=tuple(
+            replace(propeller, name=thing_names[propeller.name],
+                    frame=frame_names[propeller.frame], centre_m=moved(propeller.centre_m),
+                    signal=signal(propeller.signal))
+            for propeller in scene.propellers if propeller.name in thing_names),
+        final=MappingProxyType({
+            **{name: final for final, name in frame_names.items() if final in frames},
+            **{thing_names[final]: final for final, made in things.items()
+               if made.kind == "part"}}),
     )
 
 

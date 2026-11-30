@@ -5,7 +5,8 @@
 before the disk. It gives a `Text`: the descriptions, the tables and all errors of the text,
 with the span (`Text.span`) and the origin (`Text.origin_of`, `ValueOrigin`) of each value and
 of each cell, also when the craft does not build. `made_by` gives the key that makes each final
-name of a built craft (`Made`). `hydrosandbox.craft.build.load` builds from `read_placed`.
+name of a built craft (`Made`). `piece_values` gives the values that a piece of a built craft
+writes and reads. `hydrosandbox.craft.build.load` builds from `read_placed`.
 """
 
 from __future__ import annotations
@@ -16,16 +17,19 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from hydrosandbox.craft.files import Description, KeyPath, Reader, Span, Table, load_description
 from hydrosandbox.craft.formula import FormulaError, Values, names_of
 from hydrosandbox.craft.keys import ANGLE_UNITS, key_at, table_kind
 from hydrosandbox.craft.place import THINGS, Copy, PlacedCraft, placed
 from hydrosandbox.craft.text import NUMBERS, TWIST, Deferred, named, text_values
-from hydrosandbox.errors import InvalidCraft
+from hydrosandbox.errors import InvalidCraft, InvalidDefinition, nearest
 
-__all__ = ["Made", "Text", "ValueOrigin", "made_by", "read", "read_placed"]
+if TYPE_CHECKING:
+    from hydrosandbox.craft.build import Craft
+
+__all__ = ["Made", "Text", "ValueOrigin", "made_by", "piece_values", "read", "read_placed"]
 
 _PLAIN = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 """A number as typed in a cell: no name, no operator."""
@@ -161,19 +165,42 @@ class Text:
         if not (len(path) == 5 and path[0] == "parts" and path[2] in _TABLE_KEYS
                 and isinstance(path[3], int) and isinstance(path[4], str)):
             return None
-        name, key, row, column = path[1], str(path[2]), path[3], path[4]
-        spec = named(description.data, "parts").get(str(name))
-        given = spec.get(key) if isinstance(spec, dict) else None
-        if not isinstance(spec, dict) or not isinstance(given, str):
+        name, key, row, column = str(path[1]), str(path[2]), path[3], path[4]
+        table = self._table(description, name, key)
+        if table is None:
             raise KeyError(f"no table at {path[:3]!r} in {description.top}")
-        file = (description.folder_of(path[:3]) / given).resolve()
-        if file not in self.tables:
-            raise KeyError(f"the table {file} was not read")
-        table = self.tables[file]
         if not 1 <= row <= len(table.rows):
             raise KeyError(f"no row {row} in {table.path}: it has {len(table.rows)}")
+        spec = named(description.data, "parts")[name]
         kind = "curve" if key == "curve" else table_kind(spec, named(description.data, "sources"))
         return table, kind, row, column
+
+    def _table(self, description: Description, name: str, key: str) -> Table | None:
+        """The table that the key `key` (`stations` or `curve`) of the part `name` names; None
+        when the part does not name one. Raises `KeyError` for a table that was not read."""
+        spec = named(description.data, "parts").get(name)
+        given = spec.get(key) if isinstance(spec, dict) else None
+        if not isinstance(given, str):
+            return None
+        file = (description.folder_of(("parts", name, key)) / given).resolve()
+        if file not in self.tables:
+            raise KeyError(f"the table {file} was not read")
+        return self.tables[file]
+
+    def _cell_paths(self, piece: str | None = None) -> tuple[KeyPath, ...]:
+        """The path of each cell of each table of the parts of the top file (`piece` None) or
+        of a piece, in the order of the parts, the rows and the columns of the table:
+        `("parts", "rudder", "stations", 2, "le_z_m")`."""
+        description = self._description(piece)
+        found: list[KeyPath] = []
+        for name in named(description.data, "parts"):
+            for key in _TABLE_KEYS:
+                table = self._table(description, name, key)
+                if table is None:
+                    continue
+                found += [("parts", name, key, row, column)
+                          for row in range(1, len(table.rows) + 1) for column in table.columns]
+        return tuple(found)
 
     @staticmethod
     def _default(path: KeyPath, description: Description) -> ValueOrigin | None:
@@ -340,3 +367,60 @@ def made_by(craft: PlacedCraft) -> tuple[dict[str, Made], dict[str, Made]]:
                             copy.side)
                 (frames if plural == "frames" else names)[copy.name(name)] = made
     return names, frames
+
+
+def piece_values(craft: Craft, use: str) -> tuple[str, ...]:
+    """The names of the values of the piece of the `use` entry `use`: each value that the piece
+    writes (its file after its includes), and each value of the craft that the piece reads, in
+    the order of the values of the craft (`Craft.description`), each name one time.
+
+    A piece reads a value through a formula of one of its keys or of a cell of one of its
+    tables (`Text.origin_of`: the same rule of which keys and columns hold a formula), and
+    through the values that such a value reads. A value reads the others with its formula in
+    effect: the one of the top file when the top file replaces a value of the piece. A value
+    that only the `use` entry of the top file reads (in `at_m`) is not in the list. A point is
+    not a value.
+
+    A name that is not a `use` entry of `craft` raises `InvalidDefinition` with the nearest
+    name and the names of the pieces."""
+    text = craft.text
+    if use not in text.pieces:
+        raise _no_piece(craft.top, use, list(text.pieces))
+    piece = text.pieces[use]
+    keys = [path for path in _leaves(piece.data, ()) if path[0] != "values"]
+    reads = set(named(piece.data, "values"))
+    for path in (*keys, *text._cell_paths(use)):
+        try:
+            reads |= set(text.origin_of(path, use).names)
+        except KeyError:
+            continue  # an empty cell, or a key with no value
+    merged = named(text.description.data, "values")
+    waiting = [name for name in reads if name in merged]
+    found: set[str] = set()
+    while waiting:
+        name = waiting.pop()
+        if name in found:
+            continue
+        found.add(name)
+        waiting += [each for each in text.origin_of(("values", name)).names if each in merged]
+    return tuple(name for name in merged if name in found)
+
+
+def _leaves(data: Any, path: KeyPath) -> list[KeyPath]:
+    """The path of each value of plain data that is not a map or a list."""
+    if isinstance(data, dict):
+        return [leaf for key, item in data.items() for leaf in _leaves(item, (*path, key))]
+    if isinstance(data, list):
+        return [leaf for index, item in enumerate(data) for leaf in _leaves(item, (*path, index))]
+    return [path]
+
+
+def _no_piece(top: Path, use: str, pieces: list[str]) -> InvalidDefinition:
+    """The error of a name that is not a `use` entry of the craft of `top`."""
+    near = nearest(use, pieces)
+    return InvalidDefinition(
+        f"the craft {top.name} has no piece {use!r}"
+        + (f"; did you mean {near!r}?" if near else "")
+        + (f" Its pieces are {', '.join(pieces)}." if pieces else ": it has no piece. A piece "
+           "is a file that the top file places under `use`."),
+        data={"use": use, "nearest": near, "pieces": pieces})

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
+import piece_craft
 import pytest
 
 import hydrosandbox as hs
@@ -15,6 +16,7 @@ from hydrosandbox.export.scene import (
     FlapScene,
     FrameScene,
     PartScene,
+    PieceScene,
     PointMassScene,
     Poses,
     PropellerScene,
@@ -22,6 +24,7 @@ from hydrosandbox.export.scene import (
     Scene,
     display_plan,
     mass_totals,
+    piece_scene,
     pose,
     scene,
 )
@@ -275,9 +278,15 @@ def test_an_angle_outside_the_servo_limits_is_shown_and_named(reference):
 
 
 @pytest.fixture(scope="module")
-def cat_mass():
+def cat_mass_craft():
     craft = hs.craft.load(GUIDE / "cat_mass.yaml")
-    return scene(craft.vessel, hs.mesh(craft.vessel, craft.plan))
+    assert craft.plan is not None
+    return craft, scene(craft.vessel, hs.mesh(craft.vessel, craft.plan))
+
+
+@pytest.fixture(scope="module")
+def cat_mass(cat_mass_craft):
+    return cat_mass_craft[1]
 
 
 def test_scene_has_the_body_the_point_masses_and_the_radars(cat_mass):
@@ -583,3 +592,127 @@ def test_a_flap_moved_with_the_joint_of_its_frame():
     axis = rotation @ s.layout.hinge_axis[number]
     expected = (geometry.corners[rings] - hinge) @ _rodrigues(axis, 0.12).T + hinge
     assert np.abs(turned.corners @ rotation.T + position - expected).max() <= 2.2e-15
+
+
+# The scene of a piece
+
+
+def _names(piece):
+    """Each name of a piece scene: of the things, of their frames, and the signals."""
+    return [*(p.name for p in piece.parts), *(p.frame for p in piece.parts),
+            *(f.signal for p in piece.parts for f in p.flaps), *(f.name for f in piece.frames),
+            *(f.parent for f in piece.frames if f.parent is not None),
+            *(f.signal for f in piece.frames if f.signal is not None),
+            *(m.name for m in piece.point_masses), *(m.frame for m in piece.point_masses),
+            *(r.name for r in piece.radars), *(r.frame for r in piece.radars),
+            *(p.name for p in piece.propellers), *(p.frame for p in piece.propellers)]
+
+
+def test_the_scene_of_a_piece_is_the_copy_as_written_moved_by_minus_the_offset(cat_mass_craft):
+    craft, s = cat_mass_craft
+    offset = np.array(craft.placements["aft"].offset_m)                 # (-0.765, 0.381541, 0.069)
+    piece = piece_scene(s, craft, "aft")
+    assert isinstance(piece, PieceScene)
+    assert (piece.use, piece.offset_m, piece.frame) == ("aft", craft.placements["aft"].offset_m, "body")
+    assert not any(hasattr(piece, name) for name in ("body", "vessel", "layout"))
+    assert [p.name for p in piece.parts] == ["rudder", "elevator"]
+    assert [p.frame for p in piece.parts] == ["rake", "rake"]
+    assert dict(piece.final) == {"yaw": "yaw_stbd", "rake": "rake_stbd", "rudder": "rudder_stbd",
+                                 "elevator": "elevator_stbd", "rudder_mass": "rudder_mass_stbd"}
+    craft_parts = {p.name: p for p in s.parts}
+    for part in piece.parts:
+        stbd = craft_parts[f"{part.name}_stbd"]
+        np.testing.assert_allclose(part.loft_points, stbd.loft_points - offset, rtol=0.0, atol=1e-12)
+        assert part.lattice_corners is not None and stbd.lattice_corners is not None
+        np.testing.assert_allclose(part.lattice_corners, stbd.lattice_corners - offset, rtol=0.0, atol=1e-12)
+        for mine, theirs in zip(part.outlines, stbd.outlines, strict=True):
+            np.testing.assert_allclose(mine, theirs - offset, rtol=0.0, atol=1e-12)
+        assert part.loft_quads is stbd.loft_quads and part.end_faces == stbd.end_faces
+    # The frames: body (the frame that carries the piece) at the origin of the piece, then yaw, rake.
+    assert [(f.name, f.parent, f.kind) for f in piece.frames] == [
+        ("body", None, None), ("yaw", "body", "revolute"), ("rake", "yaw", "revolute")]
+    body, yaw, rake = piece.frames
+    np.testing.assert_array_equal(body.pivot, [0.0, 0.0, 0.0])
+    assert body.axis is None and body.signal is None
+    # yaw: at_m is the point rudder.first.qc, in the axes of the piece.
+    qc = hs.craft.points(craft)["rudder_stbd.first.qc"] - offset
+    np.testing.assert_allclose(yaw.pivot, qc, rtol=0.0, atol=1e-12)
+    # rake: at_m is [0.0, 0.0, 0.05], from the pivot of yaw.
+    np.testing.assert_allclose(rake.pivot, yaw.pivot + [0.0, 0.0, 0.05], rtol=0.0, atol=1e-12)
+    frames = {f.name: f for f in s.frames}
+    for frame in (yaw, rake):
+        np.testing.assert_array_equal(frame.axis, frames[f"{frame.name}_stbd"].axis)
+        assert frame.limits_rad == frames[f"{frame.name}_stbd"].limits_rad
+    assert (yaw.signal, rake.signal) == ("yaw.angle", "rake.angle")
+    # The point mass of aft_mass.yaml (it includes aft.yaml); the radar of the top file is not here.
+    (mass,) = piece.point_masses
+    craft_mass = next(m for m in s.point_masses if m.name == "rudder_mass_stbd")
+    assert (mass.name, mass.frame, mass.mass_kg) == ("rudder_mass", "rake", 0.4)
+    np.testing.assert_allclose(mass.position_m, craft_mass.position_m - offset, rtol=0.0, atol=1e-12)
+    assert piece.radars == () and piece.propellers == ()
+    # No thing of another piece or of the top file, and no port copy.
+    names = _names(piece)
+    assert not any(name.endswith(("_stbd", "_port")) for name in names)
+    assert not any(name.startswith("front_") for name in names)
+
+
+def test_a_place_that_a_piece_writes_as_numbers_has_those_numbers(tmp_path):
+    craft = hs.craft.load(piece_craft.write(tmp_path))
+    s = scene(craft.vessel, hs.mesh_unchecked(craft.vessel, display_plan(craft.vessel)))
+    aft = piece_scene(s, craft, "aft")
+    assert [(f.name, f.parent) for f in aft.frames] == [("body", None), ("rake", "body")]
+    np.testing.assert_allclose(aft.frames[1].pivot, [0.0, 0.0, 0.05], rtol=0.0, atol=1e-12)
+    (ballast,) = aft.point_masses
+    assert (ballast.name, ballast.frame) == ("ballast", "rake")
+    np.testing.assert_allclose(ballast.position_m, [0.01, 0.02, 0.1], rtol=0.0, atol=1e-12)
+    (rudder,) = aft.parts
+    np.testing.assert_allclose(rudder.outlines[0].mean(axis=0)[1], 0.0, rtol=0.0, atol=1e-9)  # le_y_m 0
+    # A piece on the frame rake_stbd of aft: in its scene that frame is the root `body`.
+    fin = piece_scene(s, craft, "fin")
+    assert fin.frame == "rake_stbd"
+    assert [(f.name, f.parent, f.kind) for f in fin.frames] == [("body", None, None), ("tab", "body", "fixed")]
+    np.testing.assert_allclose(fin.frames[1].pivot, [0.0, 0.0, 0.0], rtol=0.0, atol=1e-12)
+    (foil,) = fin.parts
+    assert (foil.name, foil.frame) == ("fin", "tab")
+    (flap,) = foil.flaps
+    stbd = next(p for p in s.parts if p.name == "fin_stbd")
+    assert flap.signal == "trim.angle"
+    np.testing.assert_allclose(flap.hinge_a, stbd.flaps[0].hinge_a - [-0.45, 0.35, 0.3], rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(flap.hinge_b, stbd.flaps[0].hinge_b - [-0.45, 0.35, 0.3], rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(flap.trailing_edge, stbd.flaps[0].trailing_edge - [-0.45, 0.35, 0.3],
+                               rtol=0.0, atol=1e-12)
+    np.testing.assert_array_equal(flap.rings, stbd.flaps[0].rings)
+    (sensor,) = fin.radars
+    assert (sensor.name, sensor.frame) == ("sensor", "body")
+    np.testing.assert_allclose(sensor.position_m, [0.0, 0.05, 0.0], rtol=0.0, atol=1e-12)
+    np.testing.assert_array_equal(sensor.boresight, [0.0, 0.0, 1.0])
+    assert dict(fin.final) == {"tab": "tab_stbd", "fin": "fin_stbd", "sensor": "sensor_stbd"}
+    # A piece with no mirror: one copy, its names as written.
+    keel = piece_scene(s, craft, "keel")
+    assert [f.name for f in keel.frames] == ["body"] and dict(keel.final) == {"keel": "keel"}
+    (part,) = keel.parts
+    whole = next(p for p in s.parts if p.name == "keel")
+    np.testing.assert_allclose(part.loft_points, whole.loft_points - [0.2, 0.0, 0.0], rtol=0.0, atol=1e-12)
+    for piece in (aft, fin, keel):
+        assert not any(name.endswith(("_stbd", "_port")) for name in _names(piece))
+
+
+def test_the_scene_of_a_piece_is_read_only(cat_mass_craft):
+    craft, s = cat_mass_craft
+    piece = piece_scene(s, craft, "aft")
+    part, frame, mass = piece.parts[0], piece.frames[1], piece.point_masses[0]
+    arrays = [part.loft_points, part.lattice_corners, *part.outlines, frame.pivot, mass.position_m]
+    assert not any(array.flags.writeable for array in arrays)
+    with pytest.raises(TypeError):
+        piece.final["x"] = "y"  # type: ignore[index]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        piece.use = "x"  # type: ignore[misc]
+
+
+def test_a_piece_that_the_craft_does_not_have_and_a_scene_of_another_craft_are_refused(cat_mass_craft):
+    craft, s = cat_mass_craft
+    with pytest.raises(InvalidDefinition, match=r"no piece 'aftt'; did you mean 'aft'\?.*front_strut, aft"):
+        piece_scene(s, craft, "aftt")
+    other = hs.craft.load(GUIDE / "cat.yaml")
+    with pytest.raises(InvalidDefinition, match="the scene was made for the vessel"):
+        piece_scene(s, other, "aft")
