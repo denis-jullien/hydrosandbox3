@@ -6,8 +6,10 @@ Shared by `tests/craft/test_placements.py`, `tests/craft/test_piece_values.py` a
 
 - `aft`: a mirrored piece on `body` at (x_aft_m, y_aft_m, 0.1) = (-0.5, 0.3, 0.1). It writes
   the values `tip_z_m` (the top file replaces it) and `spare_m` (nothing reads it). A cell of
-  its table reads `depth_m`, which reads `base_m`. It has the frame and the servo `rake`, the
-  strut `rudder` and the point mass `ballast` at [0.01, 0.02, 0.1] on `rake`.
+  its table reads `depth_m`, which reads `base_m`. Its keys read `drop_m` (an item of a list:
+  the `at_m` of `rake`, [0.0, 0.0, drop_m] = [0.0, 0.0, 0.05]) and `ballast_kg` (the mass of
+  `ballast`). It has the frame and the servo `rake`, the strut `rudder` and the point mass
+  `ballast` at [0.01, 0.02, 0.1] on `rake`.
 - `fin`: a mirrored piece on the frame `rake_stbd` of `aft`, at (-0.45, 0.35, 0.3). It has the
   fixed frame `tab`, the foil `fin` on `tab` with a flap on the servo `trim`, and the radar
   `sensor` at [0.0, 0.05, 0.0] on `body` (the frame that carries the piece).
@@ -31,6 +33,8 @@ values:
   depth_m: base_m + 0.2
   base_m: 0.1
   tip_z_m: 0.12
+  ballast_kg: 0.2
+  drop_m: 0.05
 
 body:
   mass_kg: 70
@@ -65,12 +69,12 @@ servos:
 
 frames:
   rake:
-    at_m: [0.0, 0.0, 0.05]
+    at_m: [0.0, 0.0, drop_m]
     joint: {axis: [0, 1, 0], servo: rake}
 
 parts:
   rudder: {kind: strut, frame: rake, stations: rudder.stations.csv}
-  ballast: {kind: point_mass, frame: rake, mass_kg: 0.2, position_m: [0.01, 0.02, 0.1]}
+  ballast: {kind: point_mass, frame: rake, mass_kg: ballast_kg, position_m: [0.01, 0.02, 0.1]}
 """
 
 FIN = """\

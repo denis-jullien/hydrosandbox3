@@ -26,10 +26,13 @@ def test_the_values_of_the_pieces_of_the_guide_catamaran():
 
 
 def test_the_values_that_a_piece_writes_and_reads_in_the_order_of_the_merged_values(small):
-    # Merged order: tip_z_m, spare_m (aft), then beam_m, y_aft_m, x_aft_m, depth_m, base_m (top).
-    # tip_z_m: written by aft and replaced by the top file, one time. spare_m: written, not read.
-    # depth_m: a cell of rudder.stations.csv reads it. base_m: read through depth_m.
-    assert hs.craft.piece_values(small, "aft") == ("tip_z_m", "spare_m", "depth_m", "base_m")
+    # Merged order: tip_z_m, spare_m (aft), then beam_m, y_aft_m, x_aft_m, depth_m, base_m,
+    # ballast_kg, drop_m (top). tip_z_m: written by aft and replaced by the top file, one time.
+    # spare_m: written, not read. depth_m: a cell of rudder.stations.csv reads it. base_m: read
+    # through depth_m. ballast_kg: the key mass_kg of ballast. drop_m: an item of the list at_m of
+    # rake.
+    assert hs.craft.piece_values(small, "aft") == (
+        "tip_z_m", "spare_m", "depth_m", "base_m", "ballast_kg", "drop_m")
     for name in ("beam_m", "y_aft_m", "x_aft_m"):                         # use.aft.at_m only
         assert name not in hs.craft.piece_values(small, "aft")
     assert hs.craft.piece_values(small, "fin") == ()
