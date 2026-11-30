@@ -26,8 +26,11 @@ def refusal(text: str | None) -> str | None:
     if not isinstance(document, dict) or document.get("type") != "open":
         return "the first message is not 'open'"
     if document.get("protocol") != PROTOCOL:
+        # the remedies in the order of their cost: an old tab, an old server, an old page
         return (f"the page uses protocol {document.get('protocol')!r} and the server uses "
-                f"protocol {PROTOCOL}: build the page again (pixi run -e studio build-page)")
+                f"protocol {PROTOCOL}: load the page again; if that does not help, start the "
+                "server again; if that does not help, build the page again "
+                "(pixi run -e studio build-page)")
     return None
 
 

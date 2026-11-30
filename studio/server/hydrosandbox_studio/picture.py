@@ -72,9 +72,10 @@ def load_picture(top: Path, texts: dict[Path, str], kept: Path | None,
     It does not raise. A top file that cannot be read gives `craft` with that error. An
     exception that is not an `HsError` is an `InternalError`: in the mesh, the scene or the
     parts, `craft` keeps the vessel and the tree and Mesh has the error; before (no craft) or
-    in the messages, `craft` has `vessel: null`, Mesh and Checks are `missing`. No `scene`
-    then. The picture is kept for the generation: a new open with the same files does not load
-    again."""
+    in the messages, `craft` has `vessel: null` and the fault as an error of no group
+    (`fault_text`): each group but Mesh has the state `error`, and Mesh is `missing`. No
+    `scene` then. The picture is kept for the generation: a new open with the same files does
+    not load again."""
     try:
         return _picture(top, texts, kept, generation)
     except Exception as error:  # a fault in the messages: a picture with the fault only

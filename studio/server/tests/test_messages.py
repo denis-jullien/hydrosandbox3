@@ -259,6 +259,20 @@ def test_a_reference_row_has_the_mark_of_its_state(cat):
     assert with_references(tree(cat.text, None, None), {}) == tree(cat.text, None, None)
 
 
+def test_a_failed_reference_after_a_stopped_one_gives_references_the_state_error(cat):
+    # the server applies each `reference` message to the tree of the one before: a reference
+    # that failed after one that stopped makes the state of References agree with its mark
+    nodes = tree(cat.text, cat.craft, cat.report)
+    stopped = with_references(nodes, {"planform": ("missing", None)})
+    assert (at(stopped, "references")["state"], at(stopped, "references")["mark"]) == (
+        "missing", "unchecked")
+    failed = with_references(stopped, {"planform": ("error", None)})
+    assert (at(failed, "references")["state"], at(failed, "references")["mark"]) == (
+        "error", "fault")
+    read = with_references(failed, {"planform": ("good", 1)})
+    assert (at(read, "references")["state"], at(read, "references")["mark"]) == ("good", None)
+
+
 def test_the_mark_of_mesh(cat, twin):
     built = tree(cat.text, cat.craft, cat.report)
     assert at(built, "mesh")["mark"] == "checked"

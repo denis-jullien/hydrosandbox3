@@ -126,7 +126,10 @@ def with_references(nodes: list[dict[str, Any]],
     """A copy of the tree `nodes` in which each reference of `read` (by name: its state and its
     count of groups) has that state, that count and its mark. References is `error` when a
     reference has an error, else `waiting` when one waits, else `missing` when one is missing,
-    else `good`. A tree with no References is the same."""
+    else `good`, made again from its rows at each call (the server applies each `reference`
+    message to the tree of the one before: a stopped read must not keep `missing` after a
+    failed one, so that the state agrees with the mark). With no craft each reference is
+    `missing`, so References stays `missing`. A tree with no References is the same."""
     out = copy.deepcopy(nodes)
     references = find(out, "references")
     if references is None:
@@ -134,10 +137,9 @@ def with_references(nodes: list[dict[str, Any]],
     for child in references["children"]:
         if child["label"] in read:
             child["state"], child["count"] = read[child["label"]]
-    states = {child["state"] for child in references["children"]}
-    if states and references["state"] != "missing":
-        references["state"] = next((state for state in ("error", "waiting", "missing")
-                                    if state in states), "good")
+    states = [child["state"] for child in references["children"]]
+    if states:
+        references["state"] = _worst_state(states)
     _mark(references, [])  # no row of `checks` is on a reference
     return out
 
@@ -400,8 +402,8 @@ def _mark(group: dict[str, Any], rows: Sequence[dict[str, Any]]) -> None:
       reference: the mark of its own state, None for `good`. A flap, a value, a source and a
       frame that is not a thing have no mark; a piece takes the worst mark of its rows.
     - A gate: the worst state of its rows.
-    - Mesh: the worst of `fault` for the state `error`, `unchecked` for the state `missing`,
-      the marks of its gates, and the mark of each row of `checks` on no thing (the row of a
+    - Mesh: the worst of the mark of its own state (`MARK_OF_STATE`; none for `good`), the
+      marks of its gates, and the mark of each row of `checks` on no thing (the row of a
       load job: it waits for a kept cut, or the job failed or stopped). A fault must have a
       mark in the tree.
     - Another group: `fault` for the state `error` (an error has that group, or a reference
@@ -432,7 +434,7 @@ def _mark(group: dict[str, Any], rows: Sequence[dict[str, Any]]) -> None:
 
     worst = _worst(mark(child) for child in group["children"])
     if group["id"] == "mesh":
-        own = {"error": "fault", "missing": "unchecked"}.get(group["state"])
+        own = None if group["state"] == "good" else MARK_OF_STATE[group["state"]]
         group["mark"] = _worst([own, worst, *(MARK_OF_STATE[row["state"]] for row in rows
                                               if row["thing"] is None)])
     elif group["state"] == "error":

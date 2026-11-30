@@ -37,7 +37,16 @@ def test_the_page_is_served_and_a_wrong_protocol_is_refused(tmp_path):
     assert "studio" in client.get("/").text
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": 99})
-        assert ws.receive_json()["type"] == "refused"
+        refused = ws.receive_json()
+    assert refused["type"] == "refused"
+    # both numbers, then the three remedies in the order of their cost
+    message = refused["message"]
+    assert f"the page uses protocol 99 and the server uses protocol {PROTOCOL}" in message
+    remedies = ["load the page again", "start the server again",
+                "build the page again (pixi run -e studio build-page)"]
+    assert all(remedy in message for remedy in remedies)
+    assert [message.index(remedy) for remedy in remedies] == sorted(
+        message.index(remedy) for remedy in remedies)
 
 
 def test_no_built_page_gives_a_page_that_says_how_to_build_it(tmp_path, monkeypatch):
