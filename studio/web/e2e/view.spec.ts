@@ -97,10 +97,6 @@ test("the buttons of the view draw frames and then stop; the switch says the cam
   await page.mouse.up();
   await settles(page, before);
   expect((await viewOf(page)).position).not.toEqual(start.position);
-
-  await expect(page.getByText("x forward")).toBeVisible();
-  await expect(page.getByText("y starboard")).toBeVisible();
-  await expect(page.getByText("z down")).toBeVisible();
 });
 
 /** The unit vector from the target to the camera. */
@@ -501,7 +497,8 @@ test("with the layer Mass and sensors on and nothing selected, a click on the di
   await expect.poll(selectionOf).toEqual({ things: [BODY], from: "view" });
 });
 
-// The view cube (view/cube.ts) on the record of the catamaran.
+// The view cube (view/cube.ts) and the body axes under it (view/axes.ts) on the record of the
+// catamaran.
 
 type Rect = { x: number; y: number; w: number; h: number };
 type AxisEnd = "x" | "nx" | "y" | "ny" | "z" | "nz";
@@ -532,8 +529,17 @@ async function gridOff(page: Page): Promise<void> {
   await settles(page, before);
 }
 
-const cubeRectOf = (page: Page): Promise<Rect> =>
+/** The rectangle of the cube and of the triad under it: the cover of a fit (`cube.rect()`). */
+const areaOf = (page: Page): Promise<Rect> =>
   page.evaluate(() => (window as any).__studio.cube.rect());
+/** The rectangle of the cube only. */
+const cubeRectOf = (page: Page): Promise<Rect> =>
+  page.evaluate(() => (window as any).__studio.cube.cubeRect());
+type Line = { start: Point; end: Point };
+/** The lines of the triad (window places, CSS pixels) and its box. */
+type Triad = { x: Line; y: Line; z: Line; rect: Rect };
+const triadOf = (page: Page): Promise<Triad> =>
+  page.evaluate(() => (window as any).__studio.cube.triad());
 const faceOf = (page: Page, end: AxisEnd): Promise<Point | null> =>
   page.evaluate((e) => (window as any).__studio.cube.faceAt(e), end);
 const atTargetOf = (page: Page): Promise<AxisEnd | null> =>
@@ -610,11 +616,11 @@ async function targetOnScreen(page: Page): Promise<Point> {
   return { x: view.targetAt[0] * width, y: view.targetAt[1] * height };
 }
 
-/** The centre of the fit area: the larger of the strip at the left of the cube and the strip
- *  under it, inside the free area. */
+/** The centre of the fit area: the larger of the strip at the left of the cube and the triad
+ *  and the strip under them, inside the free area. */
 async function fitCentreOf(page: Page): Promise<Point> {
   const free = await freeOf(page);
-  const cube = await cubeRectOf(page);
+  const cube = await areaOf(page);
   const left = { x: free.x, y: free.y, w: cube.x - free.x, h: free.h };
   const bottom = cube.y + cube.h;
   const under = {
@@ -641,33 +647,63 @@ async function expectTargetAtFitCentre(page: Page): Promise<void> {
   ).toBeLessThan(0.5);
 }
 
-/** The box, CSS pixels of the window, of the pixels in `area` of a screenshot that are not the
- *  view background (more than 8 of 255 off in a channel); null when each pixel is the view
- *  background. The screenshot has the pixels of the device (2 for each CSS pixel at DPR 2). */
-async function drawnIn(page: Page, area: Rect): Promise<Rect | null> {
-  const png = await page.screenshot({
-    clip: { x: area.x, y: area.y, width: area.w, height: area.h },
-  });
+/** Show or hide the cube and the triad with the test hook (not F9: F9 moves the cards); wait
+ *  for the frame. */
+async function showCube(page: Page, on: boolean): Promise<void> {
+  const before = await framesOf(page);
+  await page.evaluate((v) => (window as any).__studio.cube.show(v), on);
+  await settles(page, before);
+}
+
+type Drawn = {
+  /** The box of the pixels that differ, CSS pixels of the window; null: none. */
+  box: Rect | null;
+  /** For each body axis, the count of the pixels that differ and have its colour. */
+  axes: Record<"x" | "y" | "z", number>;
+};
+
+/** The pixels of two screenshots `a` and `b` of `area` that differ by more than 8 of 255 in a
+ *  channel. A pixel that differs has the colour of an axis when each channel is within 16 of
+ *  the token. The screenshots have the pixels of the device (2 for each CSS pixel at DPR 2). */
+function differenceOf(
+  page: Page,
+  a: Buffer,
+  b: Buffer,
+  area: Rect,
+): Promise<Drawn> {
   return page.evaluate(
-    async ({ data, area }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${data}`;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const g = canvas.getContext("2d")!;
-      g.drawImage(image, 0, 0);
-      const px = g.getImageData(0, 0, canvas.width, canvas.height).data;
-      const hex = getComputedStyle(document.documentElement)
-        .getPropertyValue("--view-background")
-        .trim();
-      const ground = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+    async ({ a, b, area }) => {
+      const decode = async (data: string) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const g = canvas.getContext("2d")!;
+        g.drawImage(image, 0, 0);
+        return g.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const p = await decode(a);
+      const q = await decode(b);
+      const css = getComputedStyle(document.documentElement);
+      const rgb = (name: string) => {
+        const hex = css.getPropertyValue(name).trim();
+        return [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+      };
+      const colours = {
+        x: rgb("--axis-x"),
+        y: rgb("--axis-y"),
+        z: rgb("--axis-z"),
+      };
+      const axes = { x: 0, y: 0, z: 0 };
       let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-      for (let y = 0; y < canvas.height; y += 1)
-        for (let x = 0; x < canvas.width; x += 1) {
-          const i = 4 * (y * canvas.width + x);
-          if ([0, 1, 2].every((c) => Math.abs(px[i + c] - ground[c]) <= 8))
+      for (let y = 0; y < p.height; y += 1)
+        for (let x = 0; x < p.width; x += 1) {
+          const i = 4 * (y * p.width + x);
+          if (
+            [0, 1, 2].every((c) => Math.abs(p.data[i + c] - q.data[i + c]) <= 8)
+          )
             continue;
           [x0, y0, x1, y1] = [
             Math.min(x0, x),
@@ -675,18 +711,47 @@ async function drawnIn(page: Page, area: Rect): Promise<Rect | null> {
             Math.max(x1, x),
             Math.max(y1, y),
           ];
+          for (const k of ["x", "y", "z"] as const)
+            if (
+              [0, 1, 2].every(
+                (c) => Math.abs(p.data[i + c] - colours[k][c]) <= 16,
+              )
+            )
+              axes[k] += 1;
         }
-      if (x1 < 0) return null;
-      const scale = canvas.width / area.w; // device pixels for each CSS pixel
-      return {
-        x: area.x + x0 / scale,
-        y: area.y + y0 / scale,
-        w: (x1 - x0 + 1) / scale,
-        h: (y1 - y0 + 1) / scale,
-      };
+      const scale = p.width / area.w; // device pixels for each CSS pixel
+      const box =
+        x1 < 0
+          ? null
+          : {
+              x: area.x + x0 / scale,
+              y: area.y + y0 / scale,
+              w: (x1 - x0 + 1) / scale,
+              h: (y1 - y0 + 1) / scale,
+            };
+      return { box, axes };
     },
-    { data: png.toString("base64"), area },
+    { a: a.toString("base64"), b: b.toString("base64"), area },
   );
+}
+
+/** A screenshot of `area`. */
+const shotOf = (page: Page, area: Rect): Promise<Buffer> =>
+  page.screenshot({
+    clip: { x: area.x, y: area.y, width: area.w, height: area.h },
+  });
+
+/** What the cube and the triad draw in `area`: two screenshots of the same view and size, one
+ *  with them shown and one with them hidden through the test hook. The grid, the axis lines of
+ *  the scene and the craft are in both: they do not count. */
+async function drawnIn(page: Page, area: Rect): Promise<Drawn> {
+  const view = await viewOf(page);
+  const shown = await shotOf(page, area);
+  await showCube(page, false);
+  const hidden = await shotOf(page, area);
+  await showCube(page, true);
+  expect(await viewOf(page)).toEqual(view);
+  return differenceOf(page, shown, hidden, area);
 }
 
 /** `rect` with `by` CSS pixels more on each side. */
@@ -704,11 +769,12 @@ const grown = (rect: Rect, by: number): Rect => ({
  *  at its depth of 6; the face of the rounded cube is a little smaller.) */
 const FACE_ON_PX = 88;
 
-/** Check that the cube drawn face on is FACE_ON_PX wide and high (2 px) and centred on
- *  `cube.rect()` (1.5 px). */
+/** Check that the cube drawn face on is FACE_ON_PX wide and high (2 px) and centred on the
+ *  rectangle of the cube (1.5 px). The screenshots are of that rectangle only: the triad is
+ *  under it. */
 async function expectCubeDrawnFaceOn(page: Page): Promise<void> {
   const rect = await cubeRectOf(page);
-  const drawn = (await drawnIn(page, grown(rect, 6)))!;
+  const drawn = (await drawnIn(page, rect)).box!;
   expect(drawn, "the cube is drawn").not.toBeNull();
   const facts = JSON.stringify({ rect, drawn });
   expect(Math.abs(drawn.w - FACE_ON_PX), facts).toBeLessThanOrEqual(2);
@@ -864,13 +930,13 @@ function cornersOfParts(record: Recorded[]): Map<string, number[][]> {
   return boxes;
 }
 
-/** The parts of `names` whose box on the screen meets the rectangle of the cube. */
+/** The parts of `names` whose box on the screen meets the rectangle of the cube and the triad. */
 async function partsUnderCube(
   page: Page,
   boxes: Map<string, number[][]>,
   names: string[],
 ): Promise<string[]> {
-  const rect = await cubeRectOf(page);
+  const rect = await areaOf(page);
   const under: string[] = [];
   for (const name of names) {
     const screen: Point[] = await page.evaluate(
@@ -972,29 +1038,44 @@ test("the buttons of the view and a click on a face of the cube put the target a
   expect(await partsUnderCube(page, boxes, all)).toEqual([]);
 });
 
-test("F9 hides the view cube with the cards: its element hides, it is not drawn, no frame comes; F9 again shows it", async ({
+test("F9 hides the view cube and the triad with the cards: the area hides, the cube takes no input, they are not drawn, no frame comes; F9 again shows them", async ({
   page,
 }) => {
   await openedCat(page);
-  // the grid is not the view ground: off, so that each pixel that is not the ground is the cube
-  await gridOff(page);
   await viewButton(page, "Top");
   await page.mouse.move(640, 790); // the pointer off the cube
+  const area = page.locator("[data-cube-area]");
   const cube = page.locator("[data-view-cube]");
-  await expect(cube).toBeVisible();
+  await expect(area).toBeVisible();
+  await expect(cube).not.toHaveAttribute("aria-disabled");
   await expectCubeDrawnFaceOn(page); // at DPR 1
-  const rect = await cubeRectOf(page);
+  const rect = await areaOf(page);
+  // the view with the cube and the triad hidden through the hook (the cards do not move)
+  await showCube(page, false);
+  const hidden = await shotOf(page, rect);
+  await showCube(page, true);
   await page.keyboard.press("F9");
-  await expect(cube).toBeHidden();
+  await expect(area).toBeHidden();
+  await expect(cube).toHaveAttribute("aria-disabled", "true"); // gizmo.enabled is false
   await quietFor2s(page);
-  expect(await drawnIn(page, rect)).toBeNull(); // only the view background
+  // the place of the cube and of the triad is as with them hidden: no pixel of the cube and no
+  // pixel of an axis colour of the triad
+  expect(
+    (await differenceOf(page, await shotOf(page, rect), hidden, rect)).box,
+  ).toBeNull();
   await page.keyboard.press("F9");
-  await expect(cube).toBeVisible();
+  await expect(area).toBeVisible();
+  await expect(cube).not.toHaveAttribute("aria-disabled");
   await quietFor2s(page);
   await expectCubeDrawnFaceOn(page);
+  const { axes } = await drawnIn(page, (await triadOf(page)).rect);
+  expect(
+    Math.min(axes.x, axes.y, axes.z),
+    JSON.stringify(axes),
+  ).toBeGreaterThan(0);
 });
 
-test("an orbit with the mass labels shown does not place the view cube again", async ({
+test("an orbit with the mass labels shown does not place the view cube again; the triad turns with the view", async ({
   page,
 }) => {
   await openedMass(page);
@@ -1014,6 +1095,7 @@ test("an orbit with the mass labels shown does not place the view cube again", a
   const placed = () =>
     page.evaluate(() => (window as any).__studio.cube.placed());
   const before = await placed();
+  const lines = await triadOf(page);
   const frames = await framesOf(page);
   const free = await freeOf(page);
   const y = free.y + free.h - 60;
@@ -1024,10 +1106,22 @@ test("an orbit with the mass labels shown does not place the view cube again", a
   await page.mouse.up();
   await quietFor2s(page);
   expect(await framesOf(page)).toBeGreaterThan(frames + 15);
+  // the triad was drawn again (its lines turned) and the cube was not placed again
+  expect((await triadOf(page)).x.end).not.toEqual(lines.x.end);
   expect(await placed()).toBe(before);
+  // a change of a text in a card (it can change the size of the card) places the cube
+  await page.evaluate(() => {
+    const title = document.querySelector(
+      '[data-panel="tree"] [data-card-title]',
+    )!;
+    const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+    const node = walker.nextNode()!;
+    node.nodeValue = `${node.nodeValue} `;
+  });
+  await expect.poll(placed).toBeGreaterThan(before);
 });
 
-test("at 1280 x 800 with a part selected and the text card open the view cube is inside the window, in the free area and under no card", async ({
+test("at 1280 x 800 and at 1100 x 700 with a part selected and the text card open the view cube and the triad are inside the window, in the free area and under no card", async ({
   page,
 }) => {
   expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
@@ -1038,28 +1132,44 @@ test("at 1280 x 800 with a part selected and the text card open the view cube is
   await expect(page.locator('[data-panel="selection"]')).toBeVisible();
   await page.keyboard.press("F8");
   await expect(page.locator('[data-panel="text"] [data-card]')).toBeVisible();
-  await page.waitForTimeout(300);
-  const rect = await cubeRectOf(page);
-  // the element of the cube is where rect() says
-  await expect
-    .poll(async () => {
-      const box = (await cubeBoxOf(page))!;
-      return [box.x, box.y, box.width, box.height].map(Math.round);
-    })
-    .toEqual([rect.x, rect.y, rect.w, rect.h].map(Math.round));
-  expect(rect.x).toBeGreaterThanOrEqual(0);
-  expect(rect.y).toBeGreaterThanOrEqual(0);
-  expect(rect.x + rect.w).toBeLessThanOrEqual(1280);
-  expect(rect.y + rect.h).toBeLessThanOrEqual(800);
-  const free = await freeOf(page);
-  expect(rect.x).toBeGreaterThanOrEqual(free.x);
-  expect(rect.x + rect.w).toBeLessThanOrEqual(free.x + free.w);
-  expect(rect.y + rect.h).toBeLessThanOrEqual(free.y + free.h);
-  for (const card of await coveredOf(page))
-    expect(
-      meets(rect, { x: card.x, y: card.y, w: card.width, h: card.height }),
-      JSON.stringify(card),
-    ).toBe(false);
+  const rounded = (r: Rect) => [r.x, r.y, r.w, r.h].map(Math.round);
+  const boxOf = async (selector: string) => {
+    const box = (await page.locator(selector).boundingBox())!;
+    return rounded({ x: box.x, y: box.y, w: box.width, h: box.height });
+  };
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 1100, height: 700 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(300);
+    const rect = await areaOf(page);
+    // the elements are where the hook says
+    await expect.poll(() => boxOf("[data-cube-area]")).toEqual(rounded(rect));
+    expect(await boxOf("[data-view-cube]")).toEqual(
+      rounded(await cubeRectOf(page)),
+    );
+    expect(await boxOf("[data-body-axes]")).toEqual(
+      rounded((await triadOf(page)).rect),
+    );
+    expect([rect.w, rect.h]).toEqual([128, 128 + 4 + 64]);
+    expect(rect.x).toBeGreaterThanOrEqual(0);
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(size.width);
+    expect(rect.y + rect.h).toBeLessThanOrEqual(size.height);
+    const free = await freeOf(page);
+    expect(rect.x).toBeGreaterThanOrEqual(free.x);
+    expect(rect.y).toBeGreaterThanOrEqual(free.y);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(free.x + free.w);
+    expect(rect.y + rect.h).toBeLessThanOrEqual(free.y + free.h);
+    const cards = await coveredOf(page);
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards)
+      expect(
+        meets(rect, { x: card.x, y: card.y, w: card.width, h: card.height }),
+        JSON.stringify({ size, card }),
+      ).toBe(false);
+  }
 });
 
 test.describe("with a device pixel ratio of 2", () => {
@@ -1070,9 +1180,6 @@ test.describe("with a device pixel ratio of 2", () => {
   }) => {
     await openedCat(page);
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
-    // the grid is not the view ground: off, so that each pixel that is not the ground is the
-    // cube
-    await gridOff(page);
     await viewButton(page, "Top");
     await page.mouse.move(800, 890); // the pointer off the cube
     const placed = async () => {
@@ -1102,6 +1209,128 @@ test.describe("with a device pixel ratio of 2", () => {
     await quietFor2s(page);
     await expectCubeDrawnFaceOn(page);
   });
+});
+
+// The body axes: a triad under the view cube, in the area of the cube (view/axes.ts). The card
+// of the axes marker at the foot right is gone.
+
+/** The hover text of the area of the cube and the triad. */
+const AXES_TITLE = "Body axes: x forward, y starboard, z down";
+
+test.describe("the body axes at 1600 x 900", () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("the body axes are a triad under the view cube with no card: its place, the hover text, its directions in the 3/4 view and its colours; after Fit all no part is under the cube or the triad", async ({
+    page,
+  }) => {
+    const record = await openedCat(page);
+    // no element of the old card, and none of its words in the text of the page
+    await expect(page.locator(".axes-marker")).toHaveCount(0);
+    const text = await page.evaluate(() => document.body.innerText);
+    expect(text).not.toMatch(/forward|starboard|\bdown\b/i);
+    // the hover text is on the area, and the cube and the triad show it (no title of their own)
+    const area = page.locator("[data-cube-area]");
+    await expect(area).toHaveAttribute("title", AXES_TITLE);
+    expect(
+      await page.evaluate(() =>
+        ["[data-view-cube]", "[data-body-axes]"].map(
+          (selector) =>
+            document
+              .querySelector(selector)
+              ?.closest("[title]")
+              ?.hasAttribute("data-cube-area") ?? false,
+        ),
+      ),
+    ).toEqual([true, true]);
+    // the place: nothing selected, no card at the right: the cube is 8 px from the right edge
+    // of the window; the triad is centred under the cube, 4 px under it
+    const cube = await cubeRectOf(page);
+    const triad = await triadOf(page);
+    expect(1600 - (cube.x + cube.w)).toBe(8);
+    expect(
+      Math.abs(triad.rect.x + triad.rect.w / 2 - (cube.x + cube.w / 2)),
+    ).toBeLessThanOrEqual(2);
+    expect(triad.rect.y - (cube.y + cube.h)).toBeCloseTo(4, 6);
+    expect([triad.rect.w, triad.rect.h]).toEqual([64, 64]);
+    expect(triad.rect.x).toBeGreaterThanOrEqual(0);
+    expect(triad.rect.x + triad.rect.w).toBeLessThanOrEqual(1600);
+    expect(triad.rect.y + triad.rect.h).toBeLessThanOrEqual(900);
+    expect(await areaOf(page)).toEqual({
+      x: cube.x,
+      y: cube.y,
+      w: 128,
+      h: 128 + 4 + 64,
+    });
+    // the 3/4 view (the first view): z goes down the screen, y to the side of the face Stbd
+    // and x to the side of the face Bow
+    directionOf(await viewOf(page)).forEach((v, k) =>
+      expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
+    );
+    const centre = { x: cube.x + cube.w / 2, y: cube.y + cube.h / 2 };
+    const along = (line: Line, face: Point) =>
+      (line.end.x - line.start.x) * (face.x - centre.x) +
+      (line.end.y - line.start.y) * (face.y - centre.y);
+    expect(triad.z.end.y).toBeGreaterThan(triad.z.start.y + 5);
+    expect(along(triad.x, (await faceOf(page, "x"))!)).toBeGreaterThan(0);
+    expect(along(triad.y, (await faceOf(page, "ny"))!)).toBeGreaterThan(0);
+    for (const axis of ["x", "y", "z"] as const)
+      for (const p of [triad[axis].start, triad[axis].end]) {
+        expect(p.x).toBeGreaterThanOrEqual(triad.rect.x);
+        expect(p.x).toBeLessThanOrEqual(triad.rect.x + triad.rect.w);
+        expect(p.y).toBeGreaterThanOrEqual(triad.rect.y);
+        expect(p.y).toBeLessThanOrEqual(triad.rect.y + triad.rect.h);
+      }
+    // the triad draws pixels of each of the three axis colours (the axis lines of the scene
+    // are in both screenshots: they do not count)
+    const { axes, box } = await drawnIn(page, triad.rect);
+    expect(box).not.toBeNull();
+    for (const axis of ["x", "y", "z"] as const)
+      expect(axes[axis], JSON.stringify(axes)).toBeGreaterThan(10);
+    // after Fit all no part meets the box of the cube and the triad
+    const boxes = cornersOfParts(record);
+    await viewButton(page, "Fit");
+    expect(await partsUnderCube(page, boxes, [...boxes.keys()])).toEqual([]);
+  });
+});
+
+test("a click in the box of the triad over a part selects nothing and draws no frame; a drag that starts there does nothing", async ({
+  page,
+}) => {
+  await openedCat(page);
+  await viewButton(page, "Top"); // the first view ends
+  const triad = await triadOf(page);
+  // the craft under the triad: a fit in its box
+  let frames = await framesOf(page);
+  await page.evaluate((r) => (window as any).__studio.fitIn(r), triad.rect);
+  await settles(page, frames);
+  /** A place in the triad box where the view would pick a part. */
+  const over = await page.evaluate((r) => {
+    const studio = (window as any).__studio;
+    for (let y = r.y + 2; y < r.y + r.h; y += 2)
+      for (let x = r.x + 2; x < r.x + r.w; x += 2) {
+        const element = document.elementFromPoint(x, y);
+        if (!element?.closest("[data-body-axes]")) continue;
+        if (studio.pickAt(x, y)?.kind === "part") return { x, y };
+      }
+    return null;
+  }, triad.rect);
+  expect(over, "a part under the triad").not.toBeNull();
+  const view = await viewOf(page);
+  frames = await framesOf(page);
+  await page.mouse.click(over!.x, over!.y);
+  await idleFor2s(page);
+  expect(await framesOf(page)).toBe(frames);
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+  expect(await viewOf(page)).toEqual(view);
+  // a drag from the triad box to the canvas: no orbit, no selection
+  await page.mouse.move(over!.x, over!.y);
+  await page.mouse.down();
+  await page.mouse.move(over!.x - 200, over!.y + 120, { steps: 10 });
+  await page.mouse.up();
+  await idleFor2s(page);
+  expect(await framesOf(page)).toBe(frames);
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+  expect(await viewOf(page)).toEqual(view);
 });
 
 // The grid and the axis lines (view/grid.ts): the layer "Grid and axes" is on at the start.
@@ -1162,11 +1391,11 @@ async function groundOf(page: Page): Promise<number[]> {
 const offGround = (pixel: number[], ground: number[]) =>
   Math.max(...pixel.map((c, k) => Math.abs(c - ground[k])));
 
-/** True when (x, y) is in the free area of the view and out of the rectangle of the cube, with
- *  `by` pixels to spare. */
+/** True when (x, y) is in the free area of the view and out of the rectangle of the cube and
+ *  the triad, with `by` pixels to spare. */
 async function inFreeView(page: Page, p: Point, by: number): Promise<boolean> {
   const free = await freeOf(page);
-  const cube = await cubeRectOf(page);
+  const cube = await areaOf(page);
   const inside =
     p.x >= free.x + by &&
     p.x <= free.x + free.w - by &&

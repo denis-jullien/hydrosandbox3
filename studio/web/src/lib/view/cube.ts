@@ -16,13 +16,17 @@
 // (`afterDraw`), and its `invalidate` event asks the stage for a frame. The page loads its font
 // faces before it makes the cube (start.ts): the cube asks for a frame at each font load.
 //
-// The place. The element of the cube is in an area over the free area of the window (the area
-// does not take the pointer); the cube is at the top right of the area, CUBE_MARGIN_PX from its
-// edges. The area is set again after a resize and after a change of the page that can move a
-// card or a bar (`coversMayChange`), at most one time in each animation frame. The cube is not a
-// cover for the cards. The fit area is the free area out of the cube (`fitAreaOf`): a fit, a
-// view button and a click on the cube put the target at its centre (drawing.ts). F9 hides the
-// cube with the cards (`show`): then it is not drawn and the fit area is the whole free area.
+// The place. The cube and the body axes under it (axes.ts, a triad) are in one area at the top
+// right of the free area of the window, CUBE_MARGIN_PX from its edges (`cubeAreaRect`): the cube
+// at the top of the area, the triad TRIAD_GAP_PX under it, centred. The area does not take the
+// pointer; the cube and the triad do. The hover text of the area (AXES_TITLE) shows on both. The
+// area is set again after a resize and after a change of the page that can move a card or a bar
+// (`coversMayChange`), at most one time in each animation frame; a change inside the area (the
+// triad is drawn again at each view) does not count. The area is not a cover for the cards. The
+// fit area is the free area out of the area (`fitAreaOf`): a fit, a view button and a click on
+// the cube put the target at its centre (drawing.ts). F9 hides the cube and the triad with the
+// cards (`show`): then the cube is not drawn, takes no input, and the fit area is the whole
+// free area.
 import {
   ViewportGizmo,
   type GizmoOptions,
@@ -38,6 +42,13 @@ import {
   type Vec3,
   type ViewState,
 } from "./camera.ts";
+import {
+  BodyTriad,
+  TRIAD_SIZE_PX,
+  triadLayout,
+  type AxisColours,
+  type TriadLine,
+} from "./axes.ts";
 import type { Stage } from "./stage.ts";
 
 export type { GizmoPose };
@@ -46,6 +57,10 @@ export type { GizmoPose };
 export const CUBE_SIZE_PX = 128;
 /** The gap between the cube and the top and right edges of the free area, CSS pixels. */
 export const CUBE_MARGIN_PX = 8;
+/** The gap between the cube and the triad of the body axes under it, CSS pixels. */
+export const TRIAD_GAP_PX = 4;
+/** The hover text of the cube and of the triad. */
+export const AXES_TITLE = "Body axes: x forward, y starboard, z down";
 
 /** The word on each face, by world axis end (view axes: x forward, y port, z up). */
 export const FACE_WORDS = {
@@ -68,6 +83,8 @@ export type CubeLook = {
   hoverEdge: string;
   /** The CSS font family of the words. */
   font: string;
+  /** The colours of the body axes of the triad. */
+  axes: AxisColours;
 };
 
 /** The outward unit vector of each face, world axes. */
@@ -107,40 +124,59 @@ export function viewOfPose(pose: GizmoPose, view: ViewState): ViewState {
   };
 }
 
-/** The place of the cube in the window, CSS pixels: the top right of `free`. */
-export function cubeRect(free: Rect): Rect {
+/** The place of the area of the cube and the triad in the window, CSS pixels: the top right of
+ *  `free`. */
+export function cubeAreaRect(free: Rect): Rect {
   return {
     x: free.x + free.w - CUBE_MARGIN_PX - CUBE_SIZE_PX,
     y: free.y + CUBE_MARGIN_PX,
     w: CUBE_SIZE_PX,
-    h: CUBE_SIZE_PX,
+    h: CUBE_SIZE_PX + TRIAD_GAP_PX + TRIAD_SIZE_PX,
   };
 }
 
-/** The free area of a fit: the larger of the strip at the left of the cube and the strip under
- *  it, inside `free`; with the cube hidden, all of `free`. */
+/** The place of the cube in the window: the top of its area. */
+export function cubeRect(free: Rect): Rect {
+  return { ...cubeAreaRect(free), h: CUBE_SIZE_PX };
+}
+
+/** The lines of the triad in the window (CSS pixels) and its box. */
+export type TriadPlace = Record<"x" | "y" | "z", TriadLine> & { rect: Rect };
+
+/** The place of the triad in the window: centred under the cube, TRIAD_GAP_PX under it. */
+export function triadRect(free: Rect): Rect {
+  const area = cubeAreaRect(free);
+  return {
+    x: area.x + (CUBE_SIZE_PX - TRIAD_SIZE_PX) / 2,
+    y: area.y + CUBE_SIZE_PX + TRIAD_GAP_PX,
+    w: TRIAD_SIZE_PX,
+    h: TRIAD_SIZE_PX,
+  };
+}
+
+/** The free area of a fit: the larger of the strip at the left of the cube and the triad and the
+ *  strip under them, inside `free`; with them hidden, all of `free`. */
 export function fitAreaOf(free: Rect, shown: boolean): Rect {
-  return shown ? freeIn(free, [cubeRect(free)]) : free;
+  return shown ? freeIn(free, [cubeAreaRect(free)]) : free;
 }
 
 /** The cards and the bars of the page: the free area is between them (panels/covers.ts). */
 const COVERS = "[data-card], [data-covers]";
 
 /** True when a change of the page can move or resize a card or a bar, so the free area can
- *  change: a change in a card or a bar, or of an element that holds one, or a card or a bar
- *  that comes or goes. A change inside an element of `still` (but not of the element itself:
- *  the axes marker, whose drawing changes with each view, and the area of the cube) does not
- *  count; nor does a change of an element that holds no card and no bar (a mark label). */
+ *  change: a change in a card or a bar (a text too), or of an element that holds one, or a card
+ *  or a bar that comes or goes. A change in `own` (the area of the cube: the triad is drawn
+ *  again at each view) does not count; nor does a change of an element that holds no card and
+ *  no bar (a mark label). */
 export function coversMayChange(
   record: Pick<MutationRecord, "type" | "target"> & {
     addedNodes: ArrayLike<Node>;
     removedNodes: ArrayLike<Node>;
   },
-  still: readonly Node[],
+  own: Node,
 ): boolean {
   const target = record.target;
-  if (still.some((element) => element !== target && element.contains(target)))
-    return false;
+  if (own.contains(target)) return false;
   const element = target instanceof Element ? target : target.parentElement;
   if (element === null) return false;
   if (element.closest(COVERS) !== null) return true;
@@ -192,8 +228,10 @@ export function axisEndOf(direction: {
 
 export class ViewCube {
   private readonly gizmo: ViewportGizmo;
-  /** The area over the free area of the window that holds the element of the cube. */
+  /** The area at the top right of the free area that holds the cube and the triad. */
   private readonly area: HTMLDivElement;
+  /** The triad of the body axes in the area, under the cube. */
+  private readonly triadDrawing: BodyTriad;
   /** True while a pose of the cube goes to the stage. */
   private applying = false;
   /** The `targetAt` of a turn of a click or a key (the centre of the free area, as the buttons
@@ -208,20 +246,27 @@ export class ViewCube {
   private readonly unhooks: (() => void)[];
 
   /** `free`: the free area of the window now (the cube is not in it as a cover); `onperson`:
-   *  called after each turn of the view by the cube; `still`: elements whose content changes
-   *  with no change of their size (the axes marker). */
+   *  called after each turn of the view by the cube. */
   constructor(
     private readonly stage: Stage,
     private readonly free: () => Rect,
     look: CubeLook,
     onperson: () => void,
-    still: readonly Node[],
   ) {
     this.area = document.createElement("div");
+    this.area.dataset.cubeArea = "";
+    this.area.title = AXES_TITLE;
     Object.assign(this.area.style, {
       position: "fixed",
       pointerEvents: "none",
     });
+    this.triadDrawing = new BodyTriad(look.axes);
+    Object.assign(this.triadDrawing.element.style, {
+      left: `${(CUBE_SIZE_PX - TRIAD_SIZE_PX) / 2}px`,
+      top: `${CUBE_SIZE_PX + TRIAD_GAP_PX}px`,
+    });
+    this.triadDrawing.update(stage.view);
+    this.area.append(this.triadDrawing.element);
     document.body.append(this.area);
     const face = (end: AxisEnd) => ({
       label: FACE_WORDS[end],
@@ -237,13 +282,8 @@ export class ViewCube {
       container: this.area,
       type: "rounded-cube", // the plain cube has gaps that the craft shows through
       size: CUBE_SIZE_PX,
-      placement: "top-right",
-      offset: {
-        top: CUBE_MARGIN_PX,
-        right: CUBE_MARGIN_PX,
-        bottom: CUBE_MARGIN_PX,
-        left: CUBE_MARGIN_PX,
-      },
+      placement: "top-right", // the area is at the place of the cube: no offset
+      offset: { top: 0, right: 0, bottom: 0, left: 0 },
       controlled: true,
       roll: false,
       up: { x: 0, y: 0, z: 1 },
@@ -288,17 +328,18 @@ export class ViewCube {
         this.gizmo.camera = stage.camera;
         this.gizmo.target.set(...view.target);
         this.gizmo.update();
+        this.triadDrawing.update(view);
       }),
       stage.afterDraw(() => this.draw()),
     ];
-    const unmoved = [this.area, ...still];
     this.observer = new MutationObserver((records) => {
-      if (records.some((r) => coversMayChange(r, unmoved)))
+      if (records.some((r) => coversMayChange(r, this.area)))
         this.schedulePlace();
     });
     this.observer.observe(document.body, {
       childList: true,
       subtree: true,
+      characterData: true,
       attributes: true,
       attributeFilter: ["class", "style", "hidden", "open", "data-state"],
     });
@@ -306,14 +347,14 @@ export class ViewCube {
     this.place();
   }
 
-  /** Show or hide the cube (F9). A hidden cube stops its turn, takes no pointer, is not drawn
-   *  and is no cover of the fit. One frame shows the change. */
+  /** Show or hide the cube and the triad (F9). A hidden cube stops its turn (the package ends
+   *  a turn when it is disabled), takes no input, is not drawn and is no cover of the fit. One
+   *  frame shows the change. */
   show(on: boolean): void {
     if (on === this.shown) return;
     this.shown = on;
     this.area.hidden = !on;
-    if (!on && (this.gizmo.animating || this.gizmo.dragging))
-      this.gizmo.cancel();
+    this.gizmo.enabled = on;
     this.stage.invalidate();
   }
 
@@ -328,14 +369,31 @@ export class ViewCube {
     return fitAreaOf(this.free(), this.shown);
   }
 
-  /** The place of the cube in the window now, CSS pixels. */
+  /** The place of the cube and the triad in the window now, CSS pixels: the cover of a fit. */
   rect(): Rect {
+    return cubeAreaRect(this.free());
+  }
+
+  /** The place of the cube only in the window now, CSS pixels. */
+  cubeRect(): Rect {
     return cubeRect(this.free());
+  }
+
+  /** The lines of the triad now (window places, CSS pixels) and its box. */
+  triad(): TriadPlace {
+    const rect = triadRect(this.free());
+    const { lines } = triadLayout(this.stage.view);
+    const at = (p: { x: number; y: number }) => ({
+      x: rect.x + p.x,
+      y: rect.y + p.y,
+    });
+    const line = (l: TriadLine) => ({ start: at(l.start), end: at(l.end) });
+    return { x: line(lines.x), y: line(lines.y), z: line(lines.z), rect };
   }
 
   /** The place in the window of the centre of the face `end`, or null when it is not in sight. */
   faceAt(end: AxisEnd): { x: number; y: number } | null {
-    return faceOnScreen(end, this.stage.view, this.rect());
+    return faceOnScreen(end, this.stage.view, this.cubeRect());
   }
 
   /** The face whose view is the view now, or null (a turn, a drag, an edge, a corner, or a view
@@ -368,16 +426,17 @@ export class ViewCube {
     });
   };
 
-  /** Put the area of the cube on the free area; a new place draws a frame. */
+  /** Put the area of the cube and the triad at the top right of the free area; a new place
+   *  draws a frame. */
   private place(): void {
     this.places += 1;
-    const free = this.free();
+    const area = this.rect();
     const s = this.area.style;
     const next = {
-      left: `${free.x}px`,
-      top: `${free.y}px`,
-      width: `${free.w}px`,
-      height: `${free.h}px`,
+      left: `${area.x}px`,
+      top: `${area.y}px`,
+      width: `${area.w}px`,
+      height: `${area.h}px`,
     };
     if (
       s.left === next.left &&

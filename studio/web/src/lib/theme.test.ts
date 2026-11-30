@@ -71,8 +71,8 @@ const MASS_MARKS = [
   "--gyration-3",
   "--device-colour",
 ];
-/** The colours of the body axes (the axes marker and the axis lines of the view): marks on the
- *  view ground. The grid lines are not here: they are transparent and are not a signal on their
+/** The colours of the body axes (the triad beside the view cube and the axis lines of the view):
+ *  marks on the view ground. The grid lines are not here: they are transparent and are not a signal on their
  *  own, so they have no contrast rule (theme.css). */
 const VIEW_LINES = ["--axis-x", "--axis-y", "--axis-z"];
 /** The tokens of the grid. */
@@ -136,6 +136,14 @@ test.each([
   const ratio = contrast(token(name), token("--view-background"));
   expect(ratio).toBeGreaterThanOrEqual(3);
 });
+
+test.each(VIEW_LINES)(
+  "%s has 4.5:1 or more on the view ground: the letter of its axis in the triad is text on the view",
+  (name) => {
+    const ratio = contrast(token(name), token("--view-background"));
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  },
+);
 
 test("the colours of the mass marks with no page are the tokens; ring k has the token of its sign", () => {
   expect(MARK_COLOURS).toEqual({

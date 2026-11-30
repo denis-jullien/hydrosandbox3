@@ -4,20 +4,18 @@
   // the foot line a solid bar at the bottom. Over the view, at fixed places: the tree card at
   // the left with the job status card below it; the panel card beside the tree, only when
   // something is selected; the bar of the view at the top centre of the strip right of them;
-  // the text card at the right, below the row of that bar and above the axes marker, only
-  // while it is open. Between them is the view. Each area is a file of its own. This file
-  // holds the one tree of the page (its open rows: tree_open.svelte.ts; the row of the
-  // selection, the crumb) and the widths of the cards. The words of the selection, of the
-  // header and of the link are rules of shell.ts; which tools the ribbon has is a rule of
-  // ribbon.ts, and the tools that are always there are in page_tools.ts. This file gives each
-  // tool its action.
+  // the text card at the right, below the row of that bar, only while it is open. Between them
+  // is the view. Each area is a file of its own. This file holds the one tree of the page (its
+  // open rows: tree_open.svelte.ts; the row of the selection, the crumb) and the widths of the
+  // cards. The words of the selection, of the header and of the link are rules of shell.ts;
+  // which tools the ribbon has is a rule of ribbon.ts, and the tools that are always there are
+  // in page_tools.ts. This file gives each tool its action.
   import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
-  import { MARKER_HEIGHT } from "#lib/view/axes.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import { errorsKey, FaultOpen } from "./fault_open.ts";
   import FootLine from "./FootLine.svelte";
@@ -307,7 +305,6 @@
   style:--tree-width={`${treeWidth}px`}
   style:--panel-left={`${2 * GAP + treeWidth}px`}
   style:--view-bar-height={`${barHeight}px`}
-  style:--marker-height={`${MARKER_HEIGHT}px`}
 >
   <div class="header-place">
     <Header {title} {crumb} oncrumb={pickCrumb} {lines}>
@@ -475,11 +472,11 @@
     pointer-events: none;
   }
   /* the text card: under the row of the bar of the view (the bar can reach over the right
-     side), above the axes marker */
+     side) */
   .text-place {
     position: fixed;
     top: calc(var(--cards-top) + var(--view-bar-height) + var(--gap));
-    bottom: calc(var(--cards-bottom) + var(--marker-height) + var(--gap));
+    bottom: var(--cards-bottom);
     right: var(--gap);
     display: flex;
     flex-direction: column;

@@ -1,21 +1,21 @@
 // The drawn view of the page: the stage, the drawn craft, the marks of the scene, the mass
-// marks, the grid and the axis lines, the outline of the selection, the axes marker, the view
-// cube and the orbit controls, with the rules of the camera.
+// marks, the grid and the axis lines, the outline of the selection, the view cube with the body
+// axes under it and the orbit controls, with the rules of the camera.
 // The grid takes its size from `gridSize` (grid.ts): the size of the mass marks, or no size
 // (the step 0.1 m) with no scene or no loft yet.
 // `update` makes the objects equal to the session, applies the layers and the selection, and
 // runs the first view of the session (first_view.ts): the three-quarter view, fitted to all
 // that is drawn, again for each new part or reference, until the person moves the camera or the
 // session is settled with its parts complete. Each fit uses the free area of the window that
-// the page gives, less the view cube (its largest part out of the cube): a fit does not put
-// the craft under the cube, and a view button puts the target at the centre of the same area.
+// the page gives, less the view cube and the body axes (its largest part out of them): a fit
+// does not put the craft under them, and a view button puts the target at the centre of the
+// same area.
 // `pick` gives the nearest shown thing at a place of the window (pick.ts).
 // `labels` gives the numbers beside the mass marks and their places (mass_labels.ts).
 import { Box3, Vector3 } from "three/webgpu";
 import type { Session } from "#lib/link/session.svelte.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { Removed } from "#lib/state/pointed.svelte.ts";
-import { AxesMarker } from "./axes.ts";
 import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
 import {
   fit,
@@ -57,7 +57,6 @@ export class Drawing {
   readonly mass: MassMarks;
   readonly outline: SelectionOutline;
   readonly grid: GridAxes;
-  readonly marker: AxesMarker;
   readonly cube: ViewCube;
   private readonly controls: Controls;
   private first = FIRST_VIEW;
@@ -103,15 +102,12 @@ export class Drawing {
       majorAlpha: parseFloat(cssValue("--grid-major-alpha")),
       axes,
     });
-    this.marker = new AxesMarker(axes);
     stage.add(this.grid.group);
     stage.add(this.craft.group);
     stage.add(this.marks.group);
     stage.add(this.mass.group);
     stage.add(this.outline.group);
     this.controls = new Controls(stage, canvas, () => this.person());
-    document.body.append(this.marker.element);
-    this.marker.update(stage.view);
     this.cube = new ViewCube(
       stage,
       free,
@@ -123,9 +119,9 @@ export class Drawing {
         edge: cssValue("--panel-border"),
         hoverEdge: cssValue("--accent"),
         font: cssValue("--font"),
+        axes,
       },
       () => this.person(),
-      [this.marker.element],
     );
     // the pivot marks have one size on the screen: scaled for the view of each frame
     stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
@@ -135,10 +131,7 @@ export class Drawing {
     stage.beforeDraw(() => this.mass.scaleToScreen(stage.view, stage.size));
     // the silhouettes of the selected parts are made for the view of each frame
     stage.beforeDraw(() => this.outline.update(stage.view));
-    stage.watchView((view) => {
-      this.marker.update(view);
-      onview(view);
-    });
+    stage.watchView(onview);
   }
 
   /** Make the view equal to the session, the layers and the selection; one frame for each
@@ -305,7 +298,7 @@ export class Drawing {
 
   /** Show `held` (a box and points in view axes; with none, all that is shown, the mass marks
    *  too: boxes.ts) in `free`, seen as in `from`. The default `free` is the free area out of
-   *  the view cube. */
+   *  the view cube and the body axes. */
   fitAll(
     from: ViewState = this.stage.view,
     free: Rect = this.fitArea(),
@@ -350,7 +343,6 @@ export class Drawing {
   dispose(): void {
     this.cube.dispose();
     this.controls.dispose();
-    this.marker.dispose();
     this.craft.dispose();
     this.marks.dispose();
     this.mass.dispose();

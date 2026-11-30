@@ -1,11 +1,18 @@
 import { expect, test } from "vitest";
-import { AxesMarker, axisArrows, MARKER_HEIGHT, MARKER_WIDTH } from "./axes.ts";
+import {
+  AXIS_COLOURS,
+  axisArrows,
+  BodyTriad,
+  TRIAD_SIZE_PX,
+  triadLayout,
+} from "./axes.ts";
 import { preset, START_VIEW, type Vec3 } from "./camera.ts";
 
 const arrows = (name: Parameters<typeof preset>[0]) => {
   const list = axisArrows(preset(name, START_VIEW));
   return Object.fromEntries(list.map((a) => [a.axis, a]));
 };
+const AXES = ["x", "y", "z"] as const;
 
 test("the words of the arrows", () => {
   expect(axisArrows(START_VIEW).map((a) => a.label)).toEqual([
@@ -38,62 +45,124 @@ test("in the front view y starboard points to the left of the screen", () => {
   expect(x.depth).toBeLessThan(-0.99); // the bow points to the person
 });
 
-test("the marker draws the three words and says where each axis points", () => {
-  const marker = new AxesMarker();
-  marker.update(preset("side", START_VIEW));
-  // the list of the words, and the letter at the tip of each arrow
-  const texts = [...marker.element.querySelectorAll("text[data-word]")].map(
-    (t) => t.textContent,
+test("the triad box is 64 px", () => {
+  expect(TRIAD_SIZE_PX).toBe(64);
+});
+
+test("in the 3/4 view the line z of the triad goes down the screen, x to the right and y to the left", () => {
+  const { lines } = triadLayout(preset("three_quarter", START_VIEW));
+  expect(lines.z.end.y - lines.z.start.y).toBeGreaterThan(5);
+  expect(lines.x.end.x - lines.x.start.x).toBeGreaterThan(5); // to the side of the face Bow
+  expect(lines.y.end.x - lines.y.start.x).toBeLessThan(-5); // to the side of the face Stbd
+  // the three lines start at one point
+  for (const axis of AXES) expect(lines[axis].start).toEqual(lines.x.start);
+});
+
+test("in the Top view the line x goes up the screen and the line z is shorter than 2 px; the triad shows the sign of z (away from the person)", () => {
+  const view = preset("top", START_VIEW);
+  const { lines } = triadLayout(view);
+  expect(lines.x.end.y - lines.x.start.y).toBeLessThan(-5);
+  const z = Math.hypot(
+    lines.z.end.x - lines.z.start.x,
+    lines.z.end.y - lines.z.start.y,
   );
-  expect(texts).toEqual(["x forward", "y starboard", "z down"]);
-  const letters = [...marker.element.querySelectorAll("text[data-letter]")].map(
-    (t) => t.textContent,
+  expect(z).toBeLessThan(2);
+  const triad = new BodyTriad();
+  triad.update(view);
+  // the sign of an axis away from the person: a cross in a circle, in the colour of z
+  const sign = triad.element.querySelectorAll('[data-sign="z"]');
+  expect(sign.length).toBeGreaterThan(0);
+  expect(triad.element.querySelector('[data-sign="z"][data-away]')).not.toBe(
+    null,
   );
-  expect(letters).toEqual(["x", "y", "z"]);
-  const name = marker.element.querySelector("svg")!.getAttribute("aria-label");
+  expect(triad.element.querySelector('line[data-axis="z"]')).toBeNull();
+});
+
+test("the triad has the three letters x, y, z and no words; each letter is 13 px or more in the colour of its axis, on a casing of the view ground", () => {
+  const triad = new BodyTriad();
+  triad.update(preset("three_quarter", START_VIEW));
+  const svg = triad.element.querySelector("svg")!;
+  expect(svg.style.color).toBe("var(--view-background)");
+  const letters = [...triad.element.querySelectorAll("text")];
+  expect(letters.map((t) => t.textContent)).toEqual(["x", "y", "z"]);
+  for (const t of letters) {
+    const axis = t.textContent as "x" | "y" | "z";
+    expect(Number(t.getAttribute("font-size"))).toBeGreaterThanOrEqual(13);
+    expect(t.getAttribute("fill")).toBe(AXIS_COLOURS[axis]);
+    // the casing: a stroke of the view ground under the fill
+    expect(t.getAttribute("stroke")).toBe("currentColor");
+    expect(t.getAttribute("paint-order")).toBe("stroke");
+  }
+  expect(triad.element.textContent).toBe("xyz");
+  // each line has a casing under it; the casings come before each line (the origin is shared)
+  const shapes = [...svg.children];
+  const lastCasing = Math.max(
+    ...shapes.map((e, k) => (e.hasAttribute("data-casing") ? k : -1)),
+  );
+  const firstLine = shapes.findIndex(
+    (e) => e.tagName === "line" && !e.hasAttribute("data-casing"),
+  );
+  expect(lastCasing).toBeGreaterThanOrEqual(0);
+  expect(firstLine).toBeGreaterThan(lastCasing);
+  for (const casing of svg.querySelectorAll("[data-casing]"))
+    expect(casing.getAttribute("stroke")).toBe("currentColor");
+});
+
+test("the triad has no card: no border, no ground; it takes the pointer; it says where each axis points", () => {
+  const triad = new BodyTriad();
+  triad.update(preset("side", START_VIEW));
+  const style = triad.element.style;
+  expect(style.border).toBe("");
+  expect(style.background).toBe("");
+  expect(style.boxShadow).toBe("");
+  expect(style.width).toBe("64px");
+  expect(style.height).toBe("64px");
+  expect(style.pointerEvents).toBe("auto");
+  expect(triad.element.hasAttribute("data-body-axes")).toBe(true);
+  const name = triad.element.querySelector("svg")!.getAttribute("aria-label");
   expect(name).toBe(
     "Body axes: x forward points right; y starboard points to you; z down points down",
   );
 });
 
-test("the marker is at most 160 x 90 px, and the list of the words is right of the arrows", () => {
-  expect(MARKER_WIDTH).toBeLessThanOrEqual(160);
-  expect(MARKER_HEIGHT).toBeLessThanOrEqual(90);
-  const marker = new AxesMarker();
-  marker.update(START_VIEW);
-  const lines = [...marker.element.querySelectorAll("text[data-word]")];
-  const ys = lines.map((t) => Number(t.getAttribute("y")));
-  expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(16); // a line of 13 px text
-  expect(ys[2] - ys[1]).toBeGreaterThanOrEqual(16);
-  for (const line of lines)
-    expect(Number(line.getAttribute("x"))).toBeGreaterThanOrEqual(78);
-});
-
-test("the letters do not cover each other and stay inside the part of the arrows, for any view", () => {
-  const marker = new AxesMarker();
-  const width = 78; // the part of the marker for the arrows
-  const height = MARKER_HEIGHT;
+test("for any view the letters and the line ends are inside the box of the triad, and no two letters cover each other", () => {
+  const triad = new BodyTriad();
+  const size = TRIAD_SIZE_PX;
   let seed = 7;
   const random = () =>
     ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
   let bad = 0;
+  const views = [
+    preset("three_quarter", START_VIEW),
+    preset("top", START_VIEW),
+    preset("side", START_VIEW),
+  ];
   for (let k = 0; k < 500; k++) {
     const d: Vec3 = [random(), random(), random() * 0.98];
-    marker.update({ ...START_VIEW, position: d, target: [0, 0, 0] });
-    const boxes = [...marker.element.querySelectorAll("text[data-letter]")].map(
-      (t) => ({
-        x: Number(t.getAttribute("x")) - 4.5, // the letter is centred on its x
-        y: Number(t.getAttribute("y")) - 7,
-        w: 9,
-        h: 14,
-      }),
-    );
+    views.push({ ...START_VIEW, position: d, target: [0, 0, 0] });
+  }
+  for (const view of views) {
+    triad.update(view);
+    const { lines } = triadLayout(view);
+    for (const axis of AXES)
+      for (const p of [lines[axis].start, lines[axis].end]) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(size);
+        expect(p.y).toBeGreaterThanOrEqual(0);
+        expect(p.y).toBeLessThanOrEqual(size);
+      }
+    const boxes = [...triad.element.querySelectorAll("text")].map((t) => ({
+      x: Number(t.getAttribute("x")) - 4.5, // the letter is centred on its x
+      y: Number(t.getAttribute("y")) - 7,
+      w: 9,
+      h: 14,
+    }));
     expect(boxes).toHaveLength(3);
     for (const b of boxes) {
       expect(b.x).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.w).toBeLessThanOrEqual(width);
+      expect(b.x + b.w).toBeLessThanOrEqual(size);
       expect(b.y).toBeGreaterThanOrEqual(0);
-      expect(b.y + b.h).toBeLessThanOrEqual(height);
+      expect(b.y + b.h).toBeLessThanOrEqual(size);
     }
     for (let i = 0; i < 3; i++)
       for (let j = i + 1; j < 3; j++) {

@@ -24,7 +24,7 @@
     type Rect,
     type ViewState,
   } from "#lib/view/camera.ts";
-  import type { AxisEnd } from "#lib/view/cube.ts";
+  import type { AxisEnd, TriadPlace } from "#lib/view/cube.ts";
   import { Drawing } from "#lib/view/drawing.ts";
   import type { MarkLabel } from "#lib/view/mass_labels.ts";
   import { ViewPointer } from "#lib/view/pointer.ts";
@@ -63,14 +63,20 @@
     readonly marks: string[];
     /** What a click at (x, y), CSS pixels of the window, would pick now (no change). */
     pickAt(x: number, y: number): { kind: string; name: string } | null;
-    /** The view cube (view/cube.ts): its place in the window, the place of the centre of a
-     *  face in sight (else null), and the face of the view now (else null). */
+    /** The view cube and the body axes under it (view/cube.ts, view/axes.ts): the place of
+     *  the cube and the triad in the window, the place of the cube only, the lines of the triad
+     *  (window places) and its box, the place of the centre of a face in sight (else null),
+     *  and the face of the view now (else null). */
     readonly cube: {
       rect(): Rect;
+      cubeRect(): Rect;
+      triad(): TriadPlace;
       faceAt(end: AxisEnd): { x: number; y: number } | null;
       atTarget(): AxisEnd | null;
       /** The count of the times that the cube was placed (on the free area). */
       placed(): number;
+      /** Show or hide the cube and the triad, as F9 does, with no change of the cards. */
+      show(on: boolean): void;
     };
     /** A test hook (view/stage.ts `capture`): the pixels of one frame drawn into a render
      *  target of the size of the canvas, device pixels, with the view cube, read back from the
@@ -200,9 +206,12 @@
           },
           cube: {
             rect: () => d.cube.rect(),
+            cubeRect: () => d.cube.cubeRect(),
+            triad: () => d.cube.triad(),
             faceAt: (end) => d.cube.faceAt(end),
             atTarget: () => d.cube.atTarget(),
             placed: () => d.cube.placed(),
+            show: (on) => d.cube.show(on),
           },
           capture: () => s.capture(() => d.cube.draw()),
           get grid() {
@@ -260,12 +269,11 @@
     untrack(() => drawing?.person());
   });
 
-  // The axes marker and the view cube hide with the cards (F9). (This effect comes before the
+  // The view cube and the body axes hide with the cards (F9). (This effect comes before the
   // effect of the covers: the fit of the first view after F9 does not keep out from under a
   // hidden cube.)
   $effect(() => {
     if (drawing === null) return;
-    drawing.marker.element.hidden = !cardsShown;
     drawing.cube.show(cardsShown);
   });
 

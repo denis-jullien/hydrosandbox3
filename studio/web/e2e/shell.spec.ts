@@ -62,17 +62,32 @@ const boxesOf = (page: Page, selector: string): Promise<Box[]> =>
 const overlap = (a: Box, b: Box) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** No two cards overlap, the bar of the view and the axes marker are over no card, and each
- *  of them is inside the window, under the ribbon and above the foot line. `names`: the cards
- *  that must show. */
+/** No two cards overlap, the bar of the view and the area of the view cube and the body axes
+ *  are over no card, and each of them is inside the window, under the ribbon and above the foot
+ *  line. `names`: the cards that must show. */
 async function expectPlaced(page: Page, names: string[]) {
   const cards = await boxesOf(page, "[data-card]");
   expect(cards.map((card) => card.name).sort()).toEqual([...names].sort());
   const [bar] = await boxesOf(page, 'nav[aria-label="view"]');
   expect(bar).toBeDefined();
-  const [marker] = await boxesOf(page, ".axes-marker");
-  expect(marker).toBeDefined();
-  const all = [...cards, bar, { ...marker, name: "axes marker" }];
+  // the cube places its area at the next animation frame after a change of the cards
+  const areaBox = async () => (await boxesOf(page, "[data-cube-area]"))[0];
+  await expect
+    .poll(async () => {
+      const box = await areaBox();
+      const rect = await page.evaluate(() =>
+        (window as any).__studio.cube.rect(),
+      );
+      return (
+        box !== undefined &&
+        [box.x - rect.x, box.y - rect.y, box.w - rect.w, box.h - rect.h].every(
+          (d) => Math.abs(d) < 1,
+        )
+      );
+    })
+    .toBe(true);
+  const area = (await areaBox())!;
+  const all = [...cards, bar, { ...area, name: "view cube and axes" }];
   for (let i = 0; i < all.length; i += 1)
     for (let j = i + 1; j < all.length; j += 1)
       expect(
@@ -124,25 +139,6 @@ test("at 1280 x 800 with a part selected and the text open, no two cards overlap
   // the foot line names the selected thing, its kind and its place in the text
   await expect(foot(page)).toContainText("rudder_port");
   await expect(foot(page)).toContainText(/aft\.yaml:\d+/);
-  // the axes marker is at the foot right, at most 160 x 90 px
-  const marker = (await page.locator(".axes-marker").boundingBox())!;
-  expect(marker.width).toBeLessThanOrEqual(160);
-  expect(marker.height).toBeLessThanOrEqual(90);
-  expect(marker.y + marker.height).toBeLessThanOrEqual(line.y);
-  // each letter and each word of the marker is inside it, as the browser draws them
-  const words = await page.evaluate(() =>
-    [...document.querySelectorAll(".axes-marker text")].map((element) => {
-      const r = element.getBoundingClientRect();
-      return { text: element.textContent, x: r.left, right: r.right };
-    }),
-  );
-  expect(words.map((word) => word.text)).toEqual(
-    expect.arrayContaining(["x forward", "y starboard", "z down"]),
-  );
-  for (const word of words) {
-    expect(word.x, word.text!).toBeGreaterThanOrEqual(marker.x);
-    expect(word.right, word.text!).toBeLessThanOrEqual(marker.x + marker.width);
-  }
 });
 
 test("at 1100 x 700 with a part selected, no two cards overlap and each is between the ribbon and the foot line", async ({
@@ -290,7 +286,7 @@ test("F9 hides each card, the ribbon and the foot line; the header stays; the vi
   await expect(ribbon(page)).toBeHidden();
   await expect(foot(page)).toBeHidden();
   await expect(page.getByRole("navigation", { name: "view" })).toBeHidden();
-  await expect(page.locator(".axes-marker")).toBeHidden();
+  await expect(page.locator("[data-cube-area]")).toBeHidden();
   await expect(header(page)).toBeVisible();
   await expect(crumb(page)).toContainText("rudder_port");
   // the free area is the window under the header

@@ -1,10 +1,11 @@
-// The axes marker: a small panel in the lower right corner of the window, above the foot line,
-// with an arrow for each BODY axis (x forward, y starboard, z down). Each arrow points where
-// its axis points on the screen now and has the letter of its axis at its tip. The words of
-// the three axes are in a list beside the arrows: the marker is small (160 x 88 px), and a
-// word at the tip of an arrow does not fit in it. It is an SVG overlay that the page sets
-// again after each change of the view: it is the same on the two back ends, and it needs no
-// frame of the renderer.
+// The body axes beside the view cube: a small triad of TRIAD_SIZE_PX, under the cube, in the
+// area of the cube (cube.ts holds it, places it and hides it with the cube). It has an arrow for
+// each BODY axis (x forward, y starboard, z down). Each arrow points where its axis points on
+// the screen now and has the letter of its axis at its tip. The triad has no card, no ground and
+// no words: the hover text of the area of the cube gives the words. It is drawn over the 3-D
+// view, so each arrow and each letter has a thin casing in the colour of the view ground: it
+// reads over a part or a grid line too. It is an SVG that the cube draws again after each change
+// of the view: it is the same on the two back ends, and it needs no frame of the renderer.
 //
 // The direction of an axis on the screen is the rotation of the camera only, so it is exact at
 // the target. An axis that points to the person or away from the person is short on the screen:
@@ -28,7 +29,7 @@ const AXES: { axis: AxisArrow["axis"]; label: string; view: Vec3 }[] = [
   { axis: "z", label: "z down", view: [0, 0, -1] },
 ];
 
-/** The arrows of the marker for `view`, in the order x, y, z. */
+/** The arrows of the triad for `view`, in the order x, y, z. */
 export function axisArrows(view: ViewState): AxisArrow[] {
   const { right, up, forward } = basis(view);
   const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -42,25 +43,22 @@ export function axisArrows(view: ViewState): AxisArrow[] {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-/** The size of the marker, CSS pixels (design 6: at most 160 x 90). */
-export const MARKER_WIDTH = 160;
-export const MARKER_HEIGHT = 88;
-/** The width of the left part of the marker: the arrows and their letters stay in it. */
-const ARROWS_WIDTH = 78;
-/** The left edge of the list of the words, and the height of one of its lines. */
-const WORDS_LEFT = 84;
-const WORDS_LINE = 20;
-const LENGTH = 22; // the length of an arrow in the screen plane, CSS pixels
+/** The width and the height of the triad, CSS pixels. */
+export const TRIAD_SIZE_PX = 64;
+const LENGTH = 16; // the length of an arrow in the screen plane, CSS pixels
+const HEAD = 6; // the length of the head of an arrow
 /** Below this length (a fraction of LENGTH) an axis has the sign of an axis across the screen. */
 const SHORT = 0.4;
+/** The gap between a letter and the edge of the triad: the casing of a letter stays inside. */
+const EDGE = 2;
 /** The colours of the body axes with no page (the tests): the tokens `--axis-x`, `--axis-y`
  *  and `--axis-z` of theme.css (theme.test.ts checks it). The page gives the tokens. Each has
- *  a contrast of 4.5:1 or more on white. The letter on each arrow is the signal; the colour
- *  only helps. The axis lines of the view (grid.ts) have the same colours. */
+ *  a contrast of 4.5:1 or more on the view ground. The letter on each arrow is the signal; the
+ *  colour only helps. The axis lines of the view (grid.ts) have the same colours. */
 export type AxisColours = Record<AxisArrow["axis"], string>;
 export const AXIS_COLOURS: AxisColours = {
   x: "#b3261e",
-  y: "#1a7f37",
+  y: "#1a7e37",
   z: "#0a5cc2",
 };
 /** The box of a letter of 13 px text. */
@@ -68,101 +66,158 @@ const LETTER_WIDTH = 9;
 const LETTER_HEIGHT = 14;
 
 type Box = { x: number; y: number; w: number; h: number };
+export type Point = { x: number; y: number };
+/** An axis on the screen, CSS pixels in the box of the triad: from the common start to the
+ *  place of its tip (for an axis across the screen the line is short; the sign shows it). */
+export type TriadLine = { start: Point; end: Point };
 
-export class AxesMarker {
-  /** The panel; the page adds it to the document. */
+/** The triad for a view, CSS pixels in its box: the arrows, the line of each axis, the centre
+ *  of the sign of each axis across the screen, and the box of each letter. */
+export type TriadLayout = {
+  arrows: AxisArrow[];
+  lines: Record<AxisArrow["axis"], TriadLine>;
+  signs: Partial<Record<AxisArrow["axis"], Point>>;
+  letters: Record<AxisArrow["axis"], Box>;
+};
+
+/** The layout of the triad for `view`. The box of the arrows, of the signs and of the letters
+ *  is at the centre of the triad (in a view from above all arrows point down: a fixed origin
+ *  leaves half of the triad empty). */
+export function triadLayout(view: ViewState): TriadLayout {
+  const arrows = axisArrows(view);
+  // first about the origin (0, 0)
+  const signs: TriadLayout["signs"] = {};
+  const placed: Box[] = [];
+  const extent: Point[] = [{ x: 0, y: 0 }];
+  for (const arrow of arrows) {
+    const length = Math.hypot(arrow.dx, arrow.dy);
+    let ux: number;
+    let uy: number;
+    if (length >= SHORT) {
+      ux = arrow.dx / length;
+      uy = arrow.dy / length;
+      extent.push({ x: LENGTH * arrow.dx, y: LENGTH * arrow.dy });
+    } else {
+      // across the screen: the sign goes to the side that the other two arrows leave free
+      const others = arrows.filter((a) => a !== arrow);
+      const sx = -others.reduce((s, a) => s + a.dx, 0);
+      const sy = -others.reduce((s, a) => s + a.dy, 0);
+      const n = Math.hypot(sx, sy);
+      ux = n > 1e-6 ? sx / n : Math.SQRT1_2;
+      uy = n > 1e-6 ? sy / n : Math.SQRT1_2;
+      const sign = { x: 11 * ux, y: 11 * uy };
+      signs[arrow.axis] = sign;
+      extent.push(
+        { x: sign.x - 5, y: sign.y - 5 },
+        { x: sign.x + 5, y: sign.y + 5 },
+      );
+    }
+    const reach = length >= SHORT ? LENGTH * length + 4 : 20;
+    const box = placeLetter(reach * ux, reach * uy, ux, uy, placed);
+    placed.push(box);
+    extent.push({ x: box.x, y: box.y }, { x: box.x + box.w, y: box.y + box.h });
+  }
+  const xs = extent.map((p) => p.x);
+  const ys = extent.map((p) => p.y);
+  const cx = TRIAD_SIZE_PX / 2 - (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = TRIAD_SIZE_PX / 2 - (Math.min(...ys) + Math.max(...ys)) / 2;
+  const start = { x: cx, y: cy };
+  const lines = {} as TriadLayout["lines"];
+  const letters = {} as TriadLayout["letters"];
+  arrows.forEach((arrow, k) => {
+    lines[arrow.axis] = {
+      start,
+      end: { x: cx + LENGTH * arrow.dx, y: cy + LENGTH * arrow.dy },
+    };
+    const sign = signs[arrow.axis];
+    if (sign) signs[arrow.axis] = { x: cx + sign.x, y: cy + sign.y };
+    // the box of the letter, kept inside the triad
+    const box = placed[k];
+    letters[arrow.axis] = {
+      x: Math.min(
+        Math.max(cx + box.x, EDGE),
+        TRIAD_SIZE_PX - EDGE - LETTER_WIDTH,
+      ),
+      y: Math.min(
+        Math.max(cy + box.y, EDGE),
+        TRIAD_SIZE_PX - EDGE - LETTER_HEIGHT,
+      ),
+      w: LETTER_WIDTH,
+      h: LETTER_HEIGHT,
+    };
+  });
+  return { arrows, lines, signs, letters };
+}
+
+export class BodyTriad {
+  /** The triad; the cube adds it to its area. */
   readonly element: HTMLDivElement;
   private readonly svg: SVGSVGElement;
 
   constructor(private readonly colours: AxisColours = AXIS_COLOURS) {
     this.element = document.createElement("div");
-    this.element.className = "axes-marker";
-    this.element.dataset.covers = ""; // the free area of the view leaves it out
+    this.element.dataset.bodyAxes = "";
     Object.assign(this.element.style, {
-      position: "fixed",
-      right: "var(--gap)",
-      bottom: "calc(var(--foot-height) + var(--gap))", // above the foot line
-      boxSizing: "border-box",
-      background: "var(--panel-background)",
-      color: "var(--panel-text)",
-      border: "1px solid var(--panel-border)",
-      borderRadius: "var(--card-radius)",
-      boxShadow: "var(--card-shadow)",
-      pointerEvents: "none",
+      position: "absolute",
+      width: `${TRIAD_SIZE_PX}px`,
+      height: `${TRIAD_SIZE_PX}px`,
+      // it takes the pointer: a click or a drag here does not go to the view under it
+      pointerEvents: "auto",
+      userSelect: "none",
       lineHeight: "0",
     });
     this.svg = document.createElementNS(SVG, "svg");
-    // the border of the panel is inside the size of the marker
-    this.svg.setAttribute("width", String(MARKER_WIDTH - 2));
-    this.svg.setAttribute("height", String(MARKER_HEIGHT - 2));
-    this.svg.setAttribute(
-      "viewBox",
-      `1 1 ${MARKER_WIDTH - 2} ${MARKER_HEIGHT - 2}`,
-    );
+    this.svg.setAttribute("width", String(TRIAD_SIZE_PX));
+    this.svg.setAttribute("height", String(TRIAD_SIZE_PX));
     this.svg.setAttribute("role", "img");
+    // the casing of the arrows and of the letters (`currentColor`): the view ground
+    this.svg.style.color = "var(--view-background)";
     this.element.append(this.svg);
   }
 
   /** Draw the arrows for `view`. */
   update(view: ViewState): void {
-    const arrows = axisArrows(view);
-    // The origin of the arrows: the box of the origin and of the three tips is at the centre
-    // of the part for the arrows (in a view from above all arrows point down: a fixed origin
-    // leaves half of the part empty).
-    const xs = [0, ...arrows.map((a) => LENGTH * a.dx)];
-    const ys = [0, ...arrows.map((a) => LENGTH * a.dy)];
-    const cx = ARROWS_WIDTH / 2 - (Math.min(...xs) + Math.max(...xs)) / 2;
-    const cy = MARKER_HEIGHT / 2 - (Math.min(...ys) + Math.max(...ys)) / 2;
-    /** The middle line of the list of the words. */
-    const middle = MARKER_HEIGHT / 2;
+    const { arrows, lines, signs, letters } = triadLayout(view);
+    // all the casings first: a casing drawn after a line cuts it at the common start
+    const casings: string[] = [];
     const parts: string[] = [];
     const words: string[] = [];
-    const placed: Box[] = [];
-    arrows.forEach((arrow, k) => {
+    for (const arrow of arrows) {
       const colour = this.colours[arrow.axis];
-      const length = Math.hypot(arrow.dx, arrow.dy);
-      let ux: number;
-      let uy: number;
-      if (length >= SHORT) {
-        ux = arrow.dx / length;
-        uy = arrow.dy / length;
-        const tx = cx + LENGTH * arrow.dx;
-        const ty = cy + LENGTH * arrow.dy;
-        const bx = tx - 7 * ux; // the base of the head
-        const by = ty - 7 * uy;
+      const { start, end } = lines[arrow.axis];
+      const sign = signs[arrow.axis];
+      if (sign === undefined) {
+        const length = Math.hypot(end.x - start.x, end.y - start.y);
+        const ux = (end.x - start.x) / length;
+        const uy = (end.y - start.y) / length;
+        const bx = end.x - HEAD * ux; // the base of the head
+        const by = end.y - HEAD * uy;
+        const head = `${end.x},${end.y} ${bx - 3 * uy},${by + 3 * ux} ${bx + 3 * uy},${by - 3 * ux}`;
+        casings.push(
+          `<line data-casing x1="${start.x}" y1="${start.y}" x2="${bx}" y2="${by}" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>`,
+          `<polygon data-casing points="${head}" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
+        );
         parts.push(
-          `<line x1="${cx}" y1="${cy}" x2="${bx}" y2="${by}" stroke="${colour}" stroke-width="2"/>`,
-          `<polygon points="${tx},${ty} ${bx - 3.5 * uy},${by + 3.5 * ux} ${bx + 3.5 * uy},${by - 3.5 * ux}" fill="${colour}"/>`,
+          `<line data-axis="${arrow.axis}" x1="${start.x}" y1="${start.y}" x2="${bx}" y2="${by}" stroke="${colour}" stroke-width="2"/>`,
+          `<polygon data-axis="${arrow.axis}" points="${head}" fill="${colour}"/>`,
         );
       } else {
-        // across the screen: the sign goes to the side that the other two arrows leave free
-        const others = arrows.filter((a) => a !== arrow);
-        const sx = -others.reduce((s, a) => s + a.dx, 0);
-        const sy = -others.reduce((s, a) => s + a.dy, 0);
-        const n = Math.hypot(sx, sy);
-        ux = n > 1e-6 ? sx / n : Math.SQRT1_2;
-        uy = n > 1e-6 ? sy / n : Math.SQRT1_2;
-        const ox = cx + 11 * ux;
-        const oy = cy + 11 * uy;
+        const { x, y } = sign;
+        casings.push(
+          `<circle data-casing cx="${x}" cy="${y}" r="5" fill="none" stroke="currentColor" stroke-width="3.75"/>`,
+        );
         parts.push(
-          `<circle cx="${ox}" cy="${oy}" r="5" fill="none" stroke="${colour}" stroke-width="1.75"/>`,
+          `<circle data-sign="${arrow.axis}" cx="${x}" cy="${y}" r="5" fill="none" stroke="${colour}" stroke-width="1.75"/>`,
           arrow.depth < 0
-            ? `<circle cx="${ox}" cy="${oy}" r="1.75" fill="${colour}"/>`
-            : `<path d="M${ox - 3.2},${oy - 3.2}L${ox + 3.2},${oy + 3.2}M${ox - 3.2},${oy + 3.2}L${ox + 3.2},${oy - 3.2}" stroke="${colour}" stroke-width="1.75"/>`,
+            ? `<circle data-sign="${arrow.axis}" cx="${x}" cy="${y}" r="1.75" fill="${colour}"/>`
+            : `<path data-sign="${arrow.axis}" data-away d="M${x - 3.2},${y - 3.2}L${x + 3.2},${y + 3.2}M${x - 3.2},${y + 3.2}L${x + 3.2},${y - 3.2}" stroke="${colour}" stroke-width="1.75"/>`,
         );
       }
-      const reach = length >= SHORT ? LENGTH * length + 4 : 20;
-      const box = placeLetter(cx + reach * ux, cy + reach * uy, ux, uy, placed);
-      placed.push(box);
-      const letter = `font-size="13" font-weight="600" fill="${colour}"`;
+      const box = letters[arrow.axis];
       parts.push(
-        `<text data-letter="${arrow.axis}" x="${box.x + LETTER_WIDTH / 2}" y="${box.y + LETTER_HEIGHT / 2}" text-anchor="middle" dominant-baseline="central" ${letter}>${arrow.axis}</text>`,
+        `<text x="${box.x + LETTER_WIDTH / 2}" y="${box.y + LETTER_HEIGHT / 2}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="${colour}" stroke="currentColor" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${arrow.axis}</text>`,
       );
-      // the line of the list: the letter in its colour, then the word of the axis
-      const word = arrow.label.slice(arrow.axis.length);
-      parts.push(
-        `<text data-word="${arrow.axis}" x="${WORDS_LEFT}" y="${middle + (k - 1) * WORDS_LINE}" dominant-baseline="central" font-size="13" fill="currentColor"><tspan ${letter}>${arrow.axis}</tspan>${word}</text>`,
-      );
+      const length = Math.hypot(arrow.dx, arrow.dy);
       const where =
         length >= SHORT
           ? screenWords(arrow.dx / length, arrow.dy / length)
@@ -170,13 +225,9 @@ export class AxesMarker {
             ? "to you"
             : "away from you";
       words.push(`${arrow.label} points ${where}`);
-    });
-    this.svg.innerHTML = parts.join("");
+    }
+    this.svg.innerHTML = [...casings, ...parts].join("");
     this.svg.setAttribute("aria-label", `Body axes: ${words.join("; ")}`);
-  }
-
-  dispose(): void {
-    this.element.remove();
   }
 }
 
@@ -193,7 +244,7 @@ function screenWords(dx: number, dy: number): string {
 /**
  * The box of the letter of an arrow: beside the point (px, py), on the side of the direction
  * (ux, uy). When it covers the box of an earlier letter, it moves across the arrow, away from
- * that letter (at most four steps). It stays inside the part of the marker for the arrows.
+ * that letter (at most four steps).
  */
 function placeLetter(
   px: number,
@@ -227,7 +278,5 @@ function placeLetter(
     box.x += nx * h;
     box.y += ny * h;
   }
-  box.x = Math.min(Math.max(box.x, 3), ARROWS_WIDTH - 3 - w);
-  box.y = Math.min(Math.max(box.y, 3), MARKER_HEIGHT - 3 - h);
   return box;
 }

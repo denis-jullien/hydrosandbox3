@@ -13,10 +13,12 @@ import {
   axisEndOf,
   coversMayChange,
   CUBE_SIZE_PX,
+  cubeAreaRect,
   cubeRect,
   faceOnScreen,
   FACE_WORDS,
   fitAreaOf,
+  triadRect,
   viewOfPose,
   type AxisEnd,
   type GizmoPose,
@@ -129,86 +131,98 @@ test("FACE_WORDS has six different words, one for each axis end", () => {
   });
 });
 
-test("the cube is at the top right of the free area, 8 px from its edges", () => {
+test("the area of the cube and the triad is at the top right of the free area, 8 px from its edges: the cube at its top, the triad of 64 px centred 4 px under the cube", () => {
   expect(CUBE_SIZE_PX).toBe(128);
-  expect(cubeRect({ x: 320, y: 48, w: 900, h: 700 })).toEqual({
+  const free = { x: 320, y: 48, w: 900, h: 700 };
+  expect(cubeAreaRect(free)).toEqual({
+    x: 320 + 900 - 8 - 128,
+    y: 48 + 8,
+    w: 128,
+    h: 128 + 4 + 64,
+  });
+  expect(cubeRect(free)).toEqual({
     x: 320 + 900 - 8 - 128,
     y: 48 + 8,
     w: 128,
     h: 128,
   });
+  expect(triadRect(free)).toEqual({
+    x: 320 + 900 - 8 - 128 + 32,
+    y: 48 + 8 + 128 + 4,
+    w: 64,
+    h: 64,
+  });
 });
 
-test("the fit area is the free area out of the shown cube: the larger of the strip at its left and the strip under it; with the cube hidden, the whole free area", () => {
+test("the fit area is the free area out of the shown cube and triad: the larger of the strip at their left and the strip under them; with them hidden, the whole free area", () => {
   const free = { x: 268, y: 136, w: 1012, h: 544 };
-  // left of the cube: 876 x 544; under it: 1012 x 408
+  // left of the area: 876 x 544; under it: 1012 x 340
   expect(fitAreaOf(free, true)).toEqual({ x: 268, y: 136, w: 876, h: 544 });
-  const tall = { x: 0, y: 0, w: 600, h: 900 };
-  // left: 464 x 900; under: 600 x 764
-  expect(fitAreaOf(tall, true)).toEqual({ x: 0, y: 136, w: 600, h: 764 });
+  const tall = { x: 0, y: 0, w: 600, h: 1000 };
+  // left: 464 x 1000; under: 600 x 796
+  expect(fitAreaOf(tall, true)).toEqual({ x: 0, y: 204, w: 600, h: 796 });
   expect(fitAreaOf(free, false)).toEqual(free);
 });
 
 describe("the changes of the page that can move the free area", () => {
-  /** A page: a card with text, a bar of the view, the axes marker with its drawing, a mark
-   *  label beside the view, and the area of the cube. */
+  /** A page: a card with text, a bar of the view, a mark label beside the view, and the area
+   *  of the cube with the cube and the triad. */
   const page = () => {
     document.body.innerHTML = `
       <div id="app">
         <section data-card><p id="text">a</p></section>
         <nav data-covers id="bar"><button>Top</button></nav>
-        <div data-covers id="marker"><svg id="arrows"><line /></svg></div>
         <div id="labels"><span id="label" style="left: 1px">1 kg</span></div>
-        <div id="cube"><div id="gizmo"></div></div>
+        <div id="area"><div id="gizmo"></div><div id="triad"><svg id="lines"><line /></svg></div></div>
       </div>`;
     const at = (id: string) => document.getElementById(id)!;
-    return { at, still: [at("marker"), at("cube")] };
+    return { at, own: at("area") };
   };
   const record = (
-    type: "attributes" | "childList",
+    type: "attributes" | "childList" | "characterData",
     target: Node,
     added: Node[] = [],
     removed: Node[] = [],
   ) => ({ type, target, addedNodes: added, removedNodes: removed });
 
-  test("a change in a card, a card that comes or goes, and a change of a container of the cards count", () => {
-    const { at, still } = page();
-    expect(coversMayChange(record("childList", at("text")), still)).toBe(true);
+  test("a change in a card, a card that comes or goes, a change of a container of the cards and a change of a text in a card count", () => {
+    const { at, own } = page();
+    expect(coversMayChange(record("childList", at("text")), own)).toBe(true);
     expect(
-      coversMayChange(record("attributes", at("app")), still), // a class of a container
+      coversMayChange(record("attributes", at("app")), own), // a class of a container
     ).toBe(true);
     const card = document.createElement("section");
     card.dataset.card = "";
-    expect(coversMayChange(record("childList", at("app"), [card]), still)).toBe(
+    expect(coversMayChange(record("childList", at("app"), [card]), own)).toBe(
       true,
     );
     expect(
-      coversMayChange(record("childList", at("app"), [], [card]), still),
+      coversMayChange(record("childList", at("app"), [], [card]), own),
     ).toBe(true);
-    // the marker itself is hidden or shown (F9)
-    expect(coversMayChange(record("attributes", at("marker")), still)).toBe(
-      true,
-    );
+    // a text in a card changes (it can change the size of the card)
+    expect(
+      coversMayChange(record("characterData", at("text").firstChild!), own),
+    ).toBe(true);
   });
 
-  test("the drawing of the axes marker, a mark label and the cube itself do not count", () => {
-    const { at, still } = page();
-    expect(coversMayChange(record("childList", at("arrows")), still)).toBe(
-      false,
-    );
-    expect(coversMayChange(record("attributes", at("label")), still)).toBe(
-      false,
-    );
+  test("the drawing of the triad, the cube, the area itself and a mark label do not count", () => {
+    const { at, own } = page();
+    expect(coversMayChange(record("childList", at("lines")), own)).toBe(false);
+    expect(coversMayChange(record("attributes", at("triad")), own)).toBe(false);
+    expect(coversMayChange(record("attributes", at("gizmo")), own)).toBe(false);
+    // the cube places its area, and F9 hides it
+    expect(coversMayChange(record("attributes", own), own)).toBe(false);
+    expect(coversMayChange(record("attributes", at("label")), own)).toBe(false);
+    expect(
+      coversMayChange(record("characterData", at("label").firstChild!), own),
+    ).toBe(false);
     const label = document.createElement("span");
     expect(
-      coversMayChange(record("childList", at("labels"), [label]), still),
+      coversMayChange(record("childList", at("labels"), [label]), own),
     ).toBe(false);
     expect(
-      coversMayChange(record("childList", at("app"), [], [label]), still),
+      coversMayChange(record("childList", at("app"), [], [label]), own),
     ).toBe(false);
-    expect(coversMayChange(record("attributes", at("gizmo")), still)).toBe(
-      false,
-    );
   });
 });
 

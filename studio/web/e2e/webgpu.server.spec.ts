@@ -245,8 +245,10 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
           return { name, place: centre, off: null };
         });
 
-        // the cube: the share of the pixels of its rectangle in the colour of its faces
-        const rect = studio.cube.rect();
+        // the cube: the share of the pixels of its rectangle in the colour of its faces (the
+        // rectangle of the cube only: the triad under it is an element of the page, not of
+        // the frame)
+        const rect = studio.cube.cubeRect();
         const [x0, y0] = device(rect);
         const [x1, y1] = device({ x: rect.x + rect.w, y: rect.y + rect.h });
         const face = linear("--panel-background");
@@ -259,9 +261,12 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
           }
         const area = (x1 - x0) * (y1 - y0);
 
-        // a grid line: a point of the line x = 0 past the axis line (0.6 sizes) and before the
-        // fade (3 sizes), in the frame, out of the cube and on no part or mark, half a step from
-        // the lines across it; beside it, the ground at the centre of a cell of the grid
+        // a grid line: a point of the line x = 0 before the fade (3 sizes), in the frame, out of
+        // the cube and on no part or mark, half a step from the lines across it; beside it, the
+        // ground at the centre of a cell of the grid. On the side +y the point is past the axis
+        // line y (0.6 sizes); the side -y has no axis line, so a point nearer to the origin can
+        // be used there (with the cube in the top right corner of the window, the line -y goes
+        // under the cube from 0.8 to 1.2 sizes and out of the frame after it)
         const { size_m, step_m } = studio.grid;
         let line: {
           y_m: number;
@@ -270,9 +275,10 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
           beside: number;
           apart_px: number;
         } | null = null;
-        for (const sizes of [0.8, 1, 1.2, 1.5, 2, 2.5])
+        for (const sizes of [0.8, 1, 1.2, 1.5, 2, 2.5, 0.5, 0.4])
           for (const side of [-1, 1]) {
             if (line !== null) break;
+            if (side > 0 && sizes < 0.6) continue; // on the axis line y
             const y =
               side * (Math.round((sizes * size_m) / step_m) + 0.5) * step_m;
             const at = studio.toScreen([0, y, 0]);

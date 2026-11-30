@@ -133,7 +133,7 @@
      - The ball of a point mass: a slate, drawn with the lights of the view.
      - The three rings of gyration: one colour each. A ring has its own dash too
        (view/gyration.ts), so the colour is not the only signal. The three are not the red,
-       the green and the blue of the axes marker: a principal axis is not a body axis.
+       the green and the blue of the body axes: a principal axis is not a body axis.
      - A radar and a propeller: a dark slate.
      A selected mark has --selection-colour on --selection-casing. */
   --mass-colour: #10151c; /* 16.2, 18.3 */
@@ -143,12 +143,12 @@
   --gyration-2: #00707d; /* teal: 5.1, 5.8 */
   --gyration-3: #8f2a9c; /* purple: 6.2, 7.1 */
   --device-colour: #2b3541; /* 11.0, 12.4 */
-  /* The body axes: the arrows of the axes marker and the three axis lines from the origin in
-     the view (view/axes.ts, view/grid.ts). A letter or the words of each axis go with them.
-     Ratios on the view, then on the card. */
-  --axis-x: #b3261e; /* x forward: 5.8, 6.5 */
-  --axis-y: #1a7f37; /* y starboard: 4.5, 5.1 */
-  --axis-z: #0a5cc2; /* z down: 5.6, 6.3 */
+  /* The body axes: the arrows of the triad under the view cube and the three axis lines from
+     the origin in the view (view/axes.ts, view/grid.ts). The letter of each axis goes with its
+     arrow; the letters are text on the view ground (4.5:1 or more). Ratios on the view. */
+  --axis-x: #b3261e; /* x forward: 5.77 */
+  --axis-y: #1a7e37; /* y starboard: 4.54 */
+  --axis-z: #0a5cc2; /* z down: 5.58 */
   /* The grid on the plane z = 0 of the body axes (view/grid.ts): transparent lines of one dark
      tone (the tone of the body text), so that the grid is discreet and a line over a part only
      tints it. The alpha of a thin line and of a heavy line (each tenth line from the origin),

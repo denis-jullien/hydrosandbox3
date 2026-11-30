@@ -1,6 +1,6 @@
 // The rectangles of the window that the page covers: each card (`data-card`, blocks/Card.svelte)
 // and each element with `data-covers` (the header, the ribbon, the foot line, the bar of the
-// view, the axes marker) that is shown. The free area of the view is between them. They are
+// view) that is shown. The free area of the view is between them. They are
 // read from the DOM at each use: thus a card that changes size or is made small, a card that
 // comes or goes, the key F9 and a new size of the window count at the next fit.
 import { freeArea, type Rect, type Size } from "#lib/view/camera.ts";
