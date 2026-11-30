@@ -43,13 +43,13 @@ first two. They help a person to know where the view looks and how large the cra
 
 **The plane of the grid.**
 
-1. Under the craft: the plane z = the lowest point of the lofts, rounded to a grid step.
-   **Chosen.** It reads as a ground, as in Tau, and it does not cut the craft.
-2. The plane z = 0 of the body axes: it has an exact meaning, but on the MiniPOC it goes
-   through the hull (the origin is the centre of gravity).
-
-The look task makes a picture of each; Denis can change the choice at the pictures (one
-constant).
+1. The plane z = 0 of the body axes, with a grid line on each of the axes x and y.
+   **Chosen by Denis** ("the grid should be aligned on origin, otherwise confusing"). It has
+   an exact meaning: the grid is the plane of the origin, and each line is at a whole count of
+   steps from it. On the MiniPOC it goes through the hull (the origin is the centre of
+   gravity).
+2. Under the craft (the lowest point of the lofts): it reads as a ground, as in Tau, and it
+   does not cut the craft. Not chosen: a grid that is not at the origin says nothing exact.
 
 ## 4. The view cube
 
@@ -83,16 +83,20 @@ constant).
 
 - One layer, "Grid and axes", in the layers card. It is on at the start. (This is a change
   from "off at the start" in my first proposal: Denis liked the grid of Tau. One default.)
-- The grid: square cells on the plane of section 3. The step is the value of the series 1,
-  2, 5 times a power of ten that is nearest to one twentieth of the size of the craft; it does
-  not change with the zoom. A heavier line each ten cells. The grid is large enough that its
+- The grid: square cells on the plane z = 0 of the body axes. The origin is a crossing of
+  two grid lines: each line is at a whole count of steps from the origin, and the axes x and
+  y lie on grid lines. The step is the value of the series 1, 2, 5 times a power of ten that
+  is nearest to one twentieth of the size of the craft; it does not change with the zoom. A
+  heavier line each ten cells, counted from the origin. The grid is large enough that its
   edge is not in the window after Fit, and it becomes faint far from the craft.
 - The foot line gives the step when the layer is on: `grid 0.1 m`.
 - The axes: three lines from the origin of the body, each along the positive direction (x
   forward, y starboard, z down), with the colours of the axes marker, 0.6 of the size of the
   craft long.
-- The grid and the axes are behind the craft where the craft covers them. They cannot be
-  picked, and Fit does not count them.
+- The grid and the axes are behind the craft where the craft covers them, and the craft is
+  behind the grid where the grid covers it: the grid is a real plane in the scene. They
+  cannot be picked, and Fit does not count them.
+- In a tab of a piece (its own design), the same layer is at the origin of the piece.
 - They work on WebGL2 and on WebGPU. The builder chooses lines or a node material; the model
   of Tau is `packages/viewer/src/graphics/three/materials/infinite-grid-material.ts`
   (Apache-2.0: if code is copied, its notice comes with it).
@@ -110,7 +114,7 @@ This closes the wait "WebGPU on the NVIDIA card is still not tried".
 ## 7. Tests, pictures and times
 
 - Unit tests: the pose of the cube to our view and back; the step of the grid for sizes from
-  1 mm to 100 m; the plane of the grid from the shown lofts.
+  1 mm to 100 m; each grid line is at a whole count of steps from the origin.
 - End-to-end: a click on each face gives the camera of its button; the page draws no frame
   when nothing moves, after each cube action; a click on the cube over a part selects nothing;
   after Fit the craft is not under the cube; the layer switch hides the grid and the axes; the
@@ -135,7 +139,9 @@ cube within the rules of section 4; how the test of section 6 starts its browser
 
 ## 10. My calls, for Denis to check
 
-- The grid is under the craft, not at z = 0 (section 3).
+Decided by Denis: the grid is on the plane of the origin, with lines through the origin
+(section 3).
+
 - The layer is on at the start (section 5).
 - The bar keeps its five view buttons beside the cube (section 4).
 - The face words are Top, Bottom, Bow, Stern, Port, Stbd (section 4).
