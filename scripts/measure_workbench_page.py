@@ -19,12 +19,20 @@ a new server process and a new browser; the time starts at the start of the navi
 - open with nothing kept: an empty kept folder for each open; also the time to the `craft`
   message with no waiting check, and the peak memory (VmHWM) of the server and of its worker;
   the first open (not counted) gives the screenshot `FOLDER/cold-jobs.png` while a job runs;
-- on one more server with the results kept: 50 steps of an orbit drag, each from the pointer
-  move to the next animation frame after its draw, and 20 picks, each to the mark of the key
-  in the text, with the long tasks of the main thread of each;
+- on `--runs` more servers with the results kept, one page each: 50 steps of an orbit drag,
+  each from the pointer move to the next animation frame after its draw, and 20 picks, each to
+  the mark of the key in the text, with the long tasks of the main thread of each; then the
+  measures of slice 2 on the same page: 20 clicks on the row `Mass`, each to its marks drawn;
+  50 orbit steps with the group `Parts` selected and 50 with the group `Mass` selected, with
+  the work of the main thread in each drawn frame; 20 picks with the layer "Mass and sensors"
+  on. The results: the median of each page and the median of these medians (the fields of
+  slice 1, `orbit_step_ms` and `pick_to_text_ms`, keep the first page);
 - the size of the built page (each chunk, raw and gzip).
 
-Each measure is the median of `--runs` runs (default 5) after one run. The script writes
+Each measure of the open is the median of `--runs` runs (default 5) after one run. `--top`
+gives another craft (its kept results are not copied: its first open builds it), and
+`--picked` the two parts of its picks; `--interact` measures only on the opened page. The
+script writes
 `FOLDER/page_times.json` and prints the table. It changes no file of the repository: the
 servers keep their results in `FOLDER`.
 """
@@ -69,13 +77,13 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def start(port: int, kept: Path) -> tuple[subprocess.Popen[str], float]:
-    """A server of the MiniPOC on `port` with the kept folder `kept`, under the memory cap, and
-    the time from its start to its address line (s). `systemd-run --scope` runs the command in
-    its own process, so the pid is that of the server."""
+def start(port: int, kept: Path, top: Path = TOP) -> tuple[subprocess.Popen[str], float]:
+    """A server of the craft `top` (default: the MiniPOC) on `port` with the kept folder `kept`,
+    under the memory cap, and the time from its start to its address line (s). `systemd-run
+    --scope` runs the command in its own process, so the pid is that of the server."""
     begin = time.perf_counter()
     child = subprocess.Popen(
-        [*CAP, sys.executable, "-m", "hydrosandbox_studio", str(TOP), "--port", str(port),
+        [*CAP, sys.executable, "-m", "hydrosandbox_studio", str(top), "--port", str(port),
          "--no-open", "--kept", str(kept)], cwd=ROOT, stdout=subprocess.PIPE, text=True)
     assert child.stdout is not None
     ready, _, _ = select.select([child.stdout], [], [], START_LIMIT_S)
@@ -115,18 +123,19 @@ def stop(child: subprocess.Popen[str]) -> None:
 
 
 def page(port: int, out: Path, mode: str, gl: str, *, cold: bool = False,
-         shot: Path | None = None) -> dict[str, Any]:
+         shot: Path | None = None, picked: list[str] | None = None) -> dict[str, Any]:
     """Run the node script on the page of the server on `port` with the GL `gl` (`hardware` or
     `software`); its JSON document."""
     document = {"url": f"http://127.0.0.1:{port}/?gl=webgl2", "out": str(out), "mode": mode,
                 "cold": cold, "shot": None if shot is None else str(shot),
-                "viewport": [1600, 900], "gl": gl}
+                "viewport": [1600, 900], "gl": gl, "picked": picked}
     subprocess.run(["node", str(NODE_SCRIPT), json.dumps(document)], cwd=WEB, check=True,
                    timeout=NODE_LIMIT_S)
     return json.loads(out.read_text())
 
 
-def opens(port: int, folder: Path, runs: int, gl: str, *, cold: bool) -> list[dict[str, Any]]:
+def opens(port: int, folder: Path, runs: int, gl: str, top: Path, *,
+          cold: bool) -> list[dict[str, Any]]:
     """`runs` + 1 opens, each on a new server; the first is not counted."""
     name = "cold" if cold else "kept"
     found = []
@@ -134,7 +143,7 @@ def opens(port: int, folder: Path, runs: int, gl: str, *, cold: bool) -> list[di
         kept = folder / ("kept-cold" if cold else "kept")
         if cold:
             shutil.rmtree(kept, ignore_errors=True)
-        child, start_s = start(port, kept)
+        child, start_s = start(port, kept, top)
         try:
             shot = folder / "cold-jobs.png" if cold and k == 0 else None
             document = page(port, folder / f"{name}-{k}.json", "open", gl, cold=cold,
@@ -166,6 +175,52 @@ def summary(values: list[float]) -> dict[str, Any]:
     return {"median": statistics.median(values), "values": values}
 
 
+INTERACT_KEYS = ("orbit_ms", "pick_ms", "mass_click_ms", "orbit_parts_ms", "orbit_mass_ms",
+                 "pick_layer_ms", "orbit_parts_work_ms", "orbit_mass_work_ms")
+"""The measures of a page that is open: each a list of steps (`*_work_ms`: the work of the
+main thread in each animation frame of that orbit)."""
+
+
+def interacts(port: int, folder: Path, runs: int, gl: str, top: Path,
+              picked: list[str] | None) -> list[dict[str, Any]]:
+    """`runs` pages that are open, each on a new server with the results kept."""
+    found = []
+    for k in range(runs):
+        child, _ = start(port, folder / "kept", top)
+        try:
+            document = page(port, folder / f"interact-{k}.json", "interact", gl,
+                            picked=picked)
+        finally:
+            stop(child)
+        found.append(document)
+        print(f"interact {k}: " + ", ".join(
+            f"{key} {statistics.median(document[key]):.1f} ms"
+            for key in INTERACT_KEYS if document.get(key)), flush=True)
+    return found
+
+
+def interact_summary(found: list[dict[str, Any]]) -> dict[str, Any]:
+    """For each measure: the median of each run, the median of these medians, the least and
+    the most step, and the count of long tasks."""
+    results: dict[str, Any] = {}
+    for key in INTERACT_KEYS:
+        runs = [each[key] for each in found if each.get(key)]
+        if not runs:
+            continue
+        medians = [statistics.median(steps) for steps in runs]
+        tasks = key.replace("_ms", "_long_tasks")
+        results[key] = {"median": statistics.median(medians), "values": medians,
+                        "least": min(min(steps) for steps in runs),
+                        "most": max(max(steps) for steps in runs)}
+        if tasks in found[0]:
+            results[key]["long_tasks"] = [len(each.get(tasks, [])) for each in found]
+    results["errors"] = [each["pick_layer_error"] for each in found
+                         if "pick_layer_error" in each]
+    results["mass_marks"] = found[-1].get("mass_marks")
+    results["orbit_mass_labels"] = [each.get("orbit_mass_labels") for each in found]
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Measure the times of the studio page on the "
                                                  "MiniPOC (design section 4).")
@@ -175,6 +230,12 @@ def main() -> int:
     parser.add_argument("--gl", choices=("hardware", "software"), default="hardware",
                         help="hardware: the GL of the GPU (a run on a software rasteriser is "
                              "refused); software: SwiftShader, for the record")
+    parser.add_argument("--top", type=Path, default=TOP,
+                        help="the top file of the craft (default: the MiniPOC)")
+    parser.add_argument("--picked", nargs=2, default=None,
+                        help="the two parts of the picks (default: two parts of the MiniPOC)")
+    parser.add_argument("--interact", action="store_true",
+                        help="measure only on the opened page (no times of the open)")
     args = parser.parse_args()
     if find_spec("hydrosandbox_studio") is None:
         print("run it in the environment studio: pixi run -e studio python ...", file=sys.stderr)
@@ -184,24 +245,33 @@ def main() -> int:
         return 2
     folder = args.out.resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(folder / "kept", ignore_errors=True)
-    if KEPT.is_dir():
-        shutil.copytree(KEPT, folder / "kept")
+    top = args.top.resolve()
+    if top != TOP:
+        (folder / "kept").mkdir(exist_ok=True)
+    else:
+        shutil.rmtree(folder / "kept", ignore_errors=True)
+        if KEPT.is_dir():
+            shutil.copytree(KEPT, folder / "kept")
     port = free_port()
+    if args.interact:
+        found = interacts(port, folder, args.runs, args.gl, top, args.picked)
+        results = {"gl": args.gl, "top": str(top),
+                   "renderer": sorted({each["renderer"] for each in found}),
+                   "interact": interact_summary(found)}
+        (folder / "page_times.json").write_text(json.dumps(results, indent=1))
+        print(json.dumps(results["interact"], indent=1))
+        return 0
 
-    kept = opens(port, folder, args.runs, args.gl, cold=False)
-    cold = opens(port, folder, args.runs, args.gl, cold=True)
+    kept = opens(port, folder, args.runs, args.gl, top, cold=False)
+    cold = opens(port, folder, args.runs, args.gl, top, cold=True)
     shutil.rmtree(folder / "kept-cold", ignore_errors=True)
-    child, _ = start(port, folder / "kept")
-    try:
-        interact = page(port, folder / "interact.json", "interact", args.gl)
-    finally:
-        stop(child)
+    found = interacts(port, folder, args.runs, args.gl, top, args.picked)
+    interact = found[0]  # the orbit and the pick of slice 1: the first page, as in slice 1
 
     def times(found: list[dict[str, Any]], key: str) -> dict[str, Any]:
         return summary([each["times"][key] for each in found])
 
-    renderers = sorted({each["renderer"] for each in [*kept, *cold, interact]})
+    renderers = sorted({each["renderer"] for each in [*kept, *cold, *found]})
     results = {
         "gl": args.gl,
         "renderer": renderers[0] if len(renderers) == 1 else renderers,
@@ -224,6 +294,7 @@ def main() -> int:
         "orbit_long_tasks": interact["orbit_long_tasks"],
         "pick_to_text_ms": summary(interact["pick_ms"]),
         "pick_long_tasks": interact["pick_long_tasks"],
+        "interact": interact_summary(found),
         "kept_long_tasks_open": [each["long_tasks_open"] for each in kept],
         "cold_long_tasks_open": [each["long_tasks_open"] for each in cold],
         "built_page": built(),
@@ -246,6 +317,9 @@ def main() -> int:
         row(f"nothing kept: reference {name}", value)
     row("orbit step to the frame after its draw", results["orbit_step_ms"])
     row("pick to the mark in the text", results["pick_to_text_ms"])
+    for key, value in results["interact"].items():
+        if isinstance(value, dict):
+            row(f"{key}, median of the run medians", value)
     for name in ("orbit_long_tasks", "pick_long_tasks"):
         tasks = results[name]
         print(f"{name}: {len(tasks)}, {sum(task['duration'] for task in tasks):.0f} ms in all")

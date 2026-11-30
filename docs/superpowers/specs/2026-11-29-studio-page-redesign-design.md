@@ -1029,3 +1029,376 @@ and `07-not-good.png` has the chip only).
 Not done, with a record: the literal `"parts"` in the gallery route (it could use `GROUP`);
 `view.spec.ts` writes one picture to a relative path; the class guard does not catch a marker
 class of Tailwind (`group`, `peer`).
+
+## Results of slice 2 (2026-11-30)
+
+This block is the record of the build of slice 2 ("mass, propulsion and sensors", section 13),
+on the branch `studio-mass` (from `main` e3f68f4), in six tasks. The text above is the approved
+design and is not changed. Where the build differs from it, item 4 says so. Each number says
+how it was found: "measured in Task 6" (the logs are in the scratch folder below), or "reported
+by Task N" (the report of that task). The records of the run (the ledger, the reports, the
+reviews, the pictures, the logs) are outside the repository, in
+`~/claude-scratch/2026-11-30/studio-redesign/slice2/` and in the folder of the run of the
+plan. A final review of the whole branch comes after Task 6; the controller adds its results
+to this block.
+
+### 1. What exists
+
+The core (Task 1):
+
+- `sim/body.py`: `MassTotals` and `totals_of(mass_matrix)`. It reads the (6, 6) mass matrix
+  about the body origin that the simulator uses: the mass is `M[0, 0]`; the centre of gravity
+  comes from `M[3:, :3] = m S(r_g)` (`fossen2011` Eq. 3.44); the inertia about the centre of
+  gravity is `M[3:, 3:] + m S(r_g) S(r_g)` (the parallel-axis theorem, `lewandowski2004`
+  section 5); the principal axes come from `numpy.linalg.eigh`, and the radius of gyration
+  about each is `k = sqrt(I / m)` (`uicker2017` section 12.3). An inertia whose products are
+  below `1e-12` of its largest moment takes the body axes. Else the axes have a fixed order
+  (the axis nearest x first, then y) and are right-handed. No new physics.
+- `export/scene.py`: `Scene.body` (`BodyScene`), `Scene.point_masses` (`PointMassScene`),
+  `Scene.radars` (`RadarScene`, a unit boresight), `PropellerScene.signal` (for example
+  `shaft_port.speed`), and `mass_totals(scene, angles=None)`: `totals_of` of the mass matrix
+  at the joint angles, with the angle rules of `pose` (one helper for both). `None` is zero
+  joint angles.
+- The sample craft `tests/craft/data/guide/cat_mass.yaml` (the guide catamaran, the body
+  `71.1 - 2 * 0.4` kg, a radar at the bow) and the piece `aft_mass.yaml` (a point mass
+  `rudder_mass` of 0.4 kg on the frame `rake`; the mirror gives `rudder_mass_stbd` and
+  `rudder_mass_port`). The guide block "The mass of a rudder." in section 6 of
+  `docs/write-a-craft.md` quotes both files whole.
+
+The server (Task 2), protocol 3:
+
+- The `scene` message has `mass` (`body`: mass, centre of gravity, inertia; `total`: the
+  totals of `mass_totals` at zero joint angles: `mass_kg`, `cg_m`, `inertia_cg_kgm2`, `axes`,
+  `gyration_m`), `point_masses`, `radars`, and `signal` on each propeller. A number that is
+  not finite is sent as null.
+- The things `top.values` and `top.body` (the namespace of S30 of slice 1 is closed: a part
+  with the name `values` or `body` keeps its own thing). The row `mass/body` (label `body`,
+  icon `body`) is the first row of `Mass`, also for a craft that waits for its cut. The
+  MiniPOC: `Mass` has the body only; `Propulsion` 4 rows; `Sensors` 2 rows.
+- `scripts/record_studio_session.py` records `cat_mass` too (the page tests replay it).
+
+The page (Tasks 3 to 5, `studio/web/`):
+
+- The marks of the view: `view/mass_marks.ts` (which items have a mark, the class
+  `MassMarks`), `view/mark_shapes.ts` (the numbers of each shape), `view/mark_pick.ts` (the
+  pick shapes), `view/gyration.ts` (the sign of each ring), `view/mass_labels.ts` and
+  `panels/MarkLabels.svelte` (the numbers beside the marks). The sizes are reported by Task 5.
+  The disc of the total centre of gravity is in four quarters, of radius 10 px on the screen
+  at each zoom, with the total mass as a label. The hollow disc of the body (radius 6 px) is
+  under it, only when the two centres are more than 1 mm apart. Three rings of 1.5 px through
+  the total centre of gravity, each about its principal axis with the radius of gyration as
+  radius (`norton1999` section 10.7), each with a colour and a dash (full, dashes, a dash and
+  a dot). A ball for each point mass: its volume is in proportion to its mass, between 0.007
+  and 0.08 of the size of the craft; its mass is a label when it is selected. A radar: a puck
+  of radius 7 px and a beam line 0.15 of the size of the craft long. A propeller: the rim of a
+  disc of its diameter, a light disc in it, and a line on its axis. Each mark is on a light
+  casing and is drawn over the lofts. A chosen mark has the selection colour; the rings keep
+  their colours.
+- `shownOf` (`view/show.ts`) is still the one rule of what the view draws: a mark shows with
+  the layer `mass`, for its selected thing, for a selected shaft that drives the propeller,
+  and (the mass marks only) for the group `Mass`. The lofts are faint (0.25) when the group
+  `Mass` is selected or when each selected thing has no loft.
+- The layer "Mass and sensors" under the heading `Marks` of the layers card, off at the start.
+- A shown mark on the ray wins the pick over a part and a reference (M9). A ring is picked
+  within 4 CSS px. The discs and the rings select `top.body`.
+- Fit and the first view hold each shown mark by its points (M12).
+- The Mass card (`panels/PanelMass.svelte`, `panels/mass.ts`): the group `Items` (one row for
+  the body and one for each point mass: mass, place, frame; a row selects its thing) and the
+  group `Totals of the craft` (`panels/MassTotals.svelte`: `total mass`, `centre of gravity
+  (m)`, `inertia about it (kg m2)` in three rows, `principal axes` with `axis 1` to `axis 3`,
+  each with the sign of its ring, its radius of gyration and its direction), then the line of
+  section 13.3. With no scene the rows show `–` and the block says "The totals need a craft
+  that builds." The card of the body and the card of a point mass have the same result block;
+  a point mass says "A point mass has no inertia of its own." The card of a part has the group
+  `Mass on its frame` when a point mass is on its frame.
+- The kind word of a row whose icon name has `_` has a space (`POINT MASS`, `point mass`):
+  one function `kindText(icon)` (M3). The icon `body` is the sign of the total centre of
+  gravity.
+- The ribbon of the body, a point mass, a radar, a propeller and a shaft: Show text, and Fit
+  when their mark is drawn; no Isolate.
+- `__studio.marks` and `__studio.pickAt` for the tests and the measures.
+- `studio/web/scripts/pictures.mjs` takes `--mass-url` for the pictures `09-mass.png`,
+  `10-point-mass.png` and `11-propulsion.png` (Task 5). `studio/web/scripts/measure_page.mjs`
+  and `scripts/measure_workbench_page.py` have the new measures of item 3 (Task 6, M4).
+
+The pictures of the end of the slice, 1600 x 900, WebGL2 on the GL of the NVIDIA card:
+`~/claude-scratch/2026-11-30/studio-redesign/slice2/final/` (`01-open.png` to
+`11-propulsion.png`; 01 to 08 are pixel for pixel those of slice 1, reported by Task 5). They
+are not in the repository.
+
+### 2. The tests and their counts
+
+The counts grew in the slice from those at the end of slice 1 (item 7 of its results): core
+default tier 2615 to 2627 passed, server tests 102 to 107, page unit tests 369 (39 files) to 434
+(45 files), end-to-end steps on recorded messages 99 to 114, on a real server 2 (the same two).
+Each task ran its own tests first and a guard set; the whole tiers ran one time, in Task 6, on
+`c38c219` with the two measure scripts of Task 6, each under a 6 GB memory cap (measured in
+Task 6; logs in `slice2/task6/tiers/`):
+
+| Tier | Result | Time |
+|---|---|---|
+| `pixi run pytest -q` (the default tier) | 2627 passed, 1 skipped, 173 deselected | 11 min 40 s |
+| `pixi run -e studio test-studio` | 107 passed | 99 s |
+| `pixi run -e studio typecheck-studio`, `lint-studio` | 0 errors; all checks passed | 3 s |
+| `npm --prefix studio/web test` (vitest) | 434 passed (45 files) | 3 s |
+| `npm --prefix studio/web run check`, `run lint` | 0 errors, 0 warnings; formatting clean | 8 s |
+| `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 114 passed, then 2 passed | 3 min 28 s |
+| `pixi run pytest -q tests/test_guide.py tests/test_readme.py`, after the documents | 29 passed, 1 deselected | 36 s |
+
+The default tier took 2 min 36 s more than in slice 1 (9 min 4 s). Its log says that the 36
+reference results were computed in this run; in slice 1 they were read.
+
+What the new tests hold, by task (reported by each task):
+
+- Task 1, core: `tests/sim/test_body.py` (a body and one point mass with a known answer; the
+  body alone; an inertia with products; two and three equal principal values: unit axes at
+  right angles, det +1, no NaN, two runs equal; read-only arrays) and `tests/export/test_scene.py`
+  (the body, the point masses and the radars of cat_mass; a unit boresight; the totals of
+  cat_mass, 71.1 kg, y of the centre of gravity 0 within 1e-12, equal bit for bit to
+  `totals_of` of the mass matrix; a craft with no point mass has the totals of its body; a
+  point mass moves with its frame at a yaw of 0.2 rad; the angle rules of `pose`).
+- Task 2, server: the `scene` message of cat_mass (71.1 kg, 70.3 kg, two point masses that
+  mirror in y, total y 0, the radar, the propeller signals), a craft with no point mass, the
+  body as a thing and the first row of `Mass`, a part with the name `values` or `body`, the
+  body row with no craft; a page of protocol 2 is refused.
+- Task 3, page: the items with a mark, the geometry of each mark, the pick of each shape (a
+  mark wins over a part at any depth, the nearest of two marks wins, a ball at the total
+  centre of gravity wins over the disc), `shownOf.mass` and `faint`, Fit of the marks; end to
+  end: the switch "Mass and sensors" (off at the start), the group `Mass`, a click on a ball
+  and on the disc of the total.
+- Task 4, page: the ledger (`mass.ts`: the items in the order of the tree, the totals of the
+  message and not a sum; a test changes the total to 5 kg and reads 5 kg), the formats, the
+  kind word; end to end: the Mass card of cat_mass and of the MiniPOC, a craft with no scene,
+  the cards of a radar, a propeller and a shaft, `Mass on its frame`.
+- Task 5, page: the size of the marks on the screen, the signs of the rings, the label places
+  (on no card, not on another mark of its thing), the least ball, `inertiaText`, Fit by
+  points, the new tokens with their contrast; two new accepted pictures
+  (`panel-card-mass-linux.png`, `header-and-ribbon-point-mass-linux.png`); no old accepted
+  picture changed. Task 2 changed one (`tree-card-linux.png`: the new closed row `Mass`).
+
+### 3. The times
+
+The page script `scripts/measure_workbench_page.py --gl hardware`, 2026-11-30, on the page of
+the end of the slice (`c38c219` and the two measure scripts of Task 6), as in slice 1: the
+MiniPOC; each server under a 6 GB memory cap; a headless Chrome through Playwright with
+`--enable-gpu --ignore-gpu-blocklist --use-angle=gl`; the WebGL2 back end (`?gl=webgl2`); the
+median of 5 opens after one open, each open a new server and a new browser. The GL renderer of
+each run: `ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5060 Ti/PCIe/SSE2, OpenGL ES 3.2)`.
+The measures of a page that is open now run on 5 pages (5 servers), not on one: the table
+gives the median of the 5 medians of the pages. All measured in Task 6; the results are in
+`~/claude-scratch/2026-11-30/studio-redesign/slice2/task6/measure/page_times.json`.
+
+| What | Slice 1 | Slice 2, median | The 5 values | Change |
+|---|---|---|---|---|
+| Open with results kept, to the first frame with all parts and both references | 1.95 s | 1.98 s | 1.94, 1.98, 1.97, 2.34, 2.25 | +1.5 % |
+| Open with nothing kept, to the same frame | 9.04 s | 9.03 s | 8.92, 9.03, 8.97, 9.71, 9.44 | -0.2 % |
+| Open with nothing kept, to the `craft` message with no waiting check | 11.31 s | 11.29 s | 11.21, 11.29, 11.26, 12.11, 11.78 | -0.2 % |
+| An orbit step (50 steps on each page) | 33.3 ms | 33.3 ms | 33.3, 33.35, 33.35, 33.3, 33.3; no long task | 0 % |
+| A pick click to the mark of its key in the text (20 picks on each page) | 9.0 ms | 9.95 ms | 10.1, 9.7, 9.95, 9.75, 10.0; no long task | +10.6 % |
+| New: a click on the row `Mass` to the next animation frame after the first frame with its marks (20 clicks on each page) | | 47.9 ms | 48.0, 47.9, 47.9, 47.95, 47.9; each click 47.1 to 48.3 ms; no long task | |
+| New: an orbit step with the group `Parts` selected (50 steps) | | 33.4 ms | 33.3, 33.4, 33.4, 33.4, 33.4 | |
+| New: an orbit step with the group `Mass` selected (50 steps; the marks and the label of the total show) | | 33.4 ms | 33.4, 33.4, 33.35, 33.4, 33.3; no long task | |
+| New: the work of the main thread in a frame of that orbit, `Parts` / `Mass` | | 0.8 / 1.2 ms | 0.7 to 0.9 / 1.1 to 1.3 | |
+| New: a pick with the layer "Mass and sensors" on | | 9.75 ms | 10.25, 9.75, 10.2, 9.75, 9.35; no long task | |
+
+The pick is 10.6 % slower than the number of slice 1 (on the first page alone, the method of
+slice 1, it is 10.1 ms, +12 %). The cause that the measures show is the state of the machine on
+that day, not the code of slice 2: the page of slice 1 (`e3f68f4`, its own server, its own
+script), measured the same way on the same machine just after it, gave a pick of 10.85 ms
+(7.0 to 17.1 ms), an open with results kept of 2.32 s and an open with nothing kept of 9.41 s
+(`slice2/task6/ab/measure/page_times.json`). The picks take two parts in turn, and their times
+are in two groups (`rudder_stbd` about 7 to 9 ms, `front_foil` about 11 to 14 ms): the median
+of 20 picks lies between the two groups and moves with small changes. The pick was not tuned.
+
+What the new times say:
+
+- A click on `Mass` is about three display frames at 60 Hz. Its measure ends as the measure
+  of an orbit step ends (two frames): at the next animation frame after the draw. So the click
+  takes one frame more than an orbit step. The script does not split the work of the click
+  (the tree, the Mass card, the marks). On the MiniPOC `Mass` shows the marks of the body and
+  one label; on cat_mass (the body, two balls, one label) the click is 47.85 ms (39.1 to
+  48.3 ms). In one trial page before the measure, one click of 20 took 98 ms.
+- The orbit step with the group `Mass` selected is the same as with the group `Parts`: two
+  display frames. The work after each frame (`relabel` of `routes/+page.svelte`:
+  `Drawing.labels`, `stage.toScreen`, `coveredRects`) adds about 0.4 ms of the main thread to
+  each frame (cat_mass: 0.5 against 0.9 ms). The work of a frame is the time of the callbacks
+  of that animation frame with their microtasks (the draw call, the labels, the forced layout
+  of `coveredRects`); it does not include the style, the layout and the paint of the browser
+  after it, or the GPU. A hook of the script measures it; it goes in after the measures of
+  slice 1, so they run as in slice 1. The click on `Mass` and the pick with the layer on run
+  with it (the hook adds two clock reads and one microtask to each callback).
+- The pick with the layer on (all marks shown, a hover builds the maps of the marks) is not
+  slower than with the layer off on the same pages. On cat_mass with the layer on, a click at
+  the centre of the box of `front_foil` selects the body: a mark of the body is over it (M9).
+  So that measure has no result on cat_mass.
+- The other numbers of the open (measured in Task 6): the server starts in 0.22 s (median).
+  What crosses the websocket at the open with results kept: JSON 226 557 B in 15 frames
+  (222 581 B in slice 1: the mass, the point masses and the radars of the `scene`), arrays
+  15 661 564 B in 54 frames (the same). Three long tasks in each open with results kept (about
+  0.11 s, 0.07 s and 0.27 s; the first is 0.46 s in the fourth open). Peak memory (VmHWM) of an
+  open with nothing kept: server 161 to 162 MB, worker 586 to 614 MB. The built page is
+  2 085 385 B (gzip 578 117 B); slice 1 was 2 049 427 B (gzip 567 081 B).
+
+The machine: one RTX 5060 Ti (16 GB, about 12.4 GB free, 0 % in use at the start), shared
+with the desktop, Zed and the corpus server (idle); no other heavy job of this run at the same
+time. The load average was 0.3 to 1.2.
+
+### 4. What differs from the design
+
+The rulings of the controller in this run, in the order of the ledger, each with its cost if
+it is wrong (in the words of the list of rulings of the run, `task-6-rulings.md` in the folder
+of the run of the plan). "(D)" marks a ruling that changes what section 13 or
+section 8 says; the others are choices that the design left open. Denis has not seen them.
+
+- M1: Task 3 changed `view/parts.ts`, `view/sets.ts`, `view/marks.ts` and `routes/+page.svelte`
+  (the file list of the plan missed them). Cost if wrong: none.
+- M2: the layer "Mass and sensors" is off at the start. The marks show for a selected item and
+  for the group Mass. Reason: the design says only that the layer keeps the marks on, and the
+  view of slice 1 must not change before the person asks. Cost if wrong: one default to flip.
+- M3: the kind word of a row whose icon name has `_` shows a space (`POINT MASS`, `point
+  mass`). One function `kindText(icon)` makes the word in each place. Cost if wrong: one line.
+- M4: Task 6 may change `studio/web/scripts/measure_page.mjs` and
+  `scripts/measure_workbench_page.py` for the new time. Cost if wrong: none.
+- M5: models of the run: builders of Tasks 1 to 4 and 6 and each task reviewer on Opus, the
+  look task and the final review on Fable, the small re-reviews on Sonnet. Cost if wrong:
+  money or a weaker task.
+- M6: the look task (Task 5) got the pictures judged by the controller and a code review. Cost
+  if wrong: one review seat.
+- M7: the axes in a plane of two equal principal values stay as `numpy.linalg.eigh` gives
+  them. Any pair in that plane is a correct pair of principal axes and the radii of gyration
+  are equal there; the page gives no meaning to which pair it is. Cost if wrong: two rings of
+  equal radius can sit at another angle on another machine.
+- M8: the page reads the Values table with the key `top.` + group id. Cost if wrong: an empty
+  Values table if the server renames the id (the end-to-end tests catch it). (The final review
+  can change this.)
+- M9 (D): a shown mark on the ray wins the pick over a part and over a reference, at any depth.
+  Reason: the marks are drawn over the lofts, so what the person sees at that pixel is the
+  mark; the plan's test line "a shown part in front of a mark wins" was wrong. Ring tolerance:
+  4 CSS px. Cost if wrong: with the layer on, a click on a ring or on the disc of the centre of
+  gravity selects the body, not the part behind it.
+- M10: with no scene the Mass card shows its rows with no number and the line "The totals need
+  a craft that builds." The keys of the body are on the card of the body. Reason: the Mass card
+  shows numbers of the scene only, so it never mixes a number of the file with a number of the
+  core. Cost if wrong: one click more to read the mass of the body of a craft that does not
+  build.
+- M11: the hollow disc of the body is drawn under the disc of the total and has a fixed size on
+  the screen. On the sample craft the two centres are 5 px apart at the fit zoom, so the hollow
+  disc is hidden there; a zoom parts them. Cost if wrong: one draw order to flip; at the fit
+  zoom the person does not see that the body centre differs from the total.
+- M12: Fit and the first view hold each shown mark by its points, not by a box. The craft is
+  20 % nearer than with the box (538 px against 446 px on the sample craft). Cost if wrong:
+  none seen.
+- M13: look choices: the least ball radius is 0.007 of the craft size (a 1 g ball was 1.9 px
+  at 1280 x 800); the rings keep their colours when the body is selected; a selected solid mark
+  has the selection colour and no outline line; the outlines of faint stations use a lighter
+  ink. Cost if wrong: constants and one rule each.
+
+Deviations that the reviewer of Task 5 named and the controller accepted:
+
+- A click in a gap of a dashed ring picks the ring.
+- A radar puck is picked as a disc of 7 px that faces the camera; from its side the drawn puck
+  is 14 x 5 px.
+- The axis line of a propeller and the beam line of a radar are drawn and not picked.
+- The white under each mark (`--mass-light`) and the 12 % fill of a propeller disc do not have
+  3:1 on the view ground. Each lies under or inside an ink mark.
+
+Calls of the controller before the run (in the plan): the thing ids `top.values` and
+`top.body`, and the node `mass/body`; a sample craft `cat_mass.yaml` with a 0.4 kg rudder mass
+on each side, for the guide and the tests (the MiniPOC has no point mass; the real rudder mass
+is Denis's number to give).
+
+Also different from the text above, with no ruling:
+
+- Section 13.2, "Each mark moves with its frame": each mark is in the group of its frame, but
+  the groups have no transform. This is true at zero joint angles only, which is all that
+  slice 2 shows; slice 5 must move the groups.
+- Section 13.2, the ball of a point mass: its volume is in proportion to its mass between a
+  least and a most size (0.007 and 0.08 of the size of the craft), so a ball of 1 g can be seen
+  and a ball heavier than the body is not larger than the craft.
+- Section 13.2, the body alone: "only when it is not at the total" is "more than 1 mm from the
+  total".
+- Section 13.2, a propeller: also a light disc inside the rim and a line on its axis (section
+  8 says "the disc and the axis are drawn").
+- Section 13.3, "a result row": the result block is on three cards (Mass, the body, a point
+  mass), one component `MassTotals.svelte`. The row of each axis has the sign of its ring
+  (colour and dash) and the word `axis 1`, `axis 2` or `axis 3`.
+- Section 13.3, "The panel of a part lists the mass items on the frame of that part": the
+  group `Mass on its frame` lists the point masses only, not the body on the parts of its
+  frame.
+- Section 8, "`Mass`, the body, a point mass | the ledger": the ledger is on the card of the
+  group `Mass`; the card of the body and of a point mass give their keys and the result block.
+  A selected body or point mass shows its own marks, not each mark of the mass (M2).
+- Section 9, "Later slices add tools at the kind they belong to: the mass marks (2)": the
+  ribbon has no tool for the marks; the switch is in the layers card (section 10).
+
+### 5. Limits
+
+These are the limits that a person can meet. The limits of slice 1 (item 5 of its results)
+stay.
+
+- The marks do not follow Isolate (the design gives no rule).
+- With the layer on, the disc and the rings take the clicks on the lofts under them (M9). On
+  cat_mass, a click at the centre of the box of `front_foil` selects the body (measured in
+  Task 6).
+- The card of a point mass does not show its place as numbers when `position_m` is a formula;
+  the place is on the Mass card.
+- The totals are for zero joint angles (design; the sliders come in slice 5).
+- On the dark ghost hull of the MiniPOC the light casing of the rings is strong.
+- A ball at the total centre of gravity that is larger than 10 px on the screen hides the disc
+  of the total.
+- The ring colours are not checked with a model of a colour vision deficiency; the dash and
+  the word `axis k` are the other signals.
+- At 1280 x 800 the last line of the note of the Mass card needs a scroll.
+- A label of a mark can stay under a card that grows with no new frame, until the next frame.
+- With the group `Mass` selected, each frame has about 0.4 ms more work of the main thread (the
+  labels; measured in Task 6). The orbit step does not change.
+
+### 6. What waits for Denis
+
+1. The merge of `studio-mass` (he sees the pictures first: `slice2/final/09-mass.png`,
+   `10-point-mass.png`, `11-propulsion.png`).
+2. Each ruling of item 4, most of all M2 (the layer is off at the start), M9 (a mark wins the
+   click over a loft), M10 (no numbers on the Mass card with no scene), M11 (the hollow disc
+   under the disc of the total).
+3. His real rudder mass and its place (the sample craft uses 0.4 kg).
+4. A tool that takes a mass item out of the body (design 20.2) is not built.
+5. Older: the rulings of slice 1 marked (D) (item 6.4 of its results); the view cube trial
+   (`@taulabs/three-viewport-gizmo`).
+
+### 7. Known small items, not fixed
+
+The task reviews named these Minor items; the controller deferred them (some are candidates
+for the fix wave of the final review):
+
+- Core: no test reaches the branch of `totals_of` that turns `axes[2]` for a right-handed set
+  (if it runs, `axes[2]` points negative along z, against its docstring); with two equal
+  principal values and products, the test compares two runs in one process only;
+  `totals_of` does not check its input (shape (6, 6), mass > 0); two `_read_only` helpers that
+  differ (`body.py`, `scene.py`).
+- Server: `tree.py` takes the name `body` from two sources; its filter of taken ids runs for
+  four groups (only `mass` can have one); `test_messages.py` compares the message with
+  `mass_totals` of the same scene (a pass-through check).
+- Protocol: `protocol.ts` types `mass_kg` and the totals as `number`; the server can send null.
+- The page makes keys that the server could send: the thing of a group (`TOP + group`, M8),
+  the frame of the body (the frame with no parent), the kind of a ledger item (each item that
+  is not the body is a point mass); `PanelMass` searches the tree again for the row of each
+  item.
+- The page code: `Pointed.forget` treats the hover of a mark as a reference; `view/pick.ts`
+  and `view/mass_labels.ts` import from `panels/` (the wrong direction); `faint` counts an item
+  with no mark; each hover makes new maps (measured: the pick with the layer on is not slower);
+  the ring tolerance is measured at the centre of the ring, so a ring seen from its edge has a
+  wide tolerance; the comment of `pointRow` in `mass.ts` is wrong; the branch of `subjectOf`
+  for a group or a gate sets the kind with no `kindText`; `MARK_COLOURS` copies `theme.css`
+  (a test guards it); the local `window` of `MarkLabels.svelte` hides the global; two long
+  comment lines (`pointed.svelte.ts`, `pick.ts`) and one of about 150 characters
+  (`MarkLabels.svelte`); the type parameter of `mesh<M extends Material>` adds nothing;
+  `LineBatch.restyle` says "same opacity" and does not check it; the name of a ledger row for
+  a screen reader words the place in another way than the visible text.
+- The tests: the fixture `minipocScene` copies two rules of the server in test code (a recorded
+  MiniPOC scene is better); two weak end-to-end assertions (`e2e/ribbon.spec.ts`, a value that
+  was already `[]`; `e2e/view.spec.ts`, no wait before a read).
+- Output noise older than this slice: the Vite warning of a chunk over 1000 kB; a hint of
+  vitest about happy-dom.
+
+The re-review of the last fix of Task 5 (`c38c219`, the split of `mass_marks.ts` in three
+files) was still open when Task 6 started.

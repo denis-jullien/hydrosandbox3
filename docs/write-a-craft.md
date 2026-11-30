@@ -1271,9 +1271,10 @@ layers 9, objects 201
 
 ## 14. See the craft in the studio
 
-The studio shows the built craft in a page of your browser: the lofts, the lattice, the frames
-and the references, with a tree of the craft and the text of its files. It is a server on your
-machine and a page. It reads the files. It does not change them.
+The studio shows the built craft in a page of your browser: the lofts, the lattice, the frames,
+the references, and the marks of the mass, the propellers and the radars, with a tree of the
+craft and the text of its files. It is a server on your machine and a page. It reads the files.
+It does not change them.
 
 Install the studio and build its page (the page needs Node.js, which the environment `studio`
 has). Build the page again after each update of the repository: the task installs the npm
@@ -1356,11 +1357,12 @@ What the page shows:
   Mesh gives each gate with its count of good parts; a gate gives each part with its value,
   its limit and its state. The close button clears the selection.
 - **The layers** open from the button Layers of the bar of the view: Loft, Lattice, Section
-  outlines, Frames and axes, Hinge lines of flaps, for all parts; each reference and each of
-  its groups. When parts are isolated, the card says so and gives Show all. A selected part or
-  reference shows also when the switches of all parts, its reference switch or the isolation
-  hide it; its own switches (the ribbon of a part, the groups of a reference) apply. A click
-  on the view while the card is open only closes the card.
+  outlines, Frames and axes, Hinge lines of flaps, for all parts; under `Marks`, the switch
+  `Mass and sensors` (see below); each reference and each of its groups. When parts are
+  isolated, the card says so and gives Show all. A selected part or reference shows also when
+  the switches of all parts, its reference switch or the isolation hide it; its own switches
+  (the ribbon of a part, the groups of a reference) apply. A click on the view while the card
+  is open only closes the card.
 - **The text card** (at the right) is closed when the page opens. Each file of the craft is in
   a tab. You can read it and copy from it. You cannot change it here. A close loses its
   cursor, its scroll and the open tab: it opens again at the line of the selection.
@@ -1374,6 +1376,62 @@ What the page shows:
 - **The foot line**: at the left the selected thing, its kind and its place in the text; at
   the right the state of the link, the back end of the view and the count of text errors.
 
+The mass, the propellers and the radars (the guide catamaran with point masses is
+`tests/craft/data/guide/cat_mass.yaml`, section 6):
+
+- **The group `Mass`** in the tree has the row `body` first, then one row for each point mass.
+  A click on `Mass` opens its card with two groups. `Items` has one row for the body and one
+  for each point mass: its mass, its place (`place x, y, z (m)`, body axes: the centre of
+  gravity of the body, or the position of the point mass) and the frame that moves it. A click
+  on a row selects that item. `Totals of the craft` has the result block, then the line "The
+  total is the body plus the point masses. If the mass of the body is the mass of the whole
+  craft, take each item out of it." Section 6 shows how.
+- **The result block** is on the card of `Mass`, of the body and of a point mass. The numbers
+  are for the craft at zero joint angles, in body axes. The page computes none of them: the
+  server reads them from the mass matrix that the simulator uses.
+  - `total mass`: the mass of the body plus the point masses.
+  - `centre of gravity (m)`: the total centre of gravity, x, y and z.
+  - `inertia about it (kg m2)`: the inertia of the whole craft about the total centre of
+    gravity, as three rows (`row x`, `row y`, `row z`). An item off the diagonal is minus a
+    product of inertia.
+  - `principal axes`: one row for `axis 1`, `axis 2` and `axis 3`, about the total centre of
+    gravity. Each row gives the radius of gyration about that axis (`radius of gyration (m)`:
+    k = sqrt(I / m), with I the moment about that axis and m the total mass) and its
+    `direction` (a unit vector, x, y and z). When two principal moments are equal, each pair of
+    axes at right angles in their plane is correct: the page shows one pair.
+
+  A point mass has no inertia of its own: its card says so. When the craft does not build, or
+  waits for its cut, the rows of `Items` show `–` and the block says "The totals need a craft
+  that builds." The card of the body still gives its keys.
+- **The marks of the mass.** A click on `Mass` draws them, and the lofts become faint so that
+  the marks read:
+  - a disc in four quarters at the total centre of gravity, with the total mass beside it;
+  - a smaller hollow disc at the centre of gravity of the body, only when it is more than 1 mm
+    from the total. It is under the disc of the total: zoom in to see the two apart;
+  - three rings through the total centre of gravity, one about each principal axis. The radius
+    of a ring is the radius of gyration about its axis: a hoop of that radius with all the mass
+    has the same inertia about that axis. Each ring has the colour and the line (full, dashes,
+    or a dash and a dot) of the sign beside its row `axis 1`, `axis 2` or `axis 3` in the
+    result block;
+  - a ball at each point mass. Its volume is in proportion to its mass, between a least size
+    and a most size: a very light mass can still be seen, and a ball is not larger than the
+    craft.
+- **A propeller** has the rim of a disc of its diameter on its axis, a light disc inside it,
+  and a line on its axis. **A radar** has a small puck at its position and a thin line along
+  its beam direction (`boresight`). It has no beam cone: the file gives no beam angle. The card
+  of a propeller and the card of a radar give their keys, as for another thing.
+- **When the marks show.** A selected body, point mass, radar or propeller has its marks,
+  with the lofts faint; a selected point mass has its mass beside its ball. A selected shaft
+  shows the marks of its propeller. A selected mark has the selection colour; the rings keep
+  their colours. The group `Mass` shows the marks of the mass only. The switch `Mass and
+  sensors` of the layers card shows each mark: the mass, the propellers and the radars. It is
+  off when the page opens.
+- **A click on a mark** selects its row: the discs and the rings select `body`. A mark is drawn
+  over the lofts, so a mark under the pointer takes the click before a loft. The beam line of a
+  radar and the axis line of a propeller are not picked. Fit holds the marks that show.
+- **The card of a part** has the group `Mass on its frame` when a point mass is on the frame of
+  that part: each point mass is a link to its row.
+
 A craft that does not build (an error in a file) shows no part. The state chip says
 `<count> not good`, and its list has one row for each error, with its kind, its file and its
 line. The text card opens at the first error, with its line marked and its message above the
@@ -1384,11 +1442,11 @@ error.
 
 How to use it:
 
-- Click a row of the tree, a part in the view, or a line of the text. The three show the same
-  selection: the outline in the view, the row in the tree (the tree opens to it), the key in
-  the text. A click on a flap row selects its foil with the group of that flap open in the
-  panel card. A click on the line of a value in the text selects the row of that value in
-  Values.
+- Click a row of the tree, a part or a mark in the view, or a line of the text. The three show
+  the same selection: the outline in the view (a mark has the selection colour), the row in the
+  tree (the tree opens to it), the key in the text. A click on a flap row selects its foil
+  with the group of that flap open in the panel card. A click on the line of a value in the
+  text selects the row of that value in Values.
 - Edit the files in your editor, save them, then load the page again. The server reads the
   YAML and CSV files at each load of the page. When one changed, it builds the craft again and
   stops the jobs of the old craft; each open page gets the new text and the new craft.
@@ -1410,7 +1468,8 @@ What it does not do yet:
 - You cannot edit the text in the page. Edit the files in your editor, then load the page
   again (see above).
 - No colours of the distance to a reference: use `hs distance`.
-- No sliders for the joints: use `hs pose`.
+- No sliders for the joints: use `hs pose`. The totals of the mass are at zero joint angles.
+- No tool takes a mass item out of the body: change the numbers of the body in the text.
 - No saved scenes: a new load of the page starts with the three-quarter view.
 
 Limits:
@@ -1427,6 +1486,11 @@ Limits:
 - The page draws with WebGPU when the browser has it, else with WebGL2. The page parameter
   `?gl=webgl2` forces WebGL2. The foot of the page gives the one in use.
 - In a window narrower than about 1000 px, the cards can cover each other.
+- The marks of the mass, the propellers and the radars do not follow Isolate.
+- With the layer `Mass and sensors` on, the discs and the rings take the clicks on the lofts
+  under them. To select such a part, turn the layer off or click its row in the tree.
+- The card of a point mass whose `position_m` is a formula gives the formula, not the place as
+  numbers. The card of `Mass` gives the place.
 - Ctrl+K needs a keyboard layout with Latin letters. With another layout, use the button Quick
   find of the header.
 - A port can be taken by another program: then use `--port` with another port. With no

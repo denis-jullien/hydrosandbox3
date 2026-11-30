@@ -6,11 +6,15 @@
 //
 //   node scripts/measure_page.mjs '<json>'
 //
-// The JSON: {url, out, mode: "open" | "interact", cold, shot, viewport: [w, h], gl}.
+// The JSON: {url, out, mode: "open" | "interact", cold, shot, viewport: [w, h], gl, picked}.
 // "open": the times of the open and the bytes of the websocket frames (until the view is
 // complete and, with `cold`, the craft with no waiting check has come; then 1 s more); with
 // `shot`, a screenshot when a job runs (that run is not a measure). "interact": after the
-// open, 50 orbit steps and 20 picks.
+// open, 50 orbit steps and 20 picks (the measures of slice 1, with no change); then the
+// measures of slice 2: 20 clicks on the row Mass, each to its marks drawn; 50 orbit steps
+// with the group Parts selected and 50 with the group Mass selected (the marks and their
+// labels show); 20 picks with the layer "Mass and sensors" on. `picked`: the two parts of
+// the picks (default: two parts of the MiniPOC).
 //
 // `gl`: "hardware" (the default) launches Chrome with the GPU flags (`HARDWARE_FLAGS`) and
 // refuses the run when the GL renderer is a software rasteriser (SwiftShader, llvmpipe,
@@ -25,8 +29,7 @@ import { refuseSoftware, rendererOf } from "./renderer.mjs";
 const LIMIT_MS = 180_000;
 const ORBIT_STEPS = 50;
 const PICKS = 20;
-/** The parts that the picks take in turn (MiniPOC). */
-const PICKED = ["rudder_stbd", "front_foil"];
+const MASS_CLICKS = 20;
 
 /** The flags of Chrome for the GL of the GPU in a headless run. */
 const HARDWARE_FLAGS = [
@@ -38,6 +41,8 @@ const HARDWARE_FLAGS = [
 const args = JSON.parse(process.argv[2]);
 const [width, height] = args.viewport ?? [1600, 900];
 const gl = args.gl ?? "hardware";
+/** The parts that the picks take in turn (default: the MiniPOC). */
+const PICKED = args.picked ?? ["rudder_stbd", "front_foil"];
 if (gl !== "hardware" && gl !== "software")
   throw new Error(`gl must be hardware or software, not ${gl}`);
 const browser = await chromium.launch({
@@ -112,6 +117,48 @@ try {
     from = await page.evaluate(() => performance.now());
     result.pick_ms = await picks(page);
     result.pick_long_tasks = await longTasks(page, from);
+    // slice 2, after the measures of slice 1: close the text card that the picks opened
+    await page.keyboard.press("F8");
+    await frameWorkHook(page);
+    await page.waitForTimeout(500);
+    from = await page.evaluate(() => performance.now());
+    const clicks = await massClicks(page);
+    result.mass_click_ms = clicks.times;
+    result.mass_marks = clicks.marks;
+    result.mass_click_long_tasks = await longTasks(page, from);
+    // two orbits in the same state but for the selection: the group Parts (no mark), then
+    // the group Mass (the marks and their labels); each has the panel card of its group
+    await tree(page)
+      .getByRole("treeitem", { name: "Parts", exact: true })
+      .click();
+    await page.waitForTimeout(500);
+    from = await page.evaluate(() => performance.now());
+    result.orbit_parts_ms = await orbit(page);
+    result.orbit_parts_long_tasks = await longTasks(page, from);
+    result.orbit_parts_work_ms = await frameWork(page, from);
+    await tree(page)
+      .getByRole("treeitem", { name: "Mass", exact: true })
+      .click();
+    await page.waitForTimeout(500);
+    result.orbit_mass_labels = await page.evaluate(
+      () => document.querySelectorAll("[data-mark-label]").length,
+    );
+    from = await page.evaluate(() => performance.now());
+    result.orbit_mass_ms = await orbit(page);
+    result.orbit_mass_long_tasks = await longTasks(page, from);
+    result.orbit_mass_work_ms = await frameWork(page, from);
+    // the picks again, with the layer "Mass and sensors" on (each mark is shown)
+    await page.getByRole("button", { name: /^Layers/ }).click();
+    await page.getByRole("switch", { name: "Mass and sensors" }).click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
+    from = await page.evaluate(() => performance.now());
+    try {
+      result.pick_layer_ms = await picks(page);
+    } catch (error) {
+      result.pick_layer_error = String(error);
+    }
+    result.pick_layer_long_tasks = await longTasks(page, from);
   }
   writeFileSync(args.out, JSON.stringify(result, null, 1));
 } finally {
@@ -279,6 +326,103 @@ async function picks(page) {
     await page.waitForTimeout(100);
   }
   return times;
+}
+
+/** From now on, the time of the work of each animation frame in which the stage draws: the
+ *  sum of its callbacks, each with the microtasks that it queued first (the stage draws in
+ *  one callback, then its hooks: the labels of the marks). The page calls
+ *  `requestAnimationFrame` by its global name at each frame that it asks for, so the hook
+ *  takes each frame after this call. It goes in after the measures of slice 1, so that they
+ *  run as in slice 1. */
+async function frameWorkHook(page) {
+  await page.evaluate(() => {
+    const work = new Map();
+    const drawn = new Set();
+    window.__frameWork = { work, drawn };
+    const ask = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      ask((t) => {
+        const start = performance.now();
+        const frames = window.__studio?.frames;
+        try {
+          callback(t);
+        } finally {
+          if (window.__studio?.frames !== frames) drawn.add(t);
+          queueMicrotask(() =>
+            work.set(t, (work.get(t) ?? 0) + performance.now() - start),
+          );
+        }
+      });
+  });
+}
+
+/** The work of each animation frame with a draw (ms) that started at `from` (ms of the page)
+ *  or later. */
+async function frameWork(page, from) {
+  return page.evaluate((t) => {
+    const { work, drawn } = window.__frameWork;
+    return [...work]
+      .filter(([at]) => at >= t && drawn.has(at))
+      .map(([, ms]) => ms);
+  }, from);
+}
+
+/** The tree card. */
+function tree(page) {
+  return page.locator('[data-panel="tree"]');
+}
+
+/** The time from the pointer up of a click on the row Mass of the tree to the next animation
+ *  frame after the first frame drawn with its marks shown, ms. Before each click a click on
+ *  the row Parts hides the marks. One click before the counted clicks. */
+async function massClicks(page) {
+  const mass = tree(page).getByRole("treeitem", { name: "Mass", exact: true });
+  const parts = tree(page).getByRole("treeitem", {
+    name: "Parts",
+    exact: true,
+  });
+  const times = [];
+  let marks = [];
+  for (let k = 0; k <= MASS_CLICKS; k += 1) {
+    await parts.click();
+    await page.waitForFunction(() => window.__studio.marks.length === 0, null, {
+      timeout: LIMIT_MS,
+      polling: 50,
+    });
+    await page.waitForTimeout(300);
+    const done = page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          let start = null;
+          const limit = setTimeout(() => reject(new Error("no marks")), 5000);
+          addEventListener("pointerup", () => (start = performance.now()), {
+            capture: true,
+            once: true,
+          });
+          const look = () => {
+            const s = window.__studio;
+            if (
+              start !== null &&
+              s.times.lastFrame > start &&
+              s.marks.length > 0
+            ) {
+              clearTimeout(limit);
+              const marks = [...s.marks];
+              requestAnimationFrame(() =>
+                resolve({ ms: performance.now() - start, marks }),
+              );
+            } else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+    await page.waitForTimeout(30); // the hooks are in place
+    await mass.click();
+    const found = await done;
+    marks = found.marks;
+    if (k > 0) times.push(found.ms);
+  }
+  return { times, marks };
 }
 
 /** Throw when a panel covers the place `at` of the part `name`. */
