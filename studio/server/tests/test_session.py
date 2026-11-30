@@ -305,6 +305,10 @@ def test_a_craft_that_needs_a_kept_cut_waits_for_its_load_job_then_opens(tmp_pat
     (row,) = crafts[0]["checks"]
     assert (row["name"], row["state"]) == ("step_cut", "waiting")
     assert step(crafts[0], "mesh")["mark"] == "busy"  # it waits for the cut
+    # with no scene, Mass has the row of the body and the thing has its keys
+    body, mass = step(crafts[0], "mass/body"), step(crafts[0], "mass")
+    assert (body["thing"], body["mark"], mass["mark"]) == ("top.body", None, None)
+    assert {key["key"] for key in crafts[0]["things"]["top.body"]["keys"]} >= {"mass_kg"}
     jobs = [m for m, _ in got if m["type"] == "job"]
     assert jobs[0]["name"] == "build the CAD parts" and jobs[-1]["state"] == "done"
     assert crafts[-1]["vessel"] is not None and crafts[-1]["generation"] == 2
