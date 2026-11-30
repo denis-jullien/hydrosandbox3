@@ -47,6 +47,7 @@
   "checks": [
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.000903 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -55,6 +56,7 @@
    },
    {
     "limit": "> 1.02e-05 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.00313 m from x/c 0.05 to 0.9, limit 1.02e-05 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -63,6 +65,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "3 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -71,6 +74,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.062 m over mean ring chord 0.0338 m = 1.832, in the strip from eta 0.733934 to 0.792417; local ring width over its own ring chord from 1.39 to 2.54",
     "name": "ring_aspect",
     "state": "good",
@@ -79,6 +83,7 @@
    },
    {
     "limit": ">= 0.00338 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0486 m wide, in the strip from eta 0.942654 to 0.988531",
     "name": "ring_min_width",
     "state": "good",
@@ -87,6 +92,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of front_foil is 0.0243 m (0.696 x its ring chord) from a ring edge of front_strut_stbd, limit 0.00175 m",
     "name": "junction_clearance",
     "state": "good",
@@ -95,6 +101,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9936; 17 of 17 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -103,6 +110,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.8771 at 4.5 m/s and 1.559 at 8 m/s (dt 0.005 s, trailing ring chord 0.02565 m); local value of each strip from 0.759 to 1.906",
     "name": "step_ratio",
     "state": "good",
@@ -111,6 +119,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.0002307 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -119,6 +128,7 @@
    },
    {
     "limit": "> 9e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -127,6 +137,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "3 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -135,6 +146,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.515152 to 0.636364; local ring width over its own ring chord from 1.4 to 1.41",
     "name": "ring_aspect",
     "state": "good",
@@ -143,6 +155,7 @@
    },
    {
     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0421 m wide, in the strip from eta 0.393939 to 0.515152",
     "name": "ring_min_width",
     "state": "good",
@@ -151,6 +164,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of front_strut_stbd is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
     "name": "junction_clearance",
     "state": "good",
@@ -159,6 +173,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -167,6 +182,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
     "name": "step_ratio",
     "state": "good",
@@ -175,6 +191,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.0002307 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -183,6 +200,7 @@
    },
    {
     "limit": "> 9e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -191,6 +209,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "3 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -199,6 +218,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.363636 to 0.484848; local ring width over its own ring chord from 1.4 to 1.41",
     "name": "ring_aspect",
     "state": "good",
@@ -207,6 +227,7 @@
    },
    {
     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0421 m wide, in the strip from eta 0.484848 to 0.606061",
     "name": "ring_min_width",
     "state": "good",
@@ -215,6 +236,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of front_strut_port is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
     "name": "junction_clearance",
     "state": "good",
@@ -223,6 +245,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -231,6 +254,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
     "name": "step_ratio",
     "state": "good",
@@ -239,6 +263,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.00022 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -247,6 +272,7 @@
    },
    {
     "limit": "> 7.09e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -255,6 +281,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -263,6 +290,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.151515 to 0.272727; local ring width over its own ring chord from 0.915 to 1.61",
     "name": "ring_aspect",
     "state": "good",
@@ -271,6 +299,7 @@
    },
    {
     "limit": ">= 0.00354 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0417 m wide, in the strip from eta 0.030303 to 0.151515",
     "name": "ring_min_width",
     "state": "good",
@@ -279,6 +308,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of rudder_stbd is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_stbd, limit 0.00131 m",
     "name": "junction_clearance",
     "state": "good",
@@ -287,6 +317,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -295,6 +326,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
     "name": "step_ratio",
     "state": "good",
@@ -303,6 +335,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 9.266e-05 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -311,6 +344,7 @@
    },
    {
     "limit": "> 4.95e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -319,6 +353,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -327,6 +362,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.257576 to 0.318182; local ring width over its own ring chord from 0.542 to 1.23",
     "name": "ring_aspect",
     "state": "good",
@@ -335,6 +371,7 @@
    },
    {
     "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
     "name": "ring_min_width",
     "state": "good",
@@ -343,6 +380,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of elevator_stbd is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_stbd, limit 0.0017 m",
     "name": "junction_clearance",
     "state": "good",
@@ -351,6 +389,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -359,6 +398,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
     "name": "step_ratio",
     "state": "good",
@@ -367,6 +407,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.00022 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -375,6 +416,7 @@
    },
    {
     "limit": "> 7.09e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -383,6 +425,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -391,6 +434,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.727273 to 0.848485; local ring width over its own ring chord from 0.915 to 1.61",
     "name": "ring_aspect",
     "state": "good",
@@ -399,6 +443,7 @@
    },
    {
     "limit": ">= 0.00354 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0417 m wide, in the strip from eta 0.848485 to 0.969697",
     "name": "ring_min_width",
     "state": "good",
@@ -407,6 +452,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of rudder_port is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_port, limit 0.00131 m",
     "name": "junction_clearance",
     "state": "good",
@@ -415,6 +461,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -423,6 +470,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
     "name": "step_ratio",
     "state": "good",
@@ -431,6 +479,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 9.266e-05 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -439,6 +488,7 @@
    },
    {
     "limit": "> 4.95e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -447,6 +497,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -455,6 +506,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.681818 to 0.742424; local ring width over its own ring chord from 0.542 to 1.23",
     "name": "ring_aspect",
     "state": "good",
@@ -463,6 +515,7 @@
    },
    {
     "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
     "name": "ring_min_width",
     "state": "good",
@@ -471,6 +524,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of elevator_port is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_port, limit 0.0017 m",
     "name": "junction_clearance",
     "state": "good",
@@ -479,6 +533,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -487,6 +542,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
     "name": "step_ratio",
     "state": "good",
@@ -495,6 +551,7 @@
    },
    {
     "limit": null,
+    "mark": "busy",
     "message": "the distance of rudder_stbd to its source waits for its measure",
     "name": "source_position",
     "state": "waiting",
@@ -503,6 +560,7 @@
    },
    {
     "limit": null,
+    "mark": "busy",
     "message": "the distance of elevator_stbd to its source waits for its measure",
     "name": "source_position",
     "state": "waiting",
@@ -511,6 +569,7 @@
    },
    {
     "limit": null,
+    "mark": "busy",
     "message": "the distance of rudder_port to its source waits for its measure",
     "name": "source_position",
     "state": "waiting",
@@ -519,6 +578,7 @@
    },
    {
     "limit": null,
+    "mark": "busy",
     "message": "the distance of elevator_port to its source waits for its measure",
     "name": "source_position",
     "state": "waiting",
@@ -4873,6 +4933,7 @@
   "checks": [
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.000903 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -4881,6 +4942,7 @@
    },
    {
     "limit": "> 1.02e-05 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.00313 m from x/c 0.05 to 0.9, limit 1.02e-05 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -4889,6 +4951,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "3 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -4897,6 +4960,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.062 m over mean ring chord 0.0338 m = 1.832, in the strip from eta 0.733934 to 0.792417; local ring width over its own ring chord from 1.39 to 2.54",
     "name": "ring_aspect",
     "state": "good",
@@ -4905,6 +4969,7 @@
    },
    {
     "limit": ">= 0.00338 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0486 m wide, in the strip from eta 0.942654 to 0.988531",
     "name": "ring_min_width",
     "state": "good",
@@ -4913,6 +4978,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of front_foil is 0.0243 m (0.696 x its ring chord) from a ring edge of front_strut_stbd, limit 0.00175 m",
     "name": "junction_clearance",
     "state": "good",
@@ -4921,6 +4987,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9936; 17 of 17 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -4929,6 +4996,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.8771 at 4.5 m/s and 1.559 at 8 m/s (dt 0.005 s, trailing ring chord 0.02565 m); local value of each strip from 0.759 to 1.906",
     "name": "step_ratio",
     "state": "good",
@@ -4937,6 +5005,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.0002307 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -4945,6 +5014,7 @@
    },
    {
     "limit": "> 9e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -4953,6 +5023,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "3 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -4961,6 +5032,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.515152 to 0.636364; local ring width over its own ring chord from 1.4 to 1.41",
     "name": "ring_aspect",
     "state": "good",
@@ -4969,6 +5041,7 @@
    },
    {
     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0421 m wide, in the strip from eta 0.393939 to 0.515152",
     "name": "ring_min_width",
     "state": "good",
@@ -4977,6 +5050,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of front_strut_stbd is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
     "name": "junction_clearance",
     "state": "good",
@@ -4985,6 +5059,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -4993,6 +5068,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
     "name": "step_ratio",
     "state": "good",
@@ -5001,6 +5077,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.0002307 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -5009,6 +5086,7 @@
    },
    {
     "limit": "> 9e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.0035 m from x/c 0.05 to 0.9, limit 9e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -5017,6 +5095,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "3 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -5025,6 +5104,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0421 m over mean ring chord 0.03 m = 1.403, in the strip from eta 0.363636 to 0.484848; local ring width over its own ring chord from 1.4 to 1.41",
     "name": "ring_aspect",
     "state": "good",
@@ -5033,6 +5113,7 @@
    },
    {
     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0421 m wide, in the strip from eta 0.484848 to 0.606061",
     "name": "ring_min_width",
     "state": "good",
@@ -5041,6 +5122,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of front_strut_port is 0.0207 m (0.69 x its ring chord) from a ring edge of front_foil, limit 0.0015 m",
     "name": "junction_clearance",
     "state": "good",
@@ -5049,6 +5131,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -5057,6 +5140,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.7494 at 4.5 m/s and 1.332 at 8 m/s (dt 0.005 s, trailing ring chord 0.03002 m); local value of each strip from 0.7485 to 1.333",
     "name": "step_ratio",
     "state": "good",
@@ -5065,6 +5149,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.00022 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -5073,6 +5158,7 @@
    },
    {
     "limit": "> 7.09e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -5081,6 +5167,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -5089,6 +5176,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.151515 to 0.272727; local ring width over its own ring chord from 0.915 to 1.61",
     "name": "ring_aspect",
     "state": "good",
@@ -5097,6 +5185,7 @@
    },
    {
     "limit": ">= 0.00354 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0417 m wide, in the strip from eta 0.030303 to 0.151515",
     "name": "ring_min_width",
     "state": "good",
@@ -5105,6 +5194,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of rudder_stbd is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_stbd, limit 0.00131 m",
     "name": "junction_clearance",
     "state": "good",
@@ -5113,6 +5203,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -5121,6 +5212,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
     "name": "step_ratio",
     "state": "good",
@@ -5129,6 +5221,7 @@
    },
    {
     "limit": "<= 0.01 x mean chord (0.709 mm); part id of the report is current",
+    "mark": "checked",
     "message": "rudder_stbd is 0.233 mm from its source: on surface 0.233 mm, coverage 0.189 mm, mean 0.0742 mm, p95 0.217 mm over 4260 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftStrut, section RudderSec, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The rows with a replaced cell (1 of rudder.stations.csv) are a choice of the user: the segments next to them are left out. The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.709 mm (0.01 x mean chord 0.0709 m)",
     "name": "source_position",
     "state": "good",
@@ -5137,6 +5230,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 9.266e-05 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -5145,6 +5239,7 @@
    },
    {
     "limit": "> 4.95e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -5153,6 +5248,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -5161,6 +5257,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.257576 to 0.318182; local ring width over its own ring chord from 0.542 to 1.23",
     "name": "ring_aspect",
     "state": "good",
@@ -5169,6 +5266,7 @@
    },
    {
     "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
     "name": "ring_min_width",
     "state": "good",
@@ -5177,6 +5275,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of elevator_stbd is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_stbd, limit 0.0017 m",
     "name": "junction_clearance",
     "state": "good",
@@ -5185,6 +5284,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -5193,6 +5293,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
     "name": "step_ratio",
     "state": "good",
@@ -5201,6 +5302,7 @@
    },
    {
     "limit": "<= 0.01 x mean chord (0.495 mm); part id of the report is current",
+    "mark": "checked",
     "message": "elevator_stbd is 0.229 mm from its source: on surface 0.17 mm, coverage 0.229 mm, mean 0.055 mm, p95 0.144 mm over 26985 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftElevatorPort, AftElevatorStbd, section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.495 mm (0.01 x mean chord 0.0495 m)",
     "name": "source_position",
     "state": "good",
@@ -5209,6 +5311,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 0.00022 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -5217,6 +5320,7 @@
    },
    {
     "limit": "> 7.09e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.09e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -5225,6 +5329,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -5233,6 +5338,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0422 m over mean ring chord 0.0354 m = 1.19, in the strip from eta 0.727273 to 0.848485; local ring width over its own ring chord from 0.915 to 1.61",
     "name": "ring_aspect",
     "state": "good",
@@ -5241,6 +5347,7 @@
    },
    {
     "limit": ">= 0.00354 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0417 m wide, in the strip from eta 0.848485 to 0.969697",
     "name": "ring_min_width",
     "state": "good",
@@ -5249,6 +5356,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of rudder_port is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_port, limit 0.00131 m",
     "name": "junction_clearance",
     "state": "good",
@@ -5257,6 +5365,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -5265,6 +5374,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.6419 at 4.5 m/s and 1.141 at 8 m/s (dt 0.005 s, trailing ring chord 0.03505 m); local value of each strip from 0.493 to 1.53",
     "name": "step_ratio",
     "state": "good",
@@ -5273,6 +5383,7 @@
    },
    {
     "limit": "<= 0.01 x mean chord (0.709 mm); part id of the report is current",
+    "mark": "checked",
     "message": "rudder_port is 0.233 mm from its source: on surface 0.233 mm, coverage 0.189 mm, mean 0.0742 mm, p95 0.217 mm over 4260 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftStrut, section RudderSec, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The rows with a replaced cell (1 of rudder.stations.csv) are a choice of the user: the segments next to them are left out. The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.709 mm (0.01 x mean chord 0.0709 m)",
     "name": "source_position",
     "state": "good",
@@ -5281,6 +5392,7 @@
    },
    {
     "limit": "> 0 m3",
+    "mark": "checked",
     "message": "loft volume 9.266e-05 m3",
     "name": "loft_volume_positive",
     "state": "good",
@@ -5289,6 +5401,7 @@
    },
    {
     "limit": "> 4.95e-06 m (0.0001 x mean chord)",
+    "mark": "checked",
     "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.95e-06 m",
     "name": "loft_min_thickness",
     "state": "good",
@@ -5297,6 +5410,7 @@
    },
    {
     "limit": ">= 2",
+    "mark": "checked",
     "message": "2 ring(s) along the chord",
     "name": "chordwise_min",
     "state": "good",
@@ -5305,6 +5419,7 @@
    },
    {
     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+    "mark": "checked",
     "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.7518, in the strip from eta 0.681818 to 0.742424; local ring width over its own ring chord from 0.542 to 1.23",
     "name": "ring_aspect",
     "state": "good",
@@ -5313,6 +5428,7 @@
    },
    {
     "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+    "mark": "checked",
     "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848",
     "name": "ring_min_width",
     "state": "good",
@@ -5321,6 +5437,7 @@
    },
    {
     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+    "mark": "checked",
     "message": "a collocation point of elevator_port is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_port, limit 0.0017 m",
     "name": "junction_clearance",
     "state": "good",
@@ -5329,6 +5446,7 @@
    },
    {
     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+    "mark": "checked",
     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0",
     "name": "normals",
     "state": "good",
@@ -5337,6 +5455,7 @@
    },
    {
     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+    "mark": "checked",
     "message": "U dt / trailing ring chord = 0.8881 at 4.5 m/s and 1.579 at 8 m/s (dt 0.005 s, trailing ring chord 0.02534 m); local value of each strip from 0.6601 to 2.799",
     "name": "step_ratio",
     "state": "good",
@@ -5345,6 +5464,7 @@
    },
    {
     "limit": "<= 0.01 x mean chord (0.495 mm); part id of the report is current",
+    "mark": "checked",
     "message": "elevator_port is 0.229 mm from its source: on surface 0.17 mm, coverage 0.229 mm, mean 0.055 mm, p95 0.144 mm over 26985 points (Gomboc .foil file aft_251017_v5_5cm.foil (source aft), elements AftElevatorPort, AftElevatorStbd, section minipoc_aft_elev_v3_root_top, read by hydrosandbox.importers.gomboc and placed at the at_m of the source. Coverage: the source points at 5 x (number of sections) stations between the two end sections of the part, at the points of the section shape, to loft(part) with no eta. On surface: the loft points at the mid station of each segment, to the source points at the same span coordinate and chord parameter (an upper bound of the true distance). The source is placed by the same file as the part: this row measures the reader and the stations, not the placement.); limit 0.495 mm (0.01 x mean chord 0.0495 m)",
     "name": "source_position",
     "state": "good",

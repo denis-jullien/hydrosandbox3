@@ -73,8 +73,10 @@
           onclick={() => onrow(gate.id)}
         >
           <span class="entry-mark"><Mark mark={gate.mark} /></span>
-          <span class="entry-name">{gate.label}</span>
-          <span class="entry-extra">{gate.note ?? ""}</span>
+          <span class="entry-name" title={gate.label}>{gate.label}</span>
+          <span class="entry-extra" title={gate.note ?? undefined}>
+            {gate.note ?? ""}
+          </span>
         </button>
       </li>
     {/each}

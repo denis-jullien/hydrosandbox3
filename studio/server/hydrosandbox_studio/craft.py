@@ -147,14 +147,28 @@ def places(text: hs.craft.Text) -> list[dict[str, Any]]:
             for path, span in description.spans.items()]
 
 
+MARK_OF_STATE = {"error": "fault", "waiting": "busy", "missing": "unchecked", "good": "checked"}
+"""The mark of a state of a row of `checks`. The tree takes it, and each row of `checks` has
+it (`marked`): the page reads the mark and has no copy of this table."""
+
+
+def marked(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows `rows` of `checks`, each with the `mark` of its state (`MARK_OF_STATE`). Each
+    path that makes or changes a row ends with it: `checks` and `jobs.final_craft`."""
+    for row in rows:
+        row["mark"] = MARK_OF_STATE[row["state"]]
+    return rows
+
+
 def checks(craft: hs.craft.Craft | None, report: hs.GateReport | None,
            needs: hs.NeedsKept | None = None) -> list[dict[str, Any]]:
     """The rows of the checks: each result of the gates of the mesh report, then one row that
     waits for each measure that waits (`Craft.waiting`). A craft that waits for a kept result
-    to exist (`needs`, with no craft) has one row that waits for that step."""
+    to exist (`needs`, with no craft) has one row that waits for that step. Each row has the
+    `mark` of its state (`marked`)."""
     if needs is not None:
-        return [{"name": str(needs.data.get("kind")), "state": "waiting", "value": None,
-                 "limit": None, "thing": None, "message": NEEDS_MESSAGE}]
+        return marked([{"name": str(needs.data.get("kind")), "state": "waiting", "value": None,
+                        "limit": None, "thing": None, "message": NEEDS_MESSAGE}])
     rows = [] if report is None else [
         {"name": result.name, "state": "good" if result.passed else "error",
          "value": number(result.value), "limit": result.limit, "thing": result.part,
@@ -164,4 +178,4 @@ def checks(craft: hs.craft.Craft | None, report: hs.GateReport | None,
                      "thing": waiting.part,
                      "message": f"the distance of {waiting.part} to its source waits for its "
                                 "measure"})
-    return rows
+    return marked(rows)

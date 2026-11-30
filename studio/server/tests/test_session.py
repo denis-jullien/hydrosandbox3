@@ -9,7 +9,7 @@ import anyio
 import pytest
 from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.app import app
-from hydrosandbox_studio.craft import WAITING_GATE
+from hydrosandbox_studio.craft import MARK_OF_STATE, WAITING_GATE
 from hydrosandbox_studio.jobs import NO_CUT_NOTE
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
@@ -400,6 +400,8 @@ def nothing_waits(craft):
         assert node["state"] != "waiting" and node["mark"] != "busy", node
         nodes.extend(node["children"])
     assert all(row["state"] != "waiting" for row in craft["checks"]), craft["checks"]
+    # each row that a job ended has the mark of its new state (ruling S21)
+    assert all(row["mark"] == MARK_OF_STATE[row["state"]] for row in craft["checks"])
 
 
 def test_a_measure_that_fails_makes_its_rows_errors_and_nothing_waits(tmp_path, monkeypatch):
@@ -413,7 +415,8 @@ def test_a_measure_that_fails_makes_its_rows_errors_and_nothing_waits(tmp_path, 
     rows = [row for row in last["checks"] if row["name"] == "source_position"]
     assert {row["thing"] for row in rows} == {"rudder_stbd", "rudder_port", "elevator_stbd",
                                               "elevator_port"}
-    assert all((row["state"], row["message"]) == ("error", "a fault of a test") for row in rows)
+    assert all((row["state"], row["message"], row["mark"]) == ("error", "a fault of a test",
+                                                               "fault") for row in rows)
     assert {part: step(last, f"parts/aft/{part}")["mark"] for part in (
         "rudder_stbd", "rudder_port", "elevator_stbd", "elevator_port")} == dict.fromkeys(
         ("rudder_stbd", "rudder_port", "elevator_stbd", "elevator_port"), "fault")

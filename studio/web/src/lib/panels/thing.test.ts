@@ -10,7 +10,8 @@ import {
   groupsOf,
   keyRows,
   madeFrom,
-  markOf,
+  newFacts,
+  partFacts,
   rowsOfGate,
   shortKey,
   tableOfGroup,
@@ -192,13 +193,6 @@ test("the rows of a gate: the rows of that gate name only, one for each part", (
   expect(rowsOfGate(minipoc, "no_such_gate")).toEqual([]);
 });
 
-test("the state of a check as a mark: good is checked, error a fault, waiting busy, missing not checked", () => {
-  expect(markOf("good")).toBe("checked");
-  expect(markOf("error")).toBe("fault");
-  expect(markOf("waiting")).toBe("busy");
-  expect(markOf("missing")).toBe("unchecked");
-});
-
 test("made from a source: the things of its piece (or of the top file) whose from.source is its name", () => {
   expect(madeFrom(minipoc.things, "/front")).toEqual(["front_foil"]);
   expect(madeFrom(minipoc.things, "front_strut/front")).toEqual([
@@ -284,4 +278,58 @@ test("the table of References: one row for each reference, not for its CAD group
   expect(tableOfGroup(minipoc.tree, minipoc, null, "no_such_group")).toEqual(
     [],
   );
+});
+
+test("the groups of a reference: one group `match`, its rows are `<part>.<index>` (S20)", () => {
+  const groups = groupsOf(minipoc.things["references.lifting_surfaces"]);
+  const match = groups.filter((g) => g.id === "match");
+  expect(match).toHaveLength(1);
+  expect(match[0].title).toBe("match");
+  expect(match[0].rows.length).toBeGreaterThan(1);
+  for (const row of match[0].rows)
+    expect(shortKey(match[0], row.key)).toMatch(/^[a-z_]+\.\d+$/);
+  expect(shortKey(match[0], "match.front_foil.0")).toBe("front_foil.0");
+});
+
+test("a key of three named steps outside `flaps` goes to the group of its first two steps (S20)", () => {
+  const made = {
+    kind: "part",
+    file: "x.yaml",
+    key: ["parts", "x"],
+    piece: null,
+    copy: null,
+    note: null,
+    keys: [
+      { key: "kind", text: "foil", origin: "typed", result: null },
+      { key: "a.b.c", text: "1", origin: "typed", result: 1 },
+      { key: "a.b.d.0", text: "2", origin: "typed", result: 2 },
+    ],
+  };
+  const groups = groupsOf(made);
+  expect(groups.map((g) => [g.id, g.title])).toEqual([
+    ["keys", "Keys"],
+    ["a.b", "b"],
+  ]);
+  expect(groups[1].rows.map((r) => shortKey(groups[1], r.key))).toEqual([
+    "c",
+    "d.0",
+  ]);
+});
+
+test("Computed leaves out a fact that a key row shows with the same name and text", () => {
+  const part = scene.parts.find((p) => p.name === "rudder_port")!;
+  const facts = partFacts(part);
+  expect(facts.map((f) => [f.name, f.text])).toEqual([
+    ["kind", "strut"],
+    ["frame", "rake_port"],
+  ]);
+  // `kind strut` is the key `kind`; `frame rake_port` is not the key `frame rake`
+  expect(
+    newFacts(facts, craft.things.rudder_port.keys).map((f) => [f.name, f.text]),
+  ).toEqual([["frame", "rake_port"]]);
+  // a foil on the body: its kind and its frame go, its flaps stay
+  const foil = scene.parts.find((p) => p.name === "front_foil")!;
+  const left = newFacts(partFacts(foil), craft.things.front_foil.keys);
+  expect(left.map((f) => f.name)).not.toContain("kind");
+  expect(left.map((f) => f.name)).not.toContain("frame");
 });

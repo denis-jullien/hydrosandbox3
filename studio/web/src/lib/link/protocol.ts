@@ -108,9 +108,12 @@ export type Place = {
   end_column: number;
 };
 
+/** A row of `checks`. `mark`: the mark of its state; the server gives it (the page has no
+ *  copy of the table of the marks). */
 export type Check = {
   name: string;
   state: State;
+  mark: Mark | null;
   value: number | null;
   limit: string | null;
   thing: string | null;

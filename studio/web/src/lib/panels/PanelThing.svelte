@@ -25,6 +25,7 @@
     displayName,
     frameFacts,
     groupsOf,
+    newFacts,
     partFacts,
     referenceFacts,
     shortKey,
@@ -74,11 +75,13 @@
     return message !== undefined && "groups" in message ? message : null;
   });
 
-  // the group of the place inside is full: a flap row shows the group of its flap
-  // (a new craft message is not a new place: the effect reads only `inside` and `kind`)
+  // the group of the place inside is full: a flap row shows the group of its flap, also at a
+  // second pick of the same row (`picks`). A new craft message is not a pick: the effect reads
+  // only `inside`, `kind` and `picks`.
   $effect(() => {
     const place = inside;
     const of = kind;
+    void picks;
     if (place === null) return;
     untrack(() => {
       if (groups.some((group) => group.id === place))
@@ -99,6 +102,11 @@
     const part = scene?.parts.find((p) => p.name === key);
     return part ? partFacts(part) : [];
   }
+
+  /** The facts that `Computed` shows: not those that a key row shows (ruling L5). */
+  const computed = $derived(
+    typeof facts === "string" ? facts : newFacts(facts, thing.keys),
+  );
 
   /** The small state of the group `id`, kept by the kind of the thing. */
   const isSmall = (id: string) => groupState.isSmall(kind, id);
@@ -135,17 +143,17 @@
   </PanelGroup>
 {/each}
 
-{#if typeof facts === "string" || facts.length > 0}
+{#if typeof computed === "string" || computed.length > 0}
   <PanelGroup
     id="computed"
     title="Computed"
     bind:small={() => isSmall("computed"), (on) => setSmall("computed", on)}
   >
-    {#if typeof facts === "string"}
-      <p class="thing-wait">{facts}</p>
+    {#if typeof computed === "string"}
+      <p class="thing-wait">{computed}</p>
     {:else}
       <dl class="fact-rows">
-        {#each facts as fact, k (k)}
+        {#each computed as fact, k (k)}
           <div class="fact-row">
             <dt>{fact.name}</dt>
             <dd title={fact.full}>{fact.text}</dd>

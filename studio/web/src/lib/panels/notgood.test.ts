@@ -9,6 +9,7 @@ const mistake = recordedCraft("mistake_key").craft;
 const row = (change: Partial<Check>): Check => ({
   name: "normals",
   state: "good",
+  mark: "checked",
   value: 1,
   limit: "<= 2",
   thing: "front_foil",

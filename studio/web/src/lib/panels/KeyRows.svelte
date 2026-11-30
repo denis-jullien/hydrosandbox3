@@ -1,9 +1,11 @@
 <script lang="ts">
   // The key rows of a group of the panel card (design 8 of the page redesign): at the left the
   // key as the file writes it, at the right its text, the result of a formula as `= <result>`
-  // and the chip of its origin. No unit column: the unit is in the name of the key. A long
-  // text (a formula) goes to a line of its own below the key, and wraps there; a long key
-  // takes the ellipsis, and its hover text is the whole key. A marked row (the value
+  // and the chip of its origin. A typed value has no chip (ruling L4: a chip on each row hides
+  // the rows that are not typed); the word `typed` is in the hover text of its row. No unit
+  // column: the unit is in the name of the key. A long text (a formula) goes to a line of its
+  // own below the key, and wraps there; a long key takes the ellipsis. The hover text of a row
+  // is its whole key, its text, its result and its origin. A marked row (the value
   // of the selection) has the ground of the selection and comes into view. With `onpick`, a
   // row is a button.
   import { tick } from "svelte";
@@ -32,15 +34,21 @@
     );
   });
 
-  const valueTitle = (row: KeyRow) =>
-    row.result === null ? row.text : `${row.text} = ${row.result}`;
+  /** The origin that has no chip: the most of the rows are typed. */
+  const PLAIN = "typed";
+
+  /** The hover text of a row: `flaps.port_half.eta.0: 1 - flap_eta = 0.0216165 (formula)`. */
+  const hoverOf = (row: KeyRow) =>
+    `${row.key}: ${row.text}` +
+    (row.result === null ? "" : ` = ${row.result}`) +
+    (row.origin === null ? "" : ` (${row.origin})`);
 </script>
 
 {#snippet cells(row: KeyRow)}
   {@const shown = label === null ? row.key : label(row.key)}
   <span class="key-main">
-    <span class="key-name" title={row.key}>{shown}</span>
-    <span class="key-value" title={valueTitle(row)}>
+    <span class="key-name">{shown}</span>
+    <span class="key-value">
       <span class="key-text">
         {row.text}
       </span>{#if row.result !== null}{" "}<span class="key-result">
@@ -49,7 +57,9 @@
     </span>
   </span>
   <span class="key-origin">
-    {#if row.origin !== null}<Chip text={row.origin} />{/if}
+    {#if row.origin !== null && row.origin !== PLAIN}<Chip
+        text={row.origin}
+      />{/if}
   </span>
 {/snippet}
 
@@ -63,11 +73,16 @@
       aria-current={row.key === marked ? "true" : undefined}
     >
       {#if onpick !== null}
-        <button type="button" class="key-cells" onclick={() => onpick(row.key)}>
+        <button
+          type="button"
+          class="key-cells"
+          title={hoverOf(row)}
+          onclick={() => onpick(row.key)}
+        >
           {@render cells(row)}
         </button>
       {:else}
-        <div class="key-cells">{@render cells(row)}</div>
+        <div class="key-cells" title={hoverOf(row)}>{@render cells(row)}</div>
       {/if}
     </li>
   {/each}

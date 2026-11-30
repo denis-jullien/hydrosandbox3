@@ -58,7 +58,7 @@
       onclick={() => (small = !small)}
     >
       <span class="group-chevron"><Icon name="chevron" /></span>
-      <span class="group-name">{title}</span>
+      <span class="group-name" {title}>{title}</span>
       {#if count !== null}<span class="group-count">{count}</span>{/if}
     </button>
   </h3>

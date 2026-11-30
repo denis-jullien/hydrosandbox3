@@ -1,50 +1,65 @@
 <script lang="ts">
   // Rows of `checks` in the panel card (design 8 of the page redesign): the checks of a thing,
-  // or the rows of a gate. A row has the state as a mark and a word, its name (or, for a
-  // gate, its part as a link), its value, and its limit on a second line. The message of the
-  // core is the hover text of the row. A long limit takes the ellipsis; its hover text is the
-  // whole limit.
+  // or the rows of a gate. A row is one line: the mark of its state (the server gives it), its
+  // name (or, for a gate, its part as a link), its value and the word of its state. The limit
+  // and the message of the core are the hover text of the row; a row that is not good also
+  // shows them under it. A cut name has its whole name as hover text.
   import Mark from "#lib/blocks/Mark.svelte";
   import type { Check } from "#lib/link/protocol.ts";
-  import { formatNumber, markOf } from "./thing.ts";
+  import { formatNumber } from "./thing.ts";
 
   type Props = {
     rows: readonly Check[];
     /** The words of the row (the name of the check, the part of a gate row). */
     label: (check: Check) => string;
-    /** A click on the label; null: the label is words, not a link. */
-    onpick?: ((check: Check) => void) | null;
+    /** The act of a click on the label, or null: the label is words, not a link (a row with
+     *  no part, a part with no row in the tree). Null: no row is a link. */
+    pickOf?: ((check: Check) => (() => void) | null) | null;
   };
-  let { rows, label, onpick = null }: Props = $props();
+  let { rows, label, pickOf = null }: Props = $props();
+
+  /** The hover text of a row: its limit, then the message of the core. */
+  const hoverOf = (check: Check) =>
+    [check.limit === null ? null : `limit ${check.limit}`, check.message]
+      .filter((line) => line !== null && line !== "")
+      .join("\n");
 </script>
 
 <ul class="check-rows">
   {#each rows as check, k (k)}
+    {@const pick = pickOf === null ? null : pickOf(check)}
+    {@const words = label(check)}
     <li
       class="check-row"
+      class:check-bad={check.state !== "good"}
       data-check={check.name}
       data-thing={check.thing ?? undefined}
-      title={check.message ?? undefined}
+      title={hoverOf(check) || undefined}
     >
-      <Mark mark={markOf(check.state)} word={check.state} />
-      {#if onpick !== null}
+      <Mark mark={check.mark} word={check.state} />
+      {#if pick !== null}
         <button
           type="button"
           class="check-link"
-          title={`Select ${label(check)}`}
-          onclick={() => onpick(check)}
+          title={`Select ${words}`}
+          onclick={pick}
         >
-          {label(check)}
+          {words}
         </button>
       {:else}
-        <span class="check-name">{label(check)}</span>
+        <span class="check-name" title={words}>{words}</span>
       {/if}
       <span class="check-value">
         {check.value === null ? "" : formatNumber(check.value)}
       </span>
       <span class="check-state">{check.state}</span>
-      {#if check.limit !== null}
-        <span class="check-limit" title={check.limit}>{check.limit}</span>
+      {#if check.state !== "good"}
+        {#if check.limit !== null}
+          <span class="check-more">limit {check.limit}</span>
+        {/if}
+        {#if check.message}
+          <span class="check-more">{check.message}</span>
+        {/if}
       {/if}
     </li>
   {/each}
@@ -66,7 +81,11 @@
     display: grid;
     grid-template-columns: subgrid;
     align-items: center;
-    padding: 4px 2px;
+    min-height: var(--row-height);
+    padding: 0 2px;
+  }
+  .check-bad {
+    padding-bottom: 4px;
   }
   .check-row + .check-row {
     border-top: 1px solid var(--hover-background);
@@ -102,12 +121,11 @@
     color: var(--panel-muted);
     white-space: nowrap;
   }
-  .check-limit {
+  /* the limit and the message of a row that is not good: under it, whole (they wrap) */
+  .check-more {
     grid-column: 2 / -1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     color: var(--panel-muted);
   }
 </style>

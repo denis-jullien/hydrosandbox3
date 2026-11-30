@@ -5,7 +5,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from hydrosandbox_studio.craft import WAITING_GATE, checks, names_of, places, things
+from hydrosandbox_studio.craft import (
+    MARK_OF_STATE,
+    WAITING_GATE,
+    checks,
+    names_of,
+    places,
+    things,
+)
 from hydrosandbox_studio.jobs import Outcome, final_craft
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import text_names
@@ -455,6 +462,36 @@ def test_a_measure_that_waits_is_a_check_that_waits(minipoc):
         each["thing"] for each in walk(at(nodes, "s/craft")["children"])
         if each["mark"] == "busy" and each["thing"]}
     assert at(nodes, "parts")["mark"] == "busy"
+
+
+def test_each_row_of_checks_has_the_mark_of_its_state(minipoc, twin):
+    # ruling S21: the page reads the mark of a row of `checks`; it has no copy of the table
+    assert MARK_OF_STATE == {"error": "fault", "waiting": "busy", "missing": "unchecked",
+                             "good": "checked"}
+    made = [*checks(minipoc.craft, minipoc.report), *checks(twin.craft, twin.report)]
+    assert {row["state"] for row in made} == {"good", "waiting", "error"}
+    assert all(row["mark"] == MARK_OF_STATE[row["state"]] for row in made), made
+    needs = hs.NeedsKept("a test needs a kept cut", data={"kind": "step_cut"})
+    assert [row["mark"] for row in checks(None, None, needs)] == ["busy"]
+
+
+def test_a_row_that_a_job_ends_has_the_mark_of_its_new_state(minipoc):
+    # the measure of a part failed, of another part was stopped, the others did not end
+    waiting = minipoc.craft.waiting
+    craft = craft_message(1, minipoc.text, minipoc.craft, minipoc.report, old=False)
+    outcomes = [Outcome("measure", waiting[0].key, "failed", "a test fault"),
+                Outcome("measure", waiting[1].key, "stopped", None)]
+    out = final_craft(craft, waiting, outcomes)
+    rows = {row["thing"]: row for row in out["checks"] if row["name"] == WAITING_GATE}
+    assert (rows[waiting[0].part]["state"], rows[waiting[0].part]["mark"]) == ("error", "fault")
+    assert (rows[waiting[1].part]["state"], rows[waiting[1].part]["mark"]) == (
+        "missing", "unchecked")
+    assert all(row["mark"] == MARK_OF_STATE[row["state"]] for row in out["checks"])
+    # the row of a load job on no thing: failed, stopped
+    for state, mark in (("failed", "fault"), ("stopped", "unchecked")):
+        load = {"type": "craft", "tree": [], "checks": [row("step_cut", "waiting", None)]}
+        (ended,) = final_craft(load, [], [Outcome("load", "", state, "a test fault")])["checks"]
+        assert ended["mark"] == mark, state
 
 
 def test_a_craft_with_no_mesh_key_says_display_plan(twin):

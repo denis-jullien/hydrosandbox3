@@ -100,7 +100,7 @@
         onclick={() => (small = !small)}
       >
         <span class="chevron" aria-hidden="true"><ChevronDownIcon /></span>
-        <span class="name">{title}</span>
+        <span class="name" {title}>{title}</span>
       </button>
     </h2>
     {#if kind !== null}<span class="kind">{kind}</span>{/if}

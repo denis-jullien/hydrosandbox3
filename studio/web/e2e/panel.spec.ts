@@ -4,11 +4,12 @@
 // files, the links of the card, the small groups by kind, and the link of a copy of a piece to
 // the line of the piece.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { replay } from "./replay.ts";
+import type { Check, CraftMessage } from "../src/lib/link/protocol.ts";
+import { replay, withMovedReference } from "./replay.ts";
 
-/** Open the page and replay the record; wait for the parts and the frames of the first view. */
-async function opened(page: Page) {
-  const { open, send, end } = await replay(page);
+/** Open the page and replay `record`; wait for the parts and the frames of the first view. */
+async function opened(page: Page, record = withMovedReference()) {
+  const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
@@ -32,6 +33,62 @@ const steps = (page: Page) =>
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
 
+/** The record with two rows of the gate `ring_aspect` that are not good in its last craft:
+ *  the row of front_foil failed (the mark `fault`, as the server gives it), and a row on no
+ *  thing is missing. */
+function withBadRows() {
+  const record = withMovedReference();
+  const last = record.findLast((r) => r.message.type === "craft")!;
+  const craft = last.message as CraftMessage;
+  const checks: Check[] = craft.checks.map((row) =>
+    row.name === "ring_aspect" && row.thing === "front_foil"
+      ? { ...row, state: "error", mark: "fault", message: "a test fault" }
+      : row,
+  );
+  checks.push({
+    name: "ring_aspect",
+    state: "missing",
+    mark: "unchecked",
+    value: null,
+    limit: null,
+    thing: null,
+    message: "a row of a test on no thing",
+  });
+  last.message = { ...craft, checks };
+  return record;
+}
+
+/** The elements of the card whose text is cut (its scroll width is more than its width) and
+ *  whose hover text (the title of it or of the nearest element above it with one) does not
+ *  hold its whole text. */
+const cutWithNoHover = (page: Page): Promise<string[]> =>
+  panel(page).evaluate((root) => {
+    const found: string[] = [];
+    for (const element of root.querySelectorAll<HTMLElement>("*")) {
+      if (element.scrollWidth <= element.clientWidth + 1) continue;
+      if (getComputedStyle(element).overflowX === "visible") continue;
+      const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      const hover = (element.closest("[title]")?.getAttribute("title") ?? "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!hover.includes(text)) found.push(`${element.className}: ${text}`);
+    }
+    return found;
+  });
+
+/** Make the panel card as narrow as it can be (the arrow keys on its drag edge). */
+async function leastWidth(page: Page) {
+  await panel(page).getByRole("separator").focus();
+  for (let k = 0; k < 8; k += 1) await page.keyboard.press("ArrowLeft");
+  await expect
+    .poll(
+      async () =>
+        (await panel(page).locator("[data-card]").boundingBox())!.width,
+    )
+    .toBe(240);
+}
+
 /** True when the box of `inner` is inside the box of `outer` (1 px of tolerance). */
 async function inside(inner: Locator, outer: Locator): Promise<boolean> {
   const a = (await inner.boundingBox())!;
@@ -47,6 +104,8 @@ async function inside(inner: Locator, outer: Locator): Promise<boolean> {
 test("a click on a flap row opens the card of the foil with the group of that flap full and in view", async ({
   page,
 }) => {
+  // a low window: the card is lower than its content, and its body scrolls
+  await page.setViewportSize({ width: 1280, height: 600 });
   await opened(page);
   await row(page, "front_foil").click();
   await expect(title(page)).toHaveText("front_foil");
@@ -69,13 +128,23 @@ test("a click on a flap row opens the card of the foil with the group of that fl
   const frame = groupOf(page, "keys").locator('[data-key="frame"]');
   await expect(frame).toContainText("body");
   await expect(frame.locator(".chip")).toHaveText("default");
+  // a typed value has no chip; the word is in the hover text of its row (ruling L4)
+  const kind = groupOf(page, "keys").locator('[data-key="kind"]');
+  await expect(kind.locator(".chip")).toHaveCount(0);
+  await expect(kind.locator(".key-cells")).toHaveAttribute(
+    "title",
+    "kind: foil (typed)",
+  );
+  // Computed has no fact that a key row shows (`kind foil`, `frame body`): its flaps stay
+  const computed = groupOf(page, "computed");
+  await expect(computed.locator("dt")).toHaveText(["flap", "flap"]);
   await expect(
     groupOf(page, "flaps.front_flap_stbd").locator(
       '[data-key="flaps.front_flap_stbd.servo"] .key-name',
     ),
   ).toHaveText("servo");
   // the flap group is small, and the body of the card is scrolled to its end
-  const flap = groupOf(page, "flaps.front_flap_stbd");
+  const flap = groupOf(page, "flaps.front_flap_port");
   await toggleOf(flap).click();
   await expect(toggleOf(flap)).toHaveAttribute("aria-expanded", "false");
   const body = panel(page).locator("[data-card] > .body");
@@ -83,21 +152,26 @@ test("a click on a flap row opens the card of the foil with the group of that fl
   expect(await inside(flap.locator("h3"), body)).toBe(false);
   // the flap row: the card of the foil, its kind word `flap`, the group of the flap full,
   // marked and in the view of the card
-  await row(page, "front_flap_stbd").click();
+  await row(page, "front_flap_port").click();
   await expect(steps(page)).toHaveText([
     "Craft",
     "Parts",
     "front_foil",
-    "front_flap_stbd",
+    "front_flap_port",
   ]);
   await expect(title(page)).toHaveText("front_foil");
   await expect(panel(page).locator("header")).toContainText("flap");
   await expect(toggleOf(flap)).toHaveAttribute("aria-expanded", "true");
   await expect(flap).toHaveAttribute("data-chosen", "");
-  await expect(groupOf(page, "flaps.front_flap_port")).not.toHaveAttribute(
+  await expect(groupOf(page, "flaps.front_flap_stbd")).not.toHaveAttribute(
     "data-chosen",
   );
   await expect.poll(() => inside(flap.locator("h3"), body)).toBe(true);
+  // made small again, a second click on the same flap row makes it full again
+  await toggleOf(flap).click();
+  await expect(toggleOf(flap)).toHaveAttribute("aria-expanded", "false");
+  await row(page, "front_flap_port").click();
+  await expect(toggleOf(flap)).toHaveAttribute("aria-expanded", "true");
   // the card has no tool of the ribbon
   for (const name of ["Show text", "Isolate", "Fit"])
     await expect(panel(page).getByRole("button", { name })).toHaveCount(0);
@@ -127,8 +201,8 @@ test("a click on Mesh shows the gate rows; a click on one selects the gate; a pa
   await expect(rows).toHaveCount(7);
   const rudder = rows.filter({ hasText: "rudder_port" });
   await expect(rudder).toContainText("good");
-  await expect(rudder).toContainText("max_ring_aspect");
-  await expect(rudder).toHaveAttribute("title", /.+/); // the message of the core
+  // the limit and the message of the core are its hover text
+  await expect(rudder).toHaveAttribute("title", /max_ring_aspect[^]*\n.+/);
   // the link selects the part; the tree opens the rows above it
   await rudder.getByRole("button", { name: "rudder_port" }).click();
   await expect(title(page)).toHaveText("rudder_port");
@@ -279,4 +353,62 @@ test("another group is a table of its things with kind, frame and mark; a row se
     "aft",
     "rudder_port",
   ]);
+});
+
+test("at the least width of the card, each cut text has a hover text with its whole text: a part, a gate, Mesh", async ({
+  page,
+}) => {
+  await opened(page);
+  await row(page, "aft").click();
+  await row(page, "rudder_port").click();
+  await leastWidth(page);
+  expect(await cutWithNoHover(page)).toEqual([]);
+  // the long names of the checks are cut at this width: they have their hover text
+  const name = panel(page).locator(
+    '[data-check="junction_clearance"] .check-name',
+  );
+  await expect(name).toHaveAttribute("title", "junction_clearance");
+  await row(page, "Mesh").click();
+  expect(await cutWithNoHover(page)).toEqual([]);
+  await row(page, "junction_clearance").click();
+  await expect(title(page)).toHaveText("junction_clearance");
+  expect(await cutWithNoHover(page)).toEqual([]);
+});
+
+test("a check row is one line with its mark from the server; a row that is not good shows its limit and message; a row on no thing is words", async ({
+  page,
+}) => {
+  await opened(page, withBadRows());
+  await row(page, "Mesh").click();
+  await row(page, "ring_aspect").click();
+  const rows = panel(page).locator('[data-check="ring_aspect"]');
+  await expect(rows).toHaveCount(8);
+  // a good row: one line; its limit and its message are its hover text
+  const good = rows.filter({ hasText: "rudder_port" });
+  await expect(good.locator(".check-more")).toHaveCount(0);
+  await expect(good).toHaveAttribute("title", /^limit <= 4\.04 .*\n.+/);
+  const box = (await good.boundingBox())!;
+  expect(box.height).toBeLessThanOrEqual(30);
+  await expect(good.locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    "checked",
+  );
+  // the failed row: the mark of the server, and its limit and message under it
+  const failed = rows.filter({ hasText: "front_foil" });
+  await expect(failed.locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    "fault",
+  );
+  await expect(failed.locator(".check-more")).toHaveText([
+    /^limit <= 4\.04/,
+    "a test fault",
+  ]);
+  // the row on no thing: the name of the check as words, not a link
+  const alone = rows.filter({ hasText: "a row of a test on no thing" });
+  await expect(alone.locator(".check-name")).toHaveText("ring_aspect");
+  await expect(alone.getByRole("button")).toHaveCount(0);
+  await expect(alone.locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    "unchecked",
+  );
 });

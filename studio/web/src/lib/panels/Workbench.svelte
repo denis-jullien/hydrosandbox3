@@ -343,7 +343,7 @@
           title={subject.title}
           kind={subject.kind}
           {name}
-          inside={selection.inside}
+          inside={subject.inside}
           group={selection.group}
           gate={selection.gate}
           picks={selection.picks}

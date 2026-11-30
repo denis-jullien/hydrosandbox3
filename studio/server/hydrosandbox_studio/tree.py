@@ -23,6 +23,7 @@ from typing import Any
 
 import hydrosandbox as hs
 from hydrosandbox_studio.craft import (
+    MARK_OF_STATE,
     WAITING_GATE,
     Names,
     checks,
@@ -56,8 +57,6 @@ GROUP_OF_KIND = {"foil": "parts", "strut": "parts", "pod": "parts", "propeller":
 """The group of a thing, by its kind. A kind that is not here goes to `parts`."""
 MARKS = ("fault", "busy", "unchecked", "checked")
 """The marks, the worst first. No mark (None) comes after `checked`."""
-MARK_OF_STATE = {"error": "fault", "waiting": "busy", "missing": "unchecked", "good": "checked"}
-"""The mark of a state of a row of `checks`."""
 DISPLAY_NOTE = "display plan: the file has no `mesh` key"
 """The note of Mesh for a craft with no `mesh` key: the page must say that the mesh is not the
 one of the file."""

@@ -42,6 +42,7 @@ test("a thing: its name on the screen and the kind of its row; a reference has n
     thing: "front_foil",
     title: "front_foil",
     kind: "foil",
+    inside: null,
   });
   expect(placeWords(craft, ["front_foil"])).toBe("cat.yaml:26");
   const reference = { ...NOTHING, things: ["references.planform"] };
@@ -49,6 +50,7 @@ test("a thing: its name on the screen and the kind of its row; a reference has n
     thing: "references.planform",
     title: "planform",
     kind: "reference",
+    inside: null,
   });
 });
 
@@ -59,6 +61,15 @@ test("a thing of a piece: the place is the file and the line of the piece", () =
   // the two copies of a pair from the text: the first thing that the craft has
   const pair = { ...NOTHING, things: ["no_such_thing", "elevator_stbd"] };
   expect(subjectOf(craft, pair, null)?.thing).toBe("elevator_stbd");
+  // the place inside is of the first selected thing: not of the subject when the craft has
+  // no first thing
+  const away = { ...pair, inside: "flaps.no_such_flap" };
+  expect(subjectOf(craft, away, null)).toEqual({
+    thing: "elevator_stbd",
+    title: "elevator_stbd",
+    kind: "foil",
+    inside: null,
+  });
   expect(placeWords(craft, pair.things)).toMatch(/^aft\.yaml:\d+$/);
 });
 
@@ -73,6 +84,7 @@ test("a flap: the subject is its foil (the crumb has the flap)", () => {
     thing: "front_foil",
     title: "front_foil",
     kind: "flap",
+    inside: "flaps.front_flap_port",
   });
 });
 
@@ -124,16 +136,18 @@ test("a group and a value: the label and the kind of the row; no thing, no place
     thing: null,
     title: "Parts",
     kind: "group",
+    inside: null,
   });
   const value = findNode(craft.tree, "values/beam_m")!;
   expect(
     subjectOf(craft, { ...NOTHING, group: "values", inside: "beam_m" }, value),
-  ).toEqual({ thing: null, title: "beam_m", kind: "value" });
+  ).toEqual({ thing: null, title: "beam_m", kind: "value", inside: "beam_m" });
   // a group that the tree has no row for: its key, and no kind
   expect(subjectOf(craft, { ...NOTHING, group: "parts" }, null)).toEqual({
     thing: null,
     title: "parts",
     kind: null,
+    inside: null,
   });
 });
 
@@ -143,6 +157,7 @@ test("a gate: the label and the kind of its row", () => {
     thing: null,
     title: "ring_aspect",
     kind: "gate",
+    inside: null,
   });
 });
 

@@ -13,11 +13,13 @@ import { displayName } from "./thing.ts";
 import { firstNode, type Selected } from "./tree.ts";
 
 /** What is selected, in words. `thing`: the key of the selected thing in `craft.things`, or
- *  null for a group or a gate. */
+ *  null for a group or a gate. `inside`: the place inside the subject (the path of a flap,
+ *  the name of a value), or null. */
 export type Subject = {
   thing: string | null;
   title: string;
   kind: string | null;
+  inside: string | null;
 };
 
 /** The first of `things` that the craft has, or null. */
@@ -61,20 +63,24 @@ export function subjectOf(
 ): Subject | null {
   if (craft === null) return null;
   const thing = firstThing(craft, selection.things);
-  if (thing !== null)
+  if (thing !== null) {
+    // the place inside is of the first selected thing only
+    const inside = thing === selection.things[0] ? selection.inside : null;
     return {
       thing,
       title: displayName(thing),
-      kind: kindOf(
-        craft.tree,
-        craft,
-        thing,
-        thing === selection.things[0] ? selection.inside : null,
-      ),
+      kind: kindOf(craft.tree, craft, thing, inside),
+      inside,
     };
+  }
   const key = selection.gate ?? selection.group;
   if (key === null) return null;
-  return { thing: null, title: row?.label ?? key, kind: row?.icon ?? null };
+  return {
+    thing: null,
+    title: row?.label ?? key,
+    kind: row?.icon ?? null,
+    inside: selection.gate === null ? selection.inside : null,
+  };
 }
 
 /** The place in the text of the first of `things` that the craft has, as `aft.yaml:31`; null

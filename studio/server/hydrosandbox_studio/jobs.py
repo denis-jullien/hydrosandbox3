@@ -23,7 +23,7 @@ from typing import Any
 
 import hydrosandbox as hs
 from hydrosandbox.craft.steps import Waiting
-from hydrosandbox_studio.craft import WAITING_GATE
+from hydrosandbox_studio.craft import WAITING_GATE, marked
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import Picture
 from hydrosandbox_studio.scene import reference_error, reference_message
@@ -145,7 +145,8 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
     - The row of a load that waits for a kept cut: `error` with the message of the `load` job
       when it failed, or when it was done and the cut is still not kept; `missing` when it was
       stopped. Mesh then has the note `NO_CUT_NOTE`.
-    - The gates of Mesh and all marks of the tree follow the rows (`with_checks`)."""
+    - Each row has the mark of its new state (`marked`). The gates of Mesh and all marks of
+      the tree follow the rows (`with_checks`)."""
     out = copy.deepcopy(dict(craft))
     key_of = {item.part: item.key for item in waiting}
     measures = {o.what: o for o in outcomes if o.kind == "measure"}
@@ -179,6 +180,7 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
             row["message"] = (load.message if load.state == "failed" else
                               "the store has no cut of the STEP solids after the job 'build "
                               "the CAD parts'")
+    out["checks"] = marked(out["checks"])
     out["tree"] = with_checks(out["tree"], out["checks"])
     mesh = find(out["tree"], "mesh")
     if mesh is not None and mesh["note"] == NEEDS_NOTE:

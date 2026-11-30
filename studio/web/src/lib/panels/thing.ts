@@ -13,7 +13,6 @@ import type {
   SceneFrame,
   SceneMessage,
   ScenePart,
-  State,
   Thing,
   ThingKey,
   TreeNode,
@@ -137,6 +136,19 @@ export function referenceFacts(message: ReferenceMessage): Fact[] {
   return facts;
 }
 
+/** The facts of `facts` that no key row of the thing shows: a fact with the name and the text
+ *  of a key (`kind strut`) goes; a fact with the name of a key and another text stays (the
+ *  frame `aft_rake_port` of a copy beside the key `frame aft_rake`). */
+export function newFacts(
+  facts: readonly Fact[],
+  keys: readonly ThingKey[],
+): Fact[] {
+  return facts.filter(
+    (fact) =>
+      !keys.some((k) => k.key === fact.name && (k.text ?? "") === fact.text),
+  );
+}
+
 /** The word of the chip of an origin of the server: `source` (a value read from a file) is
  *  `file`; the other words stay. */
 function originWord(origin: string): string | null {
@@ -198,19 +210,6 @@ export function shortKey(group: Group, key: string): string {
   if (group.id === KEYS_GROUP) return key;
   const head = `${group.id}.`;
   return key.startsWith(head) ? key.slice(head.length) : key;
-}
-
-/** The mark of the state of a check (design 7.2): a good check is checked, an error is a
- *  fault, a check that waits is busy, a missing check is not checked. */
-const MARK_OF: Record<State, Mark> = {
-  good: "checked",
-  error: "fault",
-  waiting: "busy",
-  missing: "unchecked",
-};
-
-export function markOf(state: State): Mark {
-  return MARK_OF[state];
 }
 
 /** The rows of `checks` of the thing `thing`: its gate rows and its measures, in their

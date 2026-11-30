@@ -9,6 +9,7 @@
   // The card is read-only. The actions of a thing (Show text, Isolate, Fit) are in the ribbon.
   import Card from "#lib/blocks/Card.svelte";
   import type {
+    Check,
     CraftMessage,
     JobMessage,
     SceneMessage,
@@ -85,13 +86,16 @@
     name === null ? [] : jobs.filter((job) => job.things.includes(name)),
   );
 
-  /** Select the row of the thing `thing` in the tree. */
-  function pickThing(thing: string) {
+  /** The act of the part link of a gate row: select the row of its part in the tree. Null
+   *  for a row with no part or a part with no row: its words are not a link. */
+  function pickOf(check: Check): (() => void) | null {
+    const thing = check.thing;
+    if (thing === null) return null;
     const id = firstNode(
       tree,
       (n) => n.thing === thing && n.inside === null,
     )?.id;
-    if (id !== undefined) onrow(id);
+    return id === undefined ? null : () => onrow(id);
   }
 </script>
 
@@ -134,8 +138,9 @@
     {:else if gate !== null}
       <CheckRows
         rows={rowsOfGate(craft, gate)}
-        label={(check) => displayName(check.thing ?? "")}
-        onpick={(check) => check.thing !== null && pickThing(check.thing)}
+        label={(check) =>
+          check.thing === null ? check.name : displayName(check.thing)}
+        {pickOf}
       />
     {:else if group !== null}
       <PanelTable {group} {inside} {tree} {craft} {scene} {onrow} />
