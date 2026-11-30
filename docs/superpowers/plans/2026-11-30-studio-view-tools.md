@@ -198,8 +198,13 @@ Gate: logic.
     not positive, 0.1.
   - `gridLines(step_m: number, size_m: number): { minor: Segment[]; major: Segment[] }`:
     lines on z = 0, parallel to x and to y, each at `k * step_m` from the origin for a whole
-    `k`, from `-n` to `n` steps with `n` = the least whole count for which `n * step_m` is 3
+    `k`, from `-n` to `n` steps with `n` = the least whole count for which `n * step_m` is 6
     times `size_m` or more, and 400 at most; a line with `k` a multiple of 10 is `major`.
+  - `gridFade(distance_m: number, size_m: number): number`: 1 (the full line colour) up to 3
+    times `size_m` from the origin, 0 (the colour of the view ground) from 6 times `size_m`,
+    and a straight line between the two. The drawing gives each piece of a grid line the
+    colour between the line colour and the view ground that `gridFade` gives for its place.
+    The colour is opaque (no transparency).
   - `axisLines(size_m: number)`: three segments from the origin, 0.6 of `size_m` long, along
     +x, +y and +z of the body axes.
   - `gridText(step_m: number): string`: `grid 0.1 m` (the digits of the step with no
@@ -213,7 +218,8 @@ Gate: logic.
   - `gridLines(0.1, 2.0)`: each end of each segment has z = 0 and has x and y that are whole
     multiples of 0.1 within 1e-9; one line has all its points at x = 0 and one at y = 0, and
     both are `major`; each `major` line is at a multiple of 1.0; the count of lines is
-    `2 * (2 * 60 + 1)`;
+    `2 * (2 * 120 + 1)`;
+  - `gridFade`: 1 at 0 and at 3 times the size, 0.5 at 4.5 times, 0 at 6 times and beyond;
   - `gridLines(0.00005, 0.001)` and `gridLines(5, 100)` have a finite count of lines;
     `gridLines(0.001, 1000)` has `n` = 400 (Review Focus 3);
   - `axisLines(2.0)`: three segments from (0, 0, 0) to (1.2, 0, 0), (0, 1.2, 0), (0, 0, 1.2);
@@ -227,8 +233,10 @@ Gate: logic.
 - [ ] **Step 3: Write `view/grid.ts` and draw it.** The lines are in body axes, under the
   turned root of the stage, with the depth test on (a part hides the grid behind it; the
   grid hides a part behind it). They are not in the pick and not in the fit. The step and
-  the lines are made again only when the size of the craft changes. The builder may make the
-  far lines faint; the edge of the grid must not be in the window after Fit all.
+  the lines are made again only when the size of the craft changes. The far lines fade to
+  the colour of the view ground (`gridFade`), so that the edge of the grid is never seen as
+  an edge, in each view (the edge can be inside the window: with two cards open, and in the
+  Side and Front views, no size keeps it out).
 
 - [ ] **Step 4: The layer, the switch and the foot line.** One switch "Grid and axes" in the
   layers card, on at the start. The foot line shows `gridText` at the left of the link
@@ -242,6 +250,10 @@ Gate: logic.
   - a click at the screen place of a part, with the grid between the camera and the part
     (the view from below), selects the part;
   - Fit all gives the same view (within 1e-9) with the layer on and off;
+  - after Fit all in the 3/4 view at 1600 x 900: a pixel on a grid line near the origin (a
+    place that no part covers) is not the view ground, and the pixel at the screen place of
+    the far end of the line x = 0, when that end is inside the window, is the view ground
+    within 3 of 255 on each channel;
   - on `mistake_key` (no scene): no error in the console, the foot line has `grid 0.1 m`
     (Review Focus 3).
 
