@@ -589,11 +589,13 @@ The server (`studio/server/hydrosandbox_studio/`), protocol 2:
   `reference` message has `marks` for its row and for `References`. Each error has `group`,
   not `step`. A thing row with a fault has the message of its first failed check in its
   `note`, and a group with an error of the text the message of its first error; a gate row
-  has its count of good parts, and `Mesh` and a group whose fault comes from its rows have no
-  message of their own. The ids `references`, `parts` and `mesh` of `GROUPS` are a part of
-  the protocol: the page names them from one object, `GROUP` of `protocol.ts` (S29). A refused
-  page gets both protocol numbers and three remedies in the order of their cost: load the page
-  again, start the server again, build the page again.
+  has its count of good parts, and a group whose fault comes from its rows has no message of
+  its own. `Mesh` always has a note of its own (what it shows, why it is missing, or the
+  message of the core when the mesh failed); it does not carry the message of a gate that
+  failed. The ids `references`, `parts` and `mesh` of `GROUPS` are a part of the protocol: the
+  page names them from one object, `GROUP` of `protocol.ts` (S29). A refused page gets both
+  protocol numbers and three remedies in the order of their cost: load the page again, start
+  the server again, build the page again.
 
 The page (`studio/web/`):
 
@@ -850,6 +852,10 @@ plan or on a finding; `L` is a ruling on the look, from the pictures.
   finding that a person meets or that is one small change; the others wait, with a record.
 - L7: a click on the label of a row of the tree selects it and opens it when it is closed; it
   never closes it; the chevron opens and closes it.
+- S34: the one check of the fix wave ran on the model of the task reviews, not on the smaller
+  model of S6: the fix diff was 333 kB in 67 files.
+- S35: the four Minor items of that check were not fixed in the run (one fix wave only). They
+  went to Denis; see "After the merge" at the end of this block.
 
 Not built in slice 1 (with a ruling): the hinge line of a selected flap is not marked in the
 view (section 8, "a flap"; S28: slice 5).
@@ -858,8 +864,8 @@ Also different from the text above, with no ruling:
 
 - The tree is a component of our own, not `SvTree` (section 14 asks the results to say so).
   `@svgrid/grid` is removed; the table of a CSV file (slice 3) needs a block again.
-- F9 hides all but the header and the view (section 6: "one key hides all cards"). The fault
-  lines of the header stay.
+- F9 hides all but the header and the view (section 6: "one key hides all cards"). The lines
+  of the header stay.
 - The hover text of a row with `busy` is `waits` (section 7.2 says "waits, runs"); that of a
   fault is `fault · <message>`.
 - The block `Tooltip` is used only in the gallery. The hover texts of the page are `title`
@@ -908,7 +914,9 @@ The tree, the panel and the chip:
 - A selected part whose own Loft switch is off is not drawn, but Fit still shows for it and
   fits the view to a part that is hidden.
 - A reference that was read, with its layer on and each of its CAD groups off, counts as
-  drawn: `Fit` of the group `References` then shows and does nothing.
+  drawn: `Fit` of the group `References` then shows and does nothing. The same reference, when
+  it is selected, is not drawn, but Isolate and Fit show for it: Fit does nothing, and Isolate
+  hides each part, so the view is empty.
 - With no scene (a craft that waits for its cut), a copy of a piece shows no frame in the table
   of its group.
 - A value in the list of the chip and in the detail of a check row is written as JavaScript
@@ -965,9 +973,12 @@ the MiniPOC body (71.1 kg) is the mass of the whole craft (decision 8). The merg
    `GHOST_OPACITY = 0.35` in `view/references.ts`, and 9 tests of `theme.test.ts` fail until
    the rule moves. The controller recommends B with a darker edge. The change is one commit of
    the tokens, the two numbers above and the tests, and new pictures.
+   Denis, 2026-11-30: his answer was "2 a". The controller reads it as "A stays" for this
+   item, and told him so. Nothing changes in the tree.
 3. **One fault shows in four places**: the line of the header, the chip, the text card and the
    foot line (picture `05-fault.png`). The controller would drop the line of the header if
    Denis finds it too much.
+   Denis, 2026-11-30: "ok drop". Done; see "After the merge".
 4. **The rulings that change what the approved design says**, for Denis to accept or to
    reverse (each: the ruling, then what the design said):
    - S20: the keys of a thing are put in groups by their first steps (`Keys`, `from`, one group
@@ -988,3 +999,33 @@ the MiniPOC body (71.1 kg) is the mass of the whole craft (decision 8). The merg
    workbench design): the pick rule P21, WebGPU on the NVIDIA card, the threads of numpy in
    the worker, which file is the hull (`shell_1`), and the others. No one of them stops slice
    2.
+
+### 7. After the merge (2026-11-30)
+
+Denis saw the pictures and chose the merge: `main` went to the head of `studio-shell` with no
+merge commit. On the merged tree the page builds, and the end-to-end tier passes (99 steps on
+recorded messages, 2 on a real server).
+
+His answers of the same day, and what one commit after the merge changes:
+
+- **No line in the header for a craft that does not build** ("ok drop"). The state chip
+  (`<count> not good`, with one row for each error in its list), the red mark of the group in
+  the tree, the text card at the first error and the count of the foot line say it. `bandOf`
+  (`session.svelte.ts`) makes no line for that state. The other lines of the header stay: a
+  refusal, no link, a link that waits, an old picture, a craft that waits for its cut. The
+  test of the narrow header now uses the line of a craft that waits for its cut, at 480 px.
+- **The colours of the parts**: A stays (item 6.2).
+- **The rulings that change the design** (item 6.4): Denis reads them later.
+- **The four Minor items of the last check** ("ok do it", S35): the sentence about `Mesh` in
+  item 4 is corrected; the limit of a selected reference with each CAD group off is in item 5;
+  the two long lines are cut (`text/editor.ts`, the guide); `runToolById` of `Workbench.svelte`
+  throws for an id of no tool, as `runTool` does.
+
+The tiers on that commit, each under the 6 GB cap: page unit tests 369, type check and lint
+clean, the guide and README tests 29, the end-to-end tier 99 and 2. The server and the core
+have no change. The eight pictures after it: `slice1/final-3/` (the header of `05-fault.png`
+and `07-not-good.png` has the chip only).
+
+Not done, with a record: the literal `"parts"` in the gallery route (it could use `GROUP`);
+`view.spec.ts` writes one picture to a relative path; the class guard does not catch a marker
+class of Tailwind (`group`, `peer`).

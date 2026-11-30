@@ -99,17 +99,15 @@ function minipocThatWaits(): CraftMessage {
   );
 }
 
-test("a text error: the card is open at its line with no click; the header has the band line and the chip; a row of the list marks its line", async ({
+test("a text error: the card is open at its line with no click; the header has the chip and no line; a row of the list marks its line", async ({
   page,
 }) => {
   await opened(page, sessionOf(mistake.session, [mistake.craft]));
   const first = mistake.craft.errors[0];
   // no click: the text card is open at the line of the error
   await expect(errorLine(page)).toHaveText(/^\s*symetric: true/);
-  // the band line of the craft stays in the header, beside the chip
-  await expect(header(page).locator('[role="status"]').first()).toContainText(
-    "the craft does not build: 1 error",
-  );
+  // the header has no line for a craft that does not build: the chip says it
+  await expect(header(page).locator(".header-line")).toHaveCount(0);
   await expect(chipButton(page)).toHaveText(
     `${mistake.craft.errors.length} not good`,
   );
@@ -158,10 +156,10 @@ test("after the close of the text card, the same errors in the next generation d
   await expect.poll(() => craftsOf(page)).toBe(before + 1);
   await page.waitForTimeout(100); // the effects of the message
   await expect(text(page)).toHaveCount(0);
-  // no error in generation 3: the chip is all good, the band line goes
+  // no error in generation 3: the chip is all good
   send(3, 4);
   await expect(chip(page)).toHaveText("all good");
-  await expect(header(page)).not.toContainText("the craft does not build");
+  await expect(header(page).locator(".header-line")).toHaveCount(0);
   await expect(text(page)).toHaveCount(0);
   // the error again in generation 4: a new fault, the card opens at it
   send(4, 5);
@@ -422,20 +420,21 @@ test("F9 closes an open list; the header and the chip stay", async ({
   await expect(list(page)).toHaveCount(0); // it stays closed
 });
 
-test("the band line and the chip are both readable: whole at 1280 px; in a narrower header the line takes the ellipsis with a hover text and the chip stays whole", async ({
+test("the band line and the chip are both readable: whole at 1280 px; in a narrow header (480 px) the line takes the ellipsis with a hover text and the chip stays whole", async ({
   page,
 }) => {
-  await opened(page, sessionOf(mistake.session, [mistake.craft]));
+  // a craft that waits for its cut has a line and the chip at the same time
+  await opened(page, sessionOf(minipoc.session, [minipocThatWaits()]));
   await expect(chipButton(page)).toHaveText("1 not good");
   const line = header(page).locator(".header-line").first();
   const words = line.locator(".line-words");
   await expect(line).toHaveAttribute(
     "title",
-    /^the craft does not build: 1 error\. The first: UnknownKey, mistake_key\.yaml:8$/,
+    "the craft waits for the job 'build the CAD parts'",
   );
   const cutOf = (element: HTMLElement) =>
     element.scrollWidth > element.clientWidth + 1;
-  for (const width of [1280, 640]) {
+  for (const width of [1280, 480]) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(100);
     // the chip is whole, between the line and Quick find, inside the window
@@ -451,8 +450,8 @@ test("the band line and the chip are both readable: whole at 1280 px; in a narro
     // nothing is selected (no crumb): the line, the chip and Quick find are at the right
     expect(findBox.x + findBox.width).toBeGreaterThan(width - 20);
     // the line shows a good part of its words
-    expect(lineBox.width).toBeGreaterThan(200);
-    // at 1280 px the line is whole; at 640 px it takes the ellipsis
+    expect(lineBox.width).toBeGreaterThan(150);
+    // at 1280 px the line is whole; at 480 px it takes the ellipsis
     expect(await words.evaluate(cutOf)).toBe(width < 1280);
   }
   await expect(words).toHaveCSS("text-overflow", "ellipsis");

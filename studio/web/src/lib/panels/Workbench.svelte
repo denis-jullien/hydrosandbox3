@@ -182,11 +182,13 @@
   });
 
   /** A tool chosen in Quick find: the tool of the ribbon of now with that id, else the tool
-   *  that is always there with that id. */
+   *  that is always there with that id. An id of no tool is a fault, as in `runTool`. */
   function runToolById(id: string) {
     const tool = tools.find((t) => t.id === id);
-    if (tool !== undefined) runTool(tool);
-    else pageActions[id]?.();
+    if (tool !== undefined) return runTool(tool);
+    const act = pageActions[id];
+    if (act === undefined) throw new Error(`no action for the tool ${id}`);
+    act();
   }
 
   /** The width of the panel card as it is drawn: in a narrow window it is narrower than the

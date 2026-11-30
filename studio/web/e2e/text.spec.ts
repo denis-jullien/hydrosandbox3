@@ -289,7 +289,7 @@ test("the view stays idle after a click in the text that does not change the sel
   });
 });
 
-test("a craft that does not build: the header says it and the text is at its first error with no click; a click on the group keeps it open", async ({
+test("a craft that does not build: the chip says it, the header has no line, and the text is at its first error with no click; a click on the group keeps it open", async ({
   page,
 }) => {
   const mistake = recordedCraft("mistake_key");
@@ -301,14 +301,12 @@ test("a craft that does not build: the header says it and the text is at its fir
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  const first = mistake.craft.errors[0];
-  // the line of the band is in the header now
-  const lines = page.locator('[data-area="header"] [role="status"]');
-  await expect(lines).toContainText(
-    `the craft does not build: ${mistake.craft.errors.length} error`,
-  );
-  await expect(lines).toContainText(
-    `The first: ${first.kind}, ${first.file}:${first.line}`,
+  // the chip of the header counts the errors; the header has no line for them
+  await expect(
+    page.locator('[data-area="header"] [data-state-chip]'),
+  ).toContainText(`${mistake.craft.errors.length} not good`);
+  await expect(page.locator('[data-area="header"] .header-line')).toHaveCount(
+    0,
   );
   // the foot line counts the errors of the text
   await expect(page.locator('[data-area="foot"] [data-errors]')).toContainText(

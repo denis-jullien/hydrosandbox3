@@ -254,22 +254,15 @@ test("a craft whose mesh failed does not wait for a scene", () => {
   expect(session.current).toBe(true);
 });
 
-test("a craft that does not build says so in the band with its first error", () => {
+test("a craft that does not build has no line in the band: the chip, the tree and the text card say it", () => {
   const { session, sockets } = connected();
   sockets.made[0].open();
   const { session: opened, craft } = recordedCraft("mistake_key");
   sockets.made[0].frame(JSON.stringify(opened));
   sockets.made[0].frame(JSON.stringify(craft));
-  const first = craft.errors[0];
-  const count = craft.errors.length;
-  expect(bandOf(session)).toEqual([
-    {
-      sign: "✗",
-      text:
-        `the craft does not build: ${count} error${count === 1 ? "" : "s"}. ` +
-        `The first: ${first.kind}, ${first.file}:${first.line}`,
-    },
-  ]);
+  expect(session.craft?.vessel).toBe(null);
+  expect(craft.errors.length).toBeGreaterThan(0);
+  expect(bandOf(session)).toEqual([]);
 });
 
 test("a craft that waits for its cut says so in the band", () => {

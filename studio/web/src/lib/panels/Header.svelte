@@ -4,7 +4,7 @@
   // step that can be selected is a link; each step has a hover text with its whole label; in
   // a header with no room the steps before the last take the ellipsis first, so that the
   // selected step stays readable); the lines of a state that a person must see (no
-  // link, an old picture, a craft that does not build), in the fault colour with a sign; the
+  // link, an old picture, a craft that waits for its cut), in the fault colour with a sign; the
   // state chip (StateChip.svelte) and Quick find, which the shell gives as snippets. In a
   // narrow header a long line takes the ellipsis (its hover text has the whole line); the
   // chip and Quick find stay whole. The header stays when F9 hides the cards.

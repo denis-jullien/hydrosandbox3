@@ -5,7 +5,6 @@ import type { Link, LinkState } from "./client.ts";
 import {
   GROUP,
   type Arrays,
-  type CraftError,
   type CraftMessage,
   type JobMessage,
   type PartArrays,
@@ -181,7 +180,8 @@ export function waitsForLoad(craft: CraftMessage): boolean {
 export type BandLine = { sign: string; text: string };
 
 /** The lines of the header: a refusal, a slow first connect, no link, a link that waits for
- *  its craft, an old picture, a craft that does not build or that waits for its cut. */
+ *  its craft, an old picture, a craft that waits for its cut. A craft that does not build has
+ *  no line: the state chip, the tree and the text card say it (Denis, 2026-11-30). */
 export function bandOf(session: Session): BandLine[] {
   const lines: BandLine[] = [];
   if (session.refused !== null) {
@@ -206,11 +206,6 @@ export function bandOf(session: Session): BandLine[] {
   const errors = `${count} error${count === 1 ? "" : "s"}`;
   if (craft.old) {
     lines.push({ sign: "⚠", text: `old: the text has ${errors}` });
-  } else if (craft.vessel === null && count > 0) {
-    lines.push({
-      sign: "✗",
-      text: `the craft does not build: ${errors}. The first: ${errorWords(craft.errors[0])}`,
-    });
   } else if (waitsForLoad(craft)) {
     lines.push({
       sign: "◷",
@@ -218,13 +213,4 @@ export function bandOf(session: Session): BandLine[] {
     });
   }
   return lines;
-}
-
-/** The kind and the place of an error: `UnknownKey, cat.yaml:17`. */
-function errorWords(error: CraftError): string {
-  const kind = error.kind ?? "error";
-  if (error.file === null) return kind;
-  return error.line === null
-    ? `${kind}, ${error.file}`
-    : `${kind}, ${error.file}:${error.line}`;
 }

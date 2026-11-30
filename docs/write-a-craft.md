@@ -1262,11 +1262,11 @@ What the page shows:
   right) gives the body axes in words (`x forward`, `y starboard`, `z down`).
 - **The header** (at the top): the name of the craft; the path of the selection in the tree
   (`Craft › Parts › aft › rudder_port`), where a step that selects something is a link (the
-  section, a piece and the last step, the selection itself, are words); a line with a sign when there is something
-  that you must know; the state chip; and Quick find. The line says: no link to the server
-  (`⚠`), a link that waits for the session or for the craft (`◷`: the server loads it), an old
-  picture (`⚠`), a craft that does not build (`✗`), or a craft that waits for the job that
-  cuts its STEP solids (`◷`).
+  section, a piece and the last step, the selection itself, are words); a line with a sign
+  when there is something that you must know; the state chip; and Quick find. The line says:
+  no link to the server (`⚠`), a link that waits for the session or for the craft (`◷`: the
+  server loads it), an old picture (`⚠`), or a craft that waits for the job that cuts its
+  STEP solids (`◷`). A craft that does not build has no line: the state chip says it.
 - **The state chip** says `all good` with a tick, or `<count> not good` with the mark of the
   worst row. It counts the errors of the text, the gates that failed, the checks that failed,
   and the checks that wait or are missing. Click it to open the list: one row for each, with
@@ -1327,12 +1327,13 @@ What the page shows:
 - **The foot line**: at the left the selected thing, its kind and its place in the text; at
   the right the state of the link, the back end of the view and the count of text errors.
 
-A craft that does not build (an error in a file) shows no part. The header says
-`✗ the craft does not build: <count> errors. The first: <kind>, <file>:<line>`, and the text
-card opens at the first error, with its line marked and its message above the text. It opens
-one time for each new set of errors: if you close it, it stays closed until the errors
-change. The group with the error has the red mark and is open in the tree; a click on it
-shows its first error again. When the errors are fixed, the text card shows no old error.
+A craft that does not build (an error in a file) shows no part. The state chip says
+`<count> not good`, and its list has one row for each error, with its kind, its file and its
+line. The text card opens at the first error, with its line marked and its message above the
+text. It opens one time for each new set of errors: if you close it, it stays closed until
+the errors change. The group with the error has the red mark and is open in the tree; a click
+on it shows its first error again. When the errors are fixed, the text card shows no old
+error.
 
 How to use it:
 

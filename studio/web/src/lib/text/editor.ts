@@ -1,6 +1,7 @@
 // The read-only text of the files of the session in CodeMirror 6 (design 9.4). One
 // `EditorState` for each file, kept while the editor lives: a tab keeps its cursor and its
-// scroll. The text card makes the editor again at each open, so a close loses them. `EditorState.readOnly` stops each change by the person; the view stays editable, so
+// scroll. The text card makes the editor again at each open, so a close loses them.
+// `EditorState.readOnly` stops each change by the person; the view stays editable, so
 // the cursor shows, moves with the keyboard, and the text can be selected and copied. The
 // marks: the key of each selected thing (class `cm-selected-thing`, and the sign ▶ in the
 // gutter of the lines of its block) and the line of an error (class `cm-error-line`, and the
