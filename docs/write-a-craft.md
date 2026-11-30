@@ -1305,8 +1305,9 @@ Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP.
 
 What the page shows:
 
-- **The view** fills the window, with z up. The cards float over it. Each part has its colour.
-  A reference is a grey ghost, so that the parts show through it.
+- **The view** fills the window. The craft is upright in it: its axis `z` points down. The
+  cards float over it. Each part has its colour. A reference is a grey ghost, so that the
+  parts show through it.
 - **The view cube** (at the top right of the view) shows where the view looks from. Its faces
   are `Top`, `Bottom`, `Bow`, `Stern`, `Port` and `Stbd`. A click on a face turns the view to
   that side: `Top` gives the view of the button Top, `Stbd` the view Side, `Bow` the view

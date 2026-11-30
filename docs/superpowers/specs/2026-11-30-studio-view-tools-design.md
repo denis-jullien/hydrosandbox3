@@ -186,8 +186,8 @@ from it, item 4 says so. Each number says how it was found: "measured in Task 5"
 `~/claude-scratch/2026-11-30/studio-view-tools/task5/`), or "reported by Task N" (the report of
 that task). The records of the run (the ledger, the reports, the reviews, the pictures, the
 logs) are outside the repository, in `~/claude-scratch/2026-11-30/studio-view-tools/` and in the
-folder of the run of the plan. A final review of the whole branch comes after Task 5; the
-controller adds its results to this block.
+folder of the run of the plan. A final review of the whole branch came after Task 5, and one fix
+wave after the final review (item 8).
 
 ### 1. What exists
 
@@ -269,7 +269,9 @@ The counts grew in the slice from those of `main` (item 2 of the results of slic
 page design: page unit tests 436 in 45 files, end-to-end steps 114 on recorded messages and 2
 on a real server): page unit tests 491 (47 files), end-to-end steps 132 on recorded messages
 and 3 on a real server (the new WebGPU test). Reported by Task 4 on `bcebcf6` (logs in
-`task4/`), and seen again in Task 5 on the same page code (the table). The core and the server
+`task4/`), and seen again in Task 5 on the same page code (the table). The fix wave added two
+unit tests (one in a new file) and one end-to-end step: 493 (48 files) and 133 (the counts and
+the runs of the wave are at the end of this item). The core and the server
 did not change (`git diff --stat main..HEAD -- src tests vessels studio/server` is empty;
 `task5/tiers/core-diff.txt`), so their counts are those of `main` and the whole core tier did
 not run again (the core default tier: 2628 passed on `282dbc4`, as the results of slice 2 in
@@ -278,8 +280,7 @@ the page design say; Task 5 saw no log of it). The server tests ran one time in 
 Task 5 ran the tiers one time on `bcebcf6` with the two measure scripts of Task 5 (the page
 code of the tree of Task 4), one at a time, each under a 6 GB memory cap (logs in
 `task5/tiers/`). They ran before the user asked for fewer runs on his machine; after that
-message only the tests of the documents ran. The controller runs the page tiers one last time
-on the final tree after the final review.
+message only the tests of the documents ran.
 
 | Tier | Result | Time |
 |---|---|---|
@@ -292,11 +293,16 @@ on the final tree after the final review.
 | `pixi run pytest -q tests/test_guide.py tests/test_readme.py`, after the documents | 29 passed, 1 deselected | 36 s |
 
 `e2e-page` builds the page into `studio/web/build` (the folder that a studio server of the
-checkout serves) before its tests. The replay tier took 7.7 min for 132 steps; in slice 2 it
-took 3.2 min for 114 steps. Two facts, not a split of the 4.5 min: two new steps of the cube
-wait about 23 s each for idle frames (the comments of `e2e/view.spec.ts`), and each frame of
-that tier is drawn on SwiftShader, where a frame of the head is about 90 ms longer than a frame
-of `main` (item 3).
+checkout serves) before its tests. The cost of this slice for the test tier: the replay tier of
+the page tests draws in software (SwiftShader). This slice makes each frame there about 67 %
+longer (about 133 ms on `main`, about 222 ms on the branch; item 3), and the tier went from
+about 3.2 to about 7.7 minutes: the 114 tests that are also on `main` went from 193.7 s to
+262.7 s (+36 %), and the 18 new tests take 199.6 s (the final review, from the two logs
+`task5/tiers/e2e-page.log` and
+`~/claude-scratch/2026-11-30/studio-redesign/slice2/merge/e2e-page.log`). Two new steps of the
+cube also wait about 23 s each for idle frames (the comments of `e2e/view.spec.ts`). On the
+graphics card the page is not slower in this way: an orbit step is two display frames on both
+(item 3).
 
 What the new tests hold, by task (reported by each task):
 
@@ -326,6 +332,24 @@ What the new tests hold, by task (reported by each task):
   the triad for 503 views, `gridSightFade`; end-to-end checks of the grid moved to places that
   hold the fade with the angle, with tighter tolerances; no accepted picture of
   `e2e/pictures.spec.ts` changed in the branch.
+- The fix wave (item 8): a unit test of `labelCovers` (`cube.test.ts`: the rectangles that a
+  label of a mark keeps off, with the cube shown and hidden); a unit test that reads the cut
+  rule of three.js 0.187 in the file that the page imports (`view/lines.test.ts`); one end-to-end
+  step on `cat_mass` (the label of the total keeps off the cube and the triad; it failed on the
+  page before the fix); "the fade is round" compares the sums of squares of 5 x 5 px.
+
+The counts at the end of the branch, each with its tree and who ran it:
+
+- The whole page tiers ran in Task 5 on the page code of `ae3da6b` (that of `bcebcf6`): vitest
+  491 (47 files), `e2e-page` 132 + 3, the server tests 107 (the table above).
+- The fix wave ran only the tests that cover its changes (V17), on the tree of its first commit:
+  vitest of `cube.test.ts` (16) and `lines.test.ts` (1), then the whole vitest one time: 493
+  passed (48 files); `check` 0 errors, `lint` clean; after one build of the fixed page, three
+  end-to-end tests by title (the new label step, "F9 hides the view cube and the triad", "the
+  fade is round"): 3 passed. After the documents: `tests/test_guide.py`, `tests/test_readme.py`
+  and `tests/test_import_boundary.py`, 44 passed, 1 deselected; `ruff check` of
+  `scripts/measure_workbench_page.py` clean.
+- The controller runs the whole page tier one last time on the final tree.
 
 ### 3. The times
 
@@ -375,43 +399,51 @@ server starts in 0.23 s on both.
 The times more than 10 % slower than A, with what the measures show:
 
 - **The work of a drawn frame of an orbit (+43 % with `Parts`, +27 % with `Mass`; about +0.3
-  ms).** Shown in part: the cube with its triad (the hook hides the two together) adds 0.45 to
-  0.5 ms and 29 draw calls to each frame; B with both off is 0.45 ms under A (not shown why), so
-  the net change is about +0.3 ms in the run above and +0.1 ms in the split run. A second run on
-  B split it (`task5/split/`, rounds A B B A A B, one page each, `--tools`; each B page does the
-  orbit in each state of the cube and of the layer "Grid and axes", in an order and its reverse;
-  nothing selected): the work of a frame is 0.95 ms with the cube and the grid, 0.9 ms with the
-  grid off, 0.5 ms with the cube hidden by its test hook, 0.4 ms with both off (medians of 6
-  orbits each); A in the same run: 0.85 ms. The WebGL2 draw calls of a frame (counted by a
-  wrapper of the WebGL2 calls): A 45; B 79 with the cube and the grid, 74 with the grid off, 50
-  with the cube hidden, 45 with both off. So the cube with its triad adds about 0.45 to 0.5 ms
-  and 29 draw calls to each frame, and the grid and the axis lines about 0.05 to 0.1 ms and 5
-  draw calls. The hook hides the cube and the triad together, so the split does not separate the
-  draw of the cube from the work that the triad makes in a frame. (The trial measured `render()`
-  of the cube at 0.39 to 0.44 ms a frame.) Not shown: why B with both off (0.4 ms) is under A
-  (0.85 ms); A has the axes marker card, but the measure did not split the frame of A. The orbit
-  step does not change: 33.3 ms, two display frames at 60 Hz.
+  ms).** The change is measured; its cause is not shown. A second run on B split the frame
+  (`task5/split/`, rounds A B B A A B, one page each, `--tools`; each B page does the orbit in
+  each state of the cube and of the layer "Grid and axes", in an order and its reverse): the work
+  of a frame is 0.95 ms with the cube and the grid, 0.9 ms with the grid off, 0.5 ms with the
+  cube hidden by its test hook, 0.4 ms with both off (medians of 6 orbits each); A in the same
+  run: 0.85 ms. The WebGL2 draw calls of a frame (counted by a wrapper of the WebGL2 calls): A
+  45; B 79 with the cube and the grid, 74 with the grid off, 50 with the cube hidden, 45 with
+  both off. So in a frame of B the cube with its triad takes about 0.45 to 0.5 ms and 29 draw
+  calls, and the grid and the axis lines about 0.05 to 0.1 ms and 5 draw calls. The hook hides
+  the cube and the triad together, so the split does not separate the draw of the cube from the
+  work that the triad makes in a frame. (The trial measured `render()` of the cube at 0.39 to
+  0.44 ms a frame.) The split does not show why B is slower than A: with the cube and the grid
+  off, B was 0.40 ms against 0.85 ms of A, with the same 45 draw calls. That run was made in
+  other conditions than the run above: nothing selected (the run above had `Parts` selected), a
+  second page of each server, and a wrapper on each WebGL2 call; A was 0.85 ms there against
+  0.7 ms in the interleaved run. A has the axes marker card, but the measure did not split the
+  frame of A. A CPU profile of one orbit frame on each page would show the cause; it was not
+  made. The orbit step does not change: 33.3 ms, two display frames at 60 Hz.
 - **The work of the input handlers of a move with `Parts` (0.3 to 0.4 ms, +33 %).** The cause
   is not shown. The difference is one step of the clock of the page (0.1 ms); with `Mass` and
   in the split run each state gives 0.3 ms. The input handler of B also turns the cube and
   draws the triad again (`watchView` of `cube.ts`); A draws the marker card there. A CPU profile
   of the moves would show it.
 - **The work of the frame after a click that clears the selection (+17 %, 1.2 to 1.4 ms).**
-  Shown in part: the frame has 79 draw calls on B and 45 on A (the cube draws in each frame, as
-  in the orbit). The first click of each page B is about 1 ms more than the next clicks (2.3 to
-  2.4 ms against 1.1 to 1.7 ms); no shader program is made (0 `createProgram`, 0 `compileShader`
-  in each click). What that first millisecond is, is not shown.
+  The difference is measured; its cause is not shown. The frame has 79 draw calls on B and 45
+  on A, but that count does not explain it: with the layer "Grid and axes" off, the frame of B
+  has 74 draw calls and 1.0 ms of work, less than the 1.2 ms of A (the table, the row of these
+  clicks with the layer off; `task5/ab/table.txt`). Those clicks come later in the page, after
+  the clicks on the cube, so their order can also change the time. The first click of each
+  page B is about 1 ms more than the next clicks (2.3 to 2.4 ms against 1.1 to 1.7 ms); no
+  shader program is made (0 `createProgram`, 0 `compileShader` in each click). What that first
+  millisecond is, is not shown. The clicks of B in the order grid on, off, off, on (or a CPU
+  profile) would show the cause; they were not made.
 - The time from such a click to the frame after its frame is the same on A and B (27.7 and
   27.6 ms); for the first click of each page it is 17.7 against 25.2 ms (+42 %). It is the
   wait for the display frame: the drawn frame starts 3 to 16 ms after the click on both pages,
   as the click falls in the frame of 16.7 ms, and its work is 1 to 2.4 ms.
 
 The pick is 9.9 % slower (9.6 to 10.55 ms), just under the limit. The picks take two parts in
-turn and are in two groups: `rudder_stbd` 7.7 to 8.1 ms on A, 8.0 to 8.4 ms on B; `front_foil`
-11.8 to 12.1 ms on A, 12.3 to 13.4 ms on B (medians of each page). The median of 20 picks lies
-between the two groups, so it moves more than each group. The measure does not split the work
-of a pick; the cube draws in the frame of a pick too, but its part in the pick was not
-measured.
+turn and are in two groups: `rudder_stbd` 7.55 to 8.05 ms on A, 7.7 to 8.3 ms on B;
+`front_foil` 11.65 to 11.95 ms on A, 12.2 to 13.25 ms on B (the medians of each page, from
+`pick_ms` of `task5/ab/<round>-<A|B>/interact-0.json`; the even picks are `rudder_stbd`). The
+median of 20 picks lies between the two groups, so it moves more than each group. The measure
+does not split the work of a pick; the cube draws in the frame of a pick too, but its part in
+the pick was not measured.
 
 The open of B is not slower. B has the `scene` message 0.3 s earlier than A (1.62 against
 1.93 s with results kept, 1.52 against 1.81 s with nothing kept, each round); its first frame
@@ -472,7 +504,8 @@ rulings. Sections 3 to 5 above already have them.
 The rulings of the controller in this run, in the order of the ledger, each with its cost if
 it is wrong (in the words of the list of rulings of the run, `task-5-rulings.md` in the folder
 of the run of the plan). "(D)" marks a ruling that changes what this design or the page design
-says; the others are choices that the design left open. Denis has not seen them.
+says; the others are choices that the design left open. Denis has not seen them. The fix wave
+made the costs of V8 and V12 more exact (final review, M5) and added V17 to V19.
 
 - V1: Task 2 added a page hook for the size of the craft that the grid uses. Cost if wrong:
   none.
@@ -492,8 +525,9 @@ says; the others are choices that the design left open. Denis has not seen them.
   change.
 - V8 (D): a view button and a click on a face of the cube put the target at the centre of the
   fit area (the free area out of the cube), as Fit does, not at the centre of the whole free
-  area. Cost if wrong: the views of the buttons sit a little left of where slice 1 put them
-  when the cube narrows the area.
+  area. Cost if wrong: the views of the buttons and of the cube are centred on the fit area,
+  not on the whole free area: at 1280 x 800 with two cards open the target is 114 px lower
+  than slice 1 put it.
 - V9: the triad of the package is not used: it draws the world axes of three.js, where y and z
   point the other way from the body axes. (Later replaced by Denis's choice of a triad beside
   the cube.) Cost if wrong: none now.
@@ -506,7 +540,8 @@ says; the others are choices that the design left open. Denis has not seen them.
   WebGL2 and WebGPU; it copies one rule of three.js 0.187 (the cut of a line at the camera
   plane), which a test guards.
 - V12: with a scene and no part yet, the grid uses the step of "no craft" (0.1 m). Cost if
-  wrong: the grid is made two times at an open.
+  wrong: the grid is made again one time for each part that makes the craft larger while the
+  parts come in at an open.
 - V13: the grid lines are transparent with no contrast minimum (the grid is not a signal on
   its own); the three axis lines stay solid with 3:1. Cost if wrong: an order fault between
   the grid and a faint loft behind the plane (a tint).
@@ -521,6 +556,17 @@ says; the others are choices that the design left open. Denis has not seen them.
   degrees. Cost if wrong: constants; the click zones of the edges and corners of the cube are
   narrower (0.26 and 0.36 of a face half-width), so an edge or corner view is a little harder
   to hit.
+- V17: after Denis's words "can you stop running so much test": no whole tier in a task or a
+  fix round; the fix wave ran only the tests that cover its changes; reviewers ran nothing; the
+  page tiers run one time on the final tree. Before this, each task and each fix round of this
+  run ran the whole page tier (about a dozen runs). Cost if wrong: a fault that only a whole
+  run shows is found at the last run, not in the task that made it.
+- V18: the review of Task 5 and the final review ran in parallel; the findings of both went
+  into the one fix wave. Cost if wrong: the final reviewer read documents that the wave then
+  changed; the one review of the wave covers them.
+- V19: the items that the final review said can wait are not fixed; they are listed (item 7
+  and the new item 8). The behaviours that the final review declined to judge are listed for
+  Denis (item 6) and not changed. Cost if wrong: they stay as known small faults.
 
 What differs from the text above with no ruling:
 
@@ -547,6 +593,13 @@ What differs from the text above with no ruling:
   - Section 7, pictures: three new pictures (12, 13, 14), not two.
   - Section 7, times: the open with the fonts loaded first is in item 3; the open on WebGPU is
     not measured.
+- Found by the final review, against sections 4 and 7:
+  - Section 7, "the pose of the cube to our view and back": the way to our view is a function
+    (`viewOfPose`); the way back has none, because the package reads the camera itself in
+    `update()`.
+  - Sections 4 and 7: no end-to-end step clicks an edge or a corner of the cube, or the faces
+    `Port` and `Bottom`. Only unit tests hold them (the button 3/4 looks from the corner of the
+    cube; the poses of `Port` and `Bottom` in `cube.test.ts`).
 
 ### 5. Limits
 
@@ -568,6 +621,10 @@ These are the limits that a person can meet. The limits of slices 1 and 2 stay.
   maintainer; it is pinned, and each update needs a look at its changes.
 - Headless Chrome gives WebGPU only with two flags (`--enable-unsafe-webgpu
   --enable-features=Vulkan`); each other test and each picture of the page uses WebGL2.
+- The replay tier of the page tests draws in software (SwiftShader). This slice makes each
+  frame there about 67 % longer (about 133 ms on `main`, about 222 ms on the branch), and the
+  tier takes about 7.7 minutes (about 3.2 on `main`; item 2). On the graphics card the page is
+  not slower in this way.
 
 ### 6. What waits for Denis
 
@@ -580,13 +637,21 @@ These are the limits that a person can meet. The limits of slices 1 and 2 stay.
    "the origin of the piece" without the axes marker card.
 4. Older: the rulings of slice 2 (M9, M15 to M19) and of slice 1 marked (D); an interleaved
    measure of the pick time; his real rudder mass.
+5. Behaviours that stay as they are (V19; the final review did not judge them, or said they
+   can wait): the Bottom view of the cube has the stern up on the screen (the rule of the
+   package); the cube takes keys when it has the focus (the arrows, Home, the digits 1 to 6: a
+   feature of the package, not in the guide); the wheel does nothing over the triad; the layers
+   are not kept across a load of the page (the grid is on at each open).
+6. A CPU profile of an orbit frame on the page of `main` and of the branch, if he wants the
+   +0.3 ms of item 3 explained.
 
 ### 7. Known small items, not fixed
 
 The task reviews named these Minor items; the controller deferred them. Task 5 checked each on
 the head (`bcebcf6`); the items that a later task fixed are not here (the `characterData` of the
 observer, `gizmo.enabled` in `show`, one `TRIAD_IN_AREA`, the F9 colour check, the change of the
-view while the cube is hidden, the depth of the axis line x against the grid line y = 0).
+view while the cube is hidden, the depth of the axis line x against the grid line y = 0), nor
+the items that the fix wave fixed (item 8). The new items that can wait are in item 8.
 
 - The cube (`view/cube.ts`): `faceOnScreen` uses the camera numbers of the package (26 degrees,
   7 half widths) that the package does not export; no rule and no test for a free area
@@ -598,18 +663,16 @@ view while the cube is hidden, the depth of the axis line x against the grid lin
   the camera is nearer than 3 % of the size to the target; `applyShown` has eight positional
   arguments.
 - The WebGPU test: its two rudder checks read the white edge of the mass ball, not the rudder;
-  its grid check has a lower limit only; the literals 0.5 and 25 have no name;
+  the literals 0.5 and 25 have no name;
   `e2e/server.ts` does not end the child when the 30 s start limit rejects (older code that
   moved); no collection of console messages or page errors; the GPU flags are a copy of the
   list of `scripts/pictures.mjs`.
 - Other tests: the two "no `navigator.gpu`" unit tests inject nothing (happy-dom has no `gpu`);
   no committed test of the row flip of `Stage.capture` on WebGL2; `renderer.test.ts` imports
   `./renderer` with no `.ts`; `meets`, `Rect` and `AxisEnd` are copied in `e2e/view.spec.ts`;
-  the 3/4 view has unit tests in more than one file; the Review Focus 1 step does not check the
-  top edge of the cube; fixed waits of 300 ms in the end-to-end helpers.
-- Tolerances: "the fade is round" (`e2e/view.spec.ts`) passes by one unit of 255 (12 against a
-  limit that 13 breaks) and can fail on another GPU; it still fails for the square metric. The
-  Side-view check has a tolerance of 3 of 5.3.
+  the 3/4 view has unit tests in more than one file; fixed waits of 300 ms in the end-to-end
+  helpers.
+- Tolerances: the Side-view check has a tolerance of 3 of 5.3.
 - Constants and words: `font-weight` 600 and `stroke-width` literals in `axes.ts`; the cube
   contrast test does not check that `drawing.ts` reads those tokens; the letter box is written
   again as literals in `axes.test.ts`; the comment of `browserHasWebGpu`.
@@ -619,6 +682,43 @@ view while the cube is hidden, the depth of the axis line x against the grid lin
 - Output noise older than this slice: the Vite warning of a chunk over 1000 kB; a hint of
   vitest about happy-dom.
 
-### 8. The final review
+### 8. The final review and the fix wave
 
-A final review of the whole branch comes after Task 5; the controller adds its result here.
+The final review of the whole branch (`bd72445..ae3da6b`; read only, no run) found no Critical
+issue, 4 Important and 10 Minor. It checked these and found them sound: one owner of the camera
+(checked in the source of the package: the controlled mode writes no camera); one rule for the
+fit area (`fitAreaOf`); no frame loop; the body axes right in the words of the cube, the triad,
+the grid and the axis lines; no left-over of the marker card or of the trial.
+
+The fix wave (V17, V18) fixed these items of the final review and of the review of Task 5:
+
+- A1: a number label of a mass mark could lie on the view cube and the triad (`relabel` gave
+  `labelPlace` only the cards and the bars). Now the area of the cube and the triad is one more
+  rectangle that a label keeps off while it shows (`labelCovers` of `cube.ts`); it is not a
+  cover of the cards or of the fit. A unit test and one end-to-end step on `cat_mass` hold it;
+  the step failed on the page before the fix (the label at x 1124 met the area at x 1136).
+- A2: the test "F9 hides the view cube and the triad" (27.0 to 27.4 s) has a limit of 60 s, as
+  its two neighbours have; their comments say that the replay tier draws in software.
+- A3: "the fade is round" compares the sums of the differences from the ground over squares of
+  5 x 5 px, not the darkest pixel (a sum does not change with the place of a line in its
+  pixels); it reads the near crossing in the view of Fit, where no thin line is in its square.
+  The ratio was 0.32 in the run of the wave (bounds 0.2 and 0.75). The tokens give 0.43 for
+  this ratio; the cause of the difference is not shown.
+- A4: `measure_page.mjs` writes the results of the older measures before the measures of the
+  view tools; a `--kept-from` that is not a folder stops the script with exit code 2; a run
+  with a click that drew no frame (`ms` null) is left out of the median, with its count
+  (`left_out`).
+- A5: a unit test (`view/lines.test.ts`) reads the cut rule of three.js 0.187 in the file that
+  the page imports, and fails when that rule changes.
+- A6: the comment of `settles` gives the measured cause of the long frames (SwiftShader).
+- The documents: items 2 to 7 of this block (the causes that are not shown, the pick times by
+  part, the cost for the test tier, the costs of V8 and V12, V17 to V19, the items of item 7
+  that the wave fixed) and one sentence of the guide (section 14: the craft is upright).
+
+For the plan of the next slice: the split of `e2e/view.spec.ts` (1984 lines at `ae3da6b`, 226 s
+of the 462 s of the tier) as its first step; then the items that wait (V19): the wheel over the
+triad; an end-to-end click on an edge, a corner and the faces `Port` and `Bottom`; the three fade
+functions that only tests call (`gridFade`, `gridFadeAt`, `gridSightFade`); the test-hook code
+in the production page; the split of `studio/web/scripts/measure_page.mjs`; its `pointermove`
+hook (Task 5) that runs during the measures of slice 2; and each item that the triage table of
+the final review marks "can wait".
