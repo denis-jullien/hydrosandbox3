@@ -6,7 +6,9 @@ before the disk. It gives a `Text`: the descriptions, the tables and all errors 
 with the span (`Text.span`) and the origin (`Text.origin_of`, `ValueOrigin`) of each value and
 of each cell, also when the craft does not build. `made_by` gives the key that makes each final
 name of a built craft (`Made`). `piece_values` gives the values that a piece of a built craft
-writes and reads. `hydrosandbox.craft.build.load` builds from `read_placed`.
+writes and reads; `piece_scene` gives the picture of a piece (`hs.export.PieceScene`) from the
+scene of the craft. They are here because the craft knows which thing belongs to a piece.
+`hydrosandbox.craft.build.load` builds from `read_placed`.
 """
 
 from __future__ import annotations
@@ -14,22 +16,29 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox._checks import refused
+from hydrosandbox._site import caller_site
 from hydrosandbox.craft.files import Description, KeyPath, Reader, Span, Table, load_description
 from hydrosandbox.craft.formula import FormulaError, Values, names_of
 from hydrosandbox.craft.keys import ANGLE_UNITS, key_at, table_kind
 from hydrosandbox.craft.place import THINGS, Copy, PlacedCraft, placed
 from hydrosandbox.craft.text import NUMBERS, TWIST, Deferred, named, text_values
 from hydrosandbox.errors import InvalidCraft, InvalidDefinition, nearest
+from hydrosandbox.export.scene import FrameScene, PieceScene, Scene
 
 if TYPE_CHECKING:
     from hydrosandbox.craft.build import Craft
 
-__all__ = ["Made", "Text", "ValueOrigin", "made_by", "piece_values", "read", "read_placed"]
+__all__ = ["Made", "Text", "ValueOrigin", "made_by", "piece_scene", "piece_values", "read",
+           "read_placed"]
 
 _PLAIN = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 """A number as typed in a cell: no name, no operator."""
@@ -424,3 +433,93 @@ def _no_piece(top: Path, use: str, pieces: list[str]) -> InvalidDefinition:
         + (f" Its pieces are {', '.join(pieces)}." if pieces else ": it has no piece. A piece "
            "is a file that the top file places under `use`."),
         data={"use": use, "nearest": near, "pieces": pieces})
+
+
+def piece_scene(scene: Scene, craft: Craft, use: str) -> PieceScene:
+    """The picture of the piece of the `use` entry `use` of `craft`, from `scene`: the scene
+    that `hs.export.scene` gave for the vessel of `craft` (`hs.export.PieceScene`). No build
+    and no mesh: each number is a number of `scene`, moved by minus the offset of the piece
+    (`Placement.offset_m`), and each name is a written name. A thing is of the piece when the
+    key that makes it (`Craft.names`, `Craft.frame_names`) is of this piece and of the copy as
+    written (`stbd`, or the one copy).
+
+    A name that is not a `use` entry of `craft` raises `InvalidDefinition` with the nearest
+    name and the names of the pieces. A scene of another vessel is refused
+    (`InvalidDefinition`).
+    """
+    site = caller_site()
+    if use not in craft.placements:
+        raise _no_piece(craft.top, use, list(craft.placements))
+    if scene.vessel is not craft.vessel and scene.vessel.id != craft.vessel.id:
+        raise refused("hs.craft.piece_scene", f"the scene was made for the vessel "
+                      f"{scene.vessel.id}, not for the vessel of the craft {craft.top.name} "
+                      f"({craft.vessel.id}); make the scene of this craft", site, field="scene")
+    placing = craft.placements[use]
+    offset = np.array(placing.offset_m, dtype=np.float64)
+
+    def written(names: Mapping[str, Made]) -> dict[str, Made]:
+        return {final: made for final, made in names.items()
+                if made.piece == use and made.copy in (None, "stbd")}
+
+    things, frames = written(craft.names), written(craft.frame_names)
+    thing_names = {final: str(made.key[1]) for final, made in things.items()}
+    frame_names = {placing.frame: "body",
+                   **{final: str(made.key[1]) for final, made in frames.items()}}
+
+    def moved(points: NDArray[np.float64]) -> NDArray[np.float64]:
+        array = points - offset
+        array.setflags(write=False)
+        return array
+
+    def signal(name: str) -> str:
+        part, _, quantity = name.rpartition(".")
+        return f"{thing_names.get(part, part)}.{quantity}"
+
+    parts = tuple(
+        replace(
+            part,
+            name=thing_names[part.name],
+            frame=frame_names[part.frame],
+            loft_points=moved(part.loft_points),
+            lattice_corners=None if part.lattice_corners is None else moved(
+                part.lattice_corners),
+            outlines=tuple(moved(outline) for outline in part.outlines),
+            flaps=tuple(
+                replace(flap, signal=signal(flap.signal), hinge_a=moved(flap.hinge_a),
+                        hinge_b=moved(flap.hinge_b), trailing_edge=moved(flap.trailing_edge))
+                for flap in part.flaps),
+        )
+        for part in scene.parts if part.name in thing_names)
+    origin = np.zeros(3)
+    origin.setflags(write=False)
+    root = FrameScene("body", None, None, origin, None, None, None)
+    piece_frames = tuple(
+        replace(frame, name=frame_names[frame.name],
+                parent=None if frame.parent is None else frame_names[frame.parent],
+                pivot=moved(frame.pivot),
+                signal=None if frame.signal is None else signal(frame.signal))
+        for frame in scene.frames if frame.name in frames)
+    return PieceScene(
+        use=use,
+        offset_m=placing.offset_m,
+        frame=placing.frame,
+        parts=parts,
+        frames=(root, *piece_frames),
+        point_masses=tuple(
+            replace(mass, name=thing_names[mass.name], frame=frame_names[mass.frame],
+                    position_m=moved(mass.position_m))
+            for mass in scene.point_masses if mass.name in thing_names),
+        radars=tuple(
+            replace(radar, name=thing_names[radar.name], frame=frame_names[radar.frame],
+                    position_m=moved(radar.position_m))
+            for radar in scene.radars if radar.name in thing_names),
+        propellers=tuple(
+            replace(propeller, name=thing_names[propeller.name],
+                    frame=frame_names[propeller.frame], centre_m=moved(propeller.centre_m),
+                    signal=signal(propeller.signal))
+            for propeller in scene.propellers if propeller.name in thing_names),
+        final=MappingProxyType({
+            **{name: final for final, name in frame_names.items() if final in frames},
+            **{thing_names[final]: final for final, made in things.items()
+               if made.kind == "part"}}),
+    )

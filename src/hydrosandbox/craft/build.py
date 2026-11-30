@@ -166,7 +166,10 @@ class Craft:
       computed stops the load with a placed error.
     - `placements`: where the top file places each piece (`hydrosandbox.craft.place.Placement`:
       the offset, the frame, the mirror and the final names of each thing), by the name of its
-      `use` entry, in the order of `use`. Empty for a craft with no piece. Read-only.
+      `use` entry, in the order of `use`. Empty for a craft with no piece. Read-only. The load
+      computes the `at_m` of each piece, also of a piece with no frame and no part: an `at_m`
+      that cannot be computed stops the load. The side check of a mirrored piece (y > 0) is
+      only for a piece with a frame or a part, as before.
     - `_points`: the named points of the lifting parts that `points` gives, made by the load.
     """
 
@@ -403,11 +406,24 @@ class _Build:
     # The placement
 
     def move(self, copy: Copy) -> Move:
-        """The move of a copy to body axes. The place of a piece (`use.at_m`) is in body axes:
-        it can read values and points of the craft, but not a point of the same piece."""
+        """The move of a copy to body axes (`offset`). A mirrored piece is placed on the
+        starboard side: its offset must have y > 0. The check is here, so a mirrored piece with
+        no point (no frame and no part) can have any offset."""
         use = copy.use
         if use is None:
             return Move()
+        offset = self.offset(use)
+        if copy.side is not None and not offset[1] > 0.0:
+            raise self.side_error(self.top, ("use", use, "at_m"), f"the piece `{use}` is placed "
+                                  f"with `mirror: true` at y = {offset[1]:g} m. A mirrored piece "
+                                  "is placed on the starboard side: give `at_m` a y > 0; the "
+                                  "loader makes the port copy.")
+        return Move(offset, copy.reflected)
+
+    def offset(self, use: str) -> Vec3:
+        """The origin of the piece `use` in body axes (`use.<use>.at_m`), computed one time.
+        The place of a piece is in body axes: it can read values and points of the craft, but
+        not a point of the same piece."""
         if use not in self.offsets:
             if use in self.placing:
                 raise FormulaError(use, f"the piece `{use}` is placed by a point of itself: the "
@@ -416,26 +432,20 @@ class _Build:
             path = ("use", use, "at_m")
             self.placing.append(use)
             try:
-                offset = self.top.position(self.top.data["use"][use]["at_m"], path)
+                self.offsets[use] = self.top.position(self.top.data["use"][use]["at_m"], path)
             finally:
                 self.placing.pop()
-            if copy.side is not None and not offset[1] > 0.0:
-                raise self.side_error(self.top, path, f"the piece `{use}` is placed with "
-                                      f"`mirror: true` at y = {offset[1]:g} m. A mirrored piece "
-                                      "is placed on the starboard side: give `at_m` a y > 0; "
-                                      "the loader makes the port copy.")
-            self.offsets[use] = offset
-        return Move(self.offsets[use], copy.reflected)
+        return self.offsets[use]
 
     def placements(self, craft: PlacedCraft, names: Mapping[str, Made],
                    frame_names: Mapping[str, Made]) -> Mapping[str, Placement]:
-        """The placement of each piece (`Craft.placements`). The offset is the one of `move`;
-        a piece whose things did not ask for it gets it here. `written` comes from `names` and
-        `frame_names` (`made_by`), the frames first, then the servos, the shafts and the parts;
-        each final name is `Copy.name` of a copy."""
+        """The placement of each piece (`Craft.placements`). The offset is the one of `move`
+        (`offset`), with no side check: a piece whose things did not ask for it gets it here.
+        `written` comes from `names` and `frame_names` (`made_by`), the frames first, then the
+        servos, the shafts and the parts; each final name is `Copy.name` of a copy."""
         found: dict[str, Placement] = {}
         for piece in craft.pieces:
-            offset = self.move(piece.copies[0]).offset
+            offset = self.offset(piece.use)
             sides = tuple(copy.side for copy in piece.copies if copy.side is not None)
             written = dict.fromkeys(str(made.key[1]) for made in (*frame_names.values(),
                                                                    *names.values())

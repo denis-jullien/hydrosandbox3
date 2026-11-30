@@ -1,6 +1,6 @@
 """The `scene`, `part` and `reference` messages: the records of the picture and the arrays of
 each part and of each reference, as little-endian float32 and uint32 frames. Each number comes
-from the core (`hs.export.scene`, `hs.export.mass_totals`, `hs.export.piece_scene`,
+from the core (`hs.export.scene`, `hs.export.mass_totals`, `hs.craft.piece_scene`,
 `hs.craft.reference`)."""
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def scene_message(generation: int, scene: hs.export.Scene, hashes: Mapping[str, 
 
 def pieces_of(scene: hs.export.Scene, craft: hs.craft.Craft) -> dict[str, Any]:
     """The pieces of the `scene` message, by the name of the `use` entry, in the order of
-    `use`: the scene of the copy as written of each piece (`hs.export.piece_scene`), in the
+    `use`: the scene of the copy as written of each piece (`hs.craft.piece_scene`), in the
     axes of the piece, with the written names: `offset_m` (the origin of the piece in body
     axes), `frames`, `point_masses`, `radars` and `propellers` (the records of the craft, one
     form for both), and `parts`: for each written name of a part, the final name of the part of
@@ -60,7 +60,7 @@ def pieces_of(scene: hs.export.Scene, craft: hs.craft.Craft) -> dict[str, Any]:
     are in the record of that part, in body axes). `{}` for a craft with no piece."""
     out = {}
     for use in craft.placements:
-        piece = hs.export.piece_scene(scene, craft, use)  # the one call of the server
+        piece = hs.craft.piece_scene(scene, craft, use)  # the one call of the server
         out[use] = {"offset_m": vector(piece.offset_m),
                     "frames": [_frame(f) for f in piece.frames],
                     "point_masses": [_point_mass(m) for m in piece.point_masses],

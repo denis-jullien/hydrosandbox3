@@ -61,7 +61,8 @@ def test_a_piece_on_the_starboard_frame_of_another_mirrored_piece(small):
     assert (fin.offset_m, fin.mirror, fin.copies) == ((-0.45, 0.35, 0.3), True, ("stbd", "port"))
     assert fin.frame == "rake_stbd"                                         # the copy as written
     assert dict(fin.written) == {"tab": ("tab_stbd", "tab_port"), "trim": ("trim_stbd", "trim_port"),
-                                 "fin": ("fin_stbd", "fin_port"), "sensor": ("sensor_stbd", "sensor_port")}
+                                 "drive": ("drive_stbd", "drive_port"), "fin": ("fin_stbd", "fin_port"),
+                                 "sensor": ("sensor_stbd", "sensor_port"), "prop": ("prop_stbd", "prop_port")}
     # The port copy is on the port twin of the frame.
     frames = small.vessel.frames
     assert frames.joint(hs.Frame("tab_stbd")).parent.name == "rake_stbd"
@@ -79,3 +80,13 @@ def test_the_placements_are_read_only(small):
         small.placements["aft"].written["x"] = ("x",)  # type: ignore[index]
     with pytest.raises(dataclasses.FrozenInstanceError):
         small.placements["aft"].frame = "rake_stbd"  # type: ignore[misc]
+
+
+def test_a_mirrored_piece_with_no_frame_and_no_part_at_y_0_loads(small):
+    # The side check (y > 0 with `mirror: true`) is for a piece with a point: a piece with a part
+    # at y = 0 is still refused (tests/craft/test_place.py
+    # test_a_mirrored_piece_must_be_on_the_starboard_side).
+    vals = small.placements["vals"]
+    assert (vals.offset_m, vals.mirror, vals.copies, vals.frame) == (
+        (0.0, 0.0, 0.0), True, ("stbd", "port"), "body")
+    assert dict(vals.written) == {"spare": ("spare_stbd", "spare_port")}

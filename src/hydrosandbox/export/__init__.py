@@ -25,7 +25,6 @@ from hydrosandbox.export.scene import (
     Scene,
     display_plan,
     mass_totals,
-    piece_scene,
     pose,
     scene,
 )
@@ -48,7 +47,6 @@ __all__ = [
     "mass_totals",
     "paraview",
     "pictures",
-    "piece_scene",
     "pose",
     "result",
     "rhino",

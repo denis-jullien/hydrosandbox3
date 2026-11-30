@@ -345,6 +345,7 @@ tests green (`pixi run -e studio test-studio`).
 - `def load(path: str | Path, texts: Mapping[Path, str] | None = None, store: Store | None = None, costly: Literal['compute', 'kept'] = 'compute') -> Craft`
 - `def load_typed(path: str | Path, parts_class: type[P]) -> Vessel[P]`
 - `def measure(craft: Craft, store: Store) -> Craft`
+- `def piece_scene(scene: Scene, craft: Craft, use: str) -> PieceScene`
 - `def piece_values(craft: Craft, use: str) -> tuple[str, ...]`
 - `def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]`
 - `def read(path: str | Path, texts: Mapping[Path, str] | None = None) -> Text`
@@ -371,7 +372,6 @@ tests green (`pixi run -e studio test-studio`).
 - `def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
-- `def piece_scene(scene: Scene, craft: _Craft, use: str) -> PieceScene`
 - `def pose(scene: Scene, angles: Mapping[str, float]) -> Poses`
 - `def result(result: Result, folder: str | Path) -> list[Path]`
 - `rhino`: module, `hydrosandbox.export.rhino`
