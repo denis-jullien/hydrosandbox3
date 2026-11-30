@@ -79,17 +79,47 @@ test("the tools of the ribbon are hits, with the hint `tool`", () => {
     hint: "tool",
     run: "tool",
   });
-  expect(hitsOf(tree, TOOLS, "text").map((h) => h.label)).toEqual([
-    "Show text",
+  // the switch of the text card is a tool that is always there, with its key
+  expect(hitsOf(tree, TOOLS, "text")).toEqual([
+    { id: "text", label: "Text", hint: "tool, F8", run: "tool" },
+    { id: "show_text", label: "Show text", hint: "tool", run: "tool" },
   ]);
 });
 
-test("the empty text gives the tools, then the group rows", () => {
+test("the tools that are always there are hits with no selection: the views, the camera, the layers, F9", () => {
+  expect(hitsOf(tree, [], "fit").map((h) => [h.id, h.label])).toEqual([
+    ["fit_all", "Fit all"],
+  ]);
+  expect(hitsOf(tree, [], "side")).toEqual([
+    { id: "view_side", label: "Side", hint: "tool", run: "tool" },
+  ]);
+  expect(hitsOf(tree, [], "ortho")[0].id).toBe("orthographic");
+  expect(hitsOf(tree, [], "layers")[0].id).toBe("layers");
+  expect(hitsOf(tree, [], "hide")[0]).toEqual({
+    id: "hide_cards",
+    label: "Hide the cards",
+    hint: "tool, F9",
+    run: "tool",
+  });
+});
+
+test("the empty text gives the tools of the ribbon, the tools that are always there, then the group rows", () => {
   const hits = hitsOf(tree, TOOLS, "  ");
   expect(hits.map((h) => h.label)).toEqual([
     "Show text",
     "Isolate",
     "Fit",
+    "Text",
+    "Fit all",
+    "Top",
+    "Side",
+    "Front",
+    "Back",
+    "3/4",
+    "Perspective",
+    "Orthographic",
+    "Layers",
+    "Hide the cards",
     "References",
     "Source files",
     "Values",
@@ -100,7 +130,7 @@ test("the empty text gives the tools, then the group rows", () => {
     "Sensors",
     "Mesh",
   ]);
-  expect(hits[3]).toEqual({
+  expect(hits[14]).toEqual({
     id: "references",
     label: "References",
     hint: "Sources",

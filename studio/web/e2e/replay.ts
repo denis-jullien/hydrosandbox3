@@ -1,6 +1,11 @@
 // The helpers of the end-to-end tests: the hooks of the page, and the replay of the recorded
 // session of the guide catamaran on a routed websocket.
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
+import type {
+  Check,
+  CraftMessage,
+  TreeNode,
+} from "../src/lib/link/protocol.ts";
 import { recorded, type Recorded } from "../src/lib/testing/record.ts";
 
 export const framesOf = (page: Page): Promise<number> =>
@@ -61,9 +66,107 @@ export function withNoReference(): Recorded[] {
     });
 }
 
+/** The mark of each state of a row of `checks`, as the server gives it (`MARK_OF_STATE` of
+ *  craft.py). A copy for the fixtures of the tests: the page has none. */
+const MARK_OF: Record<Check["state"], Check["mark"]> = {
+  error: "fault",
+  waiting: "busy",
+  missing: "unchecked",
+  good: "checked",
+};
+const MARKS: readonly Check["mark"][] = [
+  "fault",
+  "busy",
+  "unchecked",
+  "checked",
+];
+const STATES: readonly Check["state"][] = ["error", "waiting", "missing"];
+
+const worst = (marks: (Check["mark"] | null)[]): Check["mark"] | null =>
+  MARKS.find((mark) => marks.includes(mark)) ?? null;
+
+/**
+ * A copy of `craft` with the rows of `checks` of `changes` (found by name and thing) changed,
+ * each with the mark of its new state, and the marks of its tree made again as the server
+ * makes them (studio/server/hydrosandbox_studio/tree.py, `_mark`): a thing row takes the worst
+ * mark of its rows and, but for a frame, the message of its first failed row as its note; a
+ * piece takes the worst of its rows; a gate row the worst state of its rows, with the note
+ * `<good> of <count> good`; Mesh the worst of its own state, its gates and the rows on no
+ * thing; another group `fault` for the state `error`, else the worst of its rows. A row on no
+ * thing is not made here: the server sends one only for the load job of a craft that waits
+ * for its cut.
+ */
+export function withChecks(
+  craft: CraftMessage,
+  changes: (Partial<Check> & Pick<Check, "name" | "thing">)[],
+): CraftMessage {
+  const checks: Check[] = craft.checks.map((row) => {
+    const change = changes.find(
+      (c) => c.name === row.name && c.thing === row.thing,
+    );
+    if (change === undefined) return row;
+    const state = change.state ?? row.state;
+    return { ...row, ...change, state, mark: MARK_OF[state] };
+  });
+  const on = (thing: string) => checks.filter((row) => row.thing === thing);
+  const mark = (node: TreeNode): [TreeNode, Check["mark"] | null] => {
+    const below = node.children.map(mark);
+    const children = below.map(([child]) => child);
+    const marks = below.map(([, m]) => m);
+    let next: TreeNode = { ...node, children };
+    if (node.icon === "gate") {
+      const rows = checks.filter(
+        (r) => r.name === node.gate && r.thing !== null,
+      );
+      const states = rows.map((r) => r.state);
+      const state = STATES.find((s) => states.includes(s)) ?? "good";
+      const good = states.filter((s) => s === "good").length;
+      next = {
+        ...next,
+        state,
+        mark: MARK_OF[state],
+        note: `${good} of ${rows.length} good`,
+      };
+    } else if (node.icon === "piece") next = { ...next, mark: worst(marks) };
+    else if (
+      node.icon !== "reference" &&
+      !["flap", "value", "source"].includes(node.icon) &&
+      node.thing !== null
+    ) {
+      const rows = on(node.thing);
+      next = { ...next, mark: worst(rows.map((r) => r.mark)) };
+      if (node.icon !== "frame" && node.icon !== "joint")
+        next.note = rows.find((r) => r.state === "error")?.message ?? null;
+    }
+    return [next, worst([next.mark, ...marks])];
+  };
+  const group = (node: TreeNode): TreeNode => {
+    const below = node.children.map(mark);
+    const children = below.map(([child]) => child);
+    const all = worst(below.map(([, m]) => m));
+    if (node.id === "mesh") {
+      const own = node.state === "good" ? null : MARK_OF[node.state];
+      const free = checks.filter((r) => r.thing === null).map((r) => r.mark);
+      return { ...node, children, mark: worst([own, all, ...free]) };
+    }
+    return {
+      ...node,
+      children,
+      mark: node.state === "error" ? "fault" : all,
+    };
+  };
+  const tree = craft.tree.map((section) => ({
+    ...section,
+    children: section.children.map(group),
+  }));
+  return { ...craft, checks, tree };
+}
+
 /** Replay `record` on the websocket of the page, by parts: `send(from, to)` sends the messages
- *  from..to-1 with their binary frames. `reference`: the index of the first reference message
- *  (-1 when there is none). `sent`: each message that the page sent, in its order. */
+ *  from..to-1 with their binary frames. `close()` closes the websocket of the server side
+ *  (the page then tries again: a new socket comes to the same route). `reference`: the index
+ *  of the first reference message (-1 when there is none). `sent`: each message that the
+ *  page sent, in its order. */
 export async function replay(
   page: Page,
   record: Recorded[] = withMovedReference(),
@@ -88,7 +191,8 @@ export async function replay(
       for (const frame of frames) socket!.send(Buffer.from(frame));
     }
   };
-  return { open, send, reference, end: record.length, record, sent };
+  const close = () => socket!.close();
+  return { open, send, close, reference, end: record.length, record, sent };
 }
 
 /** The eight corners of the box of the lofts of all parts of `record`, in body axes. */

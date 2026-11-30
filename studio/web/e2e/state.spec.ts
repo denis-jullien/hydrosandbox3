@@ -2,12 +2,13 @@
 // redesign), and the rule of a fault that opens the text card (design 12): the recorded
 // mistake of the guide (mistake_key.yaml) and the recorded MiniPOC, replayed on a routed
 // websocket. A new set of errors opens the text card at the first error one time; the same
-// errors in the next generation do not open it again after the person closed it.
+// errors in the next generation do not open it again after the person closed it; a craft
+// with no error takes the fault away. While the link is lost the chip does not show.
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, CraftMessage } from "../src/lib/link/protocol.ts";
 import { recordedCraft } from "../src/lib/testing/crafts.ts";
 import type { Recorded } from "../src/lib/testing/record.ts";
-import { replay } from "./replay.ts";
+import { replay, withChecks } from "./replay.ts";
 
 const mistake = recordedCraft("mistake_key");
 const minipoc = recordedCraft("minipoc");
@@ -21,6 +22,9 @@ const text = (page: Page) => page.locator('[data-panel="text"]');
 const errorLine = (page: Page) => text(page).locator(".cm-error-line");
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
+/** The count of the craft messages that the page took: a sign that a message came. */
+const craftsOf = (page: Page) =>
+  page.evaluate(() => (window as any).__studio?.crafts ?? 0);
 
 /** The record of a session and its craft messages, each with the generation `k + 1`. */
 function sessionOf(
@@ -45,23 +49,40 @@ async function opened(page: Page, record: Recorded[], count = record.length) {
   return send;
 }
 
-/** The MiniPOC with the rows of `checks` changed by name and thing. */
+/** The MiniPOC with the rows of `checks` changed by name and thing, and the marks of its tree
+ *  as the server makes them (replay.ts, `withChecks`). */
 function minipocWith(
-  changes: (Partial<Check> & Pick<Check, "name">)[],
+  changes: (Partial<Check> & Pick<Check, "name" | "thing">)[],
 ): CraftMessage {
-  const checks = minipoc.craft.checks.map((row) => {
-    const change = changes.find(
-      (c) => c.name === row.name && c.thing === row.thing,
-    );
-    return change === undefined ? row : { ...row, ...change };
-  });
-  const added = changes.filter(
-    (c) =>
-      !minipoc.craft.checks.some(
-        (row) => row.name === c.name && row.thing === c.thing,
-      ),
-  ) as Check[];
-  return { ...minipoc.craft, checks: [...checks, ...added] };
+  return withChecks(minipoc.craft, changes);
+}
+
+/** The MiniPOC as a craft that waits for the cut of its STEP solids: no vessel, no gate, and
+ *  one row of `checks` on no thing, the load job that waits (craft.py `checks` with `needs`);
+ *  Mesh takes its mark. */
+function minipocThatWaits(): CraftMessage {
+  const load: Check = {
+    name: "NeedsKept",
+    state: "waiting",
+    mark: "busy",
+    value: null,
+    limit: null,
+    thing: null,
+    message:
+      "the parts cut from a STEP solid wait for the job 'build the CAD parts'",
+  };
+  const tree = minipoc.craft.tree.map((section) => ({
+    ...section,
+    children: section.children.map((group) =>
+      group.id === "mesh"
+        ? { ...group, state: "missing" as const, children: [] }
+        : group,
+    ),
+  }));
+  return withChecks(
+    { ...minipoc.craft, vessel: null, tree, checks: [load] },
+    [],
+  );
 }
 
 test("a text error: the card is open at its line with no click; the header has the band line and the chip; a row of the list marks its line", async ({
@@ -117,9 +138,11 @@ test("after the close of the text card, the same errors in the next generation d
   await expect(errorLine(page)).toHaveText(/^\s*symetric: true/);
   await text(page).getByRole("button", { name: "Close Text" }).click();
   await expect(text(page)).toHaveCount(0);
-  // the same errors in generation 2: the card stays closed
+  // the same errors in generation 2: the card stays closed (the page took the message)
+  const before = await craftsOf(page);
   send(2, 3);
-  await page.waitForTimeout(600);
+  await expect.poll(() => craftsOf(page)).toBe(before + 1);
+  await page.waitForTimeout(100); // the effects of the message
   await expect(text(page)).toHaveCount(0);
   // no error in generation 3: the chip is all good, the band line goes
   send(3, 4);
@@ -129,6 +152,52 @@ test("after the close of the text card, the same errors in the next generation d
   // the error again in generation 4: a new fault, the card opens at it
   send(4, 5);
   await expect(errorLine(page)).toHaveText(/^\s*symetric: true/);
+});
+
+test("a craft with no error after an error: the open text card shows no error and no line mark", async ({
+  page,
+}) => {
+  const fixed: CraftMessage = { ...mistake.craft, errors: [] };
+  const send = await opened(
+    page,
+    sessionOf(mistake.session, [mistake.craft, fixed]),
+    2,
+  );
+  await expect(errorLine(page)).toHaveText(/^\s*symetric: true/);
+  await expect(text(page).locator(".text-fault")).toHaveCount(1);
+  send(2, 3);
+  await expect(chip(page)).toHaveText("all good");
+  // the card stays open, with no old fault in it
+  await expect(text(page)).toHaveCount(1);
+  await expect(text(page).locator(".text-fault")).toHaveCount(0);
+  await expect(errorLine(page)).toHaveCount(0);
+});
+
+test("while the link is lost the chip does not show; it comes back with the craft of the next link", async ({
+  page,
+}) => {
+  const { open, send, close } = await replay(
+    page,
+    sessionOf(minipoc.session, [minipoc.craft]),
+  );
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, 2);
+  await expect(chip(page)).toHaveText("all good");
+  const lines = header(page).locator('[role="status"]');
+  close();
+  // the line of the header says the state; an old "all good" is not beside it
+  await expect(lines.first()).toContainText(/no link|waiting for the session/);
+  await expect(chip(page)).toHaveCount(0);
+  // the next link: its session, then its craft
+  await expect(lines.first()).toContainText(
+    "link open, waiting for the session",
+  );
+  send(0, 1);
+  await expect(lines.first()).toContainText("waiting for the craft");
+  await expect(chip(page)).toHaveCount(0);
+  send(1, 2);
+  await expect(chip(page)).toHaveText("all good");
 });
 
 test("with the MiniPOC record the chip says all good and opens no list", async ({
@@ -149,7 +218,6 @@ test("a failed gate on rudder_port: the chip says 1 not good, and a click on its
       name: "normals",
       thing: "rudder_port",
       state: "error",
-      mark: "fault",
       message: "3 normals point in",
     },
   ]);
@@ -176,7 +244,7 @@ test("a failed gate on rudder_port: the chip says 1 not good, and a click on its
   await expect(text(page)).toHaveCount(0);
 });
 
-test("the rows of the checks: a check that waits has the sign busy; a check of no thing and no gate is words; a gate with no thing selects the gate", async ({
+test("the rows of the checks: a failed check comes before a check that waits; the one that waits has the sign busy and the tree the marks of the server", async ({
   page,
 }) => {
   const craft = minipocWith([
@@ -184,56 +252,54 @@ test("the rows of the checks: a check that waits has the sign busy; a check of n
       name: "source_position",
       thing: "rudder_stbd",
       state: "waiting",
-      mark: "busy",
       value: null,
       message: "waits for the CAD parts",
     },
     {
-      name: "loose",
-      thing: null,
+      name: "ring_aspect",
+      thing: "front_foil",
       state: "error",
-      mark: "fault",
-      value: 0.25,
-      limit: "< 0.1",
-      message: "too loose",
-    },
-    {
-      name: "step_ratio",
-      thing: null,
-      state: "error",
-      mark: "fault",
-      value: 3,
-      limit: "<= 2",
-      message: "the step ratio is too large",
+      message: "a ring is too long",
     },
   ]);
   await opened(page, sessionOf(minipoc.session, [craft]));
-  await expect(chipButton(page)).toHaveText("3 not good");
+  await expect(chipButton(page)).toHaveText("2 not good");
+  // the sign of the chip is the mark of its first row: a fault
+  await expect(chipButton(page).locator('[data-mark="fault"]')).toHaveCount(1);
   await chipButton(page).click();
-  await expect(rows(page)).toHaveCount(3);
-  // failed first, then waiting; each row has the mark that the server gives it
-  await expect(rows(page).nth(0)).toContainText("loose");
-  await expect(rows(page).nth(0)).toContainText("value 0.25, limit < 0.1");
-  await expect(rows(page).nth(1)).toContainText("step_ratio");
-  await expect(rows(page).nth(2)).toContainText(
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).nth(0)).toContainText("ring_aspect on front_foil");
+  await expect(rows(page).nth(1)).toContainText(
     "source_position on rudder_stbd",
   );
-  await expect(rows(page).nth(2).locator('[data-mark="busy"]')).toHaveCount(1);
-  // a row with no thing and no gate is words, not a button
-  await expect(rows(page).nth(0).getByRole("button")).toHaveCount(0);
-  expect(
-    await rows(page)
-      .nth(0)
-      .evaluate((e) => e.tagName),
-  ).not.toBe("BUTTON");
-  // a gate with no thing: its gate row is selected
+  await expect(rows(page).nth(1).locator('[data-mark="busy"]')).toHaveCount(1);
+  // a click on the row that waits selects its part
   await rows(page).nth(1).click();
   await expect
     .poll(() => selectionOf(page))
-    .toEqual({ things: [], from: "tree" });
-  await expect(
-    page.locator('[data-panel="selection"] [data-card-title]'),
-  ).toHaveText("step_ratio");
+    .toEqual({ things: ["rudder_stbd"], from: "tree" });
+});
+
+test("a check of no thing (the load job of a craft that waits for its cut) is words in the list, with the sign busy", async ({
+  page,
+}) => {
+  await opened(page, sessionOf(minipoc.session, [minipocThatWaits()]));
+  await expect(header(page)).toContainText(
+    "the craft waits for the job 'build the CAD parts'",
+  );
+  await expect(chipButton(page)).toHaveText("1 not good");
+  await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
+  await chipButton(page).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("NeedsKept");
+  await expect(rows(page).first().locator('[data-mark="busy"]')).toHaveCount(1);
+  // no thing and no gate: words, not a button
+  await expect(rows(page).first().getByRole("button")).toHaveCount(0);
+  expect(
+    await rows(page)
+      .first()
+      .evaluate((e) => e.tagName),
+  ).not.toBe("BUTTON");
 });
 
 test("keys only: Enter on the chip opens the list, Tab and the arrow keys reach each row, Enter runs it, Escape gives the focus back to the chip", async ({
@@ -244,14 +310,12 @@ test("keys only: Enter on the chip opens the list, Tab and the arrow keys reach 
       name: "normals",
       thing: "rudder_port",
       state: "error",
-      mark: "fault",
       message: "3 normals point in",
     },
     {
       name: "normals",
       thing: "elevator_port",
       state: "error",
-      mark: "fault",
       message: "2 normals point in",
     },
   ]);
@@ -288,7 +352,9 @@ test("F9 closes an open list; the header and the chip stay", async ({
   await expect(errorLine(page)).toBeVisible();
   await chipButton(page).click();
   await expect(rows(page)).toHaveCount(1);
-  await page.locator("body").focus();
+  // the focus is in the open list: F9 still acts
+  await rows(page).first().focus();
+  await expect(rows(page).first()).toBeFocused();
   await page.keyboard.press("F9");
   await expect(list(page)).toHaveCount(0);
   await expect(chipButton(page)).toBeVisible();

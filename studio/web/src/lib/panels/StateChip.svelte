@@ -23,9 +23,10 @@
   };
   let { rows, onrow, open = $bindable(false) }: Props = $props();
 
-  /** The sign of the chip: the mark of the first row. The list puts the errors and the
-   *  failed checks first, so it is the worst sign of the list. */
-  const sign = $derived(rows[0]?.mark ?? "fault");
+  /** The sign of the chip: the mark of the first row (the server gives a mark to each row of
+   *  `checks`). The list puts the errors and the failed checks first, so it is the worst sign
+   *  of the list. No row: no sign (the chip says `all good`). */
+  const sign = $derived(rows.length > 0 ? rows[0].mark : null);
   const count = $derived(`${rows.length} not good`);
 
   /** True when a click on the row does something. */

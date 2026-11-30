@@ -3,7 +3,7 @@
   // groups as the server gives them, each row with its icon, its label and its mark; a filter
   // box at the top. A click on a row gives its id to the page: the page selects what the row
   // holds (a thing, a group, a gate), and shows the fault of a group in error. (The block Tree
-  // opens and closes a row with rows below it at a click.)
+  // opens a closed row with rows below it at a click; its chevron opens and closes it.)
   import Card from "#lib/blocks/Card.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
   import TextInput from "#lib/blocks/TextInput.svelte";
@@ -20,9 +20,6 @@
     selected: string | null;
     /** The ids of the open nodes. */
     open: ReadonlySet<string>;
-    /** The ids of the nodes that a click on their row does not close (the groups in error:
-     *  the click shows the fault). */
-    keepOpen?: ReadonlySet<string>;
     ontoggle: (id: string, open: boolean) => void;
     /** A click on the row `id`, or Enter on it. */
     onrow: (id: string) => void;
@@ -34,7 +31,6 @@
     tree,
     selected,
     open,
-    keepOpen = new Set(),
     ontoggle,
     onrow,
     small = $bindable(false),
@@ -79,7 +75,6 @@
           {selected}
           open={openNow}
           label={`The tree of ${craft}`}
-          {keepOpen}
           onselect={onrow}
           ontoggle={toggle}
         />

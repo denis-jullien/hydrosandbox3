@@ -2,7 +2,8 @@
 // the tree, the panel card of the selected thing, the filter, the key F9 and the layers.
 // (The shell around them is shell.spec.ts.)
 import { expect, test, type Page } from "@playwright/test";
-import { framesOf, replay, settles } from "./replay.ts";
+import type { CraftMessage } from "../src/lib/link/protocol.ts";
+import { framesOf, replay, settles, withMovedReference } from "./replay.ts";
 
 /** Open the page and replay the whole record; wait for the tree and the parts. */
 async function opened(page: Page) {
@@ -96,7 +97,7 @@ test("a click on a part node selects it; the panel card shows its name, its kind
   await expect(ribbon.getByRole("button", { name: "Lattice" })).toBeVisible();
 });
 
-test("Enter on an open group row of the tree leaves it open; a click on it closes it", async ({
+test("Enter on an open group row of the tree leaves it open; a click opens a closed row and never closes it", async ({
   page,
 }) => {
   const tree = await opened(page);
@@ -109,8 +110,54 @@ test("Enter on an open group row of the tree leaves it open; a click on it close
   await expect(parts).toHaveAttribute("aria-expanded", "false");
   await parts.click();
   await expect(parts).toHaveAttribute("aria-expanded", "true");
-  await parts.click();
+  await parts.click(); // selected and open: a click does not close it (ruling L7)
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await expect(parts).toHaveAttribute("aria-selected", "true");
+  await parts.locator(".twisty").click(); // the chevron closes it
   await expect(parts).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a row that the person closed stays closed when a new craft message comes; the rows above a new selection from the view open", async ({
+  page,
+}) => {
+  const record = withMovedReference();
+  const last = record.filter((r) => r.message.type === "craft").at(-1)!;
+  // the server sends the craft again (the same generation) when a check ends
+  record.push({ message: { ...(last.message as CraftMessage) }, frames: [] });
+  const { open, send, end } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end - 1);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForTimeout(300);
+  const tree = page.locator('[data-panel="tree"]');
+  const parts = tree.getByRole("treeitem", { name: "Parts", exact: true });
+  // a click on the front foil in the view selects it: its rows are open
+  const foil = await page.evaluate(() =>
+    (window as any).__studio.project("front_foil"),
+  );
+  await page.mouse.click(foil.x, foil.y);
+  await expect(
+    tree.getByRole("treeitem", { name: "front_foil", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  // the person closes Parts; the new craft does not open it again
+  await parts.locator(".twisty").click();
+  await expect(parts).toHaveAttribute("aria-expanded", "false");
+  const crafts = () =>
+    page.evaluate(() => (window as any).__studio.crafts as number);
+  const before = await crafts();
+  send(end - 1, end);
+  await expect.poll(crafts).toBe(before + 1);
+  await page.waitForTimeout(100);
+  await expect(parts).toHaveAttribute("aria-expanded", "false");
+  // a new selection from the view opens the rows above it again
+  const onCanvas = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS",
+    foil,
+  );
+  expect(onCanvas, "no card covers the foil").toBe(true);
+  await page.mouse.click(foil.x, foil.y);
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
 });
 
 test("the filter keeps only the nodes that match and the nodes above them", async ({

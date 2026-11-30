@@ -2,8 +2,10 @@
   // The panel card, beside the tree (design 8 of the page redesign). It is in the page only
   // when the selection is not empty; its close button clears the selection. Its title is the
   // name of what is selected and its kind word the kind of the row. Its content:
-  // - a thing: PanelThing.svelte (its keys in groups, its facts, its checks), and at the foot
-  //   the jobs of the thing with their state;
+  // - a thing: PanelThing.svelte (its keys in groups, what a servo drives, its facts, its
+  //   checks), and at the foot the jobs of the thing with their state. A place inside a thing
+  //   (a flap) has the title of its row and a first line `flap of <foil>` with the foil as a
+  //   link;
   // - a group: PanelTable.svelte (the table of the group);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
   // The card is read-only. The actions of a thing (Show text, Isolate, Fit) are in the ribbon.
@@ -22,7 +24,7 @@
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
   import { kindOf } from "./shell.ts";
-  import { displayName, rowsOfGate } from "./thing.ts";
+  import { displayName, drivesOf, ownerOf, rowsOfGate } from "./thing.ts";
   import { firstNode } from "./tree.ts";
 
   type Props = {
@@ -82,6 +84,10 @@
   const ownKind = $derived(
     name === null ? "" : kindOf(tree, craft, name, null),
   );
+  /** The thing of a place inside it (a flap of its foil), as a link, or null. */
+  const owner = $derived(name === null ? null : ownerOf(tree, name, inside));
+  /** What a servo drives, as links (empty for another thing). */
+  const drives = $derived(name === null ? [] : drivesOf(tree, scene, name));
   const thingJobs = $derived(
     name === null ? [] : jobs.filter((job) => job.things.includes(name)),
   );
@@ -122,6 +128,19 @@
     maxWidth={600}
   >
     {#if name !== null && thing !== null}
+      {#if owner !== null}
+        <p class="owner-line">
+          {owner.kind} of
+          <button
+            type="button"
+            class="owner-link"
+            title={`Select ${owner.name}`}
+            onclick={() => onrow(owner.id)}
+          >
+            {owner.name}
+          </button>
+        </p>
+      {/if}
       <PanelThing
         {name}
         {thing}
@@ -133,6 +152,8 @@
         {references}
         {layers}
         {groupState}
+        {drives}
+        {onrow}
         {ontext}
       />
     {:else if gate !== null}
@@ -155,6 +176,22 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  .owner-line {
+    margin: 0 0 6px;
+    color: var(--panel-muted);
+  }
+  .owner-link {
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .owner-link:hover {
+    text-decoration: underline;
+  }
+  .owner-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 2px;
   }
   .panel-jobs {
     margin: 0;

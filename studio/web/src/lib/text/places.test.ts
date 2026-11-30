@@ -2,7 +2,14 @@ import { expect, test } from "vitest";
 import type { CraftMessage } from "#lib/link/protocol.ts";
 import { recordedCraft, textOf } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
-import { blockEnd, keyRange, offsetOf, placeOf, thingsAt } from "./places.ts";
+import {
+  blockEnd,
+  keyRange,
+  offsetOf,
+  placeOf,
+  targetAt,
+  thingsAt,
+} from "./places.ts";
 
 const minipoc = recordedCraft("minipoc");
 const { things, places } = minipoc.craft;
@@ -130,6 +137,41 @@ test("the cursor in a comment or in a file that makes nothing gives no thing", (
 
 test("the cursor in the values gives the thing `values`", () => {
   expect(at("minipoc.yaml", 9, 2)).toEqual(["values"]); // `values:`
+});
+
+test("the cursor in a value selects the group of the value rows of the tree with that value inside; on `values:` the group alone", () => {
+  const { tree } = minipoc.craft;
+  const target = (file: string, line: number, column: number) => {
+    const text = textOf(minipoc, file);
+    const offset = offsetOf(text, line, column);
+    return targetAt(file, offset, text, minipoc.craft, tree);
+  };
+  // line 32: `flap_eta: 0.5 + ...`
+  expect(target("minipoc.yaml", 32, 5)).toEqual({
+    group: "values",
+    inside: "flap_eta",
+  });
+  expect(target("minipoc.yaml", 9, 2)).toEqual({
+    group: "values",
+    inside: null,
+  });
+  // a comment inside the block of the values gives nothing
+  expect(target("minipoc.yaml", 10, 5)).toEqual({ things: [], inside: null });
+  // the key of a part: the things, as thingsAt gives them
+  expect(target("aft.yaml", 31, 3)).toEqual({
+    things: at("aft.yaml", 31, 3),
+    inside: null,
+  });
+  // with no value row in the tree, the thing `values` stays a thing
+  expect(
+    targetAt(
+      "minipoc.yaml",
+      offsetOf(textOf(minipoc, "minipoc.yaml"), 32, 5),
+      textOf(minipoc, "minipoc.yaml"),
+      minipoc.craft,
+      [],
+    ),
+  ).toEqual({ things: ["values"], inside: null });
 });
 
 test("the place of a thing of the catamaran: the place of its key in the file of its piece", () => {

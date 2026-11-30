@@ -5,7 +5,8 @@
 // page has no copy of these tables. The functions are pure; Workbench.svelte and TreeCard.svelte
 // show their result.
 import type { Row } from "#lib/blocks/tree_keys.ts";
-import type { Mark, State, TreeNode } from "#lib/link/protocol.ts";
+import { markWord } from "#lib/blocks/marks.ts";
+import { GROUP, type Mark, type TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 import type { Selection } from "#lib/state/selection.svelte.ts";
 
@@ -26,14 +27,6 @@ export type Place = {
   inside: string;
 };
 
-/** The word of each mark in the hover text of a row (design 7.2). */
-const MARK_WORD: Record<Mark, string> = {
-  checked: "checked",
-  fault: "fault",
-  busy: "waits",
-  unchecked: "not checked",
-};
-
 /**
  * The nodes whose label, or the label of a node under them, holds `text` (case ignored). A
  * node whose own label holds the text keeps all of its children. An empty text gives `nodes`.
@@ -48,16 +41,6 @@ export function filterTree(nodes: TreeNode[], text: string): TreeNode[] {
       return children.length > 0 ? [{ ...node, children }] : [];
     });
   return keep(nodes);
-}
-
-/** The state of a group from the states of its children: `error` when one has an error, else
- *  `waiting`, else `missing`, else `good` (the rule of the server for References). */
-function stateOfChildren(children: readonly TreeNode[]): State {
-  const states = new Set(children.map((child) => child.state));
-  return (
-    (["error", "waiting", "missing"] as const).find((s) => states.has(s)) ??
-    "good"
-  );
 }
 
 /** A copy of `nodes` in which the node `id` (at any depth) is `change(node)`; the other nodes
@@ -76,20 +59,20 @@ function changed(
 
 /**
  * A copy of `tree` in which each file of the group References has a row for each group of its
- * `reference` message (the count is the number of its triangles). A reference whose message
- * came in this session (`current`) has the state of that message: `good` when it was read,
- * `error` with the message of the error as its note, `missing` when it was stopped; the group
- * then takes the state of its children (an `error` or `missing` group stays). The rows and the
- * group take the `marks` that the server gives in each message of this session, in the order
- * of the messages (the group ends with the mark of the last). A reference of an earlier
- * session keeps the state and the mark of the craft message. The tree of the message is not
- * changed.
+ * `reference` message (the count is the number of its triangles). The page makes these rows
+ * itself from the reference message, so it makes their ids (`<file row>/<group>`); the server
+ * gives the other rows. A reference whose message came in this session (`current`) and that
+ * failed has the message of its error as its note. The rows and the group take the `marks`
+ * that the server gives in each message of this session, in the order of the messages (the
+ * group ends with the mark of the last). A reference of an earlier session keeps the mark of
+ * the craft message. The page reads the marks, not the states: the state of each row stays
+ * that of the craft message. The tree of the message is not changed.
  */
 export function withReferenceGroups(
   tree: TreeNode[],
   references: ReadonlyMap<string, ReferenceData>,
 ): TreeNode[] {
-  return changed(tree, "references", (group) => {
+  return changed(tree, GROUP.references, (group) => {
     const children = group.children.map((file) => {
       const data = references.get(file.label);
       if (data === undefined) return file;
@@ -97,16 +80,7 @@ export function withReferenceGroups(
       const { message } = data;
       if ("error" in message) {
         if (!data.current) return { ...file, thing, children: [] };
-        return {
-          ...file,
-          thing,
-          state:
-            message.error.kind === "Stopped"
-              ? ("missing" as const)
-              : ("error" as const),
-          note: message.error.message,
-          children: [],
-        };
+        return { ...file, thing, note: message.error.message, children: [] };
       }
       const groups = message.groups.map((cad): TreeNode => ({
         id: `${file.id}/${cad.name}`,
@@ -122,19 +96,8 @@ export function withReferenceGroups(
         gate: null,
         children: [],
       }));
-      return {
-        ...file,
-        thing,
-        state: data.current ? ("good" as const) : file.state,
-        children: groups,
-      };
+      return { ...file, thing, children: groups };
     });
-    const state =
-      group.state === "error" ||
-      group.state === "missing" ||
-      children.length === 0
-        ? group.state
-        : stateOfChildren(children);
     const marks = new Map<string, Mark | null>();
     for (const data of references.values())
       if (data.current)
@@ -142,7 +105,7 @@ export function withReferenceGroups(
           marks.set(id, mark);
     const marked = (node: TreeNode): TreeNode =>
       marks.has(node.id) ? { ...node, mark: marks.get(node.id) ?? null } : node;
-    return marked({ ...group, state, children: children.map(marked) });
+    return marked({ ...group, children: children.map(marked) });
   });
 }
 
@@ -182,18 +145,9 @@ export function openNodes(
     open.add(id);
     for (const above of ancestorsOf(tree, id)) open.add(above);
   }
-  if (builds && !builtBefore && findNode(tree, "parts") !== null)
-    open.add("parts");
+  if (builds && !builtBefore && findNode(tree, GROUP.parts) !== null)
+    open.add(GROUP.parts);
   return open;
-}
-
-/** The ids of the groups (at any depth) whose state is `error`: an error of the craft has the
- *  group, or a reference of References failed. A click on such a group shows its fault. */
-export function groupsInError(nodes: readonly TreeNode[]): string[] {
-  return nodes.flatMap((node) => [
-    ...(node.icon === "group" && node.state === "error" ? [node.id] : []),
-    ...groupsInError(node.children),
-  ]);
 }
 
 /** The words of a row: its label alone (the mark, the note and the count are in its hover
@@ -205,7 +159,7 @@ export function labelOf(node: TreeNode): string {
 /** The hover text of a row: the word of its mark, its note and its count, as
  *  `checked · piece aft.yaml (4)`; null when the row has none of them. */
 export function hoverOf(node: TreeNode): string | null {
-  const words = [node.mark === null ? null : MARK_WORD[node.mark], node.note]
+  const words = [node.mark === null ? null : markWord(node.mark), node.note]
     .filter((word): word is string => word !== null && word !== "")
     .join(" · ");
   const count = node.count === null ? "" : `(${node.count})`;
@@ -349,10 +303,25 @@ export function crumbOf(
   ];
 }
 
+/** The crumb of the row `id` (`crumbOf`) as the header shows it: a step whose row selects
+ *  something (`targetOf`) keeps its id and is a link; a step that selects nothing (the
+ *  section, a piece, a frame with no joint) has the id "" and is words. */
+export function crumbLinks(
+  tree: TreeNode[],
+  id: string,
+): { id: string; label: string }[] {
+  return crumbOf(tree, id).map((step) => {
+    const node = step.id === "" ? null : findNode(tree, step.id);
+    return node !== null && targetOf(node) !== null
+      ? step
+      : { ...step, id: "" };
+  });
+}
+
 /** The keys that the rows of `tree` give, depth first: each group and each gate one time, and
  *  the place of each row with a place inside (its thing or its group, and the place). A
  *  selection keeps what is in them (Selection.keep). */
-export function keysOfTree(tree: TreeNode[]): {
+export function keysOfTree(tree: readonly TreeNode[]): {
   groups: string[];
   gates: string[];
   places: Place[];
@@ -378,11 +347,8 @@ export function keysOfTree(tree: TreeNode[]): {
 }
 
 /** True when the selection shows the lattice of each part (design 8): a gate, or the group
- *  whose rows are gates (Mesh). The page reads this from the tree; it has no key of Mesh. */
-export function meshShown(tree: TreeNode[], selection: Selected): boolean {
+ *  Mesh (its id is a part of the protocol, `GROUP`). */
+export function meshShown(selection: Selected): boolean {
   if (selection.gate !== null) return true;
-  const { group } = selection;
-  if (group === null || selection.inside !== null) return false;
-  const row = firstNode(tree, (n) => n.group === group && n.inside === null);
-  return row?.children.some((child) => child.gate !== null) ?? false;
+  return selection.group === GROUP.mesh && selection.inside === null;
 }

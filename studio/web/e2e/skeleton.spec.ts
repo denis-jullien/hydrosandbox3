@@ -212,10 +212,14 @@ test("the server stops: the header says no link; it starts again: the picture is
     const band = linesOf(page);
     await expect(band).toHaveCount(0);
 
+    const chip = page.locator('[data-area="header"] [data-state-chip]');
+    await expect(chip).toBeVisible();
     await stopServer(children[0]);
     await expect(band).toContainText("no link to the server (trying again)", {
       timeout: 10_000,
     });
+    // no old "all good" beside the line of the lost link
+    await expect(chip).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).__studio.drawnParts)).toBe(
       PARTS,
     ); // the last picture stays
@@ -242,6 +246,8 @@ test("the server stops: the header says no link; it starts again: the picture is
       treeOf(page).getByRole("treeitem", { name: "Parts", exact: true }),
     ).toBeVisible();
     await referenceRead(page, 30_000);
+    // the chip of the craft of the new server is back
+    await expect(chip).toBeVisible();
   } finally {
     for (const child of children) await stopServer(child);
   }

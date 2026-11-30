@@ -17,9 +17,10 @@
   // keys move the focus (tree_keys.ts). A row and the group of its children are siblings (the
   // text of a row is its own name only); `aria-owns` puts the group below its row.
   //
-  // A click on a row selects it, and opens or closes it when it has rows below it (a row of
-  // `keepOpen` only opens). A click on a header, or on the chevron of a row, only opens or
-  // closes it. Enter and the space key select a row and do not open or close it; the arrow
+  // A click on a row selects it, and opens it when it is closed and has rows below it; it
+  // never closes it (a click to select an open group does not hide its rows). The chevron of
+  // a row opens and closes it. A click on a header opens or closes it (a header is not
+  // selected). Enter and the space key select a row and do not open or close it; the arrow
   // keys do that. The page owns the open rows and the selection.
   //
   // The selected row scrolls into view one time when the selection changes or comes to show.
@@ -39,21 +40,10 @@
     selected: string | null;
     /** The name of the tree for a screen reader. */
     label: string;
-    /** The ids of the rows that a click on the row does not close (a group in error: the
-     *  click shows its fault). Its chevron and the arrow keys still close it. */
-    keepOpen?: ReadonlySet<string>;
     ontoggle: (id: string, open: boolean) => void;
     onselect: (id: string) => void;
   };
-  let {
-    rows,
-    open,
-    selected,
-    label,
-    keepOpen = new Set(),
-    ontoggle,
-    onselect,
-  }: Props = $props();
+  let { rows, open, selected, label, ontoggle, onselect }: Props = $props();
   const uid = $props.id();
 
   let host: HTMLDivElement;
@@ -148,8 +138,7 @@
   function click(row: Row) {
     focus = row.id;
     if (row.header) return toggle(row);
-    // as a click on its chevron, but a row of `keepOpen` stays open
-    if (!(open.has(row.id) && keepOpen.has(row.id))) toggle(row);
+    if (row.children.length > 0 && !open.has(row.id)) ontoggle(row.id, true);
     onselect(row.id);
   }
 
@@ -220,7 +209,7 @@
     </div>
     {#if isOpen}
       <div
-        class="group"
+        class="child-rows"
         class:guide={level >= 2}
         role="group"
         id={group}
@@ -327,17 +316,17 @@
   .tree > .row.header:first-child {
     margin-top: 0;
   }
-  .group + .row.header,
+  .child-rows + .row.header,
   .row.header + .row.header {
     border-top: 1px solid var(--panel-border);
     height: calc(var(--row-height) + 5px);
     padding-top: 4px;
   }
-  /* the line of a group: below the chevron of its row */
-  .group {
+  /* the line of the rows below a row: below the chevron of that row */
+  .child-rows {
     position: relative;
   }
-  .group.guide::before {
+  .child-rows.guide::before {
     content: "";
     position: absolute;
     top: 0;

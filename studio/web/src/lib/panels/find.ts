@@ -1,13 +1,15 @@
-// The search of Quick find (design 9 of the page redesign) as data: the rows of the tree and
-// the tools of the ribbon whose label holds the typed words. The function is pure;
-// QuickFind.svelte shows its result in the block Command and runs the chosen hit.
+// The search of Quick find (design 9 of the page redesign: it lists each row of the tree and
+// each tool by name) as data: the rows of the tree, the tools of the ribbon of now and the
+// tools that are always there (page_tools.ts) whose label holds the typed words. The function
+// is pure; QuickFind.svelte shows its result in the block Command and runs the chosen hit.
 import type { TreeNode } from "#lib/link/protocol.ts";
+import { PAGE_TOOLS } from "./page_tools.ts";
 import type { ToolSpec } from "./ribbon.ts";
 import { crumbOf, targetOf } from "./tree.ts";
 
 /** A hit of Quick find. `id`: the id of the row, or the id of the tool. `hint`: the crumb of a
- *  row as text (`Craft › Parts › aft`), `tool` for a tool. `run`: what Enter does: select the
- *  row, or run the tool. */
+ *  row as text (`Craft › Parts › aft`), `tool` for a tool (`tool, F8` for a tool with a key).
+ *  `run`: what Enter does: select the row, or run the tool. */
 export type Hit = {
   id: string;
   label: string;
@@ -46,9 +48,10 @@ function rowHits(tree: TreeNode[]): { hit: Hit; group: boolean }[] {
 
 /**
  * The hits of Quick find for the text `query`: each tool of the ribbon of now (`tools`), then
- * each row of `tree` that selects something, whose label holds each word of the text (case
- * ignored). The hits whose label starts with the whole text come first; else the order stays.
- * An empty text gives the tools, then the group rows. At most 50 hits.
+ * each tool that is always there (`PAGE_TOOLS`), then each row of `tree` that selects
+ * something, whose label holds each word of the text (case ignored). The hits whose label
+ * starts with the whole text come first; else the order stays. An empty text gives the tools,
+ * then the group rows. At most 50 hits.
  */
 export function hitsOf(
   tree: TreeNode[],
@@ -56,10 +59,13 @@ export function hitsOf(
   query: string,
 ): Hit[] {
   const text = query.trim().toLowerCase();
-  const toolHits = tools.map((tool): Hit => ({
+  const toolHits = [
+    ...tools.map((tool) => ({ id: tool.id, label: tool.label, key: null })),
+    ...PAGE_TOOLS,
+  ].map((tool): Hit => ({
     id: tool.id,
     label: tool.label,
-    hint: "tool",
+    hint: tool.key === null ? "tool" : `tool, ${tool.key}`,
     run: "tool",
   }));
   const rows = rowHits(tree);

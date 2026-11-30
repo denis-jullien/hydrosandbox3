@@ -1,7 +1,8 @@
 // The words of the shell (design 6 of the page redesign) as data: what is selected (for the
-// panel card, the ribbon and the foot line), its place in the text, the lines of the header
-// and the words of the link. The functions are pure; Workbench.svelte gives their result to
-// the areas.
+// panel card, the ribbon and the foot line), its place in the text, the lines of the header,
+// when the state chip shows, and the words of the link. The functions are pure;
+// Workbench.svelte gives their result to the areas. Also the gap between the cards and the
+// least width of view beside them, which the shell and the text card use.
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
 import {
   bandOf,
@@ -11,6 +12,12 @@ import {
 import { placeOf } from "#lib/text/places.ts";
 import { displayName } from "./thing.ts";
 import { firstNode, type Selected } from "./tree.ts";
+
+/** The gap between the cards and around them, CSS pixels. */
+export const GAP = 8;
+/** The least width of view between the cards at the left and the cards at the right, CSS
+ *  pixels. */
+export const VIEW_LEAST = 160;
 
 /** What is selected, in words. `thing`: the key of the selected thing in `craft.things`, or
  *  null for a group or a gate. `inside`: the place inside the subject (the path of a flap,
@@ -50,11 +57,15 @@ export function kindOf(
 }
 
 /**
- * The subject of the selection: the first selected thing that the craft has (its name on the
- * screen and the kind of its row, `kindOf`; a flap gives `flap`), else the row of the group or
- * of the gate (its label and the kind of the row; with no row, the key and no kind). A flap
- * gives its foil as the thing and the title. Null when nothing is selected or there is no
- * craft.
+ * The subject of the selection: one source for the panel card, the ribbon, the crumb and the
+ * foot line. `row` is the row of the selection (tree.ts `nodeOfSelection`): when it has a
+ * thing that is selected, that thing (a click on `rudder_port`, then on its key in the text,
+ * selects both copies and keeps the row of `rudder_port`); else the first selected thing that
+ * the craft has. A thing gives its name on the screen and the kind of its row (`kindOf`). A
+ * place inside it that has a row (a flap) gives the label and the kind of that row (`flap`);
+ * the thing stays the foil. With no thing: the row of the group or of the gate (its label and
+ * the kind of the row; with no row, the key and no kind). Null when nothing is selected or
+ * there is no craft.
  */
 export function subjectOf(
   craft: CraftMessage | null,
@@ -62,13 +73,26 @@ export function subjectOf(
   row: TreeNode | null,
 ): Subject | null {
   if (craft === null) return null;
-  const thing = firstThing(craft, selection.things);
+  const own = row?.thing ?? null;
+  const thing =
+    own !== null &&
+    selection.things.includes(own) &&
+    craft.things[own] !== undefined
+      ? own
+      : firstThing(craft, selection.things);
   if (thing !== null) {
     // the place inside is of the first selected thing only
     const inside = thing === selection.things[0] ? selection.inside : null;
+    const place =
+      inside === null
+        ? null
+        : firstNode(
+            craft.tree,
+            (n) => n.thing === thing && n.inside === inside,
+          );
     return {
       thing,
-      title: displayName(thing),
+      title: place?.label ?? displayName(thing),
       kind: kindOf(craft.tree, craft, thing, inside),
       inside,
     };
@@ -83,13 +107,12 @@ export function subjectOf(
   };
 }
 
-/** The place in the text of the first of `things` that the craft has, as `aft.yaml:31`; null
- *  when no thing is selected or the text has no place for it. */
+/** The place in the text of the thing `thing` (the thing of the subject), as `aft.yaml:31`;
+ *  null with no thing or when the text has no place for it. */
 export function placeWords(
   craft: CraftMessage | null,
-  things: readonly string[],
+  thing: string | null,
 ): string | null {
-  const thing = firstThing(craft, things);
   if (craft === null || thing === null) return null;
   const at = placeOf(thing, craft.things, craft.places);
   return at === null ? null : `${at.file}:${at.line}`;
@@ -103,6 +126,15 @@ export function headerLines(session: Session): BandLine[] {
     ...bandOf(session),
     ...(failed ? [{ sign: "✗", text: session.backend }] : []),
   ];
+}
+
+/** True when the state chip shows: a craft came, and it is the craft of the link now. While the
+ *  link is lost, or a new link waits for its craft (the lines of `bandOf` say it), the chip
+ *  does not show: an old `all good` must not stand beside `no link`. */
+export function chipShown(
+  session: Pick<Session, "craft" | "lost" | "awaitingCraft">,
+): boolean {
+  return session.craft !== null && !session.lost && !session.awaitingCraft;
 }
 
 /** The words of the state of the link for the foot line. A lost link stays lost until the

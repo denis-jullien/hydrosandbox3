@@ -2,17 +2,18 @@
 import { SvelteMap } from "svelte/reactivity";
 import { findNode } from "#lib/panels/tree.ts";
 import type { Link, LinkState } from "./client.ts";
-import type {
-  Arrays,
-  CraftError,
-  CraftMessage,
-  JobMessage,
-  PartArrays,
-  ReferenceArrays,
-  ReferenceMessage,
-  SceneMessage,
-  ServerMessage,
-  SessionFile,
+import {
+  GROUP,
+  type Arrays,
+  type CraftError,
+  type CraftMessage,
+  type JobMessage,
+  type PartArrays,
+  type ReferenceArrays,
+  type ReferenceMessage,
+  type SceneMessage,
+  type ServerMessage,
+  type SessionFile,
 } from "./protocol.ts";
 
 /** The arrays of a part, with the hash of its message. */
@@ -159,10 +160,11 @@ export class Session {
   }
 }
 
-/** True when the group Mesh of `craft` has an error: the server sends no scene for it (the
- *  rule of `received` in `hydrosandbox_studio.testing`). */
+/** True when the group Mesh of `craft` has the state `error`: the server sends no scene for
+ *  it (the rule of `received` in `hydrosandbox_studio.testing`). The state, not the mark: a
+ *  failed gate gives Mesh the mark `fault`, and its scene comes. */
 export function meshFailed(craft: CraftMessage): boolean {
-  return findNode(craft.tree, "mesh")?.state === "error";
+  return findNode(craft.tree, GROUP.mesh)?.state === "error";
 }
 
 /** True when `craft` has no vessel because it waits for a kept cut: no error, and a check

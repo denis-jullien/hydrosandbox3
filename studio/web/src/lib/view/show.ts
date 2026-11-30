@@ -4,15 +4,17 @@
 // of the layers or of the selection. `shownOf` is the one rule of what is shown: the visible
 // flags, the outlines, the pick and the hover (pick.ts) and the box of a pick (pointed.svelte.ts)
 // use it. It takes the layers, the isolation and the selection (page redesign 8): a selected
-// part or reference is shown whatever the layers and the isolation say, and `mesh` (Mesh or a
-// gate is selected) shows the lattice of each part.
+// part or reference is shown whatever the isolation, the layers of all parts and the layer of
+// the reference say, but its own layers apply (the own loft value of the part, the switch of
+// each CAD group of the reference). `mesh` (Mesh or a gate is selected) shows the lattice of
+// each part.
 //
 // The selection (sets.ts, `marked`): the main mark of a marked part is its outline
 // (outline.ts). The other parts are also drawn a little darker, only when a part is marked (a
 // part, a frame with the parts that it carries, a servo of a frame). A marked frame shows its
 // mark also when the frames layer is off. A marked reference is drawn in SELECTED_REFERENCE,
-// more opaque; no part is dimmed for it. The panel of the selected thing says `selected` with
-// the name: the colour is not the only signal.
+// more opaque; no part is dimmed for it. The selected row of the tree (a bar at its left) and
+// the title of the panel card give the name: the colour is not the only signal.
 import { Color, type MeshBasicNodeMaterial } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
@@ -36,16 +38,24 @@ export const LATTICE_INK = 0.45;
 export const SELECTED_REFERENCE = "#1c58c7";
 const SELECTED_OPACITY = 0.55;
 
-/** What the layers show: `Shown` (the pick reads it) and the lattice of a part. */
+/** What the layers show: `Shown` (the pick reads it), and the lattice, the section outlines
+ *  and the hinge lines of a part. */
 export type ShownLayers = Shown & {
   /** True when the lattice of the part is shown (a part with no lattice draws none). */
   lattice(part: string): boolean;
+  outlines(part: string): boolean;
+  hinges(part: string): boolean;
 };
 
-/** What the view shows: a loft and a lattice of a part, a group of a reference. The layers
- *  and the isolation decide, but a part or a reference in `selected` is shown whatever they
- *  say (the parts on a selected frame are not: only the selected part itself). `mesh`: the
- *  lattice of each part shows, whatever its layer says. */
+/**
+ * What the view shows: a loft, a lattice, the section outlines and the hinge lines of a part,
+ * a group of a reference. The layers and the isolation decide. A part or a reference in
+ * `selected` is shown whatever the isolation, the layers of all parts and the layer of the
+ * reference say, but its own layers apply (design 8): the own loft value of a selected part
+ * and each CAD group switch of a selected reference. (The parts on a selected frame are not
+ * selected: only the selected part itself.) `mesh`: the lattice of each part shows, whatever
+ * its layer says.
+ */
 export function shownOf(
   scene: SceneMessage | null,
   layers: Layers,
@@ -55,19 +65,24 @@ export function shownOf(
   const only = isolation(scene, layers.isolated);
   const parts = new Set(selected);
   const references = marked(scene, selected).references;
+  /** The isolation does not hide a selected part. */
+  const inView = (part: string) =>
+    parts.has(part) || only === null || only.parts.has(part);
   return {
     loft: (part) =>
-      parts.has(part) ||
-      ((only === null || only.parts.has(part)) &&
-        layers.visibleOf("loft", part)),
+      inView(part) &&
+      (parts.has(part)
+        ? (layers.ofPart(part).loft ?? true)
+        : layers.visibleOf("loft", part)),
     lattice: (part) =>
-      (only === null || only.parts.has(part)) &&
-      (mesh || layers.visibleOf("lattice", part)),
+      inView(part) && (mesh || layers.visibleOf("lattice", part)),
+    outlines: (part) => inView(part) && layers.visibleOf("outlines", part),
+    hinges: (part) => inView(part) && layers.visibleOf("hinges", part),
     group: (reference, group) =>
-      references.has(reference) ||
-      ((only === null || only.references.has(reference)) &&
-        layers.referenceVisible(reference) &&
-        layers.groupVisible(reference, group)),
+      (references.has(reference) ||
+        ((only === null || only.references.has(reference)) &&
+          layers.referenceVisible(reference))) &&
+      layers.groupVisible(reference, group),
   };
 }
 
@@ -108,7 +123,6 @@ export function applyShown(
   const mark = marked(scene, selected);
   const dimOthers = mark.parts.size > 0;
   for (const [name, objects] of view.parts) {
-    const on = only === null || only.parts.has(name);
     const loft = shown.loft(name);
     set(objects.loft, loft);
     // a part with no lattice (a pod) has no segment: it stays hidden
@@ -123,7 +137,7 @@ export function applyShown(
       changed = true;
     }
     const outlines = objects.outlines.geometry.instanceCount > 0;
-    set(objects.outlines, on && outlines && layers.visibleOf("outlines", name));
+    set(objects.outlines, outlines && shown.outlines(name));
     const material = objects.loft.material;
     const base = (objects.loft.userData.colour ??= material.color.getHex());
     const picked = mark.parts.has(name);
@@ -134,10 +148,7 @@ export function applyShown(
       changed = true;
     }
   }
-  for (const [name, lines] of marks.hinges) {
-    const on = only === null || only.parts.has(name);
-    set(lines, on && layers.visibleOf("hinges", name));
-  }
+  for (const [name, lines] of marks.hinges) set(lines, shown.hinges(name));
   for (const [name, group] of marks.frames) {
     const on = only === null || only.frames.has(name);
     set(group, mark.frames.has(name) || (on && layers.visibleOf("frames")));

@@ -4,13 +4,14 @@ import { Session } from "#lib/link/session.svelte.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { placeOf } from "#lib/text/places.ts";
 import {
+  chipShown,
   headerLines,
   kindOf,
   linkWords,
   placeWords,
   subjectOf,
 } from "./shell.ts";
-import { findNode } from "./tree.ts";
+import { findNode, nodeOfSelection } from "./tree.ts";
 
 /** The last craft message of the recorded session of the guide catamaran. */
 const craft = recorded()
@@ -32,8 +33,8 @@ test("nothing selected: no subject and no place", () => {
   expect(subjectOf(null, { ...NOTHING, things: ["front_foil"] }, null)).toBe(
     null,
   );
-  expect(placeWords(craft, [])).toBe(null);
-  expect(placeWords(null, ["front_foil"])).toBe(null);
+  expect(placeWords(craft, null)).toBe(null);
+  expect(placeWords(null, "front_foil")).toBe(null);
 });
 
 test("a thing: its name on the screen and the kind of its row; a reference has no prefix", () => {
@@ -44,7 +45,7 @@ test("a thing: its name on the screen and the kind of its row; a reference has n
     kind: "foil",
     inside: null,
   });
-  expect(placeWords(craft, ["front_foil"])).toBe("cat.yaml:26");
+  expect(placeWords(craft, "front_foil")).toBe("cat.yaml:26");
   const reference = { ...NOTHING, things: ["references.planform"] };
   expect(subjectOf(craft, reference, null)).toEqual({
     thing: "references.planform",
@@ -57,7 +58,7 @@ test("a thing: its name on the screen and the kind of its row; a reference has n
 test("a thing of a piece: the place is the file and the line of the piece", () => {
   const at = placeOf("rudder_port", craft.things, craft.places)!;
   expect(at.file).toBe("aft.yaml");
-  expect(placeWords(craft, ["rudder_port"])).toBe(`aft.yaml:${at.line}`);
+  expect(placeWords(craft, "rudder_port")).toBe(`aft.yaml:${at.line}`);
   // the two copies of a pair from the text: the first thing that the craft has
   const pair = { ...NOTHING, things: ["no_such_thing", "elevator_stbd"] };
   expect(subjectOf(craft, pair, null)?.thing).toBe("elevator_stbd");
@@ -70,10 +71,36 @@ test("a thing of a piece: the place is the file and the line of the piece", () =
     kind: "foil",
     inside: null,
   });
-  expect(placeWords(craft, pair.things)).toMatch(/^aft\.yaml:\d+$/);
+  expect(placeWords(craft, "elevator_stbd")).toMatch(/^aft\.yaml:\d+$/);
 });
 
-test("a flap: the subject is its foil (the crumb has the flap)", () => {
+test("two things selected and a clicked row: the subject is the thing of the row, as the tree and the crumb show", () => {
+  // a click on rudder_port in the tree, then on its key in the text: the text gives both
+  // copies of the piece, the starboard copy first
+  const selected = { ...NOTHING, things: ["rudder_stbd", "rudder_port"] };
+  const clicked = "parts/aft/rudder_port";
+  const id = nodeOfSelection(craft.tree, selected, clicked);
+  expect(id).toBe(clicked);
+  const row = findNode(craft.tree, id!)!;
+  expect(subjectOf(craft, selected, row)).toEqual({
+    thing: "rudder_port",
+    title: "rudder_port",
+    kind: "strut",
+    inside: null,
+  });
+  // with no clicked row: the first selected thing, on both sides
+  const first = findNode(
+    craft.tree,
+    nodeOfSelection(craft.tree, selected, null)!,
+  )!;
+  expect(first.thing).toBe("rudder_stbd");
+  expect(subjectOf(craft, selected, first)?.thing).toBe("rudder_stbd");
+  // a row whose thing is not selected does not give the subject
+  const other = findNode(craft.tree, "parts/front_foil")!;
+  expect(subjectOf(craft, selected, other)?.thing).toBe("rudder_stbd");
+});
+
+test("a flap: the title is the name of the flap, the kind is flap, the thing is its foil", () => {
   const row = findNode(craft.tree, "parts/front_foil/flaps/front_flap_port")!;
   const selected = {
     ...NOTHING,
@@ -82,7 +109,7 @@ test("a flap: the subject is its foil (the crumb has the flap)", () => {
   };
   expect(subjectOf(craft, selected, row)).toEqual({
     thing: "front_foil",
-    title: "front_foil",
+    title: "front_flap_port",
     kind: "flap",
     inside: "flaps.front_flap_port",
   });
@@ -176,6 +203,28 @@ test("the lines of the header: none for a good session with a view", () => {
   expect(headerLines(session)).toEqual([]);
   session.backend = "Back end: starting";
   expect(headerLines(session)).toEqual([]);
+});
+
+test("the state chip shows only for a craft of the link now: not before a craft, not with the link lost, not while a new link waits for its craft", () => {
+  const session = played();
+  expect(chipShown(session)).toBe(true);
+  expect(chipShown(new Session())).toBe(false); // no craft yet
+  session.lost = true;
+  session.link = "closed";
+  expect(chipShown(session)).toBe(false);
+  // a new link: its session came, its craft did not
+  const next = recorded()[0].message;
+  session.link = "open";
+  session.receive(next, {});
+  expect(session.awaitingCraft).toBe(true);
+  expect(chipShown(session)).toBe(false);
+  // its craft comes: the chip is back
+  const last = recorded()
+    .map((r) => r.message)
+    .filter((m) => m.type === "craft")
+    .at(-1)!;
+  session.receive(last, {});
+  expect(chipShown(session)).toBe(true);
 });
 
 test("the lines of the header: a lost link, then a view that did not start", () => {

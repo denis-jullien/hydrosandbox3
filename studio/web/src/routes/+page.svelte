@@ -51,6 +51,8 @@
     fitIn(free: Rect): void;
     /** The times of the open (a measure, read only). */
     readonly times: OpenTimes;
+    /** The count of the craft messages that the page took (a test waits for a new one). */
+    readonly crafts: number;
   };
 
   const session = new Session();
@@ -67,6 +69,10 @@
   let cardsShown = $state(true);
   /** True while the list of Quick find is open (Ctrl K, or its button in the header). */
   let findOpen = $state(false);
+  /** True while a popover of the shell is open (the layers card, the list of the state chip).
+   *  A click on the view then only closes it: no pick, no clear of the selection. (The popover
+   *  closes at the `click` event, after the `pointerup` of the pick: it is still open here.) */
+  let popoverOpen = $state(false);
 
   // The link: the websocket of the host of the page.
   $effect(() => {
@@ -93,11 +99,13 @@
         const d = new Drawing(s, canvas, free, (v) => (view = v));
         s.afterDraw(() => times.frame(performance.now()));
         pointer = new ViewPointer(canvas, {
-          click: (x, y) =>
+          click: (x, y) => {
+            if (popoverOpen) return;
             pointed.click(
               d.pick(x, y, session, layers, selection.things),
               selection,
-            ),
+            );
+          },
           hover: (x, y) =>
             pointed.hovered(
               d.pick(x, y, session, layers, selection.things, "hover"),
@@ -141,6 +149,9 @@
             d.fitAll(s.view, area);
           },
           times,
+          get crafts() {
+            return crafts;
+          },
         };
         (window as { __studio?: Studio }).__studio = studio;
       })
@@ -163,8 +174,11 @@
     const references = new Map(session.references);
     untrack(() => layers.takeReferences(references));
   });
+  /** The count of the craft messages that the page took (`__studio.crafts`). */
+  let crafts = 0;
   $effect(() => {
     const craft = session.craft;
+    if (craft !== null) crafts += 1;
     const names = Object.keys(craft?.things ?? {});
     const { groups, gates, places } = keysOfTree(craft?.tree ?? []);
     untrack(() => {
@@ -196,7 +210,7 @@
 
   // The view follows the session, the layers and the selection.
   // Mesh or a gate is selected: the lattice of each part shows.
-  const mesh = $derived(meshShown(session.craft?.tree ?? [], selection));
+  const mesh = $derived(meshShown(selection));
   $effect(() => {
     const removed = drawing?.update(session, layers, selection.things, mesh);
     if (drawing) untrack(() => times.applied(session, performance.now()));
@@ -252,8 +266,13 @@
     focus.goToSelected();
   }
 
+  /** The key F9 and the tool `Hide the cards` of Quick find. */
+  function toggleCards(): void {
+    cardsShown = !cardsShown;
+  }
+
   const onkey = keyHandler({
-    toggle_panels: () => (cardsShown = !cardsShown),
+    toggle_panels: toggleCards,
     toggle_text: toggleText,
     quick_find: () => (findOpen = true),
   });
@@ -275,7 +294,9 @@
   oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
   onfitthings={(things) => byPerson((d) => d.fitThings(things, session))}
   ontext={toggleText}
+  oncards={toggleCards}
   bind:findOpen
+  bind:popoverOpen
 />
 <PickLabels
   hover={pointed.hover}

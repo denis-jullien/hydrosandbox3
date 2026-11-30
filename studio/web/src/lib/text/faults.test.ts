@@ -60,9 +60,9 @@ test("the first error of a group gives its file and its offset", () => {
   // an error of another group is not the error of Parts
   const other: CraftError[] = [{ ...errors[0], group: "values" }];
   expect(firstErrorOf("parts", other, tree, files)).toBe(null);
-  // a group that is not in error has no first error
+  // a group whose mark is not a fault has no first error (the page reads the mark)
   const good = mapped(tree, (n) =>
-    n.id === "parts" ? { ...n, state: "good" as const } : n,
+    n.id === "parts" ? { ...n, mark: "checked" as const } : n,
   );
   expect(firstErrorOf("parts", errors, good, files)).toBe(null);
   // an error in a file that the session does not have: no offset
@@ -134,12 +134,12 @@ test("a reference that failed to read: its error at the line of its key", () => 
 test("the fault of a node: a group with an error of the craft, else of a failed reference; a failed reference node", () => {
   const { craft, session } = minipoc;
   const references = failed();
-  const group = (state: TreeNode["state"]): TreeNode => ({
+  const group = (mark: TreeNode["mark"]): TreeNode => ({
     ...findNode(craft.tree, "references")!,
-    state,
+    mark,
   });
   const tree = mapped(craft.tree, (n) =>
-    n.id === "references" ? group("error") : n,
+    n.id === "references" ? group("fault") : n,
   );
   const node = findNode(tree, "references")!;
   expect(node.icon).toBe("group");
@@ -158,16 +158,18 @@ test("the fault of a node: a group with an error of the craft, else of a failed 
     group: "references",
   };
   expect(at(node, [own])?.error.kind).toBe("MissingFile");
-  // the node of the failed reference (the page gives it the state error)
+  // the node of the failed reference (the server gives it the mark fault in the marks of its
+  // reference message)
   const file: TreeNode = {
     ...findNode(tree, "references/lifting_surfaces")!,
-    state: "error",
+    mark: "fault",
   };
   expect(file.icon).toBe("reference");
   expect(at(file)?.line).toBe(134);
-  // a good group, a good node, a row that is not a reference: none
-  expect(at(group("good"))).toBe(null);
-  expect(at({ ...file, state: "good" })).toBe(null);
+  // a group and a node with no fault, a row that is not a reference: none
+  expect(at(group("checked"))).toBe(null);
+  expect(at(group(null))).toBe(null);
+  expect(at({ ...file, mark: null })).toBe(null);
   const part = findNode(tree, "parts/front_foil")!;
-  expect(at({ ...part, state: "error" }, [own])).toBe(null);
+  expect(at({ ...part, mark: "fault" }, [own])).toBe(null);
 });

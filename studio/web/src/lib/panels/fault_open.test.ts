@@ -6,14 +6,18 @@ import { errorsKey, FaultOpen } from "./fault_open.ts";
 const minipoc = recordedCraft("minipoc").craft;
 const mistake = recordedCraft("mistake_key").craft;
 
-test("take gives true one time for each new key; the same key gives false; null forgets the last key", () => {
+test("take: a new key opens the card one time; the same key does nothing; a change to null clears the fault of the card and forgets the key", () => {
   const rule = new FaultOpen();
-  expect(rule.take("a")).toBe(true);
-  expect(rule.take("a")).toBe(false);
-  expect(rule.take("b")).toBe(true);
-  expect(rule.take(null)).toBe(false);
-  expect(rule.take("b")).toBe(true);
-  expect(rule.take("b")).toBe(false);
+  expect(rule.take(null)).toBe("stay"); // no error at the start: nothing to clear
+  expect(rule.take("a")).toBe("open");
+  expect(rule.take("a")).toBe("stay");
+  // another key: its first fault replaces the fault of the card
+  expect(rule.take("b")).toBe("open");
+  // the errors are fixed: the card shows no old fault
+  expect(rule.take(null)).toBe("clear");
+  expect(rule.take(null)).toBe("stay");
+  expect(rule.take("b")).toBe("open");
+  expect(rule.take("b")).toBe("stay");
 });
 
 test("errorsKey: null with no craft and with no error", () => {

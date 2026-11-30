@@ -17,6 +17,7 @@ import type {
   ThingKey,
   TreeNode,
 } from "#lib/link/protocol.ts";
+import { drivenFrames, drivenParts } from "#lib/view/sets.ts";
 import { firstNode } from "./tree.ts";
 
 /** A fact: its name, its text on the screen, and its full value (the title on hover). */
@@ -45,6 +46,9 @@ export type TableRow = {
   frame: string | null;
   mark: Mark | null;
 };
+
+/** A link of the panel card to a row of the tree: its id, the name and the kind of its row. */
+export type Link = { id: string; name: string; kind: string };
 
 /** The id of the group of the keys with one step. */
 export const KEYS_GROUP = "keys";
@@ -301,4 +305,47 @@ export function tableOfGroup(
   };
   walk(top.children);
   return rows;
+}
+
+/** The link to the row of the thing `thing` itself (not of a place inside it), or null. */
+function linkOf(tree: readonly TreeNode[], thing: string): Link | null {
+  const row = firstNode(tree, (n) => n.thing === thing && n.inside === null);
+  return row === null ? null : { id: row.id, name: row.label, kind: row.icon };
+}
+
+/**
+ * What the servo `servo` drives (design 8: "what it drives, as links"), from the scene: the
+ * frames whose signal it drives, then the parts with a flap whose signal it drives (the scene
+ * names no flap: the link goes to the row of the foil). Each as a link to its row of the tree;
+ * a thing with no row is left out. Empty for a thing that drives nothing, or with no scene.
+ */
+export function drivesOf(
+  tree: readonly TreeNode[],
+  scene: SceneMessage | null,
+  servo: string,
+): Link[] {
+  const things = [
+    ...drivenFrames(scene, servo).map((frame) => `frames.${frame}`),
+    ...drivenParts(scene, servo),
+  ];
+  return things.flatMap((thing) => linkOf(tree, thing) ?? []);
+}
+
+/** The owner of the place `inside` of the thing `thing` (a flap of its foil), for the line
+ *  `flap of front_foil`: the link to the row of the thing, with the kind of the row of the
+ *  PLACE (`flap`). Null with no place, or when the tree has no row of the place or of the
+ *  thing. */
+export function ownerOf(
+  tree: readonly TreeNode[],
+  thing: string,
+  inside: string | null,
+): Link | null {
+  if (inside === null) return null;
+  const place = firstNode(
+    tree,
+    (n) => n.thing === thing && n.inside === inside,
+  );
+  const owner = linkOf(tree, thing);
+  if (place === null || owner === null) return null;
+  return { ...owner, kind: place.icon };
 }

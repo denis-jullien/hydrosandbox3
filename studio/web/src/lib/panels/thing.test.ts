@@ -5,12 +5,14 @@ import { recorded } from "#lib/testing/record.ts";
 import {
   checksOf,
   displayName,
+  drivesOf,
   formatNumber,
   frameFacts,
   groupsOf,
   keyRows,
   madeFrom,
   newFacts,
+  ownerOf,
   partFacts,
   rowsOfGate,
   shortKey,
@@ -332,4 +334,28 @@ test("Computed leaves out a fact that a key row shows with the same name and tex
   const left = newFacts(partFacts(foil), craft.things.front_foil.keys);
   expect(left.map((f) => f.name)).not.toContain("kind");
   expect(left.map((f) => f.name)).not.toContain("frame");
+});
+
+test("what a servo drives, as links: the frame of its joint, or the foil of its flap; nothing for a thing that drives nothing", () => {
+  expect(drivesOf(craft.tree, scene, "yaw_port")).toEqual([
+    { id: "joints/yaw_port", name: "yaw_port", kind: "joint" },
+  ]);
+  expect(drivesOf(craft.tree, scene, "front_flap_port")).toEqual([
+    { id: "parts/front_foil", name: "front_foil", kind: "foil" },
+  ]);
+  expect(drivesOf(craft.tree, scene, "rudder_port")).toEqual([]); // a part
+  expect(drivesOf(craft.tree, null, "yaw_port")).toEqual([]); // no scene yet
+  // a driven frame with no row in the tree is not a link
+  expect(drivesOf([], scene, "yaw_port")).toEqual([]);
+});
+
+test("the owner of a place inside a thing: the kind of the row of the place and the row of the thing (a flap and its foil)", () => {
+  expect(ownerOf(craft.tree, "front_foil", "flaps.front_flap_port")).toEqual({
+    kind: "flap",
+    name: "front_foil",
+    id: "parts/front_foil",
+  });
+  expect(ownerOf(craft.tree, "front_foil", null)).toBe(null);
+  expect(ownerOf(craft.tree, "front_foil", "flaps.gone")).toBe(null);
+  expect(ownerOf([], "front_foil", "flaps.front_flap_port")).toBe(null);
 });

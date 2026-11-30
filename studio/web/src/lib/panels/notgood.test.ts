@@ -6,16 +6,28 @@ import { notGood } from "./notgood.ts";
 const minipoc = recordedCraft("minipoc").craft;
 const mistake = recordedCraft("mistake_key").craft;
 
-const row = (change: Partial<Check>): Check => ({
-  name: "normals",
-  state: "good",
-  mark: "checked",
-  value: 1,
-  limit: "<= 2",
-  thing: "front_foil",
-  message: "the normals are good",
-  ...change,
-});
+/** The mark that the server gives a row of each state (`MARK_OF_STATE` of craft.py): the
+ *  made rows agree with what the server can send. */
+const MARK_OF: Record<Check["state"], Check["mark"]> = {
+  good: "checked",
+  error: "fault",
+  waiting: "busy",
+  missing: "unchecked",
+};
+
+const row = (change: Partial<Omit<Check, "mark">>): Check => {
+  const state = change.state ?? "good";
+  return {
+    name: "normals",
+    state,
+    mark: MARK_OF[state],
+    value: 1,
+    limit: "<= 2",
+    thing: "front_foil",
+    message: "the normals are good",
+    ...change,
+  };
+};
 
 test("no craft and a craft whose checks are all good give an empty list", () => {
   expect(notGood(null)).toEqual([]);
@@ -100,36 +112,33 @@ test("the checks that are not good come after the errors: failed, then waiting, 
   // the sign of a check is the mark that the server gives its row
   expect(items.map((item) => item.mark)).toEqual([
     "fault",
-    "checked", // the made rows keep the mark of `row`: the page does not map a state
-    "checked",
-    "checked",
-    "checked",
-    "checked",
+    "fault",
+    "fault",
+    "busy",
+    "busy",
+    "unchecked",
   ]);
 });
 
-test("the mark of a check is its own; the row of the tree is the row of its thing, else of its gate, else null", () => {
+test("the mark of a check is the mark of its row; the row of the tree is the row of its thing, else of its gate, else null", () => {
   const craft: CraftMessage = {
     ...minipoc,
     checks: [
-      row({
-        state: "waiting",
-        mark: "busy",
-        value: null,
-        thing: "rudder_port",
-      }),
-      row({ state: "error", mark: "fault", thing: null }),
-      row({ name: "loose", state: "error", mark: "fault", thing: null }),
-      row({ state: "missing", mark: "unchecked", thing: "no_such_part" }),
-      row({ name: "loose", state: "missing", mark: null, thing: "nothing" }),
+      row({ state: "waiting", value: null, thing: "rudder_port" }),
+      row({ state: "error", thing: null }),
+      row({ name: "loose", state: "error", thing: null }),
+      row({ state: "missing", thing: "no_such_part" }),
+      row({ name: "loose", state: "missing", thing: "nothing" }),
     ],
   };
+  // the page reads the mark of the row: a mark that is not that of the state shows as it is
+  craft.checks[1] = { ...craft.checks[1], mark: "busy" };
   const items = notGood(craft);
   expect(items.map((item) => [item.label, item.mark, item.row])).toEqual([
-    ["normals", "fault", "mesh/normals"],
+    ["normals", "busy", "mesh/normals"],
     ["loose", "fault", null],
     ["normals on rudder_port", "busy", "parts/aft/rudder_port"],
     ["normals on no_such_part", "unchecked", "mesh/normals"],
-    ["loose on nothing", null, null],
+    ["loose on nothing", "unchecked", null],
   ]);
 });

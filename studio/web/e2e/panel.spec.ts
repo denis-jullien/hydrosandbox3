@@ -4,8 +4,8 @@
 // files, the links of the card, the small groups by kind, and the link of a copy of a piece to
 // the line of the piece.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { Check, CraftMessage } from "../src/lib/link/protocol.ts";
-import { replay, withMovedReference } from "./replay.ts";
+import type { CraftMessage, TreeNode } from "../src/lib/link/protocol.ts";
+import { replay, withChecks, withMovedReference } from "./replay.ts";
 
 /** Open the page and replay `record`; wait for the parts and the frames of the first view. */
 async function opened(page: Page, record = withMovedReference()) {
@@ -33,28 +33,19 @@ const steps = (page: Page) =>
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
 
-/** The record with two rows of the gate `ring_aspect` that are not good in its last craft:
- *  the row of front_foil failed (the mark `fault`, as the server gives it), and a row on no
- *  thing is missing. */
+/** The record with the gate `ring_aspect` failed on front_foil in its last craft, with the
+ *  marks of the tree as the server makes them (replay.ts, `withChecks`). */
 function withBadRows() {
   const record = withMovedReference();
   const last = record.findLast((r) => r.message.type === "craft")!;
-  const craft = last.message as CraftMessage;
-  const checks: Check[] = craft.checks.map((row) =>
-    row.name === "ring_aspect" && row.thing === "front_foil"
-      ? { ...row, state: "error", mark: "fault", message: "a test fault" }
-      : row,
-  );
-  checks.push({
-    name: "ring_aspect",
-    state: "missing",
-    mark: "unchecked",
-    value: null,
-    limit: null,
-    thing: null,
-    message: "a row of a test on no thing",
-  });
-  last.message = { ...craft, checks };
+  last.message = withChecks(last.message as CraftMessage, [
+    {
+      name: "ring_aspect",
+      thing: "front_foil",
+      state: "error",
+      message: "a test fault",
+    },
+  ]);
   return record;
 }
 
@@ -150,8 +141,9 @@ test("a click on a flap row opens the card of the foil with the group of that fl
   const body = panel(page).locator("[data-card] > .body");
   await body.evaluate((element) => (element.scrollTop = element.scrollHeight));
   expect(await inside(flap.locator("h3"), body)).toBe(false);
-  // the flap row: the card of the foil, its kind word `flap`, the group of the flap full,
-  // marked and in the view of the card
+  // the flap row: the card has the name of the flap and the kind word `flap`, a first line
+  // `flap of front_foil`, and the keys of the foil with the group of the flap full, marked
+  // and in the view of the card; the foot line names the flap
   await row(page, "front_flap_port").click();
   await expect(steps(page)).toHaveText([
     "Craft",
@@ -159,8 +151,17 @@ test("a click on a flap row opens the card of the foil with the group of that fl
     "front_foil",
     "front_flap_port",
   ]);
-  await expect(title(page)).toHaveText("front_foil");
+  await expect(title(page)).toHaveText("front_flap_port");
   await expect(panel(page).locator("header")).toContainText("flap");
+  await expect(panel(page).locator(".owner-line")).toHaveText(
+    /^\s*flap of\s+front_foil\s*$/,
+  );
+  await expect(
+    page.locator('[data-area="foot"] [data-subject] .foot-name'),
+  ).toHaveText("front_flap_port");
+  await expect(page.locator('[data-area="ribbon"] .ribbon-kind')).toHaveText(
+    "FLAP",
+  );
   await expect(toggleOf(flap)).toHaveAttribute("aria-expanded", "true");
   await expect(flap).toHaveAttribute("data-chosen", "");
   await expect(groupOf(page, "flaps.front_flap_stbd")).not.toHaveAttribute(
@@ -175,6 +176,40 @@ test("a click on a flap row opens the card of the foil with the group of that fl
   // the card has no tool of the ribbon
   for (const name of ["Show text", "Isolate", "Fit"])
     await expect(panel(page).getByRole("button", { name })).toHaveCount(0);
+  // the foil of the first line is a link to its row
+  await panel(page)
+    .locator(".owner-line")
+    .getByRole("button", { name: "front_foil" })
+    .click();
+  await expect(title(page)).toHaveText("front_foil");
+  await expect(panel(page).locator(".owner-line")).toHaveCount(0);
+});
+
+test("a servo: the group Drives has what it drives as links to their rows", async ({
+  page,
+}) => {
+  await opened(page);
+  const servo = (name: string) =>
+    tree(page).locator(`[data-row="servos/${name}"]`);
+  await row(page, "Servos").click();
+  await servo("yaw_port").click();
+  await expect(title(page)).toHaveText("yaw_port");
+  const drives = groupOf(page, "drives");
+  await expect(drives.locator("[data-drives]")).toHaveText([
+    /yaw_port\s*joint/,
+  ]);
+  await drives.locator('[data-drives="yaw_port"]').click();
+  await expect(panel(page).locator("header")).toContainText("joint");
+  await expect(steps(page)).toHaveText(["Craft", "Joints", "body", "yaw_port"]);
+  // a servo of a flap: the link goes to the row of its foil
+  await servo("front_flap_port").click();
+  await expect(drives.locator("[data-drives]")).toHaveText([
+    /front_foil\s*foil/,
+  ]);
+  await drives.locator('[data-drives="front_foil"]').click();
+  await expect(title(page)).toHaveText("front_foil");
+  // a part drives nothing: no group Drives
+  await expect(drives).toHaveCount(0);
 });
 
 test("a click on Mesh shows the gate rows; a click on one selects the gate; a part link of the gate selects the part", async ({
@@ -375,14 +410,14 @@ test("at the least width of the card, each cut text has a hover text with its wh
   expect(await cutWithNoHover(page)).toEqual([]);
 });
 
-test("a check row is one line with its mark from the server; a row that is not good shows its limit and message; a row on no thing is words", async ({
+test("a check row is one line with its mark from the server; a row that is not good shows its limit and message", async ({
   page,
 }) => {
   await opened(page, withBadRows());
   await row(page, "Mesh").click();
   await row(page, "ring_aspect").click();
   const rows = panel(page).locator('[data-check="ring_aspect"]');
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(7);
   // a good row: one line; its limit and its message are its hover text
   const good = rows.filter({ hasText: "rudder_port" });
   await expect(good.locator(".check-more")).toHaveCount(0);
@@ -403,12 +438,84 @@ test("a check row is one line with its mark from the server; a row that is not g
     /^limit <= 4\.04/,
     "a test fault",
   ]);
-  // the row on no thing: the name of the check as words, not a link
-  const alone = rows.filter({ hasText: "a row of a test on no thing" });
-  await expect(alone.locator(".check-name")).toHaveText("ring_aspect");
-  await expect(alone.getByRole("button")).toHaveCount(0);
-  await expect(alone.locator("[data-mark]")).toHaveAttribute(
+  // the tree has the marks of the server: the gate row and the foil are a fault
+  await expect(row(page, "ring_aspect").locator("[data-mark]")).toHaveAttribute(
     "data-mark",
-    "unchecked",
+    "fault",
   );
+  await expect(row(page, "front_foil").locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    "fault",
+  );
+});
+
+test("a new craft whose tree has no longer the selected flap, gate or group: the flap gives its foil, the gate and the group close the card; no error in the console", async ({
+  page,
+}) => {
+  const faults: string[] = [];
+  page.on("pageerror", (error) => faults.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") faults.push(message.text());
+  });
+  const record = withMovedReference();
+  const last = record.findLast((r) => r.message.type === "craft")!
+    .message as CraftMessage;
+  /** The tree of `nodes` with no node for which `drop` is true. */
+  const pruned = (
+    nodes: TreeNode[],
+    drop: (node: TreeNode) => boolean,
+  ): TreeNode[] =>
+    nodes
+      .filter((node) => !drop(node))
+      .map((node) => ({ ...node, children: pruned(node.children, drop) }));
+  // three crafts of the next generations: no flap row, then also no gate ring_aspect, then
+  // also no group Servos
+  const drops = [
+    (n: TreeNode) => n.icon === "flap",
+    (n: TreeNode) => n.icon === "flap" || n.gate === "ring_aspect",
+    (n: TreeNode) =>
+      n.icon === "flap" || n.gate === "ring_aspect" || n.id === "servos",
+  ];
+  for (const [k, drop] of drops.entries())
+    record.push({
+      message: {
+        ...last,
+        generation: last.generation + k + 1,
+        tree: pruned(last.tree, drop),
+      },
+      frames: [],
+    });
+  const { open, send, end } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  const first = end - drops.length;
+  send(0, first);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  const crafts = () =>
+    page.evaluate(() => (window as any).__studio.crafts as number);
+  /** Send the craft `k` of the next generations and wait until the page took it. */
+  const next = async (k: number) => {
+    const before = await crafts();
+    send(first + k, first + k + 1);
+    await expect.poll(crafts).toBe(before + 1);
+  };
+  // a flap: the foil stays selected, its card has no place inside
+  await row(page, "front_foil").click();
+  await row(page, "front_flap_port").click();
+  await expect(title(page)).toHaveText("front_flap_port");
+  await next(0);
+  await expect(title(page)).toHaveText("front_foil");
+  await expect(steps(page).last()).toHaveText("front_foil");
+  // a gate: the card closes
+  await row(page, "Mesh").click();
+  await row(page, "ring_aspect").click();
+  await expect(title(page)).toHaveText("ring_aspect");
+  await next(1);
+  await expect(panel(page)).toHaveCount(0);
+  // a group: the card closes
+  await row(page, "Servos").click();
+  await expect(title(page)).toHaveText("Servos");
+  await next(2);
+  await expect(panel(page)).toHaveCount(0);
+  expect(faults).toEqual([]);
 });

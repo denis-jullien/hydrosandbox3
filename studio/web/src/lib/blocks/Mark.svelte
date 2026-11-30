@@ -2,12 +2,15 @@
   // The mark of the state of a thing (design 7.2 of the page redesign). Each mark has a shape
   // of its own, so the colour is not the only signal: a tick (checked), a disc with the sign
   // `!` (fault), a ring with a gap that turns (busy), a hollow ring (not checked). The word
-  // is its name for a screen reader and its hover text. No mark draws nothing.
+  // is its name for a screen reader and its hover text (marks.ts gives the word of a mark
+  // when the caller gives none). No mark draws nothing.
   import type { Mark } from "#lib/link/protocol.ts";
+  import { markWord } from "./marks.ts";
 
   type Props = {
     mark: Mark | null;
-    /** The word of the mark (`checked`, the message of a fault); null: the name of the mark. */
+    /** The word of the mark (`checked`, the message of a fault); null: the word of the mark
+     *  (marks.ts). */
     word?: string | null;
   };
   let { mark, word = null }: Props = $props();
@@ -18,8 +21,8 @@
     class="mark"
     data-mark={mark}
     role="img"
-    aria-label={word ?? mark}
-    title={word ?? mark}
+    aria-label={word ?? markWord(mark)}
+    title={word ?? markWord(mark)}
   >
     <svg viewBox="0 0 14 14" aria-hidden="true">
       {#if mark === "checked"}

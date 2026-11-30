@@ -43,11 +43,30 @@ function partsOn(scene: SceneMessage | null, frames: Set<string>): Set<string> {
   );
 }
 
+/** True when `signal` is a signal of the servo `name` (`<name>.angle`). */
+function ofServo(signal: string | null, name: string): boolean {
+  return signal !== null && signal.split(".")[0] === name;
+}
+
 /** The frames whose signal a servo `name` drives (`<name>.angle`). */
-function drivenFrames(scene: SceneMessage | null, name: string): string[] {
+export function drivenFrames(
+  scene: SceneMessage | null,
+  name: string,
+): string[] {
   return (scene?.frames ?? [])
-    .filter((f) => f.signal !== null && f.signal.split(".")[0] === name)
+    .filter((f) => ofServo(f.signal, name))
     .map((f) => f.name);
+}
+
+/** The parts of the scene with a flap whose signal the servo `name` drives (the scene names
+ *  no flap, only its signal). */
+export function drivenParts(
+  scene: SceneMessage | null,
+  name: string,
+): string[] {
+  return (scene?.parts ?? [])
+    .filter((p) => p.flaps.some((flap) => ofServo(flap.signal, name)))
+    .map((p) => p.name);
 }
 
 /**

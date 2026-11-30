@@ -22,7 +22,7 @@ export type NotGood = {
   thing: string | null;
   gate: string | null;
   error: CraftError | null;
-  mark: Mark | null;
+  mark: Mark;
   row: string | null;
 };
 

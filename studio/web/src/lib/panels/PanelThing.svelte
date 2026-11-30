@@ -1,12 +1,15 @@
 <script lang="ts">
   // The content of the panel card for a thing (design 8 of the page redesign), in this order:
   // for a copy of a piece, its note with the line of the piece as a link (it opens the text
-  // there); the groups of its keys (thing.ts `groupsOf`); `Computed`, the facts of a part, a
+  // there); the groups of its keys (thing.ts `groupsOf`); for a servo, `Drives`, each frame
+  // and each foil that it drives as a link to its row (thing.ts `drivesOf`; no group when it
+  // drives nothing); `Computed`, the facts of a part, a
   // frame or a reference; for a reference, `Groups`, each CAD group with its switch; `Checks`,
   // the rows of `checks` of the thing. Each group can be made small; the card keeps that by
   // the kind of the thing. With a place inside (a flap), the group of that place is full and
   // comes into view.
   import { untrack } from "svelte";
+  import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
   import type {
     CraftMessage,
@@ -30,6 +33,7 @@
     referenceFacts,
     shortKey,
     type Fact,
+    type Link,
   } from "./thing.ts";
 
   type Props = {
@@ -47,6 +51,10 @@
     references: ReadonlyMap<string, ReferenceData>;
     layers: Layers;
     groupState: PanelState;
+    /** What the thing drives (a servo), as links to rows of the tree. */
+    drives: Link[];
+    /** Select the row `id` of the tree (a link of the card). */
+    onrow: (id: string) => void;
     /** Open the text at the line of the thing. */
     ontext: () => void;
   };
@@ -61,6 +69,8 @@
     references,
     layers,
     groupState,
+    drives,
+    onrow,
     ontext,
   }: Props = $props();
 
@@ -142,6 +152,33 @@
     <KeyRows rows={group.rows} label={(key) => shortKey(group, key)} />
   </PanelGroup>
 {/each}
+
+{#if drives.length > 0}
+  <PanelGroup
+    id="drives"
+    title="Drives"
+    count={drives.length}
+    bind:small={() => isSmall("drives"), (on) => setSmall("drives", on)}
+  >
+    <ul class="drive-rows">
+      {#each drives as link (link.id)}
+        <li>
+          <button
+            type="button"
+            class="drive-row"
+            data-drives={link.name}
+            title={`Select ${link.name}`}
+            onclick={() => onrow(link.id)}
+          >
+            <span class="drive-icon"><Icon name={link.kind} /></span>
+            <span class="drive-name">{link.name}</span>
+            <span class="drive-kind">{link.kind}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </PanelGroup>
+{/if}
 
 {#if typeof computed === "string" || computed.length > 0}
   <PanelGroup
@@ -261,6 +298,49 @@
     overflow-wrap: anywhere;
     text-align: end;
     font-family: var(--font-numbers);
+  }
+  .drive-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .drive-rows > li + li {
+    border-top: 1px solid var(--hover-background);
+  }
+  .drive-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--row-height);
+    padding: 0 2px;
+    border-radius: var(--control-radius);
+    text-align: start;
+    cursor: pointer;
+  }
+  .drive-row:hover {
+    background: var(--hover-background);
+  }
+  .drive-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .drive-icon {
+    display: inline-flex;
+    color: var(--panel-muted);
+  }
+  .drive-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--accent);
+  }
+  .drive-kind {
+    flex: none;
+    color: var(--panel-muted);
   }
   .cad-rows {
     margin: 0;

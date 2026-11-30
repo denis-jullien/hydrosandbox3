@@ -5,6 +5,9 @@
 // inside it (`TreeNode.inside`: the path of a flap, the name of a value). The tree, the view
 // and the text set it; all of them show it.
 
+import type { Target } from "#lib/panels/tree.ts";
+import type { TextTarget } from "#lib/text/places.ts";
+
 /** Where the selection came from. */
 export type SelectionSource = "view" | "tree" | "text";
 
@@ -66,7 +69,7 @@ export class Selection {
     this.inside = inside;
     this.gate = null;
     this.from = from;
-    this.picks += 1;
+    if (from !== "text") this.picks += 1;
     this.acts += 1;
   }
 
@@ -81,6 +84,15 @@ export class Selection {
     this.acts += 1;
   }
 
+  /** Select what a row of the tree or a place of the text gives (tree.ts `Target`): a gate,
+   *  a group with its place inside, or things with the place inside the first. */
+  selectTarget(target: Target, from: SelectionSource): void {
+    if ("gate" in target) this.selectGate(target.gate, from);
+    else if ("group" in target)
+      this.selectGroup(target.group, from, target.inside);
+    else this.select(target.things, from, target.inside);
+  }
+
   /** True when no thing, no group and no gate is selected. */
   get empty(): boolean {
     return (
@@ -88,11 +100,13 @@ export class Selection {
     );
   }
 
-  /** The cursor in the text holds `things` (text/places.ts, `thingsAt`). A place that makes
-   *  no thing (a comment, an empty line) clears the selection only when it came from the text:
-   *  a click in a comment does not throw away a selection made in the view or the tree. */
-  fromText(things: readonly string[]): void {
-    if (things.length > 0) this.select(things, "text");
+  /** The cursor in the text selects `target` (text/places.ts, `targetAt`): things, or a group
+   *  with a place inside (a value). A place that selects nothing (a comment, an empty line)
+   *  clears the selection only when it came from the text: a click in a comment does not
+   *  throw away a selection made in the view or the tree. */
+  fromText(target: TextTarget): void {
+    if ("group" in target || target.things.length > 0)
+      this.selectTarget(target, "text");
     else if (this.from === "text") this.clear();
     else this.acts += 1;
   }
@@ -109,10 +123,6 @@ export class Selection {
   /** No thing. An empty list stays the same object: the view sees no change. */
   private dropThings(): void {
     if (this.things.length > 0) this.things = [];
-  }
-
-  has(thing: string): boolean {
-    return this.things.includes(thing);
   }
 
   /** Keep only what a new craft still has: the selected things that are in `names` (its

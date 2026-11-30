@@ -2,7 +2,8 @@
   // The bar of the view, at the top centre of the free strip (design 10 of the page
   // redesign): the fit, the five views, the switch between the perspective and the
   // orthographic camera, and the button `Layers` that opens the layers card. The button says
-  // `isolated` when things are isolated: the card has the way back. In a narrow strip the bar
+  // `isolated` when things are isolated: the card has the way back. Quick find runs the same
+  // functions (page_tools.ts, which also holds the views). In a narrow strip the bar
   // has two rows: the views, then the camera and the layers. The box around the bar takes the
   // width of the strip; the bar is at its centre and is as wide as its buttons.
   import Button from "#lib/blocks/Button.svelte";
@@ -14,6 +15,7 @@
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import LayersCard from "./LayersCard.svelte";
+  import { VIEWS } from "./page_tools.ts";
 
   type Props = {
     ortho: boolean;
@@ -35,17 +37,6 @@
     layersOpen = $bindable(false),
   }: Props = $props();
 
-  const VIEWS: { name: PresetName; label: string; ariaLabel: string }[] = [
-    { name: "top", label: "Top", ariaLabel: "Top: look down on the craft" },
-    { name: "side", label: "Side", ariaLabel: "Side: look from starboard" },
-    { name: "front", label: "Front", ariaLabel: "Front: look from ahead" },
-    { name: "back", label: "Back", ariaLabel: "Back: look from astern" },
-    {
-      name: "three_quarter",
-      label: "3/4",
-      ariaLabel: "3/4: look from ahead, starboard and above",
-    },
-  ];
   const CAMERAS = [
     { value: "perspective", label: "Perspective" },
     { value: "orthographic", label: "Orthographic" },
@@ -66,7 +57,7 @@
         <Button
           quiet
           label={view.label}
-          ariaLabel={view.ariaLabel}
+          ariaLabel={view.words}
           onclick={() => onpreset(view.name)}
         />
       {/each}

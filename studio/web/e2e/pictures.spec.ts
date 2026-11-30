@@ -11,8 +11,8 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import type { Check, CraftMessage } from "../src/lib/link/protocol.ts";
-import { replay, withMovedReference } from "./replay.ts";
+import type { CraftMessage } from "../src/lib/link/protocol.ts";
+import { replay, withChecks, withMovedReference } from "./replay.ts";
 
 /** Open the page and replay `record`. Wait for the parts, for the end of each job row (a job
  *  that is done leaves the list 5 s after its end), and for the fonts. */
@@ -26,27 +26,21 @@ async function opened(page: Page, record = withMovedReference()) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** The record with two rows of the gate `ring_aspect` that are not good in its last craft: the
- *  row of front_foil failed, and a row on no thing is missing. */
+/** The record with the gate `ring_aspect` failed on front_foil and on rudder_port in its
+ *  last craft, with the marks of the tree as the server makes them (replay.ts,
+ *  `withChecks`). */
 function withBadRows() {
   const record = withMovedReference();
   const last = record.findLast((r) => r.message.type === "craft")!;
-  const craft = last.message as CraftMessage;
-  const checks: Check[] = craft.checks.map((row) =>
-    row.name === "ring_aspect" && row.thing === "front_foil"
-      ? { ...row, state: "error", mark: "fault", message: "a test fault" }
-      : row,
+  last.message = withChecks(
+    last.message as CraftMessage,
+    ["front_foil", "rudder_port"].map((thing) => ({
+      name: "ring_aspect",
+      thing,
+      state: "error" as const,
+      message: "a test fault",
+    })),
   );
-  checks.push({
-    name: "ring_aspect",
-    state: "missing",
-    mark: "unchecked",
-    value: null,
-    limit: null,
-    thing: null,
-    message: "a row of a test on no thing",
-  });
-  last.message = { ...craft, checks };
   return record;
 }
 

@@ -6,12 +6,12 @@
   // something is selected; the bar of the view at the top centre of the strip right of them;
   // the text card at the right, below the row of that bar and above the axes marker, only
   // while it is open. Between them is the view. Each area is a file of its own. This file
-  // holds the one tree of the page (its open rows, the row of the selection, the crumb) and
-  // the widths of the cards. The words of the selection, of the header and of the link are
-  // rules of shell.ts; which tools the ribbon has is a rule of ribbon.ts. This file gives each
+  // holds the one tree of the page (its open rows: tree_open.svelte.ts; the row of the
+  // selection, the crumb) and the widths of the cards. The words of the selection, of the
+  // header and of the link are rules of shell.ts; which tools the ribbon has is a rule of
+  // ribbon.ts, and the tools that are always there are in page_tools.ts. This file gives each
   // tool its action.
   import { untrack } from "svelte";
-  import type { TreeNode } from "#lib/link/protocol.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
@@ -24,6 +24,7 @@
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
   import { notGood, type NotGood } from "./notgood.ts";
+  import { pageActionsOf } from "./page_tools.ts";
   import PanelCard from "./PanelCard.svelte";
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
@@ -36,21 +37,27 @@
     toolsOf,
     type ToolSpec,
   } from "./ribbon.ts";
-  import { headerLines, linkWords, placeWords, subjectOf } from "./shell.ts";
+  import {
+    chipShown,
+    GAP,
+    headerLines,
+    linkWords,
+    placeWords,
+    subjectOf,
+    VIEW_LEAST,
+  } from "./shell.ts";
   import StateChip from "./StateChip.svelte";
   import TextCard from "./TextCard.svelte";
   import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
   import {
-    ancestorsOf,
-    crumbOf,
+    crumbLinks,
     findNode,
-    groupsInError,
     nodeOfSelection,
-    openNodes,
     targetOf,
     withReferenceGroups,
   } from "./tree.ts";
+  import { TreeOpen } from "./tree_open.svelte.ts";
 
   type Props = {
     session: Session;
@@ -67,8 +74,13 @@
     onfitthings: (things: readonly string[]) => void;
     /** Open the text card at the line of the selected thing, or close it. */
     ontext: () => void;
+    /** Hide the cards or show them again (the key F9). */
+    oncards: () => void;
     /** True while the list of Quick find is open (the page owns it: its key opens it). */
     findOpen?: boolean;
+    /** True while a popover of the shell is open (the layers card, the list of the state
+     *  chip): the page reads it so that a click on the view only closes it. */
+    popoverOpen?: boolean;
   };
   let {
     session,
@@ -82,14 +94,13 @@
     oncamera,
     onfitthings,
     ontext,
+    oncards,
     findOpen = $bindable(false),
+    popoverOpen = $bindable(false),
   }: Props = $props();
 
-  const GAP = 8;
   /** The least width of the panel card, CSS pixels. */
   const PANEL_LEAST = 240;
-  /** The least width of view right of the cards at the left, CSS pixels. */
-  const VIEW_LEAST = 160;
 
   let treeWidth = $state(260);
   /** The widths that the person chose (the drag edges). The text card is not in the page
@@ -101,15 +112,12 @@
   let layersOpen = $state(false);
   /** True while the list of the state chip is open (a popover of the header). */
   let stateOpen = $state(false);
-  let open = $state.raw<ReadonlySet<string>>(new Set());
   /** Which groups of the panel card are small, by kind: it lives while the page is open. */
   const groupState = new PanelState();
   /** The row of the last click: a thing can have more than one row (a foil and its flaps). */
   let clicked = $state<string | null>(null);
-  let lastTree: TreeNode[] | null = null;
-  let seen = false;
-  /** True when a craft of this page built: Parts opened then. */
-  let built = false;
+  /** The open rows of the tree (tree_open.svelte.ts). */
+  const rows = new TreeOpen();
 
   const craft = $derived(session.craft);
   const tree = $derived(
@@ -122,22 +130,16 @@
     const id = nodeOfSelection(tree, selection, clicked);
     return id === null ? null : findNode(tree, id);
   });
-  /** What is selected, in words (shell.ts); null when nothing is selected. */
+  /** What is selected, in words (shell.ts): the one subject of the ribbon, the panel card,
+   *  the crumb and the foot line. Null when nothing is selected. */
   const subject = $derived(subjectOf(craft, selection, row));
   /** The key of the selected thing, or null (nothing, a group, a gate). */
   const name = $derived(subject?.thing ?? null);
-  const place = $derived(placeWords(craft, selection.things));
+  const place = $derived(placeWords(craft, name));
   /** The path of the selection. A step that selects nothing (a section, a piece) has the
    *  id "": the header draws it as words, not as a link. */
   const crumb = $derived(
-    tree === null || row === null
-      ? []
-      : crumbOf(tree, row.id).map((step) => {
-          const node = step.id === "" ? null : findNode(tree, step.id);
-          return node !== null && targetOf(node) !== null
-            ? step
-            : { ...step, id: "" };
-        }),
+    tree === null || row === null ? [] : crumbLinks(tree, row.id),
   );
 
   // The lines of the header: the states of the link and of the craft, and a 3-D view that
@@ -147,7 +149,8 @@
   /** What is not good, for the state chip (notgood.ts). */
   const notGoodRows = $derived(notGood(craft));
 
-  // The tools of the selection and the action of each, by the id of the tool (ribbon.ts).
+  // The tools of the selection and the action of each, by the id of the tool (ribbon.ts); the
+  // tools that are always there and their actions (page_tools.ts).
   const drawn = $derived(drawnOf(session.parts, session.references));
   const tools = $derived(
     toolsOf(selection, craft, session.scene, layers, drawn),
@@ -169,10 +172,21 @@
     act(tool);
   }
 
-  /** A tool chosen in Quick find: the tool of the ribbon of now with that id. */
+  const pageActions = pageActionsOf({
+    text: () => ontext(),
+    fitAll: () => onfit(),
+    preset: (preset) => onpreset(preset),
+    camera: (ortho) => oncamera(ortho),
+    layers: () => (layersOpen = true),
+    hideCards: () => oncards(),
+  });
+
+  /** A tool chosen in Quick find: the tool of the ribbon of now with that id, else the tool
+   *  that is always there with that id. */
   function runToolById(id: string) {
     const tool = tools.find((t) => t.id === id);
     if (tool !== undefined) runTool(tool);
+    else pageActions[id]?.();
   }
 
   /** The width of the panel card as it is drawn: in a narrow window it is narrower than the
@@ -191,19 +205,12 @@
    *  card starts below it. */
   let barHeight = $state(32);
 
-  // The open nodes: at the first tree, the sections and each group with a fault; after that
-  // they stay by id, and a group with a new fault opens. Parts opens at the first craft that
-  // builds.
+  // The open rows at each new tree (tree_open.svelte.ts).
   $effect(() => {
     const now = craft?.tree;
     if (!now) return;
     const builds = craft.vessel !== null;
-    untrack(() => {
-      open = openNodes(seen ? open : null, lastTree, now, builds, built);
-      seen = true;
-      built ||= builds;
-      lastTree = now;
-    });
+    untrack(() => rows.take(now, builds));
   });
 
   // New errors of the text open the text card at the first error with no click, one time for
@@ -215,27 +222,27 @@
     const now = craft;
     const key = errorsKey(now);
     untrack(() => {
-      if (now === null || !faultOpen.take(key)) return;
+      if (now === null) return;
+      const act = faultOpen.take(key);
+      // the errors changed: the old fault goes (a craft with no error leaves none)
+      if (act === "clear") focus.clearFault();
+      if (act !== "open") return;
       const fault = firstFault(now, session.files);
       if (fault !== null) focus.showFault(fault);
     });
   });
 
-  /** Open the rows above the row `id`, so that the tree shows it. */
-  function openAbove(id: string) {
-    if (tree === null) return;
-    const above = ancestorsOf(tree, id).filter((each) => !open.has(each));
-    if (above.length > 0) open = new Set([...open, ...above]);
-  }
-
-  // A selection that did not come from the tree (the view, the text): the nodes above its
-  // node open, so that the tree shows it (the block Tree scrolls it into view).
+  // A new selection that did not come from the tree (the view, the text): the nodes above its
+  // node open, so that the tree shows it (the block Tree scrolls it into view). Only an act of
+  // the person runs it: a new tree does not open again a row that the person closed.
   $effect(() => {
-    const from = selection.from;
     void selection.acts;
-    if (tree === null || from === null || from === "tree") return;
-    const id = nodeOfSelection(tree, selection, null);
-    if (id !== null) untrack(() => openAbove(id));
+    untrack(() => {
+      const from = selection.from;
+      if (tree === null || from === null || from === "tree") return;
+      const id = nodeOfSelection(tree, selection, null);
+      if (id !== null) rows.above(tree, id);
+    });
   });
 
   // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
@@ -247,26 +254,19 @@
     layersOpen = false;
     stateOpen = false;
   });
-
-  /** The groups in error: a click on their label shows the fault and does not close them. */
-  const keepOpen = $derived(new Set(groupsInError(tree ?? [])));
+  // the page reads it at a click on the view: a click outside a popover only closes it
+  $effect(() => void (popoverOpen = layersOpen || stateOpen));
 
   /** A click on the row `id` of the tree: select what the row holds (a gate, a thing with
    *  the place inside it, a group with the place inside it). A section and a piece select
-   *  nothing. A group or a reference in error also shows its first fault in the text. */
+   *  nothing. A group or a reference with a fault of the text or of its read also shows that
+   *  fault in the text (faults.ts, `faultOfNode`). */
   function pickRow(id: string) {
     const node = tree === null ? null : findNode(tree, id);
     if (craft === null || tree === null || node === null) return;
     clicked = id;
     const target = targetOf(node);
-    if (target !== null) {
-      if ("gate" in target) selection.selectGate(target.gate, "tree");
-      else if ("group" in target)
-        selection.selectGroup(target.group, "tree", target.inside);
-      else selection.select(target.things, "tree", target.inside);
-    }
-    const faulty = node.icon === "group" || node.icon === "reference";
-    if (node.state !== "error" || !faulty) return;
+    if (target !== null) selection.selectTarget(target, "tree");
     const fault = faultOfNode(
       node,
       tree,
@@ -281,7 +281,7 @@
    *  the tree shows the row. */
   function pickCrumb(id: string) {
     pickRow(id);
-    openAbove(id);
+    if (tree !== null) rows.above(tree, id);
   }
 
   /** A click on a row of the list of the state chip: an error opens the text at its line; a
@@ -291,13 +291,6 @@
       const fault = firstFault({ errors: [item.error] }, session.files);
       if (fault !== null) focus.showFault(fault);
     } else if (item.row !== null) pickCrumb(item.row);
-  }
-
-  function toggle(id: string, isOpen: boolean) {
-    const next = new Set(open);
-    if (isOpen) next.add(id);
-    else next.delete(id);
-    open = next;
   }
 </script>
 
@@ -314,8 +307,9 @@
   <div class="header-place">
     <Header {title} {crumb} oncrumb={pickCrumb} {lines}>
       {#snippet chip()}
-        <!-- no chip before the first craft: it cannot say "all good" yet -->
-        {#if craft !== null}
+        <!-- no chip before the first craft, nor while the link is lost or waits for its
+             craft: the line of the header says the state (an old "all good" is not shown) -->
+        {#if chipShown(session)}
           <StateChip
             rows={notGoodRows}
             onrow={pickNotGood}
@@ -353,9 +347,8 @@
         craft={title}
         {tree}
         selected={row?.id ?? null}
-        {open}
-        {keepOpen}
-        ontoggle={toggle}
+        open={rows.open}
+        ontoggle={(id, isOpen) => rows.set(id, isOpen)}
         onrow={pickRow}
         bind:width={treeWidth}
       />

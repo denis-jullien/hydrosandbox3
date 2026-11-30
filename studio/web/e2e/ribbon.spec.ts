@@ -169,10 +169,12 @@ test("the button Quick find opens the list with the tools first; Enter on a tool
   await expect(button).toContainText("Ctrl K");
   await button.click();
   const list = page.getByRole("dialog");
-  // no text: the tools of the ribbon of now, then the group rows
+  // no text: the tools of the ribbon of now, the tools that are always there, then the
+  // group rows
   const options = list.getByRole("option");
   await expect(options.first()).toHaveText(/^Show text\s*tool\s*$/);
-  await expect(options.nth(6)).toHaveText(/^References/);
+  await expect(options.nth(6)).toHaveText(/^Text\s*tool, F8\s*$/);
+  await expect(options.nth(17)).toHaveText(/^References/);
   await page.keyboard.type("isol");
   await expect(options).toHaveText([/^Isolate\s*tool\s*$/]);
   await page.keyboard.press("Enter");
@@ -183,6 +185,50 @@ test("the button Quick find opens the list with the tools first; Enter on a tool
   await expect(
     ribbon(page).getByRole("button", { name: "Isolate" }),
   ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Quick find runs the tools that are always there: a view, the layers card, Hide the cards", async ({
+  page,
+}) => {
+  await opened(page);
+  const find = async (words: string) => {
+    await page.keyboard.press("Control+k");
+    // the list of Quick find (the layers card is a dialog too)
+    const list = page.getByRole("dialog", { name: /^Find a row/ });
+    await expect(list).toBeVisible();
+    await expect(list.getByRole("combobox")).toBeFocused();
+    await page.keyboard.type(words);
+    await expect(list.getByRole("option").first()).toContainText(
+      new RegExp(`^${words}`, "i"),
+    );
+    await page.keyboard.press("Enter");
+    await expect(list).toHaveCount(0);
+  };
+  // a view: the camera moves, as with the button Top
+  const start = await viewOf(page);
+  let before = await framesOf(page);
+  await find("top");
+  await settles(page, before);
+  expect((await viewOf(page)).position).not.toEqual(start.position);
+  // the camera
+  await find("orthographic");
+  await expect.poll(async () => (await viewOf(page)).ortho).toBe(true);
+  // the layers card opens and stays open
+  await find("layers");
+  const layers = page.locator('[data-panel="layers"]');
+  await expect(layers).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(layers).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(layers).toHaveCount(0);
+  // Hide the cards: as F9; the header stays and Quick find shows them again
+  await find("hide the cards");
+  await expect(tree(page)).toBeHidden();
+  await find("hide the cards");
+  await expect(tree(page)).toBeVisible();
+  // the text card
+  await find("text");
+  await expect(page.locator('[data-panel="text"]')).toBeVisible();
 });
 
 test("with nothing selected the ribbon has no tool and no word; it keeps the switch of the text card", async ({
@@ -238,6 +284,29 @@ test("As all shows after a switch of the part, and gives the part the layers of 
   await page.keyboard.press("Escape");
   await expect(lattice).toHaveAttribute("aria-pressed", "true");
   await expect(asAll).toHaveCount(0);
+});
+
+test("with a part selected, its own Loft switch off hides its loft, and As all brings it back", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickRudder(page);
+  const projected = () =>
+    page.evaluate(() => (window as any).__studio.project("rudder_port"));
+  await expect.poll(projected).not.toBe(null);
+  const loft = ribbon(page).getByRole("button", { name: "Loft" });
+  await expect(loft).toHaveAttribute("aria-pressed", "true");
+  let before = await framesOf(page);
+  await loft.click();
+  await settles(page, before);
+  await expect(loft).toHaveAttribute("aria-pressed", "false");
+  // the selected part is not drawn: its own value of the layer applies
+  await expect.poll(projected).toBe(null);
+  before = await framesOf(page);
+  await ribbon(page).getByRole("button", { name: "As all" }).click();
+  await settles(page, before);
+  await expect(loft).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(projected).not.toBe(null);
 });
 
 test("Fit of a gate and of the group Parts moves the camera to the parts, then the view is idle", async ({

@@ -16,7 +16,19 @@
 // table: its things are those with a key whose text names the file (`stations:
 // rudder.stations.csv` in aft.yaml names `rudder.stations.csv`). The records have no place
 // in a table (no cell, no row), so the cursor in a table gives the whole part.
-import type { Place, Thing } from "#lib/link/protocol.ts";
+//
+// What the cursor selects (`targetAt`) is the one rule of a selection from the text: the
+// things of `thingsAt`, but a thing whose key holds the rows of a group of the tree with a
+// place inside (today the values: the group `values` has one row for each value) selects that
+// group, with the row under the cursor as its place inside. The page finds the group from the
+// rows of the tree; it has no name of such a group.
+import type {
+  CraftMessage,
+  Place,
+  Thing,
+  TreeNode,
+} from "#lib/link/protocol.ts";
+import { keysOfTree } from "#lib/panels/tree.ts";
 
 type Path = readonly (string | number)[];
 
@@ -142,6 +154,54 @@ export function thingsAt(
     } else if (thing.key.length === longest) found.push(name);
   }
   return ordered(found, things);
+}
+
+/** What the text selects: things, or a group with a place inside it. */
+export type TextTarget =
+  { things: string[]; inside: null } | { group: string; inside: string | null };
+
+/**
+ * What the cursor at `offset` of `file` selects (its text is `text`): the things of
+ * `thingsAt`, but for a thing whose key holds the place of a row of `tree` with a group and a
+ * place inside (the row of a value: the key path `[...key of the thing, inside]`), the group
+ * of that row. Its place inside is the row whose block holds the line of the cursor; on
+ * another line of the thing (its key `values:`) there is none.
+ */
+export function targetAt(
+  file: string,
+  offset: number,
+  text: string,
+  craft: Pick<CraftMessage, "places" | "things">,
+  tree: readonly TreeNode[],
+): TextTarget {
+  const { places, things } = craft;
+  const found = thingsAt(file, offset, text, places, things);
+  const rows = keysOfTree(tree).places.filter(
+    (row): row is typeof row & { group: string } =>
+      row.thing === null && row.group !== null,
+  );
+  const { line } = lineAt(text, offset);
+  for (const name of found) {
+    const thing = things[name];
+    const placed = rows.flatMap((row) => {
+      const place = places.find(
+        (p) =>
+          p.file === file &&
+          p.piece === thing.piece &&
+          same(p.path, [...thing.key, row.inside]),
+      );
+      return place === undefined ? [] : [{ row, place }];
+    });
+    if (placed.length === 0) continue;
+    const under = placed.find(
+      ({ place }) => place.line <= line && line <= blockEnd(place, places),
+    );
+    return {
+      group: (under ?? placed[0]).row.group,
+      inside: under?.row.inside ?? null,
+    };
+  }
+  return { things: found, inside: null };
 }
 
 /** The index in `words` (the text of line `line`, which starts at `start`) of the `#` that

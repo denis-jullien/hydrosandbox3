@@ -84,6 +84,77 @@ test("a click in the text on the line of another part selects it; the tree and t
   await expect(marked(page)).toHaveCount(0);
 });
 
+test("a click on rudder_port in the tree, then on its key in the text: the card, the crumb and the foot line all say rudder_port", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickInTree(page, "aft", "rudder_port");
+  await expect(marked(page)).toHaveText("rudder");
+  await lineOf(page, "rudder:").click({ position: { x: 30, y: 6 } });
+  // the key of the piece makes both copies, the starboard copy first
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["rudder_stbd", "rudder_port"], from: "text" });
+  // the row of the click holds rudder_port: it stays the one subject of the shell
+  const tree = page.locator('[data-panel="tree"]');
+  await expect(
+    tree.getByRole("treeitem", { name: /^rudder_port/ }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.locator('[data-panel="selection"] [data-card-title]'),
+  ).toHaveText("rudder_port");
+  await expect(
+    page
+      .locator('[data-area="header"]')
+      .getByRole("navigation", { name: "Path of the selection" })
+      .locator("[data-crumb]")
+      .last(),
+  ).toHaveText("rudder_port");
+  await expect(
+    page.locator('[data-area="foot"] [data-subject] .foot-name'),
+  ).toHaveText("rudder_port");
+});
+
+test("a click in the text on the line of a value selects that row of Values: the crumb and the table of Values with the row marked", async ({
+  page,
+}) => {
+  const minipoc = recordedCraft("minipoc");
+  const record = [
+    { message: minipoc.session, frames: [] },
+    { message: minipoc.craft, frames: [] },
+  ];
+  const { open, send, end } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.keyboard.press("F8");
+  await expect(panel(page).locator(".cm-content")).toBeVisible();
+  await expect(openTab(page)).toHaveText("minipoc.yaml");
+  await lineOf(page, "flap_eta:").click({ position: { x: 30, y: 6 } });
+  const tree = page.locator('[data-panel="tree"]');
+  await expect(
+    tree.getByRole("treeitem", { name: "flap_eta", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page
+      .locator('[data-area="header"]')
+      .getByRole("navigation", { name: "Path of the selection" })
+      .locator("[data-crumb]"),
+  ).toHaveText(["Craft", "Values", "flap_eta"]);
+  const card = page.locator('[data-panel="selection"]');
+  await expect(card.locator("[data-card-title]")).toHaveText("flap_eta");
+  // the table of Values (21 values), with the row of flap_eta marked
+  await expect(card.locator("[data-key]")).toHaveCount(21);
+  await expect(card.locator("[data-marked]")).toHaveAttribute(
+    "data-key",
+    "flap_eta",
+  );
+  // the line `values:` selects the group alone
+  await lineOf(page, "values:").click({ position: { x: 20, y: 6 } });
+  await expect(card.locator("[data-card-title]")).toHaveText("Values");
+  await expect(card.locator("[data-marked]")).toHaveCount(0);
+});
+
 test("a drag that selects text for a copy changes the selection only when the pointer is up", async ({
   page,
 }) => {

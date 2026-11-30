@@ -5,8 +5,10 @@
   // its read-only text (text/editor.ts). It shows the one selection of the page: a selection
   // from the tree or the view opens the file of the first thing, scrolls its key to the middle
   // and marks it; a selection from the text marks it and does not scroll. The cursor in the
-  // text selects the things of its key (text/places.ts, `thingsAt`). A card that opens goes to
-  // the line of the selected thing, or of the fault that opened it.
+  // text selects the things of its key, or the group of a value with that value inside
+  // (text/places.ts, `targetAt`). A card that opens goes to the line of the selected thing, or
+  // of the fault that opened it. A fault that goes (the errors are fixed) takes its line mark
+  // with it.
   //
   // The card takes the height of the box that the page gives it; the editor takes the room
   // that the title and the tabs leave (CSS, `fill` of the block Card). In a narrow window the
@@ -20,8 +22,9 @@
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
   import type { TextEditor } from "#lib/text/editor.ts";
-  import { thingsAt } from "#lib/text/places.ts";
+  import { targetAt } from "#lib/text/places.ts";
   import { marksOf, tabsOf } from "#lib/text/shown.ts";
+  import { GAP, VIEW_LEAST } from "./shell.ts";
 
   type Props = {
     session: Session;
@@ -40,11 +43,8 @@
     width = $bindable(420),
   }: Props = $props();
 
-  const GAP = 8;
   /** The least width of the text card, CSS pixels. */
   const LEAST = 280;
-  /** The least width of view between the text card and the cards at the left. */
-  const VIEW_LEAST = 160;
 
   let innerWidth = $state(1600);
   const largest = $derived(
@@ -94,9 +94,7 @@
     const file = editor?.file;
     const text = session.files.find((f) => f.path === file)?.text;
     if (!craft || !file || text === undefined) return;
-    selection.fromText(
-      thingsAt(file, offset, text, craft.places, craft.things),
-    );
+    selection.fromText(targetAt(file, offset, text, craft, craft.tree));
   }
 
   /** Open `path` when the session has it. */
@@ -155,6 +153,7 @@
     const picks = selection.picks;
     const asked = focus.asked;
     void shown;
+    void focus.fault; // a fault that goes takes its line mark with it
     if (!ready) return;
     untrack(() => {
       const changed = things !== lastThings || picks !== lastPicks;

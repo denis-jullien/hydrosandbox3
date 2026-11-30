@@ -21,6 +21,15 @@ export type State = "good" | "missing" | "error" | "waiting";
  *  a check did not run, a check is good. The server gives it; null: nothing to say. */
 export type Mark = "fault" | "busy" | "unchecked" | "checked";
 
+/** The ids of the groups of the tree that the page names. They are the ids of `GROUPS` of
+ *  the server (studio/server/hydrosandbox_studio/tree.py) and a part of the protocol: the page
+ *  finds References, opens Parts and draws the lattice for Mesh by these ids. */
+export const GROUP = {
+  references: "references",
+  parts: "parts",
+  mesh: "mesh",
+} as const;
+
 // From the page
 
 export type OpenMessage = { type: "open"; protocol: number };
@@ -109,11 +118,11 @@ export type Place = {
 };
 
 /** A row of `checks`. `mark`: the mark of its state; the server gives it (the page has no
- *  copy of the table of the marks). */
+ *  copy of the table of the marks), also for a good row (`checked`). */
 export type Check = {
   name: string;
   state: State;
-  mark: Mark | null;
+  mark: Mark;
   value: number | null;
   limit: string | null;
   thing: string | null;

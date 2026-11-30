@@ -43,7 +43,7 @@ test("the arrow keys move the focus in the tree, and the row of the focus has a 
 
   await row("SOURCES").focus();
   await page.keyboard.press("ArrowDown");
-  expect(await focused(page)).toBe("References");
+  await expect.poll(() => focused(page)).toBe("References");
   // the ring: an outline that has a width
   const ring = await row("References").evaluate((element) => {
     const style = getComputedStyle(element);
@@ -56,24 +56,24 @@ test("the arrow keys move the focus in the tree, and the row of the focus has a 
 
   // right on an open row: its first child; left: back to the row, then the row closes
   await page.keyboard.press("ArrowRight");
-  expect(await focused(page)).toBe("lifting_surfaces");
+  await expect.poll(() => focused(page)).toBe("lifting_surfaces");
   await page.keyboard.press("ArrowLeft");
-  expect(await focused(page)).toBe("References");
+  await expect.poll(() => focused(page)).toBe("References");
   await expect(row("References")).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(row("References")).toHaveAttribute("aria-expanded", "false");
   await expect(row("lifting_surfaces")).toHaveCount(0);
-  expect(await focused(page)).toBe("References");
+  await expect.poll(() => focused(page)).toBe("References");
   await page.keyboard.press("ArrowRight");
   await expect(row("References")).toHaveAttribute("aria-expanded", "true");
 
   // Home and End; up from the last row
   await page.keyboard.press("End");
-  expect(await focused(page)).toBe("step_ratio");
+  await expect.poll(() => focused(page)).toBe("step_ratio");
   await page.keyboard.press("ArrowUp");
-  expect(await focused(page)).toBe("normals");
+  await expect.poll(() => focused(page)).toBe("normals");
   await page.keyboard.press("Home");
-  expect(await focused(page)).toBe("SOURCES");
+  await expect.poll(() => focused(page)).toBe("SOURCES");
 
   // Enter on a header closes and opens it and selects nothing
   await page.keyboard.press("Enter");
@@ -95,7 +95,7 @@ test("the arrow keys move the focus in the tree, and the row of the focus has a 
     "aria-selected",
     "true",
   );
-  expect(await focused(page)).toBe("lifting_surfaces");
+  await expect.poll(() => focused(page)).toBe("lifting_surfaces");
 });
 
 test("a row has its level, a group below an open row, and a hover text with its full name", async ({
@@ -135,7 +135,7 @@ test("a row has its level, a group below an open row, and a hover text with its 
   );
 });
 
-test("Enter on an open group row selects it and leaves it open; a click on it also closes it", async ({
+test("Enter on an open group row selects it and leaves it open; a click selects and opens a closed row, and never closes it; the chevron opens and closes", async ({
   page,
 }) => {
   const tree = await opened(page);
@@ -147,21 +147,26 @@ test("Enter on an open group row selects it and leaves it open; a click on it al
     await expect(parts).toHaveAttribute("aria-selected", "true");
     await expect(parts).toHaveAttribute("aria-expanded", "true");
   }
-  // a click selects, and opens or closes as a click on the chevron
+  // a click on a closed row selects it and opens it
   const joints = tree.getByRole("treeitem", { name: "Joints", exact: true });
   await expect(joints).toHaveAttribute("aria-expanded", "false");
   await joints.click();
   await expect(joints).toHaveAttribute("aria-selected", "true");
   await expect(joints).toHaveAttribute("aria-expanded", "true");
+  // a click on an open row selects it and leaves it open (ruling L7)
   await parts.click();
   await expect(parts).toHaveAttribute("aria-selected", "true");
-  await expect(parts).toHaveAttribute("aria-expanded", "false");
-  // a click on the chevron only opens or closes
-  await parts.locator(".twisty").click();
   await expect(parts).toHaveAttribute("aria-expanded", "true");
+  await parts.click(); // a second click does not close it either
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
+  // the chevron only opens or closes
+  await parts.locator(".twisty").click();
+  await expect(parts).toHaveAttribute("aria-expanded", "false");
   await joints.locator(".twisty").click();
   await expect(joints).toHaveAttribute("aria-expanded", "false");
   await expect(parts).toHaveAttribute("aria-selected", "true");
+  await parts.locator(".twisty").click();
+  await expect(parts).toHaveAttribute("aria-expanded", "true");
   // the sample row of the states table opens too
   const sample = page
     .locator("tr", { hasText: "A row of the tree" })
@@ -209,24 +214,24 @@ test("the selected row stays in view when rows come above it, and a scroll of th
 
   // Sensors is selected and in view; the 21 rows of Values open above it and push it out
   await row("Sensors").click();
-  expect(await shows("Sensors")).toBe(true);
+  await expect.poll(() => shows("Sensors")).toBe(true);
   await row("Values").locator(".twisty").click();
   await expect(row("x_ref_lcb_m")).toBeVisible();
-  expect(await shows("Sensors")).toBe(true);
+  await expect.poll(() => shows("Sensors")).toBe(true);
 
   // the person scrolls to the top: Sensors is out of view; rows that open do not bring it back
   await body.evaluate((element) => (element.scrollTop = 0));
-  expect(await shows("Sensors")).toBe(false);
+  await expect.poll(() => shows("Sensors")).toBe(false);
   await row("Source files").locator(".twisty").click();
   await expect(row("front")).toBeVisible();
-  expect(await scrollTop()).toBe(0);
-  expect(await shows("Sensors")).toBe(false);
+  await expect.poll(scrollTop).toBe(0);
+  await expect.poll(() => shows("Sensors")).toBe(false);
 
   // a new selection comes into view
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await expect(row("step_ratio")).toHaveAttribute("aria-selected", "true");
-  expect(await shows("step_ratio")).toBe(true);
+  await expect.poll(() => shows("step_ratio")).toBe(true);
 });
 
 test("Escape closes the open popover and the command list", async ({
