@@ -151,7 +151,7 @@ Gate: logic.
   `src/hydrosandbox/export/scene.py` (`piece_scene`), `src/hydrosandbox/export/__init__.py`,
   `docs/interface.md`
 - Test: `tests/craft/test_placements.py` (new), `tests/export/test_scene.py`,
-  `tests/craft/test_values_read.py` (new)
+  `tests/craft/test_piece_values.py` (new)
 
 **Interfaces:**
 - Produces:
@@ -163,16 +163,22 @@ Gate: logic.
     its final names in the order of `copies`; one name with no mirror).
   - `Craft.placements: Mapping[str, Placement]`, in the order of `use`; empty for a craft
     with no piece. Read only.
-  - `hs.craft.values_read(craft: Craft, use: str) -> tuple[str, ...]`: the names of the
-    values that the piece reads (through the formulas of its keys and of its tables, and
-    through other values), in the order of the merged values; a value that only the `use`
-    entry reads is not in it.
-  - `hs.export.piece_scene(scene: Scene, craft: Craft, use: str) -> Scene`: the things of
-    `scene` whose maker (`Made`) has this `piece` and the copy as written (`stbd`, or the one
-    copy), each place moved by minus `offset_m`, each direction with no change, each name
-    the written name (the signals too: `rake.angle`, not `rake_stbd.angle`); the root frame
-    of the result is `body` at the origin of the piece; `body` (the mass of the craft) is
-    not in it; the point masses, the radars and the propellers of the piece are.
+  - `hs.craft.piece_values(craft: Craft, use: str) -> tuple[str, ...]`: the names of the
+    values of the piece: each value that the piece writes, and each value of the merged map
+    that the piece reads (through the formulas of its keys and of its tables, and through
+    other values), in the order of the merged values; a value that only the `use` entry
+    reads is not in it.
+  - `hs.export.PieceScene` (frozen; ruling P7: not a `Scene`, which needs a body, a vessel
+    and a layout that a piece does not have): `use`, `offset_m`, `frame`, `parts:
+    tuple[PartScene, ...]`, `frames: tuple[FrameScene, ...]`, `point_masses`, `radars`,
+    `propellers` (the records of the craft scene, each place moved by minus `offset_m`, each
+    direction with no change, each name the written name, the signals too: `rake.angle`, not
+    `rake_stbd.angle`), and `final: Mapping[str, str]` (for each written name of a part or a
+    frame, the final name of the copy as written).
+  - `hs.export.piece_scene(scene: Scene, craft: Craft, use: str) -> PieceScene`: the things
+    of `scene` whose maker (`Made`) has this `piece` and the copy as written (`stbd`, or the
+    one copy). The root frame of the result is `body` at the origin of the piece. The body of
+    the craft and the mass totals are not in it; `pose` and `mass_totals` do not take it.
 
 - [ ] **Step 1: Write the failing tests** on `tests/craft/data/guide/cat.yaml` and
   `cat_mass.yaml`:
@@ -193,21 +199,23 @@ Gate: logic.
     of `yaw` plus (0, 0, 0.05); each axis is the axis of the `_stbd` frame; a signal is
     `rake.angle`; no part of another piece and no port copy is in it; for `cat_mass.yaml` the
     point mass `rudder_mass` is in it at the place of `rudder_mass_stbd` minus the offset;
-  - `values_read(craft, "aft")` holds each value that a formula of `aft.yaml` names and no
-    value that only `use.aft.at_m` reads (`x_rudder_m`, `y_rudder_m`, `z_rudder_m` are not in
-    it unless a key of the piece reads them); a value read through another value is in it
-    (make the case in the small craft of the test folder).
+  - `piece_values(craft, "aft")` is `()` (`aft.yaml` and its tables read no value and write
+    none: `x_rudder_m`, `y_rudder_m`, `z_rudder_m` are read by `use.aft.at_m` only);
+    `piece_values(craft, "front_strut")` is `("z_foil_m",)` (a cell of its table reads it);
+    in a small craft of the test folder: a value that the piece writes and nothing reads is
+    in the list, a value read through another value is in it, and a value that the top file
+    replaces is in it one time.
 
 - [ ] **Step 2: Run them.** `pixi run pytest -q tests/craft/test_placements.py
-  tests/craft/test_values_read.py tests/export/test_scene.py`. Expected: FAIL (no
-  `placements`, no `piece_scene`, no `values_read`).
+  tests/craft/test_piece_values.py tests/export/test_scene.py`. Expected: FAIL (no
+  `placements`, no `piece_scene`, no `piece_values`).
 
 - [ ] **Step 3: Keep the placement in the build.** The offset is the one that the build
   already works out for each `use` entry (today private: `_Build.offsets`). `Placement` is
   made from it and from the copies. No change of how a piece is placed.
 
-- [ ] **Step 4: Write `piece_scene` and `values_read`.** `piece_scene` reads `Craft.names`
-  and `Craft.frame_names` for the maker of each final name. `values_read` walks the formulas
+- [ ] **Step 4: Write `piece_scene` and `piece_values`.** `piece_scene` reads `Craft.names`
+  and `Craft.frame_names` for the maker of each final name. `piece_values` walks the formulas
   with the functions of `craft/formula.py` that exist (`names_of`); it adds no second parser.
 
 - [ ] **Step 5: Document** the three names in `docs/interface.md`.
@@ -231,7 +239,7 @@ Gate: logic.
 - Test: `studio/server/tests/test_pieces.py` (new), `test_messages.py`, `test_app.py`
 
 **Interfaces:**
-- Consumes: `Craft.placements`, `values_read`, `piece_scene` (Task 2).
+- Consumes: `Craft.placements`, `piece_values`, `piece_scene` (Task 2).
 - Produces, in the `craft` message: `pieces: Piece[]` in the order of `use`, each:
   - `use`, `file`, `files` (the paths of the session files of the piece: its YAML file, the
     files that it includes, its tables, its source files; the piece file first);
@@ -279,7 +287,7 @@ Gate: logic.
   Expected: FAIL.
 
 - [ ] **Step 3: Write `pieces.py`** and wire it. It reads the core (`placements`,
-  `piece_scene`, `values_read`, `Craft.names`); it holds no rule of its own for what belongs
+  `piece_scene`, `piece_values`, `Craft.names`); it holds no rule of its own for what belongs
   to a piece. The tree of a piece is made by the functions of `tree.py` that make the craft
   groups, given the things of the piece.
 
