@@ -61,22 +61,36 @@ function minipocWith(
  *  one row of `checks` on no thing, the load job that waits (craft.py `checks` with `needs`);
  *  Mesh takes its mark. */
 function minipocThatWaits(): CraftMessage {
+  // the row of craft.py `checks` with `needs`: the name is the kind of the cut that waits
   const load: Check = {
-    name: "NeedsKept",
+    name: "step_cut",
     state: "waiting",
     mark: "busy",
     value: null,
     limit: null,
     thing: null,
     message:
-      "the parts cut from a STEP solid wait for the job 'build the CAD parts'",
+      "the parts cut from a STEP solid wait for the job 'build the CAD parts': the store " +
+      "has no cut of them yet",
   };
+  // with no craft, Mesh is missing with no gate, and each reference is missing (it cannot be
+  // read); the other rows keep the rows of the MiniPOC
   const tree = minipoc.craft.tree.map((section) => ({
     ...section,
     children: section.children.map((group) =>
       group.id === "mesh"
         ? { ...group, state: "missing" as const, children: [] }
-        : group,
+        : group.id === "references"
+          ? {
+              ...group,
+              state: "missing" as const,
+              children: group.children.map((file) => ({
+                ...file,
+                state: "missing" as const,
+                mark: "unchecked" as const,
+              })),
+            }
+          : group,
     ),
   }));
   return withChecks(
@@ -200,6 +214,52 @@ test("while the link is lost the chip does not show; it comes back with the craf
   await expect(chip(page)).toHaveText("all good");
 });
 
+test("an open list of the chip closes when the link is lost: a click on the view acts again, and the list stays closed when the chip comes back", async ({
+  page,
+}) => {
+  const craft = minipocWith([
+    {
+      name: "normals",
+      thing: "rudder_port",
+      state: "error",
+      message: "3 normals point in",
+    },
+  ]);
+  const { open, send, close } = await replay(
+    page,
+    sessionOf(minipoc.session, [craft]),
+  );
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, 2);
+  await page
+    .locator('[data-panel="tree"]')
+    .getByRole("treeitem", { name: "Values", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio.selection.from))
+    .toBe("tree");
+  await chipButton(page).click();
+  await expect(rows(page)).toHaveCount(1);
+  close();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(list(page)).toHaveCount(0);
+  // a click on the empty view is a click of the view again: it clears the selection
+  const free = await page.evaluate(() => (window as any).__studio.free);
+  await page.mouse.click(free.x + free.w - 30, free.y + free.h - 30);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio.selection.from))
+    .toBe(null);
+  // the next link: the chip comes back with its list closed
+  await expect(header(page).locator('[role="status"]').first()).toContainText(
+    "link open, waiting for the session",
+  );
+  send(0, 2);
+  await expect(chipButton(page)).toHaveText("1 not good");
+  await page.waitForTimeout(200);
+  await expect(list(page)).toHaveCount(0);
+});
+
 test("with the MiniPOC record the chip says all good and opens no list", async ({
   page,
 }) => {
@@ -291,7 +351,7 @@ test("a check of no thing (the load job of a craft that waits for its cut) is wo
   await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
   await chipButton(page).click();
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText("NeedsKept");
+  await expect(rows(page).first()).toContainText("step_cut");
   await expect(rows(page).first().locator('[data-mark="busy"]')).toHaveCount(1);
   // no thing and no gate: words, not a button
   await expect(rows(page).first().getByRole("button")).toHaveCount(0);

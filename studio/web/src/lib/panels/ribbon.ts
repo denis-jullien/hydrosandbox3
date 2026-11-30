@@ -187,7 +187,8 @@ export function toolsOf(
 ): ToolSpec[] {
   if (craft === null) return [];
   const { things } = selection;
-  const name = things.length > 0 ? displayName(things[0]) : null;
+  // the tools act on all selected things: one thing is named, more are "the selection"
+  const name = things.length === 1 ? displayName(things[0]) : null;
   const tools: ToolSpec[] = [];
   if (things.length > 0) {
     const key = keyOf("toggle_text");
@@ -214,7 +215,7 @@ export function toolsOf(
         pressed,
         title: pressed
           ? "Isolate is on: click to show all parts again"
-          : `Isolate: hide the parts other than ${name}`,
+          : `Isolate: hide the parts other than ${name ?? "the selected things"}`,
       });
     }
   }

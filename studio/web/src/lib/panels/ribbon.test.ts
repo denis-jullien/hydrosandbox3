@@ -196,6 +196,19 @@ test("the title of Show text has the key of the text card", () => {
   );
 });
 
+test("with two things selected the titles of Isolate and Fit name the selection, not one of the things", () => {
+  const tools = toolsFor(things("rudder_stbd", "rudder_port"));
+  const title = (id: string) => tools.find((t) => t.id === id)!.title;
+  expect(title("isolate")).toBe(
+    "Isolate: hide the parts other than the selected things",
+  );
+  expect(title("fit")).toBe("Fit: show all of the selection");
+  // one thing: its name
+  expect(
+    toolsFor(things("rudder_port")).find((t) => t.id === "isolate")!.title,
+  ).toBe("Isolate: hide the parts other than rudder_port");
+});
+
 test("a reference: Show text, Isolate, Fit; no switch of a layer", () => {
   const selected = things("references.hull");
   expect(shown(toolsFor(selected))).toEqual([

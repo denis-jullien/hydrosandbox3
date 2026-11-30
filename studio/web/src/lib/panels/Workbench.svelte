@@ -248,11 +248,11 @@
   // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
   // a popover at the end of the document, outside the box that F9 hides, and it stays closed
   // when the cards come back. (The chip stays in the header, but its list covers the view as
-  // a card does.)
+  // a card does.) A chip that goes (the link is lost) closes its list too: else the list
+  // stays open with no chip, and a click on the view does nothing (`popoverOpen`).
   $effect(() => {
-    if (cardsShown) return;
-    layersOpen = false;
-    stateOpen = false;
+    if (!cardsShown) layersOpen = false;
+    if (!cardsShown || !chipShown(session)) stateOpen = false;
   });
   // the page reads it at a click on the view: a click outside a popover only closes it
   $effect(() => void (popoverOpen = layersOpen || stateOpen));
