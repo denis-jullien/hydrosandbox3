@@ -5,35 +5,43 @@
 // the origin, and the axes x and y lie on lines. The step is the value of the series 1, 2, 5
 // times a power of ten that is nearest (in log) to a twentieth of the size of the craft. Each
 // tenth line from the origin is a heavy line. The lines go to 6 sizes from the origin or more
-// (400 steps at most). They fade: the full line colour to 3 sizes from the origin, the colour
-// of the view ground from 6 sizes, a straight line between (`gridFade`). The distance of a
-// point for the fade is the larger of |x| and |y| (a square, as the cells): then the fade is a
-// straight line along each piece of a line (`gridPieces`), and the GPU mixes the colours of the
-// two ends of a piece with no error (lines.ts, a graded batch). A piece at 6 sizes or more has
-// the colour of the ground: it is not drawn. Thus the edge of the grid is never seen as an
-// edge, in each view.
+// (400 steps at most: `gridLines`). The lines are transparent: one dark tone (`--grid-line`)
+// with an alpha (`--grid-minor-alpha`, `--grid-major-alpha`), so that a line over a part only
+// tints it. They fade: the full alpha to 3 sizes from the origin, alpha 0 from 6 sizes, a
+// straight line between (`gridFade`). The distance is from the origin in the plane (round).
+// The material works the fade out for each drawn point from its own place, in the fragment
+// stage (lines.ts, `RadialFade`), with the numbers 3 and 6 of this file (`sync` sets them).
+// The place is right also where the camera plane cuts a line (lines.ts, `placeAlong`). A line
+// is cut at the circle of 6 sizes, and a line wholly out of it is not drawn (`gridDrawn`). Thus
+// the edge of the grid is never seen as an edge, in each view.
 //
 // The axis lines are 0.6 of the size long, in the colours of the body axes (theme.css), and do
 // not fade.
 //
-// Depth: the lines are opaque and write depth, as a loft does. Thus a loft hides the grid behind
-// it and the grid hides a loft behind it, and the transparent objects (the faint lofts, the
-// ghost of a reference) blend over or under each line in the right order. The axis lines are
-// drawn after the grid: on the line x = 0 or y = 0 of the grid, the axis colour wins. The mass
-// marks have no depth test and are drawn last: they stay over the grid.
+// Depth and order: the grid lines have the depth test and write no depth. They are drawn after
+// the opaque objects (an opaque loft in front of the plane hides them; one behind the plane is
+// tinted by them) and first of the transparent objects (GRID_ORDER = -1: before the faint
+// lofts, order 0, the lattice, 2, and the ghost of a reference, 3); a transparent object then
+// blends over the grid, also where the grid is in front of it (faint objects: the eye does not
+// see the order). The axis lines are opaque and write depth, as before: a loft in front of them
+// hides them, and they hide the grid behind them. The grid lines are pushed back a little in
+// depth (a polygon offset): on the line x = 0 or y = 0 of the grid, at the same depth as an
+// axis line, the depth test keeps the grid line off the axis line. The mass marks have no
+// depth test and are drawn last: they stay over the grid.
 //
 // The page computes no number of the craft: the step is a placement of a drawing. The grid is
 // not in the pick (pick.ts) and not in a fit (boxes.ts): it is in its own group, not in the
 // group of the craft. `shownOf(...).grid` (show.ts) says if it shows.
-import { Color, Group, type ColorRepresentation } from "three/webgpu";
+import { Group } from "three/webgpu";
+import type { SceneMessage } from "#lib/link/protocol.ts";
 import { AXIS_COLOURS, type AxisColours } from "./axes.ts";
 import type { Vec3 } from "./camera.ts";
-import { LineBatch } from "./lines.ts";
+import { LineBatch, RadialFade } from "./lines.ts";
+import { craftSize } from "./mass_marks.ts";
+import type { PartObjects } from "./parts.ts";
 
 /** A segment from its first point to its second, in body axes, metres. */
 export type Segment = [Vec3, Vec3];
-/** A piece of a grid line with the fade (`gridFade`) at its two ends. */
-export type FadedPiece = { segment: Segment; fade: [number, number] };
 
 /** The grid reaches this many sizes of the craft from the origin, or more. */
 const REACH = 6;
@@ -41,14 +49,28 @@ const REACH = 6;
 const FADE_FROM = 3;
 /** The most steps on each side of the origin. */
 const MOST_STEPS = 400;
-/** The step of a craft with no size (no scene), metres. */
+/** The step of a craft with no size (no scene or no loft yet), metres. */
 const NO_SIZE_STEP_M = 0.1;
-/** The size of the lines of a craft with no size (no scene), metres. */
+/** The size of the lines of a craft with no size (no scene or no loft yet), metres. */
 export const NO_SIZE_M = 2;
 /** The length of an axis line, a fraction of the size. */
 const AXIS_LENGTH = 0.6;
-/** The draw order of the axis lines: after the grid lines (1). */
+/** The draw order of the axis lines in the opaque list. */
 const AXIS_ORDER = 2;
+/** The draw order of the grid lines: the first of the transparent objects. */
+const GRID_ORDER = -1;
+
+/** The size of the craft for the grid, metres: `craftSize` (mass_marks.ts, the size of the
+ *  mass marks too). With no scene, or with a scene and no loft yet (at the open, the scene comes
+ *  before the parts), it has no size: NaN, so the step is 0.1 m from the start (not 5 mm for a
+ *  moment). */
+export function gridSize(
+  parts: ReadonlyMap<string, Pick<PartObjects, "loft">>,
+  scene: SceneMessage | null,
+): number {
+  if (scene === null || parts.size === 0) return NaN;
+  return craftSize(parts, scene);
+}
 
 /** True for a size that the grid can use: finite and positive. */
 const usable = (size_m: number) => Number.isFinite(size_m) && size_m > 0;
@@ -107,8 +129,8 @@ export function gridLines(
   return { minor, major };
 }
 
-/** The fade of the grid at the distance `distance_m` from the origin: 1 (the full line colour)
- *  to 3 times `size_m`, 0 (the colour of the view ground) from 6 times `size_m`, a straight
+/** The fade of the grid at the distance `distance_m` from the origin (a factor of the alpha): 1
+ *  to 3 times `size_m`, 0 (alpha 0: nothing drawn) from 6 times `size_m`, a straight
  *  line between. */
 export function gridFade(distance_m: number, size_m: number): number {
   const from = FADE_FROM * size_m;
@@ -118,49 +140,35 @@ export function gridFade(distance_m: number, size_m: number): number {
   return (to - distance_m) / (to - from);
 }
 
-/** The lines of `gridLines` cut in pieces for the fade. The distance of a point is the larger
- *  of |x| and |y|. A line at the offset c (|c| under 6 sizes) has three pieces: the middle
- *  piece, from -a to a with a = the larger of 3 sizes and |c| (one fade: that of |c|), and one
- *  piece from a to 6 sizes on each side (the fade goes to 0 in a straight line). A line at 6
- *  sizes or more has no piece. The pieces stop at the end of the line. */
-export function gridPieces(
-  step_m: number,
-  size_m: number,
-): { minor: FadedPiece[]; major: FadedPiece[] } {
-  const { minor, major } = gridLines(step_m, size_m);
-  const cut = (lines: Segment[]) =>
-    lines.flatMap((line) => piecesOf(line, size_m));
-  return { minor: cut(minor), major: cut(major) };
+/** The fade at the place (x_m, y_m) of the plane: `gridFade` of its distance from the origin.
+ *  The material of the grid works out the same for each drawn point (lines.ts, `RadialFade`). */
+export function gridFadeAt(x_m: number, y_m: number, size_m: number): number {
+  return gridFade(Math.hypot(x_m, y_m), size_m);
 }
 
-function piecesOf([start, end]: Segment, size_m: number): FadedPiece[] {
-  // `along`: the axis of the line (0: x, 1: y); the other coordinate is its offset
-  const along = start[1] === end[1] ? 0 : 1;
-  const offset = Math.abs(start[1 - along]);
-  const fadeOffset = gridFade(offset, size_m);
-  if (fadeOffset <= 0) return [];
-  const half = Math.max(Math.abs(start[along]), Math.abs(end[along]));
-  const a = Math.min(half, Math.max(FADE_FROM * size_m, offset));
-  const b = Math.min(half, REACH * size_m);
-  const point = (v: number): Vec3 => {
-    const p: [number, number, number] = [0, 0, 0];
-    p[along] = v;
-    p[1 - along] = start[1 - along];
-    return p;
-  };
-  const pieces: FadedPiece[] = [];
-  if (a > 0)
-    pieces.push({
-      segment: [point(-a), point(a)],
-      fade: [fadeOffset, fadeOffset],
+/** The drawn lines: the lines of `gridLines` cut at the circle of 6 sizes about the origin. A
+ *  line at 6 sizes or more from the origin is not drawn (its alpha would be 0). */
+export function gridDrawn(
+  step_m: number,
+  size_m: number,
+): { minor: Segment[]; major: Segment[] } {
+  const reach = REACH * size_m;
+  const cut = (lines: Segment[]): Segment[] =>
+    lines.flatMap(([start, end]) => {
+      // `along`: the axis of the line (0: x, 1: y); the other coordinate is its offset
+      const along = start[1] === end[1] ? 0 : 1;
+      const offset = start[1 - along];
+      if (Math.abs(offset) >= reach) return [];
+      const half = Math.min(
+        Math.max(Math.abs(start[along]), Math.abs(end[along])),
+        Math.sqrt(reach * reach - offset * offset),
+      );
+      const point = (v: number): Vec3 =>
+        along === 0 ? [v, offset, 0] : [offset, v, 0];
+      return [[point(-half), point(half)] as Segment];
     });
-  if (b > a) {
-    const fa = gridFade(a, size_m);
-    const fb = gridFade(b, size_m);
-    pieces.push({ segment: [point(a), point(b)], fade: [fa, fb] });
-    pieces.push({ segment: [point(-b), point(-a)], fade: [fb, fa] });
-  }
-  return pieces;
+  const { minor, major } = gridLines(step_m, size_m);
+  return { minor: cut(minor), major: cut(major) };
 }
 
 /** The three axis lines: from the origin, 0.6 of `size_m` long, along +x, +y and +z of the body
@@ -196,21 +204,21 @@ export function gridText(step_m: number): string {
     : `grid ${digits(step_m)} m`;
 }
 
-/** The colours of the grid and of the axis lines. */
+/** The colours of the grid and of the axis lines: the tone of the grid lines, the alpha of a
+ *  thin and of a heavy line (0 to 1), the colours of the axes. */
 export type GridColours = {
-  minor: string;
-  major: string;
-  /** The view ground: the colour of a line at the end of its fade. */
-  ground: string;
+  line: string;
+  minorAlpha: number;
+  majorAlpha: number;
   axes: AxisColours;
 };
 
-/** The colours with no page (the tests): the tokens `--grid-minor`, `--grid-major`,
- *  `--view-background` and the axes of theme.css (theme.test.ts checks it). */
+/** The colours with no page (the tests): the tokens `--grid-line`, `--grid-minor-alpha`,
+ *  `--grid-major-alpha` and the axes of theme.css (theme.test.ts checks it). */
 export const GRID_COLOURS: GridColours = {
-  minor: "#b8c2cd",
-  major: "#7d8a99",
-  ground: "#eef1f4",
+  line: "#1b2430",
+  minorAlpha: 0.1,
+  majorAlpha: 0.22,
   axes: AXIS_COLOURS,
 };
 
@@ -219,8 +227,10 @@ export class GridAxes {
   /** The group of the grid and of the axis lines: the layer `grid` sets its `visible` flag
    *  (show.ts, `applyShown`). */
   readonly group = new Group();
+  /** The fade of the two batches of the grid lines (3 to 6 sizes from the origin). */
+  readonly fade = new RadialFade();
   /** The size that the step comes from (NaN: no size), the step, the count of lines of the
-   *  grid and the count of segments that are drawn (the pieces of the lines and the axes). */
+   *  grid and the count of segments that are drawn (the cut lines and the three axes). */
   size_m = NaN;
   step_m = NO_SIZE_STEP_M;
   lines = 0;
@@ -230,11 +240,21 @@ export class GridAxes {
   private readonly axes: LineBatch[];
   private made = false;
 
-  constructor(private readonly colours: GridColours = GRID_COLOURS) {
+  constructor(colours: GridColours = GRID_COLOURS) {
     this.group.name = "grid and axes";
-    // a graded batch: the colour of each end of each piece, times white
-    this.minor = new LineBatch("grid", "#ffffff", true);
-    this.major = new LineBatch("grid_major", "#ffffff", true);
+    this.minor = new LineBatch("grid", colours.line, this.fade);
+    this.major = new LineBatch("grid", colours.line, this.fade);
+    this.minor.material.opacity = colours.minorAlpha;
+    this.major.material.opacity = colours.majorAlpha;
+    this.major.lines.name = "grid major";
+    for (const batch of [this.minor, this.major]) {
+      batch.lines.renderOrder = GRID_ORDER;
+      // pushed back a little in depth: the axis lines x and y lie on the grid lines y = 0 and
+      // x = 0, at the same depth
+      batch.material.polygonOffset = true;
+      batch.material.polygonOffsetFactor = 1;
+      batch.material.polygonOffsetUnits = 4;
+    }
     this.axes = (["x", "y", "z"] as const).map((axis) => {
       const batch = new LineBatch("axis", colours.axes[axis]);
       batch.lines.name = `axis ${axis}`;
@@ -245,9 +265,9 @@ export class GridAxes {
       this.group.add(batch.lines);
   }
 
-  /** Make the grid and the axis lines for the size of the craft `size_m` (not finite or not
-   *  positive: no size, the step 0.1 m and the lines of a craft of 2 m). True when they
-   *  changed. */
+  /** Make the grid and the axis lines for the size of the craft `size_m` (`gridSize`; not
+   *  finite or not positive: no size, the step 0.1 m and the lines of a craft of 2 m). True when
+   *  they changed. */
   sync(size_m: number): boolean {
     if (this.made && Object.is(size_m, this.size_m)) return false;
     this.made = true;
@@ -256,15 +276,12 @@ export class GridAxes {
     this.step_m = gridStep(size_m);
     const { minor, major } = gridLines(this.step_m, size);
     this.lines = minor.length + major.length;
-    const pieces = gridPieces(this.step_m, size);
-    this.segments = 3;
-    for (const [batch, list, colour] of [
-      [this.minor, pieces.minor, this.colours.minor],
-      [this.major, pieces.major, this.colours.major],
-    ] as const) {
-      batch.set(...arraysOf(list, colour, this.colours.ground));
-      this.segments += list.length;
-    }
+    const drawn = gridDrawn(this.step_m, size);
+    this.minor.set(new Float32Array(drawn.minor.flat(2)));
+    this.major.set(new Float32Array(drawn.major.flat(2)));
+    this.segments = drawn.minor.length + drawn.major.length + 3;
+    this.fade.from.value = FADE_FROM * size;
+    this.fade.to.value = REACH * size;
     axisLines(size).forEach((segment, k) =>
       this.axes[k].set(new Float32Array(segment.flat())),
     );
@@ -275,26 +292,4 @@ export class GridAxes {
     for (const batch of [this.minor, this.major, ...this.axes]) batch.dispose();
     this.group.removeFromParent();
   }
-}
-
-/** The points and the colours (linear) of the pieces for a graded batch: the colour at an end
- *  is the ground mixed toward `line` by the fade there. */
-function arraysOf(
-  pieces: readonly FadedPiece[],
-  line: ColorRepresentation,
-  ground: ColorRepresentation,
-): [Float32Array, Float32Array] {
-  const points = new Float32Array(pieces.length * 6);
-  const colours = new Float32Array(pieces.length * 6);
-  const full = new Color(line);
-  const base = new Color(ground);
-  const mixed = new Color();
-  pieces.forEach(({ segment, fade }, k) => {
-    for (let end = 0; end < 2; end += 1) {
-      points.set(segment[end], 6 * k + 3 * end);
-      mixed.copy(base).lerp(full, fade[end]);
-      colours.set([mixed.r, mixed.g, mixed.b], 6 * k + 3 * end);
-    }
-  });
-  return [points, colours];
 }

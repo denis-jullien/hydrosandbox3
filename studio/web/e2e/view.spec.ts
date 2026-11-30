@@ -1249,7 +1249,7 @@ test("Fit all gives the same view with the layer Grid and axes on and off", asyn
 test.describe("at 1600 x 900", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("after Fit all in the 3/4 view a grid line near the origin is drawn; the far end of the line x = 0 is the view ground, also when it is in the window; the line is faint near its end", async ({
+  test("after Fit all in the 3/4 view a heavy grid line near the origin has the blend of its alpha over the ground; the far end of the line x = 0 is the view ground, also when it is in the window; the line is faint near its end", async ({
     page,
   }) => {
     await openedCat(page);
@@ -1260,6 +1260,7 @@ test.describe("at 1600 x 900", () => {
     expect(step_m).toBe(0.05); // cat: 1.06 m
     const n = (lines / 2 - 1) / 2; // 2 * (2n + 1) lines
     const ground = await groundOf(page);
+    const major = await lineOff(page, "--grid-major-alpha", ground);
     /** A place on the heavy line y = -10 steps, between two crossings, where the view picks
      *  nothing, in the free area. */
     const onLine = async (): Promise<Point | null> => {
@@ -1279,9 +1280,11 @@ test.describe("at 1600 x 900", () => {
     const expectLineDrawn = async () => {
       const at = await onLine();
       expect(at, "a free place on a grid line").not.toBeNull();
-      const pixels = await pixelsAt(page, at!, 1);
-      const most = Math.max(...pixels.map((p) => offGround(p, ground)));
-      expect(most, JSON.stringify({ at, pixels })).toBeGreaterThan(8);
+      const most = mostOff(await pixelsAt(page, at!, 1), ground);
+      const facts = JSON.stringify({ at, most, major });
+      // the line is there, and it is the heavy line blended over the ground
+      expect(most, facts).toBeGreaterThan(8);
+      expect(Math.abs(most - major), facts).toBeLessThanOrEqual(LINE_TOLERANCE);
     };
     const expectFarEndGround = async () => {
       const end = await farEnd();
@@ -1317,25 +1320,160 @@ test.describe("at 1600 x 900", () => {
     await page.waitForTimeout(300);
     await expectLineDrawn();
     await expectFarEndGround();
-    // the line x = 0 fades: at 5.5 sizes from the origin (the fade is 1/6 there) it is near the
-    // ground, at 0.2 of the full heavy line colour or nearer. (Measured: 10 of 113 off the
-    // ground; with no fade, 43.)
+    // the line x = 0 fades: at 5.5 sizes from the origin (the fade is 1/6 there) it is there
+    // and faint: the most off-ground pixel of a 3 x 3 square is 2 or more and 0.3 of the heavy
+    // line near the origin or less
     const { size_m } = await gridOf(page);
     const faint = await toScreen(page, [0, -5.5 * size_m!, 0]);
     expect(await inFreeView(page, faint, 2)).toBe(true);
-    const major = await page.evaluate(() =>
-      getComputedStyle(document.documentElement)
-        .getPropertyValue("--grid-major")
-        .trim(),
+    const most = mostOff(await pixelsAt(page, faint, 1), ground);
+    expect(most, JSON.stringify({ faint, most })).toBeGreaterThanOrEqual(2);
+    expect(most, JSON.stringify({ faint, most })).toBeLessThanOrEqual(
+      0.3 * major,
     );
-    const full = offGround(
-      [1, 3, 5].map((k) => parseInt(major.slice(k, k + 2), 16)),
+  });
+
+  test("the fade is round: a crossing of two heavy lines on the diagonal x = y at about 4.5 sizes from the origin is about half as dark as a crossing near the origin", async ({
+    page,
+  }) => {
+    await openedCat(page);
+    await viewButton(page, "3/4");
+    await viewButton(page, "Fit");
+    const { step_m, size_m } = await gridOf(page);
+    const ground = await groundOf(page);
+    // the heavy crossing (-k, -k) steps, k a multiple of 10, nearest to 4.5 sizes (aft and to
+    // port: away from the camera)
+    const k = 10 * Math.round((4.5 * size_m!) / (Math.SQRT2 * step_m) / 10);
+    const place = [-k * step_m, -k * step_m, 0];
+    const r = Math.hypot(place[0], place[1]) / size_m!;
+    expect(r).toBeGreaterThan(4);
+    expect(r).toBeLessThan(5);
+    const fade = (6 - r) / 3; // gridFade of the round distance
+    const near = [-10 * step_m, -10 * step_m, 0]; // a heavy crossing in full alpha
+    await zoomOutUntil(page, () => toScreen(page, place));
+    expect(await inFreeView(page, await toScreen(page, near), 4)).toBe(true);
+    const nearOff = mostOff(
+      await pixelsAt(page, await toScreen(page, near), 1),
       ground,
     );
-    const pixel = (await pixelsAt(page, faint, 0))[0];
-    expect(
-      offGround(pixel, ground),
-      JSON.stringify({ faint, pixel }),
-    ).toBeLessThanOrEqual(0.2 * full);
+    const at = await toScreen(page, place);
+    const most = mostOff(await pixelsAt(page, at, 1), ground);
+    const facts = JSON.stringify({ r, fade, most, nearOff, at });
+    // the line is there; about half of the crossing near the origin (two lines of alpha a * f
+    // over each other: 1 - (1 - a f)^2, near f times the near value), not near the full value
+    // (with the square distance, 3.3 sizes, the fade would be 0.9)
+    expect(most, facts).toBeGreaterThanOrEqual(2);
+    expect(most, facts).toBeGreaterThan(0.2 * nearOff);
+    expect(most, facts).toBeLessThan(0.75 * nearOff);
+    expect(Math.abs(most / nearOff - fade), facts).toBeLessThan(0.2);
+  });
+
+  test("in the Side view with the camera 4 sizes from the target, a heavy line in front of the camera has the blend of the fade of its place", async ({
+    page,
+  }) => {
+    await openedCat(page);
+    await viewButton(page, "Side");
+    const { step_m, size_m } = await gridOf(page);
+    const size = size_m!;
+    // the camera goes back to 4 sizes from the target (the wheel)
+    const distance = async () => {
+      const v = await viewOf(page);
+      return Math.hypot(...v.position.map((p, k) => p - v.target[k]));
+    };
+    for (let k = 0; k < 60 && (await distance()) < 4 * size; k += 1) {
+      const before = await framesOf(page);
+      await page.mouse.move(800, 600);
+      await page.mouse.wheel(0, 100);
+      await expect.poll(() => framesOf(page)).toBeGreaterThan(before);
+    }
+    expect(await distance()).toBeGreaterThanOrEqual(4 * size);
+    await page.mouse.move(800, 890); // the pointer off the cube
+    await page.waitForTimeout(300);
+    const view = await viewOf(page);
+    // the body place of the camera: (x, -y, -z) of the view; it is to starboard (+y)
+    const camera = [view.position[0], -view.position[1], -view.position[2]];
+    const ground = await groundOf(page);
+    const major = await lineOff(page, "--grid-major-alpha", ground);
+    // the heavy line x = k * step nearest the target, and the place on it nearest the camera
+    // that is in the free view (between two crossings), in the band of the fade (3 to 6 sizes)
+    const k = 10 * Math.round(view.target[0] / step_m / 10);
+    let place: number[] | null = null;
+    for (
+      let j = Math.floor(camera[1] / step_m) - 2;
+      j * step_m > 3 * size;
+      j -= 1
+    ) {
+      const candidate = [k * step_m, (j + 0.5) * step_m, 0];
+      if (await inFreeView(page, await toScreen(page, candidate), 10)) {
+        place = candidate;
+        break;
+      }
+    }
+    expect(place, "a place in the fade band in view").not.toBeNull();
+    const r = Math.hypot(place![0], place![1]) / size;
+    const fade = Math.min(1, Math.max(0, (6 - r) / 3));
+    const at = await toScreen(page, place!);
+    const most = mostOff(await pixelsAt(page, at, 1), ground);
+    const facts = JSON.stringify({ camera, place, r, fade, most, major, at });
+    expect(most, facts).toBeGreaterThanOrEqual(2);
+    expect(Math.abs(most - fade * major), facts).toBeLessThanOrEqual(
+      SIDE_TOLERANCE,
+    );
   });
 });
+
+/** The tolerances, of 255, of a heavy grid line against the blend of its alpha over the ground
+ *  near the origin, and of the Side view check (their measures are in the report). */
+const LINE_TOLERANCE = 10;
+const SIDE_TOLERANCE = 8;
+
+/** The largest difference from the ground, of 255, of the grid line tone `--grid-line` blended
+ *  over the ground with the alpha of the token `alphaName`. The renderer blends in linear
+ *  colour (the working colour space of three.js), then gives sRGB: the same here. */
+async function lineOff(
+  page: Page,
+  alphaName: string,
+  ground: number[],
+): Promise<number> {
+  const [hex, alpha] = await page.evaluate((n) => {
+    const style = getComputedStyle(document.documentElement);
+    return [
+      style.getPropertyValue("--grid-line").trim(),
+      style.getPropertyValue(n).trim(),
+    ];
+  }, alphaName);
+  const a = parseFloat(alpha);
+  const line = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+  const linear = (c: number) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const srgb = (v: number) =>
+    255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  const blend = ground.map((g, k) =>
+    srgb(linear(g) * (1 - a) + linear(line[k]) * a),
+  );
+  return offGround(blend, ground);
+}
+
+/** The largest difference from the ground of the pixels. */
+const mostOff = (pixels: number[][], ground: number[]) =>
+  Math.max(...pixels.map((p) => offGround(p, ground)));
+
+/** Zoom out with the wheel until the place `at()` is in the free view (20 px to spare). */
+async function zoomOutUntil(
+  page: Page,
+  at: () => Promise<Point>,
+): Promise<void> {
+  for (let k = 0; k < 40 && !(await inFreeView(page, await at(), 20)); k += 1) {
+    const before = await framesOf(page);
+    await page.mouse.move(800, 600);
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => framesOf(page)).toBeGreaterThan(before);
+  }
+  expect(await inFreeView(page, await at(), 20), "the place in the view").toBe(
+    true,
+  );
+  await page.mouse.move(800, 890); // the pointer off the cube
+  await page.waitForTimeout(300);
+}

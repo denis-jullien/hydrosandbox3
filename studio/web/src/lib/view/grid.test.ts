@@ -1,12 +1,15 @@
 import { expect, test } from "vitest";
-import { Color } from "three/webgpu";
+import { drawn } from "#lib/testing/drawn.ts";
+import { craftSize } from "./mass_marks.ts";
 import {
   axisLines,
   GRID_COLOURS,
   GridAxes,
   gridFade,
   gridLines,
-  gridPieces,
+  gridDrawn,
+  gridFadeAt,
+  gridSize,
   gridStep,
   gridText,
   type Segment,
@@ -119,76 +122,106 @@ test("gridFade: 1 to 3 sizes from the origin, 0 from 6 sizes, a straight line be
   expect(gridFade(20, 2)).toBe(0);
 });
 
-test("gridPieces: each piece lies on a grid line, the fade at each end is gridFade of the larger of |x| and |y| there, no piece is out of 6 sizes, and the count is 3 for each line in reach", () => {
+test("gridFadeAt: the fade of a place is by its distance from the origin in the plane (round, not square)", () => {
+  const size = 2.0;
+  const diagonal = (sizes: number) => (sizes * size) / Math.SQRT2;
+  // on a diagonal at 3.5 sizes: 5/6 (the larger of |x| and |y| is 2.47 sizes: it would give 1)
+  expect(gridFadeAt(diagonal(3.5), diagonal(3.5), size)).toBeCloseTo(5 / 6, 12);
+  expect(gridFadeAt(diagonal(6), -diagonal(6), size)).toBe(0);
+  expect(gridFadeAt(3 * size, 0, size)).toBe(1);
+  expect(gridFadeAt(0, -4.5 * size, size)).toBeCloseTo(0.5, 12);
+  // one rule: gridFade of the distance
+  for (const [x, y] of [
+    [1.3, -7.1],
+    [-9.2, 4.4],
+    [0.2, 0.1],
+  ])
+    expect(gridFadeAt(x, y, size)).toBe(gridFade(Math.hypot(x, y), size));
+});
+
+test("gridDrawn: the lines of gridLines cut at the circle of 6 sizes; a line at 6 sizes or more is not drawn", () => {
   const step = 0.1;
   const size = 2.0;
   const lines = gridLines(step, size);
-  const pieces = gridPieces(step, size);
+  const drawn = gridDrawn(step, size);
   for (const kind of ["minor", "major"] as const) {
     const offsets = new Set(
       lines[kind].map((s) => `${offsetOf(s)!.axis}${offsetOf(s)!.at}`),
     );
-    for (const { segment, fade } of pieces[kind]) {
+    for (const segment of drawn[kind]) {
       const o = offsetOf(segment)!;
       expect(offsets.has(`${o.axis}${o.at}`)).toBe(true);
-      segment.forEach((point, k) => {
+      for (const point of segment) {
         expect(point[2]).toBe(0);
-        const d = Math.max(Math.abs(point[0]), Math.abs(point[1]));
-        expect(d).toBeLessThanOrEqual(6 * size + 1e-12);
-        expect(fade[k]).toBeCloseTo(gridFade(d, size), 12);
-      });
+        // each end is on the circle of 6 sizes (or at the end of the line)
+        expect(Math.hypot(point[0], point[1])).toBeCloseTo(6 * size, 9);
+      }
     }
   }
-  // the fade is a straight line along each piece (the GPU mixes the colours of the two ends
-  // in a straight line): at a quarter, at the middle and at three quarters of each piece
-  const d = (p: readonly number[]) => Math.max(Math.abs(p[0]), Math.abs(p[1]));
-  for (const { segment, fade } of [...pieces.minor, ...pieces.major]) {
-    const [a, b] = segment;
-    for (const t of [0.25, 0.5, 0.75]) {
-      const p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-      expect(gridFade(d(p), size)).toBeCloseTo(
-        fade[0] + t * (fade[1] - fade[0]),
-        12,
-      );
-    }
-  }
-  // the lines at 6 sizes or more have no piece; each other line has three
-  const reach = 2 * (2 * 119 + 1);
-  expect(pieces.minor.length + pieces.major.length).toBe(3 * reach);
+  const all = [...drawn.minor, ...drawn.major];
+  // a line at 5.9 sizes is cut short: half its length is sqrt(6^2 - 5.9^2) = 1.09 sizes
+  const at = (axis: "x" | "y", offset: number) =>
+    all.find((s) => {
+      const o = offsetOf(s)!;
+      return o.axis === axis && Math.abs(o.at - offset) < 1e-9;
+    })!;
+  const short = at("y", -5.9 * size);
+  expect(Math.abs(short[1][0] - short[0][0]) / 2).toBeCloseTo(
+    Math.sqrt(36 - 5.9 ** 2) * size,
+    9,
+  );
+  const long = at("x", 0);
+  expect(Math.abs(long[1][1] - long[0][1]) / 2).toBeCloseTo(6 * size, 9);
+  // the lines under 6 sizes: |k| <= 119
+  expect(all).toHaveLength(2 * (2 * 119 + 1));
 });
 
-test("GridAxes: made again only for a new size; a craft with no size has the step 0.1 m and lines for 2 m", () => {
+test("gridSize: no scene, or a scene with no loft yet, is no size (the step 0.1 m); with lofts it is the size of craftSize", () => {
+  const { session, view } = drawn();
+  const scene = session.scene!;
+  expect(gridSize(view.parts, null)).toBeNaN();
+  expect(gridSize(new Map(), scene)).toBeNaN();
+  expect(gridStep(gridSize(new Map(), scene))).toBe(0.1);
+  expect(gridSize(view.parts, scene)).toBe(craftSize(view.parts, scene));
+  expect(gridSize(view.parts, scene)).toBeCloseTo(1.06, 6);
+});
+
+test("GridAxes: made again only for a new size; a craft with no size has the step 0.1 m and lines for 2 m; the fade of the material is 3 to 6 sizes; the grid lines are transparent and the axis lines opaque", () => {
   const grid = new GridAxes();
   expect(grid.sync(NaN)).toBe(true);
   expect(grid.step_m).toBe(0.1);
   expect(grid.lines).toBe(2 * (2 * 120 + 1)); // 6 * 2 m / 0.1 m = 120 steps
+  expect(grid.segments).toBe(2 * (2 * 119 + 1) + 3);
+  expect(grid.fade.from.value).toBe(6); // 3 sizes of 2 m
+  expect(grid.fade.to.value).toBe(12);
   expect(grid.sync(NaN)).toBe(false);
   expect(grid.sync(1.06)).toBe(true);
   expect(grid.step_m).toBe(0.05);
+  expect(grid.fade.from.value).toBeCloseTo(3.18, 12);
+  expect(grid.fade.to.value).toBeCloseTo(6.36, 12);
   expect(grid.sync(1.06)).toBe(false);
   expect(grid.segments).toBeLessThan(4000);
   expect(grid.group.children.length).toBe(5); // minor, major and the three axes
-  grid.dispose();
-});
-
-test("the colours of the grid with no page are the line colours mixed toward the view ground", () => {
-  const grid = new GridAxes();
-  grid.sync(2.0);
-  const minor = grid.group.getObjectByName("grid")!;
-  const geometry = (
-    minor as unknown as {
-      geometry: { getAttribute(n: string): { array: Float32Array } };
-    }
-  ).geometry;
-  const colours = geometry.getAttribute("instanceColorStart").array;
-  const line = new Color(GRID_COLOURS.minor);
-  const ground = new Color(GRID_COLOURS.ground);
-  // the first piece of the first minor line: the line at -119 steps (5.95 m, fade 1/60), its
-  // inner piece has the same colour at both ends
-  const first = new Color(colours[0], colours[1], colours[2]);
-  const expected = ground.clone().lerp(line, gridFade(11.9, 2.0));
-  expect(first.r).toBeCloseTo(expected.r, 6);
-  expect(first.g).toBeCloseTo(expected.g, 6);
-  expect(first.b).toBeCloseTo(expected.b, 6);
+  // the grid lines are transparent, write no depth and come first of the transparent objects
+  for (const name of ["grid", "grid major"]) {
+    const lines = grid.group.getObjectByName(name) as unknown as {
+      renderOrder: number;
+      material: { transparent: boolean; depthWrite: boolean; opacity: number };
+    };
+    expect(lines.material.transparent).toBe(true);
+    expect(lines.material.depthWrite).toBe(false);
+    expect(lines.renderOrder).toBe(-1);
+    expect(lines.material.opacity).toBe(
+      name === "grid" ? GRID_COLOURS.minorAlpha : GRID_COLOURS.majorAlpha,
+    );
+  }
+  // the axis lines are opaque and write depth
+  for (const axis of ["x", "y", "z"]) {
+    const lines = grid.group.getObjectByName(`axis ${axis}`) as unknown as {
+      material: { transparent: boolean; depthWrite: boolean };
+    };
+    expect(lines.material.transparent).toBe(false);
+    expect(lines.material.depthWrite).toBe(true);
+  }
   grid.dispose();
 });

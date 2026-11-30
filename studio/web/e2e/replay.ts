@@ -19,8 +19,18 @@ export type View = {
 export const viewOf = (page: Page): Promise<View> =>
   page.evaluate(() => (window as any).__studio.view);
 
-/** Wait for the frames of an action, then check that no frame comes in 500 ms of idle. */
+/** Wait for the frames of an action, then check that no frame comes in 500 ms of idle. The
+ *  200 ms start after the page has done the work of the action: two animation frames of the
+ *  page come first. (A click that clears the selection gives two tasks of about 200 ms each on
+ *  the main thread, at b4aa48f too; a frame asked for during them comes after them, so a
+ *  200 ms wait from the click alone can end before it.) */
 export async function settles(page: Page, before: number): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
   await page.waitForTimeout(200);
   const after = await framesOf(page);
   expect(after).toBeGreaterThan(before);

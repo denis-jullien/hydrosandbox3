@@ -5,9 +5,9 @@
 // Wide lines: the line primitive of WebGPU is 1 px wide, so a batch is a LineSegments2 of
 // three.js with a Line2NodeMaterial, instanced: one draw for each batch, whatever the number of
 // segments. The buffers are written in place and grow (doubled) only when a batch gets more
-// segments than they hold. One colour for each batch; a graded batch (the grid, grid.ts) has a
-// colour at each end of each segment, and the colour changes along the segment in a straight
-// line between the two.
+// segments than they hold. One colour for each batch. A faded batch (the grid, grid.ts) is
+// transparent: its alpha goes to 0 with the distance of each drawn point from the origin of its
+// object (`RadialFade`), in the fragment stage.
 
 import {
   Box3,
@@ -16,14 +16,22 @@ import {
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
   Line2NodeMaterial,
+  NormalBlending,
   type ColorRepresentation,
 } from "three/webgpu";
 import {
   attribute,
+  cameraProjectionMatrix,
   clamp,
   diffuseColor,
+  float,
+  materialOpacity,
   mix,
+  modelViewMatrix,
   positionGeometry,
+  uniform,
+  varying,
+  vec4,
 } from "three/tsl";
 import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
@@ -37,8 +45,7 @@ export type LineStyleName =
   | "casing"
   | "mark"
   | "mark_casing"
-  | "grid"
-  | "grid_major";
+  | "grid";
 
 /** The width (CSS pixels) and the opacity of each style of line. */
 export const LINE_STYLES: Record<
@@ -53,8 +60,7 @@ export const LINE_STYLES: Record<
   casing: { width: 5, opacity: 1 }, // the white edge under the outline of a selected part
   mark: { width: 1.5, opacity: 1 }, // a thin line of a mass mark (mass_marks.ts)
   mark_casing: { width: 3, opacity: 1 }, // the light edge under a thin line of a mass mark
-  grid: { width: 1, opacity: 1 }, // a line of the grid (grid.ts)
-  grid_major: { width: 1.5, opacity: 1 }, // each tenth line of the grid, from the origin
+  grid: { width: 1, opacity: 1 }, // a line of the grid (grid.ts): its alpha is a token
 };
 
 /** Line2NodeMaterial whose transparency is plain alpha blending: the transparent path of three.js
@@ -75,28 +81,99 @@ class BlendedLineMaterial extends Line2NodeMaterial {
   }
 }
 
-/** The material of a graded batch: the colour at a point of a segment is the colour of its
- *  start and of its end, mixed in a straight line along the segment (`instanceColorStart`,
- *  `instanceColorEnd`), times the colour of the material. The `y` of the quad of a segment is
- *  0 at its start and 1 at its end (LineSegmentsGeometry); the varying is perspective
- *  correct, so the mix follows the length in 3-D. The caps (y under 0 or over 1) take the
- *  colour of their end. */
-class GradedLineMaterial extends BlendedLineMaterial {
+/** The fade of a faded batch: the alpha of a drawn point is the opacity of the material up to
+ *  the distance `from` (metres, in the axes of the object) from the origin of the object, 0 from
+ *  the distance `to`, and a straight line between. The values are uniforms: a change needs no
+ *  new shader. */
+export class RadialFade {
+  readonly from = uniform(0);
+  readonly to = uniform(1);
+}
+
+/**
+ * The place of a vertex of a wide line along its segment: 0 at the start, 1 at the end. The
+ * material of three.js (Line2NodeMaterial, `mvpLine`) moves an end that is behind the camera to
+ * the near plane; here the same rule gives that vertex the place of the moved end, so the place
+ * is right in the visible part. The rule of three.js 0.187: with a perspective camera, a
+ * segment with its start in front (view z < 0) and its end behind (view z > 0) gets its end at
+ * `trimSegmentAlpha(start, end)`; the other way, its start at `trimSegmentAlpha(end, start)`
+ * from the end. The quad of a segment has y < 0.5 at its start (LineSegmentsGeometry). The
+ * varying is perspective correct: it follows the length in 3-D.
+ */
+/** The element (column, row) of the projection matrix of the camera, as a float node. (The node
+ *  method `element` of a matrix has no type in @types/three 0.187.) */
+const projection = (column: number, row: number) =>
+  (
+    cameraProjectionMatrix as unknown as {
+      element(i: number): { element(i: number): ReturnType<typeof float> };
+    }
+  )
+    .element(column)
+    .element(row);
+
+const placeAlong = varying(
+  (() => {
+    const start = modelViewMatrix.mul(
+      vec4(attribute("instanceStart", "vec3"), 1),
+    );
+    const end = modelViewMatrix.mul(vec4(attribute("instanceEnd", "vec3"), 1));
+    const a = projection(2, 2);
+    const b = projection(3, 2);
+    const nearZ = a
+      .greaterThan(0)
+      .select(b.negate().div(a.add(1)), b.mul(-0.5).div(a));
+    const perspective = projection(2, 3).equal(-1);
+    const endMoved = perspective
+      .and(start.z.lessThan(0))
+      .and(end.z.greaterThan(0));
+    const startMoved = perspective
+      .and(end.z.lessThan(0))
+      .and(start.z.greaterThanEqual(0));
+    const atEnd = nearZ.sub(start.z).div(end.z.sub(start.z));
+    const atStart = float(1).sub(nearZ.sub(end.z).div(start.z.sub(end.z)));
+    return positionGeometry.y
+      .lessThan(0.5)
+      .select(
+        startMoved.select(atStart, float(0)),
+        endMoved.select(atEnd, float(1)),
+      );
+  })(),
+  "v_placeAlong",
+);
+
+/** The material of a faded batch: transparent (alpha blending, no depth write), its alpha times
+ *  the fade of `RadialFade` by the distance from the origin of the place of each fragment (the
+ *  start and the end of its segment, mixed by `placeAlong`). */
+class FadedLineMaterial extends BlendedLineMaterial {
+  fade = new RadialFade();
+
+  constructor(parameters: ConstructorParameters<typeof Line2NodeMaterial>[0]) {
+    super(parameters);
+    this.transparent = true;
+    this.depthWrite = false;
+    // Line2NodeMaterial sets NoBlending: the alpha would go into the canvas, not into the mix
+    this.blending = NormalBlending;
+    // no alpha to coverage: the alpha of a round cap is not used two times
+    this.alphaToCoverage = false;
+  }
+
   override setupDiffuseColor(builder: unknown): void {
     super.setupDiffuseColor(builder);
-    const along = clamp(positionGeometry.y, 0, 1);
-    diffuseColor.rgb.mulAssign(
-      mix(
-        attribute("instanceColorStart"),
-        attribute("instanceColorEnd"),
-        along,
-      ),
+    const place = mix(
+      attribute("instanceStart", "vec3"),
+      attribute("instanceEnd", "vec3"),
+      clamp(placeAlong, 0, 1),
     );
+    const { from, to } = this.fade;
+    const fade = clamp(to.sub(place.length()).div(to.sub(from)), 0, 1);
+    // the opacity again: the base setup ran with `transparent` off (BlendedLineMaterial), and
+    // with normal blending three.js then takes the material as opaque and sets the alpha to 1
+    diffuseColor.a.mulAssign(materialOpacity.mul(fade));
   }
 }
 
-/** A batch of line segments of one style and one colour (or, graded, a colour at each end of
- *  each segment: `set` takes them). */
+/** A batch of line segments of one style and one colour. A batch made with a `RadialFade` is
+ *  faded by it. */
 export class LineBatch {
   readonly lines: LineSegments2;
   readonly geometry = new LineSegmentsGeometry();
@@ -106,10 +183,10 @@ export class LineBatch {
   constructor(
     style: LineStyleName,
     colour: ColorRepresentation,
-    readonly graded = false,
+    fade?: RadialFade,
   ) {
     const s = LINE_STYLES[style];
-    const Material = graded ? GradedLineMaterial : BlendedLineMaterial;
+    const Material = fade ? FadedLineMaterial : BlendedLineMaterial;
     this.material = new Material({
       linewidth: s.width,
       color: new Color(colour),
@@ -117,6 +194,8 @@ export class LineBatch {
       opacity: s.opacity,
       depthWrite: s.opacity >= 1,
     });
+    if (fade && this.material instanceof FadedLineMaterial)
+      this.material.fade = fade;
     this.lines = new LineSegments2(this.geometry, this.material);
     this.lines.name = style;
     this.lines.renderOrder = s.opacity < 1 ? 2 : 1;
@@ -138,40 +217,24 @@ export class LineBatch {
       "instanceEnd",
       new InterleavedBufferAttribute(positions, 3, 3),
     );
-    if (this.graded) {
-      const colours = new InstancedInterleavedBuffer(
-        new Float32Array(capacity * 6),
-        6,
-        1,
-      );
-      this.geometry.setAttribute(
-        "instanceColorStart",
-        new InterleavedBufferAttribute(colours, 3, 0),
-      );
-      this.geometry.setAttribute(
-        "instanceColorEnd",
-        new InterleavedBufferAttribute(colours, 3, 3),
-      );
-    }
     this.capacity = capacity;
   }
 
-  /** The segments: six numbers for each (start x, y, z, end x, y, z), in body axes. A graded
-   *  batch takes `colours` too: six numbers for each segment (the red, green and blue of its
-   *  start and of its end, linear, 0 to 1). */
-  set(segments: Float32Array, colours?: Float32Array): void {
+  /** The segments: six numbers for each (start x, y, z, end x, y, z), in body axes. */
+  set(segments: Float32Array): void {
     const count = segments.length / 6;
     if (count > this.capacity) {
       let capacity = this.capacity;
       while (capacity < count) capacity *= 2;
       this.allocate(capacity);
     }
-    write(this.geometry, "instanceStart", segments);
-    if (this.graded) {
-      if ((colours?.length ?? 0) !== segments.length)
-        throw new Error("a graded batch takes a colour for each end");
-      if (colours) write(this.geometry, "instanceColorStart", colours);
-    }
+    const start = this.geometry.getAttribute(
+      "instanceStart",
+    ) as InterleavedBufferAttribute;
+    const positions = start.data as InstancedInterleavedBuffer;
+    (positions.array as Float32Array).set(segments);
+    positions.addUpdateRange(0, count * 6);
+    positions.needsUpdate = true;
     this.geometry.instanceCount = count;
     // the bounds of the segments only: the buffer can hold more (zeros)
     const box = new Box3().setFromArray(segments);
@@ -197,17 +260,4 @@ export class LineBatch {
     this.geometry.dispose();
     this.material.dispose();
   }
-}
-
-/** Write `values` at the start of the interleaved buffer of the attribute `name`. */
-function write(
-  geometry: LineSegmentsGeometry,
-  name: string,
-  values: Float32Array,
-): void {
-  const found = geometry.getAttribute(name) as InterleavedBufferAttribute;
-  const buffer = found.data as InstancedInterleavedBuffer;
-  (buffer.array as Float32Array).set(values);
-  buffer.addUpdateRange(0, values.length);
-  buffer.needsUpdate = true;
 }

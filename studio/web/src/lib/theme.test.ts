@@ -71,9 +71,12 @@ const MASS_MARKS = [
   "--gyration-3",
   "--device-colour",
 ];
-/** The colours of the body axes (the axes marker and the axis lines of the view) and the
- *  heavy line of the grid: marks on the view ground. */
-const VIEW_LINES = ["--axis-x", "--axis-y", "--axis-z", "--grid-major"];
+/** The colours of the body axes (the axes marker and the axis lines of the view): marks on the
+ *  view ground. The grid lines are not here: they are transparent and are not a signal on their
+ *  own, so they have no contrast rule (theme.css). */
+const VIEW_LINES = ["--axis-x", "--axis-y", "--axis-z"];
+/** The tokens of the grid. */
+const GRID = ["--grid-line", "--grid-minor-alpha", "--grid-major-alpha"];
 const TOKENS = [
   ...Object.keys(SIZES),
   "--card-radius",
@@ -96,7 +99,7 @@ const TOKENS = [
   ...MASS_MARKS,
   "--mass-light",
   ...VIEW_LINES,
-  "--grid-minor",
+  ...GRID,
 ];
 
 test("the contrast function gives the limits of WCAG 2", () => {
@@ -150,22 +153,26 @@ test("the colours of the mass marks with no page are the tokens; ring k has the 
   ]);
 });
 
-test("the colours of the axes and of the grid with no page are the tokens; the thin line of the grid is fainter than the heavy line", () => {
+test("the colours of the axes and of the grid with no page are the tokens; each alpha of the grid is between 0 and 1, the thin line under the heavy line", () => {
   expect(AXIS_COLOURS).toEqual({
     x: token("--axis-x"),
     y: token("--axis-y"),
     z: token("--axis-z"),
   });
+  expect(token("--grid-line")).toMatch(/^#[0-9a-f]{6}$/i);
+  const minor = parseFloat(token("--grid-minor-alpha"));
+  const major = parseFloat(token("--grid-major-alpha"));
   expect(GRID_COLOURS).toEqual({
-    minor: token("--grid-minor"),
-    major: token("--grid-major"),
-    ground: token("--view-background"),
+    line: token("--grid-line"),
+    minorAlpha: minor,
+    majorAlpha: major,
     axes: AXIS_COLOURS,
   });
-  const ground = token("--view-background");
-  const minor = contrast(token("--grid-minor"), ground);
-  expect(minor).toBeGreaterThan(1.2); // it reads
-  expect(minor).toBeLessThan(contrast(token("--grid-major"), ground));
+  for (const alpha of [minor, major]) {
+    expect(alpha).toBeGreaterThan(0);
+    expect(alpha).toBeLessThan(1);
+  }
+  expect(minor).toBeLessThan(major);
 });
 
 test("the signs of the three rings of gyration have 3:1 or more on the card, and the three colours differ", () => {

@@ -149,12 +149,14 @@
   --axis-x: #b3261e; /* x forward: 5.8, 6.5 */
   --axis-y: #1a7f37; /* y starboard: 4.5, 5.1 */
   --axis-z: #0a5cc2; /* z down: 5.6, 6.3 */
-  /* The grid on the plane z = 0 of the body axes (view/grid.ts): a grey-blue near the tone of
-     the view. The heavy line (each tenth line from the origin) is a mark: 3.1:1 on the view.
-     The thin line is fainter on purpose (1.6:1, a ruling of the view tools slice): it is a
-     help to read the scale, the heavy lines and the foot line give the step. */
-  --grid-major: #7d8a99;
-  --grid-minor: #b8c2cd;
+  /* The grid on the plane z = 0 of the body axes (view/grid.ts): transparent lines of one dark
+     tone (the tone of the body text), so that the grid is discreet and a line over a part only
+     tints it. The alpha of a thin line and of a heavy line (each tenth line from the origin),
+     0 to 1. The grid is not a signal on its own (the axis lines and the foot line give the
+     origin and the step): it has no contrast rule. */
+  --grid-line: #1b2430;
+  --grid-minor-alpha: 0.1;
+  --grid-major-alpha: 0.22;
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;
