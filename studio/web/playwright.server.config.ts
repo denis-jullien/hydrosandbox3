@@ -1,14 +1,29 @@
 import { defineConfig } from "@playwright/test";
 
-// The end-to-end test of the step on a real studio server (e2e/skeleton.spec.ts): the server of
-// the guide catamaran serves the built page (npm run build first) and the websocket. It runs
-// from the root of the repository; its kept results go to test-results/, not to the build/
-// folder of the guide. The Chrome of the machine (channel "chrome").
+// The end-to-end tests on a real studio server (npm run build first). The Chrome of the machine
+// (channel "chrome"), in two projects:
+// - "server" (e2e/skeleton.spec.ts): the server of the guide catamaran below serves the built
+//   page and the websocket. It runs from the root of the repository; its kept results go to
+//   test-results/, not to the build/ folder of the guide.
+// - "webgpu" (e2e/webgpu.server.spec.ts): the view on WebGPU. Its test starts its own server.
+//   Chrome gets the GPU flags of scripts/pictures.mjs and the two flags of WebGPU: with the GPU
+//   flags only, a headless Chrome gives no WebGPU adapter.
 export const PORT = 8791;
+
+/** The flags of Chrome for the GPU in a headless run (HARDWARE_FLAGS of scripts/pictures.mjs). */
+const GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl"];
+const WEBGPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan"];
 
 export default defineConfig({
   testDir: "e2e",
-  testMatch: "skeleton.spec.ts",
+  projects: [
+    { name: "server", testMatch: "skeleton.spec.ts" },
+    {
+      name: "webgpu",
+      testMatch: "webgpu.server.spec.ts",
+      use: { launchOptions: { args: [...GPU_FLAGS, ...WEBGPU_FLAGS] } },
+    },
+  ],
   outputDir: "test-results/server-output",
   workers: 1,
   timeout: 90_000,

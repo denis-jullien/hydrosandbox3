@@ -2,11 +2,11 @@ import { defineConfig } from "@playwright/test";
 
 // The replay tests: the built page under `vite preview`, with no studio server (a test that
 // needs the server routes the websocket and replays a record). The Chrome of the machine
-// (channel "chrome"): no browser download. The test on a real server has its own config
+// (channel "chrome"): no browser download. The tests on a real server have their own config
 // (playwright.server.config.ts).
 export default defineConfig({
   testDir: "e2e",
-  testIgnore: "skeleton.spec.ts",
+  testIgnore: ["skeleton.spec.ts", "webgpu.server.spec.ts"],
   outputDir: "test-results/output",
   workers: 1,
   use: {

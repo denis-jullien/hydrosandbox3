@@ -4,17 +4,19 @@
 // a card does not reach the view. Then a second server that this test starts and stops: the
 // header says that the link is lost, and the picture is current again when the server is back
 // on the same port.
-import { spawn, type ChildProcess } from "node:child_process";
-import { createServer } from "node:net";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import type { ChildProcess } from "node:child_process";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { framesOf } from "./replay.ts";
+import {
+  freePort,
+  guideCraft,
+  ROOT,
+  startServer,
+  stopServer,
+} from "./server.ts";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-/** The Python of the environment `studio`: the test ends the server by its own pid. */
-const PYTHON = join(ROOT, ".pixi", "envs", "studio", "bin", "python");
-const CAT = join(ROOT, "tests", "craft", "data", "guide", "cat.yaml");
+const CAT = guideCraft("cat");
 const PARTS = 7; // front_foil, the two front struts, the two rudders and the two elevators
 
 const treeOf = (page: Page) => page.locator('[data-panel="tree"]');
@@ -140,65 +142,6 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
   });
 });
 
-/** A free port of 127.0.0.1. */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      const port = typeof address === "object" && address ? address.port : 0;
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
-/** Start a server of the catamaran on `port`; resolve when it prints its address. */
-function startServer(port: number, kept: string): Promise<ChildProcess> {
-  const child = spawn(
-    PYTHON,
-    [
-      "-m",
-      "hydrosandbox_studio",
-      CAT,
-      "--port",
-      String(port),
-      "--no-open",
-    ].concat(["--kept", kept]),
-    { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] },
-  );
-  return new Promise((resolve, reject) => {
-    const limit = setTimeout(() => {
-      reject(new Error(`the server gave no address in 30 s (port ${port})`));
-    }, 30_000);
-    let out = "";
-    child.stdout!.on("data", (data: Buffer) => {
-      out += data.toString();
-      if (out.includes(`hs studio: http://127.0.0.1:${port}`)) {
-        clearTimeout(limit);
-        resolve(child);
-      }
-    });
-    child.once("exit", (code) => {
-      clearTimeout(limit);
-      reject(new Error(`the server ended with code ${code}: ${out}`));
-    });
-  });
-}
-
-/** Send SIGTERM to `child`; resolve when it ended (SIGKILL after 15 s). */
-function stopServer(child: ChildProcess): Promise<void> {
-  return new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) return resolve();
-    const limit = setTimeout(() => child.kill("SIGKILL"), 15_000);
-    child.once("exit", () => {
-      clearTimeout(limit);
-      resolve();
-    });
-    child.kill("SIGTERM");
-  });
-}
-
 test("the server stops: the header says no link; it starts again: the picture is current", async ({
   page,
 }) => {
@@ -206,7 +149,7 @@ test("the server stops: the header says no link; it starts again: the picture is
   const kept = join(ROOT, "studio", "web", "test-results", "restart-kept");
   const children: ChildProcess[] = [];
   try {
-    children.push(await startServer(port, kept));
+    children.push(await startServer(CAT, port, kept));
     await page.goto(`http://127.0.0.1:${port}/?gl=webgl2`);
     await drawn(page);
     const band = linesOf(page);
@@ -224,7 +167,7 @@ test("the server stops: the header says no link; it starts again: the picture is
       PARTS,
     ); // the last picture stays
 
-    children.push(await startServer(port, kept));
+    children.push(await startServer(CAT, port, kept));
     // the tries come after 1 s, 2 s, 4 s, then each 10 s
     await expect(band).toHaveCount(0, { timeout: 30_000 });
     // when the line goes, the page has the session of the new server AND its craft: the old

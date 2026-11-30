@@ -8,12 +8,17 @@ import {
   PerspectiveCamera,
   Ray,
   Raycaster,
+  RenderTarget,
   Scene,
   Vector2,
   Vector3,
 } from "three/webgpu";
 import type { WebGPURenderer } from "three/webgpu";
 import { applyView, START_VIEW, type Size, type ViewState } from "./camera.ts";
+import { backendOf } from "./renderer.ts";
+
+/** The pixels of one frame: RGBA, 4 bytes for each pixel, the first row at the top. */
+export type Frame = { width: number; height: number; data: Uint8Array };
 
 export class Stage {
   /** The world: z up. Lights go here. */
@@ -109,6 +114,56 @@ export class Stage {
       this.frames += 1;
       for (const hook of this.afterDraws) hook();
     });
+  }
+
+  /**
+   * A test hook: draw one frame into a render target of the size of the canvas (device pixels)
+   * and read it back from the GPU. A headless screenshot of a WebGPU canvas is blank; this
+   * read-back is not. The hooks before a frame run first, then the scene, then `over` (the view
+   * cube). The hooks after a frame do not run, the canvas is not drawn and `frames` does not
+   * change. The bytes are in the linear working colour space of three.js (Linear sRGB) with no
+   * tone mapping: a render target gets no output conversion, so they are darker than the
+   * screen. Convert each channel with the sRGB transfer function to compare with the screen.
+   */
+  async capture(over: () => void): Promise<Frame> {
+    const r = this.renderer;
+    const { width, height } = this.canvas;
+    const target = new RenderTarget(width, height, { samples: r.samples });
+    try {
+      for (const hook of this.beforeDraws) hook();
+      const previous = r.getRenderTarget();
+      r.setRenderTarget(target);
+      try {
+        r.render(this.scene, this.camera);
+        over();
+      } finally {
+        r.setRenderTarget(previous);
+      }
+      const read = await r.readRenderTargetPixelsAsync(
+        target,
+        0,
+        0,
+        width,
+        height,
+      );
+      const pixels = new Uint8Array(
+        read.buffer,
+        read.byteOffset,
+        read.byteLength,
+      );
+      if (backendOf(r) === "webgpu") return { width, height, data: pixels };
+      // WebGL2 reads the rows from the foot up
+      const data = new Uint8Array(pixels.length);
+      const row = width * 4;
+      for (let y = 0; y < height; y++)
+        data.set(
+          pixels.subarray((height - 1 - y) * row, (height - y) * row),
+          y * row,
+        );
+      return { width, height, data };
+    } finally {
+      target.dispose();
+    }
   }
 
   /** The place in CSS pixels of the canvas of a point in body axes. */

@@ -289,9 +289,7 @@ export class ViewCube {
         this.gizmo.target.set(...view.target);
         this.gizmo.update();
       }),
-      stage.afterDraw(() => {
-        if (this.shown) this.gizmo.render();
-      }),
+      stage.afterDraw(() => this.draw()),
     ];
     const unmoved = [this.area, ...still];
     this.observer = new MutationObserver((records) => {
@@ -317,6 +315,12 @@ export class ViewCube {
     if (!on && (this.gizmo.animating || this.gizmo.dragging))
       this.gizmo.cancel();
     this.stage.invalidate();
+  }
+
+  /** Draw the cube over the frame in the target of the renderer now (the canvas, or the
+   *  render target of `Stage.capture`). A hidden cube is not drawn. */
+  draw(): void {
+    if (this.shown) this.gizmo.render();
   }
 
   /** The free area of a fit, a view button and a click on the cube (`fitAreaOf`). */

@@ -31,6 +31,7 @@
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { gridText } from "#lib/view/grid.ts";
   import { shownOf, type Shows } from "#lib/view/show.ts";
+  import type { Frame } from "#lib/view/stage.ts";
   import { startStage } from "#lib/view/start.ts";
 
   /** What the end-to-end tests read. */
@@ -71,6 +72,11 @@
       /** The count of the times that the cube was placed (on the free area). */
       placed(): number;
     };
+    /** A test hook (view/stage.ts `capture`): the pixels of one frame drawn into a render
+     *  target of the size of the canvas, device pixels, with the view cube, read back from the
+     *  GPU. Linear colours (no output conversion), the first row at the top. It draws no frame
+     *  of the canvas: `frames` does not change. */
+    capture(): Promise<Frame>;
     /** The grid (view/grid.ts): the size of the craft that its step comes from (null: no
      *  size), the step, the count of its lines and the count of the drawn segments. */
     readonly grid: {
@@ -198,6 +204,7 @@
             atTarget: () => d.cube.atTarget(),
             placed: () => d.cube.placed(),
           },
+          capture: () => s.capture(() => d.cube.draw()),
           get grid() {
             const g = d.grid;
             const size_m = Number.isFinite(g.size_m) ? g.size_m : null;

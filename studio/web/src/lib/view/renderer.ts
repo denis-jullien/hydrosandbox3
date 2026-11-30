@@ -19,14 +19,21 @@ export function backendOfParameter(search: string): Backend | null {
   return gl === "webgl2" || gl === "webgpu" ? gl : null;
 }
 
-/** True when the browser gives a WebGPU adapter (`navigator.gpu` alone is not sufficient). */
-export async function browserHasWebGpu(): Promise<boolean> {
-  const gpu = (
-    navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }
-  ).gpu;
+type Gpu = { requestAdapter(): Promise<unknown> };
+
+/** True when the browser gives a WebGPU adapter (`navigator.gpu` alone is not sufficient). A
+ *  null at the first request gets one more request: a headless Chrome that starts its GPU
+ *  process gives null at an early first request and the NVIDIA adapter at the next one (the
+ *  trial of the view cube). A request that throws gives false. */
+export async function browserHasWebGpu(
+  gpu: Gpu | undefined = (navigator as Navigator & { gpu?: Gpu }).gpu,
+): Promise<boolean> {
   if (!gpu) return false;
   try {
-    return (await gpu.requestAdapter()) !== null;
+    return (
+      (await gpu.requestAdapter()) !== null ||
+      (await gpu.requestAdapter()) !== null
+    );
   } catch {
     return false;
   }
