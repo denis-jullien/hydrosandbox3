@@ -27,12 +27,19 @@ a new server process and a new browser; the time starts at the start of the navi
   the work of the main thread in each drawn frame; 20 picks with the layer "Mass and sensors"
   on. The results: the median of each page and the median of these medians (the fields of
   slice 1, `orbit_step_ms` and `pick_to_text_ms`, keep the first page);
+- then, on a second page of each of these servers, the measures of the view tools: the frames
+  after a click that clears the selection; with a view cube, the clicks on the faces Top and
+  Stbd to the end of their turn; the clicks that clear again with the layer "Grid and axes"
+  off; the orbit in each state of the cube and of that layer (`split_orbits`,
+  `measure_page.mjs`). `--tools` measures only these on the opened pages;
 - the size of the built page (each chunk, raw and gzip).
 
 Each measure of the open is the median of `--runs` runs (default 5) after one run. `--top`
 gives another craft (its kept results are not copied: its first open builds it), and
-`--picked` the two parts of its picks; `--interact` measures only on the opened page. The
-script writes
+`--picked` the two parts of its picks; `--interact` measures only on the opened page.
+`--kept-from` gives the kept folder to copy (default: the kept folder of the MiniPOC in the
+repository). The variable `HYDROSANDBOX_STUDIO_PAGE` gives the built page to serve and to
+measure (default `studio/web/build`). The script writes
 `FOLDER/page_times.json` and prints the table. It changes no file of the repository: the
 servers keep their results in `FOLDER`.
 """
@@ -159,9 +166,16 @@ def opens(port: int, folder: Path, runs: int, gl: str, top: Path, *,
     return found
 
 
+def page_folder() -> Path:
+    """The folder of the built page that the servers serve: the variable
+    `HYDROSANDBOX_STUDIO_PAGE` (as the server reads it), else `studio/web/build`."""
+    named = os.environ.get("HYDROSANDBOX_STUDIO_PAGE")
+    return Path(named) if named else WEB / "build"
+
+
 def built() -> list[dict[str, Any]]:
     """Each file of the built page: its path, its size and its gzip size (bytes)."""
-    folder = WEB / "build"
+    folder = page_folder()
     rows = []
     for path in sorted(folder.rglob("*")):
         if path.is_file() and path.suffix in (".js", ".css", ".html"):
@@ -176,20 +190,25 @@ def summary(values: list[float]) -> dict[str, Any]:
 
 
 INTERACT_KEYS = ("orbit_ms", "pick_ms", "mass_click_ms", "orbit_parts_ms", "orbit_mass_ms",
-                 "pick_layer_ms", "orbit_parts_work_ms", "orbit_mass_work_ms")
+                 "pick_layer_ms", "orbit_parts_work_ms", "orbit_mass_work_ms",
+                 "orbit_parts_input_ms", "orbit_mass_input_ms", "clear_ms", "clear_frames",
+                 "clear_off_ms", "clear_off_frames", "cube_top_ms", "cube_top_frames",
+                 "cube_side_ms", "cube_side_frames")
 """The measures of a page that is open: each a list of steps (`*_work_ms`: the work of the
-main thread in each animation frame of that orbit)."""
+main thread in each animation frame of that orbit; `*_input_ms`: the work of the input
+handlers of each pointer move; `*_frames`: the count of frames of each click). The page of a
+click that clears the selection and of a click on the cube has each frame in `*_rounds`."""
 
 
 def interacts(port: int, folder: Path, runs: int, gl: str, top: Path,
-              picked: list[str] | None) -> list[dict[str, Any]]:
-    """`runs` pages that are open, each on a new server with the results kept."""
+              picked: list[str] | None, mode: str = "interact") -> list[dict[str, Any]]:
+    """`runs` pages that are open, each on a new server with the results kept; `mode`
+    `tools`: the measures of the view tools only."""
     found = []
     for k in range(runs):
         child, _ = start(port, folder / "kept", top)
         try:
-            document = page(port, folder / f"interact-{k}.json", "interact", gl,
-                            picked=picked)
+            document = page(port, folder / f"{mode}-{k}.json", mode, gl, picked=picked)
         finally:
             stop(child)
         found.append(document)
@@ -212,12 +231,13 @@ def interact_summary(found: list[dict[str, Any]]) -> dict[str, Any]:
         results[key] = {"median": statistics.median(medians), "values": medians,
                         "least": min(min(steps) for steps in runs),
                         "most": max(max(steps) for steps in runs)}
-        if tasks in found[0]:
+        if key.endswith("_ms") and tasks in found[0]:
             results[key]["long_tasks"] = [len(each.get(tasks, [])) for each in found]
     results["errors"] = [each["pick_layer_error"] for each in found
                          if "pick_layer_error" in each]
     results["mass_marks"] = found[-1].get("mass_marks")
     results["orbit_mass_labels"] = [each.get("orbit_mass_labels") for each in found]
+    results["has_cube"] = [each.get("has_cube") for each in found]
     return results
 
 
@@ -236,11 +256,15 @@ def main() -> int:
                         help="the two parts of the picks (default: two parts of the MiniPOC)")
     parser.add_argument("--interact", action="store_true",
                         help="measure only on the opened page (no times of the open)")
+    parser.add_argument("--tools", action="store_true",
+                        help="measure only the view tools on the opened page")
+    parser.add_argument("--kept-from", type=Path, default=KEPT,
+                        help="the kept folder to copy (default: that of the MiniPOC)")
     args = parser.parse_args()
     if find_spec("hydrosandbox_studio") is None:
         print("run it in the environment studio: pixi run -e studio python ...", file=sys.stderr)
         return 2
-    if not (WEB / "build" / "index.html").is_file():
+    if not (page_folder() / "index.html").is_file():
         print("build the page first: pixi run -e studio build-page", file=sys.stderr)
         return 2
     folder = args.out.resolve()
@@ -250,12 +274,13 @@ def main() -> int:
         (folder / "kept").mkdir(exist_ok=True)
     else:
         shutil.rmtree(folder / "kept", ignore_errors=True)
-        if KEPT.is_dir():
-            shutil.copytree(KEPT, folder / "kept")
+        if args.kept_from.is_dir():
+            shutil.copytree(args.kept_from, folder / "kept")
     port = free_port()
-    if args.interact:
-        found = interacts(port, folder, args.runs, args.gl, top, args.picked)
-        results = {"gl": args.gl, "top": str(top),
+    if args.interact or args.tools:
+        found = interacts(port, folder, args.runs, args.gl, top, args.picked,
+                          "tools" if args.tools else "interact")
+        results = {"gl": args.gl, "top": str(top), "page": str(page_folder()),
                    "renderer": sorted({each["renderer"] for each in found}),
                    "interact": interact_summary(found)}
         (folder / "page_times.json").write_text(json.dumps(results, indent=1))
@@ -276,6 +301,8 @@ def main() -> int:
         "gl": args.gl,
         "renderer": renderers[0] if len(renderers) == 1 else renderers,
         "backend": kept[0]["backend"],
+        "page": str(page_folder()),
+        "has_cube": sorted({each["has_cube"] for each in [*kept, *cold, *found]}),
         "kept": {key: times(kept, key)
                  for key in ("firstMessage", "scene", "lastPart", "firstFrame")},
         "kept_references": {name: summary([each["times"]["references"][name] for each in kept])

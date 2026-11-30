@@ -171,7 +171,8 @@ The areas:
 - **Foot centre**: the legend when the lofts are coloured by a quantity (slice 4), and the
   dock of plots when a run is selected (a later design). It is empty in slices 1 to 3.
 - **Axes marker**, at the foot right, with the names of the body axes (P13). It is smaller
-  than today (today 270 x 128 px).
+  than today (today 270 x 128 px). The view-tools slice replaced it by a small triad of the
+  body axes under the view cube (`2026-11-30-studio-view-tools-design.md`, section 4).
 - **Foot line**, one line: at the left the selected thing, its kind and its place in the text;
   at the right the state of the link, the back end of the view and the count of text errors.
   The band lines of step 1 (`connecting to the server`, `no link`, `old: the text has N
@@ -339,6 +340,9 @@ each row of the tree and each tool by name, and runs or selects it.
 - The layers of one part ("only rudder_port" today) are switches in the ribbon when that part
   is selected.
 - Scenes (workbench design 9.8) stay for a later slice.
+- The view cube, the grid and the axis lines are in their own design:
+  `2026-11-30-studio-view-tools-design.md` (the bar keeps its buttons; the 3/4 view moved by
+  12 degrees to the corner of the cube).
 
 ## 11. The state chip and the list of what is not good (P9)
 
@@ -553,6 +557,8 @@ the text that is always open, a chip on each line of the text, its build order.
 - WebGPU on the NVIDIA card is still not tried (a wait of step 1).
 - A view cube like the one of SimScale (`three-viewport-gizmo` 2.2.0) is not tried on the
   WebGPU renderer. Slice 1 keeps the axes marker of step 1, smaller.
+- The view-tools design (`2026-11-30-studio-view-tools-design.md`, sections 3 and 6, and its
+  results) closes the two risks above: the cube and the NVIDIA card on WebGPU were tried.
 
 ## 20. Open for Denis
 

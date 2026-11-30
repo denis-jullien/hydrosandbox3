@@ -1306,8 +1306,31 @@ Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP.
 What the page shows:
 
 - **The view** fills the window, with z up. The cards float over it. Each part has its colour.
-  A reference is a grey ghost, so that the parts show through it. The axes marker (at the foot
-  right) gives the body axes in words (`x forward`, `y starboard`, `z down`).
+  A reference is a grey ghost, so that the parts show through it.
+- **The view cube** (at the top right of the view) shows where the view looks from. Its faces
+  are `Top`, `Bottom`, `Bow`, `Stern`, `Port` and `Stbd`. A click on a face turns the view to
+  that side: `Top` gives the view of the button Top, `Stbd` the view Side, `Bow` the view
+  Front, `Stern` the view Back. `Port` and `Bottom` give views that the bar has no button for.
+  A click on an edge or a corner of the cube gives the view from that edge or that corner. The
+  view 3/4 looks from the corner of `Top`, `Bow` and `Stbd`. A drag on the cube turns the
+  view. A click or a drag on the cube selects nothing.
+- **The body axes** are three short arrows under the cube: `x` (forward), `y` (starboard) and
+  `z` (down), in the colours of the axis lines of the view. They turn with the view. When an
+  axis points to you or away from you, its arrow is short and a circle shows its direction: a
+  dot in the circle points to you, a cross points away. The hover text of the cube and of the
+  arrows is `Body axes: x forward, y starboard, z down`.
+- **The grid and the axis lines** (the layer `Grid and axes`, on when the page opens): square
+  cells on the plane z = 0 of the body axes, the plane of the origin. Each grid line is a whole
+  count of steps from the origin, so the axes x and y are on grid lines. The step is 1, 2 or 5
+  times a power of ten, the nearest to a twentieth of the size of the craft. It does not change
+  with the zoom. With no craft that builds, the step is 0.1 m. Each tenth line from the origin
+  is a heavier line. The lines are thin and transparent: a line over a part only tints it. The
+  grid becomes fainter from 3 to 6 times the size of the craft from the origin, and where you
+  look along its plane: in the views Side, Front and Back you see no grid line, or only faint
+  lines near you. Three solid lines go from the origin along +x (forward), +y (starboard) and
+  +z (down), a quarter of the size of the craft long. You cannot pick the grid or the axis
+  lines, and Fit does not count them. On the MiniPOC the grid goes through the hull: its
+  origin is the centre of gravity.
 - **The header** (at the top): the name of the craft; the path of the selection in the tree
   (`Craft › Parts › aft › rudder_port`), where a step that selects something is a link (the
   section, a piece and the last step, the selection itself, are words); a line with a sign
@@ -1357,12 +1380,12 @@ What the page shows:
   Mesh gives each gate with its count of good parts; a gate gives each part with its value,
   its limit and its state. The close button clears the selection.
 - **The layers** open from the button Layers of the bar of the view: Loft, Lattice, Section
-  outlines, Frames and axes, Hinge lines of flaps, for all parts; under `Marks`, the switch
-  `Mass and sensors` (see below); each reference and each of its groups. When parts are
-  isolated, the card says so and gives Show all. A selected part or reference shows also when
-  the switches of all parts, its reference switch or the isolation hide it; its own switches
-  (the ribbon of a part, the groups of a reference) apply. A click on the view while the card
-  is open only closes the card.
+  outlines, Frames and axes, Hinge lines of flaps, for all parts; under `Marks`, the switches
+  `Mass and sensors` (see below) and `Grid and axes`; each reference and each of its groups.
+  When parts are isolated, the card says so and gives Show all. A selected part or reference
+  shows also when the switches of all parts, its reference switch or the isolation hide it;
+  its own switches (the ribbon of a part, the groups of a reference) apply. A click on the view
+  while the card is open only closes the card.
 - **The text card** (at the right) is closed when the page opens. Each file of the craft is in
   a tab. You can read it and copy from it. You cannot change it here. A close loses its
   cursor, its scroll and the open tab: it opens again at the line of the selection.
@@ -1374,7 +1397,8 @@ What the page shows:
   and has no job. A job that is done or stopped leaves the list 5 s after its end. A failed job
   stays with its message until you click its Clear button.
 - **The foot line**: at the left the selected thing, its kind and its place in the text; at
-  the right the state of the link, the back end of the view and the count of text errors.
+  the right the step of the grid when its layer is on (`grid 0.1 m`), the state of the link,
+  the back end of the view and the count of text errors.
 
 The mass, the propellers and the radars (the guide catamaran with point masses is
 `tests/craft/data/guide/cat_mass.yaml`, section 6):
@@ -1455,7 +1479,8 @@ How to use it:
   The bar at the top of the view gives Fit, Top, Side, Front, Back, 3/4, Perspective or
   Orthographic, and Layers.
 - F8 (or Show text, or the switch Text) opens the text card at the line of the selected thing;
-  F8 again closes it. F9 hides all but the header and the view; F9 again shows them.
+  F8 again closes it. F9 hides all but the header and the view: also the view cube and the
+  arrows of the body axes. F9 again shows them.
 - Ctrl+K (or the button Quick find of the header) opens Quick find: type a part of a name to
   find a row of the tree, a tool of the ribbon, or a tool that is always there (Text, Fit all,
   Top, Side, Front, Back, 3/4, Perspective, Orthographic, Layers, Hide the cards), then Enter
@@ -1486,7 +1511,10 @@ Limits:
 - A reference over the triangle budget is refused with its counts, not thinned (section 18).
 - The page draws with WebGPU when the browser has it, else with WebGL2. The page parameter
   `?gl=webgl2` forces WebGL2. The foot of the page gives the one in use.
-- In a window narrower than about 1000 px, the cards can cover each other.
+- In a window narrower than about 1000 px, the cards can cover each other. In a window lower
+  than about 390 px, the arrows of the body axes under the view cube can go over the foot line.
+- A click on an edge or a corner of the view cube needs more care than a click on a face: the
+  zones of the edges and the corners are narrow.
 - The marks of the mass, the propellers and the radars do not follow Isolate.
 - A shown mark takes the clicks on the lofts under it: a disc, a ring, a ball, a puck and the
   whole disc of a propeller, also with the layer `Mass and sensors` off for each mark that
