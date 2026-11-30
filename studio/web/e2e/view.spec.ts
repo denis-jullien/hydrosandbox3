@@ -384,11 +384,16 @@ test("the total mass is a label beside the disc of the total; at 1280 x 800 it l
       { x: box.x + box.width / 2, y: box.y + box.height / 2 },
     ),
   ).toBe("CANVAS");
-  // the disc near the right edge of the window: no room at its right, the label goes left
+  // the disc near the right edge of the window: no room at its right, the label goes left. The
+  // square of the fit is under the view cube and the triad: a label keeps off them too
   const frames = await framesOf(page);
-  await page.evaluate(() =>
-    (window as any).__studio.fitIn({ x: 1190, y: 200, w: 80, h: 300 }),
-  );
+  const cube = await areaOf(page);
+  await page.evaluate((r) => (window as any).__studio.fitIn(r), {
+    x: 1190,
+    y: cube.y + cube.h + 20,
+    w: 80,
+    h: 300,
+  });
   await settles(page, frames);
   disc = await centre();
   expect(disc.x).toBeGreaterThan(1200);

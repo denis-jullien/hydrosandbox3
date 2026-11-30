@@ -346,7 +346,8 @@ The counts at the end of the branch, each with its tree and who ran it:
   vitest of `cube.test.ts` (16) and `lines.test.ts` (1), then the whole vitest one time: 493
   passed (48 files); `check` 0 errors, `lint` clean; after one build of the fixed page, three
   end-to-end tests by title (the new label step, "F9 hides the view cube and the triad", "the
-  fade is round"): 3 passed. After the documents: `tests/test_guide.py`, `tests/test_readme.py`
+  fade is round"): 3 passed; then the label step of slice 2 after its change (A1 in item 8): 1
+  passed. After the documents: `tests/test_guide.py`, `tests/test_readme.py`
   and `tests/test_import_boundary.py`, 44 passed, 1 deselected; `ruff check` of
   `scripts/measure_workbench_page.py` clean.
 - The controller runs the whole page tier one last time on the final tree.
@@ -696,7 +697,10 @@ The fix wave (V17, V18) fixed these items of the final review and of the review 
   `labelPlace` only the cards and the bars). Now the area of the cube and the triad is one more
   rectangle that a label keeps off while it shows (`labelCovers` of `cube.ts`); it is not a
   cover of the cards or of the fit. A unit test and one end-to-end step on `cat_mass` hold it;
-  the step failed on the page before the fix (the label at x 1124 met the area at x 1136).
+  the step failed on the page before the fix (the label at x 1124 met the area at x 1136). The
+  label step of slice 2 put the disc at the right edge with a fit in a square that met the area
+  (x 1190 to 1270, y 200 to 500; the area at 1280 x 800 is x 1136 to 1272, y 144 to 364): its
+  square is now under the area, with the same checks.
 - A2: the test "F9 hides the view cube and the triad" (27.0 to 27.4 s) has a limit of 60 s, as
   its two neighbours have; their comments say that the replay tier draws in software.
 - A3: "the fade is round" compares the sums of the differences from the ground over squares of
