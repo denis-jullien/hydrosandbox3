@@ -129,7 +129,9 @@ def totals_of(mass_matrix: NDArray[np.float64]) -> MassTotals:
     - `M[3:, :3]` is `m S(r_g)` (`fossen2011` Eq. 3.44): the centre of gravity `r_g` is the mean
       of each off-diagonal pair, divided by `m`.
     - The inertia about the centre of gravity is `M[3:, 3:] + m S(r_g) S(r_g)`: Eq. 3.44 read
-      backwards, the parallel-axis theorem (`lewandowski2004` section 5).
+      backwards, the parallel-axis theorem (`lewandowski2004` section 5). The form is
+      `fossen2011` Theorem 3.1, Eq. 3.34: `I_b = I_g - m S^2(r_g)`, so
+      `I_g = I_b + m S(r_g) S(r_g)`.
     - The principal values and axes are the eigenvalues and the eigenvectors of that inertia
       (`numpy.linalg.eigh`); the radius of gyration about a principal axis through the centre of
       gravity is `k = sqrt(I / m)` (`uicker2017` section 12.3).

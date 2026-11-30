@@ -13,15 +13,18 @@ import {
   type TreeNode,
   type Vector3,
 } from "#lib/link/protocol.ts";
+import { rootFrame } from "#lib/view/sets.ts";
 import { firstNode } from "./tree.ts";
 
-/** An item of the ledger: its thing (the key in `craft.things`), the label of its row, its
- *  kind, its mass, its place (the centre of gravity of the body, the place of a point mass)
- *  and the frame that moves it. */
+/** An item of the ledger: the id of its row in the tree (null for a row of `massOn`, which
+ *  comes from the scene), its thing (the key in `craft.things`), the label of its row, its
+ *  kind (the icon of its row, as the server sends it), its mass, its place (the centre of
+ *  gravity of the body, the place of a point mass) and the frame that moves it. */
 export type LedgerRow = {
+  id: string | null;
   thing: string;
   label: string;
-  kind: "body" | "point_mass";
+  kind: string;
   mass_kg: number | null;
   at_m: Vector3 | null;
   frame: string | null;
@@ -49,22 +52,26 @@ export function massRows(tree: readonly TreeNode[]): TreeNode[] {
   );
 }
 
-/** The frame of the body: the root frame of the scene (the frame with no parent). */
-function bodyFrame(scene: SceneMessage): string | null {
-  return scene.frames.find((f) => f.parent === null)?.name ?? null;
-}
+/** The words of a point mass in the cards of the body, of a point mass and of the group Mass
+ *  (design 13.3). */
+export const POINT_MASS_NOTE = "A point mass has no inertia of its own.";
 
-/** The row of the point mass `name` of the scene, or null when the scene does not have it. */
+/** The item of the ledger for the thing `thing` with its numbers from the point mass of that
+ *  name in the scene. With no scene, or a scene that does not have it, the item has no
+ *  number. */
 function pointRow(
   scene: SceneMessage | null,
+  id: string | null,
   thing: string,
   label: string,
+  kind: string,
 ): LedgerRow {
   const point = scene?.point_masses.find((m) => m.name === thing);
   return {
+    id,
     thing,
     label,
-    kind: "point_mass",
+    kind,
     mass_kg: point?.mass_kg ?? null,
     at_m: point?.position_m ?? null,
     frame: point?.frame ?? null,
@@ -73,10 +80,10 @@ function pointRow(
 
 /**
  * The ledger of the group Mass. `rows`: the rows of the group in the tree (`massRows`). Each
- * row with a thing is an item: the body (the thing `BODY`) with the mass and the centre of
- * gravity of `scene.mass.body`, a point mass with its row of `scene.point_masses` (found by
- * name). The total is `scene.mass.total`. With no scene: the items have no number and there
- * is no total.
+ * row with a thing is an item, with the icon of its row as its kind: the body (the thing
+ * `BODY`) with the mass and the centre of gravity of `scene.mass.body`, another item with its
+ * row of `scene.point_masses` (found by name). The total is `scene.mass.total`. With no
+ * scene: the items have no number and there is no total.
  */
 export function ledgerOf(
   scene: SceneMessage | null,
@@ -84,20 +91,41 @@ export function ledgerOf(
 ): Ledger {
   const items = rows.flatMap((row): LedgerRow[] => {
     if (row.thing === null || row.inside !== null) return [];
-    if (row.thing !== BODY) return [pointRow(scene, row.thing, row.label)];
+    if (row.thing !== BODY)
+      return [pointRow(scene, row.id, row.thing, row.label, row.icon)];
     const body = scene?.mass.body;
     return [
       {
+        id: row.id,
         thing: row.thing,
         label: row.label,
-        kind: "body",
+        kind: row.icon,
         mass_kg: body?.mass_kg ?? null,
         at_m: body?.cg_m ?? null,
-        frame: scene === null ? null : bodyFrame(scene),
+        frame: scene === null ? null : rootFrame(scene),
       },
     ];
   });
   return { items, total: scene?.mass.total ?? null };
+}
+
+/** True when the ledger has one point mass or more: the card of Mass then says
+ *  `POINT_MASS_NOTE`. */
+export function hasPointMass(ledger: Ledger): boolean {
+  return ledger.items.some((row) => row.kind === "point_mass");
+}
+
+/** The totals of the craft for the card of the thing `thing`, an item of the ledger: the
+ *  totals (null with no scene), and true when the item is a point mass (its card then says
+ *  `POINT_MASS_NOTE`). Null when `thing` is not an item of the ledger. */
+export function thingTotals(
+  ledger: Ledger,
+  thing: string,
+): { total: LedgerTotal | null; point: boolean } | null {
+  const item = ledger.items.find((row) => row.thing === thing);
+  return item === undefined
+    ? null
+    : { total: ledger.total, point: item.kind === "point_mass" };
 }
 
 /** The point masses that the frame `frame` moves, in the order of the scene (the group "Mass
@@ -105,7 +133,7 @@ export function ledgerOf(
 export function massOn(scene: SceneMessage | null, frame: string): LedgerRow[] {
   return (scene?.point_masses ?? [])
     .filter((m) => m.frame === frame)
-    .map((m) => pointRow(scene, m.name, m.name));
+    .map((m) => pointRow(scene, null, m.name, m.name, "point_mass"));
 }
 
 /** The text of no number. */

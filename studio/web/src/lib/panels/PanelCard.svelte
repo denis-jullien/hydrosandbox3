@@ -22,7 +22,7 @@
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import CheckRows from "./CheckRows.svelte";
-  import { ledgerOf, massRows } from "./mass.ts";
+  import { ledgerOf, massRows, thingTotals } from "./mass.ts";
   import PanelMass from "./PanelMass.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
@@ -101,14 +101,9 @@
   /** The point masses on the frame of a part, as links (empty for another thing). */
   const masses = $derived(name === null ? [] : massOf(tree, scene, name));
   /** The totals of the craft for the body and a point mass (an item of the ledger). */
-  const totals = $derived.by(() => {
-    if (name === null) return null;
-    const ledger = ledgerOf(scene, massRows(tree));
-    const item = ledger.items.find((row) => row.thing === name);
-    return item === undefined
-      ? null
-      : { total: ledger.total, point: item.kind === "point_mass" };
-  });
+  const totals = $derived(
+    name === null ? null : thingTotals(ledgerOf(scene, massRows(tree)), name),
+  );
   const thingJobs = $derived(
     name === null ? [] : jobs.filter((job) => job.things.includes(name)),
   );

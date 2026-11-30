@@ -27,12 +27,14 @@ from hydrosandbox.export.scene import (
     pose,
     scene,
 )
+from hydrosandbox.sim.body import MassTotals
 
 __all__ = [
     "BodyScene",
     "FlapPose",
     "FlapScene",
     "FrameScene",
+    "MassTotals",
     "PartScene",
     "PointMassScene",
     "Poses",

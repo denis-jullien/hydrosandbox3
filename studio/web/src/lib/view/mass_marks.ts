@@ -84,6 +84,7 @@ import {
 } from "./mark_shapes.ts";
 import { MARK_ORDER, markLines } from "./marks.ts";
 import type { PartObjects } from "./parts.ts";
+import { rootFrame } from "./sets.ts";
 
 /** The radius on the screen of the disc of the total centre of gravity, CSS pixels: the ink
  *  disc. Its light quarters are smaller by the rim. */
@@ -413,8 +414,7 @@ export class MassMarks {
     this.size = size_m;
     if (scene === null) return true;
     const marks = marksOf(scene);
-    const root = scene.frames.find((f) => f.parent === null)?.name ?? null;
-    if (marks.has(BODY)) this.bodyMarks(scene.mass, root);
+    if (marks.has(BODY)) this.bodyMarks(scene.mass, rootFrame(scene));
     const total = scene.mass.total.mass_kg;
     for (const m of scene.point_masses) {
       if (!marks.has(m.name)) continue;

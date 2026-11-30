@@ -331,6 +331,26 @@ def test_totals_of_a_body_and_one_point_mass():
                                np.sqrt(np.array([2.0, 33.0, 34.0]) / 15.0), atol=1e-12)
 
 
+def test_totals_of_a_point_mass_off_the_axes_gives_the_products_by_hand():
+    # body 2 kg, cg at the origin, I_cg = diag(1, 2, 3); a point mass 1 kg at (1, 2, 0).
+    # Total m = 3; cg = (2 (0, 0, 0) + 1 (1, 2, 0)) / 3 = (1/3, 2/3, 0).
+    # About the total cg: the body is at d = (-1/3, -2/3, 0), |d|^2 = 5/9; the point mass is at
+    # d = (2/3, 4/3, 0), |d|^2 = 20/9. Each item adds m (|d|^2 I3 - d d^T):
+    #   body:  2 [[4/9, -2/9, 0], [-2/9, 1/9, 0], [0, 0, 5/9]]
+    #   point: 1 [[16/9, -8/9, 0], [-8/9, 4/9, 0], [0, 0, 20/9]]
+    # Sum [[8/3, -4/3, 0], [-4/3, 2/3, 0], [0, 0, 10/3]], plus the body diag(1, 2, 3):
+    # I = [[11/3, -4/3, 0], [-4/3, 8/3, 0], [0, 0, 19/3]]. The product Ixy = sum m dx dy
+    # = 2 (1/3)(2/3) + 1 (2/3)(4/3) = 4/3, and the term (0, 1) is -Ixy (`fossen2011` Eq. 3.44).
+    matrix = (_hand_matrix(2.0, (0.0, 0.0, 0.0), np.diag([1.0, 2.0, 3.0]))
+              + _hand_matrix(1.0, (1.0, 2.0, 0.0), np.zeros((3, 3))))
+    totals = totals_of(matrix)
+    expected = np.array([[11.0, -4.0, 0.0], [-4.0, 8.0, 0.0], [0.0, 0.0, 19.0]]) / 3.0
+    assert totals.mass_kg == pytest.approx(3.0, abs=1e-12)
+    np.testing.assert_allclose(totals.cg_m, [1.0 / 3.0, 2.0 / 3.0, 0.0], rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(totals.inertia_cg_kgm2, expected, rtol=0.0, atol=1e-12)
+    _check_axes(totals, expected)
+
+
 def test_totals_of_the_body_alone_gives_its_own_numbers():
     rigid = _hand_body()                                   # cg off the origin, a full inertia
     inertia = np.array(rigid.inertia_cg_kgm2)

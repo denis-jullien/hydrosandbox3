@@ -607,7 +607,7 @@ def _servo_angles(
 def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals:
     """The totals of the mass of `scene.vessel`: the total mass, the total centre of gravity,
     the inertia about it, its principal axes and the radius of gyration about each
-    (`hydrosandbox.sim.body.MassTotals`).
+    (`hs.export.MassTotals`).
 
     The numbers are `totals_of` of the mass matrix of the simulator (`mass_matrix`: the rigid
     body and each point mass at the joint angles), so the picture and the simulator agree.

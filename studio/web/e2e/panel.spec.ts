@@ -405,8 +405,10 @@ test("the body is the first row of Mass: its card has the keys of the body, the 
   await opened(page);
   await row(page, "Mass").click();
   await expect(title(page)).toHaveText("Mass");
-  // the guide catamaran has no point mass: the table of Mass has the body only
+  // the guide catamaran has no point mass: the table of Mass has the body only, and the note
+  // does not say that a point mass has no inertia of its own
   await expect(panel(page).locator("button[data-row]")).toHaveCount(1);
+  await expect(panel(page).locator(".ledger-note")).toHaveText(TOTAL_LINE);
   await panel(page).locator('button[data-row="body"]').click();
   await expect(title(page)).toHaveText("body");
   await expect(steps(page)).toHaveText(["Craft", "Mass", "body"]);
@@ -570,6 +572,7 @@ const totalOf = (page: Page, id: string) =>
   panel(page).locator(`[data-total="${id}"]`);
 const TOTAL_LINE =
   "The total is the body plus the point masses. If the mass of the body is the mass of the whole craft, take each item out of it.";
+const NO_INERTIA = "A point mass has no inertia of its own.";
 
 /** Open the page on the record with the point masses and a radar (cat_mass), and send its
  *  first `count` messages (all of them by default). */
@@ -679,7 +682,10 @@ test("the card of Mass on cat_mass: the body and the two rudder masses with mass
   await expect(totalOf(page, "cg").locator("th")).toHaveText(
     "centre of gravity (m)",
   );
-  await expect(panel(page).locator(".ledger-note")).toHaveText(TOTAL_LINE);
+  // the ledger has point masses: the note says first that a point mass has no inertia
+  await expect(panel(page).locator(".ledger-note")).toHaveText(
+    `${NO_INERTIA} ${TOTAL_LINE}`,
+  );
   // a click on a row selects the mass item
   await port.click();
   await expect(steps(page)).toHaveText(["Craft", "Mass", "rudder_mass_port"]);
@@ -697,9 +703,7 @@ test("the card of Mass on cat_mass: the body and the two rudder masses with mass
   await expect(panel(page).locator('[data-key="mass_kg"]')).toContainText(
     "0.4",
   );
-  await expect(panel(page).locator(".mass-note")).toHaveText(
-    "A point mass has no inertia of its own.",
-  );
+  await expect(panel(page).locator(".mass-note")).toHaveText(NO_INERTIA);
   await expect(totalOf(page, "mass").locator("td")).toHaveText("71.100 kg");
   // the card of the body: its keys and the totals, no line of no inertia
   await tree(page).locator('[data-row="mass/body"]').click();

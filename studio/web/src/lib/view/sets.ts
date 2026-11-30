@@ -11,6 +11,12 @@ export type DrawnSets = {
   references: Set<string>;
 };
 
+/** The root frame of the scene (the frame with no parent): the frame of the body. Null with no
+ *  such frame. */
+export function rootFrame(scene: SceneMessage): string | null {
+  return scene.frames.find((f) => f.parent === null)?.name ?? null;
+}
+
 /** The frame `name` and each frame under it (its children, their children, ...). Empty when
  *  the scene has no such frame. */
 export function framesUnder(

@@ -3,10 +3,10 @@
   // group `Items` has one row for the body and one for each point mass, with its mass, its
   // place and its frame. A row is a link to its thing, and its name for a screen reader says
   // each number with its label (the heads of the columns are for the eye). The group `Totals
-  // of the craft` has the result block (MassTotals.svelte), then one line that says what the
-  // total is. With no scene the rows have no number, and the result block says that the
-  // totals need a craft that builds. The page computes no number: each comes from the `scene`
-  // message.
+  // of the craft` has the result block (MassTotals.svelte), then a note: when the ledger has a
+  // point mass, that a point mass has no inertia of its own; then what the total is. With no
+  // scene the rows have no number, and the result block says that the totals need a craft
+  // that builds. The page computes no number: each comes from the `scene` message.
   import Icon from "#lib/blocks/Icon.svelte";
   import {
     GROUP,
@@ -14,17 +14,18 @@
     type TreeNode,
   } from "#lib/link/protocol.ts";
   import {
+    hasPointMass,
     ledgerOf,
     massRows,
     massText,
     metresText,
     NO_NUMBER,
+    POINT_MASS_NOTE,
     rowName,
   } from "./mass.ts";
   import MassTotals from "./MassTotals.svelte";
   import PanelGroup from "./PanelGroup.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
-  import { firstNode } from "./tree.ts";
 
   type Props = {
     tree: readonly TreeNode[];
@@ -36,10 +37,7 @@
   let { tree, scene, groupState, onrow }: Props = $props();
 
   const ledger = $derived(ledgerOf(scene, massRows(tree)));
-
-  /** The id of the row of the thing `thing` in the tree, or null. */
-  const rowOf = (thing: string) =>
-    firstNode(tree, (n) => n.thing === thing && n.inside === null)?.id ?? null;
+  const pointNote = $derived(hasPointMass(ledger));
 
   /** A place as `x, y, z` with 4 decimals; `–` with no place. */
   const placeText = (at: readonly number[] | null) =>
@@ -66,7 +64,6 @@
       <span>frame</span>
     </li>
     {#each ledger.items as item (item.thing)}
-      {@const id = rowOf(item.thing)}
       <!-- each item comes from a row of the tree: it has a row to select -->
       <li>
         <button
@@ -75,7 +72,7 @@
           data-row={item.label}
           aria-label={rowName(item)}
           title={`Select ${item.label}`}
-          onclick={() => id !== null && onrow(id)}
+          onclick={() => item.id !== null && onrow(item.id)}
         >
           <span class="ledger-icon"><Icon name={item.kind} /></span>
           <span class="ledger-name">{item.label}</span>
@@ -100,10 +97,13 @@
   bind:small={() => isSmall("totals"), (on) => setSmall("totals", on)}
 >
   <MassTotals total={ledger.total} />
-  {#if ledger.total !== null}
+  {#if pointNote || ledger.total !== null}
     <p class="ledger-note">
-      The total is the body plus the point masses. If the mass of the body is
-      the mass of the whole craft, take each item out of it.
+      {#if pointNote}{POINT_MASS_NOTE}{/if}
+      {#if ledger.total !== null}
+        The total is the body plus the point masses. If the mass of the body is
+        the mass of the whole craft, take each item out of it.
+      {/if}
     </p>
   {/if}
 </PanelGroup>

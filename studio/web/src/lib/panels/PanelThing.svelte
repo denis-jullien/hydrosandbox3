@@ -24,7 +24,7 @@
   import { placeOf } from "#lib/text/places.ts";
   import CheckRows from "./CheckRows.svelte";
   import KeyRows from "./KeyRows.svelte";
-  import type { LedgerTotal } from "./mass.ts";
+  import { POINT_MASS_NOTE, type LedgerTotal } from "./mass.ts";
   import MassTotals from "./MassTotals.svelte";
   import PanelGroup from "./PanelGroup.svelte";
   import { kindText } from "./shell.ts";
@@ -227,7 +227,7 @@
     bind:small={() => isSmall("totals"), (on) => setSmall("totals", on)}
   >
     {#if totals.point}
-      <p class="mass-note">A point mass has no inertia of its own.</p>
+      <p class="mass-note">{POINT_MASS_NOTE}</p>
     {/if}
     <MassTotals total={totals.total} />
   </PanelGroup>

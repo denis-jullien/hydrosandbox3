@@ -10,7 +10,7 @@ import type { Vec3 } from "./camera.ts";
 import type { Dash } from "./gyration.ts";
 
 /** The constant `c` of the radius of a ball: `size_m * clamp(c * cbrt(mass / total), ...)`. */
-export const BALL_SCALE = 0.1;
+const BALL_SCALE = 0.1;
 /** The least and the largest radius of a ball, as fractions of the size of the craft: a ball
  *  of 1 g can be seen and picked (a radius of 3 px or more when the craft is fitted in a
  *  window of 1280 x 800), and a ball heavier than the body is not larger than the craft. */

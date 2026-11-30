@@ -5,8 +5,10 @@
   // opaque block, text of 13 px. The page gives the text and the place of each mark after each
   // frame (view/drawing.ts, `labels`), and the rectangles that the cards and the bars cover.
   // A label goes beside its mark, never on a card and not on another mark of its thing
-  // (view/mass_labels.ts, `labelPlace`); with no free side it does not show. The page puts this block under the cards. A label does not
-  // take the pointer: the canvas keeps the hover and the pick.
+  // (view/mass_labels.ts, `labelPlace`); with no free side it does not show. The page puts
+  // this block under the cards. A label does not take the pointer: the canvas keeps the hover
+  // and the pick.
+  import { untrack } from "svelte";
   import type { Rect } from "#lib/view/camera.ts";
   import { labelPlace, type MarkLabel } from "#lib/view/mass_labels.ts";
 
@@ -16,18 +18,35 @@
   type Box = { w: number; h: number };
   const NO_SIZE: Box = { w: 0, h: 0 };
   /** The size of each label with its border, by the key of its thing (0 before its first
-   *  measure). */
+   *  measure). Only the labels that show have an entry. */
   let sizes = $state<Record<string, Box>>({});
   let innerWidth = $state(1);
   let innerHeight = $state(1);
-  const window = $derived({ w: innerWidth, h: innerHeight });
+  const windowSize = $derived({ w: innerWidth, h: innerHeight });
+
+  // Drop the size of each label that went. A label that comes back measures again.
+  $effect(() => {
+    const shown = new Set(labels.map((label) => label.key));
+    const kept = untrack(() => sizes);
+    if (Object.keys(kept).every((key) => shown.has(key))) return;
+    sizes = Object.fromEntries(
+      Object.entries(kept).filter(([key]) => shown.has(key)),
+    );
+  });
 
   const sizeOf = (key: string): Box => sizes[key] ?? NO_SIZE;
   /** The place of a label that has its size, or null. */
   const placeOf = (label: MarkLabel) => {
     const size = sizeOf(label.key);
     if (size.w === 0 || size.h === 0) return null;
-    return labelPlace(label, label.clear, size, window, covered, label.avoid);
+    return labelPlace(
+      label,
+      label.clear,
+      size,
+      windowSize,
+      covered,
+      label.avoid,
+    );
   };
 </script>
 

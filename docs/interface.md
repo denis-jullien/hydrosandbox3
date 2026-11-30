@@ -357,6 +357,7 @@ tests green (`pixi run -e studio test-studio`).
 - `class FlapPose(corners: NDArray[np.float64], normals: NDArray[np.float64], trailing_edge: NDArray[np.float64])`
 - `class FlapScene(signal: str, hinge_a: NDArray[np.float64], hinge_b: NDArray[np.float64], eta: tuple[float, float], rings: NDArray[np.int64], trailing_edge: NDArray[np.float64])`
 - `class FrameScene(name: str, parent: str | None, kind: str | None, pivot: NDArray[np.float64], axis: NDArray[np.float64] | None, limits_rad: tuple[float, float] | None, signal: str | None)`
+- `class MassTotals(mass_kg: float, cg_m: NDArray[np.float64], inertia_cg_kgm2: NDArray[np.float64], axes: NDArray[np.float64], principal_kgm2: NDArray[np.float64], gyration_m: NDArray[np.float64])`
 - `class PartScene(name: str, kind: str, frame: str, loft_points: NDArray[np.float64], loft_quads: NDArray[np.int64], loft_tris: NDArray[np.int64], loft_station: NDArray[np.int64], loft_around: NDArray[np.float64], end_faces: tuple[range, range], end_quads: tuple[range, range], lattice_corners: NDArray[np.float64] | None, outlines: tuple[NDArray[np.float64], ...], flaps: tuple[FlapScene, ...])`
 - `class PointMassScene(name: str, mass_kg: float, position_m: NDArray[np.float64], frame: str)`
 - `class Poses(frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]], flaps: Mapping[str, FlapPose], outside: tuple[str, ...])`

@@ -14,8 +14,11 @@ import {
   massRows,
   massText,
   metresText,
+  hasPointMass,
   NO_NUMBER,
+  POINT_MASS_NOTE,
   rowName,
+  thingTotals,
 } from "./mass.ts";
 
 const record = recorded("cat_mass");
@@ -47,6 +50,52 @@ test("the ledger of cat_mass: the body, then the two rudder masses, then the tot
   expect(ledger.total!.cg_m![1]).toBe(0);
 });
 
+test("the kind of an item of the ledger is the icon of its row; only the card of a point mass says that it has no inertia of its own", () => {
+  // a row of Mass of a kind that is not a point mass (a kind that the server may add)
+  const rows = massRows(craft.tree).map((row) =>
+    row.thing === "rudder_mass_port" ? { ...row, icon: "other" } : row,
+  );
+  const ledger = ledgerOf(scene, rows);
+  expect(ledger.items.map((row) => row.kind)).toEqual([
+    "body",
+    "point_mass",
+    "other",
+  ]);
+  expect(thingTotals(ledger, "rudder_mass_port")).toEqual({
+    total: ledger.total,
+    point: false,
+  });
+  // its numbers still come from the scene, by name
+  expect(ledger.items[2].mass_kg).toBe(0.4);
+  // each item keeps the id of its row in the tree
+  expect(ledger.items.map((row) => row.id)).toEqual([
+    "mass/body",
+    "mass/rudder_mass_stbd",
+    "mass/rudder_mass_port",
+  ]);
+  expect(thingTotals(ledger, "rudder_mass_stbd")).toEqual({
+    total: ledger.total,
+    point: true,
+  });
+  expect(thingTotals(ledger, BODY)!.point).toBe(false);
+  // a thing that is not an item of the ledger has no totals
+  expect(thingTotals(ledger, "front_foil")).toBeNull();
+});
+
+test("the card of Mass says that a point mass has no inertia of its own only when the ledger has a point mass", () => {
+  expect(POINT_MASS_NOTE).toBe("A point mass has no inertia of its own.");
+  expect(hasPointMass(ledgerOf(scene, massRows(craft.tree)))).toBe(true);
+  // the guide catamaran has no point mass
+  const cat = recorded("cat");
+  const catCraft = cat.filter((r) => r.message.type === "craft").at(-1)!
+    .message as CraftMessage;
+  const catScene = cat.find((r) => r.message.type === "scene")!
+    .message as SceneMessage;
+  expect(hasPointMass(ledgerOf(catScene, massRows(catCraft.tree)))).toBe(false);
+  // with no scene the items are the rows of the tree
+  expect(hasPointMass(ledgerOf(null, massRows(craft.tree)))).toBe(true);
+});
+
 test("the total of the ledger is read from the message, not summed in the page", () => {
   const other: SceneMessage = {
     ...scene,
@@ -60,6 +109,7 @@ test("the ledger of the MiniPOC: the body only, and the total is the body", () =
   const ledger = ledgerOf(minipoc.scene, massRows(minipoc.craft.tree));
   expect(ledger.items).toEqual([
     {
+      id: "mass/body",
       thing: BODY,
       label: "body",
       kind: "body",
@@ -82,6 +132,7 @@ test("the ledger with no scene: the rows of the tree with no number, and no tota
     expect(ledger.total).toBeNull();
     expect(ledger.items.length).toBe(name === "cat_mass" ? 3 : 1);
     expect(ledger.items[0]).toEqual({
+      id: "mass/body",
       thing: BODY,
       label: "body",
       kind: "body",
@@ -102,6 +153,7 @@ test("the ledger with no scene: the rows of the tree with no number, and no tota
 test("the mass on the frame of a rudder is its rudder mass; on the body of cat_mass there is none", () => {
   expect(massOn(scene, "rake_port")).toEqual([
     {
+      id: null,
       thing: "rudder_mass_port",
       label: "rudder_mass_port",
       kind: "point_mass",
