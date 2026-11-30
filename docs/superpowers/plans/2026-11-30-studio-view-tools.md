@@ -25,9 +25,9 @@ authority). It stands on `docs/superpowers/specs/2026-11-29-studio-page-redesign
 `controls.ts`, `start.ts`); scripts `probe.mjs`, `ab.sh`, `adapter.mjs`, `backend.mjs` in
 `~/claude-scratch/2026-11-30/view-cube-spike/scripts/` and beside it.
 
-**Order of work:** Task 1, Task 6, Task 2, Task 3, Task 4, Task 5. Task 6 was added after
-Task 1 was built (Denis asked for the body axes on the cube and for the axes marker card to
-go).
+**Order of work:** Task 1, Task 2, Task 3, Task 6, Task 4, Task 5. Task 6 was added after
+Task 1 was built (Denis asked for the body axes at the cube and for the axes marker card to
+go; he chose a small triad beside the cube).
 
 ## Global Constraints
 
@@ -396,65 +396,71 @@ Gate: logic.
 
 - [ ] **Step 6: Commit.**
 
-### Task 6: The body axes on the cube; the axes marker card goes
+### Task 6: The body axes beside the cube; the axes marker card goes
 
-Gate: logic. It runs after Task 1 and before Task 2.
+Gate: logic. It runs after Task 3 and before Task 4. (Written again on 2026-11-30: Denis
+chose a small triad beside the cube, not lines on the cube.)
 
 **Files:**
-- Modify: `studio/web/src/lib/view/cube.ts`, `view/cube.test.ts`, `view/drawing.ts`,
-  `routes/+page.svelte`, `panels/covers.ts`, `theme.css` and each file that names the axes
-  marker; `studio/web/e2e/view.spec.ts` and each spec that names the marker
-- Delete: `studio/web/src/lib/view/axes.ts` and its test (the axes marker), its element, its
-  styles, its cover, its part in F9, and the argument `still` of `ViewCube`
-- Test: `view/cube.test.ts`, `e2e/view.spec.ts`
+- Modify: `studio/web/src/lib/view/axes.ts` (the marker becomes the triad: no card, no
+  words), `view/cube.ts`, `view/cube.test.ts`, `view/drawing.ts`, `routes/+page.svelte`,
+  `panels/covers.ts`, `panels/Workbench.svelte` (`MARKER_HEIGHT`), `theme.css` and each file
+  that names the axes marker; `studio/web/e2e/view.spec.ts` and each spec that names the
+  marker
+- Test: `view/axes.test.ts` (or the test file of the marker that exists), `view/cube.test.ts`,
+  `e2e/view.spec.ts`
 
 **Interfaces:**
-- Consumes: `ViewCube` of Task 1 (the gizmo in controlled mode; `show(on)`; the hook
-  `__studio.cube`).
+- Consumes: `ViewCube` of Task 1 (its area, `rect()`, `show(on)`, the hook `__studio.cube`);
+  the drawing of the axes marker of step 1 (an SVG that follows the view); the tokens
+  `--axis-x`, `--axis-y`, `--axis-z` of Task 2.
 - Produces:
-  - `TRIAD`: for each body axis `x`, `y`, `z`, its direction in the axes of the cube (world
-    axes of the stage, z up): x = (1, 0, 0), y = (0, -1, 0), z = (0, 0, -1); and the start
-    corner (-1, 1, 1) (Stern, Port, Top; a face is at 1 from the centre). Each line goes
-    from the corner along its direction for a length of 2.6.
+  - The triad: three lines from one point with the letters `x`, `y`, `z` at their ends, in an
+    area of `TRIAD_SIZE_PX` (64) by 64 CSS px, centred under the cube, 4 px under it. It is
+    in the same area element as the cube and has no card, no border, no ground and no words.
+  - `ViewCube.rect()` and the cover for the fit hold the cube and the triad.
   - `__studio.cube.triad()`: for each of `x`, `y`, `z`, the window places of the start and of
-    the end of its line (CSS pixels).
-  - The hover text of the cube: `Body axes: x forward, y starboard, z down`.
+    the end of its line (CSS pixels), and `rect` (the box of the triad).
+  - The hover text of the cube area: `Body axes: x forward, y starboard, z down`.
+  - Deleted: the card of the marker, its words, its cover at the foot right,
+    `MARKER_HEIGHT`, the argument `still` of `ViewCube`.
 
-- [ ] **Step 1: Write the failing unit tests:** the three directions of `TRIAD` are the body
-  axes turned into the axes of the stage by the same turn that the stage root uses (take the
-  turn from the code of the stage, do not write it again in the test as a second rule: a
-  body vector (0, 1, 0) goes to the direction of `y`, and so on); the start corner is the
-  corner where each of the three body coordinates is least; the three lines are at right
-  angles.
+- [ ] **Step 1: Write the failing tests:**
+  - unit: the direction on the screen of each line of the triad for a view is the direction
+    of the body axis in that view (use the function of the marker that exists; if it has
+    tests, they move with it): in the 3/4 view the line `z` goes down the screen; in the Top
+    view the line `x` goes up the screen and the line `z` has a length of less than 2 px (the
+    marker shows its sign for an axis along the view there: keep it);
+  - end-to-end: no element of the old card is in the page (its words `forward`, `starboard`,
+    `down` are not in the page text outside a hover text); the triad box is under
+    `faceAt`'s cube box, centred within 2 px, and inside the window; at 1600 x 900 with
+    nothing selected the right edge of the cube box is 8 px from the right edge of the
+    window; in the 3/4 view the end of `z` is lower than its start, the end of `y` is on the
+    side of the face Stbd and the end of `x` on the side of the face Bow (compare with
+    `faceAt("ny")` and `faceAt("x")`); a screenshot of the triad box has pixels of each of
+    the three axis colours; a click in the triad box selects nothing in the view; after F9
+    the triad box has no pixel of an axis colour; after Fit all no shown part meets the box
+    of the cube and the triad; an orbit of 30 steps gives no placement of the cube.
 
-- [ ] **Step 2: Run them.** Expected: FAIL (no `TRIAD`).
+- [ ] **Step 2: Run them.** Expected: FAIL (the card is there; no triad under the cube).
 
-- [ ] **Step 3: Draw the triad.** The three lines and their letters `x`, `y`, `z` turn with
-  the cube and have the projection of the cube. First choice: objects in the scene of the
-  gizmo, if the package keeps them when it builds its targets again; else lines drawn over
-  the cube from the pose. The colours are the tokens of the axes (those of the marker today).
-  The line is 2 px. The triad is not drawn when the cube is hidden (F9). It takes no click
-  from a face of the cube, and it is not in the pick of the view. The triad of the package
-  (`triad.enabled`) stays off: it draws world axes.
-
-- [ ] **Step 4: Delete the axes marker** and each thing that it alone uses. The placement of
-  the cube no longer needs to leave the marker out. The free area has no cover at the foot
+- [ ] **Step 3: Move the triad and delete the card.** The triad is drawn again at each view
+  (it is an SVG; no frame of the 3D view is needed for it). Its letters are 13 px or more,
+  each in the colour of its axis. The placement of the cube places both. The text card and
+  each thing that used the height of the marker use the free area with no cover at the foot
   right. Expected values of older tests that held the old free area change: update each
   after you understand it, and list them.
 
-- [ ] **Step 5: Write the end-to-end steps:**
-  - in the 3/4 view, the end of the line `x` is nearer to `faceAt("x")` (Bow) than its
-    start, the end of `y` is nearer to `faceAt("ny")` (Stbd), and the end of `z` is lower on
-    the screen than its start;
-  - in the Top view the start and the end of the line `z` are less than 6 px apart, and the
-    line `x` goes up the screen (the bow is up);
-  - a screenshot of the cube area has pixels of each of the three axis colours;
-  - a click at the end of the line `x` selects nothing in the view;
-  - after F9 the cube area has no pixel of an axis colour;
-  - no element of the axes marker is in the page; the hover text of the cube is the text
-    above;
-  - at 1600 x 900 with nothing selected, the right edge of `cube.rect()` is 8 px from the
-    right edge of the window.
+- [ ] **Step 4: The two carried items of the review of Task 1:** `show(false)` also turns
+  the gizmo off (`gizmo.enabled`), so that a hidden cube takes no input; the observer that
+  places the cube also watches text changes of the cards (`characterData`), and an orbit
+  still gives no placement.
+
+- [ ] **Step 5: Make the pixel checks of Task 1 robust** (the drawn cube at device pixel
+  ratio 2; the F9 step): compare two screenshots of the area, one with the cube and the
+  triad drawn and one with them hidden through the test hook `__studio.cube.show(on)`, so
+  that the grid behind the cube does not count. Then take away the line that switches the
+  grid layer off in those steps.
 
 - [ ] **Step 6: Run the guard set.** The accepted pictures that held the marker card change:
   look at each difference, then update.

@@ -78,16 +78,19 @@ first two. They help a person to know where the view looks and how large the cra
 - A click or a drag on the cube selects nothing. The hover of the page works beside it.
 - Known and accepted: a pointer move over the cube draws the whole scene again (7 frames for
   a sweep of 21 moves in the trial).
-- **The body axes are drawn on the cube, and the axes marker at the foot right goes away**
-  (Denis, 2026-11-30: "can we have the axis drawn with the cube like tau ? then we can delete
-  the bottom axis view"). Three lines start at the corner Stern-Port-Top of the cube and run
-  along its three edges and a little past them: x toward Bow, y toward Stbd, z toward Bottom,
-  each with its letter at its end and the colour of its axis. They turn with the cube.
-  The triad of the package is not used: it draws the world axes of three.js, where y and z
-  point the other way from the body axes (it would show y toward Port and z up).
-- The card with the words "x forward, y starboard, z down" is deleted. The cube says the
-  same: the line x ends at the side of the face Bow, y at Stbd, z at Bottom. The hover text
-  of the cube is "Body axes: x forward, y starboard, z down" (P13 of the principles).
+- **The body axes are a small triad beside the cube, and the card at the foot right goes
+  away** (Denis, 2026-11-30). He first asked for the axes on the cube as in Tau ("can we have
+  the axis drawn with the cube like tau ? then we can delete the bottom axis view"). A
+  mock-up showed the fault of that: z points down and the craft is seen from above, so a
+  line z on the cube is behind the cube in the usual view (Tau has z up). He chose the other
+  form ("do B"): three short lines from one point, just under the cube, that turn with the
+  view, with the letters x, y, z at their ends and the colours of the axis lines of the
+  scene. All three are always in sight. It is the drawing of the marker of step 1, with no
+  card and no words.
+- The card with the words "x forward, y starboard, z down" is deleted. The hover text of the
+  cube and of the triad is "Body axes: x forward, y starboard, z down" (P13 of the
+  principles).
+- F9 hides the cube and the triad together. The cover for the fit holds both.
 - With no card at the foot right, the free area is wider and the cube is in the top right
   corner of the view.
 
@@ -99,8 +102,16 @@ first two. They help a person to know where the view looks and how large the cra
   two grid lines: each line is at a whole count of steps from the origin, and the axes x and
   y lie on grid lines. The step is the value of the series 1, 2, 5 times a power of ten that
   is nearest to one twentieth of the size of the craft; it does not change with the zoom. A
-  heavier line each ten cells, counted from the origin. The grid is large enough that its
-  edge is not in the window after Fit, and it becomes faint far from the craft.
+  heavier line each ten cells, counted from the origin. With no craft that builds, the step
+  is 0.1 m.
+- The grid is discreet (Denis: "grid on tau seamed more discrete, maybe transparency?"):
+  thin lines of one dark tone that are transparent, about 10 % for a line and 22 % for a
+  heavier line (the look task tunes the values). A line over a part only tints the part. The
+  grid is not a signal on its own, so its lines have no contrast minimum.
+- The grid reaches 6 times the size of the craft from the origin and becomes fainter from 3
+  times: the fade is round, by the distance from the origin. Its end can be inside the window
+  (with two cards open, or in the Side view, no size keeps it out), but it is never seen as
+  an edge.
 - The foot line gives the step when the layer is on: `grid 0.1 m`.
 - The axes: three lines from the origin of the body, each along the positive direction (x
   forward, y starboard, z down), with the colours of the axes marker, 0.6 of the size of the
@@ -140,7 +151,8 @@ This closes the wait "WebGPU on the NVIDIA card is still not tried".
 ## 8. What this changes in the page redesign design
 
 - Section 10: the camera bar stays; the cube is added; the 3/4 view moves by 12 degrees.
-- Section 6: the axes marker at the foot right is deleted; the body axes are on the cube.
+- Section 6: the axes marker card at the foot right is deleted; the body axes are a small
+  triad under the cube.
 - Section 19: the two risks "a view cube ... is not tried" and "WebGPU on the NVIDIA card is
   still not tried" are closed by the trial and by section 6.
 - The layers card gets one layer.
@@ -153,7 +165,8 @@ cube within the rules of section 4; how the test of section 6 starts its browser
 ## 10. My calls, for Denis to check
 
 Decided by Denis: the grid is on the plane of the origin, with lines through the origin
-(section 3); the body axes are on the cube and the axes marker card is deleted (section 4).
+(section 3), and it is discreet and transparent (section 5); the body axes are a small triad
+beside the cube and the axes marker card is deleted (section 4).
 
 - The layer is on at the start (section 5).
 - The bar keeps its five view buttons beside the cube (section 4).
