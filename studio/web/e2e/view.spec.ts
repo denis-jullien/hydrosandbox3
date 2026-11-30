@@ -540,6 +540,72 @@ type Line = { start: Point; end: Point };
 type Triad = { x: Line; y: Line; z: Line; rect: Rect };
 const triadOf = (page: Page): Promise<Triad> =>
   page.evaluate(() => (window as any).__studio.cube.triad());
+
+/** An axis of the triad as the page drew it: the start of its line and the tip of its head
+ *  (window places, read from the SVG), or the sign of an axis across the screen. */
+type DrawnAxis =
+  { start: Point; tip: Point } | { sign: "to you" | "away" | null };
+
+/** The triad as it is drawn now: read from the elements of `[data-body-axes]`. */
+const drawnTriadOf = (
+  page: Page,
+): Promise<Record<"x" | "y" | "z", DrawnAxis>> =>
+  page.evaluate(() => {
+    const root = document.querySelector("[data-body-axes]")!;
+    const box = root.querySelector("svg")!.getBoundingClientRect();
+    const at = (x: number, y: number) => ({ x: box.left + x, y: box.top + y });
+    const one = (axis: string) => {
+      const line = root.querySelector(`line[data-axis="${axis}"]`);
+      const head = root.querySelector(`polygon[data-axis="${axis}"]`);
+      if (line !== null && head !== null) {
+        const n = (name: string) => Number(line.getAttribute(name));
+        const [tx, ty] = head
+          .getAttribute("points")!
+          .trim()
+          .split(/\s+/)[0]
+          .split(",")
+          .map(Number);
+        return { start: at(n("x1"), n("y1")), tip: at(tx, ty) };
+      }
+      const sign = root.querySelector(`[data-sign="${axis}"]`);
+      const away = root.querySelector(`[data-sign="${axis}"][data-away]`);
+      return { sign: away ? "away" : sign ? "to you" : null };
+    };
+    return { x: one("x"), y: one("y"), z: one("z") } as any;
+  });
+
+/** Check that the drawn triad is the triad of the view now (`cube.triad()`, 1 px): each
+ *  line starts at the common start and its head ends at the end of the axis; an axis shorter
+ *  than 0.4 of the length of an arrow (16 px) has a sign and no line. */
+async function expectDrawnTriadOfTheView(
+  page: Page,
+): Promise<Record<"x" | "y" | "z", DrawnAxis>> {
+  const triad = await triadOf(page);
+  const drawn = await drawnTriadOf(page);
+  const facts = JSON.stringify({ triad, drawn });
+  for (const axis of ["x", "y", "z"] as const) {
+    const line = triad[axis];
+    const length = Math.hypot(
+      line.end.x - line.start.x,
+      line.end.y - line.start.y,
+    );
+    const d = drawn[axis];
+    if ("start" in d) {
+      expect(length, facts).toBeGreaterThanOrEqual(0.4 * 16 - 0.01);
+      for (const [a, b] of [
+        [d.start, line.start],
+        [d.tip, line.end],
+      ]) {
+        expect(Math.abs(a.x - b.x), facts).toBeLessThanOrEqual(1);
+        expect(Math.abs(a.y - b.y), facts).toBeLessThanOrEqual(1);
+      }
+    } else {
+      expect(length, facts).toBeLessThan(0.4 * 16 + 0.01);
+      expect(d.sign, facts).not.toBeNull();
+    }
+  }
+  return drawn;
+}
 const faceOf = (page: Page, end: AxisEnd): Promise<Point | null> =>
   page.evaluate((e) => (window as any).__studio.cube.faceAt(e), end);
 const atTargetOf = (page: Page): Promise<AxisEnd | null> =>
@@ -1044,6 +1110,10 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
   await openedCat(page);
   await viewButton(page, "Top");
   await page.mouse.move(640, 790); // the pointer off the cube
+  // the drawn triad of the Top view: x goes up, z (away from the person) is the sign "away"
+  const top = await expectDrawnTriadOfTheView(page);
+  expect("tip" in top.x && top.x.tip.y < top.x.start.y - 5).toBe(true);
+  expect(top.z).toEqual({ sign: "away" });
   const area = page.locator("[data-cube-area]");
   const cube = page.locator("[data-view-cube]");
   await expect(area).toBeVisible();
@@ -1072,7 +1142,33 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
   expect(
     Math.min(axes.x, axes.y, axes.z),
     JSON.stringify(axes),
-  ).toBeGreaterThan(0);
+  ).toBeGreaterThan(10);
+
+  // F9, the Side view (Quick find: the bar of the view is hidden), F9: the cube and the
+  // triad are drawn for the new view
+  await page.keyboard.press("F9");
+  await expect(area).toBeHidden();
+  await quietFor2s(page);
+  await page.keyboard.press("Control+k");
+  const list = page.getByRole("dialog");
+  await expect(list).toBeVisible();
+  await page.keyboard.type("Side");
+  let frames = await framesOf(page);
+  await list.getByRole("option", { name: /^Side/ }).first().click();
+  await expect(list).toHaveCount(0);
+  await settles(page, frames);
+  frames = await framesOf(page);
+  await page.keyboard.press("F9");
+  await expect(area).toBeVisible();
+  await settles(page, frames);
+  await page.mouse.move(640, 790);
+  await quietFor2s(page);
+  expect(await atTargetOf(page)).toBe("ny"); // the face Stbd: the Side view
+  await expectCubeDrawnFaceOn(page);
+  const side = await expectDrawnTriadOfTheView(page);
+  expect("tip" in side.z && side.z.tip.y > side.z.start.y + 5).toBe(true);
+  expect("tip" in side.x && side.x.tip.x > side.x.start.x + 5).toBe(true);
+  expect(side.y).toEqual({ sign: "to you" });
 });
 
 test("an orbit with the mass labels shown does not place the view cube again; the triad turns with the view", async ({
@@ -1095,7 +1191,7 @@ test("an orbit with the mass labels shown does not place the view cube again; th
   const placed = () =>
     page.evaluate(() => (window as any).__studio.cube.placed());
   const before = await placed();
-  const lines = await triadOf(page);
+  const drawn = await expectDrawnTriadOfTheView(page);
   const frames = await framesOf(page);
   const free = await freeOf(page);
   const y = free.y + free.h - 60;
@@ -1106,8 +1202,16 @@ test("an orbit with the mass labels shown does not place the view cube again; th
   await page.mouse.up();
   await quietFor2s(page);
   expect(await framesOf(page)).toBeGreaterThan(frames + 15);
-  // the triad was drawn again (its lines turned) and the cube was not placed again
-  expect((await triadOf(page)).x.end).not.toEqual(lines.x.end);
+  // the triad was drawn again for the new view (an arrow turned, or became a sign) and the
+  // cube was not placed again
+  const after = await expectDrawnTriadOfTheView(page);
+  const turned = (["x", "y", "z"] as const).some((axis) => {
+    const [a, b] = [drawn[axis], after[axis]];
+    if (!("tip" in a) || !("tip" in b))
+      return JSON.stringify(a) !== JSON.stringify(b);
+    return Math.hypot(a.tip.x - b.tip.x, a.tip.y - b.tip.y) > 1;
+  });
+  expect(turned, JSON.stringify({ drawn, after })).toBe(true);
   expect(await placed()).toBe(before);
   // a change of a text in a card (it can change the size of the card) places the cube
   await page.evaluate(() => {

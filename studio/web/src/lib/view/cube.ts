@@ -59,6 +59,12 @@ export const CUBE_SIZE_PX = 128;
 export const CUBE_MARGIN_PX = 8;
 /** The gap between the cube and the triad of the body axes under it, CSS pixels. */
 export const TRIAD_GAP_PX = 4;
+/** The place of the triad in the area of the cube, CSS pixels: centred under the cube,
+ *  TRIAD_GAP_PX under it. */
+const TRIAD_IN_AREA = {
+  x: (CUBE_SIZE_PX - TRIAD_SIZE_PX) / 2,
+  y: CUBE_SIZE_PX + TRIAD_GAP_PX,
+};
 /** The hover text of the cube and of the triad. */
 export const AXES_TITLE = "Body axes: x forward, y starboard, z down";
 
@@ -147,8 +153,8 @@ export type TriadPlace = Record<"x" | "y" | "z", TriadLine> & { rect: Rect };
 export function triadRect(free: Rect): Rect {
   const area = cubeAreaRect(free);
   return {
-    x: area.x + (CUBE_SIZE_PX - TRIAD_SIZE_PX) / 2,
-    y: area.y + CUBE_SIZE_PX + TRIAD_GAP_PX,
+    x: area.x + TRIAD_IN_AREA.x,
+    y: area.y + TRIAD_IN_AREA.y,
     w: TRIAD_SIZE_PX,
     h: TRIAD_SIZE_PX,
   };
@@ -262,8 +268,8 @@ export class ViewCube {
     });
     this.triadDrawing = new BodyTriad(look.axes);
     Object.assign(this.triadDrawing.element.style, {
-      left: `${(CUBE_SIZE_PX - TRIAD_SIZE_PX) / 2}px`,
-      top: `${CUBE_SIZE_PX + TRIAD_GAP_PX}px`,
+      left: `${TRIAD_IN_AREA.x}px`,
+      top: `${TRIAD_IN_AREA.y}px`,
     });
     this.triadDrawing.update(stage.view);
     this.area.append(this.triadDrawing.element);
