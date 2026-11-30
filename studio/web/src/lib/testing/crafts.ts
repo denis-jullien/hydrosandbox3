@@ -114,6 +114,7 @@ export function minipocScene(): RecordedCraft & { scene: SceneMessage } {
       frame: keyOf(thing, "frame")!.text!,
     })),
     parts: [],
+    pieces: {}, // no part: no scene of a piece
   };
   return { ...record, scene };
 }

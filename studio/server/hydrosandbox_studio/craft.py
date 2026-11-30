@@ -3,10 +3,13 @@
 A thing has the final name of the vessel (a part, a servo, a shaft); a key of the top file
 that is a thing is `top.<key>` (`top.values`, `top.body`); a frame is `frames.<name>` and a
 reference `references.<name>`, because a frame can have the name of a servo (`rake_stbd`) and
-a part the name `values`. A name of the core has no dot, so no id is the name of a part. The
-things come from the final names (`Names`): of the built craft, or of the text pass when the
-craft does not build, so that the page keeps its selection. A path is relative to the folder
-of the top file, with `/`.
+a part the name `values`. A name of the core has no dot, so no id is the name of a part. A
+thing of a piece, as its file writes it (`hydrosandbox_studio.pieces`), has the id of the same
+form with its written name, after `piece.<use>.`: `piece.aft.rudder`, `piece.aft.frames.yaw`,
+`piece.aft.top.values`. So no id of a piece is an id of the craft. One function makes each
+form (`top_id`, `frame_id`, `thing_id`, `piece_id`). The things come from the final names
+(`Names`): of the built craft, or of the text pass when the craft does not build, so that the
+page keeps its selection. A path is relative to the folder of the top file, with `/`.
 """
 
 from __future__ import annotations
@@ -35,6 +38,28 @@ class Names:
 
     vessel: Mapping[str, hs.craft.Made]
     frames: Mapping[str, hs.craft.Made]
+
+
+def top_id(key: str) -> str:
+    """The id of the thing of a key of the top file (`TOP_KEYS`): `top.values`."""
+    return f"top.{key}"
+
+
+def frame_id(name: str) -> str:
+    """The id of the thing of a frame: `frames.yaw_stbd`."""
+    return f"frames.{name}"
+
+
+def thing_id(kind: str, name: str) -> str:
+    """The id of the thing of a part, a servo or a shaft (its name), or of a frame
+    (`frame_id`), by the kind of its `Made`."""
+    return frame_id(name) if kind == "frame" else name
+
+
+def piece_id(use: str, id: str) -> str:
+    """The id of a thing of the piece `use` as its file writes it: `id` is the id of the form
+    of the craft with the written name (`rudder`, `frames.yaw`, `top.values`)."""
+    return f"piece.{use}.{id}"
 
 
 def names_of(craft: hs.craft.Craft | None) -> Names | None:
@@ -85,39 +110,46 @@ def top_keys(text: hs.craft.Text, names: Names | None) -> list[str]:
 
 
 def things(text: hs.craft.Text, names: Names | None) -> dict[str, dict[str, Any]]:
-    """Each thing by its id (module docstring): `kind`, `file`, `key`, `piece`, `copy`, `note`
-    and `keys`. The keys of the top file that are a thing come first (`top_keys`); the
-    references of the top file come after the frames. `{}` with no names (the top file or one
-    of its includes is not a correct craft file)."""
+    """Each thing by its id (module docstring): `kind`, `file`, `key`, `piece`, `copy`, `note`,
+    `keys`, `written` and `in_piece` (`thing_of`). The keys of the top file that are a thing
+    come first (`top_keys`); the references of the top file come after the frames. `{}` with
+    no names (the top file or one of its includes is not a correct craft file)."""
     if names is None:
         return {}
     found = {}
     for top in top_keys(text, names):
         key = (top,)
-        found[f"top.{top}"] = _thing(text, top, key, Path(text.description.origin(key).file),
-                                     None, None)
-    found.update({name: _thing(text, made.kind, made.key, made.file, made.piece, made.copy)
-                  for name, made in names.vessel.items()})
-    for name, made in names.frames.items():
-        found[f"frames.{name}"] = _thing(text, "frame", made.key, made.file, made.piece,
-                                         made.copy)
+        found[top_id(top)] = thing_of(text, top, key, Path(text.description.origin(key).file),
+                                      None, None)
+    for made_names in (names.vessel, names.frames):
+        found.update({thing_id(made.kind, name): thing_of(text, made.kind, made.key, made.file,
+                                                          made.piece, made.copy)
+                      for name, made in made_names.items()})
     for name in named(text.description.data, "references"):
         key = ("references", name)
-        found[f"references.{name}"] = _thing(
+        found[f"references.{name}"] = thing_of(
             text, "reference", key, Path(text.description.origin(key).file), None, None)
     return found
 
 
-def _thing(text: hs.craft.Text, kind: str, key: tuple[Any, ...], file: Path,
-           piece: str | None, copy: str | None) -> dict[str, Any]:
+def thing_of(text: hs.craft.Text, kind: str, key: tuple[Any, ...], file: Path,
+             piece: str | None, copy: str | None) -> dict[str, Any]:
+    """The thing of the key `key` of the file `file` (of the piece `piece`, else of the top
+    file). A thing from a piece has `written`, its name as the piece file writes it (the
+    second step of its key, `Made.key[1]`), and `in_piece`, the id of the thing of the piece
+    that stands for it (`piece_id`); else both are None."""
     folder = text.top.parent
-    note = None
+    note = written_name = in_piece = None
     if piece is not None:
         source = relative(text.pieces[piece].top, folder)
         side = {"port": "port copy of", "stbd": "starboard copy of"}.get(copy or "", "from")
         note = f"{side} the piece '{piece}' ({source})"
+        if len(key) > 1:
+            written_name = str(key[1])
+            in_piece = piece_id(piece, thing_id(kind, written_name))
     return {"kind": kind, "file": relative(file, folder), "key": list(key), "piece": piece,
-            "copy": copy, "note": note, "keys": keys_of(text, key, piece)}
+            "copy": copy, "note": note, "keys": keys_of(text, key, piece),
+            "written": written_name, "in_piece": in_piece}
 
 
 def keys_of(text: hs.craft.Text, key: tuple[Any, ...], piece: str | None) -> list[dict[str, Any]]:
@@ -134,13 +166,19 @@ def keys_of(text: hs.craft.Text, key: tuple[Any, ...], piece: str | None) -> lis
         except KeyError:  # a map or a list: its items are rows
             continue
         if origin.kind == "default":
-            shown = written(origin.result) if origin.result is not None else _default(
-                path, description.data)
+            shown = default_text(origin, path, description.data)
         else:
             shown = written(value_at(description.data, path))
         rows.append({"key": ".".join(str(step) for step in path[len(key):]), "text": shown,
                      "origin": origin.kind, "result": number(origin.result)})
     return rows
+
+
+def default_text(origin: hs.craft.ValueOrigin, path: tuple[Any, ...],
+                 data: Mapping[str, Any]) -> str | None:
+    """The text of the default `origin` of the key at `path` of `data`: its number, else the
+    default of the key table that is not a number (`_default`)."""
+    return written(origin.result) if origin.result is not None else _default(path, data)
 
 
 def _default(path: tuple[Any, ...], data: Mapping[str, Any]) -> str | None:

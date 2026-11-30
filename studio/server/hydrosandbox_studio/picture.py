@@ -24,14 +24,11 @@ from hydrosandbox_studio.craft import Names, names_of
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.scene import part_message, scene_message
+from hydrosandbox_studio.values import KINDS
 
 LOG = logging.getLogger("hydrosandbox_studio")
 """The log of the server. A fault of the studio goes here with its traceback."""
 FAULT = "a fault of the studio in the load of the picture"
-
-KINDS = {".yaml": "yaml", ".yml": "yaml", ".csv": "csv"}
-"""The kind of a file of the session, by its suffix. The session sends only these files."""
-
 
 class NotReadable(Exception):
     """A file of the session cannot be read. The text of the error names the file."""
@@ -127,10 +124,11 @@ def _picture(top: Path, texts: dict[Path, str], kept: Path | None,
     names = names_of(craft) if craft is not None else text_names(top, texts)
     message = craft_message(generation, text, craft, report, old=False, failure=failure,
                             names=names, needs=needs)
-    if made is None:
+    if made is None or craft is None:  # a scene comes from a craft
         return Picture(generation, message, None, (), craft, needs)
     hashes = {header["name"]: header["hash"] for header, _ in parts}
-    return Picture(generation, message, scene_message(generation, made, hashes), parts, craft)
+    return Picture(generation, message, scene_message(generation, made, hashes, craft),
+                   parts, craft)
 
 
 def text_names(top: Path, texts: dict[Path, str]) -> Names | None:

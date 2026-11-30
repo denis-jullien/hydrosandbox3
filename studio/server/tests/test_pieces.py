@@ -1,0 +1,361 @@
+"""The pieces of a craft in the messages (protocol 4): `pieces` of the `craft` message (the
+tree, the things, the placement, the values and the marks of each piece, as its file writes
+it) and `pieces` of the `scene` message (the small records of the copy as written, in the axes
+of the piece)."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from hydrosandbox_studio.craft import names_of, things
+from hydrosandbox_studio.messages import craft_message
+from hydrosandbox_studio.picture import session_message, text_names
+from hydrosandbox_studio.pieces import with_checks
+from hydrosandbox_studio.scene import scene_message
+from hydrosandbox_studio.tree import find
+
+import hydrosandbox as hs
+
+ROOT = Path(__file__).resolve().parents[3]
+GUIDE = ROOT / "tests" / "craft" / "data" / "guide"
+CAT = GUIDE / "cat.yaml"
+CAT_MASS = GUIDE / "cat_mass.yaml"
+MISTAKE_KEY = GUIDE / "mistake_key.yaml"
+SMALLEST = GUIDE / "smallest.yaml"
+PIECE_CRAFT = ROOT / "tests" / "piece_craft.py"
+
+
+class Loaded:
+    """A craft loaded with `costly="kept"` and an empty store, its mesh report and its scene."""
+
+    def __init__(self, top: Path, kept: Path) -> None:
+        self.craft = hs.craft.load(top, store=hs.store.Store(kept), costly="kept")
+        self.text = self.craft.text
+        vessel = self.craft.vessel
+        plan = hs.export.display_plan(vessel) if self.craft.plan is None else self.craft.plan
+        mesh = hs.mesh_unchecked(vessel, plan, import_report=self.craft.import_report)
+        self.report = mesh.report
+        self.scene = hs.export.scene(vessel, mesh, plan_is_display=self.craft.plan is None)
+
+    def message(self):
+        return craft_message(1, self.text, self.craft, self.report, old=False)
+
+    def scene_message(self):
+        return scene_message(1, self.scene, {p.name: "" for p in self.scene.parts}, self.craft)
+
+
+@pytest.fixture(scope="module")
+def cat(tmp_path_factory):
+    return Loaded(CAT, tmp_path_factory.mktemp("kept"))
+
+
+@pytest.fixture(scope="module")
+def cat_mass(tmp_path_factory):
+    return Loaded(CAT_MASS, tmp_path_factory.mktemp("kept"))
+
+
+@pytest.fixture(scope="module")
+def small(tmp_path_factory):
+    """The small craft of `tests/piece_craft.py` (pieces `aft`, `fin` on `rake_stbd`, `keel`),
+    loaded by its path: the tests of the server do not import the tests of the core."""
+    spec = importlib.util.spec_from_file_location("piece_craft", PIECE_CRAFT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    top = module.write(tmp_path_factory.mktemp("small"))
+    return Loaded(top, tmp_path_factory.mktemp("kept"))
+
+
+def walk(nodes):
+    for each in nodes:
+        yield each
+        yield from walk(each["children"])
+
+
+def at(nodes, id):
+    found = find(nodes, id)
+    assert found is not None, id
+    return found
+
+
+def piece(message, use):
+    (found,) = [each for each in message["pieces"] if each["use"] == use]
+    return found
+
+
+def groups(nodes):
+    """The ids of the groups of each section of a tree."""
+    return {section["id"]: [group["id"] for group in section["children"]] for section in nodes}
+
+
+def test_the_pieces_of_the_catamaran_with_masses_are_in_the_order_of_use(cat_mass):
+    message = cat_mass.message()
+    assert [each["use"] for each in message["pieces"]] == ["front_strut", "aft"]
+    aft = piece(message, "aft")
+    assert aft["file"] == "aft_mass.yaml"
+    # the piece file first, then its include and its tables; each a file of the session
+    assert aft["files"] == ["aft_mass.yaml", "aft.yaml", "rudder.stations.csv",
+                            "elevator.stations.csv"]
+    session = {each["path"] for each in session_message(CAT_MASS)["files"]}
+    assert all(set(each["files"]) <= session for each in message["pieces"])
+    assert piece(message, "front_strut")["files"] == ["front_strut.yaml",
+                                                      "front_strut.stations.csv"]
+    json.dumps(message, allow_nan=False)
+
+
+def test_the_tree_of_a_piece_has_its_written_names_and_the_groups_of_the_tab(cat_mass):
+    aft = piece(cat_mass.message(), "aft")
+    nodes = aft["tree"]
+    assert [(section["id"], section["label"]) for section in nodes] == [
+        ("piece/aft/s/sources", "SOURCES"), ("piece/aft/s/piece", "PIECE aft")]
+    assert groups(nodes) == {
+        "piece/aft/s/sources": ["piece/aft/sources"],
+        "piece/aft/s/piece": ["piece/aft/placement", "piece/aft/parts", "piece/aft/joints",
+                              "piece/aft/servos", "piece/aft/mass", "piece/aft/mesh"]}
+    labels = {group["id"]: group["label"] for section in nodes for group in section["children"]}
+    assert labels["piece/aft/placement"] == "Placement"
+    assert at(nodes, "piece/aft/placement")["children"] == []
+    parts = at(nodes, "piece/aft/parts")
+    assert [(row["id"], row["label"], row["thing"]) for row in parts["children"]] == [
+        ("piece/aft/parts/rudder", "rudder", "piece.aft.rudder"),
+        ("piece/aft/parts/elevator", "elevator", "piece.aft.elevator")]
+    # the frame tree of the piece: `body` (the frame that carries it), yaw, rake below yaw
+    body = at(nodes, "piece/aft/joints/body")
+    assert (body["label"], body["icon"], body["thing"], body["note"]) == (
+        "body", "frame", None, None)
+    assert [child["id"] for child in body["children"]] == ["piece/aft/joints/yaw"]
+    assert [child["id"] for child in at(nodes, "piece/aft/joints/yaw")["children"]] == [
+        "piece/aft/joints/rake"]
+    rake = at(nodes, "piece/aft/joints/rake")
+    assert (rake["thing"], rake["icon"], rake["note"]) == (
+        "piece.aft.frames.rake", "joint", "revolute")
+    assert [row["thing"] for row in at(nodes, "piece/aft/servos")["children"]] == [
+        "piece.aft.yaw", "piece.aft.rake"]
+    # Mass has the point mass of the piece and no rigid body
+    assert [row["label"] for row in at(nodes, "piece/aft/mass")["children"]] == ["rudder_mass"]
+    assert at(nodes, "piece/aft/sources/aft/aft")["label"] == "aft"
+    assert at(nodes, "piece/aft/mesh")["children"]  # the gates of the copy as written
+    # no final name and no thing of the craft in the tree of a piece
+    ids = [each["id"] for each in walk(nodes)]
+    assert len(ids) == len(set(ids)) and all(id.startswith("piece/aft/") for id in ids)
+    for each in walk(nodes):
+        assert not each["label"].endswith(("_stbd", "_port")), each["label"]
+        assert each["thing"] is None or each["thing"] in aft["things"], each
+
+
+def test_a_thing_of_a_piece_has_its_final_names_and_a_thing_of_the_craft_its_written_name(
+        cat_mass):
+    message = cat_mass.message()
+    aft = piece(message, "aft")
+    rudder = aft["things"]["piece.aft.rudder"]
+    assert rudder["names"] == ["rudder_stbd", "rudder_port"]
+    assert rudder["in_craft"] == ["rudder_stbd", "rudder_port"]
+    assert (rudder["kind"], rudder["file"], rudder["key"]) == ("part", "aft.yaml",
+                                                              ["parts", "rudder"])
+    assert rudder["keys"] == message["things"]["rudder_stbd"]["keys"]  # keys as written
+    yaw = aft["things"]["piece.aft.frames.yaw"]
+    assert (yaw["kind"], yaw["names"], yaw["in_craft"]) == (
+        "frame", ["yaw_stbd", "yaw_port"], ["frames.yaw_stbd", "frames.yaw_port"])
+    assert aft["things"]["piece.aft.yaw"]["kind"] == "servo"
+    assert aft["things"]["piece.aft.rudder_mass"]["names"] == ["rudder_mass_stbd",
+                                                               "rudder_mass_port"]
+    assert "piece.aft.top.values" not in aft["things"]  # aft reads no value
+    # each thing of the craft from a piece goes back to the thing of its piece
+    craft = message["things"]
+    assert (craft["rudder_port"]["written"], craft["rudder_port"]["in_piece"]) == (
+        "rudder", "piece.aft.rudder")
+    assert (craft["frames.yaw_port"]["written"], craft["frames.yaw_port"]["in_piece"]) == (
+        "yaw", "piece.aft.frames.yaw")
+    assert (craft["front_foil"]["written"], craft["front_foil"]["in_piece"]) == (None, None)
+    assert (craft["top.body"]["written"], craft["top.body"]["in_piece"]) == (None, None)
+    for each in message["pieces"]:
+        for id, thing in each["things"].items():
+            assert all(craft[name]["in_piece"] == id for name in thing["in_craft"]
+                       if name != "top.values"), id
+
+
+def test_the_placement_gives_each_key_of_the_use_entry_with_its_file_and_line(cat_mass):
+    aft = piece(cat_mass.message(), "aft")
+    placement = aft["placement"]
+    offset = cat_mass.craft.placements["aft"].offset_m
+    assert placement["at_m"] == {"text": "[x_rudder_m, y_rudder_m, z_rudder_m]",
+                                 "origin": "formula", "result": list(offset),
+                                 "file": "cat.yaml", "line": 41}
+    assert placement["file"] == {"text": "aft_mass.yaml", "origin": "typed",
+                                 "result": "aft_mass.yaml", "file": "cat_mass.yaml", "line": 12}
+    assert placement["mirror"] == {"text": "true", "origin": "typed", "result": True,
+                                   "file": "cat.yaml", "line": 42}
+    assert placement["frame"] == {"text": "body", "origin": "default", "result": "body",
+                                  "file": None, "line": None}
+    assert placement["offset_m"] == pytest.approx([-0.765, 0.94 / 2 - 0.088459, 0.069],
+                                                  abs=1e-12)
+    assert placement["copies"] == ["stbd", "port"]
+
+
+def test_the_values_of_a_piece_give_the_value_in_effect_and_its_file(cat_mass):
+    message = cat_mass.message()
+    strut = piece(message, "front_strut")
+    assert [row["id"] for row in at(strut["tree"], "piece/front_strut/values")["children"]] == [
+        "piece/front_strut/values/z_foil_m"]
+    (row,) = strut["things"]["piece.front_strut.top.values"]["keys"]
+    assert row == {"key": "z_foil_m", "text": "0.4", "origin": "typed", "result": 0.4,
+                   "file": "cat.yaml", "line": 12, "replaces": None}
+    assert find(piece(message, "aft")["tree"], "piece/aft/values") is None
+
+
+def test_a_value_that_the_top_file_replaces_says_what_the_piece_wrote(small):
+    aft = piece(small.message(), "aft")
+    rows = {row["key"]: row for row in aft["things"]["piece.aft.top.values"]["keys"]}
+    assert list(rows) == ["tip_z_m", "spare_m", "depth_m", "base_m", "ballast_kg", "drop_m"]
+    assert (rows["tip_z_m"]["text"], rows["tip_z_m"]["result"], rows["tip_z_m"]["file"],
+            rows["tip_z_m"]["replaces"]) == ("0.12", 0.12, "top.yaml", "0.15")
+    assert (rows["spare_m"]["file"], rows["spare_m"]["replaces"]) == ("aft.yaml", None)
+    assert (rows["depth_m"]["text"], rows["depth_m"]["origin"], rows["depth_m"]["result"],
+            rows["depth_m"]["replaces"]) == ("base_m + 0.2", "formula",
+                                             pytest.approx(0.3), None)
+
+
+def test_a_piece_on_a_frame_of_another_piece_has_the_frames_of_its_own_copy(small):
+    message = small.message()
+    fin = piece(message, "fin")
+    body = at(fin["tree"], "piece/fin/joints/body")
+    assert [child["id"] for child in body["children"]] == ["piece/fin/joints/tab"]
+    assert fin["placement"]["frame"]["result"] == "rake_stbd"
+    assert fin["placement"]["frame"]["text"] == "rake_stbd"
+    # the frame of fin on rake_stbd is not in the tree of aft
+    assert find(piece(message, "aft")["tree"], "piece/aft/joints/tab") is None
+    assert [row["thing"] for row in at(fin["tree"], "piece/fin/sensors")["children"]] == [
+        "piece.fin.sensor"]
+    keel = piece(message, "keel")
+    assert (keel["placement"]["copies"], keel["things"]["piece.keel.keel"]["names"]) == (
+        [], ["keel"])
+    assert keel["placement"]["mirror"]["origin"] == "default"
+
+
+def test_the_scene_of_a_piece_has_the_records_of_the_copy_as_written(cat_mass):
+    scene = cat_mass.scene_message()
+    aft = scene["pieces"]["aft"]
+    offset = np.array(cat_mass.craft.placements["aft"].offset_m)
+    assert aft["offset_m"] == pytest.approx(list(offset), abs=1e-12)
+    assert aft["parts"] == {"rudder": "rudder_stbd", "elevator": "elevator_stbd"}
+    frames = {frame["name"]: frame for frame in aft["frames"]}
+    assert list(frames) == ["body", "yaw", "rake"]
+    assert (frames["rake"]["parent"], frames["rake"]["signal"]) == ("yaw", "rake.angle")
+    craft = {frame["name"]: frame for frame in scene["frames"]}
+    assert frames["yaw"]["pivot"] == pytest.approx(
+        list(np.array(craft["yaw_stbd"]["pivot"]) - offset), abs=1e-12)
+    assert frames["rake"]["pivot"] == pytest.approx(
+        list(np.array(frames["yaw"]["pivot"]) + [0.0, 0.0, 0.05]), abs=1e-12)
+    assert frames["rake"]["axis"] == craft["rake_stbd"]["axis"]
+    # one form of record for the craft and for a piece
+    assert set(frames["rake"]) == set(craft["rake_stbd"])
+    assert [mass["name"] for mass in aft["point_masses"]] == ["rudder_mass"]
+    assert set(aft["point_masses"][0]) == set(scene["point_masses"][0])
+    assert aft["point_masses"][0]["frame"] == "rake"
+    assert (aft["radars"], aft["propellers"]) == ([], [])
+    assert set(scene["pieces"]) == {"front_strut", "aft"}
+    json.dumps(scene, allow_nan=False)
+
+
+def test_the_scene_of_a_piece_gives_its_radar_in_the_axes_of_the_piece(small):
+    fin = small.scene_message()["pieces"]["fin"]
+    (radar,) = fin["radars"]
+    assert (radar["name"], radar["frame"]) == ("sensor", "body")
+    assert radar["position_m"] == pytest.approx([0.0, 0.05, 0.0], abs=1e-12)
+    assert fin["parts"] == {"fin": "fin_stbd"}
+
+
+def test_a_craft_with_no_piece_has_no_piece(tmp_path):
+    smallest = Loaded(SMALLEST, tmp_path)
+    assert smallest.message()["pieces"] == []
+    assert smallest.scene_message()["pieces"] == {}
+
+
+def test_a_piece_with_only_values_and_no_mirror_is_a_piece_with_its_placement(tmp_path):
+    # the `+` of the tab strip lists each piece: a piece with no part and no frame is a piece
+    folder = tmp_path / "craft"
+    folder.mkdir()
+    (folder / "wing.stations.csv").write_text((GUIDE / "wing.stations.csv").read_text())
+    (folder / "trim.yaml").write_text("header:\n  format: 1\n\nvalues:\n  trim_m: 0.1\n")
+    top = folder / "top.yaml"
+    top.write_text(SMALLEST.read_text()
+                   + "\nuse:\n  trim:\n    file: trim.yaml\n    at_m: [0.0, 0.0, 0.0]\n")
+    loaded = Loaded(top, tmp_path / "kept")
+    trim = piece(loaded.message(), "trim")
+    assert groups(trim["tree"]) == {"piece/trim/s/sources": [],
+                                    "piece/trim/s/piece": ["piece/trim/placement",
+                                                           "piece/trim/values"]}
+    assert list(trim["things"]) == ["piece.trim.top.values"]
+    assert (trim["placement"]["copies"], trim["placement"]["offset_m"]) == ([], [0.0, 0.0, 0.0])
+    assert trim["files"] == ["trim.yaml"]
+    scene = loaded.scene_message()["pieces"]["trim"]
+    assert (scene["parts"], [frame["name"] for frame in scene["frames"]]) == ({}, ["body"])
+
+
+def test_a_craft_that_does_not_build_has_each_piece_from_the_text(cat):
+    # Review Focus 2: the record `mistake_key` (it includes cat.yaml and its two pieces)
+    text = hs.craft.read(MISTAKE_KEY)
+    message = craft_message(1, text, None, None, old=False, names=text_names(MISTAKE_KEY, {}))
+    assert [each["use"] for each in message["pieces"]] == ["front_strut", "aft"]
+    aft = piece(message, "aft")
+    built = piece(cat.message(), "aft")
+    assert (aft["file"], aft["files"]) == (built["file"], built["files"])
+    # the same ids with a craft and without one (the gates of Mesh aside)
+    def ids(nodes):
+        return {each["id"] for each in walk(nodes) if not each["id"].startswith(
+            "piece/aft/mesh/")}
+    assert ids(aft["tree"]) == ids(built["tree"])
+    assert at(aft["tree"], "piece/aft/mesh")["state"] == "missing"
+    assert aft["things"]["piece.aft.rudder"]["names"] == ["rudder_stbd", "rudder_port"]
+    assert set(aft["things"]) == set(built["things"])
+    # no number: each result of the placement is null
+    placement = aft["placement"]
+    assert (placement["offset_m"], placement["copies"]) == (None, None)
+    for key in ("file", "at_m", "frame", "mirror"):
+        assert placement[key]["result"] is None, key
+        assert placement[key]["text"] == built["placement"][key]["text"], key
+    # front_strut reads z_foil_m: with no craft there is no list of the values that it reads
+    assert find(piece(message, "front_strut")["tree"], "piece/front_strut/values") is None
+    assert "piece.front_strut.top.values" not in piece(message, "front_strut")["things"]
+
+
+def test_the_mark_of_a_piece_is_the_copy_as_written_and_a_worse_copy_says_so(cat_mass):
+    message = cat_mass.message()
+    rows = [dict(row) for row in message["checks"]]
+    gate = next(row for row in rows if row["thing"] == "rudder_port")
+    gate.update(state="error", mark="fault", message="a test fault")
+    # the measures of the parts from a .foil source wait: the craft marks them `busy`
+    mark = at(message["tree"], "parts/aft/rudder_stbd")["mark"]
+    assert mark == "busy"
+    pieces = with_checks(message["pieces"], rows)
+    aft = piece({"pieces": pieces}, "aft")
+    assert at(aft["tree"], "piece/aft/parts/rudder")["mark"] == mark
+    assert aft["marks"]["piece/aft/parts/rudder"] == {
+        "mark": mark, "worse": {"copy": "port", "mark": "fault"}}
+    assert aft["marks"]["piece/aft/parts"]["worse"] == {"copy": "port", "mark": "fault"}
+    assert aft["marks"]["piece/aft/parts/elevator"] == {"mark": mark, "worse": None}
+    # with no change the marks of the piece are those of the copy as written in the craft
+    assert all(each["worse"] is None
+               for each in piece(message, "aft")["marks"].values())
+    assert aft["marks"]["piece/aft/mesh/" + gate["name"]]["worse"] == {
+        "copy": "port", "mark": "fault"}
+    # a fault of the copy as written is the mark itself
+    stbd = next(row for row in rows if row["thing"] == "rudder_stbd")
+    stbd.update(state="error", mark="fault", message="a test fault")
+    aft = piece({"pieces": with_checks(message["pieces"], rows)}, "aft")
+    rudder = at(aft["tree"], "piece/aft/parts/rudder")
+    assert (rudder["mark"], rudder["note"]) == ("fault", "a test fault")
+    assert aft["marks"]["piece/aft/parts/rudder"] == {"mark": "fault", "worse": None}
+    # the marks of the other piece do not change
+    assert all(mark["worse"] is None for mark in piece({"pieces": pieces},
+                                                       "front_strut")["marks"].values())
+
+
+def test_the_things_of_the_craft_and_of_a_text_pass_agree(cat):
+    # the written names of the craft things come from the names of the build or of the text
+    built = things(cat.text, names_of(cat.craft))
+    text = things(cat.text, text_names(CAT, {}))
+    assert {k: (v["written"], v["in_piece"]) for k, v in built.items()} == {
+        k: (v["written"], v["in_piece"]) for k, v in text.items()}

@@ -13,6 +13,10 @@ import numpy as np
 
 import hydrosandbox as hs
 
+KINDS = {".yaml": "yaml", ".yml": "yaml", ".csv": "csv"}
+"""The kind of a file of the session, by its suffix. The session sends only these files (the
+`session` message); the files of a piece are of these kinds too."""
+
 
 def number(value: Any) -> float | None:
     """A finite number as a float; None for None, NaN and infinity."""

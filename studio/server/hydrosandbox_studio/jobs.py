@@ -23,6 +23,7 @@ from typing import Any
 
 import hydrosandbox as hs
 from hydrosandbox.craft.steps import Waiting
+from hydrosandbox_studio import pieces
 from hydrosandbox_studio.craft import WAITING_GATE, marked
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import Picture
@@ -146,7 +147,7 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
       when it failed, or when it was done and the cut is still not kept; `missing` when it was
       stopped. Mesh then has the note `NO_CUT_NOTE`.
     - Each row has the mark of its new state (`marked`). The gates of Mesh and all marks of
-      the tree follow the rows (`with_checks`)."""
+      the tree and of the trees of the pieces follow the rows (`with_checks`)."""
     out = copy.deepcopy(dict(craft))
     key_of = {item.part: item.key for item in waiting}
     measures = {o.what: o for o in outcomes if o.kind == "measure"}
@@ -182,6 +183,7 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
                               "the CAD parts'")
     out["checks"] = marked(out["checks"])
     out["tree"] = with_checks(out["tree"], out["checks"])
+    out["pieces"] = pieces.with_checks(out["pieces"], out["checks"])
     mesh = find(out["tree"], "mesh")
     if mesh is not None and mesh["note"] == NEEDS_NOTE:
         mesh["note"] = NO_CUT_NOTE

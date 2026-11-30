@@ -1,9 +1,10 @@
-"""The messages of the picture (protocol version 3): plain functions from the results of the core
+"""The messages of the picture (protocol version 4): plain functions from the results of the core
 to the documents of the messages and to their array frames. No websocket, no state, and no rule
 of geometry: each number comes from the core.
 
 - `craft_message` (here): the text pass and the build, as `tree` (`hydrosandbox_studio.tree`),
-  `things`, `places`, `checks` and `errors` (`hydrosandbox_studio.craft`).
+  `things`, `places`, `checks` and `errors` (`hydrosandbox_studio.craft`), and `pieces`
+  (`hydrosandbox_studio.pieces`).
 - `scene_message` and `part_message` (`hydrosandbox_studio.scene`): the records of the picture
   and the arrays of each part.
 
@@ -17,6 +18,7 @@ from typing import Any
 
 import hydrosandbox as hs
 from hydrosandbox_studio.craft import Names, checks, errors, names_of, places, things
+from hydrosandbox_studio.pieces import pieces
 from hydrosandbox_studio.tree import error_groups, tree
 
 
@@ -33,8 +35,10 @@ def craft_message(generation: int, text: hs.craft.Text, craft: hs.craft.Craft | 
     `group` (`hydrosandbox_studio.tree.error_groups`: the id of its group of the tree, or None
     for an error of no one group). `needs`: the load
     stopped for a kept cut that is not there yet (craft None): not an error, one check that
-    waits for its job."""
+    waits for its job. `pieces`: each piece as its file writes it, with the marks of the
+    rows of `checks` (`hydrosandbox_studio.pieces`)."""
     names = names_of(craft) if names is None else names
+    rows = checks(craft, report, needs)
     listed = [{**error, "group": group}
               for error, group in zip(errors(text, failure), error_groups(text, craft, failure),
                                       strict=True)]
@@ -43,5 +47,5 @@ def craft_message(generation: int, text: hs.craft.Text, craft: hs.craft.Craft | 
                                                   "id": craft.vessel.id},
             "old": old, "errors": listed,
             "tree": tree(text, craft, report, failure, names, needs),
-            "things": things(text, names), "places": places(text),
-            "checks": checks(craft, report, needs)}
+            "things": things(text, names), "places": places(text), "checks": rows,
+            "pieces": pieces(text, craft, failure, names, needs, rows)}

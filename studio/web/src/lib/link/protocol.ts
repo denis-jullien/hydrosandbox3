@@ -1,9 +1,9 @@
-// The messages between the page and the server, protocol version 3. The field names are those
+// The messages between the page and the server, protocol version 4. The field names are those
 // of the server (studio/server/hydrosandbox_studio/) and of its record (src/lib/testing/cat/).
 // Body axes everywhere: +x forward, +y starboard, +z down, metres.
 
 /** The version of the protocol. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 /** A point or a direction in body axes. */
 export type Vector3 = [number, number, number];
@@ -108,7 +108,9 @@ export const BODY = `${TOP}body`;
 
 /** A thing: a part, a servo, a shaft (its final name), a key of the top file that is a thing
  *  (`top.values`, `top.body`: the kind is the key), `frames.<name>` or `references.<name>`. A
- *  name of the core has no dot, so no id of these forms is the name of a part. */
+ *  name of the core has no dot, so no id of these forms is the name of a part. A thing of a
+ *  piece (`PieceThing`) has an id of the same form with its written name after
+ *  `piece.<use>.`: `piece.aft.rudder`, `piece.aft.frames.yaw`, `piece.aft.top.values`. */
 export type Thing = {
   kind: string;
   file: string;
@@ -117,6 +119,74 @@ export type Thing = {
   copy: string | null;
   note: string | null;
   keys: ThingKey[];
+  /** The name as the piece file writes it (`rudder` for `rudder_port`); null for a thing
+   *  that is not from a piece. */
+  written: string | null;
+  /** The id of the thing of the piece that stands for it (`piece.aft.rudder`); null for a
+   *  thing that is not from a piece. */
+  in_piece: string | null;
+};
+
+/** A row of the values of a piece (the thing `piece.<use>.top.values`): the value in effect,
+ *  the file and the line that hold it, and `replaces`: the text that the piece wrote when a
+ *  later file replaced it, else null. */
+export type PieceValue = ThingKey & {
+  file: string;
+  line: number;
+  replaces: string | null;
+};
+
+/** A thing of a piece, as its file writes it. `names`: its final names in the order of the
+ *  copies (`rudder_stbd`, `rudder_port`); `in_craft`: the ids of the things of the craft in
+ *  the same order (`frames.yaw_stbd`, ...). The thing of the values has `keys` of
+ *  `PieceValue` rows, no `names`, and `in_craft` `top.values`. */
+export type PieceThing = Thing & {
+  names: string[];
+  in_craft: string[];
+};
+
+/** A key of the `use` entry of a piece: the text, the kind of its origin (`typed`, `formula`,
+ *  `default`), the result of the built craft (null with no craft), the file and the line that
+ *  hold it (null for a default). */
+export type PlacementKey<T> = {
+  text: string | null;
+  origin: string;
+  result: T | null;
+  file: string | null;
+  line: number | null;
+};
+
+/** Where the top file places a piece. `at_m.result` is the offset (the origin of the piece in
+ *  body axes); `frame.result` the final name of the frame that carries the copy as written;
+ *  `file.result` the piece file. `offset_m` and `copies` (`["stbd", "port"]`, or `[]` with no
+ *  mirror) are null with no craft. */
+export type Placement = {
+  file: PlacementKey<string>;
+  at_m: PlacementKey<Vector3>;
+  frame: PlacementKey<string>;
+  mirror: PlacementKey<boolean>;
+  offset_m: Vector3 | null;
+  copies: string[] | null;
+};
+
+/** The mark of a node of the tree of a piece: the mark of the copy as written, and the copy
+ *  with a worse mark, if there is one. */
+export type PieceMark = {
+  mark: Mark | null;
+  worse: { copy: string | null; mark: Mark } | null;
+};
+
+/** A piece of the craft (a `use` entry), as its file writes it. `files`: the files of the
+ *  session that are of the piece, its file first. `tree`: the sections SOURCES and
+ *  `PIECE <use>`, each id after `piece/<use>/`. `marks`: by node id. */
+export type Piece = {
+  use: string;
+  file: string;
+  files: string[];
+  placement: Placement;
+  tree: TreeNode[];
+  things: Record<string, PieceThing>;
+  marks: Record<string, PieceMark>;
 };
 
 /** The span of one value of the text. Lines and columns count from 1. */
@@ -153,6 +223,8 @@ export type CraftMessage = Timed & {
   things: Record<string, Thing>;
   places: Place[];
   checks: Check[];
+  /** Each piece of the craft, in the order of `use` (empty for a craft with no piece). */
+  pieces: Piece[];
 };
 
 export type SceneFrame = {
@@ -230,6 +302,20 @@ export type ScenePart = {
   flaps: Flap[];
 };
 
+/** The scene of the copy as written of a piece, in the axes of the piece (parallel to body
+ *  axes, from the origin of the piece), with the written names. `offset_m`: the origin of the
+ *  piece in body axes. `frames` starts with `body` (the frame that carries the piece).
+ *  `parts`: for each written name of a part, the final name of the part of the craft whose
+ *  `part` message has its arrays (in body axes: move them by minus `offset_m`). */
+export type PieceScene = {
+  offset_m: Vector3;
+  frames: SceneFrame[];
+  point_masses: ScenePointMass[];
+  radars: SceneRadar[];
+  propellers: Propeller[];
+  parts: Record<string, string>;
+};
+
 export type SceneMessage = Timed & {
   type: "scene";
   generation: number;
@@ -240,6 +326,8 @@ export type SceneMessage = Timed & {
   point_masses: ScenePointMass[];
   radars: SceneRadar[];
   parts: ScenePart[];
+  /** The scene of each piece, by its `use` name (empty for a craft with no piece). */
+  pieces: Record<string, PieceScene>;
 };
 
 /** The arrays of a part: `loft_points` f4 (n, 3), `loft_triangles` u4 (k, 3), `loft_station`

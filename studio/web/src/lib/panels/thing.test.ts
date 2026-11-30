@@ -305,6 +305,8 @@ test("a key of three named steps outside `flaps` goes to the group of its first 
     piece: null,
     copy: null,
     note: null,
+    written: null,
+    in_piece: null,
     keys: [
       { key: "kind", text: "foil", origin: "typed", result: null },
       { key: "a.b.c", text: "1", origin: "typed", result: 1 },

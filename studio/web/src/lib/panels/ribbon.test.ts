@@ -97,6 +97,7 @@ const scene: SceneMessage = {
       "elevator_port",
     ].map((name) => part(name)),
   ],
+  pieces: {}, // the ribbon does not read the pieces
 };
 
 /** What the page draws of the MiniPOC: each part has a lattice but the pods (no

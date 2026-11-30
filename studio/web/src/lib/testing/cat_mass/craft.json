@@ -545,6 +545,1269 @@
   "errors": [],
   "generation": 1,
   "old": false,
+  "pieces": [
+   {
+    "file": "front_strut.yaml",
+    "files": [
+     "front_strut.yaml",
+     "front_strut.stations.csv"
+    ],
+    "marks": {
+     "piece/front_strut/mesh": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/chordwise_min": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/junction_clearance": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/loft_min_thickness": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/loft_volume_positive": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/normals": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/ring_aspect": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/ring_min_width": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/mesh/step_ratio": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/parts": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/front_strut/parts/front_strut": {
+      "mark": "checked",
+      "worse": null
+     }
+    },
+    "placement": {
+     "at_m": {
+      "file": "cat.yaml",
+      "line": 37,
+      "origin": "formula",
+      "result": [
+       0.02,
+       0.372,
+       0.0
+      ],
+      "text": "[x_foil_m, y_foil_m, 0.0]"
+     },
+     "copies": [
+      "stbd",
+      "port"
+     ],
+     "file": {
+      "file": "cat.yaml",
+      "line": 36,
+      "origin": "typed",
+      "result": "front_strut.yaml",
+      "text": "front_strut.yaml"
+     },
+     "frame": {
+      "file": null,
+      "line": null,
+      "origin": "default",
+      "result": "body",
+      "text": "body"
+     },
+     "mirror": {
+      "file": "cat.yaml",
+      "line": 38,
+      "origin": "typed",
+      "result": true,
+      "text": "true"
+     },
+     "offset_m": [
+      0.02,
+      0.372,
+      0.0
+     ]
+    },
+    "things": {
+     "piece.front_strut.front_strut": {
+      "copy": null,
+      "file": "front_strut.yaml",
+      "in_craft": [
+       "front_strut_stbd",
+       "front_strut_port"
+      ],
+      "in_piece": "piece.front_strut.front_strut",
+      "key": [
+       "parts",
+       "front_strut"
+      ],
+      "keys": [
+       {
+        "key": "kind",
+        "origin": "typed",
+        "result": null,
+        "text": "strut"
+       },
+       {
+        "key": "stations",
+        "origin": "typed",
+        "result": null,
+        "text": "front_strut.stations.csv"
+       },
+       {
+        "key": "frame",
+        "origin": "default",
+        "result": null,
+        "text": "body"
+       }
+      ],
+      "kind": "part",
+      "names": [
+       "front_strut_stbd",
+       "front_strut_port"
+      ],
+      "note": "from the piece 'front_strut' (front_strut.yaml)",
+      "piece": "front_strut",
+      "written": "front_strut"
+     },
+     "piece.front_strut.top.values": {
+      "copy": null,
+      "file": "front_strut.yaml",
+      "in_craft": [
+       "top.values"
+      ],
+      "in_piece": null,
+      "key": [
+       "values"
+      ],
+      "keys": [
+       {
+        "file": "cat.yaml",
+        "key": "z_foil_m",
+        "line": 12,
+        "origin": "typed",
+        "replaces": null,
+        "result": 0.4,
+        "text": "0.4"
+       }
+      ],
+      "kind": "values",
+      "names": [],
+      "note": "from the piece 'front_strut' (front_strut.yaml)",
+      "piece": "front_strut",
+      "written": null
+     }
+    },
+    "tree": [
+     {
+      "children": [],
+      "count": null,
+      "gate": null,
+      "group": null,
+      "icon": "section",
+      "id": "piece/front_strut/s/sources",
+      "inside": null,
+      "label": "SOURCES",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "placement",
+        "icon": "group",
+        "id": "piece/front_strut/placement",
+        "inside": null,
+        "label": "Placement",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": "values",
+          "icon": "value",
+          "id": "piece/front_strut/values/z_foil_m",
+          "inside": "z_foil_m",
+          "label": "z_foil_m",
+          "mark": null,
+          "note": "0.4",
+          "state": "good",
+          "thing": null
+         }
+        ],
+        "count": 1,
+        "gate": null,
+        "group": "values",
+        "icon": "group",
+        "id": "piece/front_strut/values",
+        "inside": null,
+        "label": "Values",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "piece/front_strut/parts/front_strut",
+          "inside": null,
+          "label": "front_strut",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "piece.front_strut.front_strut"
+         }
+        ],
+        "count": 1,
+        "gate": null,
+        "group": "parts",
+        "icon": "group",
+        "id": "piece/front_strut/parts",
+        "inside": null,
+        "label": "Parts",
+        "mark": "checked",
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": 1,
+          "gate": "loft_volume_positive",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/loft_volume_positive",
+          "inside": null,
+          "label": "loft_volume_positive",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 1,
+          "gate": "loft_min_thickness",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/loft_min_thickness",
+          "inside": null,
+          "label": "loft_min_thickness",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 1,
+          "gate": "chordwise_min",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/chordwise_min",
+          "inside": null,
+          "label": "chordwise_min",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 1,
+          "gate": "ring_aspect",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/ring_aspect",
+          "inside": null,
+          "label": "ring_aspect",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 1,
+          "gate": "ring_min_width",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/ring_min_width",
+          "inside": null,
+          "label": "ring_min_width",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 1,
+          "gate": "junction_clearance",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/junction_clearance",
+          "inside": null,
+          "label": "junction_clearance",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 1,
+          "gate": "normals",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/normals",
+          "inside": null,
+          "label": "normals",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 1,
+          "gate": "step_ratio",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/front_strut/mesh/step_ratio",
+          "inside": null,
+          "label": "step_ratio",
+          "mark": "checked",
+          "note": "1 of 1 good",
+          "state": "good",
+          "thing": null
+         }
+        ],
+        "count": null,
+        "gate": null,
+        "group": "mesh",
+        "icon": "group",
+        "id": "piece/front_strut/mesh",
+        "inside": null,
+        "label": "Mesh",
+        "mark": "checked",
+        "note": "the plan of the `mesh` key",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": null,
+      "gate": null,
+      "group": null,
+      "icon": "section",
+      "id": "piece/front_strut/s/piece",
+      "inside": null,
+      "label": "PIECE front_strut",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     }
+    ],
+    "use": "front_strut"
+   },
+   {
+    "file": "aft_mass.yaml",
+    "files": [
+     "aft_mass.yaml",
+     "aft.yaml",
+     "rudder.stations.csv",
+     "elevator.stations.csv"
+    ],
+    "marks": {
+     "piece/aft/mesh": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/chordwise_min": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/junction_clearance": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/loft_min_thickness": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/loft_volume_positive": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/normals": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/ring_aspect": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/ring_min_width": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/mesh/step_ratio": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/parts": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/parts/elevator": {
+      "mark": "checked",
+      "worse": null
+     },
+     "piece/aft/parts/rudder": {
+      "mark": "checked",
+      "worse": null
+     }
+    },
+    "placement": {
+     "at_m": {
+      "file": "cat.yaml",
+      "line": 41,
+      "origin": "formula",
+      "result": [
+       -0.765,
+       0.38154099999999996,
+       0.069
+      ],
+      "text": "[x_rudder_m, y_rudder_m, z_rudder_m]"
+     },
+     "copies": [
+      "stbd",
+      "port"
+     ],
+     "file": {
+      "file": "cat_mass.yaml",
+      "line": 12,
+      "origin": "typed",
+      "result": "aft_mass.yaml",
+      "text": "aft_mass.yaml"
+     },
+     "frame": {
+      "file": null,
+      "line": null,
+      "origin": "default",
+      "result": "body",
+      "text": "body"
+     },
+     "mirror": {
+      "file": "cat.yaml",
+      "line": 42,
+      "origin": "typed",
+      "result": true,
+      "text": "true"
+     },
+     "offset_m": [
+      -0.765,
+      0.38154099999999996,
+      0.069
+     ]
+    },
+    "things": {
+     "piece.aft.elevator": {
+      "copy": null,
+      "file": "aft.yaml",
+      "in_craft": [
+       "elevator_stbd",
+       "elevator_port"
+      ],
+      "in_piece": "piece.aft.elevator",
+      "key": [
+       "parts",
+       "elevator"
+      ],
+      "keys": [
+       {
+        "key": "kind",
+        "origin": "typed",
+        "result": null,
+        "text": "foil"
+       },
+       {
+        "key": "frame",
+        "origin": "typed",
+        "result": null,
+        "text": "rake"
+       },
+       {
+        "key": "from.source",
+        "origin": "typed",
+        "result": null,
+        "text": "aft"
+       },
+       {
+        "key": "stations",
+        "origin": "typed",
+        "result": null,
+        "text": "elevator.stations.csv"
+       },
+       {
+        "key": "from.incidence_deg",
+        "origin": "default",
+        "result": 0.0,
+        "text": "0.0"
+       }
+      ],
+      "kind": "part",
+      "names": [
+       "elevator_stbd",
+       "elevator_port"
+      ],
+      "note": "from the piece 'aft' (aft_mass.yaml)",
+      "piece": "aft",
+      "written": "elevator"
+     },
+     "piece.aft.frames.rake": {
+      "copy": null,
+      "file": "aft.yaml",
+      "in_craft": [
+       "frames.rake_stbd",
+       "frames.rake_port"
+      ],
+      "in_piece": "piece.aft.frames.rake",
+      "key": [
+       "frames",
+       "rake"
+      ],
+      "keys": [
+       {
+        "key": "parent",
+        "origin": "typed",
+        "result": null,
+        "text": "yaw"
+       },
+       {
+        "key": "at_m.0",
+        "origin": "typed",
+        "result": 0.0,
+        "text": "0.0"
+       },
+       {
+        "key": "at_m.1",
+        "origin": "typed",
+        "result": 0.0,
+        "text": "0.0"
+       },
+       {
+        "key": "at_m.2",
+        "origin": "typed",
+        "result": 0.05,
+        "text": "0.05"
+       },
+       {
+        "key": "joint.axis.0",
+        "origin": "typed",
+        "result": 0.0,
+        "text": "0"
+       },
+       {
+        "key": "joint.axis.1",
+        "origin": "typed",
+        "result": 1.0,
+        "text": "1"
+       },
+       {
+        "key": "joint.axis.2",
+        "origin": "typed",
+        "result": 0.0,
+        "text": "0"
+       },
+       {
+        "key": "joint.servo",
+        "origin": "typed",
+        "result": null,
+        "text": "rake"
+       },
+       {
+        "key": "joint.mirror_command",
+        "origin": "default",
+        "result": null,
+        "text": "symmetric"
+       }
+      ],
+      "kind": "frame",
+      "names": [
+       "rake_stbd",
+       "rake_port"
+      ],
+      "note": "from the piece 'aft' (aft_mass.yaml)",
+      "piece": "aft",
+      "written": "rake"
+     },
+     "piece.aft.frames.yaw": {
+      "copy": null,
+      "file": "aft.yaml",
+      "in_craft": [
+       "frames.yaw_stbd",
+       "frames.yaw_port"
+      ],
+      "in_piece": "piece.aft.frames.yaw",
+      "key": [
+       "frames",
+       "yaw"
+      ],
+      "keys": [
+       {
+        "key": "at_m",
+        "origin": "formula",
+        "result": null,
+        "text": "rudder.first.qc"
+       },
+       {
+        "key": "joint.axis.0",
+        "origin": "typed",
+        "result": 0.0,
+        "text": "0"
+       },
+       {
+        "key": "joint.axis.1",
+        "origin": "typed",
+        "result": 0.0,
+        "text": "0"
+       },
+       {
+        "key": "joint.axis.2",
+        "origin": "typed",
+        "result": 1.0,
+        "text": "1"
+       },
+       {
+        "key": "joint.servo",
+        "origin": "typed",
+        "result": null,
+        "text": "yaw"
+       },
+       {
+        "key": "joint.mirror_command",
+        "origin": "typed",
+        "result": null,
+        "text": "antisymmetric"
+       },
+       {
+        "key": "parent",
+        "origin": "default",
+        "result": null,
+        "text": "body"
+       }
+      ],
+      "kind": "frame",
+      "names": [
+       "yaw_stbd",
+       "yaw_port"
+      ],
+      "note": "from the piece 'aft' (aft_mass.yaml)",
+      "piece": "aft",
+      "written": "yaw"
+     },
+     "piece.aft.rake": {
+      "copy": null,
+      "file": "aft.yaml",
+      "in_craft": [
+       "rake_stbd",
+       "rake_port"
+      ],
+      "in_piece": "piece.aft.rake",
+      "key": [
+       "servos",
+       "rake"
+      ],
+      "keys": [
+       {
+        "key": "time_constant_s",
+        "origin": "typed",
+        "result": 0.05,
+        "text": "0.05"
+       },
+       {
+        "key": "limits_deg.0",
+        "origin": "typed",
+        "result": -4.0,
+        "text": "-4"
+       },
+       {
+        "key": "limits_deg.1",
+        "origin": "typed",
+        "result": 6.0,
+        "text": "6"
+       }
+      ],
+      "kind": "servo",
+      "names": [
+       "rake_stbd",
+       "rake_port"
+      ],
+      "note": "from the piece 'aft' (aft_mass.yaml)",
+      "piece": "aft",
+      "written": "rake"
+     },
+     "piece.aft.rudder": {
+      "copy": null,
+      "file": "aft.yaml",
+      "in_craft": [
+       "rudder_stbd",
+       "rudder_port"
+      ],
+      "in_piece": "piece.aft.rudder",
+      "key": [
+       "parts",
+       "rudder"
+      ],
+      "keys": [
+       {
+        "key": "kind",
+        "origin": "typed",
+        "result": null,
+        "text": "strut"
+       },
+       {
+        "key": "frame",
+        "origin": "typed",
+        "result": null,
+        "text": "rake"
+       },
+       {
+        "key": "upper",
+        "origin": "typed",
+        "result": null,
+        "text": "starboard"
+       },
+       {
+        "key": "from.source",
+        "origin": "typed",
+        "result": null,
+        "text": "aft"
+       },
+       {
+        "key": "stations",
+        "origin": "typed",
+        "result": null,
+        "text": "rudder.stations.csv"
+       },
+       {
+        "key": "from.incidence_deg",
+        "origin": "default",
+        "result": 0.0,
+        "text": "0.0"
+       }
+      ],
+      "kind": "part",
+      "names": [
+       "rudder_stbd",
+       "rudder_port"
+      ],
+      "note": "from the piece 'aft' (aft_mass.yaml)",
+      "piece": "aft",
+      "written": "rudder"
+     },
+     "piece.aft.rudder_mass": {
+      "copy": null,
+      "file": "aft_mass.yaml",
+      "in_craft": [
+       "rudder_mass_stbd",
+       "rudder_mass_port"
+      ],
+      "in_piece": "piece.aft.rudder_mass",
+      "key": [
+       "parts",
+       "rudder_mass"
+      ],
+      "keys": [
+       {
+        "key": "kind",
+        "origin": "typed",
+        "result": null,
+        "text": "point_mass"
+       },
+       {
+        "key": "frame",
+        "origin": "typed",
+        "result": null,
+        "text": "rake"
+       },
+       {
+        "key": "mass_kg",
+        "origin": "typed",
+        "result": 0.4,
+        "text": "0.4"
+       },
+       {
+        "key": "position_m",
+        "origin": "formula",
+        "result": null,
+        "text": "rudder.at(0.5).te"
+       }
+      ],
+      "kind": "part",
+      "names": [
+       "rudder_mass_stbd",
+       "rudder_mass_port"
+      ],
+      "note": "from the piece 'aft' (aft_mass.yaml)",
+      "piece": "aft",
+      "written": "rudder_mass"
+     },
+     "piece.aft.yaw": {
+      "copy": null,
+      "file": "aft.yaml",
+      "in_craft": [
+       "yaw_stbd",
+       "yaw_port"
+      ],
+      "in_piece": "piece.aft.yaw",
+      "key": [
+       "servos",
+       "yaw"
+      ],
+      "keys": [
+       {
+        "key": "time_constant_s",
+        "origin": "typed",
+        "result": 0.05,
+        "text": "0.05"
+       },
+       {
+        "key": "limits_deg.0",
+        "origin": "typed",
+        "result": -20.0,
+        "text": "-20"
+       },
+       {
+        "key": "limits_deg.1",
+        "origin": "typed",
+        "result": 20.0,
+        "text": "20"
+       }
+      ],
+      "kind": "servo",
+      "names": [
+       "yaw_stbd",
+       "yaw_port"
+      ],
+      "note": "from the piece 'aft' (aft_mass.yaml)",
+      "piece": "aft",
+      "written": "yaw"
+     }
+    },
+    "tree": [
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": "sources",
+          "icon": "source",
+          "id": "piece/aft/sources/aft/aft",
+          "inside": "aft/aft",
+          "label": "aft",
+          "mark": null,
+          "note": "../../../../vessels/minipoc/assets/aft_251017_v5_5cm.foil",
+          "state": "good",
+          "thing": null
+         }
+        ],
+        "count": 1,
+        "gate": null,
+        "group": "sources",
+        "icon": "group",
+        "id": "piece/aft/sources",
+        "inside": null,
+        "label": "Source files",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": null,
+      "gate": null,
+      "group": null,
+      "icon": "section",
+      "id": "piece/aft/s/sources",
+      "inside": null,
+      "label": "SOURCES",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": "placement",
+        "icon": "group",
+        "id": "piece/aft/placement",
+        "inside": null,
+        "label": "Placement",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "strut",
+          "id": "piece/aft/parts/rudder",
+          "inside": null,
+          "label": "rudder",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "piece.aft.rudder"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "foil",
+          "id": "piece/aft/parts/elevator",
+          "inside": null,
+          "label": "elevator",
+          "mark": "checked",
+          "note": null,
+          "state": "good",
+          "thing": "piece.aft.elevator"
+         }
+        ],
+        "count": 2,
+        "gate": null,
+        "group": "parts",
+        "icon": "group",
+        "id": "piece/aft/parts",
+        "inside": null,
+        "label": "Parts",
+        "mark": "checked",
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [
+             {
+              "children": [],
+              "count": null,
+              "gate": null,
+              "group": null,
+              "icon": "joint",
+              "id": "piece/aft/joints/rake",
+              "inside": null,
+              "label": "rake",
+              "mark": null,
+              "note": "revolute",
+              "state": "good",
+              "thing": "piece.aft.frames.rake"
+             }
+            ],
+            "count": null,
+            "gate": null,
+            "group": null,
+            "icon": "joint",
+            "id": "piece/aft/joints/yaw",
+            "inside": null,
+            "label": "yaw",
+            "mark": null,
+            "note": "revolute",
+            "state": "good",
+            "thing": "piece.aft.frames.yaw"
+           }
+          ],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "frame",
+          "id": "piece/aft/joints/body",
+          "inside": null,
+          "label": "body",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": null
+         }
+        ],
+        "count": 3,
+        "gate": null,
+        "group": "joints",
+        "icon": "group",
+        "id": "piece/aft/joints",
+        "inside": null,
+        "label": "Joints",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "servo",
+          "id": "piece/aft/servos/yaw",
+          "inside": null,
+          "label": "yaw",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "piece.aft.yaw"
+         },
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "servo",
+          "id": "piece/aft/servos/rake",
+          "inside": null,
+          "label": "rake",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "piece.aft.rake"
+         }
+        ],
+        "count": 2,
+        "gate": null,
+        "group": "servos",
+        "icon": "group",
+        "id": "piece/aft/servos",
+        "inside": null,
+        "label": "Servos",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": null,
+          "gate": null,
+          "group": null,
+          "icon": "point_mass",
+          "id": "piece/aft/mass/rudder_mass",
+          "inside": null,
+          "label": "rudder_mass",
+          "mark": null,
+          "note": null,
+          "state": "good",
+          "thing": "piece.aft.rudder_mass"
+         }
+        ],
+        "count": 1,
+        "gate": null,
+        "group": "mass",
+        "icon": "group",
+        "id": "piece/aft/mass",
+        "inside": null,
+        "label": "Mass",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": null
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "count": 2,
+          "gate": "loft_volume_positive",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/loft_volume_positive",
+          "inside": null,
+          "label": "loft_volume_positive",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 2,
+          "gate": "loft_min_thickness",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/loft_min_thickness",
+          "inside": null,
+          "label": "loft_min_thickness",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 2,
+          "gate": "chordwise_min",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/chordwise_min",
+          "inside": null,
+          "label": "chordwise_min",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 2,
+          "gate": "ring_aspect",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/ring_aspect",
+          "inside": null,
+          "label": "ring_aspect",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 2,
+          "gate": "ring_min_width",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/ring_min_width",
+          "inside": null,
+          "label": "ring_min_width",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 2,
+          "gate": "junction_clearance",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/junction_clearance",
+          "inside": null,
+          "label": "junction_clearance",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 2,
+          "gate": "normals",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/normals",
+          "inside": null,
+          "label": "normals",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         },
+         {
+          "children": [],
+          "count": 2,
+          "gate": "step_ratio",
+          "group": null,
+          "icon": "gate",
+          "id": "piece/aft/mesh/step_ratio",
+          "inside": null,
+          "label": "step_ratio",
+          "mark": "checked",
+          "note": "2 of 2 good",
+          "state": "good",
+          "thing": null
+         }
+        ],
+        "count": null,
+        "gate": null,
+        "group": "mesh",
+        "icon": "group",
+        "id": "piece/aft/mesh",
+        "inside": null,
+        "label": "Mesh",
+        "mark": "checked",
+        "note": "the plan of the `mesh` key",
+        "state": "good",
+        "thing": null
+       }
+      ],
+      "count": null,
+      "gate": null,
+      "group": null,
+      "icon": "section",
+      "id": "piece/aft/s/piece",
+      "inside": null,
+      "label": "PIECE aft",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     }
+    ],
+    "use": "aft"
+   }
+  ],
   "places": [
    {
     "column": 1,
@@ -2601,6 +3864,7 @@
    "elevator_port": {
     "copy": "port",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.elevator",
     "key": [
      "parts",
      "elevator"
@@ -2639,11 +3903,13 @@
     ],
     "kind": "part",
     "note": "port copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "elevator"
    },
    "elevator_stbd": {
     "copy": "stbd",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.elevator",
     "key": [
      "parts",
      "elevator"
@@ -2682,11 +3948,13 @@
     ],
     "kind": "part",
     "note": "starboard copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "elevator"
    },
    "frames.rake_port": {
     "copy": "port",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.frames.rake",
     "key": [
      "frames",
      "rake"
@@ -2749,11 +4017,13 @@
     ],
     "kind": "frame",
     "note": "port copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rake"
    },
    "frames.rake_stbd": {
     "copy": "stbd",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.frames.rake",
     "key": [
      "frames",
      "rake"
@@ -2816,11 +4086,13 @@
     ],
     "kind": "frame",
     "note": "starboard copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rake"
    },
    "frames.yaw_port": {
     "copy": "port",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.frames.yaw",
     "key": [
      "frames",
      "yaw"
@@ -2871,11 +4143,13 @@
     ],
     "kind": "frame",
     "note": "port copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "yaw"
    },
    "frames.yaw_stbd": {
     "copy": "stbd",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.frames.yaw",
     "key": [
      "frames",
      "yaw"
@@ -2926,11 +4200,13 @@
     ],
     "kind": "frame",
     "note": "starboard copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "yaw"
    },
    "front_flap_port": {
     "copy": null,
     "file": "cat.yaml",
+    "in_piece": null,
     "key": [
      "servos",
      "front_flap_port"
@@ -2957,11 +4233,13 @@
     ],
     "kind": "servo",
     "note": null,
-    "piece": null
+    "piece": null,
+    "written": null
    },
    "front_flap_stbd": {
     "copy": null,
     "file": "cat.yaml",
+    "in_piece": null,
     "key": [
      "servos",
      "front_flap_stbd"
@@ -2988,11 +4266,13 @@
     ],
     "kind": "servo",
     "note": null,
-    "piece": null
+    "piece": null,
+    "written": null
    },
    "front_foil": {
     "copy": null,
     "file": "cat.yaml",
+    "in_piece": null,
     "key": [
      "parts",
      "front_foil"
@@ -3073,11 +4353,13 @@
     ],
     "kind": "part",
     "note": null,
-    "piece": null
+    "piece": null,
+    "written": null
    },
    "front_strut_port": {
     "copy": "port",
     "file": "front_strut.yaml",
+    "in_piece": "piece.front_strut.front_strut",
     "key": [
      "parts",
      "front_strut"
@@ -3104,11 +4386,13 @@
     ],
     "kind": "part",
     "note": "port copy of the piece 'front_strut' (front_strut.yaml)",
-    "piece": "front_strut"
+    "piece": "front_strut",
+    "written": "front_strut"
    },
    "front_strut_stbd": {
     "copy": "stbd",
     "file": "front_strut.yaml",
+    "in_piece": "piece.front_strut.front_strut",
     "key": [
      "parts",
      "front_strut"
@@ -3135,11 +4419,13 @@
     ],
     "kind": "part",
     "note": "starboard copy of the piece 'front_strut' (front_strut.yaml)",
-    "piece": "front_strut"
+    "piece": "front_strut",
+    "written": "front_strut"
    },
    "radar": {
     "copy": null,
     "file": "cat_mass.yaml",
+    "in_piece": null,
     "key": [
      "parts",
      "radar"
@@ -3196,11 +4482,13 @@
     ],
     "kind": "part",
     "note": null,
-    "piece": null
+    "piece": null,
+    "written": null
    },
    "rake_port": {
     "copy": "port",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.rake",
     "key": [
      "servos",
      "rake"
@@ -3227,11 +4515,13 @@
     ],
     "kind": "servo",
     "note": "port copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rake"
    },
    "rake_stbd": {
     "copy": "stbd",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.rake",
     "key": [
      "servos",
      "rake"
@@ -3258,11 +4548,13 @@
     ],
     "kind": "servo",
     "note": "starboard copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rake"
    },
    "references.planform": {
     "copy": null,
     "file": "cat.yaml",
+    "in_piece": null,
     "key": [
      "references",
      "planform"
@@ -3301,11 +4593,13 @@
     ],
     "kind": "reference",
     "note": null,
-    "piece": null
+    "piece": null,
+    "written": null
    },
    "rudder_mass_port": {
     "copy": "port",
     "file": "aft_mass.yaml",
+    "in_piece": "piece.aft.rudder_mass",
     "key": [
      "parts",
      "rudder_mass"
@@ -3338,11 +4632,13 @@
     ],
     "kind": "part",
     "note": "port copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rudder_mass"
    },
    "rudder_mass_stbd": {
     "copy": "stbd",
     "file": "aft_mass.yaml",
+    "in_piece": "piece.aft.rudder_mass",
     "key": [
      "parts",
      "rudder_mass"
@@ -3375,11 +4671,13 @@
     ],
     "kind": "part",
     "note": "starboard copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rudder_mass"
    },
    "rudder_port": {
     "copy": "port",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.rudder",
     "key": [
      "parts",
      "rudder"
@@ -3424,11 +4722,13 @@
     ],
     "kind": "part",
     "note": "port copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rudder"
    },
    "rudder_stbd": {
     "copy": "stbd",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.rudder",
     "key": [
      "parts",
      "rudder"
@@ -3473,11 +4773,13 @@
     ],
     "kind": "part",
     "note": "starboard copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "rudder"
    },
    "top.body": {
     "copy": null,
     "file": "cat_mass.yaml",
+    "in_piece": null,
     "key": [
      "body"
     ],
@@ -3527,11 +4829,13 @@
     ],
     "kind": "body",
     "note": null,
-    "piece": null
+    "piece": null,
+    "written": null
    },
    "top.values": {
     "copy": null,
     "file": "cat.yaml",
+    "in_piece": null,
     "key": [
      "values"
     ],
@@ -3581,11 +4885,13 @@
     ],
     "kind": "values",
     "note": null,
-    "piece": null
+    "piece": null,
+    "written": null
    },
    "yaw_port": {
     "copy": "port",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.yaw",
     "key": [
      "servos",
      "yaw"
@@ -3612,11 +4918,13 @@
     ],
     "kind": "servo",
     "note": "port copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "yaw"
    },
    "yaw_stbd": {
     "copy": "stbd",
     "file": "aft.yaml",
+    "in_piece": "piece.aft.yaw",
     "key": [
      "servos",
      "yaw"
@@ -3643,7 +4951,8 @@
     ],
     "kind": "servo",
     "note": "starboard copy of the piece 'aft' (aft_mass.yaml)",
-    "piece": "aft"
+    "piece": "aft",
+    "written": "yaw"
    }
   },
   "tree": [
@@ -4476,7 +5785,7 @@
    }
   ],
   "folder": "tests/craft/data/guide",
-  "protocol": 3,
+  "protocol": 4,
   "t_s": 0,
   "top": "cat_mass.yaml",
   "type": "session"

@@ -301,7 +301,8 @@ def test_mesh_takes_the_rows_on_no_thing_as_the_jobs_end_them(cat):
     # ruling S8: the row of a load job that failed or stopped has a mark in the tree
     unbuilt = tree(cat.text, None, None, names=names_of(cat.craft))
     rows = [row("step_cut", "waiting", None)]
-    craft = {"type": "craft", "tree": with_checks(unbuilt, rows), "checks": rows}
+    craft = {"type": "craft", "tree": with_checks(unbuilt, rows), "checks": rows,
+             "pieces": []}
     for state, mark in (("failed", "fault"), ("stopped", "unchecked"), ("done", "fault")):
         out = final_craft(craft, [], [Outcome("load", "", state, "a test fault")])
         assert at(out["tree"], "mesh")["mark"] == mark, state
@@ -467,7 +468,7 @@ def test_the_frames_are_little_endian_bytes_in_c_order():
 
 def test_the_scene_message_has_the_hash_of_each_part_and_is_json(cat):
     hashes = {part.name: part_message(part)[0]["hash"] for part in cat.scene.parts}
-    message = scene_message(1, cat.scene, hashes)
+    message = scene_message(1, cat.scene, hashes, cat.craft)
     assert [p["hash"] for p in message["parts"]] == [hashes[p.name] for p in cat.scene.parts]
     assert message["frames"][0]["name"] == "body" and message["frames"][0]["parent"] is None
     json.dumps(message, allow_nan=False)
@@ -476,7 +477,8 @@ def test_the_scene_message_has_the_hash_of_each_part_and_is_json(cat):
 
 
 def test_scene_message_has_the_mass_the_point_masses_and_the_radars(cat_mass):
-    message = scene_message(1, cat_mass.scene, {p.name: "" for p in cat_mass.scene.parts})
+    message = scene_message(1, cat_mass.scene, {p.name: "" for p in cat_mass.scene.parts},
+                            cat_mass.craft)
     json.dumps(message, allow_nan=False)
     body, total = message["mass"]["body"], message["mass"]["total"]
     assert set(body) == {"mass_kg", "cg_m", "inertia_cg_kgm2"}
@@ -510,14 +512,15 @@ def test_scene_message_has_the_mass_the_point_masses_and_the_radars(cat_mass):
 
 
 def test_scene_message_of_a_craft_with_no_point_mass(cat, minipoc):
-    message = scene_message(1, cat.scene, {p.name: "" for p in cat.scene.parts})
+    message = scene_message(1, cat.scene, {p.name: "" for p in cat.scene.parts}, cat.craft)
     assert message["point_masses"] == [] and message["radars"] == []
     body, total = message["mass"]["body"], message["mass"]["total"]
     for key in ("mass_kg", "cg_m", "inertia_cg_kgm2"):
         np.testing.assert_allclose(total[key], body[key], rtol=1e-12, atol=1e-12, err_msg=key)
     assert body["mass_kg"] == pytest.approx(71.1)
     # each propeller has the name of its shaft speed signal
-    propellers = scene_message(1, minipoc.scene, {p.name: "" for p in minipoc.scene.parts})[
+    propellers = scene_message(1, minipoc.scene, {p.name: "" for p in minipoc.scene.parts},
+                               minipoc.craft)[
         "propellers"]
     assert {each["name"]: each["signal"] for each in propellers} == {
         each.name: each.signal for each in minipoc.scene.propellers}
@@ -620,9 +623,20 @@ def test_a_row_that_a_job_ends_has_the_mark_of_its_new_state(minipoc):
     assert (rows[waiting[1].part]["state"], rows[waiting[1].part]["mark"]) == (
         "missing", "unchecked")
     assert all(row["mark"] == MARK_OF_STATE[row["state"]] for row in out["checks"])
+    # the marks of the pieces follow the rows too: a failed measure of a part of a piece
+    of_piece = {name: (each, id) for each in craft["pieces"]
+                for id, thing in each["things"].items() for name in thing["in_craft"]}
+    part = next(item for item in waiting if item.part in of_piece)
+    ended = final_craft(craft, waiting, [Outcome("measure", part.key, "failed", "a test fault")])
+    owner, id = of_piece[part.part]
+    (owner,) = [each for each in ended["pieces"] if each["use"] == owner["use"]]
+    node = next(each for each in walk(owner["tree"]) if each["thing"] == id)
+    assert owner["marks"][node["id"]]["mark"] == "fault"
+    assert node["mark"] == "fault" and node["note"] == "a test fault"
     # the row of a load job on no thing: failed, stopped
     for state, mark in (("failed", "fault"), ("stopped", "unchecked")):
-        load = {"type": "craft", "tree": [], "checks": [row("step_cut", "waiting", None)]}
+        load = {"type": "craft", "tree": [], "checks": [row("step_cut", "waiting", None)],
+                "pieces": []}
         (ended,) = final_craft(load, [], [Outcome("load", "", state, "a test fault")])["checks"]
         assert ended["mark"] == mark, state
 
