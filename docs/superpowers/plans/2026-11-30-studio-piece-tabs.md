@@ -175,7 +175,8 @@ Gate: logic.
     direction with no change, each name the written name, the signals too: `rake.angle`, not
     `rake_stbd.angle`), and `final: Mapping[str, str]` (for each written name of a part or a
     frame, the final name of the copy as written).
-  - `hs.export.piece_scene(scene: Scene, craft: Craft, use: str) -> PieceScene`: the things
+  - `hs.craft.piece_scene(scene: Scene, craft: Craft, use: str) -> PieceScene` (ruling P9: in
+    the package that has its data; `PieceScene` stays in `hs.export`): the things
     of `scene` whose maker (`Made`) has this `piece` and the copy as written (`stbd`, or the
     one copy). The root frame of the result is `body` at the origin of the piece. The body of
     the craft and the mass totals are not in it; `pose` and `mass_totals` do not take it.
