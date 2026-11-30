@@ -352,3 +352,9 @@ export function meshShown(selection: Selected): boolean {
   if (selection.gate !== null) return true;
   return selection.group === GROUP.mesh && selection.inside === null;
 }
+
+/** True when the selection shows each mark of the mass (design 8): the group Mass (its id is a
+ *  part of the protocol, `GROUP`). */
+export function massShown(selection: Selected): boolean {
+  return selection.group === GROUP.mass && selection.inside === null;
+}

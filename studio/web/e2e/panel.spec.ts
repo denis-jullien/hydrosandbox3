@@ -390,7 +390,7 @@ test("another group is a table of its things with kind, frame and mark; a row se
   ]);
 });
 
-test("the body is the first row of Mass: its card has the keys of the body, and the ribbon has no Fit", async ({
+test("the body is the first row of Mass: its card has the keys of the body, the view draws its marks and the ribbon has Fit", async ({
   page,
 }) => {
   await opened(page);
@@ -409,10 +409,15 @@ test("the body is the first row of Mass: its card has the keys of the body, and 
     "71.1",
   );
   expect(await keys.count()).toBeGreaterThanOrEqual(7); // mass_kg, cg_m, gyration_m
-  // the view draws nothing of the body in this slice: Fit is not a tool
+  // the view draws the marks of the body (its layer is off): Fit is a tool
+  expect(await page.evaluate(() => (window as any).__studio.marks)).toEqual([
+    "top.body",
+  ]);
   const ribbon = page.locator('[data-area="ribbon"]');
   await expect(ribbon.getByRole("button", { name: "Show text" })).toBeVisible();
-  await expect(ribbon.getByRole("button", { name: "Fit" })).toHaveCount(0);
+  await expect(
+    ribbon.getByRole("button", { name: "Fit", exact: true }),
+  ).toHaveCount(1);
 });
 
 test("at the least width of the card, each cut text has a hover text with its whole text: a part, a gate, Mesh", async ({

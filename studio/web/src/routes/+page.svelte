@@ -9,7 +9,7 @@
   import { Session } from "#lib/link/session.svelte.ts";
   import PickLabels from "#lib/panels/PickLabels.svelte";
   import { freeNow } from "#lib/panels/covers.ts";
-  import { keysOfTree, meshShown } from "#lib/panels/tree.ts";
+  import { keysOfTree, massShown, meshShown } from "#lib/panels/tree.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
   import { Layers } from "#lib/state/layers.svelte.ts";
   import { Pointed } from "#lib/state/pointed.svelte.ts";
@@ -25,7 +25,7 @@
   import { Drawing } from "#lib/view/drawing.ts";
   import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
-  import { shownOf } from "#lib/view/show.ts";
+  import { shownOf, type Shows } from "#lib/view/show.ts";
   import { startStage } from "#lib/view/start.ts";
 
   /** What the end-to-end tests read. */
@@ -53,6 +53,8 @@
     readonly times: OpenTimes;
     /** The count of the craft messages that the page took (a test waits for a new one). */
     readonly crafts: number;
+    /** The keys of the things whose mass marks are visible now (view/mass_marks.ts). */
+    readonly marks: string[];
   };
 
   const session = new Session();
@@ -102,13 +104,13 @@
           click: (x, y) => {
             if (popoverOpen) return;
             pointed.click(
-              d.pick(x, y, session, layers, selection.things),
+              d.pick(x, y, session, layers, selection.things, shows),
               selection,
             );
           },
           hover: (x, y) =>
             pointed.hovered(
-              d.pick(x, y, session, layers, selection.things, "hover"),
+              d.pick(x, y, session, layers, selection.things, shows, "hover"),
               x,
               y,
             ),
@@ -151,6 +153,11 @@
           times,
           get crafts() {
             return crafts;
+          },
+          get marks() {
+            return [...d.mass.objects]
+              .filter(([, group]) => group.visible)
+              .map(([key]) => key);
           },
         };
         (window as { __studio?: Studio }).__studio = studio;
@@ -209,10 +216,13 @@
   });
 
   // The view follows the session, the layers and the selection.
-  // Mesh or a gate is selected: the lattice of each part shows.
-  const mesh = $derived(meshShown(selection));
+  // Mesh or a gate is selected: the lattice of each part shows; Mass: each mark of the mass.
+  const shows = $derived<Shows>({
+    mesh: meshShown(selection),
+    mass: massShown(selection),
+  });
   $effect(() => {
-    const removed = drawing?.update(session, layers, selection.things, mesh);
+    const removed = drawing?.update(session, layers, selection.things, shows);
     if (drawing) untrack(() => times.applied(session, performance.now()));
     // the box and the hover of a thing that went or was made again go too; the box of a
     // group that is hidden or isolated away goes
@@ -220,7 +230,7 @@
     if (drawing)
       untrack(() =>
         pointed.keepShown(
-          shownOf(session.scene, layers, mesh, selection.things),
+          shownOf(session.scene, layers, shows, selection.things),
         ),
       );
   });

@@ -1,6 +1,7 @@
 // The layers of the view (design 9.5): for all parts and for each part, the loft, the lattice,
-// the outlines of the stations, the frames, the points and the hinge lines; for each reference
-// and each of its groups, a switch. The layer state is the one owner of the `visible` flag of
+// the outlines of the stations, the frames, the points and the hinge lines; the marks of the
+// mass, of the radars and of the propellers (page redesign 13.2); for each reference and each
+// of its groups, a switch. The layer state is the one owner of the `visible` flag of
 // each drawn object: the page applies it after each sync of the view (view/show.ts).
 //
 // Isolate is its own state: it hides the parts that are not isolated, and it does not change
@@ -8,9 +9,10 @@
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 
 export type LayerName =
-  "loft" | "lattice" | "outlines" | "frames" | "points" | "hinges";
+  "loft" | "lattice" | "outlines" | "frames" | "points" | "hinges" | "mass";
 
-/** The layers in the order of the panel. */
+/** The layers of the parts in the order of the panel. The layer `mass` is apart: it is not a
+ *  layer of a part. */
 export const LAYER_NAMES: readonly LayerName[] = [
   "loft",
   "lattice",
@@ -28,6 +30,7 @@ export const DEFAULT_LAYERS: Readonly<Record<LayerName, boolean>> = {
   frames: false,
   points: false,
   hinges: false,
+  mass: false,
 };
 
 /** The layers that this plan cannot draw: their switch stays off. */

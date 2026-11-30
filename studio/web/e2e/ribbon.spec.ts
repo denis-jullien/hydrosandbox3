@@ -1,8 +1,11 @@
 // The ribbon and Quick find (design 9 of the page redesign) on the recorded session of the
 // guide catamaran (replayed on a routed websocket): the tools of the selected kind in their
 // groups, reached with Tab and run with Enter; the switches of the layers of one part; the
-// list of Quick find, opened with Ctrl K, that selects a row or runs a tool.
+// list of Quick find, opened with Ctrl K, that selects a row or runs a tool; the tools of a
+// point mass and the discs of the propellers of the MiniPOC.
 import { expect, test, type Page } from "@playwright/test";
+import { minipocScene } from "../src/lib/testing/crafts.ts";
+import { recorded } from "../src/lib/testing/record.ts";
 import {
   framesOf,
   replay,
@@ -341,4 +344,57 @@ test("Fit of a gate and of the group Parts moves the camera to the parts, then t
   // the gate checks each part of the craft: the same box, the same view
   for (const [k, x] of parts.position.entries())
     expect(x).toBeCloseTo(gate.position[k], 4);
+});
+
+test("a point mass: Show text and Fit, no Isolate", async ({ page }) => {
+  const { open, send, end } = await replay(page, recorded("cat_mass"));
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await tree(page).getByRole("treeitem", { name: "Mass", exact: true }).click();
+  await tree(page)
+    .getByRole("treeitem", { name: /^rudder_mass_stbd/ })
+    .click();
+  await expect(ribbon(page).getByRole("button")).toHaveText([
+    "Show text",
+    "Fit",
+    "Text",
+  ]);
+});
+
+test("with the MiniPOC, Propulsion then a propeller row shows its disc; its shaft shows the disc that it drives", async ({
+  page,
+}) => {
+  const minipoc = minipocScene();
+  const { open, send, end } = await replay(page, [
+    { message: minipoc.session, frames: [] },
+    { message: minipoc.craft, frames: [] },
+    { message: minipoc.scene, frames: [] },
+  ]);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  const marks = () => page.evaluate(() => (window as any).__studio.marks);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio?.crafts))
+    .toBe(1);
+  expect(await marks()).toEqual([]);
+  await tree(page)
+    .getByRole("treeitem", { name: "Propulsion", exact: true })
+    .click();
+  expect(await marks()).toEqual([]); // a group of things: no change of the view
+  await tree(page)
+    .getByRole("treeitem", { name: /^prop_port/ })
+    .click();
+  await expect.poll(marks).toEqual(["prop_port"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText([
+    "Show text",
+    "Fit",
+    "Text",
+  ]);
+  await tree(page)
+    .getByRole("treeitem", { name: /^shaft_stbd/ })
+    .click();
+  await expect.poll(marks).toEqual(["prop_stbd"]);
 });

@@ -4,7 +4,7 @@
 //   - a part counts when one of its objects is shown (loft, lattice or outlines), with the box
 //     of its loft (the lattice and the outlines are inside it);
 //   - a reference group counts when its mesh is shown, with the box of its own triangles;
-//   - the marks (frames, hinges) never count.
+//   - the marks (frames, hinges, the mass marks) never count.
 // The world matrices must be current (`scene.updateMatrixWorld()`).
 import {
   Box3,
@@ -15,7 +15,9 @@ import {
 } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { CraftView } from "./craft.ts";
+import type { MassMarks } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
+import { drivenPropellers } from "./sets.ts";
 
 type View = Pick<CraftView, "parts" | "references">;
 
@@ -64,11 +66,13 @@ export function shownBox(view: View): Box3 {
 }
 
 /** The box of `things`: a part is the box of its loft, a reference the box of its shown
- *  groups, a frame its pivot (a point: `fit` gives each side its least extent). A servo or a
- *  shaft has nothing drawn: it adds nothing. `root`: the turned root of the stage. */
+ *  groups, a frame its pivot (a point: `fit` gives each side its least extent), a thing with a
+ *  mass mark the box of its mark, a shaft the boxes of the discs of its propellers. A servo
+ *  has nothing drawn: it adds nothing. `root`: the turned root of the stage. */
 export function boxOfThings(
   things: readonly string[],
   view: View,
+  marks: Pick<MassMarks, "boxOf">,
   scene: SceneMessage | null,
   root: { localToWorld(v: Vector3): Vector3 },
 ): Box3 {
@@ -77,6 +81,11 @@ export function boxOfThings(
     const part = view.parts.get(thing);
     if (part) {
       box.union(loftBox(part));
+      continue;
+    }
+    const mark = marks.boxOf(thing);
+    if (mark) {
+      box.union(mark);
       continue;
     }
     if (thing.startsWith("references.")) {
@@ -88,6 +97,11 @@ export function boxOfThings(
       const frame = scene?.frames.find((f) => f.name === thing.slice(7));
       if (frame)
         box.expandByPoint(root.localToWorld(new Vector3(...frame.pivot)));
+      continue;
+    }
+    for (const propeller of drivenPropellers(scene, thing)) {
+      const disc = marks.boxOf(propeller);
+      if (disc) box.union(disc);
     }
   }
   return box;

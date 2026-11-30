@@ -9,9 +9,14 @@
 // switched off (or hidden by an isolation). Between two parts the nearer wins; between two
 // reference groups the nearer wins. The hover uses the same rule.
 //
-// Only the loft of a part is picked (not its lattice, outlines or marks). What is hidden is not
-// picked: `Shown` comes from the same layer state and isolation as the visible flags
-// (show.ts, `shownOf`). The three.js Raycaster does not look at `visible`, and the group meshes
+// The marks of the mass, of the radars and of the propellers (mass_marks.ts) are picked too, by
+// their simple shapes: between a shown part and a mark the nearer wins; a mark wins over a
+// reference at any depth, as a part does (the marks are drawn over the ghost). The marks of the
+// body give the thing of the body. A click on a mark selects its thing, as a click on a part.
+//
+// Only the loft of a part is picked (not its lattice, its outlines or the marks of the frames).
+// What is hidden is not picked: `Shown` comes from the same layer state and isolation as the
+// visible flags (show.ts, `shownOf`). The three.js Raycaster does not look at `visible`, and the group meshes
 // of a reference share one geometry (a hidden group has an invisible material), so the test is
 // made here, by name.
 //
@@ -33,10 +38,13 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   Raycaster,
+  Vector3,
   type Intersection,
   type Ray,
 } from "three/webgpu";
+import { displayName } from "#lib/panels/thing.ts";
 import type { Vec3 } from "./camera.ts";
+import { pickDistance, type MarkPick } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
 import type { ReferenceMeshes } from "./references.ts";
 
@@ -44,9 +52,11 @@ Mesh.prototype.raycast = acceleratedRaycast;
 BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
 
-/** A pick: a part by its final name, or a group of a reference. `point`: body axes, metres. */
+/** A pick: a part by its final name, a mark by the key of its thing, or a group of a
+ *  reference. `point`: body axes, metres. */
 export type Hit =
   | { kind: "part"; name: string; point: Vec3 }
+  | { kind: "mark"; name: string; point: Vec3 }
   | { kind: "reference"; name: string; group: string; point: Vec3 };
 
 /** What the view shows now (show.ts, `shownOf`). */
@@ -55,6 +65,8 @@ export type Shown = {
   loft(part: string): boolean;
   /** True when the group of the reference is shown (the reference and the group are on). */
   group(reference: string, group: string): boolean;
+  /** True when the mark of the thing `key` is shown (mass_marks.ts). */
+  mass(key: string): boolean;
 };
 
 /** Build the search tree of `geometry`; the index stays as the server sent it (`indirect`).
@@ -80,14 +92,15 @@ const probe = new Mesh(EMPTY, new MeshBasicNodeMaterial({ side: DoubleSide }));
  *  time); a hover, at each frame, tests only the references that have their tree. */
 export type PickMode = "click" | "hover";
 
-/** The shown thing on `ray` (view axes) by the rule above, or null. The world matrices must be
- *  current. */
+/** The shown thing on `ray` (view axes) by the rule above, or null. `marks`: the pick of the
+ *  mass marks, by the key of their thing. The world matrices must be current. */
 export function nearest(
   ray: Ray,
   parts: ReadonlyMap<string, Pick<PartObjects, "loft">>,
   references: ReadonlyMap<string, ReferenceMeshes>,
   shown: Shown,
   mode: PickMode = "click",
+  marks: ReadonlyMap<string, MarkPick> = new Map(),
 ): Hit | null {
   raycaster.ray.copy(ray);
   let part: Hit | null = null;
@@ -102,7 +115,15 @@ export function nearest(
     distance = hit.distance;
     part = { kind: "part", name, point: bodyPoint(loft, hit) };
   }
-  if (part !== null) return part; // a shown part wins at any depth
+  for (const [key, pick] of marks) {
+    if (!shown.mass(key)) continue;
+    const t = pickDistance(ray, pick);
+    if (t === null || t >= distance) continue;
+    distance = t;
+    const p = pick.frame.worldToLocal(ray.at(t, new Vector3()));
+    part = { kind: "mark", name: key, point: [p.x, p.y, p.z] };
+  }
+  if (part !== null) return part; // a shown part or mark wins at any depth
   // each hit on the ray: the nearest one may be in a hidden group
   let reference: Hit | null = null;
   raycaster.firstHitOnly = false;
@@ -174,9 +195,11 @@ function bodyPoint(object: Mesh, hit: Intersection): Vec3 {
   return [p.x, p.y, p.z];
 }
 
-/** The text of a hover: the final name of a part, or `<reference>: <group>`. */
+/** The text of a hover: the final name of a part, the name of the thing of a mark, or
+ *  `<reference>: <group>`. */
 export function hoverText(hit: Hit): string {
-  return hit.kind === "part" ? hit.name : `${hit.name}: ${hit.group}`;
+  if (hit.kind === "reference") return `${hit.name}: ${hit.group}`;
+  return hit.kind === "mark" ? displayName(hit.name) : hit.name;
 }
 
 /** The text of the small box of a pick on a reference: its group and the point, 3 decimals. */

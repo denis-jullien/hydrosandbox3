@@ -1,18 +1,24 @@
-// A drawn view for the unit tests: a session that got the whole record of the guide catamaran,
-// the craft view and the marks synced on it, and layers that follow its references.
+// A drawn view for the unit tests: a session that got the whole record of the guide catamaran
+// (or of its variant with the point masses and a radar), the craft view, the marks and the mass
+// marks synced on it, and layers that follow its references.
 import { Link } from "#lib/link/client.ts";
 import type { ReferenceGroup, ReferenceRead } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { CraftView } from "#lib/view/craft.ts";
+import { craftSize, MassMarks } from "#lib/view/mass_marks.ts";
 import { SceneMarks } from "#lib/view/marks.ts";
-import { applyShown } from "#lib/view/show.ts";
+import { applyShown, type Shows } from "#lib/view/show.ts";
 import { recorded } from "./record.ts";
 import { fakeSockets } from "./socket.ts";
 
-/** `groups`: when given, the recorded reference `planform` (4 triangles) has these groups. */
-export function drawn(groups?: Partial<ReferenceGroup>[]) {
-  const record = recorded();
+/** `groups`: when given, the recorded reference `planform` (4 triangles) has these groups.
+ *  `name`: the record. */
+export function drawn(
+  groups?: Partial<ReferenceGroup>[],
+  name: "cat" | "cat_mass" = "cat",
+) {
+  const record = recorded(name);
   if (groups) {
     const entry = record.find((r) => r.message.type === "reference")!;
     const message = entry.message as ReferenceRead;
@@ -38,9 +44,11 @@ export function drawn(groups?: Partial<ReferenceGroup>[]) {
   view.sync(session.scene, session.parts, session.references);
   const marks = new SceneMarks();
   marks.sync(session.scene);
+  const mass = new MassMarks();
+  mass.sync(session.scene, craftSize(view.parts, session.scene));
   const layers = new Layers();
   layers.takeReferences(session.references);
-  const apply = (selected: string[] = [], mesh = false) =>
-    applyShown(view, marks, session.scene, layers, selected, mesh);
-  return { session, view, marks, layers, apply };
+  const apply = (selected: string[] = [], shows: Shows = {}) =>
+    applyShown(view, marks, mass, session.scene, layers, selected, shows);
+  return { session, view, marks, mass, layers, apply };
 }

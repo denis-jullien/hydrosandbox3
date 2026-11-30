@@ -101,6 +101,11 @@ export type ThingKey = {
  *  A group of the tree that is also a thing (Values) has the thing `TOP` + its id. */
 export const TOP = "top.";
 
+/** The thing of the body (the row `mass/body`): the key `body` of the top file. The view gives
+ *  it to the marks of the totals (the disc of the total centre of gravity, the hollow disc of
+ *  the body, the rings of gyration). */
+export const BODY = `${TOP}body`;
+
 /** A thing: a part, a servo, a shaft (its final name), a key of the top file that is a thing
  *  (`top.values`, `top.body`: the kind is the key), `frames.<name>` or `references.<name>`. A
  *  name of the core has no dot, so no id of these forms is the name of a part. */

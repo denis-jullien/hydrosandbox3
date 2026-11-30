@@ -9,6 +9,13 @@
 // each CAD group of the reference). `mesh` (Mesh or a gate is selected) shows the lattice of
 // each part.
 //
+// The mass marks (mass_marks.ts, page redesign 8 and 13.2): the mark of a body, a point mass, a
+// radar or a propeller shows when the layer `mass` is on, when its thing is selected, when a
+// selected shaft drives the propeller, and, for the marks of the mass, when the group Mass is
+// selected. When the selection is the group Mass, or holds only things with no loft (a point
+// mass, the body, a radar, a propeller, a shaft), the lofts are faint (FAINT_OPACITY of
+// parts.ts) so that the marks read.
+//
 // The selection (sets.ts, `marked`): the main mark of a marked part is its outline
 // (outline.ts). The other parts are also drawn a little darker, only when a part is marked (a
 // part, a frame with the parts that it carries, a servo of a frame). A marked frame shows its
@@ -19,10 +26,12 @@ import { Color, type MeshBasicNodeMaterial } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { CraftView } from "./craft.ts";
+import { itemsOf, marksOf, type MassMarks } from "./mass_marks.ts";
 import type { SceneMarks } from "./marks.ts";
+import { FAINT_OPACITY } from "./parts.ts";
 import type { Shown } from "./pick.ts";
 import { GHOST_OPACITY } from "./references.ts";
-import { isolation, marked } from "./sets.ts";
+import { drivenPropellers, isolation, marked } from "./sets.ts";
 
 /** The factor of the colour of a part that is not marked while a part is marked: a light dim,
  *  the outline is the main mark. */
@@ -39,13 +48,18 @@ export const SELECTED_REFERENCE = "#1c58c7";
 const SELECTED_OPACITY = 0.55;
 
 /** What the layers show: `Shown` (the pick reads it), and the lattice, the section outlines
- *  and the hinge lines of a part. */
+ *  and the hinge lines of a part. `faint`: the lofts are faint. */
 export type ShownLayers = Shown & {
   /** True when the lattice of the part is shown (a part with no lattice draws none). */
   lattice(part: string): boolean;
   outlines(part: string): boolean;
   hinges(part: string): boolean;
+  faint: boolean;
 };
+
+/** What a selected group shows (panels/tree.ts): `mesh`, the lattice of each part (the group
+ *  Mesh or a gate); `mass`, each mark of the mass (the group Mass). */
+export type Shows = { mesh?: boolean; mass?: boolean };
 
 /**
  * What the view shows: a loft, a lattice, the section outlines and the hinge lines of a part,
@@ -53,18 +67,25 @@ export type ShownLayers = Shown & {
  * `selected` is shown whatever the isolation, the layers of all parts and the layer of the
  * reference say, but its own layers apply (design 8): the own loft value of a selected part
  * and each CAD group switch of a selected reference. (The parts on a selected frame are not
- * selected: only the selected part itself.) `mesh`: the lattice of each part shows, whatever
- * its layer says.
+ * selected: only the selected part itself.) `shows.mesh`: the lattice of each part shows,
+ * whatever its layer says. The mass marks and `faint`: the rules at the top of this file.
  */
 export function shownOf(
   scene: SceneMessage | null,
   layers: Layers,
-  mesh = false,
+  shows: Shows = {},
   selected: readonly string[] = [],
 ): ShownLayers {
   const only = isolation(scene, layers.isolated);
   const parts = new Set(selected);
   const references = marked(scene, selected).references;
+  const mesh = shows.mesh === true;
+  const items = itemsOf(scene);
+  const marks = marksOf(scene);
+  const driven = new Set(selected.flatMap((t) => drivenPropellers(scene, t)));
+  const massLayer = layers.visibleOf("mass");
+  const noLoft = (thing: string) =>
+    items.has(thing) || drivenPropellers(scene, thing).length > 0;
   /** The isolation does not hide a selected part. */
   const inView = (part: string) =>
     parts.has(part) || only === null || only.parts.has(part);
@@ -83,6 +104,14 @@ export function shownOf(
         ((only === null || only.references.has(reference)) &&
           layers.referenceVisible(reference))) &&
       layers.groupVisible(reference, group),
+    mass: (key) =>
+      marks.has(key) &&
+      (massLayer ||
+        parts.has(key) ||
+        driven.has(key) ||
+        (shows.mass === true && marks.get(key) === "mass")),
+    faint:
+      shows.mass === true || (selected.length > 0 && selected.every(noLoft)),
   };
 }
 
@@ -102,15 +131,16 @@ export function outlinedOf(
   );
 }
 
-/** Set the visible flags and the colours of the drawn objects by `shownOf`. True when
- *  something changed (the page then draws one frame). */
+/** Set the visible flags, the colours and the faint lofts of the drawn objects by `shownOf`.
+ *  True when something changed (the page then draws one frame). */
 export function applyShown(
   view: Pick<CraftView, "parts" | "references">,
   marks: SceneMarks,
+  mass: Pick<MassMarks, "objects">,
   scene: SceneMessage | null,
   layers: Layers,
   selected: readonly string[],
-  mesh = false,
+  shows: Shows = {},
 ): boolean {
   let changed = false;
   const set = (object: { visible: boolean }, visible: boolean) => {
@@ -119,7 +149,7 @@ export function applyShown(
     changed = true;
   };
   const only = isolation(scene, layers.isolated);
-  const shown = shownOf(scene, layers, mesh, selected);
+  const shown = shownOf(scene, layers, shows, selected);
   const mark = marked(scene, selected);
   const dimOthers = mark.parts.size > 0;
   for (const [name, objects] of view.parts) {
@@ -147,7 +177,16 @@ export function applyShown(
       material.color.copy(colour);
       changed = true;
     }
+    if (material.transparent !== shown.faint) {
+      // only a faint loft is in the transparent list: the other lofts are drawn as before
+      material.transparent = shown.faint;
+      material.opacity = shown.faint ? FAINT_OPACITY : 1;
+      material.depthWrite = !shown.faint;
+      material.needsUpdate = true;
+      changed = true;
+    }
   }
+  for (const [key, group] of mass.objects) set(group, shown.mass(key));
   for (const [name, lines] of marks.hinges) set(lines, shown.hinges(name));
   for (const [name, group] of marks.frames) {
     const on = only === null || only.frames.has(name);

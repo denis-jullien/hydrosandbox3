@@ -1,6 +1,7 @@
 // The sets of drawn things that an isolation shows and that a selection marks, from the
 // `scene` message. A thing is a key of `craft.things`: a part (its final name), a servo, a
 // shaft, `frames.<name>` or `references.<name>`. The frame tree comes from `frames[].parent`.
+// One rule gives what a servo or a shaft drives: the things whose signal is a signal of it.
 import type { SceneMessage } from "#lib/link/protocol.ts";
 
 /** Names of drawn things: parts, frames (their marks), references. */
@@ -43,8 +44,9 @@ function partsOn(scene: SceneMessage | null, frames: Set<string>): Set<string> {
   );
 }
 
-/** True when `signal` is a signal of the servo `name` (`<name>.angle`). */
-function ofServo(signal: string | null, name: string): boolean {
+/** True when `signal` is a signal of the servo or the shaft `name` (`<name>.angle`,
+ *  `<name>.speed`). */
+function drives(signal: string | null, name: string): boolean {
   return signal !== null && signal.split(".")[0] === name;
 }
 
@@ -54,7 +56,7 @@ export function drivenFrames(
   name: string,
 ): string[] {
   return (scene?.frames ?? [])
-    .filter((f) => ofServo(f.signal, name))
+    .filter((f) => drives(f.signal, name))
     .map((f) => f.name);
 }
 
@@ -65,7 +67,18 @@ export function drivenParts(
   name: string,
 ): string[] {
   return (scene?.parts ?? [])
-    .filter((p) => p.flaps.some((flap) => ofServo(flap.signal, name)))
+    .filter((p) => p.flaps.some((flap) => drives(flap.signal, name)))
+    .map((p) => p.name);
+}
+
+/** The propellers whose signal the shaft `name` drives (`<name>.speed`, design 8: "a
+ *  propeller or a shaft"). */
+export function drivenPropellers(
+  scene: SceneMessage | null,
+  name: string,
+): string[] {
+  return (scene?.propellers ?? [])
+    .filter((p) => drives(p.signal, name))
     .map((p) => p.name);
 }
 

@@ -3,7 +3,8 @@
   // `Layers` of the bar of the view. It holds the layers of all parts, and each reference with
   // its groups. It says in words when things are isolated, with a button that shows all again.
   // The layers of one part are switches of the ribbon when that part is selected (design 10).
-  // A layer that this slice does not draw (points) has no switch: it would do nothing.
+  // A layer that this slice does not draw (points) has no switch: it would do nothing. The
+  // layer of the marks of the mass, the radars and the propellers is apart (design 13.2).
   import Button from "#lib/blocks/Button.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
@@ -28,6 +29,7 @@
     frames: "Frames and axes",
     hinges: "Hinge lines of flaps",
     points: "Points",
+    mass: "Mass and sensors",
   };
   /** The layers that the view draws. */
   const SHOWN = LAYER_NAMES.filter((layer) => !NOT_DRAWN.includes(layer));
@@ -56,6 +58,13 @@
       onchange={(on) => layers.set(layer, on)}
     />
   {/each}
+
+  <h3>Marks</h3>
+  <Switch
+    label={WORDS.mass}
+    checked={layers.visibleOf("mass")}
+    onchange={(on) => layers.set("mass", on)}
+  />
 
   {#if references.size > 0}
     <h3>References</h3>

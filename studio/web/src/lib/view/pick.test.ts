@@ -9,7 +9,12 @@ import {
   Ray,
   Vector3,
 } from "three/webgpu";
-import type { ReferenceRead } from "#lib/link/protocol.ts";
+import {
+  BODY,
+  type ReferenceRead,
+  type SceneMessage,
+} from "#lib/link/protocol.ts";
+import { recorded } from "#lib/testing/record.ts";
 import {
   buildTree,
   hoverText,
@@ -17,6 +22,7 @@ import {
   pointText,
   type Shown,
 } from "./pick.ts";
+import { ballRadius, MassMarks } from "./mass_marks.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
 import { shownOf } from "./show.ts";
 import { drawn } from "#lib/testing/drawn.ts";
@@ -94,7 +100,7 @@ function rayFromAbove(): Ray {
   return new Ray(new Vector3(0.4, -0.7, 1), new Vector3(0, 0, -1));
 }
 
-const ALL: Shown = { loft: () => true, group: () => true };
+const ALL: Shown = { mass: () => true, loft: () => true, group: () => true };
 
 function stage(withTrees: boolean) {
   const r = root();
@@ -134,18 +140,30 @@ for (const withTrees of [false, true]) {
   test(`a hidden part is not picked; the thing behind it is (${how})`, () => {
     const { parts, references } = stage(withTrees);
     // upper (0.2) hidden: lower (0.5) is the shown part behind it
-    const noUpper: Shown = { loft: (p) => p !== "upper", group: () => true };
+    const noUpper: Shown = {
+      mass: () => true,
+      loft: (p) => p !== "upper",
+      group: () => true,
+    };
     const hit = nearest(rayFromAbove(), parts, references, noUpper);
     expect(hit).toMatchObject({ kind: "part", name: "lower" });
     expect(hit!.point[2]).toBeCloseTo(0.5, 6);
     // each loft hidden: the reference
-    const noLoft: Shown = { loft: () => false, group: () => true };
+    const noLoft: Shown = {
+      mass: () => true,
+      loft: () => false,
+      group: () => true,
+    };
     expect(nearest(rayFromAbove(), parts, references, noLoft)).toMatchObject({
       kind: "reference",
       name: "hull",
       group: "near",
     });
-    const nothing: Shown = { loft: () => false, group: () => false };
+    const nothing: Shown = {
+      mass: () => true,
+      loft: () => false,
+      group: () => false,
+    };
     expect(nearest(rayFromAbove(), parts, references, nothing)).toBeNull();
   });
 
@@ -156,7 +174,11 @@ for (const withTrees of [false, true]) {
       name: "hull",
       group: "near",
     });
-    const noNear: Shown = { loft: () => true, group: (_, g) => g !== "near" };
+    const noNear: Shown = {
+      mass: () => true,
+      loft: () => true,
+      group: (_, g) => g !== "near",
+    };
     const hit = nearest(rayFromAbove(), new Map(), references, noNear);
     expect(hit).toMatchObject({
       kind: "reference",
@@ -171,7 +193,11 @@ for (const withTrees of [false, true]) {
     // upper (0.2) is in front of the hull (0.3) and of lower (0.5)
     expect(nearest(rayFromAbove(), parts, references, ALL)?.name).toBe("upper");
     // upper hidden: the hull (0.3) is in front of lower (0.5), and lower wins
-    const noUpper: Shown = { loft: (p) => p !== "upper", group: () => true };
+    const noUpper: Shown = {
+      mass: () => true,
+      loft: (p) => p !== "upper",
+      group: () => true,
+    };
     expect(nearest(rayFromAbove(), parts, references, noUpper)?.name).toBe(
       "lower",
     );
@@ -183,7 +209,11 @@ for (const withTrees of [false, true]) {
 
   test(`a hover takes a reference only when it has its search tree; a part always (${how})`, () => {
     const { parts, references } = stage(withTrees);
-    const noLoft: Shown = { loft: () => false, group: () => true };
+    const noLoft: Shown = {
+      mass: () => true,
+      loft: () => false,
+      group: () => true,
+    };
     const hover = nearest(rayFromAbove(), parts, references, noLoft, "hover");
     if (withTrees)
       expect(hover).toMatchObject({ kind: "reference", group: "near" });
@@ -252,7 +282,7 @@ test("a click on a part that only the selection draws hits it and keeps the sele
     new Vector3(centre.x, centre.y - 10, centre.z),
     new Vector3(0, 1, 0),
   );
-  const shown = shownOf(session.scene, layers, false, selection.things);
+  const shown = shownOf(session.scene, layers, {}, selection.things);
   const hit = nearest(ray, view.parts, view.references, shown);
   expect(hit?.kind).toBe("part");
   expect(hit?.name).toBe("rudder_port");
@@ -281,9 +311,85 @@ test("the box of a selected reference that only the selection draws stays", () =
     group: "front_foil_planform",
   };
   pointed.keepShown(
-    shownOf(session.scene, layers, false, ["references.planform"]),
+    shownOf(session.scene, layers, {}, ["references.planform"]),
   );
   expect(pointed.box).not.toBe(null);
   pointed.keepShown(shownOf(session.scene, layers));
   expect(pointed.box).toBe(null);
+});
+
+test("a ray through two marks gives the nearest; a shown part in front of a mark wins; a hidden mark is not picked", () => {
+  const { parts, references } = stage(true);
+  // two balls on the ray from above: one over the upper part (body z 0.1), one between the
+  // two parts (body z 0.35); the frame of the marks is under the turned root
+  const frame = new Group();
+  root().add(frame);
+  frame.parent!.updateMatrixWorld(true);
+  const ball = (z: number) => ({
+    frame,
+    shapes: [
+      { kind: "ball" as const, centre: [0.4, 0.7, z] as const, radius: 0.05 },
+    ],
+  });
+  const marks = new Map([
+    ["high", ball(0.1)],
+    ["low", ball(0.35)],
+  ]);
+  const hit = nearest(rayFromAbove(), parts, references, ALL, "click", marks);
+  expect(hit).toMatchObject({ kind: "mark", name: "high" });
+  expect(hit!.point[2]).toBeCloseTo(0.05, 6); // the near side, body axes
+  // the high mark hidden: the upper part (0.2) is in front of the low mark (0.35)
+  const noHigh: Shown = { ...ALL, mass: (key) => key !== "high" };
+  expect(
+    nearest(rayFromAbove(), parts, references, noHigh, "click", marks),
+  ).toMatchObject({ kind: "part", name: "upper" });
+  // the upper part hidden too: the low mark is in front of the lower part (0.5)
+  const noUpper: Shown = { ...noHigh, loft: (p) => p !== "upper" };
+  expect(
+    nearest(rayFromAbove(), parts, references, noUpper, "click", marks),
+  ).toMatchObject({ kind: "mark", name: "low" });
+  // a mark wins over a reference at any depth, as a part does
+  const onlyLow: Shown = { ...noHigh, loft: () => false };
+  expect(
+    nearest(rayFromAbove(), parts, references, onlyLow, "click", marks),
+  ).toMatchObject({ kind: "mark", name: "low" });
+  // a click on a mark selects its thing, as a part
+  const selection = new Selection();
+  new Pointed().click(hit, selection);
+  expect(selection.things).toEqual(["high"]);
+  expect(hoverText({ kind: "mark", name: BODY, point: [0, 0, 0] })).toBe(
+    "body",
+  );
+});
+
+test("a point mass at the total centre of gravity is picked; beside its ball the disc of the total gives the body", () => {
+  const scene = recorded("cat_mass").find((r) => r.message.type === "scene")!
+    .message as SceneMessage;
+  const cg = scene.mass.total.cg_m;
+  const atCentre: SceneMessage = {
+    ...scene,
+    point_masses: [{ ...scene.point_masses[0], position_m: [...cg] }],
+  };
+  const marks = new MassMarks();
+  const r = root();
+  r.add(marks.group);
+  const size = 2;
+  marks.sync(atCentre, size);
+  r.updateMatrixWorld(true);
+  const name = atCentre.point_masses[0].name;
+  const ball = ballRadius(0.4, scene.mass.total.mass_kg, size);
+  // a ray from above (view z = +1) down through a body point (x, y) on the plane of the centre
+  const down = (x: number, y: number) =>
+    new Ray(new Vector3(x, -y, 1), new Vector3(0, 0, -1));
+  const ON: Shown = { loft: () => true, group: () => true, mass: () => true };
+  const hit = (x: number, y: number) =>
+    nearest(down(x, y), new Map(), new Map(), ON, "click", marks.picks);
+  expect(hit(cg[0], cg[1])).toMatchObject({ kind: "mark", name });
+  // between the ball and the edge of the disc of the total: the body
+  const beside = (ball + 0.03 * size) / 2;
+  expect(hit(cg[0] + beside, cg[1])).toMatchObject({
+    kind: "mark",
+    name: BODY,
+  });
+  marks.dispose();
 });

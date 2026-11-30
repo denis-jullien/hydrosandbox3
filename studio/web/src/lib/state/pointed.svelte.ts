@@ -1,6 +1,6 @@
 // What the pointer in the view shows (design 9.5): the name of the thing under the cursor
 // (the hover), and the small box of a pick on a reference (its group and the point in body
-// axes). A click on a part selects it; a click on empty space clears the selection; a click on
+// axes). A click on a part or on a mass mark selects its thing; a click on empty space clears the selection; a click on
 // a reference does not change the selection: it shows the box. Each click closes the box that
 // was open. The box and the hover go when the drawn object of their thing goes or is made
 // again (a new craft, a new reference message), and when the drawing is disposed. The box goes
@@ -65,7 +65,7 @@ export class Pointed {
   click(hit: Hit | null, selection: Selection): void {
     this.box = null;
     if (hit === null) selection.clear();
-    else if (hit.kind === "part") selection.select([hit.name], "view");
+    else if (hit.kind !== "reference") selection.select([hit.name], "view");
     else
       this.box = {
         text: pointText(hit),

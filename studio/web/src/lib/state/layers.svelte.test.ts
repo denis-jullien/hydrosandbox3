@@ -4,7 +4,7 @@ import type { ReferenceData } from "#lib/link/session.svelte.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { Layers } from "./layers.svelte.ts";
 
-test("the defaults: loft and outlines on; lattice, frames, hinges and points off", () => {
+test("the defaults: loft and outlines on; lattice, frames, hinges, points and the mass marks off", () => {
   const layers = new Layers();
   expect(layers.visibleOf("loft")).toBe(true);
   expect(layers.visibleOf("outlines")).toBe(true);
@@ -12,7 +12,10 @@ test("the defaults: loft and outlines on; lattice, frames, hinges and points off
   expect(layers.visibleOf("frames")).toBe(false);
   expect(layers.visibleOf("hinges")).toBe(false);
   expect(layers.visibleOf("points")).toBe(false);
+  expect(layers.visibleOf("mass")).toBe(false);
   expect(layers.visibleOf("loft", "rudder_port")).toBe(true);
+  layers.set("mass", true);
+  expect(layers.visibleOf("mass")).toBe(true);
 });
 
 test("the layer of a part wins over the layer of all", () => {

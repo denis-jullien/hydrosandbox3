@@ -1,8 +1,11 @@
 // The view under `vite preview`, with no studio server: the back end of each page parameter,
 // the frames on demand, the header line with no link, the buttons of the camera; then the first view
-// on the recorded session of the guide catamaran, replayed on a routed websocket. The test on
+// on the recorded session of the guide catamaran, replayed on a routed websocket; then the mass
+// marks on the record of its variant with the point masses and a radar. The test on
 // a real server is skeleton.spec.ts (npm run e2e:server).
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { BODY, type SceneMessage } from "../src/lib/link/protocol.ts";
+import { recorded } from "../src/lib/testing/record.ts";
 import {
   framesOf,
   partCorners,
@@ -246,4 +249,89 @@ test("a craft with no reference: the first view ends after the last part and hol
     expect(y).toBeGreaterThanOrEqual(free.y - 0.5);
     expect(y).toBeLessThanOrEqual(free.y + free.h + 0.5);
   }
+});
+
+/** Open the page on the record of the catamaran with the point masses and a radar; wait for
+ *  the parts and the frames of the first view. */
+async function openedMass(page: Page) {
+  const record = recorded("cat_mass");
+  const { open, send, end } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForTimeout(300);
+  return record.find((r) => r.message.type === "scene")!
+    .message as SceneMessage;
+}
+
+/** The keys of the visible mass marks, in order. */
+const marksOf = async (page: Page): Promise<string[]> =>
+  (await page.evaluate(() => (window as any).__studio.marks)).sort();
+const massTree = (page: Page) => page.locator('[data-panel="tree"]');
+const MASS_MARKS = [BODY, "rudder_mass_port", "rudder_mass_stbd"].sort();
+
+test("the switch Mass and sensors of the layers card shows and hides the marks; it is off at the start", async ({
+  page,
+}) => {
+  await openedMass(page);
+  expect(await marksOf(page)).toEqual([]);
+  await page.getByRole("button", { name: /^Layers/ }).click();
+  const on = page.getByRole("switch", { name: "Mass and sensors" });
+  await expect(on).not.toBeChecked();
+  let before = await framesOf(page);
+  await on.click();
+  await expect(on).toBeChecked();
+  expect(await marksOf(page)).toEqual([...MASS_MARKS, "radar"].sort());
+  await settles(page, before);
+  before = await framesOf(page);
+  await on.click();
+  expect(await marksOf(page)).toEqual([]);
+  await settles(page, before);
+});
+
+test("a click on the row of a point mass shows its ball with the layer off; Mass shows each mass mark; a click on a ball selects its row", async ({
+  page,
+}) => {
+  const scene = await openedMass(page);
+  await massTree(page)
+    .getByRole("treeitem", { name: "Mass", exact: true })
+    .click();
+  await expect.poll(() => marksOf(page)).toEqual(MASS_MARKS);
+  const port = massTree(page).getByRole("treeitem", {
+    name: /^rudder_mass_port/,
+  });
+  await port.click();
+  await expect.poll(() => marksOf(page)).toEqual(["rudder_mass_port"]);
+  // Fit on the point mass: the view moves to its ball
+  const start = await viewOf(page);
+  const before = await framesOf(page);
+  await page
+    .locator('[data-area="ribbon"]')
+    .getByRole("button", { name: "Fit", exact: true })
+    .click();
+  await settles(page, before);
+  expect((await viewOf(page)).target).not.toEqual(start.target);
+  // the group Mass again, then a click on the ball of the port mass selects its row
+  await massTree(page)
+    .getByRole("treeitem", { name: "Mass", exact: true })
+    .click();
+  await expect.poll(() => marksOf(page)).toEqual(MASS_MARKS);
+  const mass = scene.point_masses.find((m) => m.name === "rudder_mass_port")!;
+  const at = await page.evaluate(
+    (p) => (window as any).__studio.toScreen(p),
+    mass.position_m,
+  );
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+      at,
+    ),
+  ).toBe("CANVAS");
+  await page.mouse.click(at.x, at.y);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio.selection))
+    .toEqual({ things: ["rudder_mass_port"], from: "view" });
+  await expect(port).toHaveAttribute("aria-selected", "true");
+  expect(await marksOf(page)).toEqual(["rudder_mass_port"]);
 });

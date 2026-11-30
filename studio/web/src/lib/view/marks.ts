@@ -22,7 +22,7 @@ export const AXIS_LENGTH_M = 0.1;
 /** The length of each arm of the cross of a pivot on the screen, CSS pixels. */
 export const PIVOT_PX = 14;
 /** The draw order of the marks: after the lofts, the lines and the ghost. */
-const MARK_ORDER = 5;
+export const MARK_ORDER = 5;
 /** A cross of three lines of half length 1 along x, y and z, about the origin. */
 const UNIT_CROSS = new Float32Array([
   -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1,
@@ -41,6 +41,20 @@ export function hingeSegments(part: ScenePart): Float32Array {
   return new Float32Array(
     part.flaps.flatMap((flap) => [...flap.hinge_a, ...flap.hinge_b]),
   );
+}
+
+/** A batch of lines of a mark: drawn over the lofts and the ghost (no depth test, drawn last). */
+export function markLines(
+  style: "axis" | "hinge",
+  colour: ColorRepresentation,
+): LineBatch {
+  const batch = new LineBatch(style, colour);
+  batch.material.depthTest = false;
+  // in the transparent list (opacity stays 1): three.js draws the opaque list first, and the
+  // render order sorts only inside a list; so the marks come after the ghost, not under it
+  batch.material.transparent = true;
+  batch.lines.renderOrder = MARK_ORDER;
+  return batch;
 }
 
 type FrameMark = { group: Group; cross: LineBatch; axis: LineBatch | null };
@@ -129,12 +143,7 @@ export class SceneMarks {
     colour: ColorRepresentation,
     parent: Group,
   ): LineBatch {
-    const batch = new LineBatch(style, colour);
-    batch.material.depthTest = false;
-    // in the transparent list (opacity stays 1): three.js draws the opaque list first, and the
-    // render order sorts only inside a list; so the marks come after the ghost, not under it
-    batch.material.transparent = true;
-    batch.lines.renderOrder = MARK_ORDER;
+    const batch = markLines(style, colour);
     parent.add(batch.lines);
     return batch;
   }

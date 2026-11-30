@@ -3,8 +3,10 @@
 // only what the page holds (the selection, the craft, the scene, the layers, what the view
 // draws): a part with a loft is a part of `scene.parts`; a part has a lattice when its arrays
 // have one; a reference is drawn when it was read; a reference and a frame are things with the
-// prefix of their key. Ribbon.svelte draws the tools; Workbench.svelte gives the functions of
-// the page to `actionsOf`.
+// prefix of their key; a mass mark (of the body, a point mass, a radar, a propeller) is drawn
+// when the one rule of the view says so (view/show.ts, `shownOf`), and a shaft when the disc of
+// one of its propellers is. Ribbon.svelte draws the tools; Workbench.svelte gives the functions
+// of the page to `actionsOf`.
 import { keyOf } from "#lib/keys.ts";
 import type {
   CraftMessage,
@@ -13,10 +15,11 @@ import type {
 } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import type { LayerName, Layers } from "#lib/state/layers.svelte.ts";
-import type { Selection } from "#lib/state/selection.svelte.ts";
+import { drivenPropellers } from "#lib/view/sets.ts";
+import { shownOf, type ShownLayers } from "#lib/view/show.ts";
 import type { Subject } from "./shell.ts";
 import { displayName, rowsOfGate } from "./thing.ts";
-import { firstNode, type Selected } from "./tree.ts";
+import { firstNode, massShown, type Selected } from "./tree.ts";
 
 /** A tool of the ribbon. `group`: the group of tools it is in (`Thing`, `Display`). `pressed`:
  *  null for an action, the state for a switch. `title`: the hover text, with the key of the
@@ -29,9 +32,6 @@ export type ToolSpec = {
   pressed: boolean | null;
   title: string | null;
 };
-
-/** The forms of the selection that decide the tools. */
-type Held = Pick<Selection, "things" | "group" | "gate">;
 
 /** What the view draws apart from the scene: the parts whose arrays have a lattice (a pod has
  *  none), and the names of the references that were read (a reference with an error, or not
@@ -88,16 +88,36 @@ export const LAYER_TOOLS: readonly {
   },
 ];
 
-/** The view state that tells what a fit can show. */
-type Shown = { scene: SceneMessage | null; layers: Layers; drawn: Drawn };
+/** The view state that tells what a fit can show. `view`: what the view shows for the
+ *  selection (view/show.ts, `shownOf`). */
+type Shown = {
+  scene: SceneMessage | null;
+  layers: Layers;
+  drawn: Drawn;
+  view: ShownLayers;
+};
 
-/**
- * True when the view draws something of the thing `key` that a fit can show: the loft of a
- * part of the scene, a reference that was read, the pivot of a frame of the scene. A selected
- * reference is drawn whatever its layer says (view/show.ts); a reference in a selected group
- * only when its layer is on (`selected` false).
- */
-function isDrawn(key: string, shown: Shown, selected: boolean): boolean {
+/** The view state of `selection`. */
+function shownFor(
+  selection: Selected,
+  scene: SceneMessage | null,
+  layers: Layers,
+  drawn: Drawn,
+): Shown {
+  const view = shownOf(
+    scene,
+    layers,
+    { mass: massShown(selection) },
+    selection.things,
+  );
+  return { scene, layers, drawn, view };
+}
+
+/** True when the thing `key` has a loft or a ghost that the view draws: a part of the scene or
+ *  a reference that was read. A selected reference is drawn whatever its layer says
+ *  (view/show.ts); a reference in a selected group only when its layer is on (`selected`
+ *  false). */
+function hasLoft(key: string, shown: Shown, selected: boolean): boolean {
   const { scene, layers, drawn } = shown;
   if (key.startsWith(REFERENCE)) {
     const name = key.slice(REFERENCE.length);
@@ -105,9 +125,21 @@ function isDrawn(key: string, shown: Shown, selected: boolean): boolean {
       drawn.references.has(name) && (selected || layers.referenceVisible(name))
     );
   }
+  return scene?.parts.some((p) => p.name === key) ?? false;
+}
+
+/**
+ * True when the view draws something of the thing `key` that a fit can show: a loft or a ghost
+ * (`hasLoft`), the pivot of a frame of the scene, a shown mass mark, the shown disc of a
+ * propeller that a shaft drives.
+ */
+function isDrawn(key: string, shown: Shown, selected: boolean): boolean {
+  const { scene, view } = shown;
   if (key.startsWith(FRAME))
     return scene?.frames.some((f) => FRAME + f.name === key) ?? false;
-  return scene?.parts.some((p) => p.name === key) ?? false;
+  if (view.mass(key)) return true;
+  if (drivenPropellers(scene, key).some((p) => view.mass(p))) return true;
+  return hasLoft(key, shown, selected);
 }
 
 /** The keys of the things of `node` and of the rows under it, depth first, each one time; a
@@ -132,14 +164,14 @@ function thingsUnder(node: TreeNode, craft: CraftMessage): string[] {
  * nothing is selected.
  */
 export function fitTargets(
-  selection: Held,
+  selection: Selected,
   craft: CraftMessage | null,
   scene: SceneMessage | null,
   layers: Layers,
   drawn: Drawn,
 ): string[] {
   if (craft === null) return [];
-  const shown = { scene, layers, drawn };
+  const shown = shownFor(selection, scene, layers, drawn);
   let held: string[] = [...selection.things];
   if (selection.gate !== null) {
     held = rowsOfGate(craft, selection.gate).flatMap((check) =>
@@ -172,14 +204,15 @@ function isIsolated(things: readonly string[], layers: Layers): boolean {
 
 /**
  * The tools of the selection, in their order (design 9). A thing: Show text; Isolate when each
- * selected thing is a part with a loft or a reference that was read; Fit when the view draws
- * something of the selection. One part with a loft: the switches of its own layers too (the
+ * selected thing is a part with a loft or a reference that was read (a mass item, a radar, a
+ * propeller and a shaft have no loft: Isolate hides parts); Fit when the view draws something
+ * of the selection. One part with a loft: the switches of its own layers too (the
  * lattice only when its arrays have one, the hinge lines only when it has flaps: else the
  * switch draws nothing), then `As all` when the part has layer values of its own. A group or a
  * gate: Fit when the view draws something of its rows. Nothing selected, or no craft: no tool.
  */
 export function toolsOf(
-  selection: Held,
+  selection: Selected,
   craft: CraftMessage | null,
   scene: SceneMessage | null,
   layers: Layers,
@@ -200,11 +233,8 @@ export function toolsOf(
       pressed: null,
       title: key === null ? "Show text" : `Show text (${key})`,
     });
-    const isolable = things.every(
-      (thing) =>
-        !thing.startsWith(FRAME) &&
-        isDrawn(thing, { scene, layers, drawn }, true),
-    );
+    const shown = shownFor(selection, scene, layers, drawn);
+    const isolable = things.every((thing) => hasLoft(thing, shown, true));
     if (isolable) {
       const pressed = isIsolated(things, layers);
       tools.push({

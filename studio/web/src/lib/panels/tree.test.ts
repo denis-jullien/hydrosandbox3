@@ -16,6 +16,7 @@ import {
   hoverOf,
   keysOfTree,
   labelOf,
+  massShown,
   meshShown,
   nodeOfSelection,
   openNodes,
@@ -585,6 +586,15 @@ test("the lattice of each part shows for the group Mesh (by its id of the protoc
   );
   expect(meshShown(things(["front_foil"]))).toBe(false);
   expect(meshShown(none)).toBe(false);
+});
+
+test("the mass marks show for the group Mass (by its id of the protocol), not for a thing in it", () => {
+  const none = { things: [], inside: null, group: null, gate: null };
+  expect(massShown({ ...none, group: "mass" })).toBe(true);
+  expect(massShown({ ...none, group: "mesh" })).toBe(false);
+  expect(massShown({ ...none, gate: "normals" })).toBe(false);
+  expect(massShown(things(["top.body"]))).toBe(false);
+  expect(massShown(none)).toBe(false);
 });
 
 test("the rows of the block Tree: the icon and the mark of each node, its label, its hover text; a section is a header", () => {

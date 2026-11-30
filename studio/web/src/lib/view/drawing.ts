@@ -1,5 +1,6 @@
-// The drawn view of the page: the stage, the drawn craft, the marks of the scene, the outline
-// of the selection, the axes marker and the orbit controls, with the rules of the camera.
+// The drawn view of the page: the stage, the drawn craft, the marks of the scene, the mass
+// marks, the outline of the selection, the axes marker and the orbit controls, with the rules
+// of the camera.
 // `update` makes the objects equal to the session, applies the layers and the selection, and
 // runs the first view of the session (first_view.ts): the three-quarter view, fitted to all
 // that is drawn, again for each new part or reference, until the person moves the camera or the
@@ -31,15 +32,17 @@ import {
   type FirstViewEvent,
 } from "./first_view.ts";
 import { SceneMarks } from "./marks.ts";
+import { craftSize, MassMarks } from "./mass_marks.ts";
 import { SelectionOutline } from "./outline.ts";
 import { nearest, type Hit, type PickMode } from "./pick.ts";
-import { applyShown, outlinedOf, shownOf } from "./show.ts";
+import { applyShown, outlinedOf, shownOf, type Shows } from "./show.ts";
 import type { Stage } from "./stage.ts";
 import { cssValue, partColours } from "./start.ts";
 
 export class Drawing {
   readonly craft: CraftView;
   readonly marks: SceneMarks;
+  readonly mass: MassMarks;
   readonly outline: SelectionOutline;
   readonly marker = new AxesMarker();
   private readonly controls: Controls;
@@ -59,18 +62,22 @@ export class Drawing {
       cssValue("--frame-colour"),
       cssValue("--hinge-colour"),
     );
+    this.mass = new MassMarks(cssValue("--frame-colour"));
     this.outline = new SelectionOutline(
       cssValue("--selection-colour"),
       cssValue("--selection-casing"),
     );
     stage.add(this.craft.group);
     stage.add(this.marks.group);
+    stage.add(this.mass.group);
     stage.add(this.outline.group);
     this.controls = new Controls(stage, canvas, () => this.person());
     document.body.append(this.marker.element);
     this.marker.update(stage.view);
     // the pivot marks have one size on the screen: scaled for the view of each frame
     stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
+    // the discs of the centre of gravity turn to the camera
+    stage.beforeDraw(() => this.mass.faceCamera(stage.camera));
     // the silhouettes of the selected parts are made for the view of each frame
     stage.beforeDraw(() => this.outline.update(stage.view));
     stage.watchView((view) => {
@@ -80,21 +87,22 @@ export class Drawing {
   }
 
   /** Make the view equal to the session, the layers and the selection; one frame for each
-   *  change. `mesh`: the selection shows the lattice of each part (show.ts). The result names
-   *  the parts and references that went or were made again. */
+   *  change. `shows`: what a selected group shows (show.ts). The result names the parts and
+   *  references that went or were made again. */
   update(
     session: Session,
     layers: Layers,
     selected: readonly string[],
-    mesh = false,
+    shows: Shows = {},
   ): Removed {
-    const { stage, craft, marks } = this;
-    let changed = craft.sync(session.scene, session.parts, session.references);
-    changed = marks.sync(session.scene) || changed;
+    const { stage, craft, marks, mass } = this;
+    const { scene } = session;
+    let changed = craft.sync(scene, session.parts, session.references);
+    changed = marks.sync(scene) || changed;
+    changed = mass.sync(scene, craftSize(craft.parts, scene)) || changed;
     changed =
-      applyShown(craft, marks, session.scene, layers, selected, mesh) ||
-      changed;
-    const shown = shownOf(session.scene, layers, mesh, selected);
+      applyShown(craft, marks, mass, scene, layers, selected, shows) || changed;
+    const shown = shownOf(session.scene, layers, shows, selected);
     const outlined = outlinedOf(
       session.scene,
       shown,
@@ -132,19 +140,21 @@ export class Drawing {
   }
 
   /** The shown thing at (x, y), CSS pixels of the window, or null (pick.ts). `selected`:
-   *  the selected things, which are shown whatever the layers say (show.ts, `shownOf`). */
+   *  the selected things, which are shown whatever the layers say; `shows`: what a selected
+   *  group shows (show.ts, `shownOf`). */
   pick(
     x: number,
     y: number,
     session: Session,
     layers: Layers,
     selected: readonly string[],
+    shows: Shows = {},
     mode: PickMode = "click",
   ): Hit | null {
     const ray = this.stage.rayAt(x, y);
-    const shown = shownOf(session.scene, layers, false, selected);
+    const shown = shownOf(session.scene, layers, shows, selected);
     const { parts, references } = this.craft;
-    return nearest(ray, parts, references, shown, mode);
+    return nearest(ray, parts, references, shown, mode, this.mass.picks);
   }
 
   /** The place in CSS pixels of the window of the centre of the box of a shown part, or null
@@ -154,9 +164,13 @@ export class Drawing {
     if (part === undefined || !part.loft.visible) return null;
     const s = this.stage;
     s.scene.updateMatrixWorld();
-    const centre = boxOfThings([thing], this.craft, null, s.root).getCenter(
-      new Vector3(),
-    );
+    const centre = boxOfThings(
+      [thing],
+      this.craft,
+      this.mass,
+      null,
+      s.root,
+    ).getCenter(new Vector3());
     const rect = this.canvas.getBoundingClientRect();
     const at = project([centre.x, centre.y, centre.z], s.view, s.size);
     return { x: rect.left + at.x, y: rect.top + at.y };
@@ -188,10 +202,17 @@ export class Drawing {
     s.setView(fit(shown, from, s.size, free));
   }
 
-  /** Fit to `things`: a part, a reference, the pivot of a frame. Nothing else to fit: no move. */
+  /** Fit to `things`: a part, a reference, the pivot of a frame, a mass mark, the discs of a
+   *  shaft. Nothing else to fit: no move. */
   fitThings(things: readonly string[], session: Session): void {
     this.stage.scene.updateMatrixWorld();
-    const box = boxOfThings(things, this.craft, session.scene, this.stage.root);
+    const box = boxOfThings(
+      things,
+      this.craft,
+      this.mass,
+      session.scene,
+      this.stage.root,
+    );
     if (!box.isEmpty()) this.fitAll(this.stage.view, this.free(), box);
   }
 
@@ -216,6 +237,7 @@ export class Drawing {
     this.marker.dispose();
     this.craft.dispose();
     this.marks.dispose();
+    this.mass.dispose();
     this.outline.dispose();
     this.stage.dispose(); // the stage forgets its watchers and disposes its renderer
   }

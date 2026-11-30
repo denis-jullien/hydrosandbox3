@@ -25,6 +25,10 @@ export type PartObjects = {
 /** The colour of a part when the page gives none. */
 const NO_COLOUR = "#bbbbbb";
 
+/** The opacity of a faint loft: when the selection has no loft (a mass, a radar, a propeller,
+ *  a shaft, or the group Mass), the lofts are faint so that the marks read (page redesign 8). */
+export const FAINT_OPACITY = 0.25;
+
 /** The depth bias of the lattice (a polygon offset of its line quads; WebGL2 gives it to
  *  `gl.polygonOffset`, WebGPU to the depth bias of the pipeline): the lattice is drawn nearer
  *  than it is, so that it shows through the skin of its loft (it lies on the mean surface,

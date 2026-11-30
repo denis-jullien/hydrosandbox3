@@ -1,18 +1,20 @@
 import { expect, test } from "vitest";
-import type {
-  Arrays,
-  CraftMessage,
-  Flap,
-  Matrix3,
-  SceneFrame,
-  SceneMessage,
-  ScenePart,
-  TreeNode,
-  Vector3,
+import {
+  BODY,
+  GROUP,
+  type Arrays,
+  type CraftMessage,
+  type Flap,
+  type Matrix3,
+  type SceneFrame,
+  type SceneMessage,
+  type ScenePart,
+  type TreeNode,
+  type Vector3,
 } from "#lib/link/protocol.ts";
 import { Session, type ReferenceData } from "#lib/link/session.svelte.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
-import { recordedCraft } from "#lib/testing/crafts.ts";
+import { minipocScene, recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
 import {
   actionsOf,
@@ -531,4 +533,38 @@ test("each tool id is one time in the list", () => {
     const ids = toolsFor(selected).map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
   }
+});
+
+test("the body, a radar, a propeller and a shaft: Show text, and Fit when their mark is drawn; no Isolate", () => {
+  const marked: SceneMessage = {
+    ...scene,
+    propellers: minipocScene().scene.propellers,
+    radars: minipocScene().scene.radars,
+  };
+  const tools = (selected: Selected, layers = new Layers()) =>
+    shown(toolsOf(selected, craft, marked, layers, DRAWN));
+  const fit = (selected: Selected, layers = new Layers()) =>
+    fitTargets(selected, craft, marked, layers, DRAWN);
+  // a selected thing always shows its mark: Fit
+  for (const key of [BODY, "radar_port", "prop_stbd", "shaft_stbd"])
+    expect(tools(things(key))).toEqual(["Thing: show_text", "Thing: fit"]);
+  expect(fit(things("shaft_stbd"))).toEqual(["shaft_stbd"]);
+  // with no scene nothing is drawn: Show text only
+  expect(
+    shown(toolsOf(things(BODY), craft, null, new Layers(), DRAWN)),
+  ).toEqual(["Thing: show_text"]);
+  // the group Mass draws each mass mark; the group Sensors only with the layer on
+  expect(fit({ ...NOTHING, group: GROUP.mass })).toEqual([BODY]);
+  const sensors = { ...NOTHING, group: "sensors" };
+  expect(fit(sensors)).toEqual([]);
+  expect(tools(sensors)).toEqual([]);
+  const layers = new Layers();
+  layers.set("mass", true);
+  expect(fit(sensors, layers)).toEqual(["radar_port", "radar_stbd"]);
+  expect(fit({ ...NOTHING, group: "propulsion" }, layers)).toEqual([
+    "shaft_port",
+    "shaft_stbd",
+    "prop_port",
+    "prop_stbd",
+  ]);
 });
