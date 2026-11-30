@@ -601,9 +601,9 @@ The page (`studio/web/`):
 - The shell of section 6 (`src/lib/panels/`): `Header` (the name, the crumb as links, the
   fault lines, the state chip, Quick find), `Ribbon`, `TreeCard`, `PanelCard` (with
   `PanelThing`, `PanelTable`, `PanelGroup`, `KeyRows`, `CheckRows`), `TextCard` (closed at the
-  open), `JobCard` (small at the open: `no job` or `<n> jobs, <m> running`), `LayersCard` (in a
-  popover of the bar of the view), `FootLine`, `StateChip` with its list, `QuickFind`. The
-  rules as pure functions with unit tests: `tree.ts`, `thing.ts`, `ribbon.ts`, `find.ts`,
+  open), `JobCard` (small at the open: `no job` or `<n> jobs, <m> running`, with
+  `, <k> failed` when a job failed), `LayersCard` (in a popover of the bar of the view),
+  `FootLine`, `StateChip` with its list, `QuickFind`. The rules as pure functions with unit tests: `tree.ts`, `thing.ts`, `ribbon.ts`, `find.ts`,
   `notgood.ts`, `fault_open.ts`, `shell.ts`. The band, the job strip, the side panels and
   `Panel.svelte` of step 1 are deleted.
 - The selection has four forms (section 7.4): things, a thing with an `inside` (a flap, a
@@ -847,8 +847,8 @@ The tests and the build:
 - The accepted pictures of `e2e/pictures.spec.ts` are made on this machine with its Chrome:
   on another machine or another Chrome the font drawing can differ by some pixels, and they
   must be made again (`npx playwright test pictures --update-snapshots`). They replay the
-  record of the guide catamaran (`src/lib/testing/cat/`, not in the repository); a new record
-  can change them.
+  record of the guide catamaran (`src/lib/testing/cat/`, in the repository): a new record
+  (`scripts/record_studio_session.py`) can change them too.
 - The replay end-to-end log has `[WebServer] ECONNREFUSED 127.0.0.1:8790` lines from the
   proxy of Vite (they were there in step 1).
 - The build warns of a chunk over 1000 kB (the page with three.js, 1 020 101 B, gzip

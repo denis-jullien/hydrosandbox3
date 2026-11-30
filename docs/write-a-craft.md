@@ -1270,9 +1270,10 @@ What the page shows:
   its value, its limit and its message. A click on a row opens the text at the line of an
   error, or selects the part or the gate of a check.
 - **The ribbon** (under the header) shows the kind of the selected thing and its tools, and no
-  other tool. A part has Show text, Isolate and Fit, then the switches of its own layers: Loft,
-  Lattice (a part with a lattice), Outlines and Hinges (a foil with flaps). After you change
-  one, `As all` gives the part the layers of all parts again. A reference has Show text,
+  other tool. A part has Show text, Isolate and Fit, then the switches of its own layers: Loft;
+  Lattice, only for a part that has a lattice; Outlines; and Hinges, only for a part with
+  flaps. When a switch gave the part a layer of its own, `As all` shows: it gives the part the
+  layers of all parts again. A reference has Show text,
   Isolate and Fit. Another thing has Show text, and Fit when the view draws it. A group or a
   gate has Fit when the view draws its things. With nothing selected the ribbon has no tool.
   The switch Text, at the right, opens and closes the text card.
@@ -1300,7 +1301,8 @@ What the page shows:
 - **The text card** (at the right) is closed when the page opens. Each file of the craft is in
   a tab. You can read it and copy from it. You cannot change it here.
 - **The job status card** (at the foot left) is small when the page opens: one line, `no job`
-  or `<count> jobs, <count> running`. Click its title to open it. A slow step (the read of a
+  or `<count> jobs, <count> running` (`1 job` for one job), with `, <count> failed` when a job
+  failed. Click its title to open it. A slow step (the read of a
   reference, a measure against a source) is a job with its state and a Stop button. The parts
   come first; the references come when their jobs end. A second start reads the kept results
   and has no job. A job that is done or stopped leaves the list 5 s after its end. A failed job
