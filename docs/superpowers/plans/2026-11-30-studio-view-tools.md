@@ -25,6 +25,10 @@ authority). It stands on `docs/superpowers/specs/2026-11-29-studio-page-redesign
 `controls.ts`, `start.ts`); scripts `probe.mjs`, `ab.sh`, `adapter.mjs`, `backend.mjs` in
 `~/claude-scratch/2026-11-30/view-cube-spike/scripts/` and beside it.
 
+**Order of work:** Task 1, Task 6, Task 2, Task 3, Task 4, Task 5. Task 6 was added after
+Task 1 was built (Denis asked for the body axes on the cube and for the axes marker card to
+go).
+
 ## Global Constraints
 
 - Branch `studio-view-tools`. One writer at a time in the checkout. Commit after each task:
@@ -379,3 +383,68 @@ Gate: logic.
   Expected: PASS.
 
 - [ ] **Step 6: Commit.**
+
+### Task 6: The body axes on the cube; the axes marker card goes
+
+Gate: logic. It runs after Task 1 and before Task 2.
+
+**Files:**
+- Modify: `studio/web/src/lib/view/cube.ts`, `view/cube.test.ts`, `view/drawing.ts`,
+  `routes/+page.svelte`, `panels/covers.ts`, `theme.css` and each file that names the axes
+  marker; `studio/web/e2e/view.spec.ts` and each spec that names the marker
+- Delete: `studio/web/src/lib/view/axes.ts` and its test (the axes marker), its element, its
+  styles, its cover, its part in F9, and the argument `still` of `ViewCube`
+- Test: `view/cube.test.ts`, `e2e/view.spec.ts`
+
+**Interfaces:**
+- Consumes: `ViewCube` of Task 1 (the gizmo in controlled mode; `show(on)`; the hook
+  `__studio.cube`).
+- Produces:
+  - `TRIAD`: for each body axis `x`, `y`, `z`, its direction in the axes of the cube (world
+    axes of the stage, z up): x = (1, 0, 0), y = (0, -1, 0), z = (0, 0, -1); and the start
+    corner (-1, 1, 1) (Stern, Port, Top; a face is at 1 from the centre). Each line goes
+    from the corner along its direction for a length of 2.6.
+  - `__studio.cube.triad()`: for each of `x`, `y`, `z`, the window places of the start and of
+    the end of its line (CSS pixels).
+  - The hover text of the cube: `Body axes: x forward, y starboard, z down`.
+
+- [ ] **Step 1: Write the failing unit tests:** the three directions of `TRIAD` are the body
+  axes turned into the axes of the stage by the same turn that the stage root uses (take the
+  turn from the code of the stage, do not write it again in the test as a second rule: a
+  body vector (0, 1, 0) goes to the direction of `y`, and so on); the start corner is the
+  corner where each of the three body coordinates is least; the three lines are at right
+  angles.
+
+- [ ] **Step 2: Run them.** Expected: FAIL (no `TRIAD`).
+
+- [ ] **Step 3: Draw the triad.** The three lines and their letters `x`, `y`, `z` turn with
+  the cube and have the projection of the cube. First choice: objects in the scene of the
+  gizmo, if the package keeps them when it builds its targets again; else lines drawn over
+  the cube from the pose. The colours are the tokens of the axes (those of the marker today).
+  The line is 2 px. The triad is not drawn when the cube is hidden (F9). It takes no click
+  from a face of the cube, and it is not in the pick of the view. The triad of the package
+  (`triad.enabled`) stays off: it draws world axes.
+
+- [ ] **Step 4: Delete the axes marker** and each thing that it alone uses. The placement of
+  the cube no longer needs to leave the marker out. The free area has no cover at the foot
+  right. Expected values of older tests that held the old free area change: update each
+  after you understand it, and list them.
+
+- [ ] **Step 5: Write the end-to-end steps:**
+  - in the 3/4 view, the end of the line `x` is nearer to `faceAt("x")` (Bow) than its
+    start, the end of `y` is nearer to `faceAt("ny")` (Stbd), and the end of `z` is lower on
+    the screen than its start;
+  - in the Top view the start and the end of the line `z` are less than 6 px apart, and the
+    line `x` goes up the screen (the bow is up);
+  - a screenshot of the cube area has pixels of each of the three axis colours;
+  - a click at the end of the line `x` selects nothing in the view;
+  - after F9 the cube area has no pixel of an axis colour;
+  - no element of the axes marker is in the page; the hover text of the cube is the text
+    above;
+  - at 1600 x 900 with nothing selected, the right edge of `cube.rect()` is 8 px from the
+    right edge of the window.
+
+- [ ] **Step 6: Run the guard set.** The accepted pictures that held the marker card change:
+  look at each difference, then update.
+
+- [ ] **Step 7: Commit.**

@@ -78,6 +78,18 @@ first two. They help a person to know where the view looks and how large the cra
 - A click or a drag on the cube selects nothing. The hover of the page works beside it.
 - Known and accepted: a pointer move over the cube draws the whole scene again (7 frames for
   a sweep of 21 moves in the trial).
+- **The body axes are drawn on the cube, and the axes marker at the foot right goes away**
+  (Denis, 2026-11-30: "can we have the axis drawn with the cube like tau ? then we can delete
+  the bottom axis view"). Three lines start at the corner Stern-Port-Top of the cube and run
+  along its three edges and a little past them: x toward Bow, y toward Stbd, z toward Bottom,
+  each with its letter at its end and the colour of its axis. They turn with the cube.
+  The triad of the package is not used: it draws the world axes of three.js, where y and z
+  point the other way from the body axes (it would show y toward Port and z up).
+- The card with the words "x forward, y starboard, z down" is deleted. The cube says the
+  same: the line x ends at the side of the face Bow, y at Stbd, z at Bottom. The hover text
+  of the cube is "Body axes: x forward, y starboard, z down" (P13 of the principles).
+- With no card at the foot right, the free area is wider and the cube is in the top right
+  corner of the view.
 
 ## 5. The grid and the axes
 
@@ -128,6 +140,7 @@ This closes the wait "WebGPU on the NVIDIA card is still not tried".
 ## 8. What this changes in the page redesign design
 
 - Section 10: the camera bar stays; the cube is added; the 3/4 view moves by 12 degrees.
+- Section 6: the axes marker at the foot right is deleted; the body axes are on the cube.
 - Section 19: the two risks "a view cube ... is not tried" and "WebGPU on the NVIDIA card is
   still not tried" are closed by the trial and by section 6.
 - The layers card gets one layer.
@@ -140,7 +153,7 @@ cube within the rules of section 4; how the test of section 6 starts its browser
 ## 10. My calls, for Denis to check
 
 Decided by Denis: the grid is on the plane of the origin, with lines through the origin
-(section 3).
+(section 3); the body axes are on the cube and the axes marker card is deleted (section 4).
 
 - The layer is on at the start (section 5).
 - The bar keeps its five view buttons beside the cube (section 4).
