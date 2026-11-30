@@ -1,13 +1,27 @@
 import { expect, test } from "vitest";
 import type {
+  Arrays,
+  CraftMessage,
   Flap,
   SceneFrame,
   SceneMessage,
   ScenePart,
+  TreeNode,
 } from "#lib/link/protocol.ts";
+import { Session, type ReferenceData } from "#lib/link/session.svelte.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { recordedCraft } from "#lib/testing/crafts.ts";
-import { fitTargets, kindWord, toolsOf } from "./ribbon.ts";
+import { recorded } from "#lib/testing/record.ts";
+import {
+  actionsOf,
+  drawnOf,
+  fitTargets,
+  kindWord,
+  toolsOf,
+  type Drawn,
+} from "./ribbon.ts";
+import { subjectOf } from "./shell.ts";
+import { findNode, nodeOfSelection, targetOf, type Selected } from "./tree.ts";
 
 /** The MiniPOC after its measures. The record has no scene message. */
 const craft = recordedCraft("minipoc").craft;
@@ -64,8 +78,34 @@ const scene: SceneMessage = {
   ],
 };
 
-const NOTHING = { things: [], inside: null, group: null, gate: null };
-const things = (...keys: string[]) => ({ ...NOTHING, things: keys });
+/** What the page draws of the MiniPOC: each part has a lattice but the pods (no
+ *  `lattice_corners`); both references were read. */
+const DRAWN: Drawn = {
+  lattice: new Set(
+    scene.parts.map((p) => p.name).filter((name) => !name.startsWith("pod")),
+  ),
+  references: new Set(["hull", "lifting_surfaces"]),
+};
+
+const NOTHING: Selected = { things: [], inside: null, group: null, gate: null };
+const things = (...keys: string[]): Selected => ({ ...NOTHING, things: keys });
+
+/** The tools of `selected` on the MiniPOC. */
+const toolsFor = (
+  selected: Selected,
+  layers = new Layers(),
+  drawn = DRAWN,
+  shown: SceneMessage | null = scene,
+) => toolsOf(selected, craft, shown, layers, drawn);
+const fitFor = (selected: Selected, layers = new Layers(), drawn = DRAWN) =>
+  fitTargets(selected, craft, scene, layers, drawn);
+
+/** The word of the ribbon for `selected`, from the same row and subject as the panel card. */
+function word(selected: Selected, tree: TreeNode[] = craft.tree) {
+  const id = nodeOfSelection(tree, selected, null);
+  const row = id === null ? null : findNode(tree, id);
+  return kindWord(selected, subjectOf(craft, selected, row), row);
+}
 
 /** The tools as `group: id` (`pressed` in brackets for a switch). */
 function shown(tools: ReturnType<typeof toolsOf>): string[] {
@@ -76,13 +116,15 @@ function shown(tools: ReturnType<typeof toolsOf>): string[] {
 }
 
 test("nothing selected: no tool and no word", () => {
-  expect(toolsOf(NOTHING, craft, scene, new Layers())).toEqual([]);
-  expect(kindWord(NOTHING, craft)).toBe(null);
-  expect(toolsOf(things("front_foil"), null, scene, new Layers())).toEqual([]);
+  expect(toolsFor(NOTHING)).toEqual([]);
+  expect(word(NOTHING)).toBe(null);
+  expect(
+    toolsOf(things("front_foil"), null, scene, new Layers(), DRAWN),
+  ).toEqual([]);
 });
 
 test("a part with a loft: the tools of the thing and the switches of its own layers", () => {
-  const tools = toolsOf(things("front_foil"), craft, scene, new Layers());
+  const tools = toolsFor(things("front_foil"));
   expect(shown(tools)).toEqual([
     "Thing: show_text",
     "Thing: isolate [false]",
@@ -101,11 +143,11 @@ test("a part with a loft: the tools of the thing and the switches of its own lay
     "Outlines",
     "Hinges",
   ]);
-  expect(kindWord(things("front_foil"), craft)).toBe("FOIL");
+  expect(word(things("front_foil"))).toBe("FOIL");
 });
 
 test("a part with no flap has no switch of the hinge lines: it draws nothing", () => {
-  const tools = toolsOf(things("rudder_port"), craft, scene, new Layers());
+  const tools = toolsFor(things("rudder_port"));
   expect(shown(tools)).toEqual([
     "Thing: show_text",
     "Thing: isolate [false]",
@@ -114,15 +156,13 @@ test("a part with no flap has no switch of the hinge lines: it draws nothing", (
     "Display: lattice [false]",
     "Display: outlines [true]",
   ]);
-  expect(kindWord(things("rudder_port"), craft)).toBe("STRUT");
+  expect(word(things("rudder_port"))).toBe("STRUT");
 });
 
 test("the switch of the lattice follows the layer of the part, not the layer of all", () => {
   const layers = new Layers();
   const lattice = () =>
-    toolsOf(things("rudder_port"), craft, scene, layers).find(
-      (t) => t.id === "lattice",
-    )!;
+    toolsFor(things("rudder_port"), layers).find((t) => t.id === "lattice")!;
   expect(lattice().pressed).toBe(false);
   layers.set("lattice", true, "rudder_port");
   expect(lattice().pressed).toBe(true);
@@ -135,9 +175,7 @@ test("the switch of the lattice follows the layer of the part, not the layer of 
 test("Isolate is pressed when the selected things are the isolated ones", () => {
   const layers = new Layers();
   const isolate = (keys: string[]) =>
-    toolsOf(things(...keys), craft, scene, layers).find(
-      (t) => t.id === "isolate",
-    )!;
+    toolsFor(things(...keys), layers).find((t) => t.id === "isolate")!;
   expect(isolate(["rudder_port"]).pressed).toBe(false);
   layers.isolate(["rudder_port"]);
   expect(isolate(["rudder_port"]).pressed).toBe(true);
@@ -151,7 +189,7 @@ test("Isolate is pressed when the selected things are the isolated ones", () => 
 });
 
 test("the title of Show text has the key of the text card", () => {
-  const tools = toolsOf(things("rudder_port"), craft, scene, new Layers());
+  const tools = toolsFor(things("rudder_port"));
   expect(tools.find((t) => t.id === "show_text")!.title).toBe("Show text (F8)");
   expect(tools.find((t) => t.id === "fit")!.title).toBe(
     "Fit: show all of rudder_port",
@@ -160,44 +198,37 @@ test("the title of Show text has the key of the text card", () => {
 
 test("a reference: Show text, Isolate, Fit; no switch of a layer", () => {
   const selected = things("references.hull");
-  expect(shown(toolsOf(selected, craft, scene, new Layers()))).toEqual([
+  expect(shown(toolsFor(selected))).toEqual([
     "Thing: show_text",
     "Thing: isolate [false]",
     "Thing: fit",
   ]);
-  expect(kindWord(selected, craft)).toBe("REFERENCE");
+  expect(word(selected)).toBe("REFERENCE");
 });
 
 test("a frame: Show text and Fit (to its pivot)", () => {
   const selected = things("frames.aft_rake_port");
-  expect(shown(toolsOf(selected, craft, scene, new Layers()))).toEqual([
-    "Thing: show_text",
-    "Thing: fit",
-  ]);
-  expect(kindWord(selected, craft)).toBe("JOINT");
+  expect(shown(toolsFor(selected))).toEqual(["Thing: show_text", "Thing: fit"]);
+  expect(word(selected)).toBe("JOINT");
 });
 
 test("a thing with nothing drawn (a servo) has no Fit: it would do nothing", () => {
   const selected = things("rake_port");
-  expect(shown(toolsOf(selected, craft, scene, new Layers()))).toEqual([
-    "Thing: show_text",
-  ]);
-  expect(kindWord(selected, craft)).toBe("SERVO");
+  expect(shown(toolsFor(selected))).toEqual(["Thing: show_text"]);
+  expect(word(selected)).toBe("SERVO");
 });
 
 test("a flap: the word is the kind of its row", () => {
-  expect(
-    kindWord({ ...things("front_foil"), inside: "flaps.port_half" }, craft),
-  ).toBe("FLAP");
+  expect(word({ ...things("front_foil"), inside: "flaps.port_half" })).toBe(
+    "FLAP",
+  );
 });
 
 test("a group: Fit, which fits the drawn things of its rows; its label is the word", () => {
   const parts = { ...NOTHING, group: "parts" };
-  expect(shown(toolsOf(parts, craft, scene, new Layers()))).toEqual([
-    "Thing: fit",
-  ]);
-  expect(kindWord(parts, craft)).toBe("PARTS");
-  expect(fitTargets(parts, craft, scene)).toEqual([
+  expect(shown(toolsFor(parts))).toEqual(["Thing: fit"]);
+  expect(word(parts)).toBe("PARTS");
+  expect(fitFor(parts)).toEqual([
     "front_foil",
     "pod_port",
     "pod_stbd",
@@ -209,7 +240,7 @@ test("a group: Fit, which fits the drawn things of its rows; its label is the wo
     "elevator_port",
   ]);
   const joints = { ...NOTHING, group: "joints" };
-  expect(fitTargets(joints, craft, scene)).toEqual([
+  expect(fitFor(joints)).toEqual([
     "frames.aft_yaw_stbd",
     "frames.aft_rake_stbd",
     "frames.aft_yaw_port",
@@ -217,22 +248,20 @@ test("a group: Fit, which fits the drawn things of its rows; its label is the wo
   ]);
   // a group with nothing drawn has no tool
   const values = { ...NOTHING, group: "values" };
-  expect(toolsOf(values, craft, scene, new Layers())).toEqual([]);
-  expect(kindWord(values, craft)).toBe("VALUES");
+  expect(toolsFor(values)).toEqual([]);
+  expect(word(values)).toBe("VALUES");
   // a value inside the group: the kind of its row
-  expect(kindWord({ ...values, inside: "x_ref_lcb_m" }, craft)).toBe("VALUE");
-  expect(
-    toolsOf({ ...NOTHING, group: "servos" }, craft, scene, new Layers()),
-  ).toEqual([]);
+  expect(word({ ...values, inside: "x_ref_lcb_m" })).toBe("VALUE");
+  expect(toolsFor({ ...NOTHING, group: "servos" })).toEqual([]);
+  // a group with no row has no word (not its raw key)
+  expect(word({ ...NOTHING, group: "no_such_group" })).toBe(null);
 });
 
 test("a gate: Fit, which fits the parts that the gate checks; the word is GATE", () => {
   const gate = { ...NOTHING, gate: "ring_aspect" };
-  expect(shown(toolsOf(gate, craft, scene, new Layers()))).toEqual([
-    "Thing: fit",
-  ]);
-  expect(kindWord(gate, craft)).toBe("GATE");
-  expect(fitTargets(gate, craft, scene)).toEqual([
+  expect(shown(toolsFor(gate))).toEqual(["Thing: fit"]);
+  expect(word(gate)).toBe("GATE");
+  expect(fitFor(gate)).toEqual([
     "front_foil",
     "front_strut_stbd",
     "front_strut_port",
@@ -245,12 +274,220 @@ test("a gate: Fit, which fits the parts that the gate checks; the word is GATE",
 
 test("with no scene a part has no loft: Show text only", () => {
   expect(
-    shown(toolsOf(things("rudder_port"), craft, null, new Layers())),
+    shown(toolsFor(things("rudder_port"), new Layers(), DRAWN, null)),
   ).toEqual(["Thing: show_text"]);
-  // a reference is drawn from its own message, not from the scene
+  // a reference that was read is drawn from its own message, not from the scene
   expect(
-    shown(toolsOf(things("references.hull"), craft, null, new Layers())),
+    shown(toolsFor(things("references.hull"), new Layers(), DRAWN, null)),
   ).toEqual(["Thing: show_text", "Thing: isolate [false]", "Thing: fit"]);
+});
+
+test("a pod has no lattice: its switches are the loft and the outlines only", () => {
+  expect(shown(toolsFor(things("pod_port")))).toEqual([
+    "Thing: show_text",
+    "Thing: isolate [false]",
+    "Thing: fit",
+    "Display: loft [true]",
+    "Display: outlines [true]",
+  ]);
+  expect(toolsFor(things("elevator_port")).map((t) => t.id)).toContain(
+    "lattice",
+  );
+});
+
+test("a reference with an error, or not read yet, has nothing drawn: Show text only", () => {
+  const read: Drawn = { ...DRAWN, references: new Set(["lifting_surfaces"]) };
+  expect(
+    shown(toolsFor(things("references.hull"), new Layers(), read)),
+  ).toEqual(["Thing: show_text"]);
+  expect(fitFor(things("references.hull"), new Layers(), read)).toEqual([]);
+  // a selected reference that was read is drawn also when its layer is off
+  const layers = new Layers();
+  layers.references.lifting_surfaces = { visible: false, groups: {} };
+  expect(
+    shown(toolsFor(things("references.lifting_surfaces"), layers, read)),
+  ).toEqual(["Thing: show_text", "Thing: isolate [false]", "Thing: fit"]);
+});
+
+test("the group References: Fit when the layers draw one of its references", () => {
+  const references = { ...NOTHING, group: "references" };
+  const layers = new Layers();
+  layers.references.hull = { visible: true, groups: {} };
+  layers.references.lifting_surfaces = { visible: true, groups: {} };
+  expect(fitFor(references, layers)).toEqual([
+    "references.lifting_surfaces",
+    "references.hull",
+  ]);
+  layers.setReference("hull", false);
+  expect(fitFor(references, layers)).toEqual(["references.lifting_surfaces"]);
+  layers.setReference("lifting_surfaces", false);
+  expect(toolsFor(references, layers)).toEqual([]);
+  // a reference with an error is not drawn, also when its layer is on
+  layers.setReference("hull", true);
+  const read: Drawn = { ...DRAWN, references: new Set() };
+  expect(toolsFor(references, layers, read)).toEqual([]);
+});
+
+test("As all shows when the part has layers of its own, after the switches", () => {
+  const layers = new Layers();
+  expect(
+    toolsFor(things("rudder_port"), layers).map((t) => t.id),
+  ).not.toContain("as_all");
+  layers.set("lattice", true, "rudder_port");
+  const tools = toolsFor(things("rudder_port"), layers);
+  expect(tools.at(-1)).toEqual({
+    id: "as_all",
+    label: "As all",
+    icon: "layers",
+    group: "Display",
+    pressed: null,
+    title: "Use the layers of all parts for this part",
+  });
+  // another part has no value of its own
+  expect(
+    toolsFor(things("rudder_stbd"), layers).map((t) => t.id),
+  ).not.toContain("as_all");
+  // its action clears the values of the part: the part follows all parts again
+  const actions = actionsOf({
+    layers,
+    things: () => ["rudder_port"],
+    showText: () => {},
+    fit: () => {},
+  });
+  actions.as_all(tools.at(-1)!);
+  expect(layers.ofPart("rudder_port")).toEqual({});
+  expect(
+    toolsFor(things("rudder_port"), layers).map((t) => t.id),
+  ).not.toContain("as_all");
+});
+
+test("the actions of the switches: a layer of the part, isolate and show all", () => {
+  const layers = new Layers();
+  const actions = actionsOf({
+    layers,
+    things: () => ["rudder_port"],
+    showText: () => {},
+    fit: () => {},
+  });
+  const tool = (id: string) =>
+    toolsFor(things("rudder_port"), layers).find((t) => t.id === id)!;
+  actions.lattice(tool("lattice"));
+  expect(layers.visibleOf("lattice", "rudder_port")).toBe(true);
+  expect(layers.visibleOf("lattice")).toBe(false);
+  actions.isolate(tool("isolate"));
+  expect(layers.isolated).toEqual(["rudder_port"]);
+  actions.isolate(tool("isolate"));
+  expect(layers.isolated).toBe(null);
+});
+
+/** A session with the recorded messages of the catamaran (no link), each with the names of
+ *  its arrays (the bytes are not typed: the rules read only which arrays came). */
+function played(): Session {
+  const session = new Session();
+  for (const { message, frames } of recorded()) {
+    const entries = "arrays" in message ? message.arrays : [];
+    const arrays = Object.fromEntries(
+      entries.map((entry, k) => [entry.name, frames[k]]),
+    );
+    session.receive(message, arrays as unknown as Arrays);
+  }
+  return session;
+}
+
+test("what the page draws: the parts with a lattice, the references that were read", () => {
+  const session = played();
+  const drawn = drawnOf(session.parts, session.references);
+  expect([...drawn.lattice].sort()).toEqual([...session.parts.keys()].sort());
+  expect([...drawn.references]).toEqual(["planform"]);
+  // a pod has no `lattice_corners`; a reference with an error has no arrays
+  const pod = session.parts.get("rudder_port")!;
+  const { lattice_corners: _, ...arrays } = pod.arrays;
+  const failed: ReferenceData = {
+    message: {
+      type: "reference",
+      t_s: 0,
+      name: "hull",
+      file: "hull.3dm",
+      error: {
+        kind: null,
+        message: "no file",
+        file: null,
+        line: null,
+        column: null,
+      },
+      marks: {},
+    },
+    arrays: null,
+    current: true,
+  };
+  const other = drawnOf(
+    new Map([["pod_port", { ...pod, arrays }]]),
+    new Map([["hull", failed]]),
+  );
+  expect(other).toEqual({ lattice: new Set(), references: new Set() });
+});
+
+test("each tool that the ribbon can show has an action", () => {
+  const actions = actionsOf({
+    layers: new Layers(),
+    things: () => [],
+    showText: () => {},
+    fit: () => {},
+  });
+  const session = played();
+  const cat = {
+    craft: session.craft as CraftMessage,
+    scene: session.scene,
+    drawn: drawnOf(session.parts, session.references),
+  };
+  const ids = new Set<string>();
+  for (const { craft: record, scene: shownScene, drawn } of [
+    cat,
+    { craft, scene, drawn: DRAWN },
+  ]) {
+    const walk = (nodes: readonly TreeNode[]) => {
+      for (const node of nodes) {
+        const target = targetOf(node);
+        if (target !== null) {
+          const selected: Selected =
+            "gate" in target
+              ? { ...NOTHING, gate: target.gate }
+              : "group" in target
+                ? { ...NOTHING, group: target.group, inside: target.inside }
+                : { ...NOTHING, things: target.things, inside: target.inside };
+          // the layers of now, and the layers with the selection isolated and with values
+          // of its own
+          const own = new Layers();
+          own.isolate(selected.things);
+          for (const thing of selected.things) own.set("hinges", true, thing);
+          for (const layers of [new Layers(), own])
+            for (const tool of toolsOf(
+              selected,
+              record,
+              shownScene,
+              layers,
+              drawn,
+            ))
+              ids.add(tool.id);
+        }
+        walk(node.children);
+      }
+    };
+    walk(record.tree);
+  }
+  expect([...ids].sort()).toEqual(
+    [
+      "as_all",
+      "fit",
+      "hinges",
+      "isolate",
+      "lattice",
+      "loft",
+      "outlines",
+      "show_text",
+    ].sort(),
+  );
+  for (const id of ids) expect(actions[id], id).toBeTypeOf("function");
 });
 
 test("each tool id is one time in the list", () => {
@@ -259,7 +496,7 @@ test("each tool id is one time in the list", () => {
     things("references.hull"),
     { ...NOTHING, group: "parts" },
   ]) {
-    const ids = toolsOf(selected, craft, scene, new Layers()).map((t) => t.id);
+    const ids = toolsFor(selected).map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
   }
 });

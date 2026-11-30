@@ -3,7 +3,13 @@
 // groups, reached with Tab and run with Enter; the switches of the layers of one part; the
 // list of Quick find, opened with Ctrl K, that selects a row or runs a tool.
 import { expect, test, type Page } from "@playwright/test";
-import { framesOf, replay, settles, withMovedReference } from "./replay.ts";
+import {
+  framesOf,
+  replay,
+  settles,
+  viewOf,
+  withMovedReference,
+} from "./replay.ts";
 
 /** Open the page and replay the record; wait for the parts and the frames of the first view. */
 async function opened(page: Page) {
@@ -199,4 +205,71 @@ test("with nothing selected the ribbon has no tool and no word; it keeps the swi
     .click();
   await expect(ribbon(page).getByRole("button")).toHaveText(["Text"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("VALUES");
+});
+
+test("As all shows after a switch of the part, and gives the part the layers of all parts again", async ({
+  page,
+}) => {
+  await opened(page);
+  await pickRudder(page);
+  const asAll = ribbon(page).getByRole("button", { name: "As all" });
+  await expect(asAll).toHaveCount(0);
+  const lattice = ribbon(page).getByRole("button", { name: "Lattice" });
+  await lattice.click();
+  await expect(lattice).toHaveAttribute("aria-pressed", "true");
+  await expect(asAll).toHaveAttribute(
+    "title",
+    "Use the layers of all parts for this part",
+  );
+  await asAll.click();
+  await expect(asAll).toHaveCount(0);
+  await expect(lattice).toHaveAttribute("aria-pressed", "false");
+  expect(
+    await page.evaluate(
+      () => "rudder_port" in (window as any).__studio.layers.parts,
+    ),
+  ).toBe(false); // the part has no value of its own
+  // the switch of all parts in the layers card reaches the part again
+  await page.getByRole("button", { name: /^Layers/ }).click();
+  await page
+    .locator('[data-panel="layers"]')
+    .getByRole("switch", { name: "Lattice" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(lattice).toHaveAttribute("aria-pressed", "true");
+  await expect(asAll).toHaveCount(0);
+});
+
+test("Fit of a gate and of the group Parts moves the camera to the parts, then the view is idle", async ({
+  page,
+}) => {
+  await opened(page);
+  const fit = ribbon(page).getByRole("button", { name: "Fit", exact: true });
+  // the first view fits the craft with its reference, which is 1 m ahead of the parts
+  await tree(page).getByRole("treeitem", { name: "Mesh", exact: true }).click();
+  await tree(page)
+    .getByRole("treeitem", { name: "ring_aspect", exact: true })
+    .click();
+  const start = await viewOf(page);
+  let before = await framesOf(page);
+  await fit.click();
+  await settles(page, before);
+  const gate = await viewOf(page);
+  expect(gate.position).not.toEqual(start.position);
+  // the fit of all again, then the group Parts
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  await page.waitForTimeout(300);
+  expect((await viewOf(page)).position).not.toEqual(gate.position);
+  await tree(page)
+    .getByRole("treeitem", { name: "Parts", exact: true })
+    .click();
+  before = await framesOf(page);
+  await fit.click();
+  await settles(page, before);
+  const parts = await viewOf(page);
+  // the gate checks each part of the craft: the same box, the same view
+  for (const [k, x] of parts.position.entries())
+    expect(x).toBeCloseTo(gate.position[k], 4);
 });

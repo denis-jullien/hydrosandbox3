@@ -13,7 +13,7 @@
   import { untrack } from "svelte";
   import type { TreeNode } from "#lib/link/protocol.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
-  import type { LayerName, Layers } from "#lib/state/layers.svelte.ts";
+  import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
@@ -26,7 +26,14 @@
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
   import Ribbon from "./Ribbon.svelte";
-  import { fitTargets, kindWord, toolsOf, type ToolSpec } from "./ribbon.ts";
+  import {
+    actionsOf,
+    drawnOf,
+    fitTargets,
+    kindWord,
+    toolsOf,
+    type ToolSpec,
+  } from "./ribbon.ts";
   import { headerLines, linkWords, placeWords, subjectOf } from "./shell.ts";
   import TextCard from "./TextCard.svelte";
   import TreeCard from "./TreeCard.svelte";
@@ -133,27 +140,26 @@
   const lines = $derived(headerLines(session));
   const link = $derived(linkWords(session));
 
-  // The tools of the selection (ribbon.ts) and the action of each, by the id of the tool. A
-  // switch of a layer sets that layer of the one selected part.
-  const tools = $derived(toolsOf(selection, craft, session.scene, layers));
-  const ACTIONS: Readonly<Record<string, (tool: ToolSpec) => void>> = {
-    show_text: () => focus.goToSelected(),
-    isolate: (tool) =>
-      tool.pressed ? layers.showAll() : layers.isolate(selection.things),
-    fit: () => onfitthings(fitTargets(selection, craft, session.scene)),
-    ...Object.fromEntries(
-      (["loft", "lattice", "outlines", "hinges"] as LayerName[]).map(
-        (layer) => [
-          layer,
-          (tool: ToolSpec) =>
-            layers.set(layer, !tool.pressed, selection.things[0]),
-        ],
-      ),
-    ),
-  };
+  // The tools of the selection and the action of each, by the id of the tool (ribbon.ts).
+  const drawn = $derived(drawnOf(session.parts, session.references));
+  const tools = $derived(
+    toolsOf(selection, craft, session.scene, layers, drawn),
+  );
+  const actions = $derived(
+    actionsOf({
+      layers,
+      things: () => selection.things,
+      showText: () => focus.goToSelected(),
+      fit: () =>
+        onfitthings(fitTargets(selection, craft, session.scene, layers, drawn)),
+    }),
+  );
 
   function runTool(tool: ToolSpec) {
-    ACTIONS[tool.id]?.(tool);
+    const act = actions[tool.id];
+    // ribbon.test.ts checks that each tool has an action: a tool with none is a fault
+    if (act === undefined) throw new Error(`no action for the tool ${tool.id}`);
+    act(tool);
   }
 
   /** A tool chosen in Quick find: the tool of the ribbon of now with that id. */
@@ -304,7 +310,7 @@
   <div hidden={!cardsShown}>
     <div class="ribbon-place">
       <Ribbon
-        kind={kindWord(selection, craft)}
+        kind={kindWord(selection, subject, row)}
         {tools}
         onrun={runTool}
         textOpen={focus.open}
