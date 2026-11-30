@@ -12,6 +12,8 @@ from flight_craft import MassOnJointParts, mass_on_joint
 
 import hydrosandbox as hs
 from hydrosandbox.sim import body, statics
+from hydrosandbox.sim.body import mass_matrix_of, totals_of
+from hydrosandbox.sim.statics import PointLoad
 
 
 def _with_body(rigid_body):
@@ -295,3 +297,94 @@ def test_a_held_row_has_no_acceleration_and_gives_its_wrench():
             mass=mass, inertia=inertia, momentum_before=before, relative_now=now, nu=nu,
             accel_before=accel_before, wrench=wrench, held=(6,), dt_s=0.01,
         )
+
+
+# The totals of the mass (design 13.1). Sources: `fossen2011` Eq. 3.44 (the matrix about the
+# origin), `lewandowski2004` section 5 (the parallel-axis theorem), `uicker2017` section 12.3
+# (the principal axes; the radius of gyration k = sqrt(I / m)).
+
+
+def _check_axes(totals, inertia):
+    """The axes are unit, at right angles and right-handed; they make the inertia diagonal."""
+    axes = totals.axes
+    np.testing.assert_allclose(axes @ axes.T, np.eye(3), atol=1e-12)
+    assert np.linalg.det(axes) == pytest.approx(1.0, abs=1e-12)
+    np.testing.assert_allclose(axes @ inertia @ axes.T, np.diag(totals.principal_kgm2), atol=1e-12)
+    for array in (totals.cg_m, totals.inertia_cg_kgm2, axes, totals.principal_kgm2, totals.gyration_m):
+        assert np.all(np.isfinite(array))
+
+
+def test_totals_of_a_body_and_one_point_mass():
+    # body 10 kg at (1, 0, 0) with inertia diag(2, 3, 4); a point mass 5 kg at (4, 0, 0)
+    matrix = mass_matrix_of(np.diag([2.0, 3.0, 4.0]),
+                            (PointLoad("body", 10.0, np.array([1.0, 0.0, 0.0])),
+                             PointLoad("p", 5.0, np.array([4.0, 0.0, 0.0]))))
+    totals = totals_of(matrix)
+    assert totals.mass_kg == pytest.approx(15.0)
+    np.testing.assert_allclose(totals.cg_m, [2.0, 0.0, 0.0], atol=1e-12)
+    # about the total centre: the body is 1 m away, the point 2 m away, both on x
+    np.testing.assert_allclose(totals.inertia_cg_kgm2,
+                               np.diag([2.0, 3.0 + 10.0 + 20.0, 4.0 + 10.0 + 20.0]), atol=1e-12)
+    np.testing.assert_allclose(totals.axes, np.eye(3), atol=1e-12)
+    np.testing.assert_allclose(totals.principal_kgm2, [2.0, 33.0, 34.0], atol=1e-12)
+    np.testing.assert_allclose(totals.gyration_m,
+                               np.sqrt(np.array([2.0, 33.0, 34.0]) / 15.0), atol=1e-12)
+
+
+def test_totals_of_the_body_alone_gives_its_own_numbers():
+    rigid = _hand_body()                                   # cg off the origin, a full inertia
+    inertia = np.array(rigid.inertia_cg_kgm2)
+    totals = totals_of(mass_matrix_of(inertia, (PointLoad("body", rigid.mass_kg, np.array(rigid.cg_m)),)))
+    assert totals.mass_kg == rigid.mass_kg
+    np.testing.assert_allclose(totals.cg_m, rigid.cg_m, rtol=0.0, atol=1e-14)
+    np.testing.assert_allclose(totals.inertia_cg_kgm2, inertia, rtol=0.0, atol=1e-12)
+    _check_axes(totals, inertia)
+
+
+def test_totals_axes_with_products_of_inertia():
+    # A known rotation R of diag(1, 2, 3): column k of R is the principal axis of value k + 1.
+    # The rotation is small, so column k is largest and positive along body axis k: the rule
+    # gives the columns of R in their order.
+    axis = np.array([1.0, 2.0, 3.0]) / np.sqrt(14.0)
+    rotation = _rodrigues(axis, 0.4)
+    inertia = rotation @ np.diag([1.0, 2.0, 3.0]) @ rotation.T
+    totals = totals_of(mass_matrix_of(inertia, (PointLoad("body", 4.0, np.zeros(3)),)))
+    np.testing.assert_allclose(totals.inertia_cg_kgm2, inertia, atol=1e-12)
+    np.testing.assert_allclose(totals.axes, rotation.T, atol=1e-12)
+    np.testing.assert_allclose(totals.principal_kgm2, [1.0, 2.0, 3.0], atol=1e-12)
+    np.testing.assert_allclose(totals.gyration_m, np.sqrt(np.array([1.0, 2.0, 3.0]) / 4.0), atol=1e-12)
+    _check_axes(totals, inertia)
+    # The same axes with other values: the axis of value 3 is near x, so it is axes[0]. The
+    # order follows the body axes, not the size of the values.
+    inertia = rotation @ np.diag([3.0, 1.0, 2.0]) @ rotation.T
+    totals = totals_of(mass_matrix_of(inertia, (PointLoad("body", 4.0, np.zeros(3)),)))
+    np.testing.assert_allclose(totals.axes, rotation.T, atol=1e-12)
+    np.testing.assert_allclose(totals.principal_kgm2, [3.0, 1.0, 2.0], atol=1e-12)
+    _check_axes(totals, inertia)
+
+
+def test_totals_axes_with_equal_principal_values():
+    for values in ([2.0, 2.0, 5.0], [3.0, 3.0, 3.0]):
+        inertia = np.diag(values)
+        runs = [totals_of(mass_matrix_of(inertia, (PointLoad("body", 2.0, np.zeros(3)),))) for _ in range(2)]
+        np.testing.assert_array_equal(runs[0].axes, np.eye(3))
+        np.testing.assert_array_equal(runs[0].principal_kgm2, values)
+        for name in ("cg_m", "inertia_cg_kgm2", "axes", "principal_kgm2", "gyration_m"):
+            np.testing.assert_array_equal(getattr(runs[0], name), getattr(runs[1], name))
+        _check_axes(runs[0], inertia)
+    # Two equal values and products of inertia: the eigen path. The axes stay unit, at right
+    # angles and the same at each run.
+    rotation = _rodrigues(np.array([0.0, 0.6, 0.8]), 0.3)
+    inertia = rotation @ np.diag([2.0, 2.0, 5.0]) @ rotation.T
+    runs = [totals_of(mass_matrix_of(inertia, (PointLoad("body", 2.0, np.zeros(3)),))) for _ in range(2)]
+    np.testing.assert_allclose(np.sort(runs[0].principal_kgm2), [2.0, 2.0, 5.0], atol=1e-12)
+    np.testing.assert_allclose(runs[0].axes[2], rotation[:, 2], atol=1e-12)   # the axis of 5
+    for name in ("axes", "principal_kgm2", "gyration_m"):
+        np.testing.assert_array_equal(getattr(runs[0], name), getattr(runs[1], name))
+    _check_axes(runs[0], inertia)
+
+
+def test_the_totals_are_read_only():
+    totals = totals_of(mass_matrix_of(np.eye(3), (PointLoad("body", 1.0, np.zeros(3)),)))
+    for name in ("cg_m", "inertia_cg_kgm2", "axes", "principal_kgm2", "gyration_m"):
+        assert not getattr(totals, name).flags.writeable

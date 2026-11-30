@@ -15,6 +15,9 @@ Sources:
   Eq. 2.58. The made unit length is Algorithm 2.1.
 - The step: scheme C of design 19.34. The two-sided form is `akcabay2014` Eq. 18 and
   `knudsen2024` section 2.3.
+- The totals of the mass from the mass matrix (`totals_of`): `fossen2011` Eq. 3.44 read
+  backwards, the parallel-axis theorem (`lewandowski2004` section 5), the principal axes and the
+  radius of gyration (`uicker2017` section 12.3).
 
 The module is plain NumPy. All values are fp64.
 """
@@ -22,6 +25,7 @@ The module is plain NumPy. All values are fp64.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -35,6 +39,11 @@ _SERIES_ANGLE_RAD = 1e-3
 """Below this rotation angle the quaternion step uses the series of the sine and the cosine: the
 writer's call. The series has no division by zero; at 1e-3 rad the first term that it leaves out
 (`a^6 / 46080` of the cosine) is 2e-23, below the rounding of fp64."""
+
+_PRODUCTS_TOL = 1e-12
+"""An inertia whose products are all below this fraction of its largest moment has the body axes
+as its principal axes (`totals_of`): the writer's call. It keeps the axes the same at each run
+when two principal values are equal."""
 
 
 class BodyStep(NamedTuple):
@@ -85,6 +94,94 @@ def mass_matrix_of(
     for load in loads[1:]:
         out += _point_matrix(load.value, load.at_m, np.zeros((3, 3)))
     return out
+
+
+@dataclass(frozen=True, eq=False)
+class MassTotals:
+    """The totals of the mass of a craft, body axes (`totals_of`). The arrays are read-only.
+
+    - `mass_kg`: the total mass.
+    - `cg_m` (3,): the total centre of gravity.
+    - `inertia_cg_kgm2` (3, 3): the inertia about `cg_m`. Its off-diagonal items are minus the
+      products of inertia (`fossen2011` Eq. 3.44).
+    - `axes` (3, 3): row `k` is the unit principal axis `k`. The rows are at right angles and
+      right-handed.
+    - `principal_kgm2` (3,): the principal moment about `axes[k]`.
+    - `gyration_m` (3,): the radius of gyration about `axes[k]`, `sqrt(principal_kgm2 /
+      mass_kg)`.
+    """
+
+    mass_kg: float
+    cg_m: NDArray[np.float64]
+    inertia_cg_kgm2: NDArray[np.float64]
+    axes: NDArray[np.float64]
+    principal_kgm2: NDArray[np.float64]
+    gyration_m: NDArray[np.float64]
+
+
+def totals_of(mass_matrix: NDArray[np.float64]) -> MassTotals:
+    """The totals of the mass from `mass_matrix`, the (6, 6) mass matrix about the body origin
+    (`mass_matrix`, `mass_matrix_of`). It reads the matrix only: no new physics.
+
+    With `M` the matrix and `m` the mass:
+
+    - `m` is `M[0, 0]`.
+    - `M[3:, :3]` is `m S(r_g)` (`fossen2011` Eq. 3.44): the centre of gravity `r_g` is the mean
+      of each off-diagonal pair, divided by `m`.
+    - The inertia about the centre of gravity is `M[3:, 3:] + m S(r_g) S(r_g)`: Eq. 3.44 read
+      backwards, the parallel-axis theorem (`lewandowski2004` section 5).
+    - The principal values and axes are the eigenvalues and the eigenvectors of that inertia
+      (`numpy.linalg.eigh`); the radius of gyration about a principal axis through the centre of
+      gravity is `k = sqrt(I / m)` (`uicker2017` section 12.3).
+
+    The rule that makes the axes the same at each run (the writer's call): an inertia whose
+    products are all below `1e-12` times its largest moment takes the body axes, with no eigen
+    call. Else the axis with the largest part along x is `axes[0]`, then the axis with the largest
+    part along y of the two left is `axes[1]`, and the last is `axes[2]`. Each axis has a
+    positive part along its body axis. `axes[2]` is turned if the three are not right-handed.
+    """
+    matrix = np.asarray(mass_matrix, dtype=np.float64)
+    mass = float(matrix[0, 0])
+    coupling = matrix[3:, :3]
+    cg = np.array([
+        coupling[2, 1] - coupling[1, 2],
+        coupling[0, 2] - coupling[2, 0],
+        coupling[1, 0] - coupling[0, 1],
+    ]) / (2.0 * mass)
+    s = _cross_matrix(cg)
+    inertia = matrix[3:, 3:] + mass * s @ s
+    products = inertia - np.diag(np.diag(inertia))
+    if np.max(np.abs(products)) < _PRODUCTS_TOL * np.max(np.abs(np.diag(inertia))):
+        axes = np.eye(3)
+        principal = np.diag(inertia).copy()
+    else:
+        values, vectors = np.linalg.eigh(inertia)
+        left = [0, 1, 2]
+        rows: list[NDArray[np.float64]] = []
+        order: list[int] = []
+        for body_axis in range(3):
+            pick = max(left, key=lambda j: abs(vectors[body_axis, j]))
+            left.remove(pick)
+            vector = vectors[:, pick]
+            rows.append(vector if vector[body_axis] >= 0.0 else -vector)
+            order.append(pick)
+        axes = np.array(rows)
+        if np.linalg.det(axes) < 0.0:
+            axes[2] = -axes[2]
+        principal = values[order]
+    return MassTotals(
+        mass_kg=mass,
+        cg_m=_read_only(cg),
+        inertia_cg_kgm2=_read_only(inertia),
+        axes=_read_only(axes),
+        principal_kgm2=_read_only(principal),
+        gyration_m=_read_only(np.sqrt(principal / mass)),
+    )
+
+
+def _read_only(array: NDArray[np.float64]) -> NDArray[np.float64]:
+    array.setflags(write=False)
+    return array
 
 
 def relative_momentum(

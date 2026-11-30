@@ -7,8 +7,8 @@ flat arrays of `hydrosandbox.solver.layout.layout` and the frame tree (`FrameTre
 geometry.
 
 - `scene(vessel, mesh)`: the picture at zero joint angles, body axes (+x forward, +y starboard,
-  +z down), metres. One record for each part with a loft, each frame and each propeller, by its
-  final name.
+  +z down), metres. One record for each part with a loft, each frame, each propeller, each point
+  mass and each height radar, by its final name, and one record for the rigid body.
 - `pose(scene, angles)`: the motion for a set of servo angles. The rotation `R` and the
   position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a thing of that frame,
   in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move
@@ -16,6 +16,8 @@ geometry.
   normals of the rings behind the hinge in its boundary condition and does not move their
   corners (`hydrosandbox.solver.layout`). For display, `pose` also gives those rings turned
   about the hinge line of the layout.
+- `mass_totals(scene, angles)`: the totals of the mass of the vessel of `scene`
+  (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
 - `display_plan(vessel)`: the mesh plan of a craft with no `mesh` key (the values of the
   reference boat).
 
@@ -39,13 +41,23 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.frames import Joint
-from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Servo, Strut
+from hydrosandbox.definition.parts import (
+    Foil,
+    HeightRadar,
+    LiftingPart,
+    Pod,
+    Propeller,
+    Servo,
+    Strut,
+)
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.sim.body import MassTotals, mass_matrix, totals_of
+from hydrosandbox.sim.statics import point_masses
 from hydrosandbox.solver.layout import Layout, layout
 from hydrosandbox.units import angle_rad
 
@@ -53,14 +65,18 @@ __all__ = [
     "DISPLAY_DT_S",
     "DISPLAY_REFERENCE_SPEED_MS",
     "DISPLAY_SPEED_RANGE_MS",
+    "BodyScene",
     "FlapPose",
     "FlapScene",
     "FrameScene",
     "PartScene",
+    "PointMassScene",
     "Poses",
     "PropellerScene",
+    "RadarScene",
     "Scene",
     "display_plan",
+    "mass_totals",
     "pose",
     "scene",
 ]
@@ -184,14 +200,51 @@ class FrameScene:
 @dataclass(frozen=True, eq=False)
 class PropellerScene:
     """A propeller as a disc, body axes at zero joint angles: the centre of the disc, the unit
-    thrust direction, the diameter and the frame that moves it. After a motion the centre moves
-    to `rotation @ centre_m + position` and the axis to `rotation @ axis`, with the pose of the
+    thrust direction, the diameter and the frame that moves it. `signal` is the name of its shaft
+    speed signal, as `shaft_port.speed`. After a motion the centre moves to
+    `rotation @ centre_m + position` and the axis to `rotation @ axis`, with the pose of the
     frame."""
 
     name: str
     centre_m: NDArray[np.float64]
     axis: NDArray[np.float64]
     diameter_m: float
+    frame: str
+    signal: str
+
+
+@dataclass(frozen=True, eq=False)
+class BodyScene:
+    """The rigid body, body axes (`hs.RigidBody`): its mass, its centre of gravity `cg_m` (3,)
+    and its inertia about that centre `inertia_cg_kgm2` (3, 3)."""
+
+    mass_kg: float
+    cg_m: NDArray[np.float64]
+    inertia_cg_kgm2: NDArray[np.float64]
+
+
+@dataclass(frozen=True, eq=False)
+class PointMassScene:
+    """A point mass, body axes at zero joint angles (`hs.PointMass`): its mass, its place
+    `position_m` (3,) and the frame that moves it. After a motion the place moves to
+    `rotation @ position_m + position`, with the pose of the frame."""
+
+    name: str
+    mass_kg: float
+    position_m: NDArray[np.float64]
+    frame: str
+
+
+@dataclass(frozen=True, eq=False)
+class RadarScene:
+    """A height radar, body axes at zero joint angles (`hs.HeightRadar`): its place
+    `position_m` (3,), the unit beam direction `boresight` (3,) and the frame that moves it.
+    After a motion the place moves to `rotation @ position_m + position` and the beam direction
+    to `rotation @ boresight`, with the pose of the frame."""
+
+    name: str
+    position_m: NDArray[np.float64]
+    boresight: NDArray[np.float64]
     frame: str
 
 
@@ -201,7 +254,10 @@ class Scene:
 
     - `parts`: the foils, struts and pods, in the field order of the vessel.
     - `frames`: all frames, `body` first, parents before children.
-    - `propellers`: a disc for each propeller.
+    - `propellers`: a disc for each propeller, in the field order of the vessel.
+    - `body`: the rigid body.
+    - `point_masses`, `radars`: each point mass and each height radar, in the field order of
+      the vessel.
     - `plan_is_display`: True when the mesh uses the display plan (`display_plan`), not the
       plan of the craft.
 
@@ -212,6 +268,9 @@ class Scene:
     parts: tuple[PartScene, ...]
     frames: tuple[FrameScene, ...]
     propellers: tuple[PropellerScene, ...]
+    body: BodyScene
+    point_masses: tuple[PointMassScene, ...]
+    radars: tuple[RadarScene, ...]
     plan_is_display: bool
     vessel: Vessel[Any] = field(repr=False, compare=False)
     layout: Layout = field(repr=False, compare=False)
@@ -298,12 +357,23 @@ def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> 
             parts.append(_lifting(part, mesh, lay))
         elif isinstance(part, Pod):
             parts.append(_pod(part, mesh.loft_of(part)))
+    rigid = vessel.rigid_body()
     return Scene(
         parts=tuple(parts),
         frames=_frames(vessel),
         propellers=tuple(
             _propeller(part) for part in vessel.parts if isinstance(part, Propeller)
         ),
+        body=BodyScene(
+            mass_kg=rigid.mass_kg,
+            cg_m=_read_only(rigid.cg_m),
+            inertia_cg_kgm2=_read_only(rigid.inertia_cg_kgm2),
+        ),
+        point_masses=tuple(
+            PointMassScene(load.name, load.value, _read_only(load.at_m), str(load.frame))
+            for load in point_masses(vessel)
+        ),
+        radars=tuple(_radar(part) for part in vessel.parts if isinstance(part, HeightRadar)),
         plan_is_display=plan_is_display,
         vessel=vessel,
         layout=lay,
@@ -426,6 +496,17 @@ def _propeller(part: Propeller) -> PropellerScene:
         axis=_read_only(axis / np.linalg.norm(axis)),
         diameter_m=part.diameter_m,
         frame=str(part.frame),
+        signal=str(part.shaft_speed),
+    )
+
+
+def _radar(part: HeightRadar) -> RadarScene:
+    boresight = np.array(part.boresight, dtype=np.float64)
+    return RadarScene(
+        name=part.name,
+        position_m=_read_only(part.position_m),
+        boresight=_read_only(boresight / np.linalg.norm(boresight)),
+        frame=str(part.frame),
     )
 
 
@@ -455,25 +536,8 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     """
     site = caller_site()
     vessel, lay = scene.vessel, scene.layout
+    values = _servo_angles(vessel, angles, "pose", site)
     servos = [part for part in vessel.parts if isinstance(part, Servo)]
-    by_name = {str(servo.angle): servo for servo in servos}
-    for name, value in angles.items():
-        if name not in by_name:
-            near = nearest(str(name), by_name)
-            hint = f"; did you mean {near}?" if near is not None else ""
-            raise UnknownKeys(
-                f"pose of vessel {vessel.name!r}: {name} is not the angle of a servo{hint}",
-                data={"unknown": [str(name)], "nearest": near, "known": list(by_name),
-                      "site": site},
-            )
-        if not is_real(value):
-            raise InvalidDefinition(
-                f"pose of vessel {vessel.name!r}: the angle of {name} is {value!r} "
-                f"({type(value).__name__}), give a real number in rad",
-                data={"signal": name, "type": type(value).__name__, "site": site},
-            )
-        angle_rad(float(value), name)
-    values = {servo.angle: float(angles.get(str(servo.angle), 0.0)) for servo in servos}
     outside = tuple(
         str(servo.angle) for servo in servos
         if not servo.limits_rad[0] <= values[servo.angle] <= servo.limits_rad[1]
@@ -507,6 +571,53 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
         flaps=MappingProxyType(flaps),
         outside=outside,
     )
+
+
+def _servo_angles(
+    vessel: Vessel[Any], angles: Mapping[str, float], caller: str, site: str
+) -> dict[Signal, float]:
+    """The angle of each servo of `vessel` from `angles` by signal name; 0 for a signal that is
+    not given. The rules of `pose`: a name that is not the angle of a servo raises `UnknownKeys`
+    with the nearest name; a value that is not a real number raises `InvalidDefinition`; each
+    value follows `angle_rad` (`LooksLikeDegrees` above 1.6 rad)."""
+    servos = [part for part in vessel.parts if isinstance(part, Servo)]
+    by_name = {str(servo.angle): servo for servo in servos}
+    for name, value in angles.items():
+        if name not in by_name:
+            near = nearest(str(name), by_name)
+            hint = f"; did you mean {near}?" if near is not None else ""
+            raise UnknownKeys(
+                f"{caller} of vessel {vessel.name!r}: {name} is not the angle of a servo{hint}",
+                data={"unknown": [str(name)], "nearest": near, "known": list(by_name),
+                      "site": site},
+            )
+        if not is_real(value):
+            raise InvalidDefinition(
+                f"{caller} of vessel {vessel.name!r}: the angle of {name} is {value!r} "
+                f"({type(value).__name__}), give a real number in rad",
+                data={"signal": name, "type": type(value).__name__, "site": site},
+            )
+        angle_rad(float(value), name)
+    return {servo.angle: float(angles.get(str(servo.angle), 0.0)) for servo in servos}
+
+
+# The totals of the mass
+
+
+def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals:
+    """The totals of the mass of `scene.vessel`: the total mass, the total centre of gravity,
+    the inertia about it, its principal axes and the radius of gyration about each
+    (`hydrosandbox.sim.body.MassTotals`).
+
+    The numbers are `totals_of` of the mass matrix of the simulator (`mass_matrix`: the rigid
+    body and each point mass at the joint angles), so the picture and the simulator agree.
+    `angles` maps the name of an angle signal to its value in rad, with the rules of `pose`;
+    None is zero joint angles.
+    """
+    vessel = scene.vessel
+    values = _servo_angles(vessel, angles or {}, "mass_totals", caller_site())
+    joints = {signal: values[signal] for signal in vessel.frames.joint_signals()}
+    return totals_of(mass_matrix(vessel, joints))
 
 
 def _vec(values: NDArray[np.float64]) -> tuple[float, float, float]:

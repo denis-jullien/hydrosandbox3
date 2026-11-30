@@ -443,6 +443,53 @@ piece: `frame: rake_stbd` in its `use` entry. Then its starboard copy is on `rak
 port copy on the twin `rake_port`. A `_port` frame there is an error. A frame that is not of a
 mirrored piece carries the two copies.
 
+**The mass of a rudder.** A part of the kind `point_mass` is a mass at a point, on a frame. It
+has no inertia of its own. The total mass of the craft is the body plus the point masses. This
+piece is the aft unit with a point mass on the frame of the rudder, so the mass moves with the
+rudder. The mirror gives `rudder_mass_stbd` and `rudder_mass_port`.
+
+File `tests/craft/data/guide/aft_mass.yaml`:
+
+```yaml
+# The aft unit with a point mass on the rudder: a piece. cat_mass.yaml places it as a mirrored
+# pair, so the point mass is rudder_mass_stbd and rudder_mass_port.
+header:
+  format: 1
+  includes: [aft.yaml]
+
+parts:
+  rudder_mass:                        # a sample value: a servo and its arm on the rudder
+    kind: point_mass
+    frame: rake                       # the frame of the rudder: it moves with the rudder
+    mass_kg: 0.4
+    position_m: rudder.at(0.5).te     # half way down the rudder, at its trailing edge
+```
+
+A variant of the catamaran (section 9) uses this piece and adds a height radar. Here the mass of
+the body was the mass of the whole craft. When this is so, take each point mass out of the body:
+
+File `tests/craft/data/guide/cat_mass.yaml`:
+
+```yaml
+# The catamaran with a point mass on each rudder and a height radar on the body. The numbers are
+# sample values of the guide.
+header:
+  format: 1
+  includes: [cat.yaml]
+
+body:
+  # 71.1 kg is the mass of the whole craft; each rudder mass comes out of the body
+  mass_kg: 71.1 - 2 * 0.4
+
+use:
+  aft: {file: aft_mass.yaml}          # rudder_mass_stbd and rudder_mass_port
+
+parts:
+  radar:
+    kind: radar
+    position_m: [0.9, 0.0, -0.07]     # at the bow, on the body; the beam goes down (the default)
+```
+
 ## 7. A part from a Gomboc file
 
 A part can get its stations from a Gomboc `.foil` file. You choose the places of the stations;

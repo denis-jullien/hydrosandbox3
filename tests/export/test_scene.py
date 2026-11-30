@@ -10,22 +10,29 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.errors import GateFailed, InvalidDefinition, LooksLikeDegrees, UnknownKeys
 from hydrosandbox.export.scene import (
+    BodyScene,
     FlapPose,
     FlapScene,
     FrameScene,
     PartScene,
+    PointMassScene,
     Poses,
     PropellerScene,
+    RadarScene,
     Scene,
     display_plan,
+    mass_totals,
     pose,
     scene,
 )
 from hydrosandbox.handles import Frame
+from hydrosandbox.sim import body
 from hydrosandbox.solver.layout import layout
 
 ROOT = Path(__file__).resolve().parents[2]
 TWIN = ROOT / "tests" / "craft" / "data" / "twin" / "twin.yaml"
+GUIDE = ROOT / "tests" / "craft" / "data" / "guide"
+MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 
 
 def _plan(vessel, dt_s=0.005):
@@ -265,6 +272,114 @@ def test_an_angle_outside_the_servo_limits_is_shown_and_named(reference):
     np.testing.assert_array_equal(p.frames["aft_yaw"][0], m.rotation)
     with pytest.raises(LooksLikeDegrees):                            # the rule of the core
         pose(scene(boat, mesh), {"yaw.angle": 5.0})
+
+
+@pytest.fixture(scope="module")
+def cat_mass():
+    craft = hs.craft.load(GUIDE / "cat_mass.yaml")
+    return scene(craft.vessel, hs.mesh(craft.vessel, craft.plan))
+
+
+def test_scene_has_the_body_the_point_masses_and_the_radars(cat_mass):
+    s = cat_mass
+    rigid = s.vessel.rigid_body()
+    assert isinstance(s.body, BodyScene)
+    assert s.body.mass_kg == pytest.approx(71.1 - 0.8)
+    np.testing.assert_array_equal(s.body.cg_m, rigid.cg_m)
+    np.testing.assert_array_equal(s.body.inertia_cg_kgm2, rigid.inertia_cg_kgm2)
+    assert all(isinstance(item, PointMassScene) for item in s.point_masses)
+    assert [m.name for m in s.point_masses] == ["rudder_mass_stbd", "rudder_mass_port"]
+    assert [m.mass_kg for m in s.point_masses] == [0.4, 0.4]
+    assert [m.frame for m in s.point_masses] == ["rake_stbd", "rake_port"]
+    frames = {part.name: part.frame for part in s.parts}
+    assert [m.frame for m in s.point_masses] == [frames["rudder_stbd"], frames["rudder_port"]]
+    stbd, port = (m.position_m for m in s.point_masses)
+    assert stbd[1] > 0.0
+    np.testing.assert_allclose(port, stbd * np.array([1.0, -1.0, 1.0]), rtol=0.0, atol=1e-15)
+    (radar,) = s.radars
+    assert isinstance(radar, RadarScene)
+    assert (radar.name, radar.frame) == ("radar", "body")
+    np.testing.assert_array_equal(radar.position_m, [0.9, 0.0, -0.07])
+    np.testing.assert_array_equal(radar.boresight, [0.0, 0.0, 1.0])
+    arrays = [s.body.cg_m, s.body.inertia_cg_kgm2, *(m.position_m for m in s.point_masses),
+              radar.position_m, radar.boresight]
+    assert not any(array.flags.writeable for array in arrays)
+
+
+class _RadarParts(NamedTuple):
+    body: hs.RigidBody
+    foil: hs.Foil
+    radar: hs.HeightRadar
+
+
+def test_a_boresight_of_the_scene_is_a_unit_vector(reference):
+    boat, _ = reference
+    foil = dataclasses.replace(boat.parts.front_foil, flaps=())     # no servo on this boat
+    radar = hs.HeightRadar("radar", (0.0, 0.0, 0.0), boresight=(1.0, 0.0, 1.0))
+    vessel = hs.Vessel("tilted", _RadarParts(_body(), foil, radar))
+    s = scene(vessel, hs.mesh_unchecked(vessel, _plan(vessel)))
+    np.testing.assert_allclose(s.radars[0].boresight, [np.sqrt(0.5), 0.0, np.sqrt(0.5)], rtol=0.0, atol=1e-15)
+
+
+def test_mass_totals_of_the_sample_craft(cat_mass):
+    totals = hs.export.mass_totals(cat_mass)
+    assert isinstance(totals, body.MassTotals)
+    assert totals.mass_kg == pytest.approx(71.1)
+    assert totals.cg_m[1] == pytest.approx(0.0, abs=1e-12)        # symmetric craft
+    vessel = cat_mass.vessel
+    zero = {signal: 0.0 for signal in vessel.frames.joint_signals()}
+    expected = body.totals_of(body.mass_matrix(vessel, zero))
+    assert totals.mass_kg == expected.mass_kg
+    for name in ("cg_m", "inertia_cg_kgm2", "axes", "principal_kgm2", "gyration_m"):
+        np.testing.assert_array_equal(getattr(totals, name), getattr(expected, name))
+    # The point masses are aft and low: the total centre of gravity is aft of and below the body one.
+    assert totals.cg_m[0] < 0.0 and totals.cg_m[2] > 0.0
+
+
+def test_mass_totals_of_a_craft_with_no_point_mass_is_the_body():
+    craft = hs.craft.load(GUIDE / "cat.yaml")
+    s = scene(craft.vessel, hs.mesh(craft.vessel, craft.plan))
+    assert s.point_masses == () and s.radars == ()
+    totals = mass_totals(s)
+    rigid = craft.vessel.rigid_body()
+    assert totals.mass_kg == rigid.mass_kg == s.body.mass_kg
+    np.testing.assert_allclose(totals.cg_m, rigid.cg_m, rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(totals.inertia_cg_kgm2, rigid.inertia_cg_kgm2, rtol=0.0, atol=1e-12)
+    np.testing.assert_array_equal(totals.axes, np.eye(3))
+
+
+def test_a_propeller_of_the_scene_names_its_shaft_signal():
+    craft = hs.craft.load(MINIPOC)
+    s = scene(craft.vessel, hs.mesh_unchecked(craft.vessel, craft.plan))
+    assert [(p.name, p.signal) for p in s.propellers] == [
+        ("prop_port", "shaft_port.speed"), ("prop_stbd", "shaft_stbd.speed")]
+    assert s.point_masses == ()                                     # the MiniPOC has no point mass
+    assert [r.name for r in s.radars] == ["radar_port", "radar_stbd"]
+
+
+def test_mass_totals_moves_a_point_mass_with_its_frame(cat_mass):
+    s = cat_mass
+    angles = {"yaw_stbd.angle": 0.2, "yaw_port.angle": 0.2}
+    moved = pose(s, angles)
+    shift = np.zeros(3)
+    for mass in s.point_masses:
+        rotation, position = moved.frames[mass.frame]
+        move = rotation @ mass.position_m + position - mass.position_m
+        assert np.linalg.norm(move) > 0.01                          # the yaw moves the mass
+        shift += mass.mass_kg * move
+    rest, turned = mass_totals(s), mass_totals(s, angles)
+    assert turned.mass_kg == rest.mass_kg
+    np.testing.assert_allclose(turned.cg_m - rest.cg_m, shift / 71.1, rtol=0.0, atol=1e-15)
+    assert np.linalg.norm(turned.cg_m - rest.cg_m) > 1e-5
+
+
+def test_mass_totals_takes_the_angles_with_the_rules_of_pose(cat_mass):
+    with pytest.raises(UnknownKeys, match=r"yaw_stbd\.angel.*did you mean yaw_stbd\.angle\?"):
+        mass_totals(cat_mass, {"yaw_stbd.angel": 0.1})
+    with pytest.raises(InvalidDefinition, match="yaw_stbd.angle"):
+        mass_totals(cat_mass, {"yaw_stbd.angle": "0.1"})  # type: ignore[dict-item]
+    with pytest.raises(LooksLikeDegrees):
+        mass_totals(cat_mass, {"yaw_stbd.angle": 5.0})
 
 
 def test_the_records_are_read_only(reference):

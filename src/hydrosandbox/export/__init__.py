@@ -12,27 +12,35 @@ from hydrosandbox.export.paraview import paraview
 from hydrosandbox.export.pictures import pictures
 from hydrosandbox.export.result import result
 from hydrosandbox.export.scene import (
+    BodyScene,
     FlapPose,
     FlapScene,
     FrameScene,
     PartScene,
+    PointMassScene,
     Poses,
     PropellerScene,
+    RadarScene,
     Scene,
     display_plan,
+    mass_totals,
     pose,
     scene,
 )
 
 __all__ = [
+    "BodyScene",
     "FlapPose",
     "FlapScene",
     "FrameScene",
     "PartScene",
+    "PointMassScene",
     "Poses",
     "PropellerScene",
+    "RadarScene",
     "Scene",
     "display_plan",
+    "mass_totals",
     "paraview",
     "pictures",
     "pose",

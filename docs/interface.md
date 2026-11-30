@@ -353,14 +353,18 @@ tests green (`pixi run -e studio test-studio`).
 
 ## `hydrosandbox.export`
 
+- `class BodyScene(mass_kg: float, cg_m: NDArray[np.float64], inertia_cg_kgm2: NDArray[np.float64])`
 - `class FlapPose(corners: NDArray[np.float64], normals: NDArray[np.float64], trailing_edge: NDArray[np.float64])`
 - `class FlapScene(signal: str, hinge_a: NDArray[np.float64], hinge_b: NDArray[np.float64], eta: tuple[float, float], rings: NDArray[np.int64], trailing_edge: NDArray[np.float64])`
 - `class FrameScene(name: str, parent: str | None, kind: str | None, pivot: NDArray[np.float64], axis: NDArray[np.float64] | None, limits_rad: tuple[float, float] | None, signal: str | None)`
 - `class PartScene(name: str, kind: str, frame: str, loft_points: NDArray[np.float64], loft_quads: NDArray[np.int64], loft_tris: NDArray[np.int64], loft_station: NDArray[np.int64], loft_around: NDArray[np.float64], end_faces: tuple[range, range], end_quads: tuple[range, range], lattice_corners: NDArray[np.float64] | None, outlines: tuple[NDArray[np.float64], ...], flaps: tuple[FlapScene, ...])`
+- `class PointMassScene(name: str, mass_kg: float, position_m: NDArray[np.float64], frame: str)`
 - `class Poses(frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]], flaps: Mapping[str, FlapPose], outside: tuple[str, ...])`
-- `class PropellerScene(name: str, centre_m: NDArray[np.float64], axis: NDArray[np.float64], diameter_m: float, frame: str)`
-- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], plan_is_display: bool, vessel: Vessel[Any], layout: Layout)`
+- `class PropellerScene(name: str, centre_m: NDArray[np.float64], axis: NDArray[np.float64], diameter_m: float, frame: str, signal: str)`
+- `class RadarScene(name: str, position_m: NDArray[np.float64], boresight: NDArray[np.float64], frame: str)`
+- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], plan_is_display: bool, vessel: Vessel[Any], layout: Layout)`
 - `def display_plan(vessel: Vessel[Any]) -> MeshPlan`
+- `def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
 - `def pose(scene: Scene, angles: Mapping[str, float]) -> Poses`
