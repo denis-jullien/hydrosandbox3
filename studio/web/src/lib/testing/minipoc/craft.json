@@ -5546,7 +5546,97 @@
     "note": null,
     "piece": null
    },
-   "values": {
+   "top.body": {
+    "copy": null,
+    "file": "minipoc.yaml",
+    "key": [
+     "body"
+    ],
+    "keys": [
+     {
+      "key": "mass_kg",
+      "origin": "formula",
+      "result": 71.1,
+      "text": "craft_mass_kg"
+     },
+     {
+      "key": "cg_m.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "inertia_cg_kgm2.0.0",
+      "origin": "formula",
+      "result": 9.47437373376,
+      "text": "craft_mass_kg * rx_m * rx_m"
+     },
+     {
+      "key": "inertia_cg_kgm2.0.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "inertia_cg_kgm2.0.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "inertia_cg_kgm2.1.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "inertia_cg_kgm2.1.1",
+      "origin": "formula",
+      "result": 10.81431,
+      "text": "craft_mass_kg * ry_m * ry_m"
+     },
+     {
+      "key": "inertia_cg_kgm2.1.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "inertia_cg_kgm2.2.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "inertia_cg_kgm2.2.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "inertia_cg_kgm2.2.2",
+      "origin": "formula",
+      "result": 10.3751964,
+      "text": "craft_mass_kg * rz_m * rz_m"
+     }
+    ],
+    "kind": "body",
+    "note": null,
+    "piece": null
+   },
+   "top.values": {
     "copy": null,
     "file": "minipoc.yaml",
     "key": [
@@ -6639,6 +6729,35 @@
         "count": null,
         "gate": null,
         "group": null,
+        "icon": "body",
+        "id": "mass/body",
+        "inside": null,
+        "label": "body",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "top.body"
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "mass",
+      "icon": "group",
+      "id": "mass",
+      "inside": null,
+      "label": "Mass",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
         "icon": "radar",
         "id": "sensors/radar_port",
         "inside": null,
@@ -6871,7 +6990,7 @@
    }
   ],
   "folder": "vessels/minipoc",
-  "protocol": 2,
+  "protocol": 3,
   "t_s": 0,
   "top": "minipoc.yaml",
   "type": "session"

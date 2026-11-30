@@ -64,6 +64,9 @@ test("the name of a thing on the screen", () => {
   expect(displayName("frames.rake_port")).toBe("rake_port");
   expect(displayName("references.planform")).toBe("planform");
   expect(displayName("rudder_port")).toBe("rudder_port");
+  // a key of the top file that is a thing
+  expect(displayName("top.body")).toBe("body");
+  expect(displayName("top.values")).toBe("values");
 });
 
 test("the keys of a thing as rows: the origin is the word of the chip, a formula has its result", () => {

@@ -51,6 +51,31 @@ test("the recorded session fills the state of the page", () => {
   expect(bandOf(session)).toEqual([]);
 });
 
+test("the recorded session of the catamaran with masses gives the mass, the point masses, the radar and the body row of Mass", () => {
+  const { session, sockets } = connected();
+  sockets.made[0].open();
+  sockets.made[0].play(recorded("cat_mass"));
+  expect(session.top).toBe("cat_mass.yaml");
+  const scene = session.scene!;
+  expect(scene.mass.total.mass_kg).toBeCloseTo(71.1, 9);
+  expect(scene.mass.body.mass_kg).toBeCloseTo(70.3, 9);
+  expect(scene.mass.total.axes).toHaveLength(3);
+  expect(scene.point_masses.map((m) => [m.name, m.frame])).toEqual([
+    ["rudder_mass_stbd", "rake_stbd"],
+    ["rudder_mass_port", "rake_port"],
+  ]);
+  expect(scene.radars.map((r) => [r.name, r.frame])).toEqual([
+    ["radar", "body"],
+  ]);
+  const mass = session.craft!.tree[1].children.find((g) => g.id === "mass")!;
+  expect(mass.children.map((row) => [row.id, row.thing, row.icon])).toEqual([
+    ["mass/body", "top.body", "body"],
+    ["mass/rudder_mass_stbd", "rudder_mass_stbd", "point_mass"],
+    ["mass/rudder_mass_port", "rudder_mass_port", "point_mass"],
+  ]);
+  expect(session.craft!.things["top.body"].kind).toBe("body");
+});
+
 test("a craft message that is old keeps the parts and sets the band", () => {
   const { session, sockets } = connected();
   sockets.made[0].open();
@@ -191,7 +216,7 @@ test("a refusal of the server is in the band until a session opens", () => {
   sockets.made[0].frame(
     JSON.stringify({
       type: "refused",
-      message: "the page uses protocol 2 and the server uses protocol 1",
+      message: "the page uses protocol 3 and the server uses protocol 2",
       t_s: 0,
     }),
   );
@@ -199,7 +224,7 @@ test("a refusal of the server is in the band until a session opens", () => {
   expect(bandOf(session)).toEqual([
     {
       sign: "✗",
-      text: "the server refused the page: the page uses protocol 2 and the server uses protocol 1",
+      text: "the server refused the page: the page uses protocol 3 and the server uses protocol 2",
     },
     { sign: "⚠", text: "no link to the server (trying again)" },
   ]);

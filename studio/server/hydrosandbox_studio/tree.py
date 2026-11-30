@@ -9,9 +9,10 @@ copy of these tables.
 
 A group with no row is not in the tree, unless an error has that group. An error of no one
 group (a fault of a whole file) is in each group but Mesh, as step 1 put it in each text step.
-`Mesh` is always in the tree. The marks are made again from the rows of `checks`
-(`with_checks`) and from the states of the references (`with_references`), so that the jobs
-can change them.
+`Mesh` is always in the tree. The first row of `Mass` is the rigid body (the thing
+`top.body`), so `Mass` is in each tree of a craft whose text gives its names. The marks are
+made again from the rows of `checks` (`with_checks`) and from the states of the references
+(`with_references`), so that the jobs can change them.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from hydrosandbox_studio.craft import (
     errors,
     keys_of,
     names_of,
+    top_keys,
 )
 from hydrosandbox_studio.values import descriptions, named, relative, value_at, written
 
@@ -52,7 +54,7 @@ GROUP_OF_KEY = {"sources": "sources", "axes": "sources", "references": "referenc
 """The group of an error, by the first key of its path (an error under `parts.<name>` goes to
 the group of the kind of that part: `GROUP_OF_KIND`)."""
 GROUP_OF_KIND = {"foil": "parts", "strut": "parts", "pod": "parts", "propeller": "propulsion",
-                 "shaft": "propulsion", "point_mass": "mass", "radar": "sensors",
+                 "shaft": "propulsion", "point_mass": "mass", "body": "mass", "radar": "sensors",
                  "servo": "servos"}
 """The group of a thing, by its kind. A kind that is not here goes to `parts`."""
 MARKS = ("fault", "busy", "unchecked", "checked")
@@ -80,8 +82,11 @@ def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateRepor
               "joints": _joints(text, craft, names),
               "mesh": {**_mesh(craft, failure, needs), "children": _gates(rows)}}
     for group in ("servos", "propulsion", "mass", "sensors"):
-        rows_of = [_thing_node(f"{group}/{name}", name, kind, text, made)
-                   for name, (kind, made) in things.items() if _group_of_kind(kind) == group]
+        rows_of = _body(text, names) if group == "mass" else []
+        taken = {each["id"] for each in rows_of}
+        rows_of += [_thing_node(f"{group}/{name}", name, kind, text, made)
+                    for name, (kind, made) in things.items()
+                    if _group_of_kind(kind) == group and f"{group}/{name}" not in taken]
         groups[group] = node(group, "", count=len(rows_of), children=rows_of)
     found = error_groups(text, craft, failure)
     failed = {group for group in found if group is not None}
@@ -237,6 +242,15 @@ def _things(text: hs.craft.Text, names: Names | None) -> dict[str, tuple[str | N
             kind = written_kind if isinstance(written_kind, str) else None
         found[name] = (kind, made)
     return found
+
+
+def _body(text: hs.craft.Text, names: Names | None) -> list[dict[str, Any]]:
+    """The row of the rigid body, the first row of Mass: the thing `top.body`. No row when the
+    text gives no body (`top_keys`). A point mass with the name `body` then has no row: the
+    core refuses that name (`DuplicateName`), and its error marks Mass."""
+    if "body" not in top_keys(text, names):
+        return []
+    return [node(f"mass/{hs.BODY.name}", hs.BODY.name, thing="top.body", icon="body")]
 
 
 def _thing_node(id: str, name: str, kind: str | None, text: hs.craft.Text,

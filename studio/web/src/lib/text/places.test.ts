@@ -135,8 +135,10 @@ test("the cursor in a comment or in a file that makes nothing gives no thing", (
   expect(at("notes.txt", 1, 1)).toEqual([]); // a file with no place and named by no key
 });
 
-test("the cursor in the values gives the thing `values`", () => {
-  expect(at("minipoc.yaml", 9, 2)).toEqual(["values"]); // `values:`
+test("the cursor in the values gives the thing `top.values`, in the body the thing `top.body`", () => {
+  expect(at("minipoc.yaml", 9, 2)).toEqual(["top.values"]); // `values:`
+  expect(at("minipoc.yaml", 66, 2)).toEqual(["top.body"]); // `body:`
+  expect(at("minipoc.yaml", 67, 5)).toEqual(["top.body"]); // `mass_kg: craft_mass_kg`
 });
 
 test("the cursor in a value selects the group of the value rows of the tree with that value inside; on `values:` the group alone", () => {
@@ -162,7 +164,7 @@ test("the cursor in a value selects the group of the value rows of the tree with
     things: at("aft.yaml", 31, 3),
     inside: null,
   });
-  // with no value row in the tree, the thing `values` stays a thing
+  // with no value row in the tree, the thing `top.values` stays a thing
   expect(
     targetAt(
       "minipoc.yaml",
@@ -171,7 +173,7 @@ test("the cursor in a value selects the group of the value rows of the tree with
       minipoc.craft,
       [],
     ),
-  ).toEqual({ things: ["values"], inside: null });
+  ).toEqual({ things: ["top.values"], inside: null });
 });
 
 test("the place of a thing of the catamaran: the place of its key in the file of its piece", () => {

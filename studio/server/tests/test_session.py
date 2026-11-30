@@ -24,7 +24,7 @@ CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
 TWIN = ROOT / "tests" / "craft" / "data" / "twin" / "twin.yaml"
 MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 COSTLY = ROOT / "tests" / "craft" / "test_costly.py"
-RECORD = ROOT / "studio" / "web" / "src" / "lib" / "testing" / "cat"
+TESTING = ROOT / "studio" / "web" / "src" / "lib" / "testing"
 SCRIPT = ROOT / "scripts" / "record_studio_session.py"
 
 
@@ -105,18 +105,25 @@ async def test_two_opens_at_one_time_share_one_load_and_each_gets_each_part(tmp_
     assert ("craft", 1) in got["a"] and ("scene", 1) in got["a"]  # one load: generation 1
 
 
-def test_the_recorded_session_of_the_page_is_current(tmp_path):
+def test_the_recorded_sessions_of_the_page_are_current(tmp_path):
     spec = importlib.util.spec_from_file_location("record_studio_session", SCRIPT)
     assert spec is not None and spec.loader is not None
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    files = script.record(tmp_path / "cat", tmp_path / "kept")
-    assert sorted(path.name for path in RECORD.iterdir()) == sorted(f.name for f in files), (
-        "run: pixi run -e studio python scripts/record_studio_session.py")
-    for file in files:
-        assert (RECORD / file.name).read_bytes() == file.read_bytes(), (
-            f"{file.name} differs: run pixi run -e studio python scripts/record_studio_session.py")
-    assert str(ROOT) not in (tmp_path / "cat" / "session.json").read_text()
+    assert list(script.SESSIONS) == ["cat", "cat_mass"]
+    for name, top in script.SESSIONS.items():
+        files = script.record(top, tmp_path / name, tmp_path / "kept" / name)
+        kept = TESTING / name
+        # a folder of a craft of `CRAFTS` also holds its `craft.json`
+        made = [file.name for file in files] + (
+            [script.CRAFT_FILE] if name in script.CRAFTS else [])
+        assert sorted(path.name for path in kept.iterdir()) == sorted(made), (
+            "run: pixi run -e studio python scripts/record_studio_session.py")
+        for file in files:
+            assert (kept / file.name).read_bytes() == file.read_bytes(), (
+                f"{name}/{file.name} differs: run pixi run -e studio python "
+                "scripts/record_studio_session.py")
+        assert str(ROOT) not in (tmp_path / name / "session.json").read_text()
 
 
 def test_the_recorded_crafts_of_the_text_panel_are_current(tmp_path):
@@ -126,7 +133,7 @@ def test_the_recorded_crafts_of_the_text_panel_are_current(tmp_path):
     spec.loader.exec_module(script)
     for name, top in script.CRAFTS.items():
         file = script.record_craft(top, tmp_path / name, tmp_path / "kept" / name)
-        kept = RECORD.parent / name / file.name
+        kept = TESTING / name / file.name
         assert kept.exists() and kept.read_bytes() == file.read_bytes(), (
             f"{name}/{file.name} differs: run pixi run -e studio python "
             "scripts/record_studio_session.py")

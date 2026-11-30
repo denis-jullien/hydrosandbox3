@@ -36,12 +36,13 @@ def test_the_page_is_served_and_a_wrong_protocol_is_refused(tmp_path):
     client = TestClient(app(CAT, page=tmp_path))
     assert "studio" in client.get("/").text
     with client.websocket_connect("/ws") as ws:
-        ws.send_json({"type": "open", "protocol": 99})
+        ws.send_json({"type": "open", "protocol": 2})  # a page of slice 1
         refused = ws.receive_json()
     assert refused["type"] == "refused"
     # both numbers, then the three remedies in the order of their cost
     message = refused["message"]
-    assert f"the page uses protocol 99 and the server uses protocol {PROTOCOL}" in message
+    assert PROTOCOL == 3
+    assert "the page uses protocol 2 and the server uses protocol 3" in message
     remedies = ["load the page again", "start the server again",
                 "build the page again (pixi run -e studio build-page)"]
     assert all(remedy in message for remedy in remedies)

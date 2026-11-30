@@ -1,9 +1,9 @@
-// The messages between the page and the server, protocol version 2. The field names are those
+// The messages between the page and the server, protocol version 3. The field names are those
 // of the server (studio/server/hydrosandbox_studio/) and of its record (src/lib/testing/cat/).
 // Body axes everywhere: +x forward, +y starboard, +z down, metres.
 
 /** The version of the protocol. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** A point or a direction in body axes. */
 export type Vector3 = [number, number, number];
@@ -23,10 +23,12 @@ export type Mark = "fault" | "busy" | "unchecked" | "checked";
 
 /** The ids of the groups of the tree that the page names. They are the ids of `GROUPS` of
  *  the server (studio/server/hydrosandbox_studio/tree.py) and a part of the protocol: the page
- *  finds References, opens Parts and draws the lattice for Mesh by these ids. */
+ *  finds References, opens Parts, draws the lattice for Mesh and the mass marks for Mass by
+ *  these ids. */
 export const GROUP = {
   references: "references",
   parts: "parts",
+  mass: "mass",
   mesh: "mesh",
 } as const;
 
@@ -95,7 +97,13 @@ export type ThingKey = {
   result: number | null;
 };
 
-/** A thing: a part, a servo, a shaft (its final name), `frames.<name>` or `references.<name>`. */
+/** The prefix of the id of a thing that is a key of the top file: `top.values`, `top.body`.
+ *  A group of the tree that is also a thing (Values) has the thing `TOP` + its id. */
+export const TOP = "top.";
+
+/** A thing: a part, a servo, a shaft (its final name), a key of the top file that is a thing
+ *  (`top.values`, `top.body`: the kind is the key), `frames.<name>` or `references.<name>`. A
+ *  name of the core has no dot, so no id of these forms is the name of a part. */
 export type Thing = {
   kind: string;
   file: string;
@@ -158,6 +166,44 @@ export type Propeller = {
   axis: Vector3;
   diameter_m: number | null;
   frame: string;
+  /** The name of the shaft speed signal, as `shaft_port.speed`. */
+  signal: string;
+};
+
+/** A matrix: three rows of three numbers. */
+export type Matrix3 = [Vector3, Vector3, Vector3];
+
+/** The mass of the craft, from the mass matrix of the core: the rigid body, and the totals
+ *  at zero joint angles (the body and each point mass). `cg_m`: the centre of gravity;
+ *  `inertia_cg_kgm2`: the inertia about it. `axes`: row `k` is the unit principal axis `k`;
+ *  `gyration_m[k]`: the radius of gyration about that axis. The page computes none of these. */
+export type SceneMass = {
+  body: { mass_kg: number; cg_m: Vector3; inertia_cg_kgm2: Matrix3 };
+  total: {
+    mass_kg: number;
+    cg_m: Vector3;
+    inertia_cg_kgm2: Matrix3;
+    axes: Matrix3;
+    gyration_m: Vector3;
+  };
+};
+
+/** A point mass: its place at zero joint angles and the frame that moves it. It has no
+ *  inertia of its own. */
+export type ScenePointMass = {
+  name: string;
+  mass_kg: number;
+  position_m: Vector3;
+  frame: string;
+};
+
+/** A height radar: its place and the unit beam direction at zero joint angles, and the frame
+ *  that moves it. */
+export type SceneRadar = {
+  name: string;
+  position_m: Vector3;
+  boresight: Vector3;
+  frame: string;
 };
 
 export type Flap = {
@@ -185,6 +231,9 @@ export type SceneMessage = Timed & {
   plan_is_display: boolean;
   frames: SceneFrame[];
   propellers: Propeller[];
+  mass: SceneMass;
+  point_masses: ScenePointMass[];
+  radars: SceneRadar[];
   parts: ScenePart[];
 };
 

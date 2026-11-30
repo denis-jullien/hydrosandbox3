@@ -3,18 +3,20 @@
   // what the group holds from its rows in the tree; it has no list of group ids:
   // - rows that are gates (Mesh): the note of the group, then one row for each gate with its
   //   mark and its note (`<good> of <count> good`); a row selects its gate;
-  // - a group that is also a thing (Values): the table of its keys (name, text, result); the
-  //   row of the place inside is marked; a row selects its value;
+  // - a group that is also a thing (Values, the thing `top.values`: `TOP` of protocol.ts): the
+  //   table of its keys (name, text, result); the row of the place inside is marked; a row
+  //   selects its value;
   // - rows of places with no thing (Source files): name, and the file below it; a row selects
   //   its source;
   //   the source of the place inside has the things made from it, as links;
   // - another group: one row for each thing (name, kind, frame, mark); a row selects it.
   import Icon from "#lib/blocks/Icon.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
-  import type {
-    CraftMessage,
-    SceneMessage,
-    TreeNode,
+  import {
+    TOP,
+    type CraftMessage,
+    type SceneMessage,
+    type TreeNode,
   } from "#lib/link/protocol.ts";
   import KeyRows from "./KeyRows.svelte";
   import { keyRows, madeFrom, tableOfGroup } from "./thing.ts";
@@ -37,7 +39,7 @@
     firstNode(tree, (n) => n.group === group && n.inside === null),
   );
   const gates = $derived(top?.children.filter((n) => n.gate !== null) ?? []);
-  const own = $derived(craft.things[group] ?? null);
+  const own = $derived(craft.things[TOP + group] ?? null);
   const places = $derived(
     top?.children.filter((n) => n.inside !== null && n.thing === null) ?? [],
   );

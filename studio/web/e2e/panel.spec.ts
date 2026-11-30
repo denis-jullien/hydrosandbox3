@@ -1,8 +1,8 @@
 // The panel card of the selection (design 8 of the page redesign) on the recorded session of
 // the guide catamaran (replayed on a routed websocket): the card of a thing with its groups of
 // keys, the group of a flap in view, the tables of Mesh, of a gate, of Values and of Source
-// files, the links of the card, the small groups by kind, and the link of a copy of a piece to
-// the line of the piece.
+// files, the links of the card, the small groups by kind, the link of a copy of a piece to
+// the line of the piece, and the row of the body in Mass.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { CraftMessage, TreeNode } from "../src/lib/link/protocol.ts";
 import { replay, withChecks, withMovedReference } from "./replay.ts";
@@ -388,6 +388,31 @@ test("another group is a table of its things with kind, frame and mark; a row se
     "aft",
     "rudder_port",
   ]);
+});
+
+test("the body is the first row of Mass: its card has the keys of the body, and the ribbon has no Fit", async ({
+  page,
+}) => {
+  await opened(page);
+  await row(page, "Mass").click();
+  await expect(title(page)).toHaveText("Mass");
+  // the guide catamaran has no point mass: the table of Mass has the body only
+  await expect(panel(page).locator("button[data-row]")).toHaveCount(1);
+  await panel(page).locator('button[data-row="body"]').click();
+  await expect(title(page)).toHaveText("body");
+  await expect(steps(page)).toHaveText(["Craft", "Mass", "body"]);
+  await expect(
+    tree(page).locator('[data-row="mass/body"][aria-selected="true"]'),
+  ).toHaveCount(1);
+  const keys = panel(page).locator("[data-key]");
+  await expect(panel(page).locator('[data-key="mass_kg"]')).toContainText(
+    "71.1",
+  );
+  expect(await keys.count()).toBeGreaterThanOrEqual(7); // mass_kg, cg_m, gyration_m
+  // the view draws nothing of the body in this slice: Fit is not a tool
+  const ribbon = page.locator('[data-area="ribbon"]');
+  await expect(ribbon.getByRole("button", { name: "Show text" })).toBeVisible();
+  await expect(ribbon.getByRole("button", { name: "Fit" })).toHaveCount(0);
 });
 
 test("at the least width of the card, each cut text has a hover text with its whole text: a part, a gate, Mesh", async ({

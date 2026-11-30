@@ -1,6 +1,6 @@
 """The `scene`, `part` and `reference` messages: the records of the picture and the arrays of
 each part and of each reference, as little-endian float32 and uint32 frames. Each number comes
-from the core (`hs.export.scene`, `hs.craft.reference`)."""
+from the core (`hs.export.scene`, `hs.export.mass_totals`, `hs.craft.reference`)."""
 
 from __future__ import annotations
 
@@ -18,9 +18,17 @@ from hydrosandbox_studio.values import number, relative, vector
 
 def scene_message(generation: int, scene: hs.export.Scene,
                   hashes: Mapping[str, str]) -> dict[str, Any]:
-    """The `scene` message: the frames, the propellers and the records of each part, with the
-    hash of its `part` message. `end_faces` gives, for the first and the last end, the ranges
-    `[start, stop)` of the triangles of `loft_triangles` that close it."""
+    """The `scene` message: the frames, the propellers, the mass, the point masses, the radars
+    and the records of each part, with the hash of its `part` message. `end_faces` gives, for
+    the first and the last end, the ranges `[start, stop)` of the triangles of
+    `loft_triangles` that close it.
+
+    `mass` has the rigid body (`Scene.body`) and the totals at zero joint angles
+    (`hs.export.mass_totals`): the total mass, the total centre of gravity, the inertia about
+    it, the principal axes (row `k` is the axis `k`) and the radius of gyration about each.
+    A matrix is three rows of three numbers. Places are in body axes at zero joint angles."""
+    body = scene.body
+    total = hs.export.mass_totals(scene)
     return {
         "type": "scene", "generation": generation, "plan_is_display": scene.plan_is_display,
         "frames": [{"name": f.name, "parent": f.parent, "kind": f.kind, "pivot": vector(f.pivot),
@@ -28,13 +36,28 @@ def scene_message(generation: int, scene: hs.export.Scene,
                     "limits_rad": None if f.limits_rad is None else vector(f.limits_rad),
                     "signal": f.signal} for f in scene.frames],
         "propellers": [{"name": p.name, "centre_m": vector(p.centre_m), "axis": vector(p.axis),
-                        "diameter_m": number(p.diameter_m), "frame": p.frame}
-                       for p in scene.propellers],
+                        "diameter_m": number(p.diameter_m), "frame": p.frame,
+                        "signal": p.signal} for p in scene.propellers],
+        "mass": {"body": {"mass_kg": number(body.mass_kg), "cg_m": vector(body.cg_m),
+                          "inertia_cg_kgm2": _matrix(body.inertia_cg_kgm2)},
+                 "total": {"mass_kg": number(total.mass_kg), "cg_m": vector(total.cg_m),
+                           "inertia_cg_kgm2": _matrix(total.inertia_cg_kgm2),
+                           "axes": _matrix(total.axes), "gyration_m": vector(total.gyration_m)}},
+        "point_masses": [{"name": m.name, "mass_kg": number(m.mass_kg),
+                          "position_m": vector(m.position_m), "frame": m.frame}
+                         for m in scene.point_masses],
+        "radars": [{"name": r.name, "position_m": vector(r.position_m),
+                    "boresight": vector(r.boresight), "frame": r.frame} for r in scene.radars],
         "parts": [{"name": p.name, "kind": p.kind, "frame": p.frame, "hash": hashes[p.name],
                    "end_faces": _end_faces(p),
                    "flaps": [{"signal": f.signal, "hinge_a": vector(f.hinge_a),
                               "hinge_b": vector(f.hinge_b), "eta": vector(f.eta)}
                              for f in p.flaps]} for p in scene.parts]}
+
+
+def _matrix(values: Any) -> list[list[float | None]]:
+    """A (3, 3) matrix as three rows of three numbers (`vector` of each row)."""
+    return [vector(row) for row in np.asarray(values, dtype=float).reshape(3, 3)]
 
 
 def _end_faces(part: hs.export.PartScene) -> list[list[list[int]]]:

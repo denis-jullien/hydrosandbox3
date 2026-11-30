@@ -1,10 +1,12 @@
 """The things, the places, the checks and the errors of a craft, for the `craft` message.
 
-A thing has the final name of the vessel (a part, a servo, a shaft); the values are
-`values`; a frame is `frames.<name>` and a reference `references.<name>`, because a frame can
-have the name of a servo (`rake_stbd`). The things come from the final names (`Names`): of
-the built craft, or of the text pass when the craft does not build, so that the page keeps its
-selection. A path is relative to the folder of the top file, with `/`.
+A thing has the final name of the vessel (a part, a servo, a shaft); a key of the top file
+that is a thing is `top.<key>` (`top.values`, `top.body`); a frame is `frames.<name>` and a
+reference `references.<name>`, because a frame can have the name of a servo (`rake_stbd`) and
+a part the name `values`. A name of the core has no dot, so no id is the name of a part. The
+things come from the final names (`Names`): of the built craft, or of the text pass when the
+craft does not build, so that the page keeps its selection. A path is relative to the folder
+of the top file, with `/`.
 """
 
 from __future__ import annotations
@@ -68,18 +70,32 @@ def entries(text: hs.craft.Text, failure: hs.HsError | None) -> list[dict[str, A
              "path": path if isinstance(path, list) else []}]
 
 
+TOP_KEYS = ("values", "body")
+"""The keys of the top file that are a thing, each with the id `top.<key>` and the kind
+`<key>`: the values and the rigid body."""
+
+
+def top_keys(text: hs.craft.Text, names: Names | None) -> list[str]:
+    """The keys of `TOP_KEYS` that are a thing: those that the text gives as a map that is not
+    empty. No key with no names (as `things`). The tree takes the row of the body from this
+    list too, so that a row and its thing agree."""
+    if names is None:
+        return []
+    return [key for key in TOP_KEYS if named(text.description.data, key)]
+
+
 def things(text: hs.craft.Text, names: Names | None) -> dict[str, dict[str, Any]]:
-    """Each thing by its name (module docstring): `kind`, `file`, `key`, `piece`, `copy`,
-    `note` and `keys`. The values of the top file are the thing `values` (kind `values`), when
-    it has values; the references of the top file come after the frames. `{}` with no names
-    (the top file or one of its includes is not a correct craft file)."""
+    """Each thing by its id (module docstring): `kind`, `file`, `key`, `piece`, `copy`, `note`
+    and `keys`. The keys of the top file that are a thing come first (`top_keys`); the
+    references of the top file come after the frames. `{}` with no names (the top file or one
+    of its includes is not a correct craft file)."""
     if names is None:
         return {}
     found = {}
-    if named(text.description.data, "values"):
-        key = ("values",)
-        found["values"] = _thing(text, "values", key, Path(text.description.origin(key).file),
-                                 None, None)
+    for top in top_keys(text, names):
+        key = (top,)
+        found[f"top.{top}"] = _thing(text, top, key, Path(text.description.origin(key).file),
+                                     None, None)
     found.update({name: _thing(text, made.kind, made.key, made.file, made.piece, made.copy)
                   for name, made in names.vessel.items()})
     for name, made in names.frames.items():

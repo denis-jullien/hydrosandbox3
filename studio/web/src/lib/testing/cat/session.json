@@ -38,7 +38,7 @@
    }
   ],
   "folder": "tests/craft/data/guide",
-  "protocol": 2,
+  "protocol": 3,
   "t_s": 0,
   "top": "cat.yaml",
   "type": "session"
@@ -3240,7 +3240,61 @@
     "note": "starboard copy of the piece 'aft' (aft.yaml)",
     "piece": "aft"
    },
-   "values": {
+   "top.body": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "body"
+    ],
+    "keys": [
+     {
+      "key": "mass_kg",
+      "origin": "typed",
+      "result": 71.1,
+      "text": "71.1"
+     },
+     {
+      "key": "cg_m.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "gyration_m.0",
+      "origin": "typed",
+      "result": 0.365,
+      "text": "0.365"
+     },
+     {
+      "key": "gyration_m.1",
+      "origin": "typed",
+      "result": 0.39,
+      "text": "0.39"
+     },
+     {
+      "key": "gyration_m.2",
+      "origin": "typed",
+      "result": 0.382,
+      "text": "0.382"
+     }
+    ],
+    "kind": "body",
+    "note": null,
+    "piece": null
+   },
+   "top.values": {
     "copy": null,
     "file": "cat.yaml",
     "key": [
@@ -3909,6 +3963,35 @@
       "children": [
        {
         "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "body",
+        "id": "mass/body",
+        "inside": null,
+        "label": "body",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "top.body"
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "mass",
+      "icon": "group",
+      "id": "mass",
+      "inside": null,
+      "label": "Mass",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
         "count": 7,
         "gate": "loft_volume_positive",
         "group": null,
@@ -4149,6 +4232,80 @@
    }
   ],
   "generation": 1,
+  "mass": {
+   "body": {
+    "cg_m": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "inertia_cg_kgm2": [
+     [
+      9.472297499999998,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      10.81431,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      10.375196399999998
+     ]
+    ],
+    "mass_kg": 71.1
+   },
+   "total": {
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "cg_m": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "gyration_m": [
+     0.365,
+     0.39,
+     0.382
+    ],
+    "inertia_cg_kgm2": [
+     [
+      9.472297499999998,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      10.81431,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      10.375196399999998
+     ]
+    ],
+    "mass_kg": 71.1
+   }
+  },
   "parts": [
    {
     "end_faces": [
@@ -4390,7 +4547,9 @@
    }
   ],
   "plan_is_display": false,
+  "point_masses": [],
   "propellers": [],
+  "radars": [],
   "t_s": 0,
   "type": "scene"
  },
@@ -8126,7 +8285,61 @@
     "note": "starboard copy of the piece 'aft' (aft.yaml)",
     "piece": "aft"
    },
-   "values": {
+   "top.body": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "body"
+    ],
+    "keys": [
+     {
+      "key": "mass_kg",
+      "origin": "typed",
+      "result": 71.1,
+      "text": "71.1"
+     },
+     {
+      "key": "cg_m.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "gyration_m.0",
+      "origin": "typed",
+      "result": 0.365,
+      "text": "0.365"
+     },
+     {
+      "key": "gyration_m.1",
+      "origin": "typed",
+      "result": 0.39,
+      "text": "0.39"
+     },
+     {
+      "key": "gyration_m.2",
+      "origin": "typed",
+      "result": 0.382,
+      "text": "0.382"
+     }
+    ],
+    "kind": "body",
+    "note": null,
+    "piece": null
+   },
+   "top.values": {
     "copy": null,
     "file": "cat.yaml",
     "key": [
@@ -8786,6 +8999,35 @@
       "id": "servos",
       "inside": null,
       "label": "Servos",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "body",
+        "id": "mass/body",
+        "inside": null,
+        "label": "body",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "top.body"
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "mass",
+      "icon": "group",
+      "id": "mass",
+      "inside": null,
+      "label": "Mass",
       "mark": null,
       "note": null,
       "state": "good",

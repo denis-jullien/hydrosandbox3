@@ -70,9 +70,10 @@ export function formatNumber(value: number, unit = ""): string {
   return unit === "°" ? `${text}°` : `${text} ${unit}`;
 }
 
-/** The name of a thing on the screen: a frame and a reference without their prefix. */
+/** The name of a thing on the screen: a frame, a reference and a key of the top file
+ *  (`top.body`) without their prefix (protocol.ts, `Thing`). */
 export function displayName(thing: string): string {
-  return thing.replace(/^(frames|references)\./, "");
+  return thing.replace(/^(frames|references|top)\./, "");
 }
 
 /** The facts of a frame of the scene. */

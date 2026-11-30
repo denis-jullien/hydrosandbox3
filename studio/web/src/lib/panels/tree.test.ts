@@ -285,6 +285,7 @@ test("at the first tree both sections are open, each group with a fault, and Par
   );
   expect([...openNodes(null, null, whole, false)].sort()).toEqual([
     "joints",
+    "mass",
     "parts",
     "references",
     "s/craft",
@@ -535,6 +536,7 @@ test("the keys of a tree: each group and each gate that its rows give, one time 
     "joints",
     "servos",
     "propulsion",
+    "mass",
     "sensors",
     "mesh",
   ]);

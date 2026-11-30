@@ -22,7 +22,8 @@ const rows = (page: Page, level: number) =>
 test("the tree shows the two sections and their groups", async ({ page }) => {
   await opened(page);
   await expect(rows(page, 1)).toHaveText([/^\s*SOURCES\s*$/, /^\s*CRAFT\s*$/]);
-  // the groups of the catamaran, in the order of the work; no group with no thing
+  // the groups of the catamaran, in the order of the work; no group with no thing (Mass has
+  // the row of the body)
   await expect(rows(page, 2)).toHaveText([
     /^\s*References\s*$/,
     /^\s*Source files\s*$/,
@@ -30,6 +31,7 @@ test("the tree shows the two sections and their groups", async ({ page }) => {
     /^\s*Parts\s*$/,
     /^\s*Joints\s*$/,
     /^\s*Servos\s*$/,
+    /^\s*Mass\s*$/,
     /^\s*Mesh\s*$/,
   ]);
   // the sections are open, and Parts at the first open of a craft that builds; the other
@@ -173,7 +175,7 @@ test("the filter keeps only the nodes that match and the nodes above them", asyn
   await expect(rows(page, 1)).toHaveText([/^\s*CRAFT\s*$/]);
   await tree.getByLabel("Filter the tree").fill("");
   await expect(rows(page, 1)).toHaveCount(2);
-  await expect(rows(page, 2)).toHaveCount(7);
+  await expect(rows(page, 2)).toHaveCount(8);
 });
 
 test("F9 hides all cards and the bar of the view, and shows them again", async ({

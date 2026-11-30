@@ -34,6 +34,8 @@ import hydrosandbox as hs
 
 ROOT = Path(__file__).resolve().parents[3]
 CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
+CAT_MASS = ROOT / "tests" / "craft" / "data" / "guide" / "cat_mass.yaml"
+MISTAKE_KEY = ROOT / "tests" / "craft" / "data" / "guide" / "mistake_key.yaml"
 MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 TWIN = ROOT / "tests" / "craft" / "data" / "twin" / "twin.yaml"
 SMALLEST = ROOT / "tests" / "craft" / "data" / "guide" / "smallest.yaml"
@@ -55,6 +57,11 @@ class Loaded:
 @pytest.fixture(scope="module")
 def cat(tmp_path_factory):
     return Loaded(CAT, tmp_path_factory.mktemp("kept"))
+
+
+@pytest.fixture(scope="module")
+def cat_mass(tmp_path_factory):
+    return Loaded(CAT_MASS, tmp_path_factory.mktemp("kept"))
 
 
 @pytest.fixture(scope="module")
@@ -99,7 +106,8 @@ def test_the_tree_has_two_sections_and_the_groups_in_the_order_of_the_work(cat):
     order = [id for id, _ in GROUPS]
     shown = [group["id"] for section in nodes for group in section["children"]]
     assert shown == [id for id in order if id in shown]
-    assert shown == ["references", "sources", "values", "parts", "joints", "servos", "mesh"]
+    assert shown == ["references", "sources", "values", "parts", "joints", "servos", "mass",
+                     "mesh"]
     assert shown[-1] == "mesh"
     for section, (id, label, groups) in zip(nodes, SECTIONS, strict=True):
         assert (section["icon"], section["mark"], section["thing"], section["inside"],
@@ -136,7 +144,8 @@ def test_a_part_is_in_the_group_of_its_kind(minipoc):
     # the count of a group is the count of its things
     assert [at(nodes, id)["count"] for id in ("parts", "propulsion", "sensors", "servos")] == [
         9, 4, 2, 6]
-    assert find(nodes, "mass") is None  # the MiniPOC has no point mass
+    # the MiniPOC has no point mass: Mass has the body only
+    assert [each["id"] for each in at(nodes, "mass")["children"]] == ["mass/body"]
 
 
 def test_a_group_with_no_thing_is_not_in_the_tree(twin):
@@ -466,6 +475,116 @@ def test_the_scene_message_has_the_hash_of_each_part_and_is_json(cat):
     assert len(foil["end_faces"]) == 2 and all(foil["end_faces"])
 
 
+def test_scene_message_has_the_mass_the_point_masses_and_the_radars(cat_mass):
+    message = scene_message(1, cat_mass.scene, {p.name: "" for p in cat_mass.scene.parts})
+    json.dumps(message, allow_nan=False)
+    body, total = message["mass"]["body"], message["mass"]["total"]
+    assert set(body) == {"mass_kg", "cg_m", "inertia_cg_kgm2"}
+    assert set(total) == {"mass_kg", "cg_m", "inertia_cg_kgm2", "axes", "gyration_m"}
+    assert body["mass_kg"] == pytest.approx(70.3)
+    assert total["mass_kg"] == pytest.approx(71.1)
+    for vector in (body["cg_m"], total["cg_m"], total["gyration_m"]):
+        assert len(vector) == 3 and all(isinstance(each, float) for each in vector)
+    for matrix in (body["inertia_cg_kgm2"], total["inertia_cg_kgm2"], total["axes"]):
+        assert [len(row) for row in matrix] == [3, 3, 3]
+        assert all(isinstance(each, float) for row in matrix for each in row)
+    # the totals are those of the core at zero angles
+    totals = hs.export.mass_totals(cat_mass.scene)
+    np.testing.assert_allclose(total["inertia_cg_kgm2"], totals.inertia_cg_kgm2)
+    np.testing.assert_allclose(total["axes"], totals.axes)
+    masses = {each["name"]: each for each in message["point_masses"]}
+    assert list(masses) == ["rudder_mass_stbd", "rudder_mass_port"]
+    stbd, port = masses["rudder_mass_stbd"], masses["rudder_mass_port"]
+    assert (stbd["mass_kg"], stbd["frame"], port["frame"]) == (
+        pytest.approx(0.4), "rake_stbd", "rake_port")
+    assert set(stbd) == {"name", "mass_kg", "position_m", "frame"}
+    assert len(stbd["position_m"]) == 3 and stbd["position_m"][1] > 0
+    # a mirrored piece: the two places mirror in y, and the total is on the centre plane
+    assert port["position_m"] == pytest.approx([stbd["position_m"][0], -stbd["position_m"][1],
+                                                stbd["position_m"][2]])
+    assert total["cg_m"][1] == pytest.approx(0.0, abs=1e-12)
+    (radar,) = message["radars"]
+    assert radar == {"name": "radar", "position_m": pytest.approx([0.9, 0.0, -0.07]),
+                     "boresight": pytest.approx([0.0, 0.0, 1.0]), "frame": "body"}
+    assert all(isinstance(each["signal"], str) for each in message["propellers"])
+
+
+def test_scene_message_of_a_craft_with_no_point_mass(cat, minipoc):
+    message = scene_message(1, cat.scene, {p.name: "" for p in cat.scene.parts})
+    assert message["point_masses"] == [] and message["radars"] == []
+    body, total = message["mass"]["body"], message["mass"]["total"]
+    for key in ("mass_kg", "cg_m", "inertia_cg_kgm2"):
+        np.testing.assert_allclose(total[key], body[key], rtol=1e-12, atol=1e-12, err_msg=key)
+    assert body["mass_kg"] == pytest.approx(71.1)
+    # each propeller has the name of its shaft speed signal
+    propellers = scene_message(1, minipoc.scene, {p.name: "" for p in minipoc.scene.parts})[
+        "propellers"]
+    assert {each["name"]: each["signal"] for each in propellers} == {
+        each.name: each.signal for each in minipoc.scene.propellers}
+    assert propellers and all(each["signal"].endswith(".speed") for each in propellers)
+
+
+def test_the_body_is_a_thing_and_the_first_row_of_mass(cat_mass):
+    found = things(cat_mass.text, names_of(cat_mass.craft))
+    body = found["top.body"]
+    assert (body["kind"], body["key"], body["file"], body["piece"], body["copy"]) == (
+        "body", ["body"], "cat_mass.yaml", None, None)
+    keys = {key["key"]: key for key in body["keys"]}
+    assert (keys["mass_kg"]["origin"], keys["mass_kg"]["text"]) == ("formula", "71.1 - 2 * 0.4")
+    assert keys["mass_kg"]["result"] == pytest.approx(70.3)
+    assert keys["cg_m.0"]["origin"] == "typed"  # from cat.yaml, the include
+    nodes = tree(cat_mass.text, cat_mass.craft, cat_mass.report)
+    mass = at(nodes, "mass")
+    assert [each["id"] for each in mass["children"]] == [
+        "mass/body", "mass/rudder_mass_stbd", "mass/rudder_mass_port"]
+    assert mass["count"] == 3
+    row = at(nodes, "mass/body")
+    assert (row["label"], row["icon"], row["thing"], row["mark"], row["inside"],
+            row["group"], row["children"]) == ("body", "body", "top.body", None, None, None, [])
+    assert at(nodes, "mass/rudder_mass_port")["icon"] == "point_mass"
+    assert [each["thing"] for each in at(nodes, "sensors")["children"]] == ["radar"]
+    ids = [each["id"] for each in walk(nodes)]
+    assert len(ids) == len(set(ids))
+    assert all(each["thing"] is None or each["thing"] in found for each in walk(nodes))
+
+
+def test_a_part_with_the_name_values_or_body_keeps_its_own_thing():
+    # a name of the core has no dot: `top.values` and `top.body` are not the name of a part
+    texts = {SMALLEST: SMALLEST.read_text() + (
+        "  values:\n    kind: radar\n    position_m: [0.1, 0.0, 0.0]\n"
+        "  body:\n    kind: point_mass\n    mass_kg: 1.0\n    position_m: [0.2, 0.0, 0.0]\n"
+        "values:\n  a: 1.0\n")}
+    text = hs.craft.read(SMALLEST, texts)
+    # the core refuses a part with the name of the rigid body; the text pass keeps its names
+    assert [error["kind"] for error in text.errors] == ["DuplicateName"]
+    names = text_names(SMALLEST, texts)
+    found = things(text, names)
+    assert {name: each["kind"] for name, each in found.items() if name != "wing"} == {
+        "top.values": "values", "top.body": "body", "values": "part", "body": "part"}
+    assert found["values"]["key"] == ["parts", "values"]
+    assert found["body"]["key"] == ["parts", "body"]
+    message = craft_message(1, text, None, None, old=False, names=names)
+    ids = [each["id"] for each in walk(message["tree"])]
+    assert len(ids) == len(set(ids))  # the point mass `body` has no row of the id `mass/body`
+    assert at(message["tree"], "mass/body")["thing"] == "top.body"
+    assert at(message["tree"], "sensors/values")["thing"] == "values"
+    assert at(message["tree"], "mass")["mark"] == "fault"  # the error of the name
+
+
+def test_mass_has_the_body_row_with_no_craft():
+    # the session gives a craft that does not build the names of its text pass (`text_names`)
+    text = hs.craft.read(MISTAKE_KEY)
+    message = craft_message(1, text, None, None, old=False, names=text_names(MISTAKE_KEY, {}))
+    mass = at(message["tree"], "mass")
+    assert [each["id"] for each in mass["children"]] == ["mass/body"]
+    assert (mass["state"], mass["mark"]) == ("good", None)
+    body = message["things"][at(message["tree"], "mass/body")["thing"]]
+    assert (body["kind"], body["file"]) == ("body", "cat.yaml")
+    keys = {key["key"]: key for key in body["keys"]}
+    assert (keys["mass_kg"]["origin"], keys["mass_kg"]["result"]) == ("typed", 71.1)
+    assert set(keys) >= {"mass_kg", "cg_m.0", "cg_m.1", "cg_m.2", "gyration_m.0"}
+
+
 def test_a_measure_that_waits_is_a_check_that_waits(minipoc):
     rows = checks(minipoc.craft, minipoc.report)
     n = len(minipoc.craft.waiting)
@@ -535,7 +654,7 @@ def test_a_craft_message_is_valid_json_with_no_absolute_path(minipoc):
 
 
 def test_the_values_are_a_thing(minipoc):
-    found = things(minipoc.text, names_of(minipoc.craft))["values"]
+    found = things(minipoc.text, names_of(minipoc.craft))["top.values"]
     assert (found["kind"], found["key"], found["file"], found["piece"], found["copy"]) == (
         "values", ["values"], "minipoc.yaml", None, None)
     written = minipoc.text.description.data["values"]
@@ -545,11 +664,12 @@ def test_the_values_are_a_thing(minipoc):
     assert keys["x_front_m"]["origin"] == "formula"
     assert keys["x_front_m"]["result"] == pytest.approx(0.86759 - 0.85)
     nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
-    assert not [each for each in walk(nodes) if each["thing"] == "values"]
+    assert not [each for each in walk(nodes) if each["thing"] == "top.values"]
     assert all(each["group"] == "values" and each["inside"] == each["label"]
                for each in at(nodes, "values")["children"])
-    # a craft with no value has no thing `values`
-    assert "values" not in things(hs.craft.read(SMALLEST), text_names(SMALLEST, {}))
+    # a craft with no value has no thing `top.values`
+    found = things(hs.craft.read(SMALLEST), text_names(SMALLEST, {}))
+    assert "top.values" not in found and "values" not in found
 
 
 def test_a_text_error_marks_its_group_and_keeps_the_tree():
@@ -574,9 +694,15 @@ def test_an_error_under_body_shows_the_mass_group(cat):
     message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
     assert [error["group"] for error in message["errors"]] == ["mass"]
     mass = at(message["tree"], "mass")
-    assert (mass["state"], mass["mark"], mass["children"]) == ("error", "fault", [])
+    assert (mass["state"], mass["mark"]) == ("error", "fault")
+    # a text error marks the group, not the row: the mark of a row comes from `checks`
+    body = at(message["tree"], "mass/body")
+    assert [each["id"] for each in mass["children"]] == ["mass/body"]
+    assert (body["thing"], body["mark"]) == ("top.body", None)
+    assert message["things"]["top.body"]["kind"] == "body"
     assert at(message["tree"], "parts")["mark"] is None
-    assert find(tree(cat.text, cat.craft, cat.report), "mass") is None
+    built = at(tree(cat.text, cat.craft, cat.report), "mass")
+    assert (built["state"], built["mark"]) == ("good", None)
 
 
 def test_an_error_under_a_radar_goes_to_sensors(minipoc):

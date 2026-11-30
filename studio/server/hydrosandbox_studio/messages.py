@@ -1,4 +1,4 @@
-"""The messages of the picture (protocol version 2): plain functions from the results of the core
+"""The messages of the picture (protocol version 3): plain functions from the results of the core
 to the documents of the messages and to their array frames. No websocket, no state, and no rule
 of geometry: each number comes from the core.
 

@@ -2688,7 +2688,61 @@
     "note": "starboard copy of the piece 'aft' (aft.yaml)",
     "piece": "aft"
    },
-   "values": {
+   "top.body": {
+    "copy": null,
+    "file": "cat.yaml",
+    "key": [
+     "body"
+    ],
+    "keys": [
+     {
+      "key": "mass_kg",
+      "origin": "typed",
+      "result": 71.1,
+      "text": "71.1"
+     },
+     {
+      "key": "cg_m.0",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.1",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "cg_m.2",
+      "origin": "typed",
+      "result": 0.0,
+      "text": "0.0"
+     },
+     {
+      "key": "gyration_m.0",
+      "origin": "typed",
+      "result": 0.365,
+      "text": "0.365"
+     },
+     {
+      "key": "gyration_m.1",
+      "origin": "typed",
+      "result": 0.39,
+      "text": "0.39"
+     },
+     {
+      "key": "gyration_m.2",
+      "origin": "typed",
+      "result": 0.382,
+      "text": "0.382"
+     }
+    ],
+    "kind": "body",
+    "note": null,
+    "piece": null
+   },
+   "top.values": {
     "copy": null,
     "file": "cat.yaml",
     "key": [
@@ -3352,6 +3406,35 @@
       "thing": null
      },
      {
+      "children": [
+       {
+        "children": [],
+        "count": null,
+        "gate": null,
+        "group": null,
+        "icon": "body",
+        "id": "mass/body",
+        "inside": null,
+        "label": "body",
+        "mark": null,
+        "note": null,
+        "state": "good",
+        "thing": "top.body"
+       }
+      ],
+      "count": 1,
+      "gate": null,
+      "group": "mass",
+      "icon": "group",
+      "id": "mass",
+      "inside": null,
+      "label": "Mass",
+      "mark": null,
+      "note": null,
+      "state": "good",
+      "thing": null
+     },
+     {
       "children": [],
       "count": null,
       "gate": null,
@@ -3426,7 +3509,7 @@
    }
   ],
   "folder": "tests/craft/data/guide",
-  "protocol": 2,
+  "protocol": 3,
   "t_s": 0,
   "top": "mistake_key.yaml",
   "type": "session"

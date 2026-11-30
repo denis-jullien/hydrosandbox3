@@ -3,10 +3,12 @@ import type {
   Arrays,
   CraftMessage,
   Flap,
+  Matrix3,
   SceneFrame,
   SceneMessage,
   ScenePart,
   TreeNode,
+  Vector3,
 } from "#lib/link/protocol.ts";
 import { Session, type ReferenceData } from "#lib/link/session.svelte.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
@@ -49,6 +51,17 @@ const frame = (name: string): SceneFrame => ({
   limits_rad: null,
   signal: null,
 });
+const IDENTITY: Matrix3 = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+/** A mass of 1 kg at the origin; the ribbon does not read it. */
+const MASS = {
+  mass_kg: 1,
+  cg_m: [0, 0, 0] as Vector3,
+  inertia_cg_kgm2: IDENTITY,
+};
 /** A scene of the MiniPOC: each part with a loft (the pods too), the front foil with its two
  *  flaps, and the four frames of the joints. */
 const scene: SceneMessage = {
@@ -63,6 +76,12 @@ const scene: SceneMessage = {
     "aft_rake_port",
   ].map(frame),
   propellers: [],
+  mass: {
+    body: MASS,
+    total: { ...MASS, axes: IDENTITY, gyration_m: [1, 1, 1] },
+  },
+  point_masses: [],
+  radars: [],
   parts: [
     part("front_foil", [FLAP, FLAP]),
     ...[

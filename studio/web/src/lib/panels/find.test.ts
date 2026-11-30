@@ -127,6 +127,7 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
     "Joints",
     "Servos",
     "Propulsion",
+    "Mass",
     "Sensors",
     "Mesh",
   ]);
