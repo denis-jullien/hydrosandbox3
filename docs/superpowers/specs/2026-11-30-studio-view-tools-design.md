@@ -342,7 +342,9 @@ The counts at the end of the branch, each with its tree and who ran it:
 
 - The whole page tiers ran in Task 5 on the page code of `ae3da6b` (that of `bcebcf6`): vitest
   491 (47 files), `e2e-page` 132 + 3, the server tests 107 (the table above).
-- The fix wave ran only the tests that cover its changes (V17), on the tree of its first commit:
+- The fix wave ran only the tests that cover its changes (V17), each on the tree of the wave
+  at the time of its run (the unit tests and the first end-to-end runs on its first commit;
+  the tests of the documents and the changed step of slice 2 on its later commits):
   vitest of `cube.test.ts` (16) and `lines.test.ts` (1), then the whole vitest one time: 493
   passed (48 files); `check` 0 errors, `lint` clean; after one build of the fixed page, three
   end-to-end tests by title (the new label step, "F9 hides the view cube and the triad", "the
@@ -350,7 +352,9 @@ The counts at the end of the branch, each with its tree and who ran it:
   passed. After the documents: `tests/test_guide.py`, `tests/test_readme.py`
   and `tests/test_import_boundary.py`, 44 passed, 1 deselected; `ruff check` of
   `scripts/measure_workbench_page.py` clean.
-- The controller runs the whole page tier one last time on the final tree.
+- The controller ran the whole page tier one last time, on the tree after the fix wave
+  (`0d4b61a`): `e2e-page` 133 passed (7.9 minutes), then 3 passed (the server tests and the
+  WebGPU test). The commit after it changes documents and comments only.
 
 ### 3. The times
 
@@ -505,8 +509,10 @@ rulings. Sections 3 to 5 above already have them.
 The rulings of the controller in this run, in the order of the ledger, each with its cost if
 it is wrong (in the words of the list of rulings of the run, `task-5-rulings.md` in the folder
 of the run of the plan). "(D)" marks a ruling that changes what this design or the page design
-says; the others are choices that the design left open. Denis has not seen them. The fix wave
-made the costs of V8 and V12 more exact (final review, M5) and added V17 to V19.
+says; the others do not change the text of a design (they are about a choice that the design
+left open, or about how the run was made). Denis has not seen them. The fix wave made the costs
+of V8 and V12 more exact (final review, M5) and added V17 to V19; the controller added V20 and
+V21 after the review of the wave.
 
 - V1: Task 2 added a page hook for the size of the craft that the grid uses. Cost if wrong:
   none.
@@ -568,6 +574,16 @@ made the costs of V8 and V12 more exact (final review, M5) and added V17 to V19.
 - V19: the items that the final review said can wait are not fixed; they are listed (item 7
   and the new item 8). The behaviours that the final review declined to judge are listed for
   Denis (item 6) and not changed. Cost if wrong: they stay as known small faults.
+- V20: no test is shown to guard that the fade of the grid is round in the material (item 8,
+  A3). It is real and it is deferred: there is no second fix wave, and the guard needs a trial
+  build and more test runs, which Denis asked to stop (V17). The smallest guard (a second far
+  crossing near an axis, at the same distance from the origin, in the same view: the ratio is
+  about 1 for a round fade and about 2 for a square one) goes into the first step of the next
+  slice. Cost if wrong: a later change of the grid material could make the fade square again
+  and no test would say so; the effect is a look fault (the grid ends in a square).
+- V21: the controller wrote the last commit of the branch, with documents and comments only:
+  V20 and V21, the gap of A3, the last whole run, and the sentences and comment lines that the
+  review of the wave named. Cost if wrong: a sentence that no reviewer read.
 
 What differs from the text above with no ruling:
 
@@ -707,7 +723,12 @@ The fix wave (V17, V18) fixed these items of the final review and of the review 
   5 x 5 px, not the darkest pixel (a sum does not change with the place of a line in its
   pixels); it reads the near crossing in the view of Fit, where no thin line is in its square.
   The ratio was 0.32 in the run of the wave (bounds 0.2 and 0.75). The tokens give 0.43 for
-  this ratio; the cause of the difference is not shown.
+  this ratio; the cause of the difference is not shown. **A gap that the review of the wave
+  found (V20):** this change took away the one check that was shown to fail for a square fade.
+  With the unknown factor, a square fade could read about 0.66 and pass. So no test is shown to
+  guard that the fade of the grid is round in the material (`view/lines.ts`); the unit tests of
+  `gridFade` test the pure function only. The fade is round on the head (measured in Task 2
+  when it was fixed; the pictures of Task 4).
 - A4: `measure_page.mjs` writes the results of the older measures before the measures of the
   view tools; a `--kept-from` that is not a folder stops the script with exit code 2; a run
   with a click that drew no frame (`ms` null) is left out of the median, with its count
@@ -719,8 +740,12 @@ The fix wave (V17, V18) fixed these items of the final review and of the review 
   part, the cost for the test tier, the costs of V8 and V12, V17 to V19, the items of item 7
   that the wave fixed) and one sentence of the guide (section 14: the craft is upright).
 
+The review of the wave (`ae3da6b..0d4b61a`, read only): each item is done except A3 (above,
+V20); the red run of A1 is real; the changed step of slice 2 keeps each of its checks.
+
 For the plan of the next slice: the split of `e2e/view.spec.ts` (1984 lines at `ae3da6b`, 226 s
-of the 462 s of the tier) as its first step; then the items that wait (V19): the wheel over the
+of the 462 s of the tier) as its first step, with the guard of the round fade (V20); then the
+items that wait (V19): the wheel over the
 triad; an end-to-end click on an edge, a corner and the faces `Port` and `Bottom`; the three fade
 functions that only tests call (`gridFade`, `gridFadeAt`, `gridSightFade`); the test-hook code
 in the production page; the split of `studio/web/scripts/measure_page.mjs`; its `pointermove`

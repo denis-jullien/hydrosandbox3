@@ -385,7 +385,9 @@ test("the total mass is a label beside the disc of the total; at 1280 x 800 it l
     ),
   ).toBe("CANVAS");
   // the disc near the right edge of the window: no room at its right, the label goes left. The
-  // square of the fit is under the view cube and the triad: a label keeps off them too
+  // square of the fit is under the view cube and the triad, so that their area is not in the
+  // way of this step (the test "a number label of a mass mark does not lie on the view cube or
+  // the triad" checks that rule)
   const frames = await framesOf(page);
   const cube = await areaOf(page);
   await page.evaluate((r) => (window as any).__studio.fitIn(r), {

@@ -7,8 +7,8 @@
   // with the area of the view cube and the triad while it shows (view/cube.ts, `labelCovers`).
   // A label goes beside its mark, never on a card or on the cube and the triad, and not on
   // another mark of its thing (view/mass_labels.ts, `labelPlace`); with no free side it does
-  // not show. The page puts
-  // this block under the cards. A label does not take the pointer: the canvas keeps the hover
+  // not show. The page puts this block under the cards. A label does not take the pointer: the
+  // canvas keeps the hover
   // and the pick.
   import { untrack } from "svelte";
   import type { Rect } from "#lib/view/camera.ts";

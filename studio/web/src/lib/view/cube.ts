@@ -23,7 +23,8 @@
 // area is set again after a resize and after a change of the page that can move a card or a bar
 // (`coversMayChange`), at most one time in each animation frame; a change inside the area (the
 // triad is drawn again at each view) does not count. The area is not a cover for the cards; a
-// label of a mark keeps off it while it shows (`labelCovers`). The fit area is the free area out of the area (`fitAreaOf`): a fit, a view button and a click on
+// label of a mark keeps off it while it shows (`labelCovers`). The fit area is the free area
+// out of the area (`fitAreaOf`): a fit, a view button and a click on
 // the cube put the target at its centre (drawing.ts). F9 hides the cube and the triad with the
 // cards (`show`): then the cube is not drawn, takes no input, and the fit area is the whole
 // free area.
