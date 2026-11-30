@@ -61,7 +61,8 @@ export function kindOf(
  * foot line. `row` is the row of the selection (tree.ts `nodeOfSelection`): when it has a
  * thing that is selected, that thing (a click on `rudder_port`, then on its key in the text,
  * selects both copies and keeps the row of `rudder_port`); else the first selected thing that
- * the craft has. A thing gives its name on the screen and the kind of its row (`kindOf`). A
+ * the craft has. A thing gives its name on the screen and the kind of its row (`kindOf`) as a
+ * word: a `_` is a space (`point_mass` gives `point mass`). A
  * place inside it that has a row (a flap) gives the label and the kind of that row (`flap`);
  * the thing stays the foil. With no thing: the row of the group or of the gate (its label and
  * the kind of the row; with no row, the key and no kind). Null when nothing is selected or
@@ -93,7 +94,7 @@ export function subjectOf(
     return {
       thing,
       title: place?.label ?? displayName(thing),
-      kind: kindOf(craft.tree, craft, thing, inside),
+      kind: kindOf(craft.tree, craft, thing, inside).replaceAll("_", " "),
       inside,
     };
   }

@@ -652,7 +652,11 @@ test("the card of Mass on cat_mass: the body and the two rudder masses with mass
   await expect(steps(page)).toHaveText(["Craft", "Mass", "rudder_mass_port"]);
   await expect(title(page)).toHaveText("rudder_mass_port");
   await expect(ribbonWord(page)).toHaveText("POINT MASS");
+  await expect(panel(page).locator("header")).toContainText("point mass");
   await expect(foot(page).locator(".foot-name")).toHaveText("rudder_mass_port");
+  await expect(foot(page).locator(".foot-item").first()).toHaveText(
+    "point mass",
+  );
   await expect(
     tree(page).locator('[data-row="mass/rudder_mass_port"]'),
   ).toHaveAttribute("aria-selected", "true");
@@ -758,6 +762,11 @@ test("the MiniPOC: Mass has the body only and the total is the body; a radar, a 
 test("the mistake of the guide has no scene: the rows of Mass have no number and the totals need a craft that builds; the body has its keys", async ({
   page,
 }) => {
+  const faults: string[] = [];
+  page.on("pageerror", (error) => faults.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") faults.push(message.text());
+  });
   const mistake = recordedCraft("mistake_key");
   const { open, send } = await replay(page, [
     { message: mistake.session, frames: [] },
@@ -789,6 +798,10 @@ test("the mistake of the guide has no scene: the rows of Mass have no number and
   await expect(panel(page).locator(".total-wait")).toHaveText(
     "The totals need a craft that builds.",
   );
+  // no mark in the view, no mark on the row of Mass, no error
+  expect(await page.evaluate(() => (window as any).__studio.marks)).toEqual([]);
+  await expect(row(page, "Mass").locator("[data-mark]")).toHaveCount(0);
+  expect(faults).toEqual([]);
 });
 
 test("a new generation with no point mass clears a selected point mass; Mass then has the body only; no error in the console", async ({

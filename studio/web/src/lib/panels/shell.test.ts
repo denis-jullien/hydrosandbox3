@@ -157,6 +157,24 @@ test("the kind of a thing is the kind of its row (the icon of the server), not T
   expect(kindOf([], craft, "rudder_port", null)).toBe("part");
 });
 
+test("the kind word of a subject has a space for a `_` of the kind of its row: a point mass is `point mass`; the row keeps its icon name", () => {
+  const mass = recorded("cat_mass")
+    .map((r) => r.message)
+    .filter((m): m is CraftMessage => m.type === "craft")
+    .at(-1)!;
+  const selected = { ...NOTHING, things: ["rudder_mass_port"] };
+  const id = nodeOfSelection(mass.tree, selected, null);
+  const row = id === null ? null : findNode(mass.tree, id);
+  expect(row?.icon).toBe("point_mass");
+  expect(subjectOf(mass, selected, row)).toEqual({
+    thing: "rudder_mass_port",
+    title: "rudder_mass_port",
+    kind: "point mass",
+    inside: null,
+  });
+  expect(kindOf(mass.tree, mass, "rudder_mass_port", null)).toBe("point_mass");
+});
+
 test("a group and a value: the label and the kind of the row; no thing, no place", () => {
   const parts = findNode(craft.tree, "parts")!;
   expect(subjectOf(craft, { ...NOTHING, group: "parts" }, parts)).toEqual({
