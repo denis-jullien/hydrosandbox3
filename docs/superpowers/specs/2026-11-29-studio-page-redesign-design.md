@@ -1157,7 +1157,8 @@ Its runs, each under a 6 GB memory cap (logs in `slice2/fix-wave/`): `pytest -q`
 passed; `typecheck-studio`, `lint-studio` clean; vitest 436 passed (45 files); `check` 0
 errors, 0 warnings; `lint` clean; `e2e-page` 114 passed, then 2 passed; `tests/test_guide.py`
 and `tests/test_readme.py` after the documents 29 passed. The whole core tier ran on `6a21654`
-(2627 passed); the controller runs it one more time on the final tree.
+(2627 passed) and one more time on `282dbc4`, the tree after the fix wave: 2628 passed, 1
+skipped, 173 deselected in 703 s (the one new test is the hand case of `totals_of`).
 
 What the new tests hold, by task (reported by each task):
 
@@ -1342,6 +1343,13 @@ the others are choices that the design left open. Denis has not seen them.
 - M21: the small items that the final review said can wait are not fixed; they are listed for
   the plans of slice 3 and slice 5 (item 8). Cost if wrong: they stay as known small faults
   until those slices.
+- M22: the entry `"body": "mass"` stays in `GROUP_OF_KIND` of `tree.py`. The final review
+  called it dead; a part written with `kind: body` reads it, so that mistake shows under
+  `Mass`. Cost if wrong: none; one line.
+- M23: no second fix wave. The controller wrote the last commit of the branch, with documents
+  only: M22 and M23, the result of the review of the wave, the last core tier, the trial on
+  WebGPU, and three sentences that the review of the wave named. Cost if wrong: a sentence of
+  a document that no reviewer read.
 
 Deviations that the reviewer of Task 5 named and the controller accepted:
 
@@ -1381,9 +1389,10 @@ stay.
 - The marks do not follow Isolate (the design gives no rule).
 - A shown mark takes the clicks on the lofts under it (M9): a disc, a ring, a ball, a puck and
   the whole disc of a propeller (a light fill that a person sees through). This is also true
-  with the layer off, when `Mass` or the body is selected, so to turn the layer off does not
-  help then. To select such a part, click its row in the tree. On cat_mass with the layer on, a
-  click at the centre of the box of `front_foil` selects the body (measured in Task 6).
+  with the layer off, for each mark that the selection shows (`Mass`, the body, a point mass, a
+  radar, a propeller or its shaft), so to turn the layer off does not help then. To select
+  such a part, click its row in the tree. On cat_mass with the layer on, a click at the centre
+  of the box of `front_foil` selects the body (measured in Task 6).
 - Between two marks the pick takes the nearest on the ray, but the draw is by layer: a ball and
   a puck are drawn over each line and each disc. So a ring that is nearer than a ball, within
   4 px of the pointer, wins a click on a pixel where the person sees the ball.
@@ -1420,7 +1429,8 @@ stay.
    (item 5).
 8. What a shown mark takes from the lofts under it: each click, also with the layer off when
    `Mass` or the body is selected (item 5, M9).
-9. A trial of the page on WebGPU: each test, picture and measure of the slice uses WebGL2.
+9. A trial of the page on WebGPU with the NVIDIA card: each test, picture and measure of the
+   slice uses WebGL2; one trial on the software adapter drew the marks (item 8).
 10. Older: the rulings of slice 1 marked (D) (item 6.4 of its results); the view cube trial
     (`@taulabs/three-viewport-gizmo`).
 
@@ -1473,9 +1483,9 @@ What the fix wave did (the items A1 to A8 of its list):
   mass (M20); one constant for the two cards; the accepted picture `panel-card-mass-linux.png`
   has the new sentence.
 - A3: one helper for the frame with no parent (`rootFrame`, `view/sets.ts`).
-- A4: `"body": "mass"` in `GROUP_OF_KIND` of `tree.py` is kept: `error_groups` reads it for a
-  part whose text says `kind: body` (its error goes to `Mass`; with no entry it goes to
-  `Parts`).
+- A4: `"body": "mass"` in `GROUP_OF_KIND` of `tree.py` is kept (M22): `error_groups` and the
+  rows of `tree()` read it for a part whose text says `kind: body` (its error and its row go
+  to `Mass`; with no entry they go to `Parts`). No test reads the entry.
 - A5: a hand case of `totals_of` with a point mass off the axes (the product term -4/3).
 - A6: the docstring of `totals_of` gives `fossen2011` Theorem 3.1, Eq. 3.34.
 - A7: `hs.export.MassTotals`, listed in `docs/interface.md`.
@@ -1496,5 +1506,14 @@ server; the transform of the frame groups of the marks; the split of the builder
 `mass_marks.ts`; a record of the page tests with a propeller (today the propeller mark runs on
 a scene made in test code).
 
-Not tried: the marks on the WebGPU back end. Each test, picture and measure of the slice uses
-`?gl=webgl2`.
+The review of the wave (`b88a4d0..282dbc4`): each item is done, with no new Critical or
+Important issue. The reviewer worked the hand case of A5 again by pencil and by a direct sum
+(mass 3, centre of gravity (1/3, 2/3, 0), inertia [[11, -4, 0], [-4, 8, 0], [0, 0, 19]] / 3).
+It named three sentences of the documents; the last commit corrects them (M23).
+
+The marks on the WebGPU back end: one trial by the controller, after the wave. cat_mass, the
+page with no `?gl=webgl2`, 1600 x 895: the foot says `WebGPU`, the group `Mass` shows the disc
+with its label, the three rings and the two balls as on WebGL2, and the console has no
+message. The adapter of that browser was the software one (SwiftShader), not the NVIDIA card.
+Each test, picture and measure of the slice uses `?gl=webgl2`. WebGPU on the NVIDIA card is
+still not tried.

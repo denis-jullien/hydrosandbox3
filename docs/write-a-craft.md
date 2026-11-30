@@ -1400,9 +1400,9 @@ The mass, the propellers and the radars (the guide catamaran with point masses i
     `direction` (a unit vector, x, y and z). When two principal moments are equal, each pair of
     axes at right angles in their plane is correct: the page shows one pair.
 
-  A point mass has no inertia of its own: its card says so. When the craft does not build, or
-  waits for its cut, the rows of `Items` show `–` and the block says "The totals need a craft
-  that builds." The card of the body still gives its keys.
+  A point mass has no inertia of its own: its card and the card of `Mass` say so. When the
+  craft does not build, or waits for its cut, the rows of `Items` show `–` and the block says
+  "The totals need a craft that builds." The card of the body still gives its keys.
 - **The marks of the mass.** A click on `Mass` draws them, and the lofts become faint so that
   the marks read:
   - a disc in four quarters at the total centre of gravity, with the total mass beside it;
@@ -1489,8 +1489,8 @@ Limits:
 - In a window narrower than about 1000 px, the cards can cover each other.
 - The marks of the mass, the propellers and the radars do not follow Isolate.
 - A shown mark takes the clicks on the lofts under it: a disc, a ring, a ball, a puck and the
-  whole disc of a propeller, also with the layer `Mass and sensors` off when `Mass` or the body
-  is selected. To select such a part, click its row in the tree.
+  whole disc of a propeller, also with the layer `Mass and sensors` off for each mark that
+  the selection shows. To select such a part, click its row in the tree.
 - The card of a point mass whose `position_m` is a formula gives the formula, not the place as
   numbers. The card of `Mass` gives the place.
 - Ctrl+K needs a keyboard layout with Latin letters. With another layout, use the button Quick
