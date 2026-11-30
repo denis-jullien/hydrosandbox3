@@ -17,7 +17,7 @@ import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import type { LayerName, Layers } from "#lib/state/layers.svelte.ts";
 import { drivenPropellers } from "#lib/view/sets.ts";
 import { shownOf, type ShownLayers } from "#lib/view/show.ts";
-import type { Subject } from "./shell.ts";
+import { kindText, type Subject } from "./shell.ts";
 import { displayName, rowsOfGate } from "./thing.ts";
 import { firstNode, massShown, type Selected } from "./tree.ts";
 
@@ -340,5 +340,7 @@ export function kindWord(
   if (subject.thing !== null) return (subject.kind ?? "").toUpperCase();
   if (selection.gate !== null) return "GATE";
   if (row === null) return null;
-  return (selection.inside === null ? row.label : row.icon).toUpperCase();
+  return (
+    selection.inside === null ? row.label : kindText(row.icon)
+  ).toUpperCase();
 }

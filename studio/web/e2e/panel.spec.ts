@@ -689,7 +689,7 @@ test('the card of rudder_port has "Mass on its frame" with one row that selects 
   const masses = groupOf(page, "mass-on");
   await expect(masses.locator("h3")).toContainText("Mass on its frame");
   await expect(masses.locator("[data-mass]")).toHaveText([
-    /rudder_mass_port\s*point_mass/,
+    /rudder_mass_port\s*point mass/,
   ]);
   await expect(panel(page).locator('[data-group="totals"]')).toHaveCount(0);
   await masses.locator('[data-mass="rudder_mass_port"]').click();

@@ -27,6 +27,7 @@
   import type { LedgerTotal } from "./mass.ts";
   import MassTotals from "./MassTotals.svelte";
   import PanelGroup from "./PanelGroup.svelte";
+  import { kindText } from "./shell.ts";
   import type { PanelState } from "./panel_state.svelte.ts";
   import {
     checksOf,
@@ -184,7 +185,7 @@
           >
             <span class="drive-icon"><Icon name={link.kind} /></span>
             <span class="drive-name">{link.name}</span>
-            <span class="drive-kind">{link.kind}</span>
+            <span class="drive-kind">{kindText(link.kind)}</span>
           </button>
         </li>
       {/each}
@@ -211,7 +212,7 @@
           >
             <span class="drive-icon"><Icon name={link.kind} /></span>
             <span class="drive-name">{link.name}</span>
-            <span class="drive-kind">{link.kind}</span>
+            <span class="drive-kind">{kindText(link.kind)}</span>
           </button>
         </li>
       {/each}

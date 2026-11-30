@@ -37,6 +37,13 @@ function firstThing(
   return things.find((key) => craft?.things[key] !== undefined) ?? null;
 }
 
+/** The word of a kind for the person, from the icon name of the server (`point_mass`): a `_`
+ *  is a space (`point mass`). Each text of a kind on the page comes from here; the icon name
+ *  stays the key of the icon. */
+export function kindText(icon: string): string {
+  return icon.replaceAll("_", " ");
+}
+
 /**
  * The kind of the thing `thing` on the screen: the kind of its row in `tree` (the icon that
  * the server gives: `strut`, `foil`, `joint`, `servo`, ...), not `Thing.kind` (`part` for each
@@ -62,7 +69,7 @@ export function kindOf(
  * thing that is selected, that thing (a click on `rudder_port`, then on its key in the text,
  * selects both copies and keeps the row of `rudder_port`); else the first selected thing that
  * the craft has. A thing gives its name on the screen and the kind of its row (`kindOf`) as a
- * word: a `_` is a space (`point_mass` gives `point mass`). A
+ * word (`kindText`: `point_mass` gives `point mass`). A
  * place inside it that has a row (a flap) gives the label and the kind of that row (`flap`);
  * the thing stays the foil. With no thing: the row of the group or of the gate (its label and
  * the kind of the row; with no row, the key and no kind). Null when nothing is selected or
@@ -94,7 +101,7 @@ export function subjectOf(
     return {
       thing,
       title: place?.label ?? displayName(thing),
-      kind: kindOf(craft.tree, craft, thing, inside).replaceAll("_", " "),
+      kind: kindText(kindOf(craft.tree, craft, thing, inside)),
       inside,
     };
   }

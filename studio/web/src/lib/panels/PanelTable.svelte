@@ -19,6 +19,7 @@
     type TreeNode,
   } from "#lib/link/protocol.ts";
   import KeyRows from "./KeyRows.svelte";
+  import { kindText } from "./shell.ts";
   import { keyRows, madeFrom, tableOfGroup } from "./thing.ts";
   import { firstNode, hoverOf } from "./tree.ts";
 
@@ -146,7 +147,7 @@
         >
           <span class="entry-icon"><Icon name={row.kind} /></span>
           <span class="entry-name" title={row.name}>{row.name}</span>
-          <span class="entry-kind">{row.kind}</span>
+          <span class="entry-kind">{kindText(row.kind)}</span>
           <span class="entry-frame" title={row.frame ?? undefined}>
             {row.frame ?? "–"}
           </span>

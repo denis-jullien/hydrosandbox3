@@ -27,7 +27,7 @@
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
-  import { kindOf } from "./shell.ts";
+  import { kindOf, kindText } from "./shell.ts";
   import {
     displayName,
     drivesOf,
@@ -151,7 +151,7 @@
     {#if name !== null && thing !== null}
       {#if owner !== null}
         <p class="owner-line">
-          {owner.kind} of
+          {kindText(owner.kind)} of
           <button
             type="button"
             class="owner-link"

@@ -7,6 +7,7 @@ import {
   chipShown,
   headerLines,
   kindOf,
+  kindText,
   linkWords,
   placeWords,
   subjectOf,
@@ -173,6 +174,13 @@ test("the kind word of a subject has a space for a `_` of the kind of its row: a
     inside: null,
   });
   expect(kindOf(mass.tree, mass, "rudder_mass_port", null)).toBe("point_mass");
+});
+
+test("the word of a kind from the icon name of the server: a `_` is a space, nothing else changes", () => {
+  expect(kindText("point_mass")).toBe("point mass");
+  expect(kindText("a_new_kind")).toBe("a new kind");
+  expect(kindText("strut")).toBe("strut");
+  expect(kindText("")).toBe("");
 });
 
 test("a group and a value: the label and the kind of the row; no thing, no place", () => {
