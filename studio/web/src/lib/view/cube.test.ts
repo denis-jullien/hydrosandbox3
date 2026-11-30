@@ -18,11 +18,13 @@ import {
   faceOnScreen,
   FACE_WORDS,
   fitAreaOf,
+  labelCovers,
   triadRect,
   viewOfPose,
   type AxisEnd,
   type GizmoPose,
 } from "./cube.ts";
+import { labelPlace } from "./mass_labels.ts";
 
 // The poses that the cube gives for a click on a face, in world axes (x forward, y port, z up),
 // with `frontDirection` = -x and the up +z. The values of z, nz and nx are those of the log of
@@ -163,6 +165,23 @@ test("the fit area is the free area out of the shown cube and triad: the larger 
   // left: 456 x 1000; under: 600 x 772
   expect(fitAreaOf(tall, true)).toEqual({ x: 0, y: 228, w: 600, h: 772 });
   expect(fitAreaOf(free, false)).toEqual(free);
+});
+
+test("a label of a mark keeps off the shown cube and triad, as off a card: beside their area it goes to another side; with them hidden only the cards count", () => {
+  const free = { x: 268, y: 136, w: 1012, h: 544 };
+  const card = { x: 0, y: 136, w: 268, h: 544 };
+  const area = cubeAreaRect(free);
+  expect(labelCovers([card], free, true)).toEqual([card, area]);
+  expect(labelCovers([card], free, false)).toEqual([card]);
+  // a mark 30 px left of the area, at its middle height; the label at its right would lie on
+  // the area (the disc of the total: 11.5 px of room, a gap of 6 px)
+  const at = { x: area.x - 30, y: area.y + area.h / 2 };
+  const size = { w: 76, h: 20 };
+  const window = { w: 1280, h: 800 };
+  const place = (shown: boolean) =>
+    labelPlace(at, 11.5, size, window, labelCovers([card], free, shown));
+  expect(place(true)).toEqual({ x: at.x - 17.5 - 76, y: at.y - 10 });
+  expect(place(false)).toEqual({ x: at.x + 17.5, y: at.y - 10 });
 });
 
 describe("the changes of the page that can move the free area", () => {

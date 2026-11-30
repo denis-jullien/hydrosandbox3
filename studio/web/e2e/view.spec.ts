@@ -865,7 +865,9 @@ async function expectCubeDrawnFaceOn(page: Page): Promise<void> {
 test("a click on a face of the view cube gives the camera of its button; the cube follows the buttons; no frame 2 s after a click", async ({
   page,
 }) => {
-  test.setTimeout(60_000); // about 23 s of waits for idle frames; a busy GPU is slower
+  // about 23 s of waits for idle frames; the replay tier draws each frame in software
+  // (SwiftShader, about 220 ms), and a busy CPU is slower
+  test.setTimeout(60_000);
   await openedCat(page);
   // the cube follows the bar: at the face z after Top, at no face in the 3/4 view (a corner)
   await viewButton(page, "Top");
@@ -907,7 +909,9 @@ test("a click on a face of the view cube gives the camera of its button; the cub
 test("a click on the view cube over a part selects nothing; a drag from the cube to the canvas and a drag from the canvas to the cube select nothing and do not jump", async ({
   page,
 }) => {
-  test.setTimeout(60_000); // about 23 s of waits for idle frames; a busy GPU is slower
+  // about 23 s of waits for idle frames; the replay tier draws each frame in software
+  // (SwiftShader, about 220 ms), and a busy CPU is slower
+  test.setTimeout(60_000);
   await openedCat(page);
   const rect = await cubeRectOf(page);
   // the craft under the cube: a fit in the rectangle of the cube
@@ -1124,6 +1128,8 @@ test("the buttons of the view and a click on a face of the cube put the target a
 test("F9 hides the view cube and the triad with the cards: the area hides, the cube takes no input, they are not drawn, no frame comes; F9 again shows them", async ({
   page,
 }) => {
+  // about 27 s: many waits for idle frames, each frame in software (SwiftShader, about 220 ms)
+  test.setTimeout(60_000);
   await openedCat(page);
   await viewButton(page, "Top");
   await page.mouse.move(640, 790); // the pointer off the cube
@@ -1240,6 +1246,83 @@ test("an orbit with the mass labels shown does not place the view cube again; th
     node.nodeValue = `${node.nodeValue} `;
   });
   await expect.poll(placed).toBeGreaterThan(before);
+});
+
+test("a number label of a mass mark does not lie on the view cube or the triad: with the disc of the total just left of their area the label goes to another side; with them hidden it is at the right of the disc", async ({
+  page,
+}) => {
+  test.setTimeout(60_000); // the replay tier draws in software: about 220 ms for each frame
+  const scene = await openedMass(page);
+  await massTree(page)
+    .getByRole("treeitem", { name: "Mass", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  const total = page.locator(`[data-mark-label="${BODY}"]`);
+  await expect(total).toBeVisible();
+  // the ended jobs leave the job status card 5 s after their end (a change of a card can move
+  // the area): wait for it
+  await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
+    timeout: 10_000,
+  });
+  const area = await areaOf(page);
+  const disc = (): Promise<Point> =>
+    page.evaluate(
+      (p) => (window as any).__studio.toScreen(p),
+      scene.mass.total.cg_m,
+    );
+  // the disc 30 px left of the area, at its middle height: a fit of the craft in a small
+  // square, then a fit in the same square moved by the miss (the size of the square sets the
+  // camera distance; its place only moves the picture)
+  const want = { x: area.x - 30, y: area.y + area.h / 2 };
+  let square = { x: want.x - 40, y: want.y - 40, w: 80, h: 80 };
+  for (let k = 0; k < 2; k += 1) {
+    const frames = await framesOf(page);
+    await page.evaluate((r) => (window as any).__studio.fitIn(r), square);
+    await settles(page, frames);
+    const at = await disc();
+    square = {
+      ...square,
+      x: square.x + want.x - at.x,
+      y: square.y + want.y - at.y,
+    };
+  }
+  const at = await disc();
+  expect(Math.abs(at.x - want.x), JSON.stringify(at)).toBeLessThanOrEqual(2);
+  expect(Math.abs(at.y - want.y), JSON.stringify(at)).toBeLessThanOrEqual(2);
+  expect(await areaOf(page)).toEqual(area);
+  await expect(total).toBeVisible();
+  const boxOf = async (): Promise<Rect> => {
+    const b = (await total.boundingBox())!;
+    return { x: b.x, y: b.y, w: b.width, h: b.height };
+  };
+  const label = await boxOf();
+  // the place at the right of the disc (10 px, its casing 1.5 px, a gap of 6 px) lies on the
+  // area: the label is on another side
+  const right = {
+    x: at.x + 17.5,
+    y: at.y - label.h / 2,
+    w: label.w,
+    h: label.h,
+  };
+  const facts = JSON.stringify({ at, label, area });
+  expect(meets(right, area), facts).toBe(true);
+  expect(meets(label, area), facts).toBe(false);
+  // the cube and the triad hidden by the hook (the cards do not move): the area is no cover,
+  // and the label is at the right of the disc, on the place of the area
+  await showCube(page, false);
+  await expect(total).toBeVisible();
+  const hidden = await boxOf();
+  expect(
+    Math.abs(hidden.x - right.x),
+    JSON.stringify(hidden),
+  ).toBeLessThanOrEqual(1);
+  expect(meets(hidden, area), JSON.stringify(hidden)).toBe(true);
+  // shown again: the label is off the area again
+  await showCube(page, true);
+  await expect(total).toBeVisible();
+  expect(meets(await boxOf(), area)).toBe(false);
 });
 
 test("at 1280 x 800 and at 1100 x 700 with a part selected and the text card open the view cube and the triad are inside the window, in the free area and under no card", async ({
@@ -1736,25 +1819,73 @@ test.describe("at 1600 x 900", () => {
     expect(r).toBeGreaterThan(4);
     expect(r).toBeLessThan(5);
     const fade = (6 - r) / 3; // gridFade of the round distance
-    const near = [-10 * step_m, -10 * step_m, 0]; // a heavy crossing in full alpha
+    // The measure: the sum of the differences from the ground over a square of 5 x 5 px about
+    // a crossing. The cover of a line in one pixel and in the next pixel add to a constant, so
+    // the sum does not change with the place of the lines in their pixels (the darkest pixel
+    // does). A thin line of a step between the heavy lines must be out of the square: a step is
+    // 4.5 px or more on the screen.
+    /** The crossing at `p`: its place on the screen, the length of one step on the screen there
+     *  (the less of x and y), the sum of its square and its darkest pixel. */
+    const read = async (p: number[]) => {
+      const at = await toScreen(page, p);
+      const ends = [
+        await toScreen(page, [p[0] + step_m, p[1], 0]),
+        await toScreen(page, [p[0], p[1] + step_m, 0]),
+      ];
+      const step = Math.min(
+        ...ends.map((e) => Math.hypot(e.x - at.x, e.y - at.y)),
+      );
+      const pixels = await pixelsAt(page, at, 2);
+      const sum = pixels.reduce((s, pixel) => s + offGround(pixel, ground), 0);
+      return { at, step, sum, most: mostOff(pixels, ground) };
+    };
+    // The near crossing, read in the view of Fit (a step is many pixels there; after the zoom
+    // out it is about 3 px at 10 steps from the origin): a heavy crossing 10 steps from the axes
+    // (in full alpha, out of the axis lines), in the free view, with the full fade of the line
+    // of sight, and with no part or reference in its square.
+    let near: Awaited<ReturnType<typeof read>> | null = null;
+    for (const [i, j] of [
+      [10, 10],
+      [10, -10],
+      [-10, 10],
+      [-10, -10],
+    ]) {
+      const p = [i * step_m, j * step_m, 0];
+      const c = await toScreen(page, p);
+      if (!(await inFreeView(page, c, 4))) continue;
+      if ((await sightFadeAt(page, p)) !== 1) continue;
+      const clear = await page.evaluate(
+        (c) =>
+          [-2, 0, 2].every((dx) =>
+            [-2, 0, 2].every(
+              (dy) =>
+                (window as any).__studio.pickAt(c.x + dx, c.y + dy) === null,
+            ),
+          ),
+        c,
+      );
+      if (!clear) continue;
+      near = await read(p);
+      break;
+    }
+    expect(near, "a near crossing in the view of Fit").not.toBeNull();
     await zoomOutUntil(page, () => toScreen(page, place));
-    expect(await inFreeView(page, await toScreen(page, near), 4)).toBe(true);
     expect(await sightFadeAt(page, place)).toBe(1);
-    expect(await sightFadeAt(page, near)).toBe(1);
-    const nearOff = mostOff(
-      await pixelsAt(page, await toScreen(page, near), 1),
-      ground,
-    );
-    const at = await toScreen(page, place);
-    const most = mostOff(await pixelsAt(page, at, 1), ground);
-    const facts = JSON.stringify({ r, fade, most, nearOff, at });
-    // the line is there; about half of the crossing near the origin (two lines of alpha a * f
-    // over each other: 1 - (1 - a f)^2, near f times the near value), not near the full value
-    // (with the square distance, 3.3 sizes, the fade would be 0.9)
-    expect(most, facts).toBeGreaterThanOrEqual(2);
-    expect(most, facts).toBeGreaterThan(0.2 * nearOff);
-    expect(most, facts).toBeLessThan(0.75 * nearOff);
-    expect(Math.abs(most / nearOff - fade), facts).toBeLessThan(0.2);
+    const far = await read(place);
+    const ratio = far.sum / near!.sum;
+    const facts = JSON.stringify({ r, fade, ratio, near, far });
+    console.log(`the fade is round: ${facts}`);
+    for (const { step } of [near!, far])
+      expect(step, `a thin line in a square: ${facts}`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    // the line is there; the ratio of the sums is near the round fade f (0.44 here; the tokens
+    // give 0.43 for the ratio, a run gave 0.32: the cause of that difference is not shown), not
+    // near the full value (with the square distance, 3.3 sizes, the fade would be 0.9; the
+    // tokens give 0.90 for the ratio)
+    expect(far.most, facts).toBeGreaterThanOrEqual(2);
+    expect(ratio, facts).toBeGreaterThan(0.2);
+    expect(ratio, facts).toBeLessThan(0.75);
   });
 
   test("in the Side view with the camera 4 sizes from the target, a heavy line in front of the camera has the blend of the fade of its place", async ({

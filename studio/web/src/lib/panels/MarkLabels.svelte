@@ -3,9 +3,11 @@
   // mass beside the disc of the total centre of gravity, the mass of a selected point mass
   // beside its ball. The look is that of the name under the pointer (PickLabels.svelte): an
   // opaque block, text of 13 px. The page gives the text and the place of each mark after each
-  // frame (view/drawing.ts, `labels`), and the rectangles that the cards and the bars cover.
-  // A label goes beside its mark, never on a card and not on another mark of its thing
-  // (view/mass_labels.ts, `labelPlace`); with no free side it does not show. The page puts
+  // frame (view/drawing.ts, `labels`), and the rectangles that the cards and the bars cover,
+  // with the area of the view cube and the triad while it shows (view/cube.ts, `labelCovers`).
+  // A label goes beside its mark, never on a card or on the cube and the triad, and not on
+  // another mark of its thing (view/mass_labels.ts, `labelPlace`); with no free side it does
+  // not show. The page puts
   // this block under the cards. A label does not take the pointer: the canvas keeps the hover
   // and the pick.
   import { untrack } from "svelte";

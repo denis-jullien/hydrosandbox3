@@ -3,10 +3,11 @@
 // when the point mass is selected and its ball is shown. A radar and a propeller have no
 // number. The page computes no mass number: each label is a number of the `scene` message.
 //
-// A label goes beside its mark and never on a card: right of the mark, else left of it, under
-// it or over it. It does not lie on another mark of the same thing (the hollow disc of the
-// body, beside the disc of the total). With no free side, or with the mark itself under a card
-// or out of the window, there is no label.
+// A label goes beside its mark and never on a card or on the shown view cube and triad (cube.ts,
+// `labelCovers`): right of the mark, else left of it, under it or over it. It does not lie on
+// another mark of the same thing (the hollow disc of the body, beside the disc of the total).
+// With no free side, or with the mark itself under a card or out of the window, there is no
+// label.
 import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
 import { massText } from "#lib/panels/mass.ts";
 import type { Rect, Size } from "./camera.ts";
@@ -48,9 +49,10 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 
 /** The top left corner of a label of `size` beside the mark at `at` that takes `clear` pixels
  *  about that place: the first of right, left, under and over that is in the window and on no
- *  rectangle of `covered` (the cards and the bars: panels/covers.ts) or of `avoid` (the other
- *  marks of the thing). Null when no side is free, or when the mark is out of the window or
- *  under a covered rectangle. CSS pixels. */
+ *  rectangle of `covered` (the cards and the bars, panels/covers.ts; the area of the shown
+ *  view cube and triad, cube.ts `labelCovers`) or of `avoid` (the other marks of the thing).
+ *  Null when no side is free, or when the mark is out of the window or under a covered
+ *  rectangle. CSS pixels. */
 export function labelPlace(
   at: { x: number; y: number },
   clear: number,

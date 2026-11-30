@@ -112,7 +112,8 @@ export class PlaneFade {
  * segment with its start in front (view z < 0) and its end behind (view z > 0) gets its end at
  * `trimSegmentAlpha(start, end)`; the other way, its start at `trimSegmentAlpha(end, start)`
  * from the end. The quad of a segment has y < 0.5 at its start (LineSegmentsGeometry). The
- * varying is perspective correct: it follows the length in 3-D.
+ * varying is perspective correct: it follows the length in 3-D. The unit test lines.test.ts
+ * reads that code in the file of three.js that the page imports and fails when it changes.
  */
 /** The element (column, row) of the projection matrix of the camera, as a float node. (The node
  *  method `element` of a matrix has no type in @types/three 0.187.) */

@@ -38,8 +38,10 @@ Each measure of the open is the median of `--runs` runs (default 5) after one ru
 gives another craft (its kept results are not copied: its first open builds it), and
 `--picked` the two parts of its picks; `--interact` measures only on the opened page.
 `--kept-from` gives the kept folder to copy (default: the kept folder of the MiniPOC in the
-repository). The variable `HYDROSANDBOX_STUDIO_PAGE` gives the built page to serve and to
-measure (default `studio/web/build`). The script writes
+repository); a `--kept-from` that is not a folder stops the script with exit code 2. A run
+with a step that has no value (a click with no drawn frame) is left out of the median of that
+measure, and the output gives the count (`left_out`). The variable `HYDROSANDBOX_STUDIO_PAGE`
+gives the built page to serve and to measure (default `studio/web/build`). The script writes
 `FOLDER/page_times.json` and prints the table. It changes no file of the repository: the
 servers keep their results in `FOLDER`.
 """
@@ -213,17 +215,28 @@ def interacts(port: int, folder: Path, runs: int, gl: str, top: Path,
             stop(child)
         found.append(document)
         print(f"interact {k}: " + ", ".join(
-            f"{key} {statistics.median(document[key]):.1f} ms"
+            f"{key} {statistics.median(document[key]):.1f} ms" if whole(document[key])
+            else f"{key} has a step with no value"
             for key in INTERACT_KEYS if document.get(key)), flush=True)
     return found
 
 
+def whole(steps: list[float | None]) -> bool:
+    """True when each step has a value. A click with no drawn frame has `ms` null."""
+    return all(step is not None for step in steps)
+
+
 def interact_summary(found: list[dict[str, Any]]) -> dict[str, Any]:
     """For each measure: the median of each run, the median of these medians, the least and
-    the most step, and the count of long tasks."""
+    the most step, and the count of long tasks. A run with a step that has no value (`whole`)
+    is left out of that measure; `left_out` gives the count of such runs for each measure."""
     results: dict[str, Any] = {}
+    left_out: dict[str, int] = {}
     for key in INTERACT_KEYS:
-        runs = [each[key] for each in found if each.get(key)]
+        found_runs = [each[key] for each in found if each.get(key)]
+        runs = [steps for steps in found_runs if whole(steps)]
+        if len(runs) < len(found_runs):
+            left_out[key] = len(found_runs) - len(runs)
         if not runs:
             continue
         medians = [statistics.median(steps) for steps in runs]
@@ -238,6 +251,7 @@ def interact_summary(found: list[dict[str, Any]]) -> dict[str, Any]:
     results["mass_marks"] = found[-1].get("mass_marks")
     results["orbit_mass_labels"] = [each.get("orbit_mass_labels") for each in found]
     results["has_cube"] = [each.get("has_cube") for each in found]
+    results["left_out"] = left_out
     return results
 
 
@@ -258,9 +272,13 @@ def main() -> int:
                         help="measure only on the opened page (no times of the open)")
     parser.add_argument("--tools", action="store_true",
                         help="measure only the view tools on the opened page")
-    parser.add_argument("--kept-from", type=Path, default=KEPT,
+    parser.add_argument("--kept-from", type=Path, default=None,
                         help="the kept folder to copy (default: that of the MiniPOC)")
     args = parser.parse_args()
+    if args.kept_from is not None and not args.kept_from.is_dir():
+        print(f"--kept-from: {args.kept_from} is not a folder", file=sys.stderr)
+        return 2
+    kept_from = KEPT if args.kept_from is None else args.kept_from
     if find_spec("hydrosandbox_studio") is None:
         print("run it in the environment studio: pixi run -e studio python ...", file=sys.stderr)
         return 2
@@ -274,8 +292,8 @@ def main() -> int:
         (folder / "kept").mkdir(exist_ok=True)
     else:
         shutil.rmtree(folder / "kept", ignore_errors=True)
-        if args.kept_from.is_dir():
-            shutil.copytree(args.kept_from, folder / "kept")
+        if kept_from.is_dir():
+            shutil.copytree(kept_from, folder / "kept")
     port = free_port()
     if args.interact or args.tools:
         found = interacts(port, folder, args.runs, args.gl, top, args.picked,
@@ -345,8 +363,10 @@ def main() -> int:
     row("orbit step to the frame after its draw", results["orbit_step_ms"])
     row("pick to the mark in the text", results["pick_to_text_ms"])
     for key, value in results["interact"].items():
-        if isinstance(value, dict):
+        if isinstance(value, dict) and "median" in value:
             row(f"{key}, median of the run medians", value)
+    for key, count in results["interact"]["left_out"].items():
+        print(f"{key}: {count} runs left out (a step with no value)")
     for name in ("orbit_long_tasks", "pick_long_tasks"):
         tasks = results[name]
         print(f"{name}: {len(tasks)}, {sum(task['duration'] for task in tasks):.0f} ms in all")

@@ -21,9 +21,9 @@ export const viewOf = (page: Page): Promise<View> =>
 
 /** Wait for the frames of an action, then check that no frame comes in 500 ms of idle. The
  *  200 ms start after the page has done the work of the action: two animation frames of the
- *  page come first. (A click that clears the selection gives two tasks of about 200 ms each on
- *  the main thread, at b4aa48f too; a frame asked for during them comes after them, so a
- *  200 ms wait from the click alone can end before it.) */
+ *  page come first, so that a frame that the action asks for is counted. (The replay tier
+ *  draws in software, on SwiftShader: each frame takes about 130 to 220 ms there, so a 200 ms
+ *  wait from the action alone can end before that frame.) */
 export async function settles(page: Page, before: number): Promise<void> {
   await page.evaluate(
     () =>

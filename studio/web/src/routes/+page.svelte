@@ -111,8 +111,8 @@
    *  A click on the view then only closes it: no pick, no clear of the selection. (The popover
    *  closes at the `click` event, after the `pointerup` of the pick: it is still open here.) */
   let popoverOpen = $state(false);
-  /** The numbers beside the mass marks at the last frame, and the rectangles that the cards
-   *  and the bars covered then. */
+  /** The numbers beside the mass marks at the last frame, and the rectangles that they must not
+   *  lie on then (the cards, the bars, the area of the view cube and the triad). */
   let markLabels = $state.raw<MarkLabel[]>([]);
   let covered = $state.raw<Rect[]>([]);
 
@@ -335,11 +335,12 @@
     return drawing.stage.toScreen(new Vector3(...box.point));
   });
 
-  /** The numbers beside the mass marks and the covered rectangles, as they are now. A new
-   *  value only for a change (this runs after each frame). */
+  /** The numbers beside the mass marks and the rectangles that they must not lie on (the cards,
+   *  the bars, and the area of the view cube and the triad while it shows), as they are now. A
+   *  new value only for a change (this runs after each frame). */
   function relabel(d: Drawing): void {
     const labels = d.labels(session, layers, selection.things, shows);
-    const rects = labels.length > 0 ? coveredRects() : [];
+    const rects = labels.length > 0 ? d.cube.labelCovers(coveredRects()) : [];
     if (JSON.stringify(labels) !== JSON.stringify(markLabels))
       markLabels = labels;
     if (JSON.stringify(rects) !== JSON.stringify(covered)) covered = rects;

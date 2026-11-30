@@ -1,6 +1,7 @@
 // The measures of the page in a headless Chrome (channel "chrome", the WebGL2 back end), for
 // scripts/measure_workbench_page.py. It opens the page of a running studio server once, and it
-// writes one JSON document. The times come from the page itself: `window.__studio.times`
+// writes one JSON document (before the measures of the view tools, then again with them). The
+// times come from the page itself: `window.__studio.times`
 // (performance.now(), ms from the start of the navigation) and the hooks that this script
 // puts in the page. Each wait has a time limit.
 //
@@ -196,11 +197,13 @@ try {
     }
     result.pick_layer_long_tasks = await longTasks(page, from);
   }
+  // the results so far first: a measure of the view tools that throws does not lose them
+  writeFileSync(args.out, JSON.stringify(result, null, 1));
   if (args.mode === "interact" || args.mode === "tools") {
     await page.close();
     Object.assign(result, await toolMeasures());
+    writeFileSync(args.out, JSON.stringify(result, null, 1));
   }
-  writeFileSync(args.out, JSON.stringify(result, null, 1));
 } finally {
   await browser.close();
 }

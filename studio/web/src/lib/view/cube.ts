@@ -22,8 +22,8 @@
 // pointer; the cube and the triad do. The hover text of the area (AXES_TITLE) shows on both. The
 // area is set again after a resize and after a change of the page that can move a card or a bar
 // (`coversMayChange`), at most one time in each animation frame; a change inside the area (the
-// triad is drawn again at each view) does not count. The area is not a cover for the cards. The
-// fit area is the free area out of the area (`fitAreaOf`): a fit, a view button and a click on
+// triad is drawn again at each view) does not count. The area is not a cover for the cards; a
+// label of a mark keeps off it while it shows (`labelCovers`). The fit area is the free area out of the area (`fitAreaOf`): a fit, a view button and a click on
 // the cube put the target at its centre (drawing.ts). F9 hides the cube and the triad with the
 // cards (`show`): then the cube is not drawn, takes no input, and the fit area is the whole
 // free area.
@@ -173,6 +173,18 @@ export function triadRect(free: Rect): Rect {
  *  strip under them, inside `free`; with them hidden, all of `free`. */
 export function fitAreaOf(free: Rect, shown: boolean): Rect {
   return shown ? freeIn(free, [cubeAreaRect(free)]) : free;
+}
+
+/** The rectangles that a label of a mark must not lie on (mass_labels.ts, `labelPlace`): the
+ *  cards and the bars (`cards`), and the area of the cube and the triad in `free` when they are
+ *  shown. The area is not a cover of the cards or of the free area: only the labels keep off
+ *  it. */
+export function labelCovers(
+  cards: readonly Rect[],
+  free: Rect,
+  shown: boolean,
+): Rect[] {
+  return shown ? [...cards, cubeAreaRect(free)] : [...cards];
 }
 
 /** The cards and the bars of the page: the free area is between them (panels/covers.ts). */
@@ -387,6 +399,12 @@ export class ViewCube {
   /** The free area of a fit, a view button and a click on the cube (`fitAreaOf`). */
   fitArea(): Rect {
     return fitAreaOf(this.free(), this.shown);
+  }
+
+  /** The rectangles that a label of a mark must not lie on now: `cards` (the cards and the
+   *  bars), and the area of the cube and the triad when they are shown (`labelCovers`). */
+  labelCovers(cards: readonly Rect[]): Rect[] {
+    return labelCovers(cards, this.free(), this.shown);
   }
 
   /** The place of the cube and the triad in the window now, CSS pixels: the cover of a fit. */
