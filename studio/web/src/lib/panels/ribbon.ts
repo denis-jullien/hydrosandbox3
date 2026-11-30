@@ -326,7 +326,8 @@ export function actionsOf(
 /**
  * The word at the left of the ribbon, in capitals, from the subject and the row of the
  * selection (the same as the panel card and the foot line): the kind of the selected thing
- * (shell.ts `subjectOf`; a flap gives `FLAP`), `GATE` for a gate, the label of a selected
+ * (shell.ts `subjectOf`; a flap gives `FLAP`; a `_` is a space: `point_mass` gives
+ * `POINT MASS`), `GATE` for a gate, the label of a selected
  * group, the kind of the row of a place inside a group (a value gives `VALUE`). Null when
  * nothing is selected (the header has the name of the craft), or when a group has no row.
  */
@@ -336,7 +337,8 @@ export function kindWord(
   row: TreeNode | null,
 ): string | null {
   if (subject === null) return null;
-  if (subject.thing !== null) return (subject.kind ?? "").toUpperCase();
+  if (subject.thing !== null)
+    return (subject.kind ?? "").replaceAll("_", " ").toUpperCase();
   if (selection.gate !== null) return "GATE";
   if (row === null) return null;
   return (selection.inside === null ? row.label : row.icon).toUpperCase();

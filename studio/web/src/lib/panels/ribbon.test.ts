@@ -258,6 +258,20 @@ test("a flap: the word is the kind of its row", () => {
   );
 });
 
+test("the word of a kind with `_` has a space: a point mass is POINT MASS; the body, a radar, a propeller and a shaft", () => {
+  const massCraft = recordedCraft("cat_mass").craft;
+  const id = nodeOfSelection(massCraft.tree, things("rudder_mass_port"), null);
+  const row = id === null ? null : findNode(massCraft.tree, id);
+  const selected = things("rudder_mass_port");
+  expect(kindWord(selected, subjectOf(massCraft, selected, row), row)).toBe(
+    "POINT MASS",
+  );
+  expect(word(things(BODY))).toBe("BODY");
+  expect(word(things("radar_port"))).toBe("RADAR");
+  expect(word(things("prop_port"))).toBe("PROPELLER");
+  expect(word(things("shaft_port"))).toBe("SHAFT");
+});
+
 test("a group: Fit, which fits the drawn things of its rows; its label is the word", () => {
   const parts = { ...NOTHING, group: "parts" };
   expect(shown(toolsFor(parts))).toEqual(["Thing: fit"]);

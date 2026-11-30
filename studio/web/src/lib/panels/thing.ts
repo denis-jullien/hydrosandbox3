@@ -18,6 +18,7 @@ import type {
   TreeNode,
 } from "#lib/link/protocol.ts";
 import { drivenFrames, drivenParts } from "#lib/view/sets.ts";
+import { massOn } from "./mass.ts";
 import { firstNode } from "./tree.ts";
 
 /** A fact: its name, its text on the screen, and its full value (the title on hover). */
@@ -349,4 +350,21 @@ export function ownerOf(
   const owner = linkOf(tree, thing);
   if (place === null || owner === null) return null;
   return { ...owner, kind: place.icon };
+}
+
+/**
+ * The mass items on the frame of the part `part` (design 13.3: "the panel of a part lists the
+ * mass items on the frame of that part"), from the scene: the point masses whose frame is the
+ * frame of the part in the scene (mass.ts `massOn`). Each as a link to its row of the tree; an
+ * item with no row is left out. Empty for a thing that is not a part of the scene, or with no
+ * scene.
+ */
+export function massOf(
+  tree: readonly TreeNode[],
+  scene: SceneMessage | null,
+  part: string,
+): Link[] {
+  const frame = scene?.parts.find((p) => p.name === part)?.frame;
+  if (frame === undefined) return [];
+  return massOn(scene, frame).flatMap((row) => linkOf(tree, row.thing) ?? []);
 }

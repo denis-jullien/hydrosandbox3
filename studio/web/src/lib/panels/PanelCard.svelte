@@ -6,25 +6,35 @@
   //   checks), and at the foot the jobs of the thing with their state. A place inside a thing
   //   (a flap) has the title of its row and a first line `flap of <foil>` with the foil as a
   //   link;
-  // - a group: PanelTable.svelte (the table of the group);
+  // - the group Mass: PanelMass.svelte (the ledger and the totals of the craft);
+  // - another group: PanelTable.svelte (the table of the group);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
   // The card is read-only. The actions of a thing (Show text, Isolate, Fit) are in the ribbon.
   import Card from "#lib/blocks/Card.svelte";
-  import type {
-    Check,
-    CraftMessage,
-    JobMessage,
-    SceneMessage,
-    TreeNode,
+  import {
+    GROUP,
+    type Check,
+    type CraftMessage,
+    type JobMessage,
+    type SceneMessage,
+    type TreeNode,
   } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import CheckRows from "./CheckRows.svelte";
+  import { ledgerOf, massRows } from "./mass.ts";
+  import PanelMass from "./PanelMass.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
   import { kindOf } from "./shell.ts";
-  import { displayName, drivesOf, ownerOf, rowsOfGate } from "./thing.ts";
+  import {
+    displayName,
+    drivesOf,
+    massOf,
+    ownerOf,
+    rowsOfGate,
+  } from "./thing.ts";
   import { firstNode } from "./tree.ts";
 
   type Props = {
@@ -88,6 +98,17 @@
   const owner = $derived(name === null ? null : ownerOf(tree, name, inside));
   /** What a servo drives, as links (empty for another thing). */
   const drives = $derived(name === null ? [] : drivesOf(tree, scene, name));
+  /** The point masses on the frame of a part, as links (empty for another thing). */
+  const masses = $derived(name === null ? [] : massOf(tree, scene, name));
+  /** The totals of the craft for the body and a point mass (an item of the ledger). */
+  const totals = $derived.by(() => {
+    if (name === null) return null;
+    const ledger = ledgerOf(scene, massRows(tree));
+    const item = ledger.items.find((row) => row.thing === name);
+    return item === undefined
+      ? null
+      : { total: ledger.total, point: item.kind === "point_mass" };
+  });
   const thingJobs = $derived(
     name === null ? [] : jobs.filter((job) => job.things.includes(name)),
   );
@@ -153,6 +174,8 @@
         {layers}
         {groupState}
         {drives}
+        {masses}
+        {totals}
         {onrow}
         {ontext}
       />
@@ -163,6 +186,8 @@
           check.thing === null ? check.name : displayName(check.thing)}
         {pickOf}
       />
+    {:else if group === GROUP.mass}
+      <PanelMass {tree} {scene} {groupState} {onrow} />
     {:else if group !== null}
       <PanelTable {group} {inside} {tree} {craft} {scene} {onrow} />
     {/if}

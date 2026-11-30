@@ -3,7 +3,10 @@
   // for a copy of a piece, its note with the line of the piece as a link (it opens the text
   // there); the groups of its keys (thing.ts `groupsOf`); for a servo, `Drives`, each frame
   // and each foil that it drives as a link to its row (thing.ts `drivesOf`; no group when it
-  // drives nothing); `Computed`, the facts of a part, a
+  // drives nothing); for a part, `Mass on its frame`, each point mass on the frame of the part
+  // as a link to its row (thing.ts `massOf`; no group when there is none); for the body and
+  // a point mass, `Totals of the craft` (MassTotals.svelte; a point mass also says that it has
+  // no inertia of its own); `Computed`, the facts of a part, a
   // frame or a reference; for a reference, `Groups`, each CAD group with its switch; `Checks`,
   // the rows of `checks` of the thing. Each group can be made small; the card keeps that by
   // the kind of the thing. With a place inside (a flap), the group of that place is full and
@@ -21,6 +24,8 @@
   import { placeOf } from "#lib/text/places.ts";
   import CheckRows from "./CheckRows.svelte";
   import KeyRows from "./KeyRows.svelte";
+  import type { LedgerTotal } from "./mass.ts";
+  import MassTotals from "./MassTotals.svelte";
   import PanelGroup from "./PanelGroup.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
   import {
@@ -53,6 +58,11 @@
     groupState: PanelState;
     /** What the thing drives (a servo), as links to rows of the tree. */
     drives: Link[];
+    /** The point masses on the frame of the thing (a part), as links to rows of the tree. */
+    masses: Link[];
+    /** For the body and a point mass, the totals of the craft (null with no scene) and true for
+     *  a point mass; null for another thing. */
+    totals: { total: LedgerTotal | null; point: boolean } | null;
     /** Select the row `id` of the tree (a link of the card). */
     onrow: (id: string) => void;
     /** Open the text at the line of the thing. */
@@ -70,6 +80,8 @@
     layers,
     groupState,
     drives,
+    masses,
+    totals,
     onrow,
     ontext,
   }: Props = $props();
@@ -180,6 +192,46 @@
   </PanelGroup>
 {/if}
 
+{#if masses.length > 0}
+  <PanelGroup
+    id="mass-on"
+    title="Mass on its frame"
+    count={masses.length}
+    bind:small={() => isSmall("mass-on"), (on) => setSmall("mass-on", on)}
+  >
+    <ul class="drive-rows">
+      {#each masses as link (link.id)}
+        <li>
+          <button
+            type="button"
+            class="drive-row"
+            data-mass={link.name}
+            title={`Select ${link.name}`}
+            onclick={() => onrow(link.id)}
+          >
+            <span class="drive-icon"><Icon name={link.kind} /></span>
+            <span class="drive-name">{link.name}</span>
+            <span class="drive-kind">{link.kind}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </PanelGroup>
+{/if}
+
+{#if totals !== null}
+  <PanelGroup
+    id="totals"
+    title="Totals of the craft"
+    bind:small={() => isSmall("totals"), (on) => setSmall("totals", on)}
+  >
+    {#if totals.point}
+      <p class="mass-note">A point mass has no inertia of its own.</p>
+    {/if}
+    <MassTotals total={totals.total} />
+  </PanelGroup>
+{/if}
+
 {#if typeof computed === "string" || computed.length > 0}
   <PanelGroup
     id="computed"
@@ -266,6 +318,10 @@
     outline: 2px solid var(--accent);
     outline-offset: 1px;
     border-radius: 2px;
+  }
+  .mass-note {
+    margin: 4px 0;
+    color: var(--panel-muted);
   }
   .thing-wait {
     margin: 4px 0;

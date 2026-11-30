@@ -11,6 +11,7 @@ import {
   groupsOf,
   keyRows,
   madeFrom,
+  massOf,
   newFacts,
   ownerOf,
   partFacts,
@@ -350,6 +351,28 @@ test("what a servo drives, as links: the frame of its joint, or the foil of its 
   expect(drivesOf(craft.tree, null, "yaw_port")).toEqual([]); // no scene yet
   // a driven frame with no row in the tree is not a link
   expect(drivesOf([], scene, "yaw_port")).toEqual([]);
+});
+
+test("the mass on the frame of a part, as links to the rows of the mass items; none on a part of a frame with no point mass, none with no scene", () => {
+  const massRecord = recorded("cat_mass");
+  const massCraft = massRecord.filter((r) => r.message.type === "craft").at(-1)!
+    .message as CraftMessage;
+  const massScene = massRecord.find((r) => r.message.type === "scene")!
+    .message as SceneMessage;
+  const link = {
+    id: "mass/rudder_mass_port",
+    name: "rudder_mass_port",
+    kind: "point_mass",
+  };
+  // the rudder and the elevator move with the frame rake_port
+  expect(massOf(massCraft.tree, massScene, "rudder_port")).toEqual([link]);
+  expect(massOf(massCraft.tree, massScene, "elevator_port")).toEqual([link]);
+  expect(massOf(massCraft.tree, massScene, "front_foil")).toEqual([]);
+  expect(massOf(massCraft.tree, null, "rudder_port")).toEqual([]);
+  // the guide catamaran has no point mass
+  expect(massOf(craft.tree, scene, "rudder_port")).toEqual([]);
+  // a thing that is not a part of the scene: none
+  expect(massOf(massCraft.tree, massScene, "rake_port")).toEqual([]);
 });
 
 test("the owner of a place inside a thing: the kind of the row of the place and the row of the thing (a flap and its foil)", () => {

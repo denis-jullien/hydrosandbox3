@@ -2,9 +2,18 @@
 // the guide catamaran (replayed on a routed websocket): the card of a thing with its groups of
 // keys, the group of a flap in view, the tables of Mesh, of a gate, of Values and of Source
 // files, the links of the card, the small groups by kind, the link of a copy of a piece to
-// the line of the piece, and the row of the body in Mass.
+// the line of the piece, and the row of the body in Mass. Then the card of Mass (the ledger and
+// the totals of the craft) on the record with the point masses (cat_mass), on the MiniPOC (the
+// body only) and on the mistake of the guide (no scene); the cards of the body, of a point
+// mass, of a radar, of a propeller and of a shaft; the group "Mass on its frame" of a part.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { CraftMessage, TreeNode } from "../src/lib/link/protocol.ts";
+import type {
+  CraftMessage,
+  SceneMessage,
+  TreeNode,
+} from "../src/lib/link/protocol.ts";
+import { minipocScene, recordedCraft } from "../src/lib/testing/crafts.ts";
+import { recorded, type Recorded } from "../src/lib/testing/record.ts";
 import { replay, withChecks, withMovedReference } from "./replay.ts";
 
 /** Open the page and replay `record`; wait for the parts and the frames of the first view. */
@@ -547,5 +556,282 @@ test("a new craft whose tree has no longer the selected flap, gate or group: the
   await expect(title(page)).toHaveText("Servos");
   await next(2);
   await expect(panel(page)).toHaveCount(0);
+  expect(faults).toEqual([]);
+});
+
+// The card of Mass and the cards of the new kinds (design 13.3)
+
+const ribbonWord = (page: Page) =>
+  page.locator('[data-area="ribbon"] .ribbon-kind');
+const foot = (page: Page) => page.locator('[data-area="foot"] [data-subject]');
+const ledgerRows = (page: Page) =>
+  groupOf(page, "items").locator("button[data-row]");
+const totalOf = (page: Page, id: string) =>
+  panel(page).locator(`[data-total="${id}"]`);
+const TOTAL_LINE =
+  "The total is the body plus the point masses. If the mass of the body is the mass of the whole craft, take each item out of it.";
+
+/** Open the page on the record with the point masses and a radar (cat_mass), and send its
+ *  first `count` messages (all of them by default). */
+async function openedMass(
+  page: Page,
+  record: Recorded[] = recorded("cat_mass"),
+  count = record.length,
+) {
+  const { open, send } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, count);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  return send;
+}
+
+/** Open the page on the MiniPOC with its scene (no part, no point mass). */
+async function openedMinipoc(page: Page) {
+  const minipoc = minipocScene();
+  const { open, send, end } = await replay(page, [
+    { message: minipoc.session, frames: [] },
+    { message: minipoc.craft, frames: [] },
+    { message: minipoc.scene, frames: [] },
+  ]);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio?.crafts))
+    .toBe(1);
+}
+
+test("the card of Mass on cat_mass: the body and the two rudder masses with mass, place and frame, the totals of the message and the line of text", async ({
+  page,
+}) => {
+  await openedMass(page);
+  await row(page, "Mass").click();
+  await expect(title(page)).toHaveText("Mass");
+  await expect(ledgerRows(page)).toHaveCount(3);
+  await expect(ledgerRows(page).locator(".ledger-name")).toHaveText([
+    "body",
+    "rudder_mass_stbd",
+    "rudder_mass_port",
+  ]);
+  const body = ledgerRows(page).nth(0);
+  await expect(body.locator(".ledger-mass")).toHaveText("70.300 kg");
+  await expect(body.locator(".ledger-place")).toHaveText(
+    "0.0000, 0.0000, 0.0000",
+  );
+  await expect(body.locator(".ledger-frame")).toHaveText("body");
+  const port = ledgerRows(page).nth(2);
+  await expect(port.locator(".ledger-mass")).toHaveText("0.400 kg");
+  await expect(port.locator(".ledger-place")).toHaveText(
+    "-0.8348, -0.3815, 0.2414",
+  );
+  await expect(port.locator(".ledger-frame")).toHaveText("rake_port");
+  // the totals: the numbers of the message
+  await expect(totalOf(page, "mass").locator("td")).toHaveText("71.100 kg");
+  await expect(totalOf(page, "cg").locator("td")).toHaveText([
+    "-0.0094",
+    "0.0000",
+    "0.0027",
+  ]);
+  await expect(totalOf(page, "inertia.0").locator("td")).toHaveText([
+    "9.528",
+    "0.000",
+    "0.1594",
+  ]);
+  await expect(totalOf(page, "axis.0").locator("td")).toHaveText([
+    "0.9937",
+    "0.0000",
+    "-0.1119",
+  ]);
+  await expect(totalOf(page, "gyration.1").locator("td")).toHaveText(
+    "0.3985 m",
+  );
+  await expect(panel(page).locator(".ledger-note")).toHaveText(TOTAL_LINE);
+  // a click on a row selects the mass item
+  await port.click();
+  await expect(steps(page)).toHaveText(["Craft", "Mass", "rudder_mass_port"]);
+  await expect(title(page)).toHaveText("rudder_mass_port");
+  await expect(ribbonWord(page)).toHaveText("POINT MASS");
+  await expect(foot(page).locator(".foot-name")).toHaveText("rudder_mass_port");
+  await expect(
+    tree(page).locator('[data-row="mass/rudder_mass_port"]'),
+  ).toHaveAttribute("aria-selected", "true");
+  // the card of a point mass: its keys, the line of no inertia, the totals of the craft
+  await expect(panel(page).locator('[data-key="mass_kg"]')).toContainText(
+    "0.4",
+  );
+  await expect(panel(page).locator(".mass-note")).toHaveText(
+    "A point mass has no inertia of its own.",
+  );
+  await expect(totalOf(page, "mass").locator("td")).toHaveText("71.100 kg");
+  // the card of the body: its keys and the totals, no line of no inertia
+  await tree(page).locator('[data-row="mass/body"]').click();
+  await expect(title(page)).toHaveText("body");
+  await expect(ribbonWord(page)).toHaveText("BODY");
+  await expect(panel(page).locator('[data-key="mass_kg"]')).toContainText(
+    "70.3",
+  );
+  await expect(totalOf(page, "mass").locator("td")).toHaveText("71.100 kg");
+  await expect(panel(page).locator(".mass-note")).toHaveCount(0);
+});
+
+test('the card of rudder_port has "Mass on its frame" with one row that selects its rudder mass; a part of the body has no such group', async ({
+  page,
+}) => {
+  await openedMass(page);
+  await row(page, "aft").click();
+  await row(page, "rudder_port").click();
+  await expect(title(page)).toHaveText("rudder_port");
+  const masses = groupOf(page, "mass-on");
+  await expect(masses.locator("h3")).toContainText("Mass on its frame");
+  await expect(masses.locator("[data-mass]")).toHaveText([
+    /rudder_mass_port\s*point_mass/,
+  ]);
+  await expect(panel(page).locator('[data-group="totals"]')).toHaveCount(0);
+  await masses.locator('[data-mass="rudder_mass_port"]').click();
+  await expect(title(page)).toHaveText("rudder_mass_port");
+  await expect(steps(page)).toHaveText(["Craft", "Mass", "rudder_mass_port"]);
+  await row(page, "front_foil").click();
+  await expect(title(page)).toHaveText("front_foil");
+  await expect(groupOf(page, "mass-on")).toHaveCount(0);
+});
+
+test("keys only: the rows of the ledger take the focus with Tab and select with Enter", async ({
+  page,
+}) => {
+  await openedMass(page);
+  await row(page, "Mass").click();
+  await toggleOf(groupOf(page, "items")).focus();
+  await page.keyboard.press("Tab");
+  await expect(ledgerRows(page).nth(0)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(ledgerRows(page).nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title(page)).toHaveText("rudder_mass_stbd");
+  await expect(steps(page)).toHaveText(["Craft", "Mass", "rudder_mass_stbd"]);
+});
+
+test("the MiniPOC: Mass has the body only and the total is the body; a radar, a propeller and a shaft have the card of their keys", async ({
+  page,
+}) => {
+  await openedMinipoc(page);
+  await row(page, "Mass").click();
+  await expect(ledgerRows(page).locator(".ledger-name")).toHaveText(["body"]);
+  await expect(ledgerRows(page).locator(".ledger-mass")).toHaveText(
+    "71.100 kg",
+  );
+  await expect(totalOf(page, "mass").locator("td")).toHaveText("71.100 kg");
+  await expect(totalOf(page, "cg").locator("td")).toHaveText([
+    "0.0000",
+    "0.0000",
+    "0.0000",
+  ]);
+  // the totals are the body: the principal axes are the body axes
+  await expect(totalOf(page, "axis.2").locator("td")).toHaveText([
+    "0.0000",
+    "0.0000",
+    "1.0000",
+  ]);
+  const kinds: [string, string, string, string][] = [
+    ["Sensors", "radar_port", "RADAR", "radar"],
+    ["Propulsion", "prop_port", "PROPELLER", "propeller"],
+    ["Propulsion", "shaft_port", "SHAFT", "shaft"],
+  ];
+  for (const [group, name, word, kind] of kinds) {
+    await row(page, group).click();
+    await tree(page)
+      .getByRole("treeitem", { name: new RegExp(`^${name}`) })
+      .click();
+    await expect(title(page)).toHaveText(name);
+    await expect(ribbonWord(page)).toHaveText(word);
+    await expect(steps(page)).toHaveText(["Craft", group, name]);
+    await expect(foot(page).locator(".foot-name")).toHaveText(name);
+    await expect(foot(page)).toContainText(kind);
+    await expect(
+      groupOf(page, "keys").locator("[data-key]").first(),
+    ).toBeVisible();
+    await expect(groupOf(page, "totals")).toHaveCount(0);
+    await expect(groupOf(page, "mass-on")).toHaveCount(0);
+  }
+});
+
+test("the mistake of the guide has no scene: the rows of Mass have no number and the totals need a craft that builds; the body has its keys", async ({
+  page,
+}) => {
+  const mistake = recordedCraft("mistake_key");
+  const { open, send } = await replay(page, [
+    { message: mistake.session, frames: [] },
+    { message: mistake.craft, frames: [] },
+  ]);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, 2);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio?.crafts))
+    .toBe(1);
+  await row(page, "Mass").click();
+  await expect(title(page)).toHaveText("Mass");
+  await expect(ledgerRows(page)).toHaveCount(1);
+  const body = ledgerRows(page).nth(0);
+  await expect(body.locator(".ledger-mass")).toHaveText("–");
+  await expect(body.locator(".ledger-place")).toHaveText("–");
+  await expect(body.locator(".ledger-frame")).toHaveText("–");
+  await expect(panel(page).locator(".total-wait")).toHaveText(
+    "The totals need a craft that builds.",
+  );
+  await expect(panel(page).locator(".ledger-note")).toHaveCount(0);
+  await expect(panel(page).locator("[data-total]")).toHaveCount(0);
+  await body.click();
+  await expect(title(page)).toHaveText("body");
+  await expect(panel(page).locator('[data-key="mass_kg"]')).toContainText(
+    "71.1",
+  );
+  await expect(panel(page).locator(".total-wait")).toHaveText(
+    "The totals need a craft that builds.",
+  );
+});
+
+test("a new generation with no point mass clears a selected point mass; Mass then has the body only; no error in the console", async ({
+  page,
+}) => {
+  const faults: string[] = [];
+  page.on("pageerror", (error) => faults.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") faults.push(message.text());
+  });
+  const record = recorded("cat_mass");
+  const last = record.findLast((r) => r.message.type === "craft")!
+    .message as CraftMessage;
+  const scene = record.find((r) => r.message.type === "scene")!
+    .message as SceneMessage;
+  const generation = last.generation + 1;
+  const gone = (key: string) => key.startsWith("rudder_mass_");
+  const pruned = (nodes: TreeNode[]): TreeNode[] =>
+    nodes
+      .filter((node) => node.thing === null || !gone(node.thing))
+      .map((node) => ({ ...node, children: pruned(node.children) }));
+  const things = Object.fromEntries(
+    Object.entries(last.things).filter(([key]) => !gone(key)),
+  );
+  record.push(
+    {
+      message: { ...last, generation, things, tree: pruned(last.tree) },
+      frames: [],
+    },
+    { message: { ...scene, generation, point_masses: [] }, frames: [] },
+  );
+  const send = await openedMass(page, record, record.length - 2);
+  await row(page, "Mass").click();
+  await tree(page).locator('[data-row="mass/rudder_mass_port"]').click();
+  await expect(title(page)).toHaveText("rudder_mass_port");
+  const crafts = () =>
+    page.evaluate(() => (window as any).__studio.crafts as number);
+  const before = await crafts();
+  send(record.length - 2, record.length);
+  await expect.poll(crafts).toBe(before + 1);
+  await expect(panel(page)).toHaveCount(0);
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+  await row(page, "Mass").click();
+  await expect(ledgerRows(page).locator(".ledger-name")).toHaveText(["body"]);
   expect(faults).toEqual([]);
 });
