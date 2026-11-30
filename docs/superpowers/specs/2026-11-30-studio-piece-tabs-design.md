@@ -153,12 +153,14 @@ merged after it at e7fa2f1 with no change of the core or of the server)
 - A tab is one `use` entry of the top file. A piece file that two `use` entries place gives
   two tabs.
 - A tab opens from: the tool `Open in tab` of the ribbon, when the selection in the craft tab
-  is a piece row, a thing of a piece or the row of a piece file under `Source files`; a
-  double click on a piece row or on the row of a piece file; Quick find (`Open aft in a
-  tab`). (A piece with no part has no piece row under `Parts` today: the row of its file is
-  its way in.) If the tab is open, the page goes to it. When the selection was a
-  thing of the piece (also of the port copy), the new tab has that thing selected, under its
-  written name.
+  is a piece row or a thing of a piece; a double click on a piece row of the tree; the
+  button `+` at the end of the tab strip, which lists each piece of the craft (a piece with
+  no part has no row in the craft tree: the list is its way in); Quick find (`Open aft in a
+  tab`). If the tab is open, the page goes to it. When the selection was a thing of the piece
+  (also of the port copy), the new tab has that thing selected, under its written name.
+  (The first form of this design opened a tab from "the row of a piece file under `Source
+  files`": that group lists the source files of the geometry, not the YAML files, so it has
+  no such row.)
 - The tool `Show in craft` of a piece tab goes to the craft tab and selects there the copy as
   written of the selected thing.
 - With more tabs than the width holds, the strip of tabs scrolls; the active tab stays in
@@ -219,9 +221,11 @@ merged after it at e7fa2f1 with no change of the core or of the server)
   lines through the origin of the piece; the three axis lines start there.
 - **A craft that does not build:** the tab still has its tree from the text (as the craft tab
   does); the view says that it needs a craft that builds.
-- **A text with an error, after a good picture:** the tab keeps the last good picture of the
-  piece with the mark `old`, as the craft tab does (P9). The server keeps the numbers of
-  each piece with the last good scene, and the page keeps the offset that goes with them.
+- **A text with an error, after a good picture:** as the craft tab. Today the server sends
+  no old picture (a text error gives a craft message with no vessel and no scene, and the
+  page drops its scene); the numbers of a piece are a part of the scene message, so a piece
+  tab keeps or loses them with the scene. An old picture with its mark (P9) is for the
+  editor (slice 3), for the craft and for a piece in the same way.
 
 ### 6.3 What stays one for the page
 
@@ -329,7 +333,7 @@ key of the stored tabs; the order of the tasks.
     a file of the top (section 6.2). The other choice: the text card of the tab can open it.
 11. The `Values` of a piece give the value in effect and its file; a replaced value says so
     (section 6.2).
-12. The row of a piece file under `Source files` opens the tab too (section 6.1).
+12. The button `+` of the tab strip lists each piece of the craft (section 6.1).
 
 ## 12. Risks and what is not known
 
