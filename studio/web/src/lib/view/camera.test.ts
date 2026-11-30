@@ -11,9 +11,11 @@ import {
   clipPlanes,
   fit,
   freeArea,
+  freeIn,
   preset,
   project,
   START_VIEW,
+  targetAtCentre,
   withCamera,
   type Rect,
   type Vec3,
@@ -201,6 +203,27 @@ describe("presets", () => {
     expect(q(foil).y).toBeGreaterThan(q(deck).y + 100);
   });
 
+  test("three_quarter is the corner (1, -1, 1) / sqrt(3); the start view looks from it at the origin", () => {
+    const corner = [1, -1, 1].map((c) => c / Math.sqrt(3));
+    const d = direction(preset("three_quarter", start));
+    for (const k of [0, 1, 2]) expect(d[k]).toBeCloseTo(corner[k], 12);
+    expect(START_VIEW.target).toEqual([0, 0, 0]);
+    const s = direction(START_VIEW);
+    for (const k of [0, 1, 2]) expect(s[k]).toBeCloseTo(corner[k], 12);
+    expect(distanceOf(START_VIEW)).toBeCloseTo(Math.hypot(3.9, 4.68, 2.73), 9);
+  });
+
+  test("the target of a preset goes to the centre of the free area", () => {
+    expect(targetAtCentre({ x: 320, y: 40, w: 900, h: 700 }, win)).toEqual([
+      (320 + 450) / 1600,
+      (40 + 350) / 900,
+    ]);
+    // a window with no size: the middle
+    expect(targetAtCentre({ x: 0, y: 0, w: 0, h: 0 }, { w: 0, h: 0 })).toEqual([
+      0.5, 0.5,
+    ]);
+  });
+
   test("a preset keeps the target, the distance, the camera and the up vector", () => {
     const view = {
       ...start,
@@ -308,6 +331,19 @@ describe("the free area", () => {
       { x: 1290, y: 60, w: 302, h: 500 }, // the inspector
     ];
     expect(freeArea(win, panels)).toEqual({ x: 320, y: 0, w: 970, h: 900 });
+  });
+
+  test("the free area out of the view cube is the larger of the strip at its left and the strip under it, inside the free area", () => {
+    const free = { x: 320, y: 40, w: 900, h: 700 };
+    const cube = { x: 320 + 900 - 136, y: 48, w: 128, h: 128 };
+    // left: 764 x 700; under: 900 x 564
+    expect(freeIn(free, [cube])).toEqual({ x: 320, y: 40, w: 764, h: 700 });
+    const wide = { x: 0, y: 100, w: 1600, h: 400 };
+    const corner = { x: 1600 - 136, y: 108, w: 128, h: 128 };
+    // left: 1464 x 400; under: 1600 x 264
+    expect(freeIn(wide, [corner])).toEqual({ x: 0, y: 100, w: 1464, h: 400 });
+    // a cover that is not in the area: the whole area
+    expect(freeIn(free, [{ x: 0, y: 0, w: 100, h: 100 }])).toEqual(free);
   });
 
   test("with no panel the free area is the whole window", () => {

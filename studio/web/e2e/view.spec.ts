@@ -1,11 +1,11 @@
 // The view under `vite preview`, with no studio server: the back end of each page parameter,
 // the frames on demand, the header line with no link, the buttons of the camera; then the first view
 // on the recorded session of the guide catamaran, replayed on a routed websocket; then the mass
-// marks on the record of its variant with the point masses and a radar. The test on
-// a real server is skeleton.spec.ts (npm run e2e:server).
+// marks on the record of its variant with the point masses and a radar; then the view cube.
+// The test on a real server is skeleton.spec.ts (npm run e2e:server).
 import { expect, test, type Page } from "@playwright/test";
 import { BODY, type SceneMessage } from "../src/lib/link/protocol.ts";
-import { recorded } from "../src/lib/testing/record.ts";
+import { recorded, type Recorded } from "../src/lib/testing/record.ts";
 import {
   framesOf,
   partCorners,
@@ -109,7 +109,8 @@ const directionOf = (view: View) => {
   const n = Math.hypot(...d);
   return d.map((v) => v / n);
 };
-const THREE_QUARTER = [1, -1.2, 0.7].map((v) => v / Math.hypot(1, 1.2, 0.7));
+/** The three-quarter view: the corner Top, Bow, Stbd of the view cube. */
+const THREE_QUARTER = [1, -1, 1].map((v) => v / Math.sqrt(3));
 
 test("the first view fits the parts, then again with the reference that comes after them", async ({
   page,
@@ -498,4 +499,391 @@ test("with the layer Mass and sensors on and nothing selected, a click on the di
   // the ring is drawn over the loft: the click gets the body, not the part
   await page.mouse.click(found!.at.x, found!.at.y);
   await expect.poll(selectionOf).toEqual({ things: [BODY], from: "view" });
+});
+
+// The view cube (view/cube.ts) on the record of the catamaran.
+
+type Rect = { x: number; y: number; w: number; h: number };
+type AxisEnd = "x" | "nx" | "y" | "ny" | "z" | "nz";
+type Point = { x: number; y: number };
+
+/** The width of the cube, CSS pixels (CUBE_SIZE_PX of cube.ts), and its gap to the top and the
+ *  right edges of the free area. */
+const CUBE_PX = 128;
+const CUBE_GAP_PX = 8;
+
+/** Open the page on the record of the catamaran; wait for the parts and the first view. */
+async function openedCat(page: Page) {
+  const record = recorded("cat");
+  const { open, send, end } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForTimeout(300);
+  return record;
+}
+
+const cubeRectOf = (page: Page): Promise<Rect> =>
+  page.evaluate(() => (window as any).__studio.cube.rect());
+const faceOf = (page: Page, end: AxisEnd): Promise<Point | null> =>
+  page.evaluate((e) => (window as any).__studio.cube.faceAt(e), end);
+const atTargetOf = (page: Page): Promise<AxisEnd | null> =>
+  page.evaluate(() => (window as any).__studio.cube.atTarget());
+const selectionOf = (page: Page) =>
+  page.evaluate(() => (window as any).__studio.selection);
+const freeOf = (page: Page): Promise<Rect> =>
+  page.evaluate(() => (window as any).__studio.free);
+/** The box of the element of the cube in the window. */
+const cubeBoxOf = (page: Page) =>
+  page.locator("[data-view-cube]").boundingBox();
+const meets = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Wait for the frames of an action, then check that no frame comes in 2 s. */
+async function idleFor2s(page: Page): Promise<void> {
+  await page.waitForTimeout(300);
+  const after = await framesOf(page);
+  await page.waitForTimeout(2000);
+  expect(await framesOf(page)).toBe(after);
+}
+
+/** Wait until no frame comes in 500 ms (a turn of the cube ends), then check that no frame
+ *  comes in 2 s. */
+async function quietFor2s(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const before = await framesOf(page);
+        await page.waitForTimeout(500);
+        return (await framesOf(page)) - before;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(0);
+  await idleFor2s(page);
+}
+
+/** A button of the bar of the view; wait for its frames. */
+async function viewButton(page: Page, label: string): Promise<void> {
+  const before = await framesOf(page);
+  await page
+    .getByRole("button", { name: new RegExp(`^${label.replace("/", "\\/")}`) })
+    .click();
+  await settles(page, before);
+}
+
+/** A click on the face `end` of the cube: the turn draws frames and ends at the face, then the
+ *  page is idle for 2 s. */
+async function clickFace(page: Page, end: AxisEnd): Promise<void> {
+  const at = await faceOf(page, end);
+  expect(at, `the face ${end} is in sight`).not.toBeNull();
+  const before = await framesOf(page);
+  await page.mouse.click(at!.x, at!.y);
+  await expect.poll(() => atTargetOf(page)).toBe(end);
+  expect(await framesOf(page)).toBeGreaterThan(before);
+  await idleFor2s(page);
+}
+
+const expectSameView = (a: View, b: View) => {
+  for (const k of [0, 1, 2]) {
+    expect(Math.abs(a.position[k] - b.position[k])).toBeLessThan(1e-6);
+    expect(Math.abs(a.target[k] - b.target[k])).toBeLessThan(1e-9);
+  }
+  expect(a.ortho).toBe(b.ortho);
+  const at = (v: View) => (v as unknown as { targetAt: number[] }).targetAt;
+  expect(at(a)).toEqual(at(b));
+};
+
+test("a click on a face of the view cube gives the camera of its button; the cube follows the buttons; no frame 2 s after a click", async ({
+  page,
+}) => {
+  test.setTimeout(60_000); // about 23 s of waits for idle frames; a busy GPU is slower
+  await openedCat(page);
+  // the cube follows the bar: at the face z after Top, at no face in the 3/4 view (a corner)
+  await viewButton(page, "Top");
+  expect(await atTargetOf(page)).toBe("z");
+  await viewButton(page, "3/4");
+  expect(await atTargetOf(page)).toBeNull();
+  // in the 3/4 view the faces Top, Bow and Stbd are in sight; Stern is not
+  expect(await faceOf(page, "nx")).toBeNull();
+  for (const [end, label] of [
+    ["z", "Top"],
+    ["ny", "Side"],
+    ["x", "Front"],
+  ] as const) {
+    await viewButton(page, "3/4");
+    await clickFace(page, end);
+    const cube = await viewOf(page);
+    await viewButton(page, label);
+    expectSameView(cube, await viewOf(page));
+    expect(await atTargetOf(page)).toBe(end);
+  }
+  // Stern: an orbit of half a turn on the canvas from the 3/4 view (an orbit keeps the target
+  // and the distance) puts it in sight
+  await viewButton(page, "3/4");
+  const free = await freeOf(page);
+  const y = free.y + free.h - 60;
+  const from = free.x + free.w / 2 - 200;
+  await page.mouse.move(from, y);
+  await page.mouse.down();
+  await page.mouse.move(from + 400, y, { steps: 10 });
+  await page.mouse.up();
+  await clickFace(page, "nx");
+  const cube = await viewOf(page);
+  await viewButton(page, "Back");
+  expectSameView(cube, await viewOf(page));
+  expect(await atTargetOf(page)).toBe("nx");
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+});
+
+test("a click on the view cube over a part selects nothing; a drag from the cube to the canvas and a drag from the canvas to the cube select nothing and do not jump", async ({
+  page,
+}) => {
+  test.setTimeout(60_000); // about 23 s of waits for idle frames; a busy GPU is slower
+  await openedCat(page);
+  const rect = await cubeRectOf(page);
+  // the craft under the cube: a fit in the rectangle of the cube
+  let frames = await framesOf(page);
+  await page.evaluate((r) => (window as any).__studio.fitIn(r), rect);
+  await settles(page, frames);
+  /** A place in the cube where the view would pick a part. */
+  const over = await page.evaluate((r) => {
+    const studio = (window as any).__studio;
+    for (let y = r.y + 4; y < r.y + r.h; y += 4)
+      for (let x = r.x + 4; x < r.x + r.w; x += 4) {
+        const element = document.elementFromPoint(x, y);
+        if (!element?.closest("[data-view-cube]")) continue;
+        if (studio.pickAt(x, y)?.kind === "part") return { x, y };
+      }
+    return null;
+  }, rect);
+  expect(over, "a part under the cube").not.toBeNull();
+  await page.mouse.click(over!.x, over!.y); // it can turn the view to a face, an edge or a corner
+  await quietFor2s(page);
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+
+  // a drag that starts on the cube and ends on a part of the canvas: the cube turns the view;
+  // no part is selected, and the view stays where the drag left it
+  await viewButton(page, "3/4");
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  await page.waitForTimeout(300);
+  const part = await page.evaluate(() =>
+    (window as any).__studio.project("front_foil"),
+  );
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+      part,
+    ),
+  ).toBe("CANVAS");
+  const top = (await faceOf(page, "z"))!;
+  let before = await viewOf(page);
+  await page.mouse.move(top.x, top.y);
+  await page.mouse.down();
+  await page.mouse.move(part.x, part.y, { steps: 10 });
+  await page.mouse.up();
+  let after = await viewOf(page);
+  expect(after.position).not.toEqual(before.position);
+  await idleFor2s(page);
+  expect(await viewOf(page)).toEqual(after);
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+
+  // a drag that starts on the canvas and ends on the cube: the orbit turns the view; the cube
+  // starts no turn of its own
+  const free = await freeOf(page);
+  const start = { x: free.x + free.w / 2, y: free.y + free.h - 60 };
+  const end = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+  before = await viewOf(page);
+  frames = await framesOf(page);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 10 });
+  await page.mouse.up();
+  after = await viewOf(page);
+  expect(after.position).not.toEqual(before.position);
+  // an orbit: the target stays
+  after.target.forEach((t, k) => expect(t).toBeCloseTo(before.target[k], 9));
+  expect(await framesOf(page)).toBeGreaterThan(frames);
+  await idleFor2s(page);
+  expect(await viewOf(page)).toEqual(after);
+  expect(await atTargetOf(page)).toBeNull();
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+});
+
+/** For each part of `record`, the eight corners of the box of its loft, body axes. */
+function cornersOfParts(record: Recorded[]): Map<string, number[][]> {
+  const boxes = new Map<string, number[][]>();
+  for (const { message, frames } of record) {
+    if (message.type !== "part") continue;
+    const k = message.arrays.findIndex((a) => a.name === "loft_points");
+    const points = new Float32Array(frames[k]);
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < points.length; i += 1) {
+      min[i % 3] = Math.min(min[i % 3], points[i]);
+      max[i % 3] = Math.max(max[i % 3], points[i]);
+    }
+    boxes.set(
+      message.name,
+      [0, 1, 2, 3, 4, 5, 6, 7].map((c) =>
+        [0, 1, 2].map((axis) => (c & (1 << axis) ? max[axis] : min[axis])),
+      ),
+    );
+  }
+  return boxes;
+}
+
+/** The parts of `names` whose box on the screen meets the rectangle of the cube. */
+async function partsUnderCube(
+  page: Page,
+  boxes: Map<string, number[][]>,
+  names: string[],
+): Promise<string[]> {
+  const rect = await cubeRectOf(page);
+  const under: string[] = [];
+  for (const name of names) {
+    const screen: Point[] = await page.evaluate(
+      (corners) =>
+        corners.map((c: number[]) => (window as any).__studio.toScreen(c)),
+      boxes.get(name)!,
+    );
+    const xs = screen.map((p) => p.x);
+    const ys = screen.map((p) => p.y);
+    const box = {
+      x: Math.min(...xs),
+      y: Math.min(...ys),
+      w: Math.max(...xs) - Math.min(...xs),
+      h: Math.max(...ys) - Math.min(...ys),
+    };
+    if (meets(box, rect)) under.push(name);
+  }
+  return under;
+}
+
+test("the first view, Fit and the Fit of a selection keep the parts out from under the view cube", async ({
+  page,
+}) => {
+  const record = await openedCat(page);
+  const boxes = cornersOfParts(record);
+  const all = [...boxes.keys()];
+  expect(all).toHaveLength(7);
+  // the first view, settled (the catamaran in the 3/4 view: no part is under the cube also
+  // with no cover; the Side view below has one)
+  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+  /** A fit of all in the whole free area, as with no cover: a part is under the cube. This
+   *  shows that the next fit has a part to keep out. */
+  const noCover = async () => {
+    const frames = await framesOf(page);
+    await page.evaluate(() =>
+      (window as any).__studio.fitIn((window as any).__studio.free),
+    );
+    await settles(page, frames);
+    expect(await partsUnderCube(page, boxes, all)).not.toEqual([]);
+  };
+  // Fit all in the Side view
+  await viewButton(page, "Side");
+  await noCover();
+  let before = await framesOf(page);
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  await settles(page, before);
+  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+  // the Fit of the ribbon with the group Parts selected, in the Top view (the panel card
+  // makes the free area narrower)
+  const tree = page.locator('[data-panel="tree"]');
+  const fit = page
+    .locator('[data-area="ribbon"]')
+    .getByRole("button", { name: "Fit", exact: true });
+  await tree.getByRole("treeitem", { name: "Parts", exact: true }).click();
+  await expect(fit).toBeVisible();
+  await viewButton(page, "Top");
+  await noCover();
+  before = await framesOf(page);
+  await fit.click();
+  await settles(page, before);
+  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+  // the Fit of the ribbon with rudder_port selected, in the 3/4 view
+  await viewButton(page, "3/4");
+  await tree.getByRole("treeitem", { name: "aft", exact: true }).click();
+  await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["rudder_port"], from: "tree" });
+  before = await framesOf(page);
+  await fit.click();
+  await settles(page, before);
+  expect(await partsUnderCube(page, boxes, ["rudder_port"])).toEqual([]);
+});
+
+test("at 1280 x 800 with a part selected and the text card open the view cube is inside the window, in the free area and under no card", async ({
+  page,
+}) => {
+  expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
+  await openedCat(page);
+  const tree = page.locator('[data-panel="tree"]');
+  await tree.getByRole("treeitem", { name: "aft", exact: true }).click();
+  await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
+  await expect(page.locator('[data-panel="selection"]')).toBeVisible();
+  await page.keyboard.press("F8");
+  await expect(page.locator('[data-panel="text"] [data-card]')).toBeVisible();
+  await page.waitForTimeout(300);
+  const rect = await cubeRectOf(page);
+  // the element of the cube is where rect() says
+  await expect
+    .poll(async () => {
+      const box = (await cubeBoxOf(page))!;
+      return [box.x, box.y, box.width, box.height].map(Math.round);
+    })
+    .toEqual([rect.x, rect.y, rect.w, rect.h].map(Math.round));
+  expect(rect.x).toBeGreaterThanOrEqual(0);
+  expect(rect.y).toBeGreaterThanOrEqual(0);
+  expect(rect.x + rect.w).toBeLessThanOrEqual(1280);
+  expect(rect.y + rect.h).toBeLessThanOrEqual(800);
+  const free = await freeOf(page);
+  expect(rect.x).toBeGreaterThanOrEqual(free.x);
+  expect(rect.x + rect.w).toBeLessThanOrEqual(free.x + free.w);
+  expect(rect.y + rect.h).toBeLessThanOrEqual(free.y + free.h);
+  for (const card of await coveredOf(page))
+    expect(
+      meets(rect, { x: card.x, y: card.y, w: card.width, h: card.height }),
+      JSON.stringify(card),
+    ).toBe(false);
+});
+
+test.describe("with a device pixel ratio of 2", () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 1600, height: 900 } });
+
+  test("the view cube keeps its size in CSS pixels and its place at the top right of the free area after a resize", async ({
+    page,
+  }) => {
+    await openedCat(page);
+    expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
+    const placed = async () => {
+      const box = (await cubeBoxOf(page))!;
+      const free = await freeOf(page);
+      return {
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+        top: Math.round(box.y - free.y),
+        right: Math.round(free.x + free.w - (box.x + box.width)),
+      };
+    };
+    const expected = {
+      width: CUBE_PX,
+      height: CUBE_PX,
+      top: CUBE_GAP_PX,
+      right: CUBE_GAP_PX,
+    };
+    expect(await placed()).toEqual(expected);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(placed).toEqual(expected);
+    const box = (await cubeBoxOf(page))!;
+    const rect = await cubeRectOf(page);
+    expect(Math.round(box.x)).toBe(Math.round(rect.x));
+    expect(Math.round(box.y)).toBe(Math.round(rect.y));
+  });
 });

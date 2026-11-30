@@ -1,11 +1,12 @@
 // The drawn view of the page: the stage, the drawn craft, the marks of the scene, the mass
-// marks, the outline of the selection, the axes marker and the orbit controls, with the rules
-// of the camera.
+// marks, the outline of the selection, the axes marker, the view cube and the orbit controls,
+// with the rules of the camera.
 // `update` makes the objects equal to the session, applies the layers and the selection, and
 // runs the first view of the session (first_view.ts): the three-quarter view, fitted to all
 // that is drawn, again for each new part or reference, until the person moves the camera or the
 // session is settled with its parts complete. Each fit uses the free area of the window that
-// the page gives. `pick` gives the nearest shown thing at a place of the window (pick.ts).
+// the page gives, less the view cube (its largest part out of the cube): a fit does not put
+// the craft under the cube. `pick` gives the nearest shown thing at a place of the window (pick.ts).
 // `labels` gives the numbers beside the mass marks and their places (mass_labels.ts).
 import { Box3, Vector3 } from "three/webgpu";
 import type { Session } from "#lib/link/session.svelte.ts";
@@ -15,9 +16,11 @@ import { AxesMarker } from "./axes.ts";
 import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
 import {
   fit,
+  freeIn,
   metresPerPixel,
   preset,
   project,
+  targetAtCentre,
   withCamera,
   type PresetName,
   type Rect,
@@ -26,6 +29,7 @@ import {
 } from "./camera.ts";
 import { Controls } from "./controls.ts";
 import { CraftView } from "./craft.ts";
+import { ViewCube } from "./cube.ts";
 import {
   added,
   FIRST_VIEW,
@@ -50,6 +54,7 @@ export class Drawing {
   readonly mass: MassMarks;
   readonly outline: SelectionOutline;
   readonly marker = new AxesMarker();
+  readonly cube: ViewCube;
   private readonly controls: Controls;
   private first = FIRST_VIEW;
   private drawnParts = new Set<string>();
@@ -90,6 +95,20 @@ export class Drawing {
     this.controls = new Controls(stage, canvas, () => this.person());
     document.body.append(this.marker.element);
     this.marker.update(stage.view);
+    this.cube = new ViewCube(
+      stage,
+      free,
+      {
+        face: cssValue("--panel-background"),
+        text: cssValue("--panel-text"),
+        hoverFace: cssValue("--chosen-background"),
+        hoverText: cssValue("--accent"),
+        edge: cssValue("--panel-border"),
+        hoverEdge: cssValue("--accent"),
+        font: cssValue("--font"),
+      },
+      () => this.person(),
+    );
     // the pivot marks have one size on the screen: scaled for the view of each frame
     stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
     // the discs of the centre of gravity turn to the camera; they and the pucks of the radars
@@ -255,10 +274,11 @@ export class Drawing {
   }
 
   /** Show `held` (a box and points in view axes; with none, all that is shown, the mass marks
-   *  too: boxes.ts) in `free`, seen as in `from`. */
+   *  too: boxes.ts) in `free`, seen as in `from`. The default `free` is the free area out of
+   *  the view cube. */
   fitAll(
     from: ViewState = this.stage.view,
-    free: Rect = this.free(),
+    free: Rect = this.fitArea(),
     held?: { box: Box3; points: Vec3[] },
   ): void {
     const s = this.stage;
@@ -278,18 +298,18 @@ export class Drawing {
     const box = boxOfThings(things, this.craft, scene, this.stage.root);
     const points = pointsOfThings(things, this.mass, scene);
     if (!box.isEmpty() || points.length > 0)
-      this.fitAll(this.stage.view, this.free(), { box, points });
+      this.fitAll(this.stage.view, this.fitArea(), { box, points });
+  }
+
+  /** The free area of a fit: the largest part of the free area out of the view cube. */
+  private fitArea(): Rect {
+    return freeIn(this.free(), [this.cube.rect()]);
   }
 
   /** A preset keeps the target; the target goes to the centre of the free area. */
   preset(name: PresetName): void {
     const s = this.stage;
-    const free = this.free();
-    const { w, h } = s.size;
-    const targetAt: [number, number] =
-      w > 0 && h > 0
-        ? [(free.x + free.w / 2) / w, (free.y + free.h / 2) / h]
-        : [0.5, 0.5];
+    const targetAt = targetAtCentre(this.free(), s.size);
     s.setView({ ...preset(name, s.view), targetAt });
   }
 
@@ -298,6 +318,7 @@ export class Drawing {
   }
 
   dispose(): void {
+    this.cube.dispose();
     this.controls.dispose();
     this.marker.dispose();
     this.craft.dispose();

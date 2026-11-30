@@ -29,7 +29,9 @@ export class Stage {
   private readonly watchers = new Set<(view: ViewState) => void>();
   private readonly beforeDraws = new Set<() => void>();
   private readonly afterDraws = new Set<() => void>();
-  private readonly renderer: WebGPURenderer;
+  /** The renderer of the canvas; the stage disposes it. The view cube (cube.ts) draws over
+   *  each frame with it: the package of the cube takes the renderer itself. */
+  readonly renderer: WebGPURenderer;
   private readonly canvas: HTMLCanvasElement;
   private readonly resize: ResizeObserver;
   private wanted = false;

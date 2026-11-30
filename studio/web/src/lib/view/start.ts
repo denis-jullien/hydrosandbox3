@@ -1,5 +1,5 @@
-// The start of the 3-D view: the renderer, the stage with its lights, and the colours of the
-// theme. The page calls `startStage` one time.
+// The start of the 3-D view: the font faces of the page, the renderer, the stage with its
+// lights, and the colours of the theme. The page calls `startStage` one time.
 import { DirectionalLight, HemisphereLight } from "three/webgpu";
 import { backendOfParameter, startRenderer, type Backend } from "./renderer.ts";
 import { Stage } from "./stage.ts";
@@ -12,6 +12,11 @@ export async function startStage(
   canvas: HTMLCanvasElement,
   stopped: () => boolean,
 ): Promise<Started | null> {
+  // Each font face of the page loads before the view cube is made: the cube draws its words
+  // again and asks for a frame at each font load (cube.ts).
+  await Promise.all(
+    [...document.fonts].map((face) => face.load().catch(() => face)),
+  );
   const want = backendOfParameter(location.search);
   const { renderer, backend, text } = await startRenderer(canvas, want);
   if (stopped()) {

@@ -57,24 +57,13 @@ export type ViewState = {
 
 export type PresetName = "top" | "side" | "front" | "back" | "three_quarter";
 
-/** The view before the first craft: ahead, to starboard and above the origin. */
-export const START_VIEW: ViewState = {
-  position: [3.9, -4.68, 2.73],
-  target: [0, 0, 0],
-  up: [0, 0, 1],
-  ortho: false,
-  fovDeg: 45,
-  orthoHeight: 3,
-  targetAt: [0.5, 0.5],
-};
-
 /** The margin of a fit: 5 % of the width (height) of the free area on each side. */
 const MARGIN = 0.05;
 /** The smallest size of a fitted box along each axis, metres: a point or a flat box is shown
  *  as if it had this size, so that the view stays useful. */
 const MIN_EXTENT = 0.1;
 /** The angle from the vertical of the top view, radians. */
-const TOP_TILT = 1e-4;
+export const TOP_TILT = 1e-4;
 
 /** For each view, the direction from the target to the camera, in view axes. */
 const DIRECTIONS: Record<PresetName, Vec3> = {
@@ -82,7 +71,22 @@ const DIRECTIONS: Record<PresetName, Vec3> = {
   side: [0, -1, 0], // starboard (+y body is -y view)
   front: [1, 0, 0], // ahead
   back: [-1, 0, 0], // astern
-  three_quarter: normalize([1, -1.2, 0.7]), // ahead, starboard and above
+  // ahead, starboard and above: the corner Top, Bow, Stbd of the view cube (cube.ts)
+  three_quarter: normalize([1, -1, 1]),
+};
+
+/** The distance of the camera from the origin before the first craft, metres. */
+const START_DISTANCE = Math.hypot(3.9, 4.68, 2.73); // 6.68 m
+
+/** The view before the first craft: the three-quarter view of the origin. */
+export const START_VIEW: ViewState = {
+  position: scale(DIRECTIONS.three_quarter, START_DISTANCE),
+  target: [0, 0, 0],
+  up: [0, 0, 1],
+  ortho: false,
+  fovDeg: 45,
+  orthoHeight: 3,
+  targetAt: [0.5, 0.5],
 };
 
 /** The same view state, seen from the direction of `name`; target, distance and camera stay. */
@@ -170,11 +174,15 @@ export function fit(
     target,
     position: add(target, scale(back, d)),
     orthoHeight,
-    targetAt: [
-      (free.x + free.w / 2) / window.w,
-      (free.y + free.h / 2) / window.h,
-    ],
+    targetAt: targetAtCentre(free, window),
   };
+}
+
+/** The `targetAt` of the centre of `free`: a fit and a preset put the target there. A window
+ *  with no size gives the middle of the window. */
+export function targetAtCentre(free: Rect, window: Size): [number, number] {
+  if (!(window.w > 0 && window.h > 0)) return [0.5, 0.5];
+  return [(free.x + free.w / 2) / window.w, (free.y + free.h / 2) / window.h];
 }
 
 /** The same view with the camera `ortho`. A point at the target keeps its size on the screen:
@@ -248,6 +256,18 @@ export function freeArea(window: Size, panels: Rect[]): Rect {
           most = r.w * r.h;
         }
   return best ?? { x: 0, y: 0, w: window.w, h: window.h };
+}
+
+/** The largest rectangle of `area` that no rectangle of `covers` covers: `freeArea` in
+ *  `area` (the free area of the window out of the view cube, for a fit). */
+export function freeIn(area: Rect, covers: Rect[]): Rect {
+  const inside = covers.map((c) => ({
+    ...c,
+    x: c.x - area.x,
+    y: c.y - area.y,
+  }));
+  const r = freeArea({ w: area.w, h: area.h }, inside);
+  return { x: r.x + area.x, y: r.y + area.y, w: r.w, h: r.h };
 }
 
 /** The place in CSS pixels of the window (y down) of a point in view axes. */

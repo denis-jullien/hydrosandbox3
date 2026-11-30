@@ -1,0 +1,316 @@
+// The view cube: a cube at the top right of the free area of the view. It shows the turn of the
+// camera, and a click or a drag on it turns the view. It is the ViewportGizmo of the package
+// @taulabs/three-viewport-gizmo 3.0.0; no other file imports the package.
+//
+// Controlled mode: the cube writes no camera. Each pose of the cube goes through
+// `stage.setView`, so the stage stays the one owner of the camera. A view that does not come
+// from the cube (a button, a fit, an orbit) goes to the cube and stops a turn of the cube. Roll
+// is off: the up of the view stays +z.
+//
+// Axes. The cube is in the world of the stage (view axes): x forward, y to port, z up. Its
+// faces have the names of the world axis ends (FACE_WORDS). `frontDirection` is -x: for the
+// package, "front" is the face at the foot of the screen in its top view, and our Top view has
+// the bow up. With +x the word "Top" is upside down in our Top view.
+//
+// Draw on demand: the cube has no loop of its own. It draws over each frame of the stage
+// (`afterDraw`), and its `invalidate` event asks the stage for a frame. The page loads its font
+// faces before it makes the cube (start.ts): the cube asks for a frame at each font load.
+//
+// The place. The element of the cube is in an area over the free area of the window (the area
+// does not take the pointer); the cube is at the top right of the area, CUBE_MARGIN_PX from its
+// edges. The area is set again after a resize and after a change of the page (a card opens or
+// closes), at most one time in each animation frame. The cube is not a cover for the cards; the
+// fit takes its rectangle as a cover (drawing.ts).
+import {
+  ViewportGizmo,
+  type GizmoOptions,
+  type GizmoPose,
+} from "@taulabs/three-viewport-gizmo";
+import {
+  basis,
+  distance,
+  targetAtCentre,
+  TOP_TILT,
+  type Rect,
+  type Vec3,
+  type ViewState,
+} from "./camera.ts";
+import type { Stage } from "./stage.ts";
+
+export type { GizmoPose };
+
+/** The width and the height of the cube, CSS pixels. */
+export const CUBE_SIZE_PX = 128;
+/** The gap between the cube and the top and right edges of the free area, CSS pixels. */
+export const CUBE_MARGIN_PX = 8;
+
+/** The word on each face, by world axis end (view axes: x forward, y port, z up). */
+export const FACE_WORDS = {
+  z: "Top",
+  nz: "Bottom",
+  x: "Bow",
+  nx: "Stern",
+  y: "Port",
+  ny: "Stbd",
+} as const;
+export type AxisEnd = keyof typeof FACE_WORDS;
+
+/** The colours and the font of the cube: values of the tokens of theme.css. */
+export type CubeLook = {
+  face: string;
+  text: string;
+  hoverFace: string;
+  hoverText: string;
+  edge: string;
+  hoverEdge: string;
+  /** The CSS font family of the words. */
+  font: string;
+};
+
+/** The outward unit vector of each face, world axes. */
+const NORMALS: Record<AxisEnd, Vec3> = {
+  x: [1, 0, 0],
+  nx: [-1, 0, 0],
+  y: [0, 1, 0],
+  ny: [0, -1, 0],
+  z: [0, 0, 1],
+  nz: [0, 0, -1],
+};
+/** A pose this near to the vertical has no screen up with the up +z: the tilt of the Top view
+ *  replaces it. (The cube tilts its own pole views by 1e-4 rad: they stay as they are.) */
+const POLE = 1e-7;
+/** The camera of the cube, as the package sets it by default: a vertical field of 26 degrees,
+ *  at 7 half-widths of the cube from its centre. `faceOnScreen` uses it. */
+const CUBE_FIELD_RAD = (26 * Math.PI) / 180;
+const CUBE_CAMERA = 7;
+/** A face is in sight when the cosine of the angle between its normal and the line to the
+ *  person is this or more (a face that is almost on edge is not). */
+const IN_SIGHT = 0.25;
+
+/** The view of a pose of the cube (world axes): the target, the distance, the camera kind and
+ *  `targetAt` of `view` stay; the up is +z. */
+export function viewOfPose(pose: GizmoPose, view: ViewState): ViewState {
+  const d = distance(view) || 1;
+  const { x, y, z } = pose.direction;
+  const back: Vec3 =
+    Math.hypot(x, y) < POLE
+      ? [-Math.sin(TOP_TILT), 0, Math.sign(z) * Math.cos(TOP_TILT)]
+      : [x, y, z];
+  const t = view.target;
+  return {
+    ...view,
+    up: [0, 0, 1],
+    position: [t[0] + back[0] * d, t[1] + back[1] * d, t[2] + back[2] * d],
+  };
+}
+
+/** The place of the cube in the window, CSS pixels: the top right of `free`. */
+export function cubeRect(free: Rect): Rect {
+  return {
+    x: free.x + free.w - CUBE_MARGIN_PX - CUBE_SIZE_PX,
+    y: free.y + CUBE_MARGIN_PX,
+    w: CUBE_SIZE_PX,
+    h: CUBE_SIZE_PX,
+  };
+}
+
+/** The place in the window of the centre of the face `end` of a cube at `rect` in `view`; null
+ *  when the face is not in sight. */
+export function faceOnScreen(
+  end: AxisEnd,
+  view: ViewState,
+  rect: Rect,
+): { x: number; y: number } | null {
+  const { right, up, forward } = basis(view);
+  const n = NORMALS[end];
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const toward = -dot(n, forward);
+  if (toward < IN_SIGHT) return null;
+  const pixels = rect.h / 2 / Math.tan(CUBE_FIELD_RAD / 2); // at a depth of one half-width
+  const depth = CUBE_CAMERA - toward;
+  return {
+    x: rect.x + rect.w / 2 + (pixels * dot(n, right)) / depth,
+    y: rect.y + rect.h / 2 - (pixels * dot(n, up)) / depth,
+  };
+}
+
+/** The axis end of a direction of a face of the cube (world axes): its largest component. */
+export function axisEndOf(direction: {
+  x: number;
+  y: number;
+  z: number;
+}): AxisEnd {
+  const { x, y, z } = direction;
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  const az = Math.abs(z);
+  if (ax >= ay && ax >= az) return x > 0 ? "x" : "nx";
+  if (ay >= az) return y > 0 ? "y" : "ny";
+  return z > 0 ? "z" : "nz";
+}
+
+export class ViewCube {
+  private readonly gizmo: ViewportGizmo;
+  /** The area over the free area of the window that holds the element of the cube. */
+  private readonly area: HTMLDivElement;
+  /** True while a pose of the cube goes to the stage. */
+  private applying = false;
+  /** The `targetAt` of a turn of a click or a key (the centre of the free area, as the buttons
+   *  of the view do); null for a drag. */
+  private targetAt: readonly [number, number] | null = null;
+  private placeWanted = 0;
+  private readonly observer: MutationObserver;
+  private readonly unhooks: (() => void)[];
+
+  /** `free`: the free area of the window now (the cube is not in it as a cover); `onperson`:
+   *  called after each turn of the view by the cube. */
+  constructor(
+    private readonly stage: Stage,
+    private readonly free: () => Rect,
+    look: CubeLook,
+    onperson: () => void,
+  ) {
+    this.area = document.createElement("div");
+    Object.assign(this.area.style, {
+      position: "fixed",
+      pointerEvents: "none",
+    });
+    document.body.append(this.area);
+    const face = (end: AxisEnd) => ({
+      label: FACE_WORDS[end],
+      color: look.face,
+      labelColor: look.text,
+      hover: { color: look.hoverFace, labelColor: look.hoverText },
+    });
+    const line = {
+      color: look.edge,
+      hover: { color: look.hoverEdge },
+    };
+    const options: GizmoOptions = {
+      container: this.area,
+      type: "rounded-cube", // the plain cube has gaps that the craft shows through
+      size: CUBE_SIZE_PX,
+      placement: "top-right",
+      offset: {
+        top: CUBE_MARGIN_PX,
+        right: CUBE_MARGIN_PX,
+        bottom: CUBE_MARGIN_PX,
+        left: CUBE_MARGIN_PX,
+      },
+      controlled: true,
+      roll: false,
+      up: { x: 0, y: 0, z: 1 },
+      frontDirection: { x: -1, y: 0, z: 0 },
+      font: { family: look.font, weight: 600, size: 13 },
+      edges: line,
+      corners: line,
+      x: face("x"),
+      nx: face("nx"),
+      y: face("y"),
+      ny: face("ny"),
+      z: face("z"),
+      nz: face("nz"),
+    };
+    this.gizmo = new ViewportGizmo(stage.camera, stage.renderer, options);
+    this.gizmo.domElement.style.pointerEvents = "auto";
+    this.gizmo.domElement.dataset.viewCube = "";
+    this.gizmo.target.set(...stage.view.target);
+    this.gizmo.update();
+    this.gizmo.addEventListener("invalidate", () => stage.invalidate());
+    this.gizmo.addEventListener("start", ({ cause }) => {
+      this.targetAt =
+        cause === "drag" ? null : targetAtCentre(this.free(), stage.size);
+    });
+    this.gizmo.addEventListener("change", ({ pose }) => {
+      const next = viewOfPose(pose, stage.view);
+      this.applying = true;
+      try {
+        stage.setView(
+          this.targetAt === null ? next : { ...next, targetAt: this.targetAt },
+        );
+      } finally {
+        this.applying = false;
+      }
+      onperson();
+    });
+    this.unhooks = [
+      stage.watchView((view) => {
+        // a view of the code or of the orbit during a turn of the cube ends the turn
+        if (!this.applying && (this.gizmo.animating || this.gizmo.dragging))
+          this.gizmo.cancel();
+        this.gizmo.camera = stage.camera;
+        this.gizmo.target.set(...view.target);
+        this.gizmo.update();
+      }),
+      stage.afterDraw(() => this.gizmo.render()),
+    ];
+    this.observer = new MutationObserver((records) => {
+      if (records.some((r) => !this.area.contains(r.target)))
+        this.schedulePlace();
+    });
+    this.observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden", "open", "data-state"],
+    });
+    window.addEventListener("resize", this.schedulePlace);
+    this.place();
+  }
+
+  /** The place of the cube in the window now, CSS pixels. */
+  rect(): Rect {
+    return cubeRect(this.free());
+  }
+
+  /** The place in the window of the centre of the face `end`, or null when it is not in sight. */
+  faceAt(end: AxisEnd): { x: number; y: number } | null {
+    return faceOnScreen(end, this.stage.view, this.rect());
+  }
+
+  /** The face whose view is the view now, or null (a turn, a drag, an edge, a corner, or a view
+   *  that the cube did not give). */
+  atTarget(): AxisEnd | null {
+    const target = this.gizmo.atTarget?.target;
+    if (!target || target.kind !== "face") return null;
+    return axisEndOf(target.direction);
+  }
+
+  dispose(): void {
+    for (const unhook of this.unhooks) unhook();
+    this.observer.disconnect();
+    window.removeEventListener("resize", this.schedulePlace);
+    cancelAnimationFrame(this.placeWanted);
+    this.gizmo.dispose();
+    this.area.remove();
+  }
+
+  private readonly schedulePlace = (): void => {
+    if (this.placeWanted !== 0) return;
+    this.placeWanted = requestAnimationFrame(() => {
+      this.placeWanted = 0;
+      this.place();
+    });
+  };
+
+  /** Put the area of the cube on the free area; a new place draws a frame. */
+  private place(): void {
+    const free = this.free();
+    const s = this.area.style;
+    const next = {
+      left: `${free.x}px`,
+      top: `${free.y}px`,
+      width: `${free.w}px`,
+      height: `${free.h}px`,
+    };
+    if (
+      s.left === next.left &&
+      s.top === next.top &&
+      s.width === next.width &&
+      s.height === next.height
+    )
+      return;
+    Object.assign(s, next);
+    this.stage.invalidate();
+  }
+}

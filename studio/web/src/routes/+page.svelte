@@ -24,6 +24,7 @@
     type Rect,
     type ViewState,
   } from "#lib/view/camera.ts";
+  import type { AxisEnd } from "#lib/view/cube.ts";
   import { Drawing } from "#lib/view/drawing.ts";
   import type { MarkLabel } from "#lib/view/mass_labels.ts";
   import { ViewPointer } from "#lib/view/pointer.ts";
@@ -60,6 +61,13 @@
     readonly marks: string[];
     /** What a click at (x, y), CSS pixels of the window, would pick now (no change). */
     pickAt(x: number, y: number): { kind: string; name: string } | null;
+    /** The view cube (view/cube.ts): its place in the window, the place of the centre of a
+     *  face in sight (else null), and the face of the view now (else null). */
+    readonly cube: {
+      rect(): Rect;
+      faceAt(end: AxisEnd): { x: number; y: number } | null;
+      atTarget(): AxisEnd | null;
+    };
   };
 
   const session = new Session();
@@ -172,6 +180,11 @@
             return [...d.mass.objects]
               .filter(([, group]) => group.visible)
               .map(([key]) => key);
+          },
+          cube: {
+            rect: () => d.cube.rect(),
+            faceAt: (end) => d.cube.faceAt(end),
+            atTarget: () => d.cube.atTarget(),
           },
         };
         (window as { __studio?: Studio }).__studio = studio;
