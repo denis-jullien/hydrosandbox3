@@ -22,7 +22,7 @@ import {
   pointText,
   type Shown,
 } from "./pick.ts";
-import { ballRadius, MassMarks } from "./mass_marks.ts";
+import { ballRadius, MassMarks, RING_PICK_PX } from "./mass_marks.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
 import { shownOf } from "./show.ts";
 import { drawn } from "#lib/testing/drawn.ts";
@@ -318,7 +318,7 @@ test("the box of a selected reference that only the selection draws stays", () =
   expect(pointed.box).toBe(null);
 });
 
-test("a ray through two marks gives the nearest; a shown part in front of a mark wins; a hidden mark is not picked", () => {
+test("a shown mark on the ray wins over a part at any depth; between marks the nearest wins; a hidden mark is not picked", () => {
   const { parts, references } = stage(true);
   // two balls on the ray from above: one over the upper part (body z 0.1), one between the
   // two parts (body z 0.35); the frame of the marks is under the turned root
@@ -331,24 +331,31 @@ test("a ray through two marks gives the nearest; a shown part in front of a mark
       { kind: "ball" as const, centre: [0.4, 0.7, z] as const, radius: 0.05 },
     ],
   });
-  const marks = new Map([
-    ["high", ball(0.1)],
-    ["low", ball(0.35)],
-  ]);
+  const marks = {
+    picks: new Map([
+      ["high", ball(0.1)],
+      ["low", ball(0.35)],
+    ]),
+    pixel_m: () => 0.001,
+  };
   const hit = nearest(rayFromAbove(), parts, references, ALL, "click", marks);
   expect(hit).toMatchObject({ kind: "mark", name: "high" });
   expect(hit!.point[2]).toBeCloseTo(0.05, 6); // the near side, body axes
-  // the high mark hidden: the upper part (0.2) is in front of the low mark (0.35)
+  // the high mark hidden: the low mark behind the upper part (0.2) wins (it is drawn over it)
   const noHigh: Shown = { ...ALL, mass: (key) => key !== "high" };
   expect(
     nearest(rayFromAbove(), parts, references, noHigh, "click", marks),
-  ).toMatchObject({ kind: "part", name: "upper" });
-  // the upper part hidden too: the low mark is in front of the lower part (0.5)
-  const noUpper: Shown = { ...noHigh, loft: (p) => p !== "upper" };
-  expect(
-    nearest(rayFromAbove(), parts, references, noUpper, "click", marks),
   ).toMatchObject({ kind: "mark", name: "low" });
-  // a mark wins over a reference at any depth, as a part does
+  // the hover has the same rule
+  expect(
+    nearest(rayFromAbove(), parts, references, noHigh, "hover", marks),
+  ).toMatchObject({ kind: "mark", name: "low" });
+  // each mark hidden: the part
+  const noMark: Shown = { ...ALL, mass: () => false };
+  expect(
+    nearest(rayFromAbove(), parts, references, noMark, "click", marks),
+  ).toMatchObject({ kind: "part", name: "upper" });
+  // a mark wins over a reference at any depth too
   const onlyLow: Shown = { ...noHigh, loft: () => false };
   expect(
     nearest(rayFromAbove(), parts, references, onlyLow, "click", marks),
@@ -360,6 +367,39 @@ test("a ray through two marks gives the nearest; a shown part in front of a mark
   expect(hoverText({ kind: "mark", name: BODY, point: [0, 0, 0] })).toBe(
     "body",
   );
+});
+
+test("a ray beside a ring by more than its tolerance in pixels gives the part under it", () => {
+  const { parts, references } = stage(true);
+  const frame = new Group();
+  root().add(frame);
+  frame.parent!.updateMatrixWorld(true);
+  // a ring of 0.1 m about body z through (0.4, 0.7, 0.35), behind the upper part (0.2)
+  const ring = {
+    frame,
+    shapes: [
+      {
+        kind: "ring" as const,
+        centre: [0.4, 0.7, 0.35] as const,
+        normal: [0, 0, 1] as const,
+        radius: 0.1,
+      },
+    ],
+  };
+  const pixel = 0.001; // metres for one pixel at the ring
+  const marks = { picks: new Map([["ring", ring]]), pixel_m: () => pixel };
+  const tolerance = RING_PICK_PX * pixel;
+  const down = (x: number) =>
+    new Ray(new Vector3(x, -0.7, 1), new Vector3(0, 0, -1));
+  const at = (x: number) =>
+    nearest(down(x), parts, references, ALL, "click", marks);
+  expect(at(0.5)).toMatchObject({ kind: "mark", name: "ring" });
+  expect(at(0.5 + tolerance / 2)).toMatchObject({ kind: "mark", name: "ring" });
+  expect(at(0.5 + tolerance * 2)).toMatchObject({
+    kind: "part",
+    name: "upper",
+  });
+  expect(at(0.4)).toMatchObject({ kind: "part", name: "upper" }); // inside the ring
 });
 
 test("a point mass at the total centre of gravity is picked; beside its ball the disc of the total gives the body", () => {
@@ -383,7 +423,10 @@ test("a point mass at the total centre of gravity is picked; beside its ball the
     new Ray(new Vector3(x, -y, 1), new Vector3(0, 0, -1));
   const ON: Shown = { loft: () => true, group: () => true, mass: () => true };
   const hit = (x: number, y: number) =>
-    nearest(down(x, y), new Map(), new Map(), ON, "click", marks.picks);
+    nearest(down(x, y), new Map(), new Map(), ON, "click", {
+      picks: marks.picks,
+      pixel_m: () => 0.001,
+    });
   expect(hit(cg[0], cg[1])).toMatchObject({ kind: "mark", name });
   // between the ball and the edge of the disc of the total: the body
   const beside = (ball + 0.03 * size) / 2;

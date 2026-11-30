@@ -14,6 +14,7 @@ import { AxesMarker } from "./axes.ts";
 import { boxOfThings, shownBox } from "./boxes.ts";
 import {
   fit,
+  metresPerPixel,
   preset,
   project,
   withCamera,
@@ -154,7 +155,11 @@ export class Drawing {
     const ray = this.stage.rayAt(x, y);
     const shown = shownOf(session.scene, layers, shows, selected);
     const { parts, references } = this.craft;
-    return nearest(ray, parts, references, shown, mode, this.mass.picks);
+    const { view, size } = this.stage;
+    return nearest(ray, parts, references, shown, mode, {
+      picks: this.mass.picks,
+      pixel_m: (p) => metresPerPixel([p.x, p.y, p.z], view, size),
+    });
   }
 
   /** The place in CSS pixels of the window of the centre of the box of a shown part, or null

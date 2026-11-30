@@ -21,9 +21,10 @@
 //
 // The pick (pick.ts) uses simple shapes in the frame of each mark: a sphere for a ball and for a
 // puck, a disc at right angles to the ray for a disc of the centre of gravity (it turns to the
-// camera), a flat disc for a propeller, and a flat ring with a width for a ring of gyration. A
-// ball at the total centre of gravity is nearer on the ray than the disc of the total: it is
-// picked, and it is drawn after the discs.
+// camera), a flat disc for a propeller, and a flat ring for a ring of gyration, RING_PICK_PX
+// pixels on each side of its line. The beam line of a radar is not picked: its puck is. A ball
+// at the total centre of gravity is nearer on the ray than the disc of the total: it is picked,
+// and it is drawn after the discs.
 import {
   Box3,
   BufferAttribute,
@@ -72,8 +73,9 @@ const BEAM_SIZE = 0.15;
 const APART_M = 0.001;
 /** The least size of the craft for the marks, metres (a scene with no part and one point). */
 const LEAST_SIZE_M = 0.1;
-/** The width of the pick of a ring of gyration, a fraction of its radius. */
-const RING_PICK = 0.03;
+/** The half width of the pick of a ring of gyration, CSS pixels: a click at more than this
+ *  from the line of the ring goes through it to the part behind. */
+export const RING_PICK_PX = 4;
 const RING_SEGMENTS = 96;
 const DISC_SEGMENTS = 48;
 
@@ -85,10 +87,17 @@ export type PickShape =
   | { kind: "ball"; centre: Vec3; radius: number }
   | { kind: "facing"; centre: Vec3; radius: number }
   | { kind: "disc"; centre: Vec3; normal: Vec3; radius: number }
-  | { kind: "ring"; centre: Vec3; normal: Vec3; radius: number; width: number };
+  | { kind: "ring"; centre: Vec3; normal: Vec3; radius: number };
 
 /** The pick of a mark: its shapes, in the frame of the group `frame`. */
 export type MarkPick = { frame: Object3D; shapes: readonly PickShape[] };
+
+/** The picks of the marks by the key of their thing, and the size in metres of one CSS pixel
+ *  at a point in view axes (for the tolerance of a ring). */
+export type MarkPicks = {
+  picks: ReadonlyMap<string, MarkPick>;
+  pixel_m: (point: Vector3) => number;
+};
 
 const finite = (...values: unknown[]): boolean =>
   values.every((v) => typeof v === "number" && Number.isFinite(v));
@@ -350,8 +359,13 @@ function ballBox(centre: Vec3, radius: number): Box3 {
   return new Sphere(new Vector3(...centre), radius).getBoundingBox(new Box3());
 }
 
-/** The distance along `ray` (in the frame of the shape) to `shape`, or null. */
-function shapeDistance(ray: Ray, shape: PickShape): number | null {
+/** The distance along `ray` (in the frame of the shape) to `shape`, or null. `width`: the half
+ *  width of a ring, metres. */
+function shapeDistance(
+  ray: Ray,
+  shape: PickShape,
+  width: number,
+): number | null {
   const centre = new Vector3(...shape.centre);
   const point = new Vector3();
   if (shape.kind === "ball") {
@@ -373,20 +387,30 @@ function shapeDistance(ray: Ray, shape: PickShape): number | null {
   const inside =
     shape.kind === "disc"
       ? r <= shape.radius
-      : Math.abs(r - shape.radius) <= shape.width;
+      : Math.abs(r - shape.radius) <= width;
   return inside ? ray.origin.distanceTo(point) : null;
 }
 
-/** The distance along `ray` (view axes) to the nearest shape of `pick`, or null. The frame of
- *  the mark has no scale, so a distance in its frame is the same in view axes. The world
- *  matrices must be current. */
-export function pickDistance(ray: Ray, pick: MarkPick): number | null {
+/** The distance along `ray` (view axes) to the nearest shape of `pick`, or null. `pixel_m`:
+ *  the size of one CSS pixel at a point in view axes; a ring takes RING_PICK_PX of them on each
+ *  side of its line. The frame of the mark has no scale, so a distance in its frame is the same
+ *  in view axes. The world matrices must be current. */
+export function pickDistance(
+  ray: Ray,
+  pick: MarkPick,
+  pixel_m: (point: Vector3) => number,
+): number | null {
   const local = ray
     .clone()
     .applyMatrix4(pick.frame.matrixWorld.clone().invert());
   let best: number | null = null;
   for (const shape of pick.shapes) {
-    const t = shapeDistance(local, shape);
+    const width =
+      shape.kind === "ring"
+        ? RING_PICK_PX *
+          pixel_m(pick.frame.localToWorld(new Vector3(...shape.centre)))
+        : 0;
+    const t = shapeDistance(local, shape, width);
     if (t !== null && (best === null || t < best)) best = t;
   }
   return best;
@@ -596,7 +620,6 @@ export class MassMarks {
         centre: cg_m,
         normal: axis,
         radius: k_m,
-        width: RING_PICK * k_m,
       });
       box.union(circleBox(cg_m, axis, k_m));
     }

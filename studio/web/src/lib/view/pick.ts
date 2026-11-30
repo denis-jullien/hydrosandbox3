@@ -10,8 +10,10 @@
 // reference groups the nearer wins. The hover uses the same rule.
 //
 // The marks of the mass, of the radars and of the propellers (mass_marks.ts) are picked too, by
-// their simple shapes: between a shown part and a mark the nearer wins; a mark wins over a
-// reference at any depth, as a part does (the marks are drawn over the ghost). The marks of the
+// their simple shapes (a ring has a tolerance of RING_PICK_PX pixels on each side of its line).
+// A SHOWN MARK on the ray wins over a part and over a reference at any depth (a ruling of the
+// run): the marks are drawn over the lofts and the ghost, so the person sees the mark at that
+// pixel, and he must get what he clicks. Between two marks the nearer wins. The marks of the
 // body give the thing of the body. A click on a mark selects its thing, as a click on a part.
 //
 // Only the loft of a part is picked (not its lattice, its outlines or the marks of the frames).
@@ -44,7 +46,7 @@ import {
 } from "three/webgpu";
 import { displayName } from "#lib/panels/thing.ts";
 import type { Vec3 } from "./camera.ts";
-import { pickDistance, type MarkPick } from "./mass_marks.ts";
+import { pickDistance, type MarkPicks } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
 import type { ReferenceMeshes } from "./references.ts";
 
@@ -92,6 +94,9 @@ const probe = new Mesh(EMPTY, new MeshBasicNodeMaterial({ side: DoubleSide }));
  *  time); a hover, at each frame, tests only the references that have their tree. */
 export type PickMode = "click" | "hover";
 
+/** No mass mark to pick. */
+const NO_MARKS: MarkPicks = { picks: new Map(), pixel_m: () => 0 };
+
 /** The shown thing on `ray` (view axes) by the rule above, or null. `marks`: the pick of the
  *  mass marks, by the key of their thing. The world matrices must be current. */
 export function nearest(
@@ -100,8 +105,20 @@ export function nearest(
   references: ReadonlyMap<string, ReferenceMeshes>,
   shown: Shown,
   mode: PickMode = "click",
-  marks: ReadonlyMap<string, MarkPick> = new Map(),
+  marks: MarkPicks = NO_MARKS,
 ): Hit | null {
+  // a shown mark wins at any depth: it is drawn over the lofts and the ghost
+  let mark: Hit | null = null;
+  let near = Infinity;
+  for (const [key, pick] of marks.picks) {
+    if (!shown.mass(key)) continue;
+    const t = pickDistance(ray, pick, marks.pixel_m);
+    if (t === null || t >= near) continue;
+    near = t;
+    const p = pick.frame.worldToLocal(ray.at(t, new Vector3()));
+    mark = { kind: "mark", name: key, point: [p.x, p.y, p.z] };
+  }
+  if (mark !== null) return mark;
   raycaster.ray.copy(ray);
   let part: Hit | null = null;
   let distance = Infinity;
@@ -115,15 +132,7 @@ export function nearest(
     distance = hit.distance;
     part = { kind: "part", name, point: bodyPoint(loft, hit) };
   }
-  for (const [key, pick] of marks) {
-    if (!shown.mass(key)) continue;
-    const t = pickDistance(ray, pick);
-    if (t === null || t >= distance) continue;
-    distance = t;
-    const p = pick.frame.worldToLocal(ray.at(t, new Vector3()));
-    part = { kind: "mark", name: key, point: [p.x, p.y, p.z] };
-  }
-  if (part !== null) return part; // a shown part or mark wins at any depth
+  if (part !== null) return part; // a shown part wins at any depth
   // each hit on the ray: the nearest one may be in a hidden group
   let reference: Hit | null = null;
   raycaster.firstHitOnly = false;

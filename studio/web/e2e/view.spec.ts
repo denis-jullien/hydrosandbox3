@@ -335,3 +335,79 @@ test("a click on the row of a point mass shows its ball with the layer off; Mass
   await expect(port).toHaveAttribute("aria-selected", "true");
   expect(await marksOf(page)).toEqual(["rudder_mass_port"]);
 });
+
+/** Points of the ring of gyration `k` of the total, in body axes: `count` points on a circle
+ *  of the radius of gyration about its axis through the total centre of gravity. */
+function ringPointsOf(scene: SceneMessage, k: number, count: number) {
+  const { cg_m, axes, gyration_m } = scene.mass.total;
+  const a = axes[k];
+  const helper = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const cross = (p: number[], q: number[]) => [
+    p[1] * q[2] - p[2] * q[1],
+    p[2] * q[0] - p[0] * q[2],
+    p[0] * q[1] - p[1] * q[0],
+  ];
+  const unit = (p: number[]) => p.map((v) => v / Math.hypot(...p));
+  const u = unit(cross(a, helper));
+  const v = cross(a, u);
+  return Array.from({ length: count }, (_, j) => {
+    const t = (2 * Math.PI * j) / count;
+    return cg_m.map(
+      (c, i) => c + gyration_m[k] * (Math.cos(t) * u[i] + Math.sin(t) * v[i]),
+    );
+  });
+}
+
+test("with the layer Mass and sensors on and nothing selected, a click on the disc of the total selects the body; a ring drawn over a loft wins the click over the part", async ({
+  page,
+}) => {
+  const scene = await openedMass(page);
+  await page.getByRole("button", { name: /^Layers/ }).click();
+  await page.getByRole("switch", { name: "Mass and sensors" }).click();
+  await page.keyboard.press("Escape"); // the layers card closes
+  await expect.poll(() => marksOf(page)).toContain(BODY);
+  const selectionOf = () =>
+    page.evaluate(() => (window as any).__studio.selection);
+  const crumb = page
+    .locator('[data-area="header"]')
+    .getByRole("navigation", { name: "Path of the selection" });
+  // the disc of the total centre of gravity
+  const disc = await page.evaluate(
+    (p) => (window as any).__studio.toScreen(p),
+    scene.mass.total.cg_m,
+  );
+  await page.mouse.click(disc.x, disc.y);
+  await expect.poll(selectionOf).toEqual({ things: [BODY], from: "view" });
+  await expect(crumb.locator("[data-crumb]").last()).toHaveText("body");
+  await expect(
+    massTree(page).locator('[data-row="mass/body"][aria-selected="true"]'),
+  ).toHaveCount(1);
+  // clear: a click on empty space of the free area
+  const free = await page.evaluate(() => (window as any).__studio.free);
+  await page.mouse.click(free.x + free.w - 30, free.y + free.h - 30);
+  await expect.poll(selectionOf).toEqual({ things: [], from: null });
+  // a point of a ring where a shown loft is under the line on the screen: with the layer off
+  // the pick there gives the part
+  const points = [0, 1, 2].flatMap((k) => ringPointsOf(scene, k, 96));
+  const found = await page.evaluate((list) => {
+    const studio = (window as any).__studio;
+    studio.layers.set("mass", false);
+    try {
+      for (const point of list) {
+        const at = studio.toScreen(point);
+        if (document.elementFromPoint(at.x, at.y)?.tagName !== "CANVAS")
+          continue;
+        const hit = studio.pickAt(at.x, at.y);
+        if (hit?.kind === "part") return { at, part: hit.name };
+      }
+      return null;
+    } finally {
+      studio.layers.set("mass", true);
+    }
+  }, points);
+  expect(found, "a ring crosses a loft on the screen").not.toBeNull();
+  await expect.poll(() => marksOf(page)).toContain(BODY);
+  // the ring is drawn over the loft: the click gets the body, not the part
+  await page.mouse.click(found!.at.x, found!.at.y);
+  await expect.poll(selectionOf).toEqual({ things: [BODY], from: "view" });
+});

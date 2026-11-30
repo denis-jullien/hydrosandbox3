@@ -55,6 +55,8 @@
     readonly crafts: number;
     /** The keys of the things whose mass marks are visible now (view/mass_marks.ts). */
     readonly marks: string[];
+    /** What a click at (x, y), CSS pixels of the window, would pick now (no change). */
+    pickAt(x: number, y: number): { kind: string; name: string } | null;
   };
 
   const session = new Session();
@@ -153,6 +155,10 @@
           times,
           get crafts() {
             return crafts;
+          },
+          pickAt(x: number, y: number) {
+            const hit = d.pick(x, y, session, layers, selection.things, shows);
+            return hit && { kind: hit.kind, name: hit.name };
           },
           get marks() {
             return [...d.mass.objects]

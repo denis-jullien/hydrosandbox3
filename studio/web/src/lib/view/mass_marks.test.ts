@@ -156,8 +156,8 @@ test("the pick of a mark: a ray through the ball gives its near side; a ray that
   const [x, y, z] = mass.position_m;
   const ray = new Ray(new Vector3(x, y - 1, z), new Vector3(0, 1, 0));
   const pick = marks.picks.get(mass.name)!;
-  expect(pickDistance(ray, pick)).toBeCloseTo(1 - r, 6);
+  expect(pickDistance(ray, pick, () => 0.001)).toBeCloseTo(1 - r, 6);
   const away = new Ray(new Vector3(x + 1, y - 1, z), new Vector3(0, 1, 0));
-  expect(pickDistance(away, pick)).toBe(null);
+  expect(pickDistance(away, pick, () => 0.001)).toBe(null);
   marks.dispose();
 });
