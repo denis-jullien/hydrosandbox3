@@ -5,8 +5,9 @@
   // a header with no room the steps before the last take the ellipsis first, so that the
   // selected step stays readable); the lines of a state that a person must see (no
   // link, an old picture, a craft that does not build), in the fault colour with a sign; the
-  // state chip and Quick find, which later tasks give as snippets. The header stays when F9
-  // hides the cards.
+  // state chip (StateChip.svelte) and Quick find, which the shell gives as snippets. In a
+  // narrow header a long line takes the ellipsis (its hover text has the whole line); the
+  // chip and Quick find stay whole. The header stays when F9 hides the cards.
   import type { Snippet } from "svelte";
   import type { BandLine } from "#lib/link/session.svelte.ts";
 
@@ -29,7 +30,9 @@
 </script>
 
 <header class="header-bar" data-area="header" data-covers>
-  <h1 class="craft-name" {title}>{title}</h1>
+  <h1 class="craft-name" class:craft-alone={crumb.length === 0} {title}>
+    {title}
+  </h1>
   {#if crumb.length > 0}
     <nav class="crumb" aria-label="Path of the selection">
       <ol>
@@ -60,7 +63,6 @@
       </ol>
     </nav>
   {/if}
-  <span class="header-room"></span>
   {#if lines.length > 0}
     <div class="header-lines" role="status">
       {#each lines as line (line.text)}
@@ -91,6 +93,12 @@
     white-space: nowrap;
     pointer-events: auto;
   }
+  /* the last item at the left takes the free room: the lines, the chip and Quick find are at
+     the right (an auto margin costs no gap, as an empty item does) */
+  .craft-name.craft-alone,
+  .crumb {
+    margin-right: auto;
+  }
   .craft-name {
     flex: none;
     max-width: 30%;
@@ -106,6 +114,8 @@
     min-width: 0;
   }
   ol {
+    /* the width of the sign between two steps, with its margins */
+    --crumb-sign: 18px;
     display: flex;
     align-items: center;
     margin: 0;
@@ -115,20 +125,27 @@
   /* A step before the last gives its width first when the header has no room, down to a few
      letters and an ellipsis. Its shrink factor is a million times that of the last step: the
      part that the last step gives is then less than a layout unit (with a factor of 1000 it
-     was 0.7 px, and that cut two letters of the selected name). A short step is not cut. */
+     was 0.7 px, and that cut two letters of the selected name). A short step is not cut. The
+     least width of a step is the least width of its words (4em) and the sign before it: a
+     narrower step put its words over the next step. */
   li {
     display: flex;
     align-items: center;
     flex: 0 1000000 auto;
-    min-width: 0;
+    min-width: calc(4em + var(--crumb-sign));
     color: var(--panel-muted);
+  }
+  li:first-child {
+    min-width: 4em;
   }
   /* the last step is the selected row: it is cut only when the steps before it are */
   li:last-child {
     flex: 0 1 auto;
+    min-width: 0;
   }
   li.crumb-short {
     flex: none;
+    min-width: 0;
   }
   .crumb-step,
   .crumb-link,
@@ -145,7 +162,9 @@
   li + li::before {
     content: "›";
     flex: none;
+    width: 6px;
     margin: 0 6px;
+    text-align: center;
     color: var(--panel-muted);
   }
   .crumb-link {
@@ -166,9 +185,6 @@
   .crumb-here {
     color: var(--panel-text);
     font-weight: 600;
-  }
-  .header-room {
-    flex: 1 1 0;
   }
   .header-lines {
     flex: 0 1 auto;

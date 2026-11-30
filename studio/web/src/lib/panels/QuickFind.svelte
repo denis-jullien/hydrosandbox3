@@ -96,10 +96,11 @@
     text-align: left;
     color: var(--panel-text);
   }
-  /* a narrow window: the icon and the key only, so that the crumb keeps the selected name
-     whole (the button keeps its name for a screen reader and its hover text) */
+  /* a narrow window: the icon only, so that the crumb keeps the selected name whole (the
+     button keeps its name for a screen reader, and its hover text has the key) */
   @media (max-width: 1279px) {
-    .find-words {
+    .find-words,
+    .find-key {
       display: none;
     }
   }

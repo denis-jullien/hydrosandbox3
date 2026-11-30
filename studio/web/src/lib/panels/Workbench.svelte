@@ -19,9 +19,11 @@
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
   import { MARKER_HEIGHT } from "#lib/view/axes.ts";
   import type { PresetName } from "#lib/view/camera.ts";
+  import { errorsKey, FaultOpen } from "./fault_open.ts";
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
+  import { notGood, type NotGood } from "./notgood.ts";
   import PanelCard from "./PanelCard.svelte";
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
@@ -35,6 +37,7 @@
     type ToolSpec,
   } from "./ribbon.ts";
   import { headerLines, linkWords, placeWords, subjectOf } from "./shell.ts";
+  import StateChip from "./StateChip.svelte";
   import TextCard from "./TextCard.svelte";
   import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
@@ -96,6 +99,8 @@
   let innerWidth = $state(1600);
   /** True while the layers card is open (the popover of the bar of the view). */
   let layersOpen = $state(false);
+  /** True while the list of the state chip is open (a popover of the header). */
+  let stateOpen = $state(false);
   let open = $state.raw<ReadonlySet<string>>(new Set());
   /** Which groups of the panel card are small, by kind: it lives while the page is open. */
   const groupState = new PanelState();
@@ -139,6 +144,8 @@
   // did not start (the header stays after F9: the reason is always there).
   const lines = $derived(headerLines(session));
   const link = $derived(linkWords(session));
+  /** What is not good, for the state chip (notgood.ts). */
+  const notGoodRows = $derived(notGood(craft));
 
   // The tools of the selection and the action of each, by the id of the tool (ribbon.ts).
   const drawn = $derived(drawnOf(session.parts, session.references));
@@ -199,18 +206,18 @@
     });
   });
 
-  // A craft that does not build: the text opens at its first error with no click, one time
-  // for each generation.
-  let faultShown: number | null = null;
+  // New errors of the text open the text card at the first error with no click, one time for
+  // the same errors (fault_open.ts): a person who closed the card does not get it again when
+  // the same errors come in the next generation. Each craft message goes to the rule, also
+  // one with no error, so that errors after a fix open the card again.
+  const faultOpen = new FaultOpen();
   $effect(() => {
     const now = craft;
-    if (now === null || now.vessel !== null || now.errors.length === 0) return;
-    if (now.generation === faultShown) return;
+    const key = errorsKey(now);
     untrack(() => {
+      if (now === null || !faultOpen.take(key)) return;
       const fault = firstFault(now, session.files);
-      if (fault === null) return;
-      faultShown = now.generation;
-      focus.showFault(fault);
+      if (fault !== null) focus.showFault(fault);
     });
   });
 
@@ -231,10 +238,14 @@
     if (id !== null) untrack(() => openAbove(id));
   });
 
-  // F9 hides the cards: an open layers card closes. It is a popover at the end of the
-  // document, outside the box that F9 hides, and it stays closed when the cards come back.
+  // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
+  // a popover at the end of the document, outside the box that F9 hides, and it stays closed
+  // when the cards come back. (The chip stays in the header, but its list covers the view as
+  // a card does.)
   $effect(() => {
-    if (!cardsShown) layersOpen = false;
+    if (cardsShown) return;
+    layersOpen = false;
+    stateOpen = false;
   });
 
   /** The groups in error: a click on their label shows the fault and does not close them. */
@@ -273,6 +284,15 @@
     openAbove(id);
   }
 
+  /** A click on a row of the list of the state chip: an error opens the text at its line; a
+   *  check selects the row of its thing, else of its gate (notgood.ts). */
+  function pickNotGood(item: NotGood) {
+    if (item.error !== null) {
+      const fault = firstFault({ errors: [item.error] }, session.files);
+      if (fault !== null) focus.showFault(fault);
+    } else if (item.row !== null) pickCrumb(item.row);
+  }
+
   function toggle(id: string, isOpen: boolean) {
     const next = new Set(open);
     if (isOpen) next.add(id);
@@ -293,6 +313,16 @@
 >
   <div class="header-place">
     <Header {title} {crumb} oncrumb={pickCrumb} {lines}>
+      {#snippet chip()}
+        <!-- no chip before the first craft: it cannot say "all good" yet -->
+        {#if craft !== null}
+          <StateChip
+            rows={notGoodRows}
+            onrow={pickNotGood}
+            bind:open={stateOpen}
+          />
+        {/if}
+      {/snippet}
       {#snippet find()}
         <QuickFind
           bind:open={findOpen}

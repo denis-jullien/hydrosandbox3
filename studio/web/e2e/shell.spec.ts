@@ -603,6 +603,7 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
       const text = range.getBoundingClientRect().width;
       return {
         width: box.width,
+        left: box.left,
         right: box.right,
         cut: text > box.width + 0.05,
         ellipsis: getComputedStyle(words).textOverflow,
@@ -619,6 +620,10 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
   expect(widths[2].width).toBeGreaterThanOrEqual(50);
   expect(widths[0].cut).toBe(false);
   expect(widths[1].cut).toBe(false);
+  // the words of a step are not over the words of the next step (a step narrower than its
+  // words put them over the selected name)
+  for (let k = 0; k + 1 < widths.length; k += 1)
+    expect(widths[k].right).toBeLessThanOrEqual(widths[k + 1].left);
 });
 
 test("a 3-D view that did not start: the foot line cuts the reason, and the count of text errors stays in the window", async ({

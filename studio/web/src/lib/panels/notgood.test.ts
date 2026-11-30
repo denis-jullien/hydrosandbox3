@@ -33,6 +33,8 @@ test("an error of the text is the first item, with its message and its error", (
     thing: null,
     gate: null,
     error,
+    mark: "fault",
+    row: null,
   });
   expect(items[0].detail).toContain("Did you mean `symmetric`?");
 });
@@ -95,4 +97,39 @@ test("the checks that are not good come after the errors: failed, then waiting, 
   });
   expect(items[2]).toMatchObject({ thing: null, gate: null });
   expect(items[5]).toMatchObject({ thing: "front_foil", gate: null });
+  // the sign of a check is the mark that the server gives its row
+  expect(items.map((item) => item.mark)).toEqual([
+    "fault",
+    "checked", // the made rows keep the mark of `row`: the page does not map a state
+    "checked",
+    "checked",
+    "checked",
+    "checked",
+  ]);
+});
+
+test("the mark of a check is its own; the row of the tree is the row of its thing, else of its gate, else null", () => {
+  const craft: CraftMessage = {
+    ...minipoc,
+    checks: [
+      row({
+        state: "waiting",
+        mark: "busy",
+        value: null,
+        thing: "rudder_port",
+      }),
+      row({ state: "error", mark: "fault", thing: null }),
+      row({ name: "loose", state: "error", mark: "fault", thing: null }),
+      row({ state: "missing", mark: "unchecked", thing: "no_such_part" }),
+      row({ name: "loose", state: "missing", mark: null, thing: "nothing" }),
+    ],
+  };
+  const items = notGood(craft);
+  expect(items.map((item) => [item.label, item.mark, item.row])).toEqual([
+    ["normals", "fault", "mesh/normals"],
+    ["loose", "fault", null],
+    ["normals on rudder_port", "busy", "parts/aft/rudder_port"],
+    ["normals on no_such_part", "unchecked", "mesh/normals"],
+    ["loose on nothing", null, null],
+  ]);
 });
