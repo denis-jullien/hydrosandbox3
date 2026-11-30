@@ -9,14 +9,21 @@
 // with an alpha (`--grid-minor-alpha`, `--grid-major-alpha`), so that a line over a part only
 // tints it. They fade: the full alpha to 3 sizes from the origin, alpha 0 from 6 sizes, a
 // straight line between (`gridFade`). The distance is from the origin in the plane (round).
-// The material works the fade out for each drawn point from its own place, in the fragment
-// stage (lines.ts, `RadialFade`), with the numbers 3 and 6 of this file (`sync` sets them).
-// The place is right also where the camera plane cuts a line (lines.ts, `placeAlong`). A line
-// is cut at the circle of 6 sizes, and a line wholly out of it is not drawn (`gridDrawn`). Thus
-// the edge of the grid is never seen as an edge, in each view.
+// They fade also where the person looks along the plane (`gridSightFade`): there the lines
+// are near to each other on the screen and make a dark band. A point of the plane has the full
+// alpha when the line of sight to it is 30 degrees or more from the plane, and alpha 0 at 10
+// degrees or less. Thus the grid goes out before the horizon. In a view along the plane (Side,
+// Front, Back) the orthographic camera draws no grid line; the perspective camera draws only
+// the lines near the camera, and they are faint. The material works the two fades out for
+// each drawn point from its own place, in the fragment stage (lines.ts, `PlaneFade`), with the
+// numbers of this file (the constructor and `sync` set them). The place is right also where
+// the camera plane cuts a line (lines.ts, `placeAlong`). A line is cut at the circle of 6
+// sizes, and a line wholly out of it is not drawn (`gridDrawn`). Thus the edge of the grid is
+// never seen as an edge, in each view.
 //
-// The axis lines are 0.6 of the size long, in the colours of the body axes (theme.css), and do
-// not fade.
+// The axis lines are a quarter of the size long and 1.5 px wide, in the colours of the body
+// axes (theme.css), and do not fade: they mark the origin and the three directions, and they
+// stay near the origin (a long line goes across the craft and to the edge of the window).
 //
 // Depth and order: the grid lines have the depth test and write no depth. They are drawn after
 // the opaque objects (an opaque loft in front of the plane hides them; one behind the plane is
@@ -36,7 +43,7 @@ import { Group } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import { AXIS_COLOURS, type AxisColours } from "./axes.ts";
 import type { Vec3 } from "./camera.ts";
-import { LineBatch, RadialFade } from "./lines.ts";
+import { LineBatch, PlaneFade } from "./lines.ts";
 import { craftSize } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
 
@@ -53,8 +60,12 @@ const MOST_STEPS = 400;
 const NO_SIZE_STEP_M = 0.1;
 /** The size of the lines of a craft with no size (no scene or no loft yet), metres. */
 export const NO_SIZE_M = 2;
+/** The fade with the line of sight: alpha 0 at this angle between the line of sight and the
+ *  plane or less, the full alpha from SIGHT_FULL_RAD. */
+export const SIGHT_NONE_RAD = (10 * Math.PI) / 180;
+export const SIGHT_FULL_RAD = (30 * Math.PI) / 180;
 /** The length of an axis line, a fraction of the size. */
-const AXIS_LENGTH = 0.6;
+const AXIS_LENGTH = 0.25;
 /** The draw order of the axis lines in the opaque list. */
 const AXIS_ORDER = 2;
 /** The draw order of the grid lines: the first of the transparent objects. */
@@ -141,9 +152,20 @@ export function gridFade(distance_m: number, size_m: number): number {
 }
 
 /** The fade at the place (x_m, y_m) of the plane: `gridFade` of its distance from the origin.
- *  The material of the grid works out the same for each drawn point (lines.ts, `RadialFade`). */
+ *  The material of the grid works out the same for each drawn point (lines.ts, `PlaneFade`). */
 export function gridFadeAt(x_m: number, y_m: number, size_m: number): number {
   return gridFade(Math.hypot(x_m, y_m), size_m);
+}
+
+/** The fade of the grid at a point that the person sees at the angle `angle_rad` between the
+ *  line of sight and the plane (a factor of the alpha): 0 to 10 degrees, 1 from 30 degrees, a
+ *  straight line in the sine of the angle between. The side of the plane does not count. The
+ *  material of the grid works out the same for each drawn point (lines.ts, `PlaneFade`). */
+export function gridSightFade(angle_rad: number): number {
+  const low = Math.sin(SIGHT_NONE_RAD);
+  const high = Math.sin(SIGHT_FULL_RAD);
+  const fade = (Math.abs(Math.sin(angle_rad)) - low) / (high - low);
+  return Math.min(1, Math.max(0, fade));
 }
 
 /** The drawn lines: the lines of `gridLines` cut at the circle of 6 sizes about the origin. A
@@ -171,7 +193,7 @@ export function gridDrawn(
   return { minor: cut(minor), major: cut(major) };
 }
 
-/** The three axis lines: from the origin, 0.6 of `size_m` long, along +x, +y and +z of the body
+/** The three axis lines: from the origin, 0.25 of `size_m` long, along +x, +y and +z of the body
  *  axes. */
 export function axisLines(size_m: number): [Segment, Segment, Segment] {
   const l = AXIS_LENGTH * size_m;
@@ -217,8 +239,8 @@ export type GridColours = {
  *  `--grid-major-alpha` and the axes of theme.css (theme.test.ts checks it). */
 export const GRID_COLOURS: GridColours = {
   line: "#1b2430",
-  minorAlpha: 0.1,
-  majorAlpha: 0.22,
+  minorAlpha: 0.07,
+  majorAlpha: 0.15,
   axes: AXIS_COLOURS,
 };
 
@@ -227,8 +249,9 @@ export class GridAxes {
   /** The group of the grid and of the axis lines: the layer `grid` sets its `visible` flag
    *  (show.ts, `applyShown`). */
   readonly group = new Group();
-  /** The fade of the two batches of the grid lines (3 to 6 sizes from the origin). */
-  readonly fade = new RadialFade();
+  /** The fade of the two batches of the grid lines (3 to 6 sizes from the origin; 10 to 30
+   *  degrees between the line of sight and the plane). */
+  readonly fade = new PlaneFade();
   /** The size that the step comes from (NaN: no size), the step, the count of lines of the
    *  grid and the count of segments that are drawn (the cut lines and the three axes). */
   size_m = NaN;
@@ -242,6 +265,8 @@ export class GridAxes {
 
   constructor(colours: GridColours = GRID_COLOURS) {
     this.group.name = "grid and axes";
+    this.fade.sightLow.value = Math.sin(SIGHT_NONE_RAD);
+    this.fade.sightHigh.value = Math.sin(SIGHT_FULL_RAD);
     this.minor = new LineBatch("grid", colours.line, this.fade);
     this.major = new LineBatch("grid", colours.line, this.fade);
     this.minor.material.opacity = colours.minorAlpha;
@@ -256,7 +281,7 @@ export class GridAxes {
       batch.material.polygonOffsetUnits = 4;
     }
     this.axes = (["x", "y", "z"] as const).map((axis) => {
-      const batch = new LineBatch("axis", colours.axes[axis]);
+      const batch = new LineBatch("body_axis", colours.axes[axis]);
       batch.lines.name = `axis ${axis}`;
       batch.lines.renderOrder = AXIS_ORDER;
       return batch;

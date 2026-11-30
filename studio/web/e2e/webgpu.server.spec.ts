@@ -261,13 +261,29 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
           }
         const area = (x1 - x0) * (y1 - y0);
 
-        // a grid line: a point of the line x = 0 before the fade (3 sizes), in the frame, out of
-        // the cube and on no part or mark, half a step from the lines across it; beside it, the
-        // ground at the centre of a cell of the grid. On the side +y the point is past the axis
-        // line y (0.6 sizes); the side -y has no axis line, so a point nearer to the origin can
-        // be used there (with the cube in the top right corner of the window, the line -y goes
-        // under the cube from 0.8 to 1.2 sizes and out of the frame after it)
+        // a grid line: a point of the line x = 0 before the fade of the distance (3 sizes), with
+        // the line of sight 30 degrees or more from the plane (no fade of the line of sight:
+        // grid.ts, `gridSightFade`), in the frame, out of the cube and on no part or mark,
+        // half a step from the lines across it; beside it, the ground at the centre of a cell
+        // of the grid. On the side +y the point is past the axis line y (0.25 sizes); the side
+        // -y has no axis line, so a point nearer to the origin can be used there (with the
+        // cube in the top right corner of the window, the line -y goes under the cube from 0.8
+        // to 1.2 sizes and out of the frame after it)
         const { size_m, step_m } = studio.grid;
+        // the camera in body axes: (x, -y, -z) of the view axes
+        const eye = studio.view.position as number[];
+        const camera = [eye[0], -eye[1], -eye[2]];
+        /** The sine of the angle between the plane z = 0 and the line of sight to (0, y, 0). */
+        const sightSine = (y: number) =>
+          Math.abs(camera[2]) / Math.hypot(camera[0], camera[1] - y, camera[2]);
+        // the heavy line with its full alpha over the ground, linear bytes off the ground
+        const tone = linear("--grid-line");
+        const alpha = parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue(
+            "--grid-major-alpha",
+          ),
+        );
+        const full = Math.max(...ground.map((g, c) => alpha * (g - tone[c])));
         let line: {
           y_m: number;
           at: { x: number; y: number };
@@ -278,9 +294,10 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
         for (const sizes of [0.8, 1, 1.2, 1.5, 2, 2.5, 0.5, 0.4])
           for (const side of [-1, 1]) {
             if (line !== null) break;
-            if (side > 0 && sizes < 0.6) continue; // on the axis line y
+            if (side > 0 && sizes < 0.25) continue; // on the axis line y
             const y =
               side * (Math.round((sizes * size_m) / step_m) + 0.5) * step_m;
+            if (sightSine(y) < 0.5) continue; // under 30 degrees: the line is fainter
             const at = studio.toScreen([0, y, 0]);
             const beside = studio.toScreen([step_m / 2, y, 0]);
             const inCube =
@@ -328,6 +345,7 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
           parts: onParts,
           cube: { faces: faces / area, notGround: notGround / area },
           line,
+          full,
           cg: { centre, changed: changed / disc, inFrame: inFrame([cx, cy]) },
         };
       },
@@ -353,9 +371,14 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
     // the cube: its faces fill a part of its rectangle
     expect(read.cube.faces).toBeGreaterThan(0.2);
     expect(read.cube.notGround).toBeGreaterThan(0.3);
-    // a heavy grid line (alpha 0.22) is darker than the ground; the ground beside it is not
+    // a heavy grid line is darker than the ground: 0.6 or more of the blend of its alpha token
+    // over the ground (33 of 255 in linear colour with the alpha 0.15; a line of 1 px does
+    // not fill a whole pixel) and not more than that blend; the ground beside it is not
+    // darker. (The limit was 20 for the 49 of the alpha 0.22: 0.41.)
     expect(read.line).not.toBe(null);
-    expect(read.line!.line).toBeGreaterThanOrEqual(20);
+    expect(read.full).toBeGreaterThan(25);
+    expect(read.line!.line).toBeGreaterThanOrEqual(0.6 * read.full);
+    expect(read.line!.line).toBeLessThanOrEqual(read.full + 3);
     expect(read.line!.beside).toBeLessThanOrEqual(2);
     // the disc of the centre of gravity is drawn
     expect(read.cg.inFrame).toBe(true);

@@ -9,9 +9,12 @@ import {
   gridLines,
   gridDrawn,
   gridFadeAt,
+  gridSightFade,
   gridSize,
   gridStep,
   gridText,
+  SIGHT_FULL_RAD,
+  SIGHT_NONE_RAD,
   type Segment,
 } from "./grid.ts";
 
@@ -86,19 +89,19 @@ test("gridLines has a finite count of lines for a craft of 1 mm, of 100 m, and a
     expect(minor.length + major.length).toBeLessThanOrEqual(2 * (2 * 400 + 1));
 });
 
-test("axisLines(2.0): three segments from the origin, 1.2 m along +x, +y and +z of the body axes", () => {
+test("axisLines(2.0): three segments from the origin, 0.5 m (a quarter of the size) along +x, +y and +z of the body axes", () => {
   expect(axisLines(2.0)).toEqual([
     [
       [0, 0, 0],
-      [1.2, 0, 0],
+      [0.5, 0, 0],
     ],
     [
       [0, 0, 0],
-      [0, 1.2, 0],
+      [0, 0.5, 0],
     ],
     [
       [0, 0, 0],
-      [0, 0, 1.2],
+      [0, 0, 0.5],
     ],
   ]);
 });
@@ -120,6 +123,32 @@ test("gridFade: 1 to 3 sizes from the origin, 0 from 6 sizes, a straight line be
   expect(gridFade(9, 2)).toBeCloseTo(0.5, 12);
   expect(gridFade(12, 2)).toBe(0);
   expect(gridFade(20, 2)).toBe(0);
+});
+
+test("gridSightFade: 0 when the line of sight is 10 degrees or less from the plane, 1 from 30 degrees, a straight line in the sine between; the two sides of the plane are the same", () => {
+  const deg = (d: number) => (d * Math.PI) / 180;
+  expect(SIGHT_NONE_RAD).toBeCloseTo(deg(10), 12);
+  expect(SIGHT_FULL_RAD).toBeCloseTo(deg(30), 12);
+  expect(gridSightFade(0)).toBe(0); // along the plane: the Side, Front and Back views
+  expect(gridSightFade(deg(5))).toBe(0);
+  expect(gridSightFade(deg(10))).toBeCloseTo(0, 12);
+  expect(gridSightFade(deg(30))).toBeCloseTo(1, 12);
+  expect(gridSightFade(deg(35.26))).toBe(1); // the 3/4 view at the target
+  expect(gridSightFade(deg(90))).toBe(1); // the Top view
+  // between: (sin 20 - sin 10) / (sin 30 - sin 10)
+  const half =
+    (Math.sin(deg(20)) - Math.sin(deg(10))) / (0.5 - Math.sin(deg(10)));
+  expect(gridSightFade(deg(20))).toBeCloseTo(half, 12);
+  expect(half).toBeGreaterThan(0.5);
+  expect(half).toBeLessThan(0.52);
+  // it rises with the angle
+  for (let d = 0; d < 90; d += 1)
+    expect(gridSightFade(deg(d + 1))).toBeGreaterThanOrEqual(
+      gridSightFade(deg(d)),
+    );
+  // from under the plane: the same
+  for (const d of [3, 12, 20, 29, 60])
+    expect(gridSightFade(deg(-d))).toBe(gridSightFade(deg(d)));
 });
 
 test("gridFadeAt: the fade of a place is by its distance from the origin in the plane (round, not square)", () => {
@@ -186,7 +215,7 @@ test("gridSize: no scene, or a scene with no loft yet, is no size (the step 0.1 
   expect(gridSize(view.parts, scene)).toBeCloseTo(1.06, 6);
 });
 
-test("GridAxes: made again only for a new size; a craft with no size has the step 0.1 m and lines for 2 m; the fade of the material is 3 to 6 sizes; the grid lines are transparent and the axis lines opaque", () => {
+test("GridAxes: made again only for a new size; a craft with no size has the step 0.1 m and lines for 2 m; the fade of the material is 3 to 6 sizes and 10 to 30 degrees of the line of sight; the grid lines are transparent and 1 px wide, the axis lines opaque and 1.5 px wide", () => {
   const grid = new GridAxes();
   expect(grid.sync(NaN)).toBe(true);
   expect(grid.step_m).toBe(0.1);
@@ -194,6 +223,9 @@ test("GridAxes: made again only for a new size; a craft with no size has the ste
   expect(grid.segments).toBe(2 * (2 * 119 + 1) + 3);
   expect(grid.fade.from.value).toBe(6); // 3 sizes of 2 m
   expect(grid.fade.to.value).toBe(12);
+  // the sines of the two angles of the fade with the line of sight
+  expect(grid.fade.sightLow.value).toBeCloseTo(Math.sin(SIGHT_NONE_RAD), 12);
+  expect(grid.fade.sightHigh.value).toBeCloseTo(0.5, 12);
   expect(grid.sync(NaN)).toBe(false);
   expect(grid.sync(1.06)).toBe(true);
   expect(grid.step_m).toBe(0.05);
@@ -206,8 +238,14 @@ test("GridAxes: made again only for a new size; a craft with no size has the ste
   for (const name of ["grid", "grid major"]) {
     const lines = grid.group.getObjectByName(name) as unknown as {
       renderOrder: number;
-      material: { transparent: boolean; depthWrite: boolean; opacity: number };
+      material: {
+        transparent: boolean;
+        depthWrite: boolean;
+        opacity: number;
+        linewidth: number;
+      };
     };
+    expect(lines.material.linewidth).toBe(1);
     expect(lines.material.transparent).toBe(true);
     expect(lines.material.depthWrite).toBe(false);
     expect(lines.renderOrder).toBe(-1);
@@ -218,8 +256,13 @@ test("GridAxes: made again only for a new size; a craft with no size has the ste
   // the axis lines are opaque and write depth
   for (const axis of ["x", "y", "z"]) {
     const lines = grid.group.getObjectByName(`axis ${axis}`) as unknown as {
-      material: { transparent: boolean; depthWrite: boolean };
+      material: {
+        transparent: boolean;
+        depthWrite: boolean;
+        linewidth: number;
+      };
     };
+    expect(lines.material.linewidth).toBe(1.5);
     expect(lines.material.transparent).toBe(false);
     expect(lines.material.depthWrite).toBe(true);
   }

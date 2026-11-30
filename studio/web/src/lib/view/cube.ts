@@ -54,7 +54,16 @@ import type { Stage } from "./stage.ts";
 export type { GizmoPose };
 
 /** The width and the height of the cube, CSS pixels. */
-export const CUBE_SIZE_PX = 128;
+export const CUBE_SIZE_PX = 136;
+/** The size of the word of a face that looks at the person, CSS pixels, and its weight. */
+const WORD_PX = 18;
+const WORD_WEIGHT = 600;
+/** The most samples of the picture of a word along a slanted face (anisotropic filter): with
+ *  one sample, the words of the faces that do not look at the person are grey and not sharp. */
+const WORD_ANISOTROPY = 8;
+/** The radius of the round edges and corners of the cube; the half width of a face is 1. A
+ *  small radius leaves a wide flat face for the word, and the edges are a thin frame. */
+const CUBE_RADIUS = 0.16;
 /** The gap between the cube and the top and right edges of the free area, CSS pixels. */
 export const CUBE_MARGIN_PX = 8;
 /** The gap between the cube and the triad of the body axes under it, CSS pixels. */
@@ -294,7 +303,12 @@ export class ViewCube {
       roll: false,
       up: { x: 0, y: 0, z: 1 },
       frontDirection: { x: -1, y: 0, z: 0 },
-      font: { family: look.font, weight: 600, size: 13 },
+      font: { family: look.font, weight: WORD_WEIGHT, size: WORD_PX },
+      radius: CUBE_RADIUS,
+      onMaterial: (material) => {
+        if (material.map) material.map.anisotropy = WORD_ANISOTROPY;
+        return material;
+      },
       edges: line,
       corners: line,
       x: face("x"),

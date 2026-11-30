@@ -8,6 +8,8 @@ import {
 } from "./axes.ts";
 import { preset, START_VIEW, type Vec3 } from "./camera.ts";
 
+type Point = { x: number; y: number };
+
 const arrows = (name: Parameters<typeof preset>[0]) => {
   const list = axisArrows(preset(name, START_VIEW));
   return Object.fromEntries(list.map((a) => [a.axis, a]));
@@ -45,8 +47,49 @@ test("in the front view y starboard points to the left of the screen", () => {
   expect(x.depth).toBeLessThan(-0.99); // the bow points to the person
 });
 
-test("the triad box is 64 px", () => {
-  expect(TRIAD_SIZE_PX).toBe(64);
+test("the triad box is 80 px", () => {
+  expect(TRIAD_SIZE_PX).toBe(80);
+});
+
+test("an axis in the screen plane is an arrow of 24 to 28 px with a head; an axis across the screen has a circle of 12 px with a dot (to the person) or a cross (away)", () => {
+  const length = (l: { start: Point; end: Point }) =>
+    Math.hypot(l.end.x - l.start.x, l.end.y - l.start.y);
+  const top = preset("top", START_VIEW);
+  const lines = triadLayout(top).lines;
+  for (const axis of ["x", "y"] as const) {
+    expect(length(lines[axis])).toBeGreaterThanOrEqual(24);
+    expect(length(lines[axis])).toBeLessThanOrEqual(28);
+  }
+  const triad = new BodyTriad();
+  triad.update(top);
+  const svg = triad.element.querySelector("svg")!;
+  // each arrow: a line and a head of 6 px or more, 6 px wide or more
+  for (const axis of ["x", "y"]) {
+    expect(svg.querySelector(`line[data-axis="${axis}"]`)).not.toBeNull();
+    const head = svg.querySelector(`polygon[data-axis="${axis}"]`)!;
+    const [tip, a, b] = head
+      .getAttribute("points")!
+      .split(" ")
+      .map((p) => p.split(",").map(Number));
+    const base = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    expect(
+      Math.hypot(tip[0] - base[0], tip[1] - base[1]),
+    ).toBeGreaterThanOrEqual(6);
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(6);
+  }
+  // the sign of z (away): a circle with a cross
+  const outer = (c: Element) =>
+    Number(c.getAttribute("r")) + Number(c.getAttribute("stroke-width")) / 2;
+  const away = svg.querySelector('circle[data-sign="z"]')!;
+  expect(outer(away)).toBeCloseTo(6, 6);
+  expect(svg.querySelector('path[data-sign="z"][data-away]')).not.toBeNull();
+  // the sign of y in the Side view (to the person): a circle with a dot, and no cross
+  triad.update(preset("side", START_VIEW));
+  const signs = [...svg.querySelectorAll('circle[data-sign="y"]')];
+  expect(signs).toHaveLength(2);
+  expect(outer(signs[0])).toBeCloseTo(6, 6);
+  expect(Number(signs[1].getAttribute("r"))).toBeGreaterThanOrEqual(2);
+  expect(svg.querySelector("[data-away]")).toBeNull();
 });
 
 test("in the 3/4 view the line z of the triad goes down the screen, x to the right and y to the left", () => {
@@ -115,8 +158,8 @@ test("the triad has no card: no border, no ground; it takes the pointer; it says
   expect(style.border).toBe("");
   expect(style.background).toBe("");
   expect(style.boxShadow).toBe("");
-  expect(style.width).toBe("64px");
-  expect(style.height).toBe("64px");
+  expect(style.width).toBe("80px");
+  expect(style.height).toBe("80px");
   expect(style.pointerEvents).toBe("auto");
   expect(triad.element.hasAttribute("data-body-axes")).toBe(true);
   const name = triad.element.querySelector("svg")!.getAttribute("aria-label");
@@ -125,7 +168,7 @@ test("the triad has no card: no border, no ground; it takes the pointer; it says
   );
 });
 
-test("for any view the letters and the line ends are inside the box of the triad, and no two letters cover each other", () => {
+test("for any view the letters, the line ends and each drawn shape with its casing are inside the box of the triad, and no two letters cover each other", () => {
   const triad = new BodyTriad();
   const size = TRIAD_SIZE_PX;
   let seed = 7;
@@ -151,11 +194,37 @@ test("for any view the letters and the line ends are inside the box of the triad
         expect(p.y).toBeGreaterThanOrEqual(0);
         expect(p.y).toBeLessThanOrEqual(size);
       }
+    // nothing is cut by the box: each line, head and sign, with half of its stroke
+    for (const shape of triad.element.querySelectorAll(
+      "line, polygon, circle",
+    )) {
+      const number = (name: string) => Number(shape.getAttribute(name) ?? 0);
+      const half = number("stroke-width") / 2;
+      const points =
+        shape.tagName === "line"
+          ? [
+              [number("x1"), number("y1")],
+              [number("x2"), number("y2")],
+            ]
+          : shape.tagName === "polygon"
+            ? shape
+                .getAttribute("points")!
+                .split(" ")
+                .map((p) => p.split(",").map(Number))
+            : [[number("cx"), number("cy")]];
+      const reach = half + (shape.tagName === "circle" ? number("r") : 0);
+      for (const [x, y] of points) {
+        expect(x - reach).toBeGreaterThanOrEqual(0);
+        expect(x + reach).toBeLessThanOrEqual(size);
+        expect(y - reach).toBeGreaterThanOrEqual(0);
+        expect(y + reach).toBeLessThanOrEqual(size);
+      }
+    }
     const boxes = [...triad.element.querySelectorAll("text")].map((t) => ({
-      x: Number(t.getAttribute("x")) - 4.5, // the letter is centred on its x
-      y: Number(t.getAttribute("y")) - 7,
-      w: 9,
-      h: 14,
+      x: Number(t.getAttribute("x")) - 5, // the letter is centred on its x
+      y: Number(t.getAttribute("y")) - 7.5,
+      w: 10, // the box of a letter of 14 px
+      h: 15,
     }));
     expect(boxes).toHaveLength(3);
     for (const b of boxes) {

@@ -8,7 +8,8 @@
 // `--url`: the page of a craft that builds (the MiniPOC). `--fault-url`: the page of a craft
 // with an error of the text (a copy of the MiniPOC with a wrong key). `--mass-url`: the page of
 // a craft with point masses and a radar (tests/craft/data/guide/cat_mass.yaml). Give each url
-// with `?gl=webgl2` to draw with WebGL2. The pictures, at 1600 x 900 (08 at 1280 x 800):
+// with `?gl=webgl2` to draw with WebGL2. The pictures, at 1600 x 900 (08 at 1280 x 800; 14 is
+// a part of the window):
 //
 //   01-open.png       --url        the open craft, nothing selected
 //   02-part.png       --url        the part rudder_port selected from the tree
@@ -22,6 +23,10 @@
 //   10-point-mass.png --mass-url   the point mass rudder_mass_port selected
 //   11-propulsion.png --url        the layer "Mass and sensors" on and the propeller prop_port
 //                                  selected
+//   12-cube-top.png   --url        the Top view, after a click on the face Top of the view cube
+//   13-grid.png       --mass-url   the open craft in the 3/4 view: the grid and the axis lines
+//   14-triad.png      --url        the view cube and the triad of the body axes in the 3/4
+//                                  view, at 3 times their size (a device pixel ratio of 3)
 //
 // `--gl hardware` (the default) launches Chrome with the GPU flags and refuses the run when the
 // GL renderer is a software rasteriser (SwiftShader, llvmpipe, softpipe, a "Software"
@@ -37,6 +42,10 @@ import { refuseSoftware, rendererOf } from "./renderer.mjs";
 const LIMIT_MS = 180_000;
 const LARGE = { width: 1600, height: 900 };
 const SMALL = { width: 1280, height: 800 };
+/** The device pixel ratio of picture 14 and the margin about the cube and the triad, CSS
+ *  pixels. */
+const CLOSE = 3;
+const CLOSE_MARGIN = 8;
 /** The part of the pictures of a part (MiniPOC) and the piece that holds it in the tree. */
 const PIECE = "aft";
 const PART = "rudder_port";
@@ -117,6 +126,7 @@ try {
   await small.close();
 
   const mass = await opened(args["mass-url"], LARGE);
+  await shot(mass, "13-grid");
   await row(mass, "Mass").click();
   await fit(mass); // the craft and the marks that show, in the area that the panel leaves
   await shot(mass, "09-mass");
@@ -134,14 +144,39 @@ try {
   await fit(propulsion);
   await shot(propulsion, "11-propulsion");
   await propulsion.close();
+
+  const cube = await opened(args.url, LARGE);
+  const top = await cube.evaluate(() => window.__studio.cube.faceAt("z"));
+  await cube.mouse.click(top.x, top.y);
+  await cube.waitForFunction(
+    () => window.__studio.cube.atTarget() === "z",
+    null,
+    { timeout: LIMIT_MS },
+  );
+  await shot(cube, "12-cube-top");
+  await cube.close();
+
+  const close = await opened(args.url, LARGE, false, CLOSE);
+  const area = await close.evaluate(() => window.__studio.cube.rect());
+  await shot(close, "14-triad", {
+    x: area.x - CLOSE_MARGIN,
+    y: area.y - CLOSE_MARGIN,
+    width: area.w + 2 * CLOSE_MARGIN,
+    height: area.h + 2 * CLOSE_MARGIN,
+  });
+  await close.close();
 } finally {
   await browser.close();
 }
 
-/** A new page of `url` at the size `size`, with the view drawn (or, with `fault`, the text card
- *  open at the error), no job that waits or runs, and the fonts loaded. */
-async function opened(url, size, fault = false) {
-  const page = await browser.newPage({ viewport: size });
+/** A new page of `url` at the size `size` and the device pixel ratio `ratio`, with the view
+ *  drawn (or, with `fault`, the text card open at the error), no job that waits or runs, and
+ *  the fonts loaded. */
+async function opened(url, size, fault = false, ratio = 1) {
+  const page = await browser.newPage({
+    viewport: size,
+    deviceScaleFactor: ratio,
+  });
   const host = new URL(url).host;
   page.on("request", (request) => {
     const at = new URL(request.url());
@@ -214,12 +249,12 @@ async function pickPart(page) {
   await fit(page);
 }
 
-/** Take the picture `name`.png with the pointer out of the view, with no hover and with no
- *  focus. */
-async function shot(page, name) {
+/** Take the picture `name`.png (of the part `clip` of the window, CSS pixels, when given)
+ *  with the pointer out of the view, with no hover and with no focus. */
+async function shot(page, name, clip) {
   await page.mouse.move(4, 4);
   await page.evaluate(() => document.activeElement?.blur()); // no focus ring of a click
   await page.waitForTimeout(700);
-  await page.screenshot({ path: `${out}/${name}.png` });
+  await page.screenshot({ path: `${out}/${name}.png`, clip });
   console.log(name);
 }

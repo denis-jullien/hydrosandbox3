@@ -131,36 +131,37 @@ test("FACE_WORDS has six different words, one for each axis end", () => {
   });
 });
 
-test("the area of the cube and the triad is at the top right of the free area, 8 px from its edges: the cube at its top, the triad of 64 px centred 4 px under the cube", () => {
-  expect(CUBE_SIZE_PX).toBe(128);
+test("the area of the cube and the triad is at the top right of the free area, 8 px from its edges: the cube of 136 px at its top, the triad of 80 px centred 4 px under the cube", () => {
+  expect(CUBE_SIZE_PX).toBe(136);
+  expect(CUBE_SIZE_PX).toBeLessThanOrEqual(144); // the most that the design gives
   const free = { x: 320, y: 48, w: 900, h: 700 };
   expect(cubeAreaRect(free)).toEqual({
-    x: 320 + 900 - 8 - 128,
+    x: 320 + 900 - 8 - 136,
     y: 48 + 8,
-    w: 128,
-    h: 128 + 4 + 64,
+    w: 136,
+    h: 136 + 4 + 80,
   });
   expect(cubeRect(free)).toEqual({
-    x: 320 + 900 - 8 - 128,
+    x: 320 + 900 - 8 - 136,
     y: 48 + 8,
-    w: 128,
-    h: 128,
+    w: 136,
+    h: 136,
   });
   expect(triadRect(free)).toEqual({
-    x: 320 + 900 - 8 - 128 + 32,
-    y: 48 + 8 + 128 + 4,
-    w: 64,
-    h: 64,
+    x: 320 + 900 - 8 - 136 + 28,
+    y: 48 + 8 + 136 + 4,
+    w: 80,
+    h: 80,
   });
 });
 
 test("the fit area is the free area out of the shown cube and triad: the larger of the strip at their left and the strip under them; with them hidden, the whole free area", () => {
   const free = { x: 268, y: 136, w: 1012, h: 544 };
-  // left of the area: 876 x 544; under it: 1012 x 340
-  expect(fitAreaOf(free, true)).toEqual({ x: 268, y: 136, w: 876, h: 544 });
+  // the area is 136 x 220. Left of it: 868 x 544; under it: 1012 x 316
+  expect(fitAreaOf(free, true)).toEqual({ x: 268, y: 136, w: 868, h: 544 });
   const tall = { x: 0, y: 0, w: 600, h: 1000 };
-  // left: 464 x 1000; under: 600 x 796
-  expect(fitAreaOf(tall, true)).toEqual({ x: 0, y: 204, w: 600, h: 796 });
+  // left: 456 x 1000; under: 600 x 772
+  expect(fitAreaOf(tall, true)).toEqual({ x: 0, y: 228, w: 600, h: 772 });
   expect(fitAreaOf(free, false)).toEqual(free);
 });
 

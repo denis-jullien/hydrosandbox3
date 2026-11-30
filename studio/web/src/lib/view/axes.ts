@@ -44,9 +44,21 @@ export function axisArrows(view: ViewState): AxisArrow[] {
 
 const SVG = "http://www.w3.org/2000/svg";
 /** The width and the height of the triad, CSS pixels. */
-export const TRIAD_SIZE_PX = 64;
-const LENGTH = 16; // the length of an arrow in the screen plane, CSS pixels
-const HEAD = 6; // the length of the head of an arrow
+export const TRIAD_SIZE_PX = 80;
+const LENGTH = 26; // the length of an arrow in the screen plane, CSS pixels
+const HEAD = 8; // the length of the head of an arrow
+const HEAD_HALF = 3.5; // the half width of the head
+const LINE = 2; // the width of the line of an arrow and of a sign
+const CASING = 1.25; // the width of the casing on each side of a line, a head and a sign
+/** The sign of an axis across the screen: a circle of the radius SIGN_RADIUS with its centre at
+ *  SIGN_AT from the common start; its letter is at SIGN_LETTER from the start. */
+const SIGN_RADIUS = 6;
+const SIGN_LINE = 1.5; // the width of the circle and of the cross of a sign
+const SIGN_DOT = 2; // the radius of the dot of a sign
+const SIGN_AT = 14;
+const SIGN_LETTER = 23;
+/** The gap between the tip of an arrow and its letter. */
+const LETTER_GAP = 4;
 /** Below this length (a fraction of LENGTH) an axis has the sign of an axis across the screen. */
 const SHORT = 0.4;
 /** The gap between a letter and the edge of the triad: the casing of a letter stays inside. */
@@ -61,9 +73,10 @@ export const AXIS_COLOURS: AxisColours = {
   y: "#1a7e37",
   z: "#0a5cc2",
 };
-/** The box of a letter of 13 px text. */
-const LETTER_WIDTH = 9;
-const LETTER_HEIGHT = 14;
+/** The size of the text of a letter and the box of a letter, CSS pixels. */
+const LETTER_PX = 14;
+const LETTER_WIDTH = 10;
+const LETTER_HEIGHT = 15;
 
 type Box = { x: number; y: number; w: number; h: number };
 export type Point = { x: number; y: number };
@@ -105,14 +118,14 @@ export function triadLayout(view: ViewState): TriadLayout {
       const n = Math.hypot(sx, sy);
       ux = n > 1e-6 ? sx / n : Math.SQRT1_2;
       uy = n > 1e-6 ? sy / n : Math.SQRT1_2;
-      const sign = { x: 11 * ux, y: 11 * uy };
+      const sign = { x: SIGN_AT * ux, y: SIGN_AT * uy };
       signs[arrow.axis] = sign;
       extent.push(
-        { x: sign.x - 5, y: sign.y - 5 },
-        { x: sign.x + 5, y: sign.y + 5 },
+        { x: sign.x - SIGN_RADIUS, y: sign.y - SIGN_RADIUS },
+        { x: sign.x + SIGN_RADIUS, y: sign.y + SIGN_RADIUS },
       );
     }
-    const reach = length >= SHORT ? LENGTH * length + 4 : 20;
+    const reach = length >= SHORT ? LENGTH * length + LETTER_GAP : SIGN_LETTER;
     const box = placeLetter(reach * ux, reach * uy, ux, uy, placed);
     placed.push(box);
     extent.push({ x: box.x, y: box.y }, { x: box.x + box.w, y: box.y + box.h });
@@ -192,30 +205,35 @@ export class BodyTriad {
         const uy = (end.y - start.y) / length;
         const bx = end.x - HEAD * ux; // the base of the head
         const by = end.y - HEAD * uy;
-        const head = `${end.x},${end.y} ${bx - 3 * uy},${by + 3 * ux} ${bx + 3 * uy},${by - 3 * ux}`;
+        const hx = HEAD_HALF * uy; // across the arrow
+        const hy = HEAD_HALF * ux;
+        const head = `${end.x},${end.y} ${bx - hx},${by + hy} ${bx + hx},${by - hy}`;
         casings.push(
-          `<line data-casing x1="${start.x}" y1="${start.y}" x2="${bx}" y2="${by}" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>`,
-          `<polygon data-casing points="${head}" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
+          `<line data-casing x1="${start.x}" y1="${start.y}" x2="${bx}" y2="${by}" stroke="currentColor" stroke-width="${LINE + 2 * CASING}" stroke-linecap="round"/>`,
+          `<polygon data-casing points="${head}" fill="currentColor" stroke="currentColor" stroke-width="${2 * CASING}" stroke-linejoin="round"/>`,
         );
         parts.push(
-          `<line data-axis="${arrow.axis}" x1="${start.x}" y1="${start.y}" x2="${bx}" y2="${by}" stroke="${colour}" stroke-width="2"/>`,
+          `<line data-axis="${arrow.axis}" x1="${start.x}" y1="${start.y}" x2="${bx}" y2="${by}" stroke="${colour}" stroke-width="${LINE}" stroke-linecap="round"/>`,
           `<polygon data-axis="${arrow.axis}" points="${head}" fill="${colour}"/>`,
         );
       } else {
         const { x, y } = sign;
+        const r = SIGN_RADIUS - SIGN_LINE / 2; // the outer edge of the circle: SIGN_RADIUS
+        const c = (r - SIGN_LINE / 2) * Math.SQRT1_2; // the cross ends inside the circle
+        // the casing is a full disc: the view does not show through the sign
         casings.push(
-          `<circle data-casing cx="${x}" cy="${y}" r="5" fill="none" stroke="currentColor" stroke-width="3.75"/>`,
+          `<circle data-casing cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="currentColor" stroke-width="${SIGN_LINE + 2 * CASING}"/>`,
         );
         parts.push(
-          `<circle data-sign="${arrow.axis}" cx="${x}" cy="${y}" r="5" fill="none" stroke="${colour}" stroke-width="1.75"/>`,
+          `<circle data-sign="${arrow.axis}" cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${colour}" stroke-width="${SIGN_LINE}"/>`,
           arrow.depth < 0
-            ? `<circle data-sign="${arrow.axis}" cx="${x}" cy="${y}" r="1.75" fill="${colour}"/>`
-            : `<path data-sign="${arrow.axis}" data-away d="M${x - 3.2},${y - 3.2}L${x + 3.2},${y + 3.2}M${x - 3.2},${y + 3.2}L${x + 3.2},${y - 3.2}" stroke="${colour}" stroke-width="1.75"/>`,
+            ? `<circle data-sign="${arrow.axis}" cx="${x}" cy="${y}" r="${SIGN_DOT}" fill="${colour}"/>`
+            : `<path data-sign="${arrow.axis}" data-away d="M${x - c},${y - c}L${x + c},${y + c}M${x - c},${y + c}L${x + c},${y - c}" stroke="${colour}" stroke-width="${SIGN_LINE}"/>`,
         );
       }
       const box = letters[arrow.axis];
       parts.push(
-        `<text x="${box.x + LETTER_WIDTH / 2}" y="${box.y + LETTER_HEIGHT / 2}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="${colour}" stroke="currentColor" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${arrow.axis}</text>`,
+        `<text x="${box.x + LETTER_WIDTH / 2}" y="${box.y + LETTER_HEIGHT / 2}" text-anchor="middle" dominant-baseline="central" font-size="${LETTER_PX}" font-weight="600" fill="${colour}" stroke="currentColor" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${arrow.axis}</text>`,
       );
       const length = Math.hypot(arrow.dx, arrow.dy);
       const where =

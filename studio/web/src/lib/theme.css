@@ -152,11 +152,13 @@
   /* The grid on the plane z = 0 of the body axes (view/grid.ts): transparent lines of one dark
      tone (the tone of the body text), so that the grid is discreet and a line over a part only
      tints it. The alpha of a thin line and of a heavy line (each tenth line from the origin),
-     0 to 1. The grid is not a signal on its own (the axis lines and the foot line give the
-     origin and the step): it has no contrast rule. */
+     0 to 1: on the view ground a thin line is 7 of 255 darker than the ground and a heavy line
+     16 (the look task chose the values with pictures of the two sample crafts). The grid is
+     not a signal on its own (the axis lines and the foot line give the origin and the step):
+     it has no contrast rule. */
   --grid-line: #1b2430;
-  --grid-minor-alpha: 0.1;
-  --grid-major-alpha: 0.22;
+  --grid-minor-alpha: 0.07;
+  --grid-major-alpha: 0.15;
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;

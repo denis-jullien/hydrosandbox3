@@ -506,8 +506,14 @@ type Point = { x: number; y: number };
 
 /** The width of the cube, CSS pixels (CUBE_SIZE_PX of cube.ts), and its gap to the top and the
  *  right edges of the free area. */
-const CUBE_PX = 128;
+const CUBE_PX = 136;
 const CUBE_GAP_PX = 8;
+/** The width of the triad under the cube (TRIAD_SIZE_PX of axes.ts), its gap to the cube
+ *  (TRIAD_GAP_PX of cube.ts) and the length of an arrow in the screen plane (LENGTH of
+ *  axes.ts), CSS pixels. */
+const TRIAD_PX = 80;
+const TRIAD_GAP_PX = 4;
+const ARROW_PX = 26;
 
 /** Open the page on the record of the catamaran; wait for the parts and the first view. */
 async function openedCat(page: Page) {
@@ -576,7 +582,7 @@ const drawnTriadOf = (
 
 /** Check that the drawn triad is the triad of the view now (`cube.triad()`, 1 px): each
  *  line starts at the common start and its head ends at the end of the axis; an axis shorter
- *  than 0.4 of the length of an arrow (16 px) has a sign and no line. */
+ *  than 0.4 of the length of an arrow (ARROW_PX) has a sign and no line. */
 async function expectDrawnTriadOfTheView(
   page: Page,
 ): Promise<Record<"x" | "y" | "z", DrawnAxis>> {
@@ -591,7 +597,7 @@ async function expectDrawnTriadOfTheView(
     );
     const d = drawn[axis];
     if ("start" in d) {
-      expect(length, facts).toBeGreaterThanOrEqual(0.4 * 16 - 0.01);
+      expect(length, facts).toBeGreaterThanOrEqual(0.4 * ARROW_PX - 0.01);
       for (const [a, b] of [
         [d.start, line.start],
         [d.tip, line.end],
@@ -600,7 +606,7 @@ async function expectDrawnTriadOfTheView(
         expect(Math.abs(a.y - b.y), facts).toBeLessThanOrEqual(1);
       }
     } else {
-      expect(length, facts).toBeLessThan(0.4 * 16 + 0.01);
+      expect(length, facts).toBeLessThan(0.4 * ARROW_PX + 0.01);
       expect(d.sign, facts).not.toBeNull();
     }
   }
@@ -829,11 +835,12 @@ const grown = (rect: Rect, by: number): Rect => ({
 });
 
 /** The width and the height, CSS pixels, of the drawn rounded cube face on (the Top view), in
- *  its element of 128 px. Measured on the picture of the Top view of the MiniPOC on the GPU at
- *  a device pixel ratio of 1 (task 1, 02-top.png): 88 x 88, centred on the element. (The
- *  camera of the package, 26 degrees at 7 half-widths, gives 92 px for a face of half-width 1
- *  at its depth of 6; the face of the rounded cube is a little smaller.) */
-const FACE_ON_PX = 88;
+ *  its element of CUBE_PX. Measured by `drawnIn` at a device pixel ratio of 1 and of 2 (task 4:
+ *  96 x 96, centred on the element; it was 88 x 88 for the cube of 128 px with the radius 0.3
+ *  of the package). (The camera of the package, 26 degrees at 7 half-widths, gives 98 px for a
+ *  face of half-width 1 at its depth of 6 in an element of 136 px; the round edge of the cube,
+ *  radius 0.16, is a little behind that depth.) */
+const FACE_ON_PX = 96;
 
 /** Check that the cube drawn face on is FACE_ON_PX wide and high (2 px) and centred on the
  *  rectangle of the cube (1.5 px). The screenshots are of that rectangle only: the triad is
@@ -952,10 +959,20 @@ test("a click on the view cube over a part selects nothing; a drag from the cube
   expect(await selectionOf(page)).toEqual({ things: [], from: null });
 
   // a drag that starts on the canvas and ends on the cube: the orbit turns the view; the cube
-  // starts no turn of its own
-  const free = await freeOf(page);
-  const start = { x: free.x + free.w / 2, y: free.y + free.h - 60 };
+  // starts no turn of its own. The drag starts from the 3/4 view and is 260 px to the right
+  // and 120 px up: an orbit of 117 degrees about the vertical and of 54 degrees down, which
+  // ends 18 degrees or more from each face, edge and corner view. (A drag from the foot of
+  // the free area went to the pole under the craft; there the view is the view of the face
+  // Bottom when the turn about the vertical is by chance near a quarter turn.)
+  await viewButton(page, "3/4");
   const end = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+  const start = { x: end.x - 260, y: end.y + 120 };
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+      start,
+    ),
+  ).toBe("CANVAS");
   before = await viewOf(page);
   frames = await framesOf(page);
   await page.mouse.move(start.x, start.y);
@@ -1256,7 +1273,10 @@ test("at 1280 x 800 and at 1100 x 700 with a part selected and the text card ope
     expect(await boxOf("[data-body-axes]")).toEqual(
       rounded((await triadOf(page)).rect),
     );
-    expect([rect.w, rect.h]).toEqual([128, 128 + 4 + 64]);
+    expect([rect.w, rect.h]).toEqual([
+      CUBE_PX,
+      CUBE_PX + TRIAD_GAP_PX + TRIAD_PX,
+    ]);
     expect(rect.x).toBeGreaterThanOrEqual(0);
     expect(rect.y).toBeGreaterThanOrEqual(0);
     expect(rect.x + rect.w).toBeLessThanOrEqual(size.width);
@@ -1354,16 +1374,16 @@ test.describe("the body axes at 1600 x 900", () => {
     expect(
       Math.abs(triad.rect.x + triad.rect.w / 2 - (cube.x + cube.w / 2)),
     ).toBeLessThanOrEqual(2);
-    expect(triad.rect.y - (cube.y + cube.h)).toBeCloseTo(4, 6);
-    expect([triad.rect.w, triad.rect.h]).toEqual([64, 64]);
+    expect(triad.rect.y - (cube.y + cube.h)).toBeCloseTo(TRIAD_GAP_PX, 6);
+    expect([triad.rect.w, triad.rect.h]).toEqual([TRIAD_PX, TRIAD_PX]);
     expect(triad.rect.x).toBeGreaterThanOrEqual(0);
     expect(triad.rect.x + triad.rect.w).toBeLessThanOrEqual(1600);
     expect(triad.rect.y + triad.rect.h).toBeLessThanOrEqual(900);
     expect(await areaOf(page)).toEqual({
       x: cube.x,
       y: cube.y,
-      w: 128,
-      h: 128 + 4 + 64,
+      w: CUBE_PX,
+      h: CUBE_PX + TRIAD_GAP_PX + TRIAD_PX,
     });
     // the 3/4 view (the first view): z goes down the screen, y to the side of the face Stbd
     // and x to the side of the face Bow
@@ -1595,10 +1615,13 @@ test.describe("at 1600 x 900", () => {
     const ground = await groundOf(page);
     const major = await lineOff(page, "--grid-major-alpha", ground);
     /** A place on the heavy line y = -10 steps, between two crossings, where the view picks
-     *  nothing, in the free area. */
+     *  nothing, in the free area, with the line of sight 30 degrees or more from the plane
+     *  (no fade with the line of sight). */
     const onLine = async (): Promise<Point | null> => {
       for (let k = -30; k <= 30; k += 1) {
-        const at = await toScreen(page, [(k + 0.5) * step_m, -10 * step_m, 0]);
+        const place = [(k + 0.5) * step_m, -10 * step_m, 0];
+        if ((await sightFadeAt(page, place)) < 1) continue;
+        const at = await toScreen(page, place);
         if (!(await inFreeView(page, at, 4))) continue;
         const hit = await page.evaluate(
           ({ x, y }) => (window as any).__studio.pickAt(x, y),
@@ -1616,7 +1639,7 @@ test.describe("at 1600 x 900", () => {
       const most = mostOff(await pixelsAt(page, at!, 1), ground);
       const facts = JSON.stringify({ at, most, major });
       // the line is there, and it is the heavy line blended over the ground
-      expect(most, facts).toBeGreaterThan(8);
+      expect(most, facts).toBeGreaterThan(0.5 * major);
       expect(Math.abs(most - major), facts).toBeLessThanOrEqual(LINE_TOLERANCE);
     };
     const expectFarEndGround = async () => {
@@ -1628,6 +1651,31 @@ test.describe("at 1600 x 900", () => {
       ).toBeLessThanOrEqual(3);
     };
     await expectLineDrawn();
+    // the same line fades with the line of sight: a place on it, away from the camera, where
+    // the factor of the line of sight is 0.3 to 0.7 (the distance from the origin is under 3
+    // sizes: no fade with the distance), has the heavy line times that factor
+    let low: { place: number[]; sight: number; at: Point } | null = null;
+    for (let k = -30; k <= 30 && low === null; k += 1) {
+      const place = [(k + 0.5) * step_m, -10 * step_m, 0];
+      const sight = await sightFadeAt(page, place);
+      if (sight < 0.3 || sight > 0.7) continue;
+      const at = await toScreen(page, place);
+      if (!(await inFreeView(page, at, 4))) continue;
+      const hit = await page.evaluate(
+        ({ x, y }) => (window as any).__studio.pickAt(x, y),
+        at,
+      );
+      if (hit === null) low = { place, sight, at };
+    }
+    expect(low, "a place in the fade of the line of sight").not.toBeNull();
+    const lowMost = mostOff(await pixelsAt(page, low!.at, 1), ground);
+    const lowFacts = JSON.stringify({ low, lowMost, major });
+    expect(lowMost, lowFacts).toBeGreaterThanOrEqual(2);
+    expect(lowMost, lowFacts).toBeLessThan(0.8 * major);
+    expect(
+      Math.abs(lowMost - low!.sight * major),
+      lowFacts,
+    ).toBeLessThanOrEqual(SIGHT_TOLERANCE);
     const inView = await inFreeView(page, await farEnd(), 2);
     test.info().annotations.push({
       type: "far end after Fit all",
@@ -1653,16 +1701,21 @@ test.describe("at 1600 x 900", () => {
     await page.waitForTimeout(300);
     await expectLineDrawn();
     await expectFarEndGround();
-    // the line x = 0 fades: at 5.5 sizes from the origin (the fade is 1/6 there) it is there
-    // and faint: the most off-ground pixel of a 3 x 3 square is 2 or more and 0.3 of the heavy
-    // line near the origin or less
     const { size_m } = await gridOf(page);
-    const faint = await toScreen(page, [0, -5.5 * size_m!, 0]);
-    expect(await inFreeView(page, faint, 2)).toBe(true);
+    // the line x = 0 fades with the distance: at 5 sizes from the origin (the fade is 1/3
+    // there) it is there and faint: the most off-ground pixel of a 3 x 3 square is 2 or more
+    // and half of the heavy line near the origin or less. The place is on the starboard side
+    // of the line, the side of the camera: the line of sight is 30 degrees or more from the
+    // plane there (no fade with the line of sight). (The place was at 5.5 sizes on the port
+    // side with the alpha 0.22: 1/6 of the alpha 0.15 is under 3 of 255.)
+    const end = [0, 5 * size_m!, 0];
+    await zoomOutUntil(page, () => toScreen(page, end));
+    expect(await sightFadeAt(page, end)).toBe(1);
+    const faint = await toScreen(page, end);
     const most = mostOff(await pixelsAt(page, faint, 1), ground);
     expect(most, JSON.stringify({ faint, most })).toBeGreaterThanOrEqual(2);
     expect(most, JSON.stringify({ faint, most })).toBeLessThanOrEqual(
-      0.3 * major,
+      0.5 * major,
     );
   });
 
@@ -1674,10 +1727,11 @@ test.describe("at 1600 x 900", () => {
     await viewButton(page, "Fit");
     const { step_m, size_m } = await gridOf(page);
     const ground = await groundOf(page);
-    // the heavy crossing (-k, -k) steps, k a multiple of 10, nearest to 4.5 sizes (aft and to
-    // port: away from the camera)
+    // the heavy crossing (k, k) steps, k a multiple of 10, nearest to 4.5 sizes (forward and
+    // to starboard: to the camera, so the line of sight is 30 degrees or more from the plane
+    // and the fade with the line of sight is 1 there; away from the camera it is not)
     const k = 10 * Math.round((4.5 * size_m!) / (Math.SQRT2 * step_m) / 10);
-    const place = [-k * step_m, -k * step_m, 0];
+    const place = [k * step_m, k * step_m, 0];
     const r = Math.hypot(place[0], place[1]) / size_m!;
     expect(r).toBeGreaterThan(4);
     expect(r).toBeLessThan(5);
@@ -1685,6 +1739,8 @@ test.describe("at 1600 x 900", () => {
     const near = [-10 * step_m, -10 * step_m, 0]; // a heavy crossing in full alpha
     await zoomOutUntil(page, () => toScreen(page, place));
     expect(await inFreeView(page, await toScreen(page, near), 4)).toBe(true);
+    expect(await sightFadeAt(page, place)).toBe(1);
+    expect(await sightFadeAt(page, near)).toBe(1);
     const nearOff = mostOff(
       await pixelsAt(page, await toScreen(page, near), 1),
       ground,
@@ -1744,21 +1800,137 @@ test.describe("at 1600 x 900", () => {
     }
     expect(place, "a place in the fade band in view").not.toBeNull();
     const r = Math.hypot(place![0], place![1]) / size;
-    const fade = Math.min(1, Math.max(0, (6 - r) / 3));
+    // the fade of the distance times the fade of the line of sight: the camera is near the
+    // plane, so the line of sight to the place is at a small angle
+    const sight = await sightFadeAt(page, place!);
+    expect(sight).toBeGreaterThan(0.2);
+    expect(sight).toBeLessThan(1);
+    const fade = Math.min(1, Math.max(0, (6 - r) / 3)) * sight;
     const at = await toScreen(page, place!);
     const most = mostOff(await pixelsAt(page, at, 1), ground);
-    const facts = JSON.stringify({ camera, place, r, fade, most, major, at });
+    const facts = JSON.stringify({
+      camera,
+      place,
+      r,
+      sight,
+      fade,
+      most,
+      major,
+      at,
+    });
     expect(most, facts).toBeGreaterThanOrEqual(2);
     expect(Math.abs(most - fade * major), facts).toBeLessThanOrEqual(
       SIDE_TOLERANCE,
     );
+    // far from the camera the line of sight is along the plane: the same line is not drawn
+    // there. Places on it from 0.5 to 2.5 sizes from the origin, between two crossings, where
+    // the view picks nothing: each is the view ground
+    let alongPlane = 0;
+    for (
+      let j = Math.round((0.5 * size) / step_m);
+      (j + 0.5) * step_m < 2.5 * size && alongPlane < 4;
+      j += 3
+    ) {
+      const far = [k * step_m, (j + 0.5) * step_m, 0];
+      if ((await sightFadeAt(page, far)) > 0) continue;
+      const farAt = await toScreen(page, far);
+      if (!(await inFreeView(page, farAt, 4))) continue;
+      const hit = await page.evaluate(
+        ({ x, y }) => (window as any).__studio.pickAt(x, y),
+        farAt,
+      );
+      if (hit !== null) continue;
+      const pixel = mostOff(await pixelsAt(page, farAt, 1), ground);
+      expect(pixel, JSON.stringify({ far, farAt, pixel })).toBeLessThanOrEqual(
+        3,
+      );
+      alongPlane += 1;
+    }
+    expect(alongPlane, "places along the plane").toBeGreaterThanOrEqual(2);
+  });
+
+  test("in the Side, Front and Back views with the orthographic camera the plane of the grid is seen along its edge: no grid line is drawn on it, and the axis lines stay", async ({
+    page,
+  }) => {
+    await openedCat(page);
+    await page.getByText("Orthographic", { exact: true }).click();
+    const { step_m, size_m } = await gridOf(page);
+    const ground = await groundOf(page);
+    for (const name of ["Side", "Front", "Back"]) {
+      await viewButton(page, name);
+      await viewButton(page, "Fit");
+      await page.mouse.move(800, 890); // the pointer off the cube
+      await page.waitForTimeout(300);
+      // the plane is a line on the screen. Places on it, half a step from a grid line, where
+      // the view picks nothing, on the two sides of the origin (along x in the Side view,
+      // along y in the Front and Back views), off the axis line of the positive side: each is
+      // the view ground
+      const axisEnd = 0.25 * size_m!;
+      let checked = 0;
+      for (let j = 3; j <= 60 && checked < 6; j += 1)
+        for (const side of [-1, 1]) {
+          const d = side * (j + 0.5) * step_m;
+          if (d > 0 && d < axisEnd + step_m) continue; // on the axis line
+          const place = name === "Side" ? [d, 0, 0] : [0, d, 0];
+          expect(await sightFadeAt(page, place)).toBe(0);
+          const at = await toScreen(page, place);
+          if (!(await inFreeView(page, at, 4))) continue;
+          const hit = await page.evaluate(
+            ({ x, y }) => (window as any).__studio.pickAt(x, y),
+            at,
+          );
+          if (hit !== null) continue;
+          const most = mostOff(await pixelsAt(page, at, 2), ground);
+          expect(
+            most,
+            JSON.stringify({ name, place, at, most }),
+          ).toBeLessThanOrEqual(3);
+          checked += 1;
+        }
+      expect(checked, `${name}: places on the plane`).toBeGreaterThanOrEqual(3);
+      // an axis line that lies across the screen is drawn: its middle is not the ground
+      const middle = (0.25 * size_m!) / 2;
+      const axis = name === "Side" ? [middle, 0, 0] : [0, middle, 0];
+      const on = mostOff(
+        await pixelsAt(page, await toScreen(page, axis), 2),
+        ground,
+      );
+      expect(on, `${name}: the axis line`).toBeGreaterThan(40);
+    }
   });
 });
 
 /** The tolerances, of 255, of a heavy grid line against the blend of its alpha over the ground
- *  near the origin, and of the Side view check (their measures are in the report). */
-const LINE_TOLERANCE = 10;
-const SIDE_TOLERANCE = 8;
+ *  near the origin, of the place with the fade of the line of sight, and of the Side view
+ *  check (their measures are in the reports of task 2 and task 4). The heavy line is 16 of 255
+ *  off the ground with the alpha 0.15 (it was 24 with 0.22): the tolerances are smaller in the
+ *  same ratio or more (they were 10 and 8). */
+const LINE_TOLERANCE = 6;
+const SIGHT_TOLERANCE = 4;
+const SIDE_TOLERANCE = 3;
+
+/** The two angles of the fade of the grid with the line of sight, degrees (SIGHT_NONE_RAD and
+ *  SIGHT_FULL_RAD of grid.ts). */
+const SIGHT_NONE_DEG = 10;
+const SIGHT_FULL_DEG = 30;
+
+/** The factor of the alpha of the grid at the body place `place` of the plane z = 0 for the
+ *  view now (grid.ts, `gridSightFade`): 0 when the line of sight to the place is 10 degrees or
+ *  less from the plane, 1 from 30 degrees, a straight line in the sine between. The line of
+ *  sight is the line from the camera to the place; with the orthographic camera, the view
+ *  direction. */
+async function sightFadeAt(page: Page, place: number[]): Promise<number> {
+  const view = await viewOf(page);
+  // body axes: (x, -y, -z) of the view axes
+  const body = (v: number[]) => [v[0], -v[1], -v[2]];
+  const camera = body(view.position);
+  const to = view.ortho ? body(view.target) : place;
+  const sight = to.map((c, k) => c - camera[k]);
+  const sine = Math.abs(sight[2]) / Math.hypot(...sight);
+  const low = Math.sin((SIGHT_NONE_DEG * Math.PI) / 180);
+  const high = Math.sin((SIGHT_FULL_DEG * Math.PI) / 180);
+  return Math.min(1, Math.max(0, (sine - low) / (high - low)));
+}
 
 /** The largest difference from the ground, of 255, of the grid line tone `--grid-line` blended
  *  over the ground with the alpha of the token `alphaName`. The renderer blends in linear

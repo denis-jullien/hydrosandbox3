@@ -1,13 +1,14 @@
 // copied from fcs-webgui at commit 95c7625
-// (src/lib/vessel/vortexLines.ts; its styles made general: lattice, outline, axis, hinge,
-// selection, casing, mark, mark_casing.)
+// (src/lib/vessel/vortexLines.ts; its styles made general: lattice, outline, axis, body_axis,
+// hinge, selection, casing, mark, mark_casing, grid.)
 //
 // Wide lines: the line primitive of WebGPU is 1 px wide, so a batch is a LineSegments2 of
 // three.js with a Line2NodeMaterial, instanced: one draw for each batch, whatever the number of
 // segments. The buffers are written in place and grow (doubled) only when a batch gets more
 // segments than they hold. One colour for each batch. A faded batch (the grid, grid.ts) is
 // transparent: its alpha goes to 0 with the distance of each drawn point from the origin of its
-// object (`RadialFade`), in the fragment stage.
+// object, and with the angle between the line of sight to the point and the plane z = 0 of its
+// object (`PlaneFade`), in the fragment stage.
 
 import {
   Box3,
@@ -20,17 +21,21 @@ import {
   type ColorRepresentation,
 } from "three/webgpu";
 import {
+  abs,
   attribute,
   cameraProjectionMatrix,
   clamp,
   diffuseColor,
+  dot,
   float,
   materialOpacity,
   mix,
   modelViewMatrix,
+  normalize,
   positionGeometry,
   uniform,
   varying,
+  vec3,
   vec4,
 } from "three/tsl";
 import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
@@ -40,6 +45,7 @@ export type LineStyleName =
   | "lattice"
   | "outline"
   | "axis"
+  | "body_axis"
   | "hinge"
   | "selection"
   | "casing"
@@ -55,6 +61,7 @@ export const LINE_STYLES: Record<
   lattice: { width: 1, opacity: 0.8 },
   outline: { width: 1.5, opacity: 1 },
   axis: { width: 2, opacity: 1 },
+  body_axis: { width: 1.5, opacity: 1 }, // an axis line of the body from the origin (grid.ts)
   hinge: { width: 3, opacity: 1 },
   selection: { width: 3, opacity: 1 }, // the outline of a selected part
   casing: { width: 5, opacity: 1 }, // the white edge under the outline of a selected part
@@ -81,13 +88,20 @@ class BlendedLineMaterial extends Line2NodeMaterial {
   }
 }
 
-/** The fade of a faded batch: the alpha of a drawn point is the opacity of the material up to
- *  the distance `from` (metres, in the axes of the object) from the origin of the object, 0 from
- *  the distance `to`, and a straight line between. The values are uniforms: a change needs no
- *  new shader. */
-export class RadialFade {
+/** The fade of a faded batch, two factors of the opacity of the material.
+ *  - The distance: 1 up to the distance `from` (metres, in the axes of the object) from the
+ *    origin of the object, 0 from the distance `to`, and a straight line between.
+ *  - The line of sight: the batch lies on the plane z = 0 of its object. With the sine `s` of
+ *    the angle between that plane and the line from the camera to the drawn point (with an
+ *    orthographic camera: the view direction), the factor is 0 up to `sightLow`, 1 from
+ *    `sightHigh`, and a straight line in `s` between. The values at the start (-1 and 0) give
+ *    the factor 1 for each angle.
+ *  The values are uniforms: a change needs no new shader. */
+export class PlaneFade {
   readonly from = uniform(0);
   readonly to = uniform(1);
+  readonly sightLow = uniform(-1);
+  readonly sightHigh = uniform(0);
 }
 
 /**
@@ -142,10 +156,10 @@ const placeAlong = varying(
 );
 
 /** The material of a faded batch: transparent (alpha blending, no depth write), its alpha times
- *  the fade of `RadialFade` by the distance from the origin of the place of each fragment (the
- *  start and the end of its segment, mixed by `placeAlong`). */
+ *  the two factors of `PlaneFade` for the place of each fragment (the start and the end of its
+ *  segment, mixed by `placeAlong`). */
 class FadedLineMaterial extends BlendedLineMaterial {
-  fade = new RadialFade();
+  fade = new PlaneFade();
 
   constructor(parameters: ConstructorParameters<typeof Line2NodeMaterial>[0]) {
     super(parameters);
@@ -164,15 +178,26 @@ class FadedLineMaterial extends BlendedLineMaterial {
       attribute("instanceEnd", "vec3"),
       clamp(placeAlong, 0, 1),
     );
-    const { from, to } = this.fade;
+    const { from, to, sightLow, sightHigh } = this.fade;
     const fade = clamp(to.sub(place.length()).div(to.sub(from)), 0, 1);
+    // the sine of the angle between the line of sight and the plane z = 0 of the object: the
+    // cosine of the angle between the line of sight and the normal of the plane, in view axes
+    const normal = normalize(modelViewMatrix.mul(vec4(0, 0, 1, 0)).xyz);
+    const sight = projection(2, 3)
+      .equal(-1)
+      .select(
+        normalize(modelViewMatrix.mul(vec4(place, 1)).xyz),
+        vec3(0, 0, -1),
+      );
+    const sine = abs(dot(sight, normal));
+    const flat = clamp(sine.sub(sightLow).div(sightHigh.sub(sightLow)), 0, 1);
     // the opacity again: the base setup ran with `transparent` off (BlendedLineMaterial), and
     // with normal blending three.js then takes the material as opaque and sets the alpha to 1
-    diffuseColor.a.mulAssign(materialOpacity.mul(fade));
+    diffuseColor.a.mulAssign(materialOpacity.mul(fade).mul(flat));
   }
 }
 
-/** A batch of line segments of one style and one colour. A batch made with a `RadialFade` is
+/** A batch of line segments of one style and one colour. A batch made with a `PlaneFade` is
  *  faded by it. */
 export class LineBatch {
   readonly lines: LineSegments2;
@@ -183,7 +208,7 @@ export class LineBatch {
   constructor(
     style: LineStyleName,
     colour: ColorRepresentation,
-    fade?: RadialFade,
+    fade?: PlaneFade,
   ) {
     const s = LINE_STYLES[style];
     const Material = fade ? FadedLineMaterial : BlendedLineMaterial;

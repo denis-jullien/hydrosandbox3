@@ -71,9 +71,9 @@ const MASS_MARKS = [
   "--gyration-3",
   "--device-colour",
 ];
-/** The colours of the body axes (the triad beside the view cube and the axis lines of the view):
- *  marks on the view ground. The grid lines are not here: they are transparent and are not a signal on their
- *  own, so they have no contrast rule (theme.css). */
+/** The colours of the body axes (the triad beside the view cube and the axis lines of the
+ *  view): marks on the view ground. The grid lines are not here: they are transparent and are
+ *  not a signal on their own, so they have no contrast rule (theme.css). */
 const VIEW_LINES = ["--axis-x", "--axis-y", "--axis-z"];
 /** The tokens of the grid. */
 const GRID = ["--grid-line", "--grid-minor-alpha", "--grid-major-alpha"];
@@ -87,6 +87,7 @@ const TOKENS = [
   "--panel-text",
   "--panel-muted",
   "--panel-border",
+  "--chosen-background",
   "--accent",
   "--fault-text",
   "--font",
@@ -145,6 +146,25 @@ test.each(VIEW_LINES)(
   },
 );
 
+test("the view cube: the word of a face has 4.5:1 or more on the face, also on the face under the pointer; the edge under the pointer has 3:1 or more on an edge and on a face", () => {
+  // the roles of the cube (view/drawing.ts): the face is a card, its word the text of a card;
+  // under the pointer the face is the chosen ground and its word the accent; an edge and a
+  // corner are the border of a card, and the accent under the pointer
+  const face = token("--panel-background");
+  const edge = token("--panel-border");
+  expect(contrast(token("--panel-text"), face)).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(token("--accent"), token("--chosen-background")),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(token("--accent"), edge)).toBeGreaterThanOrEqual(3);
+  expect(contrast(token("--accent"), face)).toBeGreaterThanOrEqual(3);
+  // an edge is a quiet tone: between the face and the view ground it parts them, with less
+  // than the 3:1 of a mark
+  expect(contrast(edge, face)).toBeGreaterThan(1.3);
+  expect(contrast(edge, face)).toBeLessThan(3);
+  expect(luminance(edge)).toBeLessThan(luminance(token("--view-background")));
+});
+
 test("the colours of the mass marks with no page are the tokens; ring k has the token of its sign", () => {
   expect(MARK_COLOURS).toEqual({
     mass: token("--mass-colour"),
@@ -161,7 +181,7 @@ test("the colours of the mass marks with no page are the tokens; ring k has the 
   ]);
 });
 
-test("the colours of the axes and of the grid with no page are the tokens; each alpha of the grid is between 0 and 1, the thin line under the heavy line", () => {
+test("the colours of the axes and of the grid with no page are the tokens; each alpha of the grid is between 0 and 0.25 (the grid is discreet), the thin line under the heavy line", () => {
   expect(AXIS_COLOURS).toEqual({
     x: token("--axis-x"),
     y: token("--axis-y"),
@@ -178,7 +198,7 @@ test("the colours of the axes and of the grid with no page are the tokens; each 
   });
   for (const alpha of [minor, major]) {
     expect(alpha).toBeGreaterThan(0);
-    expect(alpha).toBeLessThan(1);
+    expect(alpha).toBeLessThan(0.25);
   }
   expect(minor).toBeLessThan(major);
 });
